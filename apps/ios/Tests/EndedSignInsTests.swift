@@ -85,7 +85,7 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
     }
 
     func testASignOutThatFailsIsTriedAgainUntilItIsThrough() async {
-        for failure in [URLError.Code.notConnectedToInternet, nil] {
+        for failure in [URLError.Code.notConnectedToInternet, .cannotConnectToHost, nil] {
             FakeServer.forget()
             app.signedIn(token: first, anonymous: false, email: "you@u.nus.edu")
             FakeServer.reply(logout, .init(status: 500))

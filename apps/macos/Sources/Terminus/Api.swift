@@ -1103,8 +1103,8 @@ struct Api {
         if Date() < quietUntil {
             throw ApiError(status: 429, message: L("terminus is busy. Try again in a minute."), retryAfter: quietUntil.timeIntervalSinceNow)
         }
-        func urlRequest(_ base: String) -> URLRequest {
-            var comps = URLComponents(string: base + path)!
+        func urlRequest() -> URLRequest {
+            var comps = URLComponents(string: Api.base + path)!
             if !query.isEmpty { comps.queryItems = query }
             var req = URLRequest(url: comps.url!, timeoutInterval: 10)
             req.httpMethod = method
@@ -1130,9 +1130,7 @@ struct Api {
         let data: Data
         let resp: URLResponse
         do {
-            (data, resp) = try await Servers.reach(method: method) {
-                try await URLSession.shared.data(for: urlRequest($0), delegate: source)
-            }
+            (data, resp) = try await URLSession.shared.data(for: urlRequest(), delegate: source)
         } catch {
             logged(nil, error)
             throw error

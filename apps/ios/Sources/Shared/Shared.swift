@@ -97,7 +97,7 @@ enum TokenStore {
 
     private static let service = "sh.rcn.terminus.token"
 
-    static func account(for base: String, own: [String] = Servers.own) -> String { own.contains(base) ? "site" : base }
+    static func account(for base: String, own: String? = Servers.own) -> String { base == own ? "site" : base }
 
     private static func query(_ extra: [CFString: Any] = [:], at base: String = Api.base) -> [CFString: Any] {
         var q: [CFString: Any] = [

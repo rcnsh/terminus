@@ -601,9 +601,9 @@ private fun AboutPage(onSources: () -> Unit, onLicences: () -> Unit) {
     var taps by remember { mutableIntStateOf(0) }
     val links =
         listOf(
-            R.string.get_apps to BuildConfig.LINK_BASE,
-            R.string.status to "${BuildConfig.LINK_BASE}/status",
-            R.string.privacy to "${BuildConfig.LINK_BASE}/privacy",
+            R.string.get_apps to BuildConfig.SITE,
+            R.string.status to "${BuildConfig.SITE}/status",
+            R.string.privacy to "${BuildConfig.SITE}/privacy",
             R.string.source_code to "https://github.com/rcnsh/terminus",
         )
     Column(Modifier.padding(horizontal = 4.dp)) {
@@ -852,7 +852,7 @@ private fun AccountSection(
             RowDivider()
             LinkRow(
                 stringResource(R.string.account_page),
-                { ctx.openWeb("${BuildConfig.LINK_BASE}/account") },
+                { ctx.openWeb("${BuildConfig.SITE}/account") },
                 away = true,
             )
         }
@@ -869,7 +869,7 @@ private fun AccountSection(
         } else {
             LinkRow(
                 stringResource(R.string.delete_account),
-                { ctx.openWeb("${BuildConfig.LINK_BASE}/account/#account") },
+                { ctx.openWeb("${BuildConfig.SITE}/account/#account") },
                 away = true,
                 color = c.error,
             )
@@ -995,7 +995,7 @@ private fun Tag(text: String) {
 @Composable
 private fun PairCodeDialog(code: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val link = "${BuildConfig.LINK_BASE}/pair?code=$code"
+    val link = "${BuildConfig.SITE}/pair?code=$code"
     val qr = remember(link) { qrBitmap(link, 480) }
     AlertDialog(
         onDismissRequest = onClose,

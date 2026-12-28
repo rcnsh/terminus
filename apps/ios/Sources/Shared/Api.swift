@@ -351,10 +351,10 @@ struct Api: Sendable {
         if Date() < quietUntil {
             throw ApiError(status: 429, message: L("terminus is busy. Try again in a minute."))
         }
-        func urlRequest(_ base: String, timeout: TimeInterval) -> URLRequest {
-            var comps = URLComponents(string: base + path)!
+        func urlRequest() -> URLRequest {
+            var comps = URLComponents(string: server + path)!
             if !query.isEmpty { comps.queryItems = query }
-            var req = URLRequest(url: comps.url!, timeoutInterval: timeout)
+            var req = URLRequest(url: comps.url!, timeoutInterval: fast ? 8 : 15)
             req.httpMethod = method
             req.setValue("application/json", forHTTPHeaderField: "accept")
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
@@ -369,8 +369,6 @@ struct Api: Sendable {
             return req
         }
         let started = Date()
-        let deadline = started.addingTimeInterval(fast ? 8 : 15)
-        var sent = started
         func logged(_ status: Int?, _ error: Error?) {
             RequestLog.record(
                 method, path, base: server, status: status, tookMs: Int(Date().timeIntervalSince(started) * 1000), failure: error)
@@ -378,11 +376,7 @@ struct Api: Sendable {
         let data: Data
         let resp: URLResponse
         do {
-            (data, resp) = try await Servers.reach(server, method: method) { base in
-                sent = Date()
-                guard sent < deadline else { throw URLError(.timedOut) }
-                return try await Self.load(urlRequest(base, timeout: max(1, deadline.timeIntervalSince(sent))))
-            }
+            (data, resp) = try await Self.load(urlRequest())
         } catch {
             logged(nil, error)
             throw error
@@ -391,7 +385,7 @@ struct Api: Sendable {
         let status = http?.statusCode ?? 0
         logged(http?.statusCode, nil)
         if let http {
-            ServerClock.observe(http, sent: sent)
+            ServerClock.observe(http, sent: started)
             seen?(http)
             #if TERMINUS_APP
                 TimingSender.shared.answered(

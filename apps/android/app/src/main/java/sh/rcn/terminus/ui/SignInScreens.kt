@@ -199,7 +199,7 @@ internal fun WelcomeScreen(
                 }
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onPair, enabled = !busy) { Text(stringResource(R.string.pair_instead)) }
-                    TextButton(onClick = { ctx.openWeb("${BuildConfig.LINK_BASE}/privacy") }) {
+                    TextButton(onClick = { ctx.openWeb("${BuildConfig.SITE}/privacy") }) {
                         Text(stringResource(R.string.privacy), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
