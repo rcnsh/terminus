@@ -5,15 +5,22 @@ import WidgetKit
     private static var shown: String?
 
     static func answered(_ answer: NextAnswer) {
-        WidgetStore.answerAt = Date()
-        WidgetStore.error = nil
+        WidgetStore.confirmed()
+        follow(answer)
+    }
+
+    private static var checkedAt: Date { WidgetStore.answerAt.map { $0.addingTimeInterval(ServerClock.skew) } ?? ServerClock.now }
+
+    private static func follow(_ answer: NextAnswer) {
         keepPlace()
         let key = shownKey(answer)
         if key != shown {
             shown = key
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetReload.all()
+        } else {
+            WidgetReload.redrawIfFailureChanged()
         }
-        Reminders.update(answer, checked: ServerClock.now)
+        Reminders.update(answer, checked: checkedAt)
         Task { await LiveTrip.update(answer) }
         Background.schedule()
         Push.sync()
@@ -64,7 +71,7 @@ import WidgetKit
         await Push.checkPermission()
         let plan = WidgetStore.plan()?.0
         if let plan {
-            Reminders.update(plan, checked: WidgetStore.answerAt.map { $0.addingTimeInterval(ServerClock.skew) } ?? ServerClock.now)
+            Reminders.update(plan, checked: checkedAt)
         } else {
             Reminders.clear()
         }
@@ -85,11 +92,11 @@ import WidgetKit
         let token = TokenStore.read()
         guard let a = await WidgetStore.refreshPlan(force: force) else {
             if let token, WidgetStore.error == signedOutHere { AppModel.shared.rejected(token, reason: signedOutHere) }
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetReload.all()
             return false
         }
         guard let token, TokenStore.read() == token else { return false }
-        answered(a)
+        follow(a)
         if before?.dest?.label != a.dest?.label || dayDue() { await keepDay() }
         await WidgetStore.refreshChosen()
         if NearbyShared.wanted { await NearbyShared.refreshIfDue(needsPlace: true) }

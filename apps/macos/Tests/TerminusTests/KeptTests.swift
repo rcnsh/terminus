@@ -89,8 +89,8 @@ extension TokenStoreTests {
         #expect(Kept.read(.next, as: NextAnswer.self, for: token)?.skew == -600)
         let macTenMinutesFast = staleAt.addingTimeInterval(-60 + 600)
         let a = try #require(Kept.read(.next, as: NextAnswer.self, for: token)?.body)
-        #expect(a.isOld(at: macTenMinutesFast))
-        #expect(!a.isOld(at: ServerClock.now(local: macTenMinutesFast, skew: -600)))
+        #expect(a.isPast(at: macTenMinutesFast))
+        #expect(!a.isPast(at: ServerClock.now(local: macTenMinutesFast, skew: -600)))
     }
 
     @MainActor @Test func theFilesArePrivateToThisUserAndStayOutOfBackups() throws {
@@ -285,7 +285,7 @@ extension TokenStoreTests {
     app.answers = [.plan: try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: raw))]
     let on = try #require(parseISODate("2026-08-27T16:03:00Z"))
     app.forgetEarlierDays(now: on)
-    #expect(app.plan?.isOld(at: on) == false)
+    #expect(app.plan?.isPast(at: on) == false)
     let over = try #require(parseISODate("2026-08-27T16:20:00Z"))
     #expect(app.untilOld(at: over.addingTimeInterval(-5)) < 6)
     app.forgetEarlierDays(now: over)

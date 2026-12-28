@@ -91,8 +91,8 @@ private enum PairServer {
 
     private func code(_ c: String) -> WatchHandoff.Code { .init(code: c, lang: "en", clock: "auto", sentAt: Date()) }
 
-    private func until(_ done: () -> Bool) async -> Bool {
-        for _ in 0..<500 {
+    private func until(for turns: Int = 500, _ done: () -> Bool) async -> Bool {
+        for _ in 0..<turns {
             if done() { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -215,6 +215,94 @@ private enum PairServer {
         }
     }
 
+    @Test(arguments: ["answer", "press", "account"]) func aLateFailureLeavesWhatCameSinceAlone(since: String) async throws {
+        try await signedInWatch { _ in
+            Kept.forget()
+            defer { Kept.forget() }
+            let newer = try NextAnswer.decode(Data(card("New bus").utf8))
+            WidgetStore.keep(newer, at: Date(timeIntervalSinceNow: -60))
+            PairServer.hold(next)
+            let plan = Task { await WatchPlan.refresh() }
+            #expect(await until { PairServer.waiting == 1 })
+            switch since {
+            case "answer": WidgetStore.keep(newer)
+            case "press": WidgetStore.pressCards += 1
+            default:
+                let at = WidgetStore.answerAt
+                TokenStore.save("next-token")
+                Shared.lastAnswer = newer.raw
+                WidgetStore.answerAt = at
+            }
+            PairServer.lose(next)
+            await plan.value
+            #expect(WidgetStore.error == nil)
+            #expect(WidgetStore.plan()?.0.refreshFailed == false)
+        }
+    }
+
+    @Test func aFailedCheckOfTheKeptPlanIsRemembered() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            WidgetStore.keep(try NextAnswer.decode(Data(card("Bus").utf8)), at: Date(timeIntervalSinceNow: -60))
+            PairServer.hold(next)
+            let plan = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(next)
+            await plan.value
+            #expect(model.plan?.refreshFailed == true)
+            #expect(WidgetStore.plan()?.0.refreshFailed == true)
+        }
+    }
+
+    @Test func aFailedCheckRedrawsTheComplicationOnceWithoutAskingAgain() async throws {
+        let (redraws, real) = (Mutex(0), WatchPlan.reload)
+        WatchPlan.reload = { redraws.withLock { $0 += 1 } }
+        defer { WatchPlan.reload = real }
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            var raw = try #require(
+                JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("answers/place.json")))
+                    as? [String: Any])
+            var shown = try #require(raw["card"] as? [String: Any])
+            raw["asOf"] = ISO8601DateFormatter().string(from: ServerClock.now)
+            raw["refreshAt"] = nil
+            shown["staleAt"] = ISO8601DateFormatter().string(from: ServerClock.now.addingTimeInterval(1_800))
+            shown["nextChangeAt"] = ISO8601DateFormatter().string(from: ServerClock.now.addingTimeInterval(-30))
+            raw["card"] = shown
+            let kept = try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+            WidgetStore.keep(kept, at: Date(timeIntervalSinceNow: -1_200))
+            func sure() -> String? {
+                Glance.of(paired: true, answer: WidgetStore.plan()?.0, error: WidgetStore.error, now: ServerClock.now).sure
+            }
+            #expect(sure() == L("Live"))
+            PairServer.hold(next)
+            for asked in 1...2 {
+                let plan = Task { await model.load() }
+                #expect(await until { PairServer.waiting == 1 })
+                PairServer.lose(next)
+                await plan.value
+                #expect(redraws.withLock { $0 } == 1)
+                #expect(sure() == nil)
+                #expect(WatchPlan.due())
+                let drawn = Task { await WatchPlan.refreshIfDue() }
+                #expect(await !until(for: 20) { PairServer.asked(next).count > asked })
+                drawn.cancel()
+            }
+            let failed = try #require(WidgetStore.failedAt)
+            #expect(WatchPlan.justFailed(now: failed.addingTimeInterval(WidgetTiming.minReload - 1)))
+            #expect(!WatchPlan.justFailed(now: failed.addingTimeInterval(WidgetTiming.minReload)))
+            let again = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.reply(next, String(decoding: try #require(kept.raw), as: UTF8.self))
+            PairServer.arrive(next)
+            await again.value
+            #expect(redraws.withLock { $0 } == 2)
+            #expect(sure() == L("Live") && !WatchPlan.justFailed())
+        }
+    }
+
     private func show(_ name: String, on model: WatchModel, edit: (inout [String: Any]) -> Void = { _ in }) throws {
         let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/\(name).json"))
         var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -272,7 +360,7 @@ private enum PairServer {
         try await signedInWatch { model in
             let (a, now) = try golden("rest")
             func shows(_ now: Date) -> NowShows {
-                .of(nearby: false, answer: a, old: false, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
+                .of(nearby: false, answer: a, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
             }
             guard case .dayDone = shows(now) else {
                 Issue.record("not shown on its own day")

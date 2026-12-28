@@ -11,10 +11,11 @@ enum NowShows {
     case plain(NextAnswer, old: Bool)
 
     static func of(
-        nearby: Bool, answer a: NextAnswer?, old: Bool, onPlan: Bool, paired: Bool, error: String?, loading: Bool, day: DayPlan?, now: Date
+        nearby: Bool, answer a: NextAnswer?, onPlan: Bool, paired: Bool, error: String?, loading: Bool, day: DayPlan?, now: Date
     ) -> NowShows {
         if nearby { return .nearby }
         let a = a?.unlessEarlierDay(at: now)
+        let old = a?.isPast(at: now) ?? false
         if onPlan, paired, error != nil, !loading, a == nil || old, let pick = OfflineDay.next(day, now: now) {
             return .offline(OfflineDay.lines(pick))
         }
@@ -38,7 +39,7 @@ enum NowShows {
     }
 
     func road(now: Date) -> Road {
-        if case .journey(_, let j) = self { return Road.of(j, now: now) }
+        if case .journey(let a, let j) = self { return Road.of(j, now: now, live: a.saysLive(at: now)) }
         return Road()
     }
     var road: Road { road(now: ServerClock.now) }

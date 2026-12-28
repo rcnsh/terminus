@@ -47,13 +47,7 @@ final class WatchModel {
     private(set) var lang = Lang.pref
 
     init() {
-        plan = paired ? Self.keptPlan() : nil
-    }
-
-    private static func keptPlan() -> NextAnswer? {
-        var a = WidgetStore.plan()?.0
-        a?.refreshFailed = WidgetStore.error != nil && WidgetStore.error != WidgetFace.updating
-        return a
+        plan = paired ? WidgetStore.plan()?.0 : nil
     }
 
     var places: [Place] { plan?.places ?? [] }
@@ -69,8 +63,8 @@ final class WatchModel {
     var shows: NowShows {
         let now = ServerClock.now
         return NowShows.of(
-            nearby: view == .nearby, answer: answer, old: answer?.isPast(at: now) ?? false, onPlan: view == .plan, paired: paired,
-            error: error, loading: loading, day: nil, now: now)
+            nearby: view == .nearby, answer: answer, onPlan: view == .plan, paired: paired, error: error, loading: loading, day: nil,
+            now: now)
     }
 
     var oldWords: String { error == nil ? L("Updating times…") : L("These times are old") }
@@ -91,14 +85,14 @@ final class WatchModel {
         switch v {
         case .plan:
             let before = Lang.pref
-            let came = WidgetStore.answerAt
+            let drawn = WatchPlan.Drawn()
             await WatchPlan.refresh()
             guard gen == session else { return }
             if TokenStore.read() != token { return syncSignedOut() }
-            plan = Self.keptPlan()
+            plan = WidgetStore.plan()?.0
             if view == v { error = WidgetStore.error }
             if Lang.pref != before { lang = Lang.pref }
-            if WidgetStore.answerAt != came || Lang.pref != before { WatchPlan.redraw() }
+            if WatchPlan.Drawn() != drawn { WatchPlan.redraw() }
         case .nearby:
             do {
                 let (stops, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
@@ -118,7 +112,7 @@ final class WatchModel {
                 if view == v { error = nil }
             } catch {
                 let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
-                if gen == session, !cancelled { placeAnswers[key]?.refreshFailed = true }
+                if gen == session, steps == placeSteps[key], !cancelled { placeAnswers[key]?.refreshFailed = true }
                 handle(error, token: token, gen: gen, on: v)
             }
         }
@@ -266,7 +260,7 @@ final class WatchModel {
 
     func reopened() {
         if paired && TokenStore.read() == nil { syncSignedOut() }
-        if paired { plan = Self.keptPlan() ?? plan }
+        if paired { plan = WidgetStore.plan()?.0 ?? plan }
         if lang != Lang.pref { lang = Lang.pref }
     }
 

@@ -36,7 +36,7 @@ struct BusProvider: TimelineProvider {
         let family = context.family
         let asked = Date()
         Task {
-            await Self.refreshIfDue(slot: Self.slotID(kind: kind, family: family))
+            await WidgetReload.refreshIfDue(widget: "\(kind).\(family)", slot: Self.slotID(kind: kind, family: family))
             let timeline = Self.timeline(kind: kind, family: family)
             WidgetTiming.log(asked: asked, kind: kind, family: family)
             completion(timeline)
@@ -71,38 +71,6 @@ struct BusProvider: TimelineProvider {
             nearbyPlaced: paired && NearbyShared.placed,
             nearbyError: paired ? NearbyShared.error : nil
         )
-    }
-
-    static func refreshIfDue(slot: String?) async {
-        guard TokenStore.read() != nil, Date() >= Quiet.until(.app) else { return }
-        let kept = WidgetStore.plan()
-        let fetched = kept.map { $0.1.addingTimeInterval(ServerClock.skew) }
-        if WidgetTiming.due(kept?.0, fetchedAt: fetched, now: ServerClock.now) { await refreshPlanOnce() }
-        if let slot {
-            let s = WidgetStore.slot(slot)
-            if s.chosen != .timetable, let at = s.at, -at.timeIntervalSinceNow <= WidgetMode.keep,
-                s.shownAt.map({ -$0.timeIntervalSinceNow >= WidgetMode.refetch }) ?? true
-            {
-                await WidgetStore.fetch(slot: slot)
-            } else if slot == "next.large" {
-                await NearbyShared.refreshIfDue(needsPlace: true)
-            }
-        }
-    }
-
-    private static let fetching = Mutex<Task<Void, Never>?>(nil)
-
-    static func refreshPlanOnce() async {
-        let task = fetching.withLock { t in
-            if let t { return t }
-            let new = Task {
-                _ = await WidgetStore.refreshPlan()
-                fetching.withLock { $0 = nil }
-            }
-            t = new
-            return new
-        }
-        await task.value
     }
 
     static func unpairedPolicy(now: Date) -> TimelineReloadPolicy {
@@ -159,7 +127,7 @@ struct BusProvider: TimelineProvider {
             next = WidgetTiming.nextRefreshAt(plan, fetchedAt: at.addingTimeInterval(skew), now: now.addingTimeInterval(skew))
                 .addingTimeInterval(-skew)
         }
-        if first.error != nil && first.error != WidgetFace.updating { next = min(next, now.addingTimeInterval(5 * 60)) }
+        if WidgetFace.isFailure(first.error) { next = min(next, now.addingTimeInterval(5 * 60)) }
         return Timeline(entries: entries, policy: .after(WidgetTiming.reloadAt(next, now: now)))
     }
 

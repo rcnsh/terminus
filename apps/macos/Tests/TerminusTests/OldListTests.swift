@@ -31,7 +31,7 @@ private func list(_ note: String) -> String {
     #expect(!old(now.addingTimeInterval(-600), answer(staleAt: now.addingTimeInterval(60))))
     #expect(old(stale.addingTimeInterval(-1), answer(staleAt: stale)) && !old(stale.addingTimeInterval(1), answer(staleAt: stale)))
     let bare = try! JSONDecoder().decode(NextAnswer.self, from: Data(#"{"label":"D2"}"#.utf8))
-    #expect(bare.isOld(at: now) && old(now, bare))
+    #expect(bare.isPast(at: now) && old(now, bare))
 }
 
 private func lastNights(asOf: Date, staleAt: Date?) -> String {
@@ -47,7 +47,7 @@ private func lastNights(asOf: Date, staleAt: Date?) -> String {
     let old = { (at: TimeInterval) in
         AppModel.isListOld(answeredAt: midnight.addingTimeInterval(at), at: midnight.addingTimeInterval(300), under: card)
     }
-    #expect(card.isOld(at: midnight))
+    #expect(card.isPast(at: midnight))
     let wentOld = min(stale ?? 0, 0)
     #expect(old(wentOld - 1) && !old(wentOld) && !old(wentOld + 1) && !old(299))
 }

@@ -11,8 +11,12 @@ enum WatchPlan {
         return WidgetTiming.due(k?.0, fetchedAt: k?.1, now: now)
     }
 
+    static func justFailed(now: Date = Date()) -> Bool {
+        WidgetStore.failedAt.map { (0..<WidgetTiming.minReload).contains(now.timeIntervalSince($0)) } ?? false
+    }
+
     static func refreshIfDue() async {
-        guard TokenStore.read() != nil, Date() >= Quiet.until(.app), due() else { return }
+        guard !justFailed(), TokenStore.read() != nil, Date() >= Quiet.until(.app), due() else { return }
         await refresh()
     }
 
@@ -36,6 +40,7 @@ enum WatchPlan {
         guard let token = TokenStore.read() else { return }
         let loc = WidgetStore.location
         let presses = WidgetStore.pressCards
+        let check = WidgetStore.checking(token)
         let written = Mutex<String?>(nil)
         do {
             let a = try await Api(token: token, fast: inExtension).next(.plan, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc) { r in
@@ -47,11 +52,11 @@ enum WatchPlan {
         } catch let e as ApiError where e.status == 401 {
             WatchSession.rejected(token)
         } catch let e as ApiError {
-            WidgetStore.error = e.message
+            WidgetStore.failed(check, saying: e.message)
         } catch is DecodingError {
-            WidgetStore.error = L("Unexpected response from terminus")
+            WidgetStore.failed(check, saying: L("Unexpected response from terminus"))
         } catch {
-            WidgetStore.error = L("Offline")
+            WidgetStore.failed(check, saying: L("Offline"))
         }
     }
 
@@ -64,8 +69,15 @@ enum WatchPlan {
         return true
     }
 
-    static func redraw() {
-        WidgetCenter.shared.reloadAllTimelines()
+    nonisolated(unsafe) static var reload: @Sendable () -> Void = { WidgetCenter.shared.reloadAllTimelines() }
+
+    static func redraw() { reload() }
+
+    struct Drawn: Equatable {
+        private let answerAt = WidgetStore.answerAt
+        private let error = WidgetStore.error
+        private let failed = WidgetStore.plan()?.0.refreshFailed
+        private let lang = Lang.pref
     }
 
     static var inExtension: Bool { Bundle.main.bundlePath.hasSuffix(".appex") }

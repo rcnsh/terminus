@@ -1,5 +1,4 @@
 import UserNotifications
-import WidgetKit
 
 final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     private let state = Mutex<(handler: ((UNNotificationContent) -> Void)?, task: Task<Void, Never>?)>((nil, nil))
@@ -50,8 +49,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             c.body = n.body
             return c
         case "card":
-            guard let a = await WidgetStore.refreshPlan(force: true) else { return nil }
-            WidgetCenter.shared.reloadAllTimelines()
+            guard let a = await WidgetReload.checkPlan() else { return nil }
             return content(for: a, original: original)
         default:
             return nil

@@ -84,7 +84,9 @@ struct Header: View {
             head: head,
             big: model.showNearby ? L("Departures near you") : big(a, old: old, now: now),
             dimmed: old)
-        let sure = { (s: String) in [s, model.showNearby ? nil : a?.card?.quality].compactMap { $0 }.joined(separator: " · ") }
+        let failed = !model.showNearby && a?.refreshFailed == true
+        let problem = failed ? model.answerError ?? model.error : nil
+        let sure = { (s: String) in [s, model.showNearby ? nil : a?.card?.quality, problem].compactMap { $0 }.joined(separator: " · ") }
         if old {
             let why = model.error ?? model.answerError
             let from = (a?.asOf.flatMap(parseISODate) ?? model.updated).map { L("Updated %@", campusTime($0)) }
@@ -93,16 +95,18 @@ struct Header: View {
         } else if !model.showNearby, let a, a.isClassPlan, let at = a.countdownAt {
             if let left = Self.secondsLeft(to: at, now: now) {
                 let spoken = left >= 60 ? L("in %@ min", "\((left + 30) / 60)") : L("in under a minute")
-                out.status = (a.leaveLate ? .red : .brand, sure(Self.leaveIn(left)), sure(spoken))
+                out.status = (a.leaveLate || failed ? .red : .brand, sure(Self.leaveIn(left)), sure(spoken))
+            } else if let problem {
+                out.status = (.red, problem, problem)
             }
         } else if !model.showNearby, !resting, let a, a.hasLiveTime, let at = a.departure {
-            let guess = a.card?.quality != nil
+            let guess = a.card?.quality != nil || !a.saysLive(at: now)
             out.status = (
-                dotColor(a.quality), sure(Self.countdown(to: at, now: now, minutes: guess)),
+                dotColor(a.quality, failed: failed), sure(Self.countdown(to: at, now: now, minutes: guess)),
                 sure(Self.countdown(to: at, now: now, minutes: true))
             )
         } else if !resting, let text = status(a) {
-            out.status = (dotColor(model.showNearby ? nil : a?.quality), text, text)
+            out.status = (dotColor(model.showNearby ? nil : a?.quality, failed: failed), text, text)
         }
         if model.finding {
             let finding = L("Finding where you are…")
@@ -152,14 +156,14 @@ struct Header: View {
     private func status(_ a: NextAnswer?) -> String? {
         if a?.isFree == true { return L("Nothing to catch") }
         if a?.arrived == true { return L("You're there") }
-        if let e = model.error { return e }
+        if let e = model.error ?? (!model.showNearby && a?.refreshFailed == true ? model.answerError : nil) { return e }
         let when = updatedAt
         if model.showNearby { return model.finding && model.nearby == nil ? nil : L("Updated") + when }
         return a?.card?.quality.map { $0 + when }
     }
 
-    private func dotColor(_ q: String?) -> Color {
-        Self.dotColor(q, error: model.error != nil, nearby: model.showNearby)
+    private func dotColor(_ q: String?, failed: Bool) -> Color {
+        Self.dotColor(q, error: failed || model.error != nil, nearby: model.showNearby)
     }
 
     nonisolated static func dotColor(_ q: String?, error: Bool, nearby: Bool) -> Color {

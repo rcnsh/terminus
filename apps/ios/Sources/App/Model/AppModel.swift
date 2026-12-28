@@ -236,7 +236,7 @@ final class AppModel {
         if paired {
             KeptClock.open()
             let now = ServerClock.now
-            if let data = Shared.lastAnswer, let a = try? NextAnswer.decode(data), !a.fromEarlierDay(at: now) {
+            if let a = WidgetStore.plan()?.0, !a.fromEarlierDay(at: now) {
                 answers[.plan] = a
                 places = a.places
             }
@@ -670,6 +670,7 @@ final class AppModel {
         let gen = session
         asks += 1
         let mine = asks
+        let check = WidgetStore.checking(token)
         func isNews() -> Bool { gen == session && !Task.isCancelled && mine > newestShown[t] ?? 0 }
         do {
             let a = try await Api(token: token).next(
@@ -709,6 +710,10 @@ final class AppModel {
             default: self.error = L("Offline")
             }
             answers[t]?.refreshFailed = true
+            if t == .plan {
+                WidgetStore.failed(check)
+                WidgetReload.redrawIfFailureChanged()
+            }
             Timings.drop(TimedPath.on(.now))
         }
     }

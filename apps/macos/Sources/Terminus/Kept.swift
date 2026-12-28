@@ -13,6 +13,7 @@ enum Kept {
         let at: Date
         let lang: String
         let owner: String
+        let refreshFailed: Bool?
         let body: Body
     }
 
@@ -25,6 +26,17 @@ enum Kept {
                 .utf8)
         entry.append(body)
         entry.append(Data("}".utf8))
+        write(entry, to: kind)
+    }
+
+    static func couldNotCheck(_ plan: NextAnswer, for token: String) {
+        guard TokenStore.read() == token, let kept = read(.next, as: NextAnswer.self, for: token), kept.refreshFailed != true,
+            kept.body.saidAt == plan.saidAt, let data = try? Data(contentsOf: Kind.next.file), data.first == UInt8(ascii: "{")
+        else { return }
+        write(Data(#"{"refreshFailed":true,"#.utf8) + data.dropFirst(), to: .next)
+    }
+
+    private static func write(_ entry: Data, to kind: Kind) {
         guard TokenStore.writePrivately(entry, to: kind.file) else { return }
         var file = kind.file
         var here = URLResourceValues()
