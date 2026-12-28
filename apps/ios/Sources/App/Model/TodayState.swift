@@ -235,9 +235,9 @@ extension TodayState {
         guard newestRemoval[key]?.press == removal.press else { return nil }
         if removed?.item.key == key { removed = nil }
         let isShown = day?.date == removal.date && day?.items.contains { $0.key == key } == true
+        let putBack = max(newestUndo[key, default: 0], pressed[key]?.last { $0.date == removal.date && $0.kind == .back }?.number ?? 0)
         let wasSkippedSince = isSkipped(last(key, on: removal.date), on: removal.date) && (skipped?.untilList ?? 0) > removal.asked
-        return FailedRemoval(
-            isShown: isShown, wasPutBack: newestUndo[key, default: 0] > removal.press, wasSkippedSince: wasSkippedSince)
+        return FailedRemoval(isShown: isShown, wasPutBack: putBack > removal.press, wasSkippedSince: wasSkippedSince)
     }
 
     mutating func sayFailed(_ removal: Removal) {
@@ -245,10 +245,36 @@ extension TodayState {
     }
 
     mutating func leaveOut(_ key: String, on date: String, press: Int) {
-        guard pressed[key]?.contains(where: { $0.date == date && $0.isTaken && $0.number > press }) != true else { return }
-        pressed[key, default: []].append(Press(kind: .out, number: press, date: date))
+        takeLate(Press(kind: .out, number: press, date: date), for: key)
+    }
+
+    mutating func putBack(_ key: String, on date: String, press: Int) {
+        var back = Press(kind: .back, number: press, date: date)
+        let rows = day?.date == date ? listed : nil
+        if let rows, let row = rows.first(where: { $0.key == key }) {
+            (back.item, back.whole) = (row, rows)
+        } else if let removal = newestRemoval[key], removal.date == date {
+            (back.item, back.whole) = (removal.item, removal.whole)
+        } else if let rows {
+            back.whole = rows
+        }
+        takeLate(back, for: key)
+    }
+
+    mutating func takeRow(of key: String, from kept: DayPlan?) {
+        guard let kept, let row = kept.items.first(where: { $0.key == key }),
+            let at = pressed[key]?.lastIndex(where: { $0.date == kept.date && $0.kind == .back }), pressed[key]?[at].item == nil
+        else { return }
+        pressed[key]?[at].item = row
+        pressed[key]?[at].whole = kept.items
+        refresh()
+    }
+
+    private mutating func takeLate(_ press: Press, for key: String) {
+        guard pressed[key]?.contains(where: { $0.date == press.date && $0.isTaken && $0.number > press.number }) != true else { return }
+        pressed[key, default: []].append(press)
         pressed[key]?.sort { $0.number < $1.number }
-        taken(key, press: press)
+        taken(key, press: press.number)
     }
 }
 

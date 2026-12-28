@@ -398,6 +398,9 @@ final class AppModel {
     private func answered(_ action: CardAction, on date: String, press: Int, for token: String) {
         switch action.id {
         case "skipped": todayState.leaveOut(action.trip, on: date, press: press)
+        case "reset":
+            holdRow(action.trip, on: date)
+            todayState.putBack(action.trip, on: date, press: press)
         case "away": todayState.skipDay(on: date, press: press)
         case "back": todayState.unskipDay()
         default: return
@@ -405,8 +408,21 @@ final class AppModel {
         keepDay(for: token)
     }
 
-    private func keepDay(for token: String) {
+    private func readRawDay() {
         if day?.raw == nil { day?.raw = Kept.rawBody(.day) }
+    }
+
+    private func holdRow(_ key: String, on date: String?) {
+        readRawDay()
+        if day?.date == date, let row = DayPlan.row(key, of: day?.raw) {
+            takenRows[key] = (date, row)
+        } else if takenRows[key]?.date != date {
+            takenRows[key] = nil
+        }
+    }
+
+    private func keepDay(for token: String) {
+        readRawDay()
         guard let day, var raw = day.raw else { return }
         let rows = day.items
         for at in rows.indices.reversed() {
@@ -500,11 +516,7 @@ final class AppModel {
         else { return }
         removeFailed = nil
         keepDay(for: token)
-        if let row = DayPlan.row(item.key, of: day?.raw) {
-            takenRows[item.key] = (removal.date, row)
-        } else if takenRows[item.key]?.date != removal.date {
-            takenRows[item.key] = nil
-        }
+        holdRow(item.key, on: removal.date)
         removedTask?.cancel()
         removedTask = Task {
             try? await Task.sleep(for: .seconds(6))
@@ -609,7 +621,10 @@ final class AppModel {
     }
 
     func signal(_ action: CardAction) {
-        if action.id == "skipped", let item = day?.items.first(where: { $0.key == action.trip && $0.removable == true }) {
+        let date = listDate
+        if action.id == "skipped", day?.date ?? date == date,
+            let item = day?.items.first(where: { $0.key == action.trip && $0.removable == true })
+        {
             removeFromToday(item)
             return
         }

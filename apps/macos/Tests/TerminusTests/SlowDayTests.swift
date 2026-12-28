@@ -136,12 +136,12 @@ extension TokenStoreTests {
         #expect(shown(app) == "abcd")
     }
 
-    @MainActor private func reopened() async -> AppModel {
+    @MainActor private func reopened(listing fresh: String = "abcd") async -> AppModel {
         #expect(TokenStore.write(FakeServer.token))
         Kept.save(.next, Data(#"{"label":"kept","mode":"trip","places":[]}"#.utf8), for: FakeServer.token)
         Kept.save(.day, Data(list("abc").utf8), for: FakeServer.token)
         FakeServer.start(holding: ["/api/me/next", "/api/me/signal"])
-        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abcd"))
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(fresh))
         let app = AppModel(snapshot: true)
         app.paired = true
         app.showKept()
@@ -645,6 +645,50 @@ extension TokenStoreTests {
         #expect(app.day?.date == next)
     }
 
+    @MainActor @Test func theCardsUndoAfterALaunchKeepsAClassTheNewListLost() async throws {
+        let app = await reopened(listing: "acd")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        await pressTheCardsUndo(in: app)
+        try await takeTheNewestPress(in: app)
+        await until(within: 5) { shown(app) == "abcd" }
+        #expect(shown(app) == "abcd")
+        #expect(shown(launchedOfflineAfterQuitting(app)) == "abcd")
+    }
+
+    @MainActor private func pressTheCardsUndo(in app: AppModel) async {
+        let asked = FakeServer.waiting("/api/me/signal")
+        app.signal(CardAction(id: "reset", label: "", trip: "b"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == asked + 1 }
+    }
+
+    @MainActor @Test(arguments: [true, false]) func theCardsUndoPutsAClassBackThoughNoListComes(_ theListLostIt: Bool) async throws {
+        let app: AppModel
+        if theListLostIt {
+            app = try await removedAndGoneFromTheList()
+        } else {
+            app = await today("abc")
+            FakeServer.answer("/api/me/day", status: 503)
+            await pressNotGoing(in: app)
+            try await answerNext(200, in: app)
+        }
+        defer { quit(app) }
+        app.removed = nil
+        await pressTheCardsUndo(in: app)
+        try await answerNext(500, in: app)
+        expect("ac", in: app, "the card's Undo failed")
+        await pressTheCardsUndo(in: app)
+        try await takeTheNewestPress(in: app)
+        expect("abc", in: app, "the card's Undo was taken")
+        await skipTheDay(in: app)
+        try await takeTheNewestPress(in: app)
+        expect("", in: app, "the day skipped since")
+        app.signal(CardAction(id: "back", label: "", trip: "day"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 1 }
+        try await takeTheNewestPress(in: app)
+        expect("abc", in: app, "back on campus")
+    }
+
     @MainActor @Test func aRowOnlyAFailedUndoShowedGoesWhenEverythingSinceFails() async throws {
         let app = try await removedAndGoneFromTheList()
         defer { quit(app) }
@@ -746,6 +790,27 @@ extension TokenStoreTests {
         await until(within: 5) { !app.signalling }
         #expect(app.day?.date == OfflineDay.sgtDate(ServerClock.now) && shown(app) == "")
         #expect(shown(launchedOfflineAfterQuitting(app)) == "")
+    }
+
+    @MainActor @Test func notGoingPressedUnderYesterdaysListCountsForToday() async throws {
+        defer { try? turnTheServersClock(by: 0) }
+        try turnTheServersClock(by: -1)
+        let app = await today("abc")
+        defer { quit(app) }
+        try turnTheServersClock(by: 0)
+        FakeServer.hold("/api/me/day")
+        app.dayFetched = nil
+        app.planFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { FakeServer.waiting("/api/me/day") == 1 && !app.loading }
+        await pressNotGoing(in: app)
+        FakeServer.releaseNth(0, "/api/me/day", saying: list("abcd"))
+        await until(within: 5) { shown(app).contains("d") }
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.release("/api/me/day")
+        try await takeTheNewestPress(in: app)
+        #expect(app.day?.date == OfflineDay.sgtDate(ServerClock.now))
+        expect("acd", in: app, "Not going was taken")
     }
 
     @MainActor @Test(arguments: [200, 500]) func yesterdaysRemovalLeavesTodaysListAlone(_ status: Int) async throws {

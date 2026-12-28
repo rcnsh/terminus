@@ -783,6 +783,7 @@ final class AppModel {
                 countLists()
                 switch action.id {
                 case "skipped": leaveOut(action.trip, on: date, press: mine)
+                case "reset": putBack(action.trip, on: date, press: mine)
                 case "away":
                     todayState.skipDay(on: date, press: mine)
                     KeptDay.skipDay(on: date, except: todayState.keysOutlivingSkip(on: date))
@@ -863,7 +864,7 @@ final class AppModel {
         countLists()
         guard let token, let removal = todayState.remove(item) else { return }
         dropSecond()
-        KeptDay.removing(item.key, on: removal.date)
+        KeptDay.holdRow(item.key, on: removal.date)
         let gen = session
         Task {
             do {
@@ -891,6 +892,14 @@ final class AppModel {
         countLists()
         todayState.leaveOut(key, on: date, press: press)
         markKept(key, on: date)
+    }
+
+    private func putBack(_ key: String, on date: String, press: Int) {
+        countLists()
+        KeptDay.holdRow(key, on: date)
+        todayState.putBack(key, on: date, press: press)
+        markKept(key, on: date)
+        todayState.takeRow(of: key, from: WidgetStore.day())
     }
 
     private func countLists() { todayState.listsAsked = KeptDay.asked.last }
