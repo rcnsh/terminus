@@ -210,6 +210,7 @@ function timeTab(next, from, at) {
 
 const ADDED_MAX = 5;
 const added = store([]);
+let heldAdded = [];
 function addedOwner() {
   const who = shownWho();
   return who?.accountTag ? { tag: who.accountTag, isAnonymous: who.email === null } : null;
@@ -226,7 +227,15 @@ function readAdded() {
 function keepAdded(list) {
   added.set(list);
   const owner = addedOwner();
-  local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list } : list));
+  const isHeld = !owner && Boolean(local.json(ADDED_PLACES_KEY)?.owner);
+  heldAdded = isHeld ? list : [];
+  if (!isHeld) local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list } : list));
+}
+function drawAdded() {
+  const kept = readAdded().filter((x) => !heldAdded.some((y) => y.to === x.to));
+  const list = [...heldAdded, ...kept].slice(0, ADDED_MAX);
+  if (heldAdded.length && addedOwner()) keepAdded(list);
+  else added.set(list);
 }
 function claimAdded() {
   const owner = addedOwner();
@@ -280,7 +289,9 @@ async function get(path, early = undefined) {
   const account = accounts;
   const { isNamed, ...answer } = await read(path, early);
   if (account !== accounts) throw movedOn();
+  const wasNamed = accountNamed() !== null;
   nameKeptAccount({ accountTag: answer.owner });
+  if (!wasNamed && accountNamed()) drawAdded();
   if (answer.owner === accountNamed()) return answer;
   if (isNamed || accountNamed() === null) throw movedOn();
   return get(path);
@@ -705,7 +716,7 @@ async function drawKept() {
   if (isWho(who?.data)) nowGuessed(who.data);
   else {
     nameKeptAccount({ accountTag: copies.find((copy) => copy?.owner)?.owner });
-    added.set(readAdded());
+    drawAdded();
   }
   const [known, list] = copies.map((copy) => (isTheirs(copy) ? copy : null));
   if (!isUnclear) await readPressed([known, list]);
@@ -767,6 +778,7 @@ let nearbyPending = 0;
 let nearbyAt = 0;
 const NEARBY_KEEP_MS = 120_000;
 
+const areBoardsKept = () => Boolean(nearby.get().stops) && Date.now() - nearbyAt < NEARBY_KEEP_MS;
 const wasAllowedOnce = (state) => state === 'prompt' && unreported === 'granted';
 
 async function placeForNearby({ timed, opening, state, mine }) {
@@ -798,9 +810,9 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
   if (timed && nearbyPending) return;
   const mine = ++nearbyAsked;
   nearbyFinding.set(false);
-  const none = (text) => {
-    if (timed && nearby.get().stops && Date.now() - nearbyAt < NEARBY_KEEP_MS) return;
-    nearby.set({ text });
+  const none = (text, canAsk = false) => {
+    if (timed && areBoardsKept()) return;
+    nearby.set({ text, canAsk });
     nearbyUpdated.set('');
     nearbyAt = 0;
   };
@@ -820,8 +832,9 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     nearbyFinding.set(false);
     const mayAsk = sent !== null || (await mayLocate());
     if (mine !== nearbyAsked) return;
-    if (!mayAsk && wasAllowedOnce(state) && nearby.get().stops) return;
-    if (!mayAsk) return none(t('Allow location for this site to see the buses near you.'));
+    if (!mayAsk && wasAllowedOnce(state) && areBoardsKept()) return;
+    if (!mayAsk)
+      return none(t('Allow location for this site to see the buses near you.'), Boolean(navigator.geolocation) && state !== 'denied');
     const sentAt = Date.now();
     if (fresh) followNearby({ mine, sent, sentAt, fresh, show });
     const first = await askNearby(sent, sentAt);
@@ -929,7 +942,7 @@ function sayLate(account, say) {
 function nowGuessed(who) {
   people.set(accounts, who);
   me.set(who);
-  added.set(readAdded());
+  drawAdded();
 }
 
 function nowKnown({ who, mark }) {
@@ -939,7 +952,7 @@ function nowKnown({ who, mark }) {
   const wasLive = isLive;
   isLive = true;
   me.set(who);
-  added.set(readAdded());
+  drawAdded();
   claimAdded();
   keepPressed(mark);
   if (!wasLive && !push.get().on) setupPush();
@@ -1034,6 +1047,7 @@ function forgetAccount() {
   if (settings.get().status !== 'loading') settings.set({ status: 'idle', mod: null });
   forgetProfile((say) => sayLate(left, say));
   places.set([]);
+  heldAdded = [];
   added.set([]);
   day.set(null);
   dayAt.set(null);
@@ -1625,7 +1639,9 @@ function NearbyArea() {
   let body;
   if (n.stops) body = html`<${NearbySigns} stops=${n.stops} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
-  else body = html`<p class="hint nb-none" role="status">${n.text}</p>`;
+  else
+    body = html`<p class="hint nb-none" role="status">${n.text}</p>
+      ${n.canAsk && html`<div><button type="button" class="btn small ghost" onClick=${() => refreshNearby({ opening: true })}>${t('Allow location')}</button></div>`}`;
   return html`
     <${Band}><h2 class="tab-title">${t('Nearby')}</h2><//>
     <div class="nb-tab">${body}${when && html`<p class="hint nb-updated">${when}${looking && html`<${Finding} after />`}</p>`}${!when && looking && html`<p class="hint nb-finding"><${Finding} /></p>`}</div>

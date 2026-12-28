@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drawn, openApp } from './_app.mjs';
+import { $, CARD, drawn, openApp } from './_app.mjs';
 
 const PLACE = { to: 'COM3', label: 'COM3' };
 const isKept = () => JSON.parse(localStorage.getItem('added-places'));
@@ -56,4 +56,68 @@ test('an account started without an email does not get the places of one before 
 test('with no account tag from the server the places are kept as they were', async () => {
   await opened({ email: 'a@u.nus.edu' });
   assert.deepEqual(isKept(), [PLACE]);
+});
+
+const OLD = { to: 'PGP', label: 'PGP' };
+const KENT = { kind: 'stop', code: 'KRMRT', label: 'Kent Ridge MRT' };
+const NEW_PLACE = { to: KENT.code, label: KENT.label };
+
+async function openUnknown(owner = { tag: 'A', isAnonymous: false }) {
+  const stored = { 'added-places': JSON.stringify({ owner, list: [OLD] }) };
+  const app = await openApp({ held: ['/api/me'], stored });
+  assert.deepEqual(chips(), [], 'whose places they are is not known yet');
+  const search = async () => {
+    $('.chip-search').click();
+    await drawn();
+    const campus = app.asked.find((x) => /campus/.test(x.path) && !x.done);
+    await campus?.answer({ stops: [], residences: [], destinations: [KENT] });
+    const box = $('.where-box input');
+    box.value = KENT.label;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await drawn();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await drawn();
+  };
+  const known = async (who) => {
+    for (const x of app.asked.filter((one) => one.path === '/api/me' && !one.done)) await x.answer({ onboarding: null, ...who });
+    await drawn();
+  };
+  return { app, search, known };
+}
+
+test('a place searched for before the account is known joins the ones that account had', async () => {
+  const { search, known } = await openUnknown();
+  await search();
+  assert.deepEqual(chips(), [KENT.label]);
+  assert.deepEqual(isKept().list, [OLD], 'the kept list is left alone until then');
+  await known(A);
+  assert.deepEqual(chips(), [KENT.label, 'PGP']);
+  assert.deepEqual(isKept(), { owner: { tag: 'A', isAnonymous: false }, list: [NEW_PLACE, OLD] });
+});
+
+test('a place searched for before the account is known is all that another account gets', async () => {
+  const { search, known } = await openUnknown();
+  await search();
+  await known(B);
+  assert.deepEqual(chips(), [KENT.label]);
+  assert.deepEqual(isKept(), { owner: { tag: 'B', isAnonymous: false }, list: [NEW_PLACE] });
+});
+
+test('a place removed again before the account is known stays removed, and the ones it had stay', async () => {
+  const { search, known } = await openUnknown();
+  await search();
+  $('.chip-added .chip-x').click();
+  await drawn();
+  await known(A);
+  assert.deepEqual(chips(), ['PGP']);
+  assert.deepEqual(isKept().list, [OLD]);
+});
+
+test('an answer that names the account first brings its places, so a search then adds to them', async () => {
+  const { app, search } = await openUnknown();
+  await app.next()[0].answer(CARD, { headers: { 'x-terminus-account': 'A' } });
+  assert.deepEqual(chips(), ['PGP']);
+  await search();
+  assert.deepEqual(chips(), [KENT.label, 'PGP']);
+  assert.deepEqual(isKept().list, [NEW_PLACE, OLD]);
 });

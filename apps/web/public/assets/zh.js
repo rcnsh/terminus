@@ -30,6 +30,7 @@ window.TERMINUS_ZH = {
   'Allow for packed buses': '考虑巴士很挤的情况',
   'Prefer the bus': '优先搭巴士',
   'Wait a few minutes more for a bus rather than walk.': '宁可多等几分钟巴士，也不想步行。',
+  'Allow location': '允许定位',
   'Allow location for this site to see the buses near you.': '允许这个网站使用定位，查看你附近的巴士。',
   'Already a favourite: {0}': '已经收藏了：{0}',
   '{0} removed from favourites': '已取消收藏 {0}',

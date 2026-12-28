@@ -11,11 +11,13 @@ test.beforeEach(() => setNow(NINE));
 const HERE = 1.29;
 const FAR = 1.292;
 const ASK = 'Allow location for this site to see the buses near you.';
+const ALLOW = 'Allow location';
 const FINDING = 'Finding where you are…';
 const stopNamed = (name) => ({ stops: [{ stop: { code: name, name }, board: [] }] });
 const lats = (app) => app.nearby().map((x) => (x.query.lat ? Number(x.query.lat) : null));
 const signs = () => [...document.querySelectorAll('#tab-nearby .plate-name')].map((n) => n.textContent.trim());
 const text = () => $('#tab-nearby .nb-tab').textContent;
+const allow = () => [...document.querySelectorAll('#tab-nearby button')].find((b) => b.textContent === ALLOW);
 const skeleton = () => Boolean($('#tab-nearby [aria-busy]'));
 const open = async (options) => {
   const place = fakePlace(options);
@@ -145,23 +147,27 @@ for (const state of ['prompt', null]) {
   });
 }
 
-test('allowed once, and still reported as not decided: polls ask with the last fix until it is too old, then the boards stay', async () => {
+test('allowed once, and still reported as not decided: polls ask with the last fix until it is too old, and the boards go 2 min later', async () => {
   const { place, app } = await open({ state: 'prompt' });
   await startPolls(app);
   await place.arrives(fixAt(HERE));
   let answered = await answerAll(app);
   const asked = place.asked.length;
-  for (let i = 0; i < 10; i++) {
+  let updatedAt = Date.now();
+  while (Date.now() - updatedAt < minutes(2)) {
+    assert.match(signs().join(), /PGP/);
+    assert.doesNotMatch(text(), /Allow location|Turn on location/);
+    await pass(30_000);
+    const before = answered;
     await everyHalfMinute();
     answered = await answerAll(app, answered);
-    await pass(30_000);
-    assert.match(signs().join(), /PGP/);
+    if (answered > before) updatedAt = Date.now();
+    else if (Date.now() - updatedAt < minutes(2)) await comeBack();
   }
-  await comeBack();
-  await answerAll(app, answered);
-  assert.match(signs().join(), /PGP/);
-  assert.match(text(), /Updated 09:0/);
-  assert.doesNotMatch(text(), /Allow location|Turn on location/);
+  assert.ok(Date.now() - NINE < minutes(6));
+  assert.deepEqual(signs(), []);
+  assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+  assert.doesNotMatch(text(), /Updated/);
   assert.deepEqual(new Set(lats(app)), new Set([HERE]));
   const accs = app.nearby().map((x) => Number(x.query.acc));
   assert.ok(accs.length > 3 && Math.max(...accs) > 100, 'as uncertain as it is old');
@@ -169,8 +175,9 @@ test('allowed once, and still reported as not decided: polls ask with the last f
   assert.equal(place.asked.length, asked);
 
   const sent = app.nearby().length;
-  await app.go('now');
-  await app.go('nearby');
+  allow().click();
+  await drawn();
+  assert.equal(place.waiting.length, 1);
   await place.arrives(fixAt(FAR));
   assert.equal(app.nearby().length, sent + 1);
   assert.equal(lats(app).at(-1), FAR);
@@ -196,11 +203,26 @@ test('allowed once, with a fix too rough from the start: polls keep the home sto
   assert.match(signs().join(), /COM3/);
 });
 
+test('allowed once, and back after the boards are too old to trust: they go at once, and nothing asks for location', async () => {
+  const { place, app } = await open({ state: 'prompt' });
+  await startPolls(app);
+  await place.arrives(fixAt(HERE));
+  await answerAll(app);
+  const asked = place.asked.length;
+  setNow(NINE + minutes(10));
+  await comeBack();
+  assert.deepEqual(signs(), []);
+  assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+  assert.ok(allow());
+  assert.equal(place.asked.length, asked);
+});
+
 test('refused: only the words that ask, and nothing is sent, on opening, on a refresh or on coming back', async () => {
   const { place, app } = await open({ state: 'denied' });
   await startPolls(app);
   await quietFor(app);
   assert.equal(place.asked.length, 0);
+  assert.equal(allow(), undefined, 'the browser would not ask');
   document.dispatchEvent(new Event('visibilitychange'));
   dispatchEvent(new Event('online'));
   await drawn();
@@ -247,6 +269,6 @@ test('the wait for the tab ends on the boards when the fix failed', async () => 
 
 test('the words are in Chinese', () => {
   useLang('zh');
-  for (const en of [ASK, FINDING]) assert.notEqual(t(en), en);
+  for (const en of [ASK, ALLOW, FINDING]) assert.notEqual(t(en), en);
   useLang('en');
 });
