@@ -79,12 +79,18 @@ final class StoreShotsUITests: XCTestCase {
         sleep(5)
         let refresh = springboard.buttons.matching(NSPredicate(format: "label == 'Refresh' OR label == '刷新'"))
         XCTAssertEqual(refresh.count, 2)
-        let clock = DateFormatter()
-        clock.locale = Locale(identifier: "en_US_POSIX")
-        clock.dateFormat = "HH:mm"
+        let clocks = ["HH:mm", "h:mm"].map { format in
+            let clock = DateFormatter()
+            clock.locale = Locale(identifier: "en_US_POSIX")
+            clock.dateFormat = format
+            return clock
+        }
         let current = {
-            let now = NSPredicate(format: "label CONTAINS %@ AND (label CONTAINS 'Now' OR label CONTAINS '现在')", clock.string(from: Date()))
-            return self.springboard.staticTexts.matching(now).count > 0
+            let (now, words) = (Date(), "(label CONTAINS 'Now' OR label CONTAINS '现在')")
+            return clocks.contains { clock in
+                let shown = NSPredicate(format: "label CONTAINS %@ AND \(words)", clock.string(from: now))
+                return self.springboard.staticTexts.matching(shown).count > 0
+            }
         }
         for _ in 0..<4 where !current() {
             let second = Calendar.current.component(.second, from: Date())
