@@ -101,7 +101,12 @@ internal class NearbyView(
 
     fun buses(now: Long): List<StopBus> = first?.let { busesAt(it, now) }.orEmpty()
 
-    fun busesAt(stop: NearbyStop, now: Long): List<StopBus> = NearbyBoard.buses(stop, fetchedAt ?: 0L, now, ServerClock.skewMs)
+    fun busesAt(stop: NearbyStop, now: Long): List<StopBus> {
+        val at = fetchedAt ?: 0L
+        val buses = NearbyBoard.buses(stop, at, now, ServerClock.skewMs)
+        val current = (error == null || error == UPDATING) && now - at <= WidgetModes.NEARBY_OLD_MS
+        return if (current) buses else buses.map { it.copy(current = false) }
+    }
 
     companion object {
         fun of(
@@ -421,8 +426,8 @@ private fun SideRowExplained(b: StopBus, shown: List<StopBus>, inks: Inks, old: 
             when {
                 b.first -> Small(" " + firstLabel(b), inks.muted, 10.sp)
                 b.crowd == "high" -> Small(" " + L.s(R.string.buses_packed), inks.late, 10.sp, bold = true)
-                b.live -> Small(" ● " + L.s(R.string.journey_live), inks.good, 10.sp)
-                else -> Small(" " + L.s(R.string.buses_scheduled), inks.muted, 10.sp)
+                b.liveNow -> Small(" ● " + L.s(R.string.journey_live), inks.good, 10.sp)
+                !b.live -> Small(" " + L.s(R.string.buses_scheduled), inks.muted, 10.sp)
             }
         }
     }
@@ -659,8 +664,8 @@ internal const val NEARBY_PAIR_HEAD_DP = 22f
 private fun Pills(b: StopBus, inks: Inks) {
     if (b.first) return PillText(firstLabel(b), inks.muted, inks)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (b.live) PillText("● " + L.s(R.string.journey_live), inks.good, inks)
-        else PillText(L.s(R.string.buses_scheduled), inks.muted, inks)
+        if (b.liveNow) PillText("● " + L.s(R.string.journey_live), inks.good, inks)
+        else if (!b.live) PillText(L.s(R.string.buses_scheduled), inks.muted, inks)
         val crowd =
             when (b.crowd) {
                 "low" -> L.s(R.string.buses_seats) to inks.good
@@ -669,7 +674,7 @@ private fun Pills(b: StopBus, inks: Inks) {
                 else -> null
             }
         crowd?.let { (word, color) ->
-            Spacer(GlanceModifier.width(4.dp))
+            if (b.liveNow || !b.live) Spacer(GlanceModifier.width(4.dp))
             PillText(word, color, inks)
         }
     }

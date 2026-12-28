@@ -203,7 +203,7 @@ struct WidgetFace {
                     shuttle: false)
             )
         }
-        if let journey, !old { return trip(answer, journey, problem: problem, now: now) }
+        if let journey, !old { return trip(answer, journey, problem: problem, failed: error != nil && error != updating, now: now) }
         if answer.isClassPlan {
             let heading = [card?.phaseText, answer.dest?.label, answer.classAt.map(answer.startsAt)].compactMap { $0 }
                 .joined(separator: " · ")
@@ -226,7 +226,7 @@ struct WidgetFace {
         )
     }
 
-    private static func trip(_ a: NextAnswer, _ j: Journey, problem: String?, now: Date) -> WidgetFace {
+    private static func trip(_ a: NextAnswer, _ j: Journey, problem: String?, failed: Bool, now: Date) -> WidgetFace {
         let bus = j.bus
         let headline = a.leaveHeadline(now: now) ?? L("Leave now")
         let leg: WidgetLeg?
@@ -246,7 +246,10 @@ struct WidgetFace {
             accent: j.leave.flatMap { headline.contains($0) ? $0 : nil },
             late: a.leaveLate,
             sub: problem ?? j.arriveText,
-            pill: bus.map { _ in j.live ? WidgetPill(text: L("Live"), good: true) : WidgetPill(text: L("Estimate"), good: false) },
+            pill: bus.flatMap { _ in
+                guard j.live else { return WidgetPill(text: L("Estimate"), good: false) }
+                return failed ? nil : WidgetPill(text: L("Live"), good: true)
+            },
             leg: leg,
             road: Road.of(j, now: now),
             journey: j

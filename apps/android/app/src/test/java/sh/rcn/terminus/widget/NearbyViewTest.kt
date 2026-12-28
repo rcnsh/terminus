@@ -129,6 +129,17 @@ class NearbyViewTest {
     }
 
     @Test
+    fun busesAreMarkedLiveOnlyWhileTheBoardIsCurrent() {
+        fun marked(v: NearbyView, seconds: Int) = v.buses(after(seconds)).filter { it.liveNow }.map { it.svc }
+        assertEquals(listOf("D2"), marked(view(stop), 60))
+        assertEquals(listOf("D2"), marked(view(stop, error = UPDATING), 60))
+        assertEquals(emptyList<String>(), marked(view(stop, error = "Offline"), 60))
+        assertEquals(emptyList<String>(), marked(view(stop), 190))
+        val offline = view(stop, error = "Offline").buses(after(60))
+        assertEquals("the times stay as they were", listOf(true, false), offline.map { it.live })
+    }
+
+    @Test
     fun noStopsIsNotAnOldBoard() {
         val v = view()
         assertFalse(v.old(after(3_600)))

@@ -251,9 +251,9 @@ private struct NearbySides: View {
                     small(" " + v.firstLabel(b), inks.muted, 10)
                 } else if b.crowd == "high" {
                     small(" " + L("Packed"), inks.late, 10, bold: true)
-                } else if b.live {
+                } else if b.liveNow {
                     small(" ● " + L("Live"), inks.good, 10)
-                } else {
+                } else if !b.live {
                     small(" " + L("Estimate"), inks.muted, 10)
                 }
             }
@@ -415,7 +415,11 @@ struct NearbyPills: View {
             PillView(pill: WidgetPill(text: v.firstLabel(b), good: false), inks: inks)
         } else {
             HStack(spacing: 4) {
-                PillView(pill: b.live ? WidgetPill(text: L("Live"), good: true) : WidgetPill(text: L("Estimate"), good: false), inks: inks)
+                if b.liveNow {
+                    PillView(pill: WidgetPill(text: L("Live"), good: true), inks: inks)
+                } else if !b.live {
+                    PillView(pill: WidgetPill(text: L("Estimate"), good: false), inks: inks)
+                }
                 if let crowd = crowdWords(b.crowd, inks) {
                     Text(verbatim: crowd.0).font(.system(size: 11, weight: .medium)).foregroundStyle(crowd.1).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(inks.chip ?? inks.raised, in: Capsule())

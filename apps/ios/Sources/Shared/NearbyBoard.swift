@@ -13,6 +13,9 @@ struct StopBus: Equatable, Sendable {
     let later: [Date]
     var first = false
     var via: [String] = []
+    var current = true
+
+    var liveNow: Bool { live && current }
 }
 
 enum NearbyBoard {

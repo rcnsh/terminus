@@ -194,6 +194,28 @@ class WidgetFaceTest {
     }
 
     @Test
+    fun aTripThatCouldNotBeCheckedIsNotMarkedLive() {
+        for ((words, folder) in listOf("values" to "", "values-zh" to "zh")) {
+            TestStrings.install(words)
+            val live = Pill(L.s(R.string.journey_live), true)
+            val estimate = Pill(L.s(R.string.buses_scheduled), false)
+            val trips = answers(folder).filterValues { it.card?.phase != "riding" && it.card?.journey?.bus != null }
+            assertTrue(trips.values.any { it.card!!.journey!!.live } && trips.values.any { !it.card!!.journey!!.live })
+            for ((name, a) in trips) {
+                val marked = if (a.card!!.journey!!.live) live else estimate
+                assertEquals(name, marked, face(a).pill)
+                assertEquals("$name: being checked", marked, face(a, error = UPDATING).pill)
+                for (error in listOf(L.s(R.string.offline), L.s(R.string.couldnt_load))) {
+                    val f = face(a, error = error)
+                    assertEquals(name, error, f.sub)
+                    assertEquals("$name: $error", estimate.takeIf { marked == estimate }, f.pill)
+                }
+            }
+        }
+        TestStrings.install()
+    }
+
+    @Test
     fun aFreeDayShowsTheNextClassInATile() {
         TestStrings.install()
         val a = load("free.json")

@@ -10,4 +10,6 @@
     <color name="brand_sky_muted">#36312D</color>
     <color name="brand_page">#FAFAF9</color>
     <color name="brand_chip">#F0EEEB</color>
+    <color name="brand_muted">#6B6560</color>
+    <color name="brand_line">#E7E5E2</color>
 </resources>
