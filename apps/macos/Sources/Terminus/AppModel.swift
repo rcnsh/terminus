@@ -390,8 +390,14 @@ final class AppModel {
         keepDay(for: token)
     }
 
-    private func answered(_ action: CardAction, on date: String?, press: Int, for token: String) {
+    private var listDate: String {
+        let today = OfflineDay.sgtDate(ServerClock.now)
+        return day?.date.map { max($0, today) } ?? today
+    }
+
+    private func answered(_ action: CardAction, on date: String, press: Int, for token: String) {
         switch action.id {
+        case "skipped": todayState.leaveOut(action.trip, on: date, press: press)
         case "away": todayState.skipDay(on: date, press: press)
         case "back": todayState.unskipDay()
         default: return
@@ -515,7 +521,7 @@ final class AppModel {
             let failed = todayState.removalFailed(removal)
             if removed == nil { removedTask?.cancel() }
             keepDay(for: token)
-            guard let failed, !failed.wasPutBack, !failed.wasSkippedSince else { return }
+            guard let failed, failed.isShown, !failed.wasPutBack, !failed.wasSkippedSince else { return }
             removeFailed = (item.key, message)
             removeFailedTask?.cancel()
             removeFailedTask = Task {
@@ -571,7 +577,7 @@ final class AppModel {
     @discardableResult
     private func send(_ action: CardAction, token: String, press: Int = 0) async -> String? {
         let gen = session
-        let date = OfflineDay.sgtDate(ServerClock.now)
+        let date = listDate
         return await send(token: token) { api in
             let a = try await api.signal(action)
             if gen == self.session { self.answered(action, on: date, press: press, for: token) }
