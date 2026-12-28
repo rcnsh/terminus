@@ -366,7 +366,7 @@ test('late whatever you do: the first bus you can catch, then the first second b
   assert.ok(Date.parse(leave.at) <= NOW + 1000, 'leave now');
 });
 
-import { laterChange, leaveOf, secondBusOf, tripEnd } from '../src/answer/trip.ts';
+import { leaveOf, secondBusOf, tripEnd } from '../src/answer/trip.ts';
 import { planOfLeave, sameBus } from '../src/answer/plan.ts';
 import { secondLeavesMs } from '../src/answer/phase.ts';
 import { TWO_BUS_LEAVE } from './_twobus.mjs';
@@ -411,17 +411,4 @@ test('a guessed second bus past the close, or on a day it does not run, still le
     xmas + Math.max(60, headwayFor(GRAPH, 'R1', xmas)) * 1000,
     'R1 does not run on Christmas Day',
   );
-});
-
-test('boarding a later first bus that misses the planned second one moves the second to when you get there, as a guess', () => {
-  const plan = planOfLeave(TWO_BUS_LEAVE, true, 'CG');
-  const reach = TWO_BUS_LEAVE.change.reach;
-  assert.equal(laterChange(plan.change, reach, 0), plan.change);
-  assert.equal(laterChange(plan.change, reach, 60_000), plan.change, 'still there before the planned bus');
-  const shift = 10 * 60_000;
-  const moved = laterChange(plan.change, reach, shift);
-  const there = Date.parse(reach) + shift;
-  assert.equal(Date.parse(moved.board), there);
-  assert.equal(moved.estimated, true);
-  assert.equal(Date.parse(moved.arrive), Date.parse(plan.change.arrive) + there - Date.parse(plan.change.board));
 });

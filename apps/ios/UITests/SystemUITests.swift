@@ -133,7 +133,9 @@ final class SystemUITests: XCTestCase {
         if allow.waitForExistence(timeout: 8) { allow.tap() }
         XCTAssertTrue(app.tabBars.buttons.firstMatch.waitForExistence(timeout: 10))
         sleep(3)
-        guard signal("left", token: token) else { throw XCTSkip("the stub's plan now has no trip to start") }
+        let leave = apiJSON("GET", "/api/me/next", token: token)?["leave"] as? [String: Any]
+        guard let leaveAt = leave?["at"] as? String else { throw XCTSkip("the stub's plan now has no trip to start") }
+        stubPost("/__stub/at?t=\(leaveAt)")
         app.terminate()
         app.launchEnvironment["TERMINUS_RESET"] = "0"
         app.launch()
@@ -155,14 +157,6 @@ final class SystemUITests: XCTestCase {
         XCTAssertTrue(activity.waitForNonExistence(timeout: 10), "Turn off ends it")
         shot("live-activity-off-\(tag)", springboard)
         XCUIDevice.shared.press(.home)
-    }
-
-    func signal(_ kind: String, token: String) -> Bool {
-        let next = apiJSON("GET", "/api/me/next?lat=1.2913&lng=103.7805", token: token)
-        let card = next?["card"] as? [String: Any]
-        let trip = (card?["actions"] as? [[String: Any]])?.first?["trip"] as? String
-        guard let trip else { return false }
-        return apiJSON("POST", "/api/me/signal", token: token, body: ["kind": kind, "trip": trip]) != nil
     }
 
     func testLockScreenWidgets() {

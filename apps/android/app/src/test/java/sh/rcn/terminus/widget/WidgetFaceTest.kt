@@ -87,7 +87,7 @@ class WidgetFaceTest {
     @Test
     fun ridingShowsWhereYouGetOffAndTheBusNearingIt() {
         TestStrings.install()
-        val a = load("riding-live.json")
+        val a = load("assumed-riding.json")
         val f = face(a, now = a.card!!.ride!!.boardMs + 1)
         assertNotNull(f.accent)
         assertTrue(f.headline.contains(f.accent!!))
@@ -110,7 +110,7 @@ class WidgetFaceTest {
             }
         }
         TestStrings.install()
-        val a = load("riding-live.json")
+        val a = load("assumed-riding.json")
         val ride = a.card!!.ride!!
         assertEquals(0xFF8E44C9L, ride.color)
         val older = a.copy(card = a.card.copy(ride = ride.copy(color = null)))
@@ -119,7 +119,7 @@ class WidgetFaceTest {
 
     @Test
     fun anEstimatedArrivalIsMarkedAndALiveOneIsNot() {
-        val ride = JSONObject(File(dir, "riding-live.json").readText())
+        val ride = JSONObject(File(dir, "assumed-riding.json").readText())
         val card = ride.getJSONObject("card")
         fun said(estimated: Boolean?): Face {
             card.getJSONObject("ride").put("estimated", estimated)
@@ -140,7 +140,7 @@ class WidgetFaceTest {
         for ((words, folder) in listOf("values" to "", "values-zh" to "zh")) {
             TestStrings.install(words)
             val rides = answers(folder).filterValues { it.card?.phase == "riding" }
-            assertEquals("$words: ${rides.keys}", 5, rides.size)
+            assertEquals("$words: ${rides.keys}", 4, rides.size)
             for ((name, a) in rides) {
                 val f = face(a, now = a.card!!.staleAtMs!!)
                 assertEquals("$name: headline", a.card.title, f.headline)
@@ -158,17 +158,17 @@ class WidgetFaceTest {
     @Test
     fun aRideIsCurrentUntilTheServersTimeForIt() {
         TestStrings.install()
-        val a = load("riding-live.json")
+        val a = load("assumed-riding.json")
         val f = face(a, now = a.card!!.staleAtMs!! - 1)
         assertFalse(f.dim)
-        assertEquals("Off at UTown 09:15", f.headline)
+        assertEquals("Off at UTown ~09:15", f.headline)
         assertNotNull(f.leg)
     }
 
     @Test
     fun anOldRideSaysWhyItIsNotRefreshedAndThatItIsOld() {
         TestStrings.install()
-        val a = load("riding-live.json")
+        val a = load("assumed-riding.json")
         val old = a.card!!.staleAtMs!!
         assertEquals("Updating…", face(a, error = UPDATING, now = old).sub)
         assertEquals("Offline · These times are old", face(a, error = "Offline", now = old).sub)
@@ -270,7 +270,7 @@ class WidgetFaceTest {
             assertEquals("$error: the times stay", face(place).headline to face(place).leg, f.headline to f.leg)
             assertFalse("$error", f.dim)
         }
-        val riding = load("riding-live.json")
+        val riding = load("assumed-riding.json")
         assertEquals(true, face(riding).road.bus?.live)
         assertEquals(false, face(riding, error = "Offline").road.bus?.live)
         assertEquals(face(riding).headline, face(riding, error = "Offline").headline)

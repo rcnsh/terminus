@@ -75,7 +75,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         let rowOfA = try #require(app.day?.items.first)
         #expect(TokenStore.write(tokenB))
-        if onTheList { app.removeFromToday(rowOfA) } else { app.signal(CardAction(id: "boarded", label: "", trip: "a-trip")) }
+        if onTheList { app.removeFromToday(rowOfA) } else { app.signal(CardAction(id: "away", label: "", trip: "a-trip")) }
         #expect(app.plan == nil && app.day == nil)
         await until { app.plan?.label == "CARD OF B" && app.day?.note == "B" }
         #expect(!FakeServer.asked.contains("/api/me/signal"))
@@ -129,7 +129,7 @@ extension TokenStoreTests {
         #expect(again.plan?.label == "CARD OF A")
         try replaceOnDisk(with: tokenB)
         FakeServer.answer("/api/me/next", status: 503)
-        again.signal(CardAction(id: "boarded", label: "", trip: "a-trip"))
+        again.signal(CardAction(id: "away", label: "", trip: "a-trip"))
         #expect(again.plan == nil && again.day == nil)
         await until { !again.loading && FakeServer.senders("/api/me/next").contains(tokenB) }
         #expect(!FakeServer.asked.contains("/api/me/signal"))
@@ -180,7 +180,7 @@ extension TokenStoreTests {
         try await Task.sleep(for: .milliseconds(200))
         try FileManager.default.removeItem(at: TokenStore.fileURL)
         let before = FakeServer.asked.count
-        app.signal(CardAction(id: "boarded", label: "", trip: "a-trip"))
+        app.signal(CardAction(id: "away", label: "", trip: "a-trip"))
         await until(within: 3) { !app.paired }
         #expect(!app.paired && app.plan == nil && app.day == nil)
         #expect(FakeServer.asked.count == before)

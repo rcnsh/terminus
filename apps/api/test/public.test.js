@@ -24,7 +24,8 @@ import { headwayFor, inService } from '../src/answer/hours.ts';
 import { feedFor } from '../src/answer/departures.ts';
 import { collectArrivals, mergeFeeds } from '../src/answer/answer.ts';
 import { planOfLeave } from '../src/answer/plan.ts';
-import { leaveOf } from '../src/answer/trip.ts';
+import { leaveOf, loadDay, updateTrip } from '../src/answer/trip.ts';
+import { ASSUME_MS } from '../src/answer/phase.ts';
 import { leaveBy } from '../src/answer/leave.ts';
 import { PUBLIC, RIDE, WALK } from '../src/config.ts';
 import pub from '../data/public.json' with { type: 'json' };
@@ -448,7 +449,7 @@ test('a kept plan for a public bus keeps its fare mark and its route', () => {
   assert.equal(again.route, '151/2');
 });
 
-test('"On it" for a public bus keeps its fare mark and route, so the ride is followed on its own route and feed', async () => {
+test('a ride on a public bus is followed on its own route and feed', async () => {
   const publicStops = { 16189: [{ ServiceNo: '95', buses: [{ etaS: 90, dest: '16009' }] }] };
   const fetch = makeFetch({ byStop: { IT: [{ name: 'A2', arrivalTime: '9', nextArrivalTime: '19' }] }, publicStops });
   installGlobals(fetch, FROZEN_NOW);
@@ -461,11 +462,13 @@ test('"On it" for a public bus keeps its fare mark and route, so the ride is fol
   const before = await send(env, `/api/me/next${q}`, { cookie }).then((r) => r.json());
   assert.equal(before.leave.svc, '95');
   assert.equal(before.leave.paid, true);
-  const on = await send(env, `/api/me/signal${q}`, {
-    method: 'POST',
-    cookie,
-    body: { kind: 'boarded', lat: AT_IT.lat, lon: AT_IT.lon },
-  }).then((r) => r.json());
+  const user = env.DB._db.prepare('SELECT id FROM users').get().id;
+  const trip = '4:560:KR-MRT';
+  const seen = { ...planOfLeave(before.leave, true, 'KR-MRT'), seen: true };
+  const { revs } = await loadDay(env, user, FROZEN_NOW);
+  await updateTrip(env, user, { plans: { [trip]: seen }, basis: { [trip]: revs?.[trip] ?? 0 } }, FROZEN_NOW);
+  installGlobals(fetch, Date.parse(before.leave.board) + ASSUME_MS);
+  const on = await send(env, '/api/me/next', { cookie }).then((r) => r.json());
   assert.equal(on.card.phase, 'riding');
   assert.equal(on.card.ride?.svc, '95');
   assert.deepEqual([on.card.ride.stops[0].code, on.card.ride.stops.at(-1).code], ['IT', 'KR-MRT-OPP']);

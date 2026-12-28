@@ -7,15 +7,14 @@ import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
 import { alongNear } from '../map/buses.ts';
-import { isoSeconds, shortStop } from './format.ts';
+import { shortStop } from './format.ts';
 import { inBackground, timed } from '../timing.ts';
 import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, SEED_REV, distrustDayRow, readsDayRows, writeDayRow } from './triprow.ts';
 
 export type Phase = 'idle' | 'due' | 'heading' | 'waiting' | 'riding' | 'missed' | 'arrived';
 
-export const SIGNALS = ['boarded', 'missed', 'skipped', 'left', 'arrived', 'location', 'reset', 'away', 'back'] as const;
-export type SignalKind = (typeof SIGNALS)[number];
+export const SIGNALS = ['skipped', 'reset', 'away', 'back'] as const;
 
 export interface Plan {
   svc: string;
@@ -32,7 +31,6 @@ export interface Plan {
   rideS?: number;
   stopCode?: string;
   alightCode?: string;
-  plate?: string;
   paid?: true;
   route?: string;
   seen?: true;
@@ -116,14 +114,6 @@ export function secondBusOf(l: Pick<Leave, 'change' | 'arrive' | 'off' | 'offCod
   };
 }
 
-export function laterChange(c: Plan | undefined, reach: string | null | undefined, shiftMs: number): Plan | undefined {
-  if (!c?.board || !reach || shiftMs <= 0) return c;
-  const there = Date.parse(reach) + shiftMs;
-  const by = there - Date.parse(c.board);
-  if (by <= 0) return c;
-  return { ...c, board: isoSeconds(there), ...(c.arrive ? { arrive: isoSeconds(Date.parse(c.arrive) + by) } : {}), estimated: true };
-}
-
 export interface Ride {
   svc: string;
   color: string;
@@ -170,12 +160,10 @@ export function seenOnBus(b: Plan, lat: number, lon: number, nowMs: number): boo
 }
 
 export interface TripRecord {
-  kind: Exclude<SignalKind, 'location' | 'reset' | 'away' | 'back'>;
+  kind: 'skipped' | 'arrived';
   at: number;
   away?: boolean;
   label?: string;
-  boarded?: Plan;
-  missed?: string | null;
 }
 
 export interface DayRecord {
@@ -210,7 +198,6 @@ export function tripRev(day: DayRecord | null, key: string): number {
 
 export const ON_RIDE_M = 60;
 const WALK_MAX_MS = WALK.speedMs * 1.5;
-export const PLATE_WINDOW_S = 5 * 60;
 
 export { sgtDate };
 
@@ -223,29 +210,23 @@ export const HOME_GRACE_MS = 10 * 60_000;
 export function dayState(day: DayRecord | null): {
   skipped: Set<string>;
   done: Set<string>;
-  missed: Set<string>;
   homeBy: Map<string, number>;
   away: boolean;
 } {
   const skipped = new Set<string>();
   const done = new Set<string>();
-  const missed = new Set<string>();
   const homeBy = new Map<string, number>();
   let away = false;
   for (const [k, r] of Object.entries(day?.trips ?? {})) {
     if (r.kind === 'skipped') skipped.add(k);
     if (r.kind === 'arrived') done.add(k);
-    if (r.kind === 'missed') missed.add(k);
     if (r.away) away = true;
   }
-  for (const k of new Set([...Object.keys(day?.plans ?? {}), ...Object.keys(day?.trips ?? {})])) {
-    const r = day?.trips[k];
-    const boarded = r?.kind === 'boarded' && r.boarded ? tripEnd(r.boarded) : null;
-    const planned = day?.plans?.[k];
-    const end = boarded ?? (planned && tripEnd(planned));
-    if (isHomeKey(k) && end && !missed.has(k)) homeBy.set(k, Date.parse(end) + HOME_GRACE_MS);
+  for (const [k, plan] of Object.entries(day?.plans ?? {})) {
+    const end = tripEnd(plan);
+    if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + HOME_GRACE_MS);
   }
-  return { skipped, done, missed, homeBy, away };
+  return { skipped, done, homeBy, away };
 }
 
 function stub(env: Env, userId: string): DurableObjectStub | null {

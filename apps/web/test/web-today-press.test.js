@@ -459,27 +459,26 @@ test('walks of removals, undos, replies and lists in any order: each class is as
 const STEP = { trip: CS, earlier: 'x', earlierLabel: 'Earlier', later: 'y', laterLabel: 'Later' };
 const ON_THE_WAY = {
   ...CARD,
-  card: { ...CARD.card, step: STEP, actions: ['boarded', 'missed', 'arrived'].map((id) => ({ id, label: id, trip: CS })) },
+  card: { ...CARD.card, step: STEP, actions: [] },
 };
 const cardButton = (label) => [...document.querySelectorAll('.app-card button')].find((x) => x.textContent.includes(label));
 const LOST = "Couldn't reach terminus. Check your connection.";
 const REFUSED = 'That bus has gone.';
 const saidOnce = () => document.querySelector('.toast.show [role="status"]')?.textContent ?? null;
 
-for (const label of ['boarded', 'missed', 'arrived', 'Later'])
-  test(`“${label}” on the card: a request that fails or is refused is said, and one whose reply cannot be read is not`, async () => {
-    for (const [end, said] of [
-      [(x) => x.fails(), LOST],
-      [(x) => x.answer({ error: 'that bus has gone' }, { status: 400 }), REFUSED],
-      [(x) => x.garbled(), null],
-    ]) {
-      const app = await openApp();
-      await app.day()[0].answer(DAY);
-      await app.next()[0].answer(ON_THE_WAY);
-      cardButton(label).click();
-      await settle(20);
-      await end(app.asked.find((x) => /\/api\/me\/(signal|step)$/.test(x.path)));
-      assert.equal(saidOnce(), said);
-      assert.equal(cardButton(label).disabled, false);
-    }
-  });
+test('“Later” on the card: a request that fails or is refused is said, and one whose reply cannot be read is not', async () => {
+  for (const [end, said] of [
+    [(x) => x.fails(), LOST],
+    [(x) => x.answer({ error: 'that bus has gone' }, { status: 400 }), REFUSED],
+    [(x) => x.garbled(), null],
+  ]) {
+    const app = await openApp();
+    await app.day()[0].answer(DAY);
+    await app.next()[0].answer(ON_THE_WAY);
+    cardButton('Later').click();
+    await settle(20);
+    await end(app.asked.find((x) => /\/api\/me\/step$/.test(x.path)));
+    assert.equal(saidOnce(), said);
+    assert.equal(cardButton('Later').disabled, false);
+  }
+});

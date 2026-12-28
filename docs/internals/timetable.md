@@ -116,9 +116,7 @@ capped at midnight.
 `classKey` joins weekday, arrival minute and destination. Changing the
 label alone doesn't create a different trip. Suppress skipped entries.
 An arrival can mark a trip done early. At 15 minutes after its start
-an unfinished class stops being the next trip. A missed class can
-still need a new bus but cannot supply the assumed origin for the
-following class.
+an unfinished class stops being the next trip.
 
 An imported class can let out early. For planning, subtract 30 minutes
 from its end, keeping at least 15 minutes after the start. A missing
@@ -149,10 +147,8 @@ choose a later bus.
 use a known ride or plan for the next class. Otherwise only the next
 class uses the current location. Later ones use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
-same [gate](feeds.md) as the card. A ride with a known plate reads the
-board where you get off, as the card does: one stop, or none within
-15 seconds of the card. A failed leave calculation leaves
-the row visible. The whole list can be reused within the same minute
+same [gate](feeds.md) as the card. A ride reads no board. A failed leave
+calculation leaves the row visible. The whole list can be reused within the same minute
 for the same account, profile, day record, clock, preferences, rough
 location and language. This is separate from the two-minute allowance
 for an individual later board.

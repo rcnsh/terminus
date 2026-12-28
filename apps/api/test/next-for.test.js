@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lastBusWarning, nextFor, rideToday } from '../src/answer/next.ts';
+import { lastBusWarning, nextFor } from '../src/answer/next.ts';
 import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
 import { answerFor } from '../src/answer/answer.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { indexGraph } from '../src/answer/resolve.ts';
-import { LABEL_MAX } from '../src/config.ts';
 import { withLang } from '../src/i18n.ts';
 
 const NOW = Date.parse('2026-08-27T02:00:00Z');
@@ -75,28 +74,6 @@ test('walking straight to a class, the timing is the walk itself', async () => {
   assert.equal(a.timing.status, 'on-time');
 });
 
-test('in a class with a long name, the label keeps to its limit and the detail follows', async () => {
-  const label = 'A seminar on the history of buses in Singapore, week by week';
-  assert.equal(label.length, 60);
-  const manual = [classAt(570, { endMin: 660, label })];
-  for (const place of [undefined, true]) {
-    const r = rider({ manual: [{ ...manual[0], ...(place ? { place } : {}) }] });
-    const boarded = {
-      svc: 'D2',
-      stop: 'PGP',
-      stopCode: 'PGP',
-      board: '2026-08-27T01:15:00Z',
-      arrive: '2026-08-27T01:25:00Z',
-      alightCode: 'UTOWN',
-    };
-    const day = { date: '2026-08-27', trips: { '4:570:UTOWN': { kind: 'boarded', at: at('09:15'), boarded } } };
-    const { body } = await nextFor({}, ctx, deps, { ...r, day }, { at: NOWHERE, place: null, to: null, h12: false }, at('09:40'));
-    assert.equal(body.arrived, true);
-    assert.equal(body.label.length, LABEL_MAX, body.label);
-    assert.equal(body.dest.label, label);
-  }
-});
-
 test('waiting for a second bus with no live time, a bus due any second is "~1 min", never "~now"', async () => {
   const change = {
     svc: 'P',
@@ -108,7 +85,7 @@ test('waiting for a second bus with no live time, a bus due any second is "~1 mi
     rideS: 880,
     estimated: true,
   };
-  const boarded = {
+  const plan = {
     svc: 'K',
     stop: 'PGP',
     stopCode: 'PGP',
@@ -116,32 +93,21 @@ test('waiting for a second bus with no live time, a bus due any second is "~1 mi
     arrive: '2026-08-27T01:25:00Z',
     alightCode: 'KV',
     change,
+    seen: true,
   };
-  const day = { date: '2026-08-27', trips: { '4:600:UTOWN': { kind: 'boarded', at: at('09:10'), boarded } } };
+  const day = { date: '2026-08-27', trips: {}, plans: { '4:600:UTOWN': plan } };
   const r = { ...rider({ manual: [classAt(600)] }), day };
   const a = await next(r, { at: NOWHERE }, at('09:30'));
   assert.equal(a.card.phase, 'waiting');
   assert.equal(a.label, 'P · ~1 min');
 });
 
-test('early for a class the heading still calls it the next class, and once it starts it does not', async () => {
-  const boarded = {
-    svc: 'D2',
-    stop: 'PGP',
-    stopCode: 'PGP',
-    board: '2026-08-27T01:15:00Z',
-    arrive: '2026-08-27T01:25:00Z',
-    alightCode: 'UTOWN',
-  };
-  const day = { date: '2026-08-27', trips: { '4:600:UTOWN': { kind: 'boarded', at: at('09:15'), boarded } } };
-  const r = { ...rider({ manual: [classAt(600)] }), day };
-  const early = await next(r, { at: NOWHERE }, at('09:40'));
+test('early for a class the heading still calls it the next class', async () => {
+  const day = { date: '2026-08-27', trips: { '4:600:UTOWN': { kind: 'arrived', at: at('09:35') } } };
+  const early = await next({ ...rider({ home: { stops: ['PGP'] }, manual: [classAt(600)] }), day }, { at: NOWHERE }, at('09:40'));
   assert.equal(early.label, "You're there");
   assert.equal(early.card.heading, 'Next class · GEA1000 @ UTown');
   assert.equal('beforeClass' in early, false);
-  const started = await next(r, { at: NOWHERE }, at('10:05'));
-  assert.equal(started.label, 'In GEA1000 @ UTown');
-  assert.equal(started.card.heading, 'GEA1000 @ UTown');
 });
 
 test('the last-bus warning on two buses names the one that stops first', () => {
@@ -179,27 +145,6 @@ test('the arrival in the timing is marked by its own bus, not by the one to leav
   assert.equal(a.leave.estimated, true);
   assert.equal(a.bus.estimated, false);
   assert.match(a.timing.text, /^Arrive \d\d:\d\d · /);
-});
-
-test('Today’s ride keeps the saved bus, as an estimate, when its board cannot be read', async (t) => {
-  const said = t.mock.method(console, 'error', () => {});
-  const down = {
-    ...deps,
-    collectArrivals: async () => {
-      throw new Error('down');
-    },
-  };
-  const ride = {
-    svc: 'D2',
-    stop: 'PGP',
-    stopCode: 'PGP',
-    board: null,
-    arrive: '2026-08-27T02:10:00Z',
-    alightCode: 'UTOWN',
-    plate: 'SBS1A',
-  };
-  assert.deepEqual(await rideToday({}, ctx, down, ride, NOWHERE, NOW), { phase: 'riding', b: ride, live: false });
-  assert.equal(said.mock.callCount(), 1);
 });
 
 test('at the stop for a bus known only by its headway, the card is about that bus though walking is now quicker', async () => {

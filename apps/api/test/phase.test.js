@@ -15,7 +15,7 @@ import {
   tripPhase,
 } from '../src/answer/phase.ts';
 import { planOfLeave } from '../src/answer/plan.ts';
-import { HOME_GRACE_MS, dayState, tripEnd } from '../src/answer/trip.ts';
+import { HOME_GRACE_MS, tripEnd } from '../src/answer/trip.ts';
 import { cardFor } from '../src/answer/card.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { FROZEN_NOW } from './_stubs.mjs';
@@ -30,27 +30,26 @@ const nowhere = { lat: null, lon: null };
 const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 const pgp = GRAPH.stops.find((s) => s.code === 'PGP');
 
-function fixtureFeed({ live = {}, second = null, next = null } = {}) {
+function fixtureFeed({ second = null, next = null } = {}) {
   const asked = [];
   return {
     asked,
     look: {
-      liveArrival: async (b) => (asked.push(`live ${b.svc}`), live[b.svc] ?? null),
       secondBus: async (b) => (asked.push(`second ${b.change.svc}`), second ? second(b.change) : { change: b.change, live: false }),
       nextArrival: async (b) => (asked.push(`next ${b.svc}`), next),
     },
   };
 }
 
-function tripOf(answer, { rec, bus = null, at = nowhere, home = null, classAtMs = null, fresh = answer } = {}) {
-  return { at, rec, home, classAtMs, planned: async () => ({ fresh, answer, bus }) };
+function tripOf(answer, { bus = null, at = nowhere, home = null, classAtMs = null, fresh = answer } = {}) {
+  return { at, home, classAtMs, planned: async () => ({ fresh, answer, bus }) };
 }
 
 const phaseAt = async (trip, ms, look = fixtureFeed().look) => phaseOf((await tripPhase(trip, ms, look)).verdict);
 
 const leaveAt = (ms) => ({ asOf: iso(FROZEN_NOW), stop: { code: 'PGP' }, leave: { at: iso(ms), svc: 'D2' }, arrived: false });
 
-test('phases follow the clock until a signal says otherwise, and say when they next change', async () => {
+test('phases follow the clock and the location, and say when they next change', async () => {
   const now = FROZEN_NOW;
   const idle = leaveAt(now + 10 * MIN);
   assert.equal(await phaseAt(tripOf(idle), now), 'idle');
@@ -63,8 +62,6 @@ test('phases follow the clock until a signal says otherwise, and say when they n
   assert.equal(await phaseAt(tripOf(leaveAt(now - MIN)), now), 'heading');
   assert.equal((await tripPhase(tripOf(leaveAt(now - MIN)), now, fixtureFeed().look)).changesAt, null, 'heading, with no bus to leave');
   assert.equal(await phaseAt(tripOf(idle, { at: { lat: pgp.lat, lon: pgp.lon } }), now), 'waiting', 'at the stop');
-  assert.equal(await phaseAt(tripOf(leaveAt(now - MIN), { rec: { kind: 'boarded', at: now } }), now), 'riding');
-  assert.equal(await phaseAt(tripOf(leaveAt(now - MIN), { rec: { kind: 'missed', at: now } }), now), 'missed');
   assert.equal(await phaseAt(tripOf({ ...leaveAt(now), arrived: true }), now), 'arrived');
 });
 
@@ -82,31 +79,6 @@ test('at the stop before the leave-by, the card changes when the bus goes; the T
   assert.deepEqual(evening.wakesAt, { at: now + 10 * MIN - DUE_MS, leave: true });
   const away = await tripPhase(tripOf(answer, { bus }), now, fixtureFeed().look);
   assert.deepEqual(away.wakesAt, away.changesAt, 'with no location, the two are the same');
-});
-
-test('on a later bus home than planned, you are home once that bus has had time to get you there, not by the plan', async () => {
-  const now = FROZEN_NOW;
-  const plan = { svc: 'D2', board: iso(now - 30 * MIN), arrive: iso(now - 20 * MIN) };
-  const boarded = { ...plan, board: iso(now - 10 * MIN), arrive: iso(now), plate: 'PD123X' };
-  const rec = { kind: 'boarded', at: now - 10 * MIN, boarded };
-  const homeBy = dayState({ date: '2026-08-27', trips: { 'home:660': rec }, plans: { 'home:660': plan } }).homeBy.get('home:660');
-  const trip = tripOf(leaveAt(now - 35 * MIN), { bus: plan, rec, home: { lastEndMs: now - 60 * MIN, homeBy } });
-  const { verdict, changesAt } = await tripPhase(trip, now - 5 * MIN, fixtureFeed().look);
-  assert.equal(phaseOf(verdict), 'riding');
-  const planned = Date.parse(plan.arrive) + HOME_GRACE_MS;
-  assert.equal(await phaseAt(trip, planned), 'riding', "the plan's home-by passes on the bus");
-  assert.deepEqual(changesAt, { at: Date.parse(boarded.arrive) + RIDE_GRACE_MS, leave: false });
-  assert.equal((await tripPhase(trip, changesAt.at, fixtureFeed().look)).verdict.kind, 'home');
-});
-
-test("on a bus home whose arrival nobody knows, you are home by the plan's, not an hour after the class", async () => {
-  const now = FROZEN_NOW;
-  const plan = { svc: 'D2', board: iso(now - 30 * MIN), arrive: iso(now - 20 * MIN) };
-  const rec = { kind: 'boarded', at: now - 30 * MIN, boarded: { ...plan, arrive: null } };
-  const homeBy = dayState({ date: '2026-08-27', trips: { 'home:660': rec }, plans: { 'home:660': plan } }).homeBy.get('home:660');
-  assert.equal(homeBy, Date.parse(plan.arrive) + HOME_GRACE_MS);
-  const trip = tripOf(leaveAt(now - 35 * MIN), { bus: plan, rec, home: { lastEndMs: now - 60 * MIN, homeBy } });
-  assert.equal((await tripPhase(trip, homeBy, fixtureFeed().look)).verdict.kind, 'home');
 });
 
 test('a rule that throws at a later moment fails the call: it is not taken as a change', async () => {
@@ -127,52 +99,6 @@ test('a rule that throws at a later moment fails the call: it is not taken as a 
   );
   const located = tripOf(leaveAt(now + 10 * MIN), { home: homeByThrowingAfterFirstRead(), at: { lat: pgp.lat + 0.01, lon: pgp.lon } });
   await assert.rejects(tripPhase(located, now, fixtureFeed().look), TypeError, "with a location, the object's view from nowhere reads it");
-});
-
-test('on a bus home that the feed has running late, the trip home is not over at its home-by but when the feed has that bus there', async () => {
-  const now = FROZEN_NOW;
-  const boarded = { svc: 'D2', board: iso(now - 10 * MIN), arrive: iso(now + 10 * MIN), plate: 'PD123X' };
-  const rec = { kind: 'boarded', at: now - 10 * MIN, boarded };
-  const homeBy = dayState({ date: '2026-08-27', trips: { 'home:660': rec } }).homeBy.get('home:660');
-  assert.equal(homeBy, now + 10 * MIN + HOME_GRACE_MS);
-  const live = now + 25 * MIN;
-  const feed = fixtureFeed({ live: { D2: iso(live) } });
-  const trip = tripOf(leaveAt(now - 15 * MIN), { bus: boarded, rec, home: { lastEndMs: now - 60 * MIN, homeBy } });
-  const { verdict, changesAt } = await tripPhase(trip, now, feed.look);
-  assert.equal(phaseOf(verdict), 'riding');
-  assert.deepEqual(changesAt, { at: live, leave: false }, 'not at the home-by, mid-ride');
-  assert.deepEqual(feed.asked, ['live D2'], 'the feed read once, for the bus you are on');
-  const quiet = fixtureFeed({ live: { D2: iso(live) } });
-  assert.equal((await tripPhase(trip, live, quiet.look)).verdict.kind, 'home');
-  assert.deepEqual(quiet.asked, [], "a request that doesn't read the feed still goes by the plan");
-  assert.equal(
-    (await tripPhase(trip, homeBy, fixtureFeed({ live: { D2: iso(live) } }).look)).verdict.kind,
-    'home',
-    'past the home-by, no feed read: by the plan',
-  );
-});
-
-test('on a bus home seen ridden that the feed has running late, the Trip object does not wake at the home-by to say you are home', async () => {
-  const now = FROZEN_NOW;
-  const plan = {
-    svc: 'A2',
-    stop: 'PGP',
-    stopCode: 'PGP',
-    alightCode: 'HSSML-OPP',
-    board: iso(now - 8 * MIN),
-    arrive: iso(now + 2 * MIN),
-    seen: true,
-  };
-  const homeBy = dayState({ date: '2026-08-27', trips: {}, plans: { 'home:660': plan } }).homeBy.get('home:660');
-  const live = now + 30 * MIN;
-  const trip = tripOf(leaveAt(now - 15 * MIN), { bus: plan, home: { lastEndMs: now - 60 * MIN, homeBy } });
-  const feed = fixtureFeed({ live: { A2: iso(live) } });
-  const { verdict, changesAt, wakesAt } = await tripPhase(trip, now, feed.look);
-  assert.equal(verdict.kind, 'seen');
-  assert.ok(homeBy < live);
-  assert.deepEqual(changesAt, { at: live, leave: false });
-  assert.deepEqual(wakesAt, changesAt);
-  assert.deepEqual(feed.asked, ['live A2']);
 });
 
 test('a class trip is over LATE_GRACE_MIN after the class starts: the next trip is planned then', async () => {
@@ -236,25 +162,12 @@ test('a request whose location decides nothing works out the next change once, a
   assert.equal(asked, 1, 'on the road but no further than you could walk: seenOnBus says no once, and stays no');
 });
 
-test('the evening trip home, on the bus you said, rides until that bus has got you there, then is over', async () => {
-  const now = FROZEN_NOW;
-  const boarded = { svc: 'D2', board: iso(now - 5 * MIN), arrive: iso(now + 10 * MIN) };
-  const rec = { kind: 'boarded', at: now - 5 * MIN, boarded };
-  const at = { lat: pgp.lat + 0.01, lon: pgp.lon };
-  const riding = await answerPhase(leaveAt(now - 10 * MIN), rec, at, now);
-  assert.equal(riding.phase, 'riding');
-  const end = Date.parse(boarded.arrive) + RIDE_GRACE_MS;
-  assert.deepEqual(riding.changesAt, { at: end, leave: false });
-  assert.deepEqual(riding.wakesAt, { at: end, leave: false });
-  assert.equal((await answerPhase(leaveAt(now - 10 * MIN), rec, at, end)).phase, 'arrived');
-});
-
 const reach = Date.parse(TWO_BUS_LEAVE.change.reach);
 const board = Date.parse(TWO_BUS_LEAVE.change.board);
-const onTwo = (plan) => tripOf(leaveAt(FROZEN_NOW), { rec: { kind: 'boarded', at: FROZEN_NOW, boarded: plan } });
+const onTwo = (plan) => tripOf(leaveAt(FROZEN_NOW), { bus: { ...plan, seen: true } });
 const stageAt = async (plan, ms, look) => {
   const { verdict } = await tripPhase(onTwo(plan), ms, look ?? fixtureFeed().look);
-  return verdict.on === null ? 'there' : verdict.on.phase === 'waiting' ? 'change' : verdict.on.b.change ? 'first' : 'second';
+  return verdict.kind === 'gone' ? 'over' : verdict.on.phase === 'waiting' ? 'change' : verdict.on.b.change ? 'first' : 'second';
 };
 
 test('a trip that changes buses is on the first bus, at the change, then on the second, and says when each comes', async () => {
@@ -263,14 +176,11 @@ test('a trip that changes buses is on the first bus, at the change, then on the 
   assert.equal((await tripPhase(onTwo(plan), reach - MIN, fixtureFeed().look)).changesAt.at, reach);
   assert.equal(await stageAt(plan, reach), 'change');
   assert.equal((await tripPhase(onTwo(plan), reach, fixtureFeed().look)).changesAt.at, board + CHANGE_GRACE_MS);
-  const late = fixtureFeed({ live: { K: iso(reach + 2 * MIN) } });
-  assert.equal(await stageAt(plan, reach + MIN, late.look), 'first', 'the feed still has the first bus on its way');
-  assert.equal((await tripPhase(onTwo(plan), reach + MIN, late.look)).changesAt.at, reach + 2 * MIN);
   assert.equal(await stageAt(plan, board + CHANGE_GRACE_MS - 1), 'change');
   assert.equal(await stageAt(plan, board + CHANGE_GRACE_MS), 'second');
   const end = Date.parse(tripEnd(plan));
   assert.equal((await tripPhase(onTwo(plan), board + CHANGE_GRACE_MS, fixtureFeed().look)).changesAt.at, end + RIDE_GRACE_MS);
-  assert.equal(await stageAt(plan, end + RIDE_GRACE_MS), 'there');
+  assert.equal(await stageAt(plan, end + RIDE_GRACE_MS), 'over');
 });
 
 test('a guessed second bus keeps you at the change for a headway, and a later one from the feed for as long as it is due', async () => {
@@ -292,10 +202,10 @@ test('the feed is asked only for what the phase needs now, and working out the n
   const feed = fixtureFeed();
   const { changesAt } = await tripPhase(onTwo(plan), reach - MIN, feed.look);
   assert.equal(changesAt.at, reach);
-  assert.deepEqual(feed.asked, ['live K'], 'the first bus only: not the change stop, nor the stop you get off at');
+  assert.deepEqual(feed.asked, [], 'on the first bus: not the change stop, nor the stop you get off at');
   const atChange = fixtureFeed();
   await tripPhase(onTwo(plan), reach + MIN, atChange.look);
-  assert.deepEqual(atChange.asked, ['live K', 'second P']);
+  assert.deepEqual(atChange.asked, ['second P']);
   const none = fixtureFeed();
   await tripPhase(tripOf(leaveAt(FROZEN_NOW + 10 * MIN)), FROZEN_NOW, none.look);
   assert.deepEqual(none.asked, [], 'nothing asked for a trip not on a bus');
@@ -313,12 +223,9 @@ const goldenTrips = fs
     plan: planOfLeave(answer.leave, false, answer.dest?.to ?? ''),
   }));
 
-const SIGNALS = {
+const TRIPS = {
   quiet: (plan) => ({ bus: plan }),
   seen: (plan) => ({ bus: { ...plan, seen: true } }),
-  boarded: (plan, now) => ({ bus: plan, rec: { kind: 'boarded', at: now, boarded: plan } }),
-  left: (plan, now) => ({ bus: plan, rec: { kind: 'left', at: now } }),
-  missed: (plan, now) => ({ bus: plan, rec: { kind: 'missed', at: now } }),
   home: (plan, now) => ({
     bus: plan,
     home: { lastEndMs: now - 10 * MIN, homeBy: Date.parse(tripEnd(plan) ?? plan.board) + HOME_GRACE_MS },
@@ -334,13 +241,11 @@ test('for every golden trip, the phase holds until changesAt and differs at it, 
     const leave = Date.parse(answer.leave.at);
     const end = Date.parse(tripEnd(plan) ?? plan.board);
     const fixtures = {
-      live: plan.arrive ? { [plan.svc]: iso(Date.parse(plan.arrive) + 2 * MIN) } : {},
       second: (c) => ({ change: { ...c, board: iso(Date.parse(c.board) + MIN) }, live: true }),
       next: iso(end + 12 * MIN),
     };
     const feed = fixtureFeed(fixtures).look;
     const readBy = (asked) => ({
-      liveArrival: async (b) => (asked.includes(`live ${b.svc}`) ? feed.liveArrival(b) : null),
       secondBus: async (b) => (asked.includes(`second ${b.change.svc}`) ? feed.secondBus(b) : { change: b.change, live: false }),
       nextArrival: async (b) => (asked.includes(`next ${b.svc}`) ? feed.nextArrival(b) : null),
     });
@@ -355,7 +260,7 @@ test('for every golden trip, the phase holds until changesAt and differs at it, 
       }
     })();
     const places = { nowhere, ...(stop ? { atStop: { lat: stop.lat, lon: stop.lon } } : {}), ...(road ? { onRoad: road } : {}) };
-    for (const [signal, make] of Object.entries(SIGNALS)) {
+    for (const [trip, make] of Object.entries(TRIPS)) {
       for (const [where, at] of Object.entries(places)) {
         const classAtMs = answer.timing?.classAt ? Date.parse(answer.timing.classAt) : null;
         const made = make(plan, leave);
@@ -385,7 +290,7 @@ test('for every golden trip, the phase holds until changesAt and differs at it, 
         };
         for (const [i, t] of times.entries()) {
           const changesAt = changes[i];
-          const label = `${name}, ${signal}, ${where}, at ${iso(t)}`;
+          const label = `${name}, ${trip}, ${where}, at ${iso(t)}`;
           const until = changesAt?.at ?? Infinity;
           assert.ok(until > t, `${label}: changes after now`);
           for (let j = i + 1; j < times.length && times[j] < until; j++)

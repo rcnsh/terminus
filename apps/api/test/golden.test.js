@@ -7,7 +7,7 @@ import { makeD1, makeEmail } from './_d1.mjs';
 import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
-import { ASSUME_MS, CHANGE_GRACE_MS, RIDE_GRACE_MS } from '../src/answer/phase.ts';
+import { ASSUME_MS, CHANGE_GRACE_MS } from '../src/answer/phase.ts';
 import { onRideQuery, rideLength } from './_ride.mjs';
 import { withoutMeasuredHeadways } from './_headways.mjs';
 
@@ -124,14 +124,6 @@ const AT_PGP_KR_END = 'lat=1.2915&lon=103.783';
 const AT_KR_MRT = 'lat=1.29482&lon=103.784413';
 const THU_DATE = '2026-08-27';
 
-const TAP_FEED = {
-  PGP: [{ name: 'D2', arrivalTime: '1', arrivalTime_veh_plate: 'SBS1234A', nextArrivalTime: '11', nextArrivalTime_veh_plate: 'SBS5678B' }],
-  UTOWN: [
-    { name: 'D2', arrivalTime: '10', arrivalTime_veh_plate: 'SBS1234A', nextArrivalTime: '20', nextArrivalTime_veh_plate: 'SBS5678B' },
-  ],
-};
-const PGP_STOP = { lat: 1.291765, lon: 103.780419 };
-
 const onceDay = { home: { stops: ['PGP'] }, manual: [{ ...cls(600, 'LT13', 'GEX1015 @ AS3'), endMin: 630 }], places };
 const IN_COM3 = 'lat=1.29474&lon=103.77395';
 
@@ -176,6 +168,17 @@ const nusmods = (...days) => ({
   places,
 });
 
+async function seenAboard(get) {
+  const { leave } = await get('/api/me/next');
+  get.at(Date.parse(leave.board) + ASSUME_MS + MIN);
+  const off = leave.change?.fromCode ?? leave.offCode ?? leave.toCode;
+  const { card } = await get(
+    `/api/me/next${onRideQuery(leave.svc, leave.stopCode, off, rideLength(leave.svc, leave.stopCode, off) - 300)}`,
+  );
+  assert.equal(card.phase, 'riding');
+  return card.ride;
+}
+
 const CASES = {
   'class-bus': [{ home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')], places }, '/api/me/next'],
   'class-walk': [{ home: { stops: ['PGP'] }, manual: [cls(600, 'COM3', 'CS2030 @ COM1', 'COM1')], places }, `/api/me/next?${CLB}`],
@@ -203,14 +206,10 @@ const CASES = {
   'riding': [
     { home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')], places },
     '/api/me/next',
-    { trips: true, before: (get) => get.post('/api/me/signal', { kind: 'boarded' }) },
+    { trips: true, at: sgtAt(THU_DATE, '09:38'), before: seenAboard },
   ],
   'change-class': [toCG, '/api/me/next', { feed: CHANGE_FEED }],
-  'change-riding': [
-    toCG,
-    '/api/me/next',
-    { trips: true, at: sgtAt(THU_DATE, '09:20'), feed: CHANGE_FEED, before: (get) => get.post('/api/me/signal', { kind: 'boarded' }) },
-  ],
+  'change-riding': [toCG, '/api/me/next', { trips: true, at: sgtAt(THU_DATE, '09:20'), feed: CHANGE_FEED, before: seenAboard }],
   'change-at-stop': [
     toCG,
     '/api/me/next',
@@ -219,8 +218,8 @@ const CASES = {
       at: sgtAt(THU_DATE, '09:20'),
       feed: CHANGE_FEED,
       before: async (get) => {
-        const { card } = await get.post('/api/me/signal', { kind: 'boarded' });
-        get.at(Date.parse(card.ride.arrive) + MIN);
+        const ride = await seenAboard(get);
+        get.at(Date.parse(ride.arrive) + MIN);
       },
     },
   ],
@@ -232,8 +231,8 @@ const CASES = {
       at: sgtAt(THU_DATE, '09:20'),
       feed: CHANGE_FEED,
       before: async (get) => {
-        const { card } = await get.post('/api/me/signal', { kind: 'boarded' });
-        get.at(Date.parse(card.ride.change.board) + CHANGE_GRACE_MS + MIN);
+        const ride = await seenAboard(get);
+        get.at(Date.parse(ride.change.board) + CHANGE_GRACE_MS + MIN);
       },
     },
   ],
@@ -243,40 +242,15 @@ const CASES = {
     { home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown'), cls(840, 'COM3', 'CS2030 @ COM4', 'COM4')], places },
     '/api/me/day',
   ],
-  'riding-live': [
-    soon,
-    '/api/me/next',
-    {
-      trips: true,
-      at: sgtAt(THU_DATE, '09:05'),
-      feed: TAP_FEED,
-      before: (get) => get.post('/api/me/signal', { kind: 'boarded', ...PGP_STOP }),
-    },
-  ],
-  'riding-there': [
-    soon,
-    '/api/me/next',
-    {
-      trips: true,
-      at: sgtAt(THU_DATE, '09:05'),
-      feed: TAP_FEED,
-      before: async (get) => {
-        await get.post('/api/me/signal', { kind: 'boarded', ...PGP_STOP });
-        get.at(sgtAt(THU_DATE, '09:15') + RIDE_GRACE_MS + MIN);
-        get.upstream({ byStop: FEED });
-      },
-    },
-  ],
   'missed': [
     { home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')], places },
-    '/api/me/next',
+    `/api/me/next?${AT_PGP_STOP}`,
     {
       trips: true,
       at: sgtAt(THU_DATE, '09:38'),
       before: async (get) => {
         await get('/api/me/next');
-        get.at(sgtAt(THU_DATE, '09:45'));
-        await get.post('/api/me/signal', { kind: 'missed' });
+        get.at(sgtAt(THU_DATE, '09:44') + ASSUME_MS + MIN);
       },
     },
   ],
@@ -486,16 +460,14 @@ const SAYS = {
   'evening-home': 'outside your day, on campus and not at home: the way home, not a moon',
   'setup': 'a class but no home stop and no location: nowhere to start from',
   'no-timetable': 'a new account with nothing in it: no timetable yet, said plainly',
-  'riding': 'on the bus to a class: the ride, with its stops, in place of the journey',
+  'riding': 'the phone seen on the R2 to a class: the ride, with its stops, in place of the journey',
   'change-class': 'no single bus goes from PGP to College Green: the trip changes to P',
-  'change-riding': 'at 09:20, on the R2 to Kent Vale, where you change to P',
+  'change-riding': 'seen on the R2 to Kent Vale, where you change to P',
   'change-at-stop': 'off the R2 at Kent Vale a minute after it got there: at the stop for the P',
   'change-riding-second': 'once the P has left: on it to College Green',
   'scheduled': 'the feed answers with no buses: every time is an estimate, marked ~',
   'day': 'the day the apps keep for offline: a class, a long gap home, a class, the way home',
-  'riding-live': 'on the D2 at PGP at 09:05: its plate is picked from the feed at the tap, and its live time at UTown is the arrival',
-  'riding-there': 'ten minutes after the bus got there and the feed no longer lists it: you are in the class',
-  'missed': 'the R2 planned for 09:44 is kept, and at 09:45 Missed it names it and gives the next way there',
+  'missed': 'the R2 planned for 09:44 is kept, and at 09:48 the phone still at its stop has missed it: the next way there',
   'assumed-riding': 'three minutes after the planned D2 left, the phone on its road past a walk: the Mac takes you to be on it too',
   'bus-gone': 'the planned D2 has left and no location since: not known to be on it, the next way there',
   'plan-kept': 'the feed says the planned D2 is 2 min late: the widget keeps the planned bus and times, not live',
@@ -551,16 +523,6 @@ for (const [name, [profile, path, opts = {}]] of Object.entries(CASES))
       assert.equal(text, fs.readFileSync(file, 'utf8'), `${name} changed; if on purpose, UPDATE_GOLDEN=${name} pnpm test`);
     });
   }
-
-for (const name of ['riding', 'riding-live', 'change-riding', 'change-riding-second'])
-  test(`"On the bus" sent twice leaves the ${name} answer as sent once`, async () => {
-    const [profile, path, opts] = CASES[name];
-    const get = await account(profile, opts);
-    await opts.before(get);
-    await get.post('/api/me/signal', { kind: 'boarded' });
-    const body = await (await get.raw(path)).json();
-    assert.equal(JSON.stringify(body, null, 2) + '\n', fs.readFileSync(new URL(`${name}.json`, DIR), 'utf8'));
-  });
 
 test('apps from before 3.13.0 read the bus you are waiting for from `leave`, so a bus with no leave time is sent there too', async () => {
   const [profile, path, opts] = CASES['home-headway'];
