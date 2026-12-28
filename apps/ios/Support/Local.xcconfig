@@ -1,0 +1,6 @@
+SDK_EXPLICIT_MODULES_OUTPUT_PATH = $(HOME)/Library/Caches/terminus-xcode/SDKExplicitPrecompiledModules
+MODULE_CACHE_DIR = $(HOME)/Library/Caches/terminus-xcode/ModuleCache.noindex
+SDK_STAT_CACHE_DIR = $(HOME)/Library/Caches/terminus-xcode
+COMPILER_INDEX_STORE_ENABLE = NO
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =

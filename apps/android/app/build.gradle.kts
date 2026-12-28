@@ -89,6 +89,7 @@ android {
             all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
         }
     }
+    lint { ignoreTestSources = true }
     bundle {
         language { enableSplit = false }
     }

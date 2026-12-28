@@ -19,6 +19,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+        env:
+          TEST_JOBS: 3
       - run: pnpm exec cf deploy --dry-run
         working-directory: apps/api
       - run: node scripts/deploy/bundle-size.mjs
@@ -37,13 +39,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format:check
-
-  web:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-      - run: for f in $(find apps/web/public -name '*.js'); do node --check "$f" || exit 1; done
+      - run: find apps/web/public -name '*.js' -print0 | xargs -0 -n 1 node --check

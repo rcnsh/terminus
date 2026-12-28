@@ -29,6 +29,7 @@ private let (first, second) = ("first-token", "second-token")
         post(UIApplication.didBecomeActiveNotification)
         Locator.shared = real
         BusesModel.shared.clock = { Date() }
+        nearby.clock = { Date() }
         app.tab = .now
         await FakeServer.signOut()
     }
@@ -76,6 +77,8 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     func testNearbyAnsweredJustNowIsNotAskedForAgain() async {
+        let now = Date()
+        nearby.clock = { now }
         app.tab = .nearby
         await FakeServer.until("the stops") { nearby.stops != nil }
         await FakeServer.quiet()

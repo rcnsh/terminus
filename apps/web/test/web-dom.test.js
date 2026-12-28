@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { api, quietMs, send, sentences } from '../public/account/dom.js';
+import { api, quietMs, send, sentences, showNobody } from '../public/account/dom.js';
 
 globalThis.window ??= {};
 const realFetch = globalThis.fetch;
@@ -31,6 +31,7 @@ test('a 200 that is not JSON (a captive portal) is a failure, not an empty answe
 test('JSON and an empty success still come through; an error keeps the server words', async () => {
   globalThis.fetch = reply('{"ok":true}');
   assert.deepEqual(await api('/api/me'), { ok: true });
+  showNobody();
   globalThis.fetch = reply(null, { status: 204 });
   assert.deepEqual(await api('/api/me/history', { method: 'DELETE' }), {});
   globalThis.fetch = reply('{"error":"not a valid NUSMods share link"}', { status: 400 });

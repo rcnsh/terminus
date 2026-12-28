@@ -49,8 +49,13 @@ Keep the parentheses on Swift Testing names. Omit the suite for a free
 function. Xcode accepts filters matching zero tests, so
 [test-names.py](scripts/test-names.py) checks each against the result
 ([regression test](../api/test/ios-test-names.test.js)). Builds land in
-`build/unit`, logs and results in `build/unit-tests-1.log` and
+`build/dd`, logs and results in `build/unit-tests-1.log` and
 `build/unit-tests-1.xcresult` with a second pair for two devices.
+
+The run, unit and UI scripts share `build/dd`, so start one after the other
+in a worktree. Apple's compiled modules are shared by every worktree in
+`~/Library/Caches/terminus-xcode`. Delete that folder if a build fails on
+a stale module after an Xcode update.
 
 Give a Simlock lease by UDID. For a whole run only, a second lease runs
 everything outside `FIRST` alongside the first. Return it afterwards.

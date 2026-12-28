@@ -46,6 +46,14 @@ test("NUS's own days off count as holidays, whatever the calendar lists", () => 
   assert.equal(importedClassRuns(undefined, SEM1, at('2026-10-08'), CAL), true);
 });
 
+test('a day is worked out once for each calendar, from midnight to midnight in Singapore', () => {
+  const morning = termDay(Date.parse('2026-10-09T00:00:00+08:00'), CAL);
+  assert.equal(termDay(Date.parse('2026-10-09T23:59:59+08:00'), CAL), morning);
+  assert.notEqual(termDay(Date.parse('2026-10-10T00:00:00+08:00'), CAL), morning);
+  assert.notEqual(termDay(Date.parse('2026-10-09T00:00:00+08:00'), { ...CAL }), morning);
+  assert.ok(Object.isFrozen(morning));
+});
+
 test('a semester 1 timetable does not run in semester 2', () => {
   assert.equal(importedClassRuns([1], SEM1, at('2027-01-12'), CAL), false);
   assert.equal(importedClassRuns([1], null, at('2027-01-12'), CAL), true, 'old imports without a term: any teaching week');

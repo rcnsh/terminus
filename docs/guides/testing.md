@@ -23,6 +23,18 @@ find apps/web/public -name '*.js' -print0 | xargs -0 -n 1 node --check
 (cd apps/api && pnpm exec cf deploy --dry-run && node scripts/deploy/bundle-size.mjs)
 ```
 
+### While you work
+
+Run the test files for what you changed, and save the full check for
+after the last edit. Both packages' tests run by path from the root:
+
+```sh
+node --test apps/api/test/calendar.test.js apps/web/test/web-dom.test.js
+```
+
+To read a result another way, save the output once and search the file
+instead of running the suite again.
+
 Use `pnpm format`, `pnpm format:swift` and `pnpm format:kotlin`, or
 `pnpm format:all` for all three. The [pre-commit hook](../../.lefthook.yml)
 formats and re-stages JS, TS, JSON and Swift. Run ktfmt yourself because
@@ -78,7 +90,7 @@ Run each block in the indicated app directory. Use the
 ### [Android](../../apps/android/README.md) · Java 21
 
 ```sh
-./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest :app:compileBetaDebugKotlin
+./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest
 ./gradlew :app:assembleStableRelease :app:checkStableReleaseSize
 ./gradlew :app:assembleBetaRelease :app:checkBetaReleaseSize
 ```
@@ -128,7 +140,9 @@ Android counts only main's own passes, because only main's runs write the
 Gradle cache. Add external inputs to the corresponding hash when a job
 starts reading them, and for Android tests to the `Test` inputs in
 [build.gradle.kts](../../apps/android/app/build.gradle.kts) too. Mac
-already includes every Swift source, and iPhone and Android their whole trees.
+already includes every Swift source outside `apps/ios` and the iPhone files it
+links to. iPhone and Android include their whole trees apart from `store/`
+and Markdown.
 For [shared Swift files](repo-map.md), edit the source under
 `apps/ios/Sources`, build and test both apps, then run
 [shared-swift.test.js](../../apps/api/test/shared-swift.test.js) with `pnpm test`.

@@ -24,7 +24,8 @@ STATUS=0
 TEST_RUNNER_TERMINUS_STUB="http://127.0.0.1:$PORT" \
 TEST_RUNNER_TERMINUS_STUB_LOG="$PWD/build/stub.log" \
 TEST_RUNNER_TERMINUS_SHOTS="$PWD/build/shots" \
-  xcodebuild test -project terminus.xcodeproj -scheme Terminus -destination "id=$SIM" \
+  xcodebuild test -project terminus.xcodeproj -scheme Terminus -destination "id=$SIM" -derivedDataPath build/dd \
+    -xcconfig Support/Local.xcconfig -jobs "${JOBS:-8}" ARCHS="$(uname -m)" \
     -only-testing:"$ONLY" -collect-test-diagnostics never \
     -resultBundlePath build/ui-tests.xcresult -quiet || STATUS=$?
 

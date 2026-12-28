@@ -36,7 +36,7 @@ and open it against the live site.
 Run [`./test.sh [processes]`](test.sh) locally. It divides the serial
 TokenStoreTests among separate processes because they share a token
 folder, FakeServer and model statics. The default uses half the cores
-up to eight, plus one process for the rest. A failure or a total that
+up to four, plus one process for the rest. A failure or a total that
 differs from `swift test list` fails the run. [CI](../../docs/guides/testing.md)
 uses plain SwiftPM tests and also builds arm64 Release.
 
