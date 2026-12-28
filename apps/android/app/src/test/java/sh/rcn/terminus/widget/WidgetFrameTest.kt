@@ -91,6 +91,20 @@ class WidgetFrameTest {
     }
 
     @Test
+    fun aRideAcrossMidnightIsDrawnAndSpokenUntilItIsOver() {
+        TestStrings.install()
+        val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
+        val riding = NextAnswer.parse(JSONObject(File(dir, "riding.json").readText()))
+        val ride = riding.card!!.ride!!.copy(boardMs = midnight - 600_000, arriveMs = midnight + 600_000)
+        val late = riding.copy(asOf = "2026-08-27T15:55:00Z", classAtMs = null, card = riding.card.copy(ride = ride, staleAtMs = null))
+        val during = frame(answer = late, error = null, now = midnight + 60_000)
+        assertEquals(late, during.answer)
+        val said = Spoken.summary(true, during.answer, during.error, midnight + 60_000) { "00:10" }
+        assertEquals(said, true, said.contains("Off at UTown"))
+        assertNull(frame(answer = late, error = null, now = midnight + 3_600_000).answer)
+    }
+
+    @Test
     fun aHiddenCardAsksForATapUnlessOneIsBeingFetched() {
         val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
         val place = Mode.To(Destinations.Dest("place:mrt", "KR MRT"))

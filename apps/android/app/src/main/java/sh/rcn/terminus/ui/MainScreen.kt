@@ -165,8 +165,8 @@ internal fun MainScreen(
     val minute = minutely()
     val now = ServerClock.now()
     val date = OfflineDay.sgtDate(now)
-    val state = remember(held, date) { held.withoutEarlierDay(now) }
-    LaunchedEffect(date) { vm.dayEnded() }
+    val state = remember(held, date, minute) { held.withoutEarlierDay(now) }
+    LaunchedEffect(date, minute) { vm.dayEnded() }
     val shownCard = state.answer ?: state.fadingCard
     val old = oldNow(shownCard)
     val failed = state.updateRequired || state.error != null

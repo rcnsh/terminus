@@ -77,6 +77,22 @@ class KeptCardTest {
     }
 
     @Test
+    fun aTripStillUnderWayAtMidnightIsShownUntilItIsOver() {
+        val midnight = at("2026-08-27T16:00:00Z")
+        val riding = NextAnswer.parse(json("riding"))
+        val ride = riding.card!!.ride!!.copy(boardMs = midnight - 10 * 60_000, arriveMs = midnight + 10 * 60_000)
+        val late = riding.copy(asOf = "2026-08-27T15:55:00Z", classAtMs = null, card = riding.card.copy(ride = ride, staleAtMs = null))
+        val over = ride.arriveMs + OfflineDay.CLASS_GRACE_MS
+        assertEquals(late, KeptCard.toShow(late, midnight))
+        assertFalse("nor is it old", KeptCard.old(late, midnight))
+        assertEquals(over, KeptCard.oldFrom(late, midnight - 1))
+        assertEquals(late, KeptCard.toShow(late, over - 1))
+        assertNull(KeptCard.toShow(late, over))
+        assertTrue(KeptCard.old(late, over))
+        for (at in listOf(midnight, over - 1, over)) assertEquals(KeptCard.toShow(late, at), LiveService.showable(late, at))
+    }
+
+    @Test
     fun theDayPlanIsShownOnlyOnItsOwnDay() {
         val day = DayPlan.parse(json("day"))
         val noon = at("${day.date}T04:00:00Z")

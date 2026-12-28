@@ -254,7 +254,10 @@ object Refresher {
         val now = ServerClock.now()
         val day = if (store.lastError != null) OfflineDay.nextChangeAt(store.lastDay()?.first, now) else null
         val sky = ServerClock.fromDevice(nextPhaseAt(System.currentTimeMillis()))
-        val at = listOfNotNull(answer?.let { redrawAt(it, now) }, day, sky).minOrNull()?.let { ServerClock.toDevice(it) + 1_000 }
+        val at =
+            listOfNotNull(answer?.let { redrawAt(it, now) }, answer?.let(KeptCard::hiddenFrom)?.takeIf { it > now }, day, sky)
+                .minOrNull()
+                ?.let { ServerClock.toDevice(it) + 1_000 }
         if (at == null || (before != null && at >= before)) am.cancel(redrawIntent(ctx))
         else am.setWhileIdle(at, redrawIntent(ctx), wake = false)
     }

@@ -178,17 +178,8 @@ class LiveService : Service() {
         internal fun betweenTripsWakeAt(answer: NextAnswer?, now: Long): Long? =
             listOfNotNull(answer?.card?.remindAtMs, answer?.refreshAtMs).filter { it > now }.minOrNull()?.coerceAtLeast(now + MIN_WAKE_MS)
 
-        internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? = kept?.takeIf { answer ->
-            val overAt = tripOverAt(answer)
-            if (KeptCard.fromEarlierDay(answer, now)) answer.card?.phase in TRIP_PHASES && overAt != null && now < overAt
-            else !isOld(answer, now) || overAt == null || now < overAt
-        }
-
-        private fun tripOverAt(answer: NextAnswer): Long? {
-            val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }
-            return listOfNotNull(ride?.arriveMs, answer.classAtMs).maxOrNull()?.plus(OfflineDay.CLASS_GRACE_MS)
-                ?: (answer.departsAtMs ?: answer.leaveAtMs)?.plus(OfflineDay.HOME_FOR_MS)
-        }
+        internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? =
+            KeptCard.toShow(kept, now)?.takeIf { answer -> !isOld(answer, now) || KeptCard.tripOverAt(answer)?.let { now < it } ?: true }
 
         internal fun countdownAt(answer: NextAnswer): Long? {
             val card = answer.card

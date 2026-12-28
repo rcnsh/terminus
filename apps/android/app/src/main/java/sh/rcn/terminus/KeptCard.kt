@@ -12,20 +12,29 @@ object KeptCard {
     private const val CLOCK_SLACK_MS = 60_000L
     private val SINGAPORE = ZoneOffset.ofHours(8)
 
-    fun fromEarlierDay(answer: NextAnswer, now: Long): Boolean {
-        val asOf = parseInstant(answer.asOf) ?: return false
-        return OfflineDay.sgtDate(asOf) < OfflineDay.sgtDate(now)
+    fun tripOverAt(answer: NextAnswer): Long? {
+        val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }
+        return listOfNotNull(ride?.arriveMs, answer.classAtMs).maxOrNull()?.plus(OfflineDay.CLASS_GRACE_MS)
+            ?: (answer.departsAtMs ?: answer.leaveAtMs)?.plus(OfflineDay.HOME_FOR_MS)
     }
+
+    fun hiddenFrom(answer: NextAnswer): Long? {
+        val midnight = midnightAfter(parseInstant(answer.asOf) ?: return null)
+        val trip = if (answer.card?.phase in LiveService.TRIP_PHASES) tripOverAt(answer) else null
+        return maxOf(midnight, trip ?: midnight)
+    }
+
+    private fun fromEarlierDay(answer: NextAnswer, now: Long): Boolean = hiddenFrom(answer)?.let { now >= it } ?: false
 
     fun old(answer: NextAnswer, now: Long): Boolean = isOld(answer, now) || fromEarlierDay(answer, now)
 
     private fun midnightAfter(ms: Long): Long =
         Instant.ofEpochMilli(ms).atOffset(SINGAPORE).truncatedTo(ChronoUnit.DAYS).plusDays(1).toInstant().toEpochMilli()
 
-    fun oldFrom(answer: NextAnswer, now: Long): Long = midnightAfter(now).let { minOf(answer.card?.staleAtMs ?: it, it) }
+    fun oldFrom(answer: NextAnswer, now: Long): Long =
+        (hiddenFrom(answer) ?: midnightAfter(now)).let { minOf(answer.card?.staleAtMs ?: it, it) }
 
-    private fun wentOldAt(answer: NextAnswer): Long? =
-        listOfNotNull(answer.card?.staleAtMs, parseInstant(answer.asOf)?.let(::midnightAfter)).minOrNull()
+    private fun wentOldAt(answer: NextAnswer): Long? = listOfNotNull(answer.card?.staleAtMs, hiddenFrom(answer)).minOrNull()
 
     fun listAt(fetchedAt: Long, clock: ClockSkew = ServerClock): Long? = fetchedAt.takeIf { it > 0 }?.let(clock::fromDevice)
 
