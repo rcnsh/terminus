@@ -18,7 +18,6 @@ import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.Board
 import sh.rcn.terminus.BusTimes
 import sh.rcn.terminus.CampusMap
-import sh.rcn.terminus.L
 import sh.rcn.terminus.Line
 import sh.rcn.terminus.LineOut
 import sh.rcn.terminus.LinesPoll
@@ -161,17 +160,13 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun pullLine(svc: String, from: String?): PullOutcome =
         pulled("line:${lineKey(svc, from)}") { refreshLine(svc, from, force = true) }
 
-    private var campusJob: kotlinx.coroutines.Job? = null
-
-    private var campusJobZh: Boolean? = null
-
-    private var campusZh: Boolean? = null
+    private val campusLoad = LanguageLoad(viewModelScope, shown = { _state.value.campus != null })
 
     init {
         viewModelScope.launch { Store.accountChanges.drop(1).collect { forgetAccount() } }
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, { CampusMap.parse(it).first }) { c ->
-                campusZh = L.zh
+            MapFiles.onCampusChange({ _state.value.campus != null }, { CampusMap.parse(it).first }) { c, lang ->
+                campusLoad.took(lang)
                 _state.update { it.copy(campus = c) }
             }
         }
@@ -190,30 +185,22 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { BusesUi(campus = it.campus) }
     }
 
-    fun loadCampus() {
-        val zh = L.zh
-        if (_state.value.campus != null && campusZh == zh) return
-        if (campusJob?.isActive == true && campusJobZh == zh) return
-        val token = store.token ?: return
-        campusJob?.cancel()
-        campusJobZh = zh
-        campusJob = viewModelScope.launch {
-            try {
-                val json = MapFiles.campus(getApplication(), Api(token)) ?: return@launch noList()
-                val c = withContext(Dispatchers.Default) { CampusMap.parse(json).first }
-                campusZh = zh
-                _state.update { it.copy(campus = c) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                noList()
-                refused(e, token)
-            }
+    fun loadCampus() = campusLoad.load { lang, show ->
+        val token = store.token ?: return@load
+        try {
+            val json = MapFiles.campus(getApplication(), token, lang) ?: return@load noList()
+            val c = withContext(Dispatchers.Default) { CampusMap.parse(json).first }
+            show { _state.update { it.copy(campus = c) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            noList()
+            refused(e, token)
         }
     }
 
     fun languageChanged() {
-        if (_state.value.campus != null || campusJob?.isActive == true) loadCampus()
+        if (_state.value.campus != null || campusLoad.loading) loadCampus()
     }
 
     suspend fun refreshBoard(code: String, force: Boolean = false) {

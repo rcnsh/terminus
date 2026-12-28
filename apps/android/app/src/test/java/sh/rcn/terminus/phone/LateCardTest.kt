@@ -10,6 +10,7 @@ import sh.rcn.terminus.Step
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Suggestion
 import sh.rcn.terminus.Target
+import sh.rcn.terminus.TestStrings
 
 class LateCardTest {
     private val state
@@ -79,6 +80,36 @@ class LateCardTest {
         assertEquals(listOf("in the new language", "in the new language"), listOf(shown(), kept()))
         assertFalse(state.loading)
         assertTrue("asked once more only", p.cards().isEmpty())
+        close(p.vm)
+    }
+
+    @Test
+    fun aPressAnsweredInALanguageLeftIsAskedForAgainInTheNewOne() {
+        val presses =
+            listOf<() -> Unit>(
+                { p.remove(KEYS[2]) },
+                { p.undo() },
+                { p.vm.signal(state.nextAnswer!!.card!!.actions.first { it.id == "away" }) },
+            )
+        try {
+            for ((i, press) in presses.withIndex()) {
+                TestStrings.install()
+                press()
+                Net.settle()
+                TestStrings.install("values-zh")
+                p.vm.languageChanged()
+                Net.settle()
+                p.cards().single().says(card("new language"))
+                p.signals().single().says(card("old language"))
+                val again = p.cards().single()
+                assertEquals("$i", "zh-Hans", again.props["accept-language"])
+                again.says(card("new language, after the press"))
+                assertEquals("$i", "new language, after the press", shown())
+                assertTrue("$i: once", p.cards().isEmpty())
+            }
+        } finally {
+            TestStrings.install()
+        }
         close(p.vm)
     }
 

@@ -144,13 +144,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse, ::showCampus)
+            MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse) { campus, lang ->
+                campusLoad.took(lang)
+                _state.update { it.copy(campus = campus) }
+            }
         }
-    }
-
-    private fun showCampus(campus: Campus) {
-        campusLang = MapFiles.campusLang()
-        _state.update { it.copy(campus = campus) }
     }
 
     private fun api() = Api(store.token)
@@ -257,8 +255,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             val list = load()
             if (store.paired || !state.value.busy || state.value.signIn != null) return@launch
             onAccount = onMade
-            campusLang = lang
+            campusLoad.took(lang)
             _state.update { it.copy(busy = false, campus = list.campus, profile = ProfileDoc(list.profile)) }
+            loadCampus()
             maker.start()
             onStarted()
         }
@@ -372,16 +371,14 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
-    private var campusLang: String? = null
+    private val campusLoad = LanguageLoad(viewModelScope, shown = { _state.value.campus != null })
 
-    fun loadCampus(again: Boolean = false) {
-        val lang = MapFiles.campusLang()
-        if (_state.value.campus != null && campusLang == lang && !again) return
-        viewModelScope.launch {
+    fun loadCampus(again: Boolean = false) =
+        campusLoad.load(again) { lang, show ->
             try {
-                val json = MapFiles.campus(getApplication(), Api(store.token)) ?: return@launch Waits.drop(Seen(Wait.StartTap))
+                val json = MapFiles.campus(getApplication(), store.token, lang) ?: return@load Waits.drop(Seen(Wait.StartTap))
                 val c = withContext(Dispatchers.Default) { Campus.parse(json) }
-                if (lang == MapFiles.campusLang()) showCampus(c) else loadCampus(again = true)
+                show { _state.update { it.copy(campus = c) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ParseError) {
@@ -391,7 +388,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 Waits.drop(Seen(Wait.StartTap))
             }
         }
-    }
 
     private val saves = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saveWait: Begun? = null

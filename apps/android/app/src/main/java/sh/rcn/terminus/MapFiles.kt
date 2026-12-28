@@ -66,7 +66,7 @@ object MapFiles {
 
     private val changed = MutableSharedFlow<CampusChange>(extraBufferCapacity = 4)
 
-    suspend fun <T> onCampusChange(shown: () -> Boolean, read: (JSONObject) -> T, use: (T) -> Unit) {
+    suspend fun <T> onCampusChange(shown: () -> Boolean, read: (JSONObject) -> T, use: (T, lang: String) -> Unit) {
         changed.collect { change ->
             if (!shown() || change.lang != campusLang()) return@collect
             val got =
@@ -77,15 +77,16 @@ object MapFiles {
                 } catch (e: Exception) {
                     return@collect
                 }
-            if (change.lang == campusLang()) use(got)
+            if (change.lang == campusLang()) use(got, change.lang)
         }
     }
 
     fun campusLang(): String = if (L.zh) "zh" else "en"
 
-    suspend fun campus(ctx: Context, api: Api): JSONObject? =
+    suspend fun campus(ctx: Context, token: String?, lang: String): JSONObject? =
         withContext(Dispatchers.IO) {
-            keptCampus(dir(ctx), campusLang(), refused = { Session.rejected(ctx, api.token) }, get = api::campusJson)
+            val api = Api(token, lang = L.header(zh = lang == "zh"))
+            keptCampus(dir(ctx), lang, refused = { Session.rejected(ctx, token) }, get = api::campusJson)
         }
 
     internal suspend fun keptCampus(dir: File, lang: String, refused: suspend () -> Unit, get: GetCampus): JSONObject? {

@@ -82,9 +82,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     private var styleKey: Pair<Boolean, Boolean>? = null
     private var styleJob: Job? = null
-    private var campusJob: Job? = null
-    private var campusJobLang: String? = null
-    private var campusLang: String? = null
+    private val campusLoad = LanguageLoad(viewModelScope, shown = { _state.value.campus != null })
     private var tilesJob: Job? = null
     private var styleFailed = false
     private var campusFailed = false
@@ -95,7 +93,10 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, ::readCampus) { showCampus(it, MapFiles.campusLang()) }
+            MapFiles.onCampusChange({ _state.value.campus != null }, ::readCampus) { read, lang ->
+                campusLoad.took(lang)
+                showCampus(read)
+            }
         }
     }
 
@@ -140,9 +141,8 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         return Triple(campus, core, MapGeoJson.routes(campus) to MapGeoJson.stops(campus))
     }
 
-    private fun showCampus(read: Triple<CampusMap, Set<String>, Pair<String, String>>, lang: String) {
+    private fun showCampus(read: Triple<CampusMap, Set<String>, Pair<String, String>>) {
         val (campus, core, lines) = read
-        campusLang = lang
         _state.update { s ->
             s.copy(campus = campus, core = core, routesJson = lines.first, stopsJson = lines.second).let { it.copy(failed = failed(it)) }
         }
@@ -168,31 +168,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { s -> s.copy(style = style ?: s.style).let { it.copy(failed = failed(it)) } }
             }
         }
-        val lang = MapFiles.campusLang()
-        if ((_state.value.campus == null || campusLang != lang) && (campusJob?.isActive != true || campusJobLang != lang)) {
-            campusJob?.cancel()
-            campusJobLang = lang
-            campusJob = viewModelScope.launch {
-                val token = store.token
-                try {
-                    val json = MapFiles.campus(ctx, Api(token))
-                    campusFailed = json == null
-                    if (json == null) {
-                        noMap()
-                        _state.update { it.copy(failed = failed(it)) }
-                    } else {
-                        showCampus(withContext(Dispatchers.Default) { readCampus(json) }, lang)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (e is ApiError && e.status == 401) Session.rejected(ctx, token)
-                    campusFailed = true
-                    noMap()
-                    _state.update { it.copy(failed = failed(it)) }
-                }
-            }
-        }
+        loadCampus()
         if ((_state.value.campus == null || _state.value.downloadFailed) && tilesJob?.isActive != true) {
             tilesJob = viewModelScope.launch {
                 val before = MapFiles.tilesPath(ctx)
@@ -207,6 +183,29 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+        }
+    }
+
+    private fun loadCampus() = campusLoad.load { lang, show ->
+        val ctx = getApplication<Application>()
+        val token = store.token
+        try {
+            val json = MapFiles.campus(ctx, token, lang)
+            campusFailed = json == null
+            if (json == null) {
+                noMap()
+                _state.update { it.copy(failed = failed(it)) }
+            } else {
+                val read = withContext(Dispatchers.Default) { readCampus(json) }
+                show { showCampus(read) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiError && e.status == 401) Session.rejected(ctx, token)
+            campusFailed = true
+            noMap()
+            _state.update { it.copy(failed = failed(it)) }
         }
     }
 

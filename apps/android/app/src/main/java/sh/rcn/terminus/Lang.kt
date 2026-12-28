@@ -102,7 +102,7 @@ object L {
 
     fun s(@StringRes id: Int, vararg args: Any): String = (lookup ?: error("L.init was not called")).invoke(id, args)
 
-    fun header(): String = if (zh) "zh-Hans" else "en"
+    fun header(zh: Boolean = this.zh): String = if (zh) "zh-Hans" else "en"
 
     val zh: Boolean
         get() = res?.let { Lang.isZh(it) } ?: usedZh

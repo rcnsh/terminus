@@ -11,12 +11,14 @@ import org.junit.Test
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.CampusMap
 import sh.rcn.terminus.DeviceKind
+import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.R
 import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.AccountViewModel
+import sh.rcn.terminus.ui.BusesViewModel
 import sh.rcn.terminus.ui.MapViewModel
 
 class LanguageChangeTest {
@@ -150,6 +152,98 @@ class LanguageChangeTest {
         vm.languageChanged()
         Net.settle()
         assertEquals(emptyList<FakeConn>(), asked("/api/campus"))
+    }
+
+    private class Loaded(val shown: () -> Any?, val changes: () -> Unit)
+
+    private fun flips(names: (String) -> Any?, screen: (RealPhone) -> Loaded) = inBothLanguages { zh ->
+        val zhFile = File(folder, "campus-zh.json")
+        zhFile.delete()
+        val p = RealPhone()
+        val on = screen(p)
+        Net.settle()
+        assertEquals(names("en"), on.shown())
+        zh()
+        on.changes()
+        Net.settle()
+        val late = Net.open().filter { it.path == "/api/campus" }
+        assertEquals(listOf("zh-Hans"), late.map { it.props["accept-language"] })
+        TestStrings.install()
+        on.changes()
+        Net.settle()
+        late.forEach { it.reply.complete(Reply(200, campuses.getValue("zh"))) }
+        Net.settle()
+        assertEquals("the late list is not shown", names("en"), on.shown())
+        zhFile.writeText(campuses.getValue("zh"))
+        zh()
+        on.changes()
+        Net.settle()
+        assertEquals("nor taken for the other language's", names("zh"), on.shown())
+        close(p.vm)
+    }
+
+    @Test
+    fun searchDestinationsLateInALanguageLeftAreNotShown() =
+        flips({ names(it).destinations }) { p ->
+            p.vm.loadDestinations()
+            Loaded({ p.vm.state.value.destinations }, p.vm::languageChanged)
+        }
+
+    @Test
+    fun aStopsCampusLateInALanguageLeftIsNotShown() =
+        flips(::lines) { p ->
+            val buses = BusesViewModel(p.app)
+            buses.loadCampus()
+            Loaded({ buses.state.value.campus?.lines }, buses::languageChanged)
+        }
+
+    @Test
+    fun aMapCampusLateInALanguageLeftIsNotShown() =
+        flips(::lines) { p ->
+            val map = MapViewModel(p.app)
+            map.open(dark = false, zh = false)
+            Loaded({ map.state.value.campus?.lines }, { map.open(dark = false, zh = L.zh) })
+        }
+
+    @Test
+    fun aSettingsCampusLateInALanguageLeftIsNotShown() =
+        flips({ names(it).destinations }) { p ->
+            val account = account(p)
+            account.loadCampus()
+            Loaded({ account.state.value.campus?.destinations }, account::languageChanged)
+        }
+
+    @Test
+    fun aMapLeftWhileItsCampusLoadsHasTheLanguageItIsOpenedIn() = inBothLanguages { zh ->
+        File(folder, "campus-en.json").delete()
+        val p = RealPhone()
+        val map = MapViewModel(p.app)
+        map.open(dark = false, zh = false)
+        Net.settle()
+        zh()
+        Net.open().single { it.path == "/api/campus" }.reply.complete(Reply(200, campuses.getValue("en")))
+        Net.settle()
+        assertEquals("loaded again by itself", lines("zh"), map.state.value.campus?.lines)
+        close(map)
+        close(p.vm)
+    }
+
+    @Test
+    fun aDaysListLateInALanguageLeftIsNotShown() {
+        val p = RealPhone()
+        try {
+            TestStrings.install("values-zh")
+            p.vm.languageChanged()
+            Net.settle()
+            assertEquals(listOf("zh-Hans"), p.lists().map { it.props["accept-language"] })
+            TestStrings.install()
+            p.vm.languageChanged()
+            Net.settle()
+            assertEquals("nobody waits for it", emptyList<FakeConn>(), p.lists().filter { it.props["accept-language"] != "en" })
+        } finally {
+            TestStrings.install()
+        }
+        close(p.vm)
     }
 
     private fun account(p: RealPhone): AccountViewModel {

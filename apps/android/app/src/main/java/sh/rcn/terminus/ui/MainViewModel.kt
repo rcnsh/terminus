@@ -18,7 +18,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.Api
@@ -237,7 +236,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }, { Campus.parse(it).destinations }, ::showDestinations)
+            MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }, { Campus.parse(it).destinations }) { list, lang ->
+                destinationsLoad.took(lang)
+                _state.update { it.copy(destinations = list) }
+            }
         }
     }
 
@@ -593,6 +595,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.signalling) return
         dropSecondAsks()
         val press = order.asked()
+        val lang = L.header()
         _state.update { it.copy(signalling = true, error = null) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
@@ -621,6 +624,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         fetchedAt = now,
                     )
                 }
+                if (lang != L.header()) if (plan) askPlan(token) else load(restart = true, waiting = false)
                 if (plan) {
                     newList()
                     redrawLater(ctx)
@@ -668,6 +672,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val gone = _state.value.toRemove(item) { store.press(it, item.key, off = true, token) } ?: return
         dropSecondAsks()
         val press = order.asked()
+        val lang = L.header()
         doubted.clear()
         _state.update { it.removing(gone) }
         viewModelScope.launch(account) {
@@ -681,7 +686,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 _state.update { it.taken(gone) }
                 store.taken(gone.place, token)
-                json?.let { if (order.pressTakes(Target.Plan, press)) applyPlan(ctx, it, token) else askPlan(token) }
+                val takes = json != null && order.pressTakes(Target.Plan, press)
+                if (takes) applyPlan(ctx, json, token)
+                if (json != null && (!takes || lang != L.header())) askPlan(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
@@ -703,6 +710,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val undo = _state.value.toUndo(note) { store.press(it, key, off = false, token, countsAtOnce = true) } ?: return
         dropSecondAsks()
         val press = order.asked()
+        val lang = L.header()
         _state.update { it.undoing(undo) }
         showKept(token)
         redrawLater(getApplication())
@@ -719,8 +727,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 store.taken(undo.place, token)
                 showKept(token)
                 val takes = json != null && order.pressTakes(Target.Plan, press)
-                if (json != null && !takes) askPlan(token)
                 if (!takes || !applyPlan(ctx, json, token)) redrawLater(ctx)
+                if (json != null && (!takes || lang != L.header())) askPlan(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
@@ -761,9 +769,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun languageChanged() {
         forgetFailedPair()
+        if (dayJobLang != L.header()) dayJob?.cancel()
         load(restart = true, waiting = false)
         if (_state.value.target != Target.Plan) loadDay()
-        if (_state.value.destinations.isNotEmpty() || destinationsJob?.isActive == true) loadDestinations()
+        if (_state.value.destinations.isNotEmpty() || destinationsLoad.loading) loadDestinations()
     }
 
     private fun dayDue() =
@@ -1057,26 +1066,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return Pull.outcome(ok = (nearbyAnsweredAt ?: 0) >= start)
     }
 
-    private var destinationsJob: Job? = null
-    private var destinationsJobLang: String? = null
-    private var destinationsLang: String? = null
+    private val destinationsLoad = LanguageLoad(asks, shown = { _state.value.destinations.isNotEmpty() })
 
-    private fun showDestinations(list: List<Destination>) {
-        destinationsLang = MapFiles.campusLang()
-        _state.update { it.copy(destinations = list) }
-    }
-
-    fun loadDestinations() {
-        val lang = MapFiles.campusLang()
-        if (_state.value.destinations.isNotEmpty() && destinationsLang == lang) return
-        if (destinationsJob?.isActive == true && destinationsJobLang == lang) return
-        destinationsJob?.cancel()
-        destinationsJobLang = lang
-        destinationsJob =
-            viewModelScope.launch(account) {
-                runCatching { MapFiles.campus(getApplication(), Api(store.token))?.let { MapFiles.destinations(it) } }
-                    .onSuccess { d -> if (d != null && isActive) showDestinations(d) }
-            }
+    fun loadDestinations() = destinationsLoad.load { lang, show ->
+        runCatching { MapFiles.campus(getApplication(), store.token, lang)?.let { MapFiles.destinations(it) } }
+            .onSuccess { d -> if (d != null) show { _state.update { it.copy(destinations = d) } } }
     }
 }
 

@@ -698,7 +698,12 @@ private val POSTS_HARMLESS_TWICE =
 
 internal fun harmlessTwice(method: String, path: String): Boolean = method != "POST" || path.substringBefore('?') in POSTS_HARMLESS_TWICE
 
-class Api(internal val token: String?, private val fast: Boolean = false, private val hour12: Boolean = false) {
+class Api(
+    internal val token: String?,
+    private val fast: Boolean = false,
+    private val hour12: Boolean = false,
+    private val lang: String? = null,
+) {
 
     suspend fun pair(code: String, name: String): String {
         val body = JSONObject().put("code", code).put("name", name)
@@ -1023,7 +1028,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         conn.readTimeout = if (fast) 7_000 else 10_000
         conn.setRequestProperty("accept", "application/json")
         conn.setRequestProperty("x-terminus-client", CLIENT)
-        conn.setRequestProperty("accept-language", L.header())
+        conn.setRequestProperty("accept-language", lang ?: L.header())
         token?.let { conn.setRequestProperty("authorization", "Bearer $it") }
         ifNoneMatch?.let { conn.setRequestProperty("if-none-match", it) }
         ifMatch?.let { conn.setRequestProperty("if-match", it) }
