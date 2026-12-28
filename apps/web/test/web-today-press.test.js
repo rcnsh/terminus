@@ -477,7 +477,7 @@ test('“Later” on the card: a request that fails or is refused is said, and o
     await app.next()[0].answer(ON_THE_WAY);
     cardButton('Later').click();
     await settle(20);
-    await end(app.asked.find((x) => /\/api\/me\/step$/.test(x.path)));
+    await end(app.asked.find((x) => x.path.endsWith('/api/me/step')));
     assert.equal(saidOnce(), said);
     assert.equal(cardButton('Later').disabled, false);
   }
