@@ -18,7 +18,7 @@ import { TTL, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { liveArrival, tripAnswer } from '../answer/next.ts';
+import { changeLeave, rideToday, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
@@ -124,53 +124,62 @@ export async function dayPlan(
     };
     const plan = status === 'next' && rec?.kind !== 'missed' ? day?.plans?.[key] : undefined;
     const unsaid = !rec;
-    const assumed =
-      plan?.board && plan.seen && unsaid && nowMs >= Date.parse(plan.board) + ASSUME_MS && plan.arrive && Date.parse(plan.arrive) > nowMs;
+    const assumed = plan?.board && plan.seen && unsaid && nowMs >= Date.parse(plan.board) + ASSUME_MS;
     const ride = boarded ?? (assumed ? plan : undefined);
     if (ride) {
-      const onBus = { svc: ride.svc, off: offStop(ride), arrive: ride.arrive, estimated: true };
-      item.onBus = onBus;
       pending.push(
-        liveArrival(env, ctx, deps, ride, nowMs)
-          .then((live) => {
-            if (live !== null && Date.parse(live) > nowMs) Object.assign(onBus, { arrive: live, estimated: false });
+        rideToday(env, ctx, deps, ride, here, nowMs)
+          .then((on) => {
+            if (on === null || on === 'missed') return boarded ? undefined : planLeave();
+            const { b, live } = on;
+            if (on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: !live };
+            else {
+              const l = changeLeave(b.change!, b.change!.board ? Date.parse(b.change!.board) : nowMs, live);
+              item.leave = l;
+              item.line = m().svcAtStop(
+                l.svc!,
+                l.estimated ? m().approx(clockAt(Date.parse(l.at), h12)) : clockAt(Date.parse(l.at), h12),
+                l.stop!,
+              );
+            }
           })
-          .catch((e: unknown) => console.error('day ride arrival failed', e instanceof Error ? e.name : typeof e)),
+          .catch((e: unknown) => console.error('day ride failed', e instanceof Error ? e.name : typeof e)),
       );
     } else if (plan?.board && (Date.parse(plan.board) > nowMs || (unsaid && nowMs < Date.parse(plan.board) + ASSUME_MS)))
       item.leave = leaveOf(plan);
-    else if ((status === 'next' || status === 'later') && (from || (status === 'next' && here.lat !== null))) {
-      const [setOff, ask] = status === 'next' ? [here, quiet] : [{ lat: null, lon: null }, quietLater];
-      pending.push(
-        tripAnswer(
-          env,
-          ctx,
-          nowMs,
-          ask,
-          profile,
-          { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue },
-          setOff,
-          places,
-          h12,
-          earlier.has(key),
-          day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
-        )
-          .then((a) => {
-            item.leave = a.leave ?? null;
-            const l = item.leave;
-            item.timing =
-              status === 'later' && a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : (a.timing ?? null);
-          })
-          .catch((e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e)),
-      );
-    }
+    else pending.push(planLeave());
     items.push(item);
     if (!state.missed.has(key)) prev = c;
+
+    async function planLeave(): Promise<void> {
+      if (!((status === 'next' || status === 'later') && (from || (status === 'next' && here.lat !== null)))) return;
+      const [setOff, ask] = status === 'next' ? [here, quiet] : [{ lat: null, lon: null }, quietLater];
+      await tripAnswer(
+        env,
+        ctx,
+        nowMs,
+        ask,
+        profile,
+        { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue },
+        setOff,
+        places,
+        h12,
+        earlier.has(key),
+        day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
+      )
+        .then((a) => {
+          item.leave = a.leave ?? null;
+          const l = item.leave;
+          item.timing =
+            status === 'later' && a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : (a.timing ?? null);
+        })
+        .catch((e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e));
+    }
   }
   if (prev && homeStop && !state.skipped.has(`home:${endOf(prev)}`))
     items.push(homeItem(`home:${endOf(prev)}`, prev, null, homeAfter(prev, state, nowMs) !== null));
   await Promise.all(pending);
-  for (const it of items) it.line = dayLine(it, h12);
+  for (const it of items) it.line ??= dayLine(it, h12);
 
   const r = restSide(profile, nowMs);
   const startMin = r?.startMin ?? Math.max(0, Math.min(profile.dayStartMin, ...classes.map((x) => x.arriveByMin - 90)));

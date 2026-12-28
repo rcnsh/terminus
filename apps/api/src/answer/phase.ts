@@ -338,6 +338,9 @@ async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<OnBus>
   return { phase: 'riding', b: { ...b, arrive: await look.nextArrival(b) }, live: false };
 }
 
+export const rideNow = (b: Plan, at: At, nowMs: number, look: Lookups): Promise<OnBus> =>
+  onBus(b, whereOf(at), noting(nowMs, new Map()), look);
+
 async function knownArrival(b: Plan, known: Lookups): Promise<number | null> {
   const last = b.change ? (await known.secondBus(b)).change : b;
   const live = await known.liveArrival(last);

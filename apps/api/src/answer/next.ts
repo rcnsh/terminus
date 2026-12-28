@@ -1,4 +1,4 @@
-import type { Env, FeedState, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
+import type { Env, FeedState, Leave, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
 import type { MeDeps } from './answer.ts';
 import {
   MAX_VENUE_WALK_S,
@@ -52,11 +52,14 @@ import {
 import {
   AT_STOP_M,
   type Aboard,
+  type At,
   type Lookups,
+  type OnBus,
   type TripIn,
   type TripPlan,
   answerPhase,
   phaseOf,
+  rideNow,
   secondLeavesMs,
   tripPhase,
 } from './phase.ts';
@@ -416,6 +419,13 @@ function ridingAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
   };
 }
 
+export const changeLeave = (c: Plan, boardMs: number, live: boolean): Leave => ({
+  ...leaveOf(c),
+  at: isoSeconds(boardMs),
+  estimated: !live,
+  walkS: 0,
+});
+
 function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places: PlaceChip[], h12: boolean, profile: Profile): MeAnswer {
   const c = b.change!;
   const boardMs = c.board ? Date.parse(c.board) : nowMs;
@@ -432,7 +442,7 @@ function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
     quality: live ? 'live' : 'scheduled',
     departsAt: c.board,
     arriveAt: end ?? undefined,
-    leave: { ...leaveOf(c), at: isoSeconds(boardMs), estimated: !live, walkS: 0 },
+    leave: changeLeave(c, boardMs, live),
     mode: 'trip',
     dest: destOf(dest),
     timing,
@@ -719,6 +729,17 @@ function feedLookups(env: Env, ctx: ExecutionContext, deps: MeDeps, nowMs: numbe
     secondBus: (b) => secondBus(env, ctx, deps, b, nowMs),
     nextArrival: (b) => nextArrival(env, ctx, deps, b, nowMs),
   };
+}
+
+export function rideToday(env: Env, ctx: ExecutionContext, deps: MeDeps, b: Plan, at: At, nowMs: number): Promise<OnBus> {
+  const feed = feedLookups(env, ctx, deps, nowMs);
+  let board: string | undefined;
+  const oneBoard = (code: string | undefined) => Boolean(b.plate && b.alightCode && code) && (board ??= code) === code;
+  return rideNow(b, at, nowMs, {
+    liveArrival: async (x) => (x.plate && oneBoard(x.alightCode) ? feed.liveArrival(x) : null),
+    secondBus: async (x) => (oneBoard(x.change!.stopCode) ? feed.secondBus(x) : { change: x.change!, live: false }),
+    nextArrival: async (x) => (oneBoard(x.alightCode) ? feed.nextArrival(x) : null),
+  });
 }
 
 function reachedOf(ask: Ask, nowMs: number, profile: Profile, day: DayRecord | null, p: Planned): { reached?: string } {

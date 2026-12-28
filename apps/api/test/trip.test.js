@@ -320,6 +320,57 @@ test('/api/me/day: on the bus, the arrival is the card’s, marked when it is no
   assert.deepEqual(plain.alone, [], 'nor a board to read for it');
 });
 
+test('/api/me/day: once the ride’s arrival has passed, the row has the bus due next, as the card does, from the one board', async () => {
+  const feed = {
+    PGP: [{ name: 'D2', arrivalTime: '1', arrivalTime_veh_plate: 'SBS1234A' }],
+    UTOWN: [{ name: 'D2', arrivalTime: '12', arrivalTime_veh_plate: 'SBS1234A' }],
+  };
+  const t = await setup({ ...PROFILE, manual: [cls(615, 'UTOWN', 'GEA1000 @ UTown')] }, { feed });
+  const riding = await (await t.signal(t.phone, { kind: 'boarded' })).json();
+  assert.equal(riding.card.ride.estimated, false);
+  feed.UTOWN = [{ name: 'D2', arrivalTime: '5', arrivalTime_veh_plate: 'SBS9999Z' }];
+  const day = (await t.TRIPS.get([...t.TRIPS.instances.keys()][0]).fetch(`https://trip/day?date=${sgtDate(Date.now())}`)).json();
+  const stored = Date.parse(Object.values((await day).trips)[0].boarded.arrive);
+  t.clock(stored + 60_000);
+  const from = t.fetchImpl.requests.length;
+  const [row] = (await (await t.call('/api/me/day', { token: t.phone })).json()).items;
+  assert.deepEqual(
+    t.fetchImpl.requests.slice(from).map((r) => r.body?.busstopname),
+    ['UTOWN'],
+  );
+  assert.equal(Date.parse(row.onBus.arrive), stored + 6 * 60_000);
+  assert.equal(row.onBus.arrive, (await t.next(t.phone)).card.ride.arrive);
+  assert.equal(row.onBus.estimated, true);
+});
+
+test('/api/me/day: on a trip that changes buses, the row is about the bus the card is about, and asks for no board', async () => {
+  const t = await setup({ ...PROFILE, manual: [cls(615, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
+  const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString();
+  const change = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(35), arrive: time(50), alightCode: 'UTOWN', rideS: 900 };
+  const boarded = { svc: 'K', stop: 'PGP', stopCode: 'PGP', board: time(10), arrive: time(25), alightCode: 'KV', change };
+  const rec = { kind: 'boarded', at: FROZEN_NOW + 10 * 60_000, boarded };
+  await updateTrip(t.env, userOf(t.env), { items: [{ key: `${THU}:615:UTOWN`, rec }] }, FROZEN_NOW);
+  const at = async (min) => {
+    t.clock(FROZEN_NOW + min * 60_000);
+    const from = t.fetchImpl.requests.length;
+    const [row] = (await (await t.call('/api/me/day', { token: t.phone })).json()).items;
+    assert.equal(t.fetchImpl.requests.length, from);
+    return { row, card: await t.next(t.phone) };
+  };
+  const first = await at(20);
+  assert.equal(first.row.onBus.svc, 'K');
+  assert.equal(first.row.onBus.arrive, first.card.card.ride.arrive);
+  const between = await at(30);
+  assert.equal(between.card.card.phase, 'waiting');
+  assert.equal(between.row.onBus, undefined);
+  assert.equal(between.row.leave.board, between.card.leave.board);
+  assert.equal(between.row.line, 'P ~09:35 at Kent Vale');
+  const second = await at(40);
+  assert.equal(second.card.label, 'On the P');
+  assert.equal(second.row.onBus.svc, 'P');
+  assert.equal(second.row.onBus.arrive, second.card.card.ride.arrive);
+});
+
 test('a trip home on a bus known only by its headway: waiting at the stop, a plan kept and a ride recorded, with no time to leave by', async () => {
   const t = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
   await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
