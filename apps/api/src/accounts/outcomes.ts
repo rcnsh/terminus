@@ -112,6 +112,8 @@ export async function choicesAndHistory(db: D1Database, userId: string): Promise
   return { choices: (choices.results as ChoiceRow[]).map(asChoice), history: (kept.results as { n: number }[])[0]?.n ?? 0 };
 }
 
+export type TripOf = (key: string) => { label: string; runsOn: (atMs: number) => boolean } | null;
+
 interface OutcomeRow {
   trip_key: string;
   day: string;
@@ -123,11 +125,11 @@ export async function tripPrefs(
   db: D1Database,
   userId: string,
   nowMs: number,
-  labelOf: (key: string) => string | null,
+  tripOf: TripOf,
   first: D1PreparedStatement[] = [],
 ): Promise<TripPrefs> {
   const read = await db.batch([...first, ...prefsQueries(db, userId, nowMs)]);
-  return prefsFrom(read.slice(first.length), nowMs, labelOf);
+  return prefsFrom(read.slice(first.length), nowMs, tripOf);
 }
 
 export const prefsQueries = (db: D1Database, userId: string, nowMs: number): D1PreparedStatement[] => [
@@ -139,7 +141,7 @@ export const prefsQueries = (db: D1Database, userId: string, nowMs: number): D1P
 
 const dayNumber = (day: string) => Date.parse(day) / DAY_MS;
 
-export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, labelOf: (key: string) => string | null): TripPrefs {
+export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, tripOf: TripOf): TripPrefs {
   const outcomes = (rows.results ?? []) as OutcomeRow[];
   const chosen = (prefs.results ?? []) as Array<{ trip_key: string; pref: string; set_at: number }>;
 
@@ -155,16 +157,10 @@ export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, labelOf: (ke
     const byTrip = new Map<string, OutcomeRow[]>();
     for (const o of outcomes) byTrip.set(o.trip_key, [...(byTrip.get(o.trip_key) ?? []), o]);
     for (const [key, list] of byTrip) {
-      const label = labelOf(key);
-      if (!label) continue;
-      const last = list.slice(0, SKIPS);
-      if (
-        !quiet.has(key) &&
-        !has(key, 'no-quiet', DISMISS_DAYS * DAY_MS) &&
-        last.length === SKIPS &&
-        last.every((o, i) => o.outcome === 'skipped' && dayNumber(o.day) === dayNumber(last[0].day) - i * 7) &&
-        today - dayNumber(last[0].day) <= 7
-      ) {
+      const trip = tripOf(key);
+      if (!trip) continue;
+      const { label } = trip;
+      if (!quiet.has(key) && !has(key, 'no-quiet', DISMISS_DAYS * DAY_MS) && skippedEach(list.slice(0, SKIPS), trip.runsOn)) {
         return { id: `quiet:${key}`, text: m().suggestQuiet(label, SKIPS), accept: m().stopReminders, dismiss: m().keepThem };
       }
       const misses = list.filter((o) => o.outcome === 'missed' && nowMs - o.at < MISS_DAYS * DAY_MS).length;
@@ -173,6 +169,13 @@ export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, labelOf: (ke
       }
     }
     return null;
+  }
+
+  function skippedEach(last: OutcomeRow[], runsOn: (atMs: number) => boolean): boolean {
+    if (last.length < SKIPS || last.some((o) => o.outcome !== 'skipped')) return false;
+    const skipped = new Set(last.map((o) => dayNumber(o.day)));
+    for (let day = Math.min(...skipped); day < today; day += 7) if (!skipped.has(day) && runsOn(day * DAY_MS)) return false;
+    return true;
   }
 }
 

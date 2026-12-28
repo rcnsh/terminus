@@ -256,7 +256,7 @@ const en = {
   youreAt: ((stop: string) => `You're at ${stop}`) as Fn<[string]>,
   setUpHint: 'Send lat/lon for nearby buses, or ?to= a stop or venue',
 
-  suggestQuiet: ((label: string, n: number) => `You've skipped ${label} ${n} weeks running. Stop reminders for it?`) as Fn<
+  suggestQuiet: ((label: string, n: number) => `You've skipped ${label} ${n} times in a row. Stop reminders for it?`) as Fn<
     [string, number]
   >,
   stopReminders: 'Stop reminders',
@@ -584,7 +584,7 @@ const zh: Msgs = {
   youreAt: (stop) => zs`你在${stop}`,
   setUpHint: '发送 lat/lon 查看附近的巴士，或用 ?to= 指定车站或地点',
 
-  suggestQuiet: (label, n) => zs`你已经连续${n} 周没去${label}。要停止提醒吗？`,
+  suggestQuiet: (label, n) => zs`你已经连续${n} 次没去${label}。要停止提醒吗？`,
   stopReminders: '停止提醒',
   keepThem: '继续提醒',
   suggestEarlier: (label, n) => zs`这个月你有${n} 次没赶上去${label}的巴士。以后提早一班出发吗？`,
