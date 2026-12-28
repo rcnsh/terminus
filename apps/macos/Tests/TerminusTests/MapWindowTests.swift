@@ -323,6 +323,34 @@ extension TokenStoreTests {
         #expect(map.style?.lastPathComponent.contains("dark") == true)
     }
 
+    @MainActor @Test func aStyleThatArrivesAfterTheThemeChangedLeavesTheShownOneAlone() async throws {
+        URLProtocol.registerClass(MapServer.self)
+        clearMapFiles()
+        defer {
+            MapServer.hold = false
+            URLProtocol.unregisterClass(MapServer.self)
+            clearMapFiles()
+        }
+        let app = AppModel(snapshot: true)
+        let map = MapModel()
+        map.campus = try #require(CampusMap.parse(Data(KeepOnMapTests.campus.utf8)))
+        MapServer.up = ["/map/style.json", "/map/campus.pmtiles"]
+        await map.open(dark: true, zh: false, app: app)
+        MapServer.clearAsked()
+        MapServer.hold = true
+        let light = Task { await map.open(dark: false, zh: false, app: app) }
+        await until(within: 5) { MapServer.asked == ["/map/style.json"] }
+        await map.open(dark: true, zh: false, app: app)
+        MapServer.hold = false
+        await light.value
+        let shown = try #require(map.style)
+        #expect(shown.lastPathComponent.contains("dark"))
+        #expect(FileManager.default.fileExists(atPath: shown.path))
+        await map.open(dark: false, zh: false, app: app)
+        let left = try FileManager.default.contentsOfDirectory(atPath: MapFiles.dir.path).filter { $0.hasPrefix("shown-") }
+        #expect(left == [try #require(map.style).lastPathComponent])
+    }
+
     @MainActor @Test func aMapThatFailedToLoadIsTriedAgain() async throws {
         URLProtocol.registerClass(MapServer.self)
         clearMapFiles()

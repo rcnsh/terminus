@@ -103,7 +103,7 @@ final class MapModel {
         if restyled || style == nil {
             let drawn = await MapFiles.style(dark: look.dark, zh: look.zh)
             guard mine == opens else { return }
-            style = drawn
+            show(drawn)
         }
         failed = campus == nil || style == nil
         guard !failed else { return }
@@ -114,13 +114,18 @@ final class MapModel {
             if fresh || (MapFiles.hasTiles && style.map(MapFiles.readsTiles) == false) {
                 let drawn = await MapFiles.style(dark: look.dark, zh: look.zh)
                 guard mine == opens else { return }
-                style = drawn
+                show(drawn)
             }
             downloadFailed = false
         } catch {
             guard mine == opens else { return }
             downloadFailed = !MapFiles.hasTiles
         }
+    }
+
+    private func show(_ drawn: URL?) {
+        style = drawn
+        if let drawn { MapFiles.dropStyles(except: drawn) }
     }
 
     func tilesFailed(_ shown: URL) async {
@@ -133,7 +138,7 @@ final class MapModel {
             asked = look
             drawn = await MapFiles.style(dark: asked.dark, zh: asked.zh)
         } while asked != look
-        style = drawn
+        show(drawn)
     }
 
     func choose(_ svc: String?) {
