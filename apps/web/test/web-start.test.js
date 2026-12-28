@@ -32,10 +32,19 @@ registerHooks({
 const unhandled = [];
 process.on('unhandledRejection', (err) => unhandled.push(err));
 
-async function openAccount({ search = '?next=/app/', me = null, meHeaders = {}, tab = {}, steps = 0, said = null } = {}) {
+async function openAccount({
+  search = '?next=/app/',
+  me = null,
+  meHeaders = {},
+  tab = {},
+  steps = 0,
+  said = null,
+  isReloaded = false,
+} = {}) {
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   if (said !== null) localStorage.setItem('terminus.account', said);
   for (let i = 1; i <= steps; i++) history.pushState({ setupStep: i }, '');
+  if (isReloaded) history.replaceState({ isReloaded }, '');
   for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
   Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
   const registered = [];
@@ -532,7 +541,6 @@ test('a start that fails after the code page was left is not said on the email f
   }
 });
 
-const RELOADED = 'terminus.reloaded-for-parts';
 const SIGNED_IN = { email: 'a@u.nus.edu', anonymous: false, onboarding: null, sessionTag: 'a' };
 
 test('parts from another version load the page again, once, and not while the sign-in form is only getting ready', async () => {
@@ -542,7 +550,7 @@ test('parts from another version load the page again, once, and not while the si
     assert.equal(s.reloads(), 0, 'nothing was asked for yet');
     await s.tapStart();
     assert.deepEqual([s.reloads(), s.$('#login-error').textContent, s.accounts().length], [1, '', 0]);
-    const again = await openAccount({ tab: { [RELOADED]: '1' } });
+    const again = await openAccount({ isReloaded: true });
     await again.tapStart();
     assert.equal(again.reloads(), 0, 'it did not help the first time');
     assert.match(again.$('#login-error').textContent, /Couldn't reach terminus/);
@@ -560,9 +568,9 @@ test('signed in, parts from another version load the page again, and one that op
   } finally {
     parts.fail = false;
   }
-  const s = await openAccount({ search: '', me: SIGNED_IN, tab: { [RELOADED]: '1' } });
+  const s = await openAccount({ search: '', me: SIGNED_IN, isReloaded: true });
   await settle(20);
-  assert.deepEqual([s.reloads(), sessionStorage.getItem(RELOADED)], [0, null]);
+  assert.deepEqual([s.reloads(), history.state.isReloaded], [0, false]);
 });
 
 for (const busy of [false, undefined])

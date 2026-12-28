@@ -54,14 +54,14 @@ function loadParts() {
   return loading;
 }
 
-const RELOADED_KEY = 'terminus.reloaded-for-parts';
+const markReloaded = (isReloaded) => history.replaceState({ ...history.state, isReloaded }, '');
 async function needParts() {
   try {
     await loadParts();
-    perTab.remove(RELOADED_KEY);
+    if (history.state?.isReloaded) markReloaded(false);
   } catch (err) {
-    const isFromAnotherVersion = err?.name === 'SyntaxError';
-    if (!isFromAnotherVersion || perTab.get(RELOADED_KEY) || !perTab.set(RELOADED_KEY, '1')) throw err;
+    if (err?.name !== 'SyntaxError' || history.state?.isReloaded) throw err;
+    markReloaded(true);
     location.reload();
     await new Promise(() => {});
   }
