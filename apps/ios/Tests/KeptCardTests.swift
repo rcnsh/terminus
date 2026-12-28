@@ -127,18 +127,18 @@ final class OldAnswerTests: XCTestCase {
         XCTAssertNil(shared.updatedAt)
     }
 
-    func testAnOldFavouriteSaysWhenItIsFrom() async {
+    func testAnOldFavouriteSaysWhenItIsFrom() async throws {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: 600), as: UTF8.self)))
         shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
         await FakeServer.until("the card") { shared.plan != nil }
         await FakeServer.quiet()
         shared.select(.place(key: "home"))
+        await FakeServer.until("the favourite's card") { shared.updatedAt != nil }
         await FakeServer.quiet()
-        let favourite = shared.updatedAt
-        XCTAssertNotNil(favourite)
+        let favourite = try XCTUnwrap(shared.updatedAt)
         shared.select(.plan)
+        await FakeServer.until("a later plan") { shared.updatedAt.map { $0 > favourite } ?? false }
         await FakeServer.quiet()
-        XCTAssertGreaterThan(shared.updatedAt!, favourite!)
         FakeServer.hold(FakeServer.next)
         shared.select(.place(key: "home"))
         XCTAssertEqual(shared.updatedAt, favourite, "the time of the card shown, not of the last refresh")
