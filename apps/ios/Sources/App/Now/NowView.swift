@@ -265,7 +265,7 @@ struct NowView: View {
     @ViewBuilder private func notices(under: Bool) -> some View {
         if app.updateRequired {
             SkyNotice(text: L("Update terminus to keep using it.")) {
-                Link(L("Update"), destination: URL(string: Api.site)!)
+                Link(L("Update"), destination: URL(string: Api.updateLink(bundle: Bundle.main.bundleIdentifier))!)
             }
             .padding(.top, under ? 14 : 0)
             .padding(.bottom, under ? 0 : 12)

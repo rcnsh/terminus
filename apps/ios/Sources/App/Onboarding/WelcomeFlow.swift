@@ -127,8 +127,12 @@ struct WelcomeView: View {
     @ViewBuilder private var actions: some View {
         VStack(spacing: 0) {
             if Outdated.required {
-                Banner(text: L("Update terminus to keep using it.")) {}
-                    .padding(.bottom, 12)
+                Banner(text: L("Update terminus to keep using it.")) {
+                    Button(L("Update")) { openInSafari(Api.updateLink(bundle: Bundle.main.bundleIdentifier)) }
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityIdentifier("welcome.update")
+                }
+                .padding(.bottom, 12)
             }
             if let m = message {
                 Text(m)

@@ -90,6 +90,17 @@ func anAddressThatIsNotTheAppsOwnHasNoBackup(base: String, detour: String?) {
     #expect(Api.linkBase == "https://terminus.run")
 }
 
+@Test(
+    arguments: [
+        ("sh.rcn.terminus", "https://apps.apple.com/app/id6825759345"),
+        ("sh.rcn.terminus.sideload", "https://terminus.run"),
+        ("sh.rcn.terminus.beta", "https://terminus.run"),
+        (nil, "https://terminus.run"),
+    ] as [(String?, String)])
+func onlyTheAppStoreAppUpdatesFromTheAppStore(bundle: String?, link: String) {
+    #expect(Api.updateLink(bundle: bundle) == link)
+}
+
 @Test(arguments: [("https://terminus.run", nil), ("https://beta.terminus.run", nil), (site[0], site[1])])
 func aReleasedAppKeepsItsTokenWhereItAlwaysWas(built: (base: String, backup: String?)) {
     for base in Servers.all(default: built.base, backup: built.backup, debug: false) {
