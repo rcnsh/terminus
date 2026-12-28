@@ -251,6 +251,42 @@ for (const online of [true, false])
     setNow(NINE);
   });
 
+test('the plan standing in for the card moves on by itself, and asks for nothing', async () => {
+  const at = (min) => new Date(NINE + minutes(min)).toISOString();
+  const [first] = DAY.items;
+  const ride = { ...first, key: 'ride', title: 'GEA1000', status: 'next', startsAt: at(60), endsAt: at(120), leave: null };
+  ride.onBus = { svc: 'R2', off: 'UTown', arrive: at(20) };
+  ride.line = 'On the R2 · off at UTown';
+  const walk = { ...first, key: 'walk', title: 'CS2030', status: 'next', startsAt: at(180), endsAt: at(240), line: null, onBus: null };
+  walk.leave = { ...first.leave, at: at(160) };
+  const home = { ...DAY.items.at(-1), key: 'home', kind: 'home', title: 'Home', status: 'next', startsAt: at(250), endsAt: null };
+  const app = await openApp();
+  await app.day()[0].answer({ ...DAY, items: [ride, walk, home] });
+  await app.next()[0].fails();
+  const plan = () => $('#tab-now .offline-plan').textContent;
+  let gone = 0;
+  let before = null;
+  for (const [min, shows, not] of [
+    [19, /On the R2/, /CS2030/],
+    [21, /GEA1000/, /On the R2/],
+    [74, /GEA1000/, /CS2030/],
+    [76, /CS2030.*Leave by/, /GEA1000/],
+    [161, /CS2030.*Leave now/, /Leave by/],
+    [196, /Home/, /CS2030/],
+    [309, /Home/, /No more classes/],
+    [311, /No more classes today/, /Home/],
+  ]) {
+    await pass(minutes(min - gone));
+    gone = min;
+    await drawn();
+    assert.match(plan(), shows, `${min} min on`);
+    assert.doesNotMatch(plan(), not, `${min} min on`);
+    before ??= app.next().length;
+  }
+  assert.equal(app.next().length, before);
+  setNow(NINE);
+});
+
 test('the plan standing in for the card goes at midnight on an open page', async () => {
   const LATE = Date.parse('2026-08-27T15:59:00Z');
   setNow(LATE);

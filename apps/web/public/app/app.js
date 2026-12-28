@@ -79,7 +79,7 @@ import {
 import { SearchBox } from '/account/search-box.js';
 import { ServicesSkeleton, WEEKDAYS as WEEKDAYS_LONG } from '/app/board.js';
 import { PinnedSkeleton, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
-import { offlineNext } from '/app/offline.js';
+import { offlineNext, offlineTurnsAt } from '/app/offline.js';
 import {
   asShown,
   beginPressed,
@@ -626,9 +626,10 @@ async function refreshNow({ timed, waiting, launch }) {
     await dayDrawn;
     if (mine !== generation) return;
     if (live || answers.second) return;
-    const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(shownOf(plan), serverNow()) : null;
+    const standIn = to.kind === 'plan' && (!next || isStale(next.data)) ? shownOf(plan) : null;
+    const fallback = offlineNext(standIn, serverNow());
     if (fallback) {
-      card.set((c) => ({ offline: fallback, date: today(), under: next?.data ?? c.a ?? c.under ?? null }));
+      card.set((c) => ({ offline: fallback, plan: standIn, date: today(), under: next?.data ?? c.a ?? c.under ?? null }));
       dropCardWaits();
       stale(plan.cached ?? planAt, !next);
       updated.set('');
@@ -1704,13 +1705,15 @@ function CardArea() {
     c.a?.card && bar?.undo
       ? { ...c.a, card: { ...c.a.card, actions: c.a.card.actions.filter((x) => !(x.id === 'reset' && x.trip === bar.it.key)) } }
       : c.a;
-  useRedrawAt(c.offline ? midnightAfter(serverNow()) : null);
+  const now = serverNow();
+  useRedrawAt(c.offline ? Math.min(midnightAfter(now), c.plan ? offlineTurnsAt(c.plan, now) : Infinity) : null);
+  const offline = c.plan ? (offlineNext(c.plan, now) ?? { step: 'over' }) : c.offline;
   useSkyFromBars(!a && !c.offline && Boolean(c.loading));
   useNowSky(useSkyPhase());
   const body = a
     ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
     : c.offline && !isOldOffline(c)
-      ? html`<${InSky} sky><${OfflineCard} ...${c.offline} /><//>`
+      ? html`<${InSky} sky><${OfflineCard} ...${offline} /><//>`
       : c.loading
         ? html`<${CardSkeleton} />`
         : html`<${InSky} sky><${Message} text=${c.offline ? FROM_ANOTHER_DAY() : c.text} /><//>`;
