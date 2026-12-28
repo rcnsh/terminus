@@ -45,7 +45,7 @@ const android = {
   countdown: (left, min, minS, s) =>
     left >= 120 ? t(min, Math.trunc((left + 30) / 60)) : left >= 60 ? t(minS, Math.trunc(left / 60), left % 60) : t(s, Math.max(1, left)),
   leaveIn(a, j, now) {
-    if (a.card.phase === 'waiting') return (a.leave?.at ? a.card.leaveBy : null) ?? t('Leave now');
+    if (a.card.phase === 'waiting') return a.card.leaveBy ?? t('Leave now');
     const left = android.secondsToLeave(a, j, now);
     return left == null ? t('Leave now') : android.countdown(left, 'Leave in {0} min', 'Leave in {0} min {1} s', 'Leave in {0} s');
   },

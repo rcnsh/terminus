@@ -132,6 +132,12 @@ func theNextClassComesWithTheCard(name: String) throws {
     #expect(!u.when.isEmpty)
 }
 
+@Test func waitingForABusWithNoTimeToLeaveByNamesTheBus() throws {
+    let a = try golden("home-headway")
+    #expect(a.leaveAt == nil)
+    #expect(a.leaveHeadline() == "R1 at ~09:06")
+}
+
 private func nearbyFixture() throws -> [NearbyStop] {
     struct R: Decodable { let stops: [NearbyStop] }
     return try JSONDecoder().decode(R.self, from: Data(contentsOf: dir.appendingPathComponent("nearby-list.json"))).stops

@@ -99,6 +99,14 @@ class AnswerTest {
     }
 
     @Test
+    fun waitingForABusWithNoTimeToLeaveByNamesTheBus() {
+        val a = golden("home-headway")
+        assertNull(a.leaveAtMs)
+        assertEquals("R1 at ~09:06", a.leaveHeadline(0))
+        assertEquals("R1 at ~09:06", JourneyText.leaveIn(a, a.card!!.journey!!, 0))
+    }
+
+    @Test
     fun classCardLinesComeFromTheServer() {
         val a = golden("class-bus")
         assertTrue(a.isClassPlan)
