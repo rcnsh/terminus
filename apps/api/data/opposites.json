@@ -7,9 +7,11 @@
     "names needs listing here. Each pair is two stop codes, one per direction",
     "of travel. A listed pair replaces whatever either stop was paired with.",
     "",
-    "'nearby' pairs are only for the Nearby widget's swap button: stops near",
-    "enough for a location to put you at the wrong one, but too far apart for",
-    "routing to treat them as one stop (PGP and PGP Foyer, 118 m)."
+    "'nearby' pairs are stops near enough for a location to put you at the",
+    "wrong one, but not across the road from each other. Stop boards and the",
+    "Stops tab switch between the two, and Nearby lists both, so its widget can",
+    "swap them. They are too far apart for routing to treat them as one stop",
+    "(PGP and PGP Foyer, 118 m)."
   ],
   "pairs": [
     ["BIZ2", "HSSML-OPP"],

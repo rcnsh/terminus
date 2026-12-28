@@ -14,10 +14,12 @@ import {
   USUAL_GROUPS,
   answered,
   jobsFor,
+  neverTimed,
   painted,
   refused,
   resultsName,
   serviceFor,
+  sumOfWaits,
   teachingWednesday,
 } from './web-runs.mjs';
 
@@ -31,6 +33,11 @@ const { values: o } = parseArgs({
     group: { type: 'string', multiple: true, default: USUAL_GROUPS },
   },
 });
+const untimed = neverTimed({ groups: o.group, temps: o.temp });
+if (untimed.length) {
+  console.error(`${untimed.join(', ')} is timed only cold: add --temp cold`);
+  process.exit(2);
+}
 const RUNS = Number(o.runs);
 const LONGEST_WAIT_MS = 30_000;
 const AHEAD_AFTER_MS = 11_000;
@@ -218,16 +225,7 @@ async function firstRun(v) {
     waits.home = await v.tap(CONTINUE, ['step2']);
     waits.timetable = await v.tap(CONTINUE, ['step3']);
     waits.finish = await v.tap(CONTINUE, ['card'], 'onboarding_first_card');
-    const sum = (field) => Object.values(waits).reduce((total, wait) => total + wait[field], 0);
-    return {
-      ms: sum('ms'),
-      requests: sum('requests'),
-      bytes: sum('bytes'),
-      blocked: sum('blocked'),
-      cls: sum('cls'),
-      waits,
-      spans: Object.values(waits),
-    };
+    return sumOfWaits(waits);
   });
 }
 

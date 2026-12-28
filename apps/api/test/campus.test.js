@@ -101,6 +101,9 @@ test('friendlyLabel: curated landmarks resolve, mechanical faculty/LT patterns r
   assert.equal(friendlyLabel('E2A'), 'Faculty of Engineering (E2A)');
   assert.equal(friendlyLabel('PGPR14'), null, 'a residence-hall room block is not guessed');
   assert.equal(friendlyLabel('S10CTN'), null, 'a suffixed room code is not mistaken for a faculty block');
+  assert.equal(friendlyLabel('S1A'), 'Faculty of Science (S1A)');
+  assert.equal(friendlyLabel('S2S'), null, 'the building beside Yusof Ishak House is not one of the science blocks');
+  assert.ok(!buildDestinations(realGraph).some((d) => d.code === 'S2S'));
 });
 
 test('the search list has no junk: no internal ids, bare room numbers or unnamed codes', () => {
@@ -445,15 +448,16 @@ test('each stop lists the services that call there', () => {
   for (const s of map.stops) assert.ok(s.services.length > 0, `${s.code} has no services`);
 });
 
-test('search lists each place once: LT3 is a building and a room of the same name', () => {
+test('search lists each place once: LT3 is a building and a room of the same name, I3-0336 a room in two cases', () => {
   const dest = buildDestinations(realGraph);
   const seen = new Map();
   for (const d of dest) {
-    const k = `${d.code}|${d.label}`;
+    const k = `${d.code}|${d.label}`.toUpperCase();
     assert.ok(!seen.has(k), `${d.code} "${d.label}" is listed as a ${seen.get(k)} and a ${d.kind}`);
     seen.set(k, d.kind);
   }
   assert.equal(dest.filter((d) => d.code === 'LT3').length, 1);
+  assert.ok(dest.some((d) => d.code === 'I3-0336'));
 });
 
 test('code-unit order lists residences as localeCompare did, for the real data', async () => {

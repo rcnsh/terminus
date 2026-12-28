@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseShareUrl, resolveTrips, venueAt } from '../src/timetable/nusmods.ts';
+import roomsJson from '../data/rooms.json' with { type: 'json' };
+import venuesJson from '../data/venues.json' with { type: 'json' };
+import { parseShareUrl, resolveTrips, venueAt, venueBuilding, venueLabel, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
+import { resolveTo } from '../src/answer/next.ts';
 import { termsForImport } from '../src/timetable/calendar.ts';
 
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?EC1101E=TUT:W11,LEC:2&MA1100=LEC:1&hidden=PC1101';
@@ -79,6 +82,18 @@ test('resolveTrips turns selections into destination trips, ignoring unselected 
   assert.match(tue.label, /EC1101E/);
 });
 
+test('an imported class is called by its building, or by its room when the code starts with none', async () => {
+  const rows = ['COM3-01-20', 'I4-01-02', 'com1-0212', 'WT-Lab', 'Y-PerfHall', 'UT-AUD1'];
+  const day = (venue, i) => ({ lessonType: 'Lecture', classNo: '1', day: 'Monday', startTime: `1${i}00`, endTime: `1${i}30`, venue });
+  const mods = { GEA1000: { semesterData: [{ semester: 1, timetable: rows.map(day) }] } };
+  const share = parseShareUrl('https://nusmods.com/timetable/sem-1/share?GEA1000=LEC:1');
+  const { trips } = await resolveTrips(share, Date.UTC(2026, 7, 28), stubFetch(mods));
+  assert.deepEqual(
+    trips.map((t) => t.label),
+    ['COM3', 'i4', 'COM1', 'WT', 'West Core - Performance Hall', 'UTown Auditorium 1'].map((place) => `GEA1000 @ ${place}`),
+  );
+});
+
 test('a stale share link (class no longer offered) is skipped, not fatal', async () => {
   const share = parseShareUrl('https://nusmods.com/timetable/sem-1/share?MA1100=TUT:GONE');
   const { trips } = await resolveTrips(share, Date.UTC(2026, 7, 28), stubFetch(MODULES));
@@ -142,4 +157,36 @@ test('venueAt: the room itself from the room map, else its building, else nothin
   assert.deepEqual(venueAt('COM3-01-19'), venueAt('COM3'));
   assert.ok(venueAt('COM3'));
   assert.equal(venueAt('NOT-A-PLACE'), null);
+});
+
+test('every code in the venue and room tables finds its own entry, however it is typed', () => {
+  for (const [code, v] of Object.entries(venuesJson.venues))
+    for (const typed of [code, code.toUpperCase(), ` ${code.toLowerCase()} `]) {
+      assert.deepEqual(venueToStop(typed), { stop: v.stop, m: v.m }, typed);
+      assert.deepEqual(venueStops(typed).walkM, v.stops ?? { [v.stop]: v.m }, typed);
+      if (!code.includes('-')) assert.equal(venueBuilding(typed), code, typed);
+    }
+  for (const [code, r] of Object.entries(roomsJson.rooms))
+    if (r.lat !== undefined) assert.deepEqual(venueAt(code), { lat: r.lat, lon: r.lon }, code);
+  assert.equal(venueToStop('WT-Lab').stop, 'IT');
+  assert.equal(roomsJson.rooms['WT-Lab'].stop, 'IT', 'the destination search agrees');
+});
+
+test('a destination is called by its building, or by the room’s own name when its code starts with none', () => {
+  for (const [code, label] of [
+    ['COM1-0212', 'COM1'],
+    ['com3', 'COM3'],
+    ['I4-01-02', 'i4'],
+    ['EHCOM', 'EHCom'],
+    ['Y-PERFHALL', 'West Core - Performance Hall'],
+    ['UT-AUD1', 'UTown Auditorium 1'],
+    ['TP-SR2', 'TP-SR2'],
+  ])
+    assert.equal(venueLabel(code), label);
+  assert.equal(resolveTo('Y-PerfHall').label, 'West Core - Performance Hall');
+  for (const typed of ['i4-01-02', 'I4-01-02']) assert.equal(resolveTo(typed).label, 'i4');
+  for (const code of Object.keys(roomsJson.rooms)) {
+    const label = venueLabel(code);
+    assert.ok(label.length > 1 && `At ${label}`.length <= 40, `${code}: ${label}`);
+  }
 });

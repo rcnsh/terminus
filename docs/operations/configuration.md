@@ -48,6 +48,24 @@ Update the resource IDs in the config, D1 migration commands in
 Paid and an onboarded sender domain. Set `EMAIL_FROM` and
 `allowedSenderAddresses` accordingly.
 
+These also name this project's sites and buckets. Change them before the
+first deploy, because predeploy runs the tests and refuses a mismatch.
+
+| Where | Change |
+| --- | --- |
+| [origin.ts](../../apps/api/src/origin.ts) | `STABLE_ORIGIN`. A site with any other origin counts as the beta: hidden from search engines, with a beta tag and without operator alerts. |
+| [site.ts](../../apps/api/src/site/site.ts) | `MOVED`, the old hosts and where each one redirects |
+| [admin.ts](../../apps/api/src/ops/admin.ts), [eta.ts](../../apps/api/src/ops/eta.ts) | The dataset queried without `AE_DATASET`, which is the stable one |
+| [package.json](../../apps/api/package.json) | The address `deploy:beta` smoke-tests |
+| [release.sh](../../scripts/release/release.sh), [release-beta.sh](../../scripts/release/release-beta.sh) | `SITE` and `BUCKET` |
+| [map-tiles.sh](../../scripts/map-tiles.sh) | `BUCKETS` for each channel |
+| [deploy.test.js](../../apps/api/test/deploy.test.js) | The expected domains, `EMAIL_FROM`, stable dataset and beta smoke address |
+| [worker.smoke.js](../../apps/api/test/worker.smoke.js) | The expected addresses for redirects, robots.txt and the sitemap |
+| [stats.test.js](../../apps/api/test/stats.test.js), [ae-sql.json](../../apps/api/test/fixtures/ae-sql.json) | The expected buckets and dataset |
+
+`git grep -n 'terminus\.run'` finds the rest, such as links in pages and
+the API reference.
+
 ## Secrets
 
 Use Worker secrets (`pnpm exec cf workers secrets update --help`).

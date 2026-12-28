@@ -1,6 +1,7 @@
 import venuesJson from '../../data/venues.json' with { type: 'json' };
 import roomsJson from '../../data/rooms.json' with { type: 'json' };
 import { type LessonWeeks, type Term, termsForImport } from './calendar.ts';
+import { LABEL_MAX } from '../config.ts';
 import { m } from '../i18n.ts';
 import { cutText } from '../text.ts';
 import { called, timed } from '../timing.ts';
@@ -8,6 +9,10 @@ import { called, timed } from '../timing.ts';
 type VenueEntry = { stop: string; m: number; lat?: number; lon?: number; stops?: Record<string, number> };
 const VENUES = venuesJson as { venues: Record<string, VenueEntry> };
 const ROOMS = roomsJson as { rooms: Record<string, VenueEntry & { name: string }> };
+
+const codesByUpper = (table: Record<string, unknown>) => new Map(Object.keys(table).map((code) => [code.toUpperCase(), code]));
+const VENUE_CODES = codesByUpper(VENUES.venues);
+const ROOM_CODES = codesByUpper(ROOMS.rooms);
 
 const LESSON_TYPES: Record<string, string> = {
   LEC: 'Lecture',
@@ -87,23 +92,32 @@ export function venueStops(venue: string): { to: string; also: string[]; walkM: 
 }
 
 function venueEntry(venue: string): VenueEntry | null {
-  const v = venue.trim().toUpperCase();
-  if (VENUES.venues[v]) return VENUES.venues[v];
-  const code = venueBuilding(v);
+  const code = VENUE_CODES.get(venue.trim().toUpperCase()) ?? venueBuilding(venue);
   return code ? VENUES.venues[code] : null;
 }
 
 export function venueBuilding(venue: string): string | null {
   const building = venue.trim().toUpperCase().split('-')[0];
-  if (VENUES.venues[building]) return building;
-  const stripped = building.replace(/\d+$/, '');
-  if (stripped && VENUES.venues[stripped]) return stripped;
-  return null;
+  return VENUE_CODES.get(building) ?? VENUE_CODES.get(building.replace(/\d+$/, '')) ?? null;
+}
+
+const ROOM_LABEL_MAX = LABEL_MAX - 'At '.length;
+
+export function venueLabel(venue: string): string {
+  const code = venue.trim().toUpperCase();
+  if (venueBuilding(code)) {
+    const building = venue.trim().split('-')[0];
+    return VENUE_CODES.get(building.toUpperCase()) ?? building;
+  }
+  const room = ROOM_CODES.get(code);
+  const name = (room && ROOMS.rooms[room].name) || VENUE_CODES.get(code) || code;
+  return name.length <= ROOM_LABEL_MAX ? name : `${cutText(name, ROOM_LABEL_MAX - 1).trimEnd()}…`;
 }
 
 export function venueAt(venue: string): { lat: number; lon: number } | null {
-  const v = venue.trim().toUpperCase();
-  for (const e of [ROOMS.rooms[v], venueEntry(v)]) if (e?.lat !== undefined && e.lon !== undefined) return { lat: e.lat, lon: e.lon };
+  const room = ROOM_CODES.get(venue.trim().toUpperCase());
+  for (const e of [room ? ROOMS.rooms[room] : null, venueEntry(venue)])
+    if (e?.lat !== undefined && e.lon !== undefined) return { lat: e.lat, lon: e.lon };
   return null;
 }
 
@@ -225,7 +239,7 @@ export async function resolveTrips(
           ...end,
           ...(r.weeks ? { weeks: r.weeks } : {}),
           to: resolved.stop,
-          label: cutText(`${module} @ ${venue.split('-')[0]}`, 60),
+          label: cutText(`${module} @ ${venueLabel(venue)}`, 60),
           venue,
         });
       }

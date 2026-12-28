@@ -14,5 +14,10 @@ export function cli(script, USAGE, args = process.argv.slice(2)) {
     if (v === undefined || v.startsWith('--')) usage(`--${name} needs a value`);
     return v;
   };
-  return { args, usage, opt };
+  const services = (fallback) => {
+    const stray = args.filter((a) => a.startsWith('-'));
+    if (stray.length) usage(`unknown or repeated: ${stray.join(' ')}`);
+    return args.length ? args : fallback;
+  };
+  return { args, usage, opt, services };
 }

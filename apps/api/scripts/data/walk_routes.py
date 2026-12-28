@@ -22,6 +22,7 @@ Hand-maintained inputs, never written by this script (data/src/):
   - landmarks.json, residences.json: food courts and halls, as named by students.
   - venue-stops.json: the stops students actually use for a building, where
     the nearest by path is the wrong one (LT21: S17, not University Hall).
+    A building NUSMods has no position for needs its own there, as "at".
 
 Writes:
   - data/walks.json: routed metres between every pair of stops, and per stop
@@ -208,6 +209,11 @@ def buildings(rooms):
     return {b: (statistics.fmean(p[0] for p in pts), statistics.fmean(p[1] for p in pts)) for b, pts in acc.items()}
 
 
+def codes_by_upper(venues):
+    """Each venue's code as the table spells it (WT-Lab), by its upper case."""
+    return {code.upper(): code for code in venues}
+
+
 def main():
     if "--fetch" in sys.argv or not OSM_FILE.exists() or not ROOMS_FILE.exists() or not RES_FILE.exists():
         download()
@@ -255,6 +261,8 @@ def main():
         unknown = [s for s in VENUE_STOPS[code]["stops"] if s not in stop_pt]
         if unknown:
             sys.exit(f"data/src/venue-stops.json: {code} lists unknown stops {unknown}")
+        if "-" in code:
+            sys.exit(f"data/src/venue-stops.json: {code} is a room; list its building, {code.split('-')[0]}")
 
     def serving_stops(code, stop, m, pt):
         """The stops a building is left from and arrived at, the usual one
@@ -281,13 +289,23 @@ def main():
         near = sorted((w, s) for s in stop_pt if haversine(pt, stop_pt[s]) <= OUT_RADIUS_M and (w := routed(s, pt)) is not None)
         return {s: round(w) for w, s in near}
 
-    coords = buildings(rooms)
+    spelt = codes_by_upper(venues)
+    coords = {spelt.get(code, code): pt for code, pt in buildings(rooms).items()}
+    for code, listed in VENUE_STOPS.items():
+        if code not in venues and code not in coords:
+            sys.exit(f"data/src/venue-stops.json: {code} is not a building in venues-base.json or NUSMods' room map")
+        if "at" in listed:
+            coords[code] = tuple(listed["at"])
+        if code not in coords:
+            sys.exit(f'data/src/venue-stops.json: NUSMods has no position for {code}, so its walks can\'t be routed; add "at": [lat, lon]')
     ratios = {}
     suspect = []
     updated = added = 0
     for code, pt in coords.items():
         if code in venues:
             stop = venues[code]["stop"]
+        elif code in VENUE_STOPS:
+            stop = VENUE_STOPS[code]["stops"][0]
         elif not code[:1].isalpha() or len(code) < 3:
             continue
         else:
@@ -297,14 +315,16 @@ def main():
                 continue
             _, stop = min(options)
         m = routed(stop, pt)
+        straight = haversine(pt, stop_pt[stop])
+        if m is None and code in VENUE_STOPS:
+            m = straight
         if m is None:
             continue
-        straight = haversine(pt, stop_pt[stop])
         old = venues.get(code, {}).get("m")
-        if old is not None and old > 40 and m > 2 * old:
+        if code not in VENUE_STOPS and old is not None and old > 40 and m > 2 * old:
             suspect.append(f"{code} {old}->{round(m)}")
             continue
-        if straight > 40:
+        if straight > 40 and code not in VENUE_STOPS:
             ratios.setdefault(stop, []).append(m / straight)
         at = {"lat": round(pt[0], 5), "lon": round(pt[1], 5)}
         if code in venues:
@@ -348,7 +368,7 @@ def main():
     print(f"{room_stops} rooms listed on their own take their building's stops")
 
     if suspect:
-        print(f"kept the last run's figures for {len(suspect)} buildings that routed implausibly long: {', '.join(suspect)}")
+        print(f"kept venues-base.json's figures, with no position or walks out, for {len(suspect)} buildings that routed implausibly long: {', '.join(suspect)}")
     all_ratios = [r for rs in ratios.values() for r in rs]
     overall = statistics.median(all_ratios) if all_ratios else 1.0
     clamp = lambda r: round(min(2.0, max(1.0, r)), 3)
@@ -360,15 +380,12 @@ def main():
         "detour": detour,
         "stopPairs": pairs,
     }, indent=1, sort_keys=True) + "\n")
+    spelt = codes_by_upper(venues)
+
     def building_of(room):
         r = room.upper()
-        if r in venues:
-            return r
         b = r.split("-")[0]
-        if b in venues:
-            return b
-        stripped = b.rstrip("0123456789")
-        return stripped if stripped and stripped in venues else None
+        return spelt.get(r) or spelt.get(b) or spelt.get(b.rstrip("0123456789"))
 
     named = {}
     for room, info in rooms.items():
