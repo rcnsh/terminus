@@ -16,10 +16,16 @@ class MapCreditTest {
     }
 
     @Test
-    fun theSheetLeavesTheCreditRoomInAShortWindow() {
-        assertEquals("a phone", 480.dp, sheetMax(clear = 750.dp, inset = 48.dp))
-        assertEquals("a short window", 312.dp, sheetMax(clear = 400.dp, inset = 48.dp))
-        assertEquals("the buses come before the credit", 288.dp, sheetMax(clear = 330.dp, inset = 48.dp))
-        assertEquals("all there is", 198.dp, sheetMax(clear = 198.dp, inset = 48.dp))
+    fun theTallestSheetStillLeavesTheCreditItsRoom() {
+        for (clear in 176..800 step 2) {
+            val sheet = sheetMax(clear.dp, room = 56.dp).value.toInt()
+            for (inset in listOf(0, 48, 80)) assertEquals(
+                "$clear dp clear, $inset dp inset",
+                maxOf(0, sheet - inset),
+                creditLift(clear + 60, 60, inset, sheet, 56),
+            )
+        }
+        assertEquals("a phone", 480.dp, sheetMax(clear = 750.dp, room = 56.dp))
+        assertEquals("a short window", 142.dp, sheetMax(clear = 198.dp, room = 56.dp))
     }
 }

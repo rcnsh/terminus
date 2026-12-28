@@ -273,9 +273,10 @@ private val STACKED_ROOM = 88.dp
 
 private val SHEET_USABLE = 240.dp
 
-internal fun sheetMax(clear: Dp, inset: Dp): Dp = minOf(480.dp, maxOf(clear - STACKED_ROOM, minOf(clear, SHEET_USABLE + inset)))
+internal fun sheetMax(clear: Dp, room: Dp): Dp = (clear - room).coerceIn(120.dp, 480.dp)
 
 private val CREDIT_BESIDE_LOGO = 280.dp
+private const val NARROW_MAP = 320f
 
 private class MapCover(framing: MutableState<String?>) {
     var height by mutableIntStateOf(0)
@@ -321,7 +322,7 @@ private class MapCover(framing: MutableState<String?>) {
             val top = LINE_MARGIN + topCover(top.toDp())
             val foot = LINE_MARGIN + inset.toDp()
             if (left == 0) {
-                val clear = foot + sheet.toDp()
+                val clear = LINE_MARGIN + maxOf(sheet, inset).toDp()
                 val roomy = size == null || size.height - top - clear >= size.height / 3
                 return DpPadding(LINE_MARGIN, top, LINE_MARGIN, if (sheet > 0 && roomy) clear else foot + CORNER)
             }
@@ -401,7 +402,7 @@ private suspend fun MapState.centreOn(lat: Double, lon: Double, cover: MapCover,
                 moved = true
                 val view = viewport ?: awaitViewport()
                 val h = view.size.height.value.toDouble()
-                val (topDp, sheetDp) = with(density) { top.toDp().value.toDouble() to (sheet + cover.inset).toDp().value.toDouble() }
+                val (topDp, sheetDp) = with(density) { top.toDp().value.toDouble() to maxOf(sheet, cover.inset).toDp().value.toDouble() }
                 val zoom = max(view.cameraPosition.zoom, 17.0)
                 val up = h / 2 - (topDp + h - sheetDp) / 2
                 val right = with(density) { left.toDp().value.toDouble() } / 2
@@ -455,6 +456,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
     val framing = rememberSaveable { mutableStateOf<String?>(CAMPUS) }
     val cover = remember { MapCover(framing) }
     val floats = Widths.floatingSheet(LocalWindowDp.current)
+    val narrow = LocalWindowDp.current < NARROW_MAP
     val density = LocalDensity.current
     val sheets = remember { OpenSheets() }
     val open = sheets.follow(ui)
@@ -522,7 +524,11 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                         val room = with(density) { (cover.height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
                         CompositionLocalProvider(
                             LocalSheetRoom provides if (floats) room.coerceAtLeast(120.dp) else null,
-                            LocalSheetMax provides sheetMax(with(density) { (cover.height - cover.top).toDp() }, bottomInset),
+                            LocalSheetMax provides
+                                sheetMax(
+                                    clear = with(density) { (cover.height - cover.top).toDp() },
+                                    room = if (narrow) STACKED_ROOM else CREDIT_ROOM,
+                                ),
                             LocalSheetInset provides if (floats) 0.dp else bottomInset,
                         ) {
                             when (val sheet = drawn.sheet) {
@@ -1124,6 +1130,7 @@ private fun MapSheetFrame(
     val scope = rememberCoroutineScope()
     val showing by rememberUpdatedState(focusKey)
     val room = LocalSheetRoom.current
+    val tight = room == null && LocalSheetMax.current - LocalSheetInset.current < SHEET_USABLE
     val y = { (if (dragging) Fling.rubber(dragged, lift) else settle.value).let { if (room != null) it.coerceAtLeast(0f) else it } }
     LaunchedEffect(focusKey) {
         settle.snapTo(0f)
@@ -1208,19 +1215,22 @@ private fun MapSheetFrame(
                 }
                 Spacer(Modifier.height(12.dp))
                 body()
-                if (footer == null) Spacer(Modifier.height(16.dp))
+                if (footer == null) Spacer(Modifier.height(16.dp)) else if (tight) SheetFooter(footer)
             }
-            if (footer != null) {
-                HorizontalDivider(color = c.outlineVariant)
-                Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = footer,
-                )
-            }
+            if (footer != null && !tight) SheetFooter(footer)
         }
     }
+}
+
+@Composable
+private fun SheetFooter(content: @Composable RowScope.() -> Unit) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 @Composable
