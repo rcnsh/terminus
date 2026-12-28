@@ -148,9 +148,9 @@ use a known ride or plan for the next class. Otherwise only the next
 class uses the current location. Later ones use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
 same [gate](feeds.md) as the card. A ride reads no board. A failed leave
-calculation leaves the row visible. The whole list can be reused within the same minute
-for the same account, profile, day record, clock, preferences, rough
-location and language. This is separate from the two-minute allowance
+calculation leaves the row visible. The whole list can be reused within
+the same minute for the same account, profile, day record, clock,
+preferences, rough location and language. This is separate from the two-minute allowance
 for an individual later board.
 
 These background calculations don't count as separate

@@ -32,8 +32,8 @@ A rider's card request (`/api/me/next`, `/api/me/signal`,
 `/api/me/step`, `/api/me/once`) that has to work out a way there, or
 the buses nearby, logs one answer and up to eight timed
 arrivals. One that doesn't logs neither: already there, at home, resting,
-nothing planned, no starting point, or on the bus. Trip wakes and Today's leave-bys
-don't count as new requests for an answer. `index1` is the stop.
+nothing planned, no starting point, or on the bus. Trip
+wakes and Today's leave-bys don't count as new requests for an answer. `index1` is the stop.
 
 | Columns | Meaning |
 | --- | --- |
@@ -190,8 +190,7 @@ GROUP BY route, reason ORDER BY n DESC
 ## Trip signals (`signal`)
 
 Each trip signal (`/api/me/signal`: not going, not on campus, back on
-campus and undo) writes a `signal` row: `blob2` is the
-kind, `double1` is 1 and `index1` is `signal`. Nothing else, so it counts
+campus and undo) writes a `signal` row: `blob2` is the kind, `double1` is 1 and `index1` is `signal`. Nothing else, so it counts
 how often each is used, never by whom or where.
 
 ```sql

@@ -37,9 +37,9 @@ request. It can go directly to the appropriate phase after a device
 has been asleep. A trip that was skipped or is past the class cut-off
 can disappear from consideration altogether.
 
-Imagine leaving at 09:36 for a D2 at 09:41. With no location,
-the card becomes `due` at 09:31 and `heading` at 09:36. A phone at the
-boarding stop can show `waiting` from 09:21, fifteen minutes before
+Imagine leaving at 09:36 for a D2 at 09:41. With no location, the
+card becomes `due` at 09:31 and `heading` at 09:36. A phone at the boarding
+stop can show `waiting` from 09:21, fifteen minutes before
 leaving. At the stop it names the bus and time. The 80 m phase radius
 is deliberately more forgiving than the 30 m test for waiving the
 boarding margin when [scoring a bus](answers.md).
@@ -47,8 +47,8 @@ boarding margin when [scoring a bus](answers.md).
 ### Did the rider catch it?
 
 At 09:44, three minutes after the planned departure, there are three
-possibilities. A bus known only
-by its headway gets those three minutes from the end of its window.
+possibilities. A bus known only by its headway gets those three minutes
+from the end of its window.
 
 | Evidence | What the card can say |
 | --- | --- |
