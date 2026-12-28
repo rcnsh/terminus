@@ -23,6 +23,18 @@ find apps/web/public -name '*.js' -print0 | xargs -0 -n 1 node --check
 (cd apps/api && pnpm exec cf deploy --dry-run && node scripts/deploy/bundle-size.mjs)
 ```
 
+### While you work
+
+Run the test files for what you changed, and save the full check for
+after the last edit. Both packages' tests run by path from the root:
+
+```sh
+node --test apps/api/test/calendar.test.js apps/web/test/web-dom.test.js
+```
+
+To read a result another way, save the output once and search the file
+instead of running the suite again.
+
 Use `pnpm format`, `pnpm format:swift` and `pnpm format:kotlin`, or
 `pnpm format:all` for all three. The [pre-commit hook](../../.lefthook.yml)
 formats and re-stages JS, TS, JSON and Swift. Run ktfmt yourself because

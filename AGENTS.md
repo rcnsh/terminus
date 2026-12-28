@@ -74,6 +74,8 @@ migration or recovery step changes.
 
 Use Node 24 (22.18 or newer works) and the pinned pnpm. Run `pnpm install`
 in a new checkout. **After the last edit run both `pnpm lint` and `pnpm check`.**
+Before that, run only [the test files for what you changed](docs/guides/testing.md#while-you-work):
+several agents often share one machine.
 Before committing run `pnpm format` and, for Kotlin, `pnpm format:kotlin`.
 See [testing](docs/guides/testing.md) for CI, goldens and app commands.
 
