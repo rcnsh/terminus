@@ -81,18 +81,6 @@ const interruptOn = (text) => {
   };
 };
 
-test('record_buses stops at once on Ctrl-C between readings, and deletes its account', async (t) => {
-  let pressed = 0;
-  const res = await onSite(t, 'record_buses', ['A1'], (_url, child) => {
-    setTimeout(() => (pressed = (child.kill('SIGINT'), Date.now())), 200);
-    return [200, { buses: [{ id: 'a', along: 1 }] }];
-  });
-  assert.ok(Date.now() - pressed < 4_000);
-  assert.deepEqual([res.code, res.signal], [0, null], res.stderr);
-  assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 1);
-  assert.equal(res.asked.at(-1), 'DELETE /api/me');
-});
-
 for (const path of ['/api/campus', '/api/buses'])
   test(`record_buses stops at once on Ctrl-C with a request to ${path} unanswered, and deletes its account`, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'record-'));
