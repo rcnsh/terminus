@@ -267,11 +267,10 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
 - A `Row` or `Column` holds at most 10 children, so gaps are padding
   rather than Spacers, long lists sit in nested Columns, and a row has at
   most 8 buttons (`WidgetModes.MAX_BUTTONS`) or pager dots.
-- It can't measure text: how many buttons fit a row is estimated at
-  7.2 dp a character, 13 dp a Chinese one, 28 dp of padding each and
-  6 dp between (`WidgetModes.fitting`), as a button cut in half is worse than one
-  fewer. It can't colour part of a line either, so the headline is three
-  Texts in a row.
+- It can't measure text: how many buttons fit a row is estimated from
+  a width per character, wider for Chinese (`WidgetModes.fitting`), as a
+  button cut in half is worse than one fewer. It can't colour part of a
+  line either, so the headline is three Texts in a row.
 - A weighted `Text` beside the clock's RemoteViews gets no width, so it
   sits in a `Box`. The home screen's sizes come a fraction short of whole
   dp, so a layout counts a dp to spare (`NearbyFit.of`).
