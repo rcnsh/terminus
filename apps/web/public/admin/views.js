@@ -64,6 +64,7 @@ export function derive(s) {
   const accountsRun = signups.map((n) => (run += n));
   const activeAll = new Map((an?.active ?? []).filter((r) => r.scope === 'all').map((r) => [r.day, Number(r.d1)]));
   const crashes = an?.appErrors ?? [];
+  const unlisted = an?.appErrorsUnlisted ?? [];
   return {
     nowMs,
     an,
@@ -82,8 +83,9 @@ export function derive(s) {
     accountsRun,
     active: d30.map((d) => activeAll.get(d) ?? null),
     crashes,
-    crashReports: sum(crashes.map((e) => e.n)),
-    crashFatal: sum(crashes.map((e) => e.fatal)),
+    crashErrors: crashes.length + sum(unlisted.map((e) => e.errors)),
+    crashReports: sum([...crashes, ...unlisted].map((e) => e.n)),
+    crashFatal: sum([...crashes, ...unlisted].map((e) => e.fatal)),
   };
 }
 
@@ -106,6 +108,7 @@ export const SECTIONS = [
 
 const CRON_WARN = 10;
 const CLEAN_UP = 'cron clean-up: ';
+const FEED_DOWN = 'cron feed down';
 const nearFull = (db) => db?.bytes != null && db.bytes >= db.alertBytes;
 
 export function attention(s, d) {
@@ -142,8 +145,11 @@ export function attention(s, d) {
     out.push(['warn', `${pct(d.rate7, 1)} as many failed requests as answers this week.`, '#/answers']);
   const failing = (d.an?.errors ?? []).filter((e) => e.route.startsWith('cron ') && Number(e.n) >= CRON_WARN);
   const times = (e) => plural(Number(e.n), 'time');
+  const feedDown = failing.find((e) => e.route === FEED_DOWN);
+  if (feedDown) out.push(['warn', `The NUS feed was down at ${plural(Number(feedDown.n), 'cron run')} this week.`, '#/feed']);
   for (const e of failing)
-    if (!e.route.startsWith(CLEAN_UP)) out.push(['warn', `The cron’s ${e.route.slice(5)} step failed ${times(e)} this week.`, '#/answers']);
+    if (e !== feedDown && !e.route.startsWith(CLEAN_UP))
+      out.push(['warn', `The cron’s ${e.route.slice(5)} step failed ${times(e)} this week.`, '#/answers']);
   const parts = failing.filter((e) => e.route.startsWith(CLEAN_UP)).map((e) => `${e.route.slice(CLEAN_UP.length)} ${times(e)}`);
   if (parts.length) out.push(['warn', `Parts of the cron’s clean-up failed this week: ${parts.join(', ')}.`, '#/answers']);
   if (d.crashFatal) out.push(['warn', `${plural(d.crashFatal, 'crash', 'crashes')} closed an app this week.`, '#/crashes']);
@@ -168,7 +174,7 @@ export function Overview({ s, d }) {
   return html`
     <${Tiles}>
       <${Tile} k="Accounts" n=${a.total} sub=${`+${fmt(a.new7d)} this week`} spark=${d.accountsRun} href="#/accounts" />
-      <${Tile} k="Active today" n=${a.active1d} sub=${`${fmt(a.active7d)} this week`} spark=${d.an ? d.active : null} href="#/accounts" />
+      <${Tile} k="Active, last 24 h" n=${a.active1d} sub=${`${fmt(a.active7d)} this week`} spark=${d.an ? d.active : null} href="#/accounts" />
       <${Tile}
         k="Answers, 7 days to yesterday"
         n=${d.an ? d.answers7 : null}
@@ -206,10 +212,10 @@ export function Overview({ s, d }) {
         k="Crash reports this week"
         n=${d.an ? d.crashReports : null}
         tone=${d.crashFatal ? 'bad' : ''}
-        sub=${d.an ? `${fmt(d.crashFatal)} closed the app · ${plural(d.crashes.length, 'different error')}` : ''}
+        sub=${d.an ? `${fmt(d.crashFatal)} closed the app · ${plural(d.crashErrors, 'different error')}` : ''}
         href="#/crashes"
       />
-      <${Tile} k="Reports this week" n=${s.feedback?.last7d ?? 0} sub=${`${fmt(s.feedback?.latest?.length ?? 0)} kept`} href="#/reports" />
+      <${Tile} k="Reports this week" n=${s.feedback?.last7d ?? 0} sub=${`latest ${fmt(s.feedback?.latest?.length ?? 0)} listed`} href="#/reports" />
     <//>
     <div class="grid two">
       <${Card} title="Needs a look">
@@ -274,7 +280,7 @@ export function Overview({ s, d }) {
                   </a></li>`,
                 )}
               </ul>`
-              : html`<${Empty}>No reports this week.<//>`
+              : html`<${Empty}>${d.crashReports ? 'Refresh to list the rest.' : 'No reports this week.'}<//>`
         }
       <//>
     </div>
@@ -414,7 +420,7 @@ export function Accounts({ s, d }) {
     <${Tiles}>
       <${Tile} k="Accounts" n=${a.total} spark=${d.accountsRun} />
       <${Tile} k="New this week" n=${a.new7d} sub=${`${fmt(a.new30d)} this month`} />
-      <${Tile} k="Active today" n=${a.active1d} sub=${pct(share(a.active1d, a.total)) + ' of accounts'} />
+      <${Tile} k="Active, last 24 h" n=${a.active1d} sub=${pct(share(a.active1d, a.total)) + ' of accounts'} />
       <${Tile} k="Active this week" n=${a.active7d} sub=${pct(share(a.active7d, a.total)) + ' of accounts'} />
       <${Tile} k="With a timetable" n=${a.withTimetable} sub=${pct(share(a.withTimetable, a.total)) + ' of accounts'} />
       <${Tile} k="With home stops" n=${a.withHome} sub=${pct(share(a.withHome, a.total)) + ' of accounts'} />
@@ -629,7 +635,12 @@ const LEGACY = {
 function Legacy({ s }) {
   const [what, setWhat] = useState('');
   if (!s.analytics || s.analytics.error) return null;
-  const rows = (s.analytics.legacy ?? []).map((r, i) => ({ ...r, key: `${r.what} ${r.client} ${r.route} ${i}`, n: Number(r.n) }));
+  const unlisted = s.analytics.legacyUnlisted ?? [];
+  const rows = [...(s.analytics.legacy ?? []), ...unlisted].map((r, i) => ({
+    ...r,
+    key: `${r.what} ${r.client} ${r.route} ${i}`,
+    n: Number(r.n),
+  }));
   const kinds = Object.keys(LEGACY).filter((k) => rows.some((r) => r.what === k));
   const shown = rows.filter((r) => !what || r.what === what);
   return html`
@@ -637,7 +648,8 @@ function Legacy({ s }) {
       title="Still using the old ways in"
       sub=${
         s.collect?.legacy
-          ? 'Requests in the last 30 days on the old address, the API’s old paths, or from an app too old to serve, by app version and route. When one has none for long enough, it can be switched off.'
+          ? 'Requests in the last 30 days on the old address, the API’s old paths, or from an app too old to serve, by app version and route. When one has none for long enough, it can be switched off.' +
+            (unlisted.length ? ' Only the 100 rows with the most requests are listed; the rest are added up for each kind.' : '')
           : `Not collecting: turn on “Old address and paths” under Collection to count them.${rows.length ? STALE : ''}`
       }
       tools=${
@@ -653,10 +665,10 @@ function Legacy({ s }) {
       <${Table}
         cols=${[
           { key: 'what', label: 'What', fmt: (v) => LEGACY[v] ?? v },
-          { key: 'client', label: 'Sent by', cell: (r) => html`<code>${r.client}</code>` },
-          { key: 'route', label: 'Route', cell: (r) => html`<code>${r.route}</code>` },
+          { key: 'client', label: 'Sent by', cell: (r) => (r.client ? html`<code>${r.client}</code>` : 'Not listed') },
+          { key: 'route', label: 'Route', cell: (r) => (r.route ? html`<code>${r.route}</code>` : '—') },
           { key: 'n', label: 'Requests', num: true, meter: true },
-          { key: 'last', label: 'Last', fmt: (v) => ago(aeIso(v)) },
+          { key: 'last', label: 'Last', fmt: (v) => (v ? ago(aeIso(v)) : '—') },
         ]}
         rows=${shown}
         sort=${{ key: 'n', dir: 'desc' }}
@@ -679,7 +691,7 @@ const SETTINGS = {
   manualClasses: 'Classes added by hand',
   favourites: 'Favourites',
   usualTimes: 'Usual times',
-  pinnedStops: 'Stops pinned to Buses',
+  pinnedStops: 'Pinned stops',
   notifications: 'Devices taking pushes',
 };
 
@@ -833,12 +845,18 @@ export function Answers({ s, d }) {
           sort=${{ key: 'n', dir: 'desc' }}
         />
       <//>
-      <${Card} title="Errors by route, this week" sub="The ten routes with the most, and every cron step that failed.">
+      <${Card} title="Errors by route, this week" sub="The ten routes with the most, and every error from the cron.">
         <${Table}
           cols=${[
             { key: 'route', label: 'Route', cell: (r) => html`<code>${r.route}</code>` },
             { key: 'n', label: 'Errors', num: true, meter: 'var(--bad)' },
-            { key: 'share', label: 'Of errors', num: true, sort: (r) => r.n, fmt: (_, r) => pct(share(r.n, sum(routes.map((x) => x.n)))) },
+            {
+              key: 'share',
+              label: 'Of those listed',
+              num: true,
+              sort: (r) => r.n,
+              fmt: (_, r) => pct(share(r.n, sum(routes.map((x) => x.n)))),
+            },
           ]}
           rows=${routes}
           sort=${{ key: 'n', dir: 'desc' }}
@@ -984,7 +1002,7 @@ function Recorder({ s, d }) {
   );
   const total = (outcome) => sum(d.d14.map((dd) => n(dd, outcome)));
   const requests = total('upstream') + total('error') + total('retry');
-  const polls = requests + total('hit') + total('stale') + total('failed') + total('skipped');
+  const polls = total('upstream') + total('error') + total('hit') + total('stale') + total('failed') + total('skipped');
   const table = d.d14.map((dd) => ({
     key: dd,
     day: dd,
@@ -1073,7 +1091,7 @@ export function Feed({ s, d }) {
         }
         <p class="hint"><a href="/status">Public status page</a></p>
       <//>
-      <${Card} title="Outages" sub="The latest five, as the status page shows them.">
+      <${Card} title="Outages" sub="The latest five. The status page lists up to 20.">
         <${Table}
           cols=${[
             { key: 'start', label: 'From', fmt: (v) => html`<span class="nowrap">${when(v)}</span>` },
@@ -1109,6 +1127,8 @@ function Item({ open, children, summary }) {
   </li>`;
 }
 
+const isSuggestion = (f) => Boolean(f.context?.venue);
+
 const matches = (q, ...fields) =>
   !q ||
   fields.some((f) =>
@@ -1142,9 +1162,17 @@ export function Crashes({ s, d, query, dismiss }) {
   if (!s.analytics) return NEEDS_AE;
   if (s.analytics.error) return html`<${Empty}><span class="bad">${`Analytics Engine: ${s.analytics.error}`}</span><//>`;
   const all = d.crashes;
-  if (!all.length)
+  if (!d.crashReports)
     return html`<${Empty}>No reports this week. Crash reports come in when <a href="#/collection">collecting them</a> is on.<//>`;
-  const platforms = [...new Set(all.map((e) => e.platform))];
+  const unlisted = d.an.appErrorsUnlisted ?? [];
+  const week = [...all, ...unlisted];
+  const platforms = [...new Set(week.map((e) => e.platform))];
+  const on = (p) => week.filter((e) => e.platform === p);
+  const none = all.some((e) => !plat || e.platform === plat)
+    ? 'Nothing matches.'
+    : all.length < 25
+      ? 'Refresh to list the rest.'
+      : `None of the 25 most reported errors is on ${platform(plat)}.`;
   const needle = q.trim().toLowerCase();
   const shown = all
     .filter(
@@ -1158,8 +1186,8 @@ export function Crashes({ s, d, query, dismiss }) {
     <${Tiles}>
       <${Tile} k="Reports this week" n=${d.crashReports} />
       <${Tile} k="Closed the app" n=${d.crashFatal} tone=${d.crashFatal ? 'bad' : ''} />
-      <${Tile} k="Different errors" n=${all.length} sub="the 25 most reported are kept" />
-      ${platforms.map((p) => html`<${Tile} k=${platform(p)} n=${sum(all.filter((e) => e.platform === p).map((e) => e.n))} sub="reports" />`)}
+      <${Tile} k="Different errors" n=${d.crashErrors} sub="the 25 most reported are listed" />
+      ${platforms.map((p) => html`<${Tile} k=${platform(p)} n=${sum(on(p).map((e) => e.n))} sub="reports" />`)}
     <//>
     <div class="toolbar">
       <${Search} value=${q} onChange=${setQ} placeholder="Search type, message, stack, version" />
@@ -1167,7 +1195,7 @@ export function Crashes({ s, d, query, dismiss }) {
         label="App"
         value=${plat}
         onChange=${setPlat}
-        options=${[['', 'All', all.length], ...platforms.map((p) => [p, platform(p), all.filter((e) => e.platform === p).length])]}
+        options=${[['', 'All', d.crashErrors], ...platforms.map((p) => [p, platform(p), sum(on(p).map((e) => e.errors ?? 1))])]}
       />
       <${Segmented}
         label="Order"
@@ -1180,6 +1208,7 @@ export function Crashes({ s, d, query, dismiss }) {
         ]}
       />
     </div>
+    ${d.an.crashTextsFailed && html`<p class="hint bad">The messages and stacks could not be read. Refresh to try again.</p>`}
     ${
       shown.length
         ? html`<ul class="items">
@@ -1220,7 +1249,7 @@ export function Crashes({ s, d, query, dismiss }) {
             <//>`;
           })}
         </ul>`
-        : html`<${Empty}>Nothing matches.<//>`
+        : html`<${Empty}>${none}<//>`
     }
     ${msg && html`<p class="hint bad" role="status">${msg}</p>`}
   `;
@@ -1268,11 +1297,11 @@ export function Reports({ s, d, query, remove }) {
   return html`
     <${Tiles}>
       <${Tile} k="This week" n=${fb.last7d} />
-      <${Tile} k="Kept here" n=${all.length} sub="the latest 25" />
+      <${Tile} k="Listed here" n=${all.length} sub="the latest 25" />
       <${Tile} k="Can be answered" n=${all.filter((f) => f.email || f.replyTo).length} sub="with an email to reply to" />
-      <${Tile} k="Stop suggestions" n=${all.filter((f) => f.context?.venue).length} sub="a better stop for a building" />
+      <${Tile} k="Stop suggestions" n=${all.filter(isSuggestion).length} sub="a better stop for a building" />
     <//>
-    <${Card} title="Reports per day" sub="Of the ones kept here, from the oldest.">
+    <${Card} title="Reports per day" sub="Of the ones listed here, from the oldest.">
       <${Chart}
         height=${150}
         rows=${chartDays.map((x) => ({ label: dayLong(x), short: dayShort(x), values: [perDay.get(x) ?? 0] }))}
@@ -1305,7 +1334,7 @@ export function Reports({ s, d, query, remove }) {
               `}
             >
               <dl class="facts">
-                <dt>Answer</dt>
+                <dt>${isSuggestion(f) ? 'Suggestion' : 'Answer'}</dt>
                 <dd>${f.answer}</dd>
                 <dt>From</dt>
                 <dd>
@@ -1317,7 +1346,7 @@ export function Reports({ s, d, query, remove }) {
               </dl>
               ${
                 f.context &&
-                html`<div class="pre-h"><span class="hint">The answer they saw</span><${Copy} text=${JSON.stringify(f.context, null, 2)} label="Copy JSON" /></div>
+                html`<div class="pre-h"><span class="hint">${isSuggestion(f) ? 'The suggestion' : 'The answer they saw'}</span><${Copy} text=${JSON.stringify(f.context, null, 2)} label="Copy JSON" /></div>
                 <pre>${JSON.stringify(f.context, null, 2)}</pre>`
               }
               <div class="pre-h">

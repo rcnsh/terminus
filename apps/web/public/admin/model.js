@@ -135,7 +135,7 @@ export function Model({ s }) {
     <//>
   `;
   if (!days.length)
-    return html`${status}<${Empty}>No day answered yet. The cron answers the newest closed day each night, after the feed’s times are scored.<//>`;
+    return html`${status}<${Empty}>No day answered yet. The cron answers the recorded days of the last 28, oldest first, one every 15 minutes, once the feed’s times are scored.<//>`;
 
   const [blendMae] = pooled(scored, 'blend', 'mae');
   const [feedMae, questions] = pooled(scored, 'feed', 'mae');
@@ -193,7 +193,7 @@ export function Model({ s }) {
         : html`
     <${Card}
       title="Blend against the feed, by how far ahead"
-      sub=${`The test before it answers anyone: the blend erring less than the feed, by mean and by 90th percentile, at every horizon on most days. Too early until ${READ_FROM} days are scored.`}
+      sub=${`A rough guide: it does not count buses that come earlier than said. The test before it answers anyone is “Is it better than the feed?” in docs/internals/eta-model.md. Too early until ${READ_FROM} days are scored.`}
     >
       <${Table}
         cols=${[
@@ -294,7 +294,7 @@ export function Model({ s }) {
     <//>
     <${Card}
       title="Error per day, every way"
-      sub="Each line is one way of answering the same questions (those history could answer). Lower is better; signed is the bus coming later than said."
+      sub="Each line is one way of answering the same questions (those history could answer). Lower is better, except Signed, where closer to zero is better: positive is the bus coming later than said."
       tools=${html`<${Segmented} label="Measure" value=${metric} options=${METRICS} onChange=${setMetric} />`}
     >
       <${Chart}
@@ -332,7 +332,7 @@ export function Model({ s }) {
       ${
         !warming &&
         html`
-      <${Card} title=${`Weight on history, ${dayLong(pickedDay.date)}`} sub="Per horizon, how much the blend leans on history over the corrected feed; fitted on the days before. 0 is the feed alone.">
+      <${Card} title=${`Weight on history, ${dayLong(pickedDay.date)}`} sub="Per horizon, how much the blend leans on history over the corrected feed; fitted on the days before. 0 is the corrected feed alone.">
         <ul class="weights">
           ${(pickedDay.weights ?? []).map(
             (w, i) => html`<li>

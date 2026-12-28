@@ -10,12 +10,24 @@ const PRESETS = {
   wide: { w: 1920, h: 1080, label: 'Landscape' },
 };
 const SETTLE_MS = 5_000;
+const DRAWN_MS = 60_000;
 const THEMES = {
   dark: { paper: '#0f0e0d', ink: '#f2efeb', muted: '#a39d97', casing: '#0f0e0d' },
   light: { paper: '#fafaf9', ink: '#1c1917', muted: '#6b6560', casing: '#ffffff' },
 };
 
-const EMPTY = { days: null, recording: null, date: '', day: null, loading: false, scrub: 0, playing: false, job: null, note: '' };
+const EMPTY = {
+  days: null,
+  recording: null,
+  date: '',
+  day: null,
+  stale: false,
+  loading: false,
+  scrub: 0,
+  playing: false,
+  job: null,
+  note: '',
+};
 
 const view = store({
   ...EMPTY,
@@ -37,7 +49,7 @@ export function connect(s) {
 
 export function forget() {
   const { job } = view.get();
-  if (job?.running) job.cancelled = true;
+  if (job?.running) job.cancel.abort();
   if (job?.url) URL.revokeObjectURL(job.url);
   picks++;
   view.set((v) => ({ ...v, ...EMPTY }));
@@ -65,24 +77,37 @@ async function loadDays() {
     if (!res) return;
     const { days, recording } = await res.json();
     view.set((v) => ({ ...v, days, recording, note: '' }));
-    if (days.length && !view.get().date) await pick(days[0].date);
+    const { date, stale, loading, job } = view.get();
+    if (days.length && !date) await pick(days[0].date);
+    else if (stale && !loading && !job?.running) await fetchDay(date);
   } catch (err) {
     view.set((v) => ({ ...v, note: err.message }));
   }
 }
 
 async function pick(date) {
+  view.set((v) => ({ ...v, date, day: null, scrub: 0, from: null, to: null }));
+  await fetchDay(date);
+}
+
+async function fetchDay(date) {
   const mine = ++picks;
-  view.set((v) => ({ ...v, date, day: null, loading: true, note: '', scrub: 0, from: null, to: null, playing: false }));
+  const open = !view.get().days?.find((d) => d.date === date)?.closed;
+  view.set((v) => ({ ...v, stale: true, loading: true, note: '', playing: false }));
   try {
     const res = await api(`/api/timelapse/days/${date}`);
     if (!res) return;
     const file = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
     const day = decodeDay(file);
     if (mine !== picks) return;
+    const was = range();
+    const at = was && headIn(was);
     view.set((v) => ({ ...v, day, loading: false }));
+    const now = range();
+    if (was && now) view.set((v) => ({ ...v, scrub: Math.min(1, Math.max(0, (at - now.a) / (now.b - now.a))) }));
     await setUp();
     await preview();
+    if (mine === picks) view.set((v) => ({ ...v, stale: open }));
   } catch (err) {
     if (mine === picks) view.set((v) => ({ ...v, loading: false, note: `Couldn't load ${date}: ${err.message}` }));
   }
@@ -95,6 +120,8 @@ function range() {
   const b = to == null ? day.end : Math.min(day.end, to);
   return b > a ? { a, b } : null;
 }
+
+const headIn = (r) => r.a + (r.b - r.a) * view.get().scrub;
 
 function windowOf(day) {
   return { a: Math.min(day.start, timeOn(day.date, '06:30')), b: Math.max(day.end, timeOn(day.date, '00:30')) };
@@ -154,11 +181,28 @@ function setUp() {
   return run;
 }
 
+function whileVisible(ms, late) {
+  let timer = null;
+  const wait = () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(late, ms);
+  };
+  document.addEventListener('visibilitychange', wait);
+  wait();
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', wait);
+  };
+}
+
 const mapEvent = (event) =>
   new Promise((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error(`The map did not finish loading (${event}).`)), 60_000);
+    const stopWaiting = whileVisible(60_000, () => {
+      stopWaiting();
+      fail(new Error(`The map did not finish loading (${event}).`));
+    });
     map.once(event, () => {
-      clearTimeout(timer);
+      stopWaiting();
       ok();
     });
   });
@@ -318,11 +362,28 @@ function settled() {
   });
 }
 
-async function frameAt(t) {
+function drawn(cancel) {
+  return new Promise((ok, fail) => {
+    const end = (finish) => {
+      stopWaiting();
+      map.off('idle', done);
+      cancel.removeEventListener('abort', stop);
+      finish();
+    };
+    const done = () => end(ok);
+    const stop = () => end(() => fail(cancel.reason));
+    const stopWaiting = whileVisible(DRAWN_MS, () => end(() => fail(new Error('The map did not finish drawing a frame.'))));
+    map.on('idle', done);
+    cancel.addEventListener('abort', stop);
+    map.triggerRepaint();
+  });
+}
+
+async function frameAt(t, ready = settled) {
   const { day } = view.get();
   if (!map?.getSource('buses')) throw new Error("The map isn't ready yet. Try again in a moment.");
   const buses = busesAt(day, t);
-  const done = settled();
+  const done = ready();
   map.getSource('buses').setData({
     type: 'FeatureCollection',
     features: buses.map((b) => ({
@@ -433,7 +494,7 @@ let wanted = null;
 async function preview() {
   const r = range();
   if (!r || !map || setting || view.get().job?.running) return;
-  wanted = r.a + (r.b - r.a) * view.get().scrub;
+  wanted = headIn(r);
   if (drawing) return;
   try {
     while (wanted !== null) {
@@ -448,6 +509,33 @@ async function preview() {
   }
 }
 
+function visibleTime() {
+  let before = 0;
+  let since = null;
+  const spent = () => before + (since === null ? 0 : performance.now() - since);
+  const turn = () => {
+    before = spent();
+    since = document.hidden ? null : performance.now();
+  };
+  turn();
+  document.addEventListener('visibilitychange', turn);
+  return { spent, stop: () => document.removeEventListener('visibilitychange', turn) };
+}
+
+async function unlessCancelled(cancel, work) {
+  cancel.throwIfAborted();
+  let stop = null;
+  const cancelled = new Promise((_, fail) => {
+    stop = () => fail(cancel.reason);
+    cancel.addEventListener('abort', stop);
+  });
+  try {
+    return await Promise.race([work, cancelled]);
+  } finally {
+    cancel.removeEventListener('abort', stop);
+  }
+}
+
 async function exportVideo() {
   const r = range();
   if (!r) return view.set((v) => ({ ...v, note: 'Pick an end time after the start time.' }));
@@ -458,10 +546,9 @@ async function exportVideo() {
   if (prev?.url) URL.revokeObjectURL(prev.url);
   const job = {
     running: true,
-    cancelled: false,
+    cancel: new AbortController(),
     done: 0,
     total: frames,
-    started: performance.now(),
     eta: null,
     url: null,
     error: null,
@@ -471,16 +558,19 @@ async function exportVideo() {
   view.set((v) => ({ ...v, job, note: '', playing: false }));
   const update = (patch) => view.set((v) => (v.job === job ? { ...v, job: Object.assign(job, patch) } : v));
 
+  const cancel = job.cancel.signal;
+  const until = (work) => unlessCancelled(cancel, work);
+  const time = visibleTime();
   let output = null;
   try {
-    await setting;
-    await drawing?.catch(() => {});
-    const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, canEncodeVideo } = await import(
-      MEDIABUNNY
+    await until(setting);
+    await until(drawing?.catch(() => {}));
+    const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, canEncodeVideo } = await until(
+      import(MEDIABUNNY),
     );
     const opts = { width: w, height: h, frameRate: FPS, quality: QUALITY_HIGH };
-    const avc = await canEncodeVideo('avc', opts);
-    if (!avc && !(await canEncodeVideo('vp9', opts))) throw new Error('This browser can encode neither H.264 nor VP9 video.');
+    const avc = await until(canEncodeVideo('avc', opts));
+    if (!avc && !(await until(canEncodeVideo('vp9', opts)))) throw new Error('This browser can encode neither H.264 nor VP9 video.');
     update({ codec: avc ? 'H.264 MP4' : 'VP9 WebM' });
     output = new Output({
       format: avc ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(),
@@ -488,26 +578,24 @@ async function exportVideo() {
     });
     const source = new CanvasSource(composite, { codec: avc ? 'avc' : 'vp9', quality: QUALITY_HIGH });
     output.addVideoTrack(source, { frameRate: FPS });
-    await output.start();
+    await until(output.start());
     for (let i = 0; i < frames; i++) {
-      if (job.cancelled) {
-        await output.cancel();
-        return update({ running: false, done: 0 });
-      }
-      await frameAt(r.a + ((r.b - r.a) * i) / Math.max(1, frames - 1));
-      await source.add(i / FPS, 1 / FPS);
+      await frameAt(r.a + ((r.b - r.a) * i) / Math.max(1, frames - 1), () => drawn(cancel));
+      await until(source.add(i / FPS, 1 / FPS));
       if (i % 5 === 4 || i === frames - 1) {
-        const spent = performance.now() - job.started;
-        update({ done: i + 1, eta: (spent / (i + 1)) * (frames - i - 1) });
+        update({ done: i + 1, eta: (time.spent() / (i + 1)) * (frames - i - 1) });
       }
     }
-    await output.finalize();
+    await until(output.finalize());
     const blob = new Blob([output.target.buffer], { type: avc ? 'video/mp4' : 'video/webm' });
     const name = `terminus-${date}-${preset}${view.get().overlay ? '' : '-clean'}.${avc ? 'mp4' : 'webm'}`;
-    update({ running: false, url: URL.createObjectURL(blob), size: blob.size, name, took: performance.now() - job.started });
+    update({ running: false, url: URL.createObjectURL(blob), size: blob.size, name, took: time.spent() });
   } catch (err) {
-    if (output && output.state !== 'canceled' && output.state !== 'finalized') await output.cancel().catch(() => {});
-    update({ running: false, error: err.message ?? String(err) });
+    update({ running: false, ...(cancel.aborted ? { done: 0 } : { error: err.message ?? String(err) }) });
+    if (output && output.state !== 'canceled' && output.state !== 'finalized') output.cancel().catch(() => {});
+  } finally {
+    time.stop();
+    if (view.get().stale) loadDays();
   }
 }
 
@@ -529,7 +617,7 @@ function Recording({ r }) {
   if (!r) return null;
   const words = {
     polling: 'recording',
-    resting: 'waiting for the first bus',
+    resting: 'resting, no buses just now',
     off: 'switched off',
     done: 'finished for the day',
     idle: 'not started',
@@ -546,7 +634,8 @@ function Progress({ job }) {
       <div class="job">
         <div class="bar"><div style=${{ width: `${(job.done / job.total) * 100}%` }}></div></div>
         <div class="meta">${`Frame ${job.done} of ${job.total}${job.codec ? ` · ${job.codec}` : ''}${job.eta != null ? ` · about ${mins(job.eta)} left` : ''}`}</div>
-        <button class="btn ghost small" type="button" onClick=${() => (job.cancelled = true)}>Cancel</button>
+        <button class="btn ghost small" type="button" onClick=${() => job.cancel.abort()}>Cancel</button>
+        <p class="hint">Keep this tab in view. The export pauses while it is hidden.</p>
       </div>
     `;
   }
@@ -770,7 +859,7 @@ function Studio() {
         <strong>${r ? `${v.seconds} s video of ${clockAt(r.a)} to ${clockAt(r.b)}` : v.day ? 'Nothing recorded to export' : 'Choose a day'}</strong>
         <span class="hint">${`${w} × ${h} · ${count(Math.round(v.seconds * FPS))} frames at ${FPS} a second${faster > 1 ? ` · ${count(faster)} times faster than real time` : ''}`}</span>
       </div>
-      ${busy ? null : html`<button class="btn accent" type="button" disabled=${v.preparing || !r || !v.day} onClick=${exportVideo}>Export the video</button>`}
+      ${busy ? null : html`<button class="btn accent" type="button" disabled=${v.loading || v.preparing || !r || !v.day} onClick=${exportVideo}>Export the video</button>`}
       <${Progress} job=${v.job} />
     </div>
   `;

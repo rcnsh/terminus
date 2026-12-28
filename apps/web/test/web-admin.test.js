@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
-const { Accounts, attention, derive, keyRows } = await web('admin/views.js');
+const { Accounts, Answers, Arrivals, Crashes, Devices, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
+const { Model } = await web('admin/model.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
 const { Table } = await web('admin/parts.js');
@@ -556,4 +557,317 @@ test('a Delete refused as signed out locks the dashboard and says so', async (t)
   await settle(10);
   assert.equal(root.querySelector('.gate-msg').textContent, 'Signed out. Sign in again.');
   assert.equal(sessionStorage.getItem('terminus-operator-token'), null);
+});
+
+test('the Active accounts tile draws only the days counted, never a fall to zero for today', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const strokes = (active) => {
+    const s = {
+      now: '2026-10-23T22:00:00Z',
+      accounts: { total: 3, active1d: 2, active7d: 3 },
+      analytics: { daily: [], active },
+      collect: {},
+    };
+    render(null, root);
+    render(html`<${Overview} s=${s} d=${derive(s)} />`, root);
+    const tile = [...root.querySelectorAll('.tile')].find((x) => x.querySelector('.k').textContent.startsWith('Active'));
+    return [...tile.querySelectorAll('.spark .stroke')].map((x) => x.getAttribute('d'));
+  };
+  const on = (day, d1) => ({ scope: 'all', name: 'all', day, d1, d7: d1, d30: d1 });
+  assert.deepEqual(strokes([on('2026-10-21', 5), on('2026-10-22', 5), on('2026-10-23', 5)]), ['M0.00,2.00L50.00,2.00L100.00,2.00']);
+  assert.deepEqual(strokes([on('2026-10-23', 5)]), [], 'one day counted is no line');
+  assert.deepEqual(
+    strokes([on('2026-10-18', 5), on('2026-10-19', 5), on('2026-10-21', 5), on('2026-10-23', 0)]),
+    ['M0.00,2.00L20.00,2.00M60.00,2.00h0M100.00,30.00h0'],
+    'a day not counted is a gap, in its place',
+  );
+});
+
+test('a series hidden in a legend does not hide the one shown after the view changes', async (t) => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  const hour = { hour: 8, n: 40, medianS: 20, within1: 0.6, late2: 0.2, early1: 0.1 };
+  const eta = {
+    overall: hour,
+    days: [{ date: '2026-10-22', matched: 40, predictions: 50, n: 40 }],
+    horizons: [],
+    services: [],
+    hours: [hour, { ...hour, hour: 9 }],
+  };
+  render(html`<${Arrivals} s=${{ eta, collect: { eta: true } }} />`, root);
+  const button = (text) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === text);
+  const press = async (text) => {
+    button(text).click();
+    await settle();
+  };
+  const lines = () => root.querySelectorAll('.chart .lines .stroke').length;
+  assert.equal(lines(), 3);
+  await press('Within 1 min');
+  assert.equal(lines(), 2);
+  await press('Scored');
+  assert.equal(root.querySelector('.chart').querySelectorAll('.bars .col').length, 2, 'the hours scored are drawn');
+  await press('Shares');
+  assert.equal(lines(), 2, 'and the choice made in the legend is kept');
+  await press('Over 2 min late');
+  await press('Over 1 min early');
+  assert.equal(lines(), 1, 'the last one shown cannot be hidden');
+  assert.equal(button('Over 1 min early').getAttribute('aria-pressed'), 'true');
+});
+
+test('the Arrival model says what its table, weights and measures are, and how days are answered', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const text = (days) => {
+    render(null, root);
+    render(html`<${Model} s=${{ model: { on: true, historyDays: 28, days }, collect: { eta: true } }} />`, root);
+    return root.textContent.replace(/\s+/g, ' ');
+  };
+  assert.match(text([]), /answers the recorded days of the last 28, oldest first, one every 15 minutes/);
+  const stats = Object.fromEntries(
+    ['feed', 'corrected', 'checked', 'history', 'gated', 'recent', 'blend'].map((k) => [k, { n: 9, mae: 60, p90: 120, bias: 5, miss: 0 }]),
+  );
+  const said = text([
+    {
+      date: '2026-10-22',
+      predictions: 20,
+      cases: 10,
+      coverage: 0.9,
+      built: { days: 3, pairs: 40 },
+      weights: [0.5],
+      overall: stats,
+      horizons: [{ label: '0 to 2 min', stats }],
+    },
+  ]);
+  assert.match(said, /A rough guide: it does not count buses that come earlier than said/);
+  assert.match(said, /“Is it better than the feed\?” in docs\/internals\/eta-model\.md/);
+  assert.doesNotMatch(said, /The test before it answers anyone: the blend/);
+  assert.match(said, /0 is the corrected feed alone/);
+  assert.match(said, /Lower is better, except Signed, where closer to zero is better/);
+});
+
+test('cancelling a new passkey says none was added and keeps the token form open; cancelling a sign-in says none was used', async (t) => {
+  page({ url: 'https://terminus.run/admin/', html: '<div id="admin"></div>' });
+  globalThis.sessionStorage = memoryStorage();
+  const cancelled = async () => {
+    throw new DOMException('cancelled', 'NotAllowedError');
+  };
+  globalThis.PublicKeyCredential = class {};
+  t.after(() => delete globalThis.PublicKeyCredential);
+  Object.defineProperty(navigator, 'credentials', { value: { get: cancelled, create: cancelled }, configurable: true });
+  globalThis.fetch = async () => Response.json({ challenge: 'YWJj', rpId: 'terminus.run', algs: [-7], exclude: [] });
+  await web('admin/admin.js?passkey');
+  const root = document.getElementById('admin');
+  t.after(() => render(null, root));
+  await settle();
+  const said = () => root.querySelector('.gate-msg').textContent;
+  const box = () => root.querySelector('#token');
+
+  root.querySelector('.unlock > button').click();
+  await settle(10);
+  assert.equal(said(), 'No passkey was used. If this device has none, add one below.');
+
+  box().value = 'operator';
+  box()
+    .closest('form')
+    .dispatchEvent(new Event('submit', { cancelable: true }));
+  await settle(10);
+  assert.equal(said(), 'No passkey was added. Enter the operator token to try again.');
+  assert.equal(Boolean(box().closest('details').open), true);
+});
+
+test('a resting recorder is not said to be waiting for the first bus, which may have run hours ago', async (t) => {
+  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
+  globalThis.Image = w.Image;
+  globalThis.fetch = async () =>
+    Response.json({ days: [], recording: { date: '2026-11-06', enabled: true, state: 'resting', samples: 1520 } });
+  const { Timelapse, connect } = await web('admin/timelapse/timelapse.js?resting');
+  connect({ token: () => 'token', signedOut() {} });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  render(html`<${Timelapse} />`, root);
+  for (let i = 0; i < 100 && !root.querySelector('.rec'); i++) await settle();
+  assert.equal(root.querySelector('.rec').textContent, 'Today: resting, no buses just now · 1,520 readings so far');
+});
+
+const NOW = '2026-10-23T22:00:00Z';
+
+function drawn(View, stats, props = {}) {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const s = { now: NOW, accounts: { total: 3, active1d: 2, active7d: 3 }, analytics: { daily: [] }, collect: {}, ...stats };
+  render(html`<${View} s=${s} d=${derive(s)} query=${{}} ...${props} />`, root);
+  return {
+    root,
+    tiles: () =>
+      Object.fromEntries(
+        [...root.querySelectorAll('.tile')].map((x) => [
+          x.querySelector('.k').textContent,
+          [x.querySelector('.n').textContent, x.querySelector('.sub')?.textContent.trim()],
+        ]),
+      ),
+    card: (title) => [...root.querySelectorAll('.card')].find((c) => c.querySelector('h2, h3')?.textContent === title),
+  };
+}
+
+test('crash totals cover the errors past the 25 listed, and an older server’s stats still add up', () => {
+  const crash = (fingerprint, n, fatal) => ({
+    fingerprint,
+    platform: 'android',
+    type: 'E',
+    message: '',
+    stack: '',
+    n,
+    fatal,
+    versions: [],
+    last: NOW,
+  });
+  const appErrors = [crash('a', 9, 0), crash('b', 8, 1)];
+  const appErrorsUnlisted = [
+    { platform: 'android', errors: 3, n: 6, fatal: 2 },
+    { platform: 'ios', errors: 1, n: 2, fatal: 2 },
+  ];
+  const analytics = { daily: [], appErrors, appErrorsUnlisted };
+  const tiles = drawn(Crashes, { analytics }).tiles();
+  assert.equal(tiles['Reports this week'][0], '25');
+  assert.equal(tiles['Closed the app'][0], '5');
+  assert.deepEqual(tiles['Different errors'], ['6', 'the 25 most reported are listed']);
+  assert.equal(tiles.Android[0], '23');
+  assert.equal(tiles.iPhone[0], '2');
+  assert.deepEqual(drawn(Overview, { analytics }).tiles()['Crash reports this week'], ['25', '5 closed the app · 6 different errors']);
+  const s = { now: NOW, analytics, collect: {} };
+  assert.ok(attention(s, derive(s)).some(([, text]) => text === '5 crashes closed an app this week.'));
+
+  const old = derive({ now: NOW, analytics: { daily: [], appErrors } });
+  assert.deepEqual([old.crashErrors, old.crashReports, old.crashFatal], [2, 17, 1]);
+
+  const allDismissed = drawn(Crashes, { analytics: { daily: [], appErrors: [], appErrorsUnlisted } });
+  assert.match(allDismissed.root.textContent, /Refresh to list the rest\./);
+  const top = (appErrorsUnlisted) => drawn(Overview, { analytics: { daily: [], appErrors: [], appErrorsUnlisted } }).root.textContent;
+  assert.match(top(appErrorsUnlisted), /Top crashes this week.*Refresh to list the rest\./s);
+  assert.match(top([]), /Top crashes this week.*No reports this week\./s);
+});
+
+test('each app with crashes this week has its chip, and an empty list says why', async () => {
+  const crash = (i) => ({
+    fingerprint: `f${i}`,
+    platform: 'android',
+    type: 'E',
+    message: '',
+    stack: '',
+    n: 9,
+    fatal: 0,
+    versions: [],
+    last: NOW,
+  });
+  const appErrorsUnlisted = [{ platform: 'ios', errors: 4, n: 5, fatal: 0 }];
+  const analytics = { daily: [], appErrors: Array.from({ length: 25 }, (_, i) => crash(i)), appErrorsUnlisted, crashTextsFailed: true };
+  const { root } = drawn(Crashes, { analytics });
+  const chips = () => [...root.querySelectorAll('[aria-label="App"] button')];
+  assert.deepEqual(
+    chips().map((c) =>
+      c.textContent
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/ ?(\d+)$/, ' $1'),
+    ),
+    ['All 29', 'Android 25', 'iPhone 4'],
+  );
+  assert.match(root.textContent, /The messages and stacks could not be read\./);
+  chips()[2].click();
+  await settle();
+  assert.match(root.textContent, /None of the 25 most reported errors is on iPhone\./);
+  const read = drawn(Crashes, { analytics: { ...analytics, crashTextsFailed: false } });
+  assert.doesNotMatch(read.root.textContent, /could not be read/);
+});
+
+test('the Overview says the NUS feed was down, not that a cron step failed', () => {
+  const errors = [
+    { route: 'cron feed down', n: '12' },
+    { route: 'cron token', n: '15' },
+  ];
+  const s = { now: NOW, analytics: { daily: [], errors }, collect: {} };
+  const said = attention(s, derive(s)).filter(([, text]) => /cron/.test(text));
+  assert.deepEqual(said, [
+    ['warn', 'The NUS feed was down at 12 cron runs this week.', '#/feed'],
+    ['warn', 'The cron’s token step failed 15 times this week.', '#/answers'],
+  ]);
+});
+
+test('the dashboard’s labels say what their figures cover', () => {
+  const latest = Array.from({ length: 25 }, (_, i) => ({
+    id: `r${i}`,
+    created: NOW,
+    platform: 'web',
+    note: 'n',
+    kind: 'wrong',
+    answer: 'D2',
+  }));
+  const overview = drawn(Overview, { feedback: { last7d: 40, latest } }).tiles();
+  assert.deepEqual(overview['Reports this week'], ['40', 'latest 25 listed']);
+  const reports = drawn(Reports, { feedback: { last7d: 40, latest } });
+  assert.deepEqual(reports.tiles()['Listed here'], ['25', 'the latest 25']);
+  assert.match(reports.card('Reports per day').textContent, /Of the ones listed here, from the oldest\./);
+  assert.equal(overview['Active, last 24 h'][0], '2');
+  assert.equal(drawn(Accounts, {}).tiles()['Active, last 24 h'][0], '2');
+  const errors = drawn(Answers, { analytics: { daily: [], errors: [{ route: '/api/me/next', n: '3' }] } }).card(
+    'Errors by route, this week',
+  );
+  assert.match(errors.textContent, /Of those listed/);
+  assert.match(drawn(Feed, {}).card('Outages').textContent, /The latest five\. The status page lists up to 20\./);
+  const settings = [{ day: '2026-10-23', setting: 'pinnedStops', value: 'yes', n: '1', of: '3' }];
+  const pinned = drawn(Accounts, { analytics: { daily: [], settings } }).card('Settings').textContent;
+  assert.match(pinned, /Pinned stops/);
+  assert.doesNotMatch(pinned, /Stops pinned to Buses/);
+});
+
+test('a retry is a request inside a poll, not another poll, in the share answered from the cache', () => {
+  const at = (outcome, n) => ({ day: '2026-10-23', outcome, n: String(n) });
+  const timelapse = [at('upstream', 40), at('error', 10), at('retry', 50), at('hit', 50)];
+  const tiles = drawn(Feed, { analytics: { daily: [], timelapse } }).tiles();
+  assert.deepEqual(tiles['From the cache'], ['50', '50% of polls']);
+  assert.equal(tiles['Requests to NUS, 14 days'][0], '100');
+  assert.equal(tiles.Failed[1], '10.0% of requests');
+});
+
+test('a stop suggestion is called one, and an answer is still called an answer', () => {
+  const report = (id, answer, context) => ({ id, created: NOW, platform: 'web', reason: null, note: id, kind: 'other', answer, context });
+  const latest = [
+    report('stop', 'LT21: use X', { venue: 'LT21', stop: 'X', stopName: 'X', now: [] }),
+    report('wrong', 'D2 at UTown', { label: 'D2', stop: { name: 'UTown' } }),
+  ];
+  const { root } = drawn(Reports, { feedback: { last7d: 2, latest } });
+  assert.deepEqual(
+    [...root.querySelectorAll('.items .item-body')].map((x) => [
+      x.querySelector('dt').textContent,
+      x.querySelector('.pre-h .hint').textContent,
+    ]),
+    [
+      ['Suggestion', 'The suggestion'],
+      ['Answer', 'The answer they saw'],
+    ],
+  );
+});
+
+test('the old ways in: a kind past the 100 rows listed still shows, with its requests', () => {
+  const legacy = [{ what: 'path', client: 'android/3.1', route: '/next', n: '90', last: '2026-10-23 02:00:00' }];
+  const legacyUnlisted = [
+    { what: 'path', n: 7, last: null },
+    { what: 'address', n: 2, last: '2026-10-22 02:00:00' },
+  ];
+  const shown = (analytics) =>
+    drawn(Devices, { analytics: { daily: [], ...analytics }, collect: { legacy: true } }).card('Still using the old ways in');
+  const rows = (card) =>
+    [...card.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].slice(0, 4).map((x) => x.textContent.trim()));
+  const cut = shown({ legacy, legacyUnlisted });
+  assert.deepEqual(rows(cut), [
+    ['The API’s paths from before 3.0', 'android/3.1', '/next', '90'],
+    ['The API’s paths from before 3.0', 'Not listed', '—', '7'],
+    ['The old address (terminus.rcn.sh)', 'Not listed', '—', '2'],
+  ]);
+  assert.match(cut.textContent, /Only the 100 rows with the most requests are listed/);
+  const whole = shown({ legacy });
+  assert.equal(rows(whole).length, 1);
+  assert.doesNotMatch(whole.textContent, /Only the 100/);
 });
