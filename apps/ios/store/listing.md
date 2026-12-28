@@ -70,7 +70,7 @@ YOUR PRIVACY
 • No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device, send feedback or report a wrong answer.
 • Your location is used to find the stops near you and show where you are on the map, and read only while you use the app. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
-• Download everything terminus keeps about you from Settings. Delete your account and everything with it from Settings, or clear just your trip history.
+• Download what terminus keeps with your account from Settings. Delete your account and everything with it from Settings (with an email added, from the account page), or clear just your trip history.
 
 terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed, and public bus times from LTA DataMall.
 ```
@@ -141,7 +141,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。
 • 只有在你使用应用时才会读取位置，用来找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
-• 可以在设置里下载 terminus 保存的你的所有数据。可以在设置里删除你的账户和所有数据，或只清除行程记录。
+• 可以在设置里下载 terminus 随你的账户保存的数据。可以在设置里删除你的账户和所有数据（添加邮箱后在账户页面删除），或只清除行程记录。
 
 terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。校园巴士时间来自 NUS 公开的校园巴士数据，公共巴士时间来自 LTA DataMall。
 ```
