@@ -8,6 +8,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var status = 200
         var body = "{}"
         var headers: [String: String] = [:]
+        var zhBody: String?
     }
 
     struct Asked: Equatable, Sendable {
@@ -141,11 +142,13 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let token = request.value(forHTTPHeaderField: "authorization")?.replacingOccurrences(of: "Bearer ", with: "")
         let refused = Self.state.withLock { s in token.map(s.refused.contains) ?? false }
         let reply = refused ? Reply(status: 401, body: #"{"error":"sign in"}"#) : Self.state.withLock { $0.replies[line] } ?? Reply()
-        let lang = request.value(forHTTPHeaderField: "accept-language").map { ["content-language": $0] } ?? [:]
+        let asked = request.value(forHTTPHeaderField: "accept-language")
+        let lang = asked.map { ["content-language": $0] } ?? [:]
+        let body = asked?.hasPrefix("zh") == true ? reply.zhBody ?? reply.body : reply.body
         let http = HTTPURLResponse(
             url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: lang.merging(reply.headers) { $1 })!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(reply.body.utf8))
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 
@@ -189,9 +192,11 @@ extension FakeServer {
             devices: Reply(body: #"{"devices":[]}"#),
             lines: Reply(body: #"{"lines":{"D2":{"out":3,"outText":"3 buses out"}}}"#),
             stops: Reply(body: #"{"stops":[]}"#),
-            campus: Reply(body: String(decoding: SetupFiles.campus(zh: false)!.data, as: UTF8.self)),
+            campus: Reply(body: campus(zh: false), zhBody: campus(zh: true)),
         ]
     }
+
+    private static func campus(zh: Bool) -> String { String(decoding: SetupFiles.campus(zh: zh)!.data, as: UTF8.self) }
 
     static func newAccount(_ token: String) -> [String: Reply] {
         let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
