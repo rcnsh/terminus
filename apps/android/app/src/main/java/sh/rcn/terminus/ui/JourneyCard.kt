@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
 import sh.rcn.terminus.BusTimes
 import sh.rcn.terminus.Journey
 import sh.rcn.terminus.JourneyText
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
@@ -65,7 +66,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
                 delay(if (soonest != null && soonest - value < 150_000) 1_000 else 15_000)
             }
         }
-    Steps(answer, journey, now, JourneyText.saysLive(journey, answer.refreshFailed), lead)
+    Steps(answer, journey, now, KeptCard.standing(answer, now).live(journey), lead)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }
@@ -102,8 +103,8 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean
             if (!answer.isClassPlan) answer.card?.crowd?.let { Pill(it, muted) }
         }
     }
-    SkyGround(roadFor(journey, now))
-    RoadLine(journey, now)
+    SkyGround(roadFor(journey, now, live))
+    RoadLine(journey, now, live)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val bus = journey.bus
     Column(Modifier.nowPart(1).padding(top = 18.dp)) {
@@ -254,9 +255,9 @@ private fun LinePoint(time: String, dot: Dot, line: Line?, below: String?, title
 
 private fun dueIn(journey: Journey, now: Long): Int = journey.boardAtMs?.let { ((it - now) / 1000).toInt() } ?: 0
 
-internal fun roadFor(journey: Journey, now: Long): Road {
+internal fun roadFor(journey: Journey, now: Long, live: Boolean): Road {
     val bus = journey.bus ?: return Road(shuttle = false)
-    return Road(true, RoadBus(bus.color, dueIn(journey, now).coerceAtLeast(0) / 900f, journey.live), shuttle = false, at = now)
+    return Road(true, RoadBus(bus.color, dueIn(journey, now).coerceAtLeast(0) / 900f, live), shuttle = false, at = now)
 }
 
 internal fun roadWords(stop: String, left: Int, live: Boolean): String {
@@ -270,9 +271,9 @@ internal fun roadWords(stop: String, left: Int, live: Boolean): String {
 }
 
 @Composable
-private fun RoadLine(journey: Journey, now: Long) {
+private fun RoadLine(journey: Journey, now: Long, live: Boolean) {
     val bus = journey.bus ?: return
-    val text = roadWords(bus.stop, dueIn(journey, now), journey.live)
+    val text = roadWords(bus.stop, dueIn(journey, now), live)
     Row(
         Modifier.layout { m, c ->
                 val p = m.measure(c)

@@ -79,6 +79,22 @@ class WidgetModeTest {
             Net.settle()
         }
 
+        fun refreshes(mode: Mode) {
+            taps += service.launch { WidgetModes.refresh(app, listOf(id), mode) }
+            Net.settle()
+        }
+
+        fun sends(ask: () -> Unit): FakeConn {
+            val before = Net.open()
+            ask()
+            return Net.open().single { it !in before }
+        }
+
+        fun FakeConn.gets(status: Int, json: String) {
+            reply.complete(Reply(status, json))
+            Net.settle()
+        }
+
         fun asked(path: String) = Net.open().single { it.path == path }
 
         fun answers(path: String, status: Int, json: String) {
@@ -174,5 +190,144 @@ class WidgetModeTest {
         taps(com3)
         answers("/api/me/next", 500, """{"error":"No buses today"}""")
         assertEquals("No buses today.", says)
+    }
+
+    @Test
+    fun aPlaceNotRefreshedStaysMarkedThroughARetryUntilItIsAnswered() = widget {
+        taps(com3)
+        answers("/api/me/next", 200, answer)
+        assertNull(kept[WidgetModes.MODE_FAILED])
+        taps(com3)
+        answers("/api/me/next", 500, "{}")
+        assertEquals(true, kept[WidgetModes.MODE_FAILED])
+        taps(com3)
+        assertEquals(UPDATING, says)
+        assertEquals(true, kept[WidgetModes.MODE_FAILED])
+        answers("/api/me/next", 200, answer)
+        assertNull(kept[WidgetModes.MODE_FAILED])
+    }
+
+    private val later = JSONObject(answer).put("label", "later").toString()
+
+    private fun Widget.shows(json: String, why: String) {
+        assertEquals(why, JSONObject(json).toString(), kept[WidgetModes.MODE_JSON])
+        assertNull(why, kept[WidgetModes.MODE_FAILED])
+        assertNull(why, says)
+    }
+
+    @Test
+    fun aTapsLateResultDoesNotReplaceTheNextTaps() = widget {
+        for ((status, json) in listOf(500 to "{}", 200 to answer)) {
+            val first = sends { taps(com3) }
+            val second = sends { taps(com3) }
+            second.gets(200, later)
+            shows(later, "$status")
+            first.gets(status, json)
+            shows(later, "$status, late")
+        }
+    }
+
+    @Test
+    fun aTapOvertakenByTheNextLeavesItUpdating() = widget {
+        val first = sends { taps(com3) }
+        val second = sends { taps(com3) }
+        first.gets(500, "{}")
+        assertEquals(UPDATING, says)
+        assertNull(kept[WidgetModes.MODE_FAILED])
+        second.gets(500, """{"error":"No buses today"}""")
+        assertEquals("No buses today.", says)
+        assertEquals(true, kept[WidgetModes.MODE_FAILED])
+    }
+
+    @Test
+    fun aResultForAModeLeftDoesNotShowInTheNewOne() = widget {
+        val gym = Mode.To(Destinations.Dest("place:gym", "Gym"))
+        for ((status, json) in listOf(500 to "{}", 200 to answer)) {
+            for (ask in listOf<(Mode) -> Unit>({ taps(it) }, { refreshes(it) })) {
+                taps(com3)
+                Net.open().single().gets(200, answer)
+                val left = sends { ask(com3) }
+                val chosen = sends { taps(gym) }
+                left.gets(status, json)
+                assertEquals(UPDATING, says)
+                assertNull(kept[WidgetModes.MODE_JSON])
+                assertNull(kept[WidgetModes.MODE_FAILED])
+                chosen.gets(200, later)
+                shows(later, "$status")
+                assertEquals(gym.id, kept[WidgetModes.MODE])
+            }
+        }
+    }
+
+    @Test
+    fun aBackgroundRefreshAndATapKeepWhicheverWasAskedLast() = widget {
+        sends { taps(com3) }.gets(200, answer)
+        for ((status, json) in listOf(500 to "{}", 200 to answer)) {
+            val refresh = sends { refreshes(com3) }
+            sends { taps(com3) }.gets(200, later)
+            refresh.gets(status, json)
+            shows(later, "$status: the tap is newer")
+            val tap = sends { taps(com3) }
+            sends { refreshes(com3) }.gets(200, later)
+            tap.gets(status, json)
+            shows(later, "$status: the refresh is newer")
+        }
+        val tap = sends { taps(com3) }
+        sends { refreshes(com3) }.gets(500, "{}")
+        assertEquals(true, kept[WidgetModes.MODE_FAILED])
+        tap.gets(200, answer)
+        shows(answer, "an answer still beats a failure")
+    }
+
+    @Test
+    fun aRefreshForAModeNoLongerChosenAsksForNothing() = widget {
+        sends { taps(com3) }.gets(200, answer)
+        refreshes(Mode.Nearby)
+        assertTrue(Net.open().isEmpty())
+        shows(answer, "left alone")
+    }
+
+    @Test
+    fun aReplyThatCannotBeReadIsAFailureAndKeepsWhatWasShown() {
+        for ((mode, good, bad) in
+            listOf(Triple(com3, answer, listOf("{}", "{")), Triple(Mode.Nearby, nearby, listOf("{}", """{"stops":[{}]}""")))) {
+            widget {
+                sends { taps(mode) }.gets(200, good)
+                val number = kept[WidgetModes.MODE_KEPT]
+                for (json in bad) for (ask in listOf<(Mode) -> Unit>({ taps(it) }, { refreshes(it) })) {
+                    sends { ask(mode) }.gets(200, json)
+                    assertEquals(json, L.s(R.string.unexpected_answer), says)
+                    assertEquals(json, true, kept[WidgetModes.MODE_FAILED])
+                    assertEquals(json, JSONObject(good).toString(), kept[WidgetModes.MODE_JSON])
+                    assertEquals(json, number, kept[WidgetModes.MODE_KEPT])
+                    assertTrue("$json: not asked again", Net.open().isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anOlderAnswerForTheSamePlaceStillLandsAfterANewerOneThatCannotBeRead() = widget {
+        for (older in listOf<(Mode) -> Unit>({ taps(it) }, { refreshes(it) })) {
+            taps(Mode.Nearby)
+            Net.open().single().gets(200, nearby)
+            if (kept[WidgetModes.MODE] != com3.id) sends { taps(com3) }.gets(500, "{}")
+            val first = sends { older(com3) }
+            sends { taps(com3) }.gets(200, "{}")
+            assertEquals(L.s(R.string.unexpected_answer), says)
+            first.gets(200, answer)
+            shows(answer, "the only answer there is")
+        }
+    }
+
+    @Test
+    fun anOlderAnswerForTheSamePlaceLandsWhileTheNextTapIsStillAsking() = widget {
+        val first = sends { taps(com3) }
+        val second = sends { taps(com3) }
+        first.gets(200, answer)
+        assertEquals(JSONObject(answer).toString(), kept[WidgetModes.MODE_JSON])
+        assertEquals(UPDATING, says)
+        second.gets(200, later)
+        shows(later, "the newer answer")
     }
 }

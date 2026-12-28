@@ -61,13 +61,7 @@ object LeaveAlerts {
 
     fun arm(ctx: Context, answer: NextAnswer, now: Long = ServerClock.now()) {
         val store = Store(ctx)
-        val state =
-            State(
-                alertsOn = store.leaveAlerts && canNotify(ctx, CHANNEL),
-                notifiedFor = store.leaveNotifiedFor,
-                exact = canBeExact(ctx),
-            )
-        when (val step = decide(answer, state, showing(ctx), Push.active(ctx), now)) {
+        when (val step = decide(answer, state(ctx, store), showing(ctx), Push.active(ctx), now)) {
             Step.Keep -> Unit
             Step.Cancel -> cancel(ctx)
             Step.StopChecking -> {
@@ -101,6 +95,25 @@ object LeaveAlerts {
             }
         }
     }
+
+    private fun state(ctx: Context, store: Store) =
+        State(
+            alertsOn = store.leaveAlerts && canNotify(ctx, CHANNEL),
+            notifiedFor = store.leaveNotifiedFor,
+            exact = canBeExact(ctx),
+        )
+
+    fun unconfirm(ctx: Context) {
+        if (!showing(ctx)) return
+        val store = Store(ctx)
+        store.whileFailed {
+            val now = ServerClock.now()
+            store.lastAnswer()?.first?.takeIf { isAbout(it, state(ctx, store), now) }?.let { post(ctx, it, now, quiet = true) }
+        }
+    }
+
+    internal fun isAbout(answer: NextAnswer, state: State, now: Long): Boolean =
+        decide(answer, state, showing = true, pushActive = true, now) is Step.Follow
 
     fun postDue(ctx: Context) {
         val answer = Store(ctx).lastAnswer()?.first ?: return
@@ -179,7 +192,7 @@ object LeaveAlerts {
         return if (pushActive || next == null || next <= now || next >= until) null else next + 2_000
     }
 
-    private fun post(ctx: Context, answer: NextAnswer, now: Long): Boolean {
+    private fun post(ctx: Context, answer: NextAnswer, now: Long, quiet: Boolean = false): Boolean {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, L.s(R.string.channel_leave), NotificationManager.IMPORTANCE_HIGH).apply {
@@ -189,28 +202,17 @@ object LeaveAlerts {
         val fmt = { ms: Long -> clock(ctx, ms) }
         val card = answer.card
         val ride = card?.ride?.takeIf { card.phase == "riding" }
-        val after = card?.phase == "riding" || card?.phase == "missed" || card?.gone == true
-        val (title, said) =
-            when {
-                after -> (card?.line ?: answer.label) to answer.detail
-                else -> (answer.leaveHeadline(now) ?: return false) to (answer.catchLine ?: answer.destLabel.orEmpty())
-            }
+        val after = pastLeaving(card)
         val store = Store(ctx)
-        val body =
-            if (card?.staleAtMs?.let { now >= it } == true) {
-                store.lastAnswer()?.second?.let {
-                    listOf(L.s(R.string.unconfirmed_checked, fmt(it)), said).filter { s -> s.isNotEmpty() }.joinToString(" · ")
-                } ?: said
-            } else {
-                said
-            }
+        val unchecked = KeptCard.standing(answer, now).checked(store.lastAnswer()?.second, fmt)
+        val (title, body) = words(answer, unchecked, now) ?: return false
         val where = listOfNotNull(answer.destLabel, answer.classAtMs?.let { L.s(answer.startsRes, fmt(it)) }).joinToString(" · ")
         val open = ctx.pendingOpenApp()
         val moment =
             if (after) store.leaveAlertedMoment
             else "leave:${answer.classAtMs ?: "${answer.destLabel}:${answer.leaveAtMs?.let(OfflineDay::sgtDate)}"}"
-        val alert = moment != store.leaveAlertedMoment
-        store.leaveAlertedMoment = moment
+        val alert = !quiet && moment != store.leaveAlertedMoment
+        if (!quiet) store.leaveAlertedMoment = moment
         val n =
             android.app.Notification.Builder(ctx, CHANNEL)
                 .setSmallIcon(Icon.createWithResource(ctx, R.drawable.ic_bus))
@@ -223,13 +225,23 @@ object LeaveAlerts {
                 .setCategory(android.app.Notification.CATEGORY_REMINDER)
                 .setOnlyAlertOnce(!alert)
                 .apply { answer.classAtMs?.let { setTimeoutAfter((it - now).coerceAtLeast(60_000)) } }
-                .apply { ride?.let { RideStyle.apply(ctx, this, card, it, now) } }
+                .apply { ride?.let { RideStyle.apply(ctx, this, card, it, now, unchecked) } }
                 .apply { skipAction(ctx, answer, now)?.let { addAction(it) } }
                 .build()
         nm.notify(NOTIFICATION_ID, n)
+        if (quiet) return true
         val redraw = ride?.let { RideStyle.nextRedrawAt(it, now) }?.plus(1_000)
         if (redraw != null) setAlarm(ctx, ACTION_RIDE, redraw) else cancelAlarm(ctx, ACTION_RIDE)
         return true
+    }
+
+    private fun pastLeaving(card: Card?): Boolean = card?.phase == "riding" || card?.phase == "missed" || card?.gone == true
+
+    internal fun words(answer: NextAnswer, unchecked: String?, now: Long): Pair<String, String>? {
+        val (title, said) =
+            if (pastLeaving(answer.card)) (answer.card?.line ?: answer.label) to answer.detail
+            else (answer.leaveHeadline(now) ?: return null) to (answer.catchLine ?: answer.destLabel.orEmpty())
+        return title to listOfNotNull(unchecked, said).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
     private fun skipAction(ctx: Context, answer: NextAnswer, now: Long): android.app.Notification.Action? {

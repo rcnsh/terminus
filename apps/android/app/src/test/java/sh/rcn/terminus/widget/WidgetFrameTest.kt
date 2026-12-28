@@ -133,4 +133,27 @@ class WidgetFrameTest {
         assertEquals(Tap.Place("mrt"), frame(mode = Mode.To(Destinations.Dest("place:mrt", "KR MRT"))).tap)
         assertEquals(Tap.Stop("COM3", "COM 3"), frame(mode = Mode.To(Destinations.Dest("stop:COM3", "COM 3"))).tap)
     }
+
+    @Test
+    fun aFailureKeptWithThePlanBringsTheDayPlanWithNoErrorOrThroughARetry() {
+        val failed = plan.copy(refreshFailed = true)
+        val old = maxOf(staleAt, morning)
+        val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
+        val tomorrow = day.copy(date = "2026-08-28", items = day.items.map { it.copy(startsAtMs = it.startsAtMs + 86_400_000) })
+        for (error in listOf(null, UPDATING)) {
+            assertNotNull("$error", frame(answer = failed, error = error, now = old).offline)
+            assertNull("$error: still good", frame(answer = failed, error = error, now = staleAt - 1).offline)
+            assertNull("$error: nothing has failed", frame(error = error, now = old).offline)
+            assertNull("$error: nothing kept", frame(answer = null, error = error, now = old).offline)
+            assertNull("$error: unpaired", frame(answer = failed, error = error, now = old, paired = false).offline)
+            for (mode in listOf(Mode.Nearby, Mode.To(Destinations.Dest("place:mrt", "KR MRT")))) assertNull(
+                "$error: ${mode.id}",
+                frame(answer = failed, error = error, now = old, mode = mode).offline,
+            )
+            val hidden = BaseWidget.frame(true, Mode.Timetable, failed, error, false, midnight) { tomorrow }
+            assertNull("$error: from an earlier day", hidden.answer)
+            assertNotNull("$error: hidden", hidden.offline)
+            assertNull("$error: no day kept", BaseWidget.frame(true, Mode.Timetable, failed, error, false, old) { null }.offline)
+        }
+    }
 }

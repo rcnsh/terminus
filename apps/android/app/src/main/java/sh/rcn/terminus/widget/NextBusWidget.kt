@@ -76,6 +76,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                         NearbySwap.Swap(from, currentState(NearbySwap.TO) ?: "", currentState(NearbySwap.AT) ?: 0L)
                     },
                     currentState(NEARBY_PAGE) ?: 0,
+                    currentState(WidgetModes.MODE_FAILED) ?: false,
                 )
             val chosen = modes.get(state) { state }
             Content(snap, chosen, appWidgetId)
@@ -109,13 +110,17 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val error: String?,
         val swap: NearbySwap.Swap? = null,
         val page: Int = 0,
+        val failed: Boolean = false,
     ) {
         val nearbyStops: List<NearbyStop>? by lazy {
             json?.takeIf { mode == Mode.Nearby }?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
         }
 
         val answer: NextAnswer? by lazy {
-            json?.takeIf { mode is Mode.To }?.let { runCatching { NextAnswer.parse(JSONObject(it)) }.getOrNull() }
+            json
+                ?.takeIf { mode is Mode.To }
+                ?.let { runCatching { NextAnswer.parse(JSONObject(it)) }.getOrNull() }
+                ?.copy(refreshFailed = failed)
         }
     }
 
@@ -237,7 +242,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
             val answer = KeptCard.toShow(kept, now)
             val onTimetable = mode == Mode.Timetable
             val offline =
-                if (onTimetable && paired && error != null && error != UPDATING && (answer == null || isOld(answer, now)))
+                if (onTimetable && paired && KeptCard.notRefreshed(kept, error) && (answer == null || KeptCard.old(answer, now)))
                     OfflineDay.next(day(), now)
                 else null
             val asksForRefresh = error == null && kept != null && KeptCard.old(kept, now)

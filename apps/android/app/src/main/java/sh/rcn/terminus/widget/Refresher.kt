@@ -126,48 +126,48 @@ object Refresher {
             }
         }
         var fresh: NextAnswer? = null
+        var savedAt = 0L
+        var overtaken = false
         val loc = Locator.lastKnown(ctx)
+        val asked = System.currentTimeMillis()
         try {
             val api = Api(token, fast, hour12(ctx))
-            val asked = System.currentTimeMillis()
             val json = api.nextJson(Target.Plan, loc?.latitude, loc?.longitude, Locator.accOf(loc))
-            val now = System.currentTimeMillis()
-            val answer = store.saveAnswer(json, now, sentWith = token, askedAtMs = asked) ?: return null to false
-            fresh = answer
-            store.lastError = null
-            scheduleNext(ctx, answer, now)
-            if (Push.stale(ctx)) Push.sync(ctx)
+            savedAt = System.currentTimeMillis()
+            fresh = store.saveAnswer(json, savedAt, sentWith = token, askedAtMs = asked) ?: return null to false
         } catch (e: UpdateRequired) {
-            store.lastError = e.message
-            armFromCache(ctx, store)
-            armRedraw(ctx, store)
+            overtaken = !failed(ctx, store, asked, token, e.message, retries = false)
         } catch (e: ApiError) {
             if (e.status == 401) {
                 if (!Session.rejected(ctx, token)) return null to false
             } else {
-                store.lastError = e.message
-                failed(ctx, store)
+                overtaken = !failed(ctx, store, asked, token, e.message)
             }
         } catch (e: ParseError) {
-            store.lastError = L.s(R.string.unexpected_answer)
-            failed(ctx, store)
+            overtaken = !failed(ctx, store, asked, token, L.s(R.string.unexpected_answer))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            store.lastError = L.s(R.string.offline)
-            failed(ctx, store)
+            overtaken = !failed(ctx, store, asked, token, L.s(R.string.offline))
+        }
+        if (fresh != null) {
+            scheduleNext(ctx, fresh, savedAt)
+            afterSave { if (Push.stale(ctx)) Push.sync(ctx) }
         }
         if (fresh != null && extras) return fresh to true
         if (fresh != null && extrasDue(ctx, store)) queueExtras(ctx)
         WidgetModes.armChosen(ctx)
         redrawWidgets(ctx)
-        return fresh to false
+        val newer = if (overtaken && store.token == token) store.lastAnswer()?.first?.takeIf { !it.refreshFailed } else null
+        return (fresh ?: newer) to false
     }
 
-    private fun failed(ctx: Context, store: Store) {
+    private fun failed(ctx: Context, store: Store, askedAt: Long, token: String, error: String?, retries: Boolean = true): Boolean {
+        if (store.refreshFailed(askedAt, token, error) == Store.Failure.Stale) return false
         armFromCache(ctx, store)
-        val retry = retryLater(ctx, store)
+        val retry = if (retries) retryLater(ctx, store) else null
         armRedraw(ctx, store, before = retry)
+        return true
     }
 
     internal suspend fun chosen(ctx: Context, staleOnly: Boolean = false) {
@@ -222,17 +222,22 @@ object Refresher {
 
     private fun retryLater(ctx: Context, store: Store): Long? {
         if (!active(ctx)) return null
-        val failures = store.refreshFailures
-        store.refreshFailures = failures + 1
-        val at = retryAt(System.currentTimeMillis(), failures, Quiet.waitMs())
-        ctx.getSystemService(AlarmManager::class.java)?.setWhileIdle(at, alarmIntent(ctx), wake = notifying(ctx, store))
-        store.refreshAlarmAt = at
-        return at
+        val wake = notifying(ctx, store)
+        return store.whileFailed {
+            val failures = store.refreshFailures
+            store.refreshFailures = failures + 1
+            val at = retryAt(System.currentTimeMillis(), failures, Quiet.waitMs())
+            ctx.getSystemService(AlarmManager::class.java)?.setWhileIdle(at, alarmIntent(ctx), wake)
+            store.refreshAlarmAt = at
+            at
+        }
     }
 
     suspend fun redrawWhileWaiting(ctx: Context) {
         val store = Store(ctx)
-        if (store.paired && !online(ctx)) store.lastError = L.s(R.string.offline)
+        val asked = System.currentTimeMillis()
+        val failure = store.token?.takeIf { !online(ctx) }?.let { store.refreshFailed(asked, it, L.s(R.string.offline)) }
+        if (failure == Store.Failure.First) LeaveAlerts.unconfirm(ctx)
         armRedraw(ctx, store)
         redrawWidgets(ctx)
         WidgetModes.armChosen(ctx)
@@ -252,7 +257,8 @@ object Refresher {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         if (widgetCount(ctx) == 0) return
         val now = ServerClock.now()
-        val day = if (store.lastError != null) OfflineDay.nextChangeAt(store.lastDay()?.first, now) else null
+        val day =
+            if (store.lastError != null || answer?.refreshFailed == true) OfflineDay.nextChangeAt(store.lastDay()?.first, now) else null
         val sky = ServerClock.fromDevice(nextPhaseAt(System.currentTimeMillis()))
         val at =
             listOfNotNull(answer?.let { redrawAt(it, now) }, answer?.let(KeptCard::hiddenFrom)?.takeIf { it > now }, day, sky)
@@ -301,9 +307,23 @@ object Refresher {
         return listOfNotNull(card?.nextChangeAtMs, card?.staleAtMs, leave, ride).filter { it > now }.minOrNull()
     }
 
+    internal inline fun afterSave(step: () -> Unit) {
+        try {
+            step()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("terminus", "a step after saving an answer failed", e)
+        }
+    }
+
     fun scheduleNext(ctx: Context, answer: NextAnswer, fetchedAt: Long) {
-        LeaveAlerts.arm(ctx, answer)
-        LiveService.armOwed(ctx, answer)
+        afterSave { LeaveAlerts.arm(ctx, answer) }
+        afterSave { LiveService.armOwed(ctx, answer) }
+        afterSave { armRefresh(ctx, answer, fetchedAt) }
+    }
+
+    private fun armRefresh(ctx: Context, answer: NextAnswer, fetchedAt: Long) {
         if (!active(ctx)) return
         val widget = widgetCount(ctx) > 0
         val store = Store(ctx)

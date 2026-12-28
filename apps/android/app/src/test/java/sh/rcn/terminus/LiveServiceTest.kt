@@ -2,6 +2,7 @@ package sh.rcn.terminus
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -128,5 +129,41 @@ class LiveServiceTest {
                 JSONObject("""{"label":"D2","quality":"unknown","departsAt":"2026-08-27T01:04:00Z","mode":"trip","card":{"kind":"trip"}}""")
             )
         assertNull(LiveService.countdownAt(a))
+    }
+
+    private fun words(a: NextAnswer, now: Long): LiveService.Words {
+        val standing = KeptCard.standing(a, now)
+        return LiveService.words(a, standing, standing.checked(0) { "09:01" }, now) { "09:09" }
+    }
+
+    @Test
+    fun aFailedRefreshSaysSoAndKeepsWhatIsStillGood() {
+        for ((lang, unconfirmed) in listOf("values" to "Not confirmed · last checked 09:01", "values-zh" to "未确认 · 上次查询于 09:01")) {
+            TestStrings.install(lang)
+            for (name in listOf("class-bus", "place", "bus-gone", "evening-home")) {
+                val a = golden(name)
+                val old = a.card!!.staleAtMs!!
+                val good = words(a, old - 1)
+                assertFalse("$name: $good", unconfirmed in good.big)
+                val failed = words(a.copy(refreshFailed = true), old - 1)
+                assertEquals(name, good.title, failed.title)
+                assertEquals(name, good.countdownAt, failed.countdownAt)
+                assertEquals(name, "$unconfirmed · ${good.text}", failed.text)
+                assertEquals(name, "$unconfirmed\n${good.big}", failed.big)
+                val expired = words(a, old)
+                assertEquals(name, unconfirmed, expired.text)
+                assertNull("$name: an expired time is not counted down", expired.countdownAt)
+                assertEquals("$name: expiry says it all", expired, words(a.copy(refreshFailed = true), old))
+            }
+        }
+        TestStrings.install()
+    }
+
+    @Test
+    fun anUnconfirmedRideStillSaysTheNextStop() {
+        val ride = golden("riding").card!!.ride!!
+        val now = ride.boardMs + 1
+        assertEquals(ride.nextText(now), RideStyle.text(ride, now, null))
+        assertEquals("Not confirmed · ${ride.nextText(now)}", RideStyle.text(ride, now, "Not confirmed"))
     }
 }

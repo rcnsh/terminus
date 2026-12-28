@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { API_KEY, installGlobals, makeAnalytics, makeCtx, makeEnv, makeFetch, makeKV, withApiKey } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { ME_ROUTES } from '../src/accounts/me.ts';
 import { openSession } from '../src/accounts/accounts.ts';
 import { openApiSpec } from '../src/openapi.ts';
 import { API_ROUTES, exposureOf, routeLabel, serverTiming } from '../src/routes.ts';
@@ -204,7 +203,7 @@ test('the routes that say only a total, or nothing, are the ones they were', () 
 test('every API route in the spec has decided what its header says', () => {
   const documented = Object.keys(openApiSpec(BASE).paths).filter((p) => p.startsWith('/api/'));
   assert.deepEqual([...API_ROUTES.keys()].sort(), documented.sort());
-  for (const r of ME_ROUTES) assert.notEqual(routeLabel(r.path.endsWith('/') ? `${r.path}abc` : r.path), 'other', r.path);
+  for (const path of documented) assert.equal(routeLabel(path.replace(/\{\w+\}/, 'abc')), path);
 });
 
 test('a route label never holds an id or a query', () => {

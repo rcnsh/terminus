@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { KEYED } from '../src/accounts/accounts.ts';
+import { ROUTE_POLICIES } from '../src/routes.ts';
+
+const KEYED = [...ROUTE_POLICIES].filter(([, { keyed }]) => keyed).map(([path]) => path);
 
 const CLIENTS = [
   ['android/app/src/main/java/sh/rcn/terminus/Api.kt', /val ANSWERS =\s*setOf\(([^)]*)\)/],
@@ -19,7 +21,7 @@ test('every route the server refuses an outdated app is held back by each app af
     assert.deepEqual(
       KEYED.filter((p) => !held.has(p)),
       [],
-      `apps/${file} holds back every KEYED route`,
+      `apps/${file} holds back every route that takes a key`,
     );
   }
 });

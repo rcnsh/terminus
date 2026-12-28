@@ -139,14 +139,14 @@ class WidgetModesTest {
 
     @Test
     fun aRequestGivenUpLeavesANewerTapsWordAndARealProblemAlone() {
-        val newer = mutablePreferencesOf(WidgetModes.MODE_AT to now + 5, WidgetModes.MODE_ERROR to UPDATING)
-        WidgetModes.gaveUp(newer, now)
+        val newer = mutablePreferencesOf(WidgetModes.MODE_TAP to 2L, WidgetModes.MODE_ERROR to UPDATING)
+        WidgetModes.gaveUp(newer, 1L)
         assertEquals(UPDATING, newer[WidgetModes.MODE_ERROR])
-        val failed = mutablePreferencesOf(WidgetModes.MODE_AT to now, WidgetModes.MODE_ERROR to "Offline")
-        WidgetModes.gaveUp(failed, now)
+        val failed = mutablePreferencesOf(WidgetModes.MODE_TAP to 1L, WidgetModes.MODE_ERROR to "Offline")
+        WidgetModes.gaveUp(failed, 1L)
         assertEquals("Offline", failed[WidgetModes.MODE_ERROR])
-        val own = mutablePreferencesOf(WidgetModes.MODE_AT to now, WidgetModes.MODE_ERROR to UPDATING)
-        WidgetModes.gaveUp(own, now)
+        val own = mutablePreferencesOf(WidgetModes.MODE_TAP to 1L, WidgetModes.MODE_ERROR to UPDATING)
+        WidgetModes.gaveUp(own, 1L)
         assertEquals("Couldn't load", own[WidgetModes.MODE_ERROR])
     }
 

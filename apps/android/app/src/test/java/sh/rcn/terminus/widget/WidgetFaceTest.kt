@@ -255,4 +255,24 @@ class WidgetFaceTest {
         val at = Instant.parse("2026-10-08T22:29:30Z").toEpochMilli()
         assertEquals(Instant.parse("2026-10-08T22:30:00Z").toEpochMilli(), nextPhaseAt(at, sgt))
     }
+
+    @Test
+    fun aRetryDoesNotBringLiveBackBeforeItIsAnswered() {
+        TestStrings.install()
+        val place = load("place.json")
+        assertEquals(true, face(place).road.bus?.live)
+        assertEquals(true, face(place).pill?.good)
+        val failed = place.copy(refreshFailed = true)
+        for (error in listOf(null, UPDATING, "Offline")) {
+            val f = face(failed, error = error)
+            assertNull("$error", f.pill)
+            assertEquals("$error", false, f.road.bus?.live)
+            assertEquals("$error: the times stay", face(place).headline to face(place).leg, f.headline to f.leg)
+            assertFalse("$error", f.dim)
+        }
+        val riding = load("riding-live.json")
+        assertEquals(true, face(riding).road.bus?.live)
+        assertEquals(false, face(riding, error = "Offline").road.bus?.live)
+        assertEquals(face(riding).headline, face(riding, error = "Offline").headline)
+    }
 }

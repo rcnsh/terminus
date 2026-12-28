@@ -16,7 +16,7 @@ import {
 } from './_stubs.mjs';
 import worker, { coordsFrom, numParam } from '../src/index.ts';
 import { LABEL_MAX } from '../src/config.ts';
-import { ME_ROUTES } from '../src/accounts/me.ts';
+import { ACCOUNT_OPERATIONS } from '../src/routes.ts';
 import { API_VERSION } from '../src/openapi.ts';
 import { forgetHeads } from '../src/map/map.ts';
 
@@ -260,7 +260,7 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
     .flatMap(([path, item]) => METHODS.filter((m) => item[m]).map((m) => `${m.toUpperCase()} ${path.replace(/\{\w+\}/g, '*')}`))
     .sort();
   const routed = [
-    ...ME_ROUTES.map((r) => `${r.method} ${r.path.endsWith('/') ? r.path + '*' : r.path}`),
+    ...ACCOUNT_OPERATIONS.map((o) => `${o.method} ${o.path.replace('{id}', '*')}`),
     ...[
       '/api/next',
       '/api/trip',
@@ -281,21 +281,7 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
       '/api/timelapse/days',
       '/api/timelapse/days/*',
     ].map((p) => `GET ${p}`),
-    ...['/api/auth/config', '/auth/verify', '/auth/approve'].map((p) => `GET ${p}`),
     ...[
-      '/api/auth/login',
-      '/api/auth/code',
-      '/auth/verify',
-      '/api/auth/anon',
-      '/api/auth/anon/web',
-      '/api/auth/app/start',
-      '/api/auth/app/poll',
-      '/api/auth/app/code',
-      '/api/auth/app/merge',
-      '/auth/approve',
-      '/api/auth/logout',
-      '/api/pair',
-      '/api/pair/check',
       '/api/admin/passkey/register',
       '/api/admin/passkey/signin',
       '/api/admin/collect',

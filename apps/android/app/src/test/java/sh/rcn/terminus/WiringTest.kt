@@ -83,10 +83,13 @@ class WiringTest {
     fun theLiveNotificationShowsAndRestartsOnlyForATripThatIsNotOver() {
         val live = source("LiveService")
         assertTrue("val cached = showable(store.lastAnswer()?.first, ServerClock.now())" in live)
-        assertTrue("val answer = showable(kept, ServerClock.now())" in live.substringAfter("private suspend fun run()"))
-        val run = live.substringAfter("private suspend fun run()").substringBefore("private suspend fun pause")
+        val run = live.substringAfter("private suspend fun run()").substringBefore("private fun draw(")
         assertTrue("store.liveWakeOwed = false" in run.substringBefore("while (scope.isActive)"))
-        assertTrue("store.liveWakeOwed = answer == null\n                break" in run)
+        assertTrue("if (!holdLive(wait, wake, Store.answerChanges) { draw(store) }) break" in run)
+        assertFalse("only draw shows it", "notify(" in run)
+        val draw = live.substringAfter("private fun draw(").substringBefore("override fun onDestroy()")
+        assertTrue("val answer = showable(kept, now)" in draw)
+        assertTrue("store.liveWakeOwed = answer == null\n            return null" in draw.substringBefore("notify("))
         assertTrue("LiveService.showable(store.lastAnswer()?.first" in source("widget/Refresher").substringAfter("class RefreshReceiver"))
     }
 
@@ -203,5 +206,23 @@ class WiringTest {
         assertTrue("a weekly place", "Hint(campus.stopLine(place.to))" in classes)
         assertTrue("a favourite", "Hint(campus.stopLine(p.to))" in source("ui/Settings").substringAfter("\nprivate fun Favourites("))
         assertTrue("a class in setup", "StopChip(campus?.placeName(t.to) ?: t.to)" in source("ui/Onboarding"))
+    }
+
+    @Test
+    fun aFailedRefreshRedrawsAnAlertThatIsShowingAndTouchesNoAlarm() {
+        val alerts = source("LeaveAlerts")
+        val unconfirm = alerts.substringAfter("fun unconfirm(ctx: Context) {").substringBefore("\n    }\n")
+        assertTrue(unconfirm, unconfirm.trimStart().startsWith("if (!showing(ctx)) return"))
+        assertTrue("a newer answer waits", "takeIf { isAbout(" in unconfirm.substringAfter("store.whileFailed {"))
+        assertTrue(unconfirm, "post(ctx, it, now, quiet = true)" in unconfirm)
+        assertFalse(unconfirm, "larm(" in unconfirm)
+        val post = alerts.substringAfter("private fun post(").substringBefore("\n    }\n")
+        assertTrue("if (quiet) return true" in post.substringBefore("larm(ctx, ACTION_RIDE"))
+        assertTrue("val alert = !quiet &&" in post)
+        assertTrue("if (!quiet) store.leaveAlertedMoment = moment" in post)
+        val app = source("ui/MainViewModel").substringAfter("private fun keepFailure(").substringBefore("\n    }\n")
+        assertTrue(app, "!= Store.Failure.First) return" in app.substringBefore("LeaveAlerts.unconfirm("))
+        val waiting = source("widget/Refresher").substringAfter("suspend fun redrawWhileWaiting(").substringBefore("\n    }\n")
+        assertTrue(waiting, "if (failure == Store.Failure.First) LeaveAlerts.unconfirm(ctx)" in waiting)
     }
 }
