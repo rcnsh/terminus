@@ -8,7 +8,6 @@ import { collectState } from './collect.ts';
 import { type MailDay, mailOn, utcDay } from '../accounts/mailshare.ts';
 import { json, timingSafeEqual } from '../http.ts';
 import { aeTime, etaSummary } from './eta.ts';
-import { shadowSummary } from './etashadow.ts';
 import { DB_ALERT_BYTES, DB_MAX_BYTES, sizeAfter } from './dbsize.ts';
 import { sgtDate } from '../timetable/calendar.ts';
 
@@ -41,13 +40,12 @@ const enc = new TextEncoder();
 
 export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetch = fetch): Promise<Record<string, unknown>> {
   const db = env.DB;
-  const [upstream, incidents, analytics, collect, eta, model] = await Promise.all([
+  const [upstream, incidents, analytics, collect, eta] = await Promise.all([
     readUpstream(env),
     readIncidents(env),
     analyticsStats(env, nowMs, fetchImpl),
     collectState(env),
     etaSummary(env, nowMs).catch((err) => ({ error: err instanceof Error ? err.message : String(err) })),
-    shadowSummary(env, nowMs).catch((err) => ({ error: err instanceof Error ? err.message : String(err) })),
   ]);
   const out: Record<string, unknown> = {
     now: new Date(nowMs).toISOString(),
@@ -64,7 +62,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     analytics,
     collect,
     eta,
-    model,
   };
   if (!db) return out;
 

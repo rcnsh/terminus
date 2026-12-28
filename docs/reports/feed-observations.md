@@ -80,6 +80,10 @@ stamp is in Singapore time. A zoned one can look like
 `2026-10-22T09:58:41+08:00`. Asking more often than the 15-second cache
 allows would mostly buy the same reading.
 
+A time can also stand still while its bus is elsewhere. On 19 October 2026
+the feed held a D2 at about three minutes from PGP for many reads while the
+bus was half a lap away. It came 25 to 30 minutes later.
+
 ## Guest access and changes of version
 
 NUS retired NextBus on 29 May 2026. On 5 September uNivUS moved away

@@ -4,7 +4,6 @@ import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
 const { Accounts, Answers, Arrivals, Crashes, Devices, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
-const { Model } = await web('admin/model.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
 const { Table } = await web('admin/parts.js');
@@ -614,37 +613,6 @@ test('a series hidden in a legend does not hide the one shown after the view cha
   await press('Over 1 min early');
   assert.equal(lines(), 1, 'the last one shown cannot be hidden');
   assert.equal(button('Over 1 min early').getAttribute('aria-pressed'), 'true');
-});
-
-test('the Arrival model says what its table, weights and measures are, and how days are answered', () => {
-  page({ html: '<div id="root"></div>' });
-  const root = document.getElementById('root');
-  const text = (days) => {
-    render(null, root);
-    render(html`<${Model} s=${{ model: { on: true, historyDays: 28, days }, collect: { eta: true } }} />`, root);
-    return root.textContent.replace(/\s+/g, ' ');
-  };
-  assert.match(text([]), /answers the recorded days of the last 28, oldest first, one every 15 minutes/);
-  const stats = Object.fromEntries(
-    ['feed', 'corrected', 'checked', 'history', 'gated', 'recent', 'blend'].map((k) => [k, { n: 9, mae: 60, p90: 120, bias: 5, miss: 0 }]),
-  );
-  const said = text([
-    {
-      date: '2026-10-22',
-      predictions: 20,
-      cases: 10,
-      coverage: 0.9,
-      built: { days: 3, pairs: 40 },
-      weights: [0.5],
-      overall: stats,
-      horizons: [{ label: '0 to 2 min', stats }],
-    },
-  ]);
-  assert.match(said, /A rough guide: it does not count buses that come earlier than said/);
-  assert.match(said, /“Is it better than the feed\?” in docs\/internals\/eta-model\.md/);
-  assert.doesNotMatch(said, /The test before it answers anyone: the blend/);
-  assert.match(said, /0 is the corrected feed alone/);
-  assert.match(said, /Lower is better, except Signed, where closer to zero is better/);
 });
 
 test('cancelling a new passkey says none was added and keeps the token form open; cancelling a sign-in says none was used', async (t) => {

@@ -22,7 +22,6 @@ import { EVERY_RUN, SWEEP_BUDGET_MS, clearDaily, clearOld } from './sweeps.ts';
 import { recordActive } from './usage.ts';
 import { recordSettings } from './settings.ts';
 import { recordEta } from './eta.ts';
-import { shadowEta } from './etashadow.ts';
 import { type Feed, lastBreakerOpen, breakerError, tripMinutes } from '../feeds/feedwatch.ts';
 import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../timing.ts';
 import { within } from '../within.ts';
@@ -725,7 +724,6 @@ async function runChecks(env: Env, nowMs: number): Promise<void> {
   await step('usage', () => recordActive(env, nowMs));
   await step('settings', () => recordSettings(env, nowMs));
   await step('eta', () => recordEta(env, nowMs));
-  await step('etaModel', () => shadowEta(env, nowMs));
   if (env.DB) {
     await clearDaily(env, nowMs, until, cleanUp);
     await cleanUp('idle accounts', () => deleteIdleAccounts(env, nowMs, until));

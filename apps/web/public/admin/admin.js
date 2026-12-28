@@ -1,7 +1,6 @@
 import { html, render, store, useEffect, useInterval, useMemo, useRef, useState, useStore } from '/assets/ui.js';
 import { addPasskey, passkeysWork, signIn } from '/admin/passkey.js';
 import { ago, motion, when } from '/admin/parts.js';
-import { Model } from '/admin/model.js';
 import { Accounts, Answers, Arrivals, Collection, Crashes, Devices, Feed, Overview, Reports, SECTIONS, derive } from '/admin/views.js';
 import { local, perTab } from '/assets/storage.js';
 
@@ -337,7 +336,6 @@ const ICONS = {
   devices: html`<rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M11 18h2" />`,
   answers: html`<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z" /><path d="m8.5 12 2.5 2.5 4.5-5" />`,
   arrivals: html`<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />`,
-  model: html`<path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" />`,
   feed: html`<circle cx="12" cy="12" r="2" /><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5" />`,
   crashes: html`<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" />`,
   reports: html`<path d="M4 22V4M4 4h13l-2.5 4.5L17 13H4" />`,
@@ -379,7 +377,6 @@ const PAGES = {
   devices: Devices,
   answers: Answers,
   arrivals: Arrivals,
-  model: Model,
   feed: Feed,
   crashes: Crashes,
   reports: Reports,
