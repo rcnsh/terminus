@@ -16,6 +16,14 @@ class OfflineDayTest {
     private val spec = JSONObject(File(dir, "offline-day.json").readText())
     private val day = DayPlan.parse(JSONObject(File(dir, spec.getString("day")).readText()))
 
+    private fun edited(name: String): DayPlan {
+        val json = JSONObject(File(dir, spec.getString("day")).readText())
+        val first = json.getJSONArray("items").getJSONObject(0)
+        val edit = spec.getJSONObject("edits").getJSONObject(name)
+        edit.keys().forEach { first.put(it, edit.get(it)) }
+        return DayPlan.parse(json)
+    }
+
     private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
 
     @Test
@@ -24,18 +32,22 @@ class OfflineDayTest {
         val cases = spec.getJSONArray("cases")
         for (i in 0 until cases.length()) {
             val c = cases.getJSONObject(i)
-            val at = c.getString("at")
-            val got = OfflineDay.next(day, ms(at))
+            val edit = c.optStringOrNull("edit")
+            val at = "${edit ?: "as kept"} ${c.getString("at")}"
+            val got = OfflineDay.next(edit?.let(::edited) ?: day, ms(c.getString("at")))
             if (c.isNull("key")) {
                 assertNull(at, got)
                 continue
             }
             assertEquals(at, c.getString("key"), got?.item?.key)
             val step =
-                when (c.getString("step")) {
+                when (val name = c.getString("step")) {
                     "leaveBy" -> OfflineDay.Step.LeaveBy
                     "leaveNow" -> OfflineDay.Step.LeaveNow
-                    else -> OfflineDay.Step.Home
+                    "onBus" -> OfflineDay.Step.OnBus
+                    "noLeave" -> OfflineDay.Step.NoLeave
+                    "home" -> OfflineDay.Step.Home
+                    else -> error("no such step: $name")
                 }
             assertEquals(at, step, got?.step)
         }
@@ -92,11 +104,9 @@ class OfflineDayTest {
     }
 
     @Test
-    fun aRideWithNoArrivalTimeEndsWhenTheClassStarts() {
+    fun aRideWithNoArrivalTimeIsRedrawnWhenTheClassStarts() {
         val start = ms("2026-08-27T02:00:00Z")
         val open = { it: DayItem -> it.copy(line = "On the R2 · Off at UTown", onBus = OnBus("R2", "UTown", null)) }
-        assertEquals(OfflineDay.Step.OnBus, withClass("2026-08-27T01:59:00Z", open).step)
-        assertEquals(OfflineDay.Step.NoLeave, withClass("2026-08-27T02:01:00Z", open).step)
         val edited = day.copy(items = listOf(open(day.items.first()).copy(leaveAtMs = null)))
         assertEquals(start, OfflineDay.nextChangeAt(edited, ms("2026-08-27T01:45:00Z")))
     }
