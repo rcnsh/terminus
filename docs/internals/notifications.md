@@ -104,8 +104,8 @@ and [row-enabled tests](../../apps/api/test/push-rows-on.test.js).
 | Channel | Ordinary card change | Quiet cases |
 | --- | --- | --- |
 | Android | FCM data message with `kind: card` and phase. The app fetches its own card | Due and missed still use high priority so the live notification can start in the background. The app decides whether to display an alert |
-| Browser | Encrypted Web Push with kind, phase, urgency and the account's tag | Skip idle and reminders-off cards |
-| iPhone | APNs alert with card wording, or an activity update | Background push when idle, reminders or alerts are off, or an activity already covers a non-urgent change |
+| Browser | Encrypted Web Push with kind, phase, urgency and the account's tag | Skip idle cards |
+| iPhone | APNs alert with card wording, or an activity update | Background push when idle, alerts are off, or an activity already covers a non-urgent change |
 
 Card messages expire after ten minutes. FCM, Web Push and APNs alerts
 use the card collapse key or topic. APNs background pushes and Live

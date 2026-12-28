@@ -220,12 +220,11 @@ struct SettingsAddRow: View {
 }
 
 struct QuietRemove: View {
-    var title: String?
     let says: String
     let action: () -> Void
 
     var body: some View {
-        Button(title ?? L("Remove"), action: action)
+        Button(L("Remove"), action: action)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Color.muted)
             .buttonStyle(.borderless)

@@ -52,10 +52,6 @@ final class SettingsModel {
     private(set) var campus: Campus?
     @ObservationIgnored private var campusZh: Bool?
     private(set) var devices: [Device]?
-    private(set) var choices: [TripChoice] = []
-    private(set) var history = 0
-    @ObservationIgnored private var choicesAsked = 0
-    @ObservationIgnored private var choicesShown = 0
     private(set) var message: String?
     private(set) var messageID = 0
     private(set) var messageS: Double? = 4
@@ -124,9 +120,8 @@ final class SettingsModel {
         async let me: Void = loadMe()
         async let profile: Void = loadProfile()
         async let campus: Void = loadCampus()
-        async let choices: Void = loadChoices()
         async let devices: Void = loadDevices()
-        _ = await (me, profile, campus, choices, devices)
+        _ = await (me, profile, campus, devices)
     }
 
     private func loadMe() async {
@@ -179,22 +174,6 @@ final class SettingsModel {
 
     private func show(_ c: Campus) { (campus, campusZh) = (c, Lang.zh) }
 
-    func loadChoices() async {
-        guard let token = app.token else { return }
-        let session = app.session
-        choicesAsked += 1
-        let mine = choicesAsked
-        do {
-            let c = try await Api(token: token).choices()
-            guard app.session == session, mine > choicesShown else { return }
-            choicesShown = mine
-            choices = c.choices
-            history = c.history ?? 0
-        } catch {
-            _ = rejected(error, token)
-        }
-    }
-
     func loadDevices() async {
         guard let token = app.token else { return }
         let session = app.session
@@ -214,8 +193,6 @@ final class SettingsModel {
         path = []
         me = nil
         devices = nil
-        choices = []
-        history = 0
         importing = false
         imported = nil
         sharedLink = nil
@@ -353,39 +330,6 @@ final class SettingsModel {
         guard let r = removed else { return }
         say(L("%@ removed from favourites", r.label)) { [weak self] in
             self?.edit { $0.restorePlace(r) }
-        }
-    }
-
-    func undoChoice(_ c: TripChoice) {
-        guard let token = app.token else { return }
-        let session = app.session
-        Task {
-            do {
-                try await Api(token: token).undoChoice(trip: c.trip, pref: c.pref)
-                guard app.session == session else { return }
-                choicesShown = choicesAsked
-                choices.removeAll { $0 == c }
-                await loadChoices()
-            } catch {
-                failed(error, token)
-            }
-        }
-    }
-
-    func clearHistory() {
-        guard let token = app.token else { return }
-        let session = app.session
-        Task {
-            do {
-                try await Api(token: token).clearHistory()
-                guard app.session == session else { return }
-                choicesShown = choicesAsked
-                history = 0
-                say(L("Trip history cleared"))
-                await loadChoices()
-            } catch {
-                failed(error, token)
-            }
         }
     }
 

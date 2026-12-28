@@ -63,7 +63,6 @@ export async function dayPlan(
   profile: Profile,
   day: DayRecord | null,
   h12: boolean,
-  earlier: Set<string> = new Set(),
   here: { lat: number | null; lon: number | null } = { lat: null, lon: null },
 ): Promise<DayPlan> {
   const idx = indexGraph(GRAPH);
@@ -165,7 +164,6 @@ export async function dayPlan(
         setOff,
         places,
         h12,
-        !missed && earlier.has(key),
         !missed && day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
       )
         .then((a) => {

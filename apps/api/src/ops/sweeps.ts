@@ -1,6 +1,5 @@
 import type { Env } from '../types.ts';
 import { INBOX_MAIL_KEEP_MS, busySince, utcDay } from '../accounts/mailshare.ts';
-import { keptSince } from '../accounts/outcomes.ts';
 import { FEEDBACK_KEEP_DAYS } from './feedback.ts';
 import { KEEP_SEEN_DAYS } from '../answer/crowd.ts';
 import { sgtDate } from '../timetable/calendar.ts';
@@ -35,12 +34,13 @@ export const EVERY_RUN: Sweep[] = [
   sweep('old wrong-code counts', 'wrong_codes', 'day < ?', 5_000, (now) => utcDay(now)),
   sweep('old inbox counts', 'inbox_mail', 'at <= ?', 5_000, (now) => now - INBOX_MAIL_KEEP_MS),
   sweep('old form counts', 'form_asks', 'minute < ?', 1_000, (now) => busySince(now)),
+  sweep('trip history', 'trip_outcomes', 'at <= ?', 5_000, (now) => now),
+  sweep('trip choices', 'trip_prefs', 'set_at <= ?', 5_000, (now) => now),
 ];
 
 export const DAILY: Sweep[] = [
   sweep('old web sessions', 'sessions', "kind = 'web' AND expires < ?", 1_000, (now) => now),
   sweep('idle devices', 'sessions', "kind = 'device' AND last_seen < ?", 1_000, (now) => now - DEVICE_IDLE_MS),
-  sweep('old trip outcomes', 'trip_outcomes', 'at < ?', 5_000, (now) => keptSince(now)),
   sweep('old reports', 'feedback', 'created < ?', 1_000, (now) => now - FEEDBACK_KEEP_DAYS * DAY),
   sweep('old crowd sightings', 'crowd_seen', 'day < ?', 5_000, (now) => sgtDate(now - KEEP_SEEN_DAYS * DAY)),
 ];

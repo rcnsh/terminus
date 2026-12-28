@@ -57,7 +57,7 @@ import XCTest
 
     func testOpeningSettingsAsksForItsPartsTogether() async {
         FakeServer.forget()
-        let parts = [FakeServer.me, FakeServer.profile, FakeServer.choices, FakeServer.devices]
+        let parts = [FakeServer.me, FakeServer.profile, FakeServer.devices]
         for part in parts { FakeServer.hold(part) }
         let opened = Task { await SettingsModel.shared.refresh() }
         await FakeServer.until("all asked while none has answered") { Set(FakeServer.asked).isSuperset(of: parts) }

@@ -52,7 +52,7 @@ update while the current uNivUS version is refused.
 
 D1 stops accepting writes at 10 GB. At 2 GB the operator gets an alert,
 repeated weekly while above the threshold. Check the Accounts panel.
-[The estimate](../../apps/api/src/ops/dbsize.ts) uses 92,774 bytes per full
+[The estimate](../../apps/api/src/ops/dbsize.ts) uses 77,030 bytes per full
 new account. Existing accounts and traffic in multiple locations can fill
 the database faster.
 
@@ -65,19 +65,17 @@ Anonymous accounts expire after 60 days of inactivity.
 
 The [size test](../../apps/api/test/account-size.test.js) exercises the main
 stores. The alert estimates one full new account, before additional
-outcomes or paired watches accumulate.
+paired watches accumulate.
 
 | Table | Bytes | What bounds it |
 | --- | --- | --- |
 | `trip_days` | 39,921 | trips, plans, steps and counts a day |
 | `profiles` | 16,467 | `PROFILE_LIMITS.bytes` |
-| `trip_prefs` | 15,744 | `MAX_PREFS` |
 | `sessions` | 13,594 each | `MAX_PUSH_TOKEN` (2,048 characters), `KEY_LENGTH` of a web push key |
 | `api_keys` | 2,122 | `MAX_KEYS`, web sessions only |
 | `users`, `pair_codes` | 210 | one row each |
 
-Outcomes can add 32 rows a day for 35 days. An anonymous account can
-pair up to five watches. Each adds a session. Feedback needs an email.
+An anonymous account can pair up to five watches. Each adds a session. Feedback needs an email.
 
 ### Keep the cron within its budget
 
@@ -89,7 +87,7 @@ measures the daily work after reminders.
 
 | Usage | Settings | Arrival scoring | Shadow model | Daily clean-up | Total |
 | --- | --- | --- | --- | --- | --- |
-| 4 | 4 | 60 | 146 | 52 | 266 |
+| 4 | 4 | 60 | 146 | 42 | 256 |
 
 Allow for redirect hops, Analytics Engine writes and uncertainty over
 batch accounting. Keep the separate two-minute trigger limited to the

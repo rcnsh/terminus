@@ -45,7 +45,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     if present("journey") { #expect(card.journey != nil, "card.journey") }
     if present("ride") { #expect(card.ride != nil, "card.ride") }
     if present("upcoming") { #expect(card.upcoming != nil, "card.upcoming") }
-    if present("suggestion") { #expect(card.suggestion != nil, "card.suggestion") }
     if present("step") { #expect(card.step != nil, "card.step") }
     if (sent["journey"] as? [String: Any])?["change"] is [String: Any] { #expect(card.journey?.change != nil, "journey.change") }
     if (sent["ride"] as? [String: Any])?["change"] is [String: Any] { #expect(card.ride?.change != nil, "ride.change") }
@@ -89,20 +88,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
 @Test func otherKindsAreNotClassCards() throws {
     for name in ["place", "free", "rest", "arrived", "home", "setup"] { #expect(try !golden(name).isClassPlan, "\(name)") }
     #expect(try golden("class-late").leaveLate)
-}
-
-@Test func aSuggestionDecodesAndAnOldQuestionIsIgnored() throws {
-    let json = """
-        {"label":"On the R2","detail":"Off at UTown","mode":"trip","card":{"kind":"trip","phase":"riding",
-        "ask":{"trip":"4:600:UTOWN","question":"On the 9:41 R2?","actions":[{"id":"boarded","label":"On it","trip":"4:600:UTOWN"},
-        {"id":"missed","label":"Missed it","trip":"4:600:UTOWN"}]},"remind":false,
-        "suggestion":{"id":"quiet:4:600:UTOWN","text":"Stop reminders?","accept":"Stop reminders","dismiss":"Keep them"}}}
-        """
-    let a = try JSONDecoder().decode(NextAnswer.self, from: Data(json.utf8))
-    #expect(a.card?.remind == false)
-    #expect(a.card?.suggestion?.accept == "Stop reminders")
-    let g = try golden("class-bus")
-    #expect(g.card?.remind == true)
 }
 
 @Test func versionsCompareNumerically() {
@@ -335,14 +320,12 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
 @Test func brokenNestedPartsOfTheCardAreLeftOut() throws {
     let a = try goldenEdited("free") { o in
         editCard(&o) { c in
-            c["suggestion"] = ["id": "x"]
             c["upcoming"] = "tomorrow"
             c["actions"] = "none"
             c["late"] = "no"
         }
     }
     let card = try #require(a.card)
-    #expect(card.suggestion == nil)
     #expect(card.upcoming == nil)
     #expect(card.actions == nil)
     #expect(card.late == nil)

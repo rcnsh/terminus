@@ -150,9 +150,7 @@ object LeaveAlerts {
         val trip = ids.firstOrNull()
         val noted = trip != null && state.notifiedFor != 0L && state.notifiedFor in ids
         val following = noted && showing
-        if (card?.remind == false || card?.phase == "arrived") {
-            return if (following || card.remind == false) Step.Cancel else Step.Keep
-        }
+        if (card?.phase == "arrived") return if (following) Step.Cancel else Step.Keep
         if (!state.alertsOn || trip == null || (classAt != null && now >= classAt) || (remindAt == null && !following))
             return Step.StopChecking
         if (noted) return Step.Follow(post = showing, checkAt = if (showing) followUpAt(answer, pushActive, now) else null)

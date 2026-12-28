@@ -46,7 +46,7 @@ streets from `/map/*`. A moving marker isn't the source of an arrival time.
 | Store | Contents and lifetime |
 | --- | --- |
 | [Bundled data](../apps/api/data/) | Stops, lines, walking paths, rooms, residences, calendar and service hours. A new bundle takes effect on deploy. |
-| D1 | Accounts, sessions, sign-in code hashes, profiles, outcomes, reports and [optional copies](operations/deployment.md) of settings and trip state. |
+| D1 | Accounts, sessions, sign-in code hashes, profiles, reports and [optional copies](operations/deployment.md) of settings and trip state. |
 | KV | Guest credentials, runtime switches, calendar refresh, operator passkeys and feed health. Updates take time to propagate. |
 | Edge cache | Short-lived answers shared within a data centre. The [feed gate](operations/feed-limits.md) enforces limits across centres. |
 | Durable Objects | One rider's Trip, a day's timelapse recorder and a gate per feed key. |

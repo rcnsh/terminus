@@ -8,8 +8,6 @@ struct SettingsTripsPane: View {
             if let campus = model.campus { HomeGroup(model: model, profile: p, campus: campus) }
             DayGroup(model: model, profile: p)
             WalkingGroup(model: model, profile: p)
-            TripChoicesGroup(model: model)
-            TripHistoryGroup(model: model)
         } else {
             SettingsProfileLoading()
         }
@@ -254,61 +252,6 @@ private struct WalkingGroup: View {
                     "Fares apply. Suggested only when clearly faster."
                 ),
                 isOn: Binding(get: { profile.publicBuses }, set: { v in model.edit { $0.publicBuses = v } }), id: "settings.public")
-        }
-    }
-}
-
-private struct TripChoicesGroup: View {
-    let model: SettingsModel
-
-    var body: some View {
-        if !model.choices.isEmpty {
-            SettingsGroup(title: L("Your classes")) {
-                ForEach(Array(model.choices.enumerated()), id: \.element) { i, c in
-                    if i > 0 { GroupDivider() }
-                    let name = c.label ?? L("A class no longer in your timetable")
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(name).foregroundStyle(Color.ink)
-                            SettingsHint(c.pref == "earlier" ? L("One bus earlier") : L("No reminders"))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        QuietRemove(title: L("Undo"), says: L("Undo for %@", name)) { model.undoChoice(c) }
-                    }
-                    .padding(.leading, 16)
-                    .padding(.trailing, 8)
-                    .padding(.vertical, 6)
-                }
-            }
-        }
-    }
-}
-
-private struct TripHistoryGroup: View {
-    let model: SettingsModel
-    @State private var confirm = false
-
-    var body: some View {
-        if model.history > 0 {
-            SettingsGroup(title: L("Trip history"), hint: L("Kept for 35 days.")) {
-                HStack {
-                    Text(model.history == 1 ? L("1 trip recorded") : L("%@ trips recorded", "\(model.history)"))
-                        .foregroundStyle(Color.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(L("Clear trip history")) { confirm = true }
-                        .font(.subheadline.weight(.medium))
-                        .buttonStyle(.borderless)
-                        .accessibilityIdentifier("settings.clearHistory")
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: 52)
-            }
-            .alert(L("Clear trip history?"), isPresented: $confirm) {
-                Button(L("Clear"), role: .destructive) { model.clearHistory() }
-                Button(L("Cancel"), role: .cancel) {}
-            } message: {
-                Text(L("This clears your trip history. Your class settings won't change."))
-            }
         }
     }
 }

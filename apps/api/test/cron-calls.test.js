@@ -256,7 +256,7 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
   const total = Object.values(calls).reduce((a, b) => a + b);
   assert.deepEqual(
     [calls, total],
-    [{ usage: 4, settings: 4, eta: 60, etaModel: 146, 'daily clean-up': 52 }, 266],
+    [{ usage: 4, settings: 4, eta: 60, etaModel: 146, 'daily clean-up': 42 }, 256],
     'as docs/operations/monitoring.md says',
   );
   assert.ok(total <= CALLS_KEPT.afterReminders - CALLS_KEPT.heartbeat);

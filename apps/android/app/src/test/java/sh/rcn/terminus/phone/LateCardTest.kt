@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Step
 import sh.rcn.terminus.Store
-import sh.rcn.terminus.Suggestion
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.widget.UPDATING
@@ -239,19 +238,6 @@ class LateCardTest {
         p.signals().single().says(card("notification"))
         old.says(card("old"))
         assertEquals(listOf("notification", "notification", "notification"), listOf(shown(), raw(), kept()))
-        close(p.vm)
-    }
-
-    @Test
-    fun aChoiceAsksForItsOwnCard() {
-        val old = asksForACard()
-        p.vm.choose(Suggestion("earlier:4:600:UTOWN", "Leave one bus earlier?", "Leave earlier", "No thanks"), accept = true)
-        Net.settle()
-        Net.open().single { it.path == "/api/me/choice" }.says(JSONObject("""{"choices":[]}"""))
-        val asked = p.cards().single()
-        assertTrue("asked again after the choice", asked !== old)
-        asked.says(card("chosen"))
-        assertEquals("chosen", shown())
         close(p.vm)
     }
 
