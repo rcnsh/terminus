@@ -80,7 +80,9 @@ final class SettingsModel {
             self.app.rejected(token, reason: signedOutHere)
         }
         s.onSaved = { [weak self] saved, before in
-            guard let self, saved.lang != before?.lang else { return }
+            guard let self else { return }
+            if self.langsSent.contains(saved.lang) { Shared.defaults.set(saved.lang, forKey: Self.langNoted) }
+            guard saved.lang != before?.lang else { return }
             Task { await self.app.reload() }
         }
         return s
@@ -192,6 +194,7 @@ final class SettingsModel {
 
     func reset() {
         saver.reset()
+        langsSent = []
         profileAskedAt = nil
         path = []
         me = nil
@@ -243,9 +246,13 @@ final class SettingsModel {
 
     func setLang(_ pref: String) {
         guard pref != Prefs.shared.lang else { return }
-        Shared.defaults.set(pref, forKey: Self.langNoted)
-        edit { $0.lang = pref }
+        sendLang(pref, by: .user)
         Prefs.shared.lang = pref
+    }
+
+    private func sendLang(_ pref: String, by editor: ProfileSaver.Editor) {
+        langsSent.insert(pref)
+        saver.edit(by: editor, as: .whole) { $0.lang = pref }
     }
 
     func setClock(_ pref: String) {
@@ -256,6 +263,7 @@ final class SettingsModel {
     }
 
     private static let langNoted = "settings.langAccount"
+    @ObservationIgnored private var langsSent: Set<String> = []
 
     private func followAccount(_ p: ProfileDoc) {
         if Prefs.shared.clock != p.clock { Prefs.shared.clock = p.clock }
@@ -263,14 +271,12 @@ final class SettingsModel {
         let local = Prefs.shared.lang
         #if DEBUG
             if DevLaunch.langPinned, p.lang != local {
-                Shared.defaults.set(local, forKey: Self.langNoted)
-                saver.edit(by: .app) { $0.lang = local }
+                sendLang(local, by: .app)
                 return
             }
         #endif
-        if p.lang == "auto", local != "auto", noted == nil {
-            Shared.defaults.set(local, forKey: Self.langNoted)
-            saver.edit(by: .app) { $0.lang = local }
+        if p.lang == noted ?? "auto", p.lang != local {
+            sendLang(local, by: .app)
         } else if p.lang != noted {
             Shared.defaults.set(p.lang, forKey: Self.langNoted)
             if p.lang != local { Prefs.shared.lang = p.lang }

@@ -542,6 +542,52 @@ private actor SaveGate {
         XCTAssertNotNil(model.undo)
     }
 
+    func testALanguageThatCouldNotBeSavedIsKeptAndSentAgain() async throws {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        let new = was == "zh" ? "en" : "zh"
+        FakeServer.fail(save, .notConnectedToInternet)
+        model.setLang(new)
+        await FakeServer.until("said") { model.message != nil }
+        await FakeServer.quiet()
+        XCTAssertEqual(model.profile?.lang, was)
+        FakeServer.fail(save, nil)
+        FakeServer.reply(save, .init(body: #"{"lang":"\#(new)","clock":"\#(Prefs.shared.clock)"}"#, headers: ["etag": "\"p2\""]))
+        FakeServer.forget()
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, new)
+        await FakeServer.until("it is sent again") { !FakeServer.asked(save).isEmpty }
+        await FakeServer.quiet()
+        let sent = try XCTUnwrap(FakeServer.asked(save).first?.body)
+        XCTAssertEqual(ProfileDoc(data: Data(sent.utf8))?.lang, new)
+        XCTAssertEqual(model.profile?.lang, new)
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, was, "a language chosen on another device since then is followed")
+    }
+
+    func testTheLastOfTwoLanguagesIsKeptWhenOnlyTheFirstWasSaved() async {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        let new = ["auto", "en", "zh"].filter { $0 != was }
+        let saved = FakeServer.Reply(
+            body: #"{"lang":"\#(new[0])","clock":"\#(Prefs.shared.clock)"}"#, headers: ["etag": "\"p2\""])
+        FakeServer.reply(save, saved)
+        FakeServer.hold(save)
+        model.setLang(new[0])
+        model.setLang(new[1])
+        await FakeServer.until("the first is sent") { FakeServer.waiting(save) == 1 }
+        FakeServer.release(save, nth: 0)
+        await FakeServer.until("the second is sent") { FakeServer.asked(save).count == 2 && FakeServer.waiting(save) == 1 }
+        FakeServer.reply(FakeServer.profile, saved)
+        FakeServer.fail(save, .notConnectedToInternet)
+        FakeServer.release(save)
+        await FakeServer.until("said") { model.message != nil }
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, new[1])
+    }
+
     private func failThePace(meanwhile: () -> Void = {}) async {
         let save = "PUT /api/me/profile"
         FakeServer.reply(save, .init(status: 500, body: #"{"error":"no luck"}"#))
