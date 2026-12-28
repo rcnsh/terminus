@@ -71,6 +71,7 @@ async function record() {
           console.error(`${svc} failed (${err.message}), waiting ${backoff / 1000} s`);
         }
         await sleep(Math.max(0, Math.min(due, end) - Date.now()));
+        if (due >= end) return;
       }
     };
     await Promise.all(SERVICES.map(follow));
