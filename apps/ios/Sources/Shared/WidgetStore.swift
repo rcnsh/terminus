@@ -20,6 +20,15 @@ enum WidgetStore {
 
     static var refreshFailed: Bool { failedAt != nil || WidgetFace.isFailure(error) }
 
+    enum DrawnFailed: String {
+        case partly, fully
+    }
+
+    static var drawnFailed: DrawnFailed? {
+        get { d.string(forKey: "widget.drawnFailed").flatMap(DrawnFailed.init) }
+        set { d.set(newValue?.rawValue, forKey: "widget.drawnFailed") }
+    }
+
     struct Check {
         fileprivate let token: String
         fileprivate let presses: Int
@@ -32,19 +41,18 @@ enum WidgetStore {
 
     static func checking(_ token: String) -> Check { Check(token: token, presses: pressCards, answerAt: answerAt) }
 
-    @discardableResult
-    static func failed(_ check: Check, saying problem: String? = nil) -> Bool {
-        guard check.isNewest else { return false }
-        let isFirst = !refreshFailed
+    static func failed(_ check: Check, saying problem: String? = nil) {
+        guard check.isNewest else { return }
         failedAt = Date()
         if let problem { error = problem }
-        return isFirst
+        if drawnFailed == nil { drawnFailed = .partly }
     }
 
     static func confirmed(at: Date = Date()) {
         answerAt = at
         error = nil
         failedAt = nil
+        if drawnFailed == .fully { drawnFailed = .partly }
     }
 
     static var pressCards: Int {
@@ -269,6 +277,7 @@ enum WidgetStore {
         answerAt = nil
         error = nil
         failedAt = nil
+        drawnFailed = nil
         WidgetReload.forgetRedraw()
         forgetLocation()
     }

@@ -230,6 +230,75 @@ private struct Kept: KeptAnswer {
         XCTAssertEqual(redraws(), both + both + both, "a background check recovers too")
     }
 
+    private func isLive() -> Bool? { WidgetStore.plan()?.0.saysLive(at: ServerClock.now) }
+
+    func testTheAppRedrawsTheWidgetsForAFailureSomethingElseStored() async throws {
+        let redraws = countingRedraws()
+        FakeServer.reply(FakeServer.next, try live())
+        await AppModel.shared.load(restart: true)
+        WidgetStore.failed(WidgetStore.checking(try XCTUnwrap(TokenStore.read())), saying: L("Offline"))
+        XCTAssertEqual(redraws(), [], "a widget's own check reloads nothing")
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        for _ in 1...2 {
+            await AppModel.shared.load(restart: true)
+            XCTAssertEqual(redraws(), ["next", "places"])
+        }
+    }
+
+    func testTheAppRedrawsTheWidgetsForANewFailureAfterAWidgetsOwnAnswer() async throws {
+        let redraws = countingRedraws()
+        FakeServer.reply(FakeServer.next, try live())
+        await AppModel.shared.load(restart: true)
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        await AppModel.shared.load(restart: true)
+        WidgetStore.keep(try NextAnswer.decode(Data(try live().body.utf8)))
+        XCTAssertEqual(isLive(), true)
+        await AppModel.shared.load(restart: true)
+        XCTAssertEqual(isLive(), false)
+        XCTAssertEqual(redraws(), ["next", "places", "next", "places"])
+    }
+
+    func testAPushThatCannotCheckTheCardRedrawsTheWidgetsWithoutAskingMore() async throws {
+        let redraws = countingRedraws()
+        WidgetStore.keep(try golden("class-late").0, at: Date(timeIntervalSinceNow: -3_600))
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        for _ in 1...2 {
+            let answer = await WidgetReload.checkPlan()
+            XCTAssertNil(answer)
+            XCTAssertEqual(redraws(), ["next", "places"])
+        }
+        let asked = await fetches("next.small", slot: nil)
+        XCTAssertEqual(asked, [])
+        FakeServer.fail(FakeServer.next, nil)
+        let answer = await WidgetReload.checkPlan()
+        XCTAssertNotNil(answer)
+        XCTAssertNil(WidgetStore.drawnFailed)
+        XCTAssertEqual(redraws(), ["next", "places"], "a push that is answered reloads them all")
+    }
+
+    func testABackgroundCheckRedrawsTheWidgetsAfterAFailureThatCameWhileItWaited() async throws {
+        let redraws = countingRedraws()
+        FakeServer.reply(FakeServer.next, try live())
+        await AppModel.shared.load(restart: true)
+        await FakeServer.quiet()
+        FakeServer.hold(FakeServer.next)
+        let refresh = Task { await TripSync.refresh(force: true) }
+        await FakeServer.until("the push asks") { FakeServer.waiting(FakeServer.next) == 1 }
+        let app = Task { await AppModel.shared.load(restart: true) }
+        await FakeServer.until("the app asks") { FakeServer.waiting(FakeServer.next) == 2 }
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        FakeServer.release(FakeServer.next, nth: 1)
+        await app.value
+        XCTAssertEqual(isLive(), false)
+        XCTAssertEqual(redraws(), ["next", "places"])
+        FakeServer.fail(FakeServer.next, nil)
+        FakeServer.release(FakeServer.next)
+        let refreshed = await refresh.value
+        XCTAssertTrue(refreshed)
+        XCTAssertEqual(isLive(), true)
+        XCTAssertEqual(redraws(), ["next", "places", "next", "places"])
+    }
+
     func testALateFailureDoesNotRedrawTheWidgets() async throws {
         let redraws = countingRedraws()
         FakeServer.hold(FakeServer.next)
@@ -284,7 +353,7 @@ private struct Kept: KeptAnswer {
         WidgetReload.redrawPlans()
         let now = Date()
         XCTAssertFalse(WidgetReload.isRedraw(of: "late", now: now.addingTimeInterval(WidgetTiming.minReload)))
-        XCTAssertTrue(WidgetReload.isRedraw(of: "in time", now: now.addingTimeInterval(WidgetTiming.minReload - 1)))
+        XCTAssertTrue(WidgetReload.isRedraw(of: "in time \(UUID())", now: now.addingTimeInterval(WidgetTiming.minReload - 1)))
         WidgetReload.redrawPlans()
         WidgetStore.forget()
         XCTAssertFalse(WidgetReload.isRedraw(of: "next account"))

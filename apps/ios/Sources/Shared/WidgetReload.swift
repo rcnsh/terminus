@@ -11,8 +11,27 @@ enum WidgetReload {
 
     nonisolated(unsafe) static var reload: @Sendable (_ kind: String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
 
+    private static var failureToDraw: WidgetStore.DrawnFailed? { WidgetStore.refreshFailed ? .fully : nil }
+
+    static func all() {
+        forgetRedraw()
+        WidgetStore.drawnFailed = failureToDraw
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    static func redrawIfFailureChanged() {
+        if WidgetStore.drawnFailed != failureToDraw { redrawPlans() }
+    }
+
+    static func checkPlan() async -> NextAnswer? {
+        let answer = await WidgetStore.refreshPlan(force: true)
+        if answer == nil { redrawIfFailureChanged() } else { all() }
+        return answer
+    }
+
     static func redrawPlans() {
         redrawAt = Date()
+        WidgetStore.drawnFailed = failureToDraw
         for kind in ["next", "places"] { reload(kind) }
     }
 
