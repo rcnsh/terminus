@@ -14,6 +14,8 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
 }
 
 @MainActor final class PutBackTests: XCTestCase {
+    private var opened: [AppModel] = []
+
     override func setUp() async throws {
         AppModel.shared.clearLocal()
         FakeServer.start(FakeServer.account)
@@ -21,7 +23,11 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         ServerClock.assume(skew: 0)
     }
 
-    override func tearDown() async throws { await FakeServer.signOut() }
+    override func tearDown() async throws {
+        for app in opened { app.clearLocal() }
+        opened = []
+        await FakeServer.signOut()
+    }
 
     private func today(_ keys: String) -> AppModel {
         FakeServer.start(FakeServer.account)
@@ -29,7 +35,9 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         FakeServer.reply(signal, .init(status: 500))
         FakeServer.reply(FakeServer.day, .init(status: 503))
         Shared.lastDay = list(keys)
-        return AppModel()
+        let app = AppModel()
+        opened.append(app)
+        return app
     }
 
     private func shown(_ app: AppModel) -> String { app.day?.items.map(\.key).joined() ?? "" }

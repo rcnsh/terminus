@@ -121,7 +121,8 @@ private let save = "PUT /api/me/profile"
         await FakeServer.quiet(for: 0.3)
         XCTAssertFalse(asked.contains(FakeServer.next), "a card during setup")
         XCTAssertTrue(start() === setup)
-        await FakeServer.quiet(for: 0.6)
+        await FakeServer.until("the new language is saved") { !FakeServer.asked(save).isEmpty }
+        await FakeServer.quiet()
         XCTAssertEqual(sent()["lang"] as? String, "zh")
     }
 
