@@ -59,7 +59,7 @@ import Testing
 @Test func anOutdatedAppCanStillSignOutAndLeave() {
     #expect(Outdated.gated("GET", "/api/me/next"))
     #expect(Outdated.gated("GET", "/api/me"))
-    #expect(Outdated.gated("POST", "/api/me/history"))
+    #expect(Outdated.gated("POST", "/api/me/feedback"))
     #expect(!Outdated.gated("DELETE", "/api/me"))
     #expect(!Outdated.gated("DELETE", "/api/me/push"))
     #expect(!Outdated.gated("POST", "/api/auth/logout"))

@@ -30,17 +30,6 @@ struct Device: Decodable, Identifiable, Hashable, Sendable {
     let current: Bool?
 }
 
-struct TripChoice: Decodable, Hashable, Sendable {
-    let trip: String
-    let pref: String
-    let label: String?
-}
-
-struct Choices: Decodable, Sendable {
-    let choices: [TripChoice]
-    let history: Int?
-}
-
 struct Unplaced: Hashable, Sendable {
     let module: String
     let venue: String

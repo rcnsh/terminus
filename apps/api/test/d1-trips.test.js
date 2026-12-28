@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
-import { until } from './_waits.mjs';
 import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { SESSION_COOKIE, openSession } from '../src/accounts/accounts.ts';
@@ -49,14 +48,13 @@ const ROUTES = [
   { method: 'GET', path: '/api/me/profile', trips: 1, statements: 1 },
   { method: 'PUT', path: '/api/me/profile', body: PROFILE, trips: 2, statements: 3 },
   { method: 'GET', path: '/api/me/notice', trips: 1, statements: 1 },
-  { method: 'GET', path: '/api/me/choices', trips: 2, statements: 3 },
   { method: 'GET', path: '/api/me/nearby', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/stops?codes=PGP', trips: 1, statements: 1 },
-  { method: 'GET', path: '/api/me/day', trips: 3, statements: 4, copies: 1 },
-  { method: 'GET', path: '/api/me/next', trips: 3, statements: 4, copies: 1 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, trips: 3, statements: 5 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'location', lat: 1.2915, lon: 103.7805 }, trips: 3, statements: 4, copies: 1 },
-  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 3, statements: 4 },
+  { method: 'GET', path: '/api/me/day', trips: 2, statements: 2, copies: 1 },
+  { method: 'GET', path: '/api/me/next', trips: 2, statements: 2, copies: 1 },
+  { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, trips: 2, statements: 2 },
+  { method: 'POST', path: '/api/me/signal', body: { kind: 'location', lat: 1.2915, lon: 103.7805 }, trips: 2, statements: 2, copies: 1 },
+  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 2, statements: 2 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/stops/pairs', trips: 1, statements: 1 },
   { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 6 },
@@ -75,32 +73,5 @@ test('GET /api/me/next again on the same isolate: the crowds are already known',
   const { call, device } = await world();
   await call('GET', '/api/me/next', device);
   const { d1Trips, statements } = await call('GET', '/api/me/next', device);
-  assert.deepEqual({ d1Trips, statements }, { d1Trips: 2, statements: 3 });
+  assert.deepEqual({ d1Trips, statements }, { d1Trips: 1, statements: 1 });
 });
-
-for (const [path, body, asks] of [
-  ['/api/me/signal', { kind: 'location', lat: 1.2915, lon: 103.7805 }, 1],
-  ['/api/me/signal', { kind: 'away' }, 2],
-  ['/api/me/step', { trip: TRIP, to: null }, 1],
-]) {
-  test(`POST ${path} ${body.kind ?? ''}: the trip choices are read while the Trip object answers`, async (t) => {
-    const { env, device, call } = await world();
-    const events = [];
-    const batch = env.DB.batch;
-    env.DB.batch = (list) => (events.push('choices'), batch(list));
-    const get = env.TRIPS.get;
-    let asked = 0;
-    env.TRIPS.get = (id) => ({
-      fetch: async (...args) => {
-        const res = await get(id).fetch(...args);
-        if (++asked === asks) await until(() => events.includes('choices'));
-        events.push('trip');
-        return res;
-      },
-    });
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    const { res } = await call('POST', path, device, body);
-    assert.equal(res.status, 200);
-    assert.deepEqual(events.slice(0, asks + 1), [...Array(asks - 1).fill('trip'), 'choices', 'trip']);
-  });
-}

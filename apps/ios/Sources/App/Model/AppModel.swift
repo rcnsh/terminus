@@ -841,25 +841,6 @@ final class AppModel {
         }
     }
 
-    func choose(_ s: Suggestion, accept: Bool) {
-        guard let token, !signalling else { return }
-        dropSecond()
-        signalling = true
-        let gen = session
-        Task {
-            do {
-                try await Api(token: token).choice(id: s.id, accept: accept)
-                guard gen == session else { return }
-                signalling = false
-                await load(restart: true)
-            } catch {
-                guard gen == session else { return }
-                signalling = false
-                self.error = failureMessage(error, otherwise: L("Couldn't save. Try again."))
-            }
-        }
-    }
-
     func removeFromToday(_ item: DayPlan.Item) {
         countLists()
         guard let token, let removal = todayState.remove(item) else { return }

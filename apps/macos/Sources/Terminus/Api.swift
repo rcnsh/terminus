@@ -60,8 +60,6 @@ struct NextAnswer: Decodable {
         let actions: [CardAction]?
         let warning: String?
         let nextChangeAt: String?
-        let remind: Bool?
-        let suggestion: Suggestion?
         let notice: String?
         let upcoming: Upcoming?
         let title: String?
@@ -77,7 +75,7 @@ struct NextAnswer: Decodable {
 
         enum CodingKeys: String, CodingKey {
             case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, note, estimate, phase, phaseText, glance,
-                line, actions, warning, nextChangeAt, remind, suggestion, notice, upcoming
+                line, actions, warning, nextChangeAt, notice, upcoming
             case title, heading, remindAt, journey, ride, gone, step, fromNus, reasons, h12
         }
 
@@ -105,8 +103,6 @@ struct NextAnswer: Decodable {
             actions = c.lenientList(CardAction.self, forKey: .actions)
             warning = s(.warning)
             nextChangeAt = s(.nextChangeAt)
-            remind = try? c.decodeIfPresent(Bool.self, forKey: .remind)
-            suggestion = try? c.decodeIfPresent(Suggestion.self, forKey: .suggestion)
             notice = s(.notice)
             upcoming = try? c.decodeIfPresent(Upcoming.self, forKey: .upcoming)
             title = s(.title)
@@ -631,17 +627,6 @@ struct NewAccount {
     }
 }
 
-struct TripChoice: Decodable, Hashable {
-    let trip: String
-    let pref: String
-    let label: String?
-}
-
-struct Choices: Decodable {
-    let choices: [TripChoice]
-    let history: Int
-}
-
 func busName(_ svc: String, paid: Bool) -> String { paid ? "\(svc) ($)" : svc }
 
 struct Device: Decodable, Identifiable, Hashable {
@@ -751,13 +736,6 @@ struct StepTarget: Decodable, Hashable {
 
 enum StepDirection: String {
     case earlier, later
-}
-
-struct Suggestion: Decodable, Hashable {
-    let id: String
-    let text: String
-    let accept: String
-    let dismiss: String
 }
 
 struct SignInRequest: Decodable, Equatable {
@@ -896,11 +874,6 @@ struct Api {
         return try await answer("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body))
     }
 
-    func choice(id: String, accept: Bool) async throws {
-        let body: [String: Any] = ["id": id, "choice": accept ? "accept" : "dismiss"]
-        _ = try await send("POST", "/api/me/choice", json: try JSONSerialization.data(withJSONObject: body))
-    }
-
     func report(reason: String?, note: String, answer: Data?) async throws {
         try await feedback(
             kind: "wrong", note: note, reason: reason, context: answer.flatMap { try? JSONSerialization.jsonObject(with: $0) })
@@ -1032,19 +1005,6 @@ struct Api {
 
     func export() async throws -> Data {
         try await send("GET", "/api/me/export")
-    }
-
-    func choices() async throws -> Choices {
-        try JSONDecoder().decode(Choices.self, from: await send("GET", "/api/me/choices"))
-    }
-
-    func undoChoice(trip: String, pref: String) async throws {
-        _ = try await send(
-            "POST", "/api/me/choice", json: JSONSerialization.data(withJSONObject: ["choice": "undo", "trip": trip, "pref": pref]))
-    }
-
-    func clearHistory() async throws {
-        _ = try await send("DELETE", "/api/me/history")
     }
 
     func deleteAccount() async throws {

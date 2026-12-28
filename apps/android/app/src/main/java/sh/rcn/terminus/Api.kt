@@ -150,8 +150,6 @@ data class Card(
     val actions: List<CardAction> = emptyList(),
     val warning: String? = null,
     val nextChangeAtMs: Long? = null,
-    val remind: Boolean = true,
-    val suggestion: Suggestion? = null,
     val ride: Ride? = null,
     val gone: Boolean = false,
     val walkTo: WalkTo? = null,
@@ -195,8 +193,6 @@ data class Card(
                 warning = o.optStringOrNull("warning"),
                 notice = o.optStringOrNull("notice"),
                 nextChangeAtMs = o.optStringOrNull("nextChangeAt")?.let(::parseInstant),
-                remind = o.optBoolean("remind", true),
-                suggestion = o.optJSONObject("suggestion")?.let { lenient { Suggestion.parse(it) } },
                 ride = o.optJSONObject("ride")?.let { lenient { Ride.parse(it) } },
                 gone = o.optBoolean("gone", false),
                 walkTo = o.optJSONObject("walkTo")?.let { lenient { WalkTo.parse(it) } },
@@ -416,18 +412,6 @@ data class WalkTo(val name: String, val lat: Double, val lon: Double) {
     fun mapsUri(): android.net.Uri = "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking".toUri()
 }
 
-data class Suggestion(val id: String, val text: String, val accept: String, val dismiss: String) {
-    companion object {
-        fun parse(o: JSONObject): Suggestion? =
-            Suggestion(
-                o.optStringOrNull("id") ?: return null,
-                o.optStringOrNull("text") ?: return null,
-                o.optStringOrNull("accept") ?: return null,
-                o.optStringOrNull("dismiss") ?: return null,
-            )
-    }
-}
-
 data class Step(
     val trip: String,
     val earlier: StepTarget?,
@@ -461,8 +445,6 @@ data class StepTarget(val svc: String, val stop: String, val json: String) {
             )
     }
 }
-
-data class TripChoice(val trip: String, val pref: String, val label: String?)
 
 data class CardAction(val id: String, val label: String, val trip: String) {
     companion object {
@@ -689,7 +671,6 @@ private val POSTS_HARMLESS_TWICE =
     setOf(
         "/api/me/signal",
         "/api/me/step",
-        "/api/me/choice",
         "/api/me/once",
         "/api/me/push",
         "/api/me/pair-code",
@@ -887,33 +868,9 @@ class Api(
         request("DELETE", "/api/me/push")
     }
 
-    suspend fun choice(choice: String, id: String? = null, trip: String? = null, pref: String? = null): List<TripChoice> {
-        val body = JSONObject().put("choice", choice)
-        id?.let { body.put("id", it) }
-        trip?.let { body.put("trip", it) }
-        pref?.let { body.put("pref", it) }
-        return parseChoices(request("POST", "/api/me/choice", body))
-    }
-
     suspend fun notice(): Map<String, String>? {
         val n = request("GET", "/api/me/notice").optJSONObject("notice") ?: return null
         return listOf("title", "body", "zhTitle", "zhBody").mapNotNull { k -> n.optStringOrNull(k)?.let { k to it } }.toMap()
-    }
-
-    suspend fun choices(): Pair<List<TripChoice>, Int> {
-        val o = request("GET", "/api/me/choices")
-        return parseChoices(o) to o.optInt("history", 0)
-    }
-
-    suspend fun clearHistory() {
-        request("DELETE", "/api/me/history")
-    }
-
-    private fun parseChoices(o: JSONObject): List<TripChoice> = parsing {
-        val a = o.optJSONArray("choices") ?: return@parsing emptyList()
-        (0 until a.length()).map {
-            a.getJSONObject(it).let { c -> TripChoice(c.getString("trip"), c.getString("pref"), c.optStringOrNull("label")) }
-        }
     }
 
     suspend fun dayJson(lat: Double? = null, lon: Double? = null, acc: Double? = null): Pair<JSONObject, String> {

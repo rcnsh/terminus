@@ -10,5 +10,4 @@ The server calculates “Earlier bus” and “Later bus” and keeps the choice
 20 minutes late for class or an hour after the best bus for other trips.
 
 [Count steps](../operations/analytics.md) by direction and trip kind
-without an account to judge the 30-minute choice. Keep them separate
-from outcomes. Adding a kind would require rebuilding `trip_outcomes`.
+without an account to judge the 30-minute choice.

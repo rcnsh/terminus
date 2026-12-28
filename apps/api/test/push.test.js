@@ -946,19 +946,6 @@ test('each wake logs how fresh its card was: the gap since the last, the feed ag
   assert.equal(stored(TRIPS).get('lastWake').at, Date.now());
 });
 
-test('time to go wakes the phone with reminders off too: Android starts the live notification from it', async () => {
-  const { call, phone, next, fcm, wakeUntil } = await setup();
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  assert.equal(
-    (await call('/api/me/choice', { method: 'POST', token: phone, body: { trip: `${THU}:600:UTOWN`, pref: 'quiet', choice: 'accept' } }))
-      .status,
-    200,
-  );
-  assert.equal((await next(phone)).card.remind, false);
-  await wakeUntil(() => fcm.sent.some((m) => m.data.phase === 'due'));
-  assert.equal(fcm.sent.find((m) => m.data.phase === 'due').android.priority, 'HIGH');
-});
-
 test('nothing is pushed to ask about the bus, and nothing says you are on it unless seen', async () => {
   const { call, phone, tablet, next, fcm, TRIPS, clock, wakeUntil } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
@@ -1513,7 +1500,7 @@ test('a wake reads all it needs of the account in one trip to D1, and of that ac
       .map((sqls) => sqls.map((q) => q.match(/\sFROM (\w+) WHERE (?!.*\sFROM )/)[1]));
   clock(alarm());
   await TRIPS.fireAlarms();
-  assert.deepEqual(reads().slice(0, 1), [['sessions', 'profiles', 'trip_outcomes', 'trip_prefs']]);
+  assert.deepEqual(reads().slice(0, 1), [['sessions', 'profiles']]);
   assert.deepEqual(
     reads()
       .slice(1)

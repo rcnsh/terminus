@@ -83,7 +83,7 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
         if card?.gone == true { return .over }
         if phase == "heading" { return .heading }
         if phase != "idle" && phase != "due" { return .over }
-        guard card?.remind != false, let trip = tripKey(plan), let soonAt = card?.remindAt.flatMap(parseISODate),
+        guard let trip = tripKey(plan), let soonAt = card?.remindAt.flatMap(parseISODate),
             let leaveAt = plan.leaveAt, leaveAt > now
         else {
             return .clear

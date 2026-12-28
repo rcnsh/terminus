@@ -56,8 +56,6 @@
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-08-27T01:58:30Z",
-    "remind": true,
-    "suggestion": null,
     "ride": {
       "svc": "P",
       "color": "#8a939c",

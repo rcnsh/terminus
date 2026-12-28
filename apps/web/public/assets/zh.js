@@ -8,7 +8,6 @@ window.TERMINUS_ZH = {
     '<strong>Android：</strong>打开下载的文件，提示时允许浏览器安装应用。它是直接安装的，不经过 Play 商店，所以 Play 保护机制可能会要求你确认。',
   '<strong>Mac:</strong> open the downloaded disk image and drag terminus to Applications. After that it keeps itself up to date.':
     '<strong>Mac：</strong>打开下载的磁盘映像，把 terminus 拖到“应用程序”。之后它会自动更新。',
-  'A class no longer in your timetable': '已不在你课表里的课',
   'A widget that keeps itself up to date, with your favourites one tap away, and a live notification when it’s time to go.':
     '一个会自动更新的小组件，收藏一点就到；该出发时，还有实时通知提醒你。',
   'API': 'API',
@@ -54,7 +53,6 @@ window.TERMINUS_ZH = {
   'Choose <strong>Add to Home Screen</strong>.': '选择<strong>添加到主屏幕</strong>。',
   'Choose a stop': '选择车站',
   'Choose a stop or a service.': '选择车站或线路。',
-  'Clear trip history': '清除行程记录',
   'Code': '验证码',
   'Continue': '继续',
   'Copied': '已复制',
@@ -96,7 +94,6 @@ window.TERMINUS_ZH = {
   'For the NUS internal shuttle': '适用于 NUS 校园巴士',
   'For your own scripts and projects. See the <a href="/docs">API docs</a>; send the key in the <code>x-api-key</code> header.':
     '用于你自己的脚本和项目。请看 <a href="/docs">API 文档</a>；在 <code>x-api-key</code> 请求头里发送密钥。',
-  "Clear your trip history? Your settings won't change.": '清除行程记录？你的设置不会改变。',
   'Free.': '免费。',
   'Free. Android 12 or later, macOS 14 or later on Apple silicon.': '免费。Android 12 或更高版本；macOS 14 或更高版本，需 Apple 芯片。',
   'Fri': '周五',
@@ -133,7 +130,6 @@ window.TERMINUS_ZH = {
   'Stop for {0}': '{0} 的车站',
   "This link is for {0}, which has ended. Copy this semester's link from NUSMods and import it below.":
     '此链接属于已结束的 {0}。请从 NUSMods 复制本学期的链接并在下方导入。',
-  'Kept for 35 days.': '保留 35 天。',
   'Key name': '密钥名称',
   'Never <em>run</em> for a bus again.': '再也不用<em>跑</em>着赶车。',
   'Language': '语言',
@@ -191,7 +187,6 @@ window.TERMINUS_ZH = {
   'No checks yet': '还没有检查',
   'No classes yet. Import from NUSMods or add them by hand.': '还没有课。从 NUSMods 导入，或手动添加。',
   'No email': '未添加邮箱',
-  'No reminders': '不提醒',
   'No stop, building or room by that name': '没有叫这个名字的车站、建筑或教室',
   'No times right now': '暂时没有时间',
   'None recorded.': '没有记录。',
@@ -219,7 +214,6 @@ window.TERMINUS_ZH = {
   'These times are old': '这些时间已过时',
   'On a Mac, open the terminus menu bar app and type the code.': '在 Mac 上，打开 terminus 菜单栏应用并输入代码。',
   'On your home screen': '在你的主屏幕上',
-  'One bus earlier': '提早一班',
   'Ongoing': '进行中',
   "Only use a code you made yourself, on your own device or account page. Someone else's would sign this device in to their account.":
     '只使用你在自己的设备或账户页面上生成的代码。别人的代码会让这台设备登录到对方的账户。',
@@ -302,8 +296,6 @@ window.TERMINUS_ZH = {
   'Thursday': '星期四',
   'Timetable': '课表',
   'Today': '今天',
-  'Trip history': '行程记录',
-  'Trip history cleared': '行程记录已清除',
   "Couldn't create your account. {0}": '没能创建账户。{0}',
   'Try again': '重试',
   'Try again in a minute.': '请一分钟后再试。',
@@ -360,8 +352,6 @@ window.TERMINUS_ZH = {
     'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA DataMall。',
   'terminus is an independent student project by <a href="https://rcn.sh">rcnsh</a>, not affiliated with NUS. Bus times come from NUS\'s shuttle feed, and <a href="https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html">LTA DataMall</a> for public buses. Walking routes and the map use data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.':
     'terminus 是 <a href="https://rcn.sh">rcnsh</a> 的独立学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 <a href="https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html">LTA DataMall</a>。步行路线和地图使用的数据 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 贡献者。',
-  '1 trip recorded.': '已记录 1 次行程。',
-  '{0} trips recorded.': '已记录 {0} 次行程。',
   "Whether NUS's live bus feed is answering, and recent outages.": 'NUS 的实时巴士数据是否正常，以及最近的中断。',
   "What terminus keeps about you, what it doesn't, who handles it, and how to export or delete it.":
     'terminus 保存哪些关于你的信息、不保存什么、由谁处理，以及如何导出或删除。',
@@ -437,7 +427,6 @@ window.TERMINUS_ZH = {
   'Updating…': '正在更新…',
   'Go somewhere else': '去别的地方',
   'Import from NUSMods': '从 NUSMods 导入',
-  'Undo for {0}': '撤销 {0} 的设置',
   'The end time must be after the start time': '结束时间必须晚于开始时间',
   "Couldn't update. Trying again soon.": '无法更新，稍后会再试。',
   'Leaves in {0} min {1} s': '{0} 分 {1} 秒后开',
@@ -495,7 +484,6 @@ window.TERMINUS_ZH = {
   "Couldn't add it. Check your connection.": '无法添加。请检查网络连接。',
   "Couldn't reach terminus. Check your connection.": '无法连接 terminus。请检查网络连接。',
   "Couldn't reach terminus. Try again in a moment.": '无法连接 terminus。请稍后再试。',
-  "Couldn't load your classes and trip history. Check your connection.": '无法加载你的课和行程记录。请检查网络连接。',
   "Couldn't load your API keys. Check your connection.": '无法加载你的 API 密钥。请检查网络连接。',
   'Theme': '主题',
   'Leave in {0} min': '{0} 分钟后出发',

@@ -1,7 +1,7 @@
 import { Fill, MARK, announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
-import { lists, toast } from './profile.js';
+import { toast } from './profile.js';
 import { Journey, JourneySkeleton, StepSkeleton, spokenJourney, startsAt } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
@@ -263,7 +263,6 @@ function Actions({ a, onSend, onChoice, hasSkips = true }) {
       ${skips && html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`}
     </div>`
     }
-    <${Suggestion} a=${a} onChoice=${onChoice} />
   `;
 }
 
@@ -278,25 +277,6 @@ function StepBus({ a, onSend }) {
       <${Busy} class="btn small ghost" disabled=${!s.earlier} onClick=${go(s.earlier, 'earlier')}>‹ ${s.earlierLabel}<//>
       ${s.moved && html`<${Busy} class="btn small ghost best" onClick=${go(null)}>${s.bestLabel}<//>`}
       <${Busy} class="btn small ghost" disabled=${!s.later} onClick=${go(s.later, 'later')}>${s.laterLabel} ›<//>
-    </div>
-  `;
-}
-
-function Suggestion({ a, onChoice }) {
-  const s = a.card?.suggestion ?? null;
-  if (!s) return null;
-  const choose = (choice) => async () => {
-    await api('/api/me/choice', { method: 'POST', body: { id: s.id, choice } });
-    lists.set((n) => n + 1);
-    onChoice?.();
-  };
-  return html`
-    <div class="suggestion">
-      <div>${s.text}</div>
-      <div class="actions">
-        <${Busy} class="btn small accent" onClick=${choose('accept')}>${s.accept}<//>
-        <${Busy} class="btn small ghost" onClick=${choose('dismiss')}>${s.dismiss}<//>
-      </div>
     </div>
   `;
 }

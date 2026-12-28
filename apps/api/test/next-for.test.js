@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lastBusWarning, nextFor, rideToday } from '../src/answer/next.ts';
 import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
-import { NO_PREFS } from '../src/accounts/outcomes.ts';
 import { answerFor } from '../src/answer/answer.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { indexGraph } from '../src/answer/resolve.ts';
@@ -18,7 +17,7 @@ const collect = async (_env, _ctx, codes, at) => {
 };
 const deps = { collectArrivals: collect, answerFor: (e, c, i, l, n) => answerFor(e, c, { ...i, log: false }, l, n, collect) };
 const ctx = { waitUntil() {}, passThroughOnException() {} };
-const rider = (profile) => ({ userId: 'u1', profile: { ...DEFAULT_PROFILE, ...profile }, day: null, prefs: NO_PREFS });
+const rider = (profile) => ({ userId: 'u1', profile: { ...DEFAULT_PROFILE, ...profile }, day: null });
 
 test('a favourite asked for is answered from where you are, in the ask clock, and changes nothing', async () => {
   const r = rider({ places: [{ key: 'utown', label: 'UTown', to: 'UTOWN' }] });

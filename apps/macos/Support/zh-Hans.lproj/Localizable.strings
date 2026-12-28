@@ -49,7 +49,6 @@
 "Couldn't reach terminus. Try again in a moment." = "无法连接 terminus。请稍后再试。";
 "terminus is busy. Try again in a minute." = "terminus 正忙，请一分钟后再试。";
 "Couldn't remove it. Try again in a moment." = "无法移除。请稍后再试。";
-"Couldn't save that" = "无法保存";
 "Couldn't save the pairing on this Mac. Check that there's enough disk space, then pair again." = "无法在这台 Mac 上保存配对。请确认磁盘空间充足，然后重新配对。";
 "Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again." = "无法在这台 Mac 上保存登录信息。请确认磁盘空间充足，然后重试。";
 "Couldn't save the sign-in on this Mac, because an old file is in the way. In Finder, delete %@, then try again." = "无法在这台 Mac 上保存登录信息，因为有个旧文件无法替换。请在访达中删除 %@，然后重试。";
@@ -262,17 +261,6 @@
 "Where" = "地点";
 "Change" = "更改";
 "Stop, building or room" = "车站、建筑或教室";
-"Your classes" = "你的课";
-"A class no longer in your timetable" = "已不在你课表里的课";
-"One bus earlier" = "提早一班";
-"No reminders" = "不提醒";
-"Undo for %@" = "撤销 %@ 的设置";
-"Trip history" = "行程记录";
-"1 trip recorded." = "已记录 1 次行程。";
-"%@ trips recorded." = "已记录 %@ 次行程。";
-"Clear trip history" = "清除行程记录";
-"Kept for 35 days." = "保留 35 天。";
-"Clear your trip history? Your settings won't change." = "清除行程记录？你的设置不会改变。";
 "terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable." = "terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。";
 "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA DataMall's for public buses. Walking routes and the map use data from OpenStreetMap contributors." = "terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA DataMall。步行路线和地图使用 OpenStreetMap 贡献者的数据。";
 "Version %@" = "版本 %@";
