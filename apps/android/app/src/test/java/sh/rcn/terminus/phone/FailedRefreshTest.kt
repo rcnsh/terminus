@@ -1,0 +1,160 @@
+package sh.rcn.terminus.phone
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sh.rcn.terminus.KeptCard
+import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.Store
+import sh.rcn.terminus.holdLive
+import sh.rcn.terminus.widget.Refresher
+import sh.rcn.terminus.widget.UPDATING
+
+class FailedRefreshTest {
+    private val p = RealPhone()
+    private val store = Store(p.app).apply { leaveAlerts = true }
+    private val failures = listOf(Reply(500, "{}"), Reply(200, "{"), Reply(0, "", lost = true))
+
+    @After fun close() = close(p.vm)
+
+    private fun card(label: String) = p.srv.card().apply { getJSONObject("dest").put("label", label) }
+
+    private fun kept() = store.lastAnswer()!!.first
+
+    private fun FakeConn.gets(r: Reply) {
+        reply.complete(r)
+        Net.settle()
+    }
+
+    private fun FakeConn.says(label: String) = gets(Reply(200, card(label).toString(), headers = p.srv.headers()))
+
+    private fun background(returned: (NextAnswer?) -> Unit = {}): FakeConn {
+        val before = p.cards()
+        p.widget.launch { returned(Refresher.refresh(p.app, fast = true, extras = false, force = true)) }
+        Net.settle()
+        return p.cards().single { it !in before }
+    }
+
+    private fun foreground(): FakeConn {
+        val before = p.cards()
+        p.vm.load(restart = true)
+        Net.settle()
+        return p.cards().single { it !in before }
+    }
+
+    @Test
+    fun aBackgroundFailureOlderThanTheAnswerKeptSaysNothingAndSetsNoRetry() {
+        for (late in failures) {
+            var returned: NextAnswer? = null
+            val old = background { returned = it }
+            Thread.sleep(5)
+            foreground().says("newer")
+            val alarm = store.refreshAlarmAt
+            old.gets(late)
+            assertNull("${late.status}", store.lastError)
+            assertFalse("${late.status}", kept().refreshFailed)
+            assertEquals("${late.status}", 0, store.refreshFailures)
+            assertEquals("${late.status}: the newer answer's alarm stands", alarm, store.refreshAlarmAt)
+            assertEquals("${late.status}: it hands back the newer answer", "newer", returned?.destLabel)
+            p.answerAll()
+        }
+    }
+
+    @Test
+    fun aBackgroundFailureNewerThanTheAnswerKeptIsSaidAndRetried() {
+        var returned: NextAnswer? = kept()
+        val asked = background { returned = it }
+        asked.gets(Reply(0, "", lost = true))
+        assertNotNull(store.lastError)
+        assertTrue(kept().refreshFailed)
+        assertEquals(1, store.refreshFailures)
+        assertTrue(store.refreshAlarmAt > System.currentTimeMillis())
+        assertNull(returned)
+    }
+
+    @Test
+    fun aTapThatReusesARecentAnswerAsksForNothingAndStaysUnconfirmedUntilOneComes() {
+        background().gets(Reply(0, "", lost = true))
+        assertTrue(kept().refreshFailed)
+        p.widget.launch { Refresher.refreshTapped(p.app) }
+        Net.settle()
+        assertTrue("the recent answer is reused", p.cards().isEmpty())
+        assertNull("and it stops saying it is updating", store.lastError)
+        assertTrue("nothing has confirmed it", kept().refreshFailed)
+        background().says("confirmed")
+        assertFalse(kept().refreshFailed)
+        assertNull(store.lastError)
+    }
+
+    @Test
+    fun aRetryUnderWayDoesNotConfirmAnything() {
+        background().gets(Reply(0, "", lost = true))
+        val before = Store.answerChanges.value
+        store.lastError = UPDATING
+        assertTrue(kept().refreshFailed)
+        assertEquals(before, Store.answerChanges.value)
+    }
+
+    @Test
+    fun theRunningNotificationFollowsTheAppsAnswerWithoutPollingSooner() {
+        background().gets(Reply(0, "", lost = true))
+        val drawn = Channel<Boolean>(Channel.UNLIMITED)
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        runBlocking {
+            val held =
+                async(Dispatchers.Unconfined) {
+                    holdLive(600_000, wake, Store.answerChanges) {
+                        val answer = kept()
+                        drawn.trySend(KeptCard.standing(answer, p.srv.now).unconfirmed)
+                        Long.MAX_VALUE
+                    }
+                }
+            suspend fun next() = withTimeout(5_000) { drawn.receive() }
+            assertTrue("drawn during the back-off", next())
+            foreground().says("saved by the app")
+            assertFalse("the app's answer confirms it", next())
+            foreground().gets(Reply(0, "", lost = true))
+            assertTrue("the app's failure takes it back", next())
+            foreground().gets(Reply(0, "", lost = true))
+            p.answerAll()
+            assertTrue("a failure already shown is not drawn again", drawn.tryReceive().isFailure)
+            assertTrue("no request of its own", p.cards().isEmpty())
+            assertFalse("the wait goes on", held.isCompleted)
+            wake.trySend(Unit)
+            assertTrue("a start still ends it", withTimeout(5_000) { held.await() })
+        }
+    }
+
+    @Test
+    fun drawingAgainDoesNotMoveTheNextPoll() = runBlocking {
+        var drawn = 0
+        val start = System.nanoTime()
+        val polls =
+            withTimeout(5_000) {
+                holdLive(400, Channel(), Store.answerChanges) {
+                    drawn++
+                    100
+                }
+            }
+        val tookMs = (System.nanoTime() - start) / 1_000_000
+        assertTrue(polls)
+        assertTrue("drawn at the end of its countdown: $drawn", drawn in 2..4)
+        assertTrue("$tookMs", tookMs in 390 until 4_000)
+    }
+
+    @Test
+    fun aTripTheAppSaysIsOverEndsTheNotification() = runBlocking {
+        val ended = withTimeout(5_000) { holdLive(600_000, Channel(), Store.answerChanges) { null } }
+        assertFalse(ended)
+    }
+}

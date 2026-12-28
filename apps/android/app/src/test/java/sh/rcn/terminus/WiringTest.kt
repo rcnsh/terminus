@@ -83,10 +83,13 @@ class WiringTest {
     fun theLiveNotificationShowsAndRestartsOnlyForATripThatIsNotOver() {
         val live = source("LiveService")
         assertTrue("val cached = showable(store.lastAnswer()?.first, ServerClock.now())" in live)
-        assertTrue("val answer = showable(kept, ServerClock.now())" in live.substringAfter("private suspend fun run()"))
-        val run = live.substringAfter("private suspend fun run()").substringBefore("private suspend fun pause")
+        val run = live.substringAfter("private suspend fun run()").substringBefore("private fun draw(")
         assertTrue("store.liveWakeOwed = false" in run.substringBefore("while (scope.isActive)"))
-        assertTrue("store.liveWakeOwed = answer == null\n                break" in run)
+        assertTrue("if (!holdLive(wait, wake, Store.answerChanges) { draw(store) }) break" in run)
+        assertFalse("only draw shows it", "notify(" in run)
+        val draw = live.substringAfter("private fun draw(").substringBefore("override fun onDestroy()")
+        assertTrue("val answer = showable(kept, now)" in draw)
+        assertTrue("store.liveWakeOwed = answer == null\n            return null" in draw.substringBefore("notify("))
         assertTrue("LiveService.showable(store.lastAnswer()?.first" in source("widget/Refresher").substringAfter("class RefreshReceiver"))
     }
 

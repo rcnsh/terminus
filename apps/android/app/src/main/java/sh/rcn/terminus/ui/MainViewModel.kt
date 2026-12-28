@@ -964,7 +964,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val changed = before != null && (before.destLabel != answer.destLabel || before.card?.phase != answer.card?.phase)
                 day.cardAnswered(place, due = changed || dayDue())
                 Refresher.scheduleNext(ctx, answer, fetchedAt)
-                store.lastError = null
             }
             answeredAt[s.target] = now
             _state.update {
@@ -1019,7 +1018,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun keepFailure(target: Target, token: String, askedAtMs: Long) {
-        if (target == Target.Plan && store.refreshFailed(askedAtMs, token)) redrawLater(getApplication())
+        if (target == Target.Plan && store.refreshFailed(askedAtMs, token) == Store.Failure.First) redrawLater(getApplication())
     }
 
     private fun overtaken(): Boolean {

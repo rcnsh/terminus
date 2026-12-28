@@ -272,8 +272,9 @@ class LateCardTest {
         p.cards().single().says(card("answered"))
         assertFalse(marked())
         assertFalse(state.answers.getValue(Target.Plan).refreshFailed)
-        store.lastError = "Offline"
+        store.refreshFailed(System.currentTimeMillis(), "A", "Offline")
         assertTrue("a widget's failed refresh too", marked())
+        assertEquals("Offline", store.lastError)
         close(p.vm)
     }
 
@@ -282,11 +283,14 @@ class LateCardTest {
         val store = Store(p.app)
         val asked = System.currentTimeMillis()
         store.saveAnswer(card("kept"), asked, sentWith = "A", askedAtMs = asked)
-        assertFalse(store.refreshFailed(asked - 1, "A"))
-        assertFalse("another account's", store.refreshFailed(asked, "B"))
+        assertEquals(Store.Failure.Stale, store.refreshFailed(asked - 1, "A", "Offline"))
+        assertEquals("another account's", Store.Failure.Stale, store.refreshFailed(asked, "B", "Offline"))
+        assertNull(store.lastError)
+        assertNull("and no retry is set", store.whileFailed { "retry" })
         assertFalse(store.lastAnswer()!!.first.refreshFailed)
-        assertTrue(store.refreshFailed(asked, "A"))
-        assertFalse("marked once", store.refreshFailed(asked, "A"))
+        assertEquals(Store.Failure.First, store.refreshFailed(asked, "A"))
+        assertEquals(Store.Failure.Again, store.refreshFailed(asked, "A"))
+        assertEquals("retry", store.whileFailed { "retry" })
         assertTrue(store.lastAnswer()!!.first.refreshFailed)
         close(p.vm)
     }

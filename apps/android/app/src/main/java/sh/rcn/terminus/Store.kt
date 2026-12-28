@@ -335,6 +335,7 @@ class Store(context: Context) {
                     .remove(KEY_ERROR)
                     .remove(KEY_FAILED)
             }
+            changes.value++
             runCatching { Shortcuts.update(app, answer.places) }
         }
         return answer
@@ -392,24 +393,35 @@ class Store(context: Context) {
         return answer.copy(refreshFailed = prefs.getBoolean(KEY_FAILED, false)) to prefs.getLong(KEY_FETCHED, 0)
     }
 
-    fun refreshFailed(askedAtMs: Long, sentWith: String): Boolean =
+    enum class Failure {
+        First,
+        Again,
+        Stale,
+    }
+
+    fun refreshFailed(askedAtMs: Long, sentWith: String, error: String? = null): Failure =
         synchronized(Store) {
             val kept = prefs.getLong(KEY_ASKED, 0)
             val answered = askedAtMs < kept && kept <= System.currentTimeMillis()
-            if (token != sentWith || answered || prefs.getBoolean(KEY_FAILED, false)) return false
-            prefs.edit { putBoolean(KEY_FAILED, true) }
-            true
+            if (token != sentWith || answered) return Failure.Stale
+            val again = prefs.getBoolean(KEY_FAILED, false)
+            prefs.edit {
+                putBoolean(KEY_FAILED, true)
+                if (error != null) putString(KEY_ERROR, error)
+            }
+            if (again) return Failure.Again
+            changes.value++
+            Failure.First
         }
+
+    fun <T> whileFailed(run: () -> T): T? = synchronized(Store) { if (prefs.getBoolean(KEY_FAILED, false)) run() else null }
 
     fun answerKept(): Pair<String, Long>? =
         synchronized(Store) { prefs.getString(KEY_ANSWER, null)?.let { it to prefs.getLong(KEY_FETCHED, 0) } }
 
     var lastError: String?
         get() = prefs.getString(KEY_ERROR, null)
-        set(value) = prefs.edit {
-            putString(KEY_ERROR, value)
-            if (KeptCard.isFailure(value)) putBoolean(KEY_FAILED, true)
-        }
+        set(value) = prefs.edit { putString(KEY_ERROR, value) }
 
     var lastUpdateCheck: Long
         get() = prefs.getLong(KEY_UPDATE_CHECK, 0)
@@ -588,6 +600,10 @@ class Store(context: Context) {
         private val tokenChanges = MutableStateFlow(0)
 
         val accountChanges: StateFlow<Int> = tokenChanges
+
+        private val changes = MutableStateFlow(0)
+
+        val answerChanges: StateFlow<Int> = changes
 
         const val EVERY_TRIP = "*"
         const val SIGNED_OUT_REMOVED = "removed"
