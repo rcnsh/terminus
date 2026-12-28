@@ -172,8 +172,7 @@ arrivals` / `feed buses` for a call to NUS that failed, or the name of a side
 task that failed (`edge cache write`). On the beta `cron feed down` is no
 failed step: it marks a cron run that found the NUS feed down. Feed, cron
 step and side task rows say why in `blob3`, cut to 160 characters.
-Credentials are blanked in the feed's and the cron's reasons, not in a side
-task's. The dashboard's error
+Credentials are blanked in all three. The dashboard's error
 rate counts only the requests' errors (a route starting with `/`) against
 answers: the feed's and the cron's are left out whoever caused them, and
 the Overview warns of a cron step that failed 10 times in a week instead.

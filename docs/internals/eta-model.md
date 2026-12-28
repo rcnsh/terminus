@@ -283,10 +283,11 @@ judge after about four weeks.
   own, so one weekday fills the weekday slots thinly, and 5 weekdays
   fill each with 30 or more. Weekend buses are further apart, so weekend
   slots stay thinner.
-- **Days.** **At least 8 recorder days, 5 or more of them weekdays and 2
-  or more weekend days**, run with `--walk-from` set to the second day.
-  The first day only trains, which leaves at least the 7 tested days
-  (`PAIRED_MIN_DAYS`) the paired test needs. Without `--walk-from` only
+- **Days.** **At least 7 tested days once the incident days are removed**
+  (`PAIRED_MIN_DAYS`), or the paired test without them says **too few
+  days**. That takes 8 recorder days, as the first only trains, plus one
+  for each incident, with 5 or more weekdays and 2 or more weekend days.
+  Run them with `--walk-from` set to the second day. Without `--walk-from` only
   the last day is tested, so the verdict is always **too few days**.
 - **Questions.** To tell a 10 s difference in MAE apart when errors spread
   about a minute, a few hundred scored questions per horizon: **at least
