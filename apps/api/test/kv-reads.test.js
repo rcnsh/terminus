@@ -157,9 +157,6 @@ test('a token is minted only once KV has none to give, however early it was firs
 });
 
 test('signing up without an email waits for nothing in KV, and a page reads none of it', async () => {
-  const { state, call } = await isolate();
-  state.stuck = true;
-  assert.equal((await call('/api/auth/config', 0)).status, 200);
   const { env } = await isolate();
   const read = [];
   env.KV.get = (key) => (read.push(key), new Promise(() => {}));

@@ -595,13 +595,6 @@ export async function openSession(
   return token;
 }
 
-export function platformFromAgent(ua: string | null): 'android' | 'mac' | null {
-  if (!ua) return null;
-  if (/Dalvik|Android/i.test(ua)) return 'android';
-  if (/CFNetwork|Darwin/i.test(ua)) return 'mac';
-  return null;
-}
-
 export const PLATFORMS = ['android', 'mac', 'ios'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
@@ -616,7 +609,7 @@ export function clientFrom(req: Request): Client {
   const m = /^([a-z]+)(?:-([a-z]{1,12}))?\/([0-9a-z][0-9a-z.+-]{0,19})$/.exec(raw);
   const platform = m ? PLATFORMS.find((p) => p === m[1]) : undefined;
   if (m && platform) return { platform, client: raw };
-  return { platform: platformFromAgent(req.headers.get('user-agent')), client: null };
+  return NO_CLIENT;
 }
 
 export const KV_MIN_CLIENT = 'config:minClient';
@@ -763,9 +756,9 @@ export async function authenticate(
       db.batch([
         db
           .prepare(
-            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE COALESCE(platform, ?) END, client = COALESCE(?, client) WHERE token_hash = ?',
+            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END, client = COALESCE(?, client) WHERE token_hash = ?',
           )
-          .bind(nowMs, client.client, client.platform, client.platform, client.client, hash),
+          .bind(nowMs, client.client, client.platform, client.client, hash),
         db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id),
       ]);
     const touch = ctx ? inBackground(touchBoth) : touchBoth();
@@ -1014,9 +1007,9 @@ const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString() 
 
 export async function exportAccount(db: D1Database, user: User, today: unknown = null): Promise<Record<string, unknown>> {
   const row = await db
-    .prepare('SELECT created, last_seen AS lastSeen, via, email_added AS emailAdded, ask_from AS askFrom FROM users WHERE id = ?')
+    .prepare('SELECT created, last_seen AS lastSeen, via, email_added AS emailAdded FROM users WHERE id = ?')
     .bind(user.id)
-    .first<{ created: number; lastSeen: number; via: string; emailAdded: number | null; askFrom: number | null }>();
+    .first<{ created: number; lastSeen: number; via: string; emailAdded: number | null }>();
   const profile = await loadProfileJson(db, user.id);
   const { results: sessions } = await db
     .prepare(
@@ -1050,7 +1043,7 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
     .all<{ name: string; hint: string; created: number; lastUsed: number | null }>();
   const { results: feedback } = await db
     .prepare(
-      'SELECT created, kind, reason, note, platform, app_version AS appVersion, context, reply_to AS replyTo FROM feedback WHERE user_id = ? ORDER BY created',
+      'SELECT created, kind, reason, note, platform, app_version AS appVersion, context FROM feedback WHERE user_id = ? ORDER BY created',
     )
     .bind(user.id)
     .all<{
@@ -1061,7 +1054,6 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
       platform: string;
       appVersion: string | null;
       context: string | null;
-      replyTo: string | null;
     }>();
   return {
     email: user.email,
@@ -1069,7 +1061,6 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
     lastSeen: iso(row?.lastSeen),
     startedIn: row?.via ?? null,
     emailAdded: iso(row?.emailAdded),
-    askFrom: iso(row?.askFrom),
     profile,
     today: wellFormed(today),
     sessions: sessions.map((r) => ({
@@ -1107,7 +1098,6 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
       note: f.note,
       platform: f.platform,
       appVersion: f.appVersion,
-      replyTo: f.replyTo,
       answer: f.context ? fromStored(f.context) : null,
     })),
   };

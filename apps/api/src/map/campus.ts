@@ -8,7 +8,7 @@ import { lineVia } from '../answer/via.ts';
 import { type Tagged, tagged } from '../http.ts';
 import { listOf, m } from '../i18n.ts';
 import { median } from '../median.ts';
-import type { Graph, Stop } from '../types.ts';
+import type { Graph } from '../types.ts';
 
 const VENUES = venuesJson as { venues: Record<string, { stop: string; m: number }> };
 const ROOMS = roomsJson as { rooms: Record<string, { name: string; stop: string; m: number }> };
@@ -21,20 +21,18 @@ export interface RouteShape {
 
 export const SHAPES = (shapesJson as unknown as { routes: Record<string, RouteShape> }).routes;
 
-export interface ProjectedStop {
+export interface CampusStop {
   code: string;
   name: string;
   longName: string;
   opposite: string | null;
-  x: number;
-  y: number;
   lat: number;
   lon: number;
   services: string[];
   core: boolean;
 }
 
-export interface ProjectedRoute {
+export interface CampusRoute {
   seq: string[];
   loop: boolean;
   color: string;
@@ -45,9 +43,8 @@ export interface ProjectedRoute {
 }
 
 export interface CampusMap {
-  viewBox: string;
-  stops: ProjectedStop[];
-  routes: Record<string, ProjectedRoute>;
+  stops: CampusStop[];
+  routes: Record<string, CampusRoute>;
 }
 
 export const ROUTE_COLORS: Record<string, string> = {
@@ -63,8 +60,6 @@ export const ROUTE_COLORS: Record<string, string> = {
 
 export const routeColor = (svc: string): string => ROUTE_COLORS[svc] ?? '#8b98a6';
 
-const VIEW_W = 1000;
-const PAD = 60;
 const METERS_PER_DEG_LAT = 111_320;
 const CORE_RADIUS_FACTOR = 3;
 
@@ -82,51 +77,21 @@ export function buildCampusMap(graph: Graph): CampusMap {
   const med = median([...distFromCenter.values()]);
   const isCore = (code: string) => (distFromCenter.get(code) ?? 0) <= med * CORE_RADIUS_FACTOR;
 
-  const core = stops.filter((s) => isCore(s.code));
-  const coreStops = core.length >= 2 ? core : stops;
-
-  const lats = coreStops.map((s) => s.lat);
-  const lons = coreStops.map((s) => s.lon);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLon = Math.min(...lons);
-  const maxLon = Math.max(...lons);
-  const metersPerDegLon = METERS_PER_DEG_LAT * Math.cos(((minLat + maxLat) / 2) * (Math.PI / 180));
-
-  const widthM = Math.max(1, (maxLon - minLon) * metersPerDegLon);
-  const heightM = Math.max(1, (maxLat - minLat) * METERS_PER_DEG_LAT);
-  const scale = (VIEW_W - 2 * PAD) / widthM;
-  const viewH = Math.round(heightM * scale + 2 * PAD);
-
-  function project(s: Stop): { x: number; y: number } {
-    const mX = (s.lon - minLon) * metersPerDegLon;
-    const mY = (s.lat - minLat) * METERS_PER_DEG_LAT;
-    return {
-      x: Math.round((PAD + mX * scale) * 10) / 10,
-      y: Math.round((PAD + (heightM - mY) * scale) * 10) / 10,
-    };
-  }
-
   const idx = indexGraph(graph);
 
-  const projected: ProjectedStop[] = stops.map((s) => {
-    const { x, y } = project(s);
-    return {
-      code: s.code,
-      name: s.name,
-      longName: s.longName ?? s.name,
-      opposite: s.opposite ?? null,
-      x,
-      y,
-      lat: s.lat,
-      lon: s.lon,
-      services: [...(idx.servingStop.get(s.code) ?? [])],
-      core: isCore(s.code),
-    };
-  });
+  const campusStops: CampusStop[] = stops.map((s) => ({
+    code: s.code,
+    name: s.name,
+    longName: s.longName ?? s.name,
+    opposite: s.opposite ?? null,
+    lat: s.lat,
+    lon: s.lon,
+    services: [...(idx.servingStop.get(s.code) ?? [])],
+    core: isCore(s.code),
+  }));
 
   const plate = (code: string | undefined) => (code ? (idx.byCode.get(code)?.name ?? code).replaceAll(' ', '\u00a0') : '');
-  const routes: Record<string, ProjectedRoute> = {};
+  const routes: Record<string, CampusRoute> = {};
   for (const [svc, seq] of Object.entries(graph.routes ?? {})) {
     const closes = seq.length > 2 && seq[0] === seq[seq.length - 1];
     const loop = graph.loops?.[svc] ?? closes;
@@ -150,7 +115,7 @@ export function buildCampusMap(graph: Graph): CampusMap {
     };
   }
 
-  return { viewBox: `0 0 ${VIEW_W} ${viewH}`, stops: projected, routes };
+  return { stops: campusStops, routes };
 }
 
 export function shapeFor(svc: string, seq: string[]): RouteShape | null {
@@ -276,11 +241,10 @@ const ATTRIBUTION =
   'Route lines and walking distances contain data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright).';
 
 export async function campusReply(graph: Graph): Promise<Tagged> {
-  const { viewBox, stops, routes } = buildCampusMap(graph);
+  const { stops, routes } = buildCampusMap(graph);
   return tagged(
     JSON.stringify({
       attribution: ATTRIBUTION,
-      viewBox,
       stops,
       routes,
       destinations: buildDestinations(graph),

@@ -50,7 +50,7 @@ const direct = (method, path, { token, body } = {}) =>
   askJson({ port: STUB_PORT, method, path, body, headers: token ? { authorization: `Bearer ${token}` } : {} });
 
 for (let up = false; !up;)
-  up = await direct('GET', '/api/auth/config').then(
+  up = await direct('GET', '/api/status.json').then(
     () => true,
     () => false,
   );
@@ -75,7 +75,6 @@ const get = (path, token = STUDENT) => ({ key: `GET ${path}`, method: 'GET', pat
 const send = (method, path, more = {}) => ({ key: `${method} ${path}`, method, path, token: STUDENT, ...more });
 
 const CASES = [
-  get('/api/auth/config', null),
   send('POST', '/api/auth/anon', { token: null, body: {} }),
   send('POST', '/api/auth/anon/web', { token: null, body: {} }),
   send('POST', '/api/auth/login', { token: null, before: () => ({ body: { email: `perf${++serial}@u.nus.edu` } }) }),
@@ -102,9 +101,6 @@ const CASES = [
   send('POST', '/api/pair/check', { token: null, body: { code: 'TEST67' } }),
   send('POST', '/api/pair', { token: null, headers: { 'x-terminus-client': 'ios-watch/3.12.2' }, before: pairCode }),
   get('/api/campus'),
-  get('/api/stops/pairs'),
-  get('/api/next?from=PGP&to=UTOWN'),
-  get('/api/trip?from=PGP&to=UTOWN'),
   get('/api/arrivals?stop=PGP'),
   get('/api/buses?svc=D2'),
   get('/api/line?svc=D2&stop=PGP'),
@@ -201,7 +197,7 @@ async function linkTimes({ profileName, temp, cases, shard, canary }, listen) {
   for (const c of cases) {
     const visit = async (missing) => {
       const taken = [];
-      if (temp === 'warm') await ask({ port: link.port, path: '/api/auth/config', agent });
+      if (temp === 'warm') await ask({ port: link.port, path: '/api/status.json', agent });
       for (let i = 0; i < missing; i++) {
         await link.mark(c.key);
         const run = await once(c, link.port, agent);

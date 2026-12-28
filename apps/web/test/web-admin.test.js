@@ -120,7 +120,7 @@ test("each API key's requests: today and the 7 full days before it, what was tur
       ],
       keyRoutes: [
         { keyId: 'k1', route: '/api/buses', n: '40' },
-        { keyId: 'k1', route: '/api/next', n: '29' },
+        { keyId: 'k1', route: '/api/arrivals', n: '29' },
       ],
     },
   };
@@ -797,25 +797,6 @@ test('a retry is a request inside a poll, not another poll, in the share answere
   assert.deepEqual(tiles['From the cache'], ['50', '50% of polls']);
   assert.equal(tiles['Requests to NUS, 14 days'][0], '100');
   assert.equal(tiles.Failed[1], '10.0% of requests');
-});
-
-test('a stop suggestion is called one, and an answer is still called an answer', () => {
-  const report = (id, answer, context) => ({ id, created: NOW, platform: 'web', reason: null, note: id, kind: 'other', answer, context });
-  const latest = [
-    report('stop', 'LT21: use X', { venue: 'LT21', stop: 'X', stopName: 'X', now: [] }),
-    report('wrong', 'D2 at UTown', { label: 'D2', stop: { name: 'UTown' } }),
-  ];
-  const { root } = drawn(Reports, { feedback: { last7d: 2, latest } });
-  assert.deepEqual(
-    [...root.querySelectorAll('.items .item-body')].map((x) => [
-      x.querySelector('dt').textContent,
-      x.querySelector('.pre-h .hint').textContent,
-    ]),
-    [
-      ['Suggestion', 'The suggestion'],
-      ['Answer', 'The answer they saw'],
-    ],
-  );
 });
 
 test('the old ways in: a kind past the 100 rows listed still shows, with its requests', () => {

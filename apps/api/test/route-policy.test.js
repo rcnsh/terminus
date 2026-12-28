@@ -127,7 +127,6 @@ const IP = '1.2.3.4';
 const PUB = `RL_PUBLIC pub:${IP}`;
 const PAIRING = [`RL_AUTH pair:${IP}`, 'RL_PAIR pair:global'];
 const SIGN_IN = [
-  ['GET /api/auth/config', 200, [PUB]],
   ['POST /api/auth/login', 400, [`RL_AUTH login:${IP}`, 'body']],
   ['POST /api/auth/code', 400, [`RL_AUTH code:${IP}`, 'body']],
   ['GET /auth/verify', 400, [PUB]],
@@ -162,11 +161,9 @@ test('a limiter that refuses stops a sign-in there, and says how long to wait', 
 
 test('a method an emailed page or the setup has no use for is still counted against the address', async () => {
   assert.deepEqual((await ask('PUT /auth/verify')).steps, [PUB]);
-  assert.deepEqual((await ask('PUT /api/auth/config')).steps, [PUB]);
   assert.deepEqual((await ask('PUT /auth/approve')).steps, []);
   assert.deepEqual((await ask('PUT /api/auth/login')).steps, []);
-  for (const route of ['PUT /auth/verify', 'PUT /auth/approve', 'PUT /api/auth/login', 'POST /api/auth/config'])
-    assert.equal((await ask(route)).status, 401, route);
+  for (const route of ['PUT /auth/verify', 'PUT /auth/approve', 'PUT /api/auth/login']) assert.equal((await ask(route)).status, 401, route);
 });
 
 const SETS_A_SESSION = ['/auth/verify', '/auth/approve', '/api/auth/logout', '/api/auth/login', '/api/auth/code', '/api/auth/anon/web'];
@@ -237,7 +234,7 @@ test('signing out names its account and joining two takes only a token', async (
   assert.equal((await joined({ ...DEVICE, ...WRONG }, { body: { anon: 'nope', keep: 'account' } })).status, 400);
 });
 
-const ANSWERS = ['/api/next', '/api/trip', '/api/arrivals', '/api/buses', '/api/lines', '/api/line', '/api/campus', '/api/stops/pairs'];
+const ANSWERS = ['/api/arrivals', '/api/buses', '/api/lines', '/api/line', '/api/campus'];
 
 test('the answers need a key or a session, each on its own limit', async () => {
   for (const path of ANSWERS) {
@@ -275,7 +272,6 @@ const PER_IP = [
   '/api/admin/stats',
   '/api/admin/appversion',
   '/api/admin/collect',
-  '/api/admin/where',
   '/api/admin/crashes/dismiss',
   '/api/admin/reports/delete',
   '/api/admin/passkey/challenge',

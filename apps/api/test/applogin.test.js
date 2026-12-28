@@ -504,16 +504,13 @@ test('both have a setup: the app chooses, and merge applies it', async () => {
   assert.equal(await hasTrip(env, id), false);
 });
 
-test('the client header names the platform and version; the User-Agent is only a fallback', () => {
+test('the client header names the platform and version; the User-Agent says nothing', () => {
   const req = (h) => new Request(BASE, { headers: h });
   assert.deepEqual(clientFrom(req({ 'x-terminus-client': 'android/1.4.0' })), { platform: 'android', client: 'android/1.4.0' });
   assert.deepEqual(clientFrom(req({ 'x-terminus-client': 'Android-Play/1.5.0' })), { platform: 'android', client: 'android-play/1.5.0' });
   assert.deepEqual(clientFrom(req({ 'x-terminus-client': 'ios/0.1', 'user-agent': 'CFNetwork' })), { platform: 'ios', client: 'ios/0.1' });
-  assert.deepEqual(clientFrom(req({ 'x-terminus-client': 'toaster/1', 'user-agent': 'Dalvik/2.1' })), {
-    platform: 'android',
-    client: null,
-  });
-  assert.deepEqual(clientFrom(req({ 'user-agent': 'terminus/1 CFNetwork/1' })), { platform: 'mac', client: null });
+  assert.deepEqual(clientFrom(req({ 'x-terminus-client': 'toaster/1', 'user-agent': 'Dalvik/2.1' })), { platform: null, client: null });
+  assert.deepEqual(clientFrom(req({ 'user-agent': 'terminus/1 CFNetwork/1' })), { platform: null, client: null });
 });
 
 test('versions compare by number, a pre-release before its release', () => {

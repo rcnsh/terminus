@@ -56,16 +56,13 @@ test('sign-up is open; a blocked address gets the same reply and no email', asyn
   );
 });
 
-test('an older sign-in page still works: it is told there is no check to load, and what it sends of one is ignored', async () => {
+test('an older sign-in page still works: what it sends of the human check is ignored', async () => {
   const { env, email } = setup();
   const asked = [];
   globalThis.fetch = async (url) => {
     asked.push(String(url));
     return Response.json({ success: false });
   };
-  const config = await call(env, '/api/auth/config');
-  assert.equal(config.status, 200);
-  assert.deepEqual(await config.json(), { turnstileSiteKey: null });
   const tokens = [null, 'a token from Cloudflare', '', 7, { a: 1 }];
   for (const [i, turnstile] of tokens.entries()) {
     const to = `old${i}@u.nus.edu`;
@@ -806,7 +803,7 @@ test('export returns the profile and sessions, never token hashes', async () => 
   assert.equal(body.profile.gapHours, 3);
   assert.equal(body.sessions.length, 1);
   assert.doesNotMatch(JSON.stringify(body), /[0-9a-f]{64}/);
-  for (const k of ['created', 'lastSeen', 'startedIn', 'emailAdded', 'askFrom', 'today', 'signInRequests']) assert.ok(k in body, k);
+  for (const k of ['created', 'lastSeen', 'startedIn', 'emailAdded', 'today', 'signInRequests']) assert.ok(k in body, k);
 });
 
 test('export: each device with its app, version and push address, as the policy lists them', async () => {
@@ -905,7 +902,7 @@ test('every limit that refuses says when to try again', async () => {
   const never = { limit: async () => ({ success: false }) };
   const share = 'https://nusmods.com/timetable/sem-1/share?CS2030=LAB:B1';
   const cases = [
-    ['RL_PUBLIC', 'GET', '/api/auth/config'],
+    ['RL_PUBLIC', 'GET', '/api/status.json'],
     ['RL_PUBLIC', 'POST', '/auth/verify', { form: { t: 'x' } }],
     ['RL_PUBLIC', 'GET', '/auth/approve?r=x'],
     ['RL_PUBLIC', 'POST', '/api/auth/app/poll', { body: { request: 'r', poll: 'p' } }, '10'],
@@ -1428,10 +1425,10 @@ test('API keys: made on the account page, shown once, work anywhere, revocable',
 test('the answers open to no one without a key or a token, whatever the env holds', async () => {
   const { env } = setup();
   env[Symbol.for('terminus.testOpen')] = true;
-  const req = () => new Request(`${BASE}/api/stops/pairs`);
+  const req = () => new Request(`${BASE}/api/campus`);
   assert.equal(await callerFor(env, req(), Date.now()), null);
-  assert.equal((await call(env, '/api/stops/pairs')).status, 401);
-  assert.equal((await call({ ...env, DB: undefined }, '/api/stops/pairs')).status, 401);
+  assert.equal((await call(env, '/api/campus')).status, 401);
+  assert.equal((await call({ ...env, DB: undefined }, '/api/campus')).status, 401);
 });
 
 test('a session token that happens to start tk_ is still a session, not a missing key', async () => {
@@ -1624,53 +1621,6 @@ test('feedback: the iPhone app sends both kinds as platform ios; an unknown plat
   assert.equal((await bad.json()).error, "platform is 'android', 'mac', 'ios' or 'web'");
 });
 
-test('feedback: a stop suggestion names a building and its stop, and the email carries the entry for venue-stops.json', async () => {
-  const { env, email, db } = setup();
-  env.ALERT_EMAIL = 'ops@example.test';
-  env.HEALTH_TOKEN = 'operator-secret';
-  const cookie = await signIn(env, email);
-  const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
-  assert.equal(
-    (await post({ kind: 'stop', venue: 'com1-0208', stop: 'CLB', note: 'The bridge goes straight there', platform: 'web' })).status,
-    201,
-  );
-  const sent = email.sent.at(-1);
-  assert.equal(sent.subject, 'terminus stop suggestion: COM1 from CLB');
-  assert.match(sent.text, /Building: COM1\nThe stop they use: .+ \(CLB\)\nIts stops now: COM3, CLB/);
-  assert.ok(sent.text.includes('"COM1": {"stops":["CLB"],"why":"The bridge goes straight there"}'), sent.text);
-  for (const part of [sent.text, sent.html]) {
-    assert.match(part, /Who sent it/);
-    assert.doesNotMatch(part, /the answer they saw/, 'a suggestion comes with no answer');
-  }
-  assert.equal((await post({ kind: 'stop', venue: 'LT21', stop: 'UHALL', platform: 'android' })).status, 201, 'no note needed');
-  assert.deepEqual(
-    db._db
-      .prepare('SELECT kind, reason, note, context FROM feedback ORDER BY created, rowid')
-      .all()
-      .map((r) => [r.kind, r.reason, r.note, JSON.parse(r.context).venue]),
-    [
-      ['other', 'better-stop', 'The bridge goes straight there', 'COM1'],
-      ['other', 'better-stop', '', 'LT21'],
-    ],
-  );
-  const refused = async (body, why) => {
-    const res = await post({ kind: 'stop', platform: 'web', ...body });
-    assert.equal(res.status, 400, why);
-    return (await res.json()).error;
-  };
-  assert.match(await refused({ venue: 'NOWHERE', stop: 'CLB' }, 'a building the table knows'), /like LT21/);
-  assert.equal(await refused({ venue: 'LT21', stop: 'NOPE' }, 'a stop on the map'), 'choose a stop');
-  assert.match(await refused({ venue: 'LT21', stop: 'S17' }, 'its stop already'), /already/);
-  assert.match(await refused({ venue: 'LT21', stop: 'LT27' }, 'the stop across the road from it'), /already/);
-  const stats = await (
-    await worker.fetch(new Request(BASE + '/api/admin/stats', { headers: { 'x-health-token': 'operator-secret' } }), env, makeCtx())
-  ).json();
-  assert.deepEqual(stats.feedback.latest.map((f) => [f.reason, f.answer]).sort(), [
-    ['A better stop for a building', `COM1: use ${GRAPH.stops.find((x) => x.code === 'CLB').name}`],
-    ['A better stop for a building', `LT21: use ${GRAPH.stops.find((x) => x.code === 'UHALL').name}`],
-  ]);
-});
-
 test('feedback: an account without an email is asked to sign in, and nothing is kept or emailed', async () => {
   const { env, email, db } = setup();
   env.ALERT_EMAIL = 'ops@example.test';
@@ -1761,7 +1711,7 @@ test('/api/admin/stats: operator only; counts accounts, devices by platform and 
   const pairRes = await worker.fetch(
     new Request(BASE + '/api/pair', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'user-agent': 'Terminus/25 CFNetwork/3860 Darwin/25.0.0' },
+      headers: { 'content-type': 'application/json', 'x-terminus-client': 'mac/3.12.2' },
       body: JSON.stringify({ code, name: 'MacBook' }),
     }),
     env,
@@ -1796,23 +1746,6 @@ test('/api/admin/stats: operator only; counts accounts, devices by platform and 
   assert.equal(s.feedback.latest[0].email, INVITED);
   assert.equal(s.feedback.latest[0].answer, 'A1 · 2 min');
   assert.equal(s.analytics, null, 'no Analytics Engine token: skipped');
-});
-
-test('a device paired before platforms were recorded gets one on its next request', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const { token } = await (await call(env, '/api/pair', { method: 'POST', body: { code, name: 'Pixel' } })).json();
-  assert.equal(db._db.prepare("SELECT platform FROM sessions WHERE kind = 'device'").get().platform, null);
-  db._db.prepare("UPDATE sessions SET last_seen = ? WHERE kind = 'device'").run(Date.now() - 86_400_000);
-  await worker.fetch(
-    new Request(BASE + '/api/me/profile', {
-      headers: { authorization: `Bearer ${token}`, 'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 16; Pixel 8)' },
-    }),
-    env,
-    makeCtx(),
-  );
-  assert.equal(db._db.prepare("SELECT platform FROM sessions WHERE kind = 'device'").get().platform, 'android');
 });
 
 test('a browser can use terminus without an email, and an email added later keeps its setup', async () => {

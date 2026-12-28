@@ -1,6 +1,6 @@
 import type { Env } from '../types.ts';
 import { answering, answeringSince, readIncidents, readUpstream } from './monitor.ts';
-import { BETTER_STOP, BETTER_STOP_TEXT, REASONS, summarize } from './feedback.ts';
+import { REASONS, summarize } from './feedback.ts';
 import { sessionOk } from '../accounts/passkey.ts';
 import { aeSql } from './analytics.ts';
 import { COL } from '../analytics-rows.ts';
@@ -119,7 +119,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       )
       .bind(d30),
     db.prepare(
-      `SELECT f.id, f.created, f.kind, f.reason, f.note, f.platform, f.app_version AS appVersion, f.context, f.reply_to AS replyTo, u.email
+      `SELECT f.id, f.created, f.kind, f.reason, f.note, f.platform, f.app_version AS appVersion, f.context, u.email
          FROM feedback f JOIN users u ON u.id = f.user_id ORDER BY f.created DESC LIMIT 25`,
     ),
     db.prepare(
@@ -141,7 +141,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     platform: string;
     appVersion: string | null;
     context: string | null;
-    replyTo: string | null;
     email: string | null;
   }>;
   const keyList = kl.results as Array<{
@@ -199,7 +198,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       latest: feedback.map((f) => ({
         ...f,
         created: new Date(f.created).toISOString(),
-        reason: f.reason ? (f.reason === BETTER_STOP ? BETTER_STOP_TEXT : (REASONS[f.reason as keyof typeof REASONS] ?? f.reason)) : null,
+        reason: f.reason ? (REASONS[f.reason as keyof typeof REASONS] ?? f.reason) : null,
         answer: summarize(f.context),
         context: f.context ? JSON.parse(f.context) : null,
       })),

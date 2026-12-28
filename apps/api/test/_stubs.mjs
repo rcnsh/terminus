@@ -112,6 +112,24 @@ export async function withApiKey(env) {
   return env;
 }
 
+const RIDER_TOKEN = 'rider-token-for-the-personal-routes';
+
+export async function withRider(env, profile = { home: { stops: ['PGP'] } }) {
+  env.DB ??= makeD1();
+  const now = Date.now();
+  const { _db: db } = env.DB;
+  db.prepare("INSERT OR IGNORE INTO users (id, email, created, last_seen) VALUES ('rider', 'rider@example.test', ?, ?)").run(now, now);
+  db.prepare("INSERT OR IGNORE INTO sessions (token_hash, user_id, kind, created, last_seen) VALUES (?, 'rider', 'device', ?, ?)").run(
+    await hashToken(RIDER_TOKEN),
+    now,
+    now,
+  );
+  db.prepare("INSERT OR REPLACE INTO profiles (user_id, json, updated) VALUES ('rider', ?, ?)").run(JSON.stringify(profile), now);
+  return env;
+}
+
+export const asRider = () => ({ headers: { authorization: `Bearer ${RIDER_TOKEN}` } });
+
 export function keyed(init = {}) {
   const headers = new Headers(init.headers);
   if (!headers.has('x-api-key') && !headers.has('authorization')) headers.set('x-api-key', API_KEY);

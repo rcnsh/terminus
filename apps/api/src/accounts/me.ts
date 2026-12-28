@@ -804,7 +804,6 @@ async function collectAppLogin({ req, env, db }: OpenContext, withCode: boolean)
 }
 
 const OPEN_HANDLERS: Record<OperationKey<OpenCaller>, OpenHandler> = {
-  'GET /api/auth/config': async () => json({ turnstileSiteKey: null }),
   'POST /api/auth/login': async ({ req, url, env, db }) => {
     const body = await readJson(req);
     const email = normalizeEmail(body?.email);

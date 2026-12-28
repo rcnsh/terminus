@@ -5,9 +5,8 @@ On the same phone a managed challenge took about 25 seconds. Verification
 also brought a third party onto the page and added a network trip. The
 native sign-in routes already operated without a browser challenge.
 
-The website uses JSON requests and rate limits. Older cached pages can
-still fetch `/api/auth/config` and receive a null site key. The server
-ignores an old `turnstile` field.
+The website uses JSON requests and rate limits. The server ignores an
+old `turnstile` field.
 
 ## Trade-off
 

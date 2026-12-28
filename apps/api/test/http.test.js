@@ -42,7 +42,7 @@ test('coordsFrom: a fix the phone says is hundreds of metres out is no location'
 });
 
 test('coordsFrom: a location is rounded to about 11 metres, whoever sends it', () => {
-  const at = (q) => coordsFrom(new URL(`https://x.test/api/next?${q}`));
+  const at = (q) => coordsFrom(new URL(`https://x.test/api/me/next?${q}`));
   assert.deepEqual(at('lat=1.295512345&lon=103.771449999'), { lat: 1.2955, lon: 103.7714 });
   assert.deepEqual(at('lat=-1.29556&lon=-103.77146'), { lat: -1.2956, lon: -103.7715 });
 });
@@ -68,7 +68,7 @@ test('rate-limit keys: IPv4 as is, IPv6 by its /64', () => {
 });
 
 test('security headers: every response; CSP on HTML only; /docs may load unpkg', () => {
-  const json = withSecurityHeaders(new Response('{}', { headers: { 'content-type': 'application/json' } }), '/api/next');
+  const json = withSecurityHeaders(new Response('{}', { headers: { 'content-type': 'application/json' } }), '/api/me/next');
   assert.equal(json.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(json.headers.get('content-security-policy'), null);
   const page = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), '/account/');

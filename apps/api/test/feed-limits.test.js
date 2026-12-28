@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, keyed, withApiKey } from './_stubs.mjs';
+import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, keyed, withApiKey, withRider, asRider } from './_stubs.mjs';
 import worker from '../src/index.ts';
 import { MIN_POLL_MS, TIMELAPSE, TTL, WALK } from '../src/config.ts';
 import { fetchArrivals, getArrivals } from '../src/feeds/fms.ts';
@@ -17,7 +17,8 @@ async function at(atMs, path, { fetchImpl, env = makeEnv() } = {}) {
   Date.now = () => atMs;
   if (fetchImpl) globalThis.fetch = fetchImpl;
   const ctx = makeCtx();
-  const res = await worker.fetch(new Request(BASE + path, keyed()), await withApiKey(env), ctx);
+  const mine = path.startsWith('/api/me/');
+  const res = await worker.fetch(new Request(BASE + path, mine ? asRider() : keyed()), await (mine ? withRider : withApiKey)(env), ctx);
   await ctx.settle();
   return res;
 }
@@ -60,14 +61,14 @@ test('no limit on the feeds is below what docs/operations/feed-limits.md promise
   assert.deepEqual(TIMELAPSE.hours, { start: '06:30', end: '00:30' });
 });
 
-test('/api/trip asks NUS once per stop per 15 s: not again at 14.9 s, again at 15.1 s', async () => {
+test('/api/me/next asks NUS once per stop per 15 s: not again at 14.9 s, again at 15.1 s', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
   installGlobals(fetchImpl);
-  await at(FROZEN_NOW, '/api/trip?to=UTOWN&from=PGP');
+  await at(FROZEN_NOW, '/api/me/next?to=UTOWN');
   assert.equal(fetchImpl.counts.shuttle, 1);
-  await at(FROZEN_NOW + 14_900, '/api/trip?to=UTOWN&from=PGP');
+  await at(FROZEN_NOW + 14_900, '/api/me/next?to=UTOWN');
   assert.equal(fetchImpl.counts.shuttle, 1, 'still fresh at 14.9 s');
-  await at(FROZEN_NOW + 15_100, '/api/trip?to=UTOWN&from=PGP');
+  await at(FROZEN_NOW + 15_100, '/api/me/next?to=UTOWN');
   assert.equal(fetchImpl.counts.shuttle, 2, 'asked again once 15 s have passed');
 });
 

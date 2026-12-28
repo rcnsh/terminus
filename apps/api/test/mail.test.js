@@ -51,28 +51,21 @@ test('an operator email keeps commands and responses in a box, as written', asyn
   assert.match(html, />NUS&#x27;s full response:<\/p><pre[^>]*>\{&quot;code&quot;:&quot;401&quot;\}<\/pre>/);
 });
 
-test('a stop suggestion shows the building, the stop and the entry to paste, with their words as text', async () => {
+test('a report shows the app, the time and their words as text', async () => {
   const html = await feedbackHtml({
     origin,
     beta: false,
     id: 'fb_1',
-    what: 'A better stop for a building',
+    what: 'Feedback',
     from: 'Web',
     at: Date.parse('2026-10-11T03:05:00Z'),
     reason: null,
     note: 'Use <EA>',
-    details: [
-      ['Building', 'E4'],
-      ['The stop they use', 'EA (EA)'],
-    ],
-    entry: '"E4": {"stops":["EA"]}',
     withAnswer: false,
   });
-  assert.match(html, /<h1[^>]*>A better stop for a building<\/h1>/);
+  assert.match(html, /<h1[^>]*>Feedback<\/h1>/);
   assert.match(html, /Web · 11 Oct 2026, 11:05 Singapore time/);
   assert.ok(html.includes('Use &lt;EA&gt;'), 'their note is text, never markup');
-  assert.match(html, />The stop they use<\/td><td[^>]*>EA \(EA\)</);
-  assert.match(html, /<pre[^>]*>&quot;E4&quot;: \{&quot;stops&quot;:\[&quot;EA&quot;\]\}<\/pre>/);
   assert.ok(html.includes(`href="${origin}/admin"`));
   assert.match(html, /Report fb_1\. Who sent it is on the dashboard/);
 });
@@ -87,8 +80,6 @@ test('a wrong answer shows the reason they picked', async () => {
     at: 0,
     reason: 'The bus never came',
     note: '',
-    details: [],
-    entry: null,
     withAnswer: true,
   });
   assert.match(html, /<span[^>]*>The bus never came<\/span>/);

@@ -277,8 +277,7 @@ export async function remindUser(env: Env, userId: string, notice: Notice, nowMs
     userId,
     {
       web: { kind: 'term', ...words },
-      fcm: { kind: 'term', ...words },
-      fcmBare: { kind: 'term' },
+      fcm: { kind: 'term' },
       ios: ({ lang: l }) =>
         alertPush({
           title: l === 'zh' ? notice.zhTitle : notice.title,
@@ -296,20 +295,9 @@ export async function remindUser(env: Env, userId: string, notice: Notice, nowMs
   );
 }
 
-export const NOTICE_FETCH_FROM = [2, 5, 0] as const;
-
-export function fetchesNotice(client: string | null): boolean {
-  const v = /^android\/(\d+)\.(\d+)\.(\d+)/.exec(client ?? '');
-  if (!v) return false;
-  const [a, b, c] = v.slice(1).map(Number);
-  const [x, y, z] = NOTICE_FETCH_FROM;
-  return a !== x ? a > x : b !== y ? b > y : c >= z;
-}
-
 interface Delivery {
   web: Record<string, unknown> | null;
   fcm: Record<string, string>;
-  fcmBare?: Record<string, string>;
   prepare?: (wants: Wording[]) => Promise<void>;
   ios?: (w: Wording, hasLive: boolean, alerts: boolean) => ApnsPush | null;
   live?: ((w: Wording) => LiveSend | null) | null;
@@ -332,8 +320,8 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
     ({ results } = await db
       .prepare(
         msg.onlyLive
-          ? 'SELECT token_hash, push_token, client, live_token, start_token, push_lang, push_alerts, push_h12 FROM sessions WHERE user_id = ? AND live_token IS NOT NULL AND token_hash != ?'
-          : 'SELECT token_hash, push_token, client, live_token, start_token, push_lang, push_alerts, push_h12 FROM sessions WHERE user_id = ? AND (push_token IS NOT NULL OR live_token IS NOT NULL) AND token_hash != ?',
+          ? 'SELECT token_hash, push_token, live_token, start_token, push_lang, push_alerts, push_h12 FROM sessions WHERE user_id = ? AND live_token IS NOT NULL AND token_hash != ?'
+          : 'SELECT token_hash, push_token, live_token, start_token, push_lang, push_alerts, push_h12 FROM sessions WHERE user_id = ? AND (push_token IS NOT NULL OR live_token IS NOT NULL) AND token_hash != ?',
       )
       .bind(userId, exceptTokenHash ?? '')
       .all<Row>());
@@ -371,7 +359,7 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
           : iphone
             ? await toIphone(env, apns, token, wordingOf(r), live !== null, r.push_alerts !== 0, msg, nowMs)
             : a
-              ? await toAndroid(env, a, fcm, { push_token: token, client: r.client }, msg, nowMs)
+              ? await toAndroid(env, a, fcm, token, msg, nowMs)
               : 'skip';
         await count(res, () => forget(r.token_hash));
       }
@@ -401,7 +389,6 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
 interface Row {
   token_hash: string;
   push_token: string | null;
-  client: string | null;
   live_token: string | null;
   start_token: string | null;
   push_lang: string | null;
@@ -464,14 +451,7 @@ interface Fcm {
   down: boolean;
 }
 
-async function toAndroid(
-  env: Env,
-  a: ServiceAccount,
-  fcm: Fcm,
-  to: { push_token: string; client: string | null },
-  msg: Delivery,
-  nowMs: number,
-): Promise<PushResult> {
+async function toAndroid(env: Env, a: ServiceAccount, fcm: Fcm, pushToken: string, msg: Delivery, nowMs: number): Promise<PushResult> {
   if (fcm.down) return 'failed';
   const send = (token: string) =>
     called('other', () =>
@@ -480,8 +460,8 @@ async function toAndroid(
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({
           message: {
-            token: to.push_token,
-            data: msg.fcmBare && fetchesNotice(to.client) ? msg.fcmBare : msg.fcm,
+            token: pushToken,
+            data: msg.fcm,
             android: { priority: msg.urgent ? 'HIGH' : 'NORMAL', ttl: `${msg.ttlS}s`, collapse_key: msg.collapse },
           },
         }),
