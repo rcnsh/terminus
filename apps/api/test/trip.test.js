@@ -134,6 +134,21 @@ test('"Not going" drops the class for today on every device, and can be undone',
   assert.equal(back.dest.label, 'GEA1000 @ UTown');
 });
 
+test('"Not going" is undone after its class has gone from the timetable, and only what was said is', async () => {
+  const { env, call, cookie, phone, next, signal } = await setup();
+  assert.equal((await signal(phone, { kind: 'skipped', trip: FIRST })).status, 200);
+  const manual = PROFILE.manual.filter((c) => c.to !== 'UTOWN');
+  assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, manual } })).status, 200);
+  const undoes = (a) => a.card.actions.find((x) => x.id === 'reset')?.trip;
+  assert.equal(undoes(await next(phone)), FIRST);
+  assert.equal((await signal(phone, { kind: 'skipped', trip: FIRST })).status, 400, 'nothing new is said of it');
+  const undone = await signal(phone, { kind: 'reset', trip: FIRST });
+  assert.equal(undone.status, 200);
+  assert.equal(undoes(await undone.json()), undefined);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, 0);
+  for (const trip of [FIRST, 'constructor']) assert.equal((await signal(phone, { kind: 'reset', trip })).status, 400);
+});
+
 test('"I\'m there" before the class: you\'re there until it starts, then the plan moves on to the next one', async () => {
   const { phone, next, signal, clock } = await setup();
   const after = await (await signal(phone, { kind: 'arrived' })).json();

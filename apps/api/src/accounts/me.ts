@@ -763,7 +763,8 @@ export const ME_ROUTES: MeRoute[] = [
       const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
       const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
       if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
-      if (key !== now.trip.key && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
+      const isUndo = kind === 'reset' && Object.hasOwn(day?.trips ?? {}, key);
+      if (key !== now.trip.key && !isUndo && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
       const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
       const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
       const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
