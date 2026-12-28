@@ -368,7 +368,6 @@ connection.
 - P6 is a switch, which every client saves at the tap. At 3.12.2 the apps
   waited 400 ms for more changes first, and the baseline's P6 includes it.
 - `map.ahead` isn't in a run unless asked for: it waits 11 s before each tap.
-  It is taken cold only, as the visits that warm a browser open the map.
 - P8: the web has no button that starts a trip. The server follows one by
   itself, so planning a trip is the nearest a tap comes.
 - `.nofix`: location is allowed, but no fix ever comes, as on a phone whose GPS

@@ -218,7 +218,9 @@ node scripts/probes/eta_backtest.mjs --day "/tmp/day-$first.json.gz" --predictio
 
 The predictions file is either the SQL API's reply as it comes (a JSON
 object with a `data` array) or JSON lines of `{t, svc, plate, stop, etaS}`,
-with `t` in epoch milliseconds.
+with `t` in epoch milliseconds and the `berth` when there is one. Without
+it, times for the bus leaving a first stop are scored. Prefer the reply as
+it comes: only there are `arrival` rows that repeat a `board` row dropped.
 Each `--day` selects its own recording window and counts a cached answer
 once. With multiple days the last tests the model. Use `--walk-from`
 with a date to test each day against its preceding 28 days.
