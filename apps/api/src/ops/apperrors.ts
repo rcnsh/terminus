@@ -12,7 +12,7 @@ const STACK_LINES = 40;
 const FINGERPRINT_FRAMES = 5;
 
 const IPV4 = /(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\d)/g;
-const MAYBE_IPV6 = /(?<!\w|\b[0-9a-f]{1,4}:|::)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,8}(?:(?:\.\d{1,3}){3}|:\d{5})?(?![\w:])/gi;
+const MAYBE_IPV6 = /(?<!\w|\b[0-9a-f]{1,4}:|::)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,8}(?:(?:\.\d{1,3}){3}|:\d{5})?(?<![^:]:)(?!\w|:[\w:])/gi;
 const ALLOCATED = /^(?:[23][0-9a-f]{3}|f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]|ff[0-9a-f]{2}|64)$/i;
 
 function isIpv6(text: string): boolean {

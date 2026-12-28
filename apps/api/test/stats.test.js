@@ -101,6 +101,12 @@ test('a crash report loses the addresses in it, and keeps times, symbols and ver
     ['host:2404:6800::1 is down', 'host:<ip> is down'],
     ['fe80::1c2d:3e4f%en0 and ::1', '<ip>%en0 and <ip>'],
     ['via ::ffff:10.0.0.1', 'via <ip>'],
+    ['connect to 2404:6800:4003:c00:0:0:0:64: refused', 'connect to <ip>: refused'],
+    ['connect to 2404:6800:4003:c00:0:0:0:64:50412: refused', 'connect to <ip>: refused'],
+    ['connect to 2404:6800:4003:c00::64: refused', 'connect to <ip>: refused'],
+    ['connect to ::ffff:10.0.0.1: refused', 'connect to <ip>: refused'],
+    ['connect to [2404:6800:4003:c00:0:0:0:64]:443: refused', 'connect to [<ip>]:443: refused'],
+    ['no route to 2404:6800:4003::', 'no route to <ip>'],
   ])
     assert.equal(scrub(said), kept);
   for (const same of [
@@ -109,6 +115,7 @@ test('a crash report loses the addresses in it, and keeps times, symbols and ver
     'cafe::add::face() in Swift.Array::subscript',
     'terminus 3.12.2 on 26.1, build 1.2.3.4.5, 999.1.2.3',
     'app.js:10:5 and main.kt:42',
+    'at 09:41:07: std::vector: a::b::c: main.kt:42: late',
     'aa:bb:cc:dd:ee:ff',
   ])
     assert.equal(scrub(same), same);
