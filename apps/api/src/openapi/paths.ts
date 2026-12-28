@@ -2582,7 +2582,9 @@ export function paths(): Record<string, unknown> {
           '403': errorResponse('The challenge ran out, or the passkey was not made for this site, or without verifying the user.'),
           '404': errorResponse('No operator token, or the wrong one.'),
           '409': errorResponse('Twenty passkeys are kept already.'),
-          '503': errorResponse('The passkeys kept already could not be read. Nothing was changed: try again.'),
+          '503': errorResponse(
+            'The passkeys kept already could not be read, so nothing was changed. The error says whether to try again or repair the stored list.',
+          ),
         },
       },
     },

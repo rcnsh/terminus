@@ -95,13 +95,26 @@ test('while the kept passkeys cannot be read, adding one changes nothing and say
   const second = await makeAuthenticator();
   const res = await register(second);
   assert.equal(res.status, 503);
-  assert.match((await res.json()).error, /nothing was changed/);
+  assert.match((await res.json()).error, /nothing was changed; try again in a minute/);
   env.KV.get = get;
   const kept = async () => JSON.parse(await env.KV.get(PASSKEYS_KEY)).map((p) => p.id);
   assert.deepEqual(await kept(), [first.id]);
   assert.equal((await register(second)).status, 201);
   assert.deepEqual(await kept(), [first.id, second.id]);
 });
+
+for (const stored of ['{"not":"a list"}', '[{"id":'])
+  test(`a kept list that is damaged is named to the operator and left as it is: ${stored}`, async () => {
+    const { env, call, challenge } = setup();
+    await env.KV.put(PASSKEYS_KEY, stored);
+    const body = await (await makeAuthenticator()).create(await challenge());
+    const res = await call('/api/admin/passkey/register', { method: 'POST', token: TOKEN, body });
+    assert.equal(res.status, 503);
+    const { error } = await res.json();
+    assert.match(error, /operator:passkeys/);
+    assert.doesNotMatch(error, /try again in a minute/);
+    assert.equal(await env.KV.get(PASSKEYS_KEY), stored);
+  });
 
 test('a challenge to add a passkey checks the token first, and lists the ones kept here', async () => {
   const { call, challenge } = setup();

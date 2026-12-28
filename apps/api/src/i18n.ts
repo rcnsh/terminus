@@ -786,6 +786,8 @@ export const ERRORS_ZH: Record<string, string> = {
   'passkey not accepted': '通行密钥未被接受',
   'the passkeys already added could not be read, so nothing was changed; try again in a minute':
     '无法读取已添加的通行密钥，所以没有更改任何内容；请一分钟后再试',
+  'the passkeys kept in KV under operator:passkeys are damaged, so nothing was changed; repair or delete that key':
+    'KV 中 operator:passkeys 保存的通行密钥已损坏，所以没有更改任何内容；请修复或删除该键',
   'unsupported passkey type': '不支持这种通行密钥',
   'too many passkeys; remove one first': '通行密钥太多，请先删除一个',
   'walkPace must be slow, normal or fast': 'walkPace 必须是 slow、normal 或 fast',
