@@ -14,6 +14,9 @@
     "arrives at whichever listed stop is quicker at the time. A stop's opposite stop",
     "across the road comes with it; don't list both. Say why in 'why'.",
     "",
+    "List the building, not a room. Some have no position in NUSMods' room map,",
+    "so nothing to route a walk from: give those one as \"at\": [lat, lon].",
+    "",
     "Standing in the building, the walk anywhere goes out by these stops too,",
     "so a stop nearby that nobody can walk to is never a short walk from it."
   ],

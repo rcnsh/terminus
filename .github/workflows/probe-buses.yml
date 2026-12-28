@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: "How long to poll"
+        description: "How long to poll (at most 10)"
         default: "3"
       services:
         description: "Services, space-separated (at most 6)"
@@ -53,7 +53,9 @@ jobs:
             esac
           done
           if [ "$TRACE" = true ]; then set -- --trace trace.jsonl; fi
-          python3 probe_buses.py --minutes "$MINUTES" --every "$EVERY" "$@" -- $SERVICES > report.md
-          if [ "$TRACE" = true ]; then echo "--- trace ---"; cat trace.jsonl; echo "--- end trace ---"; fi
+          status=0
+          python3 probe_buses.py --minutes "$MINUTES" --every "$EVERY" "$@" -- $SERVICES > report.md || status=$?
+          if [ "$TRACE" = true ] && [ -f trace.jsonl ]; then echo "--- trace ---"; cat trace.jsonl; echo "--- end trace ---"; fi
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           python3 -c 'import sys; t = sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"); print("::notice title=probe::" + t)' < report.md
+          exit "$status"

@@ -23,7 +23,7 @@ VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$'
 BUILD=$(git rev-list --count HEAD)
 BETA_D1=$(sed -n '/^const BETA = {/,/^};/s/.*d1: "\(.*\)".*/\1/p' apps/api/cloudflare.config.ts)
 [ -n "$BETA_D1" ] || [ $DRY -eq 1 ] || die "the beta's D1 id isn't in apps/api/cloudflare.config.ts yet"
-has_release_keys
+has_release_keys sh.rcn.terminus.beta
 BETA=0
 case "$VERSION" in *-beta.*) BETA=1 ;; esac
 
@@ -101,6 +101,7 @@ cp "$APKS/app-beta-arm64-v8a-release.apk" "$APK"
 cp "$APKS/app-beta-armeabi-v7a-release.apk" "$OUT/terminus-$VERSION-armv7.apk"
 cp "$APKS/app-beta-x86_64-release.apk" "$OUT/terminus-$VERSION-x86_64.apk"
 apks_signed "$APK" "$OUT/terminus-$VERSION-armv7.apk" "$OUT/terminus-$VERSION-x86_64.apk"
+has_push "$APK" "$OUT/terminus-$VERSION-armv7.apk" "$OUT/terminus-$VERSION-x86_64.apk"
 
 echo "== mac"
 CHANNEL=beta BETA_VERSION="$VERSION" BETA_BUILD="$BUILD" RELEASES="$RELEASES" PUBLISH=true scripts/release/package-mac.sh

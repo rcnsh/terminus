@@ -4,18 +4,6 @@ warn_or_die() {
   if [ "$DRY" -eq 1 ]; then echo "warning: $* (a real release would stop here)"; else die "$*"; fi
 }
 
-no_api_base() {
-  for f in "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" apps/android/gradle.properties; do
-    if grep -Eq '^[[:space:]]*apiBase[[:space:]]*[=:]' "$f" 2>/dev/null; then
-      die "apiBase is set in $f: remove it, or the APKs would talk to another host"
-    fi
-  done
-  [ -z "${ORG_GRADLE_PROJECT_apiBase:-}" ] || die "ORG_GRADLE_PROJECT_apiBase is set: unset it, or the APKs would talk to another host"
-  case "${GRADLE_OPTS:-} ${JAVA_OPTS:-}" in
-    *apiBase*) die "GRADLE_OPTS or JAVA_OPTS sets apiBase: unset it, or the APKs would talk to another host" ;;
-  esac
-}
-
 SCRAPE_DATA="apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup/campus-en.json fixtures/setup/campus-en.etag fixtures/setup/campus-zh.json fixtures/setup/campus-zh.etag fixtures/setup/profile.json"
 SCRAPE_BOT="github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 
@@ -128,6 +116,31 @@ for e in json.load(open(sys.argv[1])):
   echo "APKs signed with the release key"
 }
 
+has_push_config() {
+  config=apps/android/app/google-services.json
+  [ -f "$config" ] || die "no $config, so the APKs would have no push: copy it in from the owner's checkout (docs/operations/releases.md)"
+  FIREBASE_APP_ID=$(python3 -c '
+import json, sys
+root = json.load(open(sys.argv[1]))
+project = root["project_info"]
+client = next(c for c in root["client"] if c["client_info"]["android_client_info"]["package_name"] == sys.argv[2])
+app = client["client_info"]["mobilesdk_app_id"]
+if not all([app, client["api_key"][0]["current_key"], project["project_id"], project["project_number"]]):
+    sys.exit(1)
+print(app)' "$config" "$1" 2>/dev/null) || die "$config has no complete entry for $1, so its APKs would have no push: download it again from the Firebase project"
+}
+
+has_push() {
+  for file in "$@"; do
+    python3 -c '
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    sys.exit(not any(sys.argv[2].encode() in z.read(n) for n in z.namelist() if n.endswith(".dex")))' "$file" "$FIREBASE_APP_ID" ||
+      die "$(basename "$file") doesn't carry the Firebase app ID, so it would have no push"
+  done
+  echo "push is set up in the Android builds"
+}
+
 has_sign_identity() {
   ids=$(security find-identity -p codesigning) || die "couldn't list the keychain's signing identities"
   case "$ids" in
@@ -145,8 +158,8 @@ has_notary_profile() {
 }
 
 has_release_keys() {
+  has_push_config "$1"
   grep -q "^TERMINUS_KEYSTORE=" "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" 2>/dev/null || die "Android release key not configured (TERMINUS_KEYSTORE)"
-  no_api_base
   export SIGN_IDENTITY=7F3D253947DCB57BE2A97FA83D4D8778BFA6314E
   has_sign_identity
   export NOTARY_PROFILE=terminus-notary

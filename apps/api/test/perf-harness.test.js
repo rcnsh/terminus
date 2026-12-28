@@ -6,7 +6,7 @@ import http2 from 'node:http2';
 import { mkdtempSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import tls from 'node:tls';
 import vm from 'node:vm';
 import { gunzipSync } from 'node:zlib';
@@ -26,7 +26,7 @@ import {
 import { KeptRuns, reportOfJobs, sameCardAt, sameDayAt, takeJob } from '../../../scripts/perf/ios-runs.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
-import { parseMark as parseMacMark } from '../../../scripts/perf/mac-app.mjs';
+import { benchIn, parseMark as parseMacMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
 import { SteadySpeed, makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
@@ -553,6 +553,12 @@ test('the Mac runner reads only whole marks from the log', () => {
   assert.deepEqual(parseMacMark('perf popover_card 12.3 warm at=1500.0'), { wait: 'popover_card', ms: 12.3, temp: 'warm', at: 1500 });
   assert.equal(parseMacMark('perf popover_card 12.3 tepid at=1500.0'), null);
   assert.equal(parseMacMark(''), null);
+});
+
+test('a Mac bench build is given absolute folders, whatever --out was: it refuses any other', () => {
+  const bench = benchIn({ dir: 'build/mac', name: '8787', base: 'http://localhost:8787' });
+  for (const path of [bench.app, bench.binary, bench.folder]) assert.ok(isAbsolute(path), path);
+  assert.equal(benchIn({ dir: '/tmp/mac', name: '8787' }).folder, '/tmp/mac/state-8787');
 });
 
 test('the Mac runner counts what reached the link within the wait', () => {

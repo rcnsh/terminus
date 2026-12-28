@@ -9,7 +9,7 @@ on:
         options: [https://terminus.run, https://beta.terminus.run]
         default: https://terminus.run
       minutes:
-        description: "How long to record"
+        description: "How long to record (at most 60)"
         default: "10"
       services:
         description: "Services, space-separated"
@@ -21,7 +21,7 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

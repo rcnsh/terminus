@@ -165,7 +165,7 @@ remaining classes when changing this path.
 ## How a room becomes a walk
 
 The NUSMods module replies inspected for about 600 venues contained
-no usable coordinates. `venueToStop` looks up the full code in
+no usable coordinates. `venueToStop` looks up the full code, in any case, in
 [venues.json](../../apps/api/data/venues.json), then the building
 (AS3 for AS3-0307), then that prefix without trailing digits.
 `venueStops` reads the current set every time an account plans a trip.
@@ -216,7 +216,8 @@ Path length misses steep climbs and awkward crossings. Students leave
 LT21 via S17 or LT27 even though University Hall looks nearer. To
 correct a building, replace its stop list with the ones people use in
 [venue-stops.json](../../apps/api/data/src/venue-stops.json), including
-the reason in `why`. From `apps/api` run
+the reason in `why`. If the script says NUSMods has no position for
+the building, add one as `"at": [lat, lon]`. From `apps/api` run
 `python3 scripts/data/walk_routes.py` and review the generated file
 with the override. Order matters because the first entry is the default.
 Check [venue stops](../../apps/api/test/venue-stops.test.js),

@@ -101,7 +101,7 @@ export function fakeAeRows(q, nowMs) {
       ];
     });
   }
-  if (q.includes(`${COL.apperror.stack} AS stack`)) {
+  if (is('apperror') && !q.includes(`${COL.apperror.os} AS os`)) {
     return [
       {
         fingerprint: 'a1f3',

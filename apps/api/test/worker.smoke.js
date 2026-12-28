@@ -168,6 +168,8 @@ test('/api/trip accepts a NUSMods venue code', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
   const { res } = await call('/api/trip?to=COM1-0212&from=PGP', { fetchImpl });
   assert.equal(res.status, 200);
+  const { res: hall } = await call('/api/trip?to=y-perfhall&from=PGP', { fetchImpl });
+  assert.match((await hall.json()).detail, /West Core - Performance Hall/);
 });
 
 test('/docs is the API documentation, rendered from /openapi.json', async () => {

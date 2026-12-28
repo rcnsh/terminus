@@ -1,6 +1,6 @@
 import type { Answer, Env, ResolveInput } from './types.ts';
 import { sgt } from './config.ts';
-import { venueAt, venueToStop } from './timetable/nusmods.ts';
+import { venueAt, venueLabel, venueToStop } from './timetable/nusmods.ts';
 import { appVersion, authConfigured, getSession, readFeedAuthEarly } from './feeds/auth.ts';
 import { candidates, lookUp, parseVersion, versionString } from './feeds/appversion.ts';
 import { fmsConfigured, getBuses } from './feeds/fms.ts';
@@ -76,7 +76,7 @@ function resolveDestination(url: URL) {
   }
 
   const venue = venueToStop(raw);
-  if (venue) return { to: venue.stop, also: [] as string[], from, label: raw.split('-')[0], at: venueAt(raw) };
+  if (venue) return { to: venue.stop, also: [] as string[], from, label: venueLabel(raw), at: venueAt(raw) };
   return null;
 }
 

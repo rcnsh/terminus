@@ -96,15 +96,34 @@ export function painted(lcp) {
   return lcp;
 }
 
+export function sumOfWaits(waits) {
+  const spans = Object.values(waits);
+  const sum = (field) => spans.reduce((total, wait) => total + wait[field], 0);
+  return {
+    ms: sum('ms'),
+    requests: sum('requests'),
+    bytes: sum('bytes'),
+    blocked: sum('blocked'),
+    cls: spans.at(-1).cls,
+    waits,
+    spans,
+  };
+}
+
 const COLD_SHARDS = {
   wifi: { 'app.nofix': 3 },
   slow4g: { firstRun: 2, app: 2, 'firstRun.nofix': 2, 'app.nofix': 3 },
 };
-const SLOWEST_FIRST = ['app.nofix', 'app', 'app.old', 'firstRun.nofix', 'firstRun', 'landing', 'map'];
+const SLOWEST_FIRST = ['app.nofix', 'app', 'app.old', 'firstRun.nofix', 'firstRun', 'landing', 'map', 'map.ahead'];
+const ALONE = ['map', 'map.ahead'];
+const COLD_ONLY = ['map.ahead'];
+
+export const neverTimed = ({ groups, temps }) => (temps.includes('cold') ? [] : groups.filter((group) => COLD_ONLY.includes(group)));
 
 export function jobsFor({ profile, temps, groups, runs }) {
   const jobs = temps.flatMap((temp) =>
     groups.flatMap((group) => {
+      if (temp !== 'cold' && COLD_ONLY.includes(group)) return [];
       const shards = (temp === 'cold' && COLD_SHARDS[profile][group]) || 1;
       let firstRun = 1;
       return Array.from({ length: shards }, (_, shard) => {
@@ -115,7 +134,7 @@ export function jobsFor({ profile, temps, groups, runs }) {
     }),
   );
   jobs.sort((a, b) => SLOWEST_FIRST.indexOf(a.group) - SLOWEST_FIRST.indexOf(b.group));
-  return { together: jobs.filter((job) => job.group !== 'map'), alone: jobs.filter((job) => job.group === 'map') };
+  return { together: jobs.filter((job) => !ALONE.includes(job.group)), alone: jobs.filter((job) => ALONE.includes(job.group)) };
 }
 
 export const USUAL_GROUPS = ['landing', 'firstRun', 'app', 'app.old', 'map', 'firstRun.nofix', 'app.nofix'];
