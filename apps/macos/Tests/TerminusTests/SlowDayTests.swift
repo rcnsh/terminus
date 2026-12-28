@@ -748,6 +748,27 @@ extension TokenStoreTests {
         #expect(shown(launchedOfflineAfterQuitting(app)) == "")
     }
 
+    @MainActor @Test func notGoingPressedUnderYesterdaysListCountsForToday() async throws {
+        defer { try? turnTheServersClock(by: 0) }
+        try turnTheServersClock(by: -1)
+        let app = await today("abc")
+        defer { quit(app) }
+        try turnTheServersClock(by: 0)
+        FakeServer.hold("/api/me/day")
+        app.dayFetched = nil
+        app.planFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { FakeServer.waiting("/api/me/day") == 1 && !app.loading }
+        await pressNotGoing(in: app)
+        FakeServer.releaseNth(0, "/api/me/day", saying: list("abcd"))
+        await until(within: 5) { shown(app).contains("d") }
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.release("/api/me/day")
+        try await takeTheNewestPress(in: app)
+        #expect(app.day?.date == OfflineDay.sgtDate(ServerClock.now))
+        expect("acd", in: app, "Not going was taken")
+    }
+
     @MainActor @Test(arguments: [200, 500]) func yesterdaysRemovalLeavesTodaysListAlone(_ status: Int) async throws {
         let signal = "/api/me/signal"
         let app = await today("")

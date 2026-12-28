@@ -609,7 +609,10 @@ final class AppModel {
     }
 
     func signal(_ action: CardAction) {
-        if action.id == "skipped", let item = day?.items.first(where: { $0.key == action.trip && $0.removable == true }) {
+        let date = listDate
+        if action.id == "skipped", day?.date ?? date == date,
+            let item = day?.items.first(where: { $0.key == action.trip && $0.removable == true })
+        {
             removeFromToday(item)
             return
         }
