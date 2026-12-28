@@ -17,8 +17,9 @@ class MapCreditTest {
 
     @Test
     fun theSheetLeavesTheCreditRoomInAShortWindow() {
-        assertEquals("a phone", 480.dp, sheetMax(clear = 750.dp))
-        assertEquals("a short window", 312.dp, sheetMax(clear = 400.dp))
-        assertEquals("and is still a sheet", 120.dp, sheetMax(clear = 150.dp))
+        assertEquals("a phone", 480.dp, sheetMax(clear = 750.dp, inset = 48.dp))
+        assertEquals("a short window", 312.dp, sheetMax(clear = 400.dp, inset = 48.dp))
+        assertEquals("the buses come before the credit", 288.dp, sheetMax(clear = 330.dp, inset = 48.dp))
+        assertEquals("all there is", 198.dp, sheetMax(clear = 198.dp, inset = 48.dp))
     }
 }

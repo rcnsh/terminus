@@ -271,7 +271,9 @@ internal fun creditLift(height: Int, top: Int, inset: Int, sheet: Int, room: Int
 private val CREDIT_ROOM = 56.dp
 private val STACKED_ROOM = 88.dp
 
-internal fun sheetMax(clear: Dp): Dp = (clear - STACKED_ROOM).coerceIn(120.dp, 480.dp)
+private val SHEET_USABLE = 240.dp
+
+internal fun sheetMax(clear: Dp, inset: Dp): Dp = minOf(480.dp, maxOf(clear - STACKED_ROOM, minOf(clear, SHEET_USABLE + inset)))
 
 private val CREDIT_BESIDE_LOGO = 280.dp
 
@@ -520,7 +522,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                         val room = with(density) { (cover.height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
                         CompositionLocalProvider(
                             LocalSheetRoom provides if (floats) room.coerceAtLeast(120.dp) else null,
-                            LocalSheetMax provides sheetMax(with(density) { (cover.height - cover.top).toDp() }),
+                            LocalSheetMax provides sheetMax(with(density) { (cover.height - cover.top).toDp() }, bottomInset),
                             LocalSheetInset provides if (floats) 0.dp else bottomInset,
                         ) {
                             when (val sheet = drawn.sheet) {
