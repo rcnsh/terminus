@@ -77,7 +77,7 @@ object MapFiles {
                 } catch (e: Exception) {
                     return@collect
                 }
-            use(got)
+            if (change.lang == campusLang()) use(got)
         }
     }
 

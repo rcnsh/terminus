@@ -95,7 +95,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, ::readCampus, ::showCampus)
+            MapFiles.onCampusChange({ _state.value.campus != null }, ::readCampus) { showCampus(it, MapFiles.campusLang()) }
         }
     }
 
@@ -140,9 +140,9 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         return Triple(campus, core, MapGeoJson.routes(campus) to MapGeoJson.stops(campus))
     }
 
-    private fun showCampus(read: Triple<CampusMap, Set<String>, Pair<String, String>>) {
+    private fun showCampus(read: Triple<CampusMap, Set<String>, Pair<String, String>>, lang: String) {
         val (campus, core, lines) = read
-        campusLang = MapFiles.campusLang()
+        campusLang = lang
         _state.update { s ->
             s.copy(campus = campus, core = core, routesJson = lines.first, stopsJson = lines.second).let { it.copy(failed = failed(it)) }
         }
@@ -181,7 +181,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                         noMap()
                         _state.update { it.copy(failed = failed(it)) }
                     } else {
-                        showCampus(withContext(Dispatchers.Default) { readCampus(json) })
+                        showCampus(withContext(Dispatchers.Default) { readCampus(json) }, lang)
                     }
                 } catch (e: CancellationException) {
                     throw e

@@ -106,6 +106,24 @@ class LanguageChangeTest {
         close(p.vm)
     }
 
+    @Test
+    fun aMapCampusLoadedAcrossALanguageChangeIsLoadedAgain() = inBothLanguages { zh ->
+        File(folder, "campus-en.json").delete()
+        val p = RealPhone()
+        val map = MapViewModel(p.app)
+        map.open(dark = false, zh = false)
+        Net.settle()
+        val campus = Net.open().single { it.path == "/api/campus" }
+        zh()
+        campus.reply.complete(Reply(200, campuses.getValue("en")))
+        Net.settle()
+        map.open(dark = false, zh = true)
+        Net.settle()
+        assertEquals(lines("zh"), map.state.value.campus?.lines)
+        close(map)
+        close(p.vm)
+    }
+
     private fun account(p: RealPhone): AccountViewModel {
         val vm = AccountViewModel(p.app)
         Net.settle()
