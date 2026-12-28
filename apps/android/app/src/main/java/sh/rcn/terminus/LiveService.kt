@@ -51,7 +51,7 @@ class LiveService : Service() {
         lastStartId = startId
         if (intent?.getBooleanExtra(EXTRA_FORCE, false) == true) force.set(true)
         val store = Store(this)
-        val cached = KeptCard.toShow(store.lastAnswer()?.first, ServerClock.now())
+        val cached = showable(store.lastAnswer()?.first, ServerClock.now())
         if (runCatching { foreground(cached) }.isFailure) {
             stopSelf()
             return START_NOT_STICKY
@@ -162,8 +162,11 @@ class LiveService : Service() {
         internal fun betweenTripsWakeAt(answer: NextAnswer?, now: Long): Long? =
             listOfNotNull(answer?.card?.remindAtMs, answer?.refreshAtMs).filter { it > now }.minOrNull()?.coerceAtLeast(now + MIN_WAKE_MS)
 
-        internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? =
-            KeptCard.toShow(kept, now)?.takeIf { answer -> !isOld(answer, now) || tripOverAt(answer)?.let { now < it } ?: true }
+        internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? = kept?.takeIf { answer ->
+            val overAt = tripOverAt(answer)
+            if (KeptCard.fromEarlierDay(answer, now)) answer.card?.phase in TRIP_PHASES && overAt != null && now < overAt
+            else !isOld(answer, now) || overAt == null || now < overAt
+        }
 
         private fun tripOverAt(answer: NextAnswer): Long? {
             val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }

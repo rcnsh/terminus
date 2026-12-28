@@ -82,9 +82,15 @@ class WiringTest {
     @Test
     fun theLiveNotificationShowsAndRestartsOnlyForATripThatIsNotOver() {
         val live = source("LiveService")
-        assertTrue("val cached = KeptCard.toShow(store.lastAnswer()?.first, ServerClock.now())" in live)
+        assertTrue("val cached = showable(store.lastAnswer()?.first, ServerClock.now())" in live)
         assertTrue("val answer = showable(kept, ServerClock.now())" in live.substringAfter("private suspend fun run()"))
         assertTrue("LiveService.showable(store.lastAnswer()?.first" in source("widget/Refresher").substringAfter("class RefreshReceiver"))
+    }
+
+    @Test
+    fun everyScreenHearsOfANewLanguage() {
+        val changed = source("ui/MainActivity").substringAfter("before.locales != newConfig.locales").substringBefore("}")
+        for (model in listOf("vm", "account", "buses")) assertTrue(model, "$model.languageChanged()" in changed)
     }
 
     @Test

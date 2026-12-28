@@ -96,6 +96,21 @@ class LiveServiceTest {
     }
 
     @Test
+    fun aRideAcrossMidnightIsShownUntilItIsOver() {
+        val at = { time: String -> parseInstant("2026-08-27T$time:00Z")!! }
+        val riding = golden("riding")
+        val ride = riding.card!!.ride!!.copy(boardMs = at("15:50"), arriveMs = at("16:10"))
+        val card = riding.card.copy(ride = ride, staleAtMs = at("15:58"))
+        val late = riding.copy(asOf = "2026-08-27T15:55:00Z", classAtMs = null, card = card)
+        val over = ride.arriveMs + OfflineDay.CLASS_GRACE_MS
+        for (a in listOf(late, late.copy(card = card.copy(staleAtMs = null)))) {
+            assertEquals(a, LiveService.showable(a, at("16:00")))
+            assertEquals(a, LiveService.showable(a, over - 1))
+            assertNull(LiveService.showable(a, over))
+        }
+    }
+
+    @Test
     fun aTimeWithNoDataBehindItIsNotCountedDown() {
         val a =
             NextAnswer.parse(
