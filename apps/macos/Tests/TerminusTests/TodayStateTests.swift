@@ -38,8 +38,7 @@ extension TodayState {
 
     fileprivate mutating func removeForGood(_ key: String) throws {
         let removal = try remove(key)
-        let isOut = removalTaken(removal)
-        #expect(isOut)
+        removalTaken(removal)
     }
 
     fileprivate mutating func fail(_ removal: Removal) throws -> FailedRemoval {
@@ -48,15 +47,53 @@ extension TodayState {
     }
 }
 
+private func orders(_ count: Int) -> [[Int]] {
+    guard count > 1 else { return [[0]] }
+    return orders(count - 1).flatMap { order in (0..<count).map { at in Array(order[..<at]) + [count - 1] + Array(order[at...]) } }
+}
+
+private enum Tap { case remove, undo, notGoing }
+
+private enum Start: CaseIterable {
+    case listed, removedThenListed, putBackAfterASkip
+
+    var others: String { self == .putBackAfterASkip ? "" : "ac" }
+}
+
+extension TodayState {
+    fileprivate mutating func begin(_ start: Start) throws -> [Tap] {
+        show(try list("abc"), asked: ask())
+        guard start != .listed else { return [.remove, .undo, .remove, .undo] }
+        try removeForGood("b")
+        guard start == .putBackAfterASkip else {
+            show(try list("ac"), asked: ask())
+            return [.undo, .remove, .undo]
+        }
+        skipDay(on: today, press: press())
+        undoTaken(try undo())
+        return [.remove, .undo, .remove]
+    }
+
+    fileprivate mutating func tap(_ tap: Tap) throws -> (inout TodayState, Bool) -> Void {
+        switch tap {
+        case .remove:
+            let removal = try remove("b")
+            return { state, isTaken in if isTaken { state.removalTaken(removal) } else { _ = state.removalFailed(removal) } }
+        case .undo:
+            let undo = try undo()
+            return { state, isTaken in if isTaken { state.undoTaken(undo) } else { _ = state.undoFailed(undo) } }
+        case .notGoing:
+            let mine = press()
+            return { state, isTaken in if isTaken { state.leaveOut("b", on: today, press: mine) } }
+        }
+    }
+}
+
 @Suite struct TodayStateTests {
     private func opened(_ keys: String = "abc") throws -> TodayState {
         var state = TodayState(unansweredUndo: .stands)
         state.show(try list(keys), asked: state.ask())
         return state
-    }
-
-    private func kept(_ state: TodayState) -> String {
-        state.known.filter { !state.isOut($0.key, removable: true) }.map(\.key).joined()
     }
 
     @Test(arguments: ["ab", "ba", "ac", "abc", "cba"]) func removalsThatFailComeBackInTheirOrder(removed: String) throws {
@@ -69,7 +106,6 @@ extension TodayState {
                 out[key] = nil
                 _ = try state.fail(removal)
                 #expect(state.shown == "abcd".filter { out[$0] == nil }, "removed \(removed), failing \(failing)")
-                #expect(kept(state) == state.shown)
             }
         }
     }
@@ -79,9 +115,9 @@ extension TodayState {
         let late = state.ask()
         let removal = try state.remove("b")
         state.show(try list("abcd"), asked: late)
-        #expect(state.shown == "acd" && kept(state) == "acd")
+        #expect(state.shown == "acd")
         let failed = try state.fail(removal)
-        #expect(failed.isShown && state.shown == "abcd" && kept(state) == "abcd")
+        #expect(failed.isShown && state.shown == "abcd")
     }
 
     @Test(arguments: [true, false]) func anUnansweredUndoStandsThroughANewerList(taken: Bool) throws {
@@ -90,9 +126,9 @@ extension TodayState {
         state.show(try list("ac"), asked: state.ask())
         let undo = try state.undo()
         state.show(try list("acd"), asked: state.ask())
-        #expect(state.shown == "abcd" && kept(state) == "abcd")
-        if taken { _ = state.undoTaken(undo) } else { _ = state.undoFailed(undo) }
-        #expect(state.shown == (taken ? "abcd" : "acd") && kept(state) == state.shown)
+        #expect(state.shown == "abcd")
+        if taken { state.undoTaken(undo) } else { _ = state.undoFailed(undo) }
+        #expect(state.shown == (taken ? "abcd" : "acd"))
         state.show(try list("ac"), asked: state.ask())
         #expect(state.shown == "ac", "a list asked for after the answer decides")
     }
@@ -106,20 +142,20 @@ extension TodayState {
         _ = try state.undo()
         #expect(state.shown == "abc")
         _ = state.undoFailed(first)
-        #expect(state.shown == "ac" && kept(state) == "ac")
+        #expect(state.shown == "ac")
     }
 
     @Test(arguments: [true, false]) func aClassPutBackAfterASkipIsAloneUntilBackOnCampus(taken: Bool) throws {
         var state = try opened()
         try state.removeForGood("b")
-        let putBack = state.skipDay(on: today, press: state.press())
-        #expect(putBack.isEmpty && state.shown == "" && kept(state) == "")
+        state.skipDay(on: today, press: state.press())
+        #expect(state.shown == "")
         let undo = try state.undo()
-        #expect(state.shown == "b" && kept(state) == "b")
-        if taken { _ = state.undoTaken(undo) } else { _ = state.undoFailed(undo) }
-        #expect(state.shown == (taken ? "b" : "") && kept(state) == state.shown)
+        #expect(state.shown == "b")
+        if taken { state.undoTaken(undo) } else { _ = state.undoFailed(undo) }
+        #expect(state.shown == (taken ? "b" : ""))
         state.unskipDay()
-        #expect(state.shown == (taken ? "abc" : "ac") && kept(state) == state.shown)
+        #expect(state.shown == (taken ? "abc" : "ac"))
     }
 
     @Test(arguments: [true, false]) func aSkipPressedAfterAnUndoTakesItsClassToo(undoTakenFirst: Bool) throws {
@@ -128,19 +164,17 @@ extension TodayState {
         state.show(try list("ac"), asked: state.ask())
         let undo = try state.undo()
         let skip = state.press()
-        var isBack = undoTakenFirst && state.undoTaken(undo)
-        #expect(isBack == undoTakenFirst)
-        let putBack = state.skipDay(on: today, press: skip)
-        #expect(putBack.isEmpty)
+        if undoTakenFirst { state.undoTaken(undo) }
+        state.skipDay(on: today, press: skip)
         state.show(try list(""), asked: state.ask())
-        isBack = !undoTakenFirst && state.undoTaken(undo)
-        #expect(!isBack && state.shown == "" && kept(state) == "")
+        if !undoTakenFirst { state.undoTaken(undo) }
+        #expect(state.shown == "")
     }
 
     @Test func aRemovalThatFailsAfterASkipSaysTheDayWasSkipped() throws {
         var state = try opened()
         let removal = try state.remove("b")
-        _ = state.skipDay(on: today, press: state.press())
+        state.skipDay(on: today, press: state.press())
         state.show(try list(""), asked: state.ask())
         let failed = try state.fail(removal)
         #expect(failed.wasSkippedSince && state.shown == "")
@@ -154,20 +188,93 @@ extension TodayState {
         var state = TodayState(unansweredUndo: .stands)
         state.start(with: try list("abc"))
         let removal = try state.remove("b")
-        #expect(state.shown == "ac" && kept(state) == "ac")
+        #expect(state.shown == "ac")
         _ = try state.undo()
-        #expect(kept(state) == "abc")
+        #expect(state.shown == "abc")
         let failed = try state.fail(removal)
-        #expect(failed.wasPutBack && state.shown == "abc" && kept(state) == "abc")
+        #expect(failed.wasPutBack && state.shown == "abc")
     }
 
     @Test func yesterdaysPressesLeaveTodaysListAlone() throws {
         var state = try opened()
         let removal = try state.remove("b")
-        _ = state.skipDay(on: today, press: state.press())
+        state.skipDay(on: today, press: state.press())
         state.show(try list("abc", on: "2026-08-28"), asked: state.listsAsked)
-        #expect(state.shown == "abc" && kept(state) == "abc")
+        #expect(state.shown == "abc")
         _ = state.removalFailed(removal)
-        #expect(state.shown == "abc" && kept(state) == "abc")
+        #expect(state.shown == "abc")
+    }
+
+    @Test(arguments: Start.allCases, [true, false])
+    fileprivate func theLastPressTakenDecidesWhateverOrderTheRepliesComeIn(start: Start, notGoing: Bool) throws {
+        var first = TodayState(unansweredUndo: .stands)
+        var taps = try first.begin(start)
+        if notGoing { taps.insert(.notGoing, at: 1) }
+        for order in orders(taps.count) {
+            for outcomes in 0..<(1 << taps.count) {
+                var state = first
+                let replies = try taps.map { try state.tap($0) }
+                for n in order { replies[n](&state, outcomes & (1 << n) != 0) }
+                let last = taps.indices.last { outcomes & (1 << $0) != 0 }.map { taps[$0] }
+                let isBack = last.map { $0 == .undo } ?? (start != .removedThenListed)
+                let expected = start.others.isEmpty ? (isBack ? "b" : "") : (isBack ? "abc" : "ac")
+                #expect(state.shown == expected, "\(start), \(taps), replies \(order), taken \(String(outcomes, radix: 2))")
+            }
+        }
+    }
+
+    @Test func aFailedRemovalDoesNotKeepARowOnlyItsUndoneUndoShowed() throws {
+        var state = try opened()
+        try state.removeForGood("b")
+        state.show(try list("ac"), asked: state.ask())
+        let first = try state.undo()
+        let removal = try state.remove("b")
+        let second = try state.undo()
+        _ = state.undoFailed(first)
+        _ = state.removalFailed(removal)
+        #expect(state.shown == "abc", "the second undo is unanswered")
+        _ = state.undoFailed(second)
+        #expect(state.shown == "ac")
+    }
+
+    @Test func notGoingOutlivesAnEarlierRemovalThatFails() throws {
+        var state = try opened()
+        let removal = try state.remove("b")
+        state.leaveOut("b", on: today, press: state.press())
+        let failed = try state.fail(removal)
+        #expect(state.shown == "ac" && !failed.isShown)
+    }
+
+    @Test func notGoingAnsweredAfterALaterUndoWasPressedLeavesTheClassIn() throws {
+        var state = try opened()
+        _ = try state.remove("b")
+        let notGoing = state.press()
+        let undo = try state.undo()
+        state.leaveOut("b", on: today, press: notGoing)
+        #expect(state.shown == "abc")
+        state.undoTaken(undo)
+        #expect(state.shown == "abc")
+    }
+
+    @Test func aClassPutBackAfterASkipSurvivesALaterRemovalAndUndoThatFail() throws {
+        var state = try opened()
+        try state.removeForGood("b")
+        state.skipDay(on: today, press: state.press())
+        state.undoTaken(try state.undo())
+        let removal = try state.remove("b")
+        let undo = try state.undo()
+        _ = state.removalFailed(removal)
+        _ = state.undoFailed(undo)
+        #expect(state.shown == "b")
+    }
+
+    @Test func aRemovalThatFailsLeavesOutWhatANotGoingTookBeforeIt() throws {
+        var state = try opened()
+        let notGoing = state.press()
+        let removal = try state.remove("b")
+        state.leaveOut("b", on: today, press: notGoing)
+        state.show(try list("ac"), asked: state.ask())
+        _ = state.removalFailed(removal)
+        #expect(state.shown == "ac")
     }
 }

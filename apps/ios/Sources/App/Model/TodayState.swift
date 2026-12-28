@@ -16,13 +16,19 @@ struct TodayState {
         fileprivate let at: Int
         fileprivate let whole: [DayPlan.Item]
         fileprivate let asked: Int
+        fileprivate let under: Int
+        fileprivate let restsOnUndo: Int?
     }
 
     struct Undo {
         let key: String
         let date: String?
         let press: Int
-        fileprivate let removal: Int?
+    }
+
+    enum KeptMark: Equatable {
+        case out(untilList: Int)
+        case back(untilList: Int, outlivesSkip: Bool)
     }
 
     struct FailedRemoval {
@@ -31,24 +37,22 @@ struct TodayState {
         let wasSkippedSince: Bool
     }
 
-    private struct Gone {
-        let date: String?
-        var untilList = Int.max
-    }
+    private struct Press {
+        enum Kind { case out, back }
 
-    private struct PutBack {
-        let item: DayPlan.Item
-        let whole: [DayPlan.Item]
+        let kind: Kind
+        let number: Int
         let date: String?
-        var untilList = 0
-        var isAnswered = false
-        var isOnlyHere = false
+        var item: DayPlan.Item?
+        var whole: [DayPlan.Item] = []
+        var untilList = Int.max
+        var isTaken = false
     }
 
     private struct Skipped {
         let date: String?
+        let press: Int
         let untilList: Int
-        var putBack: Set<String>
     }
 
     var day: DayPlan?
@@ -61,12 +65,10 @@ struct TodayState {
     private var listShown = 0
     private var newestList = 0
     private var leaving: [(item: DayPlan.Item, whole: [DayPlan.Item])] = []
-    private var gone: [String: Gone] = [:]
-    private var undone: Set<String> = []
-    private var putBackByHand: Set<String> = []
-    private var takenOut: [String: PutBack] = [:]
-    private var putBack: [String: PutBack] = [:]
-    private var newestRemoval: [String: Int] = [:]
+    private var pressed: [String: [Press]] = [:]
+    private var failedRemovals: [String: [Removal]] = [:]
+    private var failedUndos: Set<Int> = []
+    private var newestRemoval: [String: Removal] = [:]
     private var newestUndo: [String: Int] = [:]
     private var skipped: Skipped?
 
@@ -126,79 +128,70 @@ extension TodayState {
 
     mutating func show(_ list: DayPlan, asked: Int) {
         (day, listed, listShown) = (list, list.items, asked)
-        putBack = putBack.filter { _, back in
-            back.untilList > asked || (!back.isAnswered && unansweredUndo == .givesWayToNewerLists)
-        }
-        for key in putBack.keys { putBack[key]?.isOnlyHere = false }
-        listPutBacks()
-        day?.items = listed ?? []
-        hideWhatIsOut()
+        failedRemovals = [:]
+        refresh()
     }
-
-    var known: [DayPlan.Item] { listed ?? day?.items ?? [] }
 
     func isOut(_ key: String, removable: Bool) -> Bool {
-        if removable, isSkipped, skipped?.putBack.contains(key) == false { return true }
-        guard let gone = gone[key], !undone.contains(key) else { return false }
-        return gone.untilList > listShown && gone.date == day?.date
+        let last = last(key, on: day?.date)
+        if removable, let skipped, skipped.untilList > listShown, isSkipped(last, on: day?.date) { return true }
+        return last.map { $0.kind == .out && $0.untilList > listShown } ?? false
     }
 
-    private func isOut(_ item: DayPlan.Item) -> Bool { isOut(item.key, removable: item.removable == true) }
+    private func last(_ key: String, on date: String?) -> Press? { pressed[key]?.last { $0.date == date } }
 
-    private var isSkipped: Bool { skipped.map { $0.untilList > listShown && $0.date == day?.date } ?? false }
-
-    private func isSkippedSince(_ back: PutBack) -> Bool {
-        skipped.map { $0.date == back.date && back.item.removable == true && !$0.putBack.contains(back.item.key) } ?? false
+    private func isSkipped(_ last: Press?, on date: String?) -> Bool {
+        guard let skipped, skipped.date == date else { return false }
+        return last.map { $0.kind == .out || $0.number < skipped.press } ?? true
     }
 
-    private mutating func hideWhatIsOut() {
-        guard let left = day?.items.filter({ !isOut($0) }) else { return }
-        day?.items = left
-    }
-
-    private mutating func listPutBacks() {
-        for back in putBack.values.sorted(by: { ($0.item.startsAt, $0.item.key) < ($1.item.startsAt, $1.item.key) }) {
-            list(back)
+    private func missing(_ key: String) -> (item: DayPlan.Item, whole: [DayPlan.Item])? {
+        let last = last(key, on: day?.date)
+        let isSkipped = isSkipped(last, on: day?.date)
+        if let last, last.kind == .back, last.untilList > listShown, let item = last.item, !(isSkipped && item.removable == true) {
+            return (item, last.whole)
         }
+        let removals = pressed[key]?.filter { $0.date == day?.date && $0.kind == .out } ?? []
+        let failed = failedRemovals[key]?.last { removal in
+            guard removal.date == day?.date,
+                !removals.contains(where: { $0.number > removal.press || $0.untilList > removal.under })
+            else { return false }
+            if let undo = removal.restsOnUndo, failedUndos.contains(undo) { return false }
+            return !(isSkipped && removal.item.removable == true && (skipped?.untilList ?? 0) > removal.asked)
+        }
+        return failed.map { ($0.item, $0.whole) }
     }
 
-    private mutating func list(_ back: PutBack) {
-        guard var rows = listed else { return }
-        let key = back.item.key
-        let isMissing = back.date == day?.date && !rows.contains { $0.key == key }
-        if isMissing { putBack[key]?.isOnlyHere = true }
-        guard isMissing, back.untilList > listShown else { return }
-        rows.putBack(back.item, asIn: back.whole)
-        listed = rows
-    }
-
-    private mutating func showPutBack(_ key: String) {
-        guard let back = putBack[key] else { return }
-        list(back)
-        guard back.date == day?.date, back.untilList > listShown, !isOut(back.item) else { return }
-        day?.items.putBack(listed?.first { $0.key == key } ?? back.item, asIn: listed ?? back.whole)
+    private mutating func refresh() {
+        guard day != nil, let listed else { return }
+        var rows = listed
+        let keys = Set(pressed.keys).union(failedRemovals.keys).filter { key in !listed.contains { $0.key == key } }
+        let back = keys.compactMap(missing).sorted { ($0.item.startsAt, $0.item.key) < ($1.item.startsAt, $1.item.key) }
+        for row in back { rows.putBack(row.item, asIn: row.whole) }
+        rows.removeAll { isOut($0.key, removable: $0.removable == true) }
+        day?.items = rows
     }
 }
 
 extension TodayState {
     mutating func remove(_ item: DayPlan.Item) -> Removal? {
         guard let day else { return nil }
-        let at = day.items.firstIndex { $0.key == item.key } ?? 0
+        if listed == nil { listed = day.items }
+        let key = item.key
+        let at = day.items.firstIndex { $0.key == key } ?? 0
         let before = day.items.indices.contains(at + 1) ? day.items[at + 1].key : nil
         var whole = day.items
-        leaving.removeAll { $0.item.key == item.key }
+        leaving.removeAll { $0.item.key == key }
         for row in leaving { whole.putBack(row.item, asIn: row.whole) }
         leaving.append((item, whole))
-        gone[item.key] = Gone(date: day.date)
-        undone.remove(item.key)
-        putBackByHand.remove(item.key)
-        takenOut[item.key] = PutBack(item: item, whole: whole, date: day.date)
-        putBack[item.key] = nil
-        self.day?.items.removeAll { $0.key == item.key }
+        let undo = last(key, on: day.date).flatMap { $0.kind == .back && !($0.isTaken && $0.untilList <= listShown) ? $0.number : nil }
+        let removal = Removal(
+            item: item, date: day.date, press: press(), at: at, whole: whole, asked: listsAsked, under: listShown, restsOnUndo: undo)
+        pressed[key, default: []].append(Press(kind: .out, number: removal.press, date: day.date))
+        newestRemoval[key] = removal
         removed = note(item, at: at, before: before)
-        let mine = press()
-        newestRemoval[item.key] = mine
-        return Removal(item: item, date: day.date, press: mine, at: at, whole: whole, asked: listsAsked)
+        refresh()
+        return removal
     }
 
     private mutating func note(_ item: DayPlan.Item, at: Int, before: String?, failed: Bool = false) -> Removed {
@@ -206,89 +199,86 @@ extension TodayState {
         return Removed(id: notes, item: item, at: at, before: before, failed: failed)
     }
 
-    mutating func removalTaken(_ removal: Removal) -> Bool {
-        let key = removal.item.key
-        guard newestRemoval[key] == removal.press else { return false }
-        leaving.removeAll { $0.item.key == key }
+    private mutating func taken(_ key: String, press: Int) {
+        guard let its = pressed[key]?.first(where: { $0.number == press }) else { return }
         let until = listsAsked + 1
-        gone[key]?.untilList = until
-        return gone[key] != nil && !undone.contains(key)
+        pressed[key]?.removeAll { $0.date == its.date && $0.number < press }
+        guard let at = pressed[key]?.firstIndex(where: { $0.number == press }) else { return }
+        pressed[key]?[at].isTaken = true
+        pressed[key]?[at].untilList = until
+        refresh()
+    }
+
+    private mutating func failed(_ key: String, press: Int) -> Bool {
+        guard pressed[key]?.contains(where: { $0.number == press }) == true else { return false }
+        pressed[key]?.removeAll { $0.number == press }
+        return true
+    }
+
+    private mutating func hasLeft(_ removal: Removal) {
+        if newestRemoval[removal.item.key]?.press == removal.press { leaving.removeAll { $0.item.key == removal.item.key } }
+    }
+
+    mutating func removalTaken(_ removal: Removal) {
+        hasLeft(removal)
+        taken(removal.item.key, press: removal.press)
     }
 
     mutating func removalFailed(_ removal: Removal) -> FailedRemoval? {
-        let item = removal.item
-        guard newestRemoval[item.key] == removal.press else { return nil }
-        leaving.removeAll { $0.item.key == item.key }
-        gone[item.key] = nil
-        undone.remove(item.key)
-        if removed?.item.key == item.key { removed = nil }
-        let row = listed?.first { $0.key == item.key }
-        let wasSkippedSince =
-            skipped.map { $0.date == removal.date && $0.untilList > removal.asked && !$0.putBack.contains(item.key) } ?? false
-        let isShown = day != nil && day?.date == removal.date && !(wasSkippedSince && row == nil) && !isOut(item)
-        if isShown { day?.items.putBack(row ?? item, asIn: row == nil ? removal.whole : listed ?? []) }
-        return FailedRemoval(isShown: isShown, wasPutBack: putBackByHand.contains(item.key), wasSkippedSince: wasSkippedSince)
+        let key = removal.item.key
+        hasLeft(removal)
+        if failed(key, press: removal.press) {
+            failedRemovals[key, default: []].append(removal)
+            failedRemovals[key]?.sort { $0.press < $1.press }
+        }
+        refresh()
+        guard newestRemoval[key]?.press == removal.press else { return nil }
+        if removed?.item.key == key { removed = nil }
+        let isShown = day?.date == removal.date && day?.items.contains { $0.key == key } == true
+        let wasSkippedSince = isSkipped(last(key, on: removal.date), on: removal.date) && (skipped?.untilList ?? 0) > removal.asked
+        return FailedRemoval(
+            isShown: isShown, wasPutBack: newestUndo[key, default: 0] > removal.press, wasSkippedSince: wasSkippedSince)
     }
 
     mutating func sayFailed(_ removal: Removal) {
         removed = note(removal.item, at: removal.at, before: removal.item.key, failed: true)
     }
 
-    mutating func leaveOut(_ key: String, on date: String) {
-        gone[key] = Gone(date: date, untilList: listsAsked + 1)
-        undone.remove(key)
-        putBack[key] = nil
-        if day?.date == date { day?.items.removeAll { $0.key == key } }
+    mutating func leaveOut(_ key: String, on date: String, press: Int) {
+        guard pressed[key]?.contains(where: { $0.date == date && $0.isTaken && $0.number > press }) != true else { return }
+        pressed[key, default: []].append(Press(kind: .out, number: press, date: date))
+        pressed[key]?.sort { $0.number < $1.number }
+        taken(key, press: press)
     }
 }
 
 extension TodayState {
     mutating func undoRemoval() -> Undo? {
-        guard let note = removed, !note.failed else { return nil }
+        guard let note = removed, !note.failed, let removal = newestRemoval[note.item.key] else { return nil }
         removed = nil
         let key = note.item.key
-        let mine = press()
+        let undo = Undo(key: key, date: removal.date, press: press())
         undoing.insert(key)
-        undone.insert(key)
-        putBackByHand.insert(key)
-        newestUndo[key] = mine
-        skipped?.putBack.insert(key)
-        putBack[key] = takenOut[key]
-        let until = unansweredUndo == .stands ? Int.max : listsAsked + 1
-        putBack[key]?.untilList = until
-        showPutBack(key)
-        return Undo(key: key, date: takenOut[key]?.date, press: mine, removal: newestRemoval[key])
+        newestUndo[key] = undo.press
+        pressed[key, default: []].append(
+            Press(
+                kind: .back, number: undo.press, date: removal.date, item: removal.item, whole: removal.whole,
+                untilList: unansweredUndo == .stands ? .max : listsAsked + 1))
+        refresh()
+        return undo
     }
 
-    func isNewest(_ undo: Undo) -> Bool { newestRemoval[undo.key] == undo.removal }
-
-    mutating func undoTaken(_ undo: Undo) -> Bool {
+    mutating func undoTaken(_ undo: Undo) {
         answered(undo)
-        guard isNewest(undo) else { return false }
-        let key = undo.key
-        if undone.remove(key) != nil { gone[key] = nil }
-        putBack[key]?.isAnswered = true
-        guard let back = putBack[key], !isSkippedSince(back) else { return false }
-        let until = listsAsked + 1
-        putBack[key]?.untilList = until
-        showPutBack(key)
-        return true
+        taken(undo.key, press: undo.press)
     }
 
-    mutating func undoFailed(_ undo: Undo) -> Int? {
+    mutating func undoFailed(_ undo: Undo) -> Bool {
         answered(undo)
-        guard isNewest(undo) else { return nil }
-        let key = undo.key
-        let wasUndone = undone.remove(key) != nil
-        newestUndo[key] = nil
-        skipped?.putBack.remove(key)
-        if putBack.removeValue(forKey: key)?.isOnlyHere == true {
-            listed?.removeAll { $0.key == key }
-            day?.items.removeAll { $0.key == key }
-        }
-        hideWhatIsOut()
-        guard wasUndone, let until = gone[key]?.untilList, until != .max else { return nil }
-        return until
+        failedUndos.insert(undo.press)
+        _ = failed(undo.key, press: undo.press)
+        refresh()
+        return newestRemoval[undo.key].map { $0.press < undo.press } ?? false
     }
 
     private mutating func answered(_ undo: Undo) {
@@ -297,29 +287,31 @@ extension TodayState {
 }
 
 extension TodayState {
-    mutating func skipDay(on date: String?, press: Int) -> Set<String> {
-        let wasSkipped = isSkipped
-        let since = Set(newestUndo.filter { $0.value > press }.keys)
-        skipped = Skipped(date: date, untilList: listsAsked + 1, putBack: since)
-        if unansweredUndo == .stands {
-            let until = listsAsked + 1
-            for key in putBack.keys where !since.contains(key) { putBack[key]?.untilList = until }
-        }
-        if wasSkipped, !isSkipped, let listed { day?.items = listed }
-        hideWhatIsOut()
-        return since
+    mutating func skipDay(on date: String?, press: Int) {
+        skipped = Skipped(date: date, press: press, untilList: listsAsked + 1)
+        refresh()
     }
 
     mutating func unskipDay(kept: DayPlan? = nil) {
-        let wasSkipped = isSkipped
         skipped = nil
-        guard let date = day?.date else { return }
-        if listed == nil, let kept, kept.date == date {
-            day?.items = kept.items
-        } else if wasSkipped, let listed {
-            day?.items = listed
+        if listShown == 0, let kept, kept.date == day?.date { listed = kept.items }
+        refresh()
+    }
+
+    func keptMark(_ key: String, on date: String?) -> KeptMark? {
+        guard let last = pressed[key]?.last(where: { $0.date == date && ($0.kind == .back || $0.isTaken) }) else { return nil }
+        switch last.kind {
+        case .out: return .out(untilList: last.untilList)
+        case .back: return .back(untilList: last.untilList, outlivesSkip: !isSkipped(last, on: date))
         }
-        hideWhatIsOut()
-        for key in putBack.keys.sorted() { showPutBack(key) }
+    }
+
+    func keysPressed(on date: String?) -> [String] { pressed.filter { $0.value.contains { $0.date == date } }.keys.sorted() }
+
+    func keysOutlivingSkip(on date: String) -> Set<String> {
+        Set(
+            pressed.keys.filter { key in
+                if case .back(_, outlivesSkip: true) = keptMark(key, on: date) { true } else { false }
+            })
     }
 }

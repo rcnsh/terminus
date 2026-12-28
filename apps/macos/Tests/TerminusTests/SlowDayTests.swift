@@ -595,6 +595,27 @@ extension TokenStoreTests {
         expect("abc", in: app, "put back again")
     }
 
+    @MainActor @Test func aRowOnlyAFailedUndoShowedGoesWhenEverythingSinceFails() async throws {
+        let app = try await removedAndGoneFromTheList()
+        defer { quit(app) }
+        await undo(in: app)
+        try await remove("b", from: app)
+        await undo(in: app)
+        for _ in 0..<3 { try await answerNext(500, in: app) }
+        expect("ac", in: app, "only the first removal was taken")
+    }
+
+    @MainActor @Test func aClassPutBackInASkippedDayStaysWhenALaterRemovalAndUndoFail() async throws {
+        let app = try await removedAndGoneFromTheList(skipping: true)
+        defer { quit(app) }
+        await undo(in: app)
+        try await answerNext(200, in: app)
+        try await remove("b", from: app)
+        await undo(in: app)
+        for _ in 0..<2 { try await answerNext(500, in: app) }
+        expect("b", in: app, "the first undo was taken")
+    }
+
     @MainActor @Test func anUndoThatFailsTakesOutItsClassWhateverWasPutBackSince() async throws {
         let app = try await removedAndGoneFromTheList()
         defer { quit(app) }

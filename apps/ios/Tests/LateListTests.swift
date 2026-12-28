@@ -794,7 +794,11 @@ private let whole = [morning, gapHome, afternoon, home]
                 await undo(on: app)
                 await release(FakeServer.day, 0, say: reply(try list()))
                 await assertShown(app, whole)
-                if how == "the list" { try await remove(afternoon, from: app) } else { app.leaveOut(afternoon, on: "2026-08-27") }
+                if how == "the list" {
+                    try await remove(afternoon, from: app)
+                } else {
+                    app.leaveOut(afternoon, on: "2026-08-27", press: app.pressed())
+                }
                 await release(signal, 0, say: fails ? .init(status: 500) : reply(try answer("class-bus")))
                 let what = "\(how), the undo fails: \(fails)"
                 await assertShown(app, [morning, gapHome, home], what)
@@ -1207,5 +1211,134 @@ private let whole = [morning, gapHome, afternoon, home]
         ServerClock.assume(skew: parseISODate("2026-08-28T01:00:00Z")!.timeIntervalSinceNow)
         app.dropEarlierDays()
         XCTAssertNil(app.removed)
+    }
+
+    private func answerNext(_ status: Int? = nil) async throws {
+        let taken = reply(try answer("class-walk"))
+        await release(signal, 0, say: status.map { .init(status: $0) } ?? taken)
+    }
+
+    private func assertEverywhere(_ rows: [String], on app: AppModel, _ why: String, line: UInt = #line) async {
+        await assertShown(app, rows, why, line: line)
+        await assertKept(rows, why, line: line)
+    }
+
+    func testARowOnlyAFailedUndoShowedGoesWhenEverythingSinceFails() async throws {
+        let app = try await removedThenListed()
+        await undo(on: app)
+        try await remove(afternoon, from: app)
+        await undo(on: app)
+        for _ in 0..<3 { try await answerNext(500) }
+        await assertEverywhere(without, on: app, "only the first removal was taken")
+    }
+
+    func testNotGoingStandsThoughAnEarlierRemovalFails() async throws {
+        let app = try await today()
+        try await remove(afternoon, from: app)
+        app.leaveOut(afternoon, on: "2026-08-27", press: app.pressed())
+        try await answerNext(500)
+        await assertEverywhere(without, on: app, "Not going was taken")
+        XCTAssertNil(app.removed)
+    }
+
+    func testAnUndoPressedAfterNotGoingStandsThoughNotGoingIsAnsweredFirst() async throws {
+        for undoFails in [false, true] {
+            let app = try await today()
+            try await remove(afternoon, from: app)
+            let notGoing = app.pressed()
+            await undo(on: app)
+            app.leaveOut(afternoon, on: "2026-08-27", press: notGoing)
+            await assertEverywhere(whole, on: app, "the undo was pressed last")
+            await release(signal, 1, say: undoFails ? .init(status: 500) : reply(try answer("class-bus")))
+            await assertEverywhere(undoFails ? without : whole, on: app, "the undo fails: \(undoFails)")
+        }
+    }
+
+    func testNotGoingOnAnAlertPressedBeforeAnUndoLeavesTheClassIn() async throws {
+        _ = try await today()
+        let app = AppModel.shared
+        app.signedIn(token: Self.token, anonymous: true)
+        KeptClock.keep()
+        await askForAList(app)
+        await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
+        await assertShown(app, whole)
+        try await remove(afternoon, from: app)
+        let alert = Task { await TripSync.skip(trip: afternoon, shownAt: Date()) }
+        await out(signal, 2)
+        await undo(on: app)
+        await release(signal, 1, say: reply(try answer("class-walk")))
+        await alert.value
+        await assertShown(app, whole, "the undo was pressed last")
+        XCTAssertEqual(WidgetStore.day()?.items.map(\.key), whole)
+    }
+
+    func testAClassPutBackInASkippedDayStaysWhenALaterRemovalAndUndoFail() async throws {
+        for undoFailsFirst in [false, true] {
+            let app = try await today()
+            try await remove(afternoon, from: app)
+            try await answerNext()
+            try await skipTheDay(app)
+            await undo(on: app)
+            try await answerNext()
+            await assertEverywhere([afternoon], on: app, "put back")
+            try await remove(afternoon, from: app)
+            await undo(on: app)
+            await release(signal, undoFailsFirst ? 1 : 0, say: .init(status: 500))
+            try await answerNext(500)
+            await assertEverywhere([afternoon], on: app, "undo fails first: \(undoFailsFirst)")
+        }
+    }
+
+    func testTheKeptListFollowsTheLastPressTakenInEveryReplyOrder() throws {
+        let day = "2026-08-27"
+        let orders = [0, 1, 2].flatMap { a in [0, 1, 2].filter { $0 != a }.map { b in [a, b, 3 - a - b] } }
+        for isSkipped in [false, true] {
+            for order in orders {
+                for outcomes in 0..<8 {
+                    (KeptDay.asked, Shared.lastDay) = (.init(last: KeptDay.asked.last), nil)
+                    var state = TodayState(unansweredUndo: .givesWayToNewerLists)
+                    func mark() { KeptDay.mark(afternoon, on: day, as: state.keptMark(afternoon, on: day)) }
+                    func remove() throws -> TodayState.Removal {
+                        let row = try XCTUnwrap(state.day?.items.first { $0.key == afternoon })
+                        KeptDay.removing(afternoon, on: day)
+                        return try XCTUnwrap(state.remove(row))
+                    }
+                    func show(_ data: Data) throws {
+                        state.listsAsked = KeptDay.ask()
+                        state.show(try JSONDecoder().decode(DayPlan.self, from: data), asked: state.listsAsked)
+                        KeptDay.keep(data, asked: state.listsAsked, at: ServerClock.now)
+                    }
+                    try show(list(date: day))
+                    state.removalTaken(try remove())
+                    mark()
+                    if isSkipped {
+                        state.skipDay(on: day, press: state.press())
+                        KeptDay.skipDay(on: day, except: state.keysOutlivingSkip(on: day))
+                    } else {
+                        try show(list(without: [afternoon], date: day))
+                    }
+                    let first = try XCTUnwrap(state.undoRemoval())
+                    mark()
+                    let removal = try remove()
+                    let second = try XCTUnwrap(state.undoRemoval())
+                    mark()
+                    for n in order {
+                        let isTaken = outcomes & (1 << n) != 0
+                        switch n {
+                        case 1: if isTaken { state.removalTaken(removal) } else { _ = state.removalFailed(removal) }
+                        default:
+                            let undo = n == 0 ? first : second
+                            if isTaken { state.undoTaken(undo) } else { _ = state.undoFailed(undo) }
+                        }
+                        mark()
+                    }
+                    let isBack = [2, 1, 0].first { outcomes & (1 << $0) != 0 }.map { $0 != 1 } ?? false
+                    let rows = isSkipped ? (isBack ? [afternoon] : []) : (isBack ? whole : without)
+                    let what = "skipped: \(isSkipped), replies \(order), taken \(String(outcomes, radix: 2))"
+                    XCTAssertEqual(state.day?.items.map(\.key), rows, what)
+                    XCTAssertEqual(WidgetStore.day()?.items.map(\.key), rows, "kept, \(what)")
+                }
+            }
+        }
     }
 }

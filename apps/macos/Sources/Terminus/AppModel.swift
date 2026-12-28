@@ -391,7 +391,7 @@ final class AppModel {
 
     private func answered(_ action: CardAction, on date: String?, press: Int, for token: String) {
         switch action.id {
-        case "away": _ = todayState.skipDay(on: date, press: press)
+        case "away": todayState.skipDay(on: date, press: press)
         case "back": todayState.unskipDay()
         default: return
         }
@@ -401,7 +401,7 @@ final class AppModel {
     private func keepDay(for token: String) {
         if day?.raw == nil { day?.raw = Kept.rawBody(.day) }
         guard let day, var raw = day.raw else { return }
-        let rows = todayState.known
+        let rows = day.items
         for at in rows.indices.reversed() {
             guard let taken = takenRows[rows[at].key], taken.date == day.date, DayPlan.row(rows[at].key, of: raw) == nil else { continue }
             raw = DayPlan.raw(raw, with: taken.row, before: rows.indices.contains(at + 1) ? rows[at + 1].key : nil)
@@ -507,13 +507,14 @@ final class AppModel {
         Task {
             let message = await send(token: token, showingError: false) { api in
                 let a = try await api.signal(CardAction(id: "skipped", label: "", trip: item.key))
-                if gen == self.session { _ = self.todayState.removalTaken(removal) }
+                if gen == self.session { self.todayState.removalTaken(removal) }
                 return a
             }
-            guard gen == session, let message, let failed = todayState.removalFailed(removal) else { return }
+            guard gen == session, let message else { return }
+            let failed = todayState.removalFailed(removal)
             if removed == nil { removedTask?.cancel() }
             keepDay(for: token)
-            guard !failed.wasPutBack, !failed.wasSkippedSince else { return }
+            guard let failed, !failed.wasPutBack, !failed.wasSkippedSince else { return }
             removeFailed = (item.key, message)
             removeFailedTask?.cancel()
             removeFailedTask = Task {
@@ -532,7 +533,7 @@ final class AppModel {
             let failed = await send(token: token) { api in
                 let a = try await api.signal(CardAction(id: "reset", label: "", trip: undo.key))
                 if gen == self.session {
-                    _ = self.todayState.undoTaken(undo)
+                    self.todayState.undoTaken(undo)
                     self.keepDay(for: token)
                 }
                 return a

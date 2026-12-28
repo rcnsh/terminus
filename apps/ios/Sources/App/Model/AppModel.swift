@@ -209,7 +209,10 @@ final class AppModel {
             }
             if let d = WidgetStore.day() {
                 dayPane = .of(kept: d, now: now)
-                if d.isFor(now) { (day, dayAt) = (d, Shared.lastDayAt) }
+                if d.isFor(now) {
+                    todayState.start(with: d)
+                    dayAt = Shared.lastDayAt
+                }
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
@@ -385,6 +388,7 @@ final class AppModel {
         signalling = false
         askingMe = false
         todayState.forgetAccount()
+        KeptDay.forgetAccount()
         openBuses = nil
         answers = [:]
         letCardGo?.cancel()
@@ -551,6 +555,7 @@ final class AppModel {
 
     private var loadTask: Task<Void, Never>?
     private var loadID = 0
+    private var dayAsks = 0
     private var waitingForFix = false
     private var second: Task<Void, Never>?
 
@@ -726,9 +731,9 @@ final class AppModel {
         dayAsking = (gen, Lang.header, placed, loc)
         let mine = KeptDay.ask()
         let askedOn = OfflineDay.sgtDate(ServerClock.now)
-        todayState.listsAsked = mine
+        dayAsks = mine
         return Task {
-            defer { if mine == todayState.listsAsked { dayAsking = nil } }
+            defer { if mine == dayAsks { dayAsking = nil } }
             do {
                 let (d, data, lang) = try await Api(token: token).day(
                     lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
@@ -746,7 +751,7 @@ final class AppModel {
                 dayLang = lang
             } catch {
                 guard gen == session, !Task.isCancelled else { return }
-                if mine == todayState.listsAsked { (dayFetched, dayAsking) = (nil, nil) }
+                if mine == dayAsks { (dayFetched, dayAsking) = (nil, nil) }
                 dayPane.dayFailed()
                 dropListFromElsewhere()
             }
@@ -770,12 +775,16 @@ final class AppModel {
             do {
                 let a = try await Api(token: token).signal(action)
                 guard gen == session else { return }
+                countLists()
                 switch action.id {
-                case "skipped": leaveOut(action.trip, on: date)
-                case "away": KeptDay.skipDay(on: date, except: todayState.skipDay(on: date, press: mine))
+                case "skipped": leaveOut(action.trip, on: date, press: mine)
+                case "away":
+                    todayState.skipDay(on: date, press: mine)
+                    KeptDay.skipDay(on: date, except: todayState.keysOutlivingSkip(on: date))
                 case "back":
                     KeptDay.unskipDay()
                     todayState.unskipDay(kept: WidgetStore.day())
+                    for key in todayState.keysPressed(on: day?.date) { markKept(key, on: day?.date) }
                 default: break
                 }
                 applyPlan(a, from: mine)
@@ -846,6 +855,7 @@ final class AppModel {
     }
 
     func removeFromToday(_ item: DayPlan.Item) {
+        countLists()
         guard let token, let removal = todayState.remove(item) else { return }
         dropSecond()
         KeptDay.removing(item.key, on: removal.date)
@@ -854,11 +864,14 @@ final class AppModel {
             do {
                 let a = try await Api(token: token).signal(kind: "skipped", trip: item.key)
                 guard gen == session else { return }
-                if todayState.removalTaken(removal) { KeptDay.leaveOut(item.key, on: removal.date) }
+                countLists()
+                todayState.removalTaken(removal)
+                markKept(item.key, on: removal.date)
                 applyPlan(a, from: removal.press)
             } catch {
                 guard gen == session else { return }
                 if let failed = todayState.removalFailed(removal), failed.isShown, !failed.wasPutBack { todayState.sayFailed(removal) }
+                markKept(item.key, on: removal.date)
             }
             await loadDay()
         }
@@ -869,31 +882,36 @@ final class AppModel {
         return day?.date.map { max($0, today) } ?? today
     }
 
-    func leaveOut(_ key: String, on date: String) {
-        todayState.leaveOut(key, on: date)
-        KeptDay.leaveOut(key, on: date)
+    func leaveOut(_ key: String, on date: String, press: Int) {
+        countLists()
+        todayState.leaveOut(key, on: date, press: press)
+        markKept(key, on: date)
+    }
+
+    private func countLists() { todayState.listsAsked = KeptDay.asked.last }
+
+    private func markKept(_ key: String, on date: String?) {
+        KeptDay.mark(key, on: date, as: todayState.keptMark(key, on: date))
     }
 
     func undoRemove() {
+        countLists()
         guard let token, let undo = todayState.undoRemoval() else { return }
         dropSecond()
-        KeptDay.putBack(undo.key, on: undo.date)
-        KeptDay.undone(undo.key, on: undo.date)
+        markKept(undo.key, on: undo.date)
         let gen = session
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "reset", trip: undo.key)
                 guard gen == session else { return }
-                if todayState.undoTaken(undo) { KeptDay.undone(undo.key, on: undo.date) }
+                countLists()
+                todayState.undoTaken(undo)
+                markKept(undo.key, on: undo.date)
                 applyPlan(a, from: undo.press)
             } catch {
                 guard gen == session else { return }
-                let isNewest = todayState.isNewest(undo)
-                let outUntil = todayState.undoFailed(undo)
-                if isNewest {
-                    KeptDay.undoFailed(undo.key, on: undo.date, fromListsBefore: outUntil)
-                    self.error = L("Couldn't put it back. Try again.")
-                }
+                if todayState.undoFailed(undo) { self.error = L("Couldn't put it back. Try again.") }
+                markKept(undo.key, on: undo.date)
             }
             await loadDay()
         }
