@@ -77,8 +77,22 @@ final class StoreShotsUITests: XCTestCase {
         let chip = springboard.buttons.matching(NSPredicate(format: "label == 'Show Timetable' OR label == '查看 课表'")).firstMatch
         if chip.waitForExistence(timeout: 10) { chip.tap() }
         sleep(5)
-        let second = Calendar.current.component(.second, from: Date())
-        if second >= 50 { sleep(UInt32(62 - second)) }
+        let refresh = springboard.buttons.matching(NSPredicate(format: "label == 'Refresh' OR label == '刷新'"))
+        XCTAssertEqual(refresh.count, 2)
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "HH:mm"
+        let current = {
+            let now = NSPredicate(format: "label CONTAINS %@ AND (label CONTAINS 'Now' OR label CONTAINS '现在')", clock.string(from: Date()))
+            return self.springboard.staticTexts.matching(now).count > 0
+        }
+        for _ in 0..<4 where !current() {
+            let second = Calendar.current.component(.second, from: Date())
+            if second >= 10 { sleep(UInt32(62 - second)) }
+            for i in 0..<refresh.count { refresh.element(boundBy: i).tap() }
+            sleep(8)
+        }
+        XCTAssertTrue(current(), "Buses near you does not show the current minute")
         saveTime("2-widget")
         save("2-widget", springboard)
     }

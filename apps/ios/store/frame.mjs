@@ -91,7 +91,7 @@ const HOME = {
     { x: 95, y: 934, w: 1130, h: 530 },
   ],
   radius: 82,
-  icon: { x: 207, y: 1688, size: 196, r: 44 },
+  icon: { x: 207, y: 1688, size: 196, r: 44, from: { x: 1112, y: 2014 } },
 };
 
 function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = true, span = null, land = null } = {}) {
@@ -191,13 +191,15 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
 
 function homeScreen(shot, time) {
   const src = pathToFileURL(shot).href;
-  const crop = (x, y, w, h, r, extra = '') =>
-    `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px;background:url('${src}') -${x}px -${y}px / ${W}px ${H}px;${extra}"></div>`;
+  const crop = (x, y, w, h, r, extra = '', from = { x, y }) =>
+    `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px;background:url('${src}') -${from.x}px -${from.y}px / ${W}px ${H}px;${extra}"></div>`;
   const widgets = HOME.widgets.map((b) => crop(b.x + 3, b.y + 3, b.w - 6, b.h - 6, HOME.radius - 3)).join('');
   const i = HOME.icon;
   const icon =
-    crop(i.x - i.size / 2, i.y - i.size / 2, i.size, i.size, i.r, 'box-shadow:0 8px 22px rgba(0,0,0,0.28);') +
-    `<div class="label" style="left:${i.x - 150}px;top:${i.y + i.size / 2 + 14}px">terminus</div>`;
+    crop(i.x - i.size / 2, i.y - i.size / 2, i.size, i.size, i.r, 'box-shadow:0 8px 22px rgba(0,0,0,0.28);', {
+      x: i.from.x - i.size / 2,
+      y: i.from.y - i.size / 2,
+    }) + `<div class="label" style="left:${i.x - 150}px;top:${i.y + i.size / 2 + 14}px">terminus</div>`;
   const tree = (cx, gy, s, fill) => `<g transform="translate(${cx} ${gy}) scale(${s})" fill="${fill}">
       <path d="M-1.5 2V-7L-7 -13H-4.5L0 -9L4.5 -13H7L1.5 -7V2Z"/>
       <ellipse cx="0" cy="-18" rx="21" ry="5.5"/><ellipse cx="-8" cy="-21.5" rx="11" ry="4.5"/><ellipse cx="8" cy="-22" rx="12" ry="4.5"/></g>`;
