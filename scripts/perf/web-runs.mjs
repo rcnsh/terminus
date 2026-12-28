@@ -118,6 +118,8 @@ const SLOWEST_FIRST = ['app.nofix', 'app', 'app.old', 'firstRun.nofix', 'firstRu
 const ALONE = ['map', 'map.ahead'];
 const COLD_ONLY = ['map.ahead'];
 
+export const neverTimed = ({ groups, temps }) => (temps.includes('cold') ? [] : groups.filter((group) => COLD_ONLY.includes(group)));
+
 export function jobsFor({ profile, temps, groups, runs }) {
   const jobs = temps.flatMap((temp) =>
     groups.flatMap((group) => {

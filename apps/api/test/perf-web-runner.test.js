@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { termDay } from '../src/timetable/calendar.ts';
 import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
@@ -10,6 +12,7 @@ import {
   USUAL_GROUPS,
   answered,
   jobsFor,
+  neverTimed,
   painted,
   refused,
   resultsName,
@@ -262,6 +265,18 @@ test('every profile and temperature taps the same services as often, the map alo
   }
   assert.equal(new Set(tapped).size, 1);
   assert.deepEqual(new Set(tapped[0].split(',')), new Set(SERVICES));
+});
+
+test('a group timed only cold is refused when no cold run is asked for, before anything starts', () => {
+  assert.deepEqual(neverTimed({ groups: ['map', 'map.ahead'], temps: ['warm'] }), ['map.ahead']);
+  assert.deepEqual(neverTimed({ groups: ['map.ahead'], temps: ['cold', 'warm'] }), []);
+  assert.deepEqual(neverTimed({ groups: USUAL_GROUPS, temps: ['warm'] }), []);
+  const web = fileURLToPath(new URL('../../../scripts/perf/web.mjs', import.meta.url));
+  const { status, stdout, stderr } = spawnSync(process.execPath, [web, '--group', 'map.ahead', '--temp', 'warm'], {
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  assert.deepEqual([status, stdout, stderr], [2, '', 'map.ahead is timed only cold: add --temp cold\n']);
 });
 
 test('a run of the usual groups at both temperatures is the profile’s own file, and a part of it or more than it says what it holds', () => {

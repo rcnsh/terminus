@@ -14,6 +14,7 @@ import {
   USUAL_GROUPS,
   answered,
   jobsFor,
+  neverTimed,
   painted,
   refused,
   resultsName,
@@ -32,6 +33,11 @@ const { values: o } = parseArgs({
     group: { type: 'string', multiple: true, default: USUAL_GROUPS },
   },
 });
+const untimed = neverTimed({ groups: o.group, temps: o.temp });
+if (untimed.length) {
+  console.error(`${untimed.join(', ')} is timed only cold: add --temp cold`);
+  process.exit(2);
+}
 const RUNS = Number(o.runs);
 const LONGEST_WAIT_MS = 30_000;
 const AHEAD_AFTER_MS = 11_000;
