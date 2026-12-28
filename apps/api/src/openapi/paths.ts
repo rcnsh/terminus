@@ -2217,7 +2217,7 @@ export function paths(): Record<string, unknown> {
               analytics: {
                 type: ['object', 'null'],
                 description:
-                  'Answers and errors per day, the requests made with each API key per day and outcome (`keys`) and by route (`keyRoutes`), from Analytics Engine; null when it is not configured.',
+                  'Answers and errors per day, the requests made with each API key per day and outcome (`keys`) and by route (`keyRoutes`), from Analytics Engine; null when it is not configured. `appErrorsUnlisted` adds up by platform the week’s crashes past the 25 in `appErrors`. `legacyUnlisted` adds up by kind the old-address requests past the 100 rows in `legacy`; its `last` is null when some rows of that kind are listed.',
               },
               database: {
                 type: 'object',
