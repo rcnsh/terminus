@@ -162,7 +162,7 @@ window.TERMINUS_ZH = {
   'Monday': '星期一',
   'NUS released a new version of uNivUS and stopped accepting the old one': 'NUS 发布了新版 uNivUS，不再接受旧版',
   "NUS's live feed is down": 'NUS 的实时数据中断了',
-  "Since {0}. NUS's live feed isn't answering overnight (11:30pm to 7am), when no shuttle runs. Not counted as an outage.":
+  "Since {0}. NUS's live feed isn't answering overnight (11:30 PM to 7 AM), when no shuttle runs. Not counted as an outage.":
     '自 {0} 起。现在是夜间（晚上 11:30 到早上 7 点），没有校园巴士运行，NUS 的实时数据没有回应。不算作中断。',
   'Since {0}. NUS released a new version of uNivUS and stopped accepting the old one. The apps show estimated times until terminus switches to the new one.':
     '自 {0} 起。NUS 发布了新版 uNivUS，不再接受旧版。在 terminus 换用新版之前，应用会显示估计时间。',
