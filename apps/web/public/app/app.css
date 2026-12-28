@@ -705,5 +705,9 @@ body.app > .nav { max-width: 560px; }
   .road-line { margin-top: 6px; }
   .short-notices > :is(.install, .banner-slot) { margin-top: 16px; }
   .page-band .horizon.low, .bt-sky .horizon.low { display: none; }
+  .bt-split { --band: 82px; }
+  .bt-split:has(.bt-nav) { --band: 129px; }
+  .bt-list .page-band .sky-head { min-height: calc(var(--band) + env(safe-area-inset-top)); }
+  .bt-detail .bt-sky .sky-head { min-height: var(--band); }
   body.sky-night .bt-sky .celestial .night-sky { display: none; }
 }

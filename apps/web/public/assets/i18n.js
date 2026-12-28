@@ -29,9 +29,11 @@
     const v = read(KEY);
     return v === 'en' || v === 'zh' ? v : 'auto';
   };
-  const lang = pref() === 'auto' ? browserLang() : pref();
-  const alt = document.documentElement.dataset[lang === 'zh' ? 'altZh' : 'altEn'];
-  if (alt && !location.search.includes('original')) location.replace(alt);
+  const { altZh, altEn } = document.documentElement.dataset;
+  const isOriginal = Boolean(altZh) && location.search.includes('original');
+  const lang = isOriginal ? 'en' : pref() === 'auto' ? browserLang() : pref();
+  const alt = lang === 'zh' ? altZh : altEn;
+  if (alt) location.replace(alt);
   document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en';
   if (lang === 'zh' && !window.TERMINUS_ZH) document.write('<script src="/assets/zh.js"></script>');
 
@@ -86,11 +88,15 @@
     document.cookie = p === 'auto' ? `${KEY}=; path=/; max-age=0; samesite=lax` : `${KEY}=${p}; path=/; max-age=31536000; samesite=lax`;
   }
 
-  function setLang(p) {
+  function changeLang(p, { isAccounts }) {
     write(KEY, p === 'auto' ? null : p);
+    write(`${KEY}-followed`, isAccounts && p !== 'auto' ? p : null);
     cookie(p);
-    location.reload();
+    if (isOriginal && p === 'zh') location.assign(altZh);
+    else location.reload();
   }
+
+  const setLang = (p) => changeLang(p, { isAccounts: false });
 
   function addSwitch() {
     const nav = document.querySelector('footer nav');
@@ -141,13 +147,13 @@
     header: lang === 'zh' ? 'zh-Hans' : 'en',
     followAccount(accountLang) {
       const applied = read(`${KEY}-applied`);
-      if (accountLang === 'auto' && pref() !== 'auto' && applied == null) {
+      if (accountLang === 'auto' && pref() !== 'auto' && applied == null && read(`${KEY}-followed`) == null) {
         write(`${KEY}-applied`, pref());
         return pref();
       }
       if (!['auto', 'en', 'zh'].includes(accountLang) || applied === accountLang) return null;
       write(`${KEY}-applied`, accountLang);
-      if (accountLang !== pref()) setLang(accountLang);
+      if (accountLang !== pref()) changeLang(accountLang, { isAccounts: true });
       return null;
     },
     noteAccount(p) {

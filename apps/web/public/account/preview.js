@@ -1,6 +1,6 @@
 import { Fill, MARK, announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
-import { api, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
-import { lists } from './profile.js';
+import { api, holdAccount, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
+import { lists, toast } from './profile.js';
 import { Journey, JourneySkeleton, StepSkeleton, spokenJourney, startsAt } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
@@ -165,6 +165,15 @@ function Ride({ ride }) {
   `;
 }
 
+async function sayFailed(work) {
+  const isStillHere = holdAccount();
+  try {
+    await work();
+  } catch (err) {
+    if (!err.isOtherAccount && isStillHere()) toast(err.message, { error: true });
+  }
+}
+
 function Busy({ onClick, class: cls, children, disabled = false, ...props }) {
   const [busy, setBusy] = useState(false);
   return html`
@@ -174,12 +183,8 @@ function Busy({ onClick, class: cls, children, disabled = false, ...props }) {
       disabled=${busy || disabled}
       onClick=${async () => {
         setBusy(true);
-        try {
-          await onClick();
-        } catch {
-        } finally {
-          setBusy(false);
-        }
+        await sayFailed(onClick);
+        setBusy(false);
       }}
       ...${props}
     >${children}</button>
@@ -210,7 +215,7 @@ function SkipMenu({ skips, press }) {
   const choose = async (x) => {
     menu.current.hidePopover();
     setBusy(true);
-    await press(x).catch(() => {});
+    await sayFailed(() => press(x));
     setBusy(false);
   };
   useEffect(() => {
@@ -352,7 +357,7 @@ const Chips = ({ a }) => html`
 const OldCard = ({ a, sky, failed, children }) => html`
   <div class="widget old">
     <${InSky} sky=${sky}>
-      <div class="where">${a.card?.heading ?? '\u00a0'}</div>
+      <div class="where">${(a.arrived ? null : a.card?.heading) ?? '\u00a0'}</div>
       <h2 class="big">${a.card?.title ?? a.label}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
@@ -361,16 +366,7 @@ const OldCard = ({ a, sky, failed, children }) => html`
   </div>
 `;
 
-export function Card({
-  a,
-  onAnswer,
-  onSend = async (asked) => onAnswer(await asked),
-  onChoice,
-  onPlace = null,
-  chips = false,
-  sky = false,
-  failed = false,
-}) {
+export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
   const hasSteps = Boolean(a.card?.step);
   const skips = html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
@@ -390,7 +386,7 @@ export function Card({
   if (a.card?.kind === 'class') {
     return html`<div class="widget"><${InSky} sky=${sky}><${Phase} a=${a} /><${ClassPlan} a=${a} /><//>${steps}${actions}${row}</div>`;
   }
-  const where = a.mode === 'nearby' ? t('Nearby') : (a.card?.heading ?? t('Next bus'));
+  const where = a.card?.heading ?? t('Next bus');
   const timed = a.departsAt && a.quality !== 'unknown' && a.quality !== 'ended';
   const big = a.card?.title;
   const crowd = a.card?.crowd && !a.detail?.toLowerCase().includes(a.card.crowd.toLowerCase()) ? a.card.crowd : null;

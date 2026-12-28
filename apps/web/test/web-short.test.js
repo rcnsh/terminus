@@ -80,6 +80,15 @@ test("in a short window the bands on Stops and Settings drop their hills, and No
   assert.doesNotMatch(css, /font-size|max-height|overflow: hidden|100dvh|100vh/);
 });
 
+test('in a short window both panes of Stops end their sky just below the words, at the same height', () => {
+  const css = read('app/app.css');
+  const short = shortBlock(css);
+  assert.ok(css.indexOf('.sky-head { min-height: calc(126px') < css.indexOf(short), 'the short rule comes last, so it wins');
+  assert.match(short, /\n {2}\.bt-split \{ --band: 82px; \}\n {2}\.bt-split:has\(\.bt-nav\) \{ --band: 129px; \}/);
+  assert.match(short, /\n {2}\.bt-list \.page-band \.sky-head \{ min-height: calc\(var\(--band\) \+ env\(safe-area-inset-top\)\); \}/);
+  assert.match(short, /\n {2}\.bt-detail \.bt-sky \.sky-head \{ min-height: var\(--band\); \}/);
+});
+
 test('phone windows lift every header clear of the browser edge, and wide or short ones do not', () => {
   const css = read('app/app.css');
   assert.match(css, /:root \{ --header-h: 60px; --sky-lift: 0px; \}/);

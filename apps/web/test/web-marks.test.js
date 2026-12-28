@@ -532,13 +532,14 @@ test('setup whose last save fails times no first card', async () => {
   const { load } = visit('https://terminus.run/account/?next=/app/', '<div id="root"></div>');
   const D = await load('account/dom.js');
   const { Onboarding } = await load('account/onboarding.js');
+  const pages = await load('account/settings-pages.js');
   const P = await load('account/profile.js');
   const { html, render } = await load('assets/ui.js');
   P.campus.set(CAMPUS);
   for (const status of [500, 200]) {
     globalThis.fetch = async () => Response.json(PROFILE, { status });
     P.profile.set(PROFILE);
-    render(html`<${Onboarding} onDone=${() => {}} />`, document.getElementById('root'));
+    render(html`<${Onboarding} pages=${pages} onDone=${() => {}} />`, document.getElementById('root'));
     await settle();
     document.querySelector('.ob-top .link-btn').click();
     await settle(20);
@@ -553,6 +554,7 @@ async function endSetup() {
   sessionStorage.clear();
   const { load } = visit('https://terminus.run/account/?next=/app/', '<div id="root"></div>');
   const { Onboarding } = await load('account/onboarding.js');
+  const pages = await load('account/settings-pages.js');
   const P = await load('account/profile.js');
   const { html, render } = await load('assets/ui.js');
   P.campus.set(CAMPUS);
@@ -562,7 +564,7 @@ async function endSetup() {
   globalThis.fetch = (path, init) =>
     init?.method === 'PUT' ? new Promise((answer) => saves.push(answer)) : Promise.resolve(Response.json(PROFILE));
   let said = null;
-  render(html`<${Onboarding} onDone=${(failed) => (left++, (said = failed))} />`, document.getElementById('root'));
+  render(html`<${Onboarding} pages=${pages} onDone=${(failed) => (left++, (said = failed))} />`, document.getElementById('root'));
   await settle();
   const skip = () => document.querySelector('.ob-top .link-btn').click();
   skip();
@@ -1113,8 +1115,9 @@ test('a late failure of Go later neither blocks nor speaks in the form of the ne
   await sendLater(W);
   assert.deepEqual(W.writes, ['POST /api/me/once A']);
   assert.equal(laterForm().querySelector('[type="submit"]').disabled, true);
+  const owner = { tag: 'B', isAnonymous: false };
+  localStorage.setItem('added-places', JSON.stringify({ owner, list: [{ to: 'UTOWN', label: 'UTown stop' }] }));
   await W.becomes('B');
-  localStorage.setItem('added-places', JSON.stringify([{ to: 'UTOWN', label: 'UTown stop' }]));
   await planLater(W);
   assert.equal(laterForm().querySelector('[type="submit"]').disabled, false);
   const before = laterForm().textContent;

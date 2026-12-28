@@ -43,6 +43,8 @@ export const isFresh = (fix, now) => Boolean(fix) && now - fix.at < FIX_FRESH_MS
 
 export const isUsable = (fix, sentAt) => Boolean(fix) && Number(fixQuery(fix, sentAt).acc) <= FIX_MAX_ACC_M;
 
+export const isWornOut = (fix, now) => isUsable(fix, fix?.at) && !isUsable(fix, now);
+
 export function fixQuery(f, now) {
   const acc = Math.round((f.accuracy || 0) + (Math.max(0, now - f.at) / 1000) * 1.3);
   return { lat: f.lat.toFixed(4), lon: f.lon.toFixed(4), acc: String(acc) };

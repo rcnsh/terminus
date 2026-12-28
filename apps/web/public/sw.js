@@ -663,8 +663,16 @@ self.addEventListener('push', (event) => {
   event.waitUntil(nudge.kind === 'term' ? notifyTerm(nudge) : notifyFromCard(Boolean(nudge.urgent), accountIn(nudge)));
 });
 
-function notifyTerm(n) {
-  const zh = /^zh/i.test(self.navigator.language ?? '');
+async function isChinese() {
+  let chosen = null;
+  try {
+    chosen = (await self.cookieStore?.get('terminus-lang'))?.value ?? null;
+  } catch {}
+  return chosen === 'zh' || (chosen !== 'en' && /^zh/i.test(self.navigator.language ?? ''));
+}
+
+async function notifyTerm(n) {
+  const zh = await isChinese();
   return self.registration.showNotification((zh ? n.zhTitle : n.title) ?? 'terminus', {
     body: (zh ? n.zhBody : n.body) ?? '',
     tag: 'term',
@@ -676,7 +684,10 @@ function notifyTerm(n) {
 const accountIn = ({ account }) => (typeof account === 'string' && account ? account : null);
 const naming = (account) => (account ? { [ACCOUNT_HEADER]: account } : {});
 
+const sgtToday = () => new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+
 async function notifyFromCard(urgent, account) {
+  const date = sgtToday();
   const whose = await markNow();
   let a = null;
   try {
@@ -688,12 +699,7 @@ async function notifyFromCard(urgent, account) {
     a = res.ok ? await res.json() : null;
   } catch {}
   if (!a?.card) {
-    let chosen = null;
-    try {
-      chosen = (await self.cookieStore?.get('terminus-lang'))?.value ?? null;
-    } catch {}
-    const zh = chosen === 'zh' || (chosen !== 'en' && /^zh/i.test(self.navigator.language ?? ''));
-    const body = zh ? '你的行程有变化。打开 terminus 查看。' : 'Your trip has changed. Open terminus to see it.';
+    const body = (await isChinese()) ? '你的行程有变化。打开 terminus 查看。' : 'Your trip has changed. Open terminus to see it.';
     return self.registration.showNotification('terminus', { body, tag: 'trip', icon: '/assets/icons/icon-192.png' });
   }
   const c = a.card;
@@ -707,23 +713,23 @@ async function notifyFromCard(urgent, account) {
     title = (gone ? c.phaseText : null) ?? c.leaveBy ?? c.glance ?? a.label;
     body = c.catch ?? a.dest?.label ?? '';
   }
-  const where = c.journey?.title ?? c.heading ?? a.dest?.label ?? '';
+  const where = c.journey?.title ?? (a.arrived ? null : c.heading) ?? a.dest?.label ?? '';
   const skip = c.phase !== 'riding' && c.phase !== 'missed' ? c.actions?.find((x) => x.id === 'skipped') : null;
   return self.registration.showNotification(title, {
-    body: where ? `${body}\n${where}` : body,
+    body: where && where !== body ? `${body}\n${where}` : body,
     tag: 'trip',
     renotify: urgent,
     silent: !urgent,
     icon: '/assets/icons/icon-192.png',
     actions: skip ? [{ action: 'skipped', title: skip.label }] : [],
-    data: { url: '/app/', trip: skip?.trip ?? null, whose, account },
+    data: { url: '/app/', trip: skip?.trip ?? null, whose, account, date },
   });
 }
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const { trip, whose, account } = event.notification.data ?? {};
-  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip, whose, account));
+  const { trip, whose, account, date } = event.notification.data ?? {};
+  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip, whose, account, date));
   else event.waitUntil(openApp(event.notification.data?.url));
 });
 
@@ -737,12 +743,13 @@ async function lastAsked(cache) {
 
 async function keepSkipped(trip, { cache, mark }) {
   const n = await nextAsked(cache);
-  const date = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+  const date = sgtToday();
   const one = { n, known: null, isBack: false, isAll: false, keys: [trip], rows: [], order: [], date, whose: mark };
   if (await isCurrent(mark)) await cache.put(`/app/pressed/${n}`, new Response(JSON.stringify(one)));
 }
 
-async function skipTrip(trip, whose, account) {
+async function skipTrip(trip, whose, account, date) {
+  if (date !== sgtToday()) return openApp();
   const from = await openData();
   if (from.mark === null || from.mark !== whose) return openApp();
   try {

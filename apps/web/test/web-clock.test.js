@@ -23,12 +23,16 @@ test('the error is the largest of the latest readings, and none under 3 s', () =
 
 test('answers move serverNow(); the service worker kept copy and a missing Date do not', () => {
   const real = Date.now();
-  noteServerDate(answer(new Date(real + 120_000).toUTCString()), real);
-  const ahead = serverNow() - Date.now();
-  assert.ok(Math.abs(ahead - 120_000) < 1_500, `two minutes ahead, got ${ahead}`);
-  noteServerDate(answer(new Date(real - 3_600_000).toUTCString(), { 'x-terminus-cached': String(real - 3_600_000) }), real);
+  const isBehind = () => {
+    const ahead = serverNow() - Date.now();
+    assert.ok(Math.abs(ahead + 120_000) < 1_500, `two minutes behind, got ${ahead}`);
+  };
+  noteServerDate(answer(new Date(real - 120_000).toUTCString()), real);
+  isBehind();
+  noteServerDate(answer(new Date(real + 3_600_000).toUTCString(), { 'x-terminus-cached': String(real + 3_600_000) }), real);
+  isBehind();
   noteServerDate({ headers: new Headers() }, real);
-  assert.ok(Math.abs(serverNow() - Date.now() - 120_000) < 1_500);
+  isBehind();
   for (let i = 0; i < 5; i++) noteServerDate(answer(new Date(real).toUTCString()), real);
   assert.ok(Math.abs(serverNow() - Date.now()) < 1_000);
 });

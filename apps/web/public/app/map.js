@@ -17,6 +17,7 @@ import {
   campus as campusStore,
   haversineM,
   loadCampus,
+  placeMax,
   profile,
   reloadProfile,
   restorePlace,
@@ -127,6 +128,7 @@ let map = null;
 let visible = false;
 let busTimer = null;
 let watchId = null;
+let mePoint = null;
 let glides = new Map();
 let lastAnswer = -Infinity;
 let dimmed = false;
@@ -306,10 +308,10 @@ async function followMe() {
   if (watchId !== null || !(await allowed()) || !visible) return;
   if (watchId !== null) return;
   watchId = navigator.geolocation.watchPosition(
-    (p) =>
-      map
-        .getSource('me')
-        ?.setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.coords.longitude, p.coords.latitude] } }),
+    (p) => {
+      mePoint = { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.coords.longitude, p.coords.latitude] } };
+      map.getSource('me')?.setData(mePoint);
+    },
     () => {},
     { maximumAge: 15_000, enableHighAccuracy: true },
   );
@@ -373,7 +375,7 @@ function addLayers() {
   map.addSource('routes', { type: 'geojson', data: routesOf(campus) });
   map.addSource('stops', { type: 'geojson', data: stopsOf(campus) });
   map.addSource('buses', { type: 'geojson', data: empty });
-  map.addSource('me', { type: 'geojson', data: empty });
+  map.addSource('me', { type: 'geojson', data: mePoint ?? empty });
   map.addSource('stretch', { type: 'geojson', data: empty });
 
   const width = ['interpolate', ['linear'], ['zoom'], 13, 1.5, 16, 4, 18, 7];
@@ -1297,6 +1299,7 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
   const same = p?.places.find((x) => x.to === stop.code);
   const save = async () => {
     setSaving(true);
+    setSaveMsg(null);
     try {
       if (!profile.get()) await reloadProfile();
       if (same) {
@@ -1314,19 +1317,14 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
           toast(t('{0} removed from favourites', same.label), { action: { label: t('Undo'), run: undo } });
         }
       } else {
-        const keep = {};
-        await saveNow((x) => withPlace(x, stop.code, stop.name, keep));
-        onSaved?.();
+        const keep = { isFull: profile.get().places.length >= placeMax() };
+        if (!keep.isFull) await saveNow((x) => withPlace(x, stop.code, stop.name, keep));
+        if (keep.isFull) setSaveMsg(t("You can't add more favourites. Remove one in Settings first."));
+        else onSaved?.();
       }
     } catch (err) {
       if (err.isMoved) return;
-      setSaveMsg(
-        err.status === 400
-          ? t("You can't add more favourites. Remove one in Settings first.")
-          : err.status
-            ? t('Not saved. {0}', err.message)
-            : t('Not saved. Check your connection.'),
-      );
+      setSaveMsg(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
     } finally {
       setSaving(false);
     }
