@@ -255,7 +255,8 @@ test('the apps and the API docs carry the same version and build number', async 
 
 test('a route that is gone answers the plain 404', async () => {
   const fetchImpl = makeFetch({});
-  const env = { ...makeEnv(), HEALTH_TOKEN: 'op' };
+  const page = async () => new Response('<h1>Not found</h1>', { status: 404, headers: { 'content-type': 'text/html' } });
+  const env = { ...makeEnv(), HEALTH_TOKEN: 'op', ASSETS: { fetch: page } };
   for (const path of ['/api/next?to=UTOWN&from=PGP', '/api/trip?to=UTOWN&from=PGP', '/api/stops/pairs', '/api/admin/where?hint=apac']) {
     const { res } = await call(path, { fetchImpl, env, headers: { 'x-health-token': 'op' } });
     assert.deepEqual([res.status, await res.json()], [404, { error: 'not found' }], path);
