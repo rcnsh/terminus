@@ -228,13 +228,11 @@ enum MapFiles {
         let file = currentTiles(in: dir)
         guard tilesDue(in: dir, now: now) else { return false }
         let etag = kept?["etag"] as? String ?? ""
-        let (tmp, resp) = try await Servers.reach(method: "GET") { base in
-            var req = URLRequest(url: URL(string: "\(base)/map/\(tiles)")!, timeoutInterval: 30)
-            req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
-            if ahead || file != nil { onlyUnmetered(&req) }
-            if file != nil, !etag.isEmpty { req.setValue(etag, forHTTPHeaderField: "if-none-match") }
-            return try await fetch(req)
-        }
+        var req = URLRequest(url: URL(string: "\(Api.base)/map/\(tiles)")!, timeoutInterval: 30)
+        req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
+        if ahead || file != nil { onlyUnmetered(&req) }
+        if file != nil, !etag.isEmpty { req.setValue(etag, forHTTPHeaderField: "if-none-match") }
+        let (tmp, resp) = try await fetch(req)
         defer { try? fm.removeItem(at: tmp) }
         let http = resp as? HTTPURLResponse
         var name = file?.lastPathComponent ?? tiles
@@ -290,14 +288,12 @@ enum MapFiles {
         if Date() < Quiet.until(.app) { throw ApiError(status: 429, message: "HTTP 429") }
         let began = Marks.now
         let source = Timings.Source()
-        let (data, resp) = try await Servers.reach(method: "GET") { base in
-            var req = URLRequest(url: URL(string: base + path)!, timeoutInterval: 10)
-            req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
-            req.setValue(Lang.header, forHTTPHeaderField: "accept-language")
-            if ahead { onlyUnmetered(&req) }
-            if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
-            return try await logged(req) { try await URLSession.shared.data(for: req, delegate: source) }
-        }
+        var req = URLRequest(url: URL(string: Api.base + path)!, timeoutInterval: 10)
+        req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
+        req.setValue(Lang.header, forHTTPHeaderField: "accept-language")
+        if ahead { onlyUnmetered(&req) }
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
+        let (data, resp) = try await logged(req) { try await URLSession.shared.data(for: req, delegate: source) }
         if !ahead { Timings.answered(path, resp as? HTTPURLResponse, began: began, fromCache: source.wasCache) }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let retryAfter = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after")

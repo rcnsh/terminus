@@ -319,15 +319,12 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
     }
 
     private static func post(_ report: CrashReport) async -> Int? {
-        let body = try? JSONEncoder().encode(report)
-        let sent = try? await Servers.reach(method: "POST") { base in
-            guard let url = URL(string: base + "/api/errors") else { throw URLError(.badURL) }
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = body
-            return try await session.data(for: req)
-        }
+        guard let url = URL(string: Api.base + "/api/errors") else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONEncoder().encode(report)
+        let sent = try? await session.data(for: req)
         return sent.flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
     }
 }
