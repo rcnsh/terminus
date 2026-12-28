@@ -123,7 +123,7 @@ struct CardHead: View {
                 LeaveHead(answer: a, journey: j, now: now)
                 let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
                 if !under.isEmpty { Text(under).font(.footnote).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
-                let live = JourneyText.saysLive(j, failed: a.refreshFailed)
+                let live = a.saysLive(at: now)
                 if live || (!a.isClassPlan && a.card?.crowd != nil) {
                     HStack(spacing: 6) {
                         if live {

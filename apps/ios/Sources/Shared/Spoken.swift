@@ -1,8 +1,16 @@
 import Foundation
 
 enum Spoken {
+    static func summary(_ a: NextAnswer, now: Date, problem: String?) -> String {
+        guard WidgetFace.isFailure(problem) else { return summary(a, now: now) }
+        var a = a
+        a.refreshFailed = true
+        return [summary(a, now: now), sentences(problem)].joined(separator: " ")
+    }
+
     static func summary(_ a: NextAnswer, now: Date, withHead: Bool = true) -> String {
-        let old = a.isOld(at: now)
+        let old = a.isPast(at: now)
+        let sure = a.saysLive(at: now) ? L("Live") : a.qualityText
         if a.phase == "riding", !old, let ride = a.card?.ride {
             return sentences(
                 a.dest.map { L("On the %@, to %@", ride.svc, $0.label) } ?? L("On the %@", ride.svc),
@@ -23,7 +31,7 @@ enum Spoken {
                 a.leaveHeadline(now: now),
                 a.card?.catchLine,
                 a.card?.goNow,
-                a.qualityText
+                sure
             )
         }
         let head: String = {
@@ -38,7 +46,7 @@ enum Spoken {
             old ? L("These times are old") : a.detail,
             old ? nil : a.leaveText(now: now),
             old || a.card?.ride != nil ? nil : a.timing?.text,
-            old ? nil : a.qualityText
+            old ? nil : sure
         )
     }
 

@@ -5,15 +5,24 @@ import WidgetKit
     private static var shown: String?
 
     static func answered(_ answer: NextAnswer) {
-        WidgetStore.answerAt = Date()
-        WidgetStore.error = nil
+        let hadFailed = WidgetStore.refreshFailed
+        WidgetStore.confirmed()
+        follow(answer, hadFailed: hadFailed)
+    }
+
+    private static var checkedAt: Date { WidgetStore.answerAt.map { $0.addingTimeInterval(ServerClock.skew) } ?? ServerClock.now }
+
+    private static func follow(_ answer: NextAnswer, hadFailed: Bool) {
         keepPlace()
         let key = shownKey(answer)
         if key != shown {
             shown = key
+            WidgetReload.forgetRedraw()
             WidgetCenter.shared.reloadAllTimelines()
+        } else if hadFailed, !WidgetStore.refreshFailed {
+            WidgetReload.redrawPlans()
         }
-        Reminders.update(answer, checked: ServerClock.now)
+        Reminders.update(answer, checked: checkedAt)
         Task { await LiveTrip.update(answer) }
         Background.schedule()
         Push.sync()
@@ -64,7 +73,7 @@ import WidgetKit
         await Push.checkPermission()
         let plan = WidgetStore.plan()?.0
         if let plan {
-            Reminders.update(plan, checked: WidgetStore.answerAt.map { $0.addingTimeInterval(ServerClock.skew) } ?? ServerClock.now)
+            Reminders.update(plan, checked: checkedAt)
         } else {
             Reminders.clear()
         }
@@ -82,14 +91,16 @@ import WidgetKit
         AppModel.shared.checkToken()
         guard followed || force else { return true }
         let before = WidgetStore.plan()?.0
+        let hadFailed = WidgetStore.refreshFailed
         let token = TokenStore.read()
         guard let a = await WidgetStore.refreshPlan(force: force) else {
             if let token, WidgetStore.error == signedOutHere { AppModel.shared.rejected(token, reason: signedOutHere) }
+            WidgetReload.forgetRedraw()
             WidgetCenter.shared.reloadAllTimelines()
             return false
         }
         guard let token, TokenStore.read() == token else { return false }
-        answered(a)
+        follow(a, hadFailed: hadFailed)
         if before?.dest?.label != a.dest?.label || dayDue() { await keepDay() }
         await WidgetStore.refreshChosen()
         if NearbyShared.wanted { await NearbyShared.refreshIfDue(needsPlace: true) }

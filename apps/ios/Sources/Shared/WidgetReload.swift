@@ -1,0 +1,62 @@
+import Foundation
+import WidgetKit
+
+enum WidgetReload {
+    private static var d: UserDefaults { Shared.defaults }
+
+    private static var redrawAt: Date? {
+        get { d.object(forKey: "widget.redrawAt") as? Date }
+        set { d.set(newValue, forKey: "widget.redrawAt") }
+    }
+
+    nonisolated(unsafe) static var reload: @Sendable (_ kind: String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
+
+    static func redrawPlans() {
+        redrawAt = Date()
+        for kind in ["next", "places"] { reload(kind) }
+    }
+
+    static func forgetRedraw() { redrawAt = nil }
+
+    static func isRedraw(of widget: String, now: Date = Date()) -> Bool {
+        guard let redrawAt, (0..<WidgetTiming.minReload).contains(now.timeIntervalSince(redrawAt)) else { return false }
+        let key = "widget.redrawn.\(widget)"
+        if let drawn = d.object(forKey: key) as? Date, drawn >= redrawAt {
+            return (0..<WidgetStore.recent).contains(now.timeIntervalSince(drawn))
+        }
+        d.set(now, forKey: key)
+        return true
+    }
+
+    static func refreshIfDue(widget: String, slot: String?, now: Date = Date()) async {
+        guard TokenStore.read() != nil, !isRedraw(of: widget, now: now), Date() >= Quiet.until(.app) else { return }
+        let kept = WidgetStore.plan()
+        let fetched = kept.map { $0.1.addingTimeInterval(ServerClock.skew) }
+        if WidgetTiming.due(kept?.0, fetchedAt: fetched, now: ServerClock.now) { await refreshPlanOnce() }
+        if let slot {
+            let s = WidgetStore.slot(slot)
+            if s.chosen != .timetable, let at = s.at, -at.timeIntervalSinceNow <= WidgetMode.keep,
+                s.shownAt.map({ -$0.timeIntervalSinceNow >= WidgetMode.refetch }) ?? true
+            {
+                await WidgetStore.fetch(slot: slot)
+            } else if slot == "next.large" {
+                await NearbyShared.refreshIfDue(needsPlace: true)
+            }
+        }
+    }
+
+    private static let fetching = Mutex<Task<Void, Never>?>(nil)
+
+    static func refreshPlanOnce() async {
+        let task = fetching.withLock { t in
+            if let t { return t }
+            let new = Task {
+                _ = await WidgetStore.refreshPlan()
+                fetching.withLock { $0 = nil }
+            }
+            t = new
+            return new
+        }
+        await task.value
+    }
+}

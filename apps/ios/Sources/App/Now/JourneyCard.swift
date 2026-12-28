@@ -4,7 +4,6 @@ struct JourneyTop: View {
     let answer: NextAnswer
     let journey: Journey
     let now: Date
-    let live: Bool
     @Environment(\.inks) private var inks
 
     var body: some View {
@@ -15,7 +14,7 @@ struct JourneyTop: View {
         HStack(spacing: 8) {
             let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
             if !under.isEmpty { Text(under).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
-            if live { SkyPill(text: L("Live"), color: inks.good) }
+            if a.saysLive(at: now) { SkyPill(text: L("Live"), color: inks.good) }
             if !a.isClassPlan, let crowd = a.card?.crowd { SkyPill(text: crowd, color: inks.muted) }
         }
         .arrives(5)
@@ -47,7 +46,7 @@ struct JourneyGround: View {
         let a = answer
         let j = journey
         VStack(alignment: .leading, spacing: 0) {
-            RoadLine(journey: j, now: now)
+            RoadLine(journey: j, now: now, live: a.saysLive(at: now))
             StepsLine(answer: a, journey: j, now: now).padding(.top, 18)
             if let backup = j.backupText {
                 Label {
@@ -71,11 +70,12 @@ struct JourneyGround: View {
 struct RoadLine: View {
     let journey: Journey
     let now: Date
+    let live: Bool
 
     var body: some View {
         if let bus = journey.bus {
             let left = Int(journey.boardDate?.timeIntervalSince(now) ?? 0)
-            var s = AttributedString(Self.words(stop: bus.stop, left: left, live: journey.live))
+            var s = AttributedString(Self.words(stop: bus.stop, left: left, live: live))
             if let r = s.range(of: bus.stop) { s[r].font = .body.weight(.bold) }
             return AnyView(
                 HStack(spacing: 8) {

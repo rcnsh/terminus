@@ -203,7 +203,7 @@ final class AppModel {
         if paired {
             KeptClock.open()
             let now = ServerClock.now
-            if let data = Shared.lastAnswer, let a = try? NextAnswer.decode(data), !a.fromEarlierDay(at: now) {
+            if let a = WidgetStore.plan()?.0, !a.fromEarlierDay(at: now) {
                 answers[.plan] = a
                 places = a.places
             }
@@ -633,6 +633,7 @@ final class AppModel {
     private func ask(_ t: Target, from place: CLLocation?, token: String, dayAsked: Bool = false, isSecond: Bool = false) async {
         let gen = session
         let mine = todayState.askForCard()
+        let check = WidgetStore.checking(token)
         func isNews() -> Bool { gen == session && !Task.isCancelled && todayState.isNews(card: mine, for: t) }
         do {
             let a = try await Api(token: token).next(
@@ -672,6 +673,7 @@ final class AppModel {
             default: self.error = L("Offline")
             }
             answers[t]?.refreshFailed = true
+            if t == .plan, WidgetStore.failed(check) { WidgetReload.redrawPlans() }
             Timings.drop(TimedPath.on(.now))
         }
     }

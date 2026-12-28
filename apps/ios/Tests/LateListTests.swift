@@ -1027,6 +1027,47 @@ private let whole = [morning, gapHome, afternoon, home]
         }
     }
 
+    func testACheckThatFailsAfterAPressIsAnsweredLeavesThePressedCardLive() async throws {
+        for how in ["an alert", "a removal", "a removal that fails"] {
+            _ = try await today()
+            FakeServer.fail(FakeServer.next, nil)
+            FakeServer.reply(FakeServer.next, card("BEFORE"))
+            let app = AppModel.shared
+            app.signedIn(token: Self.token, anonymous: true)
+            KeptClock.keep()
+            await assertWidget("BEFORE")
+            await askForAList(app)
+            await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
+            await assertShown(app, whole)
+            FakeServer.hold(FakeServer.next)
+            defer {
+                FakeServer.fail(FakeServer.next, nil)
+                FakeServer.release(FakeServer.next)
+            }
+            let check = Task { await app.load(restart: true) }
+            await out(FakeServer.next, 1)
+            let isTaken = how != "a removal that fails"
+            var alert: Task<Void, Never>?
+            if how == "an alert" {
+                alert = Task { await TripSync.skip(trip: afternoon, shownAt: Date()) }
+                await out(signal, 1)
+            } else {
+                try await remove(afternoon, from: app)
+            }
+            await release(signal, 0, say: isTaken ? card("AFTER") : .init(status: 500))
+            await alert?.value
+            FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+            FakeServer.release(FakeServer.next, nth: 0)
+            await check.value
+            XCTAssertEqual(app.plan?.label, isTaken ? "AFTER" : "BEFORE", how)
+            XCTAssertEqual(app.plan?.refreshFailed, !isTaken, how)
+            XCTAssertEqual(app.error == nil, isTaken, how)
+            XCTAssertEqual(WidgetStore.plan()?.0.label, isTaken ? "AFTER" : "BEFORE", how)
+            XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, !isTaken, how)
+            await assertShown(app, isTaken ? without : whole, how)
+        }
+    }
+
     func testACardAskedForAfterNotGoingReplacesItsCard() async throws {
         _ = try await today()
         FakeServer.hold(FakeServer.next)

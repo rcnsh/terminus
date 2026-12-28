@@ -4,10 +4,9 @@ extension NowShows {
     @MainActor static func of(_ app: AppModel, now: Date, settled: Bool = false) -> NowShows {
         if app.leavingSkeleton, !settled { return .checking }
         let card = app.answer ?? app.fadingCard
-        let old = card?.isPast(at: now) ?? false
         return of(
-            nearby: false, answer: card, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
-            loading: app.loading, day: app.day, now: now)
+            nearby: false, answer: card, onPlan: app.target == .plan, paired: app.paired, error: app.error, loading: app.loading,
+            day: app.day, now: now)
     }
 }
 
@@ -37,7 +36,7 @@ struct NowHead: View {
             case .journey(let a, let j):
                 VStack(alignment: .leading, spacing: 4) {
                     CardLead(answer: a, now: now).arrives(3)
-                    JourneyTop(answer: a, journey: j, now: now, live: JourneyText.saysLive(j, failed: a.refreshFailed))
+                    JourneyTop(answer: a, journey: j, now: now)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenCard(a, now: now, withLead: true))
