@@ -3,6 +3,8 @@ package sh.rcn.terminus
 import androidx.annotation.StringRes
 
 object JourneyText {
+    fun saysLive(journey: Journey, failed: Boolean): Boolean = journey.live && !failed
+
     fun leaveIn(answer: NextAnswer, journey: Journey, now: Long): String {
         if (answer.card?.phase == "waiting") return answer.leaveHeadline(now) ?: L.s(R.string.leave_now)
         val left = secondsToLeave(answer, journey, now) ?: return L.s(R.string.leave_now)

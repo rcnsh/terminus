@@ -1,5 +1,6 @@
 import { mailFeedback, parseFeedback, saveFeedback } from '../ops/feedback.ts';
 import { logNextTook, logSignal, logStep } from '../ops/analytics.ts';
+import { forOldApps } from '../answer/oldapps.ts';
 import { approvable, decide, enterCode, forgetHold, holdAppLogins, mergeAnonymous, pollAppLogin, startAppLogin } from './applogin.ts';
 import type { Env, Graph, GraphIndex, Stop, StopArrivals } from '../types.ts';
 import {
@@ -567,7 +568,7 @@ export const ME_ROUTES: MeRoute[] = [
       if (changed instanceof Response) return changed;
       const asked = askOf(url);
       const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile: changed.profile, row: session.day, asked });
-      return json(await answerRequest(env, ctx, deps, rider, asked, nowMs));
+      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs)));
     },
   },
   {
@@ -691,7 +692,7 @@ export const ME_ROUTES: MeRoute[] = [
     saysAccount: true,
     readsProfile: true,
     readsDay: true,
-    run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
+    run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
       const profile = await ownProfile(db, session);
       const asked = askOf(url);
       const body = await answerRequest(
@@ -703,7 +704,7 @@ export const ME_ROUTES: MeRoute[] = [
         nowMs,
       );
       logNextTook(env, Date.now() - nowMs);
-      return json(body);
+      return json(forOldApps(req, body));
     },
   },
   {
@@ -742,7 +743,7 @@ export const ME_ROUTES: MeRoute[] = [
           profile,
           day: knownDay(env, ctx, session.user.id, session.day, nowMs),
         });
-        return json(await answerRequest(env, ctx, deps, rider, here, nowMs));
+        return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, here, nowMs)));
       }
       const day = await loadDay(env, session.user.id, nowMs);
       if (kind === 'away' || kind === 'back') {
@@ -768,7 +769,7 @@ export const ME_ROUTES: MeRoute[] = [
         }
         const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
         logSignal(env, kind);
-        return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
+        return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
       }
       const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
       const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
@@ -786,7 +787,7 @@ export const ME_ROUTES: MeRoute[] = [
           ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
           : await prefsFor(db, session.user.id, profile, nowMs);
       const rider = { userId: session.user.id, profile, day: next, prefs };
-      return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
+      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
     },
   },
   {
@@ -816,7 +817,7 @@ export const ME_ROUTES: MeRoute[] = [
       const readable = onceReadable(env, session.user.id, changed, nowMs);
       const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
       logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
-      return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
+      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
     },
   },
   {

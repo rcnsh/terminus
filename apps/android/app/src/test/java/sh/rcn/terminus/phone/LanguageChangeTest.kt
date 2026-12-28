@@ -52,6 +52,28 @@ class LanguageChangeTest {
         close(p.vm)
     }
 
+    @Test
+    fun theOpenNearbyBoardsAreAskedForAgainInTheNewLanguage() {
+        val p = RealPhone()
+        val boards = { Net.open().filter { it.path == "/api/me/nearby" } }
+        p.vm.nearbyShown(true)
+        p.vm.loadNearby(waiting = false)
+        Net.settle()
+        boards().single().reply.complete(Reply(200, """{"stops":[]}"""))
+        Net.settle()
+        TestStrings.install("values-zh")
+        p.vm.languageChanged()
+        Net.settle()
+        assertEquals(listOf("zh-Hans"), boards().map { it.props["accept-language"] })
+        boards().forEach { it.reply.complete(Reply(200, """{"stops":[]}""")) }
+        Net.settle()
+        p.vm.nearbyShown(false)
+        p.vm.languageChanged()
+        Net.settle()
+        assertEquals("only while they are open", 0, boards().size)
+        close(p.vm)
+    }
+
     private val campuses = listOf("en", "zh").associateWith { File("../../../fixtures/setup/campus-$it.json").readText() }
     private val folder = File(App().filesDir, "map")
 

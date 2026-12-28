@@ -57,9 +57,10 @@ enum OfflineDay {
         let item = p.item
         let start = parseISODate(item.startsAt).map(campusTime) ?? ""
         if p.step == .home { return Lines(head: start, big: item.title, how: nil) }
-        if p.step == .noLeave { return Lines(head: capitalised(L("starts %@", start)), big: item.title, how: nil) }
+        if p.step == .onBus || p.step == .noLeave {
+            return Lines(head: capitalised(L("starts %@", start)), big: item.title, how: p.step == .onBus ? item.line : nil)
+        }
         let head = "\(item.title) · \(L("starts %@", start))"
-        if p.step == .onBus { return Lines(head: head, big: item.line ?? item.title, how: nil) }
         let leave = item.leave
         let at = leave.flatMap { parseISODate($0.at) }
         let big: String
@@ -88,7 +89,7 @@ struct OfflineDetail: View {
 
     var body: some View {
         if let how = OfflineDay.lines(pick).how {
-            Label(how, systemImage: pick.item.leave?.svc == nil ? "figure.walk" : "bus.fill")
+            Label(how, systemImage: pick.step != .onBus && pick.item.leave?.svc == nil ? "figure.walk" : "bus.fill")
                 .fontWeight(.semibold)
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)

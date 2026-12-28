@@ -67,6 +67,30 @@ class LateCardTest {
     }
 
     @Test
+    fun aCardWhoseRefreshFailedStaysMarkedUntilAnAnswerComes() {
+        val marked = { state.answers.getValue(Target.Plan).refreshFailed }
+        val away = { state.nextAnswer!!.card!!.actions.first { it.id == "away" || it.id == "back" } }
+        assertFalse(marked())
+        p.vm.signal(away())
+        Net.settle()
+        p.signals().single().reply.complete(Reply(500, "{}"))
+        Net.settle()
+        p.answerAll()
+        assertFalse("a press that fails says nothing of the times", marked())
+        asksForACard().reply.complete(Reply(0, "", lost = true))
+        Net.settle()
+        assertTrue(marked())
+        p.vm.signal(away())
+        Net.settle()
+        assertNull("the press clears the message", state.error)
+        assertTrue("and not the mark", marked())
+        p.signals().single().says(card("pressed"))
+        assertFalse(marked())
+        p.answerAll()
+        close(p.vm)
+    }
+
+    @Test
     fun aCardAskedForDuringAPressIsAskedForAgainOnceThePressIsAnswered() {
         p.vm.signal(state.nextAnswer!!.card!!.actions.first { it.id == "away" })
         Net.settle()

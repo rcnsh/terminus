@@ -85,8 +85,8 @@ async function account(profile, { at = FROZEN_NOW, feed = FEED, upstream = {}, k
     body: JSON.stringify(profile),
   });
   assert.equal(put.status, 200, await put.clone().text());
-  const get = (path) => get.raw(path).then((r) => r.json());
-  get.raw = (path) => call(path, { headers: { cookie } });
+  const get = (path, headers) => get.raw(path, headers).then((r) => r.json());
+  get.raw = (path, headers = {}) => call(path, { headers: { cookie, ...headers } });
   get.post = async (path, body) => {
     const res = await call(path, {
       method: 'POST',
@@ -561,6 +561,17 @@ for (const name of ['riding', 'riding-live', 'change-riding', 'change-riding-sec
     const body = await (await get.raw(path)).json();
     assert.equal(JSON.stringify(body, null, 2) + '\n', fs.readFileSync(new URL(`${name}.json`, DIR), 'utf8'));
   });
+
+test('apps from before 3.13.0 read the bus you are waiting for from `leave`, so a bus with no leave time is sent there too', async () => {
+  const [profile, path, opts] = CASES['home-headway'];
+  const get = await account(profile, opts);
+  const shown = JSON.parse(fs.readFileSync(new URL('home-headway.json', DIR), 'utf8'));
+  for (const client of ['ios/3.12.2', 'android/3.12.2', 'mac/3.12.2', 'ios-watch/3.12.2'])
+    assert.deepEqual(await get(path, { 'x-terminus-client': client }), { ...shown, leave: { ...shown.bus, at: shown.asOf } }, client);
+  for (const headers of [{ 'x-terminus-client': 'ios/3.13.0' }, {}]) assert.deepEqual(await get(path, headers), shown);
+  const [going, there] = [await account(CASES.landmark[0], CASES.landmark[2]), CASES.landmark[1]];
+  assert.equal((await going(there, { 'x-terminus-client': 'ios/3.12.2' })).leave, null, 'only at the stop');
+});
 
 test('golden: every fixture belongs to a case', () => {
   for (const dir of [DIR, ZH_DIR]) {

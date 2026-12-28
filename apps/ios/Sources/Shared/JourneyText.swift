@@ -1,6 +1,8 @@
 import SwiftUI
 
 enum JourneyText {
+    static func saysLive(_ j: Journey, failed: Bool) -> Bool { j.live && !failed }
+
     static func leaveIn(_ a: NextAnswer, _ j: Journey, now: Date) -> String {
         if a.phase == "waiting" { return a.leaveHeadline(now: now) ?? L("Leave now") }
         guard let time = leaveTime(a, j, now: now) else { return L("Leave now") }

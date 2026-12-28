@@ -456,6 +456,7 @@ const isWide = () => window.matchMedia('(min-width: 800px)').matches;
 const isToday = (plan) => plan?.date === sgtDate(serverNow());
 
 function showAnswer(to, { data, cached, asked, owner }) {
+  if (cached !== null) data.refreshFailed = true;
   noteDrawn(owner);
   card.set({ a: data, failed: cached !== null });
   seen.set(seenKey(to), { data, asked, owner });
@@ -654,6 +655,7 @@ async function refreshNow({ timed, waiting, launch }) {
     if (err.message === 'signed out' || mine !== generation) return;
     dropCardWaits();
     card.set((c) => {
+      if (c.a) c.a.refreshFailed = true;
       if (c.a) return { ...c, failed: true };
       return isOldOffline(c) || (!navigator.onLine && err.isEarlierDay) ? { text: FROM_ANOTHER_DAY(), isFromAnotherDay: true } : c;
     });
@@ -1583,20 +1585,24 @@ function OfflineCard({ item, step, label }) {
     const text = OFF_TODAY[step](label);
     return html`<div class="widget offline-plan"><h2 class="big">${text}</h2><${Say} text=${text} /></div>`;
   }
-  if (step === 'home' || step === 'noLeave') {
+  if (step === 'home' || step === 'noLeave' || step === 'onBus') {
+    const at = clock(item.startsAt);
+    const when = step === 'home' ? at : t('starts {0}', at);
+    const line = step === 'onBus' && item.line;
     return html`
       <div class="widget offline-plan">
-        <div class="where">${clock(item.startsAt)}</div>
+        <div class="where">${when}</div>
         <h2 class="big">${item.title}</h2>
-        <${Say} text=${`${clock(item.startsAt)} ${item.title}`} />
+        ${line && html`<div class="detail">${line}</div>`}
+        <${Say} text=${[`${when} ${item.title}`, line].filter(Boolean).join('. ')} />
       </div>
     `;
   }
   const l = item.leave;
   const how = l ? (l.svc ? t('{0} from {1}', named(l), l.stop ?? item.fromName) : t('walk')) : null;
-  const line = step !== 'leaveNow' && item.line ? item.line : null;
   const where = `${item.title} · ${t('starts {0}', clock(item.startsAt))}`;
-  const big = line ?? (step === 'leaveBy' ? t('Leave by {0}', t('~{0}', clock(l.at))) : t('Leave now'));
+  const line = step === 'leaveBy' && item.line;
+  const big = line || (step === 'leaveBy' ? t('Leave by {0}', t('~{0}', clock(l.at))) : t('Leave now'));
   return html`
     <div class="widget offline-plan">
       <div class="where">${where}</div>

@@ -273,15 +273,24 @@ const offlineWith = async (more) => {
 
 test('offline, a class with no leave-by has its time and name, and nothing about leaving', async () => {
   const plan = await offlineWith({ leave: null, line: null });
-  assert.equal(plan.querySelector('.where').textContent, '10:00');
+  assert.equal(plan.querySelector('.where').textContent, 'starts 10:00');
   assert.equal(plan.querySelector('.big').textContent, 'GEA1000 @ UTown');
   assert.doesNotMatch(plan.textContent, /leave/i);
 });
 
-test('offline and on the bus, the card says which bus, not to leave', async () => {
+test('offline and before the leave-by, the card says what Today says, and works it out only without that', async () => {
+  const line = 'Leave by 09:36 · R2 from PGP · ~5 min late';
+  const says = (plan) => [plan.querySelector('.big').textContent, plan.querySelector('.detail')?.textContent];
+  assert.deepEqual(says(await offlineWith({ line })), [line, undefined]);
+  assert.deepEqual(says(await offlineWith({ line: null })), ['Leave by ~09:36', 'R2 from PGP']);
+});
+
+test('offline and on the bus, the card names the class and which bus, not to leave', async () => {
   const line = 'On the R2 · off at UTown · arrive 09:51';
   const plan = await offlineWith({ leave: null, line, onBus: { svc: 'R2', off: 'UTown', arrive: '2026-08-27T01:51:30Z' } });
-  assert.equal(plan.querySelector('.big').textContent, line);
+  assert.equal(plan.querySelector('.where').textContent, 'starts 10:00');
+  assert.equal(plan.querySelector('.big').textContent, 'GEA1000 @ UTown');
+  assert.equal(plan.querySelector('.detail').textContent, line);
   assert.doesNotMatch(plan.textContent, /Leave/);
 });
 

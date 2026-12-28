@@ -110,6 +110,7 @@ test('the skips are counted in classes that ran: every other week, or either sid
   const fortnightly = await offered(['2026-08-13', '2026-08-27', '2026-09-10'], { weeks: [1, 3, 5, 8] });
   assert.match(fortnightly.text, /3 times in a row/);
   assert.ok(await offered(['2026-09-10', '2026-09-17', '2026-10-01']), 'recess week between');
+  assert.ok(await offered(['2026-09-03', '2026-09-17', '2026-10-08'], { weeks: [2, 4, 6, 8] }), 'every other week, across recess week');
   assert.ok(await offered(['2026-11-02', '2026-11-16', '2026-11-23']), 'the Monday off for Deepavali between');
   assert.equal(await offered(['2026-08-13', '2026-08-27', '2026-09-10']), null, 'a weekly class, gone to in between');
   assert.equal(await offered(['2026-08-13', '2026-08-27', '2026-09-10'], { weeks: [1, 3, 4, 5] }), null, 'one class gone to');

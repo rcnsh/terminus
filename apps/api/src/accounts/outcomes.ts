@@ -12,6 +12,9 @@ export const DISMISS_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
+const dayStart = (nowMs: number): number => endOfDayMs(nowMs) - DAY_MS;
+export const keptSince = (nowMs: number): number => dayStart(nowMs) - KEEP_DAYS * DAY_MS;
+
 export interface Suggestion {
   id: string;
   text: string;
@@ -47,7 +50,7 @@ export function outcomeWrite(
            OR EXISTS (SELECT 1 FROM trip_outcomes WHERE user_id = ? AND trip_key = ? AND day = ?)
        ON CONFLICT (user_id, trip_key, day) DO UPDATE SET outcome = excluded.outcome, at = excluded.at`,
     )
-    .bind(userId, key, day, outcome, endOfDayMs(nowMs) - DAY_MS, userId, day, MAX_DAY_OUTCOMES, userId, key, day);
+    .bind(userId, key, day, outcome, dayStart(nowMs), userId, day, MAX_DAY_OUTCOMES, userId, key, day);
 }
 
 export const MAX_PREFS = 48;
@@ -135,7 +138,7 @@ export async function tripPrefs(
 export const prefsQueries = (db: D1Database, userId: string, nowMs: number): D1PreparedStatement[] => [
   db
     .prepare('SELECT trip_key, day, outcome, at FROM trip_outcomes WHERE user_id = ? AND at >= ? ORDER BY at DESC LIMIT 200')
-    .bind(userId, nowMs - KEEP_DAYS * DAY_MS),
+    .bind(userId, keptSince(nowMs)),
   db.prepare('SELECT trip_key, pref, set_at FROM trip_prefs WHERE user_id = ?').bind(userId),
 ];
 

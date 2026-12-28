@@ -248,7 +248,7 @@ struct WidgetFace {
             sub: problem ?? j.arriveText,
             pill: bus.flatMap { _ in
                 guard j.live else { return WidgetPill(text: L("Estimate"), good: false) }
-                return failed ? nil : WidgetPill(text: L("Live"), good: true)
+                return JourneyText.saysLive(j, failed: failed) ? WidgetPill(text: L("Live"), good: true) : nil
             },
             leg: leg,
             road: Road.of(j, now: now),

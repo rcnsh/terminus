@@ -96,9 +96,10 @@ private func oneClass(_ more: String) throws -> DayPlan {
     let line = "On the D2 · off at UTown"
     let day = try oneClass(#","line":"\#(line)","onBus":{"svc":"D2","off":"UTown","arrive":"2026-08-27T01:40:00Z"}"#)
     let riding = try pick(day, at: "2026-08-27T01:30:00Z")
-    #expect(riding.step == .onBus && OfflineDay.lines(riding).big == line && OfflineDay.menuTitle(riding) == nil)
+    let lines = OfflineDay.lines(riding)
+    #expect(riding.step == .onBus && lines.big == "CS1010 @ COM3" && lines.how == line && OfflineDay.menuTitle(riding) == nil)
     let there = try pick(day, at: "2026-08-27T01:45:00Z")
-    #expect(there.step == .noLeave && OfflineDay.lines(there).big == "CS1010 @ COM3")
+    #expect(there.step == .noLeave && OfflineDay.lines(there).how == nil)
     let open = try oneClass(#","line":"\#(line)","onBus":{"svc":"D2","off":null,"arrive":null}"#)
     let begun = try pick(open, at: "2026-08-27T02:05:00Z")
     #expect(begun.step == .noLeave && OfflineDay.lines(begun).big == "CS1010 @ COM3")

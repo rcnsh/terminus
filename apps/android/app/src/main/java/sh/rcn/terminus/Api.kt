@@ -37,6 +37,7 @@ data class NextAnswer(
     val destPlace: Boolean = false,
     val card: Card? = null,
     val walkSpeedMs: Double? = null,
+    val refreshFailed: Boolean = false,
 ) {
     val isClassPlan: Boolean
         get() = card?.kind == "class"

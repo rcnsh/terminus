@@ -4,6 +4,7 @@ struct JourneyTop: View {
     let answer: NextAnswer
     let journey: Journey
     let now: Date
+    let live: Bool
     @Environment(\.inks) private var inks
 
     var body: some View {
@@ -14,7 +15,7 @@ struct JourneyTop: View {
         HStack(spacing: 8) {
             let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
             if !under.isEmpty { Text(under).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
-            if j.live { SkyPill(text: L("Live"), color: inks.good) }
+            if live { SkyPill(text: L("Live"), color: inks.good) }
             if !a.isClassPlan, let crowd = a.card?.crowd { SkyPill(text: crowd, color: inks.muted) }
         }
         .arrives(5)
