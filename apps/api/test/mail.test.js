@@ -19,6 +19,12 @@ test('the website sign-in email has the code, the link as a button, and why it c
   assert.doesNotMatch(html, />beta</);
 });
 
+test('a sign-in email says the code and the link both sign in, in both languages', () => {
+  const said = (code) => withLang(code, () => [m().codeWhyWeb('terminus.run'), m().codeWhyApp('terminus.run', 'Pixel')]);
+  for (const why of said('en')) assert.match(why, /nothing happens unless you use the code or the link\.$/i);
+  for (const why of said('zh')) assert.match(why, /不使用验证码或链接，就不会发生任何事。$/);
+});
+
 test('the app sign-in email names the device, escaped, and is in Chinese when asked', async () => {
   const device = '<b>Pixel</b> & co';
   const html = await withLang('zh', () => signInHtml({ origin, beta: true, code: 'K7Q2XZ', link, device, why: 'x' }));

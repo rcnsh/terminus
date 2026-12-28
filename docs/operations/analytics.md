@@ -576,7 +576,9 @@ session, device or install id, no place, and no address (used for the rate
 limit alone).
 An `apperror` row holds no account, session, device or install id, and the
 address it came from is used only for the rate limit; its message and stack
-are scrubbed of URL queries, email addresses, home folder names, coordinates,
-long numbers and token-like strings (`scrub()`). Each app has a switch to
-stop sending them. The ETA files hold no stop and no plate, only service,
-lead time, error and hour.
+are scrubbed of URL queries, email addresses, IP addresses, home folder names,
+coordinates, long numbers and token-like strings (`scrub()`). Each app has a
+switch to stop sending them. No ETA file holds a plate or anything about a
+rider. `eta/<date>.json` holds only service, lead time, error and hour, and
+`eta/model/` only totals and scores. `eta/segments/` holds how long buses
+took between pairs of stops, by service and time slot.

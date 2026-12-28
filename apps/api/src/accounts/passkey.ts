@@ -155,9 +155,27 @@ export async function signatureOk(
   return crypto.subtle.verify(a.verify, key, sig, signed).catch(() => false);
 }
 
+class PasskeysDamaged extends Error {}
+
 export async function readPasskeys(env: Env): Promise<Passkey[]> {
-  const list = await env.KV.get<Passkey[]>(PASSKEYS_KEY, 'json').catch(() => null);
-  return Array.isArray(list) ? list : [];
+  return keptPasskeys(env).catch(() => []);
+}
+
+async function keptPasskeys(env: Env): Promise<Passkey[]> {
+  const stored = await env.KV.get(PASSKEYS_KEY);
+  if (stored === null) return [];
+  const list = listIn(stored);
+  if (!list) throw new PasskeysDamaged(`${PASSKEYS_KEY} is not a list`);
+  return list;
+}
+
+function listIn(stored: string): Passkey[] | null {
+  try {
+    const list = JSON.parse(stored);
+    return Array.isArray(list) ? list : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function handlePasskey(req: Request, url: URL, env: Env, nowMs: number, holdsToken: boolean): Promise<Response> {
@@ -190,7 +208,19 @@ export async function handlePasskey(req: Request, url: URL, env: Env, nowMs: num
       return json({ error: 'passkey not accepted' }, 403);
     if (!(await importPasskey(key, alg))) return json({ error: 'unsupported passkey type' }, 400);
     const name = typeof b?.name === 'string' ? b.name.trim().slice(0, 60) : '';
-    const list = (await readPasskeys(env)).filter((p) => p.id !== id);
+    let kept: Passkey[];
+    try {
+      kept = await keptPasskeys(env);
+    } catch (err) {
+      console.error('passkeys not read:', err instanceof Error ? err.message : String(err));
+      if (err instanceof PasskeysDamaged)
+        return json(
+          { error: 'the passkeys kept in KV under operator:passkeys are damaged, so nothing was changed; repair or delete that key' },
+          503,
+        );
+      return json({ error: 'the passkeys already added could not be read, so nothing was changed; try again in a minute' }, 503);
+    }
+    const list = kept.filter((p) => p.id !== id);
     if (list.length >= MAX_PASSKEYS) return json({ error: 'too many passkeys; remove one first' }, 409);
     list.push({ id, rpId, alg, key, name, created: new Date(nowMs).toISOString() });
     await env.KV.put(PASSKEYS_KEY, JSON.stringify(list));

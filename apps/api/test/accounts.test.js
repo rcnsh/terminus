@@ -1638,6 +1638,10 @@ test('feedback: a stop suggestion names a building and its stop, and the email c
   assert.equal(sent.subject, 'terminus stop suggestion: COM1 from CLB');
   assert.match(sent.text, /Building: COM1\nThe stop they use: .+ \(CLB\)\nIts stops now: COM3, CLB/);
   assert.ok(sent.text.includes('"COM1": {"stops":["CLB"],"why":"The bridge goes straight there"}'), sent.text);
+  for (const part of [sent.text, sent.html]) {
+    assert.match(part, /Who sent it/);
+    assert.doesNotMatch(part, /the answer they saw/, 'a suggestion comes with no answer');
+  }
   assert.equal((await post({ kind: 'stop', venue: 'LT21', stop: 'UHALL', platform: 'android' })).status, 201, 'no note needed');
   assert.deepEqual(
     db._db
@@ -1688,6 +1692,47 @@ test('feedback: an account without an email is asked to sign in, and nothing is 
   assert.equal(email.sent.filter((m) => m.to === 'ops@example.test').length, 0);
 });
 
+for (const [way, spend] of [
+  ['code', (email, address) => ['/api/auth/code', { body: { email: address, code: email.lastCode() } }]],
+  ['link', (email) => ['/auth/verify', { form: { t: email.lastToken() } }]],
+])
+  test(`signing in by ${way} moves the browser’s notifications to its new session, or ends them when the account is another`, async () => {
+    const { env, email, db } = setup();
+    const signInAs = async (address, cookie) => {
+      db.exec('DELETE FROM inbox_mail');
+      await call(env, '/api/auth/login', { method: 'POST', body: { email: address } });
+      const [path, sent] = spend(email, address);
+      return (await call(env, path, { method: 'POST', cookie, ...sent })).headers.get('set-cookie').split(';')[0];
+    };
+    const first = await signInAs('first@u.nus.edu');
+    const otherBrowser = await signInAs('first@u.nus.edu');
+    const elsewhere = await signInAs('elsewhere@u.nus.edu');
+    db.exec(`UPDATE sessions SET push_token = 'webpush:' || token_hash, push_lang = 'en', push_alerts = 1, push_h12 = 1,
+      live_token = 'live:' || token_hash, start_token = 'start:' || token_hash`);
+    const live = async (cookie) => (await call(env, '/api/me', { cookie })).status === 200;
+    const pushOf = async (cookie) =>
+      Object.values(
+        db._db
+          .prepare('SELECT push_token, push_lang, push_alerts, push_h12, live_token, start_token FROM sessions WHERE token_hash = ?')
+          .get(await hashToken(cookie.split('=')[1])),
+      );
+    const NONE = Array(6).fill(null);
+    const [mine, others, theirs] = [await pushOf(first), await pushOf(otherBrowser), await pushOf(elsewhere)];
+    const untouched = async () => assert.deepEqual([await pushOf(otherBrowser), await pushOf(elsewhere)], [others, theirs]);
+
+    assert.equal((await call(env, '/auth/verify', { method: 'POST', cookie: first, form: { t: 'spent' } })).status, 400);
+    assert.deepEqual([await live(first), await pushOf(first)], [true, mine], 'a link that does not work ends nothing');
+
+    const again = await signInAs('first@u.nus.edu', first);
+    assert.deepEqual([await pushOf(first), await pushOf(again)], [NONE, mine], 'the same account keeps its reminders');
+    await untouched();
+
+    const second = await signInAs('second@u.nus.edu', again);
+    assert.deepEqual([await pushOf(first), await pushOf(again), await pushOf(second)], [NONE, NONE, NONE]);
+    await untouched();
+    for (const cookie of [first, again, second, otherBrowser, elsewhere]) assert.equal(await live(cookie), true);
+  });
+
 test('feedback: validated, and capped at ten a day per account', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);
@@ -1702,8 +1747,9 @@ test('feedback: validated, and capped at ten a day per account', async () => {
   assert.equal((await post({ note: 'x', platform: 'web', context: { pad: 'x'.repeat(17_000) } })).status, 400);
   for (let i = 0; i < 10; i++) assert.equal((await post({ note: `report ${i}`, platform: 'web' })).status, 201);
   const capped = await post({ note: 'one more', platform: 'web' });
-  assert.equal(capped.status, 429);
-  assert.equal(capped.headers.get('retry-after'), '60', 'clients hold back every request until then, so not a day');
+  assert.equal(capped.status, 409, 'a 429 would make every client hold back its other requests');
+  assert.equal(capped.headers.get('retry-after'), null);
+  assert.match((await capped.json()).error, /try again tomorrow/);
 });
 
 test('/api/admin/stats: operator only; counts accounts, devices by platform and reports', async () => {
@@ -2156,4 +2202,108 @@ test('a form on another site cannot sign a visitor out, from a browser that send
   }
   assert.equal((await out({ origin: new URL(BASE).origin, cookie })).status, 200);
   assert.equal((await out({})).status, 200);
+});
+
+const lessonAt = (venue, endTime = '1200') => ({
+  semesterData: [
+    {
+      semester: 1,
+      timetable: [{ lessonType: 'Laboratory', classNo: 'B1', day: 'Monday', startTime: '1000', endTime, venue, weeks: [3, 4, 5] }],
+    },
+  ],
+});
+const importing = async (env, cookie, link = 'CS2030=LAB:B1', query = '') => {
+  const body = { share: `https://nusmods.com/timetable/sem-1/share?${link}` };
+  const res = await call(env, `/api/me/import${query}`, { method: 'POST', cookie, body });
+  return { status: res.status, ...(await res.json()) };
+};
+
+test('import: a class placed by hand is not asked about again, and takes its new end time', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  const placed = { day: 1, arriveByMin: 600, endMin: 720, to: 'COM3', label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' };
+  const gym = { day: 1, arriveByMin: 600, endMin: 660, to: 'KV', label: 'Gym', venue: '' };
+  withNusmods({ CS2030: lessonAt('NOWHERE-01') });
+  assert.equal((await importing(env, cookie)).unresolved.length, 1, 'asked about the first time');
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: [placed, gym] } });
+  const again = await importing(env, cookie);
+  assert.deepEqual([again.unresolved, again.profile.manual], [[], [placed, gym]]);
+
+  withNusmods({ CS2030: lessonAt('NOWHERE-01', '1300') });
+  const longer = await importing(env, cookie);
+  assert.deepEqual([longer.unresolved, longer.profile.manual], [[], [{ ...placed, endMin: 780 }, gym]]);
+  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie })).json()).manual, longer.profile.manual, 'saved');
+
+  withNusmods({ CS2030: lessonAt('NOWHERE-02') });
+  const moved = await importing(env, cookie);
+  assert.deepEqual([moved.unresolved.map((u) => u.venue), moved.profile.manual], [['NOWHERE-02'], longer.profile.manual]);
+});
+
+test('import: two classes in one slot with different ends are two, and a stop for one is not taken from the other', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  const placed = { day: 1, arriveByMin: 600, endMin: 660, to: 'COM3', label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' };
+  const [shorter, longer] = ['1100', '1200'].map((end) => lessonAt('NOWHERE-01', end).semesterData[0].timetable[0]);
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: [placed] } });
+  withNusmods({ CS2030: { semesterData: [{ semester: 1, timetable: [longer, shorter] }] } });
+  const r = await importing(env, cookie);
+  assert.deepEqual([r.unresolved.map((u) => u.endMin), r.profile.manual], [[720], [placed]]);
+});
+
+test('import: a changed end is carried only when one lesson and one placed class are left to match, in any order', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  const until = (endMin, to = 'COM3') => ({ day: 1, arriveByMin: 600, endMin, to, label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' });
+  const lesson = (end) => lessonAt('NOWHERE-01', end).semesterData[0].timetable[0];
+  for (const [ends, placed, asked, kept] of [
+    [['1130', '1230'], [until(720)], [690, 750], [until(720)]],
+    [['1230', '1130'], [until(720)], [690, 750], [until(720)]],
+    [['1230'], [until(690), until(720, 'KV')], [750], [until(690), until(720, 'KV')]],
+    [['1130', '1230'], [until(690), until(720, 'KV')], [], [until(690), until(750, 'KV')]],
+    [['1230', '1230'], [until(720)], [], [until(750)]],
+  ]) {
+    await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: placed } });
+    withNusmods({ CS2030: { semesterData: [{ semester: 1, timetable: ends.map(lesson) }] } });
+    const r = await importing(env, cookie);
+    assert.deepEqual([r.unresolved.map((u) => u.endMin).sort(), r.profile.manual], [asked, kept], `${ends} over ${placed.length}`);
+  }
+});
+
+test('import: a timetable that is all online says so, in both languages, and changes nothing', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  withNusmods({ CS2030: lessonAt('E-Learn_C') });
+  const en = await importing(env, cookie);
+  assert.deepEqual(
+    [en.status, en.error],
+    [422, 'Nothing imported: the classes in that link are online or have no venue yet. Your timetable was not changed.'],
+  );
+  const zh = await importing(env, cookie, 'CS2030=LAB:B1', '?lang=zh');
+  assert.equal(zh.error, '没有导入任何课：这个链接里的课是线上课，或还没有上课地点。你的课表没有改动。');
+  const none = await importing(env, cookie, 'CS2030=LAB:B9');
+  assert.match(none.error, /no classes in that link run in Sem 1 2026\/27/);
+  const half = await importing(env, cookie, 'CS2030=LAB:B1&CS9999=LEC:1');
+  assert.match(half.error, /CS9999 has no classes/);
+});
+
+test('import: a link for a semester that has ended still needs a re-import', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  withNusmods({ CS2030: lessonAt('COM3-0120') });
+  const now = await importing(env, cookie);
+  assert.deepEqual([now.needsReimport, now.reimportReason], [false, null]);
+  installGlobals(makeFetch(), Date.parse('2026-12-28T02:00:00Z'));
+  withNusmods({ CS2030: lessonAt('COM3-0120') });
+  const late = await signIn(env, email);
+  const ended = await importing(env, late);
+  assert.deepEqual([ended.status, ended.needsReimport, ended.reimportReason], [200, true, 'ended']);
+  const me = await (await call(env, '/api/me', { cookie: late })).json();
+  assert.deepEqual([me.needsReimport, me.reimportReason], [true, 'ended']);
+
+  withNusmods({ CS2030: lessonAt('NOWHERE-01') });
+  const unplaced = await importing(env, late);
+  assert.deepEqual([unplaced.profile.trips, unplaced.unresolved.length], [[], 1]);
+  assert.deepEqual([unplaced.needsReimport, unplaced.reimportReason], [true, 'ended'], 'with every class still to place');
+  const after = await (await call(env, '/api/me', { cookie: late })).json();
+  assert.deepEqual([after.needsReimport, after.reimportReason], [true, 'ended']);
 });

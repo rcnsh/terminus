@@ -12,7 +12,8 @@ import {
   getBuses,
   stampLagS,
 } from '../src/feeds/fms.ts';
-import { UpstreamRejected, appVersion, deviceId, redactDetail } from '../src/feeds/auth.ts';
+import { UpstreamRejected, appVersion, deviceId } from '../src/feeds/auth.ts';
+import { redactDetail } from '../src/redact.ts';
 import { flagged } from '../src/feeds/edgecache.ts';
 import { causeOf } from '../src/ops/monitor.ts';
 import { logBoard } from '../src/ops/analytics.ts';

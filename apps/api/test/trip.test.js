@@ -134,6 +134,21 @@ test('"Not going" drops the class for today on every device, and can be undone',
   assert.equal(back.dest.label, 'GEA1000 @ UTown');
 });
 
+test('"Not going" is undone after its class has gone from the timetable, and only what was said is', async () => {
+  const { env, call, cookie, phone, next, signal } = await setup();
+  assert.equal((await signal(phone, { kind: 'skipped', trip: FIRST })).status, 200);
+  const manual = PROFILE.manual.filter((c) => c.to !== 'UTOWN');
+  assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, manual } })).status, 200);
+  const undoes = (a) => a.card.actions.find((x) => x.id === 'reset')?.trip;
+  assert.equal(undoes(await next(phone)), FIRST);
+  assert.equal((await signal(phone, { kind: 'skipped', trip: FIRST })).status, 400, 'nothing new is said of it');
+  const undone = await signal(phone, { kind: 'reset', trip: FIRST });
+  assert.equal(undone.status, 200);
+  assert.equal(undoes(await undone.json()), undefined);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, 0);
+  for (const trip of [FIRST, 'constructor']) assert.equal((await signal(phone, { kind: 'reset', trip })).status, 400);
+});
+
 test('"I\'m there" before the class: you\'re there until it starts, then the plan moves on to the next one', async () => {
   const { phone, next, signal, clock } = await setup();
   const after = await (await signal(phone, { kind: 'arrived' })).json();
@@ -1378,6 +1393,22 @@ test('"On it" with no bus in the plan (a class a short walk from home) means you
   assert.equal(rec.boarded, undefined);
 });
 
+test('a trip of another day is not today’s to skip or step, though its suggestion can still be answered', async () => {
+  const FRI = `${THU + 1}:600:UTOWN`;
+  const { env, call, phone, signal } = await setup({
+    ...PROFILE,
+    manual: [...PROFILE.manual, { ...cls(600, 'UTOWN', 'Friday'), day: THU + 1 }],
+  });
+  const refused = async (res) => assert.deepEqual([res.status, await res.json()], [400, { error: 'no such trip today' }]);
+  await refused(await signal(phone, { kind: 'skipped', trip: FRI }));
+  await refused(await call('/api/me/step', { method: 'POST', token: phone, body: { trip: FRI, to: null } }));
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, 0);
+  assert.equal((await loadDay(env, userOf(env), FROZEN_NOW))?.trips[FRI], undefined);
+  assert.equal((await signal(phone, { kind: 'skipped', trip: SECOND })).status, 200, 'a later trip today');
+  const choice = await call('/api/me/choice', { method: 'POST', token: phone, body: { trip: FRI, pref: 'quiet', choice: 'accept' } });
+  assert.equal(choice.status, 200);
+});
+
 test('/api/me/choice refuses what is not a choice, and a trip that is not today', async () => {
   const { call, phone } = await setup();
   const choose = async (body) => call('/api/me/choice', { method: 'POST', token: phone, body });
@@ -1503,4 +1534,26 @@ test('the Trip object answers a request without waiting for KV: no request to it
   assert.equal((await loadDay(env, 'u', FROZEN_NOW)).trips['home:1080'].kind, 'skipped');
   await clearTrip(env, 'u');
   assert.deepEqual(reads, []);
+});
+
+test('a choice is undone after its class has gone from the timetable, or on a day it does not run', async () => {
+  const usual = { places: [{ key: 'gym', label: 'Gym', to: 'KV' }], usual: [{ place: 'gym', day: THU, atMin: 1080 }] };
+  const { call, cookie, phone, clock } = await setup({ ...PROFILE, ...usual });
+  const choose = (trip, choice) => call('/api/me/choice', { method: 'POST', token: phone, body: { trip, pref: 'quiet', choice } });
+  const GYM = `${THU}:1080:KV`;
+  for (const trip of [FIRST, GYM]) assert.equal((await choose(trip, 'accept')).status, 200);
+  assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, ...usual, manual: [] } })).status, 200);
+  clock(FROZEN_NOW + 24 * 3_600_000);
+  for (const [trip, left] of [
+    [FIRST, [GYM]],
+    [GYM, []],
+  ]) {
+    assert.equal((await choose(trip, 'accept')).status, 400, 'still nothing to choose for');
+    const res = await choose(trip, 'undo');
+    assert.equal(res.status, 200, trip);
+    assert.deepEqual(
+      (await res.json()).choices.map((c) => c.trip),
+      left,
+    );
+  }
 });

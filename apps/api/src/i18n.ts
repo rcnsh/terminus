@@ -272,12 +272,15 @@ const en = {
     [string, boolean, string]
   >,
   linkNoClasses: ((term: string) => `no classes in that link run in ${term}`) as Fn<[string]>,
+  linkAllOnline: 'the classes in that link are online or have no venue yet',
   nothingImported: ((why: string) => `Nothing imported: ${why}. Your timetable was not changed.`) as Fn<[string]>,
   tooManyModules: ((n: number, max: number) => `that link has ${n} modules; the limit is ${max}`) as Fn<[number, number]>,
   notAModule: ((code: string) => `"${code}" is not a module code`) as Fn<[string]>,
   noteTooLong: ((n: number) => `keep the note under ${n} characters`) as Fn<[number]>,
   tooManyOnce: ((n: number) => `up to ${n} one-off trips at a time`) as Fn<[number]>,
   tooManyKeys: ((n: number) => `you can have ${n} keys; revoke one first`) as Fn<[number]>,
+  tooManyWatches: ((n: number) =>
+    `this account already has ${n} watches; sign out on one you no longer use, or add an email and pair them all again`) as Fn<[number]>,
   needsKey: ((site: string) => `this needs an API key: create one at ${site}/account and send it as x-api-key`) as Fn<[string]>,
   signalKinds: ((kinds: string) => `kind is one of ${kinds}`) as Fn<[string]>,
 
@@ -289,7 +292,7 @@ const en = {
   codeOrLinkText: 'Or sign in with this link instead:',
   codeLinkButton: 'Sign in with this link',
   codeWhyWeb: ((site: string) =>
-    `You're getting this because someone entered this address at ${site}, the NUS shuttle bus times app. If that wasn't you, you can ignore this email. Nothing happens without the code.`) as Fn<
+    `You're getting this because someone entered this address at ${site}, the NUS shuttle bus times app. If that wasn't you, you can ignore this email. Nothing happens unless you use the code or the link.`) as Fn<
     [string]
   >,
   codeTypeApp: ((device: string) =>
@@ -300,7 +303,7 @@ const en = {
     `Reading this on another device? Open this link instead and type the number ${device} is showing.`) as Fn<[string]>,
   codeOtherDeviceButton: 'Open the link',
   codeWhyApp: ((site: string, device: string) =>
-    `You're getting this because someone entered this address in the terminus app (${site}, NUS shuttle bus times) on ${device}. If that wasn't you, you can ignore this email. Nothing happens without the code.`) as Fn<
+    `You're getting this because someone entered this address in the terminus app (${site}, NUS shuttle bus times) on ${device}. If that wasn't you, you can ignore this email. Nothing happens unless you use the code or the link.`) as Fn<
     [string, string]
   >,
   aDevice: 'a device',
@@ -593,12 +596,14 @@ const zh: Msgs = {
   nusmodsNoAnswer: (mods) => zs`查询${mods}时 NUSMods 没有响应。没有做任何改动，请一分钟后再试。`,
   modsNoClasses: (mods, _many, term) => zs`${mods}在${term}没有课`,
   linkNoClasses: (term) => zs`这个链接里没有在${term}期间开设的课`,
+  linkAllOnline: '这个链接里的课是线上课，或还没有上课地点',
   nothingImported: (why) => `没有导入任何课：${why}。你的课表没有改动。`,
   tooManyModules: (n, max) => `这个链接有 ${n} 个模块，最多 ${max} 个`,
   notAModule: (code) => `“${code}”不是模块代码`,
   noteTooLong: (n) => `说明请少于 ${n} 个字符`,
   tooManyOnce: (n) => `一次最多 ${n} 个单次行程`,
   tooManyKeys: (n) => `最多只能有 ${n} 个密钥，请先停用一个`,
+  tooManyWatches: (n) => `这个账户已经有 ${n} 块手表；请在不再使用的手表上退出登录，或添加邮箱后重新配对所有手表`,
   needsKey: (site) => `这需要 API 密钥：在 ${site}/account 创建，并以 x-api-key 发送`,
   signalKinds: (kinds) => `kind 必须是以下之一：${kinds}`,
 
@@ -610,13 +615,13 @@ const zh: Msgs = {
   codeOrLinkText: '也可以用这个链接登录：',
   codeLinkButton: '用这个链接登录',
   codeWhyWeb: (site) =>
-    `你收到这封邮件，是因为有人在 ${site}（NUS 校园巴士时间应用）输入了这个邮箱。如果不是你，可以忽略这封邮件。没有验证码不会发生任何事。`,
+    `你收到这封邮件，是因为有人在 ${site}（NUS 校园巴士时间应用）输入了这个邮箱。如果不是你，可以忽略这封邮件。不使用验证码或链接，就不会发生任何事。`,
   codeTypeApp: (device) => zs`请在${device}上的 terminus 输入它。验证码只能用一次，15 分钟后失效。不要告诉任何人。`,
   codeOtherDeviceText: (device) => zs`在另一台设备上看这封邮件？打开这个链接，然后输入${device}上显示的数字：`,
   codeOtherDevice: (device) => zs`在另一台设备上看这封邮件？请打开这个链接，然后输入${device}上显示的数字。`,
   codeOtherDeviceButton: '打开链接',
   codeWhyApp: (site, device) =>
-    zs`你收到这封邮件，是因为有人在${device}上的 terminus 应用（${site}，NUS 校园巴士时间）输入了这个邮箱。如果不是你，可以忽略这封邮件。没有验证码不会发生任何事。`,
+    zs`你收到这封邮件，是因为有人在${device}上的 terminus 应用（${site}，NUS 校园巴士时间）输入了这个邮箱。如果不是你，可以忽略这封邮件。不使用验证码或链接，就不会发生任何事。`,
   aDevice: '一台设备',
   accountWithoutEmail: '一个没有邮箱的账户',
   singaporeTime: (when) => `新加坡时间 ${when}`,
@@ -719,16 +724,21 @@ export const ERRORS_ZH: Record<string, string> = {
   'enter a valid email address': '请输入有效的邮箱',
   'emails for new sign-ins are used up until 08:00; pair this device with a code from one that is signed in, or start without an email and add it later':
     '新登录的邮件已用完，08:00 恢复；请用已登录设备上的配对代码配对这台设备，或先不用邮箱开始使用，以后再添加邮箱',
+  'emails for new sign-ins are used up until 08:00; your settings are kept, so add the email after that':
+    '新登录的邮件已用完，08:00 恢复；你的设置会保留，请在那之后再添加邮箱',
   'sign-in is busy, try again in a minute': '登录繁忙，请一分钟后再试',
   'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead':
     '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；请改为在网站上配对这台设备',
+  'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; your settings are kept, so add the email later':
+    '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；你的设置会保留，请稍后再添加邮箱',
   'pairing is busy, try again in a minute': '配对繁忙，请一分钟后再试',
   'could not send the email, try again later': '邮件发送失败，请稍后再试',
   'enter the 6-character code from the email': '请输入邮件里的 6 位验证码',
-  'that code is wrong or has expired': '验证码不对或已失效',
+  'that code is wrong or has expired': '配对代码不对或已失效',
   'terminus is busy, try again in a minute': 'terminus 正忙，请一分钟后再试',
   'this device is already signed in': '这台设备已经登录了',
   'an email was sent to that address a moment ago; wait a minute and try again': '刚刚已经向这个邮箱发了邮件，请等一分钟再试',
+  'too many emails to that address in the last hour; try again later': '过去一小时向这个邮箱发送的邮件太多了，请稍后再试',
   'send request and poll': '请发送 request 和 poll',
   'enter the 6-character code from the account page': '请输入账户页面上的 6 位配对代码',
   "send anon (the device's old token) and keep: 'account' or 'device'": "请发送 anon（设备的旧令牌）和 keep：'account' 或 'device'",
@@ -739,6 +749,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'do this from the account page': '请在账户页面进行',
   'too many wrong codes; start again': '验证码错误次数太多，请重新开始',
   'that code did not work: check it, or use the link in the email': '验证码无效，请检查后再试，或使用邮件里的链接',
+  'that request was cancelled; start again': '这个请求已取消，请重新开始',
   'that request expired; start again': '这个请求已失效，请重新开始',
   'turn on location, or add a home stop in Settings': '打开定位，或在设置里添加家附近的车站',
   'profile must be an object': '资料必须是一个对象',
@@ -774,6 +785,10 @@ export const ERRORS_ZH: Record<string, string> = {
   'expected id, key, alg, clientData and authData': '需要 id、key、alg、clientData 和 authData',
   'expected id, clientData, authData and signature': '需要 id、clientData、authData 和 signature',
   'passkey not accepted': '通行密钥未被接受',
+  'the passkeys already added could not be read, so nothing was changed; try again in a minute':
+    '无法读取已添加的通行密钥，所以没有更改任何内容；请一分钟后再试',
+  'the passkeys kept in KV under operator:passkeys are damaged, so nothing was changed; repair or delete that key':
+    'KV 中 operator:passkeys 保存的通行密钥已损坏，所以没有更改任何内容；请修复或删除该键',
   'unsupported passkey type': '不支持这种通行密钥',
   'too many passkeys; remove one first': '通行密钥太多，请先删除一个',
   'walkPace must be slow, normal or fast': 'walkPace 必须是 slow、normal 或 fast',

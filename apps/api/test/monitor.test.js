@@ -403,6 +403,10 @@ test('calendar: warns once a week inside the last 45 days, not before', async ()
   assert.equal(await checkCalendar(e, Date.parse('2027-07-20T00:00:00Z'), through), true);
   assert.equal(await checkCalendar(e, Date.parse('2027-07-22T00:00:00Z'), through), false, 'not again within a week');
   assert.match(e.EMAIL.sent[0].text, /2027-08-23/);
+  assert.match(
+    e.EMAIL.sent[0].text,
+    /a term that has ended stay hidden, and classes imported for a term the calendar does not list are shown every week/,
+  );
 });
 
 test('a corrupt state key reads as no state, not a crash', async () => {
@@ -423,7 +427,7 @@ test('advice names the likely fix per upstream code', () => {
   assert.match(adviceFor('code=10009'), /NEXTBUS_APP_VERSION/);
   assert.match(adviceFor('code=10008'), /device id/);
   assert.match(adviceFor('Invalid API KEY'), /rotated/);
-  assert.match(adviceFor('ECONNRESET'), /wrangler tail/);
+  assert.match(adviceFor('ECONNRESET'), /wrangler tail terminus`/);
 });
 
 test('housekeeping removes expired links, codes, sessions and idle devices only', async () => {

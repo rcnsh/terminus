@@ -6,10 +6,21 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { installGlobals, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { BASE, send as call } from './_caller.mjs';
-import { WRONG_CODES_PER_DAY, clientFrom, hasSetup, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
-import { mailDevice } from '../src/accounts/applogin.ts';
+import {
+  WRONG_CODES_PER_DAY,
+  clientFrom,
+  hasSetup,
+  hashToken,
+  inboxKey,
+  carryInto,
+  versionBelow,
+  withCarried,
+} from '../src/accounts/accounts.ts';
+import { decide, enterCode, mailDevice } from '../src/accounts/applogin.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
+import { GRAPH } from '../src/answer/graph.ts';
+import { PROFILE_LIMITS } from '../src/timetable/profile.ts';
 
 const ME = 'student@u.nus.edu';
 const HOME = { home: { stops: ['PGP'], residence: 'KEVII' } };
@@ -219,6 +230,8 @@ test("only the watch app takes an anonymous account's code: a link someone sent 
   const check = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: phone });
   assert.equal(check.status, 400);
   assert.deepEqual(await check.json(), { error: 'that code is wrong or has expired' });
+  const inChinese = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: { 'accept-language': 'zh-CN' } });
+  assert.deepEqual(await inChinese.json(), { error: '配对代码不对或已失效' });
   for (const headers of [phone, { 'x-terminus-client': 'android/3.11.0' }, {}]) {
     const paired = await call(env, '/api/pair', { method: 'POST', body: { code, name: 'iPhone', platform: 'ios' }, headers });
     assert.equal(paired.status, 400);
@@ -357,6 +370,35 @@ test('app sign-in: "this wasn\'t me" cancels it and stops app sign-ins to the ad
   }
   assert.equal(email.sent.length, sent, 'nothing more is emailed');
   assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: 'other@u.nus.edu', name: 'Pixel' } })).status, 201);
+});
+
+test('app sign-in: a code typed after the email cancelled the request says so, not that codes were wrong', async () => {
+  const { env, email } = setup();
+  const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
+  await call(env, '/auth/approve', { method: 'POST', form: { r: lastLink(email), n: 'none' } });
+  const enter = async (headers) => {
+    const res = await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: email.lastCode() }, headers });
+    return [res.status, await res.json()];
+  };
+  assert.deepEqual(await enter({}), [400, { status: 'denied', error: 'that request was cancelled; start again' }]);
+  assert.deepEqual(await enter({ 'accept-language': 'zh-CN' }), [400, { status: 'denied', error: '这个请求已取消，请重新开始' }]);
+});
+
+test('app sign-in: a code typed as the email decides the request gets that decision', async () => {
+  for (const [approves, expected] of [
+    [true, 'approved'],
+    [false, 'cancelled'],
+  ]) {
+    const { env, db, email } = setup();
+    const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
+    const { batch } = db;
+    db.batch = async (list) => {
+      db.batch = batch;
+      await decide(db, lastLink(email), approves ? s.match : null, Date.now());
+      return db.batch(list);
+    };
+    assert.equal(await enterCode(db, s.request, s.poll, email.lastCode(), Date.now()), expected);
+  }
 });
 
 test('app sign-in: a wrong number does not hold the address', async () => {
@@ -528,10 +570,13 @@ test('the bus answers refuse an old app too, in Chinese for zh', async () => {
 });
 
 test('a setup worth keeping has somewhere to go or somewhere to start', () => {
-  assert.equal(hasSetup(null), false);
-  assert.equal(hasSetup({ home: null, trips: [], manual: [], places: [], seen: ['onboarding'] }), false);
-  assert.equal(hasSetup({ home: { stops: ['PGP'] } }), true);
-  assert.equal(hasSetup({ places: [{ key: 'a' }] }), true);
+  const saved = (json) => hasSetup(json);
+  assert.equal(saved(null), false);
+  assert.equal(saved({ home: null, trips: [], manual: [], places: [], seen: ['onboarding'] }), false);
+  assert.equal(saved({ home: { stops: ['PGP'] } }), true);
+  assert.equal(saved({ places: [{ key: 'a' }] }), true);
+  assert.equal(saved({ pinnedStops: ['PGP'] }), false, 'pinned stops never decide');
+  assert.equal(saved({ once: [{ date: '2999-01-01' }] }), false, 'nor do one-off trips');
 });
 
 test('migration 0006 keeps every row when it rebuilds users (D1 cascades on DROP TABLE)', () => {
@@ -589,8 +634,11 @@ test('app sign-in: five wrong codes kill the request; the code needs the poll se
     const r = await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } });
     assert.equal((await r.json()).status, 'pending');
   }
-  assert.equal((await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } })).json()).status, 'denied');
-  assert.equal((await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code } })).json()).status, 'denied');
+  for (const last of [wrong, code])
+    assert.deepEqual(await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: last } })).json(), {
+      status: 'denied',
+      error: 'too many wrong codes; start again',
+    });
   assert.equal((await (await call(env, '/api/auth/app/poll', { method: 'POST', body: s })).json()).status, 'denied');
 });
 
@@ -720,4 +768,222 @@ test('a web sign-in or pairing that fails part way can be tried again with the s
   } finally {
     console.error = log;
   }
+});
+
+const PINS = {
+  device: ['UTOWN', 'PGP'],
+  account: ['KR-MRT', 'PGP', 'CLB'],
+  deviceFirst: ['UTOWN', 'PGP', 'KR-MRT', 'CLB'],
+  accountFirst: ['KR-MRT', 'PGP', 'CLB', 'UTOWN'],
+};
+const ACCOUNT_HOME = { home: { stops: ['UTOWN'], residence: null } };
+
+for (const [mine, theirs, outcome, keep, stop, pins] of [
+  [{}, ACCOUNT_HOME, 'signed-in', null, 'UTOWN', PINS.accountFirst],
+  [{}, {}, 'signed-in', null, undefined, PINS.accountFirst],
+  [HOME, {}, 'moved-setup', null, 'PGP', PINS.deviceFirst],
+  [HOME, ACCOUNT_HOME, 'choose', 'account', 'UTOWN', PINS.accountFirst],
+  [HOME, ACCOUNT_HOME, 'choose', 'device', 'PGP', PINS.deviceFirst],
+])
+  test(`joining accounts keeps the pinned stops of both: ${outcome}${keep ? `, keep: ${keep}` : `, home ${stop ?? 'unset'}`}`, async () => {
+    const { env, email, db } = setup();
+    const cookie = await signInWeb(env, email);
+    const save = (who, body) => call(env, '/api/me/profile', { method: 'PUT', ...who, body });
+    assert.equal((await save({ cookie }, { ...theirs, pinnedStops: PINS.account })).status, 200);
+    db.exec('DELETE FROM inbox_mail');
+    const old = await anon(env);
+    assert.equal((await save({ token: old }, { ...mine, pinnedStops: PINS.device })).status, 200);
+    const r = await signInApp(env, email, { token: old });
+    assert.equal(r.outcome, outcome);
+    if (keep)
+      assert.equal((await call(env, '/api/auth/app/merge', { method: 'POST', token: r.token, body: { anon: old, keep } })).status, 200);
+    const profile = await (await call(env, '/api/me/profile', { token: r.token })).json();
+    assert.deepEqual([profile.home?.stops[0], profile.pinnedStops], [stop, pins]);
+    assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+  });
+
+for (const [mine, theirs, stop, pins] of [
+  [{}, ACCOUNT_HOME, 'UTOWN', PINS.accountFirst],
+  [HOME, ACCOUNT_HOME, 'UTOWN', PINS.accountFirst],
+  [HOME, {}, 'PGP', PINS.deviceFirst],
+])
+  test(`a browser that signs in keeps the pinned stops of both, whichever setup wins (${Object.keys(mine)}/${Object.keys(theirs)})`, async () => {
+    const { env, email, db } = setup();
+    const save = (cookie, body) => call(env, '/api/me/profile', { method: 'PUT', cookie, body });
+    await save(await signInWeb(env, email), { ...theirs, pinnedStops: PINS.account });
+    db.exec('DELETE FROM inbox_mail');
+    const started = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+    const browser = started.headers.get('set-cookie').split(';')[0];
+    assert.equal((await save(browser, { ...mine, pinnedStops: PINS.device })).status, 200);
+    await call(env, '/api/auth/login', { method: 'POST', cookie: browser, body: { email: ME } });
+    const res = await call(env, '/auth/verify', { method: 'POST', cookie: browser, form: { t: email.lastToken() } });
+    const cookie = res.headers.get('set-cookie').split(';')[0];
+    const profile = await (await call(env, '/api/me/profile', { cookie })).json();
+    assert.deepEqual([profile.home?.stops[0], profile.pinnedStops], [stop, pins]);
+    assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+  });
+
+for (const by of ['app', 'browser'])
+  test(`an account that never set up is still offered setup after taking in pinned stops and one-off trips, until it saves something (${by})`, async () => {
+    const { env, email, db } = setup();
+    await signInWeb(env, email);
+    db.exec('DELETE FROM inbox_mail');
+    const pins = { pinnedStops: PINS.device, once: [trip('KV')] };
+    let who;
+    if (by === 'app') {
+      const old = await anon(env);
+      await call(env, '/api/me/profile', { method: 'PUT', token: old, body: pins });
+      who = { token: (await signInApp(env, email, { token: old })).token };
+    } else {
+      const started = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+      const browser = started.headers.get('set-cookie').split(';')[0];
+      await call(env, '/api/me/profile', { method: 'PUT', cookie: browser, body: pins });
+      await call(env, '/api/auth/login', { method: 'POST', cookie: browser, body: { email: ME } });
+      const res = await call(env, '/auth/verify', { method: 'POST', cookie: browser, form: { t: email.lastToken() } });
+      who = { cookie: res.headers.get('set-cookie').split(';')[0] };
+    }
+    const onboarding = async () => (await (await call(env, '/api/me', who)).json()).onboarding;
+    const profile = await (await call(env, '/api/me/profile', who)).json();
+    assert.deepEqual([profile.pinnedStops, await onboarding()], [PINS.device, 'full']);
+    await call(env, '/api/me/profile', { method: 'PUT', ...who, body: { ...pins, clock: '24' } });
+    assert.equal(await onboarding(), null);
+  });
+
+const DAY = 86_400_000;
+const trip = (to, days = 1, arriveByMin = 600) => ({ date: sgtDate(Date.now() + days * DAY), arriveByMin, to, label: to });
+const webAnon = async (env) =>
+  (await call(env, '/api/auth/anon/web', { method: 'POST', body: {} })).headers.get('set-cookie').split(';')[0];
+
+for (const by of ['app', 'browser'])
+  for (const [name, mine, theirs, stop, outcome] of [
+    ['only the device has a setup', HOME, {}, 'PGP', 'moved-setup'],
+    ['only the account has a setup', {}, ACCOUNT_HOME, 'UTOWN', 'signed-in'],
+    ['neither has a setup', {}, {}, undefined, 'signed-in'],
+  ])
+    test(`joining accounts keeps the one-off trips of both and never lets them decide: ${name} (${by})`, async () => {
+      const { env, email, db } = setup();
+      const save = async (who, body) => assert.equal((await call(env, '/api/me/profile', { method: 'PUT', ...who, body })).status, 200);
+      await save({ cookie: await signInWeb(env, email) }, { ...theirs, once: [trip('COM3'), trip('CLB', -2)] });
+      db.exec('DELETE FROM inbox_mail');
+      let who;
+      if (by === 'app') {
+        const old = await anon(env);
+        await save({ token: old }, { ...mine, once: [trip('KV'), trip('COM3')] });
+        const r = await signInApp(env, email, { token: old });
+        assert.equal(r.outcome, outcome);
+        who = { token: r.token };
+      } else {
+        const cookie = await webAnon(env);
+        await save({ cookie }, { ...mine, once: [trip('KV'), trip('COM3')] });
+        await call(env, '/api/auth/login', { method: 'POST', cookie, body: { email: ME } });
+        const res = await call(env, '/auth/verify', { method: 'POST', cookie, form: { t: email.lastToken() } });
+        who = { cookie: res.headers.get('set-cookie').split(';')[0] };
+      }
+      const profile = await (await call(env, '/api/me/profile', who)).json();
+      assert.deepEqual([profile.home?.stops[0], profile.once.map((o) => o.to).sort()], [stop, ['COM3', 'KV']]);
+      assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+    });
+
+test('app sign-in: a browser’s cookie is not the caller, so the account it is for is neither joined nor in the way', async () => {
+  const { env, email, db } = setup();
+  const start = (cookie, address) => call(env, '/api/auth/app/start', { method: 'POST', cookie, body: { email: address, name: 'x' } });
+  const cookie = await webAnon(env);
+  const s = await (await start(cookie, ME)).json();
+  assert.equal(db._db.prepare('SELECT anon_user_id AS id FROM login_requests').get().id, null);
+  await call(env, '/auth/approve', { method: 'POST', form: { r: lastLink(email), n: String(s.match) } });
+  const polled = await (await call(env, '/api/auth/app/poll', { method: 'POST', body: { request: s.request, poll: s.poll } })).json();
+  assert.equal(polled.outcome, 'created');
+  const me = await (await call(env, '/api/me', { cookie })).json();
+  assert.equal(me.anonymous, true, 'the browser keeps its own account');
+  assert.equal((await start(await signInWeb(env, email, 'web@u.nus.edu'), 'other@u.nus.edu')).status, 201);
+});
+
+for (const keep of ['account', 'device'])
+  test(`choosing one of two setups keeps the one-off trips of both, keep: ${keep}`, async () => {
+    const { env, email, db } = setup();
+    const save = (who, body) => call(env, '/api/me/profile', { method: 'PUT', ...who, body });
+    await save({ cookie: await signInWeb(env, email) }, { ...ACCOUNT_HOME, once: [trip('COM3')] });
+    db.exec('DELETE FROM inbox_mail');
+    const old = await anon(env);
+    await save({ token: old }, { ...HOME, once: [trip('KV')] });
+    const r = await signInApp(env, email, { token: old });
+    assert.equal(r.outcome, 'choose');
+    assert.equal((await call(env, '/api/auth/app/merge', { method: 'POST', token: r.token, body: { anon: old, keep } })).status, 200);
+    const profile = await (await call(env, '/api/me/profile', { token: r.token })).json();
+    assert.deepEqual([profile.home.stops[0], profile.once.map((o) => o.to).sort()], [keep === 'device' ? 'PGP' : 'UTOWN', ['COM3', 'KV']]);
+  });
+
+test('one-off trips joined stop at the limit, the surviving ones first, past ones making room, whatever is stored', async () => {
+  const { env, db } = setup();
+  const now = Date.now();
+  const live = { sql: '1 = ?', params: [1] };
+  db.exec("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'u@u.nus.edu', 0, 0)");
+  const own = Array.from({ length: 9 }, (_, i) => trip('COM3', 1, 600 + i));
+  const others = [trip('KV', -1), trip('KV', 1), trip('KV', 2)];
+  const want = [...own, others[1]];
+  const join = async (once) => {
+    db._db.prepare("INSERT OR REPLACE INTO profiles VALUES ('u', ?, 5)").run(JSON.stringify({ once }));
+    await env.DB.batch(carryInto(env.DB, 'u', { once: others }, now, live));
+    return JSON.parse(db._db.prepare("SELECT json FROM profiles WHERE user_id = 'u'").get().json).once;
+  };
+  assert.deepEqual(await join([trip('CLB', -1), ...own]), want);
+  assert.deepEqual(withCarried({ once: [trip('CLB', -1), ...own] }, { once: others }, now).once, want);
+  assert.deepEqual(await join(['nonsense', null, 3]), others.slice(1));
+  assert.deepEqual(await join('nonsense'), others.slice(1));
+  assert.deepEqual(await join([{ ...others[1], label: 'mine' }]), [{ ...others[1], label: 'mine' }, others[2]]);
+  assert.deepEqual(await join([trip('KV', 0)]), [trip('KV', 0), ...others.slice(1)], 'one for today stays');
+});
+
+test('a nearly full profile takes the pinned stops first, then each one-off trip there is room for', async () => {
+  const { env, db } = setup();
+  const now = Date.now();
+  db.exec("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'u@u.nus.edu', 0, 0)");
+  const long = { ...trip('KV', 2), label: 'x'.repeat(60) };
+  const from = { pinnedStops: ['UTOWN'], once: [trip('KV'), long, trip('KV', 3)] };
+  const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
+  const roomFor = (kept) => {
+    const base = { share: '', ...kept };
+    return PROFILE_LIMITS.bytes - bytes(base);
+  };
+  for (const [name, kept] of [
+    ['both short trips', { pinnedStops: ['UTOWN'], once: [from.once[0], from.once[2]] }],
+    ['one trip', { pinnedStops: ['UTOWN'], once: [from.once[0]] }],
+    ['the pinned stop alone', { pinnedStops: ['UTOWN'] }],
+    ['nothing', {}],
+  ]) {
+    const full = { share: 'x'.repeat(roomFor(kept)) };
+    const want = { ...full, ...kept };
+    assert.equal(bytes(want), PROFILE_LIMITS.bytes);
+    db._db.prepare("INSERT OR REPLACE INTO profiles VALUES ('u', ?, 5)").run(JSON.stringify(full));
+    await env.DB.batch(carryInto(env.DB, 'u', from, now, { sql: '1 = ?', params: [1] }));
+    assert.deepEqual(JSON.parse(db._db.prepare("SELECT json FROM profiles WHERE user_id = 'u'").get().json), want, name);
+    assert.deepEqual(withCarried(full, from, now), want, name);
+  }
+});
+
+test('pinned stops joined stop at the limit, and never at a profile the account could not save or read', async () => {
+  const eight = GRAPH.stops.slice(0, 8).map((s) => s.code);
+  const others = GRAPH.stops.slice(8, 16).map((s) => s.code);
+  const live = { sql: '1 = ?', params: [1] };
+  const { env, db } = setup();
+  db.exec("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'u@u.nus.edu', 0, 0)");
+  const stored = () => db._db.prepare("SELECT json, updated FROM profiles WHERE user_id = 'u'").get();
+  const join = async (json, pins) => {
+    db._db.prepare("INSERT OR REPLACE INTO profiles VALUES ('u', ?, 5)").run(json);
+    await env.DB.batch(carryInto(env.DB, 'u', { pinnedStops: pins }, 1, live));
+    return stored();
+  };
+  const full = await join(JSON.stringify({ gapHours: 3, pinnedStops: eight.slice(0, 6) }), others);
+  assert.deepEqual(JSON.parse(full.json), { gapHours: 3, pinnedStops: [...eight.slice(0, 6), ...others.slice(0, 2)] });
+  assert.equal(full.updated, 6, 'a new version, so another device sees it');
+  const shared = await join(JSON.stringify({ pinnedStops: [eight[1], eight[0]] }), [eight[0], eight[2]]);
+  assert.deepEqual(JSON.parse(shared.json).pinnedStops, [eight[1], eight[0], eight[2]], 'the surviving order is kept');
+  const big = JSON.stringify({ share: '课'.repeat(5_450), pinnedStops: [] });
+  assert.ok(Buffer.byteLength(big) <= PROFILE_LIMITS.bytes && Buffer.byteLength(big) > PROFILE_LIMITS.bytes - 20);
+  assert.equal((await join(big, eight)).json, big);
+  assert.equal((await join('{', eight)).json, '{');
+  assert.deepEqual(withCarried({ pinnedStops: eight.slice(0, 6) }, { pinnedStops: others }, 1).pinnedStops, [
+    ...eight.slice(0, 6),
+    ...others.slice(0, 2),
+  ]);
 });

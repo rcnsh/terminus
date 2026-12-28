@@ -4,6 +4,7 @@ import { approvable, decide, enterCode, forgetHold, holdAppLogins, mergeAnonymou
 import type { Env, Graph, GraphIndex, Stop, StopArrivals } from '../types.ts';
 import {
   ACCOUNT_TTL,
+  MAX_WATCHES,
   type Folding,
   type Redeemed,
   type SessionInfo,
@@ -19,6 +20,7 @@ import {
   exportAccount,
   endSession,
   listDevices,
+  holdsOnlyCarried,
   loadProfileJson,
   loadProfileRow,
   normalizeEmail,
@@ -50,6 +52,7 @@ import {
   type Profile,
   profileReply,
   classKey,
+  carryPlaced,
   classesOn,
   nameOr,
   parseProfile,
@@ -93,7 +96,7 @@ import { GRAPH, GRAPH_PUBLIC, oppositeOrPartner, oppositeOf } from '../answer/gr
 import { residenceStops } from '../answer/residences.ts';
 import { MAX_KEYS, createKey, listKeys, revokeKey } from './access.ts';
 import { buildingStops, footM, paceSpeed } from '../answer/walk.ts';
-import { clientKey, coords, coordsFrom, json, shortDigest } from '../http.ts';
+import { type Coords, clientKey, coords, coordsFrom, json, shortDigest } from '../http.ts';
 import { parseTarget } from '../answer/step.ts';
 import { linkOrigin } from '../origin.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
@@ -158,12 +161,22 @@ const mailFailed = (e: unknown) => console.error('device email failed', sendFail
 function stepTrip(profile: Profile, key: string, nowMs: number): boolean {
   if (key.startsWith('place:')) return profile.places.some((p) => `place:${p.key}` === key);
   if (key.startsWith('to:')) return /^to:[A-Za-z0-9_-]{1,24}$/.test(key);
-  return knownTrip(profile, key, nowMs);
+  return todaysTrip(profile, key, nowMs);
+}
+
+const isWayHome = (key: string) => /^home:(\d{1,4}|evening)$/.test(key) || /^gap-home:[A-Za-z0-9_-]{1,24}$/.test(key);
+
+function todaysTrip(profile: Profile, key: string, nowMs: number): boolean {
+  return isWayHome(key) || classesOn(profile, nowMs).some((t) => classKey(t) === key);
 }
 
 function knownTrip(profile: Profile, key: string, nowMs: number): boolean {
-  if (/^home:(\d{1,4}|evening)$/.test(key) || /^gap-home:[A-Za-z0-9_-]{1,24}$/.test(key)) return true;
-  return [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].some((t) => classKey(t) === key);
+  return todaysTrip(profile, key, nowMs) || [...profile.trips, ...profile.manual].some((t) => classKey(t) === key);
+}
+
+function fixIn(body: Record<string, unknown> | null): Coords | null {
+  if (typeof body?.lat !== 'number' || typeof body.lon !== 'number') return null;
+  return coords(body.lat, body.lon, typeof body.acc === 'number' ? body.acc : null);
 }
 
 function deviceName(body: Record<string, unknown> | null): string {
@@ -237,6 +250,13 @@ export async function readCapped(req: Request, max: number): Promise<string | nu
 
 const DAY_SPENT =
   'emails for new sign-ins are used up until 08:00; pair this device with a code from one that is signed in, or start without an email and add it later';
+
+const DAY_SPENT_ADDING = 'emails for new sign-ins are used up until 08:00; your settings are kept, so add the email after that';
+
+const HELD =
+  'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead';
+const HELD_ADDING =
+  'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; your settings are kept, so add the email later';
 
 const CODE_FAILED = 'that code did not work: check it, or use the link in the email';
 
@@ -352,19 +372,22 @@ async function refusesBrowserAccount(db: D1Database, req: Request, nowMs: number
   return current !== null && isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, current.user.id);
 }
 
+function reimportState(profile: Profile, nowMs: number) {
+  const reason = reimportReason(profile, nowMs);
+  return { needsReimport: reason !== null, reimportReason: reason };
+}
+
 async function meReply(
   { email, kind, saved }: { email: string | null; kind: SessionInfo['kind']; saved: boolean },
   profile: Profile,
   nowMs: number,
   web?: { token: string; userId: string } | null,
 ) {
-  const reason = reimportReason(profile, nowMs);
   return {
     email,
     anonymous: email === null,
     kind,
-    needsReimport: reason !== null,
-    reimportReason: reason,
+    ...reimportState(profile, nowMs),
     term: profile.term ? termName(profile.term) : null,
     ...(web && { sessionTag: await shortDigest(`setup:${web.token}`), accountTag: await accountTag(web.userId) }),
     onboarding: onboardingFor(saved, profile.seen),
@@ -383,9 +406,10 @@ async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, web?: {
 async function signedInSetup(env: Env, db: D1Database, { account: { id, email, json: saved, updated }, token }: Redeemed, nowMs: number) {
   try {
     await loadCalendar(env, nowMs);
-    const profile = await getProfile(db, id, GRAPH, saved && fromStored(saved));
+    const stored = saved && fromStored(saved);
+    const profile = await getProfile(db, id, GRAPH, stored);
     return {
-      me: await meReply({ email, kind: 'web', saved: saved !== null }, profile, nowMs, { token, userId: id }),
+      me: await meReply({ email, kind: 'web', saved: saved !== null && !holdsOnlyCarried(stored) }, profile, nowMs, { token, userId: id }),
       profile: profileReply(profile),
       profileVersion: versionTag(updated),
     };
@@ -469,7 +493,7 @@ export const ME_ROUTES: MeRoute[] = [
       const profile = await ownProfile(db, session);
       return json(
         await meReply(
-          { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) },
+          { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) && !holdsOnlyCarried(session.profile?.json) },
           profile,
           nowMs,
           session.kind === 'web' ? { token: tokenFrom(req) ?? '', userId: session.user.id } : null,
@@ -575,25 +599,30 @@ export const ME_ROUTES: MeRoute[] = [
         return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
       }
       if (!r.trips.length && !r.unresolved.length) {
-        const why = r.missing.length ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term) : m().linkNoClasses(term);
+        const why = r.missing.length
+          ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
+          : r.online
+            ? m().linkAllOnline
+            : m().linkNoClasses(term);
         return json({ error: m().nothingImported(why), missing: r.missing }, 422);
       }
-      const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => ({
-        ...profile,
-        trips: r.trips.slice(0, PROFILE_LIMITS.trips),
-        share,
-        term: r.term,
-      }));
+      let unresolved = r.unresolved;
+      const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
+        const carried = carryPlaced(profile.manual, r.unresolved);
+        unresolved = carried.unresolved;
+        return { ...profile, trips: r.trips.slice(0, PROFILE_LIMITS.trips), manual: carried.manual, share, term: r.term };
+      });
       if (changed instanceof Response) return changed;
       const { profile } = changed;
       const dropped = Math.max(0, r.trips.length - PROFILE_LIMITS.trips);
       return json(
         {
           profile: profileReply(profile),
-          unresolved: r.unresolved,
+          unresolved,
           missing: r.missing,
           online: r.online,
           term,
+          ...reimportState(profile, nowMs),
           ...(dropped ? { dropped } : {}),
         },
         200,
@@ -707,7 +736,7 @@ export const ME_ROUTES: MeRoute[] = [
       if (!kind) return json({ error: m().signalKinds(SIGNALS.join(', ')) }, 400);
       const profile = await ownProfile(db, session);
       const asked = askOf(url);
-      const here = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? { ...asked, at: coords(body.lat, body.lon) } : asked;
+      const here = { ...asked, at: fixIn(body) ?? asked.at };
       if (kind === 'location') {
         const rider = await loadRider(env, ctx, session.user.id, nowMs, {
           profile,
@@ -734,7 +763,8 @@ export const ME_ROUTES: MeRoute[] = [
       const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
       const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
       if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
-      if (key !== now.trip.key && !knownTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
+      const isUndo = kind === 'reset' && Object.hasOwn(day?.trips ?? {}, key);
+      if (key !== now.trip.key && !isUndo && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
       const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
       const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
       const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
@@ -766,7 +796,7 @@ export const ME_ROUTES: MeRoute[] = [
       const profile = await ownProfile(db, session);
       if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
       const query = askOf(url);
-      const at = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? coords(body.lat, body.lon) : query.at;
+      const at = fixIn(body) ?? query.at;
       const asked = trip.startsWith('place:')
         ? { ...query, at, place: trip.slice(6), to: null }
         : trip.startsWith('to:')
@@ -852,7 +882,7 @@ export const ME_ROUTES: MeRoute[] = [
         );
       }
       const profile = await ownProfile(db, session);
-      if (!knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
+      if (choice !== 'undo' && !knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
       const label = [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].find((t) => classKey(t) === trip)?.label ?? null;
       await setPref(db, session.user.id, trip, pref as PrefKind, choice, label, nowMs);
       return json({ ok: true, choices: await listPrefs(db, session.user.id) });
@@ -890,7 +920,7 @@ export const ME_ROUTES: MeRoute[] = [
       const parsed = parseFeedback(await readJson(req));
       if (!parsed.ok) return json({ error: parsed.error }, 400);
       const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
-      if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 429, retryAfter());
+      if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 409);
       ctx.waitUntil(
         inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) => console.error('feedback email failed', sendFailure(e))),
       );
@@ -917,13 +947,14 @@ export const ME_ROUTES: MeRoute[] = [
   },
 ];
 
-async function browserAnon(db: D1Database, req: Request, nowMs: number): Promise<string | null> {
-  const s = await authenticate(db, req, nowMs);
-  return s?.kind === 'web' && s.user.email === null ? s.user.id : null;
-}
-
 async function foldingFor(env: Env, db: D1Database, req: Request, nowMs: number): Promise<Folding> {
-  return { anonId: await browserAnon(db, req, nowMs), removed: (userId) => clearTrip(env, userId) };
+  const s = await authenticate(db, req, nowMs);
+  const web = s?.kind === 'web' ? s : null;
+  return {
+    anonId: web?.user.email === null ? web.user.id : null,
+    webSession: web?.tokenHash ?? null,
+    removed: (userId) => clearTrip(env, userId),
+  };
 }
 
 export async function handleMe(
@@ -1065,7 +1096,7 @@ export async function handleMe(
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const email = normalizeEmail(body?.email);
     if (!email) return json({ error: 'enter a valid email address' }, 400);
-    const current = tokenFrom(req) ? await authenticate(db, req, nowMs) : null;
+    const current = signsInByCookie(req) ? null : await authenticate(db, req, nowMs);
     if (current?.user.email) return json({ error: 'this device is already signed in' }, 409);
     const anonUserId = current && !current.paired ? current.user.id : null;
     let started;
@@ -1080,15 +1111,10 @@ export async function handleMe(
     if (started === 'cooldown')
       return json({ error: 'an email was sent to that address a moment ago; wait a minute and try again' }, 429, retryAfter());
     if (started === 'busy') return json({ error: 'sign-in is busy, try again in a minute' }, 429, retryAfter());
-    if (started === 'spent') return json({ error: DAY_SPENT }, 429, retryAfter(1));
-    if (started === 'held')
-      return json(
-        {
-          error:
-            'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead',
-        },
-        403,
-      );
+    if (started === 'spent') return json({ error: anonUserId ? DAY_SPENT_ADDING : DAY_SPENT }, 429, retryAfter(1));
+    if (started === 'held') return json({ error: anonUserId ? HELD_ADDING : HELD }, 403);
+    if (started === 'hour-full')
+      return json({ error: 'too many emails to that address in the last hour; try again later' }, 429, retryAfter(1));
     return json({ ...started, expires: new Date(started.expires).toISOString() }, 201);
   }
 
@@ -1102,6 +1128,7 @@ export async function handleMe(
       const code = normalizePairCode(body.code);
       const entered = code ? await enterCode(db, body.request, body.poll, code, nowMs) : 'wrong';
       if (entered === 'wrong') return json({ status: 'pending', error: CODE_FAILED }, 400);
+      if (entered === 'cancelled') return json({ status: 'denied', error: 'that request was cancelled; start again' }, 400);
       if (entered !== 'approved')
         return json(
           { status: entered, error: entered === 'denied' ? 'too many wrong codes; start again' : 'that request expired; start again' },
@@ -1176,9 +1203,14 @@ export async function handleMe(
     const name = deviceName(body);
     if (!code) return json({ error: 'enter the 6-character code from the account page' }, 400);
     const pairing = redeemPairCode(db, code, name, nowMs, clientWith(req, body));
-    outliveRequest(pairing.then((made) => made && inBackground(() => mailDeviceAdded(env, made.email, name, nowMs)).catch(mailFailed)));
+    outliveRequest(
+      pairing.then((made) =>
+        made && made !== 'full' ? inBackground(() => mailDeviceAdded(env, made.email, name, nowMs)).catch(mailFailed) : null,
+      ),
+    );
     const paired = await pairing;
     if (!paired) return json({ error: 'that code is wrong or has expired' }, 400);
+    if (paired === 'full') return json({ error: m().tooManyWatches(MAX_WATCHES) }, 409);
     return json({ token: paired.token });
   }
 

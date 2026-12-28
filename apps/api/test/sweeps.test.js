@@ -92,7 +92,7 @@ const ROWS = {
   },
   'old crowd sightings': {
     table: 'crowd_seen',
-    add: (i, old) => `(plate, stop, day, slot) ${upTo(i)} SELECT 'P' || i, 'COM3', '${sgtDate(NOW - (old ? 3 : 2) * DAY)}', 1 FROM k`,
+    add: (i, old) => `(plate, stop, day, slot) ${upTo(i)} SELECT 'P' || i, 'COM3', '${sgtDate(NOW - (old ? 2 : 1) * DAY)}', 1 FROM k`,
   },
 };
 

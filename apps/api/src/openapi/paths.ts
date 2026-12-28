@@ -721,7 +721,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Emails a 6-digit sign-in code and a sign-in link to the address. The reply is the same whether or not the address is blocked, has an account or was emailed at all. ' +
           'Addresses with no account share a number of emails a minute and a day; past it they are sent none. Addresses with an account have a share of their own. ' +
-          'One email per address per minute, an app sign-in’s included. Either the code (`/api/auth/code`) or the link signs in, once, within 15 minutes.',
+          'One email per address per minute and ten an hour, an app sign-in’s included. Either the code (`/api/auth/code`) or the link signs in, once, within 15 minutes.',
         operationId: 'login',
         security: [],
         requestBody: jsonBody(
@@ -806,7 +806,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Emails a code to type into the app, and a link to approve it from another device by typing the number the app shows (returned here). ' +
           'Send the anonymous token (if the app has one) as `Authorization: Bearer` to keep its setup. Then poll `/api/auth/app/poll`. ' +
-          'One email per address per minute, a website sign-in’s included; a request lasts 15 minutes. After “This wasn’t me” on the approval page, the address takes no app sign-ins for 6 hours (403).',
+          'One email per address per minute and ten an hour, a website sign-in’s included; a request lasts 15 minutes. After “This wasn’t me” on the approval page, the address takes no app sign-ins for 6 hours (403).',
         operationId: 'appStart',
         security: [{}, { bearer: [] }],
         requestBody: jsonBody(
@@ -833,12 +833,12 @@ export function paths(): Record<string, unknown> {
           }),
           '400': errorResponse('Not an email address.'),
           '403': errorResponse(
-            'The address turned an app sign-in down in the last 6 hours (“This wasn’t me”). Pair the device from the website instead.',
+            'The address turned an app sign-in down in the last 6 hours (“This wasn’t me”). Pair the device from the website instead, or, when the request came from an account without an email, add the email later.',
           ),
           '409': errorResponse('This device is already signed in.'),
           '429': {
             ...errorResponse(
-              'An email went to this address in the last minute, too many attempts, or too many app sign-in emails this minute. Or the day’s emails for addresses with no account are used up, until 00:00 UTC: then `Retry-After` is 1, since pairing and starting without an email need no wait. Addresses with an account are still emailed.',
+              'An email went to this address in the last minute, too many attempts, or too many app sign-in emails this minute. Or, with a `Retry-After` of 1 since pairing and starting without an email need no wait: ten emails were asked for to this address in the last hour, or the day’s emails for addresses with no account are used up until 00:00 UTC (addresses with an account are still emailed).',
             ),
             headers: RETRY_AFTER,
           },
@@ -904,7 +904,7 @@ export function paths(): Record<string, unknown> {
             },
           }),
           '400': errorResponse(
-            'No `request` or `poll`, a wrong code (`status: pending`), too many wrong codes (`denied`), or an old request (`expired`). ' +
+            'No `request` or `poll`, a wrong code (`status: pending`), too many wrong codes or a request cancelled from the email (`denied`), or an old request (`expired`). ' +
               'After 20 wrong codes for the address in a day (UTC), every code is refused as a wrong one is (`status: pending`) until the next day; the email’s link still works.',
           ),
           '429': {
@@ -922,7 +922,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Keep one setup after signing in',
         description:
           "After a `choose` outcome, with the new token as the session: `keep: 'device'` replaces the account's setup with the one " +
-          "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. The anonymous account is deleted either way. " +
+          "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. " +
+          "Pinned stops and coming one-off trips of both are kept either way, up to their limits, the kept setup's first. The anonymous account is deleted either way. " +
           'The first answer counts: sent again with the same tokens it gets the same 200, and the other one then changes nothing and gets the 400.',
         operationId: 'appMerge',
         security: [{ bearer: [] }],
@@ -993,6 +994,12 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
           '400': errorResponse('Wrong or expired code.'),
+          '409': errorResponse(
+            'An account without an email already has 5 watches. Signing one out makes room. Adding an email lifts the limit but signs out every watch.',
+            {
+              error: 'this account already has 5 watches; sign out on one you no longer use, or add an email and pair them all again',
+            },
+          ),
           '429': {
             ...errorResponse('Too many attempts from this IP, or too many pairing attempts for everyone this minute.'),
             headers: RETRY_AFTER,
@@ -1239,7 +1246,7 @@ export function paths(): Record<string, unknown> {
           'on an idle trip: every trip left today, not counted as outcomes) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
           'happened: no answer is taken as on the planned bus a few minutes after it leaves. `boarded`, `missed`, `left` and `arrived` ' +
           'still work, for older apps. `trip` is the key from a card action or /me/day; without it, the trip in progress. Recorded for the day ' +
-          'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat` and `lon`), which older ' +
+          'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat`, `lon` and `acc`), which older ' +
           'Android apps send during a trip, records nothing: it is answered like `/api/me/next` from there. What was said, and "Not going", is kept ' +
           "35 days as the trip's outcome (in the export, deleted with the account); repeated misses or skips produce a `card.suggestion`.",
         operationId: 'meSignal',
@@ -1254,6 +1261,11 @@ export function paths(): Record<string, unknown> {
               trip: { type: 'string' },
               lat: { type: 'number' },
               lon: { type: 'number' },
+              acc: {
+                type: 'number',
+                minimum: 0,
+                description: 'How far out `lat` and `lon` may be, in metres, as on `/api/me/next`: past 200 m they are treated as none.',
+              },
             },
           },
           { kind: 'boarded', trip: '4:600:UTOWN' },
@@ -1273,7 +1285,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Takes the bus `card.step` offered for a trip in place of the best one, until the trip ends: `to` is `card.step.earlier` or `card.step.later` as it is, or null for the best bus again. ' +
           'Kept for the day on every device; the leave reminder, widgets and Live Activity follow it. When the feed no longer lists that bus, the next of the same service from the same stop. ' +
-          '`dir` (`earlier` or `later`) only counts the step for the operator, by kind of trip, with no account on it. Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` when given; the location is not kept.',
+          '`dir` (`earlier` or `later`) only counts the step for the operator, by kind of trip, with no account on it. Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` (with `acc`) when given; the location is not kept.',
         operationId: 'meStep',
         security: [{ bearer: [] }, { cookie: [] }],
         parameters: [h12Param, langParam],
@@ -1287,6 +1299,11 @@ export function paths(): Record<string, unknown> {
               dir: { type: 'string', enum: ['earlier', 'later'] },
               lat: { type: 'number' },
               lon: { type: 'number' },
+              acc: {
+                type: 'number',
+                minimum: 0,
+                description: 'How far out `lat` and `lon` may be, in metres, as on `/api/me/next`: past 200 m they are treated as none.',
+              },
             },
           },
           { trip: '4:600:UTOWN', to: { svc: 'D2', stop: 'COM3', board: '2026-10-07T01:52:00Z' }, dir: 'later' },
@@ -1542,7 +1559,8 @@ export function paths(): Record<string, unknown> {
           ),
           '401': errorResponse('No valid session.'),
           '403': errorResponse('An anonymous account: sign in with an email first.'),
-          '429': { ...errorResponse('Ten reports already today, or too many requests from this account.'), headers: RETRY_AFTER },
+          '409': errorResponse('Ten reports already today.', { error: "that's a lot of reports for one day; thanks, try again tomorrow" }),
+          '429': { ...errorResponse('Too many requests from this account.'), headers: RETRY_AFTER },
         },
       },
     },
@@ -1694,8 +1712,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Import a NUSMods timetable',
         description:
-          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept. ' +
-          'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
+          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
+          'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes with a place at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
         operationId: 'meImport',
         security: [{ bearer: [] }, { cookie: [] }],
         requestBody: jsonBody(
@@ -1706,12 +1724,13 @@ export function paths(): Record<string, unknown> {
           '200': {
             ...ok({
               type: 'object',
-              required: ['profile', 'unresolved', 'missing', 'online', 'term'],
+              required: ['profile', 'unresolved', 'missing', 'online', 'term', 'needsReimport', 'reimportReason'],
               properties: {
                 profile: { $ref: '#/components/schemas/Profile' },
                 unresolved: {
                   type: 'array',
-                  description: 'Classes whose venue could not be matched to a stop, to place by hand.',
+                  description:
+                    'Classes whose venue could not be matched to a stop, to place by hand. Those in `manual` already are left out.',
                   items: { $ref: '#/components/schemas/Unresolved' },
                 },
                 missing: {
@@ -1722,6 +1741,11 @@ export function paths(): Record<string, unknown> {
                 },
                 online: { type: 'integer', minimum: 0, description: 'Online or TBA lessons, which have no stop and are left out.' },
                 term: { type: 'string', example: 'Sem 1 2026/27', description: 'The semester the classes were read for, in words.' },
+                needsReimport: {
+                  type: 'boolean',
+                  description: 'As on GET /api/me, after this import: true when the link was for a semester that has ended.',
+                },
+                reimportReason: { type: ['string', 'null'], example: null },
                 dropped: {
                   type: 'integer',
                   minimum: 1,
@@ -1738,7 +1762,7 @@ export function paths(): Record<string, unknown> {
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
           '413': TOO_BIG,
           '422': errorResponse(
-            'Nothing to import: no classes in the link for that semester. `missing` lists the modules NUSMods has none for.',
+            'Nothing to import: no classes in the link for that semester, or only ones that are online or have no venue yet. `missing` lists the modules NUSMods has none for.',
             {
               error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
               missing: ['CS9999'],
@@ -2440,7 +2464,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Report a crash or an error in an app or the website',
         description:
-          'What broke, never who it broke for: no account, session, device or install id is asked for or kept. The message and stack are scrubbed of URL queries, email addresses, home folder names, coordinates, long numbers and token-like strings before they are kept, for three months. Each app has a switch to stop sending them. Answers 204 whether or not the report was kept (it is dropped while the operator has `errors` off).',
+          'What broke, never who it broke for: no account, session, device or install id is asked for or kept. The message and stack are scrubbed of URL queries, email addresses, home folder names, IP addresses, coordinates, long numbers and token-like strings before they are kept, for three months. Each app has a switch to stop sending them. Answers 204 whether or not the report was kept (it is dropped while the operator has `errors` off).',
         operationId: 'reportError',
         security: [],
         requestBody: jsonBody({
@@ -2561,6 +2585,9 @@ export function paths(): Record<string, unknown> {
           '403': errorResponse('The challenge ran out, or the passkey was not made for this site, or without verifying the user.'),
           '404': errorResponse('No operator token, or the wrong one.'),
           '409': errorResponse('Twenty passkeys are kept already.'),
+          '503': errorResponse(
+            'The passkeys kept already could not be read, so nothing was changed. The error says whether to try again or repair the stored list.',
+          ),
         },
       },
     },

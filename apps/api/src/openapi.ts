@@ -23,7 +23,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         '`/api/next` and `/api/trip` return a `label` (for example `D2 · 4 min`) and a one-line `detail`. Clients ' +
           'show these as they are instead of formatting times themselves, so every client shows the same text.',
         '',
-        'NUS stops come in pairs on opposite sides of the road, often a few metres apart (`KR-MRT` and ' +
+        'Many NUS stops come in pairs on opposite sides of the road, often a few metres apart (`KR-MRT` and ' +
           '`KR-MRT-OPP`), which is within GPS error. The API picks the side using the route order rather ' +
           'than distance: it checks which stop has a bus that goes on to your destination, and tells you ' +
           'when you need to cross the road.',

@@ -1,4 +1,4 @@
-import { type TimetableClass, venueToStop } from './nusmods.ts';
+import { type TimetableClass, type Unresolved, venueToStop } from './nusmods.ts';
 import { sgt } from '../config.ts';
 import { cutText, wholeText } from '../text.ts';
 import type { Timing, Why } from '../types.ts';
@@ -337,6 +337,32 @@ function parseWeeks(v: unknown): LessonWeeks | undefined | false {
   return out;
 }
 
+const venueKept = (venue: string): string => oneLine(cutText(venue, PROFILE_LIMITS.venue));
+
+const isInPlaceOf = (c: TimetableClass, u: Unresolved): boolean =>
+  c.day === u.day && c.arriveByMin === u.arriveByMin && c.venue === venueKept(u.venue) && c.label.startsWith(`${u.module} @ `);
+
+const lessonEnd = (u: Unresolved): number | undefined => (u.endMin !== undefined && u.endMin > u.arriveByMin ? u.endMin : undefined);
+
+const endsAs = (c: TimetableClass, u: Unresolved): boolean => c.endMin === lessonEnd(u);
+
+export function carryPlaced(placed: TimetableClass[], listed: Unresolved[]): { manual: TimetableClass[]; unresolved: Unresolved[] } {
+  const manual = placed.map((c) => ({ ...c }));
+  const isPlaced = (u: Unresolved) => manual.some((c) => isInPlaceOf(c, u) && endsAs(c, u));
+  const open = listed.filter((u) => !isPlaced(u));
+  const isKept = (c: TimetableClass) => listed.some((u) => isInPlaceOf(c, u) && endsAs(c, u));
+  const unresolved = listed.filter((u) => {
+    if (isPlaced(u)) return false;
+    const [moved, ...others] = manual.filter((c) => isInPlaceOf(c, u) && !isKept(c));
+    if (!moved || others.length || open.some((o) => isInPlaceOf(moved, o) && lessonEnd(o) !== lessonEnd(u))) return true;
+    const end = lessonEnd(u);
+    if (end === undefined) delete moved.endMin;
+    else moved.endMin = end;
+    return false;
+  });
+  return { manual, unresolved };
+}
+
 export function classesOn(profile: Profile, atMs: number): TimetableClass[] {
   const day = sgt(atMs).day;
   const date = sgtDate(atMs);
@@ -369,7 +395,7 @@ export function classesOn(profile: Profile, atMs: number): TimetableClass[] {
 export type ReimportReason = 'ended';
 
 export function reimportReason(profile: Profile, nowMs: number): ReimportReason | null {
-  if (!profile.trips.length || !profile.term) return null;
+  if (!profile.term || !(profile.trips.length || profile.share)) return null;
   return termEnded(profile.term, nowMs) ? 'ended' : null;
 }
 

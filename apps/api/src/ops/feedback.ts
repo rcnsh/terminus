@@ -141,6 +141,7 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
   if (sent >= OPERATOR_MAILS_PER_DAY) return;
   await env.KV.put(sentKey, String(sent + 1), { expirationTtl: 2 * 86_400 }).catch(() => {});
   const s = f.suggestion;
+  const withAnswer = !!f.context && !s;
   const details: [string, string][] = s
     ? [
         ['Building', s.venue],
@@ -163,7 +164,7 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
           '',
         ]
       : []),
-    `Report ${id}. Who sent it${f.context ? ' and the answer they saw' : ''}: the dashboard at ${linkOrigin(env)}/admin.`,
+    `Report ${id}. Who sent it${withAnswer ? ' and the answer they saw' : ''}: the dashboard at ${linkOrigin(env)}/admin.`,
   ].join('\n');
   const subject = s
     ? `terminus stop suggestion: ${s.venue} from ${s.stop}`
@@ -188,7 +189,7 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
       note: f.note,
       details,
       entry: s ? venueStopsEntry(s, f.note) : null,
-      withAnswer: !!f.context,
+      withAnswer,
     }),
   });
 }

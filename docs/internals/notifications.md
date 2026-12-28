@@ -176,9 +176,9 @@ gone. Review the fixture diff after intentional changes and run the
 
 1. At due or missed, a phone with a start token and no running activity
    can get a start in its own language. Use `TripAttributes`, a trip
-   identifier, the initial state and Apple's required alert. Sound
-   follows the phone's setting. `input-push-token: 1` asks iOS 18
-   for the new update token.
+   identifier, the initial state and Apple's required alert. It sounds
+   if the phone's leave alerts and the trip's reminders are both on.
+   `input-push-token: 1` asks iOS 18 for the new update token.
 2. Record sessions started or already running for this trip. Ending
    an activity on one phone must not bring it back at the next wake
    or prevent another phone starting. Retry failed starts alone while

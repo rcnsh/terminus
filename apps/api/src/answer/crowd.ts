@@ -8,7 +8,7 @@ export type DayType = 'term' | 'exam' | 'break' | 'sat' | 'sun';
 const NEAR_S = 120;
 export const MIN_SAMPLES = 10;
 export const OFTEN_PACKED = 0.5;
-export const KEEP_SEEN_DAYS = 2;
+export const KEEP_SEEN_DAYS = 1;
 
 export function dayType(nowMs: number): DayType {
   const t = termDay(nowMs);

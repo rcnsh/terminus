@@ -34,7 +34,7 @@ export function llmsTxt(origin: string): string {
 
 The answers are ready-made text: \`/api/next\` and \`/api/trip\` return a \`label\` (such as \`D2 · 4 min\`) and a one-line \`detail\` to show as they are. Every answer has a \`quality\`: \`live\` from NUS's feed, \`scheduled\` (an estimate from how often the bus runs, when the feed has no live time) and so on. Don't present an estimate as live.
 
-NUS stops come in pairs on opposite sides of the road, a few metres apart (\`KR-MRT\` and \`KR-MRT-OPP\`). The API picks the side from the route order and says when to cross the road.
+Many NUS stops come in pairs on opposite sides of the road, a few metres apart (\`KR-MRT\` and \`KR-MRT-OPP\`); others have one side. \`/api/stops/pairs\` shows which. The API picks the side from the route order and says when to cross the road.
 
 ## Using the API
 

@@ -1492,6 +1492,7 @@ test('AI agents get /llms.txt: a short guide whose endpoints and links are real'
   const text = await res.text();
   assert.match(text, /^# terminus\n\n> /, 'a title, then a one-paragraph summary');
   assert.match(text, /API key/);
+  assert.match(text, /Many NUS stops come in pairs[^\n]+others have one side\. `\/api\/stops\/pairs` shows which/);
   const spec = await (await call('/api/openapi.json', { fetchImpl })).res.json();
   const ops = new Set(Object.values(spec.paths).flatMap((item) => Object.values(item).map((op) => op.operationId)));
   const links = [...text.matchAll(/\]\(([^)]+)\)/g)].map((m) => new URL(m[1]));

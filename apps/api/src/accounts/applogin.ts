@@ -11,6 +11,7 @@ import {
   anonymousGone,
   hasSetup,
   hashToken,
+  carryInto,
   inboxKey,
   loadProfileJson,
   mailHashes,
@@ -28,8 +29,9 @@ import {
   userFor,
   valueOf,
   whileLive,
+  withCarried,
 } from './accounts.ts';
-import { type Asked, appAddress, behindTheReply, noteRefused, takeEmail } from './mailshare.ts';
+import { type Asked, appAddress, behindTheReply, inboxHourFull, noteRefused, takeEmail } from './mailshare.ts';
 import { m } from '../i18n.ts';
 
 export const LOGIN_TTL = {
@@ -81,7 +83,7 @@ export async function startAppLogin(
   db: D1Database,
   input: StartInput,
   origin: string,
-): Promise<Started | 'cooldown' | 'busy' | 'spent' | 'held'> {
+): Promise<Started | 'hour-full' | 'cooldown' | 'busy' | 'spent' | 'held'> {
   const nowMs = Date.now();
   const { email } = input;
   const inbox = inboxKey(email);
@@ -91,8 +93,8 @@ export async function startAppLogin(
     appAddress(env, db, email, inbox, hashes, nowMs),
   ]);
   if (valueOf(held)) return 'held';
-  const { blocked, room, known, day_left } = valueOf(address)!;
-  if (!room) return 'cooldown';
+  const { blocked, room, known, day_left, hour_full } = valueOf(address)!;
+  if (!room) return hour_full ? 'hour-full' : 'cooldown';
   const share = known ? 'app-known' : 'app';
   if (!known && !day_left) {
     noteRefused(env, db, share, nowMs);
@@ -126,6 +128,7 @@ export async function startAppLogin(
     sends: !blocked,
   };
   const { got, at } = await takeEmail(env, db, share, asked);
+  if (got === 'cooldown') return (await inboxHourFull(db, hashes, at)) ? 'hour-full' : 'cooldown';
   if (got !== 'taken') return got === 'failed' ? 'busy' : got;
   if (!blocked) {
     const send = () => sendApproval(env, email, input.name, code, `${origin}/auth/approve?r=${link}`, origin);
@@ -163,21 +166,15 @@ ${why}`,
 
 const WAITING_REQUEST = "SELECT code_hash, code_tries FROM login_requests WHERE id = ? AND status IN ('pending', 'blocked')";
 
-export async function enterCode(
-  db: D1Database,
-  id: string,
-  poll: string,
-  code: string,
-  nowMs: number,
-): Promise<'approved' | 'wrong' | 'denied' | 'expired'> {
+export type EnteredCode = 'approved' | 'wrong' | 'denied' | 'cancelled' | 'expired';
+
+export async function enterCode(db: D1Database, id: string, poll: string, code: string, nowMs: number): Promise<EnteredCode> {
   const row = await db
-    .prepare('SELECT email, poll_hash, status, expires FROM login_requests WHERE id = ?')
+    .prepare('SELECT email, poll_hash, status, expires, code_tries FROM login_requests WHERE id = ?')
     .bind(id)
-    .first<{ email: string; poll_hash: string; status: string; expires: number }>();
+    .first<{ email: string; poll_hash: string; status: string; expires: number; code_tries: number }>();
   if (!row || row.poll_hash !== (await hashToken(poll)) || row.expires < nowMs) return 'expired';
-  if (row.status === 'approved') return 'approved';
-  if (row.status === 'denied') return 'denied';
-  if (row.status !== 'pending' && row.status !== 'blocked') return 'expired';
+  if (row.status !== 'pending' && row.status !== 'blocked') return decidedAs(row);
   const [codeHash, address] = await Promise.all([hashToken(code), hashToken(row.email)]);
   const [, tried] = await db.batch<{ status: string }>([
     countGuess(db, address, nowMs, WAITING_REQUEST, [codeHash, id, LOGIN_TTL.codeTries]),
@@ -190,8 +187,17 @@ export async function enterCode(
       )
       .bind(codeHash, ...codesLeft(address, nowMs), LOGIN_TTL.codeTries, id, LOGIN_TTL.codeTries),
   ]);
-  const status = tried.results[0]?.status ?? 'denied';
-  return status === 'approved' || status === 'denied' ? status : 'wrong';
+  const status = tried.results[0]?.status;
+  if (status) return status === 'approved' || status === 'denied' ? status : 'wrong';
+  return decidedAs(
+    await db.prepare('SELECT status, code_tries FROM login_requests WHERE id = ?').bind(id).first<{ status: string; code_tries: number }>(),
+  );
+}
+
+function decidedAs(row: { status: string; code_tries: number } | null): EnteredCode {
+  if (row?.status === 'approved') return 'approved';
+  if (row?.status !== 'denied') return 'expired';
+  return row.code_tries >= LOGIN_TTL.codeTries ? 'denied' : 'cancelled';
 }
 
 export interface Approvable {
@@ -277,10 +283,15 @@ export async function pollAppLogin(
     outcome = 'signed-in';
     if (anon) {
       const mine = await loadProfileJson(db, anon.id);
-      if (!hasSetup(mine)) {
-        work.push(...anonymousGone(db, anon.id, existing.id, live));
-      } else if (profileFits(mine) && !hasSetup(await loadProfileJson(db, existing.id))) {
-        work.push(profileFor(db, existing.id, mine, nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
+      const moves = hasSetup(mine);
+      const theirs = moves && profileFits(mine) ? await loadProfileJson(db, existing.id) : null;
+      if (!moves) {
+        work.push(...carryInto(db, existing.id, mine, nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
+      } else if (profileFits(mine) && !hasSetup(theirs)) {
+        work.push(
+          profileFor(db, existing.id, withCarried(mine, theirs, nowMs), nowMs, live),
+          ...anonymousGone(db, anon.id, existing.id, live),
+        );
         outcome = 'moved-setup';
       } else {
         outcome = 'choose';
@@ -332,14 +343,19 @@ export async function mergeAnonymous(
   const answer = `${keep}:${oldHash}`;
   const anon = await db.prepare(STARTED_BY).bind(oldHash).first<{ id: string }>();
   if (anon && anon.id !== userId) {
-    const mine = keep === 'device' ? await loadProfileJson(db, anon.id) : null;
+    const mine = await loadProfileJson(db, anon.id);
+    const theirs = keep === 'device' ? await loadProfileJson(db, userId) : null;
     const live: Live = {
       sql: `EXISTS (${STARTED_BY}) AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)`,
       params: [oldHash, into.tokenHash],
     };
     const [won] = await db.batch([
       whileLive(db, 'UPDATE sessions SET joined = ? WHERE token_hash = ? AND {live} RETURNING joined', [answer, into.tokenHash], live),
-      ...(mine ? [profileFor(db, userId, mine, nowMs, live)] : []),
+      ...(keep === 'account'
+        ? carryInto(db, userId, mine, nowMs, live)
+        : mine
+          ? [profileFor(db, userId, withCarried(mine, theirs, nowMs), nowMs, live)]
+          : []),
       ...anonymousGone(db, anon.id, userId, live),
     ]);
     if (won.results.length) return { removed: anon.id };

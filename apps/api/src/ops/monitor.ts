@@ -266,7 +266,7 @@ export function adviceFor(reason: string | null, kv: string = KV_NAMESPACE_IDS.s
   }
   if (/10008/.test(reason)) return 'The device id no longer matches the access token. Clear auth:session in KV and let it re-mint.';
   if (/10000|Invalid API KEY/i.test(reason)) return 'The app API keys were rejected; they may have been rotated in a new uNivUS build.';
-  return 'Check `pnpm exec wrangler tail` (from apps/api) and /api/health?probe=1.';
+  return 'Check `pnpm exec wrangler tail terminus` (from apps/api) and /api/health?probe=1.';
 }
 
 async function mailOperator(env: Env, subject: string, text: string): Promise<boolean> {
@@ -335,7 +335,7 @@ export async function checkCalendar(env: Env, nowMs: number, through = calendarT
   const sent = await mailOperator(
     env,
     'terminus: academic calendar data runs out soon',
-    `The academic calendar covers dates up to ${through} (${daysLeft} days from now). After that, imported classes are shown every week, including recess and exams.\n\nThe Worker fetches the calendar itself every week, from NUSMods and data.gov.sg, so either NUSMods doesn't list the next academic year yet, or the fetch is failing (look for "cron calendar" in the Worker's logs).\n\nWhen NUSMods has the year, nothing else is needed. To bundle it as well:\n  python3 apps/api/scripts/data/fetch_calendar.py && pnpm run deploy`,
+    `The academic calendar covers dates up to ${through} (${daysLeft} days from now). After that, classes imported for a term that has ended stay hidden, and classes imported for a term the calendar does not list are shown every week, including recess and exams.\n\nThe Worker fetches the calendar itself every week, from NUSMods and data.gov.sg, so either NUSMods doesn't list the next academic year yet, or the fetch is failing (look for "cron calendar" in the Worker's logs).\n\nWhen NUSMods has the year, nothing else is needed. To bundle it as well:\n  python3 apps/api/scripts/data/fetch_calendar.py && pnpm run deploy`,
   );
   if (!sent) return false;
   await env.KV.put(CALENDAR_KEY, String(nowMs));
@@ -700,7 +700,7 @@ async function runChecks(env: Env, nowMs: number): Promise<void> {
     feedUp = state.up && !state.failures;
     if (beta && !state.up) {
       console.error('beta: NUS feed down', state.reason);
-      logCronError(env, 'feed down');
+      logCronError(env, 'feed down', failureReason(state.reason ?? 'the latest check answered, so not yet back up'));
     }
   });
   await step('public feed', () => checkPublicFeed(env, nowMs, beta ? sawTrip(env, 'lta', nowMs) : undefined));

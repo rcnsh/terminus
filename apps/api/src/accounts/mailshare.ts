@@ -90,6 +90,20 @@ const roomFor = ({ address, inbox }: Hashes, nowMs: number): unknown[] => {
   return [...byInbox, ...byAddress];
 };
 
+const HOUR_FULL = `((SELECT COUNT(*) FROM inbox_mail WHERE inbox = ? AND inbox_until > ?) >= ?
+  OR (SELECT COUNT(*) FROM inbox_mail WHERE address = ? AND at > ?) >= ?)`;
+const hourFor = ({ address, inbox }: Hashes, nowMs: number): unknown[] => {
+  const byInbox = [inbox, nowMs, MAILS_PER_HOUR];
+  const byAddress = [address, nowMs - INBOX_MAIL_KEEP_MS, MAILS_PER_HOUR];
+  return [...byInbox, ...byAddress];
+};
+
+export const inboxHourFull = async (db: D1Database, hashes: Hashes, nowMs: number): Promise<boolean> =>
+  !!(await db
+    .prepare(`SELECT ${HOUR_FULL} AS hour_full`)
+    .bind(...hourFor(hashes, nowMs))
+    .first<number>('hour_full'));
+
 const UNDER_CAP = 'COALESCE((SELECT sent FROM signin_mail WHERE day = ? AND share = ?), 0) < ?';
 
 export interface Asked {
@@ -179,7 +193,7 @@ export async function notSent(db: D1Database, share: MailShare, { table, key, id
   ]);
 }
 
-export interface FormAddress extends AppAddress {
+export interface FormAddress extends Omit<AppAddress, 'hour_full'> {
   rushed: number;
 }
 
@@ -217,6 +231,7 @@ export interface AppAddress {
   room: number;
   known: number | null;
   day_left: number;
+  hour_full: number;
 }
 
 export const appAddress = (
@@ -230,9 +245,9 @@ export const appAddress = (
   db
     .prepare(
       `SELECT (SELECT 1 FROM blocklist WHERE email IN (?, ?)) AS blocked, ${ROOM} AS room,
-              (SELECT 1 FROM users WHERE email = ?) AS known, ${UNDER_CAP} AS day_left`,
+              (SELECT 1 FROM users WHERE email = ?) AS known, ${UNDER_CAP} AS day_left, ${HOUR_FULL} AS hour_full`,
     )
-    .bind(email, inbox, ...roomFor(hashes, nowMs), email, utcDay(nowMs), 'app', mailsPerDay(env, 'app'))
+    .bind(email, inbox, ...roomFor(hashes, nowMs), email, utcDay(nowMs), 'app', mailsPerDay(env, 'app'), ...hourFor(hashes, nowMs))
     .first<AppAddress>();
 
 export interface MailDay {

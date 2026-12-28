@@ -7,6 +7,7 @@ import { GateBusy, throughGate } from './feedgate.ts';
 import { type Trip, noteBreakerOpen } from './feedwatch.ts';
 import { writeRow } from '../analytics-rows.ts';
 import { onceEvery, perScope } from '../memo.ts';
+import { redactDetail } from '../redact.ts';
 import {
   UpstreamHttpError,
   UpstreamRejected,
@@ -17,7 +18,6 @@ import {
   mint,
   proxyEnvelope,
   proxyHeaders,
-  redactDetail,
   renewAhead,
   renewSession,
 } from './auth.ts';

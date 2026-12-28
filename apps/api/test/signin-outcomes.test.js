@@ -7,6 +7,7 @@ import { FROZEN_NOW } from './_stubs.mjs';
 const CHECK_EMAIL = [200, { ok: true, message: 'Check your email for a sign-in code.', busy: false }];
 const BUSY = [429, { error: 'sign-in is busy, try again in a minute' }];
 const COOLDOWN = [429, { error: 'an email was sent to that address a moment ago; wait a minute and try again' }];
+const HOUR_FULL = [429, { error: 'too many emails to that address in the last hour; try again later' }];
 const UNSENT = [502, { error: 'could not send the email, try again later' }];
 const HELD = [
   403,
@@ -62,9 +63,9 @@ const START = [
   { given: ['held'], reply: HELD, wrote: [] },
   { given: ['held', 'cooling', 'noBudget', 'blocked', 'busy'], reply: HELD, wrote: [] },
   { given: ['cooling'], reply: COOLDOWN, wrote: [] },
-  { given: ['noBudget'], reply: COOLDOWN, wrote: [] },
+  { given: ['noBudget'], reply: HOUR_FULL, wrote: [] },
   { given: ['blocked'], reply: STARTED, wrote: [...APP_ROW, 'take mail:app'], row: 'blocked' },
-  { given: ['blocked', 'noBudget'], reply: COOLDOWN, wrote: [] },
+  { given: ['blocked', 'noBudget'], reply: HOUR_FULL, wrote: [] },
   { given: ['blocked', 'cooling'], reply: COOLDOWN, wrote: [] },
   { given: ['busy'], reply: BUSY, wrote: [...APP_ROW, 'take mail:app', ...APP_UNDONE, 'take mail:refused'] },
   { given: ['busy', 'blocked'], reply: BUSY, wrote: [...APP_ROW, 'take mail:app', ...APP_UNDONE, 'take mail:refused'] },
@@ -99,6 +100,37 @@ for (const { given: ways, reply, wrote, row } of START) {
     assert.deepEqual([got.status, reply === STARTED ? Object.keys(got.body) : got.body], reply);
     assert.deepEqual(got.wrote, wrote);
     assert.equal(env.DB._db.prepare('SELECT status FROM login_requests').get()?.status, row);
+  });
+}
+
+const ADDING = [
+  {
+    way: 'held',
+    status: 403,
+    en: 'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; your settings are kept, so add the email later',
+    zh: '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；你的设置会保留，请稍后再添加邮箱',
+  },
+  {
+    way: 'daySpent',
+    status: 429,
+    en: 'emails for new sign-ins are used up until 08:00; your settings are kept, so add the email after that',
+    zh: '新登录的邮件已用完，08:00 恢复；你的设置会保留，请在那之后再添加邮箱',
+  },
+];
+
+for (const { way, status, en, zh } of ADDING) {
+  test(`POST /api/auth/app/start, adding an email to an account without one, ${way}: says when to try again, not to pair`, async () => {
+    const { post, given } = await signInWorld();
+    const { body } = await post('/api/auth/anon', { name: 'Phone' });
+    await given[way]();
+    for (const [language, error] of [
+      ['en', en],
+      ['zh-CN', zh],
+    ]) {
+      const headers = { authorization: `Bearer ${body.token}`, 'accept-language': language };
+      const got = await post('/api/auth/app/start', { email: ADDRESS, name: 'Phone' }, headers);
+      assert.deepEqual([got.status, got.body], [status, { error }]);
+    }
   });
 }
 

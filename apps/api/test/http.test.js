@@ -50,7 +50,7 @@ test('coordsFrom: a location is rounded to about 11 metres, whoever sends it', (
 test('CORS: another origin may send the headers the API reads, and read the ones it answers with', () => {
   const list = (v) => v.split(',').map((h) => h.trim());
   const allowed = list(CORS['access-control-allow-headers']);
-  for (const h of ['content-type', 'authorization', 'x-api-key', 'if-match', 'x-terminus-client', 'x-terminus-account'])
+  for (const h of ['content-type', 'authorization', 'x-api-key', 'if-match', 'if-none-match', 'x-terminus-client', 'x-terminus-account'])
     assert.ok(allowed.includes(h), h);
   const res = json({ error: 'too many requests, slow down' }, 429, { 'retry-after': '60' });
   assert.deepEqual(list(res.headers.get('access-control-expose-headers')), ['etag', 'retry-after']);

@@ -260,3 +260,24 @@ test("Today's leave-by for the class follows the bus stepped to", async () => {
   const row = day.items.find((x) => x.key === FIRST);
   assert.equal(row.leave.board, b.leave.board);
 });
+
+test('a step or a location sent with a place out by more than 200 m is answered as if it had none', async () => {
+  const profile = { home: { stops: ['PGP'] }, manual: [{ ...cls(600, 'LT13-OPP', 'EC1101E @ LT11'), venue: 'LT11' }] };
+  const trip = `${THU}:600:LT13-OPP`;
+  const there = { lat: 1.29546, lon: 103.7714 };
+  for (const [path, body] of [
+    ['/api/me/step', { trip, to: null }],
+    ['/api/me/signal', { kind: 'location' }],
+  ])
+    for (const [acc, phase] of [
+      [600, false],
+      [200, true],
+      [undefined, true],
+    ]) {
+      const { call, phone, clock } = await setup(profile);
+      clock(FROZEN_NOW + 50 * 60_000);
+      const res = await call(path, { method: 'POST', token: phone, body: { ...body, ...there, ...(acc ? { acc } : {}) } });
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).card.phase === 'arrived', phase, `${path}, ${acc} m`);
+    }
+});
