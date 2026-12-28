@@ -5,22 +5,20 @@ import WidgetKit
     private static var shown: String?
 
     static func answered(_ answer: NextAnswer) {
-        let hadFailed = WidgetStore.refreshFailed
         WidgetStore.confirmed()
-        follow(answer, hadFailed: hadFailed)
+        follow(answer)
     }
 
     private static var checkedAt: Date { WidgetStore.answerAt.map { $0.addingTimeInterval(ServerClock.skew) } ?? ServerClock.now }
 
-    private static func follow(_ answer: NextAnswer, hadFailed: Bool) {
+    private static func follow(_ answer: NextAnswer) {
         keepPlace()
         let key = shownKey(answer)
         if key != shown {
             shown = key
-            WidgetReload.forgetRedraw()
-            WidgetCenter.shared.reloadAllTimelines()
-        } else if hadFailed, !WidgetStore.refreshFailed {
-            WidgetReload.redrawPlans()
+            WidgetReload.all()
+        } else {
+            WidgetReload.redrawIfFailureChanged()
         }
         Reminders.update(answer, checked: checkedAt)
         Task { await LiveTrip.update(answer) }
@@ -91,16 +89,14 @@ import WidgetKit
         AppModel.shared.checkToken()
         guard followed || force else { return true }
         let before = WidgetStore.plan()?.0
-        let hadFailed = WidgetStore.refreshFailed
         let token = TokenStore.read()
         guard let a = await WidgetStore.refreshPlan(force: force) else {
             if let token, WidgetStore.error == signedOutHere { AppModel.shared.rejected(token, reason: signedOutHere) }
-            WidgetReload.forgetRedraw()
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetReload.all()
             return false
         }
         guard let token, TokenStore.read() == token else { return false }
-        follow(a, hadFailed: hadFailed)
+        follow(a)
         if before?.dest?.label != a.dest?.label || dayDue() { await keepDay() }
         await WidgetStore.refreshChosen()
         if NearbyShared.wanted { await NearbyShared.refreshIfDue(needsPlace: true) }
