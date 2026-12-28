@@ -30,7 +30,7 @@ function site(mode: string | undefined) {
 			env: {
 				TIMELAPSE_ENABLED: bindings.text("on"),
 				TRIP_ROWS: bindings.text("off"),
-				KV_COPIES: bindings.text("off"),
+				KV_COPIES: bindings.text("on"),
 				APNS_TOPIC: bindings.text("sh.rcn.terminus"),
 				...counted(WEB_ANALYTICS_TOKEN.stable),
 			},
