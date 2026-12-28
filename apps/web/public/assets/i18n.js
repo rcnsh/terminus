@@ -88,13 +88,15 @@
     document.cookie = p === 'auto' ? `${KEY}=; path=/; max-age=0; samesite=lax` : `${KEY}=${p}; path=/; max-age=31536000; samesite=lax`;
   }
 
-  function setLang(p) {
+  function changeLang(p, { isAccounts }) {
     write(KEY, p === 'auto' ? null : p);
-    write(`${KEY}-followed`, null);
+    write(`${KEY}-followed`, isAccounts && p !== 'auto' ? p : null);
     cookie(p);
     if (isOriginal && p === 'zh') location.assign(altZh);
     else location.reload();
   }
+
+  const setLang = (p) => changeLang(p, { isAccounts: false });
 
   function addSwitch() {
     const nav = document.querySelector('footer nav');
@@ -151,7 +153,7 @@
       }
       if (!['auto', 'en', 'zh'].includes(accountLang) || applied === accountLang) return null;
       write(`${KEY}-applied`, accountLang);
-      if (accountLang !== pref()) setLang(accountLang);
+      if (accountLang !== pref()) changeLang(accountLang, { isAccounts: true });
       return null;
     },
     noteAccount(p) {

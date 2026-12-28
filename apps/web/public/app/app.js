@@ -27,6 +27,7 @@ import {
   dropTiming,
   endTiming,
   hour12,
+  importAgain,
   isArriving,
   isAsking,
   isCopy,
@@ -210,7 +211,7 @@ function timeTab(next, from, at) {
 
 const ADDED_MAX = 5;
 const added = store([]);
-let heldAdded = [];
+let unsavedAdded = null;
 function addedOwner() {
   const who = shownWho();
   return who?.accountTag ? { tag: who.accountTag, isAnonymous: who.email === null } : null;
@@ -227,17 +228,20 @@ function readAdded() {
 function keepAdded(list) {
   added.set(list);
   const owner = addedOwner();
-  const isHeld = !owner && Boolean(local.json(ADDED_PLACES_KEY)?.owner);
-  heldAdded = isHeld ? list : [];
-  if (!isHeld) local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list } : list));
+  const isWhole = Boolean(owner) || !local.json(ADDED_PLACES_KEY)?.owner;
+  const isSaved = isWhole && local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list } : list));
+  unsavedAdded = isSaved ? null : { owner, list, isWhole };
 }
 function drawAdded() {
-  const kept = readAdded().filter((x) => !heldAdded.some((y) => y.to === x.to));
-  const list = [...heldAdded, ...kept].slice(0, ADDED_MAX);
-  if (heldAdded.length && addedOwner()) keepAdded(list);
+  const mine = !unsavedAdded?.owner || isAddedByShown(unsavedAdded.owner) ? unsavedAdded : null;
+  const held = mine?.list ?? [];
+  const kept = mine?.isWhole ? [] : readAdded().filter((x) => !held.some((y) => y.to === x.to));
+  const list = [...held, ...kept].slice(0, ADDED_MAX);
+  if (mine && addedOwner()) keepAdded(list);
   else added.set(list);
 }
 function claimAdded() {
+  if (unsavedAdded) return;
   const owner = addedOwner();
   const was = local.json(ADDED_PLACES_KEY)?.owner;
   const list = readAdded();
@@ -1048,7 +1052,7 @@ function forgetAccount() {
   if (settings.get().status !== 'loading') settings.set({ status: 'idle', mod: null });
   forgetProfile((say) => sayLate(left, say));
   places.set([]);
-  heldAdded = [];
+  unsavedAdded = null;
   added.set([]);
   day.set(null);
   dayAt.set(null);
@@ -1249,18 +1253,7 @@ function stopTabs() {
   tab.set(null);
 }
 
-const importFails = new Map();
 const importing = new Set();
-
-async function importAgain(path) {
-  const fails = importFails.get(path) ?? 0;
-  try {
-    return await import(fails ? `${path}?retry=${fails}` : path);
-  } catch (err) {
-    importFails.set(path, fails + 1);
-    throw err;
-  }
-}
 
 async function loadTab(mod, path) {
   if ((mod.get() && !mod.get().failed) || importing.has(path)) return;

@@ -113,6 +113,25 @@ test('a place removed again before the account is known stays removed, and the o
   assert.deepEqual(isKept().list, [OLD]);
 });
 
+test('with storage full, a place searched for stays once the account is confirmed, and the next account does not get it', async () => {
+  const { app, search, known } = await openUnknown();
+  await app.next()[0].answer(CARD, { headers: { 'x-terminus-account': 'A' } });
+  const { setItem } = localStorage;
+  localStorage.setItem = () => {
+    throw new DOMException('Quota exceeded.', 'QuotaExceededError');
+  };
+  try {
+    await search();
+    await known(A);
+    assert.deepEqual(chips(), [KENT.label, 'PGP']);
+    await app.hear({ kind: 'account' });
+    await known(B);
+    assert.deepEqual(chips(), []);
+  } finally {
+    localStorage.setItem = setItem;
+  }
+});
+
 test('an answer that names the account first brings its places, so a search then adds to them', async () => {
   const { app, search } = await openUnknown();
   await app.next()[0].answer(CARD, { headers: { 'x-terminus-account': 'A' } });

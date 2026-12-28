@@ -35,8 +35,9 @@ async function open(home, { serves = asServed, part, campus = CAMPUS }) {
   const { html, render } = await load('assets/ui.js');
   P.campus.set(campus);
   P.startProfile({ ...SETUP, home }, '"1"');
-  const { [part]: Part } = await load(part === 'Onboarding' ? 'account/onboarding.js' : 'account/settings-pages.js');
-  render(html`<${Part} onDone=${() => {}} />`, document.getElementById('root'));
+  const pages = await load('account/settings-pages.js');
+  const { [part]: Part } = part === 'Onboarding' ? await load('account/onboarding.js') : pages;
+  render(html`<${Part} pages=${pages} onDone=${() => {}} />`, document.getElementById('root'));
   await drawn();
   const $ = (s) => document.querySelector(s);
   const choose = async (select, value) => {

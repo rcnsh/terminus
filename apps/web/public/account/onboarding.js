@@ -28,7 +28,6 @@ import {
   stopName,
   toast,
 } from './profile.js';
-import { DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, dropLookup, locateStop } from './settings-pages.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -150,7 +149,15 @@ function stepArrives(page, { d, buttons, hadBack }) {
   if (!hadBack) move(actions.querySelector('.ob-back'), arriving(-12), { lasts: 260 });
 }
 
-export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' }, ready = async () => {}, arriving: fromSignIn = false }) {
+export function Onboarding({
+  pages,
+  onDone,
+  draft,
+  onBack,
+  account = { status: 'ready' },
+  ready = async () => {},
+  arriving: fromSignIn = false,
+}) {
   const [step, setStep] = useState({ n: 0, dir: 1 });
   const [leaving, setLeaving] = useState(false);
   const [startedBy, setStartedBy] = useState(null);
@@ -263,6 +270,7 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
   };
 
   const nav = {
+    pages,
     pendingHome,
     next: async (work) => {
       if (work) await work();
@@ -406,6 +414,7 @@ function planSaved() {
 function TimetableStep({ nav }) {
   const { trips = [], manual = [] } = useStore(profile);
   const { plan, changePlan, importing } = nav;
+  const { HowToCopy, LinkField, Unplaced } = nav.pages;
   const { share, imported, isImporting, unresolved } = plan;
   const [msg, setMsg] = useState(null);
   const box = useRef(null);
@@ -468,7 +477,7 @@ function TimetableStep({ nav }) {
     ${
       isReady
         ? html`<${Unplaced} list=${unresolved} onDone=${(u) => changePlan({ unresolved: unresolved.filter((x) => x !== u) })} />
-    <${Week} classes=${classes} />`
+    <${Week} classes=${classes} pages=${nav.pages} />`
         : html`<${HowToCopy} />`
     }
     <${Actions} nav=${nav} next=${isReady ? t('Continue') : t("I'll do this later")} isLater=${!isReady} />
@@ -478,7 +487,7 @@ function TimetableStep({ nav }) {
 const ROW_GAP_MS = 45;
 const fromMonday = (day) => (day + 6) % 7;
 
-function Week({ classes }) {
+function Week({ classes, pages: { DAYS, clockMin } }) {
   useStore(campus);
   const rows = [...classes].sort((a, b) => fromMonday(a.day) - fromMonday(b.day) || a.arriveByMin - b.arriveByMin);
   return html`
@@ -529,6 +538,7 @@ function ListAwaited({ nav }) {
 }
 
 function Home({ nav }) {
+  const { StopSelect, dropLookup, locateStop } = nav.pages;
   const c = useStore(campus);
   const residences = useMemo(() => residencesByName(c), [c]);
   const home = profile.get().home;

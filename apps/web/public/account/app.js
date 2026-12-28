@@ -9,6 +9,7 @@ import {
   endTiming,
   forgetAccountHere,
   hour12,
+  importAgain,
   isSameAccount,
   leaveAccount,
   nameKeptAccount,
@@ -36,17 +37,16 @@ import {
 } from './profile.js';
 import { Livery } from './livery.js';
 import { perTab } from '../assets/storage.js';
+import './search-box.js';
+import '../assets/motion.js';
 
 const parts = store(null);
 let loading = null;
 function loadParts() {
   loading ??= Promise.all([
-    import('./settings.js'),
-    import('./onboarding.js'),
-    import('./settings-pages.js'),
-    import('./search-box.js'),
-    import('./search.js'),
-    import('../assets/motion.js'),
+    importAgain('/account/settings.js'),
+    importAgain('/account/onboarding.js'),
+    importAgain('/account/settings-pages.js'),
   ]).then(([s, o, pages]) => {
     parts.set({ Settings: s.Settings, pages, Onboarding: o.Onboarding, signInLeaves: o.signInLeaves });
   });
@@ -105,6 +105,7 @@ function accountMoved(shown) {
 }
 
 let meAsks = 0;
+let meAnswered = 0;
 
 async function askAgain() {
   if (hasEnded || !(isMeKept || (page.get().view === 'settings' && shownMe.accountTag))) return;
@@ -112,13 +113,14 @@ async function askAgain() {
   const was = shownMe;
   try {
     const { data: me, isKept } = await apiTagged('/api/me');
-    if (isKept || mine !== meAsks || was !== shownMe) return;
+    if (isKept || hasEnded || mine < meAnswered || !isSameAccount(was, shownMe)) return;
+    meAnswered = mine;
     if (!isSameAccount(was, me)) return accountMoved('');
     isMeKept = false;
     if (page.get().me) set({ me });
     else showMe(me);
   } catch (err) {
-    if (err.status === 401) await sessionEnded();
+    if (err.status === 401 && mine > meAnswered) await sessionEnded();
   }
 }
 window.addEventListener('online', askAgain);
@@ -501,7 +503,7 @@ function AccountPage() {
   if (view === 'signin') return html`<${SignIn} adding=${false} /><${Toast} />`;
   if (!p) return null;
   if (view === 'onboarding')
-    return html`<${Onboarding} onDone=${afterSetup} draft=${draft} onBack=${draft && pauseSetup} account=${state} ready=${haveAccount} arriving=${cameFromSignIn} /><${Toast} />`;
+    return html`<${Onboarding} pages=${pages} onDone=${afterSetup} draft=${draft} onBack=${draft && pauseSetup} account=${state} ready=${haveAccount} arriving=${cameFromSignIn} /><${Toast} />`;
   return html`
     ${adding && html`<${SignIn} adding=${true} />`}
     <div id="app" hidden=${adding}>
@@ -532,7 +534,7 @@ function showAccount(failed, fromSetup) {
 
 async function start() {
   if (history.state?.setupStep || history.state?.setupFirst)
-    await import('./onboarding.js').then(
+    await importAgain('/account/onboarding.js').then(
       (o) => o.dropSteps(),
       () => {},
     );

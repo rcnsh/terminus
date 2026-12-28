@@ -106,22 +106,30 @@ test("signed out elsewhere: the account's things go, the browser's look stays, a
   }
 });
 
-test('on the way out, a language that came from the account is noted as its own, and one chosen here is not', async () => {
-  const { memoryStorage } = await import('./_web.mjs');
+test('signed out, a language that came from the account goes with it, and one chosen on this device stays for the next account', async () => {
+  const { loadI18n } = await import('./_web.mjs');
   const { forgetAccountHere } = await import('../public/account/dom.js');
   const realStorage = globalThis.localStorage;
-  const left = async (entries) => {
-    const store = memoryStorage(entries);
-    Object.defineProperty(globalThis, 'localStorage', { value: store, configurable: true, writable: true });
+  const nextAccount = async (use, stored = null) => {
+    const { i18n, storage } = loadI18n({ stored });
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true });
+    use(i18n);
     await forgetAccountHere();
     await forgetAccountHere();
-    return store.getItem('terminus-lang-followed');
+    return [i18n.followAccount('auto'), i18n.pref()];
   };
   try {
-    assert.equal(await left({ 'terminus-lang': 'zh', 'terminus-lang-applied': 'zh' }), 'zh');
-    assert.equal(await left({ 'terminus-lang': 'zh', 'terminus-lang-applied': 'auto' }), null);
-    assert.equal(await left({ 'terminus-lang': 'zh' }), null);
-    assert.equal(await left({ 'terminus-lang-applied': 'auto' }), null);
+    const copied = (i18n) => assert.equal(i18n.followAccount('auto'), 'zh');
+    assert.deepEqual(await nextAccount(copied, 'zh'), ['zh', 'zh'], 'copied into the account');
+    assert.deepEqual(await nextAccount((i18n) => i18n.followAccount('zh'), 'zh'), ['zh', 'zh'], 'the account had the same');
+    const picked = (i18n) => {
+      i18n.followAccount('auto');
+      i18n.noteAccount('zh');
+      i18n.setLang('zh');
+      i18n.followAccount('zh');
+    };
+    assert.deepEqual(await nextAccount(picked), ['zh', 'zh'], 'picked in Settings here');
+    assert.deepEqual(await nextAccount((i18n) => i18n.followAccount('zh')), [null, 'auto'], 'only the account had it');
   } finally {
     Object.defineProperty(globalThis, 'localStorage', { value: realStorage, configurable: true, writable: true });
   }

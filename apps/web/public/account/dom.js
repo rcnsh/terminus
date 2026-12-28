@@ -272,9 +272,18 @@ export function isArriving() {
 }
 export const ADDED_PLACES_KEY = 'added-places';
 export const PIN_COUNT_KEY = 'pinned-count';
-const LANG_KEY = 'terminus-lang';
 const LANG_APPLIED_KEY = 'terminus-lang-applied';
-const LANG_FOLLOWED_KEY = 'terminus-lang-followed';
+
+const importFails = new Map();
+export async function importAgain(path) {
+  const fails = importFails.get(path) ?? 0;
+  try {
+    return await import(fails ? `${path}?retry=${fails}` : path);
+  } catch (err) {
+    importFails.set(path, fails + 1);
+    throw err;
+  }
+}
 
 let leaving = false;
 export const isLeaving = () => leaving;
@@ -293,8 +302,6 @@ export async function forgetAccountHere(isOver = true, isStillHere = holdAccount
   if (!isStillHere()) return;
   leaving = true;
   if (isOver) showNobody();
-  const lang = local.get(LANG_KEY);
-  if (lang && lang === local.get(LANG_APPLIED_KEY)) local.set(LANG_FOLLOWED_KEY, lang);
   for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');
