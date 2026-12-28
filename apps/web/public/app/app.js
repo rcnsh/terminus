@@ -63,20 +63,8 @@ import {
   stillAsking,
   whileOn,
 } from '/account/active-account.js';
-import {
-  Card,
-  InSky,
-  Message,
-  Report,
-  Say,
-  fromEarlierDay,
-  isStale,
-  midnightAfter,
-  signal,
-  todayOld,
-  todayTurnsAt,
-  useRedrawAt,
-} from '/account/preview.js';
+import { Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, useRedrawAt } from '/account/preview.js';
+import { fromEarlierDay, isStale, midnightAfter } from '/account/freshness.js';
 import { JourneySkeleton, named } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
