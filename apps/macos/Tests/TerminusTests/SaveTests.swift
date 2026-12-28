@@ -582,6 +582,18 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(await account.puts.count == 1)
     }
 
+    @Test(arguments: [true, false]) func aSlowSaveSaysNothingOnceTheAccountHasChanged(_ saidSaving: Bool) async throws {
+        let account = Account(holding: true)
+        var session = 0
+        let setup = try settings(account, session: { session })
+        setup.setPace("fast")
+        if saidSaving { await until(within: 5) { setup.saveState == .saving } }
+        session = 1
+        await account.release()
+        try await Task.sleep(for: .milliseconds(1_500))
+        #expect(setup.saveState == nil)
+    }
+
     @Test func aTripThatIsOverAndTheServersLimitsDoNotMakeASaveLookLost() {
         let trip = { (date: String) in ["date": date, "arriveByMin": 600, "to": "UTOWN", "label": "Talk"] as [String: Any] }
         let (past, today, later) = (trip("2026-08-26"), trip("2026-08-27"), trip("2026-08-28"))
