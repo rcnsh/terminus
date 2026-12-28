@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { ERRORS_ZH, errorText, langFromHeader, langOfRequest, m, useProfileLang, withLang, lang } from '../src/i18n.ts';
-import { parseProfile } from '../src/timetable/profile.ts';
+import { PROFILE_LIMITS, parseProfile } from '../src/timetable/profile.ts';
 import { json } from '../src/http.ts';
 
 test('Accept-Language: the first supported language by preference', () => {
@@ -120,6 +120,16 @@ test('Chinese spacing: Latin text keeps its space, two Chinese words touch', () 
   assert.equal(zh.offAt('Kent Ridge Ter (Clementi Rd)'), '在 Kent Ridge Ter (Clementi Rd) 下车', 'a bracket counts as Latin');
   assert.match(zh.codeTypeApp('<strong>Pixel 8</strong>'), /^请在 <strong>Pixel 8<\/strong> 上的/, 'so does a tag');
   assert.equal(zh.catchBus('约 09:42', 'R2', 'PGP', null), '在 PGP 搭约 09:42 的 R2');
+});
+
+test('a profile list over its limit is refused in Chinese, with the limit', () => {
+  for (const field of ['trips', 'manual', 'places', 'usual', 'once']) {
+    const limit = PROFILE_LIMITS[field === 'manual' ? 'trips' : field];
+    const r = parseProfile({ [field]: Array(limit + 1).fill({}) });
+    const said = withLang('zh', () => errorText(r.error));
+    assert.match(said, /^[^a-z]+$/, `${field}: ${said}`);
+    assert.ok(said.includes(` ${limit} `), `${field}: ${said}`);
+  }
 });
 
 test('json() says the error in the request language', async () => {
