@@ -69,6 +69,16 @@ func nextGoldens() -> [String] {
         #expect(g.headline.hasPrefix("Leave in "))
     }
 
+    @Test func aBusThatCouldNotBeCheckedDoesNotSayLive() throws {
+        func sure(_ name: String, _ error: String?) throws -> String? {
+            let (a, now) = try golden(name)
+            return Glance.of(paired: true, answer: a, error: error, now: now).sure
+        }
+        #expect(try sure("place", WidgetFace.updating) == "Live")
+        #expect(try sure("place", "Offline") == nil)
+        #expect(try sure("class-bus", "Offline") == "~")
+    }
+
     @Test func theLastTwoMinutesAreATimer() throws {
         let (a, _) = try holding("class-bus")
         let leave = try #require(a.leaveAt)
