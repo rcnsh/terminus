@@ -24,11 +24,17 @@ const tmp = mkdtempSync(join(tmpdir(), 'readme-shots-'));
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 try {
   const signIn = await browser.newContext();
+  await signIn.request.post(`${origin}/__stub/freeze`);
   await signIn.request.post(`${origin}/api/auth/login`, { data: { email } });
   await until(() => /sign-in code: (\w{6})/.test(out));
   await signIn.request.post(`${origin}/api/auth/code`, { data: { email, code: out.match(/sign-in code: (\w{6})/)[1] } });
   const profile = await (await signIn.request.get(`${origin}/api/me/profile`)).json();
-  await signIn.request.put(`${origin}/api/me/profile`, { data: { ...profile, pinnedStops: ['COM3', 'PGP'] } });
+  const { accountTag } = await (await signIn.request.get(`${origin}/api/me`)).json();
+  const pinned = await signIn.request.put(`${origin}/api/me/profile`, {
+    headers: { 'x-terminus-account': accountTag },
+    data: { ...profile, pinnedStops: ['COM3', 'PGP'] },
+  });
+  if (!pinned.ok()) throw new Error(`pinning the stops answered ${pinned.status()}`);
   const storageState = await signIn.storageState();
   await signIn.close();
 
