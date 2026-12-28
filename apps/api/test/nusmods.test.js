@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import roomsJson from '../data/rooms.json' with { type: 'json' };
 import venuesJson from '../data/venues.json' with { type: 'json' };
-import { parseShareUrl, resolveTrips, venueAt, venueBuilding, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
+import { parseShareUrl, resolveTrips, venueAt, venueBuilding, venueLabel, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
+import { resolveTo } from '../src/answer/next.ts';
 import { termsForImport } from '../src/timetable/calendar.ts';
 
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?EC1101E=TUT:W11,LEC:2&MA1100=LEC:1&hidden=PC1101';
@@ -157,4 +158,20 @@ test('every code in the venue and room tables finds its own entry, however it is
     if (r.lat !== undefined) assert.deepEqual(venueAt(code), { lat: r.lat, lon: r.lon }, code);
   assert.equal(venueToStop('WT-Lab').stop, 'IT');
   assert.equal(roomsJson.rooms['WT-Lab'].stop, 'IT', 'the destination search agrees');
+});
+
+test('a destination is called by its building, or by the room’s own name when its code starts with none', () => {
+  for (const [code, label] of [
+    ['COM1-0212', 'COM1'],
+    ['com3', 'COM3'],
+    ['Y-PERFHALL', 'West Core - Performance Hall'],
+    ['UT-AUD1', 'UTown Auditorium 1'],
+    ['TP-SR2', 'TP-SR2'],
+  ])
+    assert.equal(venueLabel(code), label);
+  assert.equal(resolveTo('Y-PerfHall').label, 'West Core - Performance Hall');
+  for (const code of Object.keys(roomsJson.rooms)) {
+    const label = venueLabel(code);
+    assert.ok(label.length > 1 && `At ${label}`.length <= 40, `${code}: ${label}`);
+  }
 });

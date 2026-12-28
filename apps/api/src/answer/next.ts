@@ -20,7 +20,7 @@ import {
   timingFor,
   upcomingClass,
 } from '../timetable/profile.ts';
-import { type TimetableClass, venueAt, venueStops, venueToStop } from '../timetable/nusmods.ts';
+import { type TimetableClass, venueAt, venueLabel, venueStops, venueToStop } from '../timetable/nusmods.ts';
 import { indexGraph, nearStopWalks } from './resolve.ts';
 import { serviceEndsAt } from './hours.ts';
 import { feedFor } from './departures.ts';
@@ -129,7 +129,7 @@ export function resolveTo(raw: string): { to: string; label: string; venue?: str
   const lm = landmark(code);
   if (lm) return { to: code, label: lm.name };
   const v = venueToStop(code);
-  return v ? { to: v.stop, label: code.split('-')[0], venue: code } : null;
+  return v ? { to: v.stop, label: venueLabel(code), venue: code } : null;
 }
 
 function upcoming(profile: Profile, nowMs: number, h12: boolean, skipped?: ReadonlySet<string>) {

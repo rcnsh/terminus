@@ -1,6 +1,7 @@
 import venuesJson from '../../data/venues.json' with { type: 'json' };
 import roomsJson from '../../data/rooms.json' with { type: 'json' };
 import { type LessonWeeks, type Term, termsForImport } from './calendar.ts';
+import { LABEL_MAX } from '../config.ts';
 import { m } from '../i18n.ts';
 import { cutText } from '../text.ts';
 import { called, timed } from '../timing.ts';
@@ -98,6 +99,16 @@ function venueEntry(venue: string): VenueEntry | null {
 export function venueBuilding(venue: string): string | null {
   const building = venue.trim().toUpperCase().split('-')[0];
   return VENUE_CODES.get(building) ?? VENUE_CODES.get(building.replace(/\d+$/, '')) ?? null;
+}
+
+const ROOM_LABEL_MAX = LABEL_MAX - 'At '.length;
+
+export function venueLabel(venue: string): string {
+  const code = venue.trim().toUpperCase();
+  if (venueBuilding(code)) return code.split('-')[0];
+  const room = ROOM_CODES.get(code);
+  const name = (room && ROOMS.rooms[room].name) || VENUE_CODES.get(code) || code;
+  return name.length <= ROOM_LABEL_MAX ? name : `${cutText(name, ROOM_LABEL_MAX - 1).trimEnd()}…`;
 }
 
 export function venueAt(venue: string): { lat: number; lon: number } | null {
