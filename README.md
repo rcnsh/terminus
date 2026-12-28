@@ -1,7 +1,7 @@
 <a href="https://terminus.run">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.webp">
-    <img alt="terminus: never run for a bus again. Your NUS timetable in, one answer out: which shuttle, from which stop, and when to leave. Every client stands on the live campus map, with the D2 line and its buses running back to the horizon under the sky: the Android widget on your home screen (leave by 9:39 AM, walk to PGP, R2 to UTown), the Mac menu bar app (leave by 9:41, catch the 9:45 D2 at PGP) and the web app on a phone (leave in 19 minutes, live)." src="docs/readme/banner-light.webp" width="100%">
+    <img alt="terminus: never run for a bus again. Your NUS timetable in, one answer out: which shuttle, from which stop, and when to leave. Every client stands on the live campus map, with the D2 line and its buses running back to the horizon under the sky: the Android widget on your home screen (leave by 9:39 AM, walk to PGP, R2 to UTown), the Mac menu bar app (leave by 9:41, catch the 9:45 D2 at PGP) and the web app on a phone (when to leave, live)." src="docs/readme/banner-light.webp" width="100%">
   </picture>
 </a>
 
@@ -20,7 +20,7 @@
 terminus reads your NUSMods timetable and answers one question: **which bus do I
 catch, and will I make it?** It knows teaching weeks and holidays, picks the stop
 on the right side of the road, and says when walking is faster. On your home
-screen, in your menu bar and on the web, under a sky that follows the hour.
+screen and on the web, under a sky that follows the hour, and in your menu bar.
 
 How it was built, and why it runs on one Cloudflare Worker:
 [Building terminus](https://rcn.sh/blog/building-terminus).
@@ -52,15 +52,15 @@ On Android, the web and the Mac (in a window of its own): every bus route in its
 
 ## Set up in two minutes
 
-**On Android:** install the app and tap **Get started**. It asks where you live, for your NUSMods timetable (paste the share link, or tap Share in NUSMods and pick terminus) and how fast you walk. No account or email needed; add an email later in Settings to keep your setup and use it on other devices.
+**On Android:** install the app and tap **Get started**. It asks where you live, for your NUSMods timetable (paste the share link, or tap Share in NUSMods and pick terminus) and about alerts. Change your walking pace in Settings. No account or email needed; add an email later in Settings to keep your setup and use it on other devices.
 
 **On the web or a Mac:**
 
-1. **Sign in** at [terminus.run/account](https://terminus.run/account) with a code or link sent to your email. No password.
+1. **Sign in** at [terminus.run/account](https://terminus.run/account) with a code or link sent to your email, no password needed. Or choose **Use terminus in this browser only** and skip the email.
 2. **Import** your NUSMods share link and pick your home stop.
-3. **Install** the Mac menu bar app and sign in with the same email: approve it from the link we email you, on any device, by choosing the number the Mac shows. Or pair it with a code from the account page or the Android app's Settings.
+3. **Install** the Mac menu bar app and sign in with the same email: approve it from the link we email you, on any device, by choosing the number the Mac shows. Or pair it with a code from the account page or the Android app's Settings, or choose **Use terminus without an email** to keep its setup on that Mac.
 
-It updates through the day and goes quiet in the evening. The app has five tabs: **Now** (the card and your places), **Nearby** (every bus at the stops around you), **Stops** (your pinned stops, any stop's buses live, and each service's line), **Map** and **Settings**.
+It updates through the day and goes quiet in the evening. The Android and web apps have five tabs: **Now** (the card and your places), **Nearby** (every bus at the stops around you), **Stops** (your pinned stops, any stop's buses live, and each service's line), **Map** and **Settings**. The Mac's menu bar shows your next trip, Nearby and your places, with Map and Settings in their own windows.
 
 <details>
 <summary><b>Installing outside the app stores</b></summary>
@@ -116,7 +116,7 @@ build goes back for review before release.
 <br>
 
 <p align="center">
-  <sub>An independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed.<br>
+  <sub>An independent student project, not affiliated with NUS. Shuttle times come from NUS's shuttle feed, public bus times from LTA DataMall.<br>
   Use terminus in line with the <a href="https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf">NUS Acceptable Use Policy for IT Resources</a>.<br>
   Walking routes, bus route lines and the street map use map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, the street map through <a href="https://protomaps.com">Protomaps</a>. <a href="LICENSE">MIT licensed</a>.</sub>
 </p>

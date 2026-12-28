@@ -53,6 +53,10 @@ stable traffic in the same Cloudflare zone.
 | Later class in Today | 120 s | Same fallback. A miss uses the ordinary 15 s gate |
 | Service positions | 5 s | Wait for the result to avoid showing an old jump |
 
+The last column is for the isolate that makes the fetch. Others in the
+same data centre return a stale copy at once if they have one
+([why](#why-both-a-cache-and-a-gate)).
+
 These windows come from [config.ts](../../apps/api/src/config.ts).
 The edge keeps answers for 300 seconds. A stale result still carries
 the original `fetchedAt`. Once the entry expires the caller may have

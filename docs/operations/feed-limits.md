@@ -2,7 +2,9 @@
 
 The Worker's and probes' calls to NUS's shuttle feed and LTA DataMall, and the
 limits on each: the detail behind rule 2 in AGENTS.md.
-[Tests](../../apps/api/test/feed-limits.test.js) enforce the minimums.
+[Tests](../../apps/api/test/feed-limits.test.js) enforce the call windows,
+back-offs, oldest fallback and recorder limits, not the timeouts, token
+lifetimes or `versionMemoMs`.
 See [the decisions](../adr/README.md) for the reasons.
 
 ## What is prohibited
@@ -16,7 +18,7 @@ Excessive calls to NUS and LTA (ADR 0003). A call is excessive when it:
   does not back off, a refresh faster than its screen's own, a request for
   every small movement;
 - asks in bulk or ahead: boards, stops or days nobody opened, or a scan
-  for endpoints.
+  for endpoints. The owner has approved [one exception](#the-probes-by-hand-only).
 
 A request for what is on someone's screen may cost a few more calls than
 the version before it. That is fine while something the person did, or a

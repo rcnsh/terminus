@@ -33,6 +33,9 @@ the `request` rows, median unless marked; one throwaway account, deleted after):
 
 Median / p90 in ms, then requests and kB per run.
 
+The Mac's `P3b` and `P3b.nofix` end at today's list, not at the fresh card their rows name. Its fresh card is
+`P3` and `P3.nofix`.
+
 ### wifi, cold
 
 | Path | web | android | ios | mac | api |
