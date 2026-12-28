@@ -1142,7 +1142,7 @@ export function paths(): Record<string, unknown> {
           'in place of a leave-by. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
           'a usual time, a one-off, or a trip home, which then means staying), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
-          'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (sooner if you move) while it is on screen, and keep the last copy for when they are offline. `note` says why a day has no classes.',
+          'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. `note` says why a day has no classes.',
         operationId: 'meDay',
         security: [{ bearer: [] }, { cookie: [] }],
         parameters: [...coordParams, h12Param, langParam],

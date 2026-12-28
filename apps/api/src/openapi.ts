@@ -41,7 +41,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         '',
         'A browser shares one session cookie between its tabs, so a request signed in by the cookie says which account it is for: send the `accountTag` from GET /api/me ' +
           'as `x-terminus-account`. A request that changes anything, or ends or replaces the session, is refused with 412 unless it names the account the cookie is for, ' +
-          'so a page left open on one account never acts on another. The forms on the two pages a sign-in email links to (`/auth/verify` and `/auth/approve`) are not checked, since a plain form cannot send a header. Nor is POST /api/auth/app/start: it is for apps, which send a token, but a session cookie sent without one counts as the caller’s session, whatever account the header names. ' +
+          'so a page left open on one account never acts on another. The forms on the two pages a sign-in email links to (`/auth/verify` and `/auth/approve`) are not checked, since a plain form cannot send a header. ' +
           'A read under `/api/me/` is checked when it names an account, and GET /api/me/export must name one, in the header or, for a link, as `?account=`. Bearer tokens belong to one account and need not send it.',
         '',
         'When the account database cannot be reached for a moment, any call that needs a key or a session answers 503 with ' +
