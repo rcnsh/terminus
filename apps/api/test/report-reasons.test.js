@@ -16,7 +16,7 @@ test('the card offers the reasons the feedback endpoint takes, in its order', ()
   assert.deepEqual(ALL, Object.keys(REASONS));
 });
 
-test('a bus to catch, from a leave-by, a trip or Nearby, offers every reason', () => {
+test('a bus to catch, from a leave-by or a trip, offers every reason', () => {
   for (const name of ['class-bus', 'public-wins', 'bus-gone']) assert.deepEqual(reasons(name), ALL, name);
 });
 

@@ -18,7 +18,7 @@ import { ROUTE_COLORS } from '../map/campus.ts';
 import { haversineM } from '../geo.ts';
 import { isPublic, publicRideS, rideMetres, svcName } from './public.ts';
 import { buildingStops, footM, stopFootM } from './walk.ts';
-import { footS, mins } from './format.ts';
+import { approxQ, etaText, footS } from './format.ts';
 import { listOf, m } from '../i18n.ts';
 import { viaFrom } from './via.ts';
 import { type Departure, FIRST_BUS_LEAD_S, type ServiceBoard, nextDeparture, serviceBoard } from './departures.ts';
@@ -443,13 +443,6 @@ export function nearbyRow(r: BoardRow, nowMs: number, guessed: Departure[] = [])
 
 export const THEN_MAX = 2;
 
-export function etaText(etaS: number, quality: Quality): string {
-  if (!approxQ(quality)) return mins(etaS);
-  return m().approx(mins(Math.max(etaS, 60)));
-}
-
-const approxQ = (q: Quality): boolean => q === 'scheduled' || q === 'stale';
-
 export function thenText(later: { etaS: number; quality: Quality }[]): string | null {
   if (!later.length) return null;
   const n = (s: number) => String(Math.max(1, Math.round(s / 60)));
@@ -610,6 +603,7 @@ export function worseOf(a: Quality, b: Quality): Quality {
 
 export interface ScoredLeg {
   boardS: number;
+  boardFromS?: number;
   rideS: number;
   quality: Quality;
   arrival: Arrival | null;
@@ -654,6 +648,7 @@ export function scoreLeg(
 
   return {
     boardS: Math.round(boardS - ageS),
+    ...(d.latest > d.earliest ? { boardFromS: Math.round(sOf(d.earliest) - ageS) } : {}),
     rideS: legRideS(leg),
     quality,
     arrival,
@@ -695,6 +690,7 @@ export function scoreOptions(
       ...(r.here ? { here: true as const } : {}),
       hops: r.leg1.hops + r.leg2.hops,
       boardS: s1.boardS,
+      ...(s1.boardFromS !== undefined ? { boardFromS: s1.boardFromS } : {}),
       rideS: s1.rideS,
       totalS: s2.boardS + s2.rideS,
       quality: worseOf(s1.quality, s2.quality),
@@ -736,6 +732,7 @@ export function scoreOptions(
         ...(c.here ? { here: true as const } : {}),
         hops: leg.hops,
         boardS: s.boardS,
+        ...(s.boardFromS !== undefined ? { boardFromS: s.boardFromS } : {}),
         rideS: s.rideS,
         totalS: s.boardS + s.rideS,
         quality: s.quality,

@@ -80,6 +80,8 @@ export interface Answer {
   arriveAt?: string | null;
   arrived?: boolean;
   leave?: Leave | null;
+  boarding?: Boarding;
+  boardBy?: string;
   steps?: import('./answer/step.ts').Steps | null;
   bus?: BusLeg | null;
   altBus?: BusLeg | null;
@@ -99,6 +101,7 @@ export interface BusLeg {
   toStop?: string;
   endWalkS?: number;
   paid?: true;
+  route?: string;
   change?: BusChange;
 }
 
@@ -115,7 +118,7 @@ export interface BusChange {
   estimated: boolean;
 }
 
-export type Mode = 'trip' | 'nearby' | 'rest' | 'free';
+export type Mode = 'trip' | 'rest' | 'free';
 export type Why = 'class' | 'home' | 'gap-home' | 'place';
 
 export interface Dest {
@@ -145,6 +148,7 @@ export interface MeAnswer extends Answer {
   refreshAt?: string;
   warning?: string | null;
   endWalk?: { s: number; inLeave: boolean };
+  beforeClass?: true;
   walkSpeedMs?: number;
   upcoming?: import('./answer/card.ts').Upcoming | null;
   card?: import('./answer/card.ts').Card;
@@ -171,6 +175,8 @@ export interface Leave {
   route?: string;
   change?: BusChange;
 }
+
+export type Boarding = Omit<Leave, 'at'> & { latest?: string };
 
 export interface ArriveBy {
   atMs: number;
@@ -278,6 +284,7 @@ export interface ScoredOption {
   here?: true;
   hops: number;
   boardS: number;
+  boardFromS?: number;
   rideS: number;
   totalS: number;
   quality: Quality;

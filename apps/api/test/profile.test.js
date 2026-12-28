@@ -339,6 +339,7 @@ test("clock and card text: campus time in the client's 12- or 24-hour style", as
     ['00:00', '12:00\u00a0AM', '12:34\u00a0PM', '6:30\u00a0PM', '18:30'],
   );
   assert.deepEqual([slackText(260), slackText(20), slackText(-200)], ['4 min early', 'just in time', '~3 min late']);
+  assert.deepEqual([slackText(0), slackText(-1), slackText(-630)], ['just in time', '~1 min late', '~11 min late'], 'any overrun is late');
 });
 
 test('a place code padded with spaces is refused, and every real one is short enough', () => {

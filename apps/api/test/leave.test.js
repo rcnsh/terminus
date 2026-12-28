@@ -51,6 +51,13 @@ test('no class: nothing to say when you must leave now', () => {
   assert.equal(leaveBy({ ...base, ...one(best({ boardS: 150 }), arrivals(2.5)), arriveBy: null }), null);
 });
 
+test('no class: a bus known only by its headway may come at once, so there is no later time to leave by', () => {
+  const windowed = best({ quality: 'scheduled', boardS: 420, boardFromS: 120 });
+  assert.equal(leaveBy({ ...base, ...one(windowed, arrivals()), arriveBy: null }), null);
+  const timed = leaveBy({ ...base, ...one(best({ quality: 'scheduled', boardS: 420 }), arrivals()), arriveBy: null });
+  assert.equal(ms(timed), NOW + 420_000 - 100_000 - BUF, 'a timetabled bus has a time of its own');
+});
+
 test('no class: untimed or no bus says nothing', () => {
   assert.equal(leaveBy({ ...base, ...one(best({ quality: 'unknown' }), undefined), arriveBy: null }), null);
   assert.equal(leaveBy({ ...base, ...one(undefined, undefined), arriveBy: null }), null);

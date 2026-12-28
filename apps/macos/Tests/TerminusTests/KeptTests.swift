@@ -60,7 +60,7 @@ extension TokenStoreTests {
     @MainActor @Test func aKeptAnswerStillGoodPutsItsTextInTheMenuBarAtOnce() throws {
         defer { done() }
         let app = try reopened(at: staleAt.addingTimeInterval(-300))
-        #expect(app.planKept && app.menuTitle(at: app.clock) == "Leave 09:36")
+        #expect(app.planKept && app.menuTitle(at: app.clock) == "Leave ~09:36")
         #expect(app.menuTitle(at: staleAt) == nil)
     }
 
@@ -233,7 +233,7 @@ extension TokenStoreTests {
     let app = AppModel(snapshot: true)
     let header = Header(model: app)
     let expected = [
-        "riding": ("Next class · GEA1000 @ UTown", "On the R2"), "arrived": ("Going to COM 3", "You're here"),
+        "riding": ("Next class · GEA1000 @ UTown", "On the R2"), "arrived": ("COM 3", "You're here"),
         "class-started": ("Next class · GEA1000 @ UTown", "Leave by 09:00"), "rest": ("Off hours", "Day starts 10:00"),
         "free": ("Today", "No classes today"), "last-bus-warning": ("Heading home", "D2 · 22:44"),
     ]

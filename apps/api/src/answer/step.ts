@@ -1,4 +1,4 @@
-import type { Leave } from '../types.ts';
+import type { Boarding, Leave } from '../types.ts';
 import type { Departing } from './leave.ts';
 import { type Plan, tripEnd } from './trip.ts';
 import { SAME_BUS_MS } from './plan.ts';
@@ -17,7 +17,7 @@ export interface Steps {
   moved: boolean;
 }
 
-export function stepsPastLeave(plan: Plan, l: Leave | null | undefined, moved: boolean, trip: string, nowMs: number): Steps | null {
+export function stepsPastLeave(plan: Plan, l: Boarding | null | undefined, moved: boolean, trip: string, nowMs: number): Steps | null {
   const later = targetOf(l);
   if (!later || !l!.arrive || !plan.leave || !plan.board) return null;
   const end = tripEnd(plan);
@@ -26,7 +26,7 @@ export function stepsPastLeave(plan: Plan, l: Leave | null | undefined, moved: b
   return { trip, earlier: null, later, moved };
 }
 
-export function targetOf(l: Leave | null | undefined): StepTarget | null {
+export function targetOf(l: Boarding | null | undefined): StepTarget | null {
   return l?.svc && l.stopCode && l.board ? { svc: l.route ?? l.svc, stop: l.stopCode, board: l.board } : null;
 }
 
@@ -38,9 +38,9 @@ export function parseTarget(v: unknown): StepTarget | null {
   return { svc, stop, board: new Date(Date.parse(board)).toISOString().replace(/\.\d{3}Z$/, 'Z') };
 }
 
-const boardMs = (l: Leave) => Date.parse(l.board!);
+const boardMs = (l: Boarding) => Date.parse(l.board!);
 const atMs = (l: Leave) => Date.parse(l.at);
-const arriveMs = (l: Leave) => Date.parse(l.arrive!);
+const arriveMs = (l: Boarding) => Date.parse(l.arrive!);
 const busOf = (l: Leave): string | undefined => (l as Partial<Departing>).bus;
 const isService = (l: Leave, t: StepTarget) => (l.route ?? l.svc) === t.svc && l.stopCode === t.stop;
 

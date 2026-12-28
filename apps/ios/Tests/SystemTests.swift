@@ -48,6 +48,13 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     #expect(s.countdown(now: arrive.addingTimeInterval(1)) == nil)
 }
 
+@Test func waitingForABusWithNoTimeToLeaveByNamesTheBus() throws {
+    let (a, now) = try answer("home-headway")
+    #expect(a.leaveAt == nil)
+    #expect(a.leaveHeadline(now: now) == "R1 at ~09:06")
+    #expect(JourneyText.leaveIn(a, try #require(a.card?.journey), now: now) == "R1 at ~09:06")
+}
+
 @Test func missedCountsDownToNothingOfItsOwn() throws {
     let (a, now) = try answer("missed")
     let s = try #require(TripAttributes.ContentState.of(a))

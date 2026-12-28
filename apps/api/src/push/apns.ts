@@ -243,6 +243,7 @@ export interface LiveActivityState {
   glance: string;
   to: string | null;
   svc: string | null;
+  paid?: true;
   color: string | null;
   stop: string | null;
   off: string | null;
@@ -267,6 +268,7 @@ export function liveActivityState(a: MeAnswer & { card: Card }): LiveActivitySta
   const ride = card.ride;
   const j = card.journey;
   const leave = a.leave ?? null;
+  const bus = leave ?? a.bus ?? null;
   const svc = ride?.svc ?? j?.bus?.svc ?? leave?.svc ?? null;
   const onBoard = card.phase === 'riding' || card.phase === 'arrived';
   return {
@@ -277,13 +279,14 @@ export function liveActivityState(a: MeAnswer & { card: Card }): LiveActivitySta
     glance: card.glance,
     to: j?.place ?? a.dest?.label ?? null,
     svc,
+    ...(!ride && (j?.bus ?? leave)?.paid ? { paid: true as const } : {}),
     color: svc === null ? null : j?.bus?.svc === svc ? j.bus.color : routeColor(svc),
     stop: ride ? (ride.stops[0]?.name ?? null) : (j?.bus?.stop ?? leave?.stop ?? null),
     off: ride ? (ride.stops.at(-1)?.name ?? null) : j ? (j.off ?? j.toStop) : (leave?.off ?? leave?.toStop ?? null),
     leaveAt: onBoard ? null : epochS(leave?.at),
     departAt: ride ? epochS(ride.board) : epochS(j?.boardAt ?? leave?.board),
-    arriveAt: ride ? epochS(ride.arrive) : epochS(leave?.arrive),
-    estimated: Boolean(leave?.estimated),
+    arriveAt: ride ? epochS(ride.arrive) : epochS(bus?.arrive),
+    estimated: ride ? ride.estimated : Boolean(bus?.estimated || leave?.stale),
     gone: card.gone,
     late: card.late,
     staleAt: epochS(card.staleAt),

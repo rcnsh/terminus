@@ -1,4 +1,4 @@
-import type { Env, Graph, Leave } from '../types.ts';
+import type { Boarding, Env, Graph, Leave } from '../types.ts';
 import type { StepTarget } from './step.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
@@ -22,6 +22,7 @@ export interface Plan {
   stop: string;
   board: string | null;
   leave?: string;
+  latest?: string;
   located?: boolean;
   arrive: string | null;
   note?: string;
@@ -43,11 +44,13 @@ export function isHomeKey(key: string): boolean {
   return key.startsWith('home:') || key.startsWith('gap-home:');
 }
 
-export function leaveOf(b: Plan): Leave {
+export const leaveOf = (b: Plan): Leave | null => (b.leave ? { at: b.leave, ...boardingOf(b) } : null);
+
+export function boardingOf(b: Plan): Boarding {
   const c = b.change;
   if (c) {
-    const end = leaveOf(c);
-    const { off: _off, offCode: _offCode, toStop: _toStop, ...first } = leaveOf({ ...b, change: undefined });
+    const end = boardingOf(c);
+    const { off: _off, offCode: _offCode, toStop: _toStop, ...first } = boardingOf({ ...b, change: undefined });
     return {
       ...first,
       arrive: c.arrive,
@@ -69,7 +72,6 @@ export function leaveOf(b: Plan): Leave {
     };
   }
   return {
-    at: b.leave ?? b.board ?? new Date(0).toISOString(),
     estimated: b.estimated === true,
     svc: b.svc,
     stop: b.stop,

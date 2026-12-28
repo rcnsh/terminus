@@ -4,6 +4,7 @@ import { haversineM } from '../geo.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { headwayMs } from './departures.ts';
+import { busToCatch } from './format.ts';
 import { HOME_BY_MIN, LATE_GRACE_MIN } from '../timetable/profile.ts';
 
 export const DUE_MS = 5 * 60_000;
@@ -19,6 +20,8 @@ export function secondLeavesMs(c: Plan): number | null {
   if (!c.estimated) return at;
   return at + headwayMs(GRAPH, c.svc, at);
 }
+
+export const takenAsGoneMs = (b: Plan & { board: string }): number => Date.parse(b.latest ?? b.board) + ASSUME_MS;
 
 export interface Lookups {
   liveArrival(b: Plan): Promise<string | null>;
@@ -285,15 +288,18 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups, known: Look
   if (t.home && !t.rec && !c.reached(t.home.lastEndMs)) return { kind: 'held' };
 
   if (!t.rec && bus?.board && !answer.arrived && c.reached(Date.parse(bus.board) + ASSUME_MS)) {
-    if (phaseFor(answer, undefined, c, w) === 'waiting') return { kind: 'missed' };
+    const gone = c.reached(takenAsGoneMs({ ...bus, board: bus.board }));
+    if (gone && phaseFor(answer, undefined, c, w) === 'waiting') return { kind: 'missed' };
     const onSecond = (b: Plan) => Boolean(b.change?.board && c.reached(Date.parse(b.change.board)) && w.onBus(b.change, c.ms));
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
       const on = await onBus(bus, w, c, look);
       if (on && on !== 'missed') return { kind: 'seen', on, seenNow };
     }
-    const phase = phaseFor(fresh, undefined, c, w);
-    return { kind: 'gone', phase: phase === 'idle' || phase === 'due' ? 'heading' : phase };
+    if (gone) {
+      const phase = phaseFor(fresh, undefined, c, w);
+      return { kind: 'gone', phase: phase === 'idle' || phase === 'due' ? 'heading' : phase };
+    }
   }
   return { kind: 'plan', phase: phaseFor(answer, t.rec, c, w) };
 }
@@ -304,8 +310,9 @@ function phaseFor(a: MeAnswer, rec: TripRecord | undefined, c: Clock, w: Where):
   if (rec?.kind === 'missed') return 'missed';
   if (rec?.kind === 'arrived') return 'arrived';
   const leaveAt = a.leave?.at ? Date.parse(a.leave.at) : null;
-  const code = a.leave?.stopCode ?? a.stop.code;
-  if (code && a.leave?.svc && w.atStop(code) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true))) return 'waiting';
+  const bus = busToCatch(a);
+  const code = bus?.stopCode ?? a.stop.code;
+  if (code && bus?.svc && w.atStop(code) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true))) return 'waiting';
   if (rec?.kind === 'left') return 'heading';
   if (leaveAt === null) return 'idle';
   if (c.reached(leaveAt, true)) return 'heading';
@@ -335,6 +342,9 @@ async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<OnBus>
   if (c.reached(Date.parse(arrive) + RIDE_GRACE_MS)) return null;
   return { phase: 'riding', b: { ...b, arrive: await look.nextArrival(b) }, live: false };
 }
+
+export const rideNow = (b: Plan, at: At, nowMs: number, look: Lookups): Promise<OnBus> =>
+  onBus(b, whereOf(at), noting(nowMs, new Map()), look);
 
 async function knownArrival(b: Plan, known: Lookups): Promise<number | null> {
   const last = b.change ? (await known.secondBus(b)).change : b;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardFor } from '../src/answer/card.ts';
 import { planOfLeave } from '../src/answer/plan.ts';
-import { leaveOf } from '../src/answer/trip.ts';
+import { boardingOf, leaveOf } from '../src/answer/trip.ts';
 
 const load = async (name) => {
   const { default: fixture } = await import(`../../../fixtures/answers/${name}.json`, { with: { type: 'json' } });
@@ -38,10 +38,9 @@ test('a kept plan with a bus to catch keeps its bus, though walking now looks fa
   assert.equal(j.why, null);
 });
 
-test('no journey on the bus, once there, or for what is nearby', async () => {
+test('no journey on the bus or once there', async () => {
   assert.equal(cardFor(await load('arrived')).journey, null);
   assert.equal(cardFor(await load('class-walk'), false, { key: 'k', phase: 'arrived' }).journey, null);
-  assert.equal(cardFor({ ...(await load('place')), mode: 'nearby' }).journey, null);
   assert.equal(cardFor(await load('place'), false, { key: 'mrt', phase: 'riding' }).journey, null);
 });
 
@@ -99,7 +98,7 @@ test('a kept plan that changes buses never gives the change stop as where you ge
     stopCode: 'PGP',
     alightCode: 'KR-MRT',
   };
-  const l = leaveOf({
+  const l = boardingOf({
     ...first,
     change: { svc: 'D2', stop: 'Opp KR MRT', board: '2026-10-07T01:10:00Z', arrive: '2026-10-07T01:20:00Z', stopCode: 'KR-MRT-OPP' },
   });
@@ -107,7 +106,7 @@ test('a kept plan that changes buses never gives the change stop as where you ge
   assert.equal(l.toStop, undefined);
   assert.equal(l.offCode, undefined);
   assert.equal(l.change.fromCode, 'KR-MRT');
-  const k = leaveOf({
+  const k = boardingOf({
     ...first,
     change: {
       svc: 'D2',

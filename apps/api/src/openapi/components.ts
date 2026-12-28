@@ -132,7 +132,7 @@ export function components(): Record<string, unknown> {
             oneOf: [{ $ref: '#/components/schemas/Leave' }, { type: 'null' }],
             description:
               'The latest time to set off. On `/api/me/next` for a class, the latest that still gets you there on time; otherwise, for the bus in `departsAt`. ' +
-              'When you will be late whatever you do, `at` is now, or, when the first bus waits for the service to start, when to leave for that one. Null or absent when you should go now. Once `at` has passed, show "Leave now".',
+              'When you will be late whatever you do, `at` is now, or, when the first bus waits for the service to start, when to leave for that one. Null or absent when you should go now, as when the bus is only known to come within its usual gap. Once `at` has passed, show "Leave now".',
           },
           steps: {
             type: ['object', 'null'],
@@ -172,7 +172,7 @@ export function components(): Record<string, unknown> {
               why: {
                 type: ['string', 'null'],
                 description:
-                  'Why not a bus ("D1 would be 16 min", "Services ended for the night"). Null for a short walk with nothing to board.',
+                  'Why not a bus ("D1 would be 16 min", "Services ended for the night", "No bus goes there from here"). Null for a short walk with nothing to board.',
               },
             },
           },
@@ -215,7 +215,7 @@ export function components(): Record<string, unknown> {
           },
           note: {
             type: ['string', 'null'],
-            description: 'Why the time is earlier than it could be, e.g. the bus is often busy then. Display verbatim.',
+            description: 'Why the time is earlier than it could be, e.g. the bus is often packed then. Display verbatim.',
           },
           off: {
             type: 'string',
@@ -245,7 +245,7 @@ export function components(): Record<string, unknown> {
             type: 'boolean',
             enum: [true],
             description:
-              'The bus time is from an older reading: live times a few minutes old, or the plan an earlier answer kept for this trip. Exact, but not live now: do not mark it live. Absent otherwise.',
+              'The bus time is from an older reading: live times a few minutes old, or the plan an earlier answer kept for this trip. Not live now: do not mark it live, and show it with a `~`. Absent otherwise.',
           },
           walkS: { type: 'integer', description: 'Seconds on foot to `stop`. Absent when walking.' },
           rideS: { type: 'integer', description: 'Seconds on the bus. Absent when walking.' },
@@ -285,7 +285,12 @@ export function components(): Record<string, unknown> {
           status: { type: 'string', enum: ['on-time', 'tight', 'late'] },
           text: { type: 'string', example: 'Arrive 09:52 · 8 min early' },
           classAt: { type: 'string', format: 'date-time' },
-          reachAt: { type: 'string', format: 'date-time', description: 'When you reach the class on the headline bus.' },
+          reachAt: {
+            type: 'string',
+            format: 'date-time',
+            description:
+              'When you reach the class on the headline bus, or on foot. On a `later` row of /me/day, when you reach it by leaving at `leave.at`.',
+          },
         },
       },
       JourneyBus: {
@@ -338,6 +343,11 @@ export function components(): Record<string, unknown> {
             type: 'boolean',
             enum: [true],
             description: 'A public bus (95, 151, …), with a fare, unlike the free shuttle. Absent for a shuttle.',
+          },
+          route: {
+            type: 'string',
+            description:
+              'For a public two-way service, its route in the graph (`151/1`), which `svc` (`151`) cannot name. Absent otherwise.',
           },
           change: {
             $ref: '#/components/schemas/BusChange',
@@ -1024,7 +1034,7 @@ export function components(): Record<string, unknown> {
           fullBusMargin: {
             type: 'boolean',
             default: true,
-            description: 'Aim one bus earlier when the bus to wait for is often busy at that stop and time.',
+            description: 'Aim one bus earlier when the bus to wait for is often packed at that stop and time.',
           },
           publicBuses: {
             type: 'boolean',
@@ -1223,7 +1233,7 @@ export function components(): Record<string, unknown> {
                     type: ['string', 'null'],
                     example: 'Next class · CS2030 @ COM1',
                     description:
-                      'The small line above the card, from `dest.why`: "Next class · X", "Long gap · Home", "Heading home" or "Going to X" (Chinese "下一节课 · X", "空档较长 · 回家", "回家", "去 X"). Null with no destination (`rest`, `free`).',
+                      'The small line above the card, from `dest.why`: "Next class · X", "Long gap · Home", "Heading home" or "Going to X" (Chinese "下一节课 · X", "空档较长 · 回家", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. Null with no destination (`rest`, `free`).',
                   },
                   remindAt: {
                     type: ['string', 'null'],
@@ -1315,7 +1325,7 @@ export function components(): Record<string, unknown> {
                     maxLength: 12,
                     example: 'D2 09:41',
                     description:
-                      'For a watch face, the menu bar or a tile. Never a minute count, which would freeze while nothing refreshes: outside a trip, the headline bus and its clock time ("D2 09:41", "D2 ~9:41a" 12-hour); in a trip, its phase ("Leave 9:36a", "Off 09:51"); otherwise a word or two ("Set up", "No classes").',
+                      'For a watch face, the menu bar or a tile. Never a minute count, which would freeze while nothing refreshes: outside a trip, the headline bus and its clock time ("D2 09:41", "D2 ~9:41a" 12-hour); in a trip, its phase ("Leave ~09:36", "By ~10:36a" where "Leave" does not fit, "Off 09:51"); otherwise a word or two ("Set up", "No classes").',
                   },
                   line: {
                     type: 'string',
@@ -1358,7 +1368,7 @@ export function components(): Record<string, unknown> {
                     type: ['object', 'null'],
                     description:
                       'On the bus: the stops from boarding to getting off, and the board and arrival times, for a progress bar. Null otherwise.',
-                    required: ['svc', 'color', 'stops', 'board', 'arrive'],
+                    required: ['svc', 'color', 'stops', 'board', 'arrive', 'estimated'],
                     properties: {
                       svc: { type: 'string', example: 'R2' },
                       color: { type: 'string', example: '#34a853', description: 'The service’s colour, `#rrggbb`.' },
@@ -1368,6 +1378,7 @@ export function components(): Record<string, unknown> {
                       },
                       board: { type: 'string', format: 'date-time' },
                       arrive: { type: 'string', format: 'date-time' },
+                      estimated: { type: 'boolean', description: 'The arrival is not from a live time. Show it with a `~`.' },
                       change: {
                         type: 'object',
                         description:
@@ -1655,7 +1666,8 @@ export function components(): Record<string, unknown> {
               },
               timing: {
                 oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],
-                description: 'For a class: whether you will make it, counting the walk from the stop to the venue.',
+                description:
+                  'For a class: whether you will make it, counting the walk from the stop to the venue, or on foot the whole walk.',
               },
             },
           },
