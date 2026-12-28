@@ -69,6 +69,9 @@ async function main() {
     }
     return { t: Math.round((t0 + t) / 2), body: await r.json() };
   };
+  const checkFeed = (body) => {
+    if (body.available === false || body.stale) throw new Error('the feed is down');
+  };
   try {
     const { body: campus } = await get('/api/campus');
     const routes = Object.fromEntries(
@@ -123,6 +126,7 @@ async function main() {
             });
           }
           if (body.buses?.length) lastOut = t;
+          checkFeed(body);
         } else if (nextBoard <= now) {
           nextBoard = now + BOARD_EVERY_S * 1000;
           const stop = stops[boardIdx++ % stops.length];
@@ -131,6 +135,7 @@ async function main() {
             .filter((r) => SERVICES.includes(r.svc))
             .map((r) => ({ svc: r.svc, etaS: r.etaS, quality: r.quality, later: (r.later ?? []).map((l) => l.etaS) }));
           write({ k: 'board', t, stop, asOf: body.asOf, available: body.available, rows });
+          checkFeed(body);
         } else {
           await sleep(Math.max(50, Math.min(nextBoard, ...nextBuses.values()) - Date.now()));
           continue;

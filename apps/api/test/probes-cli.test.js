@@ -128,6 +128,37 @@ test('record_buses backs off after an error, and Ctrl-C ends the wait with its r
   assert.equal(res.asked.at(-1), 'DELETE /api/me');
 });
 
+for (const [state, down] of [
+  ['no positions', { available: false, stale: false, buses: [] }],
+  ['old positions', { available: true, stale: true, asOf: '2026-08-27T01:00:00Z', buses: [{ id: 'a', plate: 'PA1', along: 1 }] }],
+]) {
+  test(`record_buses backs off when the site answers with ${state} because the feed is down`, async (t) => {
+    const res = await onSite(t, 'record_buses', ['A1'], [200, down], (said, child) => {
+      if (said.includes('A1 failed (the feed is down), waiting 20 s')) child.kill('SIGINT');
+    });
+    assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 1);
+    assert.match(res.stdout, /\n0 readings, 0 of a moving bus; 1 requests failed\./);
+  });
+
+  test(`record_eta backs off when the site answers with ${state} because the feed is down`, async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'record-'));
+    t.after(() => rmSync(dir, { recursive: true }));
+    let n = 0;
+    const up = { available: true, stale: false, buses: [{ id: 'a', plate: 'PA1', along: 1 }] };
+    const res = await onSite(
+      t,
+      'record_eta',
+      ['--out', join(dir, 'x'), 'A1'],
+      () => [200, n++ ? down : up],
+      (said, child) => {
+        if (said.includes('failed (the feed is down), waiting 20 s')) child.kill('SIGINT');
+      },
+    );
+    assert.equal(res.signal, null, res.stderr);
+    assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 2);
+  });
+}
+
 test('record_buses keeps reading the services that answer while another backs off', async (t) => {
   let answered = 0;
   const res = await onSite(t, 'record_buses', ['A1', 'D1'], (url, child) => {

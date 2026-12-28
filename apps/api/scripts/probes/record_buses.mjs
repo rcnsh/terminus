@@ -50,7 +50,8 @@ async function record() {
       const t = Date.now();
       const r = await fetch(`${SITE}/api/buses?svc=${encodeURIComponent(svc)}`, { headers, signal: untilStopped() });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const { buses } = await r.json();
+      const { buses, available, stale } = await r.json();
+      if (available === false || stale) throw new Error('the feed is down');
       const colo = r.headers.get('cf-ray')?.split('-')[1] ?? '?';
       return (buses ?? []).map((b) => ({ t, svc, colo, ...b }));
     };
