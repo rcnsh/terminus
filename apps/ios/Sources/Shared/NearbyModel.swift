@@ -44,6 +44,20 @@ struct NearbyModel {
         return old ? fetchedAt.map { L("Times may be old · %@", clock($0)) } : nil
     }
 
+    var nowText: String? { aged ? nil : clock(now) }
+
+    private var minuteStarts: [Date] {
+        guard let fetchedAt else { return [] }
+        let end = fetchedAt.addingTimeInterval(WidgetMode.nearbyOld)
+        let first = ((now.timeIntervalSince1970 + skew) / 60).rounded(.down) * 60 + 60 - skew
+        return stride(from: first.rounded(.up), through: end.timeIntervalSince1970, by: 60).map(Date.init(timeIntervalSince1970:))
+    }
+
+    func moments(both: Bool, until: Date) -> [Date] {
+        guard let fetchedAt, first != nil else { return [] }
+        return [fetchedAt.addingTimeInterval(WidgetMode.nearbyOld + 1)] + minuteStarts + redraws(both: both, until: until)
+    }
+
     func drawn(both: Bool, at t: Date) -> [NearbyStop] {
         var then = self
         then.now = t

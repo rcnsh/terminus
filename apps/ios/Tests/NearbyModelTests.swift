@@ -85,6 +85,30 @@ private func model(
     #expect(model(stops, at: fetched).redraws(both: true, until: at(3_600)).isEmpty)
 }
 
+@Test(arguments: [0, 20.4, -75.5]) func nowIsRedrawnEachMinuteUntilTheAnswerIsOld(skew: TimeInterval) throws {
+    let asked = at(25)
+    var v = NearbyModel(
+        paired: true, all: [try stop("A", board: running)], swap: nil, fetchedAt: asked, error: nil, now: asked, skew: skew, slot: nil,
+        refresh: true)
+    let moments = v.moments(both: true, until: at(3_600))
+    for second in 0...180 {
+        let seen = asked.addingTimeInterval(Double(second))
+        v.now = moments.filter { $0 <= seen }.max() ?? asked
+        #expect(v.nowText == shortCampusTime(seen.addingTimeInterval(skew)), "\(second) s after it was asked")
+    }
+    v.now = asked.addingTimeInterval(181)
+    #expect(moments.contains(v.now))
+    #expect(v.nowText == nil)
+}
+
+@Test func nowGoesFromANightBoardThatStaysCurrent() throws {
+    let resumes = ISO8601DateFormatter().string(from: at(3_600))
+    let night = [try stop("A", board: #"[{"svc":"K","etaS":null,"quality":"","running":false,"resumesAt":"\#(resumes)"}]"#)]
+    #expect(model(night, at: at(100)).nowText != nil)
+    #expect(model(night, at: at(1_000)).warning == nil)
+    #expect(model(night, at: at(1_000)).nowText == nil)
+}
+
 @Test func busesAtTheNearestThreeStopsKeepTheWidgetRefreshing() throws {
     let empty = try ["A", "B", "C"].map { try stop($0) }
     let busy = try stop("D", board: running)

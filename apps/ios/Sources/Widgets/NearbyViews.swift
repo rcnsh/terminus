@@ -146,13 +146,9 @@ private struct HeadWords: View {
         } else if let warning = v.warning {
             small(warning, inks.late, 12)
         } else if let first = v.first {
-            if #available(iOS 18, *) {
-                HStack(spacing: 0) {
-                    NowClock(inks: inks)
-                    if walk { small(" · " + NearbyModel.walk(first), inks.muted, 12) }
-                }
-            } else if v.beside == nil {
-                small(NearbyModel.walk(first), inks.muted, 12)
+            HStack(spacing: 0) {
+                if let now = v.nowText { NowClock(time: now, inks: inks) }
+                if walk { small((v.nowText == nil ? "" : " · ") + NearbyModel.walk(first), inks.muted, 12) }
             }
         } else {
             small(L("Nearby"), inks.muted, 12)
@@ -160,17 +156,12 @@ private struct HeadWords: View {
     }
 }
 
-@available(iOS 18, *)
 struct NowClock: View {
+    let time: String
     let inks: Inks
 
-    private var time: Date.FormatStyle {
-        let locale = Locale(identifier: (Lang.zh ? "zh-Hans" : "en") + (Clock.hour12 ? "-u-hc-h12" : "-u-hc-h23"))
-        return Date.FormatStyle(locale: locale, timeZone: .campus).hour().minute()
-    }
-
     var body: some View {
-        (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(.currentDate, format: time).foregroundColor(inks.ink))
+        (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(verbatim: time).foregroundColor(inks.ink))
             .font(.system(size: 12, weight: .medium))
             .lineLimit(1)
     }
