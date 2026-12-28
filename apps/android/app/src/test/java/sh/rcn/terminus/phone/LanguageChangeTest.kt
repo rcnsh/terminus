@@ -177,9 +177,80 @@ class LanguageChangeTest {
             if (whileOpen) account.languageChanged() else account.reads(of)
             Net.settle()
             assertEquals("$of to $picked", listOf(picked), saved())
+            assertEquals("not the account's until it is saved", of, p.prefs.values["lang_applied"])
+            saves(200, picked)
             assertEquals(picked, p.prefs.values["lang_applied"])
             close(p.vm)
         }
+    }
+
+    private fun saves(status: Int, lang: String) {
+        val put = Net.open().single { it.path == "/api/me/profile" && it.requestMethod == "PUT" }
+        put.reply.complete(Reply(status, """{"lang":"$lang"}""", headers = mapOf("etag" to "\"2\"")))
+        Net.settle()
+    }
+
+    @Test
+    fun aLanguageThatCouldNotBeSavedIsKeptAndSentAgain() {
+        val inTheSystem = { p: RealPhone, vm: AccountViewModel ->
+            p.prefs.values["lang"] = "zh"
+            vm.languageChanged()
+        }
+        val onScreen = { _: RealPhone, vm: AccountViewModel -> vm.setLang("zh") }
+        for (pick in listOf(inTheSystem, onScreen)) {
+            val p = RealPhone()
+            p.prefs.values["lang"] = "en"
+            p.prefs.values["lang_applied"] = "en"
+            val account = account(p)
+            account.reads("en")
+            pick(p, account)
+            Net.settle()
+            saves(400, "en")
+            assertEquals(emptyList<String>(), saved())
+            account.reads("en")
+            assertEquals("zh", p.prefs.values["lang"])
+            assertEquals(listOf("zh"), saved())
+            saves(200, "zh")
+            account.reads("zh")
+            assertEquals("zh", p.prefs.values["lang"])
+            assertEquals(emptyList<String>(), saved())
+            close(p.vm)
+        }
+    }
+
+    @Test
+    fun aLanguageFirstGivenToAnAccountIsKeptWhenItCouldNotBeSaved() {
+        val p = RealPhone()
+        p.prefs.values["lang"] = "zh"
+        val account = account(p)
+        account.reads("auto")
+        saves(400, "auto")
+        account.reads("auto")
+        assertEquals("zh", p.prefs.values["lang"])
+        assertEquals(listOf("zh"), saved())
+        close(p.vm)
+    }
+
+    @Test
+    fun aSecondLanguagePickedWhileTheFirstIsSavingIsSavedToo() {
+        val p = RealPhone()
+        p.prefs.values["lang"] = "en"
+        p.prefs.values["lang_applied"] = "en"
+        val account = account(p)
+        account.reads("en")
+        for (pick in listOf("zh", "auto")) {
+            p.prefs.values["lang"] = pick
+            account.languageChanged()
+            Net.settle()
+        }
+        saves(200, "zh")
+        assertEquals("zh", p.prefs.values["lang_applied"])
+        assertEquals(listOf("auto"), saved())
+        saves(200, "auto")
+        assertEquals("auto", p.prefs.values["lang_applied"])
+        account.reads("auto")
+        assertEquals("auto", p.prefs.values["lang"])
+        close(p.vm)
     }
 
     private fun nextAccount(p: RealPhone): AccountViewModel {

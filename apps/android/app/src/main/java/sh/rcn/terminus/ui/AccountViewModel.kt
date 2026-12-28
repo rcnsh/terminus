@@ -404,7 +404,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         override suspend fun save(json: JSONObject, version: String?) = api.saveProfile(json, version)
     }
 
-    private val saver =
+    private val saver: ProfileSaver =
         ProfileSaver(
             viewModelScope,
             saves,
@@ -420,6 +420,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
                     override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) {
                         Waits.drawn(listOfNotNull(saveWait))
+                        langKept(save.doc.lang)
                         notes.saved(more)
                         _state.update {
                             it.copy(
@@ -433,6 +434,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
                     override suspend fun refused(e: Exception, by: ProfileServer) {
                         Waits.drop(Seen(Wait.ProfileSave))
+                        if (!saver.saving) langSent = null
                         val why = failure(e, (by as Server).token) ?: return
                         notes.refused(L.s(R.string.not_saved, why))
                     }
@@ -532,8 +534,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val local = Lang.pref(app)
         val applied = Lang.applied(app)
         if (p.lang == Lang.AUTO && local != Lang.AUTO && applied == null && !Lang.followed(app)) {
-            Lang.noteAccount(app, local)
-            edit(tell = false) { it.lang = local }
+            sendLang(local, tell = false)
         } else if (p.lang == applied) {
             saveSystemLang(p)
         } else if (Lang.followAccount(app, p.lang)) {
@@ -544,9 +545,21 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveSystemLang(p: ProfileDoc) {
         val app = getApplication<Application>()
         val local = Lang.pref(app)
-        if (p.lang != Lang.applied(app) || local == p.lang) return
-        Lang.noteAccount(app, local)
-        edit(tell = false) { it.lang = local }
+        if ((p.lang != Lang.applied(app) && p.lang != langSent) || local == p.lang) return
+        sendLang(local, tell = false)
+    }
+
+    private var langSent: String? = null
+
+    private fun sendLang(lang: String, tell: Boolean) {
+        langSent = lang
+        edit(tell = tell) { it.lang = lang }
+    }
+
+    private fun langKept(lang: String) {
+        val sent = langSent ?: return
+        Lang.noteAccount(getApplication(), lang)
+        if (lang == sent) langSent = null
     }
 
     fun languageChanged() {
@@ -558,8 +571,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun setLang(pref: String) {
         val app = getApplication<Application>()
         Lang.set(app, pref)
-        Lang.noteAccount(app, pref)
-        edit { it.lang = pref }
+        sendLang(pref, tell = true)
         _state.update { it.copy(langChanged = true, message = null, importError = null) }
     }
 
@@ -930,6 +942,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         leave.over()
         onAccount = null
         saver.clear()
+        langSent = null
         notes.forget()
     }
 }
