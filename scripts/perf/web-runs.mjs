@@ -100,14 +100,11 @@ const COLD_SHARDS = {
   wifi: { 'app.nofix': 3 },
   slow4g: { firstRun: 2, app: 2, 'firstRun.nofix': 2, 'app.nofix': 3 },
 };
-const SLOWEST_FIRST = ['app.nofix', 'app', 'app.old', 'firstRun.nofix', 'firstRun', 'landing', 'map', 'map.ahead'];
-const ALONE = ['map', 'map.ahead'];
-const COLD_ONLY = ['map.ahead'];
+const SLOWEST_FIRST = ['app.nofix', 'app', 'app.old', 'firstRun.nofix', 'firstRun', 'landing', 'map'];
 
 export function jobsFor({ profile, temps, groups, runs }) {
   const jobs = temps.flatMap((temp) =>
     groups.flatMap((group) => {
-      if (temp !== 'cold' && COLD_ONLY.includes(group)) return [];
       const shards = (temp === 'cold' && COLD_SHARDS[profile][group]) || 1;
       let firstRun = 1;
       return Array.from({ length: shards }, (_, shard) => {
@@ -118,7 +115,7 @@ export function jobsFor({ profile, temps, groups, runs }) {
     }),
   );
   jobs.sort((a, b) => SLOWEST_FIRST.indexOf(a.group) - SLOWEST_FIRST.indexOf(b.group));
-  return { together: jobs.filter((job) => !ALONE.includes(job.group)), alone: jobs.filter((job) => ALONE.includes(job.group)) };
+  return { together: jobs.filter((job) => job.group !== 'map'), alone: jobs.filter((job) => job.group === 'map') };
 }
 
 export const USUAL_GROUPS = ['landing', 'firstRun', 'app', 'app.old', 'map', 'firstRun.nofix', 'app.nofix'];

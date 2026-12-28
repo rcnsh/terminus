@@ -234,19 +234,15 @@ test('with no teaching Wednesday left, the calendar is said to need fetching: sp
   assert.throws(() => teachingWednesday(Date.parse('2027-04-20T00:00:00Z')), /no teaching Wednesday after 2027-04-20.*fetch_calendar\.py/);
 });
 
-test('every profile and temperature taps the same services as often, the map alone and last, and its first visit only cold', () => {
-  const groups = ['map.ahead', 'landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'];
-  const maps = ['map', 'map.ahead'];
+test('every profile and temperature taps the same services as often, the map alone and last', () => {
+  const groups = ['landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'];
   const tapped = [];
   for (const profile of ['wifi', 'slow4g']) {
     const { together, alone } = jobsFor({ profile, temps: ['cold', 'warm'], groups, runs: 10 });
-    assert.deepEqual(
-      alone.map((job) => `${job.group} ${job.temp}`),
-      ['map cold', 'map warm', 'map.ahead cold'],
-    );
-    assert.ok(together.every((job) => !maps.includes(job.group)));
+    assert.ok(alone.every((job) => job.group === 'map'));
+    assert.ok(together.every((job) => job.group !== 'map'));
     for (const temp of ['cold', 'warm']) {
-      for (const group of groups.filter((name) => temp === 'cold' || name !== 'map.ahead')) {
+      for (const group of groups) {
         const numbers = [...together, ...alone]
           .filter((job) => job.group === group && job.temp === temp)
           .flatMap((job) => Array.from({ length: job.runs }, (_, i) => job.firstRun + i));
