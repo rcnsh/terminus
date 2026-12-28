@@ -21,10 +21,6 @@ export function shiftClock(shiftMs) {
   Object.defineProperty(GeolocationPosition.prototype, 'timestamp', shifted);
 }
 
-export function sayOnWifi() {
-  Object.defineProperty(navigator, 'connection', { value: { type: 'wifi', saveData: false }, configurable: true });
-}
-
 export function installProbe() {
   if (location.origin === 'null') return;
   const WANT = 'perf-want';

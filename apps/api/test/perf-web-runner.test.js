@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { termDay } from '../src/timetable/calendar.ts';
 import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
-import { installProbe, sayOnWifi, shiftClock } from '../../../scripts/perf/web-page.mjs';
+import { installProbe, shiftClock } from '../../../scripts/perf/web-page.mjs';
 import {
   SERVICES,
   Steps,
@@ -235,7 +235,7 @@ test('with no teaching Wednesday left, the calendar is said to need fetching: sp
   assert.throws(() => teachingWednesday(Date.parse('2027-04-20T00:00:00Z')), /no teaching Wednesday after 2027-04-20.*fetch_calendar\.py/);
 });
 
-test('every profile and temperature taps the same services as often, the map alone and last', () => {
+test('every profile and temperature taps the same services as often, the map alone and last, and its first visit only cold', () => {
   const groups = ['map.ahead', 'landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'];
   const maps = ['map', 'map.ahead'];
   const tapped = [];
@@ -243,11 +243,11 @@ test('every profile and temperature taps the same services as often, the map alo
     const { together, alone } = jobsFor({ profile, temps: ['cold', 'warm'], groups, runs: 10 });
     assert.deepEqual(
       alone.map((job) => `${job.group} ${job.temp}`),
-      ['map cold', 'map warm', 'map.ahead cold', 'map.ahead warm'],
+      ['map cold', 'map warm', 'map.ahead cold'],
     );
     assert.ok(together.every((job) => !maps.includes(job.group)));
     for (const temp of ['cold', 'warm']) {
-      for (const group of groups) {
+      for (const group of groups.filter((name) => temp === 'cold' || name !== 'map.ahead')) {
         const numbers = [...together, ...alone]
           .filter((job) => job.group === group && job.temp === temp)
           .flatMap((job) => Array.from({ length: job.runs }, (_, i) => job.firstRun + i));
@@ -368,11 +368,4 @@ test("the page's date moves to the stub's; its timers, frames and performance cl
   assert.equal(run("Date.parse('2026-01-05') === Date.UTC(2026, 0, 5) && new Date() instanceof Date"), true);
   assert.equal(run('new GeolocationPosition().timestamp'), 1_000 + DAY);
   for (const name of Object.keys(own)) assert.equal(page[name], own[name], name);
-});
-
-test('a page told more than once that it is on Wi-Fi still opens, as a warm visit tells it again', () => {
-  const page = vm.createContext({ navigator: {} });
-  for (let i = 0; i < 3; i++) vm.runInContext(`(${sayOnWifi})()`, page);
-  assert.equal(vm.runInContext('navigator.connection.type', page), 'wifi');
-  assert.equal(vm.runInContext('navigator.connection.saveData', page), false);
 });
