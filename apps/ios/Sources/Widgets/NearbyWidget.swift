@@ -77,8 +77,9 @@ struct NearbyProvider: TimelineProvider {
         var running = false
         let model = first.model
         if first.fetchedAt != nil, model.first != nil {
-            moments += model.moments(both: family == .systemMedium || family == .systemLarge, until: horizon)
-            running = model.running
+            let both = family == .systemMedium || family == .systemLarge
+            moments += model.moments(both: both, until: horizon)
+            running = model.running(both: both)
         }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =

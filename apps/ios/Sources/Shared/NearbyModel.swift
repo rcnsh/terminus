@@ -16,7 +16,6 @@ struct NearbyModel {
 
     var stops: [NearbyStop]? { all.map { WidgetSwap.order($0, swap, now: now) } }
     var first: NearbyStop? { stops?.first }
-    var running: Bool { stops?.prefix(3).contains { s in s.board.contains { $0.etaS != nil } } ?? false }
 
     func busesAt(_ stop: NearbyStop) -> [StopBus] {
         let current = !aged && (error == nil || error == WidgetFace.updating)
@@ -68,6 +67,10 @@ struct NearbyModel {
         then.now = t
         guard let stops = then.stops, let first = stops.first else { return [] }
         return [first] + [both ? NearbyBoard.beside(stops, buses: then.busesAt) : nil].compactMap { $0 }
+    }
+
+    func running(both: Bool) -> Bool {
+        drawn(both: both, at: now).contains { s in s.board.contains { $0.etaS != nil } }
     }
 
     func redraws(both: Bool, until: Date) -> [Date] {

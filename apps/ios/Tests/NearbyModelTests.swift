@@ -118,15 +118,17 @@ private func model(
     #expect(model(night, at: at(1_000)).nowText == nil)
 }
 
-@Test func busesAtTheNearestThreeStopsKeepTheWidgetRefreshing() throws {
-    let empty = try ["A", "B", "C"].map { try stop($0) }
-    let busy = try stop("D", board: running)
-    for i in 0...3 {
-        var stops = empty
-        stops.insert(busy, at: i)
-        #expect(model(stops, at: fetched).running == (i < 3), "at \(i)")
-    }
-    #expect(!model(empty, at: fetched).running)
+@Test(arguments: 1...3) func busesAtTheStopsDrawnKeepTheWidgetRefreshing(index: Int) throws {
+    let empty = [try stop("A", opposite: "B"), try stop("C"), try stop("D")]
+    var across = empty
+    across.insert(try stop("B", board: running), at: index)
+    #expect(model(across, at: fetched).running(both: true))
+    #expect(!model(across, at: fetched).running(both: false))
+    var elsewhere = empty + [try stop("B")]
+    elsewhere.insert(try stop("E", board: running), at: index)
+    #expect(!model(elsewhere, at: fetched).running(both: true))
+    #expect(model([try stop("A", board: running)] + empty.dropFirst(), at: fetched).running(both: false))
+    #expect(!model(empty, at: fetched).running(both: true))
 }
 
 @Test func aSwapIsUndoneOnlyWhileItHolds() {
