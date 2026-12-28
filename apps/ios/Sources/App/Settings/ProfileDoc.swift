@@ -201,7 +201,11 @@ struct ProfileDoc: @unchecked Sendable {
         let now = places
         let to = r.place["to"] as? String
         let key = r.place["key"] as? String
-        if now.count >= limits.places || now.contains(where: { $0.to == to || $0.key == key }) { return }
+        if now.contains(where: { $0.to == to || $0.key == key }) { return }
+        guard now.count < limits.places else {
+            foundFull = true
+            return
+        }
         var all = list("places")
         all.insert(r.place, at: min(r.index, all.count))
         json["places"] = all

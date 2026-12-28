@@ -65,6 +65,19 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertEqual(p.places.map(\.label), ["MRT"])
     }
 
+    func testUndoSaysSoWhenTheFavouritesFilledUpMeanwhile() {
+        var p = doc(#"{"limits":{"places":1},"places":[{"key":"mrt","label":"KR MRT","to":"KR-MRT"}]}"#)
+        let r = p.removePlace(key: "mrt")!
+        var again = p
+        again.addPlace(label: "MRT", to: "KR-MRT")
+        again.restorePlace(r)
+        XCTAssertFalse(again.foundFull, "the stop is a favourite again")
+        p.addPlace(label: "Gym", to: "UHALL")
+        p.restorePlace(r)
+        XCTAssertEqual(p.places.map(\.label), ["Gym"])
+        XCTAssertTrue(p.foundFull)
+    }
+
     func testLabelsAreCutAsTheServerCountsThem() {
         var p = doc(#"{"limits":{"placeLabel":24}}"#)
         p.addPlace(label: String(repeating: "b", count: 23) + "🚌", to: "KR-MRT")
