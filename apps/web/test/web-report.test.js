@@ -30,9 +30,7 @@ test('a day that is done offers only "Wrong class"', () => {
   assert.deepEqual(keys(rest.card), ['wrong-class']);
 });
 
-test('a card from a server that sends no reasons offers them all', () => {
-  const { reasons: _, ...old } = rest.card;
-  assert.deepEqual(keys(old), ALL);
+test('with no card, every reason is offered', () => {
   assert.deepEqual(keys(undefined), ALL);
 });
 

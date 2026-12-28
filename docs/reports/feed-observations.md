@@ -89,8 +89,6 @@ bus was half a lap away. It came 25 to 30 minutes later.
 NUS retired NextBus on 29 May 2026. On 5 September uNivUS moved away
 from direct ConnectX calls. The old `fms.connectx.com.sg/apiy/NUSETA`
 path with `nextbus_token2` returned `{"result":false,"error":4}`.
-The [redacted widget fixture](../../apps/api/test/fixtures/buswidget-init.json)
-belongs to the retired flow.
 
 The following exchange was confirmed on 28 September 2026 with uNivUS
 2.59.2 (Android build 140). These are field names only. Never put

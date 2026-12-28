@@ -239,10 +239,9 @@ async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIf
   const isStillHere = shown ? holdAccount() : () => true;
   if (account) init.headers = { ...init.headers, [ACCOUNT_HEADER]: account };
   if (isWhoAsk(String(path), method)) askingWho();
-  const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));
   const start = coldOrWarm('request_total');
   const sentAt = asked?.from ?? performance.now();
-  const res = await (asked?.reply ?? fetch(path, { ...init, signal })).catch((err) => {
+  const res = await (asked?.reply ?? fetch(path, { ...init, signal: timeout(timeoutMs) })).catch((err) => {
     if (isWhoAsk(String(path), method)) heardWho();
     throw ['TimeoutError', 'AbortError', 'TypeError'].includes(err?.name) ? unreachable() : err;
   });

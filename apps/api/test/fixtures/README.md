@@ -6,8 +6,6 @@ The API's own. Those every client reads are in [/fixtures](../../../../fixtures)
   `bus.hewliyang.com/api/stop/<CODE>` (below).
 - `connectx-ShuttleService-COM3.json`: a raw ConnectX `ShuttleService` body
   for COM3 (2026-08-28), the shape the bus proxy's `data` still carries.
-- `buswidget-init.json`: the retired ConnectX token hop's reply, tokens
-  redacted.
 - `graph.json`: a frozen stop graph, so tests don't move when the weekly
   scrape changes `data/stops.json`.
 - `bus-trace.jsonl`: 15 minutes of the real live-bus feed for A1, A2, D1
@@ -15,10 +13,8 @@ The API's own. Those every client reads are in [/fixtures](../../../../fixtures)
   `buses.test.js` replays; `bus-trace-routes.json`: those services' stops,
   routes and shapes as they were then, so the replay doesn't move with the
   weekly scrape.
-- `lta-BusArrival-*.json`: real LTA DataMall `v3/BusArrival` replies for two
-  campus shelters (YIH, 16171; UHC, 18329), captured 2026-10-06 17:28 SGT.
-  The second has buses the feed marks `Monitored: 0` (timetabled, with no
-  position), which `normalizePublic()` reads as `scheduled`.
+- `lta-BusArrival-16171.json`: a real LTA DataMall `v3/BusArrival` reply for
+  a campus shelter (YIH), captured 2026-10-06 17:28 SGT.
 - `calendar/`: NUSMods' and data.gov.sg's real replies on 3 October 2026,
   cut to the fields the code reads, for the calendar refresh's tests.
 - `ae-sql.json`: every Analytics Engine query the dashboard and the ETA job

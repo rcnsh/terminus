@@ -402,11 +402,7 @@ export function stopsNear(lat, lon) {
     .sort((a, b) => a.d - b.d);
 }
 
-export function residenceFor(home) {
-  if (!home) return null;
-  const isPicked = 'residence' in home ? (r) => r.code === home.residence : (r) => stopSet(r.stops) === stopSet(home.stops);
-  return residencesByName().find(isPicked) ?? null;
-}
+export const residenceFor = (home) => residencesByName().find((r) => r.code === home?.residence) ?? null;
 
 export function homeWithStop(home, code) {
   const rest = residenceFor(home) ? [] : (home?.stops ?? []).slice(1).filter((s) => s !== code);

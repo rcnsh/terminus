@@ -245,21 +245,6 @@ test("wide Settings keeps the phone's grouped cards and chevrons, and Now's foot
   assert.match(wideRule(read('app/app.css'), '.app-main.split .app-card > .card-foot'), /left: calc\(50% \+ 24px\);/);
 });
 
-test("a kept older /app/ without the rail's place still starts: the app makes it, ahead of the header", () => {
-  const src = read('app/app.js');
-  assert.match(src, /render\(html`<\$\{Rail\} \/>`, railRoot\(\)\);/);
-  const fn = src.slice(src.indexOf('function railRoot() {'), src.indexOf('\n}\n', src.indexOf('function railRoot() {')) + 2);
-  const railRoot = new Function(`${fn}; return railRoot;`)();
-  const kept = [...document.body.childNodes];
-  document.body.innerHTML = '<script></script><header class="wrap nav"></header><div id="app"></div>';
-  const made = railRoot();
-  assert.equal(made.id, 'rail');
-  assert.equal(made.nextElementSibling.tagName, 'HEADER');
-  assert.equal(railRoot(), made);
-  assert.equal(document.querySelectorAll('#rail').length, 1);
-  document.body.replaceChildren(...kept);
-});
-
 test('the open card counts its own guesses on to the board, and never fills in with an old live time', () => {
   const card = {
     stop: { code: 'KTR' },
