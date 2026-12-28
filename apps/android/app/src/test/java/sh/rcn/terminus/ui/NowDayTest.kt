@@ -150,6 +150,16 @@ class NowDayTest {
     }
 
     @Test
+    fun aRideAcrossMidnightStaysOnTheOpenScreenUntilItIsOver() {
+        val riding = card.copy(asOf = "2026-08-27T15:55:00Z", classAtMs = midnight + 20 * min, card = card.card!!.copy(phase = "riding"))
+        val open = lateEvening.copy(answers = mapOf(Target.Plan to riding))
+        val after = open.withoutEarlierDay(midnight)
+        assertEquals(listOf(null, riding), listOf(after.day, after.answer))
+        assertEquals(after, after.withoutEarlierDay(midnight + 20 * min))
+        assertEquals(null, after.withoutEarlierDay(midnight + 60 * min).answer)
+    }
+
+    @Test
     fun todaysListIsLeftAsItIs() {
         val today =
             lateEvening.copy(day = lateEvening.day!!.copy(date = "2026-08-28"), answers = emptyMap(), dayAt = midnight, fetchedAt = null)
@@ -196,8 +206,8 @@ class NowDayTest {
                 "val minute = minutely()",
                 "val now = ServerClock.now()",
                 "val date = OfflineDay.sgtDate(now)",
-                "val state = remember(held, date) { held.withoutEarlierDay(now) }",
-                "LaunchedEffect(date) { vm.dayEnded() }",
+                "val state = remember(held, date, minute) { held.withoutEarlierDay(now) }",
+                "LaunchedEffect(date, minute) { vm.dayEnded() }",
                 "whileCardShows(",
             )
         assertEquals(start.map(screen::indexOf).sorted(), start.map(screen::indexOf))

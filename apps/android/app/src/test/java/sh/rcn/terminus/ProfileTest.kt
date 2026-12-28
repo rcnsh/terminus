@@ -2,6 +2,7 @@ package sh.rcn.terminus
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +82,17 @@ class ProfileTest {
     }
 
     @Test
+    fun `a class has to end after it starts`() {
+        assertTrue(TimetableClass.endsTooSoon(600, 540))
+        assertTrue(TimetableClass.endsTooSoon(600, 600))
+        assertFalse(TimetableClass.endsTooSoon(600, 601))
+        assertFalse("no end given", TimetableClass.endsTooSoon(600, null))
+        assertFalse(TimetableClass.endsTooSoon(null, 540))
+        val form = java.io.File("src/main/java/sh/rcn/terminus/ui/Settings.kt").readText().substringAfter("private fun AddClass(")
+        assertTrue("Add waits for it", "enabled = start != null && !tooSoon &&" in form.substringBefore("@Composable"))
+    }
+
+    @Test
     fun `settings stay inside what the server accepts`() {
         val p = ProfileDoc(JSONObject())
         p.homeWalkMin = 45
@@ -101,5 +113,40 @@ class ProfileTest {
     fun `later today starts half an hour from now on campus`() {
         assertEquals(14 * 60 + 45, soonOnCampus(java.time.Instant.parse("2026-10-01T06:12:00Z").toEpochMilli()))
         assertEquals(23 * 60 + 55, soonOnCampus(java.time.Instant.parse("2026-10-01T15:40:00Z").toEpochMilli()))
+    }
+
+    @Test
+    fun `later today is never a time already past`() {
+        fun at(clock: String) = soonOnCampus(java.time.Instant.parse("2026-10-01T${clock}:30Z").toEpochMilli())
+        assertEquals(23 * 60 + 55, at("15:54"))
+        assertEquals(23 * 60 + 56, at("15:55"))
+        assertEquals(23 * 60 + 58, at("15:57"))
+        assertEquals(23 * 60 + 59, at("15:58"))
+        assertNull("no minute of today is left", at("15:59"))
+        assertEquals(30, at("16:00"))
+    }
+
+    private fun favourites(n: Int) =
+        ProfileDoc(
+            JSONObject("""{"limits":{"places":12}}""")
+                .put("places", org.json.JSONArray((1..n).map { JSONObject().put("key", "p$it").put("label", "P$it").put("to", "S$it") }))
+        )
+
+    @Test
+    fun `a favourite over the limit is refused, new or put back`() {
+        val room = favourites(11)
+        room.addPlace("Gym", "UTOWN")
+        assertEquals(12, room.places.size)
+        assertFalse(room.placesFull)
+        room.addPlace("Gym", "UTOWN")
+        assertFalse("already there", room.placesFull)
+        room.addPlace("Lab", "COM3")
+        assertEquals(12, room.places.size)
+        assertTrue(room.placesFull)
+        val removed = favourites(12).removePlaceAt("S1")!!
+        val full = favourites(12).also { it.json.getJSONArray("places").getJSONObject(0).put("to", "KR-MRT") }
+        full.restorePlace(removed)
+        assertEquals(12, full.places.size)
+        assertTrue(full.placesFull)
     }
 }

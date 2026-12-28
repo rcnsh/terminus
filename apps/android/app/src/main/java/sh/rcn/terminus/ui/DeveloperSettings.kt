@@ -102,7 +102,7 @@ private fun DiagnosticsGroup() {
         RowDivider()
         val clock = f.skewMs / 1000
         ValueRow(
-            stringResource(R.string.diag_clock),
+            stringResource(DeviceKind.word(R.string.diag_clock)),
             when {
                 clock == 0L -> stringResource(R.string.diag_clock_right)
                 clock > 0 -> stringResource(R.string.diag_clock_behind, clock.toInt())

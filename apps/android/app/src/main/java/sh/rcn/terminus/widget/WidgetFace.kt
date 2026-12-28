@@ -59,10 +59,11 @@ internal data class Face(
             val onTimetable = mode == Mode.Timetable
             if (answer == null) {
                 val waiting = error == null || error == UPDATING
+                val headline = if (waiting) L.s(R.string.loading) else problem.orEmpty()
                 return Face(
                     mode.label.takeIf { !onTimetable },
-                    if (waiting) L.s(R.string.loading) else problem.orEmpty(),
-                    sub = L.s(R.string.tap_to_refresh),
+                    headline,
+                    sub = L.s(R.string.tap_to_refresh).takeIf { it != headline },
                     placeholder = waiting,
                 )
             }
@@ -88,8 +89,8 @@ internal data class Face(
                     )
                 }
                 ride != null -> {
-                    val arrive = clock(ride.arriveMs)
-                    val color = journey?.bus?.takeIf { it.svc == ride.svc }?.color ?: SHUTTLE_COLOR
+                    val arrive = clock(ride.arriveMs).let { if (ride.estimated) L.s(R.string.approx, it) else it }
+                    val color = ride.color ?: SHUTTLE_COLOR
                     Face(
                         heading = listOfNotNull(answer.phaseText, answer.destLabel).joinToString(" · ").ifEmpty { null },
                         headline = L.s(R.string.off_at_time, ride.stops.last(), arrive),
@@ -166,7 +167,7 @@ internal data class Face(
 
 private fun localHeading(answer: NextAnswer): String? =
     listOfNotNull(
-            answer.destLabel ?: if (answer.mode == "nearby") L.s(R.string.chip_nearby) else null,
+            answer.destLabel,
             if (answer.why == "gap-home") L.s(R.string.long_gap_short) else null,
         )
         .joinToString(" · ")

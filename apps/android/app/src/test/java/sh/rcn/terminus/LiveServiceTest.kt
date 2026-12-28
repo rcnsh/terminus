@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.widget.isOld
 
 class LiveServiceTest {
     init {
@@ -66,6 +67,58 @@ class LiveServiceTest {
         val t = parseInstant("2026-08-27T01:00:00Z")!!
         assertEquals(t + LiveService.MIN_WAKE_MS, LiveService.betweenTripsWakeAt(r, t))
         assertNull(LiveService.betweenTripsWakeAt(null, t))
+    }
+
+    @Test
+    fun aNotificationThatWentForWantOfAnAnswerWakesForTheNextTrip() {
+        val idle = golden("class-bus")
+        val now = parseInstant(idle.asOf)!!
+        assertEquals(LiveService.betweenTripsWakeAt(idle, now), LiveService.owedWakeAt(idle, now))
+        val riding = golden("riding")
+        val aboard = parseInstant(riding.asOf)!!
+        assertEquals("already on a trip", aboard + LiveService.MIN_WAKE_MS, LiveService.owedWakeAt(riding, aboard))
+        assertNull("an old card again", LiveService.owedWakeAt(riding, aboard + 24 * 60 * 60_000L))
+    }
+
+    @Test
+    fun anUnconfirmedTripGoesOnceItIsOver() {
+        val grace = OfflineDay.CLASS_GRACE_MS
+        val cls = golden("class-bus")
+        val riding = golden("riding")
+        val home = golden("evening-home")
+        val rideOver = maxOf(riding.card!!.ride!!.arriveMs, riding.classAtMs ?: 0) + grace
+        val ends = listOf(cls to cls.classAtMs!! + grace, riding to rideOver, home to home.departsAtMs!! + OfflineDay.HOME_FOR_MS)
+        for ((a, over) in ends) {
+            assertTrue("${a.label}: unconfirmed before it is over", isOld(a, over - 1))
+            assertEquals(a, LiveService.showable(a, over - 1))
+            assertNull(a.label, LiveService.showable(a, over))
+        }
+        val confirmed = cls.copy(card = cls.card!!.copy(staleAtMs = null))
+        assertEquals("the server still says so", confirmed, LiveService.showable(confirmed, cls.classAtMs!! + grace))
+        assertNull(LiveService.showable(null, 0))
+    }
+
+    @Test
+    fun aTripFromAnEarlierDayIsNotShown() {
+        val cls = golden("class-bus")
+        val late = cls.copy(classAtMs = parseInstant("2026-08-27T16:30:00Z"))
+        assertEquals(late, LiveService.showable(late, parseInstant("2026-08-27T15:59:59Z")!!))
+        assertNull(LiveService.showable(late, parseInstant("2026-08-27T16:00:00Z")!!))
+    }
+
+    @Test
+    fun aRideAcrossMidnightIsShownUntilItIsOver() {
+        val at = { time: String -> parseInstant("2026-08-27T$time:00Z")!! }
+        val riding = golden("riding")
+        val ride = riding.card!!.ride!!.copy(boardMs = at("15:50"), arriveMs = at("16:10"))
+        val card = riding.card.copy(ride = ride, staleAtMs = at("15:58"))
+        val late = riding.copy(asOf = "2026-08-27T15:55:00Z", classAtMs = null, card = card)
+        val over = ride.arriveMs + OfflineDay.CLASS_GRACE_MS
+        for (a in listOf(late, late.copy(card = card.copy(staleAtMs = null)))) {
+            assertEquals(a, LiveService.showable(a, at("16:00")))
+            assertEquals(a, LiveService.showable(a, over - 1))
+            assertNull(LiveService.showable(a, over))
+        }
     }
 
     @Test

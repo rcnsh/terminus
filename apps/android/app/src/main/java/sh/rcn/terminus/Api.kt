@@ -241,6 +241,8 @@ data class Ride(
     val boardMs: Long,
     val arriveMs: Long,
     val change: RideChange? = null,
+    val color: Long? = null,
+    val estimated: Boolean = false,
 ) {
     fun progress(now: Long): Float = ((now - boardMs).toFloat() / (arriveMs - boardMs)).coerceIn(0f, 1f)
 
@@ -258,7 +260,10 @@ data class Ride(
             val board = o.optStringOrNull("board")?.let(::parseInstant) ?: return null
             val arrive = o.optStringOrNull("arrive")?.let(::parseInstant) ?: return null
             val change = o.optJSONObject("change")?.let { lenient { RideChange.parse(it) } }
-            return Ride(svc, names, board, arrive, change).takeIf { names.size >= 2 && arrive > board }
+            val color = o.optStringOrNull("color")?.let(::parseColor)
+            return Ride(svc, names, board, arrive, change, color, o.optBoolean("estimated", false)).takeIf {
+                names.size >= 2 && arrive > board
+            }
         }
     }
 
@@ -487,9 +492,10 @@ data class DayItem(
     val removable: Boolean = false,
     val line: String? = null,
     val title: String? = null,
+    val paid: Boolean = false,
 )
 
-data class OnBus(val svc: String, val off: String?, val arriveMs: Long?)
+data class OnBus(val svc: String, val off: String?, val arriveMs: Long?, val estimated: Boolean = false)
 
 data class DayPlan(val items: List<DayItem>, val date: String? = null) {
     companion object {
@@ -519,11 +525,17 @@ data class DayPlan(val items: List<DayItem>, val date: String? = null) {
                             timingStatus = timing?.optStringOrNull("status"),
                             onBus =
                                 bus?.let {
-                                    OnBus(it.optString("svc"), it.optStringOrNull("off"), it.optStringOrNull("arrive")?.let(::parseInstant))
+                                    OnBus(
+                                        it.optString("svc"),
+                                        it.optStringOrNull("off"),
+                                        it.optStringOrNull("arrive")?.let(::parseInstant),
+                                        it.optBoolean("estimated", false),
+                                    )
                                 },
                             removable = x.optBoolean("removable", false),
                             line = x.optStringOrNull("line"),
                             title = x.optStringOrNull("title"),
+                            paid = leave?.optBoolean("paid", false) ?: false,
                         )
                     },
                 date = o.optStringOrNull("date"),
@@ -554,7 +566,10 @@ data class BoardRow(
     val destPlace: String? = null,
 )
 
-data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null)
+data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null) {
+    val guess: Boolean
+        get() = quality == "scheduled" || quality == "stale"
+}
 
 private fun parseLater(r: JSONObject): List<LaterBus> {
     val a = r.optJSONArray("later") ?: return emptyList()
@@ -645,7 +660,7 @@ sealed interface Target {
     data class Code(val code: String, val label: String) : Target
 }
 
-open class ApiError(val status: Int, message: String) : IOException(sentence(message))
+open class ApiError(val status: Int, message: String, val state: String? = null) : IOException(sentence(message))
 
 class UpdateRequired(message: String) : ApiError(426, message)
 
@@ -683,7 +698,12 @@ private val POSTS_HARMLESS_TWICE =
 
 internal fun harmlessTwice(method: String, path: String): Boolean = method != "POST" || path.substringBefore('?') in POSTS_HARMLESS_TWICE
 
-class Api(internal val token: String?, private val fast: Boolean = false, private val hour12: Boolean = false) {
+class Api(
+    internal val token: String?,
+    private val fast: Boolean = false,
+    private val hour12: Boolean = false,
+    private val lang: String? = null,
+) {
 
     suspend fun pair(code: String, name: String): String {
         val body = JSONObject().put("code", code).put("name", name)
@@ -836,10 +856,11 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         return request("POST", "/api/me/signal" + if (hour12) "?h12=1" else "", body)
     }
 
-    suspend fun step(step: Step, to: StepTarget?, dir: String?, lat: Double? = null, lon: Double? = null): JSONObject {
+    suspend fun step(step: Step, to: StepTarget?, dir: String?, at: Fix?): JSONObject {
         val body = JSONObject().put("trip", step.trip).put("to", to?.let { JSONObject(it.json) } ?: JSONObject.NULL)
         dir?.let { body.put("dir", it) }
-        if (lat != null && lon != null) body.put("lat", coord(lat).toDouble()).put("lon", coord(lon).toDouble())
+        at?.let { body.put("lat", coord(it.lat).toDouble()).put("lon", coord(it.lon).toDouble()) }
+        at?.accM?.let { body.put("acc", Math.round(it)) }
         return request("POST", "/api/me/step" + if (hour12) "?h12=1" else "", body)
     }
 
@@ -1007,7 +1028,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         conn.readTimeout = if (fast) 7_000 else 10_000
         conn.setRequestProperty("accept", "application/json")
         conn.setRequestProperty("x-terminus-client", CLIENT)
-        conn.setRequestProperty("accept-language", L.header())
+        conn.setRequestProperty("accept-language", lang ?: L.header())
         token?.let { conn.setRequestProperty("authorization", "Bearer $it") }
         ifNoneMatch?.let { conn.setRequestProperty("if-none-match", it) }
         ifMatch?.let { conn.setRequestProperty("if-match", it) }
@@ -1034,7 +1055,8 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
             Outdated.refused()
             throw UpdateRequired(L.s(R.string.update_required))
         }
-        if (status !in 200..299) throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering))
+        if (status !in 200..299)
+            throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering), json?.optStringOrNull("status"))
         if (token != null && Outdated.gated(method, path)) Outdated.served()
         return json ?: throw ParseError("not JSON")
     }
@@ -1213,7 +1235,7 @@ data class Device(
                 when (platform) {
                     "android" -> "Android"
                     "mac" -> "Mac"
-                    "ios" -> "iPhone"
+                    "ios" -> if (name.startsWith("iPad")) "iPad" else "iPhone"
                     else -> null
                 }
 }
@@ -1242,6 +1264,13 @@ data class Campus(
 
     fun placeName(code: String) =
         stops.firstOrNull { it.code == code }?.name ?: destinations.firstOrNull { it.code == code && it.kind == "landmark" }?.label ?: code
+
+    fun stopLine(code: String): String {
+        val landmark = destinations.firstOrNull { it.code == code && it.kind == "landmark" }?.takeIf { stop(code) == null }
+        if (landmark != null && landmark.stops.isEmpty()) return landmark.label
+        val codes = landmark?.stops ?: listOf(code)
+        return L.s(R.string.stop_suffix, codes.joinToString(L.s(R.string.or_list), transform = ::stopName))
+    }
 
     fun stop(code: String) = stops.firstOrNull { it.code == code }
 
@@ -1305,6 +1334,7 @@ data class ImportResult(
     val missing: List<String>,
     val term: String,
     val unplaced: List<Unplaced> = emptyList(),
+    val needsReimport: Boolean? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): ImportResult = parsing {
@@ -1328,6 +1358,7 @@ data class ImportResult(
                             )
                         }
                     },
+                needsReimport = if (o.has("needsReimport")) o.optBoolean("needsReimport") else null,
             )
         }
     }

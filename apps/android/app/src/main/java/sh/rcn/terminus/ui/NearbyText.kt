@@ -42,13 +42,12 @@ internal object NearbyText {
 
     fun cell(bus: LaterBus?, first: Boolean): Cell {
         if (bus == null) return NONE
-        val guess = bus.quality == "scheduled" || bus.quality == "stale"
-        val words = bus.eta?.takeUnless { guess && DIGITS.find(it) == null } ?: eta(bus.etaS, bus.quality)
+        val words = bus.eta?.takeUnless { bus.guess && DIGITS.find(it) == null } ?: eta(bus.etaS, bus.quality)
         val said = Spoken.eta(bus.etaS, bus.quality, withQuality = first) ?: Spoken.spell(words)
         val n = DIGITS.find(words) ?: return Cell(words, next = first, said = said)
         return Cell(
             n.value,
-            if (guess) "~" else "",
+            if (bus.guess) "~" else "",
             after = if (first) words.substring(n.range.last + 1) else "",
             next = first,
             said = said,

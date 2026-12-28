@@ -178,16 +178,18 @@ private fun Today(items: List<DayItem>, old: Boolean, inks: Inks) {
             maxLines = 1,
         )
         items.forEach { item ->
-            Box(GlanceModifier.fillMaxWidth().height(1.dp).background(inks.line)) {}
-            Row(GlanceModifier.fillMaxWidth().height(29.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    clock(ctx, item.startsAtMs),
-                    style = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    modifier = GlanceModifier.width(58.dp),
-                )
-                Text(item.title ?: item.label, style = TextStyle(color = ink, fontSize = 13.sp), maxLines = 1)
-                item.line?.let { Text("  $it", style = TextStyle(color = inks.muted, fontSize = 12.sp), maxLines = 1) }
+            Column(GlanceModifier.fillMaxWidth()) {
+                Box(GlanceModifier.fillMaxWidth().height(1.dp).background(inks.line)) {}
+                Row(GlanceModifier.fillMaxWidth().height(29.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        clock(ctx, item.startsAtMs),
+                        style = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        modifier = GlanceModifier.width(58.dp),
+                    )
+                    Text(item.title ?: item.label, style = TextStyle(color = ink, fontSize = 13.sp), maxLines = 1)
+                    item.line?.let { Text("  $it", style = TextStyle(color = inks.muted, fontSize = 12.sp), maxLines = 1) }
+                }
             }
         }
     }
@@ -276,5 +278,3 @@ internal fun BarLayout(s: Scene, w: Float, h: Float) {
         }
     }
 }
-
-internal const val SERVER_ETA_S = 30L

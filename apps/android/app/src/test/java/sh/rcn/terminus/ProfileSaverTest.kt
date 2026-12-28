@@ -79,7 +79,7 @@ class ProfileSaverTest {
     private suspend fun until(done: () -> Boolean) = withTimeout(5_000) { while (!done()) delay(5) }
 
     @Test
-    fun tenQuickTapsMakeTwoSavesTheLastValueWinsAndOneSaved() = on {
+    fun tenQuickTapsMakeTwoSavesTheLastValueWinsAndNothingIsSaid() = on {
         gate = CompletableDeferred()
         for (i in 1..10) {
             tap { it.homeWalkMin = i }

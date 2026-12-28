@@ -21,7 +21,11 @@ object Spoken {
         if (ride != null) {
             return sentences(
                 answer.destLabel?.let { L.s(R.string.a11y_on_the_to, ride.svc, it) } ?: L.s(R.string.on_the, ride.svc),
-                L.s(R.string.a11y_off_at, ride.stops.last(), clock(ride.arriveMs)),
+                L.s(
+                    R.string.a11y_off_at,
+                    ride.stops.last(),
+                    clock(ride.arriveMs).let { if (ride.estimated) L.s(R.string.approx, it) else it },
+                ),
                 ride.nextText(now, withChange = false),
                 ride.change?.text,
                 answer.qualityText,
@@ -42,13 +46,19 @@ object Spoken {
         return sentences(
             answer.phaseText?.takeIf { withHead && !(riding && old) },
             answer.destLabel?.takeIf { withHead }?.let { L.s(R.string.a11y_to, it) },
-            if (answer.mode == "rest") answer.label else answer.clockLabel(clock).replace(" · ", L.s(R.string.a11y_leaves)),
+            if (answer.mode == "rest") answer.label else label(answer, clock),
             if (old) L.s(R.string.a11y_old) else answer.detail,
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
             answer.qualityText?.takeIf { !old },
             problem,
         )
+    }
+
+    private fun label(answer: NextAnswer, clock: (Long) -> String): String {
+        val label = answer.clockLabel(clock)
+        val parts = label.split(" · ")
+        return if (answer.departsAtMs != null && parts.size == 2) parts.joinToString(L.s(R.string.a11y_leaves)) else label
     }
 
     fun countdown(answer: NextAnswer, now: Long): String? {

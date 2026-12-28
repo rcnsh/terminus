@@ -254,7 +254,10 @@ object Refresher {
         val now = ServerClock.now()
         val day = if (store.lastError != null) OfflineDay.nextChangeAt(store.lastDay()?.first, now) else null
         val sky = ServerClock.fromDevice(nextPhaseAt(System.currentTimeMillis()))
-        val at = listOfNotNull(answer?.let { redrawAt(it, now) }, day, sky).minOrNull()?.let { ServerClock.toDevice(it) + 1_000 }
+        val at =
+            listOfNotNull(answer?.let { redrawAt(it, now) }, answer?.let(KeptCard::hiddenFrom)?.takeIf { it > now }, day, sky)
+                .minOrNull()
+                ?.let { ServerClock.toDevice(it) + 1_000 }
         if (at == null || (before != null && at >= before)) am.cancel(redrawIntent(ctx))
         else am.setWhileIdle(at, redrawIntent(ctx), wake = false)
     }
@@ -300,6 +303,7 @@ object Refresher {
 
     fun scheduleNext(ctx: Context, answer: NextAnswer, fetchedAt: Long) {
         LeaveAlerts.arm(ctx, answer)
+        LiveService.armOwed(ctx, answer)
         if (!active(ctx)) return
         val widget = widgetCount(ctx) > 0
         val store = Store(ctx)
@@ -434,7 +438,7 @@ class RefreshReceiver : BroadcastReceiver() {
                 val woken = Waits.woken(Wait.WidgetRefresh)
                 val store = Store(context)
                 val alarm = intent.action == Refresher.ACTION_REFRESH
-                val trip = store.lastAnswer()?.first?.card?.phase in LiveService.TRIP_PHASES
+                val trip = LiveService.showable(store.lastAnswer()?.first, ServerClock.now())?.card?.phase in LiveService.TRIP_PHASES
                 val live = (!alarm || trip) && LiveService.start(context)
                 if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Refresher.dropOldFloor(context)
                 if (Refresher.active(context)) {
