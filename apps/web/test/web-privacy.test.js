@@ -49,12 +49,14 @@ test('the check for being at home says what is kept of it', () => {
   assert.match(entry(POLICY.zh, '你的位置。'), /检查得出的是哪个宿舍从不保存，如果下一次行程是回家，只保留你已到达/);
 });
 
-test('what is kept from a location covers arriving, being on the bus and the walk to the stop', () => {
+test('what is kept from a location covers the stop and bus, arriving, being on the bus and the walk to the stop', () => {
   for (const line of [entry(SUMMARY.en, 'Your location</strong>'), entry(POLICY.en, "Today's trip")]) {
+    assert.match(line, /the stop and bus chosen[^:.]*, and that your location was used to choose them/);
     assert.match(line, /whether you arrived or were on the bus/);
     assert.match(line, /walking time to your stop/);
   }
   for (const line of [entry(SUMMARY.zh, '你的位置</strong>'), entry(POLICY.zh, '今天的行程')]) {
+    assert.match(line, /选的车站和巴士，以及选择时用了你的位置/);
     assert.match(line, /你是否已到达或在车上/);
     assert.match(line, /走到车站的时间/);
   }
@@ -177,11 +179,11 @@ test('signing in to an existing account says what goes with the one without an e
     en,
     /trip history, today's trip, reminder choices and API keys are deleted, and its reports move to the account you signed in to/,
   );
-  assert.match(en, /Only one of the two setups is kept/);
+  assert.match(en, /joined from both accounts, such as pinned stops, up to the limit of 8\. Otherwise only one of the two setups is kept/);
   const zh = between(POLICY.zh, 's2', 's3');
   assert.match(zh, /如果那个邮箱已经有账户/);
   assert.match(zh, /行程记录、今天的行程、提醒选择和 API 密钥会被删除，报告会转到你登录的账户/);
-  assert.match(zh, /两份设置只保留一份/);
+  assert.match(zh, /由两个账户合并而成，例如固定的车站（最多 8 个）。除此之外，两份设置只保留一份/);
 });
 
 test('the store listings say packed, and the account deletion link opens the section it names', () => {
@@ -193,6 +195,25 @@ test('the store listings say packed, and the account deletion link opens the sec
     /Account deletion URL:\*\* https:\/\/terminus\.run\/privacy\/policy\/#(\w+) \(section "([^"]+)"\)/,
   );
   assert.ok(POLICY.en.includes(`<h2 id="${id}">${section}</h2>`));
+});
+
+test('the store listings promise only the data and deletion the policy gives', () => {
+  for (const app of ['ios', 'android']) {
+    assert.match(listing(app), /Download what terminus keeps with your account from Settings\./);
+    assert.match(listing(app), /from Settings \(with an email added, from the account page\)/);
+    assert.match(listing(app), /下载 terminus 随你的账户保存的数据。/);
+    assert.match(listing(app), /（添加邮箱后在账户页面删除）/);
+    assert.match(listing(app), /Public buses are off until turned on in Settings(, and their times come from| and use) LTA DataMall\./);
+  }
+});
+
+test('the store listings stay within the stores’ character limits', () => {
+  for (const app of ['ios', 'android']) {
+    const blocks = [...listing(app).matchAll(/^```\n([\s\S]*?)\n```$/gm)].map(([, text]) => text);
+    const long = blocks.filter((text) => /^terminus (tells you|告诉你)/.test(text));
+    assert.equal(long.length, 2, app);
+    for (const text of long) assert.ok(text.length <= 4000, `${app}: ${text.length}`);
+  }
 });
 
 test('the store listings say what an email is needed for', () => {
