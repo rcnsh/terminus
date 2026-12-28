@@ -45,6 +45,10 @@ enum Lang {
         return nil
     }
 
+    static func forgetAccount() {
+        if AppData.settings.string(forKey: appliedKey) != nil { noteAccount("") }
+    }
+
     static func noteAccount(_ lang: String) { AppData.settings.set(lang, forKey: appliedKey) }
 
     @MainActor static func relaunch() {

@@ -133,6 +133,15 @@ extension TokenStoreTests {
         #expect(Lang.pref == "zh" && applied == nil)
     }
 
+    @MainActor @Test(arguments: ["en", "auto"]) func aLanguageOfTheLastAccountIsNotSentToTheNext(_ account: String) async {
+        defer { forgetLang() }
+        let app = await launchedInChinese(account: account, applied: account)
+        defer { quit(app) }
+        app.forgetAccount()
+        #expect(Lang.followAccount(account) == nil)
+        #expect(Lang.pref == account && applied == account)
+    }
+
     @MainActor @Test func aLanguageChosenOnAnotherDeviceStillComesToThisMac() {
         defer { forgetLang() }
         Lang.set("zh")

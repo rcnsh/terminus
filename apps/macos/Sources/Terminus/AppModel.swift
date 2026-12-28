@@ -1312,6 +1312,7 @@ final class AppModel {
         profileSynced = false
         newAccount = nil
         Clock.pref = "auto"
+        Lang.forgetAccount()
         answers = [:]
         planFrom = nil
         places = []
@@ -1490,10 +1491,11 @@ final class AppModel {
     func setLang(_ pref: String, then restart: @escaping @MainActor () -> Void = Lang.relaunch) {
         Lang.set(pref)
         let token = sameToken()
+        let gen = session
         Task {
             if let token {
                 let saved = try? await Api(token: token).changeProfile { $0["lang"] = pref }
-                if saved != nil { Lang.noteAccount(pref) }
+                if saved != nil, gen == session { Lang.noteAccount(pref) }
             } else {
                 Lang.noteAccount(pref)
             }

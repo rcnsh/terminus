@@ -588,6 +588,49 @@ private actor SaveGate {
         XCTAssertEqual(Prefs.shared.lang, new[1])
     }
 
+    private func account(in lang: String) -> FakeServer.Reply {
+        .init(body: #"{"lang":"\#(lang)","clock":"\#(Prefs.shared.clock)"}"#, headers: ["etag": "\"p3\""])
+    }
+
+    func testALanguageChosenOnAnotherDeviceIsTakenFromTheReplyToASave() async {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        let new = was == "zh" ? "en" : "zh"
+        FakeServer.reply(save, account(in: new))
+        model.setLang(new)
+        await FakeServer.quiet()
+        FakeServer.reply(FakeServer.profile, account(in: was))
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, was)
+        FakeServer.forget()
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("sent") { !FakeServer.asked(save).isEmpty }
+        await FakeServer.quiet()
+        XCTAssertEqual(Prefs.shared.lang, new)
+        FakeServer.reply(FakeServer.profile, account(in: new))
+        await model.refresh()
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(save).count, 1, "nothing is sent back")
+    }
+
+    func testAnUnsavedLanguageIsNotSentToTheNextAccount() async {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        FakeServer.fail(save, .notConnectedToInternet)
+        model.setLang(was == "zh" ? "en" : "zh")
+        await FakeServer.until("said") { model.message != nil }
+        FakeServer.fail(save, nil)
+        FakeServer.reply(FakeServer.profile, account(in: was))
+        FakeServer.forget()
+        AppModel.shared.signedIn(token: "next-token", anonymous: false, email: "b@u.nus.edu")
+        await model.refresh()
+        await FakeServer.quiet()
+        XCTAssertEqual(Prefs.shared.lang, was)
+        XCTAssertEqual(FakeServer.asked(save), [])
+    }
+
     private func failThePace(meanwhile: () -> Void = {}) async {
         let save = "PUT /api/me/profile"
         FakeServer.reply(save, .init(status: 500, body: #"{"error":"no luck"}"#))
