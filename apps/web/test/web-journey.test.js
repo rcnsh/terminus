@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { useLang, web } from './_web.mjs';
 
 const J = await web('account/journey.js');
+const { asTrusted } = await web('account/freshness.js');
 const { setClockPref, t } = await web('account/dom.js');
 setClockPref('24');
 
@@ -124,4 +125,84 @@ test('the road line: an estimate is about 1 min in its last minute, never "arriv
   assert.equal(J.roadWords({ live: false }, 240, 'COM3'), 'reaches COM3 in about 4 min');
   assert.equal(J.roadWords({ live: true }, 240, 'COM3'), 'reaches COM3 in 4 min');
   assert.equal(J.roadWords({ live: true }, 0, 'COM3'), 'from COM3');
+});
+
+const answer = (name) => JSON.parse(fs.readFileSync(new URL(`${name}.json`, ANSWERS), 'utf8'));
+const failed = (a) => ({ ...a, refreshFailed: true });
+
+test('after a failed refresh the spoken card says a live bus roughly, in both languages', () => {
+  const at = Date.parse('2026-08-27T01:05:30Z');
+  useLang('en');
+  assert.match(J.spokenJourney(answer('class-late'), at), /R2 from PGP 09:06\b/);
+  assert.match(J.spokenJourney(failed(answer('class-late')), at), /R2 from PGP ~09:06\b.*Arrive ~09:15 · ~11 min late/);
+  useLang('zh');
+  assert.match(J.spokenJourney(failed(answer('zh/class-late')), at), /约 09:06.*约 09:15 到达/);
+  useLang('en');
+});
+
+test('a failed refresh changes nothing on a walk or an estimate, spoken or drawn', () => {
+  for (const [lang, name, a] of answers()) {
+    if (a.card.journey.live) continue;
+    useLang(lang);
+    assert.equal(J.spokenJourney(failed(a), Date.parse(a.asOf)), J.spokenJourney(a, Date.parse(a.asOf)), `${lang}/${name}`);
+  }
+  useLang('en');
+});
+
+test('after a failed refresh every time that came from the live feed is rough, worded as the server words an estimate', () => {
+  const texts = ({ card: { leaveBy, journey: j } }) => [
+    leaveBy,
+    j.byText,
+    j.leave,
+    j.bus.board,
+    j.change?.bus.board,
+    j.arrive,
+    j.arriveText,
+    j.backupText,
+  ];
+  const cases = [
+    [
+      'en',
+      'change-class',
+      [
+        'Leave by ~09:17',
+        'by ~09:17',
+        '~09:17',
+        '~09:23',
+        '~09:42',
+        '~09:55',
+        'Arrive ~09:55 · 4 min early',
+        'Or go now: R2 at ~09:06 from PGP',
+      ],
+    ],
+    [
+      'zh',
+      'zh/change-class',
+      [
+        '约 09:17 前出发',
+        '约 09:17 前出发',
+        '约 09:17',
+        '约 09:23',
+        '约 09:42',
+        '约 09:55',
+        '约 09:55 到达 · 早到 4 分钟',
+        '或现在走：在 PGP 搭约 09:06 的 R2',
+      ],
+    ],
+    ['en', 'last-bus-warning', ['D2 at ~22:44', null, '~22:44', '~22:44', undefined, '~22:53', 'Arrive ~22:53', null]],
+    [
+      'en',
+      'heat-bus',
+      ['Leave by ~09:09', 'by ~09:09', '~09:09', '~09:14', undefined, '~09:15', 'Arrive ~09:15', 'Or A1 at ~09:10 from PGP'],
+    ],
+  ];
+  for (const [lang, name, expected] of cases) {
+    useLang(lang);
+    const a = answer(name);
+    const before = structuredClone(a);
+    assert.deepEqual(texts(asTrusted(failed(a))), expected, name);
+    assert.deepEqual(a, before, 'the answer itself is left as it came');
+    assert.equal(asTrusted(a), a, 'and shown as it came until a refresh fails');
+  }
+  useLang('en');
 });

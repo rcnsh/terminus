@@ -1,5 +1,6 @@
 import { Bar, Fill, MARK, html, useEffect, useState } from '../assets/ui.js';
 import { clock, inkOn, sentences, serverNow, t } from './dom.js';
+import { asTrusted } from './freshness.js';
 import { Celestial, Horizon } from './sky.js';
 
 export function secondsToLeave(a, j, now) {
@@ -34,7 +35,8 @@ function LeaveHead({ a, j, now, late }) {
   return html`<h2 class="lead">${text.slice(0, at)}<span class="go">${time}</span>${text.slice(at + time.length)}</h2>`;
 }
 
-export function spokenJourney(a, now) {
+export function spokenJourney(answer, now) {
+  const a = asTrusted(answer);
   const j = a.card.journey;
   const left = secondsToLeave(a, j, now);
   const head =
@@ -109,7 +111,8 @@ function RoadLine({ j, now }) {
   return html`<div class="road-line"><${Badge} bus=${j.bus} /><span><${Fill} text=${text} parts=${[html`<strong>${j.bus.stop}</strong>`]} /></span></div>`;
 }
 
-export function Journey({ a, sky = false, lead = null, steps = null }) {
+export function Journey({ a: answer, sky = false, lead = null, steps = null }) {
+  const a = asTrusted(answer);
   const j = a.card.journey;
   const now = useNow(a, j);
   const late = a.card.late ? ' late' : '';
@@ -120,7 +123,7 @@ export function Journey({ a, sky = false, lead = null, steps = null }) {
       : html`${lead}${head}`;
   return html`
     <div class="journey">
-      <${Steps} a=${a} j=${j} now=${now} late=${late} top=${top} live=${j.live && !a.refreshFailed} />
+      <${Steps} a=${a} j=${j} now=${now} late=${late} top=${top} />
       ${small && html`<div class="small-print">${small}</div>`}
       ${j.bus && !j.live && a.card.quality && html`<div class="note">${a.card.quality}</div>`}
       ${steps}
@@ -130,7 +133,7 @@ export function Journey({ a, sky = false, lead = null, steps = null }) {
 
 const place = (j) => j.place ?? j.to.split(' @ ')[0];
 
-function Steps({ a, j, now, late, top, live }) {
+function Steps({ a, j, now, late, top }) {
   const b = backup(a, j);
   const under = [by(a, j, now), j.slack].filter(Boolean).join(' · ');
   const crowd = crowdOf(a);
@@ -140,10 +143,10 @@ function Steps({ a, j, now, late, top, live }) {
       <div class="where">${to(a, j)}</div>
       <${LeaveHead} a=${a} j=${j} now=${now} late=${late} />
       ${
-        (under || live || crowd) &&
+        (under || j.live || crowd) &&
         html`<div class="steps-under">
         ${under && html`<span class=${`under${late}`}>${under}</span>`}
-        <${LiveTags} live=${live} crowd=${crowd} />
+        <${LiveTags} live=${j.live} crowd=${crowd} />
       </div>`
       }
     `)}

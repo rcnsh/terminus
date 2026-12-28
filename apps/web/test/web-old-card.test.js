@@ -5,7 +5,7 @@ import { $, CARD, DAY, NINE, cardText, drawn, everyHalfMinute, foot, minutes, op
 import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 
-const { isStale } = await web('account/preview.js');
+const { isStale } = await web('account/freshness.js');
 const { t } = await web('account/dom.js');
 
 const STALE_AT = Date.parse(CARD.card.staleAt);
@@ -156,6 +156,49 @@ test('a card says Live only until a refresh fails', async () => {
   assert.match(cardText(), /09:06/);
   assert.equal(saysLive(), false, 'nor on coming back to it');
 });
+
+const roadSays = () => $('#tab-now .road-line')?.textContent;
+const busIsSure = () => !$('#tab-now .horizon .coming').classList.contains('guess');
+const stepTimes = () => [...document.querySelectorAll('#tab-now ol.line .time')].map((x) => x.textContent);
+const said = () => document.querySelector('body > .sr-only[role="status"]').textContent;
+const withRoad = (t) => {
+  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 390 });
+  t.after(() => (width ? Object.defineProperty(HTMLElement.prototype, 'clientWidth', width) : delete HTMLElement.prototype.clientWidth));
+};
+
+for (const [name, refuse] of [
+  ['the kept copy comes back', (x, answer) => x.answer(answer, { headers: { 'x-terminus-cached': String(NINE) } })],
+  ['nothing comes back', (x) => x.fails()],
+])
+  test(`30 s before the bus, a card still in time stops sounding live once a refresh fails: ${name}`, async (t) => {
+    withRoad(t);
+    const answer = fixture('class-late');
+    answer.card.staleAt = '2026-08-27T01:06:30Z';
+    answer.card.nextChangeAt = answer.refreshAt = null;
+    setNow(Date.parse(answer.card.journey.boardAt) - 30_000);
+    const app = await openApp();
+    await app.day()[0].fails();
+    await app.next()[0].answer(answer);
+    assert.equal(roadSays(), 'R2arriving at PGP');
+    assert.equal(busIsSure(), true);
+    assert.deepEqual(stepTimes(), ['now', '09:06', '09:15']);
+    await everyHalfMinute();
+    for (const x of [...app.day(), ...app.next()].filter((x) => !x.done)) await (x.path.endsWith('/day') ? x.fails() : refuse(x, answer));
+    assert.equal(isOldCard(), false);
+    assert.equal(roadSays(), 'R2reaches PGP in about 1 min');
+    assert.equal(busIsSure(), false);
+    assert.equal($('#tab-now .tag.live'), null);
+    assert.deepEqual(stepTimes(), ['now', '~09:06', '~09:15']);
+    await pass(100);
+    assert.match(said(), /R2 from PGP ~09:06\. Arrive ~09:15/);
+    dispatchEvent(new Event('online'));
+    await drawn();
+    await app.next().at(-1).answer(answer);
+    assert.equal(roadSays(), 'R2arriving at PGP', 'live again with the next answer');
+    assert.equal(busIsSure(), true);
+    setNow(NINE);
+  });
 
 test('the held place goes when the answer fails', async () => {
   setNow(NINE + minutes(20));
