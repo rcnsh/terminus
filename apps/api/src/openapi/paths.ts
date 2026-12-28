@@ -723,7 +723,6 @@ export function paths(): Record<string, unknown> {
           'Addresses with no account share a number of emails a minute and a day; past it they are sent none. Addresses with an account have a share of their own. ' +
           'One email per address per minute and ten an hour, an app sign-in’s included. Either the code (`/api/auth/code`) or the link signs in, once, within 15 minutes.',
         operationId: 'login',
-        security: [],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -764,7 +763,6 @@ export function paths(): Record<string, unknown> {
           'straight away. Feedback needs an email first, and making or revoking API keys and signing out everywhere are done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
           'Add an email later with `/api/auth/app/start`. Deleted after 60 days unused.',
         operationId: 'anon',
-        security: [],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -786,7 +784,6 @@ export function paths(): Record<string, unknown> {
           'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Takes a JSON body only, which may be empty. ' +
           "Signing in with an email from that browser (`/api/auth/code` or the link) adds the email to it, or switches to the email's account if it has one.",
         operationId: 'anonWeb',
-        security: [],
         requestBody: jsonBody({ type: 'object' }, {}),
         responses: {
           '201': newAccount({ ok: { type: 'boolean' } }, 'web', { ok: true }),
@@ -808,7 +805,6 @@ export function paths(): Record<string, unknown> {
           'Send the anonymous token (if the app has one) as `Authorization: Bearer` to keep its setup. Then poll `/api/auth/app/poll`. ' +
           'One email per address per minute and ten an hour, a website sign-in’s included; a request lasts 15 minutes. After “This wasn’t me” on the approval page, the address takes no app sign-ins for 6 hours (403).',
         operationId: 'appStart',
-        security: [{}, { bearer: [] }],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -854,7 +850,6 @@ export function paths(): Record<string, unknown> {
           'Every 3 seconds while the app shows the number. `approved` comes once, with the token; after that the request is spent. ' +
           '`outcome` says what happened to the accounts; `choose` means both this device and the account have a setup, and the app should ask which to keep and call `/api/auth/app/merge`.',
         operationId: 'appPoll',
-        security: [],
         requestBody: jsonBody({
           type: 'object',
           required: ['request', 'poll'],
@@ -887,7 +882,6 @@ export function paths(): Record<string, unknown> {
           'The 6-digit code from the `/api/auth/app/start` email, typed into the app. Right, it answers like an approved poll, with the token. ' +
           'Five wrong codes end the request. The link in the same email (choosing the number) is the alternative.',
         operationId: 'appCode',
-        security: [],
         requestBody: jsonBody({
           type: 'object',
           required: ['request', 'poll', 'code'],
@@ -926,7 +920,6 @@ export function paths(): Record<string, unknown> {
           "Pinned stops and coming one-off trips of both are kept either way, up to their limits, the kept setup's first. The anonymous account is deleted either way. " +
           'The first answer counts: sent again with the same tokens it gets the same 200, and the other one then changes nothing and gets the 400.',
         operationId: 'appMerge',
-        security: [{ bearer: [] }],
         requestBody: jsonBody({
           type: 'object',
           required: ['anon', 'keep'],
@@ -947,7 +940,6 @@ export function paths(): Record<string, unknown> {
           'Spends the code from the `/api/auth/login` email and sets the web session cookie. A code dies after 5 wrong guesses; the link in the same email still works. ' +
           'The reply carries what `GET /api/me` and `GET /api/me/profile` say for the account, so the page needs neither.',
         operationId: 'signInCode',
-        security: [],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -974,7 +966,6 @@ export function paths(): Record<string, unknown> {
           'Exchanges the 6-character code shown on the account page for a device token. Send the token as ' +
           '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until it is revoked on the account page, or until it goes 90 days unused. Codes work once, for 10 minutes. The account’s owner is emailed to say a device was added. A code from an account without an email is taken only from the watch app (`x-terminus-client: ios-watch/<version>`); from anything else it is a wrong code, so a code sent as a link can’t pair someone’s phone to a stranger’s account.',
         operationId: 'pair',
-        security: [],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -1014,7 +1005,6 @@ export function paths(): Record<string, unknown> {
         description:
           'Shows which account a pairing code belongs to, masked, without spending it. Apps ask before pairing from a link. An anonymous account has no address to show: `account` is then "an account without an email", in the language asked for, and `anonymous` is true. Only the watch app (`x-terminus-client: ios-watch/<version>`) can pair with such a code, so to anything else it is a wrong code.',
         operationId: 'pairCheck',
-        security: [],
         requestBody: jsonBody({ type: 'object', required: ['code'], properties: { code: { type: 'string' } } }, { code: 'K7QX4M' }),
         responses: {
           '200': ok({
@@ -1047,7 +1037,6 @@ export function paths(): Record<string, unknown> {
           'The response also carries your favourites (`places`), so a widget can show them as buttons. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [
           ...coordParams,
           {
@@ -1082,7 +1071,6 @@ export function paths(): Record<string, unknown> {
           "Upcoming buses at up to three stops within walking range, nearest first, plus the nearest stop's opposite stop " +
           "(across the road, or a stop easily mistaken for it) when it isn't one of them. `opposite` is each stop's opposite or partner stop, if it has one. Each departure has its service's `color`. Without coordinates, uses your home.",
         operationId: 'meNearby',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [...coordParams, stoppedParam, langParam],
         responses: {
           '200': ok({
@@ -1112,7 +1100,6 @@ export function paths(): Record<string, unknown> {
         description:
           'The boards of the stops asked for (usually the pinned stop on screen), each as GET /api/me/nearby shows a stop, through the same per-stop cache. With `lat` and `lon`, each says your walk to it. Unknown codes are left out.',
         operationId: 'meStops',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [
           {
             name: 'codes',
@@ -1151,7 +1138,6 @@ export function paths(): Record<string, unknown> {
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
           'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. `note` says why a day has no classes.',
         operationId: 'meDay',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [...coordParams, h12Param, langParam],
         responses: {
           '200': {
@@ -1253,7 +1239,6 @@ export function paths(): Record<string, unknown> {
           'Android apps send during a trip, records nothing: it is answered like `/api/me/next` from there. What was said, and "Not going", is kept ' +
           "35 days as the trip's outcome (in the export, deleted with the account); repeated misses or skips produce a `card.suggestion`.",
         operationId: 'meSignal',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
           {
@@ -1290,7 +1275,6 @@ export function paths(): Record<string, unknown> {
           'Kept for the day on every device; the leave reminder, widgets and Live Activity follow it. When the feed no longer lists that bus, the next of the same service from the same stop. ' +
           '`dir` (`earlier` or `later`) only counts the step for the operator, by kind of trip, with no account on it. Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` (with `acc`) when given; the location is not kept.',
         operationId: 'meStep',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
           {
@@ -1335,7 +1319,6 @@ export function paths(): Record<string, unknown> {
           "The Android app from 2.5.0 (by its `x-terminus-client` header) gets only `{kind: 'term'}` and fetches the words from GET /api/me/notice; older Android apps and the web app get `{kind: 'term', title, body, zhTitle, zhBody}`, a notification to show as it is; an iPhone gets an alert in its language with the same fields beside `aps`. " +
           'A push address lives on one session; one the push service no longer knows is dropped.',
         operationId: 'mePushRegister',
-        security: [{ bearer: [] }, { cookie: [] }],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -1390,7 +1373,6 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Stop push to this device',
         operationId: 'mePushForget',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: { '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }) },
       },
     },
@@ -1400,7 +1382,6 @@ export function paths(): Record<string, unknown> {
         summary: 'Web Push public key',
         description: "The server's VAPID public key (uncompressed P-256, base64url): the web app's `applicationServerKey`.",
         operationId: 'mePushKey',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({ type: 'object', properties: { key: { type: 'string' } } }),
           '503': errorResponse('Web push is not set up on this server.'),
@@ -1415,7 +1396,6 @@ export function paths(): Record<string, unknown> {
           '`id` from `card.suggestion` with `choice: accept` or `dismiss`; or `trip` and `pref` (`earlier`: leave one bus earlier for that class; ' +
           '`quiet`: no reminders for it) with `choice: undo`. A suggestion turned down is not offered again for 30 days.',
         operationId: 'meChoice',
-        security: [{ bearer: [] }, { cookie: [] }],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -1448,7 +1428,6 @@ export function paths(): Record<string, unknown> {
         description:
           'The week before a semester starts, the reminder to import its timetable, for an account whose timetable is from an earlier semester; otherwise null. The Android app fetches it when a push says only `kind: term`, so the words do not travel through Firebase. Both languages, unless the account chose one in Settings.',
         operationId: 'meNotice',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok(
             {
@@ -1484,7 +1463,6 @@ export function paths(): Record<string, unknown> {
         summary: 'Trip choices',
         description: 'Classes you leave one bus earlier for, or get no reminders for, and how many trips are in the history.',
         operationId: 'meChoices',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({
             type: 'object',
@@ -1503,7 +1481,6 @@ export function paths(): Record<string, unknown> {
         description:
           'Forgets what happened on each trip (caught, missed, skipped or arrived; kept 35 days otherwise). Suggestions (`card.suggestion`) come from this history, so none is made from the trips forgotten. Choices already made stay; undo those with POST /api/me/choice.',
         operationId: 'meClearHistory',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({
             type: 'object',
@@ -1519,7 +1496,6 @@ export function paths(): Record<string, unknown> {
         description:
           'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. With kind `stop`, suggests the stop students use for a building instead (`venue`, `stop`, and why in `note`, which may be empty); it is kept as feedback with the reason `better-stop`. Only for an account with an email (signed in), so the operator can reply. Kept with your account for a year (in the export, deleted with it); the operator is emailed the reason, the note, the app and its version (for a stop suggestion, the building and its stops too), never your address or the answer. Up to ten a day.',
         operationId: 'sendFeedback',
-        security: [{ bearer: [] }, { cookie: [] }],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -1573,7 +1549,6 @@ export function paths(): Record<string, unknown> {
         summary: 'Your API keys',
         description: 'Names, last four characters and dates. A key itself is only ever shown when it is made.',
         operationId: 'listKeys',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({
             type: 'object',
@@ -1602,7 +1577,6 @@ export function paths(): Record<string, unknown> {
         description:
           'From the account page only (a signed-in browser). Up to five per account. The response is the only time the key is shown.',
         operationId: 'createKey',
-        security: [{ cookie: [] }],
         requestBody: jsonBody(
           { type: 'object', required: ['name'], properties: { name: { type: 'string', maxLength: 40 } } },
           { name: 'My script' },
@@ -1632,7 +1606,6 @@ export function paths(): Record<string, unknown> {
         description:
           'The `ETag` header is the profile’s version (`"0"` before it is first saved). Send it back as `If-Match` on PUT to save only if no other device saved since.',
         operationId: 'getProfile',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': {
             ...ok({ $ref: '#/components/schemas/Profile' }),
@@ -1651,7 +1624,6 @@ export function paths(): Record<string, unknown> {
           'and the save happens only if the profile is still that version (412 otherwise: read it again and redo the edit). Without it, the last save wins. ' +
           'The new version comes back as `ETag`. `home.residence` in the reply is the residence kept for the home stops, which is the one sent only when its stops are those.',
         operationId: 'putProfile',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [
           {
             name: 'If-Match',
@@ -1684,7 +1656,6 @@ export function paths(): Record<string, unknown> {
           'and "Not going". Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
           'A save from another device at the same moment is kept: the trip is added to it.',
         operationId: 'meOnce',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [...coordParams, h12Param, langParam],
         requestBody: jsonBody(
           {
@@ -1718,7 +1689,6 @@ export function paths(): Record<string, unknown> {
           'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
           'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes with a place at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
         operationId: 'meImport',
-        security: [{ bearer: [] }, { cookie: [] }],
         requestBody: jsonBody(
           { type: 'object', required: ['share'], properties: { share: { type: 'string', format: 'uri' } } },
           { share: 'https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1,LAB:08' },
@@ -1790,7 +1760,6 @@ export function paths(): Record<string, unknown> {
           'The first thing every page and app asks. `kind` is how this request signed in: a browser (`web`) or an app (`device`). `needsReimport` (with `reimportReason`) says the timetable is from an old term or semester. ' +
           '`onboarding` is the first-time setup step to show, or null. In a browser this keeps the session going and returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`.',
         operationId: 'me',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({ $ref: '#/components/schemas/Me' }),
           '401': errorResponse('No valid session.'),
@@ -1802,7 +1771,6 @@ export function paths(): Record<string, unknown> {
         description:
           'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email can delete itself from its app.',
         operationId: 'deleteMe',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '401': errorResponse('No valid session.'),
@@ -1820,7 +1788,6 @@ export function paths(): Record<string, unknown> {
           'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, trip outcomes and choices, sign-in requests, and today’s trip. ' +
           'Signed in by the cookie, it must name the account, unlike other reads: in `x-terminus-account`, or as `?account=` for a link. Naming none, or another one, is refused with 412.',
         operationId: 'meExport',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({
             type: 'object',
@@ -1952,7 +1919,6 @@ export function paths(): Record<string, unknown> {
         summary: 'Sign out everywhere',
         description: 'Ends every browser session and removes every device, this browser included. From the account page only.',
         operationId: 'endSessions',
-        security: [{ cookie: [] }],
         responses: {
           '200': ok({
             type: 'object',
@@ -1973,7 +1939,6 @@ export function paths(): Record<string, unknown> {
         description:
           'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). Any signed-in account can make one, an anonymous one too. It works once, for 10 minutes, and a new code replaces the one before. A device added with it emails the account, when the account has an email. On an anonymous account only the device that started it makes codes, and only the watch app can redeem them.',
         operationId: 'pairCode',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({
             type: 'object',
@@ -1994,7 +1959,6 @@ export function paths(): Record<string, unknown> {
         description:
           'From the account page only. The key stops working at once, except on `/api/buses`, which remembers who is asking for up to 30 seconds and may let it through until then.',
         operationId: 'revokeKey',
-        security: [{ cookie: [] }],
         parameters: [
           { name: 'id', in: 'path', required: true, description: 'The `id` from `GET /api/me/keys`.', schema: { type: 'string' } },
         ],
@@ -2012,7 +1976,6 @@ export function paths(): Record<string, unknown> {
         description:
           'The apps signed in to the account. `current` is the device asking. `watch` marks an Apple Watch, told by the app it runs (`x-terminus-client: ios-watch/…`); its `platform` stays `ios`, so an app that doesn’t know `watch` shows it as an iPhone.',
         operationId: 'listDevices',
-        security: [{ bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({
             type: 'object',
@@ -2045,7 +2008,6 @@ export function paths(): Record<string, unknown> {
         description:
           'Signs the device out. Any device of the account can remove any other, or itself. On an account without an email only the device that started it can, so a paired watch can’t cut off the phone and keep the account; the watch signs itself out with `/api/auth/logout`.',
         operationId: 'removeDevice',
-        security: [{ bearer: [] }, { cookie: [] }],
         parameters: [
           { name: 'id', in: 'path', required: true, description: 'The `id` from `GET /api/me/devices`.', schema: { type: 'string' } },
         ],
@@ -2065,10 +2027,8 @@ export function paths(): Record<string, unknown> {
         description:
           'Kept for older copies of the sign-in page, which ask it before they sign anyone in: `turnstileSiteKey` is always null, and they then ask for no human check. Nothing current calls it.',
         operationId: 'authConfig',
-        security: [],
         responses: {
           '200': ok({ type: 'object', properties: { turnstileSiteKey: { type: 'null' } } }),
-          '429': slowDown('Too many requests from this IP. Wait for `Retry-After`.'),
         },
       },
     },
@@ -2079,12 +2039,10 @@ export function paths(): Record<string, unknown> {
         description:
           'Where the link in the `/api/auth/login` email goes. An HTML page naming the account, with a button that posts the form below; opening the link spends nothing, because mail scanners open every link.',
         operationId: 'verifyPage',
-        security: [],
         parameters: [{ name: 't', in: 'query', required: true, description: 'The token from the email.', schema: { type: 'string' } }],
         responses: {
           '200': { description: 'The sign-in page.', content: { 'text/html': {} } },
           '400': { description: 'The link has expired or was used.', content: { 'text/html': {} } },
-          '429': slowDown('Too many requests from this IP. Wait for `Retry-After`.'),
         },
       },
       post: {
@@ -2093,7 +2051,6 @@ export function paths(): Record<string, unknown> {
         description:
           'The page’s form. Spends the token, sets the web session cookie and goes to the account page. Only from the site’s own pages.',
         operationId: 'verify',
-        security: [],
         requestBody: {
           required: true,
           content: {
@@ -2106,7 +2063,6 @@ export function paths(): Record<string, unknown> {
           '303': { description: 'Signed in: on to the account page.' },
           '400': { description: 'The link has expired or was used.', content: { 'text/html': {} } },
           '403': errorResponse('The form was posted from another site.'),
-          '429': slowDown('Too many requests from this IP. Wait for `Retry-After`.'),
         },
       },
     },
@@ -2117,7 +2073,6 @@ export function paths(): Record<string, unknown> {
         description:
           'Where the link in the `/api/auth/app/start` email goes. An HTML page asking for the number the app shows, and a "This wasn’t me" button.',
         operationId: 'approvePage',
-        security: [],
         parameters: [{ name: 'r', in: 'query', required: true, description: 'The request from the email.', schema: { type: 'string' } }],
         responses: {
           '200': { description: 'The approval page.', content: { 'text/html': {} } },
@@ -2131,7 +2086,6 @@ export function paths(): Record<string, unknown> {
         description:
           'The page’s form: the right number approves the app’s sign-in (its next `/api/auth/app/poll` gets the token); a wrong one, or `none`, cancels it (`none` also stops app sign-ins to the address for 6 hours). Only from the site’s own pages.',
         operationId: 'approve',
-        security: [],
         requestBody: {
           required: true,
           content: {
@@ -2161,7 +2115,6 @@ export function paths(): Record<string, unknown> {
         summary: 'Sign out',
         description: 'Ends this session (a browser’s, or a device token) and clears the cookie.',
         operationId: 'logout',
-        security: [{}, { bearer: [] }, { cookie: [] }],
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '403': errorResponse('The form was posted from another site.'),

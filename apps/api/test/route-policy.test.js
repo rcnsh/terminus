@@ -6,7 +6,9 @@ import { makeD1, makeEmail } from './_d1.mjs';
 import { BASE } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { SESSION_COOKIE, accountTag, hashToken } from '../src/accounts/accounts.ts';
+import { openApiSpec } from '../src/openapi.ts';
 import { Trip } from '../src/push/tripdo.ts';
+import { ACCOUNT_OPERATIONS, isOwn, limitedPerIp, namesAccount, operationAt, policyOf } from '../src/routes.ts';
 
 const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_ANON', 'RL_ANON_IP', 'RL_PAIR', 'RL_MAIL'];
 const COOKIE = { cookie: `${SESSION_COOKIE}=web-token` };
@@ -292,4 +294,102 @@ test('the open and the operator’s routes are held per address, and the rest ar
   }
   for (const path of ['/api/openapi.json', '/api/timings', '/api/admin/nothing', '/api/nothing', '/docs'])
     assert.deepEqual((await ask(`GET ${path}`)).steps, [], path);
+});
+
+const SPEC = openApiSpec(BASE).paths;
+const ACCOUNT_PATH = /^\/(?:api\/)?(?:auth\/|pair|me(?:\/|$))/;
+const DOCUMENTED = Object.entries(SPEC)
+  .filter(([path]) => ACCOUNT_PATH.test(path))
+  .flatMap(([path, item]) => Object.entries(item).map(([method, op]) => ({ route: `${method.toUpperCase()} ${path}`, op })));
+const documentedWhere = (test) =>
+  DOCUMENTED.filter(({ op, route }) => test(op, route))
+    .map(({ route }) => route)
+    .sort();
+const takes = (...ways) => JSON.stringify(ways.map((way) => (way ? { [way]: [] } : {})));
+const listed = (...ways) => documentedWhere((op) => JSON.stringify(op.security) === takes(...ways));
+const MINE = documentedWhere((_, route) => /^\w+ \/api\/me/.test(route));
+const WEB_ONLY = ['DELETE /api/me/keys/{id}', 'DELETE /api/me/sessions', 'POST /api/me/keys'];
+
+test('the reference says who may call each account route, and what each must say of itself', () => {
+  assert.deepEqual(listed('cookie'), WEB_ONLY);
+  assert.deepEqual(
+    listed('bearer', 'cookie'),
+    MINE.filter((route) => !WEB_ONLY.includes(route)),
+  );
+  assert.deepEqual(listed('bearer'), ['POST /api/auth/app/merge']);
+  assert.deepEqual(listed('', 'bearer'), ['POST /api/auth/app/start']);
+  assert.deepEqual(listed('', 'bearer', 'cookie'), ['POST /api/auth/logout']);
+  assert.deepEqual(
+    listed(),
+    SIGN_IN.map(([route]) => route)
+      .filter((route) => route !== 'POST /api/auth/app/start')
+      .toSorted(),
+  );
+
+  const names = (where, name) => (op) => (op.parameters ?? []).some((p) => p.in === where && p.name === name);
+  const named = [
+    ...MINE.filter((route) => route !== 'GET /api/me'),
+    'POST /api/auth/anon/web',
+    'POST /api/auth/code',
+    'POST /api/auth/logout',
+  ];
+  assert.deepEqual(documentedWhere(names('header', 'x-terminus-account')), named.toSorted());
+  assert.deepEqual(
+    documentedWhere((op) => '412' in op.responses),
+    named.toSorted(),
+  );
+  assert.deepEqual(documentedWhere(names('query', 'account')), ['GET /api/me/export']);
+  assert.deepEqual(
+    documentedWhere((op) => '426' in op.responses),
+    MINE.filter((route) => ![...WEB_ONLY, 'DELETE /api/me', 'DELETE /api/me/push'].includes(route)),
+  );
+  assert.deepEqual(
+    documentedWhere((op) => !('429' in op.responses && '503' in op.responses)),
+    [],
+  );
+});
+
+const at = ({ method, path }) => `${method} ${path.replace('{id}', 'x')}`;
+const saysAnotherSite = async ({ res, status }) => status === 403 && /another site/.test(await res.text());
+
+test('the account routes the Worker declares are the ones the reference lists', () => {
+  assert.deepEqual(
+    ACCOUNT_OPERATIONS.map(({ method, path }) => `${method} ${path}`).toSorted(),
+    documentedWhere(() => true),
+  );
+});
+
+test('what an account route declares is what the Worker does', async () => {
+  for (const declared of ACCOUNT_OPERATIONS) {
+    const { path, method, operation } = declared;
+    const route = at(declared);
+    const policy = policyOf(path);
+
+    const unasked = await ask(route, { headers: DEVICE });
+    const own = isOwn(operation);
+    assert.equal(unasked.steps.includes('RL_ME me:me'), own, `${route}: on the account’s limit`);
+    assert.equal((await ask(route)).status === 401, own || operation.caller === 'app', `${route}: needs a caller`);
+    assert.equal(unasked.status === 403, operation.caller === 'web' || route === 'DELETE /api/me', `${route}: from the account page`);
+
+    const wrong = await ask(route, { headers: { ...COOKIE, ...WRONG } });
+    assert.equal(wrong.status === 412, namesAccount(operation), `${route}: names its account`);
+
+    const old = await ask(route, { headers: { ...DEVICE, ...OLD } });
+    assert.equal(old.status === 426, own && !operation.leaving, `${route}: refuses an old app`);
+
+    assert.equal(unasked.steps[0] === PUB, limitedPerIp(path) || operation.limits?.[0] === 'ip', `${route}: per address`);
+    if (method !== 'GET')
+      assert.equal(await saysAnotherSite(await ask(route, { headers: CROSS })), policy.setsSession === true, `${route}: another site`);
+  }
+});
+
+test('a wrong method has no declaration, and an id is passed on whole', () => {
+  assert.equal(operationAt('POST', '/api/me'), null);
+  assert.equal(operationAt('HEAD', '/api/me'), null);
+  assert.equal(operationAt('timing', '/api/me'), null);
+  assert.equal(operationAt('GET', '/api/me/keys/k1'), null);
+  for (const id of ['k1', '', 'a/b']) {
+    const { key, rest } = operationAt('DELETE', `/api/me/keys/${id}`);
+    assert.deepEqual([key, rest], ['DELETE /api/me/keys/{id}', id]);
+  }
 });

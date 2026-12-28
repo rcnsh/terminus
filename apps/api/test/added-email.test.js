@@ -5,8 +5,8 @@ import { makeCtx } from './_stubs.mjs';
 import { BASE, KNOWN, cookieOf, world } from './_form.mjs';
 import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
-import { KEYED, hashToken } from '../src/accounts/accounts.ts';
-import { ME_ROUTES } from '../src/accounts/me.ts';
+import { hashToken } from '../src/accounts/accounts.ts';
+import { ACCOUNT_OPERATIONS, ROUTE_POLICIES, isOwn } from '../src/routes.ts';
 
 const NEW = 'newcomer@u.nus.edu';
 const WATCH = { 'x-terminus-client': 'ios-watch/3.13.0' };
@@ -176,7 +176,7 @@ test('an API key made on an account opens nothing of it, before or after an emai
   assert.equal((await send('PUT', '/api/me/profile', h.own, SETUP)).status, 200);
   const sentAs = (key) => [{ 'x-api-key': key }, { authorization: `Bearer ${key}` }];
   const personal = [
-    ...ME_ROUTES.map((r) => [r.method, r.path.endsWith('/') ? `${r.path}k` : r.path, {}]),
+    ...ACCOUNT_OPERATIONS.filter((o) => isOwn(o.operation)).map((o) => [o.method, o.path.replace('{id}', 'k'), {}]),
     ['PUT', '/api/me/profile', SETUP],
     ['POST', '/api/me/keys', { name: 'more' }],
     ['POST', '/api/auth/app/merge', { anon: waiting.token, keep: 'device' }],
@@ -190,7 +190,8 @@ test('an API key made on an account opens nothing of it, before or after an emai
       assert.equal((await send('POST', '/api/auth/logout', headers, {})).status, 200);
     }
     assert.deepEqual(kept(), before, `${when}: nothing is changed`);
-    for (const route of KEYED) {
+    for (const [route, { keyed }] of ROUTE_POLICIES) {
+      if (!keyed) continue;
       const path = `${route}?${ASKED[route] ?? ''}`;
       const [mine, other] = await Promise.all(
         [h.apiKey, 'tk_stranger'].map(async (key) => {
