@@ -22,8 +22,8 @@ stateDiagram-v2
     idle --> waiting: Already at the stop near leave time
     due --> waiting: Reach boarding stop
     heading --> waiting: Reach boarding stop
-    waiting --> riding: Board or recognise ride
-    heading --> riding: Board or recognise ride
+    waiting --> riding: Recognise ride
+    heading --> riding: Recognise ride
     waiting --> missed: Still at stop after departure allowance
     missed --> heading: Set off for another bus
     riding --> waiting: Change buses
@@ -37,18 +37,18 @@ request. It can go directly to the appropriate phase after a device
 has been asleep. A trip that was skipped or is past the class cut-off
 can disappear from consideration altogether.
 
-Imagine leaving at 09:36 for a D2 at 09:41. With no signals or location,
-the card becomes `due` at 09:31 and `heading` at 09:36. A phone at the
-boarding stop can show `waiting` from 09:21, fifteen minutes before
+Imagine leaving at 09:36 for a D2 at 09:41. With no location, the
+card becomes `due` at 09:31 and `heading` at 09:36. A phone at the boarding
+stop can show `waiting` from 09:21, fifteen minutes before
 leaving. At the stop it names the bus and time. The 80 m phase radius
 is deliberately more forgiving than the 30 m test for waiving the
 boarding margin when [scoring a bus](answers.md).
 
 ### Did the rider catch it?
 
-At 09:44, three minutes after the planned departure, with no explicit
-record for that trip, there are three possibilities. A bus known only
-by its headway gets those three minutes from the end of its window.
+At 09:44, three minutes after the planned departure, there are three
+possibilities. A bus known only by its headway gets those three minutes
+from the end of its window.
 
 | Evidence | What the card can say |
 | --- | --- |
@@ -76,8 +76,7 @@ walking distance. A short ride may never meet this test.
 
 The day record can remember that the rider reached the destination or
 was seen riding. It keeps no trail of coordinates. Reaching the home
-residence can end a trip home. The older `location` signal asks for an
-answer from there without creating a tap record.
+residence can end a trip home.
 
 ## Keeping a promise about a bus
 
@@ -115,9 +114,8 @@ start of the same window in the choices.
 
 Earlier stops at the first catchable bus. Later can reach a room up
 to 20 minutes late, or leave up to an hour after the best option for
-other trips. Once the leave time passes without a signal, Later may
-still help. The choices disappear when the rider says they have left,
-is waiting or is riding.
+other trips. Once the leave time passes, Later may still help. The
+choices disappear when the rider is waiting or is riding.
 
 A step saves a target by trip key and clears the old plan. This applies
 to a favourite (`place:<key>`) and a requested destination (`to:<code>`)
@@ -138,31 +136,20 @@ checks that a supplied key is current or belongs to a known trip today.
 
 ## From boarding to getting off
 
-[applySignal](../../apps/api/src/answer/signal.ts) takes the planned
-answer before the tap, the day and a plate lookup. A repeated `boarded`
-while riding preserves the ride. With no service to identify it records
-`left`. Otherwise try to identify the bus within five minutes of boarding
-and adjust the arrival for the departure actually found.
-
-A matching plate on the alighting board gives a live arrival. Use
-DataMall for a public leg. Without a matching plate, mark the estimate.
-When its time passes, try the next arrival of that service as an estimate
-or show just where to get off. Don't leave a past arrival time on screen.
-A recorded ride has ten minutes' grace after arrival.
+Only a location puts the rider on the bus. The arrival is the plan's own,
+so mark it as an estimate. When its time passes, try the next arrival of
+that service as an estimate or show just where to get off. Don't leave a
+past arrival time on screen. A ride has ten minutes' grace after arrival.
 
 For a change the plan nests a second bus in `change`. The first ride
-ends at the change stop. A matching first bus still on its way can keep
-the rider on it. Then show `waiting` with the second bus. Match the
-intended departure so that a later bus cannot extend the wait indefinitely.
-An estimate can represent the first bus within a headway. Without a
-better reading, allow that full headway. A later first bus can push
-the connection past its planned time, so `laterChange` makes a new
-estimate from when the rider reaches the change.
+ends at the change stop. Then show `waiting` with the second bus. Match
+the intended departure so that a later bus cannot extend the wait
+indefinitely. An estimate can represent the second bus within a headway.
+Without a better reading, allow that full headway.
 
 Allow 30 seconds after the second departure before showing the second
 ride. A rider still at the change stop three minutes after departure
-has missed it. See [phase tests](../../apps/api/test/phase.test.js)
-and [signal tests](../../apps/api/test/signal.test.js).
+has missed it. See [phase tests](../../apps/api/test/phase.test.js).
 
 ## When does the answer change by itself?
 

@@ -59,6 +59,26 @@ async function setup(profile = PROFILE, { trips = true, feed = FEED } = {}) {
   return { env, call, cookie, phone, mac, next, signal, TRIPS, clock, fetchImpl };
 }
 
+const userOf = (env) => env.DB._db.prepare('SELECT id FROM users WHERE email IS NOT NULL').get().id;
+const stopAt = (code) => indexGraph(GRAPH).byCode.get(code);
+const atStop = (code) => {
+  const s = stopAt(code);
+  return `?lat=${s.lat}&lon=${s.lon}&acc=5`;
+};
+const saveArrived = (t, key = FIRST) =>
+  updateTrip(t.env, userOf(t.env), { items: [{ key, rec: { kind: 'arrived', at: Date.now() } }] }, Date.now());
+
+async function seenRiding(t) {
+  const first = await t.next(t.phone);
+  t.clock(Date.parse(first.leave.at) - 60_000);
+  const { leave } = await t.next(t.phone);
+  t.clock(Date.parse(leave.board) + ASSUME_MS + 60_000);
+  const off = leave.offCode ?? leave.toCode ?? 'UTOWN';
+  const riding = await t.next(t.phone, onRideQuery(leave.svc, leave.stopCode, off, rideLength(leave.svc, leave.stopCode, off) - 300));
+  assert.equal(riding.card.phase, 'riding');
+  return { leave, riding };
+}
+
 test('a class trip starts idle, with only "Not going" and "Not on campus today" to offer', async () => {
   const { phone, next } = await setup();
   const a = await next(phone);
@@ -89,37 +109,24 @@ test("times follow the account's 12- or 24-hour choice on every device, else eac
   assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, clock: 'am/pm' } })).status, 400);
 });
 
-test('"On the R2" on the phone puts the Mac on the bus too', async () => {
-  const { phone, mac, next, signal } = await setup();
-  const before = await next(phone);
-  const res = await signal(phone, { kind: 'boarded' });
-  assert.equal(res.status, 200);
-  const onPhone = await res.json();
-  assert.equal(onPhone.card.phase, 'riding');
-  assert.equal(onPhone.label, `On the ${before.leave.svc}`);
-  assert.match(onPhone.card.line, /^On the R2 · off at UTown /, 'the stop, not the class');
+test('the phone seen on the bus puts the Mac on it too', async () => {
+  const t = await setup();
+  const { leave, riding: onPhone } = await seenRiding(t);
+  assert.equal(onPhone.label, `On the ${leave.svc}`);
+  assert.match(onPhone.card.line, new RegExp(`^On the ${leave.svc} · off at UTown `), 'the stop, not the class');
   assert.match(onPhone.detail, /^Off at UTown · /);
   const ride = onPhone.card.ride;
-  assert.equal(ride.svc, 'R2');
-  assert.equal(ride.stops[0].code, before.leave.stopCode, 'the stops ridden, from where the bus was boarded');
+  assert.equal(ride.svc, leave.svc);
+  assert.equal(ride.stops[0].code, leave.stopCode, 'the stops ridden, from where the bus was boarded');
   assert.equal(ride.stops.at(-1).code, 'UTOWN', 'to where you get off');
   assert.ok(ride.stops.length >= 2 && ride.stops.every((x) => x.name));
   assert.ok(Date.parse(ride.board) < Date.parse(ride.arrive));
   assert.deepEqual(onPhone.card.actions, [], 'nothing asks what happened next');
 
-  const onMac = await next(mac);
+  const onMac = await t.next(t.mac);
   assert.equal(onMac.card.phase, 'riding');
   assert.equal(onMac.card.glance.startsWith('Off '), true);
   assert.equal(onMac.label, onPhone.label);
-});
-
-test('"Missed it" replans, and says which bus was missed', async () => {
-  const { phone, next, signal } = await setup();
-  await next(phone);
-  const after = await (await signal(phone, { kind: 'missed' })).json();
-  assert.equal(after.card.phase, 'missed');
-  assert.match(after.card.line, /^Missed the /);
-  assert.ok(after.leave, 'there is a next way there');
 });
 
 test('"Not going" drops the class for today on every device, and can be undone', async () => {
@@ -149,19 +156,19 @@ test('"Not going" is undone after its class has gone from the timetable, and onl
   for (const trip of [FIRST, 'constructor']) assert.equal((await signal(phone, { kind: 'reset', trip })).status, 400);
 });
 
-test('"I\'m there" before the class: you\'re there until it starts, then the plan moves on to the next one', async () => {
-  const { phone, next, signal, clock } = await setup();
-  const after = await (await signal(phone, { kind: 'arrived' })).json();
-  assert.equal(after.label, "You're there");
-  assert.equal(after.dest.label, 'GEA1000 @ UTown');
+test('at the class early: you are there until it starts, then the plan moves on to the next one', async () => {
+  const { phone, next, clock } = await setup();
+  const there = await next(phone, atStop('UTOWN'));
+  assert.equal(there.label, "You're there");
+  assert.equal(there.dest.label, 'GEA1000 @ UTown');
   clock(FROZEN_NOW + 65 * 60_000);
   assert.equal((await next(phone)).dest.label, 'CS2030 @ COM1');
 });
 
 test('a location at the class counts as arrived; the location itself is not kept', async () => {
   const profile = { home: { stops: ['PGP'] }, manual: [cls(600, 'COM3', 'CS2030 @ COM1'), cls(720, 'UTOWN', 'GEA1000 @ UTown')] };
-  const { phone, signal, TRIPS } = await setup(profile);
-  assert.equal((await signal(phone, { kind: 'location', lat: 1.294431, lon: 103.775217 })).status, 200);
+  const { phone, next, TRIPS } = await setup(profile);
+  assert.equal((await next(phone, atStop('COM3'))).card.phase, 'arrived');
   const stored = JSON.stringify([...TRIPS.instances.values()].map((i) => [...i.storage._map.values()]));
   assert.match(stored, /"arrived"/);
   assert.doesNotMatch(stored, /103\.77|1\.294/, 'no coordinates in the trip state');
@@ -186,11 +193,14 @@ test('sitting in the lecture theatre counts as there, though its stop is 90 m aw
 
 test('/api/me/signal: needs the Durable Object, a known kind, and a trip', async () => {
   const noTrips = await setup(PROFILE, { trips: false });
-  assert.equal((await noTrips.signal(noTrips.phone, { kind: 'boarded' })).status, 503);
+  assert.equal((await noTrips.signal(noTrips.phone, { kind: 'skipped' })).status, 503);
   const { phone, signal } = await setup();
-  assert.equal((await signal(phone, { kind: 'teleported' })).status, 400);
+  for (const kind of ['teleported', 'boarded', 'missed', 'left', 'arrived', 'location']) {
+    const res = await signal(phone, { kind, trip: FIRST });
+    assert.deepEqual([res.status, await res.json()], [400, { error: 'kind is one of skipped, reset, away, back' }], kind);
+  }
   const free = await setup({ home: { stops: ['PGP'] } });
-  assert.equal((await free.signal(free.phone, { kind: 'boarded' })).status, 409, 'nothing to be on today');
+  assert.equal((await free.signal(free.phone, { kind: 'skipped' })).status, 409, 'nothing to skip today');
 });
 
 test('/api/me/next without any classes today never wakes a Durable Object', async () => {
@@ -215,7 +225,8 @@ test("the day's signals are deleted at the end of the day, and yesterday's never
 });
 
 test('/api/me/day: each class with where you set off, the leave-by, and the trip home', async () => {
-  const { phone, call, signal } = await setup({ ...PROFILE, gapHours: 0.5 });
+  const t = await setup({ ...PROFILE, gapHours: 0.5 });
+  const { phone, call, signal } = t;
   let day = await (await call('/api/me/day', { token: phone })).json();
   assert.equal(day.date, sgtDate(FROZEN_NOW));
   assert.deepEqual(
@@ -235,10 +246,10 @@ test('/api/me/day: each class with where you set off, the leave-by, and the trip
   assert.ok(second.leave?.at, 'a leave-by hours ahead too');
   assert.equal(second.leave.estimated, second.leave.svc !== null, 'by bus hours ahead is an estimate; on foot it is exact');
 
-  await signal(phone, { kind: 'boarded', trip: FIRST });
+  const { leave } = await seenRiding(t);
   day = await (await call('/api/me/day', { token: phone })).json();
   assert.equal(day.items[0].leave, undefined, 'on the bus, no leave-by that has passed');
-  assert.equal(day.items[0].onBus.svc, first.leave.svc);
+  assert.equal(day.items[0].onBus.svc, leave.svc);
   assert.ok(day.items[0].onBus.off, 'where to get off');
   assert.equal(day.items[2].onBus, undefined, 'only the trip you are on');
 
@@ -302,68 +313,33 @@ test('/api/me/day: a later class’s timing is by its own leave-by, the next one
   assert.deepEqual(day.items[0].timing, (await next(phone)).timing);
 });
 
-test('/api/me/day: on the bus, the arrival is the card’s, marked when it is not live', async () => {
-  const TAP = {
-    PGP: [{ name: 'D2', arrivalTime: '1', arrivalTime_veh_plate: 'SBS1234A' }],
-    UTOWN: [{ name: 'D2', arrivalTime: '12', arrivalTime_veh_plate: 'SBS1234A' }],
-  };
-  const riding = async (feed) => {
-    const t = await setup({ ...PROFILE, manual: [cls(555, 'UTOWN', 'GEA1000 @ UTown')] }, { feed });
-    const card = await (await t.signal(t.phone, { kind: 'boarded' })).json();
-    const today = async () => {
-      const from = t.fetchImpl.requests.length;
-      const day = await (await t.call('/api/me/day', { token: t.phone })).json();
-      return { row: day.items[0], asked: t.fetchImpl.requests.slice(from).map((r) => r.body?.busstopname) };
-    };
-    const now = await today();
-    t.clock(FROZEN_NOW + 2 * 60_000);
-    return { ride: card.card.ride, ...now, alone: (await today()).asked };
-  };
-  const live = await riding(TAP);
-  assert.equal(live.ride.estimated, false);
-  assert.deepEqual([live.row.onBus.arrive, live.row.onBus.estimated], [live.ride.arrive, false]);
-  assert.match(live.row.line, / · arrive \d\d:\d\d$/);
-  assert.deepEqual(live.asked, [], 'the board the card has just read');
-  assert.deepEqual(live.alone, ['UTOWN'], 'minutes after the card, the one stop you get off at');
-  const lost = await riding({ ...TAP, UTOWN: [] });
-  assert.equal(lost.ride.estimated, true);
-  assert.equal(lost.row.onBus.estimated, true, 'the feed no longer lists its plate');
-  assert.match(lost.row.line, / · arrive ~\d\d:\d\d$/);
-  const plain = await riding(FEED);
-  assert.equal(plain.row.onBus.estimated, true, 'no plate to follow');
-  assert.deepEqual(plain.alone, [], 'nor a board to read for it');
-});
-
-test('/api/me/day: once the ride’s arrival has passed, the row has the bus due next, as the card does, from the one board', async () => {
-  const feed = {
-    PGP: [{ name: 'D2', arrivalTime: '1', arrivalTime_veh_plate: 'SBS1234A' }],
-    UTOWN: [{ name: 'D2', arrivalTime: '12', arrivalTime_veh_plate: 'SBS1234A' }],
-  };
-  const t = await setup({ ...PROFILE, manual: [cls(615, 'UTOWN', 'GEA1000 @ UTown')] }, { feed });
-  const riding = await (await t.signal(t.phone, { kind: 'boarded' })).json();
-  assert.equal(riding.card.ride.estimated, false);
-  feed.UTOWN = [{ name: 'D2', arrivalTime: '5', arrivalTime_veh_plate: 'SBS9999Z' }];
-  const day = (await t.TRIPS.get([...t.TRIPS.instances.keys()][0]).fetch(`https://trip/day?date=${sgtDate(Date.now())}`)).json();
-  const stored = Date.parse(Object.values((await day).trips)[0].boarded.arrive);
-  t.clock(stored + 60_000);
+test('/api/me/day: on the bus, the arrival is the card’s, marked as an estimate, with no board to read for it', async () => {
+  const t = await setup({ ...PROFILE, manual: [PROFILE.manual[0]] });
+  const { riding } = await seenRiding(t);
+  t.clock(Date.now() + 2 * 60_000);
   const from = t.fetchImpl.requests.length;
   const [row] = (await (await t.call('/api/me/day', { token: t.phone })).json()).items;
-  assert.deepEqual(
-    t.fetchImpl.requests.slice(from).map((r) => r.body?.busstopname),
-    ['UTOWN'],
-  );
-  assert.equal(Date.parse(row.onBus.arrive), stored + 6 * 60_000);
-  assert.equal(row.onBus.arrive, (await t.next(t.phone)).card.ride.arrive);
-  assert.equal(row.onBus.estimated, true);
+  assert.equal(t.fetchImpl.requests.length, from);
+  assert.equal(riding.card.ride.estimated, true);
+  assert.deepEqual([row.onBus.arrive, row.onBus.estimated], [riding.card.ride.arrive, true]);
+  assert.match(row.line, / · arrive ~\d\d:\d\d$/);
+});
+
+test('/api/me/day: once the ride’s arrival has passed, the row says only where to get off', async () => {
+  const t = await setup();
+  const { riding } = await seenRiding(t);
+  t.clock(Date.parse(riding.card.ride.arrive) + 60_000);
+  const [row] = (await (await t.call('/api/me/day', { token: t.phone })).json()).items;
+  assert.deepEqual(row.onBus, { svc: riding.card.ride.svc, off: 'UTown', arrive: null, estimated: true });
 });
 
 test('/api/me/day: on a trip that changes buses, the row is about the bus the card is about, and asks for no board', async () => {
   const t = await setup({ ...PROFILE, manual: [cls(615, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
   const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString();
   const change = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(35), arrive: time(50), alightCode: 'UTOWN', rideS: 900 };
-  const boarded = { svc: 'K', stop: 'PGP', stopCode: 'PGP', board: time(10), arrive: time(25), alightCode: 'KV', change };
-  const rec = { kind: 'boarded', at: FROZEN_NOW + 10 * 60_000, boarded };
-  await updateTrip(t.env, userOf(t.env), { items: [{ key: `${THU}:615:UTOWN`, rec }] }, FROZEN_NOW);
+  const plan = { svc: 'K', stop: 'PGP', stopCode: 'PGP', board: time(10), arrive: time(25), alightCode: 'KV', change, seen: true };
+  const key = `${THU}:615:UTOWN`;
+  await updateTrip(t.env, userOf(t.env), { plans: { [key]: plan }, basis: { [key]: 0 } }, FROZEN_NOW);
   const at = async (min) => {
     t.clock(FROZEN_NOW + min * 60_000);
     const from = t.fetchImpl.requests.length;
@@ -386,7 +362,7 @@ test('/api/me/day: on a trip that changes buses, the row is about the bus the ca
   const still = atStop('KV');
   t.clock(FROZEN_NOW + 39 * 60_000);
   const missed = await t.next(t.phone, still);
-  assert.equal(missed.card.phase, 'missed');
+  assert.deepEqual([missed.card.phase, missed.card.gone, missed.card.ride], ['heading', true, null]);
   const [row] = (await (await t.call(`/api/me/day${still}`, { token: t.phone })).json()).items;
   assert.equal(row.onBus, undefined);
   assert.ok(missed.leave.at);
@@ -396,7 +372,7 @@ test('/api/me/day: on a trip that changes buses, the row is about the bus the ca
 
 test('once a bus known only by its headway is due, no device makes a leave-by of it, and a miss still says what is next', async () => {
   const t = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   t.clock(FROZEN_NOW + 121 * 60_000);
   const here = atStop('UTOWN');
   const { bus } = await t.next(t.phone, here);
@@ -416,20 +392,18 @@ test('once a bus known only by its headway is due, no device makes a leave-by of
   assert.equal((await t.next(t.mac)).card.gone, false, 'it may still come');
   assert.equal((await t.next(t.phone, here)).card.phase, 'waiting');
   t.clock(Date.parse(latest) + ASSUME_MS);
-  assert.equal((await t.next(t.phone, here)).card.phase, 'missed');
+  const missed = await t.next(t.phone, here);
+  assert.equal(missed.card.phase, 'missed');
+  assert.equal(missed.leave, null);
+  assert.match(missed.card.line, /^Missed it · next \S+ ~\d\d:\d\d$/);
   const gone = await t.next(t.mac);
   assert.equal(gone.card.gone, true);
   assert.match(gone.card.line, new RegExp(`^The ${due} has left · next \\S+ ~\\d\\d:\\d\\d$`));
-  const missed = await (await t.signal(t.phone, { kind: 'missed' })).json();
-  assert.equal(missed.leave, null);
-  assert.match(missed.card.line, new RegExp(`^Missed the ${due} · next \\S+ ~\\d\\d:\\d\\d$`));
-  const { card } = await (await t.signal(t.phone, { kind: 'boarded' })).json();
-  assert.deepEqual([card.ride.svc, card.ride.board], [missed.bus.svc, missed.bus.board], 'on the next one, not the one missed');
 });
 
-test('a trip home on a bus known only by its headway: waiting at the stop, a plan kept and a ride recorded, with no time to leave by', async () => {
+test('a trip home on a bus known only by its headway: waiting at the stop, a plan kept and the ride seen, with no time to leave by', async () => {
   const t = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   t.clock(FROZEN_NOW + 121 * 60_000);
   const here = atStop('UTOWN');
   const a = await t.next(t.phone, here);
@@ -444,8 +418,10 @@ test('a trip home on a bus known only by its headway: waiting at the stop, a pla
   assert.equal('leave' in plans['home:660'], false);
   const mac = await t.next(t.mac);
   assert.equal(mac.leave, null, 'nor is one made up from the plan on another device');
-  const res = await t.call(`/api/me/signal${here}`, { method: 'POST', token: t.phone, body: { kind: 'boarded' } });
-  const riding = await res.json();
+  const { svc, board, offCode, toCode } = a.bus;
+  t.clock(Date.parse(board) + ASSUME_MS + 60_000);
+  const off = offCode ?? toCode ?? 'PGP';
+  const riding = await t.next(t.phone, onRideQuery(svc, 'UTOWN', off, rideLength(svc, 'UTOWN', off) - 300));
   assert.equal(riding.card.phase, 'riding');
   assert.equal(riding.card.ride.svc, a.bus.svc);
 });
@@ -494,7 +470,8 @@ test('/api/me/day: a one-off trip later today can be taken off before it is the 
   assert.equal(once.removable, true);
   assert.notEqual((await t.next(t.phone)).dest.label, 'Dinner', 'at 18:00 after both classes, the card is about the first class');
 
-  assert.equal((await t.signal(t.phone, { kind: 'skipped', trip: once.key })).status, 200);
+  const skipped = await (await t.signal(t.phone, { kind: 'skipped', trip: once.key })).json();
+  assert.equal(skipped.card.actions.find((x) => x.id === 'reset').label, 'Undo: going to Dinner', 'named, though not the trip on the card');
   assert.equal(
     (await list()).some((i) => i.key === once.key),
     false,
@@ -510,7 +487,7 @@ test('/api/me/day: a one-off trip later today can be taken off before it is the 
 
 test('/api/me/day: what is done cannot be taken off', async () => {
   const t = await setup();
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   const items = (await (await t.call('/api/me/day', { token: t.phone })).json()).items;
   assert.equal(items.find((i) => i.key === FIRST).removable, false);
   assert.equal(items.find((i) => i.key === SECOND).removable, true);
@@ -575,7 +552,7 @@ test('with every class today skipped, the day is free and "next" is not a skippe
 });
 
 test('nothing is asked about the bus, before or after it leaves, and with no location the card says only that it has left', async () => {
-  const { phone, mac, next, signal, clock } = await setup();
+  const { phone, mac, next, clock } = await setup();
   const first = await next(phone);
   const leaveAt = Date.parse(first.leave.at);
 
@@ -583,13 +560,12 @@ test('nothing is asked about the bus, before or after it leaves, and with no loc
   const due = await next(phone);
   assert.equal(due.card.phase, 'due', 'due: the plan is remembered from here on');
   const board = Date.parse(due.leave.board);
-  const svc = due.leave.svc;
 
   clock(board + 30_000);
   const left = await next(mac);
-  assert.equal(
-    left.card.actions.some((x) => ['boarded', 'missed', 'arrived'].includes(x.id)),
-    false,
+  assert.deepEqual(
+    left.card.actions.map((x) => x.id),
+    ['skipped'],
     'just after it left: nothing asked, on any device',
   );
 
@@ -598,14 +574,11 @@ test('nothing is asked about the bus, before or after it leaves, and with no loc
   assert.equal(unknown.card.phase, 'heading', 'no one said and no location: neither on it nor missed, the next way there');
   assert.match(unknown.card.line, new RegExp(`^The ${clockAt(board, false)} has left · next `));
   assert.equal(unknown.card.ride, null);
-  assert.equal(
-    unknown.card.actions.some((x) => ['boarded', 'missed', 'arrived'].includes(x.id)),
-    false,
+  assert.deepEqual(
+    unknown.card.actions.map((x) => x.id),
+    ['skipped'],
     'still nothing asked',
   );
-  const answered = await (await signal(phone, { kind: 'boarded', trip: FIRST })).json();
-  assert.equal(answered.label, `On the ${svc}`, 'an older app’s On it still works, about the bus that left');
-  assert.ok(Date.parse(answered.card.ride.board) === board);
 });
 
 test('polls between the leave time and the departure keep the trip about the bus you were told to catch', async () => {
@@ -689,12 +662,14 @@ test('still at the stop a few minutes after the bus left: missed, without being 
   const pgp = indexGraph(GRAPH).byCode.get('PGP');
   const still = await next(phone, `?lat=${pgp.lat}&lon=${pgp.lon}`);
   assert.equal(still.card.phase, 'missed');
+  assert.match(still.card.line, /^Missed it · next /);
   assert.ok(still.leave, 'with the next way there');
 });
 
 test('once the arrival has passed, the card never says you arrive in the past: the next bus of the service is the guess', async () => {
-  const { phone, next, signal, clock } = await setup();
-  const riding = await (await signal(phone, { kind: 'boarded', trip: FIRST })).json();
+  const t = await setup();
+  const { phone, next, clock } = t;
+  const { riding } = await seenRiding(t);
   const arrive = Date.parse(riding.arriveAt);
   clock(arrive + 60_000);
   const later = await next(phone);
@@ -706,20 +681,18 @@ test('once the arrival has passed, the card never says you arrive in the past: t
   assert.doesNotMatch(later.detail, new RegExp(clockAt(arrive)));
   assert.ok(later.timing && Date.parse(later.timing.reachAt) > arrive, 'the timing follows the new estimate');
   clock(arrive + RIDE_GRACE_MS);
-  assert.equal((await next(phone)).card.phase, 'arrived', 'RIDE_GRACE_MS on with nothing from the phone: there');
+  const over = await next(phone);
+  assert.deepEqual([over.card.phase, over.card.ride], ['heading', null], 'RIDE_GRACE_MS on with nothing from the phone: off the bus');
 });
 
 test('once the arrival has passed and no bus is due, the card says only where to get off', async () => {
-  const feed = {};
-  for (const code of Object.keys(FEED)) feed[code] = [{ name: 'D2', arrivalTime: '4', nextArrivalTime: '14', passengers: 'low' }];
-  feed.PGP = [{ name: 'R2', arrivalTime: '2', nextArrivalTime: '-', passengers: 'low' }];
-  const { phone, next, signal, clock } = await setup(PROFILE, { feed });
-  const riding = await (await signal(phone, { kind: 'boarded', trip: FIRST })).json();
-  assert.equal(riding.label, 'On the R2');
+  const t = await setup(PROFILE, { feed: { ...FEED, UTOWN: [] } });
+  const { phone, next, clock } = t;
+  const { riding } = await seenRiding(t);
   clock(Date.parse(riding.arriveAt) + 60_000);
   const later = await next(phone);
   assert.equal(later.card.phase, 'riding');
-  assert.equal(later.label, 'On the R2');
+  assert.equal(later.label, riding.label);
   assert.equal(later.arriveAt, undefined);
   assert.equal(later.timing, null);
   assert.match(later.detail, /^Off at UTown$/);
@@ -780,20 +753,22 @@ test('heading for the bus, the Trip object next wakes when the bus is taken to h
   assert.equal(card.wakeAt, board + ASSUME_MS, 'ASSUME_MS after the bus leaves the card says it has gone');
 });
 
-test('after "Missed it", the Trip object next wakes when the class\'s trip is over, not at each later bus', async () => {
-  const { env, phone, next, signal, TRIPS } = await setup();
-  await next(phone);
-  const missed = await (await signal(phone, { kind: 'missed', trip: FIRST })).json();
-  assert.equal(missed.card.phase, 'missed');
+test("once the bus has gone, the Trip object next wakes when the class's trip is over, not at each later bus", async () => {
+  const { env, phone, next, TRIPS, clock } = await setup();
+  const first = await next(phone);
+  clock(Date.parse(first.leave.at) - 60_000);
+  const due = await next(phone);
+  clock(Date.parse(due.leave.board) + ASSUME_MS + 60_000);
   const card = await wakeCard(env, TRIPS);
-  assert.equal(card.answer.card.phase, 'missed');
+  assert.equal(card.answer.card.gone, true);
   assert.equal(card.wakeAt, Date.parse('2026-08-27T10:15:00+08:00'), 'LATE_GRACE_MIN after the 10:00 start, the trip moves on');
 });
 
 test('there early for a class, the Trip object still wakes when the plan moves on, for the trip after it', async () => {
-  const { env, phone, next, signal, TRIPS, clock } = await setup();
+  const t = await setup();
+  const { env, phone, next, TRIPS, clock } = t;
   await next(phone);
-  await signal(phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   const there = await wakeCard(env, TRIPS);
   assert.equal(there.key, FIRST);
   assert.equal(there.answer.card.phase, 'arrived');
@@ -817,17 +792,16 @@ test('at the stop well before the leave-by, the card says when it turns to waiti
 });
 
 const DAY = 86_400_000;
-const userOf = (env) => env.DB._db.prepare('SELECT id FROM users WHERE email IS NOT NULL').get().id;
 
 test('what is said about a trip is kept for the day only', async () => {
   const { env, call, cookie, phone, signal } = await setup();
   const kept = () => ['trip_outcomes', 'trip_prefs'].map((t) => env.DB._db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n);
-  for (const kind of ['missed', 'skipped', 'reset', 'arrived']) assert.equal((await signal(phone, { kind, trip: FIRST })).status, 200);
+  for (const kind of ['skipped', 'reset', 'skipped']) assert.equal((await signal(phone, { kind, trip: FIRST })).status, 200);
   for (const kind of ['away', 'back']) assert.equal((await signal(phone, { kind })).status, 200);
   assert.deepEqual(kept(), [0, 0]);
   const exported = await (await call('/api/me/export', { cookie })).json();
   assert.ok(!('tripOutcomes' in exported) && !('tripChoices' in exported));
-  assert.equal(exported.today.trips[FIRST].kind, 'arrived', "today's trip, from the Trip object");
+  assert.equal(exported.today.trips[FIRST].kind, 'skipped', "today's trip, from the Trip object");
 });
 
 test('misses, skips and choices kept by an earlier version change nothing', async () => {
@@ -870,7 +844,7 @@ test('migration 0012 rounds the trip history already kept to the start of its da
 
 test("a deleted account's trip state goes at once, and a request still under way can't store it again", async () => {
   const { env, call, cookie, phone, signal, TRIPS, clock } = await setup();
-  await signal(phone, { kind: 'missed' });
+  await signal(phone, { kind: 'skipped' });
   const userId = env.DB._db.prepare('SELECT id FROM users').get().id;
   const inst = TRIPS.instances.get(userId);
   assert.ok(inst.storage._map.has('day'));
@@ -923,7 +897,6 @@ test("the cron's deletion of an idle anonymous account takes its trip state too"
   assert.equal(TRIPS.instances.get('used').storage._map.get('userId'), 'used', 'the other is untouched');
 });
 
-const stopAt = (code) => indexGraph(GRAPH).byCode.get(code);
 async function waitingAtStop(t) {
   const first = await t.next(t.phone);
   t.clock(Date.parse(first.leave.at) - 60_000);
@@ -939,22 +912,19 @@ const tripRec = async (t, key = FIRST) => {
   return (await res.json())?.trips?.[key];
 };
 
-test('a location from an older app records nothing: it is answered like /me/next from there', async () => {
+test('a location on the way records nothing of the trip', async () => {
   const t = await setup();
   const { plan, waiting } = await waitingAtStop(t);
   assert.equal(waiting.card.phase, 'waiting');
   const s = stopAt(plan.stopCode);
-  const res = await t.signal(t.phone, { kind: 'location', lat: s.lat, lon: s.lon, speed: 0, acc: 10 });
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).card.phase, 'waiting', 'from where it said');
   t.clock(Date.parse(plan.board) + 30_000);
-  await t.signal(t.phone, { kind: 'location', lat: s.lat + 0.001, lon: s.lon, speed: 8, acc: 10 });
-  assert.equal(await tripRec(t), undefined, 'moving fast along the road: still nothing recorded');
+  await t.next(t.phone, `?lat=${s.lat + 0.001}&lon=${s.lon}&acc=10`);
+  assert.equal(await tripRec(t), undefined);
 });
 
 test('there for the last class: the way home to PGPR is shown, but not "Time to get going" until the class ends', async () => {
   const t = await setup({ home: { stops: ['PGPR'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] });
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   t.clock(FROZEN_NOW + 70 * 60_000);
   const inClass = await t.next(t.phone);
   assert.equal(inClass.dest.label, 'Home');
@@ -966,7 +936,7 @@ test('there for the last class: the way home to PGPR is shown, but not "Time to 
 
 test('after the last class, with no location, the trip home is over once its bus has had time to get you home, and the Trip object wakes then', async () => {
   const t = await setup({ home: { stops: ['PGPR'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] });
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   t.clock(FROZEN_NOW + 121 * 60_000);
   const first = await t.next(t.phone);
   t.clock(Date.parse(first.leave.at) - 60_000);
@@ -986,7 +956,7 @@ test('after the last class, with no location, the trip home is over once its bus
 
 test('a trip home whose bus has gone: the Trip object wakes when the day rests (18:45), if that comes before it would be home', async () => {
   const t = await setup({ home: { stops: ['PGPR'] }, manual: [cls(1020, 'UTOWN', 'GEA1000 @ UTown')] });
-  await t.signal(t.phone, { kind: 'arrived', trip: `${THU}:1020:UTOWN` });
+  await saveArrived(t, `${THU}:1020:UTOWN`);
   t.clock(FROZEN_NOW + 9.5 * 3_600_000);
   const due = await t.next(t.phone);
   assert.equal(due.card.phase, 'due');
@@ -1002,7 +972,7 @@ test('a trip home whose bus has gone: the Trip object wakes when the day rests (
 
 test('in the last class, the Trip object wakes as it ends, to say it is time to go home', async () => {
   const t = await setup({ home: { stops: ['PGPR'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] });
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   t.clock(FROZEN_NOW + 70 * 60_000);
   const card = await wakeCard(t.env, t.TRIPS);
   assert.equal(card.key, 'home:660');
@@ -1059,7 +1029,7 @@ test('a class bus known only by its headway is missed three minutes after its wi
 
 test('"Not on campus today" leaves a trip already answered alone', async () => {
   const t = await setup();
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   await t.signal(t.phone, { kind: 'away' });
   assert.equal((await tripRec(t, FIRST)).kind, 'arrived');
   assert.equal((await tripRec(t, SECOND)).away, true);
@@ -1143,7 +1113,7 @@ test('a NUSMods class ends half an hour before its timetable end: the day, "till
   const day = await (await t.call('/api/me/day', { token: t.phone })).json();
   const cls = day.items.find((i) => i.kind === 'class');
   assert.equal(Date.parse(cls.endsAt), FROZEN_NOW + 150 * 60_000, 'ends 11:30');
-  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  await saveArrived(t);
   t.clock(FROZEN_NOW + 140 * 60_000);
   const inClass = await t.next(t.phone);
   assert.equal(inClass.card.phase, 'idle', 'the way home, but not yet time to go');
@@ -1156,7 +1126,7 @@ test('the card says where to walk to for directions: the stop to catch the bus a
   const a = await t.next(t.phone);
   const stop = stopAt(a.leave.stopCode);
   assert.deepEqual(a.card.walkTo, { name: a.leave.stop, lat: stop.lat, lon: stop.lon });
-  const riding = await (await t.signal(t.phone, { kind: 'boarded', trip: FIRST })).json();
+  const { riding } = await seenRiding(t);
   assert.equal(riding.card.walkTo, null);
 });
 
@@ -1205,11 +1175,6 @@ test('the phone seeing you home ends the trip home for every device, so none sti
   assert.notEqual(after.card.phase, 'riding');
 });
 
-const atStop = (code) => {
-  const s = stopAt(code);
-  return `?lat=${s.lat}&lon=${s.lon}&acc=5`;
-};
-
 test('at the stop you live by, hours before the trip, you are not "at the stop"; when it is due, the headline is the bus', async () => {
   const { phone, next, clock } = await setup();
   const first = await next(phone, atStop('PGP'));
@@ -1221,18 +1186,6 @@ test('at the stop you live by, hours before the trip, you are not "at the stop";
   const due = await next(phone, here);
   assert.equal(due.card.phase, 'waiting', 'a few minutes before the bus, the feed’s time about it');
   assert.equal(due.card.leaveBy, `${due.leave.svc} at ${clockAt(Date.parse(due.leave.board))}`, 'no "Leave by" at the stop');
-});
-
-test('a class whose bus was missed is not where the next one is planned from', async () => {
-  const { phone, call, next, signal, clock } = await setup();
-  await next(phone);
-  await signal(phone, { kind: 'missed', trip: FIRST });
-  clock(FROZEN_NOW + (11 * 60 + 15 - 9 * 60) * 60_000);
-  const a = await next(phone);
-  assert.equal(a.dest.label, 'CS2030 @ COM1');
-  assert.notEqual(a.leave?.stopCode, 'UTOWN', 'after that class, without a location: from home, not UTown');
-  const day = await (await call('/api/me/day', { token: phone })).json();
-  assert.equal(day.items.find((x) => x.key === SECOND).from, 'PGP');
 });
 
 test('taking the trip home off today offers "Undo: going home"', async () => {
@@ -1438,16 +1391,6 @@ test('needsWatch: any sooner wake is booked, however little sooner; a later or e
   assert.equal(needsWatch(null, now + 90_000, now), true);
 });
 
-test('"On it" with no bus in the plan (a class a short walk from home) means you have set off', async () => {
-  const t = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, 'PGPR', 'Gym @ PGPR')] });
-  const a = await t.next(t.phone);
-  assert.equal(a.leave?.svc ?? null, null, 'walking, no bus');
-  assert.equal((await t.signal(t.phone, { kind: 'boarded' })).status, 200);
-  const rec = Object.values((await loadDay(t.env, userOf(t.env), FROZEN_NOW)).trips)[0];
-  assert.equal(rec.kind, 'left');
-  assert.equal(rec.boarded, undefined);
-});
-
 test('a trip of another day is not today’s to skip or step', async () => {
   const FRI = `${THU + 1}:600:UTOWN`;
   const { env, call, phone, signal } = await setup({
@@ -1496,18 +1439,23 @@ test('home is every home stop: from BIZ 2 the A1 to PGP, not a walk because it s
   assert.equal(a.leave?.svc, 'A1', 'the A1 calls at PGP, two stops on');
   assert.equal(a.leave.toCode, 'PGP');
   assert.equal(a.leave.offCode, undefined, 'no crossing');
-  const on = await (await t.signal(t.phone, { kind: 'boarded' })).json();
+  t.clock(Date.parse(a.leave.at));
+  await t.next(t.phone);
+  const day = await loadDay(t.env, userOf(t.env), Date.now());
+  const [[key, plan]] = Object.entries(day.plans);
+  await updateTrip(t.env, userOf(t.env), { plans: { [key]: { ...plan, seen: true } }, basis: { [key]: day.revs[key] } }, Date.now());
+  t.clock(Date.parse(plan.board) + ASSUME_MS);
+  const on = await t.next(t.phone);
   assert.equal(on.card.phase, 'riding');
   assert.equal(on.card.ride.stops.at(-1).code, 'PGP', 'the ride is followed to PGP, where it stops, not PGP Foyer');
 });
 
 test('the spare time before a class is the same once you are on the bus: the walk from the stop it drops you at', async () => {
   const room = { ...cls(600, 'CLB', 'GEA1000 @ AS1-0201'), venue: 'AS1-0201' };
-  const { phone, next, signal } = await setup({ home: { stops: ['PGP'] }, manual: [room] });
-  const before = await next(phone);
+  const t = await setup({ home: { stops: ['PGP'] }, manual: [room] });
+  const before = await t.next(t.phone);
   const walk = (a) => (Date.parse(a.timing.reachAt) - Date.parse(a.arriveAt)) / 1000;
-  const riding = await (await signal(phone, { kind: 'boarded', trip: FIRST.replace('UTOWN', 'CLB') })).json();
-  assert.equal(riding.card.phase, 'riding');
+  const { riding } = await seenRiding(t);
   assert.equal(before.leave.toCode, 'LT13-OPP', 'the bus gets you off at the nearer stop (183 m, not CLB at 277 m)');
   assert.equal(walk(riding), walk(before));
 });
@@ -1565,4 +1513,38 @@ test('the Trip object answers a request without waiting for KV: no request to it
   assert.equal((await loadDay(env, 'u', FROZEN_NOW)).trips['home:1080'].kind, 'skipped');
   await clearTrip(env, 'u');
   assert.deepEqual(reads, []);
+});
+
+test('what an earlier version recorded today is read as nothing said, by the card, Today and the wake, from the object and its row', async () => {
+  const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString();
+  const boarded = { svc: 'D2', stop: 'PGP', stopCode: 'PGP', alightCode: 'UTOWN', board: time(1), arrive: time(11), plate: 'PA1234A' };
+  const change = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(35), arrive: time(50), alightCode: 'UTOWN' };
+  const olds = [
+    undefined,
+    { kind: 'boarded', at: FROZEN_NOW, boarded },
+    { kind: 'boarded', at: FROZEN_NOW, boarded: { ...boarded, alightCode: 'KV', change } },
+    { kind: 'missed', at: FROZEN_NOW, missed: time(1) },
+    { kind: 'left', at: FROZEN_NOW },
+  ];
+  for (const TRIP_ROWS of ['off', 'on']) {
+    const said = [];
+    for (const rec of olds) {
+      const t = await setup();
+      t.env.TRIP_ROWS = TRIP_ROWS;
+      if (rec) await updateTrip(t.env, userOf(t.env), { items: [{ key: FIRST, rec }] }, FROZEN_NOW);
+      const card = await t.next(t.phone);
+      const day = await (await t.call('/api/me/day', { token: t.phone })).json();
+      const wake = await wakeCard(t.env, t.TRIPS);
+      const there = await t.next(t.phone, atStop('UTOWN'));
+      const onMac = await t.next(t.mac);
+      const elsewhere = await setup();
+      elsewhere.env.TRIP_ROWS = TRIP_ROWS;
+      if (rec) await updateTrip(elsewhere.env, userOf(elsewhere.env), { items: [{ key: FIRST, rec }] }, FROZEN_NOW);
+      const off = await (await elsewhere.signal(elsewhere.phone, { kind: 'away' })).json();
+      said.push({ card, day, wake: [wake.key, wake.wakeAt, wake.answer.card], there, onMac, off });
+    }
+    for (const s of said.slice(1)) assert.deepEqual(s, said[0]);
+    assert.equal(said[0].onMac.card.phase, 'arrived', 'a class reached is recorded over it');
+    assert.notEqual(said[0].off.card.kind, 'class', 'not on campus leaves no class to go to');
+  }
 });

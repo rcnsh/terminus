@@ -8,6 +8,8 @@ import { Trip } from '../src/push/tripdo.ts';
 import { loadDay, updateTrip } from '../src/answer/trip.ts';
 import { findTarget, stepFrom, stepsPastLeave, targetOf } from '../src/answer/step.ts';
 import { STEP } from '../src/config.ts';
+import { ASSUME_MS } from '../src/answer/phase.ts';
+import { onRideQuery, rideLength } from './_ride.mjs';
 
 const THU = 4;
 const FEED = {};
@@ -89,17 +91,19 @@ test('"Later bus" stops at 20 minutes late for a class, "Earlier bus" at the fir
   assert.ok(ms(a.leave.board) <= FROZEN_NOW + 6 * 60_000, 'the first live D2 or R2 from PGP, four or six minutes away');
 });
 
-test("a chosen bus you didn't set off for lapses, and the steps go once you're on your way", async () => {
-  const { phone, next, step, signal, clock } = await setup();
+test("a chosen bus you didn't set off for lapses, and the steps go once you're on the bus", async () => {
+  const { phone, next, step, clock } = await setup();
   const a = await next(phone);
   const b = await (await step(phone, FIRST, a.card.step.later)).json();
   clock(ms(b.leave.at) + 60_000);
   const c = await next(phone);
   assert.ok(!c.card.step?.moved, 'past its leave-by with nothing said: the best bus again');
   assert.ok(ms(c.leave.board) < ms(b.leave.board) + 9 * 60_000, 'not the D2 after it');
-  const d = await (await signal(phone, { kind: 'left', trip: FIRST })).json();
-  assert.equal(d.card.phase, 'heading');
-  assert.equal(d.card.step, null, 'set off: the trip follows its plan, with nothing to step');
+  const { svc, stopCode, board } = c.leave;
+  clock(ms(board) + ASSUME_MS + 60_000);
+  const d = await next(phone, onRideQuery(svc, stopCode, 'UTOWN', rideLength(svc, stopCode, 'UTOWN') - 300));
+  assert.equal(d.card.phase, 'riding');
+  assert.equal(d.card.step, null);
 });
 
 test('past the leave-by with nothing said, "Later bus" is still there, and every device follows it', async () => {
@@ -261,23 +265,20 @@ test("Today's leave-by for the class follows the bus stepped to", async () => {
   assert.equal(row.leave.board, b.leave.board);
 });
 
-test('a step or a location sent with a place out by more than 200 m is answered as if it had none', async () => {
+test('a step sent with a place out by more than 200 m is answered as if it had none', async () => {
   const profile = { home: { stops: ['PGP'] }, manual: [{ ...cls(600, 'LT13-OPP', 'EC1101E @ LT11'), venue: 'LT11' }] };
   const trip = `${THU}:600:LT13-OPP`;
   const there = { lat: 1.29546, lon: 103.7714 };
-  for (const [path, body] of [
-    ['/api/me/step', { trip, to: null }],
-    ['/api/me/signal', { kind: 'location' }],
-  ])
-    for (const [acc, phase] of [
-      [600, false],
-      [200, true],
-      [undefined, true],
-    ]) {
-      const { call, phone, clock } = await setup(profile);
-      clock(FROZEN_NOW + 50 * 60_000);
-      const res = await call(path, { method: 'POST', token: phone, body: { ...body, ...there, ...(acc ? { acc } : {}) } });
-      assert.equal(res.status, 200);
-      assert.equal((await res.json()).card.phase === 'arrived', phase, `${path}, ${acc} m`);
-    }
+  for (const [acc, phase] of [
+    [600, false],
+    [200, true],
+    [undefined, true],
+  ]) {
+    const { phone, call, clock } = await setup(profile);
+    clock(FROZEN_NOW + 50 * 60_000);
+    const body = { trip, to: null, ...there, ...(acc ? { acc } : {}) };
+    const res = await call('/api/me/step', { method: 'POST', token: phone, body });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).card.phase === 'arrived', phase, `${acc} m`);
+  }
 });

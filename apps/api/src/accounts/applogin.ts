@@ -1,7 +1,7 @@
 import type { Env } from '../types.ts';
 import { evenIfAbandoned } from '../afterwards.ts';
 import { mailName } from '../site/site.ts';
-import { isBeta, linkOrigin } from '../origin.ts';
+import { isBeta, siteOrigin } from '../origin.ts';
 import {
   type Client,
   type Live,
@@ -160,7 +160,7 @@ ${t.codeOtherDeviceText(device)}
 ${link}
 
 ${why}`,
-    html: await (await mail()).signInHtml({ origin: linkOrigin(env), beta: isBeta(env), code, link, device, why }),
+    html: await (await mail()).signInHtml({ origin: siteOrigin(env), beta: isBeta(env), code, link, device, why }),
   });
 }
 

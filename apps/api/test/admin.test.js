@@ -220,29 +220,3 @@ test('each listed crash has the message and stack of its newest report, and its 
       .join(', '),
   ]);
 });
-
-test('the old ways in past the 100 rows listed are added up by kind from the same read, so none disappears or is made up', async () => {
-  const last = '2026-10-20 10:00:00';
-  const rowsOf = (count) => [
-    ...Array.from({ length: count }, (_, i) => ({ what: 'path', client: `android/${i}`, route: '/next', n: '10', last })),
-    { what: 'address', client: 'browser', route: '/', n: '2', last },
-  ];
-  const reads = [];
-  const ask = (rows) => (body) => {
-    if (!body.includes(`${COL.legacy.what} AS what`)) return [];
-    reads.push(body);
-    return rows;
-  };
-  const rows = rowsOf(103);
-  rows[101].last = '2026-10-20 11:00:00';
-  const cut = await analyticsOf(ask(rows));
-  assert.equal(cut.legacy.length, 100);
-  assert.deepEqual(cut.legacyUnlisted, [
-    { what: 'path', n: 30, last: '2026-10-20 11:00:00' },
-    { what: 'address', n: 2, last },
-  ]);
-  assert.equal(reads.length, 1, 'a second read could count a request the first did not');
-  const whole = await analyticsOf(ask(rowsOf(99)));
-  assert.equal(whole.legacy.length, 100);
-  assert.deepEqual(whole.legacyUnlisted, []);
-});

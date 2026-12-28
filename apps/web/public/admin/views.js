@@ -541,7 +541,6 @@ export function Devices({ s, d }) {
       <//>
     </div>
     <${ApiKeys} s=${s} d=${d} />
-    <${Legacy} s=${s} />
   `;
 }
 
@@ -616,58 +615,6 @@ function ApiKeys({ s, d }) {
         sort=${counting ? { key: 'n7', dir: 'desc' } : { key: 'lastUsed', dir: 'desc' }}
         limit=${25}
         empty=${rows.length ? 'No key matches.' : 'No API keys yet.'}
-      />
-    <//>
-  `;
-}
-
-const LEGACY = {
-  address: 'The old address (terminus.rcn.sh)',
-  path: 'The API’s paths from before 3.0',
-  outdated: 'An app below the oldest version served',
-};
-
-function Legacy({ s }) {
-  const [what, setWhat] = useState('');
-  if (!s.analytics || s.analytics.error) return null;
-  const unlisted = s.analytics.legacyUnlisted ?? [];
-  const rows = [...(s.analytics.legacy ?? []), ...unlisted].map((r, i) => ({
-    ...r,
-    key: `${r.what} ${r.client} ${r.route} ${i}`,
-    n: Number(r.n),
-  }));
-  const kinds = Object.keys(LEGACY).filter((k) => rows.some((r) => r.what === k));
-  const shown = rows.filter((r) => !what || r.what === what);
-  return html`
-    <${Card}
-      title="Still using the old ways in"
-      sub=${
-        s.collect?.legacy
-          ? 'Requests in the last 30 days on the old address, the API’s old paths, or from an app too old to serve, by app version and route. When one has none for long enough, it can be switched off.' +
-            (unlisted.length ? ' Only the 100 rows with the most requests are listed; the rest are added up for each kind.' : '')
-          : `Not collecting: turn on “Old address and paths” under Collection to count them.${rows.length ? STALE : ''}`
-      }
-      tools=${
-        kinds.length > 1 &&
-        html`<${Chips}
-        label="What"
-        value=${what}
-        onChange=${setWhat}
-        options=${[['', 'All', rows.length], ...kinds.map((k) => [k, LEGACY[k], rows.filter((r) => r.what === k).length])]}
-      />`
-      }
-    >
-      <${Table}
-        cols=${[
-          { key: 'what', label: 'What', fmt: (v) => LEGACY[v] ?? v },
-          { key: 'client', label: 'Sent by', cell: (r) => (r.client ? html`<code>${r.client}</code>` : 'Not listed') },
-          { key: 'route', label: 'Route', cell: (r) => (r.route ? html`<code>${r.route}</code>` : '—') },
-          { key: 'n', label: 'Requests', num: true, meter: true },
-          { key: 'last', label: 'Last', fmt: (v) => (v ? ago(aeIso(v)) : '—') },
-        ]}
-        rows=${shown}
-        sort=${{ key: 'n', dir: 'desc' }}
-        empty=${s.collect?.legacy ? 'Nothing in the last 30 days.' : 'Not collecting.'}
       />
     <//>
   `;
@@ -1367,11 +1314,6 @@ export const SWITCHES = [
     'errors',
     'Crash reports',
     'Crashes and errors from the apps and the website, with no account, device or address. Each app has a switch to stop sending them.',
-  ],
-  [
-    'legacy',
-    'Old address and paths',
-    'Requests that still use terminus.rcn.sh, the API’s old paths or too old an app, counted by app version and route. Nothing about who sent them.',
   ],
   [
     'settings',

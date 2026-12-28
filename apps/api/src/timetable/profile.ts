@@ -425,7 +425,6 @@ export function classKey(t: TimetableClass): string {
 export interface DayState {
   skipped: ReadonlySet<string>;
   done: ReadonlySet<string>;
-  missed?: ReadonlySet<string>;
   homeBy?: ReadonlyMap<string, number>;
 }
 
@@ -454,10 +453,7 @@ export function nextTripFor(profile: Profile, nowMs: number, state: DayState = N
 
   const homeStop = profile.home?.stops[0] ?? null;
   const next = today.find((x) => !state.done.has(classKey(x)) && x.arriveByMin + LATE_GRACE_MIN > nowMin) ?? null;
-  const prev =
-    [...today]
-      .reverse()
-      .find((x) => x !== next && !state.missed?.has(classKey(x)) && (x.arriveByMin <= nowMin || state.done.has(classKey(x)))) ?? null;
+  const prev = [...today].reverse().find((x) => x !== next && (x.arriveByMin <= nowMin || state.done.has(classKey(x)))) ?? null;
 
   if (!next) {
     if (!homeStop || !prev || state.skipped.has(`home:${endOf(prev)}`)) return null;

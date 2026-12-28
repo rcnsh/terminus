@@ -1052,14 +1052,13 @@ export function paths(): Record<string, unknown> {
     '/api/me/signal': {
       post: {
         tags: ['Account'],
-        summary: 'Say what happened on the trip',
+        summary: 'Say what you plan for a trip',
         description:
-          'What happened on a trip, or a plan for today. Cards offer only plans: `skipped` (not going today), `away` ("Not on campus today", ' +
+          'A plan for today, as card actions offer: `skipped` (not going today), `away` ("Not on campus today", ' +
           'on an idle trip: every class left today) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
-          'happened: no answer is taken as on the planned bus a few minutes after it leaves. `boarded`, `missed`, `left` and `arrived` ' +
-          'still work, for older apps. `trip` is the key from a card action or /me/day; without it, the trip in progress. Recorded for the day ' +
-          'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat`, `lon` and `acc`), which older ' +
-          'Android apps send during a trip, records nothing: it is answered like `/api/me/next` from there.',
+          'happened: no answer is taken as on the planned bus a few minutes after it leaves. `trip` is the key from a card action ' +
+          'or /me/day; without it, the trip in progress. Recorded for the day on every device, and answered with the new `/api/me/next`. ' +
+          'Deleted at the end of the day.',
         operationId: 'meSignal',
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
@@ -1067,7 +1066,7 @@ export function paths(): Record<string, unknown> {
             type: 'object',
             required: ['kind'],
             properties: {
-              kind: { type: 'string', enum: ['boarded', 'missed', 'skipped', 'left', 'arrived', 'location', 'reset', 'away', 'back'] },
+              kind: { type: 'string', enum: ['skipped', 'reset', 'away', 'back'] },
               trip: { type: 'string' },
               lat: { type: 'number' },
               lon: { type: 'number' },
@@ -1078,7 +1077,7 @@ export function paths(): Record<string, unknown> {
               },
             },
           },
-          { kind: 'boarded', trip: '4:600:UTOWN' },
+          { kind: 'skipped', trip: '4:600:UTOWN' },
         ),
         responses: {
           '200': ok({ $ref: '#/components/schemas/MeAnswer' }),
@@ -1940,24 +1939,10 @@ export function paths(): Record<string, unknown> {
                       },
                     },
                   },
-                  legacyUnlisted: {
-                    type: 'array',
-                    description: 'Requests to the old address and paths past the 100 rows in `legacy`, added up by kind.',
-                    items: {
-                      type: 'object',
-                      required: ['what', 'n', 'last'],
-                      properties: {
-                        what: { type: 'string', enum: ['address', 'path', 'outdated'] },
-                        n: { type: 'integer' },
-                        last: { type: 'string', description: 'When the newest of them came, in UTC.' },
-                      },
-                    },
-                  },
                 },
                 example: {
                   crashTextsFailed: false,
                   appErrorsUnlisted: [{ platform: 'android', errors: 3, n: 6, fatal: 2 }],
-                  legacyUnlisted: [{ what: 'path', n: 30, last: '2026-10-20 10:00:00' }],
                 },
               },
               database: {
@@ -2059,7 +2044,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Turn one of the operator’s statistics on or off',
         description:
-          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `eta` (the feed’s arrival times against when the timelapse recorder saw each bus arrive), `errors` (crash and error reports from the apps and the website, POST /api/errors), `legacy` (requests that still use the old address, the API’s old paths or too old an app, by app version and route), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
+          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `eta` (the feed’s arrival times against when the timelapse recorder saw each bus arrive), `errors` (crash and error reports from the apps and the website, POST /api/errors), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
         operationId: 'adminCollect',
         security: [{ operator: [] }],
         requestBody: jsonBody({

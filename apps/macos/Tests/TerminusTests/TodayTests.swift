@@ -72,7 +72,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aDayThatFailsAfterACardsButtonTakesTheSkeletonAway() async {
-        await failedDay { $0.signal(CardAction(id: "boarded", label: "", trip: "a")) }
+        await failedDay { $0.signal(CardAction(id: "away", label: "", trip: "a")) }
         #expect(FakeServer.asked.contains("/api/me/signal"))
     }
 

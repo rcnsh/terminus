@@ -34,7 +34,7 @@ class ServersTest {
     @Test
     fun aSavedServerNoLongerBuiltInFallsBackToTheDefault() {
         assertEquals(stub, Servers.pick(stub, listOf(site, stub)))
-        for (saved in listOf(null, "https://terminus.rcn.sh", "https://evil.example", stub)) {
+        for (saved in listOf(null, "https://old.example", "https://evil.example", stub)) {
             assertEquals(site, Servers.pick(saved, listOf(site)))
         }
     }
@@ -44,7 +44,7 @@ class ServersTest {
         assertTrue(Servers.isLocal("http://localhost:8787"))
         assertTrue(Servers.isLocal("http://10.0.2.2:8787"))
         assertFalse(Servers.isLocal("https://localhost:8787"))
-        assertFalse(Servers.isLocal("https://terminus.rcn.sh"))
+        assertFalse(Servers.isLocal("https://old.example"))
         assertFalse(Servers.isLocal("http://localhost.evil.example"))
     }
 

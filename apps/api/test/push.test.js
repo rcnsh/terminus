@@ -95,10 +95,10 @@ test('a device registers its push token; the same token moves with the device, a
 });
 
 test("a request's answer nudges the rider's other devices, never the one that asked", async () => {
-  const { env, call, phone, mac, fcm } = await setup();
+  const { env, call, phone, mac, next, fcm, clock } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   await call('/api/me/push', { method: 'POST', token: mac, body: { token: 'fcm-mac' } });
-  await call('/api/me/signal', { method: 'POST', token: phone, body: { kind: 'boarded' } });
+  clock(Date.parse((await next(phone)).leave.at) - 60_000);
   const session = (name) => env.DB._db.prepare('SELECT user_id, token_hash FROM sessions WHERE name = ?').get(name);
   const { user_id: userId, token_hash: phoneHash } = session('Pixel');
   const answer = async (nudgeFrom) => {
@@ -107,7 +107,7 @@ test("a request's answer nudges the rider's other devices, never the one that as
     const rider = await loadRider(env, ctx, userId, Date.now());
     const body = await answerRequest(env, ctx, { answerFor, collectArrivals }, rider, DAY_ASK, Date.now(), nudgeFrom);
     await ctx.settle();
-    assert.equal(body.card.phase, 'riding');
+    assert.equal(body.card.phase, 'due');
     return fcm.sent.map((m) => m.token);
   };
   assert.deepEqual(await answer(phoneHash), ['fcm-mac']);
@@ -361,8 +361,7 @@ test('a signal made while the Trip object wakes is kept: the wake does not save 
   feed.hold();
   const woke = TRIPS.fireAlarms();
   await feed.asked('the wake');
-  const boarded = { svc: 'R2', stop: 'PGP', stopCode: 'PGP', board: new Date(Date.now() - 60_000).toISOString(), alightCode: 'UTOWN' };
-  const rec = { kind: 'boarded', at: Date.now(), boarded };
+  const rec = { kind: 'skipped', at: Date.now() };
   await tripUpdate(TRIPS, { items: [{ key, rec }] });
   feed.release();
   await woke;
@@ -782,8 +781,10 @@ test("a tap on an English device reaches a Chinese iPhone in Chinese; the accoun
   assert.match(due.body.aps.alert.title, CHINESE, "the Trip object words it in the iPhone's language");
   assert.equal(apple.find((p) => p.type === 'liveactivity').priority, '10', 'a phase change');
 
+  const { step } = (await next(tablet)).card;
   apple.length = 0;
-  const out = await (await call('/api/me/signal', { method: 'POST', token: tablet, body: { kind: 'boarded' }, lang: 'en' })).json();
+  const later = { method: 'POST', token: tablet, body: { trip: step.trip, to: step.later }, lang: 'en' };
+  const out = await (await call('/api/me/step', later)).json();
   assert.doesNotMatch(out.card.line, CHINESE, "the tablet's answer is English");
   const live = apple.find((p) => p.type === 'liveactivity');
   assert.ok(live, 'the Live Activity is updated');
@@ -822,8 +823,9 @@ test("the Trip object words each iPhone's alert and Live Activity in its own clo
   assert.doesNotMatch(words(to(OTHER_LIVE, 'liveactivity')), AMPM);
   assert.match(words(to(OTHER_LIVE, 'liveactivity')), /\d\d:\d\d/);
   await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, clock: '24' } });
+  const { step } = (await next(phone)).card;
   apple.length = 0;
-  await call('/api/me/signal', { method: 'POST', token: phone, body: { kind: 'boarded' } });
+  await call('/api/me/step', { method: 'POST', token: phone, body: { trip: step.trip, to: step.later } });
   const live = apple.filter((p) => p.type === 'liveactivity');
   assert.ok(live.length > 0);
   for (const p of live) assert.doesNotMatch(words(p), AMPM, 'the account picks 24-hour: every iPhone gets it');
@@ -974,12 +976,12 @@ test('nothing is pushed to ask about the bus, and nothing says you are on it unl
   assert.equal(fcm.sent.length, sentBefore + 1, 'once');
   await call('/api/me/push', { method: 'POST', token: tablet, body: { token: 'fcm-tablet' } });
   const before = fcm.sent.length;
-  await call('/api/me/signal', { method: 'POST', token: phone, body: { kind: 'boarded' } });
+  await call('/api/me/signal', { method: 'POST', token: phone, body: { kind: 'skipped' } });
   const told = fcm.sent.slice(before);
   assert.deepEqual(
     told.map((m) => [m.token, m.data.phase, m.android.priority]),
-    [['fcm-tablet', 'riding', 'NORMAL']],
-    'an older app’s tap reaches the other phones quietly, not the one that tapped',
+    [['fcm-tablet', 'idle', 'NORMAL']],
+    'a tap reaches the other phones quietly, not the one that tapped',
   );
 });
 

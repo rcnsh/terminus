@@ -18,8 +18,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
       description: [
         'Arrival times for the NUS internal shuttle buses, returned as short text ready to display.',
         '',
-        'Every endpoint is under `/api`, apart from `/map/*`, `/download/*`, the two pages a sign-in email links to (`/auth/verify` and `/auth/approve`) and these docs. ' +
-          'Before version 3.0 the endpoints had no `/api` in front; an old path now redirects to the new one (308), or answers an app from before 3.0 with 426.',
+        'Every endpoint is under `/api`, apart from `/map/*`, `/download/*`, the two pages a sign-in email links to (`/auth/verify` and `/auth/approve`) and these docs.',
         '',
         'For a signed-in account or a paired device, `/api/me/next` returns a `label` (for example `D2 · 4 min`) and a one-line `detail`. Clients ' +
           'show these as they are instead of formatting times themselves, so every client shows the same text.',

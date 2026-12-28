@@ -297,7 +297,7 @@ extension TokenStoreTests {
         let waiting = Task { await app.refresh(waiting: false) }
         await until { slow.asked == 1 }
         try Data((FakeServer.token + "-b").utf8).write(to: TokenStore.fileURL, options: .atomic)
-        app.signal(CardAction(id: "boarded", label: "", trip: "t"))
+        app.signal(CardAction(id: "away", label: "", trip: "t"))
         #expect(app.session == 1)
         _ = await waiting.value
         await until { app.plan != nil && app.day != nil }
@@ -333,7 +333,7 @@ extension TokenStoreTests {
             if removes, let item = app.day?.items.first {
                 app.removeFromToday(item)
             } else {
-                app.signal(CardAction(id: "boarded", label: "", trip: "t"))
+                app.signal(CardAction(id: "away", label: "", trip: "t"))
             }
             await until { FakeServer.latitudes("/api/me/day").count > before && !app.signalling }
             try await Task.sleep(for: .milliseconds(100))
@@ -349,7 +349,7 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
         await app.refresh()
         await until { app.today?.note == "here" }
-        app.signal(CardAction(id: "boarded", label: "", trip: "t"))
+        app.signal(CardAction(id: "away", label: "", trip: "t"))
         await until { FakeServer.latitudes("/api/me/day") == [sent(0), nil] && !app.signalling }
         FakeServer.answer("/api/me/next", from: sent(0), status: 503, with: "{}")
         FakeServer.answer("/api/me/day", from: sent(0), with: list("newer"))

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { TRIP, tripWorld } from './_tripworld.mjs';
 
 const HOME_ONLY = { home: { stops: ['PGP'] } };
-const HERE = { lat: 1.2915, lon: 103.7805 };
 
 const ROUTES = [
   { method: 'GET', path: '/api/me/next', waited: 1, withRows: 0 },
@@ -15,8 +14,6 @@ const ROUTES = [
   { method: 'GET', path: '/api/me', waited: 0, withRows: 0 },
   { method: 'GET', path: '/api/me/nearby', waited: 0, withRows: 0 },
   { method: 'GET', path: '/api/me/stops?codes=PGP', waited: 0, withRows: 0 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'location', ...HERE }, waited: 1, withRows: 0 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, waited: 2, withRows: 3 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'skipped' }, waited: 2, withRows: 3 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'away' }, waited: 2, withRows: 3 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'back' }, waited: 1, withRows: 1 },
@@ -48,6 +45,6 @@ test('a signal asks the Trip object before anything else it waits for, so its wa
   const asked = [];
   const { get } = env.TRIPS;
   env.TRIPS.get = (id) => ({ fetch: (url, init) => (asked.push(new URL(url).pathname), get(id).fetch(url, init)) });
-  await start('POST', '/api/me/signal', phone, { kind: 'left' });
+  await start('POST', '/api/me/signal', phone, { kind: 'skipped' });
   assert.deepEqual(asked.slice(0, 3), ['/day', '/update', '/rowed']);
 });

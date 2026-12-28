@@ -85,8 +85,8 @@ See [testing](docs/guides/testing.md) for CI, goldens and app commands.
   write `does not` or `’`. Export small pure functions for tests.
 - Keep JVM-testable Kotlin outside composables. Edit shared Swift under
   `apps/ios/Sources`, never through Mac symlinks. Build both apps.
-- Keep API routes under `/api`. Leave existing `terminus.rcn.sh` and
-  `rcn.sh` addresses alone. Migrations are additive. Never edit applied SQL.
+- Keep API routes under `/api`. Leave existing `rcn.sh` addresses alone.
+  Migrations are additive. Never edit applied SQL.
   `main` doesn't auto-deploy.
 - Preserve the exact layout of HTML, CSS, htm templates and
   `cloudflare.config.ts`. Code, translations and tests depend on it.

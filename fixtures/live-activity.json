@@ -39,7 +39,7 @@
   },
   "change-at-stop": {
     "phase": "waiting",
-    "phaseText": "Change buses",
+    "phaseText": "At the stop",
     "headline": "P · ~09:42",
     "line": "P ~09:42 at Kent Vale · arrive ~09:55 · 4 min early",
     "glance": "P ~09:42",
@@ -92,7 +92,7 @@
     "estimated": true,
     "gone": false,
     "late": false,
-    "staleAt": 1787794500
+    "staleAt": 1787795100
   },
   "class-late": {
     "phase": "heading",
@@ -192,21 +192,21 @@
   "missed": {
     "phase": "missed",
     "phaseText": "Missed it. Here's the next way there.",
-    "headline": "R2 · 09:51",
-    "line": "Missed the 09:44 · next R2 09:51, ~1 min late",
-    "glance": "R2 09:51",
+    "headline": "R2 · 09:54",
+    "line": "Missed it · next R2 09:54, ~4 min late",
+    "glance": "R2 09:54",
     "to": "GEA1000",
     "svc": "R2",
     "color": "#34a853",
     "stop": "PGP",
     "off": "UTown",
-    "leaveAt": 1787795100,
-    "departAt": 1787795460,
-    "arriveAt": 1787796030,
+    "leaveAt": 1787795280,
+    "departAt": 1787795640,
+    "arriveAt": 1787796210,
     "estimated": false,
     "gone": false,
     "late": true,
-    "staleAt": 1787795490
+    "staleAt": 1787795670
   },
   "once-from-home": {
     "phase": "heading",
@@ -265,43 +265,24 @@
     "late": true,
     "staleAt": 1787792910
   },
-  "riding-live": {
-    "phase": "riding",
-    "phaseText": "On the bus",
-    "headline": "On the D2",
-    "line": "On the D2 · off at UTown 09:15",
-    "glance": "Off 09:15",
-    "to": "GEA1000 @ UTown",
-    "svc": "D2",
-    "color": "#8e44c9",
-    "stop": "PGP",
-    "off": "UTown",
-    "leaveAt": null,
-    "departAt": 1787792760,
-    "arriveAt": 1787793300,
-    "estimated": false,
-    "gone": false,
-    "late": false,
-    "staleAt": 1787793300
-  },
   "riding": {
     "phase": "riding",
     "phaseText": "On the bus",
     "headline": "On the R2",
-    "line": "On the R2 · off at UTown ~09:51",
-    "glance": "Off ~09:51",
+    "line": "On the R2 · off at UTown ~09:53",
+    "glance": "Off ~09:53",
     "to": "GEA1000 @ UTown",
     "svc": "R2",
     "color": "#34a853",
     "stop": "PGP",
     "off": "UTown",
     "leaveAt": null,
-    "departAt": 1787794920,
-    "arriveAt": 1787795490,
+    "departAt": 1787795040,
+    "arriveAt": 1787795610,
     "estimated": true,
     "gone": false,
     "late": false,
-    "staleAt": 1787793300
+    "staleAt": 1787796000
   },
   "sgt-midnight-class": {
     "phase": "heading",

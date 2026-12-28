@@ -89,7 +89,7 @@ class SignOutTest {
     fun aPhoneUpdatedFrom3122StaysSignedIn() {
         Store(app).startWith("SITE")
         app.prefs.values -= "token-of"
-        app.prefs.values["server"] = "https://terminus.rcn.sh"
+        app.prefs.values["server"] = "https://old.example"
         forgetStatics()
         Servers.init(app)
         assertEquals(BuildConfig.SITE, Servers.base)

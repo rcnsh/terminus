@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
-const { Accounts, Answers, Arrivals, Crashes, Devices, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
+const { Accounts, Answers, Arrivals, Crashes, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
 const { Table } = await web('admin/parts.js');
@@ -797,26 +797,4 @@ test('a retry is a request inside a poll, not another poll, in the share answere
   assert.deepEqual(tiles['From the cache'], ['50', '50% of polls']);
   assert.equal(tiles['Requests to NUS, 14 days'][0], '100');
   assert.equal(tiles.Failed[1], '10.0% of requests');
-});
-
-test('the old ways in: a kind past the 100 rows listed still shows, with its requests', () => {
-  const legacy = [{ what: 'path', client: 'android/3.1', route: '/next', n: '90', last: '2026-10-23 02:00:00' }];
-  const legacyUnlisted = [
-    { what: 'path', n: 7, last: null },
-    { what: 'address', n: 2, last: '2026-10-22 02:00:00' },
-  ];
-  const shown = (analytics) =>
-    drawn(Devices, { analytics: { daily: [], ...analytics }, collect: { legacy: true } }).card('Still using the old ways in');
-  const rows = (card) =>
-    [...card.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].slice(0, 4).map((x) => x.textContent.trim()));
-  const cut = shown({ legacy, legacyUnlisted });
-  assert.deepEqual(rows(cut), [
-    ['The API’s paths from before 3.0', 'android/3.1', '/next', '90'],
-    ['The API’s paths from before 3.0', 'Not listed', '—', '7'],
-    ['The old address (terminus.rcn.sh)', 'Not listed', '—', '2'],
-  ]);
-  assert.match(cut.textContent, /Only the 100 rows with the most requests are listed/);
-  const whole = shown({ legacy });
-  assert.equal(rows(whole).length, 1);
-  assert.doesNotMatch(whole.textContent, /Only the 100/);
 });

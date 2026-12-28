@@ -88,10 +88,9 @@ for (const [name, title, points] of [
   ['class-walk', 'Walk · 3 min', 2],
   ['change-class', 'R2 · 09:06', 4],
   ['riding', 'On the R2', 3],
-  ['riding-live', 'On the D2', 3],
+  ['assumed-riding', 'On the D2', 3],
   ['change-riding', 'On the R2', 3],
   ['arrived', "You're here", 3],
-  ['riding-there', 'In GEA1000 @ UTown', 3],
   ['home', "You're home", 3],
   ['free', 'No classes today', 3],
   ['skipped-undo', 'No more classes today', 3],
@@ -121,7 +120,7 @@ for (const [name, title, points] of [
     setNow(NINE);
   });
 
-for (const name of ['riding-there', 'home', 'arrived'])
+for (const name of ['home', 'arrived'])
   test(`an old card does not name a trip that is over as the next one: ${name}`, async () => {
     const answer = fixture(name);
     setNow(Date.parse(answer.card.staleAt) + 1_000);

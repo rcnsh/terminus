@@ -119,7 +119,7 @@ private func meta(_ dir: URL) -> [String: Any] {
 }
 
 @Test func eachServerKeepsItsOwnMap() {
-    #expect(MapFiles.folder(for: "https://terminus.rcn.sh") == "terminus.rcn.sh")
+    #expect(MapFiles.folder(for: "https://old.example") == "old.example")
     #expect(MapFiles.folder(for: "http://localhost:8789") == "localhost-8789")
     #expect(MapFiles.folder(for: "nonsense") == "default")
 }

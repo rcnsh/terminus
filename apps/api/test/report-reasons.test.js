@@ -21,7 +21,7 @@ test('a bus to catch, from a leave-by or a trip, offers every reason', () => {
 });
 
 test('on the bus, its times or its stop can be off, but it did come', () => {
-  for (const name of ['riding', 'riding-live', 'change-riding'])
+  for (const name of ['riding', 'assumed-riding', 'change-riding'])
     assert.deepEqual(reasons(name), ['times-off', 'wrong-stop', ...WALK], name);
 });
 

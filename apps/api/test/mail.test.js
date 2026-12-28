@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { deviceAddedHtml, feedbackHtml, operatorHtml, signInHtml } from '../src/site/mail.ts';
 import { m, withLang } from '../src/i18n.ts';
 
-const origin = 'https://terminus.rcn.sh';
+const origin = 'https://terminus.run';
 const link = `${origin}/auth/verify?t=abc_DEF-123`;
 
 test('the website sign-in email has the code, the link as a button, and why it came', async () => {

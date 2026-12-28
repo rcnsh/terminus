@@ -32,7 +32,7 @@ private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-
         guard let (a, _) = try? golden(name), a.phase == "riding" else { return nil }
         return (name, a)
     }
-    #expect(rides.count >= 10)
+    #expect(rides.count >= 8)
     for (name, a) in rides {
         let stale = try #require(a.staleAt)
         let ride = try #require(a.card?.ride)

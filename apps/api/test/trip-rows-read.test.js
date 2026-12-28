@@ -25,10 +25,7 @@ const ANY_WRITE = /INSERT INTO trip_days/;
 
 const TAPS = [
   ['/api/me/signal', { kind: 'skipped' }],
-  ['/api/me/signal', { kind: 'left' }],
-  ['/api/me/signal', { kind: 'boarded' }],
-  ['/api/me/signal', { kind: 'missed' }],
-  ['/api/me/signal', { kind: 'arrived' }],
+  ['/api/me/signal', { kind: 'reset' }],
   ['/api/me/signal', { kind: 'away' }],
   ['/api/me/step', { trip: TRIP, to: null }],
 ];

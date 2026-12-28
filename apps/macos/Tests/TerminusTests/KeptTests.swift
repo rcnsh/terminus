@@ -247,7 +247,7 @@ extension TokenStoreTests {
         #expect(l.head == head, "\(name)")
         #expect(l.big == title, "\(name)")
         #expect(l.dimmed, "\(name)")
-        let asOf = parseISODate(name == "last-bus-warning" ? "2026-08-27T14:40:00Z" : "2026-08-27T01:00:00Z")!
+        let asOf = try #require(a.asOf.flatMap(parseISODate))
         #expect(l.status?.text == "Updated \(campusTime(asOf))", "\(name)")
     }
 }
