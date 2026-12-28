@@ -859,14 +859,21 @@ export function Favourites() {
     drawn.current = new Set(p.places.map((x) => x.key));
   });
   const isFull = p.places.length >= placeMax();
+  const page = useRef(null);
+  const form = useRef(null);
+  const isLeft = isFull && Boolean(form.current?.contains(document.activeElement));
+  useLayoutEffect(() => {
+    if (isLeft) focusSoon(() => page.current?.querySelector('h3'));
+  }, [isFull]);
   return html`
-    <div class="trips">
+    <div class="trips" ref=${page}>
       <${Group} title=${t('Your favourites')} hint=${isFull && t("That's the most favourites you can have. Remove one to add another.")}>
         ${p.places.length > 0 && html`<ul class="list group-body">${p.places.map((place) => html`<${Place} key=${place.key} place=${place} arriving=${drawn.current !== null && !drawn.current.has(place.key)} />`)}</ul>`}
         ${
           !isFull &&
           html`<form
           id="place-form"
+          ref=${form}
           class="field"
           onSubmit=${(e) => {
             e.preventDefault();

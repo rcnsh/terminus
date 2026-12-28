@@ -586,10 +586,11 @@ function Home({ nav }) {
   const yours = picked ? pickedStops : stop ? [stop] : [];
   const key = [picked?.code ?? '', picked ? '' : stop, walk].join();
   const initial = useRef(key);
+  const stopWas = useRef(stop);
   const applyHome = (x) => {
     const v = walk.trim() === '' ? NaN : Number(walk);
     if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
-    else if ((pickedHere || stop !== current[0]) && (stop || residenceFor(x.home))) x.home = homeWithStop(x.home, stop);
+    else if (pickedHere || stop !== stopWas.current) x.home = stop ? homeWithStop(x.home, stop) : null;
     if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
   };
   const saveHome = () => {

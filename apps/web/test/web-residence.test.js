@@ -339,6 +339,8 @@ test('setup: leaving a residence takes all its stops, and a second stop set by h
     [homeOf('SHEARES'), null, { stops: ['HSSML-OPP'], residence: null }],
     [homeOf('SHEARES'), '', null],
     [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, 'COM3', { stops: ['COM3', 'BIZ2'], residence: null }],
+    [{ stops: ['KR-MRT'], residence: null }, '', null],
+    [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, '', null],
     [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, null, { stops: ['KR-MRT', 'BIZ2'], residence: null }],
   ]) {
     const s = await setup(from);
@@ -347,6 +349,15 @@ test('setup: leaving a residence takes all its stops, and a second stop set by h
     await s.next();
     assert.deepEqual(s.puts.at(-1).body.home, saved, `${from.stops} then ${picked}`);
   }
+});
+
+test('setup: a home set on another device while no stop was picked here stays', async () => {
+  const s = await setup(null);
+  const home = { stops: ['KR-MRT'], residence: null };
+  s.P.profile.set({ ...s.P.profile.get(), home });
+  await drawn();
+  await s.next();
+  assert.deepEqual(s.home(), home);
 });
 
 test('setup: a stop or residence picked during the nearest-stop lookup stays', async () => {
@@ -387,6 +398,30 @@ test('the favourites form goes at the limit and comes back once one is removed',
   assert.deepEqual(await look(11), [true, false]);
   assert.deepEqual(await look(12), [false, true]);
   assert.deepEqual(await look(11), [true, false]);
+});
+
+test('adding the last favourite allowed moves focus from the form that goes to the heading, and one before it does not', async () => {
+  const to = (n) => CAMPUS.stops.slice(0, n).map(({ code, name }, i) => ({ key: `p${i}`, label: name.slice(0, 24), to: code }));
+  const s = await open(null, { part: 'Favourites' });
+  const addTo = async (n) => {
+    s.P.profile.set({ ...s.P.profile.get(), places: to(n) });
+    await drawn();
+    const box = s.$('#place-form input');
+    box.focus();
+    box.value = CAMPUS.stops[n].code;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await drawn();
+    s.$('#place-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await drawn();
+    await drawn();
+    assert.equal(s.P.profile.get().places.length, n + 1);
+    return box;
+  };
+  const box = await addTo(10);
+  assert.equal(document.activeElement, box);
+  await addTo(11);
+  assert.equal(s.$('#place-form'), null);
+  assert.equal(document.activeElement, s.$('.trips-group h3'));
 });
 
 test('Setup: a walk that is not a whole number in range is refused with a message, and so is an empty box', async () => {
