@@ -901,7 +901,7 @@ test('the marks: the first step ends its wait before the account, which has its 
 });
 
 const EMAIL = { email: 'a@u.nus.edu', anonymous: false, onboarding: null };
-const A_HOME = { ...MADE.profile, version: 4, home: { stops: ['PGPR', 'PGP'] }, walkPace: 'fast' };
+const A_HOME = { ...MADE.profile, version: 4, home: { stops: ['PGPR', 'PGP'], residence: 'PGP' }, walkPace: 'fast' };
 const chosenHome = () => document.querySelectorAll('.ob-tile[aria-checked="true"]').length;
 const previewText = () => document.querySelector('.side-preview')?.textContent ?? '';
 

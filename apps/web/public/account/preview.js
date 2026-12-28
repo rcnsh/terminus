@@ -412,8 +412,7 @@ export const REPORT_REASONS = [
 
 const NUS_REASONS = new Set(['never-came', 'times-off']);
 
-export const reasonsFor = (card) =>
-  Array.isArray(card?.reasons) ? REPORT_REASONS.filter(([key]) => card.reasons.includes(key)) : REPORT_REASONS;
+export const reasonsFor = (card) => (card ? REPORT_REASONS.filter(([key]) => card.reasons.includes(key)) : REPORT_REASONS);
 
 export function Report({ answer, anonymous = false, email = null, onAddEmail = () => location.assign('/account/?add=1&next=/app/') }) {
   const [open, setOpen] = useState(false);
