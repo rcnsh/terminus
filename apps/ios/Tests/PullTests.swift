@@ -47,7 +47,7 @@ final class PullTests: XCTestCase {
     @MainActor func testNearbyOpenedAgainAsksNoSoonerThanStayingWould() {
         let now = Date()
         XCTAssertEqual(NearbyTabModel.waitOnOpening(lastOK: nil, now: now), 0)
-        XCTAssertEqual(NearbyTabModel.waitOnOpening(lastOK: now.addingTimeInterval(-4), now: now), AppModel.pollS - 4, accuracy: 0.001)
+        XCTAssertEqual(NearbyTabModel.waitOnOpening(lastOK: now.addingTimeInterval(-4), now: now), AppModel.pollGap - 4, accuracy: 0.001)
         XCTAssertEqual(NearbyTabModel.waitOnOpening(lastOK: now.addingTimeInterval(-15), now: now), 0)
         XCTAssertEqual(NearbyTabModel.waitOnOpening(lastOK: now.addingTimeInterval(-600), now: now), 0)
         XCTAssertEqual(NearbyTabModel.waitOnOpening(lastOK: now.addingTimeInterval(60), now: now), 0)

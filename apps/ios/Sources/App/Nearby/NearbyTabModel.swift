@@ -12,6 +12,7 @@ final class NearbyTabModel {
     private(set) var error: String?
     private(set) var fetchedAt: Date?
     private var answeredAt: Date?
+    var clock: () -> Date = { Date() }
     var onScreen = false { didSet { if oldValue, !onScreen { dropSecond() } } }
 
     private var loadTask: Task<Void, Never>?
@@ -112,7 +113,7 @@ final class NearbyTabModel {
             newestShown = mine
             TripSync.nearbyFetched(data, token: token, placed: place != nil && Api.takesPlace(acc: acc))
             self.stops = stops
-            fetchedAt = Date()
+            fetchedAt = clock()
             answeredAt = fetchedAt
             error = nil
         } catch let e as ApiError where e.status == 401 {
@@ -131,14 +132,14 @@ final class NearbyTabModel {
     }
 
     func pull() async -> PullOutcome {
-        let start = Date()
+        let start = clock()
         if !Pull.shouldFetch(lastOK: answeredAt, now: start) { return .upToDate(nextInS: nil) }
         await load()
         return (answeredAt ?? .distantPast) >= start ? .updated : .failed
     }
 
     func poll() async {
-        let wait = Self.waitOnOpening(lastOK: answeredAt, now: Date())
+        let wait = Self.waitOnOpening(lastOK: answeredAt, now: clock())
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         var waiting = wait == 0
         var older = loadTask
@@ -153,6 +154,6 @@ final class NearbyTabModel {
 
     static func waitOnOpening(lastOK: Date?, now: Date) -> TimeInterval {
         guard let lastOK, !Pull.shouldFetch(lastOK: lastOK, now: now) else { return 0 }
-        return max(0, AppModel.pollS - now.timeIntervalSince(lastOK))
+        return max(0, AppModel.pollGap - now.timeIntervalSince(lastOK))
     }
 }
