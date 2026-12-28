@@ -56,7 +56,7 @@ final class SkyPull {
 }
 
 @MainActor
-private final class FrameTicker: NSObject {
+final class FrameTicker: NSObject {
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private let tick: @MainActor (CGFloat) -> Bool

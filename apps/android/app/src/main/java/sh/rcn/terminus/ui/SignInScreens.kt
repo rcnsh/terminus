@@ -59,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,14 +68,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -124,11 +130,19 @@ internal fun WelcomeScreen(
     }
     val start = remember { MutableInteractionSource() }
     val signIn = remember { MutableInteractionSource() }
+    val moves = LocalMoves.current
+    var middle by remember { mutableFloatStateOf(0f) }
+    var toMiddle by remember { mutableFloatStateOf(0f) }
     LifecycleStartEffect(Unit) {
         onShown()
-        onStopOrDispose {}
+        onStopOrDispose { moves.endOpening() }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+    LaunchedEffect(message) { if (message != null) moves.endOpening() }
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .onPlaced { middle = it.positionInRoot().y + it.size.height / 2f }
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    ) {
         val livery = (maxHeight * 0.4f).coerceIn(240.dp, 360.dp)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
@@ -137,16 +151,35 @@ internal fun WelcomeScreen(
             Row(
                 Modifier.fillMaxWidth()
                     .moved { move, ms -> if (move is Move.Enter) alpha = 1f - SetupMotion.Enter.language.at(ms) }
+                    .opens(SetupMotion.Open.language, rise = 0f)
                     .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
                 LanguageSwitch(onLang)
             }
             Box(Modifier.fillMaxWidth().height(livery)) {
-                Livery(Modifier.matchParentSize())
+                Livery(
+                    Modifier.matchParentSize().moved { move, ms ->
+                        if (move is Move.Open) {
+                            val open = SetupMotion.Open.livery.at(ms)
+                            alpha = if (open > 0f) 1f else 0f
+                            transformOrigin = TransformOrigin(0.5f, 1f - (MARK_SIDE / 2 + MARK_HALO).toPx() / size.height)
+                            translationY = toMiddle * (1f - SetupMotion.Open.climb.at(ms))
+                            scaleX = open
+                            scaleY = open
+                        }
+                    }
+                )
                 Box(
                     Modifier.align(Alignment.BottomCenter)
+                        .onPlaced { toMiddle = middle - it.positionInRoot().y - it.size.height / 2f }
                         .moved { move, ms ->
+                            if (move is Move.Open) {
+                                alpha = SetupMotion.Open.tile.at(ms)
+                                translationY = toMiddle * (1f - SetupMotion.Open.climb.at(ms))
+                                scaleX = SetupMotion.Open.markScale(ms)
+                                scaleY = scaleX
+                            }
                             if (move is Move.Enter)
                                 leave(
                                     SetupMotion.Enter.mark.at(ms),
@@ -154,13 +187,26 @@ internal fun WelcomeScreen(
                                     to = SetupMotion.Enter.MARK_SHRINK,
                                 )
                         }
-                        .background(bg, RoundedCornerShape(30.dp))
-                        .padding(6.dp)
+                        .drawBehind {
+                            val shown = if (moves.move is Move.Open) SetupMotion.Open.climb.at(moves.ms) else 1f
+                            drawRoundRect(bg, cornerRadius = CornerRadius(30.dp.toPx()), alpha = shown)
+                        }
+                        .padding(MARK_HALO)
                 ) {
-                    BrandMark(Modifier.size(92.dp).shadow(16.dp, RoundedCornerShape(24.dp)))
+                    BrandMark(
+                        Modifier.size(MARK_SIDE).graphicsLayer {
+                            val lifted = if (moves.move is Move.Open) SetupMotion.Open.pole.at(moves.ms) else 1f
+                            shadowElevation = 16.dp.toPx() * lifted
+                            shape = RoundedCornerShape(24.dp)
+                            clip = true
+                        }
+                    ) {
+                        val ms = if (moves.move is Move.Open) moves.ms else MotionClock.REST
+                        MarkParts(SetupMotion.Open.pole.at(ms), SetupMotion.Open.flag.at(ms), SetupMotion.Open.dot.at(ms))
+                    }
                 }
             }
-            Box(words.padding(top = 16.dp)) {
+            Box(words.opens(SetupMotion.Open.wordmark).padding(top = 16.dp)) {
                 Wordmark(MaterialTheme.typography.displaySmall.copy(fontSize = 46.sp, letterSpacing = (-1).sp))
             }
             Text(
@@ -168,9 +214,9 @@ internal fun WelcomeScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = words.padding(horizontal = 40.dp, vertical = 8.dp),
+                modifier = words.opens(SetupMotion.Open.tagline).padding(horizontal = 40.dp, vertical = 8.dp),
             )
-            Row(words.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(words.opens(SetupMotion.Open.badges).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 LIVERY.forEach { (svc, color) -> BusBadge(svc, color, 13.sp, pad = 7.dp) }
             }
             Spacer(Modifier.height(32.dp))
@@ -180,7 +226,7 @@ internal fun WelcomeScreen(
                 Button(
                     onClick = onStart,
                     enabled = !busy,
-                    modifier = Modifier.pressed(start).fillMaxWidth().heightIn(min = 52.dp),
+                    modifier = Modifier.opens(SetupMotion.Open.start).pressed(start).fillMaxWidth().heightIn(min = 52.dp),
                     interactionSource = start,
                 ) {
                     Text(
@@ -192,12 +238,12 @@ internal fun WelcomeScreen(
                 LineButton(
                     onClick = onSignIn,
                     enabled = !busy,
-                    modifier = Modifier.pressed(signIn).fillMaxWidth().heightIn(min = 52.dp),
+                    modifier = Modifier.opens(SetupMotion.Open.signIn).pressed(signIn).fillMaxWidth().heightIn(min = 52.dp),
                     interactionSource = signIn,
                 ) {
                     Text(stringResource(R.string.sign_in))
                 }
-                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.opens(SetupMotion.Open.links).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onPair, enabled = !busy) { Text(stringResource(R.string.pair_instead)) }
                     TextButton(onClick = { ctx.openWeb("${BuildConfig.SITE}/privacy") }) {
                         Text(stringResource(R.string.privacy), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -207,6 +253,9 @@ internal fun WelcomeScreen(
         }
     }
 }
+
+private val MARK_SIDE = 92.dp
+private val MARK_HALO = 6.dp
 
 internal val LIVERY =
     listOf(
@@ -226,24 +275,25 @@ private fun Livery(modifier: Modifier) {
     val moves = LocalMoves.current
     val side = trailing()
     Canvas(modifier.clipToBounds()) {
-        val ms = moves.ms.takeIf { moves.move is Move.Enter }
+        val move = moves.move
+        val ms = moves.ms.takeIf { move is Move.Enter }
         val rise = minOf(size.width * 0.25f, 110.dp.toPx())
         val unit = size.height / 300f
         val left = size.height - 60 * unit + rise / 2
-        val right = left - rise
         val stripes = LIVERY.filter { it.first != "P" }.asReversed()
         fun strip(drawn: Int, from: Float, to: Float, color: Color) {
             val pulled =
                 if (ms == null) 0f
                 else SetupMotion.Enter.stripes.at(ms, SetupMotion.stripeTurn(drawn, stripes.size + 1)) * SetupMotion.Enter.STRIPE_PULL
             if (pulled >= 1f) return
+            fun y(x: Float, up: Float) = left - rise * x / size.width - up
             translate(left = -side * pulled * size.width, top = pulled * rise) {
                 drawPath(
                     Path().apply {
-                        moveTo(0f, left - from)
-                        lineTo(size.width, right - from)
-                        lineTo(size.width, right - to - 1f)
-                        lineTo(0f, left - to - 1f)
+                        moveTo(0f, y(0f, from))
+                        lineTo(size.width, y(size.width, from))
+                        lineTo(size.width, y(size.width, to + 1f))
+                        lineTo(0f, y(0f, to + 1f))
                         close()
                     },
                     color,

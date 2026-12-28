@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -119,15 +120,23 @@ fun Wordmark(style: TextStyle) {
     )
 }
 
+internal class MarkParts(val pole: Float = 1f, val flag: Float = 1f, val dot: Float = 1f)
+
 @Composable
-fun BrandMark(modifier: Modifier = Modifier) {
+internal fun BrandMark(modifier: Modifier = Modifier, parts: () -> MarkParts = { MarkParts() }) {
     Canvas(modifier) {
         val u = size.minDimension / 64f
         val orange = Color(0xFFFB923C)
         drawRoundRect(Color(0xFF1C1917), cornerRadius = CornerRadius(15 * u))
-        drawRoundRect(orange, Offset(14 * u, 14 * u), Size(36 * u, 9 * u), CornerRadius(4.5f * u))
-        drawRoundRect(orange, Offset(27.5f * u, 14 * u), Size(9 * u, 36 * u), CornerRadius(4.5f * u))
-        drawCircle(Color(0xFFFAFAF9), radius = 4.5f * u, center = Offset(44 * u, 37 * u))
+        val built = parts()
+        val dot = SetupMotion.Open.DOT_FROM + (1f - SetupMotion.Open.DOT_FROM) * built.dot
+        scale(built.flag, 1f, Offset(32 * u, 18.5f * u)) {
+            drawRoundRect(orange, Offset(14 * u, 14 * u), Size(36 * u, 9 * u), CornerRadius(4.5f * u))
+        }
+        scale(1f, built.pole, Offset(32 * u, 50 * u)) {
+            drawRoundRect(orange, Offset(27.5f * u, 14 * u), Size(9 * u, 36 * u), CornerRadius(4.5f * u))
+        }
+        drawCircle(Color(0xFFFAFAF9), radius = 4.5f * u * dot, center = Offset(44 * u, 37 * u), alpha = built.dot)
     }
 }
 
