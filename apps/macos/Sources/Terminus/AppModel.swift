@@ -398,11 +398,22 @@ final class AppModel {
     private func answered(_ action: CardAction, on date: String, press: Int, for token: String) {
         switch action.id {
         case "skipped": todayState.leaveOut(action.trip, on: date, press: press)
+        case "reset":
+            holdRow(action.trip, on: date)
+            todayState.putBack(action.trip, on: date, press: press)
         case "away": todayState.skipDay(on: date, press: press)
         case "back": todayState.unskipDay()
         default: return
         }
         keepDay(for: token)
+    }
+
+    private func holdRow(_ key: String, on date: String?) {
+        if day?.date == date, let row = DayPlan.row(key, of: day?.raw) {
+            takenRows[key] = (date, row)
+        } else if takenRows[key]?.date != date {
+            takenRows[key] = nil
+        }
     }
 
     private func keepDay(for token: String) {
@@ -500,11 +511,7 @@ final class AppModel {
         else { return }
         removeFailed = nil
         keepDay(for: token)
-        if let row = DayPlan.row(item.key, of: day?.raw) {
-            takenRows[item.key] = (removal.date, row)
-        } else if takenRows[item.key]?.date != removal.date {
-            takenRows[item.key] = nil
-        }
+        holdRow(item.key, on: removal.date)
         removedTask?.cancel()
         removedTask = Task {
             try? await Task.sleep(for: .seconds(6))

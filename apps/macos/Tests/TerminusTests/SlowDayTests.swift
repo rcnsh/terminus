@@ -645,6 +645,39 @@ extension TokenStoreTests {
         #expect(app.day?.date == next)
     }
 
+    @MainActor private func pressTheCardsUndo(in app: AppModel) async {
+        let asked = FakeServer.waiting("/api/me/signal")
+        app.signal(CardAction(id: "reset", label: "", trip: "b"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == asked + 1 }
+    }
+
+    @MainActor @Test(arguments: [true, false]) func theCardsUndoPutsAClassBackThoughNoListComes(_ theListLostIt: Bool) async throws {
+        let app: AppModel
+        if theListLostIt {
+            app = try await removedAndGoneFromTheList()
+        } else {
+            app = await today("abc")
+            FakeServer.answer("/api/me/day", status: 503)
+            await pressNotGoing(in: app)
+            try await answerNext(200, in: app)
+        }
+        defer { quit(app) }
+        app.removed = nil
+        await pressTheCardsUndo(in: app)
+        try await answerNext(500, in: app)
+        expect("ac", in: app, "the card's Undo failed")
+        await pressTheCardsUndo(in: app)
+        try await takeTheNewestPress(in: app)
+        expect("abc", in: app, "the card's Undo was taken")
+        await skipTheDay(in: app)
+        try await takeTheNewestPress(in: app)
+        expect("", in: app, "the day skipped since")
+        app.signal(CardAction(id: "back", label: "", trip: "day"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 1 }
+        try await takeTheNewestPress(in: app)
+        expect("abc", in: app, "back on campus")
+    }
+
     @MainActor @Test func aRowOnlyAFailedUndoShowedGoesWhenEverythingSinceFails() async throws {
         let app = try await removedAndGoneFromTheList()
         defer { quit(app) }

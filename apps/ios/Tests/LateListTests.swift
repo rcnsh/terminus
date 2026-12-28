@@ -1330,10 +1330,81 @@ private let whole = [morning, gapHome, afternoon, home]
         }
     }
 
+    private var cardUndo: CardAction { CardAction(id: "reset", label: "", trip: afternoon) }
+
+    private func takeTheNewestPress(_ app: AppModel) async throws {
+        let lists = FakeServer.waiting(FakeServer.day)
+        await release(signal, newest(signal), say: reply(try answer("class-walk")))
+        await out(FakeServer.day, lists + 1)
+        await release(FakeServer.day, lists, say: .init(status: 503))
+        await settled { !app.signalling }
+    }
+
+    func testTheCardsUndoPutsAClassBackThoughNoListComes() async throws {
+        for theListLostIt in [false, true] {
+            let app: AppModel
+            if theListLostIt {
+                app = try await removedThenListed()
+            } else {
+                app = try await today()
+                await press(CardAction(id: "skipped", label: "", trip: afternoon), on: app)
+                try await takeTheNewestPress(app)
+            }
+            if let note = app.removed { app.dismissRemoved(note) }
+            let what = "the list lost it: \(theListLostIt)"
+            await press(cardUndo, on: app)
+            await release(signal, 0, say: .init(status: 500))
+            await settled { !app.signalling }
+            await assertEverywhere(without, on: app, "the card's Undo failed, \(what)")
+            await askForAList(app)
+            await press(cardUndo, on: app)
+            try await takeTheNewestPress(app)
+            await assertEverywhere(whole, on: app, "taken, \(what)")
+            await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
+            await assertEverywhere(whole, on: app, "an older list landed, \(what)")
+            await press(away, on: app)
+            try await takeTheNewestPress(app)
+            await assertEverywhere([], on: app, "the day skipped since, \(what)")
+            await press(CardAction(id: "back", label: "", trip: "day"), on: app)
+            try await takeTheNewestPress(app)
+            await assertEverywhere(whole, on: app, "back on campus, \(what)")
+        }
+    }
+
+    func testTheCardsUndoPutsBackAClassRemovedBeforeARestart() async throws {
+        for skipping in [false, true] {
+            var app = try await today()
+            try await remove(afternoon, from: app)
+            try await takeTheNewestPress(app)
+            if skipping {
+                await press(away, on: app)
+                try await takeTheNewestPress(app)
+            }
+            app = restarted()
+            await assertEverywhere(skipping ? [] : without, on: app, "restarted, skipping: \(skipping)")
+            await askForAList(app)
+            await press(cardUndo, on: app)
+            try await takeTheNewestPress(app)
+            let back = skipping ? [afternoon] : whole
+            await assertEverywhere(back, on: app, "put back, skipping: \(skipping)")
+            await release(FakeServer.day, 0, say: reply(try list(without: skipping ? whole : [afternoon])))
+            await assertEverywhere(back, on: app, "an older list landed, skipping: \(skipping)")
+        }
+    }
+
+    func testTheCardsUndoOfANotGoingOnAnAlertPutsTheClassBack() async throws {
+        let app = try await today()
+        app.leaveOut(afternoon, on: "2026-08-27", press: app.pressed())
+        await assertEverywhere(without, on: app, "Not going was taken")
+        await press(cardUndo, on: app)
+        try await takeTheNewestPress(app)
+        await assertEverywhere(whole, on: app, "the card's Undo was taken")
+    }
+
     func testTheKeptListFollowsTheLastPressTakenInEveryReplyOrder() throws {
         let day = "2026-08-27"
         let orders = [0, 1, 2].flatMap { a in [0, 1, 2].filter { $0 != a }.map { b in [a, b, 3 - a - b] } }
-        for isSkipped in [false, true] {
+        for (isSkipped, onCard) in [(false, false), (true, false), (false, true), (true, true)] {
             for order in orders {
                 for outcomes in 0..<8 {
                     (KeptDay.asked, Shared.lastDay) = (.init(last: KeptDay.asked.last), nil)
@@ -1341,7 +1412,7 @@ private let whole = [morning, gapHome, afternoon, home]
                     func mark() { KeptDay.mark(afternoon, on: day, as: state.keptMark(afternoon, on: day)) }
                     func remove() throws -> TodayState.Removal {
                         let row = try XCTUnwrap(state.day?.items.first { $0.key == afternoon })
-                        KeptDay.removing(afternoon, on: day)
+                        KeptDay.holdRow(afternoon, on: day)
                         return try XCTUnwrap(state.remove(row))
                     }
                     func show(_ data: Data) throws {
@@ -1361,21 +1432,26 @@ private let whole = [morning, gapHome, afternoon, home]
                     let first = try XCTUnwrap(state.undoRemoval())
                     mark()
                     let removal = try remove()
-                    let second = try XCTUnwrap(state.undoRemoval())
+                    let second = onCard ? nil : try XCTUnwrap(state.undoRemoval())
+                    let cardUndo = state.press()
                     mark()
                     for n in order {
                         let isTaken = outcomes & (1 << n) != 0
                         switch n {
                         case 1: if isTaken { state.removalTaken(removal) } else { _ = state.removalFailed(removal) }
+                        case 2 where onCard:
+                            guard isTaken else { break }
+                            KeptDay.holdRow(afternoon, on: day)
+                            state.putBack(afternoon, on: day, press: cardUndo)
                         default:
-                            let undo = n == 0 ? first : second
+                            let undo = try n == 0 ? first : XCTUnwrap(second)
                             if isTaken { state.undoTaken(undo) } else { _ = state.undoFailed(undo) }
                         }
                         mark()
                     }
                     let isBack = [2, 1, 0].first { outcomes & (1 << $0) != 0 }.map { $0 != 1 } ?? false
                     let rows = isSkipped ? (isBack ? [afternoon] : []) : (isBack ? whole : without)
-                    let what = "skipped: \(isSkipped), replies \(order), taken \(String(outcomes, radix: 2))"
+                    let what = "skipped: \(isSkipped), on the card: \(onCard), replies \(order), taken \(String(outcomes, radix: 2))"
                     XCTAssertEqual(state.day?.items.map(\.key), rows, what)
                     XCTAssertEqual(WidgetStore.day()?.items.map(\.key), rows, "kept, \(what)")
                 }
