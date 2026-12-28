@@ -170,7 +170,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                     snap.nearbyAt
                         ?.takeIf { now0 - it in 0..WidgetModes.KEEP_MS }
                         ?.let { at ->
-                            NearbyView.of(paired, snap.nearbyStops, chosen.swap, at, null, 0, now0)
+                            NearbyView.of(paired, snap.nearbyStops, chosen.swap, at, error, 0, now0)
                         }
                 },
             )
