@@ -133,9 +133,12 @@ final class SystemUITests: XCTestCase {
         if allow.waitForExistence(timeout: 8) { allow.tap() }
         XCTAssertTrue(app.tabBars.buttons.firstMatch.waitForExistence(timeout: 10))
         sleep(3)
+        stubPost("/__stub/class?in=20")
+        addTeardownBlock { stubPost("/__stub/class?in=50") }
         let leave = apiJSON("GET", "/api/me/next", token: token)?["leave"] as? [String: Any]
-        guard let leaveAt = leave?["at"] as? String else { throw XCTSkip("the stub's plan now has no trip to start") }
-        stubPost("/__stub/at?t=\(leaveAt)")
+        stubPost("/__stub/at?t=\(try XCTUnwrap(leave?["at"] as? String))")
+        let card = apiJSON("GET", "/api/me/next", token: token)?["card"] as? [String: Any]
+        XCTAssertEqual(card?["phase"] as? String, "heading", "the trip has started")
         app.terminate()
         app.launchEnvironment["TERMINUS_RESET"] = "0"
         app.launch()
