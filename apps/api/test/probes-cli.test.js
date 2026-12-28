@@ -55,23 +55,27 @@ for (const [script, flag] of [
   });
 }
 
-async function onSite(t, script, args, buses, onOutput = () => {}) {
+async function onSite(t, script, args, buses, onOutput = () => {}, hangs = null) {
   const asked = [];
+  let child = null;
   const server = createServer((req, res) => {
     asked.push(`${req.method} ${req.url}`);
+    if (hangs && req.url.startsWith(hangs)) return void child.kill('SIGINT');
     const [status, body] = req.url.startsWith('/api/buses') ? buses : [200, req.url === '/api/auth/anon' ? { token: 'k' } : { routes: {} }];
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  t.after(() => server.close());
-  const child = spawn(process.execPath, [`${PROBES}${script}.mjs`, '--site', `http://127.0.0.1:${server.address().port}`, ...args], {
+  t.after(() => (server.closeAllConnections(), server.close()));
+  child = spawn(process.execPath, [`${PROBES}${script}.mjs`, '--site', `http://127.0.0.1:${server.address().port}`, ...args], {
     timeout: 20_000,
     killSignal: 'SIGKILL',
   });
   let stdout = '';
   child.stdout.setEncoding('utf8').on('data', (text) => onOutput((stdout += text), child));
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (text) => onOutput((stderr += text), child));
   const [code, signal] = await new Promise((ok) => child.on('close', (...how) => ok(how)));
-  return { code, signal, stdout, asked };
+  return { code, signal, stdout, stderr, asked };
 }
 
 for (const [state, buses, said] of [
@@ -91,6 +95,32 @@ for (const [state, buses, said] of [
     assert.equal(res.asked.at(-1), 'DELETE /api/me');
   });
 }
+
+for (const script of ['record_eta', 'record_buses'])
+  for (const path of ['/api/campus', '/api/buses'])
+    test(`${script} stops at once on Ctrl-C with a request to ${path} unanswered, and deletes its account`, async (t) => {
+      const dir = mkdtempSync(join(tmpdir(), 'record-'));
+      t.after(() => rmSync(dir, { recursive: true }));
+      const began = Date.now();
+      const res = await onSite(t, script, ['--out', join(dir, 'x'), 'A1'], [200, { buses: [] }], undefined, path);
+      assert.ok(Date.now() - began < 10_000);
+      assert.equal(res.signal, null);
+      assert.equal(res.stderr, '');
+      assert.equal(res.asked.at(-1), 'DELETE /api/me');
+      if (script === 'record_buses') assert.match(res.stdout, /every 5 s, stopped early\n[^]*0 requests failed/);
+    });
+
+test('record_buses backs off after a failed round, and Ctrl-C ends the wait with its report', async (t) => {
+  let pressed = 0;
+  const res = await onSite(t, 'record_buses', ['A1', 'D1'], [500, {}], (said, child) => {
+    if (!pressed && said.includes('2 requests failed, waiting 20 s')) pressed = (child.kill('SIGTERM'), Date.now());
+  });
+  assert.ok(pressed, res.stderr);
+  assert.ok(Date.now() - pressed < 10_000);
+  assert.match(res.stdout, /stopped early\n[^]*2 requests failed/);
+  assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 2);
+  assert.equal(res.asked.at(-1), 'DELETE /api/me');
+});
 
 test('record_buses counts the readings of a moving bus', async (t) => {
   const buses = [

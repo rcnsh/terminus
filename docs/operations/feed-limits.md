@@ -127,7 +127,7 @@ Two recorders read a live site's API instead, so the Worker's cache, gate
 and breakers apply to them too:
 
 - `record_buses.mjs` reads `/api/buses` every 5 s per service, for at most
-  60 minutes.
+  60 minutes. After an error it waits 20 s, doubling to 5 minutes.
 - `record_eta.mjs` reads `/api/buses` at most every 20 s per service and one
   `/api/arrivals` board at most every 10 s (15 s unless told otherwise),
   until a clock time at most a day away. While no bus is out it asks only

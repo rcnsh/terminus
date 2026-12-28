@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { writeFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
 import { haversineM } from '../../src/geo.ts';
 import { cli } from './cli.mjs';
 
@@ -19,8 +20,15 @@ const EVERY_MS = 5_000;
 const BACK_M = 60;
 const AHEAD_M = 100;
 const AHEAD_MPS = 20;
+const FIRST_BACKOFF_MS = 20_000;
+const MAX_BACKOFF_MS = 5 * 60_000;
 const TIMEOUT_MS = 15_000;
 const within = () => AbortSignal.timeout(TIMEOUT_MS);
+const stopping = new AbortController();
+const untilStopped = () => AbortSignal.any([stopping.signal, within()]);
+const sleep = (ms) => wait(ms, undefined, { signal: stopping.signal }).catch(() => {});
+
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => stopping.abort());
 
 function lengthOf(line) {
   let total = 0;
@@ -42,28 +50,39 @@ async function record() {
   let failed = 0;
   let routes = {};
   try {
-    const campus = await (await fetch(`${SITE}/api/campus`, { headers, signal: within() })).json();
+    const campus = await (await fetch(`${SITE}/api/campus`, { headers, signal: untilStopped() })).json();
     routes = Object.fromEntries(
       SERVICES.map((s) => [s, { line: campus.routes?.[s]?.line ?? [], loop: campus.routes?.[s]?.loop === true }]),
     );
     const end = Date.now() + MINUTES * 60_000;
-    while (Date.now() < end) {
+    let backoff = 0;
+    while (!stopping.signal.aborted && Date.now() < end) {
       const tick = Date.now();
+      const failedBefore = failed;
       await Promise.all(
         SERVICES.map(async (svc) => {
           try {
-            const r = await fetch(`${SITE}/api/buses?svc=${encodeURIComponent(svc)}`, { headers, signal: within() });
+            const r = await fetch(`${SITE}/api/buses?svc=${encodeURIComponent(svc)}`, { headers, signal: untilStopped() });
             if (!r.ok) return void failed++;
             const d = await r.json();
             const colo = r.headers.get('cf-ray')?.split('-')[1] ?? '?';
             for (const b of d.buses ?? []) rows.push({ t: tick, svc, colo, ...b });
           } catch {
-            failed++;
+            if (!stopping.signal.aborted) failed++;
           }
         }),
       );
-      await new Promise((ok) => setTimeout(ok, Math.max(0, EVERY_MS - (Date.now() - tick))));
+      if (failed > failedBefore) {
+        backoff = Math.min(MAX_BACKOFF_MS, backoff ? backoff * 2 : FIRST_BACKOFF_MS);
+        console.error(`${failed - failedBefore} requests failed, waiting ${backoff / 1000} s`);
+        await sleep(Math.min(backoff, Math.max(0, end - Date.now())));
+      } else {
+        backoff = 0;
+        await sleep(Math.max(0, EVERY_MS - (Date.now() - tick)));
+      }
     }
+  } catch (err) {
+    if (!stopping.signal.aborted) throw err;
   } finally {
     await fetch(`${SITE}/api/me`, { method: 'DELETE', headers, signal: within() }).catch(() => {});
   }
@@ -130,7 +149,7 @@ const trace = await record();
 if (OUT) writeFileSync(OUT, JSON.stringify(trace));
 const { table, bad } = check(trace);
 const moving = trace.rows.filter((r) => r.moving).length;
-console.log(`## Live buses on ${SITE}: ${MINUTES} min, every ${EVERY_MS / 1000} s\n`);
+console.log(`## Live buses on ${SITE}: ${MINUTES} min, every ${EVERY_MS / 1000} s${stopping.signal.aborted ? ', stopped early' : ''}\n`);
 console.log(
   `A *move* is a reading whose \`along\` differs from the bus's previous one on its line. A move is flagged when it goes back more than ${BACK_M} m, or forward more than ${AHEAD_M} m + ${AHEAD_MPS} m/s since the previous one: a switch to the other side of the road, or a jump.\n`,
 );

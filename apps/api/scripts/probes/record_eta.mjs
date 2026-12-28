@@ -40,6 +40,7 @@ const MAX_BACKOFF_MS = 5 * 60_000;
 const TIMEOUT_MS = 15_000;
 const within = () => AbortSignal.timeout(TIMEOUT_MS);
 const stopping = new AbortController();
+const untilStopped = () => AbortSignal.any([stopping.signal, within()]);
 const sleep = (ms) => wait(ms, undefined, { signal: stopping.signal }).catch(() => {});
 
 mkdirSync(dirname(OUT), { recursive: true });
@@ -60,7 +61,7 @@ async function main() {
   const headers = { authorization: `Bearer ${token}`, 'x-terminus-client': 'probe/1' };
   const get = async (path) => {
     const t0 = Date.now();
-    const r = await fetch(`${SITE}${path}`, { headers, signal: within() });
+    const r = await fetch(`${SITE}${path}`, { headers, signal: untilStopped() });
     const t = Date.now();
     if (!r.ok) {
       write({ k: 'fail', t, path, status: r.status });
@@ -140,11 +141,14 @@ async function main() {
         }
         backoff = 0;
       } catch (err) {
+        if (stopping.signal.aborted) break;
         backoff = Math.min(MAX_BACKOFF_MS, backoff ? backoff * 2 : 20_000);
         log(`failed (${err instanceof Error ? err.message : String(err)}), waiting ${backoff / 1000} s`);
         await sleep(backoff);
       }
     }
+  } catch (err) {
+    if (!stopping.signal.aborted) throw err;
   } finally {
     await fetch(`${SITE}/api/me`, { method: 'DELETE', headers, signal: within() }).catch(() => {});
     log('stopped; anonymous account deleted');
