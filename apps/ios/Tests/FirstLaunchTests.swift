@@ -37,10 +37,30 @@ struct FirstLaunchTests {
         #expect(launch.piecesMs == FirstLaunch.overMs, "it does not start again")
     }
 
+    @Test func aFreezeHoldsItInPlaceInsteadOfSkippingAhead() {
+        let launch = FirstLaunch(plays: true, calm: false)
+        launch.advance(by: 16)
+        #expect(launch.piecesMs == 0, "it has not begun")
+        launch.begin()
+        launch.advance(by: 100)
+        launch.advance(by: 700)
+        #expect(launch.piecesMs == 2 * FirstLaunch.longestStepMs)
+    }
+
+    @Test func itEndsOnItsOwn() {
+        let launch = FirstLaunch(plays: true, calm: false)
+        launch.begin()
+        for _ in 0..<62 { launch.advance(by: 30) }
+        #expect(launch.piecesMs == 1_860)
+        launch.advance(by: 30)
+        #expect(launch.piecesMs == FirstLaunch.overMs)
+    }
+
     @Test func leavingTheAppEndsIt() {
         let launch = FirstLaunch(plays: true, calm: false)
         launch.begin()
-        #expect(launch.piecesMs == FirstLaunch.wholeMs)
+        launch.advance(by: 16)
+        #expect(launch.piecesMs == 16)
         launch.leftScreen()
         #expect(launch.piecesMs == FirstLaunch.overMs)
     }
@@ -50,8 +70,11 @@ struct FirstLaunchTests {
         #expect(launch.piecesMs == FirstLaunch.overMs)
         #expect(launch.pageMs == 0)
         launch.begin()
+        launch.advance(by: 30)
         #expect(launch.piecesMs == FirstLaunch.overMs)
-        #expect(launch.pageMs == FirstLaunch.calmMs)
+        #expect(launch.pageMs == 30)
+        for _ in 0..<5 { launch.advance(by: 30) }
+        #expect(launch.pageMs == FirstLaunch.overMs)
     }
 
     @Test func aLaterLaunchIsStill() {

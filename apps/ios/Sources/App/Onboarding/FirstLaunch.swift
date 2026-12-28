@@ -37,8 +37,9 @@ final class FirstLaunch {
     static let rise: CGFloat = 12
     static let buttonsWorkMs = 1_500.0
     static let wholeMs = 1_890.0
-    static let overMs = wholeMs + 1
+    static let overMs = Double.infinity
     static let calmMs = 180.0
+    static let longestStepMs = 34.0
 
     private static let key = "firstLaunch.over"
 
@@ -49,6 +50,7 @@ final class FirstLaunch {
     let calm: Bool
     private(set) var ms: Double
     private var begun: Bool
+    @ObservationIgnored private var frames: FrameTicker?
 
     convenience init(opening app: AppModel) {
         self.init(
@@ -67,15 +69,20 @@ final class FirstLaunch {
     func begin() {
         guard !begun else { return }
         begun = true
-        withAnimation(Motion.linear(lastsMs)) { ms = lastsMs }
+        frames = FrameTicker { [weak self] seconds in self?.advance(by: Double(seconds) * 1000) ?? false }
+        frames?.start()
+    }
+
+    @discardableResult func advance(by passed: Double) -> Bool {
+        guard begun, ms != Self.overMs else { return false }
+        ms += min(passed, Self.longestStepMs) / Motion.slow
+        if ms >= lastsMs { skip() }
+        return ms != Self.overMs
     }
 
     func skip() {
-        guard ms != Self.overMs else { return }
         begun = true
-        var cut = Transaction()
-        cut.disablesAnimations = true
-        withTransaction(cut) { ms = Self.overMs }
+        if ms != Self.overMs { ms = Self.overMs }
     }
 
     func leftScreen() {
@@ -86,69 +93,45 @@ final class FirstLaunch {
     var pageMs: Double { calm ? ms : Self.overMs }
 }
 
-private struct Rises: ViewModifier, Animatable {
-    var ms: Double
-    let beat: Beat
-    let by: CGFloat
-
-    nonisolated var animatableData: Double {
-        get { ms }
-        set { ms = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        let here = beat.at(ms)
-        content.opacity(here).offset(y: by * (1 - here))
-    }
-}
-
 private struct Opens: ViewModifier {
     let beat: Beat
     let by: CGFloat
     @Environment(FirstLaunch.self) private var launch
 
-    func body(content: Content) -> some View { content.modifier(Rises(ms: launch.piecesMs, beat: beat, by: by)) }
+    func body(content: Content) -> some View {
+        let here = beat.at(launch.piecesMs)
+        content.opacity(here).offset(y: by * (1 - here))
+    }
 }
 
-private struct PageOpens: ViewModifier, Animatable {
-    var piecesMs: Double
-    var pageMs: Double
-    let skip: () -> Void
-
-    nonisolated var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(piecesMs, pageMs) }
-        set { (piecesMs, pageMs) = (newValue.first, newValue.second) }
-    }
+private struct PageOpens: ViewModifier {
+    @Environment(FirstLaunch.self) private var launch
 
     func body(content: Content) -> some View {
         content
-            .opacity(min(1, pageMs / FirstLaunch.calmMs))
+            .opacity(min(1, launch.pageMs / FirstLaunch.calmMs))
             .overlay {
-                if piecesMs < FirstLaunch.buttonsWorkMs {
+                if launch.piecesMs < FirstLaunch.buttonsWorkMs {
                     Color.clear
                         .contentShape(Rectangle())
                         .ignoresSafeArea()
-                        .onTapGesture(perform: skip)
+                        .onTapGesture(perform: launch.skip)
                         .accessibilityHidden(true)
                 }
             }
     }
 }
 
-struct WelcomeMark: View, Animatable {
+struct WelcomeMark: View {
     nonisolated static let space = "welcome"
     nonisolated static let side: CGFloat = 92
     nonisolated static let halo: CGFloat = 6
     nonisolated static let half = side / 2 + halo
 
-    var ms: Double
-
-    nonisolated var animatableData: Double {
-        get { ms }
-        set { ms = newValue }
-    }
+    @Environment(FirstLaunch.self) private var launch
 
     var body: some View {
+        let ms = launch.piecesMs
         let tile = FirstLaunch.Beats.tile.at(ms)
         let climbed = FirstLaunch.Beats.climb.at(ms)
         let settled = FirstLaunch.markFrom + (1 - FirstLaunch.markFrom) * tile
@@ -183,7 +166,7 @@ private struct PlaysFirstLaunch: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(PageOpens(piecesMs: launch.piecesMs, pageMs: launch.pageMs, skip: launch.skip))
+            .modifier(PageOpens())
             .onChange(of: phase, initial: true) { _, now in
                 if now == .active { launch.begin() } else { launch.leftScreen() }
             }

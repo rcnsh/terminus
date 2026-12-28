@@ -67,7 +67,6 @@ struct WelcomeView: View {
     let pairPageOpen: Bool
     let open: (WelcomeFlow.Page) -> Void
     @Environment(AppModel.self) private var app
-    @Environment(FirstLaunch.self) private var launch
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -94,7 +93,7 @@ struct WelcomeView: View {
                 .departs(ms: 140)
             ZStack(alignment: .bottom) {
                 WelcomeLivery()
-                WelcomeMark(ms: launch.piecesMs)
+                WelcomeMark()
                     .departs(to: CGSize(width: -40, height: 0), shrinking: 0.95, ms: 180)
             }
             .frame(minHeight: livery.lowerBound, maxHeight: livery.upperBound)
@@ -218,12 +217,12 @@ struct WelcomeLivery: View {
 }
 
 private struct LiveryStripes: View, Animatable {
-    var ms: Double
+    let ms: Double
     var gone: CGFloat
 
-    nonisolated var animatableData: AnimatablePair<Double, CGFloat> {
-        get { AnimatablePair(ms, gone) }
-        set { (ms, gone) = (newValue.first, newValue.second) }
+    nonisolated var animatableData: CGFloat {
+        get { gone }
+        set { gone = newValue }
     }
 
     var body: some View {
