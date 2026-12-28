@@ -1095,7 +1095,7 @@ export async function handleMe(
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const email = normalizeEmail(body?.email);
     if (!email) return json({ error: 'enter a valid email address' }, 400);
-    const current = tokenFrom(req) ? await authenticate(db, req, nowMs) : null;
+    const current = signsInByCookie(req) ? null : await authenticate(db, req, nowMs);
     if (current?.user.email) return json({ error: 'this device is already signed in' }, 409);
     const anonUserId = current && !current.paired ? current.user.id : null;
     let started;

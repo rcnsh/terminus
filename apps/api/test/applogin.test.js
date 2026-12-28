@@ -884,6 +884,20 @@ for (const by of ['app', 'browser'])
       assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
     });
 
+test('app sign-in: a browser’s cookie is not the caller, so the account it is for is neither joined nor in the way', async () => {
+  const { env, email, db } = setup();
+  const start = (cookie, address) => call(env, '/api/auth/app/start', { method: 'POST', cookie, body: { email: address, name: 'x' } });
+  const cookie = await webAnon(env);
+  const s = await (await start(cookie, ME)).json();
+  assert.equal(db._db.prepare('SELECT anon_user_id AS id FROM login_requests').get().id, null);
+  await call(env, '/auth/approve', { method: 'POST', form: { r: lastLink(email), n: String(s.match) } });
+  const polled = await (await call(env, '/api/auth/app/poll', { method: 'POST', body: { request: s.request, poll: s.poll } })).json();
+  assert.equal(polled.outcome, 'created');
+  const me = await (await call(env, '/api/me', { cookie })).json();
+  assert.equal(me.anonymous, true, 'the browser keeps its own account');
+  assert.equal((await start(await signInWeb(env, email, 'web@u.nus.edu'), 'other@u.nus.edu')).status, 201);
+});
+
 for (const keep of ['account', 'device'])
   test(`choosing one of two setups keeps the one-off trips of both, keep: ${keep}`, async () => {
     const { env, email, db } = setup();
