@@ -50,6 +50,7 @@ final class MapModel {
     private var refusedToken: String?
     private var look = (dark: false, zh: false)
     @ObservationIgnored private var opens = 0
+    @ObservationIgnored private var draws = 0
     @ObservationIgnored private var opening = false
 
     func mayAsk() -> Bool {
@@ -88,7 +89,7 @@ final class MapModel {
     private func load(_ app: AppModel, restyled: Bool) async {
         opens += 1
         opening = true
-        let (mine, look) = (opens, look)
+        let mine = opens
         defer { if mine == opens { (opening, downloading) = (false, false) } }
         if mayAsk(), campus == nil {
             let token = app.currentToken()
@@ -100,10 +101,10 @@ final class MapModel {
                 if let e = Self.refusal(error) { refuse(e, token: token, app: app) }
             }
         }
+        guard mine == opens else { return }
         if restyled || style == nil {
-            let drawn = await MapFiles.style(dark: look.dark, zh: look.zh)
+            await redraw()
             guard mine == opens else { return }
-            show(drawn)
         }
         failed = campus == nil || style == nil
         guard !failed else { return }
@@ -112,9 +113,8 @@ final class MapModel {
             let fresh = try await MapFiles.keepTiles()
             guard mine == opens else { return }
             if fresh || (MapFiles.hasTiles && style.map(MapFiles.readsTiles) == false) {
-                let drawn = await MapFiles.style(dark: look.dark, zh: look.zh)
+                await redraw()
                 guard mine == opens else { return }
-                show(drawn)
             }
             downloadFailed = false
         } catch {
@@ -123,7 +123,11 @@ final class MapModel {
         }
     }
 
-    private func show(_ drawn: URL?) {
+    private func redraw() async {
+        draws += 1
+        let mine = draws
+        let drawn = await MapFiles.style(dark: look.dark, zh: look.zh)
+        guard mine == draws else { return }
         style = drawn
         if let drawn { MapFiles.dropStyles(except: drawn) }
     }
@@ -132,13 +136,7 @@ final class MapModel {
         guard MapFiles.readsTiles(shown), let file = MapFiles.current, !MapFiles.looksLikeTiles(file) else { return }
         MapFiles.dropTiles()
         downloadFailed = true
-        var drawn: URL?
-        var asked = look
-        repeat {
-            asked = look
-            drawn = await MapFiles.style(dark: asked.dark, zh: asked.zh)
-        } while asked != look
-        show(drawn)
+        await redraw()
     }
 
     func choose(_ svc: String?) {

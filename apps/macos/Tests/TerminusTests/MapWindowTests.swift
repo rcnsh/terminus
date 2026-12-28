@@ -260,6 +260,8 @@ extension KeepOnMapTests {
 }
 
 extension TokenStoreTests {
+    @MainActor private func letBothStylesArrive() { usleep(300_000) }
+
     private func clearMapFiles() {
         MapServer.clearAsked()
         try? FileManager.default.removeItem(at: dir)
@@ -349,6 +351,39 @@ extension TokenStoreTests {
         await map.open(dark: false, zh: false, app: app)
         let left = try FileManager.default.contentsOfDirectory(atPath: MapFiles.dir.path).filter { $0.hasPrefix("shown-") }
         #expect(left == [try #require(map.style).lastPathComponent])
+    }
+
+    @MainActor @Test func aBrokenMapDroppedWhileTheThemeChangesLeavesAStyleThatIsThere() async throws {
+        URLProtocol.registerClass(MapServer.self)
+        clearMapFiles()
+        defer {
+            MapServer.hold = false
+            URLProtocol.unregisterClass(MapServer.self)
+            clearMapFiles()
+        }
+        let app = AppModel(snapshot: true)
+        let map = MapModel()
+        map.campus = try #require(CampusMap.parse(Data(KeepOnMapTests.campus.utf8)))
+        for i in 0..<3 {
+            MapServer.up = ["/map/style.json", "/map/campus.pmtiles"]
+            await map.open(dark: true, zh: false, app: app)
+            let shown = try #require(map.style)
+            try Data("broken".utf8).write(to: try #require(MapFiles.current))
+            try? FileManager.default.removeItem(at: MapFiles.dir.appendingPathComponent("style-light-en.json"))
+            MapServer.up = ["/map/style.json"]
+            MapServer.clearAsked()
+            MapServer.hold = true
+            let opened = Task { await map.open(dark: false, zh: false, app: app) }
+            await until(within: 5) { MapServer.asked.count == 1 }
+            let failed = Task { await map.tilesFailed(shown) }
+            await until(within: 5) { MapServer.asked.count == 2 }
+            MapServer.hold = false
+            letBothStylesArrive()
+            await opened.value
+            await failed.value
+            let style = try #require(map.style)
+            #expect(style.lastPathComponent.contains("light") && FileManager.default.fileExists(atPath: style.path), "round \(i)")
+        }
     }
 
     @MainActor @Test func aMapThatFailedToLoadIsTriedAgain() async throws {
