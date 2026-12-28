@@ -80,7 +80,7 @@ function resolveDestination(url: URL) {
   return null;
 }
 
-const shownAnswer = ({ boarding: _boarding, ...shown }: Answer): Answer => shown;
+const shownAnswer = ({ boarding: _boarding, boardBy: _boardBy, ...shown }: Answer): Answer => shown;
 
 async function handleNext(url: URL, env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
   const { lat, lon } = coordsFrom(url);

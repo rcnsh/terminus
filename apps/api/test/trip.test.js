@@ -396,13 +396,21 @@ test('once a bus known only by its headway is due, no device makes a leave-by of
   assert.equal(phone.card.title, `${bus.svc} · ~${due}`);
   assert.equal(phone.card.line, `${bus.svc} ~${due} at UTown`);
   assert.equal(liveActivityState(phone).arriveAt, Date.parse(bus.arrive) / 1000);
-  t.clock(board + ASSUME_MS + 60_000);
+  const { latest } = (await loadDay(t.env, userOf(t.env), Date.now())).plans['home:660'];
+  assert.ok(Date.parse(latest) > board + 2 * 60_000, 'the time shown is the middle of its window');
+  t.clock(Date.parse(latest) + ASSUME_MS - 1_000);
+  assert.equal((await t.next(t.mac)).card.gone, false, 'it may still come');
+  assert.equal((await t.next(t.phone, here)).card.phase, 'waiting');
+  t.clock(Date.parse(latest) + ASSUME_MS);
+  assert.equal((await t.next(t.phone, here)).card.phase, 'missed');
   const gone = await t.next(t.mac);
   assert.equal(gone.card.gone, true);
   assert.match(gone.card.line, new RegExp(`^The ${due} has left · next \\S+ ~\\d\\d:\\d\\d$`));
   const missed = await (await t.signal(t.phone, { kind: 'missed' })).json();
   assert.equal(missed.leave, null);
   assert.match(missed.card.line, new RegExp(`^Missed the ${due} · next \\S+ ~\\d\\d:\\d\\d$`));
+  const { card } = await (await t.signal(t.phone, { kind: 'boarded' })).json();
+  assert.deepEqual([card.ride.svc, card.ride.board], [missed.bus.svc, missed.bus.board], 'on the next one, not the one missed');
 });
 
 test('a trip home on a bus known only by its headway: waiting at the stop, a plan kept and a ride recorded, with no time to leave by', async () => {
@@ -1109,13 +1117,45 @@ test('"Not on campus today" skips every trip left today on every device; "Back o
     [['back', 'Back on campus']],
   );
   assert.equal((await t.next(t.mac)).label, 'Not on campus today');
-  assert.deepEqual(outcomesToday(t.env), [], 'a day away is not an outcome for any class');
+  assert.deepEqual(
+    outcomesToday(t.env).map((o) => o.outcome),
+    ['skipped', 'skipped'],
+    'a day away is each class not gone to',
+  );
   const back = await (await t.signal(t.mac, { kind: 'back' })).json();
   assert.equal(back.dest.label, 'GEA1000 @ UTown');
   assert.equal(
     back.card.actions.some((a) => a.id === 'back'),
     false,
   );
+  assert.deepEqual(outcomesToday(t.env), [], 'and undone with it');
+});
+
+test('a day away between two skips keeps the run that offers to stop reminders', async () => {
+  const t = await setup();
+  for (const d of [7, 14]) seed(t.env, FIRST, d, 'skipped');
+  await t.signal(t.phone, { kind: 'away' });
+  t.clock(FROZEN_NOW + 7 * 24 * 3_600_000);
+  assert.equal((await t.next(t.phone)).card.suggestion?.id, `quiet:${FIRST}`);
+});
+
+test('a class bus known only by its headway is missed three minutes after its window ends, on Today too', async () => {
+  const t = await setup(PROFILE, { feed: {} });
+  const here = atStop('PGP');
+  const { leave } = await t.next(t.phone, here);
+  const board = Date.parse(leave.board);
+  assert.equal('latest' in leave, false);
+  t.clock(board - 60_000);
+  assert.equal((await t.next(t.phone, here)).card.phase, 'waiting');
+  const { latest } = (await loadDay(t.env, userOf(t.env), Date.now())).plans[FIRST];
+  assert.ok(Date.parse(latest) > board);
+  t.clock(Date.parse(latest) + ASSUME_MS - 1_000);
+  assert.equal((await t.next(t.phone, here)).card.phase, 'waiting');
+  const row = async () => (await (await t.call(`/api/me/day${here}`, { token: t.phone })).json()).items[0].leave;
+  assert.equal((await row()).board, leave.board);
+  t.clock(Date.parse(latest) + ASSUME_MS);
+  assert.equal((await t.next(t.phone, here)).card.phase, 'missed');
+  assert.notEqual((await row()).board, leave.board);
 });
 
 test('"Not on campus today" leaves a trip already answered alone', async () => {

@@ -22,7 +22,7 @@ import { rideToday, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
-import { ASSUME_MS } from '../answer/phase.ts';
+import { ASSUME_MS, takenAsGoneMs } from '../answer/phase.ts';
 import { m } from '../i18n.ts';
 
 export type DayStatus = 'done' | 'now' | 'next' | 'later';
@@ -142,7 +142,11 @@ export async function dayPlan(
           })
           .catch((e: unknown) => console.error('day ride failed', e instanceof Error ? e.name : typeof e)),
       );
-    } else if (plan?.board && plan.leave && (Date.parse(plan.board) > nowMs || (unsaid && nowMs < Date.parse(plan.board) + ASSUME_MS)))
+    } else if (
+      plan?.board &&
+      plan.leave &&
+      (Date.parse(plan.board) > nowMs || (unsaid && nowMs < takenAsGoneMs({ ...plan, board: plan.board })))
+    )
       item.leave = leaveOf(plan);
     else pending.push(planLeave());
     items.push(item);

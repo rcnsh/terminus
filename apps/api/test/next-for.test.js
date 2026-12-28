@@ -202,3 +202,48 @@ test('Today’s ride keeps the saved bus, as an estimate, when its board cannot 
   assert.deepEqual(await rideToday({}, ctx, down, ride, NOWHERE, NOW), { phase: 'riding', b: ride, live: false });
   assert.equal(said.mock.callCount(), 1);
 });
+
+test('at the stop for a bus known only by its headway, the card is about that bus though walking is now quicker', async () => {
+  const now = at('12:05');
+  const stop = indexGraph(GRAPH).byCode.get('UTOWN');
+  const walking = {
+    ...deps,
+    answerFor: async () => ({
+      label: 'Walk 5 min',
+      detail: 'on foot to Home',
+      alt: 'D2 · 9 min',
+      stop: { code: 'UTOWN', name: 'UTown', confidence: 0.9 },
+      quality: 'scheduled',
+      asOf: new Date(now).toISOString(),
+      arrivals: [],
+      departsAt: null,
+      arriveAt: new Date(now + 300_000).toISOString(),
+      foot: { s: 300, why: 'D2 would be 20 min' },
+      leave: null,
+    }),
+  };
+  const plan = {
+    svc: 'D2',
+    stop: 'UTown',
+    stopCode: 'UTOWN',
+    board: '2026-08-27T04:04:00Z',
+    latest: '2026-08-27T04:09:00Z',
+    arrive: '2026-08-27T04:20:00Z',
+    located: true,
+    estimated: true,
+    alightCode: 'PGP',
+    walkS: 0,
+    rideS: 960,
+  };
+  const day = { date: '2026-08-27', trips: { '4:660:UTOWN': { kind: 'arrived', at: at('11:00') } }, plans: { 'home:720': plan } };
+  const r = { ...rider({ home: { stops: ['PGP'] }, manual: [classAt(660)] }), day };
+  const a = await next(r, { at: { lat: stop.lat, lon: stop.lon } }, now, walking);
+  assert.equal(a.card.phase, 'waiting');
+  assert.equal(a.label, 'D2 · ~1 min');
+  assert.equal(a.detail, 'UTown · arrive ~12:20 · estimated');
+  assert.deepEqual([a.departsAt, a.arriveAt, a.foot, a.alt], [plan.board, plan.arrive, undefined, null]);
+  assert.equal(a.card.title, 'D2 · ~12:04');
+  assert.equal(a.card.line, 'D2 ~12:04 at UTown');
+  assert.equal(a.card.journey.bus.svc, 'D2');
+  assert.equal(a.card.journey.arrive, '~12:20');
+});

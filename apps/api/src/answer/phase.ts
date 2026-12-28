@@ -21,6 +21,8 @@ export function secondLeavesMs(c: Plan): number | null {
   return at + headwayMs(GRAPH, c.svc, at);
 }
 
+export const takenAsGoneMs = (b: Plan & { board: string }): number => Date.parse(b.latest ?? b.board) + ASSUME_MS;
+
 export interface Lookups {
   liveArrival(b: Plan): Promise<string | null>;
   secondBus(b: Plan): Promise<{ change: Plan; live: boolean }>;
@@ -286,15 +288,18 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups, known: Look
   if (t.home && !t.rec && !c.reached(t.home.lastEndMs)) return { kind: 'held' };
 
   if (!t.rec && bus?.board && !answer.arrived && c.reached(Date.parse(bus.board) + ASSUME_MS)) {
-    if (phaseFor(answer, undefined, c, w) === 'waiting') return { kind: 'missed' };
+    const gone = c.reached(takenAsGoneMs({ ...bus, board: bus.board }));
+    if (gone && phaseFor(answer, undefined, c, w) === 'waiting') return { kind: 'missed' };
     const onSecond = (b: Plan) => Boolean(b.change?.board && c.reached(Date.parse(b.change.board)) && w.onBus(b.change, c.ms));
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
       const on = await onBus(bus, w, c, look);
       if (on && on !== 'missed') return { kind: 'seen', on, seenNow };
     }
-    const phase = phaseFor(fresh, undefined, c, w);
-    return { kind: 'gone', phase: phase === 'idle' || phase === 'due' ? 'heading' : phase };
+    if (gone) {
+      const phase = phaseFor(fresh, undefined, c, w);
+      return { kind: 'gone', phase: phase === 'idle' || phase === 'due' ? 'heading' : phase };
+    }
   }
   return { kind: 'plan', phase: phaseFor(answer, t.rec, c, w) };
 }

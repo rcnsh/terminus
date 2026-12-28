@@ -33,7 +33,8 @@ export async function applySignal(
   const current = key === now.trip.key;
   const p = current ? now.trip.plan : null;
   const gone = p?.board ? Date.parse(p.board) <= nowMs + 60_000 : false;
-  const l = current ? (gone && p ? boardingOf(p) : busToCatch(now.answer)) : null;
+  const next = kind === 'boarded' && now.trip.rec?.kind === 'missed';
+  const l = current ? (gone && p && !next ? boardingOf(p) : busToCatch(now.answer)) : null;
   const label = current ? (now.answer.dest?.label ?? undefined) : classesOn(profile, nowMs).find((c) => classKey(c) === key)?.label;
   let rec: TripRecord | null;
   switch (kind) {

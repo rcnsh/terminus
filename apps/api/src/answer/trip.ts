@@ -22,6 +22,7 @@ export interface Plan {
   stop: string;
   board: string | null;
   leave?: string;
+  latest?: string;
   located?: boolean;
   arrive: string | null;
   note?: string;

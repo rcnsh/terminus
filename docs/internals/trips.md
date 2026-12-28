@@ -47,7 +47,8 @@ boarding margin when [scoring a bus](answers.md).
 ### Did the rider catch it?
 
 At 09:44, three minutes after the planned departure, with no explicit
-record for that trip, there are three possibilities.
+record for that trip, there are three possibilities. A bus known only
+by its headway gets those three minutes from the end of its window.
 
 | Evidence | What the card can say |
 | --- | --- |
@@ -124,7 +125,8 @@ when it predates what the rider can still catch. Check
 
 "Not going" skips one trip, with Undo available for ten minutes.
 "Not on campus" marks today's entries that have no record yet with
-an `away` flag on the skip. Coming back clears only those entries.
+an `away` flag on the skip, and keeps each class as skipped in the
+[outcomes](#what-survives-midnight). Coming back clears only those entries.
 For example, if the rider skipped a tutorial before marking the day
 away, restoring the day must leave that tutorial skipped. A reset
 removes the named record. The [signal handler](../../apps/api/src/accounts/me.ts)

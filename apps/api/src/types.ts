@@ -81,6 +81,7 @@ export interface Answer {
   arrived?: boolean;
   leave?: Leave | null;
   boarding?: Boarding;
+  boardBy?: string;
   steps?: import('./answer/step.ts').Steps | null;
   bus?: BusLeg | null;
   altBus?: BusLeg | null;
@@ -175,7 +176,7 @@ export interface Leave {
   change?: BusChange;
 }
 
-export type Boarding = Omit<Leave, 'at'>;
+export type Boarding = Omit<Leave, 'at'> & { latest?: string };
 
 export interface ArriveBy {
   atMs: number;

@@ -106,7 +106,8 @@ export function walkVerdict(
 export const paidOf = (o: { svc: string; paid?: true }): { paid?: true; route?: string } =>
   o.paid ? { paid: true, ...(o.svc !== svcName(o.svc) ? { route: o.svc } : {}) } : {};
 
-export const busToCatch = (a: Pick<Answer, 'leave' | 'boarding'>): Boarding | null => a.leave ?? a.boarding ?? null;
+export const busToCatch = (a: Pick<Answer, 'leave' | 'boarding' | 'boardBy'>): Boarding | null =>
+  (a.leave && a.boardBy ? { ...a.leave, latest: a.boardBy } : a.leave) ?? a.boarding ?? null;
 
 export function legOf(o: ScoredOption, endWalkS = 0): BusLeg {
   const timed = o.quality !== 'unknown';

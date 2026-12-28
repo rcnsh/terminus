@@ -549,7 +549,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
     update.watch = { userId, at: wakeAt };
   }
-  const { endWalk: _endWalk, upcoming: _upcoming, beforeClass: _beforeClass, boarding: _boarding, ...shown } = full;
+  const { endWalk: _endWalk, upcoming: _upcoming, beforeClass: _beforeClass, boarding: _boarding, boardBy: _boardBy, ...shown } = full;
   return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt };
 }
 
@@ -644,7 +644,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
     const answer: MeAnswer = kept
       ? {
           ...fresh,
-          ...keptBus(bus),
+          ...keptBus(bus, fresh, nowMs, h12),
           steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
         }
       : fresh;
@@ -750,18 +750,31 @@ export function rideToday(env: Env, ctx: ExecutionContext, deps: MeDeps, b: Plan
   });
 }
 
-function keptBus(b: Plan): Pick<MeAnswer, 'leave' | 'boarding' | 'bus'> {
+function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial<MeAnswer> {
   const leave = leaveOf(b);
   if (leave) return { leave: { ...leave, stale: true } };
   const { note: _note, offCode: _offCode, ...bus } = boardingOf(b);
+  const end = tripEnd(b);
+  const code = b.stopCode ?? '';
+  const wait = etaText(Math.max(0, (Date.parse(b.board!) - nowMs) / 1000), 'scheduled');
+  const said = [b.stop, end ? m().arriveAt(roughClock(Date.parse(end), false, h12)) : null, m().estimated];
   return {
+    label: clampLabel(`${b.svc} · ${wait}`),
+    detail: said.filter(Boolean).join(' · '),
+    stop: { code, name: indexGraph(busGraph(b)).byCode.get(code)?.name ?? b.stop, confidence: 0.9 },
+    quality: 'scheduled',
+    departsAt: b.board,
+    arriveAt: end,
+    ...(fresh.stop.code === code ? {} : { arrivals: [] }),
+    ...(fresh.bus ? {} : { alt: null, altBus: null }),
+    foot: undefined,
     leave: null,
     boarding: { ...boardingOf(b), stale: true },
     bus: {
       ...bus,
       svc: b.svc,
       stop: b.stop,
-      stopCode: b.stopCode ?? '',
+      stopCode: code,
       walkS: b.walkS ?? 0,
       rideS: b.rideS ?? 0,
       estimated: true,
