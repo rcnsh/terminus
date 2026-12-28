@@ -56,7 +56,7 @@ for (const [script, flag] of [
   });
 }
 
-async function onSite(t, script, args, buses, onOutput = () => {}, hangs = null) {
+async function onSite(t, script, args, buses, onOutput = () => {}, hangs = null, board = null) {
   const asked = [];
   let child = null;
   const server = createServer((req, res) => {
@@ -66,7 +66,7 @@ async function onSite(t, script, args, buses, onOutput = () => {}, hangs = null)
       ? typeof buses === 'function'
         ? buses(req.url, child)
         : buses
-      : [200, req.url === '/api/auth/anon' ? { token: 'k' } : { routes: {} }];
+      : [200, req.url === '/api/auth/anon' ? { token: 'k' } : (req.url.startsWith('/api/arrivals') && board) || { routes: {} }];
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -158,6 +158,24 @@ for (const [state, down] of [
     assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 2);
   });
 }
+
+test('record_eta backs off when a board has only old times because the feed is down', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'record-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const res = await onSite(
+    t,
+    'record_eta',
+    ['--out', join(dir, 'x'), 'A1'],
+    [200, { available: true, stale: false, buses: [{ id: 'a', plate: 'PA1', along: 1 }] }],
+    (said, child) => {
+      if (said.includes('failed (the feed is down), waiting 20 s')) child.kill('SIGINT');
+    },
+    null,
+    { available: true, asOf: '2026-08-27T01:00:00Z', board: [{ svc: 'A1', etaS: 60, quality: 'stale', later: [] }] },
+  );
+  assert.equal(res.signal, null, res.stderr);
+  assert.equal(res.asked.filter((r) => r.startsWith('GET /api/arrivals')).length, 1);
+});
 
 test('record_buses keeps reading the services that answer while another backs off', async (t) => {
   let answered = 0;

@@ -135,7 +135,7 @@ async function main() {
             .filter((r) => SERVICES.includes(r.svc))
             .map((r) => ({ svc: r.svc, etaS: r.etaS, quality: r.quality, later: (r.later ?? []).map((l) => l.etaS) }));
           write({ k: 'board', t, stop, asOf: body.asOf, available: body.available, rows });
-          checkFeed(body);
+          checkFeed({ ...body, stale: rows.some((r) => r.quality === 'stale') });
         } else {
           await sleep(Math.max(50, Math.min(nextBoard, ...nextBuses.values()) - Date.now()));
           continue;
