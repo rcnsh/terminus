@@ -150,7 +150,7 @@ private struct MatchedBand: ViewModifier {
                 .onGeometryChange(for: CGSize.self) {
                     let g = $0.frame(in: .global).minY
                     let s = $0.frame(in: .scrollView).minY
-                    return CGSize(width: g == s ? g : g - s, height: $0.size.height)
+                    return CGSize(width: $0.bounds(of: .scrollView) == nil ? g : g - s, height: $0.size.height)
                 } action: { v in
                     guard !pulling else { return }
                     rest = v
