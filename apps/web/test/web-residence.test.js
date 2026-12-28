@@ -32,6 +32,7 @@ async function open(home, { serves = asServed, part, campus = CAMPUS }) {
       puts.push(put);
     });
   const P = await load('account/profile.js');
+  const A = await load('account/active-account.js');
   const { html, render } = await load('assets/ui.js');
   P.campus.set(campus);
   P.startProfile({ ...SETUP, home }, '"1"');
@@ -54,7 +55,7 @@ async function open(home, { serves = asServed, part, campus = CAMPUS }) {
   const answered = async () => {
     for (const put of puts) if (!put.done) await put.answer();
   };
-  return { P, $, choose, click, puts, answered, home: () => P.profile.get().home };
+  return { P, A, $, choose, click, puts, answered, home: () => P.profile.get().home };
 }
 
 const settings = (home, options) => open(home, { ...options, part: 'Trips' });
@@ -192,7 +193,7 @@ test('Settings: a nearest-stop lookup started by one account changes nothing in 
   place.install();
   await askNearest(s);
   const next = { ...s.P.profile.get(), home: { stops: ['COM3'], residence: null } };
-  s.P.forgetProfile();
+  s.A.dropAccount();
   s.P.startProfile(next, '"9"');
   await drawn();
   await place.arrives(nearestTo('BIZ2'));

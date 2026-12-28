@@ -11,7 +11,8 @@ const { html, render } = await web('assets/ui.js');
 const { Settings } = await web('account/settings.js');
 const settingsPages = await web('account/settings-pages.js');
 const { Devices, Favourites, LinkField, Timetable, nusmodsLink } = settingsPages;
-const { campus, forgetProfile, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
+const { dropAccount } = await web('account/active-account.js');
+const { campus, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
 
 const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
 const LESSON = { day: 1, arriveByMin: 600, endMin: 720, label: 'CS2030 @ COM3', to: 'COM3', venue: 'COM3' };
@@ -47,7 +48,7 @@ async function draw(node) {
 async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more } = {}) {
   campus.set({ stops: [{ code: 'COM3', name: 'COM 3' }], destinations: [], residences: [] });
   render(null, root);
-  forgetProfile();
+  dropAccount();
   answers({
     'PUT /api/me/profile': ({ body }) => reply(JSON.parse(body)),
     'GET /api/me/choices': () => reply({ choices: [], history: 0 }),
@@ -243,7 +244,7 @@ test('a class added by hand has the day that was tapped', async () => {
 
 async function changedElsewhere(here, there, node) {
   render(null, root);
-  forgetProfile();
+  dropAccount();
   toastText.set(null);
   campus.set({ stops: ['COM3', 'KR-MRT', 'UTOWN'].map((code) => ({ code, name: code })), destinations: [], residences: [] });
   let doc = { ...PROFILE, ...there };

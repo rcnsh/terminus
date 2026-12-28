@@ -39,6 +39,7 @@ const SHELL_FILES = [
   '/account/journey.js',
   '/account/sky.js',
   '/account/daylight.js',
+  '/account/active-account.js',
   '/account/profile.js',
   '/account/search.js',
   '/account/search-box.js',
