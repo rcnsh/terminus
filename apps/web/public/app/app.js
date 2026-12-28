@@ -830,11 +830,12 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     const { sent, fresh } = await placeForNearby({ timed, opening, state, mine });
     if (mine !== nearbyAsked) return;
     nearbyFinding.set(false);
-    const mayAsk = sent !== null || (await mayLocate());
+    const stateNow = sent ? state : await locationState();
     if (mine !== nearbyAsked) return;
-    if (!mayAsk && wasAllowedOnce(state) && areBoardsKept()) return;
+    const mayAsk = sent !== null || (Boolean(navigator.geolocation) && stateNow === 'granted');
+    if (!mayAsk && wasAllowedOnce(stateNow) && areBoardsKept()) return;
     if (!mayAsk)
-      return none(t('Allow location for this site to see the buses near you.'), Boolean(navigator.geolocation) && state !== 'denied');
+      return none(t('Allow location for this site to see the buses near you.'), Boolean(navigator.geolocation) && stateNow !== 'denied');
     const sentAt = Date.now();
     if (fresh) followNearby({ mine, sent, sentAt, fresh, show });
     const first = await askNearby(sent, sentAt);
@@ -1097,7 +1098,8 @@ async function answered(asked, action = null) {
   if (one) dropUntrue();
   const outcome = await outcomeOf(asked, one);
   if (outcome === 'stranger') return;
-  if (one && outcome === 'failed') sayLost(one);
+  if (!one && outcome === 'failed') return asked;
+  if (outcome === 'failed') sayLost(one);
   if (one || outcome === 'taken') refresh();
 }
 

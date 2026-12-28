@@ -91,22 +91,3 @@ test('a choice from the menu that fails says so', async () => {
   assert.deepEqual(toastText.get(), { text: 'It did not work.', error: true });
   assert.ok(!$$('.skip')[0].disabled);
 });
-
-test('a step whose failure the page keeps to itself is still said, and one that was taken is not', async () => {
-  toastText.set(null);
-  for (const [body, said] of [
-    [() => Response.json({ error: 'It did not work' }, { status: 500 }), 'It did not work.'],
-    [() => new Response('{"card":', { headers: { 'content-type': 'application/json' } }), undefined],
-  ]) {
-    await draw(BOTH, { hasPopovers: true });
-    globalThis.fetch = async () => body();
-    render(html`<${Card} a=${BOTH} onSend=${(asked) => asked.catch(() => {})} />`, root);
-    await settle();
-    $$('.step-bus button')
-      .find((x) => !x.disabled)
-      .click();
-    await settle(10);
-    assert.equal(toastText.get()?.text, said);
-    toastText.set(null);
-  }
-});

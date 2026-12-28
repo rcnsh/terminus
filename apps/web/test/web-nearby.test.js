@@ -121,6 +121,7 @@ for (const state of ['prompt', null]) {
     const no = await open({ state });
     if (state) no.place.state = 'denied';
     await no.place.fails(1);
+    assert.equal(allow(), undefined, 'the browser will not ask again');
     await quietFor(no.app);
   });
 
@@ -128,6 +129,7 @@ for (const state of ['prompt', null]) {
     const { place, app } = await open({ state });
     await startPolls(app);
     await place.fails(3);
+    assert.ok(allow());
     const asked = place.asked.length;
     await quietFor(app);
     assert.equal(place.asked.length, asked);
