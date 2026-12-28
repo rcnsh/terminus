@@ -220,16 +220,24 @@ function isAddedByShown(owner) {
   const who = shownWho();
   return Boolean(who?.accountTag) && (owner?.tag === who.accountTag || (owner?.isAnonymous === true && Boolean(who.email)));
 }
-function readAdded() {
+function keptAdded() {
   const kept = local.json(ADDED_PLACES_KEY);
-  const list = Array.isArray(kept) ? kept : isAddedByShown(kept?.owner) ? kept.list : null;
+  if (Array.isArray(kept)) return { mine: { list: kept }, other: null };
+  const all = [kept, kept?.other].filter((x) => x?.owner);
+  const mine = all.find((x) => x.owner.tag === shownWho()?.accountTag) ?? all.find((x) => isAddedByShown(x.owner));
+  const other = all.find((x) => x !== mine && !isAddedByShown(x.owner));
+  return { mine, other: other && { owner: other.owner, list: other.list } };
+}
+function readAdded() {
+  const list = keptAdded().mine?.list;
   return Array.isArray(list) ? list.filter((x) => typeof x?.to === 'string' && typeof x?.label === 'string').slice(0, ADDED_MAX) : [];
 }
 function keepAdded(list) {
   added.set(list);
   const owner = addedOwner();
   const isWhole = Boolean(owner) || !local.json(ADDED_PLACES_KEY)?.owner;
-  const isSaved = isWhole && local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list } : list));
+  const other = keptAdded().other ?? undefined;
+  const isSaved = isWhole && local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list, other } : list));
   unsavedAdded = isSaved ? null : { owner, list, isWhole };
 }
 function drawAdded() {
@@ -243,7 +251,7 @@ function drawAdded() {
 function claimAdded() {
   if (unsavedAdded) return;
   const owner = addedOwner();
-  const was = local.json(ADDED_PLACES_KEY)?.owner;
+  const was = keptAdded().mine?.owner;
   const list = readAdded();
   if (owner && list.length && (was?.tag !== owner.tag || was.isAnonymous !== owner.isAnonymous)) keepAdded(list);
 }

@@ -95,12 +95,25 @@ test('a place searched for before the account is known joins the ones that accou
   assert.deepEqual(isKept(), { owner: { tag: 'A', isAnonymous: false }, list: [NEW_PLACE, OLD] });
 });
 
-test('a place searched for before the account is known is all that another account gets', async () => {
-  const { search, known } = await openUnknown();
+test('a place searched for before the account is known is all that another account gets, and the first has its own again', async () => {
+  const { app, search, known } = await openUnknown();
+  const becomes = async (who) => {
+    await app.hear({ kind: 'account' });
+    await known(who);
+  };
   await search();
   await known(B);
   assert.deepEqual(chips(), [KENT.label]);
-  assert.deepEqual(isKept(), { owner: { tag: 'B', isAnonymous: false }, list: [NEW_PLACE] });
+  await becomes(A);
+  assert.deepEqual(chips(), ['PGP']);
+  await search();
+  assert.deepEqual(chips(), [KENT.label, 'PGP']);
+  $('.chip-added .chip-x').click();
+  await drawn();
+  await becomes(B);
+  assert.deepEqual(chips(), [KENT.label], 'B’s own is untouched');
+  await app.D.forgetAccountHere();
+  assert.equal(isKept(), null, 'signing out takes both');
 });
 
 test('a place removed again before the account is known stays removed, and the ones it had stay', async () => {
