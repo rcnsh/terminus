@@ -595,6 +595,77 @@ extension TokenStoreTests {
         expect("abc", in: app, "put back again")
     }
 
+    @MainActor private func pressNotGoing(in app: AppModel) async {
+        let asked = FakeServer.waiting("/api/me/signal")
+        app.signal(CardAction(id: "skipped", label: "", trip: "b"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == asked + 1 }
+    }
+
+    @MainActor private func takeTheNewestPress(in app: AppModel) async throws {
+        let (signal, lists) = ("/api/me/signal", FakeServer.asked.filter { $0 == "/api/me/day" }.count)
+        FakeServer.answer(signal, status: 200)
+        FakeServer.releaseNth(FakeServer.waiting(signal) - 1, signal)
+        await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == lists + 1 && !app.signalling }
+    }
+
+    @MainActor @Test(arguments: [true, false]) func notGoingOnTheCardStandsThoughAnEarlierRemovalFails(_ newerList: Bool) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ac"))
+        FakeServer.answer("/api/me/day", status: newerList ? 200 : 503)
+        try await remove("b", from: app)
+        await pressNotGoing(in: app)
+        try await takeTheNewestPress(in: app)
+        expect("ac", in: app, "Not going was taken")
+        try await answerNext(500, in: app)
+        expect("ac", in: app, "the earlier removal failed")
+        #expect(app.removeFailed == nil)
+    }
+
+    @MainActor @Test(arguments: [true, false]) func notGoingOnTheCardIsForTheDayTheListIsFor(_ pressedUnderTheNextDay: Bool) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        let (day, next) = (OfflineDay.sgtDate(ServerClock.now), OfflineDay.sgtDate(ServerClock.now.addingTimeInterval(86_400)))
+        if !pressedUnderTheNextDay {
+            try await remove("b", from: app)
+            await pressNotGoing(in: app)
+        }
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abc").replacingOccurrences(of: day, with: next))
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { app.day?.date == next }
+        FakeServer.answer("/api/me/day", status: 503)
+        if pressedUnderTheNextDay {
+            try await remove("b", from: app)
+            await pressNotGoing(in: app)
+        }
+        try await takeTheNewestPress(in: app)
+        try await answerNext(500, in: app)
+        expect(pressedUnderTheNextDay ? "ac" : "abc", in: app, "both answered")
+        #expect(app.day?.date == next)
+    }
+
+    @MainActor @Test func aRowOnlyAFailedUndoShowedGoesWhenEverythingSinceFails() async throws {
+        let app = try await removedAndGoneFromTheList()
+        defer { quit(app) }
+        await undo(in: app)
+        try await remove("b", from: app)
+        await undo(in: app)
+        for _ in 0..<3 { try await answerNext(500, in: app) }
+        expect("ac", in: app, "only the first removal was taken")
+    }
+
+    @MainActor @Test func aClassPutBackInASkippedDayStaysWhenALaterRemovalAndUndoFail() async throws {
+        let app = try await removedAndGoneFromTheList(skipping: true)
+        defer { quit(app) }
+        await undo(in: app)
+        try await answerNext(200, in: app)
+        try await remove("b", from: app)
+        await undo(in: app)
+        for _ in 0..<2 { try await answerNext(500, in: app) }
+        expect("b", in: app, "the first undo was taken")
+    }
+
     @MainActor @Test func anUndoThatFailsTakesOutItsClassWhateverWasPutBackSince() async throws {
         let app = try await removedAndGoneFromTheList()
         defer { quit(app) }

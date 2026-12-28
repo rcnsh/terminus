@@ -8,6 +8,14 @@ import WidgetKit
         var knownFrom: [String: Int] = [:]
         var undoKnownFrom: [String: Int] = [:]
         var taken: [String: Data] = [:]
+        var unmarked: [String: Marks] = [:]
+    }
+
+    struct Marks {
+        let isOut: Bool
+        let back: Data?
+        var outlivesSkip: Bool
+        let newestKept: Int
     }
 
     static var asked = Asked()
@@ -33,59 +41,60 @@ import WidgetKit
 
     static func removing(_ key: String, on date: String?) {
         let row = DayPlan.datedKey(key, on: date)
-        asked.taken[row] = Shared.lastDay.flatMap { DayPlan.row(key, on: date, in: $0) } ?? Shared.backInLastDay[row]
+        asked.taken[row] = Shared.lastDay.flatMap { DayPlan.row(key, on: date, in: $0) } ?? Shared.backInLastDay[row] ?? asked.taken[row]
     }
 
-    static func leaveOut(_ key: String, on date: String?) {
+    static func mark(_ key: String, on date: String?, as mark: TodayState.KeptMark?) {
         let row = DayPlan.datedKey(key, on: date)
-        asked.knownFrom[row] = asked.last + 1
-        change {
-            Shared.outOfLastDay.insert(row)
-            Shared.backInLastDay[row] = nil
-        }
-    }
-
-    static func undone(_ key: String, on date: String?) {
-        let row = DayPlan.datedKey(key, on: date)
-        guard let taken = asked.taken[row] else { return }
-        asked.undoKnownFrom[row] = asked.last + 1
-        change { Shared.backInLastDay[row] = taken }
-    }
-
-    static func putBack(_ key: String, on date: String?) {
         let skip = DayPlan.datedKey(DayPlan.everyTrip, on: date)
         let since = DayPlan.datedKey(DayPlan.sinceSkipped(key), on: date)
-        asked.knownFrom[since] = asked.knownFrom[skip]
-        change {
-            var out = Shared.outOfLastDay
-            out.remove(DayPlan.datedKey(key, on: date))
-            if out.contains(skip) { out.insert(since) }
-            Shared.outOfLastDay = out
-        }
-    }
-
-    static func undoFailed(_ key: String, on date: String?, fromListsBefore taken: Int?) {
-        let row = DayPlan.datedKey(key, on: date)
-        change {
-            var out = Shared.outOfLastDay
-            out.remove(DayPlan.datedKey(DayPlan.sinceSkipped(key), on: date))
-            if let taken, taken > asked.newestKept {
-                asked.knownFrom[row] = taken
-                out.insert(row)
+        var out = Shared.outOfLastDay
+        let unmarked =
+            asked.unmarked[row]
+            ?? Marks(
+                isOut: out.contains(row), back: Shared.backInLastDay[row], outlivesSkip: out.contains(since), newestKept: asked.newestKept)
+        asked.unmarked[row] = unmarked
+        out.subtract([row, since])
+        var back: Data?
+        switch mark {
+        case .out(let untilList):
+            asked.knownFrom[row] = untilList
+            if untilList > asked.newestKept { out.insert(row) }
+        case .back(let untilList, let outlivesSkip):
+            asked.undoKnownFrom[row] = untilList
+            if untilList > asked.newestKept, outlivesSkip || out.contains(skip) { back = asked.taken[row] }
+            if outlivesSkip, out.contains(skip) {
+                asked.knownFrom[since] = asked.knownFrom[skip]
+                out.insert(since)
             }
+        case nil where unmarked.newestKept == asked.newestKept:
+            if unmarked.isOut { out.insert(row) }
+            if unmarked.outlivesSkip { out.insert(since) }
+            back = unmarked.back
+        case nil: break
+        }
+        change {
             Shared.outOfLastDay = out
-            Shared.backInLastDay[row] = nil
+            Shared.backInLastDay[row] = back
         }
     }
 
     static func skipDay(on date: String, except putBack: Set<String>) {
         let rows = ([DayPlan.everyTrip] + putBack.map(DayPlan.sinceSkipped)).map { DayPlan.datedKey($0, on: date) }
         for row in rows { asked.knownFrom[row] = asked.last + 1 }
+        forgetSkip()
         change { Shared.outOfLastDay = withoutSkip.union(rows) }
     }
 
     static func unskipDay() {
+        forgetSkip()
         change { Shared.outOfLastDay = withoutSkip }
+    }
+
+    static func forgetAccount() { (asked.taken, asked.unmarked) = ([:], [:]) }
+
+    private static func forgetSkip() {
+        for row in asked.unmarked.keys { asked.unmarked[row]?.outlivesSkip = false }
     }
 
     private static var withoutSkip: Set<String> {

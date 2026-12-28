@@ -120,7 +120,7 @@ import WidgetKit
         do {
             let a = try await Api(token: token, fast: true).signal(kind: "skipped", trip: trip)
             guard TokenStore.read() == token else { return }
-            AppModel.shared.leaveOut(trip, on: date)
+            AppModel.shared.leaveOut(trip, on: date, press: press)
             guard AppModel.shared.isNewestCard(from: press) else { return }
             Reminders.clear()
             AppModel.shared.showPlan(a)

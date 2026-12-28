@@ -157,6 +157,43 @@ extension TokenStoreTests {
         #expect(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token)?.refreshFailed == true)
     }
 
+    @MainActor @Test(arguments: [true, false]) func aCheckThatFailsAfterAPressIsAnsweredLeavesThePressedCardLive(_ taken: Bool) async throws
+    {
+        let (next, signal) = ("/api/me/next", "/api/me/signal")
+        let app = AppModel(snapshot: true)
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        FakeServer.answer(next, to: FakeServer.token, with: try live())
+        let row =
+            #"{"kind":"class","key":"b","label":"b","title":"b","status":"later","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
+        let day = #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(row)]}"#
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: day)
+        app.paired = true
+        defer { quit(app) }
+        #expect(await app.refresh(waiting: false) == .done)
+        await until(within: 5) { app.day != nil }
+        FakeServer.hold(next)
+        app.planFetched = nil
+        let check = Task { await app.refresh(waiting: false) }
+        await until(within: 5) { FakeServer.waiting(next) == 1 }
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.answer(
+            signal, to: FakeServer.token, with: try live().replacingOccurrences(of: #""label":"#, with: #""pressed":1,"label":"#))
+        FakeServer.answer(signal, status: taken ? 200 : 500)
+        app.removeFromToday(try #require(app.day?.items.first))
+        await until(within: 5) {
+            taken ? app.plan?.raw.map { String(decoding: $0, as: UTF8.self).contains("pressed") } == true : app.removeFailed != nil
+        }
+        FakeServer.answer(next, status: 503)
+        FakeServer.release(next)
+        #expect(await check.value == .failed)
+        #expect((app.error == nil) == taken && (app.answerError == nil) == taken)
+        #expect(app.plan?.refreshFailed == !taken && app.plan?.saysLive(at: ServerClock.now) == taken)
+        let kept = try #require(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token))
+        #expect((kept.refreshFailed ?? false) == !taken)
+        #expect(app.day?.items.map(\.key) == (taken ? [] : ["b"]))
+    }
+
     @MainActor @Test func aPlaceThatFailsLeavesThePlansCardAlone() async throws {
         let app = AppModel(snapshot: true)
         #expect(TokenStore.write(FakeServer.token))
