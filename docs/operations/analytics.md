@@ -32,8 +32,8 @@ A rider's card request (`/api/me/next`, `/api/me/signal`,
 `/api/me/step`, `/api/me/once`) that has to work out a way there, or
 the buses nearby, logs one answer and up to eight timed
 arrivals. One that doesn't logs neither: already there, at home, resting,
-nothing planned, no starting point, or on the bus. Trip
-wakes and Today's leave-bys don't count as new requests for an answer. `index1` is the stop.
+nothing planned, or no starting point. Trip wakes and Today's leave-bys
+don't count as new requests for an answer. `index1` is the stop.
 
 | Columns | Meaning |
 | --- | --- |
