@@ -15,7 +15,7 @@ private let site = ["https://terminus.run", "https://backup.terminus.run"]
 @Test func aSavedServerNoLongerBuiltInFallsBackToTheDefault() {
     #expect(Servers.pick("https://backup.terminus.run", from: site) == "https://backup.terminus.run")
     #expect(Servers.pick(nil, from: site) == "https://terminus.run")
-    #expect(Servers.pick("https://terminus.rcn.sh", from: ["https://terminus.run"]) == "https://terminus.run")
+    #expect(Servers.pick("https://backup.terminus.run", from: ["https://terminus.run"]) == "https://terminus.run")
     #expect(Servers.pick("https://evil.example", from: site) == "https://terminus.run")
     #expect(Servers.pick("http://localhost:8787", from: site) == "https://terminus.run")
 }

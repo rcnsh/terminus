@@ -39,9 +39,9 @@ final class SignInCodeTests: XCTestCase {
     }
 
     func testScannedPairingCodes() {
-        let hosts: Set<String> = ["terminus.run", "terminus.rcn.sh"]
+        let hosts: Set<String> = ["terminus.run", "backup.terminus.run"]
         XCTAssertEqual(SignInCode.pairCode(scanned: "https://terminus.run/pair?code=n2nfwd", hosts: hosts), "N2NFWD")
-        XCTAssertEqual(SignInCode.pairCode(scanned: "https://terminus.rcn.sh/pair/?code=TEST67", hosts: hosts), "TEST67")
+        XCTAssertEqual(SignInCode.pairCode(scanned: "https://backup.terminus.run/pair/?code=TEST67", hosts: hosts), "TEST67")
         XCTAssertEqual(SignInCode.pairCode(scanned: "TEST78", hosts: hosts), "TEST78")
         XCTAssertNil(SignInCode.pairCode(scanned: "https://example.com/pair?code=TEST67", hosts: hosts))
         XCTAssertNil(SignInCode.pairCode(scanned: "https://terminus.run/account?code=TEST67", hosts: hosts))

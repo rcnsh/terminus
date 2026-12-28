@@ -36,9 +36,8 @@ import { handleTimelapse } from './map/timelapse.ts';
 import { scopeCache } from './feeds/edgecache.ts';
 
 import { GRAPH, GRAPH_PUBLIC, oppositeOf } from './answer/graph.ts';
-import { appSiteAssociation, markBeta, movedApi, movedPage, preloadChinese } from './site/site.ts';
-import { isBeta, linkOrigin } from './origin.ts';
-import { noteLegacy } from './ops/legacy.ts';
+import { appSiteAssociation, markBeta, preloadChinese } from './site/site.ts';
+import { isBeta, siteOrigin } from './origin.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
 import { type MeDeps, answerFor, arrivedAnswer, collectArrivals } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
@@ -278,7 +277,6 @@ export default {
       withTiming(timing, () => withLang(langOfRequest(req), async () => [await route(req, env, ctx), lang()] as const)),
     );
     const afterwards = (note: () => void) => duringRequest(ctx, () => withTiming(timing, () => inBackground(note)));
-    afterwards(() => noteLegacy(env, ctx, req, res.status));
     const path = new URL(req.url).pathname;
     const out = withSecurityHeaders(res, path);
     if (path.startsWith('/api/')) {
@@ -320,8 +318,6 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   const nowMs = Date.now();
 
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-  const moved = movedPage(req, env) ?? movedApi(req, url);
-  if (moved) return moved;
   readEarly(req, url.pathname, env, nowMs);
 
   try {
@@ -355,7 +351,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
         );
       }
       if (!caller) {
-        return json({ error: m().needsKey(linkOrigin(env)) }, 401, {
+        return json({ error: m().needsKey(siteOrigin(env)) }, 401, {
           'www-authenticate': 'Bearer realm="terminus"',
         });
       }

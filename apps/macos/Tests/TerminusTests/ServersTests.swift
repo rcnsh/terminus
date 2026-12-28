@@ -3,18 +3,19 @@ import Testing
 
 @testable import Terminus
 
-private let site = ["https://terminus.run", "https://terminus.rcn.sh"]
+private let site = ["https://terminus.run", "https://backup.terminus.run"]
 
 @Test func theSitesOwnAddressIsTheDefaultAndTheStubOnlyInDebug() {
-    #expect(Servers.all(default: "https://terminus.run", backup: "https://terminus.rcn.sh", debug: false) == site)
+    #expect(Servers.all(default: "https://terminus.run", backup: "https://backup.terminus.run", debug: false) == site)
     #expect(
-        Servers.all(default: "https://terminus.run", backup: "https://terminus.rcn.sh", debug: true) == site + ["http://localhost:8787"])
+        Servers.all(default: "https://terminus.run", backup: "https://backup.terminus.run", debug: true) == site + ["http://localhost:8787"]
+    )
 }
 
 @Test func aSavedServerNoLongerBuiltInFallsBackToTheDefault() {
-    #expect(Servers.pick("https://terminus.rcn.sh", from: site) == "https://terminus.rcn.sh")
+    #expect(Servers.pick("https://backup.terminus.run", from: site) == "https://backup.terminus.run")
     #expect(Servers.pick(nil, from: site) == "https://terminus.run")
-    #expect(Servers.pick("https://terminus.rcn.sh", from: ["https://terminus.run"]) == "https://terminus.run")
+    #expect(Servers.pick("https://backup.terminus.run", from: ["https://terminus.run"]) == "https://terminus.run")
     #expect(Servers.pick("https://evil.example", from: site) == "https://terminus.run")
     #expect(Servers.pick("http://localhost:8787", from: site) == "https://terminus.run")
 }
@@ -50,7 +51,7 @@ private let elsewhere = [
 
 @Test func thisBuildsOwnAddressIsItsOneSite() {
     #expect(Servers.own == ["https://terminus.run"])
-    for detour in [nil, "https://terminus.rcn.sh"] { #expect(Servers.order(site[0], in: Servers.own, detour: detour) == [site[0]]) }
+    for detour in [nil, "https://backup.terminus.run"] { #expect(Servers.order(site[0], in: Servers.own, detour: detour) == [site[0]]) }
 }
 
 @Test func aRequestToAMadeUpAddressIsTriedOnceAndSaysWhy() async {
@@ -86,7 +87,7 @@ private let elsewhere = [
     #expect(Servers.isLocal("http://localhost:8787"))
     #expect(Servers.isLocal("http://127.0.0.1:8787"))
     #expect(!Servers.isLocal("https://localhost:8787"))
-    #expect(!Servers.isLocal("https://terminus.rcn.sh"))
+    #expect(!Servers.isLocal("https://backup.terminus.run"))
     #expect(!Servers.isLocal("http://localhost.evil.example"))
 }
 

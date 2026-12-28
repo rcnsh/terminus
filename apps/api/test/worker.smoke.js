@@ -1525,112 +1525,36 @@ test('/api/line is as old as its stop row: a kept board is not "Updated 0 s ago"
   assert.equal(Date.parse(line.asOf), fetchedAt);
 });
 
-test('the API before 3.0, at its old paths: an app is told to update, anyone else is sent to /api', async () => {
-  const at = (path, { method = 'GET', headers = {} } = {}) => send(new Request(BASE + path, { method, headers }), makeEnv());
-  const app = { 'x-terminus-client': 'android/2.6.0' };
-  for (const [method, path] of [
-    ['GET', '/me/next'],
-    ['GET', '/me'],
-    ['DELETE', '/me/push'],
-    ['POST', '/auth/anon'],
-    ['POST', '/auth/app/start'],
-    ['POST', '/pair'],
-    ['POST', '/pair/check'],
-    ['GET', '/next?stop=PGP'],
-    ['GET', '/campus'],
-    ['GET', '/buses?svc=D2'],
-    ['GET', '/stops/pairs'],
-    ['GET', '/timelapse/days'],
-    ['GET', '/health'],
-  ]) {
-    const res = await at(path, { method, headers: app });
-    assert.equal(res.status, 426, `${method} ${path} from an old app`);
-    assert.deepEqual(await res.json(), { error: 'Update terminus to keep using it.', update: true });
-    const other = await at(path, { method });
-    assert.equal(other.status, 308, `${method} ${path} from anyone else`);
-    assert.equal(other.headers.get('location'), `/api${path}`, 'the query goes with it');
-  }
-  for (const path of ['/auth/verify?t=abc', '/auth/approve?r=abc', '/pair?code=K7QX4M', '/docs', '/', '/account/']) {
-    const res = await at(path, { headers: app });
-    assert.ok(res.status !== 426 && res.status !== 308, `${path} is a page (${res.status})`);
-  }
-  for (const path of ['/download/latest.json', '/map/style.json']) {
-    const res = await at(path, { headers: app });
-    assert.ok(res.status !== 426 && res.status !== 308, `${path}: the downloads and the map never moved`);
-  }
-  assert.notEqual((await at('/meet', { headers: app })).status, 426, 'a path that only starts like an old one is not one');
-});
-
-test('a page opened on the old address goes to terminus.run; the apps and the updater stay', async () => {
-  const on = () => ({ ...makeEnv(), MOVE_PAGES: 'on' });
-  const at = (host, path, accept, env = on(), method = 'GET') =>
-    send(new Request(`https://${host}${path}`, { method, headers: accept ? { accept } : {} }), env);
-  const html = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
-  for (const path of ['/', '/account/', '/app/', '/privacy/zh/', '/docs', '/pair?code=K7QX4M', '/auth/verify?t=abc']) {
-    const res = await at('terminus.rcn.sh', path, html);
-    assert.equal(res.status, 301, path);
-    assert.equal(res.headers.get('location'), `https://terminus.run${path}`);
-    assert.equal(res.headers.get('cache-control'), 'public, max-age=86400', 'a day, so moving back stays possible');
-  }
-  for (const [path, accept] of [
-    ['/api/me/next', 'application/json'],
-    ['/api/campus', 'application/json'],
-    ['/download/appcast.xml', html],
-    ['/.well-known/assetlinks.json', html],
-    ['/map/style.json', html],
-    ['/robots.txt', html],
-    ['/download/latest.json', null],
-  ]) {
-    assert.notEqual(
-      (await at('terminus.rcn.sh', path, accept)).status,
-      301,
-      `${path}: the apps, the updater and Android’s link check stay`,
-    );
-  }
-  assert.notEqual((await at('terminus.rcn.sh', '/api/auth/code', html, on(), 'POST')).status, 301, 'only GET and HEAD');
-  assert.notEqual((await at('terminus.run', '/', html)).status, 301, 'the new address is never redirected');
-  assert.notEqual((await at('bus.example.test', '/', html)).status, 301);
-  const beta = { ...on(), PUBLIC_ORIGIN: 'https://beta.terminus.run' };
-  assert.equal((await at('beta.terminus.rcn.sh', '/account/', html, beta)).headers.get('location'), 'https://beta.terminus.run/account/');
-  assert.notEqual((await at('terminus.rcn.sh', '/', html, beta)).status, 301, 'the beta never sends the stable site’s old address');
-  assert.notEqual((await at('beta.terminus.rcn.sh', '/', html)).status, 301);
-  assert.notEqual((await at('terminus.rcn.sh', '/account/', html, makeEnv())).status, 301, 'off unless MOVE_PAGES is on');
-});
-
-test('iOS universal links: the association names the app for /pair on every address of the site, only with a team id', async () => {
+test('iOS universal links: the association names the app for /pair, only with a team id', async () => {
   const at = (host, env, accept = 'application/json') =>
     send(new Request(`https://${host}/.well-known/apple-app-site-association`, { headers: { accept } }), env);
   const html = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
   assert.equal((await at('terminus.run', makeEnv())).status, 404, 'no team id: nothing to claim');
 
-  const stable = { ...makeEnv(), APPLE_TEAM_ID: 'ABCDE12345', MOVE_PAGES: 'on' };
-  for (const host of ['terminus.run', 'terminus.rcn.sh']) {
-    const res = await at(host, stable, html);
-    assert.equal(res.status, 200, `${host}: Apple’s fetch takes no redirect, so the old address answers too`);
-    assert.equal(res.headers.get('content-type'), 'application/json');
-    assert.equal(res.headers.get('cache-control'), 'public, max-age=3600');
-    assert.deepEqual(await res.json(), {
-      applinks: {
-        details: [
-          {
-            appIDs: ['ABCDE12345.sh.rcn.terminus'],
-            components: [
-              { '/': '/pair', comment: 'pairing links' },
-              { '/': '/pair/', comment: 'pairing links' },
-            ],
-          },
-        ],
-      },
-    });
-  }
-  const beta = { ...stable, PUBLIC_ORIGIN: 'https://beta.terminus.run' };
-  for (const host of ['beta.terminus.run', 'beta.terminus.rcn.sh']) {
-    const res = await at(host, beta, html);
-    assert.equal(res.status, 200, host);
-    assert.deepEqual(
-      (await res.json()).applinks.details[0].appIDs,
-      ['ABCDE12345.sh.rcn.terminus.beta'],
-      'the beta app has its own bundle id',
-    );
-  }
+  const stable = { ...makeEnv(), APPLE_TEAM_ID: 'ABCDE12345' };
+  const res = await at('terminus.run', stable, html);
+  assert.equal(res.status, 200, 'Apple’s fetch takes no redirect');
+  assert.equal(res.headers.get('content-type'), 'application/json');
+  assert.equal(res.headers.get('cache-control'), 'public, max-age=3600');
+  assert.deepEqual(await res.json(), {
+    applinks: {
+      details: [
+        {
+          appIDs: ['ABCDE12345.sh.rcn.terminus'],
+          components: [
+            { '/': '/pair', comment: 'pairing links' },
+            { '/': '/pair/', comment: 'pairing links' },
+          ],
+        },
+      ],
+    },
+  });
+
+  const beta = await at('beta.terminus.run', { ...stable, PUBLIC_ORIGIN: 'https://beta.terminus.run' }, html);
+  assert.equal(beta.status, 200);
+  assert.deepEqual(
+    (await beta.json()).applinks.details[0].appIDs,
+    ['ABCDE12345.sh.rcn.terminus.beta'],
+    'the beta app has its own bundle id',
+  );
 });

@@ -21,7 +21,6 @@ function site(mode: string | undefined) {
 		return {
 			name: "terminus",
 			domain: "terminus.run",
-			oldDomain: "terminus.rcn.sh",
 			d1: { name: "terminus", id: "27067356-8691-458f-bc69-fa5ca5bbc374" },
 			kv: "1f88f570f6e04f78aa2888ee7aa78e6a",
 			bucket: "terminus",
@@ -40,7 +39,6 @@ function site(mode: string | undefined) {
 	return {
 		name: "terminus-beta",
 		domain: "beta.terminus.run",
-		oldDomain: "beta.terminus.rcn.sh",
 		d1: { name: "terminus-beta-2", id: BETA.d1 },
 		kv: BETA.kv,
 		bucket: "terminus-beta",
@@ -96,7 +94,6 @@ export default defineConfig(({ mode }) => {
 			},
 			domains: [
 				s.domain,
-				s.oldDomain,
 			],
 			exports: {
 				Trip: exports.durableObject({ storage: "sqlite" }),
@@ -111,7 +108,6 @@ export default defineConfig(({ mode }) => {
 			],
 			env: {
 				EMAIL_FROM: bindings.text("login@terminus.run"),
-				MOVE_PAGES: bindings.text("on"),
 				CF_ACCOUNT_ID: bindings.text("31e51704ff7169c03d7014c3a1e5f110"),
 				TRIPS: bindings.durableObject({
 					worker: s.name,
@@ -138,7 +134,6 @@ export default defineConfig(({ mode }) => {
 				EMAIL: bindings.sendEmail({
 					allowedSenderAddresses: [
 						"login@terminus.run",
-						"login@terminus.rcn.sh",
 					],
 				}),
 				RL_AUTH: bindings.rateLimit({

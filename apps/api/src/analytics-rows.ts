@@ -31,7 +31,6 @@ export const ROWS = {
   timelapse: { index: 'kind', blobs: ['outcome', 'svc'], doubles: ['buses'] },
   tripwake: { index: 'kind', blobs: ['changed', 'phase', 'quality', 'first'], doubles: ['gapS', 'feedAgeS', 'leaveShiftS', 'lateS'] },
   active: { index: 'kind', blobs: ['scope', 'name', 'day'], doubles: ['d1', 'd7', 'd30'] },
-  legacy: { index: 'kind', blobs: ['what', 'client', 'route'], doubles: ['n'] },
   settings: { index: 'kind', blobs: ['setting', 'value', 'day'], doubles: ['n', 'of'] },
   apikey: { index: 'keyId', blobs: ['keyId', 'route', 'outcome'], doubles: ['n'] },
   apperror: {

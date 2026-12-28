@@ -152,7 +152,7 @@ final class SettingsProfileTests: XCTestCase {
     }
 
     func testPairingQRIsMade() {
-        XCTAssertNotNil(pairingQR("https://terminus.rcn.sh/pair?code=ABC123"))
+        XCTAssertNotNil(pairingQR("https://backup.terminus.run/pair?code=ABC123"))
     }
 }
 

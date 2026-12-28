@@ -98,7 +98,7 @@ import { MAX_KEYS, createKey, listKeys, revokeKey } from './access.ts';
 import { buildingStops, footM, paceSpeed } from '../answer/walk.ts';
 import { type Coords, coords, coordsFrom, json, shortDigest } from '../http.ts';
 import { parseTarget } from '../answer/step.ts';
-import { linkOrigin } from '../origin.ts';
+import { siteOrigin } from '../origin.ts';
 import { overLimit, refuses, retryAfter } from '../limits.ts';
 import {
   type OpenCaller,
@@ -164,7 +164,7 @@ const MAX_PUSH_TOKEN = 2_048;
 
 function emailOrigin(url: URL, env: Env): string {
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname.endsWith('.test');
-  return local ? url.origin : linkOrigin(env);
+  return local ? url.origin : siteOrigin(env);
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

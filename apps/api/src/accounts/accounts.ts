@@ -3,7 +3,7 @@ import { dayFromRow } from '../answer/triprow.ts';
 import type { Env } from '../types.ts';
 import { DEVICE_IDLE_MS } from '../ops/sweeps.ts';
 import { mailName } from '../site/site.ts';
-import { isBeta, linkOrigin } from '../origin.ts';
+import { isBeta, siteOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
 import { shortDigest } from '../http.ts';
@@ -252,7 +252,7 @@ ${t.codeOrLinkText}
 ${link}
 
 ${why}`,
-    html: await (await mail()).signInHtml({ origin: linkOrigin(env), beta: isBeta(env), code, link, why }),
+    html: await (await mail()).signInHtml({ origin: siteOrigin(env), beta: isBeta(env), code, link, why }),
   });
 }
 
@@ -907,7 +907,7 @@ export async function mailDeviceAdded(env: Env, email: string | null, name: stri
   const t = m();
   const device = name.trim() || t.aDevice;
   const when = t.singaporeTime(new Date(nowMs + 8 * 3_600_000).toISOString().replace('T', ' ').slice(0, 16));
-  const site = linkOrigin(env);
+  const site = siteOrigin(env);
   await sendMail(env, {
     from: { email: env.EMAIL_FROM, name: mailName(env) },
     to: email,

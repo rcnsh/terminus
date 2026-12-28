@@ -14,7 +14,7 @@ import { copyFromKv } from '../kvcopies.ts';
 import { type Notice, pushEnabled, remindUser } from '../push/push.ts';
 import { m, withLang } from '../i18n.ts';
 import { clearTrip, sgtDate, watchTrip } from '../answer/trip.ts';
-import { isBeta, linkOrigin } from '../origin.ts';
+import { isBeta, siteOrigin } from '../origin.ts';
 import { ensureRecorder } from '../map/timelapse.ts';
 import { logCronError } from './analytics.ts';
 import { ACCOUNTS_PER_MINUTE, DB_ALERT_BYTES, DB_MAX_BYTES, gigabytes, newAccountsFill, readSize } from './dbsize.ts';
@@ -270,7 +270,7 @@ export function adviceFor(reason: string | null, kv: string = KV_NAMESPACE_IDS.s
 
 async function mailOperator(env: Env, subject: string, text: string): Promise<boolean> {
   if (!env.EMAIL || !env.EMAIL_FROM || !env.ALERT_EMAIL || isBeta(env)) return false;
-  const html = await (await mail()).operatorHtml({ origin: linkOrigin(env), beta: false, subject, text });
+  const html = await (await mail()).operatorHtml({ origin: siteOrigin(env), beta: false, subject, text });
   const send = env.EMAIL.send({ from: { email: env.EMAIL_FROM, name: 'terminus' }, to: env.ALERT_EMAIL, subject, text, html });
   await within(MAIL_TIMEOUT_MS, send, () => new Error('email timed out'));
   return true;
@@ -353,7 +353,7 @@ export async function checkDatabaseSize(env: Env, bytes: number | null, nowMs: n
     `terminus: the database is at ${gigabytes(bytes)} of ${gigabytes(DB_MAX_BYTES)}`,
     [
       `The database holds ${gigabytes(bytes)}. D1 allows ${gigabytes(DB_MAX_BYTES)} and that limit can't be raised. A full database takes no new accounts, sign-ins or saved changes.`,
-      `Look at the sign-ups and at "Without an email" on the dashboard, under Accounts: ${linkOrigin(env)}/admin/#/accounts`,
+      `Look at the sign-ups and at "Without an email" on the dashboard, under Accounts: ${siteOrigin(env)}/admin/#/accounts`,
       `If accounts without an email are pouring in, it is a flood. New accounts alone, ${ACCOUNTS_PER_MINUTE} a minute and each as full as it can be, would fill the rest in ${newAccountsFill(bytes)}. Accounts already made can fill it faster, and so can a flood through more than one Cloudflare location.`,
       'From apps/api, lower the limits on new accounts (RL_ANON and RL_ANON_IP in cloudflare.config.ts) and deploy. That does not slow accounts already made. The cron deletes accounts unused for 60 days by itself; newer ones have to be deleted by hand.',
       'If not, terminus has grown: move what takes the most room out of the database before it is full.',

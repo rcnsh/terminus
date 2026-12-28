@@ -1940,24 +1940,10 @@ export function paths(): Record<string, unknown> {
                       },
                     },
                   },
-                  legacyUnlisted: {
-                    type: 'array',
-                    description: 'Requests to the old address and paths past the 100 rows in `legacy`, added up by kind.',
-                    items: {
-                      type: 'object',
-                      required: ['what', 'n', 'last'],
-                      properties: {
-                        what: { type: 'string', enum: ['address', 'path', 'outdated'] },
-                        n: { type: 'integer' },
-                        last: { type: 'string', description: 'When the newest of them came, in UTC.' },
-                      },
-                    },
-                  },
                 },
                 example: {
                   crashTextsFailed: false,
                   appErrorsUnlisted: [{ platform: 'android', errors: 3, n: 6, fatal: 2 }],
-                  legacyUnlisted: [{ what: 'path', n: 30, last: '2026-10-20 10:00:00' }],
                 },
               },
               database: {
@@ -2059,7 +2045,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Turn one of the operator’s statistics on or off',
         description:
-          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `eta` (the feed’s arrival times against when the timelapse recorder saw each bus arrive), `errors` (crash and error reports from the apps and the website, POST /api/errors), `legacy` (requests that still use the old address, the API’s old paths or too old an app, by app version and route), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
+          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `eta` (the feed’s arrival times against when the timelapse recorder saw each bus arrive), `errors` (crash and error reports from the apps and the website, POST /api/errors), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
         operationId: 'adminCollect',
         security: [{ operator: [] }],
         requestBody: jsonBody({
