@@ -23,7 +23,6 @@ const deferred = () => {
 globalThis.fetch = async (input) => {
   const path = String(input).replace(/^https:\/\/terminus\.run/, '');
   if (path === '/api/me') return Response.json({ error: 'Sign in' }, { status: 401 });
-  if (path === '/api/auth/config') return Response.json({});
   if (path.startsWith('/api/me/next')) return calls.next[calls.next.push(deferred()) - 1].promise;
   if (/^\/api\/me\/(signal|step)\b/.test(path)) return calls.pressed[calls.pressed.push(deferred()) - 1].promise;
   throw new Error(`unexpected fetch ${path}`);

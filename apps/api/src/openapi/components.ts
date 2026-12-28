@@ -564,54 +564,6 @@ export function components(): Record<string, unknown> {
           available: { type: 'boolean', description: 'False when the upstream feed could not be reached.' },
         },
       },
-      StopPairs: {
-        type: 'object',
-        required: ['version', 'attribution', 'places'],
-        properties: {
-          version: { type: 'string', description: 'When the stop graph was scraped.' },
-          attribution: { type: 'string', description: 'Credit line for the data.' },
-          places: {
-            type: 'array',
-            items: {
-              type: 'object',
-              required: ['id', 'name', 'crossingM', 'sides'],
-              properties: {
-                id: { type: 'string', description: 'The code of the side that is not "Opp", or of the only side.' },
-                name: { type: 'string' },
-                crossingM: { type: ['integer', 'null'], description: 'Straight-line metres between the two sides. Null with one side.' },
-                sides: {
-                  type: 'array',
-                  minItems: 1,
-                  maxItems: 2,
-                  items: {
-                    type: 'object',
-                    required: ['code', 'name', 'longName', 'lat', 'lon', 'services'],
-                    properties: {
-                      code: { type: 'string', description: 'Stop code, as used by every other route.' },
-                      name: { type: 'string' },
-                      longName: { type: 'string' },
-                      lat: { type: 'number' },
-                      lon: { type: 'number' },
-                      services: {
-                        type: 'array',
-                        description: 'Buses that call here, in service order.',
-                        items: {
-                          type: 'object',
-                          required: ['svc', 'next'],
-                          properties: {
-                            svc: { type: 'string' },
-                            next: { type: ['string', 'null'], description: 'The next stop on this service; null where it terminates.' },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
       LineOut: {
         type: 'object',
         required: ['out', 'outText', 'stale'],
@@ -801,14 +753,9 @@ export function components(): Record<string, unknown> {
       },
       Campus: {
         type: 'object',
-        required: ['attribution', 'viewBox', 'stops', 'routes', 'destinations', 'residences'],
+        required: ['attribution', 'stops', 'routes', 'destinations', 'residences'],
         properties: {
           attribution: { type: 'string', description: 'Credit line for the route lines and `walkM`.' },
-          viewBox: {
-            type: 'string',
-            deprecated: true,
-            description: 'SVG viewBox the x/y coordinates are projected into. Kept for older clients; draw from `lat`/`lon` instead.',
-          },
           stops: {
             type: 'array',
             items: {
@@ -818,12 +765,6 @@ export function components(): Record<string, unknown> {
                 name: { type: 'string' },
                 longName: { type: 'string' },
                 opposite: { type: ['string', 'null'], description: 'The stop across the road, if any.' },
-                x: {
-                  type: 'number',
-                  deprecated: true,
-                  description: 'Projected into `viewBox`. Kept for older clients; use `lat`/`lon`.',
-                },
-                y: { type: 'number', deprecated: true, description: 'As `x`.' },
                 lat: { type: 'number' },
                 lon: { type: 'number' },
                 services: { type: 'array', items: { type: 'string' }, description: 'The services that stop here.' },

@@ -13,6 +13,8 @@ import {
   keyed,
   named,
   withApiKey,
+  withRider,
+  asRider,
 } from './_stubs.mjs';
 import worker, { coordsFrom, numParam } from '../src/index.ts';
 import { LABEL_MAX } from '../src/config.ts';
@@ -45,38 +47,43 @@ async function call(path, { fetchImpl, env, cache, headers } = {}) {
   return { res, cache: c };
 }
 
+async function rides(path, { fetchImpl, env = makeEnv(), cache, profile } = {}) {
+  const c = cache ?? installGlobals(fetchImpl);
+  if (fetchImpl) globalThis.fetch = fetchImpl;
+  const res = await send(new Request(BASE + path, asRider()), await withRider(env, profile));
+  return { res, cache: c };
+}
+
 test('query parsing does not turn a missing lat into the Gulf of Guinea', () => {
-  const u = new URL(`${BASE}/api/next?lon=103.7&empty=&bad=abc`);
+  const u = new URL(`${BASE}/api/me/next?lon=103.7&empty=&bad=abc`);
   assert.equal(numParam(u, 'lat'), null, 'Number(null) === 0, so this must be checked explicitly');
   assert.equal(numParam(u, 'empty'), null, "Number('') === 0 too");
   assert.equal(numParam(u, 'bad'), null);
   assert.equal(numParam(u, 'lon'), 103.7);
 
   assert.deepEqual(coordsFrom(u), { lat: null, lon: null }, 'one coordinate without the other is not a position');
-  assert.deepEqual(coordsFrom(new URL(`${BASE}/api/next?lat=1.29&lon=103.77`)), { lat: 1.29, lon: 103.77 });
-  assert.deepEqual(coordsFrom(new URL(`${BASE}/api/next?lat=999&lon=103.77`)), { lat: null, lon: null });
+  assert.deepEqual(coordsFrom(new URL(`${BASE}/api/me/next?lat=1.29&lon=103.77`)), { lat: 1.29, lon: 103.77 });
+  assert.deepEqual(coordsFrom(new URL(`${BASE}/api/me/next?lat=999&lon=103.77`)), { lat: null, lon: null });
 });
 
-test('/api/next with no coordinates and no ?to= prompts setup, not someone else’s commute', async () => {
+test('a destination with no location and no home stop asks for a home stop, not someone else’s commute', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4, COM3: D2_IN_4 } });
-  const { res } = await call('/api/next', { fetchImpl });
+  const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl, profile: {} });
   assert.equal(res.status, 200);
   const a = await res.json();
 
   assert.equal(a.stop.code, '', 'no invented stop');
   assert.equal(a.quality, 'unknown');
-  assert.match(a.label, /set up/i);
-  assert.match(a.detail, /lat\/lon/);
+  assert.match(a.label, /home stop/i);
   assert.equal(fetchImpl.counts.shuttle, 0, 'and it does not even call upstream');
   assert.ok(Number.isFinite(Date.parse(a.asOf)));
   assert.ok(Array.isArray(a.arrivals));
   assert.equal(res.headers.get('cache-control'), 'no-store');
-  assert.equal(res.headers.get('access-control-allow-origin'), '*');
 });
 
 test('the answer is a valid Answer and its label fits the contract', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl });
+  const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl });
   const a = await res.json();
 
   assert.ok(a.label.length <= LABEL_MAX, `label too long: ${a.label}`);
@@ -104,12 +111,12 @@ test('a dead upstream returns quality "stale" with the original timestamp, readi
   const fetchedAt = Date.now() - 185_000;
   cache.seed(ARRIVALS_KEY('PGP'), {
     code: 'PGP',
-    arrivals: [{ svc: 'D2', etaS: 240, crowd: 'low', plate: 'PA1234A' }],
+    arrivals: [{ svc: 'D2', etaS: 900, crowd: 'low', plate: 'PA1234A' }],
     fetchedAt,
     stale: false,
   });
 
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl: dead, cache });
+  const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl: dead, cache });
   assert.equal(res.status, 200, 'upstream being down is not a Worker error');
 
   const a = await res.json();
@@ -123,7 +130,7 @@ test('a dead upstream returns quality "stale" with the original timestamp, readi
 
 test('a dead upstream with a cold cache says so instead of inventing a time', async () => {
   const dead = makeFetch({ fail: true });
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl: dead });
+  const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl: dead });
   assert.equal(res.status, 200, 'upstream being down is not a Worker error');
 
   const a = await res.json();
@@ -138,7 +145,7 @@ test('a dead upstream with a cold cache says so instead of inventing a time', as
 
 test('a stop the feed answered with "-" for is scheduled with a headway estimate, not unknown', async () => {
   const quiet = makeFetch({ byStop: { PGP: [{ name: 'D2', arrivalTime: '-', nextArrivalTime: '-' }] } });
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl: quiet });
+  const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl: quiet });
   const a = await res.json();
   assert.equal(a.quality, 'scheduled');
   assert.match(a.label, /^D2 · ~\d+ min$/);
@@ -164,11 +171,11 @@ test('/api/health reports what is configured without leaking any of it', async (
   }
 });
 
-test('/api/trip accepts a NUSMods venue code', async () => {
+test('/api/me/next takes a NUSMods venue code as its destination', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const { res } = await call('/api/trip?to=COM1-0212&from=PGP', { fetchImpl });
+  const { res } = await rides('/api/me/next?to=COM1-0212', { fetchImpl });
   assert.equal(res.status, 200);
-  const { res: hall } = await call('/api/trip?to=y-perfhall&from=PGP', { fetchImpl });
+  const { res: hall } = await rides('/api/me/next?to=y-perfhall', { fetchImpl });
   assert.match((await hall.json()).detail, /West Core - Performance Hall/);
 });
 
@@ -246,6 +253,16 @@ test('the apps and the API docs carry the same version and build number', async 
   );
 });
 
+test('a route that is gone answers the plain 404', async () => {
+  const fetchImpl = makeFetch({});
+  const env = { ...makeEnv(), HEALTH_TOKEN: 'op' };
+  for (const path of ['/api/next?to=UTOWN&from=PGP', '/api/trip?to=UTOWN&from=PGP', '/api/stops/pairs', '/api/admin/where?hint=apac']) {
+    const { res } = await call(path, { fetchImpl, env, headers: { 'x-health-token': 'op' } });
+    assert.deepEqual([res.status, await res.json()], [404, { error: 'not found' }], path);
+  }
+  assert.equal(fetchImpl.counts.shuttle, 0);
+});
+
 test('the OpenAPI spec documents exactly the routes that exist', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4, COM3: D2_IN_4 } });
   const { res } = await call('/api/openapi.json', { fetchImpl });
@@ -262,19 +279,15 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
   const routed = [
     ...ACCOUNT_OPERATIONS.map((o) => `${o.method} ${o.path.replace('{id}', '*')}`),
     ...[
-      '/api/next',
-      '/api/trip',
       '/api/arrivals',
       '/api/buses',
       '/api/lines',
       '/api/line',
       '/api/campus',
-      '/api/stops/pairs',
       '/api/health',
       '/api/status.json',
       '/api/admin/stats',
       '/api/admin/appversion',
-      '/api/admin/where',
       '/api/admin/passkey/challenge',
       '/docs',
       '/api/openapi.json',
@@ -303,7 +316,7 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
       item.get.security?.length ||
       path.includes('{') ||
       path.startsWith('/api/admin/') ||
-      !['Answers', 'Stops', 'Service'].includes(item.get.tags[0])
+      !['Stops', 'Service'].includes(item.get.tags[0])
     )
       continue;
     const q = new URLSearchParams();
@@ -317,7 +330,7 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
 });
 test('standing at the destination answers "You\'re here", not an ended walk', async () => {
   const fetchImpl = makeFetch({ byStop: { COM3: D2_IN_4 } });
-  const { res } = await call('/api/trip?to=COM3&lat=1.294431&lon=103.775217', { fetchImpl });
+  const { res } = await rides('/api/me/next?to=COM3&lat=1.294431&lon=103.775217', { fetchImpl });
   const body = await res.json();
   assert.equal(body.label, "You're here");
   assert.equal(body.quality, 'live');
@@ -576,7 +589,7 @@ test('/api/line: an unknown service or a stop it doesn’t call at is a 400, and
 
 test('walking is offered end to end when it beats the bus, even counted for the heat', async () => {
   const slow = makeFetch({ byStop: { COM3: [{ name: 'D1', arrivalTime: '20', passengers: 'low' }] } });
-  const { res } = await call('/api/trip?to=UTOWN&lat=1.29466&lon=103.77441', { fetchImpl: slow });
+  const { res } = await rides('/api/me/next?to=UTOWN&lat=1.29466&lon=103.77441', { fetchImpl: slow });
   const a = await res.json();
 
   assert.match(a.label, /^Walk · \d+ min$/);
@@ -588,7 +601,7 @@ test('walking is offered end to end when it beats the bus, even counted for the 
 
 test('the destination stop is never offered as somewhere to catch a bus', async () => {
   const f = makeFetch({ byStop: { COM3: [{ name: 'D1', arrivalTime: '3' }] } });
-  const { res } = await call('/api/trip?to=COM3&lat=1.29466&lon=103.77441', { fetchImpl: f });
+  const { res } = await rides('/api/me/next?to=COM3&lat=1.29466&lon=103.77441', { fetchImpl: f });
   const a = await res.json();
   assert.notEqual(a.stop.code, 'COM3', 'boarding at your destination is not an option');
 });
@@ -596,7 +609,7 @@ test('the destination stop is never offered as somewhere to catch a bus', async 
 test('an answer logs one decision row plus a row per timed arrival', async () => {
   const ae = makeAnalytics();
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl, env: makeEnv(makeKV(), ae) });
+  const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl, env: makeEnv(makeKV(), ae) });
   const a = await res.json();
 
   const answers = ae.rows('answer');
@@ -625,19 +638,6 @@ test('an answer logs one decision row plus a row per timed arrival', async () =>
     arrivals.some((r) => r.plate.length > 0),
     'plate is recorded: it joins segment times across stops',
   );
-});
-
-test('/api/next with coordinates but no timetable shows nearby buses, no invented destination', async () => {
-  const fetchImpl = makeFetch({ byStop: { COM3: D2_IN_4 } });
-  const { res } = await call('/api/next?lat=1.29443&lon=103.77522', { fetchImpl });
-  assert.equal(res.status, 200);
-  const a = await res.json();
-  assert.ok(a.stop.code.length > 0, 'a real nearby stop');
-  assert.ok(a.label.length > 0);
-  assert.equal(a.foot, undefined, 'no destination chosen, so nowhere to walk to');
-  assert.equal(a.bus.rideS, 0, 'no destination chosen, so no ride');
-  assert.equal(a.leave.rideS, 0, 'no destination chosen, so no ride');
-  assert.notEqual(a.quality, undefined);
 });
 
 test('arrivals come from a POST to the bus proxy, authenticated like uNivUS 2.59.2', async () => {
@@ -822,7 +822,7 @@ test('a failed stop is not asked again straight away', async () => {
   const dead = makeFetch({ fail: true });
   const { cache } = await call('/api/arrivals?stop=PGP', { fetchImpl: dead });
   await call('/api/arrivals?stop=PGP', { fetchImpl: dead, cache });
-  await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl: dead, cache });
+  await rides('/api/me/next?to=UTOWN', { fetchImpl: dead, cache });
   assert.equal(dead.counts.shuttle, 1);
 });
 
@@ -1082,7 +1082,7 @@ test('the entry module exports no plain values (workerd rejects the module, and 
 
 test('every response carries nosniff and HSTS; HTML gets a CSP, /docs one that allows unpkg', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const api = (await call('/api/next?to=UTOWN&from=PGP', { fetchImpl })).res;
+  const api = (await rides('/api/me/next?to=UTOWN', { fetchImpl })).res;
   assert.equal(api.headers.get('x-content-type-options'), 'nosniff');
   assert.match(api.headers.get('strict-transport-security'), /max-age=/);
   assert.equal(api.headers.get('content-security-policy'), null, 'JSON needs no CSP');
@@ -1438,7 +1438,7 @@ test('search engines get robots.txt and a sitemap of real pages; the beta asks n
     .filter(([, item]) => item.get && item.get.security === undefined)
     .map(([p]) => p);
   assert.ok(
-    keyed.includes('/api/next') && keyed.includes('/api/stops/pairs'),
+    keyed.includes('/api/arrivals') && keyed.includes('/api/campus'),
     'the keyed answers, with no security of their own in the spec',
   );
   const rules = [...robots.matchAll(/^(Allow|Disallow): (\S+)$/gm)].map((m) => ({ allow: m[1] === 'Allow', path: m[2] }));
@@ -1482,7 +1482,7 @@ test('AI agents get /llms.txt: a short guide whose endpoints and links are real'
   const text = await res.text();
   assert.match(text, /^# terminus\n\n> /, 'a title, then a one-paragraph summary');
   assert.match(text, /API key/);
-  assert.match(text, /Many NUS stops come in pairs[^\n]+others have one side\. `\/api\/stops\/pairs` shows which/);
+  assert.match(text, /Many NUS stops come in pairs[^\n]+others have one side\. `\/api\/campus` gives each stop's `opposite`/);
   const spec = await (await call('/api/openapi.json', { fetchImpl })).res.json();
   const ops = new Set(Object.values(spec.paths).flatMap((item) => Object.values(item).map((op) => op.operationId)));
   const links = [...text.matchAll(/\]\(([^)]+)\)/g)].map((m) => new URL(m[1]));

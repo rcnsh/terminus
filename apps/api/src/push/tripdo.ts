@@ -11,7 +11,6 @@ import { scopeCache } from '../feeds/edgecache.ts';
 import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
-import { probeAnswer } from '../whereabouts.ts';
 import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
 
@@ -81,8 +80,6 @@ export class Trip {
   }
 
   async fetch(req: Request): Promise<Response> {
-    const probed = probeAnswer(req);
-    if (probed) return probed;
     if (req.method !== 'POST') return this.handle(req);
     if (new URL(req.url).pathname === '/rowed') {
       const { again } = (await req.json().catch(() => ({}))) as RowedAsk;

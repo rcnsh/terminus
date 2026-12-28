@@ -277,8 +277,7 @@ export async function remindUser(env: Env, userId: string, notice: Notice, nowMs
     userId,
     {
       web: { kind: 'term', ...words },
-      fcm: { kind: 'term', ...words },
-      fcmBare: { kind: 'term' },
+      fcm: { kind: 'term' },
       ios: ({ lang: l }) =>
         alertPush({
           title: l === 'zh' ? notice.zhTitle : notice.title,
@@ -296,20 +295,9 @@ export async function remindUser(env: Env, userId: string, notice: Notice, nowMs
   );
 }
 
-export const NOTICE_FETCH_FROM = [2, 5, 0] as const;
-
-export function fetchesNotice(client: string | null): boolean {
-  const v = /^android\/(\d+)\.(\d+)\.(\d+)/.exec(client ?? '');
-  if (!v) return false;
-  const [a, b, c] = v.slice(1).map(Number);
-  const [x, y, z] = NOTICE_FETCH_FROM;
-  return a !== x ? a > x : b !== y ? b > y : c >= z;
-}
-
 interface Delivery {
   web: Record<string, unknown> | null;
   fcm: Record<string, string>;
-  fcmBare?: Record<string, string>;
   prepare?: (wants: Wording[]) => Promise<void>;
   ios?: (w: Wording, hasLive: boolean, alerts: boolean) => ApnsPush | null;
   live?: ((w: Wording) => LiveSend | null) | null;
@@ -481,7 +469,7 @@ async function toAndroid(
         body: JSON.stringify({
           message: {
             token: to.push_token,
-            data: msg.fcmBare && fetchesNotice(to.client) ? msg.fcmBare : msg.fcm,
+            data: msg.fcm,
             android: { priority: msg.urgent ? 'HIGH' : 'NORMAL', ttl: `${msg.ttlS}s`, collapse_key: msg.collapse },
           },
         }),

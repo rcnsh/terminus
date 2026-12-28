@@ -69,7 +69,7 @@ async function written() {
   logActive(env, { scope: 'app', name: 'android', day: '2026-10-11', d1: 1, d7: 2, d30: 3 });
   logLegacy(env, { what: 'address', client: 'android/3.2.0', route: '/api/me/next' });
   logSetting(env, { setting: 'walkPace', value: 'fast', day: '2026-10-11', n: 6, of: 31 });
-  logKeyUse(env, { keyId: 'k1', route: '/api/next', outcome: 'limited' });
+  logKeyUse(env, { keyId: 'k1', route: '/api/arrivals', outcome: 'limited' });
   logAppError(env, {
     platform: 'web',
     version: '3.6.0',
@@ -135,7 +135,7 @@ const RAW = [
   { blobs: ['active', 'app', 'android', '2026-10-11'], doubles: [1, 2, 3], indexes: ['active'] },
   { blobs: ['legacy', 'address', 'android/3.2.0', '/api/me/next'], doubles: [1], indexes: ['legacy'] },
   { blobs: ['settings', 'walkPace', 'fast', '2026-10-11'], doubles: [6, 31], indexes: ['settings'] },
-  { blobs: ['apikey', 'k1', '/api/next', 'limited'], doubles: [1], indexes: ['k1'] },
+  { blobs: ['apikey', 'k1', '/api/arrivals', 'limited'], doubles: [1], indexes: ['k1'] },
   {
     blobs: ['apperror', 'web', '3.6.0', 'fp', 'E', 'm', 's', 'Safari 26'],
     doubles: [1, 1],

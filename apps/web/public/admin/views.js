@@ -102,7 +102,7 @@ export const SECTIONS = [
   ],
   ['feed', 'Feed & recorder', 'The NUS feed’s health, its outages, and what the timelapse recorder asked of it.'],
   ['crashes', 'Crash reports', 'Crashes and errors from the apps and the website this week, the same error grouped.'],
-  ['reports', 'Reports', '“This was wrong” reports and stop suggestions, newest first.'],
+  ['reports', 'Reports', '“This was wrong” reports and feedback, newest first.'],
   ['collection', 'Collection', 'What’s collected. Everything is off until turned on here.'],
 ];
 
@@ -1127,8 +1127,6 @@ function Item({ open, children, summary }) {
   </li>`;
 }
 
-const isSuggestion = (f) => Boolean(f.context?.venue);
-
 const matches = (q, ...fields) =>
   !q ||
   fields.some((f) =>
@@ -1284,7 +1282,7 @@ export function Reports({ s, d, query, remove }) {
     (f) =>
       (!reason || (f.reason ?? 'Other') === reason) &&
       (!plat || f.platform === plat) &&
-      matches(needle, f.note, f.reason, f.answer, f.email, f.replyTo, f.appVersion),
+      matches(needle, f.note, f.reason, f.answer, f.email, f.appVersion),
   );
   const perDay = new Map();
   for (const f of all) {
@@ -1298,8 +1296,7 @@ export function Reports({ s, d, query, remove }) {
     <${Tiles}>
       <${Tile} k="This week" n=${fb.last7d} />
       <${Tile} k="Listed here" n=${all.length} sub="the latest 25" />
-      <${Tile} k="Can be answered" n=${all.filter((f) => f.email || f.replyTo).length} sub="with an email to reply to" />
-      <${Tile} k="Stop suggestions" n=${all.filter(isSuggestion).length} sub="a better stop for a building" />
+      <${Tile} k="Can be answered" n=${all.filter((f) => f.email).length} sub="with an email to reply to" />
     <//>
     <${Card} title="Reports per day" sub="Of the ones listed here, from the oldest.">
       <${Chart}
@@ -1320,7 +1317,6 @@ export function Reports({ s, d, query, remove }) {
       shown.length
         ? html`<ul class="items">
           ${shown.map((f) => {
-            const to = f.email ?? f.replyTo;
             return html`<${Item}
               key=${f.id}
               open=${query.open === f.id}
@@ -1334,19 +1330,18 @@ export function Reports({ s, d, query, remove }) {
               `}
             >
               <dl class="facts">
-                <dt>${isSuggestion(f) ? 'Suggestion' : 'Answer'}</dt>
+                <dt>Answer</dt>
                 <dd>${f.answer}</dd>
                 <dt>From</dt>
                 <dd>
-                  ${to ? html`<a href=${`mailto:${to}`}>${to}</a>` : 'No email'}
-                  ${!f.email && f.replyTo ? html` <span class="hint">(reply-to, not checked)</span>` : null}
+                  ${f.email ? html`<a href=${`mailto:${f.email}`}>${f.email}</a>` : 'No email'}
                 </dd>
                 <dt>Kind</dt>
                 <dd>${f.kind}</dd>
               </dl>
               ${
                 f.context &&
-                html`<div class="pre-h"><span class="hint">${isSuggestion(f) ? 'The suggestion' : 'The answer they saw'}</span><${Copy} text=${JSON.stringify(f.context, null, 2)} label="Copy JSON" /></div>
+                html`<div class="pre-h"><span class="hint">The answer they saw</span><${Copy} text=${JSON.stringify(f.context, null, 2)} label="Copy JSON" /></div>
                 <pre>${JSON.stringify(f.context, null, 2)}</pre>`
               }
               <div class="pre-h">

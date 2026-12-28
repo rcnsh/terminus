@@ -254,7 +254,6 @@ const en = {
   youreHere: "You're here",
   destIsAt: ((dest: string, stop: string) => `${dest} is at ${stop}`) as Fn<[string, string]>,
   youreAt: ((stop: string) => `You're at ${stop}`) as Fn<[string]>,
-  setUpHint: 'Send lat/lon for nearby buses, or ?to= a stop or venue',
 
   mayBeFull: ((svc: string, stop: string) => `${svc} may be full at ${stop}.`) as Fn<[string, string]>,
   soOneEarlier: ((svc: string, stop: string) => `One bus earlier because ${svc} is often packed at ${stop}.`) as Fn<[string, string]>,
@@ -575,7 +574,6 @@ const zh: Msgs = {
   youreHere: '你已经在这里',
   destIsAt: (dest, stop) => zs`${dest}在${stop}`,
   youreAt: (stop) => zs`你在${stop}`,
-  setUpHint: '发送 lat/lon 查看附近的巴士，或用 ?to= 指定车站或地点',
 
   mayBeFull: (svc, stop) => zs`${svc}到${stop}时可能会满。`,
   soOneEarlier: (svc, stop) => zs`${svc}在${stop}经常很挤，已提早一班。`,
@@ -655,8 +653,6 @@ export function listOf(items: string[]): string {
 }
 
 export const ERRORS_ZH: Record<string, string> = {
-  'unknown destination: pass ?to= a stop or venue code': '未知的目的地：用 ?to= 指定车站或地点代码',
-  'pass lat and lon, or ?from= a stop code': '请提供 lat 和 lon，或用 ?from= 指定车站代码',
   'unknown stop': '未知的车站',
   'codes is required': '需要 codes 参数',
   'too many stops at once': '一次请求的车站太多',
@@ -669,7 +665,6 @@ export const ERRORS_ZH: Record<string, string> = {
   'not found': '找不到',
   'method not allowed': '不支持这个请求方法',
   'a report needs platform, version and type': '报告需要 platform、version 和 type',
-  'hint must be apac or apac-se': 'hint 必须是 apac 或 apac-se',
   'name must be active, eta, errors, legacy, settings, keys or timing, and on true or false':
     'name 必须是 active、eta、errors、legacy、settings、keys 或 timing，on 必须是 true 或 false',
   'timings need client, version and 1 to 20 samples, each with metric, ms and start as documented':
@@ -756,10 +751,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'release file missing': '找不到发布文件',
   'say what went wrong': '请说说哪里出了问题',
   'reason is not one of the choices': 'reason 不是可选的原因之一',
-  "kind is 'wrong', 'other' or 'stop'": "kind 必须是 'wrong'、'other' 或 'stop'",
-  'we don’t know that building; use the code on your timetable, like LT21': '我们不认识这栋楼，请填写课表上的代码，例如 LT21',
-  'choose a stop': '请选择一个车站',
-  'that’s already the stop we use for that building': '这栋楼用的已经是这个车站',
+  "kind is 'wrong' or 'other'": "kind 必须是 'wrong' 或 'other'",
   'seen must be a short list of names': 'seen 必须是一个简短的名称列表',
   'share must be a NUSMods link': 'share 必须是 NUSMods 链接',
   'term must be {acadYear: "2026/2027", semester: 1-4}': 'term 必须是 {acadYear: "2026/2027", semester: 1-4}',

@@ -15,15 +15,9 @@ import { withLang } from '../src/i18n.ts';
 
 const GRAPH = graphJson;
 
-test('buildCampusMap projects every core stop inside its own viewBox', () => {
-  const map = buildCampusMap(realGraph);
-  const [, , w, h] = map.viewBox.split(' ').map(Number);
-  assert.equal(map.stops.length, realGraph.stops.length);
-  for (const s of map.stops) {
-    if (!s.core) continue;
-    assert.ok(s.x >= 0 && s.x <= w, `${s.code} x=${s.x} outside [0,${w}]`);
-    assert.ok(s.y >= 0 && s.y <= h, `${s.code} y=${s.y} outside [0,${h}]`);
-  }
+test('buildCampusMap lists every stop where it is', () => {
+  const at = ({ code, lat, lon }) => [code, lat, lon];
+  assert.deepEqual(buildCampusMap(realGraph).stops.map(at), realGraph.stops.map(at));
 });
 
 test('buildCampusMap flags the real off-campus outliers, not the dense cluster', () => {
@@ -41,16 +35,6 @@ test('buildCampusMap flags the real off-campus outliers, not the dense cluster',
   const near = map.stops.filter((s) => haversineM(centre.lat, centre.lon, s.lat, s.lon) < 2_000);
   assert.ok(near.length >= 20, `only ${near.length} stops within 2 km of ${centre.lat}, ${centre.lon}`);
   for (const s of near) assert.equal(s.core, true, `${s.code} is on campus and stays on the map`);
-});
-
-test('buildCampusMap keeps real relative geography: two stops far apart in lat/lon project far apart', () => {
-  const map = buildCampusMap(realGraph);
-  const byCode = new Map(map.stops.map((s) => [s.code, s]));
-  const com3 = byCode.get('COM3');
-  const pgp = byCode.get('PGP');
-  assert.ok(com3 && pgp, 'COM3 and PGP, at opposite ends of the D2 loop');
-  const d = Math.hypot(com3.x - pgp.x, com3.y - pgp.y);
-  assert.ok(d > 50, `COM3/PGP projected only ${d}px apart -- projection collapsed`);
 });
 
 test('buildCampusMap drops the closing repeat of a loop route so the polyline has no zero-length segment', () => {

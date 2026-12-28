@@ -42,7 +42,7 @@ async function heldBefore(by) {
 }
 
 const usesKey = async (w, key) =>
-  (await worker.fetch(new Request(`${BASE}/api/next`, { headers: { 'x-api-key': key } }), w.env, makeCtx())).status === 200;
+  (await worker.fetch(new Request(`${BASE}/api/campus`, { headers: { 'x-api-key': key } }), w.env, makeCtx())).status === 200;
 
 async function addEmail(h, by) {
   const { w } = h;
@@ -141,8 +141,6 @@ test('a pairing code asked for just before the email is added, and written just 
 });
 
 const ASKED = {
-  '/api/next': 'from=KR-MRT&to=COM3',
-  '/api/trip': 'from=KR-MRT&to=COM3',
   '/api/arrivals': 'stop=KR-MRT',
   '/api/buses': 'svc=D2',
   '/api/line': 'svc=D2',

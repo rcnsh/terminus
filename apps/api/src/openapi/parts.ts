@@ -23,18 +23,8 @@ export const publicParam = {
   name: 'public',
   in: 'query',
   description:
-    'Set to `1` to count the public buses (95, 151, 96 and others) that call at the campus’s stops as well as the shuttles. ' +
-    'They have a fare, so one is the answer only when it clearly saves time; a public bus leg carries `paid: true`. Default: shuttles only.',
+    'Set to `1` to list the public buses (95, 151, 96 and others) that call at the campus’s stops as well as the shuttles. Default: shuttles only.',
   schema: { type: 'string', enum: ['1'] },
-};
-
-export const toParam = {
-  name: 'to',
-  in: 'query',
-  description:
-    'A stop code such as `UTOWN`, a place such as a food court (a `landmark` code from `/api/campus`, served by its quickest stop), or a NUSMods venue code such as `COM1-0212`. Case-insensitive.',
-  schema: { type: 'string' },
-  example: 'UTOWN',
 };
 
 export const coordParams = [
@@ -132,17 +122,3 @@ export const KEYED_ERRORS = {
 };
 
 export const DOWNLOADS_OFF = errorResponse('Downloads are not set up on this server.', { error: 'downloads are not configured' });
-
-export const answerExample = {
-  label: 'D2 · 4 min',
-  detail: 'KR MRT · cross the road · UTown in ~12 min · crowding: low · or A2 in 9 min',
-  alt: 'A2 · 9 min · KR MRT',
-  stop: { code: 'KR-MRT', name: 'KR MRT', confidence: 0.97 },
-  quality: 'live',
-  asOf: '2026-09-28T01:14:02.000Z',
-  arrivals: [
-    { svc: 'D2', etaS: 240, crowd: 'low', plate: 'PD726D', berth: 'KR-MRT' },
-    { svc: 'D2', etaS: 660, crowd: 'medium', plate: 'PD964H', berth: 'KR-MRT' },
-    { svc: 'A2', etaS: 540, crowd: null, plate: 'PD629B', berth: 'KR-MRT' },
-  ],
-};

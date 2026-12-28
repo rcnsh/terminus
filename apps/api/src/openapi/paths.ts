@@ -1,7 +1,6 @@
 import {
   stoppedParam,
   publicParam,
-  toParam,
   coordParams,
   errorResponse,
   ok,
@@ -14,7 +13,6 @@ import {
   h12Param,
   KEYED_ERRORS,
   DOWNLOADS_OFF,
-  answerExample,
 } from './parts.ts';
 import { DEFAULT_PROFILE, profileReply } from '../timetable/profile.ts';
 import { COLLECTORS } from '../ops/collect.ts';
@@ -100,121 +98,15 @@ const nearbyStop = (): Record<string, unknown> => ({
   },
 });
 
-const PROBED = {
-  type: ['object', 'null'],
-  description: 'Null when the object is missing or did not answer.',
-  required: ['colo', 'firstMs', 'pingsMs', 'meanMs'],
-  properties: {
-    colo: { type: ['string', 'null'], description: 'The data centre the object runs in.' },
-    firstMs: { type: 'number', description: 'The first round trip, the object’s start included.' },
-    pingsMs: { type: 'array', items: { type: 'number' }, description: 'The ten after it, one at a time.' },
-    meanMs: { type: 'number' },
-  },
-};
-
 export function paths(): Record<string, unknown> {
   const collectSwitches = Object.fromEntries(COLLECTORS.map((c) => [c, { type: 'boolean' }]));
   return {
-    '/api/next': {
-      get: {
-        tags: ['Answers'],
-        summary: 'Next bus',
-        description:
-          'Returns the next bus. The destination depends on which parameters you send:\n\n' +
-          '- `to`: a stop, place or NUSMods venue code, from your location or from the stop in `from`.\n' +
-          '- `lat` and `lon` only: the next buses at your nearest stop, without a destination.\n' +
-          '- none of these: a "Set up" answer that tells the client what to send, instead of guessing a destination.\n\n' +
-          'A `to` that matches nothing is ignored rather than an error: with a location, the answer is the next buses at your nearest stop; without one, "Set up". ' +
-          'Use `/api/trip` to be told about an unknown destination.',
-        operationId: 'getNext',
-        parameters: [
-          ...coordParams,
-          toParam,
-          {
-            name: 'from',
-            in: 'query',
-            description:
-              'With `to`: a stop code to start from, when no `lat`/`lon` is sent. Ignored without `to`, or when it is not a stop.',
-            schema: { type: 'string' },
-            example: 'PGP',
-          },
-          publicParam,
-          langParam,
-        ],
-        responses: {
-          '200': {
-            description:
-              'The answer. Always 200 once the caller is let in, even when the upstream feed is down; check `quality` to see how reliable it is.',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/Answer' },
-                examples: {
-                  live: { summary: 'A live bus', value: answerExample },
-                  walk: {
-                    summary: 'Walking wins',
-                    value: {
-                      ...answerExample,
-                      label: 'Walk · 9 min',
-                      detail: 'On foot to UTown · D2 would be 15 min · from KR MRT',
-                      alt: 'D2 · 4 min · KR MRT',
-                    },
-                  },
-                  setup: {
-                    summary: 'Nothing to go on',
-                    value: {
-                      label: 'Set up',
-                      detail: 'Send lat/lon for nearby buses, or ?to= a stop or venue',
-                      alt: null,
-                      stop: { code: '', name: '', confidence: 0 },
-                      quality: 'unknown',
-                      asOf: '2026-09-28T01:14:02.000Z',
-                      arrivals: [],
-                    },
-                  },
-                },
-              },
-            },
-          },
-          ...KEYED_ERRORS,
-        },
-      },
-    },
-    '/api/trip': {
-      get: {
-        tags: ['Answers'],
-        summary: 'Answer for a destination',
-        description: 'The same answer as `/api/next`, for an explicit destination. Send your location, or `from` to start at a stop.',
-        operationId: 'getTrip',
-        parameters: [
-          { ...toParam, required: true },
-          {
-            name: 'from',
-            in: 'query',
-            description: 'Stop code to start from. Required when no `lat`/`lon` is sent; ignored when they are.',
-            schema: { type: 'string' },
-            example: 'PGP',
-          },
-          ...coordParams,
-          langParam,
-        ],
-        responses: {
-          '200': {
-            description: 'The answer.',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/Answer' }, example: answerExample } },
-          },
-          '400': errorResponse('Unknown destination, or neither a location nor a known `from` stop was sent.', {
-            error: 'unknown destination: pass ?to= a stop or venue code',
-          }),
-          ...KEYED_ERRORS,
-        },
-      },
-    },
     '/api/arrivals': {
       get: {
         tags: ['Stops'],
         summary: 'Arrivals at one stop',
         description:
-          'Lists the next arrivals for every service at one stop. There is no destination, so walking time and route direction are not considered. Uses the same 15-second per-stop cache as `/api/next` and `/api/trip`. `stop.opposite` is the stop across the road (or one easily mistaken for it), whose board is a second `/api/arrivals` call away. Each row says where the service goes from here (`towards`), how full its next bus is (`crowd`) and when the service stops running today (`endsAt`). `etaS` already counts from the moment of the request, also when the times are cached or stale: do not add it to `asOf`, which says how old the times are.',
+          'Lists the next arrivals for every service at one stop. There is no destination, so walking time and route direction are not considered. Uses a 15-second cache per stop. `stop.opposite` is the stop across the road (or one easily mistaken for it), whose board is a second `/api/arrivals` call away. Each row says where the service goes from here (`towards`), how full its next bus is (`crowd`) and when the service stops running today (`endsAt`). `etaS` already counts from the moment of the request, also when the times are cached or stale: do not add it to `asOf`, which says how old the times are.',
         operationId: 'getArrivals',
         parameters: [
           {
@@ -469,7 +361,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Stops'],
         summary: 'Campus map and destinations',
         description:
-          "Returns stop positions (as SVG coordinates and lat/lon) and each route's path along the roads, plus a destination search list: every stop, named buildings and NUSMods rooms, each mapped to the stop an import would use. The data only changes when the API is redeployed, and responses are cached for an hour. Send the `ETag` back as `If-None-Match` to get a 304 when nothing has changed. Credit the source as given in `attribution`.",
+          "Returns stop positions (`lat` and `lon`) and each route's path along the roads, plus a destination search list: every stop, named buildings and NUSMods rooms, each mapped to the stop an import would use. The data only changes when the API is redeployed, and responses are cached for an hour. Send the `ETag` back as `If-None-Match` to get a 304 when nothing has changed. Credit the source as given in `attribution`.",
         operationId: 'getCampus',
         parameters: [langParam],
         responses: {
@@ -481,15 +373,12 @@ export function paths(): Record<string, unknown> {
                 example: {
                   attribution:
                     'Route lines and walking distances contain data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright).',
-                  viewBox: '0 0 1000 871',
                   stops: [
                     {
                       code: 'AS5',
                       name: 'AS 5',
                       longName: 'AS 5',
                       opposite: 'NUSS-OPP',
-                      x: 177.7,
-                      y: 657.9,
                       lat: 1.293619,
                       lon: 103.771475,
                       services: ['A1', 'D1', 'R1'],
@@ -520,72 +409,6 @@ export function paths(): Record<string, unknown> {
             },
           },
           '304': { description: 'Nothing has changed since the `ETag` sent as `If-None-Match`.' },
-          ...KEYED_ERRORS,
-        },
-      },
-    },
-    '/api/stops/pairs': {
-      get: {
-        tags: ['Stops'],
-        summary: 'Stops by side of the road',
-        description:
-          'Every stop grouped with its opposite stop, with the buses that call at each side and the stop each one goes to next. ' +
-          'NUS stops come in pairs a few metres apart, one for each direction of travel, so this is how to tell which side goes where. ' +
-          'A stop with no opposite stop is a place with one side.\n\n' +
-          '`crossingM` is the straight-line distance between the two stops, not a walking distance. ' +
-          '`next` is null where the bus terminates. For whole routes in order, see `/api/campus`.\n\n' +
-          'The data only changes when the stop graph is re-scraped; `version` says when that was, and stop codes can change between versions. ' +
-          'Responses are cached for an hour. Credit the source as given in `attribution`.',
-        operationId: 'getStopPairs',
-        responses: {
-          '200': {
-            description: 'Places, each with one or two sides.',
-            content: {
-              'application/json': {
-                schema: { $ref: '#/components/schemas/StopPairs' },
-                example: {
-                  version: '2026-09-28T13:26:23.237956+00:00',
-                  attribution:
-                    "Stop names, positions and routes from NUS's internal shuttle feed, via terminus (https://terminus.run). Unofficial, not affiliated with NUS.",
-                  places: [
-                    {
-                      id: 'KR-MRT',
-                      name: 'Kent Ridge MRT',
-                      crossingM: 22,
-                      sides: [
-                        {
-                          code: 'KR-MRT',
-                          name: 'KR MRT',
-                          longName: 'Kent Ridge MRT',
-                          lat: 1.29482,
-                          lon: 103.784413,
-                          services: [
-                            { svc: 'A1', next: 'LT27' },
-                            { svc: 'D2', next: 'LT27' },
-                            { svc: 'K', next: 'LT27' },
-                            { svc: 'P', next: 'UHC-OPP' },
-                          ],
-                        },
-                        {
-                          code: 'KR-MRT-OPP',
-                          name: 'Opp KR MRT',
-                          longName: 'Opp Kent Ridge MRT',
-                          lat: 1.294962,
-                          lon: 103.784556,
-                          services: [
-                            { svc: 'A2', next: 'PGPR' },
-                            { svc: 'D2', next: 'PGPR' },
-                            { svc: 'K', next: 'PGPR' },
-                          ],
-                        },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-          },
-          '304': { description: 'Your copy is current (`If-None-Match`).' },
           ...KEYED_ERRORS,
         },
       },
@@ -1028,7 +851,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Next bus to where you are going',
         description:
-          'The personal version of `/api/next`. With no `place` or `to`, the destination comes from your timetable:\n\n' +
+          'The next bus for you, ready to display. With no `place` or `to`, the destination comes from your timetable:\n\n' +
           '- before your first class: that class, from home\n' +
           '- between classes: the next one, unless the gap is longer than `gapHours`, in which case home until an hour before it\n' +
           '- after your last class: home\n' +
@@ -1428,7 +1251,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Report a wrong answer',
         description:
-          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. With kind `stop`, suggests the stop students use for a building instead (`venue`, `stop`, and why in `note`, which may be empty); it is kept as feedback with the reason `better-stop`. Only for an account with an email (signed in), so the operator can reply. Kept with your account for a year (in the export, deleted with it); the operator is emailed the reason, the note, the app and its version (for a stop suggestion, the building and its stops too), never your address or the answer. Up to ten a day.',
+          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. Only for an account with an email (signed in), so the operator can reply. Kept with your account for a year (in the export, deleted with it); the operator is emailed the reason, the note, the app and its version, never your address or the answer. Up to ten a day.',
         operationId: 'sendFeedback',
         requestBody: jsonBody(
           {
@@ -1437,9 +1260,9 @@ export function paths(): Record<string, unknown> {
             properties: {
               kind: {
                 type: 'string',
-                enum: ['wrong', 'other', 'stop'],
+                enum: ['wrong', 'other'],
                 default: 'wrong',
-                description: 'A wrong answer, a note about anything, or a stop suggestion.',
+                description: 'A wrong answer, or a note about anything.',
               },
               reason: {
                 type: 'string',
@@ -1450,10 +1273,8 @@ export function paths(): Record<string, unknown> {
               note: {
                 type: 'string',
                 maxLength: 1000,
-                description: 'What was wrong, or what you would like. Required unless there is a reason or it is a stop suggestion.',
+                description: 'What was wrong, or what you would like. Required unless there is a reason.',
               },
-              venue: { type: 'string', description: 'With kind stop: the building, or a room in it (`LT21`, `COM1-0208`).' },
-              stop: { type: 'string', description: 'With kind stop: the code of the stop you use for it (`S17`).' },
               platform: {
                 type: 'string',
                 enum: ['android', 'mac', 'ios', 'web'],
@@ -1467,9 +1288,7 @@ export function paths(): Record<string, unknown> {
         ),
         responses: {
           '201': created({ type: 'object', properties: { ok: { type: 'boolean' }, id: { type: 'string' } } }),
-          '400': errorResponse(
-            'Missing or invalid field (no reason and an empty note, too; a building or stop not known, or the stop the building has already); the message names it.',
-          ),
+          '400': errorResponse('Missing or invalid field (no reason and an empty note, too); the message names it.'),
           '401': errorResponse('No valid session.'),
           '403': errorResponse('An anonymous account: sign in with an email first.'),
           '409': errorResponse('Ten reports already today.', { error: "that's a lot of reports for one day; thanks, try again tomorrow" }),
@@ -1731,7 +1550,6 @@ export function paths(): Record<string, unknown> {
               lastSeen: { type: ['string', 'null'], format: 'date-time' },
               startedIn: { type: ['string', 'null'], description: 'Where the account was made: the website, or an app.' },
               emailAdded: { type: ['string', 'null'], format: 'date-time' },
-              askFrom: { type: ['string', 'null'], format: 'date-time' },
               profile: {
                 type: ['object', 'null'],
                 description: 'The profile as saved (see GET /api/me/profile); null before the first save.',
@@ -1817,7 +1635,6 @@ export function paths(): Record<string, unknown> {
                     note: { type: 'string' },
                     platform: { type: 'string' },
                     appVersion: { type: ['string', 'null'] },
-                    replyTo: { type: ['string', 'null'] },
                     answer: { type: ['object', 'null'], description: 'The answer sent with the report.' },
                   },
                 },
@@ -1932,18 +1749,6 @@ export function paths(): Record<string, unknown> {
             'A device paired to an account without an email: only the device that started the account can remove devices.',
           ),
           '404': errorResponse('No such device.'),
-        },
-      },
-    },
-    '/api/auth/config': {
-      get: {
-        tags: ['Account'],
-        summary: 'Nothing, for older pages',
-        description:
-          'Kept for older copies of the sign-in page, which ask it before they sign anyone in: `turnstileSiteKey` is always null, and they then ask for no human check. Nothing current calls it.',
-        operationId: 'authConfig',
-        responses: {
-          '200': ok({ type: 'object', properties: { turnstileSiteKey: { type: 'null' } } }),
         },
       },
     },
@@ -2254,60 +2059,6 @@ export function paths(): Record<string, unknown> {
         },
       },
     },
-    '/api/admin/where': {
-      get: {
-        tags: ['Service'],
-        summary: 'Where the Worker and its Durable Objects run',
-        description:
-          'For the operator, to choose a location hint by measuring it. Asks one probe object of each class (kept for this alone, one per hint, holding nothing) where it runs and how long a round trip to it takes, ten times in a row. `placement` says what the `cf-placement` response header does. Never asks NUS or LTA. Answers 404 without the operator token.',
-        operationId: 'adminWhere',
-        security: [{ operator: [] }],
-        parameters: [
-          {
-            name: 'hint',
-            in: 'query',
-            required: true,
-            description: 'The location hint the probe objects were first created with.',
-            schema: { type: 'string', enum: ['apac', 'apac-se'] },
-          },
-        ],
-        responses: {
-          '200': ok(
-            {
-              type: 'object',
-              required: ['hint', 'worker', 'objects'],
-              properties: {
-                hint: { type: 'string', enum: ['apac', 'apac-se'] },
-                worker: {
-                  type: 'object',
-                  required: ['colo', 'ingress', 'placement'],
-                  properties: {
-                    colo: { type: ['string', 'null'], description: 'The data centre this request ran in.' },
-                    ingress: { type: ['string', 'null'], description: 'The data centre it came in at.' },
-                    placement: { type: ['string', 'null'], enum: ['local', 'remote', null] },
-                  },
-                },
-                objects: {
-                  type: 'object',
-                  required: ['feedGate', 'trip'],
-                  properties: { feedGate: PROBED, trip: PROBED },
-                },
-              },
-            },
-            {
-              hint: 'apac-se',
-              worker: { colo: 'SIN', ingress: 'SIN', placement: 'local' },
-              objects: {
-                feedGate: { colo: 'SIN', firstMs: 48, pingsMs: [3, 2, 2, 3, 2, 2, 2, 3, 2, 2], meanMs: 2.3 },
-                trip: { colo: 'SIN', firstMs: 51, pingsMs: [2, 2, 3, 2, 2, 2, 2, 2, 3, 2], meanMs: 2.2 },
-              },
-            },
-          ),
-          '400': errorResponse('No hint, or not one of the two.', { error: 'hint must be apac or apac-se' }),
-          '404': errorResponse('No operator token, or the wrong one.'),
-        },
-      },
-    },
     '/api/admin/collect': {
       post: {
         tags: ['Service'],
@@ -2356,7 +2107,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Delete a user’s report from the operator’s dashboard',
         description:
-          'Deletes one “This was wrong” report or stop suggestion, by the `id` in `feedback.latest` of GET /api/admin/stats, for good. Answers 204 whether or not it was still there, and 404 without the operator token.',
+          'Deletes one “This was wrong” report, by the `id` in `feedback.latest` of GET /api/admin/stats, for good. Answers 204 whether or not it was still there, and 404 without the operator token.',
         operationId: 'adminDeleteReport',
         security: [{ operator: [] }],
         requestBody: jsonBody({

@@ -226,7 +226,3 @@ export function arrivedAnswer(stop: Stop, destLabel: string | null, nowMs: numbe
     leave: null,
   };
 }
-
-export function needsSetupAnswer(nowMs: number): Answer {
-  return blankAnswer(nowMs, m().setUp, m().setUpHint);
-}

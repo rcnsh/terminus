@@ -55,14 +55,11 @@ export interface RoutePolicy extends Partial<Record<Method, Operation>> {
 }
 
 const ROUTES = {
-  '/api/next': { timing: 'phases', keyed: true, readsEarly: 'feed' },
-  '/api/trip': { timing: 'phases', keyed: true, readsEarly: 'feed' },
   '/api/arrivals': { timing: 'phases', keyed: true, readsEarly: 'feed' },
   '/api/buses': { timing: 'phases', keyed: true, readsEarly: 'feed' },
   '/api/lines': { timing: 'phases', keyed: true, readsEarly: 'feed' },
   '/api/line': { timing: 'phases', keyed: true, readsEarly: 'feed' },
   '/api/campus': { timing: 'phases', keyed: true },
-  '/api/stops/pairs': { timing: 'phases', keyed: true },
   '/api/status.json': { timing: 'phases', perIp: true },
   '/api/openapi.json': { timing: 'phases' },
   '/api/errors': { timing: 'total', perIp: true },
@@ -102,7 +99,6 @@ const ROUTES = {
   '/api/me/devices/{id}': { timing: 'total', DELETE: { caller: 'session' } },
   '/api/me/sessions': { timing: 'total', DELETE: { caller: 'web' } },
 
-  '/api/auth/config': { timing: 'phases', perIp: true, GET: { caller: 'anyone', namesAccount: false, limits: [] } },
   '/api/auth/login': { timing: 'none', setsSession: true, POST: { caller: 'anyone', namesAccount: false, limits: ['login'] } },
   '/api/auth/code': { timing: 'none', setsSession: true, POST: { caller: 'anyone', namesAccount: true, limits: ['code'] } },
   '/api/auth/anon': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['anon', 'everyAnon'] } },
@@ -132,7 +128,6 @@ const ROUTES = {
   '/api/admin/stats': { timing: 'none', perIp: true },
   '/api/admin/appversion': { timing: 'none', perIp: true },
   '/api/admin/collect': { timing: 'none', perIp: true },
-  '/api/admin/where': { timing: 'none', perIp: true },
   '/api/admin/crashes/dismiss': { timing: 'none', perIp: true },
   '/api/admin/reports/delete': { timing: 'none', perIp: true },
   '/api/admin/passkey/challenge': { timing: 'none' },

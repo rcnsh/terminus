@@ -21,7 +21,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         'Every endpoint is under `/api`, apart from `/map/*`, `/download/*`, the two pages a sign-in email links to (`/auth/verify` and `/auth/approve`) and these docs. ' +
           'Before version 3.0 the endpoints had no `/api` in front; an old path now redirects to the new one (308), or answers an app from before 3.0 with 426.',
         '',
-        '`/api/next` and `/api/trip` return a `label` (for example `D2 · 4 min`) and a one-line `detail`. Clients ' +
+        'For a signed-in account or a paired device, `/api/me/next` returns a `label` (for example `D2 · 4 min`) and a one-line `detail`. Clients ' +
           'show these as they are instead of formatting times themselves, so every client shows the same text.',
         '',
         'Many NUS stops come in pairs on opposite sides of the road, often a few metres apart (`KR-MRT` and ' +
@@ -32,12 +32,12 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         'Every answer has a `quality` field. When the upstream feed is down, the API returns the last cached ' +
           'answer with its original `asOf` time, or says that live times are unavailable.',
         '',
-        'The answers need an API key: sign in at /account, create one under API keys, and send it in the ' +
+        'Arrivals, buses and campus data need an API key: sign in at /account, create one under API keys, and send it in the ' +
           '`x-api-key` header (or as a bearer token). A signed-in session or a paired device works too. Without one they answer 401. Each key ' +
           'is limited to 60 requests a minute, and a request with no valid key to 60 a minute from its IP address. Arrivals are cached for 15 seconds per stop, so repeated requests ' +
           'for the same stop do not reach the NUS feed. Please do not poll many stops in bulk.',
         '',
-        'A signed-in account (a browser session or a device token) may make 120 requests a minute to the answers, and another 120 to the `/api/me` routes, ' +
+        'A signed-in account (a browser session or a device token) may make 120 requests a minute to those, and another 120 to the `/api/me` routes, ' +
           'shared by all its devices. Over a limit, the answer is 429 with `Retry-After`. A device token that is not valid answers 401, and too many of those from one IP address 429.',
         '',
         'A browser shares one session cookie between its tabs, so a request signed in by the cookie says which account it is for: send the `accountTag` from GET /api/me ' +
@@ -52,7 +52,6 @@ export function openApiSpec(origin: string): Record<string, unknown> {
     servers: [{ url: origin }],
     security: [{ apiKey: [] }, { bearer: [] }, { cookie: [] }],
     tags: [
-      { name: 'Answers', description: 'Next-bus answers as ready-to-display text.' },
       { name: 'Stops', description: 'Per-stop arrivals and static campus data.' },
       { name: 'Service', description: 'Health and configuration.' },
       { name: 'Account', description: 'Sign in on the account page, or pair a device with a code from it.' },

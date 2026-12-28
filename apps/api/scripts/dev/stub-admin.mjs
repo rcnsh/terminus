@@ -25,7 +25,7 @@ const KEYS = [
   ['demo-key-3', 'demo-8', 'Shortcut', 60],
   ['demo-key-4', 'demo-11', 'Old test', 0],
 ];
-const KEY_ROUTES = ['/api/next', '/api/arrivals', '/api/buses'];
+const KEY_ROUTES = ['/api/arrivals', '/api/buses', '/api/line'];
 
 const SERVICES = ['A1', 'A2', 'D1', 'D2', 'BTC', 'E', 'K', 'L'];
 const VERSIONS = ['android/3.5.0', 'android/3.4.3', 'android/3.4.2', 'mac/3.5.0', 'mac/3.4.3', 'android/3.5.1-beta.1'];
@@ -331,21 +331,14 @@ export async function seedAdmin({ db, kv, files, nowMs }) {
     keys.run(id, user, `demo-hash-${i}`, name, `x${i}k${i}`, nowMs - (20 + i * 9) * DAY, perDay ? nowMs - (i + 1) * 4 * 60_000 : null),
   );
   const feedback = db._db.prepare(
-    'INSERT INTO feedback (id, user_id, created, kind, note, platform, app_version, context, reply_to, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO feedback (id, user_id, created, kind, note, platform, app_version, context, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const answer = (label, stop, quality) => JSON.stringify({ label, stop: { code: stop, name: stop }, quality });
   const reports = [
     ['wrong', 'Waited 10 minutes at COM3, D2 never showed up.', 'android', '3.5.0', answer('D2 in 3 min', 'COM3', 'live'), 'never-came'],
     ['wrong', '', 'web', null, answer('A1 in 6 min', 'Kent Ridge MRT', 'scheduled'), 'times-off'],
     ['other', 'Love the widget! Could it show two buses?', 'android', '3.4.3', null, null],
-    [
-      'wrong',
-      'From E4 I always walk to Kent Vale, not Opp. YIH.',
-      'mac',
-      '3.5.0',
-      JSON.stringify({ venue: 'E4', stop: 'KV', stopName: 'Kent Vale', now: ['YIH-OPP'] }),
-      'better-stop',
-    ],
+    ['wrong', 'From E4 I always walk to Kent Vale, not Opp. YIH.', 'mac', '3.5.0', answer('D2 in 5 min', 'Opp YIH', 'live'), 'wrong-stop'],
     [
       'wrong',
       'The walk to UTown takes far more than 4 minutes in the rain.',
@@ -357,17 +350,6 @@ export async function seedAdmin({ db, kv, files, nowMs }) {
     ['wrong', 'My CS2103 tutorial moved to Friday.', 'android', '3.5.0', answer('Leave in 12 min', 'PGP', 'live'), 'wrong-class'],
   ];
   reports.forEach(([kind, note, platform, version, context, reason], i) =>
-    feedback.run(
-      `fb-${i}`,
-      `demo-${i * 7}`,
-      nowMs - i * 0.7 * DAY - 3_600_000,
-      kind,
-      note,
-      platform,
-      version,
-      context,
-      i === 2 ? 'fan@example.com' : null,
-      reason,
-    ),
+    feedback.run(`fb-${i}`, `demo-${i * 7}`, nowMs - i * 0.7 * DAY - 3_600_000, kind, note, platform, version, context, reason),
   );
 }

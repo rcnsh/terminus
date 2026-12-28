@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, FROZEN_NOW, keyed, withApiKey } from './_stubs.mjs';
+import {
+  installGlobals,
+  makeCtx,
+  makeDurableObjects,
+  makeEnv,
+  makeFetch,
+  FROZEN_NOW,
+  keyed,
+  asRider,
+  withApiKey,
+  withRider,
+} from './_stubs.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
@@ -273,20 +284,24 @@ test('collectArrivals asks each stop of the feeds that call there', async () => 
   assert.equal(plain.counts.public, 0);
 });
 
-test('/api/next?public=1 names the public bus, says it is one, and marks its leg paid; without it nothing changes', async () => {
+test('with public buses on, /api/me/next names the public bus, says it is one, and marks its leg paid; without them nothing changes', async () => {
   const fetch = makeFetch({
     byStop: { IT: [{ name: 'A2', arrivalTime: '9', nextArrivalTime: '19' }] },
     publicStops: { 16189: [{ ServiceNo: '95', buses: [{ etaS: 90, dest: '16009', load: 'SDA' }] }] },
   });
   installGlobals(fetch, FROZEN_NOW);
   const env = key();
-  const ask = async (path) => {
+  const ask = async (publicBuses) => {
     const ctx = makeCtx();
-    const res = await worker.fetch(new Request(BASE + path, keyed()), await withApiKey(env), ctx);
+    const res = await worker.fetch(
+      new Request(`${BASE}/api/me/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}&to=KR-MRT`, asRider()),
+      await withRider(env, { publicBuses }),
+      ctx,
+    );
     await ctx.settle();
     return res.json();
   };
-  const pub = await ask(`/api/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}&to=KR-MRT&public=1`);
+  const pub = await ask(true);
   assert.match(pub.label, /^95 · /);
   assert.match(pub.detail, /public bus/);
   assert.match(pub.detail, /crowding: medium/);
@@ -296,7 +311,7 @@ test('/api/next?public=1 names the public bus, says it is one, and marks its leg
   assert.equal(pub.altBus.paid, undefined);
   assert.equal(pub.leave?.svc ?? '95', '95');
   assert.ok(pub.arrivals.every((a) => !a.svc.includes('/')));
-  const plain = await ask(`/api/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}&to=KR-MRT`);
+  const plain = await ask(false);
   assert.match(plain.label, /^A2 · /);
   assert.ok(!plain.detail.includes('public bus'));
   assert.equal(plain.bus.paid, undefined);

@@ -117,12 +117,3 @@ statements still count.
 The deployed clock advances at I/O boundaries. For tests use
 `timingOf(res)` after `ctx.settle()` to include background calls.
 [Timing implementation](../../apps/api/src/timing.ts)
-
-### Check placement
-
-`GET /api/admin/where?hint=apac` (or `apac-se`) probes a dedicated Trip
-and FeedGate with no account, feed window or alarm. Compare `worker.ingress`
-with `worker.colo` and the objects' `colo`. `firstMs` includes startup,
-`meanMs` averages ten subsequent pings. A missing or timed-out object
-returns `null`. A location hint only applies on creation.
-[Probe code](../../apps/api/src/ops/where.ts)

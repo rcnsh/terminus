@@ -37,7 +37,6 @@ const SHARED = [
   ['/api/openapi.json', 'public, max-age=300'],
   ['/api/status.json', 'public, max-age=60'],
   ['/api/campus', 'private, max-age=3600'],
-  ['/api/stops/pairs', 'private, max-age=3600'],
   ['/map/style.json?theme=dark&lang=zh', 'public, max-age=3600'],
   ['/download/latest.json', 'public, max-age=300'],
 ];

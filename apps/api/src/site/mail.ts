@@ -201,8 +201,6 @@ export interface Report {
   at: number;
   reason: string | null;
   note: string;
-  details: [string, string][];
-  entry: string | null;
   withAnswer: boolean;
 }
 
@@ -226,8 +224,6 @@ const quote = {
   margin: '0 0 20px',
   whiteSpace: 'pre-wrap' as const,
 };
-const label = { fontSize: '13px', color: C.muted, padding: '6px 12px 6px 0', verticalAlign: 'top', whiteSpace: 'nowrap' as const };
-const value = { fontSize: '14px', color: C.ink, padding: '6px 0', verticalAlign: 'top' };
 
 const sgTime = (ms: number) => {
   const d = new Date(ms + 8 * 3_600_000);
@@ -242,15 +238,6 @@ export function feedbackHtml(r: Report): Promise<string> {
     <${Text} style=${{ ...s.small, margin: '0 0 20px' }}>${when}<//>
     ${r.reason ? html`<span style=${chip}>${r.reason}</span>` : null}
     ${r.note ? html`<${Text} style=${quote}>${r.note}<//>` : null}
-    ${
-      r.details.length
-        ? html`<table role="presentation" cellPadding="0" cellSpacing="0" style=${{ margin: '0 0 16px' }}><tbody>
-      ${r.details.map(([k, v]) => html`<tr key=${k}><td style=${label}>${k}</td><td style=${value}>${v}</td></tr>`)}
-    </tbody></table>`
-        : null
-    }
-    ${r.entry ? html`<${Text} style=${s.p}>If it's right, add this to apps/api/data/src/venue-stops.json and run scripts/data/walk_routes.py:<//>` : null}
-    ${r.entry ? html`<pre style=${s.pre}>${r.entry}</pre>` : null}
     ${cta(`${r.origin}/admin`, 'Open the dashboard')}
     <${Text} style=${s.small}>${`Report ${r.id}. ${r.withAnswer ? 'Who sent it and the answer they saw are' : 'Who sent it is'} on the dashboard, not in this email.`}<//>
   <//>`);
