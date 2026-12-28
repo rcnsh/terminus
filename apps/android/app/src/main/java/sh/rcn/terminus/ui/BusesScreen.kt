@@ -574,7 +574,7 @@ private fun Services(state: BusesUi, chosen: String?, onOpen: (String) -> Unit) 
             return@Column
         }
         val routes = campus.lines.ifEmpty { campus.serviceCodes.map { ServiceRoute(it, emptyList(), false) } }
-        val rows = routes.map { route -> LineRow.of(route, state.out[route.svc]) { campus.stop(it)?.fullName ?: it } }
+        val rows = routes.map { route -> LineRow.of(route, state.out[route.svc]) }
         val badge = badgeWidth(rows.map { it.svc })
         for ((i, row) in rows.withIndex()) {
             if (i > 0) HorizontalDivider(color = c.outlineVariant)
@@ -1313,9 +1313,8 @@ private fun crowdWord(crowd: String?): String? =
 private val DIGITS = Regex("\\d+")
 
 @Composable
-private fun BigTime(etaS: Int?, quality: String, arriving: Boolean, words: String? = null, size: TextUnit = 34.sp) {
+private fun BigTime(etaS: Int?, quality: String, arriving: Boolean, eta: String?, size: TextUnit = 34.sp) {
     val c = MaterialTheme.colorScheme
-    val eta = words?.takeUnless { quality != "live" && DIGITS.find(it) == null }
     val number = eta?.let { DIGITS.find(it) }
     when {
         etaS == null -> Text("–", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.outline)

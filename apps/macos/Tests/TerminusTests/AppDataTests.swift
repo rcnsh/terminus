@@ -64,7 +64,7 @@ private let longAgo = 1_577_836_800
         #expect(everything() == before)
     }
 
-    @Test func onlyTerminusItselfGetsItsRealFoldersAndKeychainItem() {
+    @Test func onlyTerminusItselfGetsItsRealFolders() {
         #expect(AppData.isTheApp(bundle: "sh.rcn.terminus", executable: "Terminus"))
         #expect(AppData.isTheApp(bundle: "sh.rcn.terminus.beta", executable: nil))
         #expect(AppData.isTheApp(bundle: nil, executable: "Terminus"))
@@ -74,7 +74,6 @@ private let longAgo = 1_577_836_800
             }
         }
         #expect(!AppData.isTheApp(bundle: Bundle.main.bundleIdentifier, executable: Bundle.main.executableURL?.lastPathComponent))
-        #expect(AppData.keychainService != "sh.rcn.terminus")
     }
 
     @Test func onlyTerminusItselfKeepsItsSettingsWhereMacOSKeepsAnApps() {

@@ -1307,15 +1307,9 @@ private fun BusSheet(bus: LiveBus, svc: String, color: Color, campus: CampusMap,
     val title = bus.towards?.let { stringResource(R.string.map_bus_towards, it) } ?: where ?: stringResource(R.string.a11y_bus, svc)
     val sub = if (bus.towards != null) where else null
     var expanded by rememberSaveable(bus.id) { mutableStateOf(sheet.stops) }
-    fun stopFor(code: String?, name: String?): MapStop? =
-        code?.let(campus::stop)
-            ?: name?.let { n ->
-                campus
-                    .nearest(campus.stops.filter { it.name == n && svc in it.services }.map { it.code }, bus.lat, bus.lon)
-                    ?.let(campus::stop)
-            }
+    fun stopFor(code: String?): MapStop? = code?.let(campus::stop)
     val open: (MapStop) -> Unit = { actions.showStop(it.code, MapSheet.Bus(bus.id, stops = expanded, all = all)) }
-    val stop = if (bus.at != null) stopFor(strip.hereCode, bus.at) else stopFor(strip.nextCode, bus.nextStop)
+    val stop = stopFor(if (bus.at != null) strip.hereCode else strip.nextCode)
     MapSheetFrame(
         paneName = stringResource(R.string.a11y_bus, svc),
         focusKey = bus.id,
@@ -1469,7 +1463,7 @@ private enum class StripMark {
 }
 
 @Composable
-private fun BusStripList(strip: BusStrip, color: Color, stopFor: (code: String?, name: String) -> MapStop?, onStop: (MapStop) -> Unit) {
+private fun BusStripList(strip: BusStrip, color: Color, stopFor: (code: String?) -> MapStop?, onStop: (MapStop) -> Unit) {
     val c = MaterialTheme.colorScheme
     val muted = c.onSurfaceVariant
     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -1490,7 +1484,7 @@ private fun BusStripList(strip: BusStrip, color: Color, stopFor: (code: String?,
                     StripMark.Next -> stringResource(R.string.map_bus_next_tag)
                     else -> null
                 }
-            val stop = if (name != null && mark != StripMark.Bus) stopFor(code, name) else null
+            val stop = if (name != null && mark != StripMark.Bus) stopFor(code) else null
             val tap = if (stop != null) Modifier.clickable(role = Role.Button, onClickLabel = openLabel) { onStop(stop) } else Modifier
             Row(
                 Modifier.fillMaxWidth().height(if (mark == StripMark.Next || mark == StripMark.Here) 44.dp else 40.dp).then(tap).semantics(

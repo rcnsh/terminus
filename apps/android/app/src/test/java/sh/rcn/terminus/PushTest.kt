@@ -13,17 +13,16 @@ class PushTest {
     }
 
     @Test
-    fun anOlderServersWordsAreUsedAsTheyAre() {
-        val push =
+    fun theServersWordsAreUsedAsTheyAre() {
+        val notice =
             mapOf(
-                "kind" to "term",
                 "title" to "Sem 1 starts Mon 10 Aug",
                 "body" to "Import your new timetable.",
                 "zhTitle" to "第 1 学期 8月10日开始",
                 "zhBody" to "导入新课表。",
             )
-        assertEquals("Sem 1 starts Mon 10 Aug" to "Import your new timetable.", TermReminder.words(push, zh = false))
-        assertEquals("第 1 学期 8月10日开始" to "导入新课表。", TermReminder.words(push, zh = true))
+        assertEquals("Sem 1 starts Mon 10 Aug" to "Import your new timetable.", TermReminder.words(notice, zh = false))
+        assertEquals("第 1 学期 8月10日开始" to "导入新课表。", TermReminder.words(notice, zh = true))
         assertEquals("T" to "", TermReminder.words(mapOf("title" to "T"), zh = false))
     }
 }

@@ -40,8 +40,8 @@ enum ProfileLists {
             return wanted as? NSObject == held as? NSObject
         }
         guard wanted["stops"] as? NSObject == held["stops"] as? NSObject else { return false }
-        guard let code = wanted["residence"] as? String, let kept = held["residence"] else { return true }
-        return code == kept as? String
+        guard let code = wanted["residence"] as? String else { return true }
+        return code == held["residence"] as? String
     }
 
     private static func counts(_ list: [NSObject]) -> [NSObject: Int] { list.reduce(into: [:]) { $0[$1, default: 0] += 1 } }
@@ -243,11 +243,10 @@ final class SetupModel {
     var importedClasses: Int { (profile?["trips"] as? [Any])?.count ?? 0 }
 
     var residence: Campus.Residence? {
-        guard let named = (profile?["home"] as? [String: Any])?["residence"] else {
-            return campus?.residences.first { $0.stops == homeStops }
-        }
-        return campus?.residences.first { $0.code == named as? String }
+        campus?.residences.first { $0.code == residenceCode }
     }
+
+    private var residenceCode: String? { (profile?["home"] as? [String: Any])?["residence"] as? String }
 
     struct Limits: Sendable {
         var homeStops = 3
@@ -291,13 +290,8 @@ final class SetupModel {
     }
 
     func setFirstHomeStop(_ code: String) {
-        let kept = homeNamesAResidence ? [] : homeStops.dropFirst().filter { $0 != code }
+        let kept = residenceCode == nil ? homeStops.dropFirst().filter { $0 != code } : []
         setHomeStops((code.isEmpty ? [] : [code]) + kept)
-    }
-
-    private var homeNamesAResidence: Bool {
-        guard let named = (profile?["home"] as? [String: Any])?["residence"] else { return residence != nil }
-        return !(named is NSNull)
     }
 
     func pickNearestStop(_ campus: Campus, here: () async -> CLLocation?) async {

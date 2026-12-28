@@ -28,9 +28,7 @@ internal object NearbyText {
     private val DIGITS = Regex("\\d+")
 
     fun dest(row: BoardRow): Dest {
-        val words =
-            row.dest
-                ?: return Dest(row.towards.lastOrNull()?.let { L.s(R.string.nearby_to, it) } ?: row.toText ?: L.s(R.string.buses_ends_here))
+        val words = row.dest.orEmpty()
         val at = row.destPlace?.let { words.indexOf(it) } ?: -1
         return if (at < 0) Dest(words) else Dest(words, at until at + row.destPlace!!.length)
     }
@@ -42,7 +40,7 @@ internal object NearbyText {
 
     fun cell(bus: LaterBus?, first: Boolean): Cell {
         if (bus == null) return NONE
-        val words = bus.eta?.takeUnless { bus.guess && DIGITS.find(it) == null } ?: eta(bus.etaS, bus.quality)
+        val words = bus.eta ?: eta(bus.etaS, bus.quality)
         val said = Spoken.eta(bus.etaS, bus.quality, withQuality = first) ?: Spoken.spell(words)
         val n = DIGITS.find(words) ?: return Cell(words, next = first, said = said)
         return Cell(

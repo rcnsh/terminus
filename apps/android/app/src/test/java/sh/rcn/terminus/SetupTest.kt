@@ -64,7 +64,7 @@ class SetupTest {
                     yield()
                     if (token == null) {
                         token = got.token
-                        shown = saver.adopt(ProfileDoc(got.profile!!.json), got.profile!!.version, got.token)
+                        shown = saver.adopt(ProfileDoc(got.profile.json), got.profile.version, got.token)
                         saver.flush()
                         true
                     } else false
@@ -283,14 +283,6 @@ class SetupTest {
         saver.settled()
         assertEquals(1, refused)
         assertEquals(emptyList<String>(), shown.homeStops)
-    }
-
-    @Test
-    fun anOlderServersReplyHasNoProfile() {
-        val old = MadeAccount.parse(JSONObject("""{"token": "t"}"""))
-        assertEquals("t", old.token)
-        assertNull(old.profile)
-        assertNull(old.me)
     }
 
     @Test

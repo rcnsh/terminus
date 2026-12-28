@@ -45,9 +45,6 @@ import XCTest
         XCTAssertEqual(FakeServer.asked(FakeServer.me).count, 0)
         await importing(#","needsReimport":false,"reimportReason":null"#)
         XCTAssertEqual(model.me?.needsReimport, false)
-        FakeServer.reply(FakeServer.me, me(true, "Semester 1"))
-        await importing("")
-        XCTAssertEqual(model.me?.needsReimport, true, "an older server is asked")
     }
 
     func testAnAccountReadFromBeforeAnImportDoesNotBringItsTermBack() async {

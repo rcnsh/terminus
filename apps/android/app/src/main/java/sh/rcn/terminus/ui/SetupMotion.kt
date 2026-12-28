@@ -114,8 +114,6 @@ internal object SetupMotion {
     const val BLOCKS = 7
     const val LAST_BLOCK = BLOCKS - 1
 
-    const val FADE_MS = 180
-
     object Open {
         val tile = Piece(220)
         val pole = Piece(320, starts = 140)

@@ -51,12 +51,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
-import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 import sh.rcn.terminus.widget.clock
@@ -254,7 +252,7 @@ private fun Swipeable(item: DayItem, live: Boolean, onRemove: (DayItem) -> Unit,
 @Composable
 private fun DayRow(item: DayItem, old: Boolean, fmt: (Long) -> String, end: (@Composable () -> Unit)? = null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val past = item.status == "done" || item.status == "skipped"
+    val past = item.status == "done"
     val ink = if (past || old) muted else MaterialTheme.colorScheme.onSurface
     val current = item.status == "next" || item.status == "now"
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -267,42 +265,12 @@ private fun DayRow(item: DayItem, old: Boolean, fmt: (Long) -> String, end: (@Co
                 modifier = Modifier.widthIn(min = 72.dp).padding(end = 8.dp),
             )
             Column(Modifier.weight(1f)) {
-                val title =
-                    item.title
-                        ?: if (item.kind == "home")
-                            stringResource(R.string.home_from, item.fromName ?: stringResource(R.string.your_last_class))
-                        else item.label
                 Text(
-                    title,
+                    item.title,
                     fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
                     color = ink,
-                    textDecoration = if (item.status == "skipped") TextDecoration.LineThrough else null,
                 )
-                val sub =
-                    when {
-                        item.status == "done" -> null
-                        item.line != null -> item.line
-                        item.status == "skipped" -> stringResource(R.string.not_going_today)
-                        else ->
-                            item.onBus?.let { JourneyText.onBus(it, fmt) }
-                                ?: item.leaveAtMs?.let { at ->
-                                    val time = if (item.leaveEstimated) L.s(R.string.approx, fmt(at)) else fmt(at)
-                                    val by = L.s(R.string.leave_by, time)
-                                    listOfNotNull(
-                                            by,
-                                            item.svc?.let {
-                                                L.s(
-                                                    R.string.svc_from,
-                                                    JourneyText.service(it, item.paid),
-                                                    item.leaveStop ?: item.fromName.orEmpty(),
-                                                )
-                                            } ?: L.s(R.string.walk),
-                                            item.timingText.takeIf { item.timingStatus == "late" },
-                                        )
-                                        .joinToString(" · ")
-                                }
-                    }
-                sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+                item.line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
             }
         }
         end?.invoke()

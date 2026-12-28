@@ -15,8 +15,7 @@ import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.Target
 
 class NowDayTest {
-    private val item =
-        DayItem("class", "k", "GEA1000", "next", "PGP", 1_000L, null, null, false, "D2", timingText = null, timingStatus = null)
+    private val item = DayItem("class", "k", "GEA1000", "GEA1000", "next", "PGP", 1_000L, null, null, "D2")
     private val removed = TodayNote(item, 0, null)
 
     @Test fun aDayEmptiedWithItsUndoShowingIsStillOne() = assertTrue(UiState(day = DayPlan(emptyList()), removed = removed).hasDay)

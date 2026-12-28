@@ -370,17 +370,11 @@ data class LineRow(val svc: String, val name: String?, val via: String?, val out
     fun said(): String = listOfNotNull(L.s(R.string.a11y_bus, svc), name, via, out?.outText).joinToString(L.s(R.string.clause_sep))
 
     companion object {
-        fun of(route: ServiceRoute, out: LineOut?, stopName: (String) -> String) =
-            LineRow(route.svc, route.name ?: serviceWhere(route, stopName), route.via, out)
+        fun of(route: ServiceRoute, out: LineOut?) = LineRow(route.svc, route.name, route.via, out)
     }
 }
 
 fun runningFirst(rows: List<BoardRow>): List<BoardRow> = rows.filter { it.running } + rows.filter { !it.running }
-
-fun serviceWhere(route: ServiceRoute, name: (String) -> String): String? {
-    val first = route.seq.firstOrNull() ?: return null
-    return if (route.loop) L.s(R.string.buses_loop_from, name(first)) else L.s(R.string.buses_from_to, name(first), name(route.seq.last()))
-}
 
 sealed interface BusHit {
     val key: SearchRank.Key

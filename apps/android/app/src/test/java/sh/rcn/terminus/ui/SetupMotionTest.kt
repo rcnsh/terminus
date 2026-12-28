@@ -150,7 +150,6 @@ class SetupMotionTest {
         assertEquals(8f, i.TILES_RISE)
         assertEquals(row(220), row(i.on))
         assertEquals(0.9f, i.ON_FROM)
-        assertEquals(180, SetupMotion.FADE_MS)
     }
 
     @Test

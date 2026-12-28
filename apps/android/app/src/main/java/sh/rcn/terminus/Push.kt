@@ -167,7 +167,7 @@ class PushService : FirebaseMessagingService() {
         Store(applicationContext).pushHeardAt = System.currentTimeMillis()
         if (message.data["kind"] == "term") {
             val ctx = applicationContext
-            val words = if (message.data["title"] != null) message.data else runBlocking { TermReminder.fetch(ctx) }
+            val words = runBlocking { TermReminder.fetch(ctx) }
             if (words != null) TermReminder.post(ctx, words)
             return
         }

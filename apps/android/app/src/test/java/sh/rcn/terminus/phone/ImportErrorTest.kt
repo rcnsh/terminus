@@ -51,30 +51,12 @@ class ImportErrorTest {
         assertFalse(reimporting(""","needsReimport":false,"reimportReason":null""").state.value.needsReimport)
     }
 
-    @Test
-    fun anImportFromAnOlderServerReadsTheAccountAgain() {
-        for (due in listOf(true, false)) {
-            val vm = reimporting("")
-            meSays(due)
-            assertEquals(due, vm.state.value.needsReimport)
-        }
-    }
-
     private fun AccountViewModel.importsAgain(term: String, needsReimport: Boolean) {
         import("https://example.com/2")
         Net.settle()
         val reply = """{"profile":{},"term":"$term","missing":[],"unresolved":[],"needsReimport":$needsReimport}"""
         Net.open().single { it.path == "/api/me/import" }.reply.complete(Reply(200, reply))
         Net.settle()
-    }
-
-    @Test
-    fun anAccountReadForAnOlderImportSaysNothingOfTheNewerOne() {
-        val vm = reimporting("")
-        vm.importsAgain("Semester 2", needsReimport = false)
-        assertEquals("Semester 2", vm.state.value.term)
-        meSays(true)
-        assertEquals("Semester 2" to false, vm.state.value.run { term to needsReimport })
     }
 
     @Test

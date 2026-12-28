@@ -389,7 +389,7 @@ struct Journey: Decodable, Sendable {
     let backup: Bus?
     let change: Change?
     let title: String?
-    let placeText: String?
+    let place: String
     let byText: String?
     let walkText: String?
     let rideText: String?
@@ -401,8 +401,7 @@ struct Journey: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case leave, walk, bus, boardAt, off, to, toStop, arrive, walkEnd, arriveStop, slack, live, backup, change
         case title
-        case placeText = "place"
-        case byText, walkText, rideText, walkEndText, arriveText, arriveWhere, backupText
+        case place, byText, walkText, rideText, walkEndText, arriveText, arriveWhere, backupText
     }
 
     init(from d: Decoder) throws {
@@ -424,13 +423,13 @@ struct Journey: Decodable, Sendable {
         toStop = c.string(.toStop) ?? ""
         arrive = c.string(.arrive)
         walkEnd = c.string(.walkEnd)
-        arriveStop = c.string(.arriveStop) ?? arrive
+        arriveStop = c.string(.arriveStop)
         slack = c.string(.slack)
         live = c.bool(.live) ?? false
         backup = try? c.decodeIfPresent(Bus.self, forKey: .backup)
         change = bus == nil ? nil : try? c.decodeIfPresent(Change.self, forKey: .change)
         title = c.string(.title)
-        placeText = c.string(.placeText)
+        place = c.string(.place) ?? ""
         byText = c.string(.byText)
         walkText = c.string(.walkText)
         rideText = c.string(.rideText)
@@ -441,8 +440,6 @@ struct Journey: Decodable, Sendable {
     }
 
     var boardDate: Date? { boardAt.flatMap(parseISODate) }
-
-    var place: String { placeText ?? to }
 }
 
 struct DayPlan: Decodable, Sendable {

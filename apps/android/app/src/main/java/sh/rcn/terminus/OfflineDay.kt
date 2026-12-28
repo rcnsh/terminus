@@ -25,7 +25,7 @@ object OfflineDay {
     fun next(day: DayPlan?, now: Long): Pick? {
         if (day == null || day.date != sgtDate(now)) return null
         for (item in day.items) {
-            if (item.status == "done" || item.status == "skipped") continue
+            if (item.status == "done") continue
             if (item.kind == "class") {
                 if (now >= item.startsAtMs + CLASS_GRACE_MS) continue
                 return Pick(item, classStep(item, now))
@@ -52,7 +52,7 @@ object OfflineDay {
         if (day == null || day.date != sgtDate(now)) return null
         val marks =
             day.items
-                .filter { it.status != "done" && it.status != "skipped" }
+                .filter { it.status != "done" }
                 .flatMap { item ->
                     if (item.kind == "class")
                         listOfNotNull(item.leaveAtMs, item.onBus?.let { it.arriveMs ?: item.startsAtMs }, item.startsAtMs + CLASS_GRACE_MS)
@@ -68,12 +68,11 @@ object OfflineDay {
         if (p.step == Step.Home)
             return Lines(
                 clock(item.startsAtMs),
-                item.title ?: L.s(R.string.home_from, item.fromName ?: L.s(R.string.your_last_class)),
+                item.title,
                 null,
             )
         val starts = L.s(R.string.starts_at, clock(item.startsAtMs))
-        if (p.step == Step.OnBus || p.step == Step.NoLeave)
-            return Lines(starts, item.title ?: item.label, item.line?.takeIf { p.step == Step.OnBus })
+        if (p.step == Step.OnBus || p.step == Step.NoLeave) return Lines(starts, item.title, item.line?.takeIf { p.step == Step.OnBus })
         val at = item.leaveAtMs
         val big =
             if (p.step == Step.LeaveBy && at != null) L.s(R.string.leave_by, L.s(R.string.approx, clock(at))) else L.s(R.string.leave_now)
@@ -81,7 +80,7 @@ object OfflineDay {
             item.svc?.let { L.s(R.string.svc_from, JourneyText.service(it, item.paid), item.leaveStop ?: item.fromName.orEmpty()) }
                 ?: at?.let { L.s(R.string.walk) }
         return Lines(
-            "${item.title ?: item.label} · $starts",
+            "${item.title} · $starts",
             big,
             how?.replaceFirstChar { it.titlecase() },
         )

@@ -95,7 +95,7 @@ class OfflineDayTest {
     fun onTheBusTheOfflinePlanSaysSoUntilItArrives() {
         val line = "On the R2 · Off at UTown · Arrive 09:51"
         val arrive = ms("2026-08-27T01:51:30Z")
-        val aboard = { it: DayItem -> it.copy(leaveAtMs = null, svc = null, line = line, onBus = OnBus("R2", "UTown", arrive)) }
+        val aboard = { it: DayItem -> it.copy(leaveAtMs = null, svc = null, line = line, onBus = OnBus(arrive)) }
         val pick = withClass("2026-08-27T01:45:00Z", aboard)
         assertEquals(OfflineDay.Lines("starts 10:00", "GEA1000 @ UTown", line), OfflineDay.lines(pick, sgt))
         assertNull(OfflineDay.lines(withClass("2026-08-27T01:52:00Z", aboard), sgt).how)
@@ -106,7 +106,7 @@ class OfflineDayTest {
     @Test
     fun aRideWithNoArrivalTimeIsRedrawnWhenTheClassStarts() {
         val start = ms("2026-08-27T02:00:00Z")
-        val open = { it: DayItem -> it.copy(line = "On the R2 · Off at UTown", onBus = OnBus("R2", "UTown", null)) }
+        val open = { it: DayItem -> it.copy(line = "On the R2 · Off at UTown", onBus = OnBus(null)) }
         val edited = day.copy(items = listOf(open(day.items.first()).copy(leaveAtMs = null)))
         assertEquals(start, OfflineDay.nextChangeAt(edited, ms("2026-08-27T01:45:00Z")))
     }

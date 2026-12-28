@@ -121,7 +121,6 @@
     <string name="favourite_removed">%1$s removed from favourites</string>
     <string name="and">and</string>
     <string name="approx">~%1$s</string>
-    <string name="arrive_at">arrive %1$s</string>
     <string name="back">Back</string>
     <string name="building">Building</string>
     <string name="bus_stop">Bus stop</string>
@@ -190,7 +189,6 @@
     <string name="heading_timetable">Timetable</string>
     <string name="heading_your_day">Your day</string>
     <string name="here">here</string>
-    <string name="home_from">Home, from %1$s</string>
     <string name="home_stop">Home stop</string>
     <string name="home_walk">Walk from home to your stop</string>
     <string name="home_walk_hint">Used when your location isn\'t available, and as the shortest walk to your stop when you\'re in your residence.</string>
@@ -226,8 +224,6 @@
     <string name="live_notification">Live trip notifications</string>
     <string name="loading">Loading…</string>
     <string name="location_text">Finds your nearest stop</string>
-    <string name="long_gap">%1$s · long gap</string>
-    <string name="long_gap_short">long gap</string>
     <string name="min_walk">%1$d min walk</string>
     <string name="min_walk_comma">, %1$d min walk</string>
     <string name="mode_show">Show %1$s</string>
@@ -252,7 +248,6 @@
     <string name="no_location">Couldn\'t get your location. Choose your stop instead.</string>
     <string name="no_stops_near">No stops near you</string>
     <string name="none_yet">None yet</string>
-    <string name="not_going_today">Not going</string>
     <string name="account_not_made">Couldn\'t create your account. %1$s</string>
     <string name="not_saved">Not saved. %1$s</string>
     <string name="saving">Saving…</string>
@@ -268,7 +263,6 @@
     <string name="nusmods_hint">In NUSMods: Timetable, then Share/Sync. Tap Share and choose terminus, or copy the link and paste it here.</string>
     <string name="nusmods_link">NUSMods share link</string>
     <string name="nusmods_missing">NUSMods has no classes this semester for %1$s.</string>
-    <string name="off_at">off at %1$s</string>
     <string name="off_at_time">Off at %1$s %2$s</string>
     <string name="off_campus">Off campus, or I\'ll pick a stop</string>
     <string name="finding_you">Finding where you are…</string>
@@ -422,7 +416,6 @@
     <string name="which_setup">Two setups</string>
     <string name="which_setup_text">Which timetable and settings do you want to keep?</string>
     <string name="works_once">Works once, for 10 minutes.</string>
-    <string name="your_last_class">your last class</string>
     <string name="your_timetable">Your timetable</string>
     <string name="your_timetable_sub">Paste your NUSMods share link.</string>
     <string name="busy_try_again">terminus is busy. Try again in a minute.</string>
@@ -521,20 +514,11 @@
     <string name="leave_in_min">Leave in %1$d min</string>
     <string name="leave_in_min_s">Leave in %1$d min %2$d s</string>
     <string name="leave_in_s">Leave in %1$d s</string>
-    <string name="leave_by_short">by %1$s</string>
-    <string name="journey_to">To %1$s</string>
-    <string name="journey_walk">%1$s walk</string>
     <string name="journey_from">from %1$s</string>
     <string name="road_arriving">arriving at %1$s</string>
     <string name="road_reaches">reaches %1$s in %2$d min</string>
     <string name="road_reaches_about">reaches %1$s in about %2$d min</string>
-    <string name="journey_ride">%1$s ride</string>
-    <string name="journey_arrive_time">Arrive %1$s</string>
-    <string name="journey_at">at %1$s</string>
-    <string name="journey_walk_from">%1$s walk from %2$s</string>
     <string name="journey_live">Live</string>
-    <string name="journey_backup">Or %1$s at %2$s from %3$s</string>
-    <string name="journey_backup_now">Or go now: %1$s at %2$s from %3$s</string>
     <string name="step_home">Home</string>
     <string name="step_classes">Classes</string>
     <string name="step_alerts">Alerts</string>
@@ -619,14 +603,11 @@
     <string name="buses_no_pins">Tap the star on a stop to pin it.</string>
     <string name="buses_pin_another">Pin another stop</string>
     <string name="buses_choose">Choose a stop or a service.</string>
-    <string name="buses_loop_from">Loop from %1$s</string>
-    <string name="buses_from_to">%1$s to %2$s</string>
     <string name="buses_pin_stop">Pin %1$s</string>
     <string name="buses_unpin_stop">Unpin %1$s</string>
     <!-- Nearby's boards: the columns' heads; where a row's bus is going. -->
     <string name="nearby_then_bus">Then</string>
     <string name="nearby_after_bus">After</string>
-    <string name="nearby_to">to %1$s</string>
     <!-- Under Nearby's boards, only while a "~" time is showing. -->
     <string name="nearby_guess">~ is an estimate, not a live time.</string>
     <!-- The Nearby tab, without the location. -->

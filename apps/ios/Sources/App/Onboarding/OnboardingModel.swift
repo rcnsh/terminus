@@ -315,14 +315,14 @@ final class OnboardingModel {
 
     func setFirstHomeStop(_ code: String) {
         nearestStop.cancel()
-        edit { [campus] in $0.setFirstHomeStop(code, in: campus) }
+        edit { $0.setFirstHomeStop(code) }
     }
 
     func setHomeWalk(_ min: Int) { edit { $0.homeWalkMin = min } }
 
     func pickNearest() async {
         guard let campus else { return }
-        await nearestStop.find(in: campus) { near in edit { $0.setFirstHomeStop(near.code, in: campus) } }
+        await nearestStop.find(in: campus) { near in edit { $0.setFirstHomeStop(near.code) } }
     }
 
     nonisolated static func nearest(_ stops: [Campus.Stop], to c: CLLocationCoordinate2D) -> Campus.Stop? {

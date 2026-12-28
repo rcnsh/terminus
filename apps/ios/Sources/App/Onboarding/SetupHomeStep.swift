@@ -106,7 +106,7 @@ private struct SetupHomePicker: View {
                     .foregroundStyle(Color.ink)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text([r.stops.first.map(campus.stopName), L("%@ min walk", "\(r.minutes)")].compactMap { $0 }.joined(separator: " · "))
+                Text([r.stops.first.map(campus.stopName), L("%@ min walk", "\(r.walkMin)")].compactMap { $0 }.joined(separator: " · "))
                     .font(.footnote)
                     .foregroundStyle(Color.muted)
                     .lineLimit(2)

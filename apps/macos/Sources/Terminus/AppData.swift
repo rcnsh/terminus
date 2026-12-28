@@ -16,8 +16,6 @@ enum AppData {
         ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         : FileManager.default.temporaryDirectory.appendingPathComponent(apart, isDirectory: true)
 
-    static let keychainService = Bench.keychainService ?? (ours ? id : apart)
-
     static func settings(forTheApp: Bool) -> UserDefaults { forTheApp ? .standard : SettingsInMemory() }
 
     nonisolated(unsafe) static let settings = settings(forTheApp: ours)

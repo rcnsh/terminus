@@ -35,10 +35,8 @@ final class ResidenceInProfileTests: XCTestCase {
         try JSONDecoder().decode(Campus.self, from: XCTUnwrap(SetupFiles.campus(zh: false)).data)
     }
 
-    private func home(_ stops: [String], _ residence: Any? = nil) -> ProfileDoc {
-        var home: [String: Any] = ["stops": stops]
-        if let residence { home["residence"] = residence }
-        return ProfileDoc(["home": home])
+    private func home(_ stops: [String], _ residence: Any) -> ProfileDoc {
+        ProfileDoc(["home": ["stops": stops, "residence": residence] as [String: Any]])
     }
 
     func testTheResidenceShownIsTheOneTheProfileNames() throws {
@@ -51,19 +49,11 @@ final class ResidenceInProfileTests: XCTestCase {
         }
     }
 
-    func testAProfileWithoutTheKeyShowsTheFirstResidenceWithItsStops() throws {
-        let campus = try campus()
-        XCTAssertEqual(home(["UTOWN"]).residence(in: campus)?.code, "UTR")
-        XCTAssertEqual(home(["HSSML-OPP", "BIZ2"]).residence(in: campus)?.code, "KRH")
-        XCTAssertEqual(home(["KV"]).residence(in: campus)?.code, "KENT-VALE")
-        XCTAssertNil(home(["COM3"]).residence(in: campus))
-        XCTAssertNil(ProfileDoc(["home": NSNull()]).residence(in: campus))
-    }
-
     func testStopsTheServerCallsNoResidencesShowNone() throws {
         let campus = try campus()
         XCTAssertNil(home(["UTOWN"], NSNull()).residence(in: campus))
         XCTAssertNil(home(["UTOWN"], "GONE").residence(in: campus))
+        XCTAssertNil(ProfileDoc(["home": NSNull()]).residence(in: campus))
     }
 
     func testAPickWritesItsCodeAndStopsByHandWriteNone() throws {
@@ -87,12 +77,11 @@ final class ResidenceInProfileTests: XCTestCase {
         let campus = try campus()
         func picked(_ code: String, _ p: ProfileDoc) -> [String] {
             var p = p
-            p.setFirstHomeStop(code, in: campus)
+            p.setFirstHomeStop(code)
             XCTAssertNil(p.residence(in: campus))
             return p.homeStops
         }
         XCTAssertEqual(picked("KR-MRT", home(["HSSML-OPP", "BIZ2"], "SHEARES")), ["KR-MRT"])
-        XCTAssertEqual(picked("KR-MRT", home(["HSSML-OPP", "BIZ2"])), ["KR-MRT"], "a server from before residences were kept")
         XCTAssertEqual(picked("KR-MRT", home(["PGP", "BIZ2"], NSNull())), ["KR-MRT", "BIZ2"])
         XCTAssertEqual(picked("BIZ2", home(["PGP", "BIZ2"], NSNull())), ["BIZ2"])
         XCTAssertEqual(picked("KR-MRT", ProfileDoc(["home": NSNull()])), ["KR-MRT"])
@@ -101,7 +90,7 @@ final class ResidenceInProfileTests: XCTestCase {
     func testASaveLandedWhenOnlyTheServersChoiceOfResidenceDiffers() {
         let now = Date()
         XCTAssertTrue(home(["UTOWN"], "UTR").holds(home(["UTOWN"], NSNull()), now: now), "the server names the first that fits")
-        XCTAssertTrue(home(["UTOWN"]).holds(home(["UTOWN"], "TEMBUSU"), now: now), "a server from before residences were kept")
+        XCTAssertFalse(home(["UTOWN"], NSNull()).holds(home(["UTOWN"], "TEMBUSU"), now: now), "no residence is kept")
         XCTAssertTrue(home(["UTOWN"], "TEMBUSU").holds(home(["UTOWN"], "TEMBUSU"), now: now))
         XCTAssertFalse(home(["UTOWN"], "UTR").holds(home(["UTOWN"], "TEMBUSU"), now: now), "another residence is kept")
         XCTAssertFalse(home(["COM3"], NSNull()).holds(home(["UTOWN"], NSNull()), now: now), "other stops")
@@ -176,7 +165,7 @@ final class ResidenceInProfileTests: XCTestCase {
         let picked = try XCTUnwrap(setup.campus?.residences.first { $0.code == code })
         XCTAssertEqual(setup.campus?.residences.first { $0.stops == picked.stops }?.code, other)
         for line in [save, FakeServer.profile] {
-            FakeServer.reply(line, kept(home: ["stops": picked.stops, "residence": code], walk: picked.minutes))
+            FakeServer.reply(line, kept(home: ["stops": picked.stops, "residence": code], walk: picked.walkMin))
         }
         setup.setResidence(picked)
         XCTAssertEqual(setup.residence, picked, "before the server answers")
@@ -206,17 +195,6 @@ final class ResidenceInProfileTests: XCTestCase {
         XCTAssertEqual(home["stops"] as? [String], ["UTOWN"])
         XCTAssertTrue(home["residence"] is NSNull, "\(home)")
         await FakeServer.until("the server's residence shows") { setup.residence?.code == "UTR" }
-    }
-
-    func testAServerFromBeforeResidencesWereKeptShowsTheFirstWithTheStops() async throws {
-        let setup = start()
-        let tembusu = try XCTUnwrap(setup.campus?.residences.first { $0.code == "TEMBUSU" })
-        FakeServer.reply(save, kept(home: ["stops": ["UTOWN"]], walk: 4))
-        setup.setResidence(tembusu)
-        await FakeServer.until("it is saved") { FakeServer.asked(save).count == 1 }
-        await FakeServer.quiet()
-        XCTAssertEqual(setup.homeStops, ["UTOWN"])
-        XCTAssertEqual(setup.residence?.code, "UTR")
     }
 }
 
@@ -287,10 +265,5 @@ final class ResidenceInProfileTests: XCTestCase {
         XCTAssertEqual(home["stops"] as? [String], ["UTOWN"])
         XCTAssertTrue(home["residence"] is NSNull, "\(home)")
         FakeServer.release(save)
-    }
-
-    func testAProfileWithoutTheKeyShowsTheFirstResidenceWithItsStops() async throws {
-        try await signIn(home: ["stops": ["HSSML-OPP", "BIZ2"]])
-        XCTAssertEqual(model.residence?.name, "Kent Ridge Hall")
     }
 }

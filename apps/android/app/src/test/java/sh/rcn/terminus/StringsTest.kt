@@ -116,7 +116,7 @@ class StringsTest {
     fun theRideSaysWhereYouAreInChinese() {
         TestStrings.install("values-zh")
         try {
-            val ride = Ride("D2", listOf("PGP", "KR MRT", "LT27", "UTown"), 0, 9 * 60_000)
+            val ride = Ride("D2", listOf("PGP", "KR MRT", "LT27", "UTown"), 0, 9 * 60_000, color = 0xFF000000)
             assertEquals("下一站：KR MRT · 还有 3 站", ride.nextText(0))
             assertEquals("上午 9:05", hhmm12(545))
             assertEquals("周一", dayShort(1))

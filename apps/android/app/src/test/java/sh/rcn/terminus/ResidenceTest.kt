@@ -33,7 +33,7 @@ class ResidenceTest {
             val home = doc.json.getJSONObject("home")
             assertEquals(code, home.getString("residence"))
             assertEquals(picked.stops, home.getJSONArray("stops").stringList())
-            assertEquals("with its walk", picked.minutes, doc.homeWalkMin)
+            assertEquals("with its walk", picked.walkMin, doc.homeWalkMin)
         }
     }
 
@@ -71,14 +71,6 @@ class ResidenceTest {
     }
 
     @Test
-    fun `a profile whose home has no residence key shows the first residence with its stops`() {
-        assertEquals("UTown Residence", shown("""{"home":{"stops":["UTOWN"]}}"""))
-        assertEquals("Kent Ridge Hall", shown("""{"home":{"stops":["HSSML-OPP","BIZ2"]}}"""))
-        assertEquals("Prince George's Park (PGP)", shown("""{"home":{"stops":["PGPR","PGP"]}}"""))
-        assertNull(shown("""{"home":{"stops":["COM3"]}}"""))
-    }
-
-    @Test
     fun `a class or a place set to a food court is named as the food court, not by its code`() {
         for ((code, name) in listOf("THE-DECK" to "The Deck", "TECHNO-EDGE" to "Techno Edge", "FRONTIER-FOOD" to "Frontier")) {
             assertEquals(name, campus.placeName(code))
@@ -101,8 +93,6 @@ class ResidenceTest {
             saved(byHand, """{"home":{"stops":["UTOWN"],"residence":"UTR"},"homeWalkMin":4}"""),
         )
         assertTrue(saved(byHand, byHand))
-        assertTrue("a server from before the field", saved(tembusu, """{"home":{"stops":["UTOWN"]},"homeWalkMin":4}"""))
-        assertTrue("a server from before the field", saved(byHand, """{"home":{"stops":["UTOWN"]},"homeWalkMin":4}"""))
         assertFalse("another residence", saved(tembusu, """{"home":{"stops":["UTOWN"],"residence":"UTR"},"homeWalkMin":4}"""))
         assertFalse("no residence", saved(tembusu, byHand))
         assertFalse("other stops", saved(tembusu, """{"home":{"stops":["COM3"],"residence":"TEMBUSU"},"homeWalkMin":4}"""))

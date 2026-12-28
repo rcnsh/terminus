@@ -94,7 +94,6 @@ import SwiftUI
         }
 
         static var on: Bool { folder != nil }
-        static var keychainService: String? { on ? Bundle.main.bundleIdentifier : nil }
 
         static let place: Place? =
             on ? ProcessInfo.processInfo.environment["TERMINUS_BENCH_LOCATION"].flatMap(Place.init) ?? .undecided : nil
@@ -206,7 +205,6 @@ import SwiftUI
 
         static let folder: URL? = nil
         static let on = false
-        static let keychainService: String? = nil
         static let place: Place? = nil
         static func guarded(_ c: URLSessionConfiguration) -> URLSessionConfiguration { c }
         @MainActor static func saw(_ model: SetupModel) {}

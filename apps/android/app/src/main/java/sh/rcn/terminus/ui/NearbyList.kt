@@ -123,7 +123,7 @@ internal fun NearbySign(
         if (s.board.isNotEmpty()) Heads(grid.gap, grid.cols)
         for ((j, row) in s.board.withIndex()) {
             if (j > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            key(row.svc, row.dest ?: row.toText) {
+            key(row.svc, row.dest) {
                 BoardLine(row, signs.cells[i][j], grid, grid.wholePlace[i][j]) { act.openLine(row.svc, s.code) }
             }
         }

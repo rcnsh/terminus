@@ -104,17 +104,12 @@ class WidgetFaceTest {
             for ((name, a) in answers(folder).filterValues { it.card?.phase == "riding" }) {
                 val ride = a.card!!.ride!!
                 val f = face(a)
-                assertNotNull(name, ride.color)
                 assertEquals(name, ride.color, f.leg?.color)
                 assertEquals(name, ride.color, f.road.bus?.color)
             }
         }
         TestStrings.install()
-        val a = load("riding-live.json")
-        val ride = a.card!!.ride!!
-        assertEquals(0xFF8E44C9L, ride.color)
-        val older = a.copy(card = a.card.copy(ride = ride.copy(color = null)))
-        assertEquals("an older server sends none", 0xFF24211EL, face(older).leg?.color)
+        assertEquals(0xFF8E44C9L, load("riding-live.json").card!!.ride!!.color)
     }
 
     @Test

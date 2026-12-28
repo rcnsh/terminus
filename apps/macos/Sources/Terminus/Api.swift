@@ -685,17 +685,15 @@ struct DayPlan: Decodable {
     }
 
     var items: [Item]
-    let note: String?
     let date: String?
     var raw: Data? = nil
     var answeredAt: Date? = nil
 
-    enum CodingKeys: String, CodingKey { case items, note, date }
+    enum CodingKeys: String, CodingKey { case items, date }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         items = c.lenientList(Item.self, forKey: .items) ?? []
-        note = try? c.decodeIfPresent(String.self, forKey: .note)
         date = try? c.decodeIfPresent(String.self, forKey: .date)
     }
 

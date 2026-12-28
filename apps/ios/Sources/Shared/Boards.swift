@@ -385,10 +385,8 @@ struct Campus: Decodable, Sendable {
         let code: String
         let name: String
         let stops: [String]
-        let walkM: Double?
-        let walkMin: Int?
+        let walkMin: Int
         let common: Bool?
-        var minutes: Int { walkMin ?? max(1, Int(((walkM ?? 0) / 1.3 / 60).rounded())) }
     }
     struct Route: Decodable, Sendable { let color: String? }
     let stops: [Stop]

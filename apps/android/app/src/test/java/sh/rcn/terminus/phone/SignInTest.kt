@@ -24,6 +24,8 @@ import sh.rcn.terminus.ui.Showing
 import sh.rcn.terminus.ui.SignIn
 import sh.rcn.terminus.ui.stepForShare
 
+private const val MADE = """{"token":"A","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":{},"profileVersion":"v1"}"""
+
 class SignInTest {
     private class Phone(account: String?) {
         val app = App()
@@ -172,7 +174,7 @@ class SignInTest {
             vm.sendSignIn(EMAIL) { signedIn++ }
             Net.settle()
             assertTrue(Net.open().none { it.path == "/api/auth/app/start" })
-            answer(making, 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            answer(making, 200, MADE)
             assertEquals(Showing.Welcome, Showing.of(true, true, false, Screen.Main, state.setupPaused))
             assertTrue(Store(app).setupPaused)
             assertTrue(Store(app).setupAnswers)
@@ -207,7 +209,7 @@ class SignInTest {
     @Test
     fun aRefusedSaveDoesNotBlockEmailOnceNothingIsLeftToSave() =
         phone(null) {
-            answer(startSetup(), 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            answer(startSetup(), 200, MADE)
             vm.edit { it.setHomeStops(listOf("UTOWN")) }
             Net.settle()
             answer(asked("/api/me/profile"), 400, """{"error":"Broken"}""")
@@ -222,7 +224,7 @@ class SignInTest {
     @Test
     fun savedAnswersAreKnownAfterARestartBeforeTheProfileLoads() =
         phone(null) {
-            answer(startSetup(), 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            answer(startSetup(), 200, MADE)
             vm.edit { it.setHomeStops(listOf("UTOWN")) }
             Net.settle()
             val put = asked("/api/me/profile")
@@ -239,7 +241,7 @@ class SignInTest {
     @Test
     fun aFreshLaunchDuringSetupOpensOnWelcomeAndResumesUnlessATimetableWasShared() =
         phone(null) {
-            answer(startSetup(), 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            answer(startSetup(), 200, MADE)
             vm.edit { it.setHomeStops(listOf("UTOWN")) }
             Net.settle()
             val put = asked("/api/me/profile")
@@ -296,7 +298,7 @@ class SignInTest {
             val making = startSetup()
             vm.stepShown(1)
             assertEquals("no account to keep it against yet", 0, Store(app).setupStep)
-            answer(making, 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            answer(making, 200, MADE)
             assertEquals(1, Store(app).setupStep)
 
             val reopened = AccountViewModel(app)

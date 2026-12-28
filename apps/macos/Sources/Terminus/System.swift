@@ -1,19 +1,14 @@
 import CoreLocation
 import Foundation
-import Security
 
 enum TokenStore {
-    private static let account = "device-token"
-
     private enum Lookup {
         case found(String)
         case missing
         case failed
     }
 
-    nonisolated(unsafe) static var folder: URL? = Bench.folder { didSet { keychainDone = false } }
-
-    nonisolated(unsafe) private static var keychainDone = false
+    nonisolated(unsafe) static var folder: URL? = Bench.folder
 
     private static var folderName: String { folderName(for: Api.base) }
 
@@ -29,13 +24,9 @@ enum TokenStore {
         do {
             let t = try String(contentsOf: fileURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
             return t.isEmpty ? .missing : .found(t)
-        } catch  where !isMissing(error) {
-            return .failed
-        } catch {}
-        guard folderName == "terminus", !keychainDone else { return .missing }
-        let r = migrateKeychain()
-        if case .failed = r {} else { keychainDone = true }
-        return r
+        } catch {
+            return isMissing(error) ? .missing : .failed
+        }
     }
 
     static func isMissing(_ error: Error) -> Bool {
@@ -84,7 +75,6 @@ enum TokenStore {
         Kept.clear()
         guard let token else {
             try? FileManager.default.removeItem(at: fileURL)
-            deleteKeychainItem()
             return !FileManager.default.fileExists(atPath: fileURL.path)
         }
         return writePrivately(Data(token.utf8), to: fileURL)
@@ -107,38 +97,6 @@ enum TokenStore {
         } catch {
             return false
         }
-    }
-
-    private static var keychainQuery: [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: AppData.keychainService,
-            kSecAttrAccount as String: account,
-        ]
-    }
-
-    private static func migrateKeychain() -> Lookup {
-        var query = keychainQuery
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &out)
-        switch status {
-        case errSecSuccess:
-            guard let data = out as? Data, let s = String(data: data, encoding: .utf8) else { return .missing }
-            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !t.isEmpty else { return .missing }
-            if writePrivately(Data(t.utf8), to: fileURL) { deleteKeychainItem() }
-            return .found(t)
-        case errSecItemNotFound:
-            return .missing
-        default:
-            return .failed
-        }
-    }
-
-    private static func deleteKeychainItem() {
-        SecItemDelete(keychainQuery as CFDictionary)
     }
 }
 

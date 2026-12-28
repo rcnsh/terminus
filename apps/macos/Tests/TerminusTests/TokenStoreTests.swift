@@ -1,5 +1,4 @@
 import Foundation
-import Security
 import Testing
 
 @testable import Terminus
@@ -106,20 +105,14 @@ import Testing
         #expect(TokenStore.write("new-token") && TokenStore.read() == "new-token")
     }
 
-    @Test(.enabled(if: Api.base == Servers.defaultBase, "only the site's own address had a token in the keychain"))
-    func aKeychainTokenMovesToTheFileOnce() throws {
+    @Test func theTokenA312MacSavedIsStillSignedIn() throws {
         defer { cleanUp() }
-        let item: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: AppData.keychainService,
-            kSecAttrAccount as String: "device-token",
-        ]
-        var add = item
-        add[kSecValueData as String] = Data("kept-in-keychain".utf8)
-        #expect(SecItemAdd(add as CFDictionary, nil) == errSecSuccess)
-
-        #expect(TokenStore.read() == "kept-in-keychain")
-        let moved = try String(contentsOf: TokenStore.fileURL, encoding: .utf8)
-        #expect(moved == "kept-in-keychain")
-        #expect(SecItemCopyMatching(item as CFDictionary, nil) == errSecItemNotFound, "the keychain item is gone")
+        #expect(!TokenStore.exists, "signed out or never opened: nothing to read")
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let saved = dir.appendingPathComponent("device-token").path
+        #expect(fm.createFile(atPath: saved, contents: Data("saved-by-3.12".utf8), attributes: [.posixPermissions: 0o600]))
+        #expect(TokenStore.exists && TokenStore.read() == "saved-by-3.12")
+        #expect(TokenStore.write(nil) && !TokenStore.exists && !fm.fileExists(atPath: saved))
     }
 }
