@@ -7,7 +7,6 @@ struct AnswerDetail: View {
     var undoShownFor: String? = nil
     var old = false
     var onAction: (CardAction) -> Void = { _ in }
-    var onChoice: (Suggestion, Bool) -> Void = { _, _ in }
     var onStep: (NextAnswer.Step, StepTarget?, StepDirection?) -> Void = { _, _, _ in }
 
     var body: some View {
@@ -76,18 +75,6 @@ struct AnswerDetail: View {
                     }
                     .disabled(busy)
                     .padding(.top, 2)
-                }
-                if let s = a.card?.suggestion {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(s.text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 6) {
-                            Button(s.accept) { onChoice(s, true) }.buttonStyle(.borderedProminent).controlSize(.small)
-                            Button(s.dismiss) { onChoice(s, false) }.buttonStyle(.bordered).controlSize(.small)
-                        }
-                    }
-                    .disabled(busy)
-                    .padding(8)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
                 }
             } else if let failed {
                 Text(failed).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

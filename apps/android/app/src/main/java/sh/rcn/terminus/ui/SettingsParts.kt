@@ -204,9 +204,9 @@ internal fun AddRow(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun RemoveButton(onClick: () -> Unit, text: String? = null) {
+internal fun RemoveButton(onClick: () -> Unit) {
     TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-        Text(text ?: stringResource(R.string.remove))
+        Text(stringResource(R.string.remove))
     }
 }
 

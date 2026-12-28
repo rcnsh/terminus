@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,7 +67,6 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.Step
 import sh.rcn.terminus.StepTarget
-import sh.rcn.terminus.Suggestion
 import sh.rcn.terminus.Upcoming
 import sh.rcn.terminus.widget.clock
 
@@ -79,7 +77,6 @@ internal fun AnswerCard(
     failed: Boolean,
     onAction: (CardAction) -> Unit = {},
     busy: Boolean = false,
-    onSuggestion: (Suggestion, Boolean) -> Unit = { _, _ -> },
     onPlace: (String) -> Unit = {},
     onStep: (Step, StepTarget?, String?) -> Unit = { _, _, _ -> },
     coming: NextAnswer? = null,
@@ -110,7 +107,7 @@ internal fun AnswerCard(
             }
             if (answer.mode == "rest" || answer.isFree || answer.arrived) {
                 DayDone(answer, aged, onPlace)
-                Actions(answer, onAction, busy, onSuggestion)
+                Actions(answer, onAction, busy)
                 return@Column
             }
             val lead: @Composable () -> Unit = {
@@ -128,7 +125,7 @@ internal fun AnswerCard(
                     JourneyCard(answer, journey, lead)
                 }
                 StepBus(answer, onStep, busy, turn = 3)
-                Actions(answer, onAction, busy, onSuggestion, turn = 4)
+                Actions(answer, onAction, busy, turn = 4)
                 return@Column
             }
             if (answer.isClassPlan && !old) {
@@ -144,7 +141,7 @@ internal fun AnswerCard(
                 }
                 SkyGround()
                 StepBus(answer, onStep, busy)
-                Actions(answer, onAction, busy, onSuggestion)
+                Actions(answer, onAction, busy)
                 return@Column
             }
             val head =
@@ -187,7 +184,7 @@ internal fun AnswerCard(
             }
             SkyGround()
             StepBus(answer, onStep, busy)
-            Actions(answer, onAction, busy, onSuggestion)
+            Actions(answer, onAction, busy)
         }
     }
 }
@@ -284,7 +281,6 @@ internal fun Actions(
     answer: NextAnswer,
     onAction: (CardAction) -> Unit,
     busy: Boolean,
-    onSuggestion: (Suggestion, Boolean) -> Unit = { _, _ -> },
     turn: Int = 1,
 ) {
     val walkTo = answer.card?.walkTo
@@ -324,17 +320,6 @@ internal fun Actions(
                 }
             }
             if (skipButton) SkipMenu(skips, onAction, busy, label = skips.first().label)
-        }
-    }
-    answer.card?.suggestion?.let { s ->
-        OutlinedCard(Modifier.nowPart(turn + 1).padding(top = 14.dp)) {
-            Column(Modifier.padding(12.dp)) {
-                Text(s.text, style = MaterialTheme.typography.bodyMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    Button(onClick = { onSuggestion(s, true) }, enabled = !busy) { Text(s.accept) }
-                    LineButton(onClick = { onSuggestion(s, false) }, enabled = !busy) { Text(s.dismiss) }
-                }
-            }
         }
     }
 }

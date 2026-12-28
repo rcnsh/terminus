@@ -253,7 +253,5 @@ The export reads the object. See [row writes](../../apps/api/test/trip-rows.test
 
 Nothing said about a trip. terminus keeps no trip history on purpose:
 a record of classes caught, missed and skipped is close to an attendance
-record. Don't add suggestions that need one. `/api/me/choice`,
-`/api/me/choices` and `/api/me/history` answer older apps and store nothing.
-The [clean-up](../../apps/api/src/ops/sweeps.ts) empties the unused
+record. Don't add suggestions that need one. The [clean-up](../../apps/api/src/ops/sweeps.ts) empties the unused
 `trip_outcomes` and `trip_prefs` tables.

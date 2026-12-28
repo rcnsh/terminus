@@ -664,7 +664,6 @@ export const ERRORS_ZH: Record<string, string> = {
   'stop not on this service': '这条线路不经过这个车站',
   'that request came from another site': '这个请求来自其他网站',
   'no such trip today': '今天没有这趟行程',
-  'that suggestion has gone': '这条建议已经不在了',
   'too many requests, slow down': '请求太多了，请慢一点',
   'too many requests for this key, slow down': '这个密钥的请求太多了，请慢一点',
   'not found': '找不到',

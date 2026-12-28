@@ -33,7 +33,7 @@ test('JSON and an empty success still come through; an error keeps the server wo
   assert.deepEqual(await api('/api/me'), { ok: true });
   showNobody();
   globalThis.fetch = reply(null, { status: 204 });
-  assert.deepEqual(await api('/api/me/history', { method: 'DELETE' }), {});
+  assert.deepEqual(await api('/api/me/push', { method: 'DELETE' }), {});
   globalThis.fetch = reply('{"error":"not a valid NUSMods share link"}', { status: 400 });
   await assert.rejects(api('/api/me/import', { method: 'POST', body: {} }), { message: 'Not a valid NUSMods share link.', status: 400 });
 });

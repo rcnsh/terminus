@@ -1387,30 +1387,6 @@ export function paths(): Record<string, unknown> {
         },
       },
     },
-    '/api/me/choice': {
-      post: {
-        tags: ['Account'],
-        summary: 'Accept or turn down a suggestion (older apps)',
-        deprecated: true,
-        description:
-          'Changes nothing. terminus keeps no trip history and makes no suggestions; this answers for older apps, and refuses `accept`.',
-        operationId: 'meChoice',
-        requestBody: jsonBody(
-          { type: 'object', properties: { choice: { type: 'string', enum: ['accept', 'dismiss', 'undo'] } } },
-          { choice: 'dismiss' },
-        ),
-        responses: {
-          '409': errorResponse('`accept`: there is nothing left to accept.', { error: 'that suggestion has gone' }),
-          '200': ok({
-            type: 'object',
-            properties: {
-              ok: { type: 'boolean' },
-              choices: { type: 'array', maxItems: 0, items: { type: 'object' }, description: 'Always empty.' },
-            },
-          }),
-        },
-      },
-    },
     '/api/me/notice': {
       get: {
         tags: ['Account'],
@@ -1444,42 +1420,6 @@ export function paths(): Record<string, unknown> {
             },
           ),
           '401': errorResponse('No valid session.'),
-        },
-      },
-    },
-    '/api/me/choices': {
-      get: {
-        tags: ['Account'],
-        summary: 'Trip choices (older apps)',
-        deprecated: true,
-        description: 'Does nothing. terminus keeps no trip history and makes no suggestions; this answers for older apps.',
-        operationId: 'meChoices',
-        responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              choices: { type: 'array', maxItems: 0, items: { type: 'object' }, description: 'Always empty.' },
-              history: { type: 'integer', description: 'Always 0.' },
-            },
-          }),
-        },
-      },
-    },
-    '/api/me/history': {
-      delete: {
-        tags: ['Account'],
-        summary: 'Clear trip history (older apps)',
-        deprecated: true,
-        description: 'Does nothing. terminus keeps no trip history and makes no suggestions; this answers for older apps.',
-        operationId: 'meClearHistory',
-        responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              ok: { type: 'boolean' },
-              cleared: { type: 'integer', description: 'Always 0.' },
-            },
-          }),
         },
       },
     },

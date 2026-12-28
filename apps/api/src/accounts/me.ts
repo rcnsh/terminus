@@ -749,18 +749,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     await setPushToken(db, session.tokenHash, null);
     return json({ ok: true });
   },
-  'POST /api/me/choice': async ({ req }) => {
-    if ((await readJson(req))?.choice === 'accept') return json({ error: 'that suggestion has gone' }, 409);
-    return json({ ok: true, choices: [] });
-  },
   'GET /api/me/notice': async ({ session, nowMs }) => {
     return json({ notice: termNoticeFor((session.profile?.json ?? null) as Parameters<typeof termNoticeFor>[0], nowMs) });
-  },
-  'GET /api/me/choices': async () => {
-    return json({ choices: [], history: 0 });
-  },
-  'DELETE /api/me/history': async () => {
-    return json({ ok: true, cleared: 0 });
   },
   'POST /api/me/feedback': async ({ req, env, ctx, nowMs, db, session }) => {
     const email = session.user.email;

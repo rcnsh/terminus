@@ -152,7 +152,6 @@ internal fun SettingsScreen(
         if (state.email != null) account.loadDevices()
         onPauseOrDispose {}
     }
-    LaunchedEffect(Unit) { account.loadChoices() }
     LaunchedEffect(Unit) { account.loadCampus() }
 
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
@@ -753,56 +752,6 @@ private fun NotificationSettings(main: MainViewModel) {
             TextButton(onClick = { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } }) {
                 Text(stringResource(R.string.allow_exact))
             }
-        }
-    }
-}
-
-@Composable
-internal fun TripChoices(state: AccountState, account: AccountViewModel) {
-    if (state.choices.isEmpty()) return
-    Group(stringResource(R.string.your_classes)) {
-        state.choices.forEachIndexed { i, c ->
-            if (i > 0) RowDivider()
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(c.label ?: stringResource(R.string.class_gone))
-                    Hint(if (c.pref == "earlier") stringResource(R.string.one_bus_earlier) else stringResource(R.string.no_reminders))
-                }
-                RemoveButton({ account.undoChoice(c) }, stringResource(R.string.undo))
-            }
-        }
-    }
-}
-
-@Composable
-internal fun TripHistory(state: AccountState, account: AccountViewModel) {
-    if (state.history == 0) return
-    var confirm by remember { mutableStateOf(false) }
-    Group(stringResource(R.string.trip_history), stringResource(R.string.history_kept)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (state.history == 1) stringResource(R.string.trips_recorded_one)
-                else stringResource(R.string.trips_recorded_n, state.history),
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.clear_history)) }
-        }
-    }
-    if (confirm) {
-        ConfirmDialog(
-            stringResource(R.string.clear_history_title),
-            stringResource(R.string.clear_history_text),
-            stringResource(R.string.clear),
-            onDismiss = { confirm = false },
-        ) {
-            confirm = false
-            account.clearHistory()
         }
     }
 }

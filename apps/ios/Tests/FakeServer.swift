@@ -174,7 +174,6 @@ extension FakeServer {
     static let day = "GET /api/me/day"
     static let me = "GET /api/me"
     static let profile = "GET /api/me/profile"
-    static let choices = "GET /api/me/choices"
     static let devices = "GET /api/me/devices"
     static let lines = "GET /api/lines"
     static let stops = "GET /api/me/stops"
@@ -188,7 +187,6 @@ extension FakeServer {
             me: Reply(body: #"{"email":"you@u.nus.edu","anonymous":false}"#),
             profile: Reply(
                 body: #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","pinnedStops":[]}"#, headers: ["etag": "\"p1\""]),
-            choices: Reply(body: #"{"choices":[],"history":0}"#),
             devices: Reply(body: #"{"devices":[]}"#),
             lines: Reply(body: #"{"lines":{"D2":{"out":3,"outText":"3 buses out"}}}"#),
             stops: Reply(body: #"{"stops":[]}"#),

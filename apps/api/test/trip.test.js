@@ -819,26 +819,15 @@ test('at the stop well before the leave-by, the card says when it turns to waiti
 const DAY = 86_400_000;
 const userOf = (env) => env.DB._db.prepare('SELECT id FROM users WHERE email IS NOT NULL').get().id;
 
-test('what is said about a trip is kept for the day only, and older apps still get an answer about their history', async () => {
-  const { env, call, cookie, phone, next, signal } = await setup();
+test('what is said about a trip is kept for the day only', async () => {
+  const { env, call, cookie, phone, signal } = await setup();
   const kept = () => ['trip_outcomes', 'trip_prefs'].map((t) => env.DB._db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n);
   for (const kind of ['missed', 'skipped', 'reset', 'arrived']) assert.equal((await signal(phone, { kind, trip: FIRST })).status, 200);
   for (const kind of ['away', 'back']) assert.equal((await signal(phone, { kind })).status, 200);
-  const choose = async (choice) => {
-    const res = await call('/api/me/choice', { method: 'POST', token: phone, body: { id: `quiet:${FIRST}`, choice } });
-    return [res.status, await res.json()];
-  };
-  assert.deepEqual(await choose('accept'), [409, { error: 'that suggestion has gone' }], 'never says it was taken up');
-  for (const choice of ['dismiss', 'undo']) assert.deepEqual(await choose(choice), [200, { ok: true, choices: [] }]);
   assert.deepEqual(kept(), [0, 0]);
-  assert.deepEqual(await (await call('/api/me/choices', { token: phone })).json(), { choices: [], history: 0 });
-  const cleared = await call('/api/me/history', { method: 'DELETE', token: phone });
-  assert.deepEqual([cleared.status, await cleared.json()], [200, { ok: true, cleared: 0 }]);
-  assert.equal((await call('/api/me/history', { method: 'DELETE' })).status, 401);
   const exported = await (await call('/api/me/export', { cookie })).json();
   assert.ok(!('tripOutcomes' in exported) && !('tripChoices' in exported));
   assert.equal(exported.today.trips[FIRST].kind, 'arrived', "today's trip, from the Trip object");
-  assert.equal((await next(phone)).card.suggestion, null);
 });
 
 test('misses, skips and choices kept by an earlier version change nothing', async () => {
@@ -852,7 +841,7 @@ test('misses, skips and choices kept by an earlier version change nothing', asyn
   for (const pref of ['earlier', 'quiet'])
     env.DB._db.prepare('INSERT INTO trip_prefs (user_id, trip_key, pref, set_at) VALUES (?, ?, ?, 0)').run(user, FIRST, pref);
   const after = await next(phone);
-  assert.deepEqual([after.card.suggestion, after.card.remind, after.leave.at], [null, true, before.leave.at]);
+  assert.deepEqual([after.card, after.leave], [before.card, before.leave]);
 });
 
 test('migration 0012 rounds the trip history already kept to the start of its day', async () => {

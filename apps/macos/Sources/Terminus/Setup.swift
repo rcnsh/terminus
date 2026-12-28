@@ -91,11 +91,8 @@ final class SetupModel {
     private(set) var busy = false
     private(set) var unplaced: [Unplaced] = []
     private(set) var me: Me?
-    private(set) var choices: Choices?
     @ObservationIgnored private var meAsked = 0
     @ObservationIgnored private var meShown = 0
-    @ObservationIgnored private var choicesAsked = 0
-    @ObservationIgnored private var choicesShown = 0
 
     private let token: @MainActor () -> String?
     private let session: @MainActor () -> Int
@@ -171,7 +168,6 @@ final class SetupModel {
         onAccountBeforeCode = nil
         added = nil
         me = nil
-        choices = nil
     }
 
     func load(new: NewAccount? = nil) async {
@@ -190,7 +186,6 @@ final class SetupModel {
         }
         let api = Api(token: token)
         let asked = revision
-        let choicesAsk = askForChoices()
         do {
             async let p = api.taggedProfile()
             let changes = campusChanges
@@ -201,12 +196,10 @@ final class SetupModel {
             }
             let meAsk = askForMe()
             async let m = try? api.me()
-            async let ch = try? api.choices()
             let (data, tag) = try await p
             let loaded = try object(data)
             guard let cam = try await c.campus else { throw CampusCopy.unreadable }
             let who = await m
-            let chosen = await ch
             guard current(s) else { return }
             owner = s
             if !saving, asked == revision {
@@ -216,7 +209,6 @@ final class SetupModel {
             Clock.pref = clock
             if campusChanges == changes { campus = cam }
             show(who, asked: meAsk)
-            show(chosen, asked: choicesAsk)
         } catch {
             guard current(s) else { return }
             message = failureMessage(error)
@@ -772,14 +764,6 @@ final class SetupModel {
 
     func skip(_ u: Unplaced) { unplaced.removeAll { $0 == u } }
 
-    func loadChoices() async {
-        guard let (api, s) = mine() else { return }
-        let ask = askForChoices()
-        let c = try? await api.choices()
-        guard current(s) else { return }
-        show(c, asked: ask)
-    }
-
     private func askForMe() -> Int {
         meAsked += 1
         return meAsked
@@ -789,43 +773,6 @@ final class SetupModel {
         guard asked > meShown else { return }
         meShown = asked
         me = who
-    }
-
-    private func askForChoices() -> Int {
-        choicesAsked += 1
-        return choicesAsked
-    }
-
-    private func show(_ c: Choices?, asked: Int) {
-        guard asked > choicesShown else { return }
-        choicesShown = asked
-        choices = c
-    }
-
-    func undoChoice(_ c: TripChoice) async {
-        guard let (api, s) = mine() else { return }
-        do {
-            try await api.undoChoice(trip: c.trip, pref: c.pref)
-            guard current(s) else { return }
-            choicesShown = choicesAsked
-            await loadChoices()
-        } catch {
-            guard current(s) else { return }
-            message = failureMessage(error)
-        }
-    }
-
-    func clearHistory() async {
-        guard let (api, s) = mine() else { return }
-        do {
-            try await api.clearHistory()
-            guard current(s) else { return }
-            choicesShown = choicesAsked
-            await loadChoices()
-        } catch {
-            guard current(s) else { return }
-            message = failureMessage(error)
-        }
     }
 
     func sendFeedback(_ note: String) async -> String? {

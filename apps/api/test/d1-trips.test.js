@@ -48,7 +48,6 @@ const ROUTES = [
   { method: 'GET', path: '/api/me/profile', trips: 1, statements: 1 },
   { method: 'PUT', path: '/api/me/profile', body: PROFILE, trips: 2, statements: 3 },
   { method: 'GET', path: '/api/me/notice', trips: 1, statements: 1 },
-  { method: 'GET', path: '/api/me/choices', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/nearby', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/stops?codes=PGP', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/day', trips: 2, statements: 2, copies: 1 },

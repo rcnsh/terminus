@@ -152,24 +152,6 @@ struct Api: Sendable {
             try await send("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
     }
 
-    func choice(id: String, accept: Bool) async throws {
-        _ = try await send(
-            "POST", "/api/me/choice", json: try JSONSerialization.data(withJSONObject: ["id": id, "choice": accept ? "accept" : "dismiss"]))
-    }
-
-    func undoChoice(trip: String, pref: String) async throws {
-        _ = try await send(
-            "POST", "/api/me/choice", json: JSONSerialization.data(withJSONObject: ["choice": "undo", "trip": trip, "pref": pref]))
-    }
-
-    func choices() async throws -> Choices {
-        try JSONDecoder().decode(Choices.self, from: await send("GET", "/api/me/choices"))
-    }
-
-    func clearHistory() async throws {
-        _ = try await send("DELETE", "/api/me/history")
-    }
-
     func once(_ target: Target, atMin: Int, lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> NextAnswer {
         var body: [String: Any] = ["atMin": atMin]
         switch target {

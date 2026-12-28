@@ -71,7 +71,7 @@ test('the web app gets the public key, subscribes, and a nudge arrives signed an
   assert.equal((await call('/api/me/push', { method: 'POST', cookie, body: { subscription: b.subscription } })).status, 200);
   assert.match(await pushToken(), /^web:\{"endpoint":"https:\/\/web\.push\.apple\.com/);
 
-  const out = await nudgeUser(env, userId, { phase: 'due', urgent: true, remind: true }, Date.now());
+  const out = await nudgeUser(env, userId, { phase: 'due', urgent: true }, Date.now());
   assert.deepEqual(out, { sent: 1, failed: 0 });
   const [p] = pushes;
   assert.equal(p.url, ENDPOINT);

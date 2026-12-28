@@ -36,8 +36,6 @@ internal fun TripsSettings(profile: ProfileDoc, state: AccountState, account: Ac
         state.campus?.let { HomeGroup(profile, it, account) }
         DayGroup(profile, account)
         WalkingGroup(profile, account)
-        TripChoices(state, account)
-        TripHistory(state, account)
     }
 }
 

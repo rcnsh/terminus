@@ -1358,8 +1358,6 @@ export function components(): Record<string, unknown> {
                     description:
                       'When this card is next expected to change by itself (the next phase, or going stale): fetch again then. A leave-by counts here no sooner than 30 s ahead, so a late bus sliding it does not mean polling every few seconds.',
                   },
-                  remind: { type: 'boolean', description: 'Always true. Kept for older apps; see `remindAt`.' },
-                  suggestion: { type: 'null', description: 'Always null. Kept for older apps.' },
                   ride: {
                     type: ['object', 'null'],
                     description:

@@ -133,8 +133,6 @@ export interface Card {
   actions: CardAction[];
   warning: string | null;
   nextChangeAt: string | null;
-  remind: true;
-  suggestion: null;
   ride: (Ride & { estimated: boolean }) | null;
   gone: boolean;
   walkTo: { name: string; lat: number; lon: number } | null;
@@ -176,19 +174,7 @@ function staleAtOf(a: MeAnswer, kind: CardKind): number | null {
   return marks.length ? Math.min(...marks) : null;
 }
 
-type PhaseKeys =
-  | 'phase'
-  | 'phaseText'
-  | 'glance'
-  | 'line'
-  | 'actions'
-  | 'warning'
-  | 'nextChangeAt'
-  | 'remind'
-  | 'suggestion'
-  | 'ride'
-  | 'gone'
-  | 'walkTo';
+type PhaseKeys = 'phase' | 'phaseText' | 'glance' | 'line' | 'actions' | 'warning' | 'nextChangeAt' | 'ride' | 'gone' | 'walkTo';
 type BaseCard = Omit<Card, PhaseKeys | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'step' | 'title' | 'heading' | 'remindAt'>;
 
 export function cardFor(
@@ -691,8 +677,6 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     actions,
     warning: a.warning ?? null,
     nextChangeAt: next === undefined ? null : iso(next),
-    remind: true,
-    suggestion: null,
     ride: phase === 'riding' && onBus ? rideWithChange(onBus, h12, roughly(a)) : null,
     gone: goneAt !== null,
     walkTo: walkToOf(a, card.kind, phase),

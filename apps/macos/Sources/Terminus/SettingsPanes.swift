@@ -334,46 +334,6 @@ struct DestinationLabel: View {
     }
 }
 
-struct ChoicesSection: View {
-    let setup: SetupModel
-    @State private var confirmClear = false
-
-    var body: some View {
-        if let r = setup.choices {
-            if !r.choices.isEmpty {
-                TripsGroup(title: L("Your classes")) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(r.choices, id: \.self) { c in
-                            let name = c.label ?? L("A class no longer in your timetable")
-                            HStack {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(name)
-                                    Hint(c.pref == "earlier" ? L("One bus earlier") : L("No reminders"))
-                                }
-                                Spacer()
-                                Button(L("Undo")) { Task { await setup.undoChoice(c) } }
-                                    .accessibilityLabel(L("Undo for %@", name))
-                            }
-                        }
-                    }
-                }
-            }
-            if r.history > 0 {
-                TripsGroup(title: L("Trip history"), hint: L("Kept for 35 days.")) {
-                    HStack {
-                        Text(r.history == 1 ? L("1 trip recorded.") : L("%@ trips recorded.", "\(r.history)"))
-                        Spacer()
-                        Button(L("Clear trip history")) { confirmClear = true }
-                    }
-                }
-                .confirmationDialog(L("Clear your trip history? Your settings won't change."), isPresented: $confirmClear) {
-                    Button(L("Clear trip history"), role: .destructive) { Task { await setup.clearHistory() } }
-                }
-            }
-        }
-    }
-}
-
 struct AboutPane: View {
     let app: AppModel
     private let version = Api.version ?? "dev"

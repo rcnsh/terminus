@@ -96,7 +96,6 @@ const CASES = [
   send('DELETE', '/api/me/push', { token: DEVICE }),
   get('/api/me/push/key'),
   get('/api/me/devices', DEVICE),
-  get('/api/me/choices'),
   get('/api/me/notice'),
   get('/api/me/export', DEVICE),
   send('POST', '/api/me/pair-code', { token: DEVICE }),

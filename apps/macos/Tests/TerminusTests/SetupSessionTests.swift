@@ -28,7 +28,7 @@ import Testing
     sessions.now = 2
     setup.reset()
     #expect(setup.profile == nil)
-    #expect(setup.devices == nil && setup.me == nil && setup.choices == nil)
+    #expect(setup.devices == nil && setup.me == nil)
     #expect(!setup.stale)
     setup.setPace("fast")
     #expect(setup.profile == nil)

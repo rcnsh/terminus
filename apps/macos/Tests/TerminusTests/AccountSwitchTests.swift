@@ -353,7 +353,6 @@ extension TokenStoreTests {
         defer { quit(app) }
         app.popoverOpen = false
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
-        FakeServer.answer("/api/me/choices", to: tokenA, with: #"{"choices":[],"history":0}"#)
         let settings = SetupModel(app: app)
         await settings.load()
         FakeServer.hold(path)
@@ -424,30 +423,6 @@ extension TokenStoreTests {
         #expect(settings.me?.needsReimport == false)
     }
 
-    @MainActor @Test(arguments: ["undo", "clear"]) func olderTripChoicesDoNotBringBackWhatWasUndone(_ button: String) async throws {
-        let path = "/api/me/choices"
-        let app = await signedInWithoutAnEmail()
-        defer { quit(app) }
-        app.popoverOpen = false
-        FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
-        let old = #"{"choices":[{"trip":"a-trip","pref":"p","label":"D2"}],"history":7}"#
-        FakeServer.answer(path, to: tokenA, with: old)
-        let settings = SetupModel(app: app)
-        await settings.load()
-        let choice = try #require(settings.choices?.choices.first)
-        FakeServer.hold(path)
-        let loads = [Task { await settings.load() }, Task { await settings.loadChoices() }]
-        await until(within: 5) { FakeServer.waiting(path) == 2 }
-        let press = Task { if button == "undo" { await settings.undoChoice(choice) } else { await settings.clearHistory() } }
-        await until(within: 5) { FakeServer.waiting(path) == 3 }
-        FakeServer.releaseNth(2, path, saying: #"{"choices":[],"history":0}"#)
-        await press.value
-        #expect(settings.choices?.choices == [] && settings.choices?.history == 0)
-        for _ in loads { FakeServer.releaseNth(0, path, saying: old) }
-        for load in loads { await load.value }
-        #expect(settings.choices?.choices == [] && settings.choices?.history == 0)
-    }
-
     @MainActor @Test func aClassTypedUnderOneAccountIsNeverSavedToAnother() async throws {
         let (app, settings) = try await settingsOfA()
         defer { quit(app) }
@@ -497,13 +472,11 @@ extension TokenStoreTests {
         await until { app.plan?.label == "CARD OF B" }
     }
 
-    @MainActor @Test(arguments: ["undo", "clear", "feedback", "import", "code", "device"])
+    @MainActor @Test(arguments: ["feedback", "import", "code", "device"])
     func aButtonInSettingsIsNotSentWithTheNewToken(_ button: String) async throws {
         let (app, settings) = try await settingsOfA()
         defer { quit(app) }
         switch button {
-        case "undo": await settings.undoChoice(TripChoice(trip: "a-trip", pref: "p", label: nil))
-        case "clear": await settings.clearHistory()
         case "feedback": #expect(await settings.sendFeedback("NOTE OF A") != nil)
         case "import": await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1")
         case "code": await settings.newPairCode()

@@ -444,17 +444,6 @@ struct CardActions: View {
                 }
                 .padding(.top, walkTo != nil ? 0 : 12)
             }
-            if let s = answer.card?.suggestion {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(s.text).font(.subheadline)
-                    FlowLayout(spacing: 8) {
-                        Button(s.accept) { app.choose(s, accept: true) }.buttonStyle(ChipButtonStyle(filled: true)).disabled(busy)
-                        Button(s.dismiss) { app.choose(s, accept: false) }.buttonStyle(ChipButtonStyle()).disabled(busy)
-                    }
-                }
-                .cardStyle(padding: 14, radius: 16)
-                .padding(.top, 14)
-            }
         }
     }
 }

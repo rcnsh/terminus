@@ -186,7 +186,6 @@ struct SettingsPaneView: View {
             switch pane {
             case .trips:
                 TripsPane(setup: setup, app: app)
-                ChoicesSection(setup: setup).padding(.top, 10)
             case .timetable:
                 TimetablePane(app: app, setup: setup)
             case .favourites:
