@@ -158,6 +158,8 @@ data class UiState(
 
     fun refreshFailed(at: Target) = answers[at]?.let { copy(answers = answers + (at to it.copy(refreshFailed = true))) } ?: this
 
+    fun refreshFailed(kept: NextAnswer) = if (answers[Target.Plan]?.copy(refreshFailed = true) == kept) refreshFailed(Target.Plan) else this
+
     fun choosing(next: Target) = copy(target = next, error = null, leavingCard = if (answers[next] == null) answer ?: leavingCard else null)
 
     fun withoutPairError() = copy(pairError = null, signedOut = null)
@@ -242,6 +244,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 destinationsLoad.took(lang)
                 _state.update { it.copy(destinations = list) }
             }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            Store.answerChanges.collect { store.failedAnswer()?.let { kept -> _state.update { it.refreshFailed(kept) } } }
         }
     }
 
@@ -850,7 +858,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is ApiError) rejected(e, token)
+                val signedOut = e is ApiError && (rejected(e, token) || e.status == 401)
+                if (!signedOut) keepFailure(Target.Plan, token, ask, askedAtMs)
             }
         }
     }
@@ -962,9 +971,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (plan) {
                 val before = _state.value.answers[Target.Plan]
                 val changed = before != null && (before.destLabel != answer.destLabel || before.card?.phase != answer.card?.phase)
-                day.cardAnswered(place, due = changed || dayDue())
+                Refresher.afterSave { day.cardAnswered(place, due = changed || dayDue()) }
                 Refresher.scheduleNext(ctx, answer, fetchedAt)
-                store.lastError = null
             }
             answeredAt[s.target] = now
             _state.update {
@@ -985,16 +993,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             throw e
         } catch (e: UpdateRequired) {
             noCard()
+            keepFailure(s.target, token, ask, askedAtMs)
             _state.update { it.refreshFailed(s.target).copy(loading = false, error = null, updateRequired = true) }
         } catch (e: ApiError) {
             noCard()
             val signedOut = rejected(e, token) || e.status == 401
+            if (!signedOut) keepFailure(s.target, token, ask, askedAtMs)
             _state.update {
                 if (signedOut || order.isOld(s.target, ask)) it.copy(loading = false)
                 else it.refreshFailed(s.target).copy(loading = false, error = e.message)
             }
         } catch (e: ParseError) {
             noCard()
+            keepFailure(s.target, token, ask, askedAtMs)
             _state.update {
                 if (order.isOld(s.target, ask)) return@update it.copy(loading = false)
                 it.refreshFailed(s.target)
@@ -1005,6 +1016,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (e: Exception) {
             noCard()
+            keepFailure(s.target, token, ask, askedAtMs)
             _state.update {
                 if (order.isOld(s.target, ask)) it.copy(loading = false)
                 else it.refreshFailed(s.target).copy(loading = false, error = L.s(R.string.offline))
@@ -1012,6 +1024,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (dayJob?.isActive != true) noDay()
         return false
+    }
+
+    private fun keepFailure(target: Target, token: String, ask: Int, askedAtMs: Long) {
+        if (target != Target.Plan || order.isOld(target, ask)) return
+        if (store.refreshFailed(askedAtMs, token) != Store.Failure.First) return
+        redrawLater(getApplication())
+        LeaveAlerts.unconfirm(getApplication())
     }
 
     private fun overtaken(): Boolean {

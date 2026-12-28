@@ -3,6 +3,7 @@ package sh.rcn.terminus.widget
 import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.Journey
 import sh.rcn.terminus.JourneyText
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.OfflineDay
@@ -67,7 +68,8 @@ internal data class Face(
                     placeholder = waiting,
                 )
             }
-            val old = isOld(answer, now)
+            val standing = KeptCard.standing(answer, now, error)
+            val old = standing.old
             val card = answer.card
             val riding = card?.phase == "riding"
             val ride = card?.ride?.takeIf { riding && !old }
@@ -97,10 +99,11 @@ internal data class Face(
                         accent = arrive,
                         sub = problem ?: answer.timingText,
                         leg = Leg(ride.svc, color, false, ride.nextText(now)),
-                        road = Road(stop = true, bus = RoadBus(color, 1f - ride.progress(now), live = true), shuttle = false),
+                        road =
+                            Road(stop = true, bus = RoadBus(color, 1f - ride.progress(now), live = !standing.unconfirmed), shuttle = false),
                     )
                 }
-                journey != null && !old -> trip(answer, journey, problem, error != null && error != UPDATING, now, clock)
+                journey != null && !old -> trip(answer, journey, problem, standing.live(journey), now, clock)
                 answer.isClassPlan ->
                     Face(
                         heading =
@@ -134,7 +137,7 @@ internal data class Face(
             answer: NextAnswer,
             journey: Journey,
             problem: String?,
-            failed: Boolean,
+            live: Boolean,
             now: Long,
             clock: (Long) -> String,
         ): Face {
@@ -164,11 +167,11 @@ internal data class Face(
                     when {
                         bus == null -> null
                         !journey.live -> Pill(L.s(R.string.buses_scheduled), false)
-                        !JourneyText.saysLive(journey, failed) -> null
+                        !live -> null
                         else -> Pill(L.s(R.string.journey_live), true)
                     },
                 leg = leg,
-                road = roadFor(journey, now),
+                road = roadFor(journey, now, live),
                 journey = journey,
             )
         }

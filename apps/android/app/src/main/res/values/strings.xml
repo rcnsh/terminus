@@ -74,6 +74,7 @@
     <string name="a11y_not_paired">terminus. This phone isn\'t paired yet.</string>
     <string name="a11y_off_at">Off at %1$s at %2$s</string>
     <string name="a11y_old">These times are old</string>
+    <string name="a11y_unconfirmed">Not confirmed</string>
     <string name="a11y_on_the_to">On the %1$s, to %2$s</string>
     <string name="a11y_starts">%1$s, starts %2$s</string>
     <string name="a11y_arrive_by">%1$s, arrive by %2$s</string>

@@ -13,12 +13,14 @@ object RideStyle {
         return ride.boardMs + (ride.arriveMs - ride.boardMs) * next / hops
     }
 
-    fun apply(ctx: Context, b: Notification.Builder, card: Card, ride: Ride, now: Long): Notification.Builder {
-        b.setContentTitle(card.line ?: L.s(R.string.on_the, ride.svc)).setContentText(ride.nextText(now))
+    fun apply(ctx: Context, b: Notification.Builder, card: Card, ride: Ride, now: Long, unchecked: String?): Notification.Builder {
+        b.setContentTitle(card.line ?: L.s(R.string.on_the, ride.svc)).setContentText(text(ride, now, unchecked))
         b.countdownTo(ride.arriveMs, now)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) b.setStyle(progress(ctx, ride, now))
         return b
     }
+
+    internal fun text(ride: Ride, now: Long, unchecked: String?): String = listOfNotNull(unchecked, ride.nextText(now)).joinToString(" · ")
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun progress(ctx: Context, ride: Ride, now: Long): Notification.ProgressStyle {

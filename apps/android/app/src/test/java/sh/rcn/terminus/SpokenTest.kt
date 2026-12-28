@@ -190,4 +190,49 @@ class SpokenTest {
             TestStrings.install()
         }
     }
+
+    @Test
+    fun aRefreshThatFailedIsSaidWithTheTimesStillGood() {
+        for (name in listOf("class-bus", "riding", "place")) {
+            val a = golden(name)
+            val now = a.card!!.staleAtMs!! - 1
+            val good = Spoken.summary(true, a, null, now, clock = clock)
+            assertEquals(name, "$good Offline.", Spoken.summary(true, a, "Offline", now, clock = clock))
+            assertEquals("$name: being checked", good, Spoken.summary(true, a, UPDATING, now, clock = clock))
+        }
+    }
+
+    @Test
+    fun timesNotConfirmedAreSaidToBeSoOnNowAndThroughAWidgetsRetry() {
+        fun count(said: String, word: String) = said.split(word).size - 1
+        for ((lang, word) in listOf("values" to "Not confirmed", "values-zh" to "未确认")) {
+            TestStrings.install(lang)
+            try {
+                for (name in listOf("class-bus", "riding", "place", "rest")) {
+                    val a = golden(name)
+                    val failed = a.copy(refreshFailed = true)
+                    val old = a.card!!.staleAtMs!!
+                    for (withHead in listOf(true, false)) {
+                        fun said(a: NextAnswer, error: String?, now: Long) = Spoken.summary(true, a, error, now, withHead, clock)
+                        val good = said(a, null, old - 1)
+                        assertEquals(name, 0, count(good, word))
+                        for (error in listOf(null, UPDATING)) {
+                            val current = said(failed, error, old - 1)
+                            assertTrue("$name: the times stay: $current", current.startsWith(good.trimEnd('.', '。')))
+                            assertEquals("$name: $current", 1, count(current, word))
+                            val aged = said(failed, error, old)
+                            assertEquals("$name: $aged", 1, count(aged, L.s(R.string.a11y_old)))
+                            assertEquals("$name: old says enough: $aged", 0, count(aged, word))
+                        }
+                        val offline = L.s(R.string.offline)
+                        val problem = said(failed, offline, old - 1)
+                        assertEquals("$name: $problem", 1, count(problem, offline))
+                        assertEquals("$name: the reason says enough: $problem", 0, count(problem, word))
+                    }
+                }
+            } finally {
+                TestStrings.install()
+            }
+        }
+    }
 }

@@ -1,8 +1,5 @@
 package sh.rcn.terminus
 
-import sh.rcn.terminus.widget.UPDATING
-import sh.rcn.terminus.widget.isOld
-
 object Spoken {
     fun summary(
         paired: Boolean,
@@ -13,9 +10,11 @@ object Spoken {
         clock: (Long) -> String,
     ): String {
         if (!paired) return L.s(DeviceKind.word(R.string.a11y_not_paired))
-        val problem = error?.takeIf { it != UPDATING }
+        val problem = error?.takeIf(KeptCard::isFailure)
         if (answer == null) return L.s(R.string.a11y_loading, (problem ?: L.s(R.string.a11y_loading_word)).trimEnd('.', '。'))
-        val old = isOld(answer, now)
+        val standing = KeptCard.standing(answer, now, error)
+        val old = standing.old
+        val doubt = problem ?: L.s(R.string.a11y_unconfirmed).takeIf { standing.refreshFailed && !old }
         val riding = answer.card?.phase == "riding"
         val ride = answer.card?.ride?.takeIf { riding && !old }
         if (ride != null) {
@@ -29,6 +28,7 @@ object Spoken {
                 ride.nextText(now, withChange = false),
                 ride.change?.text,
                 answer.qualityText,
+                doubt,
             )
         }
         if (answer.isClassPlan && !old) {
@@ -41,6 +41,7 @@ object Spoken {
                 answer.catchLine,
                 answer.goNowLine,
                 answer.qualityText,
+                doubt,
             )
         }
         return sentences(
@@ -51,7 +52,7 @@ object Spoken {
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
             answer.qualityText?.takeIf { !old },
-            problem,
+            doubt,
         )
     }
 

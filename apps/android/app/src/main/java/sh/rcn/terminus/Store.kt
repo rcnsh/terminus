@@ -333,7 +333,9 @@ class Store(context: Context) {
                     .putLong(KEY_ASKED, askedAtMs)
                     .putInt(KEY_REFRESH_FAILS, 0)
                     .remove(KEY_ERROR)
+                    .remove(KEY_FAILED)
             }
+            changes.value++
             runCatching { Shortcuts.update(app, answer.places) }
         }
         return answer
@@ -388,8 +390,33 @@ class Store(context: Context) {
     fun lastAnswer(): Pair<NextAnswer, Long>? {
         val raw = prefs.getString(KEY_ANSWER, null) ?: return null
         val answer = runCatching { NextAnswer.parse(JSONObject(raw)) }.getOrNull() ?: return null
-        return answer to prefs.getLong(KEY_FETCHED, 0)
+        return answer.copy(refreshFailed = prefs.getBoolean(KEY_FAILED, false)) to prefs.getLong(KEY_FETCHED, 0)
     }
+
+    fun failedAnswer(): NextAnswer? = synchronized(Store) { lastAnswer()?.first?.takeIf { it.refreshFailed } }
+
+    enum class Failure {
+        First,
+        Again,
+        Stale,
+    }
+
+    fun refreshFailed(askedAtMs: Long, sentWith: String, error: String? = null): Failure =
+        synchronized(Store) {
+            val kept = prefs.getLong(KEY_ASKED, 0)
+            val answered = askedAtMs < kept && kept <= System.currentTimeMillis()
+            if (token != sentWith || answered) return Failure.Stale
+            val again = prefs.getBoolean(KEY_FAILED, false)
+            prefs.edit {
+                putBoolean(KEY_FAILED, true)
+                if (error != null) putString(KEY_ERROR, error)
+            }
+            if (again) return Failure.Again
+            changes.value++
+            Failure.First
+        }
+
+    fun <T> whileFailed(run: () -> T): T? = synchronized(Store) { if (prefs.getBoolean(KEY_FAILED, false)) run() else null }
 
     fun answerKept(): Pair<String, Long>? =
         synchronized(Store) { prefs.getString(KEY_ANSWER, null)?.let { it to prefs.getLong(KEY_FETCHED, 0) } }
@@ -576,6 +603,10 @@ class Store(context: Context) {
 
         val accountChanges: StateFlow<Int> = tokenChanges
 
+        private val changes = MutableStateFlow(0)
+
+        val answerChanges: StateFlow<Int> = changes
+
         const val EVERY_TRIP = "*"
         const val SIGNED_OUT_REMOVED = "removed"
         const val SIGNED_OUT_UNUSED = "unused"
@@ -605,6 +636,7 @@ class Store(context: Context) {
         private const val KEY_ANSWER = "answer"
         private const val KEY_FETCHED = "fetched"
         private const val KEY_ERROR = "error"
+        private const val KEY_FAILED = "refresh-failed"
         private const val KEY_LEAVE_ALERTS = "leave-alerts"
         private const val KEY_LIVE = "live-updates"
         private const val KEY_DEST_USE = "destination-uses"
@@ -646,6 +678,7 @@ class Store(context: Context) {
                 KEY_FETCHED,
                 KEY_ASKED,
                 KEY_ERROR,
+                KEY_FAILED,
                 KEY_DAY,
                 KEY_DAY_AT,
                 KEY_DAY_OUT,

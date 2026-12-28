@@ -625,7 +625,11 @@ private fun RideProgress(ride: Ride) {
 
 @Composable
 private fun NowSkeleton(coming: NextAnswer?) {
-    val road = remember(coming) { coming?.card?.journey?.let { roadFor(it, ServerClock.now()) } ?: Road() }
+    val road =
+        remember(coming) {
+            val now = ServerClock.now()
+            coming?.card?.journey?.let { roadFor(it, now, KeptCard.standing(coming, now).live(it)) } ?: Road()
+        }
     Skeleton(stringResource(R.string.checking), Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SkyHead(skeleton = true) {
             TextBar(LocalTextStyle.current, fraction = 0.62f, sky = true)
