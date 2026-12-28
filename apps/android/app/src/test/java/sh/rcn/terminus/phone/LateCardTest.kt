@@ -115,13 +115,63 @@ class LateCardTest {
     }
 
     @Test
-    fun anOlderPressAnsweredLastDoesNotReplaceANewerOnes() {
+    fun anOlderPressAnsweredLastAsksForACardThatKnowsOfBoth() {
+        val skips = { p.remove(KEYS[2]) }
+        val undoes = {
+            p.remove(KEYS[2])
+            p.signals().single().says(card("removed"))
+            p.undo()
+        }
+        val awayFor = { p.vm.signal(state.nextAnswer!!.card!!.actions.first { it.id == "away" }) }
+        for ((name, press) in listOf("skip" to skips, "undo" to undoes, "away" to awayFor)) {
+            press()
+            Net.settle()
+            val older = p.signals().single()
+            p.remove(KEYS[0])
+            p.signals().single { it !== older }.says(card("newer"))
+            older.says(card("older"))
+            assertEquals(name, listOf("newer", "newer"), listOf(shown(), kept()))
+            p.cards().single().says(card("both"))
+            assertEquals(name, listOf("both", "both", "both"), listOf(shown(), raw(), kept()))
+            assertFalse(name, state.signalling)
+            assertTrue("$name: asked once", p.cards().isEmpty())
+            p.srv.skipped.clear()
+            p.vm.load(restart = true)
+            Net.settle()
+            p.answerAll()
+        }
+        close(p.vm)
+    }
+
+    @Test
+    fun aThirdPressAnsweredMeanwhileAsksForTheCardAgain() {
         p.remove(KEYS[2])
-        val older = p.signals().single()
+        val first = p.signals().single()
         p.remove(KEYS[0])
-        p.signals().single { it !== older }.says(card("newer"))
-        older.says(card("older"))
-        assertEquals(listOf("newer", "newer"), listOf(shown(), kept()))
+        val second = p.signals().single { it !== first }
+        p.remove(KEYS[1])
+        val third = p.signals().single { it !== first && it !== second }
+        second.says(card("second"))
+        first.says(card("first"))
+        val asked = p.cards().single()
+        third.says(card("third"))
+        asked.says(card("may not know of the third"))
+        assertEquals("third", shown())
+        p.cards().single().says(card("all three"))
+        assertEquals(listOf("all three", "all three"), listOf(shown(), kept()))
+        close(p.vm)
+    }
+
+    @Test
+    fun aCardThatArrivesArmsTheLiveNotificationsOwedWakeUp() {
+        val old = asksForACard()
+        Store(p.app).liveWakeOwed = true
+        old.reply.complete(Reply(0, "", lost = true))
+        Net.settle()
+        assertTrue("still owed", Store(p.app).liveWakeOwed)
+        val later = java.time.Instant.ofEpochMilli(p.srv.now + 600_000).toString()
+        asksForACard().says(card("fresh").put("refreshAt", later))
+        assertFalse(Store(p.app).liveWakeOwed)
         close(p.vm)
     }
 

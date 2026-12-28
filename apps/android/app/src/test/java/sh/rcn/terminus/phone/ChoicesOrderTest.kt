@@ -45,6 +45,8 @@ class ChoicesOrderTest {
             return Net.open().single { it !in before && it.path == path && it.requestMethod == method }
         }
 
+        fun open(path: String) = Net.open().filter { it.path == path }
+
         fun loads() = asks("GET", "/api/me/choices") { vm.loadChoices() }
 
         fun undoes(label: String): FakeConn {
@@ -100,6 +102,7 @@ class ChoicesOrderTest {
             answer(undo, second)
             if (!listFirst) answer(list, first, second)
             assertEquals("list first: $listFirst", listOf("CS2040"), shown)
+            assertEquals("asked again if it was not shown", if (listFirst) 0 else 1, open("/api/me/choices").size)
         }
     }
 
@@ -111,6 +114,10 @@ class ChoicesOrderTest {
         answer(two)
         answer(one, second)
         assertTrue("$shown", shown.isEmpty())
+        val again = open("/api/me/choices").single()
+        val three = """{"trip":"3:600:COM3","pref":"mute","label":"CS3230"}"""
+        answer(again, three)
+        assertEquals("the list that knows of both", listOf("CS3230"), shown)
     }
 
     @Test

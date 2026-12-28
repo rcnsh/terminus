@@ -833,6 +833,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (c, history) = Api(sent).choices()
                 if (order.askTakes(Kept.Choices, ask)) _state.update { it.copy(choices = c) }
+                else if (order.askedDuringPress(Kept.Choices, ask)) loadChoices()
                 if (order.askTakes(Kept.History, ask)) _state.update { it.copy(history = history) }
             } catch (e: Exception) {
                 failure(e, sent)
@@ -844,7 +845,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val press = order.asked()
         attempt {
             val list = api().choice("undo", trip = c.trip, pref = c.pref)
-            if (order.pressTakes(Kept.Choices, press)) _state.update { it.copy(choices = list) }
+            if (order.pressTakes(Kept.Choices, press)) _state.update { it.copy(choices = list) } else loadChoices()
         }
     }
 

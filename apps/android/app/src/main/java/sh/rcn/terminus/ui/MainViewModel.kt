@@ -602,6 +602,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val plan = target == Target.Plan
                 if (!order.pressTakes(target, press)) {
                     _state.update { it.copy(signalling = false) }
+                    askPlan(token)
                     return@launch newList()
                 }
                 val answer =
@@ -680,7 +681,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 _state.update { it.taken(gone) }
                 store.taken(gone.place, token)
-                json?.let { if (order.pressTakes(Target.Plan, press)) applyPlan(ctx, it, token) }
+                json?.let { if (order.pressTakes(Target.Plan, press)) applyPlan(ctx, it, token) else askPlan(token) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
@@ -717,7 +718,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.taken(undo) }
                 store.taken(undo.place, token)
                 showKept(token)
-                if (json == null || !order.pressTakes(Target.Plan, press) || !applyPlan(ctx, json, token)) redrawLater(ctx)
+                val takes = json != null && order.pressTakes(Target.Plan, press)
+                if (json != null && !takes) askPlan(token)
+                if (!takes || !applyPlan(ctx, json, token)) redrawLater(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
@@ -812,6 +815,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun skipWasTaken(token: String) {
         _state.update { if (it.removed?.failed == true) it.copy(removed = null) else it }
+        askPlan(token)
+    }
+
+    private fun askPlan(token: String) {
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
             val at = fixes.known()
@@ -820,6 +827,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val json = Api(token, hour12 = hour12(ctx)).nextJson(Target.Plan, at?.lat, at?.lon, at?.accM)
                 if (order.askTakes(Target.Plan, ask)) applyPlan(ctx, json, token, askedAtMs)
+                else if (order.askedDuringPress(Target.Plan, ask)) askPlan(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
