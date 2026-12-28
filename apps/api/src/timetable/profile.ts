@@ -348,11 +348,13 @@ const endsAs = (c: TimetableClass, u: Unresolved): boolean => c.endMin === lesso
 
 export function carryPlaced(placed: TimetableClass[], listed: Unresolved[]): { manual: TimetableClass[]; unresolved: Unresolved[] } {
   const manual = placed.map((c) => ({ ...c }));
+  const isPlaced = (u: Unresolved) => manual.some((c) => isInPlaceOf(c, u) && endsAs(c, u));
+  const open = listed.filter((u) => !isPlaced(u));
   const isKept = (c: TimetableClass) => listed.some((u) => isInPlaceOf(c, u) && endsAs(c, u));
   const unresolved = listed.filter((u) => {
-    if (manual.some((c) => isInPlaceOf(c, u) && endsAs(c, u))) return false;
-    const moved = manual.find((c) => isInPlaceOf(c, u) && !isKept(c));
-    if (!moved) return true;
+    if (isPlaced(u)) return false;
+    const [moved, ...others] = manual.filter((c) => isInPlaceOf(c, u) && !isKept(c));
+    if (!moved || others.length || open.some((o) => isInPlaceOf(moved, o) && lessonEnd(o) !== lessonEnd(u))) return true;
     const end = lessonEnd(u);
     if (end === undefined) delete moved.endMin;
     else moved.endMin = end;

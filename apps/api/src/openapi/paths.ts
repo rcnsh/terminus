@@ -1712,7 +1712,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Import a NUSMods timetable',
         description:
-          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. ' +
+          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
           'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes with a place at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
         operationId: 'meImport',
         security: [{ bearer: [] }, { cookie: [] }],

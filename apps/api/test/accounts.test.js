@@ -2250,6 +2250,25 @@ test('import: two classes in one slot with different ends are two, and a stop fo
   assert.deepEqual([r.unresolved.map((u) => u.endMin), r.profile.manual], [[720], [placed]]);
 });
 
+test('import: a changed end is carried only when one lesson and one placed class are left to match, in any order', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  const until = (endMin, to = 'COM3') => ({ day: 1, arriveByMin: 600, endMin, to, label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' });
+  const lesson = (end) => lessonAt('NOWHERE-01', end).semesterData[0].timetable[0];
+  for (const [ends, placed, asked, kept] of [
+    [['1130', '1230'], [until(720)], [690, 750], [until(720)]],
+    [['1230', '1130'], [until(720)], [690, 750], [until(720)]],
+    [['1230'], [until(690), until(720, 'KV')], [750], [until(690), until(720, 'KV')]],
+    [['1130', '1230'], [until(690), until(720, 'KV')], [], [until(690), until(750, 'KV')]],
+    [['1230', '1230'], [until(720)], [], [until(750)]],
+  ]) {
+    await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: placed } });
+    withNusmods({ CS2030: { semesterData: [{ semester: 1, timetable: ends.map(lesson) }] } });
+    const r = await importing(env, cookie);
+    assert.deepEqual([r.unresolved.map((u) => u.endMin).sort(), r.profile.manual], [asked, kept], `${ends} over ${placed.length}`);
+  }
+});
+
 test('import: a timetable that is all online says so, in both languages, and changes nothing', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);
