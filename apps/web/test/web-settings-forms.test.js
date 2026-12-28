@@ -8,8 +8,10 @@ useLang('en');
 Element.prototype.scrollIntoView = () => {};
 
 const { html, render } = await web('assets/ui.js');
-const { Devices, LinkField, Timetable, nusmodsLink } = await web('account/settings-pages.js');
-const { campus, forgetProfile, importTimetable, profile, startProfile } = await web('account/profile.js');
+const { Settings } = await web('account/settings.js');
+const settingsPages = await web('account/settings-pages.js');
+const { Devices, Favourites, LinkField, Timetable, nusmodsLink } = settingsPages;
+const { campus, forgetProfile, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
 
 const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
 const LESSON = { day: 1, arriveByMin: 600, endMin: 720, label: 'CS2030 @ COM3', to: 'COM3', venue: 'COM3' };
@@ -42,16 +44,20 @@ async function draw(node) {
   render(node, root);
   await settle(10);
 }
-async function timetable(doc, unresolved = []) {
+async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more } = {}) {
   campus.set({ stops: [{ code: 'COM3', name: 'COM 3' }], destinations: [], residences: [] });
   render(null, root);
   forgetProfile();
   answers({
     'PUT /api/me/profile': ({ body }) => reply(JSON.parse(body)),
-    'POST /api/me/import': () => reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved }),
+    'GET /api/me/choices': () => reply({ choices: [], history: 0 }),
+    'GET /api/me/devices': () => reply({ devices: [] }),
+    'GET /api/me/keys': () => reply({ keys: [] }),
+    'POST /api/me/import': () =>
+      reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved, ...more }),
   });
   startProfile({ ...PROFILE, ...doc }, '"1"');
-  await draw(html`<${Timetable} me=${{ term: 'Sem 1' }} />`);
+  await draw(html`<${Timetable} me=${me} />`);
 }
 const button = () => $('.link-field button');
 const status = () => $('.from-nusmods [role="status"]').textContent;
@@ -121,28 +127,56 @@ test('where the browser cannot paste, the field has no button until something is
   assert.equal(button(), null);
 });
 
+const ENDED = { term: 'Sem 1', email: 'you@u.nus.edu', needsReimport: true };
+const banner = () => $('.banner')?.textContent ?? '';
+
+test('importing a semester that has ended still asks for a re-import, and names that semester', async () => {
+  clipboard(undefined);
+  await timetable({ trips: [LESSON], share: LINK }, [], { me: ENDED, needsReimport: true });
+  assert.match(banner(), /This link is for Sem 1/);
+  await click(button());
+  assert.match(status(), /Imported 1 class for Sem 2\./);
+  assert.match(banner(), /This link is for Sem 2, which has ended/);
+  await draw(html`<${Settings} me=${ENDED} pages=${settingsPages} />`);
+  assert.equal($('[data-page="timetable"] .row-sum.todo')?.textContent, 'Re-import needed');
+});
+
+for (const [server, more] of [
+  ['says so', { needsReimport: false }],
+  ['does not say', {}],
+])
+  test(`importing this semester ends the re-import notice when the server ${server}`, async () => {
+    clipboard(undefined);
+    await timetable({ trips: [LESSON], share: LINK }, [], { me: ENDED, ...more });
+    assert.notEqual(banner(), '');
+    await click(button());
+    assert.equal(banner(), '');
+    await draw(html`<${Settings} me=${ENDED} pages=${settingsPages} />`);
+    assert.equal($('[data-page="timetable"] .row-sum').textContent, '1 class');
+    assert.equal($('[data-page="timetable"] .row-sum.todo'), null);
+  });
+
+test('an import made in setup counts in Settings until a newer answer about the account', async () => {
+  await timetable({ trips: [LESSON] }, [], { me: ENDED });
+  render(null, root);
+  await importTimetable(LINK);
+  const settings = (me) => draw(html`<${Settings} me=${me} pages=${settingsPages} />`);
+  await settings(ENDED);
+  assert.equal(banner(), '');
+  assert.equal($('[data-page="timetable"] .row-sum.todo'), null);
+  await settings({ ...ENDED, term: 'Sem 3' });
+  assert.match(banner(), /This link is for Sem 3/);
+  assert.ok($('[data-page="timetable"] .row-sum.todo'));
+});
+
 test('a class placed by hand is not asked about again by the next import', async () => {
   const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 660, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
-  const other = { ...UNPLACED, day: 4 };
-  await timetable({ manual: [placed] }, [UNPLACED, other]);
-  assert.deepEqual((await importTimetable(LINK)).unresolved, [other]);
-});
-
-test('a class placed by hand keeps its stop when the next import ends it at another time', async () => {
-  const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 600, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
-  await timetable({ manual: [placed] }, [UNPLACED]);
-  assert.deepEqual((await importTimetable(LINK)).unresolved, []);
-  await settle(10);
-  assert.deepEqual(profile.get().manual, [{ ...placed, endMin: 660 }]);
-  assert.equal(sent.filter((x) => x === 'PUT /api/me/profile').length, 1, 'and it is saved');
-});
-
-test('two classes in one slot with different ends are two: a stop for one is not taken from the other', async () => {
-  const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 660, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
   const longer = { ...UNPLACED, endMin: 720 };
-  await timetable({ manual: [placed] }, [longer, UNPLACED]);
+  await timetable({ manual: [placed] }, [longer]);
   assert.deepEqual((await importTimetable(LINK)).unresolved, [longer]);
+  await settle(10);
   assert.deepEqual(profile.get().manual, [placed]);
+  assert.ok(!sent.includes('PUT /api/me/profile'), 'nothing is saved over it');
 });
 
 test('Enter on the saved link imports nothing until it is changed', async () => {
@@ -207,6 +241,145 @@ test('a class added by hand has the day that was tapped', async () => {
   assert.deepEqual({ day, arriveByMin, label, to }, { day: 5, arriveByMin: 1080, label: 'Gym', to: 'COM3' });
 });
 
+async function changedElsewhere(here, there, node) {
+  render(null, root);
+  forgetProfile();
+  toastText.set(null);
+  campus.set({ stops: ['COM3', 'KR-MRT', 'UTOWN'].map((code) => ({ code, name: code })), destinations: [], residences: [] });
+  let doc = { ...PROFILE, ...there };
+  answers({
+    'GET /api/me/profile': () => new Response(JSON.stringify(doc), { headers: { 'content-type': 'application/json', etag: '"2"' } }),
+    'PUT /api/me/profile': ({ body, headers }) => {
+      if (headers['if-match'] === '"1"') return reply({ error: 'changed' }, 412);
+      doc = JSON.parse(body);
+      return reply(doc);
+    },
+  });
+  startProfile({ ...PROFILE, ...here }, '"1"');
+  await draw(node);
+  return () => doc;
+}
+const CHANGED = 'A class was changed on another device. Check it and try again.';
+const GYM = { day: 2, arriveByMin: 1080, label: 'Gym', to: 'COM3', venue: '' };
+const at = (to) => ({ ...GYM, to });
+const classes = (here, there) => changedElsewhere({ manual: here }, { manual: there }, html`<${Timetable} me=${{ term: 'Sem 1' }} />`);
+const said = () => toastText.get()?.text ?? null;
+const stopsOf = (saved) => saved().manual.map((c) => c.to);
+const moveTo = async (n, code) => {
+  const select = $$('.cls-edit select')[n];
+  select.value = code;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle(20);
+};
+
+for (const [name, here, there, n, kept, words] of [
+  ['moved', ['COM3'], ['KR-MRT'], 0, ['UTOWN'], null],
+  ['taken off', ['COM3'], [], 0, [], CHANGED],
+  ['one of two in the slot, moved', ['COM3', 'KR-MRT'], ['COM3', 'COM3'], 1, ['COM3', 'UTOWN'], null],
+  ['one of two in the slot, taken off', ['COM3', 'KR-MRT'], ['KR-MRT'], 0, ['KR-MRT'], CHANGED],
+])
+  test(`a new stop for a class changed on another device (${name})`, async () => {
+    const saved = await classes(here.map(at), there.map(at));
+    await moveTo(n, 'UTOWN');
+    assert.deepEqual([stopsOf(saved), said()], [kept, words]);
+  });
+
+for (const [name, here, there, kept, words] of [
+  ['moved', ['COM3'], ['KR-MRT'], ['KR-MRT'], CHANGED],
+  ['already taken off', ['COM3'], [], [], null],
+  ['unchanged', ['COM3'], ['COM3'], [], null],
+  ['one of two in the slot, already taken off', ['COM3', 'KR-MRT'], ['KR-MRT'], ['KR-MRT'], null],
+])
+  test(`removing a class changed on another device (${name})`, async () => {
+    const saved = await classes(here.map(at), there.map(at));
+    await click($('.cls .remove'));
+    await settle(10);
+    assert.deepEqual([stopsOf(saved), said()], [kept, words]);
+  });
+
+for (const there of [
+  ['KR-MRT', 'COM3'],
+  ['COM3', 'KR-MRT'],
+])
+  for (const n of [0, 1])
+    test(`two classes alike, one moved on another device (${there}): removing row ${n + 1} takes off the one left as it was`, async () => {
+      const saved = await classes([at('COM3'), at('COM3')], there.map(at));
+      await click($$('.cls .remove')[n]);
+      await settle(10);
+      assert.deepEqual([stopsOf(saved), said()], [['KR-MRT'], null]);
+    });
+
+const EARLY = { ...at('COM3'), endMin: 1140, weeks: [1, 2, 3] };
+const LATE = { ...at('COM3'), endMin: 1140, weeks: [4, 5, 6] };
+const LONG = { ...LATE, endMin: 1200 };
+const to = (c, code) => ({ ...c, to: code });
+const REST = to(LATE, 'KR-MRT');
+
+for (const [name, here, there, kept, words] of [
+  ['the second moved', [EARLY, LATE], [EARLY, REST], [EARLY, to(LATE, 'UTOWN')], null],
+  ['the second moved and first in the list', [EARLY, LATE], [REST, EARLY], [to(LATE, 'UTOWN'), EARLY], null],
+  ['alike but for the end, the second moved', [LATE, LONG], [LATE, to(LONG, 'KR-MRT')], [LATE, to(LONG, 'UTOWN')], null],
+  ['the second taken off', [EARLY, LATE], [EARLY], [EARLY], CHANGED],
+  [
+    'both given other weeks',
+    [EARLY, LATE],
+    [
+      { ...EARLY, weeks: [7] },
+      { ...LATE, weeks: [8] },
+    ],
+    null,
+    CHANGED,
+  ],
+  ['two alike, both moved', [LATE, LATE], [REST, to(LATE, 'PGP')], null, CHANGED],
+])
+  test(`a new stop for the second of two classes at one time (${name}) never changes the other`, async () => {
+    const saved = await classes(here, there);
+    await moveTo(1, 'UTOWN');
+    assert.deepEqual([saved().manual, said()], [kept ?? there, words]);
+  });
+
+for (const [name, there, kept, words] of [
+  ['unchanged', [EARLY, LATE], [EARLY], null],
+  ['moved', [EARLY, REST], [EARLY, REST], CHANGED],
+  ['already taken off', [EARLY], [EARLY], null],
+])
+  test(`removing the second of two classes at one time, which differ in weeks (${name}), leaves the other`, async () => {
+    const saved = await classes([EARLY, LATE], there);
+    await click($$('.cls .remove')[1]);
+    await settle(10);
+    assert.deepEqual([saved().manual, said()], [kept, words]);
+  });
+
+test('a full list of favourites takes no more, here or once the save meets a list filled on another device', async () => {
+  const places = Array.from({ length: 12 }, (_, i) => ({ key: `p${i}`, label: `P${i}`, to: `S${i}` }));
+  const FULL = 'You can have up to 12 favourites.';
+  const add = async () => {
+    const box = $('#place-form input');
+    box.value = 'COM3';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+    $('#place-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(20);
+  };
+  await changedElsewhere({ places }, { places }, html`<${Favourites} />`);
+  assert.equal($('#place-form'), null);
+
+  const saved = await changedElsewhere({ places: places.slice(1) }, { places }, html`<${Favourites} />`);
+  await add();
+  assert.deepEqual([said(), saved().places.length, profile.get().places.length], [FULL, 12, 12]);
+
+  const room = await changedElsewhere({ places: places.slice(2) }, { places: places.slice(1) }, html`<${Favourites} />`);
+  await add();
+  assert.deepEqual([said(), room().places.at(-1).to], [null, 'COM3']);
+});
+
+test('the words for a change made elsewhere are in Chinese', async () => {
+  const { t } = await web('account/dom.js');
+  useLang('zh');
+  for (const en of [CHANGED, 'You can have up to {0} favourites.']) assert.notEqual(t(en), en);
+  useLang('en');
+});
+
 test('the code card takes the place of “Add a device”, and an expired one offers a new code', async () => {
   let made = 0;
   let expires = Date.now() + 600_000;
@@ -233,5 +406,63 @@ test('the code card takes the place of “Add a device”, and an expired one of
   await click($('.pair-head button'));
   assert.equal($('.pairing'), null);
   assert.ok($('.add-device'));
+  render(null, root);
+});
+
+test('a class named with only spaces is refused, keeps what was typed and saves nothing', async () => {
+  await timetable({});
+  await click($('.add-row'));
+  const type = async (name, value) => {
+    const el = $(`.add-grid [name="${name}"]`);
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+  };
+  const add = async () => {
+    $('.add-grid').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(10);
+  };
+  await type('start', '18:00');
+  await type('label', '   ');
+  await type('where', 'COM3');
+  await add();
+  const name = $('.add-grid [name="label"]');
+  assert.deepEqual(profile.get().manual, []);
+  assert.equal(name.validationMessage, 'Enter a name');
+  assert.equal($('.add-grid [name="start"]').value, '18:00');
+  await type('label', ' Gym ');
+  assert.equal(name.validationMessage, '');
+  await add();
+  assert.equal(profile.get().manual[0].label, 'Gym');
+});
+
+test('a favourite or class at a food court is suggested with the stops that serve it, and one at a stop with that stop', async () => {
+  const at = { day: 1, arriveByMin: 600, venue: '' };
+  await timetable({
+    places: [
+      { key: 'lunch', label: 'Lunch', to: 'THE-DECK' },
+      { key: 'com', label: 'Lab', to: 'COM3' },
+    ],
+    manual: [{ ...at, label: 'Study', to: 'THE-DECK' }],
+  });
+  const deck = { code: 'THE-DECK', label: 'The Deck', stopCode: 'LT13', kind: 'landmark', stops: ['LT13', 'AS5'], detail: 'Food court' };
+  campus.set({
+    stops: [
+      { code: 'COM3', name: 'COM 3' },
+      { code: 'LT13', name: 'LT13' },
+      { code: 'AS5', name: 'AS 5' },
+    ],
+    destinations: [deck],
+    residences: [],
+  });
+  await click($('.add-row'));
+  $('.add-grid [name="where"]').dispatchEvent(new Event('focus'));
+  await settle(5);
+  const rows = $$('.add-grid [role="option"]').map((x) => [...x.children].map((y) => y.textContent));
+  assert.deepEqual(rows, [
+    ['Lunch', 'Food court · LT13 or AS 5 stop'],
+    ['Lab', 'COM 3 stop'],
+    ['Study', 'Food court · LT13 or AS 5 stop'],
+  ]);
   render(null, root);
 });

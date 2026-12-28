@@ -11,6 +11,7 @@ useLang('en');
 
 const { html, render } = await web('assets/ui.js');
 const { Card } = await web('account/preview.js');
+const { toastText } = await web('account/profile.js');
 const root = document.getElementById('root');
 const $$ = (sel) => [...root.querySelectorAll(sel)];
 const texts = (sel) => $$(sel).map((x) => x.textContent);
@@ -30,10 +31,16 @@ async function draw(a, { hasPopovers }) {
   };
   Date.now = () => Date.parse(a.asOf);
   render(null, root);
-  render(html`<${Card} a=${a} onAnswer=${() => {}} />`, root);
+  render(html`<${Card} a=${a} onSend=${async (asked) => void (await asked)} />`, root);
   await settle();
   return { sent, hidden };
 }
+
+test('a card is named by its heading, whatever its mode says', async () => {
+  const { journey: _, ...card } = BOTH.card;
+  await draw({ ...BOTH, mode: 'nearby', card: { ...card, kind: 'nearby', heading: 'Going to UTown' } }, { hasPopovers: true });
+  assert.deepEqual(texts('.where'), ['Going to UTown']);
+});
 
 test('both ways to skip share one button beside the buses, and a choice closes the menu and is sent', async () => {
   const { sent, hidden } = await draw(BOTH, { hasPopovers: true });
@@ -73,4 +80,14 @@ test('with no other bus to step to, the menu is under the card', async () => {
   await draw(NO_BUS, { hasPopovers: true });
   assert.equal($$('.step-row').length, 0);
   assert.deepEqual(texts('.actions > button'), ['Not going']);
+});
+
+test('a choice from the menu that fails says so', async () => {
+  await draw(BOTH, { hasPopovers: true });
+  globalThis.fetch = async () => Response.json({ error: 'It did not work' }, { status: 500 });
+  toastText.set(null);
+  $$('.skip-menu button')[0].click();
+  await settle();
+  assert.deepEqual(toastText.get(), { text: 'It did not work.', error: true });
+  assert.ok(!$$('.skip')[0].disabled);
 });

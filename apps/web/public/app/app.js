@@ -27,6 +27,7 @@ import {
   dropTiming,
   endTiming,
   hour12,
+  importAgain,
   isArriving,
   isAsking,
   isCopy,
@@ -57,7 +58,7 @@ import {
   todayTurnsAt,
   useRedrawAt,
 } from '/account/preview.js';
-import { JourneySkeleton } from '/account/journey.js';
+import { JourneySkeleton, named } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
   Toast,
@@ -78,7 +79,7 @@ import {
 import { SearchBox } from '/account/search-box.js';
 import { ServicesSkeleton, WEEKDAYS as WEEKDAYS_LONG } from '/app/board.js';
 import { PinnedSkeleton, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
-import { offlineNext } from '/app/offline.js';
+import { offlineNext, offlineTurnsAt } from '/app/offline.js';
 import {
   asShown,
   beginPressed,
@@ -116,6 +117,7 @@ import {
   isFresh,
   isKnown,
   isUsable,
+  isWornOut,
   markWaitMs,
   refreshAgain,
   slowRetryMs,
@@ -208,14 +210,50 @@ function timeTab(next, from, at) {
 }
 
 const ADDED_MAX = 5;
-const added = store(readAdded());
+const added = store([]);
+let unsavedAdded = null;
+function addedOwner() {
+  const who = shownWho();
+  return who?.accountTag ? { tag: who.accountTag, isAnonymous: who.email === null } : null;
+}
+function isAddedByShown(owner) {
+  const who = shownWho();
+  return Boolean(who?.accountTag) && (owner?.tag === who.accountTag || (owner?.isAnonymous === true && Boolean(who.email)));
+}
+function keptAdded() {
+  const kept = local.json(ADDED_PLACES_KEY);
+  if (Array.isArray(kept)) return { mine: { list: kept }, other: null };
+  const all = [kept, kept?.other].filter((x) => x?.owner);
+  const mine = all.find((x) => x.owner.tag === shownWho()?.accountTag) ?? all.find((x) => isAddedByShown(x.owner));
+  const other = all.find((x) => x !== mine && !isAddedByShown(x.owner));
+  return { mine, other: other && { owner: other.owner, list: other.list } };
+}
 function readAdded() {
-  const list = local.json(ADDED_PLACES_KEY);
+  const list = keptAdded().mine?.list;
   return Array.isArray(list) ? list.filter((x) => typeof x?.to === 'string' && typeof x?.label === 'string').slice(0, ADDED_MAX) : [];
 }
 function keepAdded(list) {
   added.set(list);
-  local.set(ADDED_PLACES_KEY, JSON.stringify(list));
+  const owner = addedOwner();
+  const isWhole = Boolean(owner) || !local.json(ADDED_PLACES_KEY)?.owner;
+  const other = keptAdded().other ?? undefined;
+  const isSaved = isWhole && local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list, other } : list));
+  unsavedAdded = isSaved ? null : { owner, list, isWhole };
+}
+function drawAdded() {
+  const mine = !unsavedAdded?.owner || isAddedByShown(unsavedAdded.owner) ? unsavedAdded : null;
+  const held = mine?.list ?? [];
+  const kept = mine?.isWhole ? [] : readAdded().filter((x) => !held.some((y) => y.to === x.to));
+  const list = [...held, ...kept].slice(0, ADDED_MAX);
+  if (mine && addedOwner()) keepAdded(list);
+  else added.set(list);
+}
+function claimAdded() {
+  if (unsavedAdded) return;
+  const owner = addedOwner();
+  const was = keptAdded().mine?.owner;
+  const list = readAdded();
+  if (owner && list.length && (was?.tag !== owner.tag || was.isAnonymous !== owner.isAnonymous)) keepAdded(list);
 }
 const favouriteNamed = (label) => places.get().find((p) => p.label.toLowerCase() === label.toLowerCase());
 function addPlace(to, label) {
@@ -263,7 +301,9 @@ async function get(path, early = undefined) {
   const account = accounts;
   const { isNamed, ...answer } = await read(path, early);
   if (account !== accounts) throw movedOn();
+  const wasNamed = accountNamed() !== null;
   nameKeptAccount({ accountTag: answer.owner });
+  if (!wasNamed && accountNamed()) drawAdded();
   if (answer.owner === accountNamed()) return answer;
   if (isNamed || accountNamed() === null) throw movedOn();
   return get(path);
@@ -372,6 +412,7 @@ let listAskedAt = 0;
 let pending = 0;
 
 let fetchedAt = 0;
+let fetchedFor = null;
 
 let following = 0;
 function stopFollowing() {
@@ -423,6 +464,7 @@ function showAnswer(to, { data, cached, asked, owner }) {
     endTiming('launch_fresh_card');
     endTiming('onboarding_first_card');
     fetchedAt = Date.now();
+    fetchedFor = seenKey(to);
     atMarks(data);
     if (!aheadTimer) mapAheadSoon();
   } else dropCardWaits();
@@ -592,9 +634,10 @@ async function refreshNow({ timed, waiting, launch }) {
     await dayDrawn;
     if (mine !== generation) return;
     if (live || answers.second) return;
-    const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(shownOf(plan), serverNow()) : null;
+    const standIn = to.kind === 'plan' && (!next || isStale(next.data)) ? shownOf(plan) : null;
+    const fallback = offlineNext(standIn, serverNow());
     if (fallback) {
-      card.set((c) => ({ offline: fallback, under: next?.data ?? c.a ?? c.under ?? null }));
+      card.set((c) => ({ offline: fallback, plan: standIn, date: today(), under: next?.data ?? c.a ?? c.under ?? null }));
       dropCardWaits();
       stale(plan.cached ?? planAt, !next);
       updated.set('');
@@ -610,8 +653,12 @@ async function refreshNow({ timed, waiting, launch }) {
   } catch (err) {
     if (err.message === 'signed out' || mine !== generation) return;
     dropCardWaits();
-    const onlyEarlier = !navigator.onLine && err.isEarlierDay;
-    card.set((c) => (c.a ? { ...c, failed: true } : onlyEarlier ? { text: t('The last update saved here is from another day.') } : c));
+    card.set((c) => {
+      if (c.a) return { ...c, failed: true };
+      return isOldOffline(c) || (!navigator.onLine && err.isEarlierDay) ? { text: FROM_ANOTHER_DAY(), isFromAnotherDay: true } : c;
+    });
+    const onlyEarlier = !navigator.onLine && (err.isEarlierDay || card.get().isFromAnotherDay);
+    if (updated.get() === t('Updating…')) updated.set(updatedAt(Date.parse(card.get().a.asOf)));
     banner.set(
       navigator.onLine
         ? t("Couldn't update. Trying again soon.")
@@ -622,9 +669,12 @@ async function refreshNow({ timed, waiting, launch }) {
   }
 }
 
+const isOldOffline = (c) => Boolean(c.offline) && c.date !== today();
+const FROM_ANOTHER_DAY = () => t('The last update saved here is from another day.');
+
 function sayRemoved({ label }, plan) {
   const step = isDayOff(plan && { ...plan.data, asked: plan.asked }) ? 'away' : plan ? 'over' : 'removed';
-  card.set((c) => ({ offline: { step, label }, under: c.a ?? c.under ?? null }));
+  card.set((c) => ({ offline: { step, label }, date: today(), under: c.a ?? c.under ?? null }));
   dropCardWaits();
   updated.set('');
   if (plan) return stale(plan.cached ?? planAt, true);
@@ -677,7 +727,10 @@ async function drawKept() {
   if (account !== accounts || unsureFrom !== null || isLive) return;
   const isUnclear = isWho(who?.data) && who.data.accountTag && !who.data.email && !who.owner;
   if (isWho(who?.data)) nowGuessed(who.data);
-  else nameKeptAccount({ accountTag: copies.find((copy) => copy?.owner)?.owner });
+  else {
+    nameKeptAccount({ accountTag: copies.find((copy) => copy?.owner)?.owner });
+    drawAdded();
+  }
   const [known, list] = copies.map((copy) => (isTheirs(copy) ? copy : null));
   if (!isUnclear) await readPressed([known, list]);
   if (account !== accounts) return;
@@ -738,9 +791,16 @@ let nearbyPending = 0;
 let nearbyAt = 0;
 const NEARBY_KEEP_MS = 120_000;
 
+const areBoardsKept = () => Boolean(nearby.get().stops) && Date.now() - nearbyAt < NEARBY_KEEP_MS;
+const wasAllowedOnce = (state) => state === 'prompt' && unreported === 'granted';
+
 async function placeForNearby({ timed, opening, state, mine }) {
   if (!navigator.geolocation) return { sent: null, fresh: null };
-  if (state !== 'granted') return { sent: opening && state !== 'denied' ? await newFix() : null, fresh: null };
+  if (state !== 'granted') {
+    const found = opening && state !== 'denied' ? await newFix() : null;
+    const last = wasAllowedOnce(state) && !isWornOut(lastFix, Date.now()) ? lastFix : null;
+    return { sent: found ?? last, fresh: null };
+  }
   if (timed) return { sent: await placeSoon(), fresh: null };
   const { sent, fresh } = await placeNow();
   if (sent || !fresh || mine !== nearbyAsked) return { sent, fresh };
@@ -763,9 +823,9 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
   if (timed && nearbyPending) return;
   const mine = ++nearbyAsked;
   nearbyFinding.set(false);
-  const none = (text) => {
-    if (timed && nearby.get().stops && Date.now() - nearbyAt < NEARBY_KEEP_MS) return;
-    nearby.set({ text });
+  const none = (text, canAsk = false) => {
+    if (timed && areBoardsKept()) return;
+    nearby.set({ text, canAsk });
     nearbyUpdated.set('');
     nearbyAt = 0;
   };
@@ -783,9 +843,12 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     const { sent, fresh } = await placeForNearby({ timed, opening, state, mine });
     if (mine !== nearbyAsked) return;
     nearbyFinding.set(false);
-    const mayAsk = sent !== null || (await mayLocate());
+    const stateNow = sent ? state : await locationState();
     if (mine !== nearbyAsked) return;
-    if (!mayAsk) return none(t('Allow location for this site to see the buses near you.'));
+    const mayAsk = sent !== null || (Boolean(navigator.geolocation) && stateNow === 'granted');
+    if (!mayAsk && wasAllowedOnce(stateNow) && areBoardsKept()) return;
+    if (!mayAsk)
+      return none(t('Allow location for this site to see the buses near you.'), Boolean(navigator.geolocation) && stateNow !== 'denied');
     const sentAt = Date.now();
     if (fresh) followNearby({ mine, sent, sentAt, fresh, show });
     const first = await askNearby(sent, sentAt);
@@ -815,7 +878,7 @@ async function followNearby({ mine, sent, sentAt, fresh, show }) {
 }
 
 async function pullNow() {
-  if (Date.now() - fetchedAt < PULL_FRESH_MS) return 'fresh';
+  if (fetchedFor === seenKey(target.get()) && Date.now() - fetchedAt < PULL_FRESH_MS) return 'fresh';
   const asked = Date.now();
   await refresh();
   return fetchedAt >= asked ? 'updated' : 'failed';
@@ -893,6 +956,7 @@ function sayLate(account, say) {
 function nowGuessed(who) {
   people.set(accounts, who);
   me.set(who);
+  drawAdded();
 }
 
 function nowKnown({ who, mark }) {
@@ -902,6 +966,8 @@ function nowKnown({ who, mark }) {
   const wasLive = isLive;
   isLive = true;
   me.set(who);
+  drawAdded();
+  claimAdded();
   keepPressed(mark);
   if (!wasLive && !push.get().on) setupPush();
 }
@@ -920,6 +986,21 @@ async function askWho() {
   forgetAccount();
   nowKnown(found);
   showAgain(hadProfile);
+}
+
+let whoReads = 0;
+async function askWhoAgain() {
+  const mine = ++whoReads;
+  if (!isLive || !me.get()?.accountTag || unsureFrom !== null) return;
+  const isStill = stillAsking();
+  try {
+    const { data: who, cached } = await read('/api/me');
+    if (mine !== whoReads || !isStill() || cached !== null || !isWho(who)) return;
+    if (!isSameAccount(me.get(), who)) return void accountChanged({ isHeard: false });
+    people.set(accounts, who);
+    me.set(who);
+    claimAdded();
+  } catch {}
 }
 
 async function accountChanged({ isHeard = true } = {}) {
@@ -960,6 +1041,7 @@ const shownAccountLeft = (_, isNews = false) => {
 function forgetAccount() {
   const left = accounts++;
   generation++;
+  fetchedFor = null;
   stopFollowing();
   forgetPressed();
   seen.clear();
@@ -979,7 +1061,8 @@ function forgetAccount() {
   if (settings.get().status !== 'loading') settings.set({ status: 'idle', mod: null });
   forgetProfile((say) => sayLate(left, say));
   places.set([]);
-  added.set(readAdded());
+  unsavedAdded = null;
+  added.set([]);
   day.set(null);
   dayAt.set(null);
   side.set('awaited');
@@ -1028,7 +1111,8 @@ async function answered(asked, action = null) {
   if (one) dropUntrue();
   const outcome = await outcomeOf(asked, one);
   if (outcome === 'stranger') return;
-  if (one && outcome === 'failed') sayLost(one);
+  if (!one && outcome === 'failed') return asked;
+  if (outcome === 'failed') sayLost(one);
   if (one || outcome === 'taken') refresh();
 }
 
@@ -1178,19 +1262,16 @@ function stopTabs() {
   tab.set(null);
 }
 
-const importFails = new Map();
 const importing = new Set();
 
 async function loadTab(mod, path) {
   if ((mod.get() && !mod.get().failed) || importing.has(path)) return;
-  const fails = importFails.get(path) ?? 0;
   importing.add(path);
   mod.set(null);
   try {
-    const found = await import(fails ? `${path}?retry=${fails}` : path);
+    const found = await importAgain(path);
     if (!areStopped) mod.set(found);
   } catch {
-    importFails.set(path, fails + 1);
     if (path === '/app/map.js') dropTiming('map_first_frame');
     else dropTiming('tab_switch', 'buses');
     mod.set({ failed: true });
@@ -1203,27 +1284,30 @@ async function openSettings() {
   const s = settings.get();
   if (s.status === 'ready') {
     reloadProfile().catch(() => {});
+    askWhoAgain();
     lists.set((n) => n + 1);
-    if (shared) s.mod.offerImport(shared);
+    if (shared) s.pages.importOffer.set(shared);
     shared = null;
     return;
   }
   if (s.status === 'loading') return;
   settings.set({ status: 'loading', mod: null });
   const account = accounts;
+  const wasLive = isLive;
   try {
     await askWho();
+    if (wasLive) askWhoAgain();
     const isHeld = profile.get() !== null;
     if (isHeld) reloadProfile().catch(() => {});
-    const [mod] = await Promise.all([
-      import('/account/settings.js'),
-      import('/account/settings-pages.js'),
+    const [mod, pages] = await Promise.all([
+      importAgain('/account/settings.js'),
+      importAgain('/account/settings-pages.js'),
       isHeld ? null : loadProfile(),
       loadCampus(),
     ]);
     if (account !== accounts || !me.get()) throw new Error('the account changed');
-    settings.set({ status: 'ready', mod });
-    if (shared) mod.offerImport(shared);
+    settings.set({ status: 'ready', mod, pages });
+    if (shared) pages.importOffer.set(shared);
     shared = null;
   } catch (err) {
     const isAnother = account !== accounts;
@@ -1401,7 +1485,7 @@ function InstallHint() {
       <ol class="install-steps">
         <li>
           <${Fill}
-            text=${t('Tap {0} at the bottom of Safari.', MARK)}
+            text=${t('Tap {0} in Safari.', MARK)}
             parts=${[
               html`<span class="ios-share" role="img" aria-label=${t('the Share button')}><${Icon} paths=${share} size="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></span>`,
             ]}
@@ -1499,7 +1583,7 @@ function OfflineCard({ item, step, label }) {
     const text = OFF_TODAY[step](label);
     return html`<div class="widget offline-plan"><h2 class="big">${text}</h2><${Say} text=${text} /></div>`;
   }
-  if (step === 'home') {
+  if (step === 'home' || step === 'noLeave') {
     return html`
       <div class="widget offline-plan">
         <div class="where">${clock(item.startsAt)}</div>
@@ -1509,8 +1593,8 @@ function OfflineCard({ item, step, label }) {
     `;
   }
   const l = item.leave;
-  const how = l ? (l.svc ? t('{0} from {1}', l.svc, l.stop ?? item.fromName) : t('walk')) : null;
-  const line = step === 'leaveBy' && item.line ? item.line : null;
+  const how = l ? (l.svc ? t('{0} from {1}', named(l), l.stop ?? item.fromName) : t('walk')) : null;
+  const line = step !== 'leaveNow' && item.line ? item.line : null;
   const where = `${item.title} · ${t('starts {0}', clock(item.startsAt))}`;
   const big = line ?? (step === 'leaveBy' ? t('Leave by {0}', t('~{0}', clock(l.at))) : t('Leave now'));
   return html`
@@ -1559,7 +1643,9 @@ function NearbyArea() {
   let body;
   if (n.stops) body = html`<${NearbySigns} stops=${n.stops} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
-  else body = html`<p class="hint nb-none" role="status">${n.text}</p>`;
+  else
+    body = html`<p class="hint nb-none" role="status">${n.text}</p>
+      ${n.canAsk && html`<div><button type="button" class="btn small ghost" onClick=${() => refreshNearby({ opening: true })}>${t('Allow location')}</button></div>`}`;
   return html`
     <${Band}><h2 class="tab-title">${t('Nearby')}</h2><//>
     <div class="nb-tab">${body}${when && html`<p class="hint nb-updated">${when}${looking && html`<${Finding} after />`}</p>`}${!when && looking && html`<p class="hint nb-finding"><${Finding} /></p>`}</div>
@@ -1627,15 +1713,18 @@ function CardArea() {
     c.a?.card && bar?.undo
       ? { ...c.a, card: { ...c.a.card, actions: c.a.card.actions.filter((x) => !(x.id === 'reset' && x.trip === bar.it.key)) } }
       : c.a;
+  const now = serverNow();
+  useRedrawAt(c.offline ? Math.min(midnightAfter(now), c.plan ? offlineTurnsAt(c.plan, now) : Infinity) : null);
+  const offline = c.plan ? (offlineNext(c.plan, now) ?? { step: 'over' }) : c.offline;
   useSkyFromBars(!a && !c.offline && Boolean(c.loading));
   useNowSky(useSkyPhase());
   const body = a
     ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
-    : c.offline
-      ? html`<${InSky} sky><${OfflineCard} ...${c.offline} /><//>`
+    : c.offline && !isOldOffline(c)
+      ? html`<${InSky} sky><${OfflineCard} ...${offline} /><//>`
       : c.loading
         ? html`<${CardSkeleton} />`
-        : html`<${InSky} sky><${Message} text=${c.text} /><//>`;
+        : html`<${InSky} sky><${Message} text=${c.offline ? FROM_ANOTHER_DAY() : c.text} /><//>`;
   return html`
     <section class=${c.loading ? 'card app-card loading' : 'card app-card'} onClickCapture=${(e) => e.target.closest('.widget button') && stopFollowing()}>
       ${body}
@@ -1750,7 +1839,7 @@ function GoLater() {
       <h3 class="eyebrow">${label ? t('Go later to {0}', label) : t('Go later at…')}</h3>
       <div class="card settings-list">
         <div class="settings-row inline">
-          <span class="row-text"><span class="row-title" id="go-later-day">${t('Day')}</span></span>
+          <span class="row-text"><span class="row-title" id="go-later-day">${t('Date')}</span></span>
           <div class="segmented" role="radiogroup" aria-labelledby="go-later-day">
             ${days.map(
               (d) => html`<label key=${d.i}>
@@ -1960,7 +2049,7 @@ function SettingsArea() {
   if (s.status !== 'ready' || !p) return html`<${SettingsSkeleton} />`;
   const Settings = s.mod.Settings;
   const canNotify = pushable && !(iPhone && !standalone);
-  return html`<${Settings} me=${who} inApp sky Notify=${canNotify ? Notify : null} notifyOn=${notify.on} />`;
+  return html`<${Settings} me=${who} pages=${s.pages} onImported=${askWhoAgain} inApp sky Notify=${canNotify ? Notify : null} notifyOn=${notify.on} />`;
 }
 
 const TABBAR = [
@@ -2194,12 +2283,14 @@ async function start() {
   document.addEventListener('visibilitychange', () => nowShown() && refresh({ timed: true, back: true }));
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);
   document.addEventListener('visibilitychange', () => nearbyShown() && refreshNearby());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && tab.get() === 'settings' && askWhoAgain());
   window.addEventListener('online', () => {
     askWho().catch(() => {});
     if (nowShown()) refresh();
     if (nearbyShown()) refreshNearby();
     if (tab.get() === 'map' && mapModule.get()?.failed) loadTab(mapModule, '/app/map.js');
     if (tab.get() === 'buses' && busesModule.get()?.failed) loadTab(busesModule, '/app/buses.js');
+    if (tab.get() === 'settings' && settings.get().status === 'failed') openSettings();
   });
 }
 

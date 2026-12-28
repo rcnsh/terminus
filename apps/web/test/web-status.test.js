@@ -61,6 +61,7 @@ const FEEDS = {
   patchy: feedIs('patchy', { patchy: ['arrivals'] }),
   down: feedIs('down', { cause: 'feed' }),
 };
+const ALL_FEEDS = { ...FEEDS, maintenance: feedIs('maintenance') };
 
 async function redrawn() {
   await drawn();
@@ -71,7 +72,7 @@ async function openStatus(feed) {
   const { load } = visit('https://terminus.run/status/', '<div id="state"></div><div id="road"></div><div id="history"></div>');
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { get: () => 800, configurable: true });
   const page = { feed };
-  globalThis.fetch = async () => Response.json(FEEDS[page.feed]);
+  globalThis.fetch = async () => Response.json(ALL_FEEDS[page.feed]);
   await load('status/status.js');
   await redrawn();
   const seen = () => [document.querySelector('#state h1').textContent, document.querySelector('#road .coming').getAttribute('transform')];
@@ -101,4 +102,11 @@ test('the status page’s bus is drawn where the feed’s state puts it, whichev
     const s = await openStatus(from);
     assert.deepEqual(await s.becomes(to), fresh[to], `${from} to ${to}`);
   }
+});
+
+test('maintenance gives the night hours no shuttle runs in, not hours the shuttles keep', async () => {
+  await openStatus('maintenance');
+  const text = document.querySelector('#state').textContent;
+  assert.match(text, /overnight \(11:30pm to 7am\), when no shuttle runs\. Not counted as an outage\./);
+  assert.doesNotMatch(text, /hours shuttles run/);
 });

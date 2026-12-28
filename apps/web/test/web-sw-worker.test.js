@@ -300,12 +300,16 @@ test('/api/me/day: the kept list is the newer of two, whichever came last; a clo
   answers.push(Promise.resolve(json({ list: 'after the clock moved' })));
   await w.dispatch('/api/me/day').responded;
   assert.equal(await keptList(), 'after the clock moved');
+  answers.push(Promise.resolve(json({ list: 'asked long before' })));
+  await asks(w, '/api/me/day', 1_000);
+  assert.equal(await keptList(), 'asked long before');
 });
 
 const mark = async (w) => (await w.caches.match(`${ORIGIN}/whose`))?.text();
+const sgtToday = () => new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
 const tapsNotGoing = async (w, trip = 'x') => {
   const whose = await w.get('markNow')();
-  return () => w.run('notificationclick', { action: 'skipped', notification: { close() {}, data: { trip, whose } } });
+  return () => w.run('notificationclick', { action: 'skipped', notification: { close() {}, data: { trip, whose, date: sgtToday() } } });
 };
 const press = (w, path, body, lang = 'en') =>
   w.dispatch(path, { method: 'POST', body: JSON.stringify(body), headers: { 'accept-language': lang, 'content-type': 'application/json' } })
@@ -448,6 +452,7 @@ for (const [when, between, isSent] of [
   ['another account since', (w) => w.dispatch('/api/auth/code', { method: 'POST' }).responded, false],
   ['no account since', (w) => w.dispatch('/api/auth/logout', { method: 'POST' }).responded, false],
   ['shown by an earlier version', (w) => delete w.shown[0].data.whose, false],
+  ['shown before notifications kept their day', (w) => delete w.shown[0].data.date, false],
   ['storage full since, and another account', (w) => refuses(w, FULL) && w.dispatch('/api/auth/code', { method: 'POST' }).responded, false],
 ])
   test(`“Not going” on a notification, ${when}: ${isSent ? 'sent' : 'nothing is sent or kept, and the app opens'}`, async () => {
@@ -468,6 +473,45 @@ for (const [when, between, isSent] of [
     assert.deepEqual([sent, opens], isSent ? [['gea'], []] : [[], ['/app/']]);
     const kept = await (await w.caches.open(w.get('DATA'))).keys();
     assert.equal(kept.length, isSent ? 1 : 0);
+  });
+
+for (const [when, laterMs, isSent] of [
+  ['a minute before midnight in Singapore', 58 * 60_000, true],
+  ['a minute after it', 60 * 60_000, false],
+  ['a week later, on the same weekday', 7 * 86_400_000, false],
+])
+  test(`“Not going” on a notification from 23:01, pressed ${when}: ${isSent ? 'sent' : 'the app opens instead'}`, async () => {
+    let now = Date.parse('2026-08-27T15:01:00Z');
+    const clock = class extends Date {
+      constructor(...given) {
+        super(...(given.length ? given : [now]));
+      }
+      static now() {
+        return now;
+      }
+    };
+    const sent = [];
+    const opens = [];
+    const w = worker({
+      fetch: async (req, init) => {
+        if (init?.method === 'POST') sent.push(JSON.parse(init.body).trip);
+        return json(CARD_OF_A);
+      },
+      globals: { Date: clock },
+    });
+    w.ctx.self.clients.openWindow = async (url) => void opens.push(url);
+    await w.run('push', { data: null });
+    now += laterMs;
+    await w.run('notificationclick', { action: 'skipped', notification: { close() {}, data: w.shown[0].data } });
+    assert.deepEqual([sent, opens], isSent ? [['gea'], []] : [[], ['/app/']]);
+  });
+
+for (const heading of [null, 'Next class · GEA1000 @ UTown'])
+  test(`a notification for a trip that has arrived names the place once: heading ${heading}`, async () => {
+    const dest = { label: 'GEA1000 @ UTown' };
+    const w = worker({ fetch: async () => json({ label: 'In GEA1000', arrived: true, dest, card: { heading, phase: 'arrived' } }) });
+    await w.run('push', { data: null });
+    assert.equal(w.shown[0].body, 'GEA1000 @ UTown');
   });
 
 test('a nudge says whose it is: its card is asked for, and “Not going” sent, in that account’s name', async () => {
@@ -494,6 +538,24 @@ test('a nudge for an account the browser has left shows no card of the one it is
     [['Your trip has changed. Open terminus to see it.', undefined]],
   );
 });
+
+for (const [name, language, cookieStore, zh] of [
+  ['the language chosen, not the browser’s', 'en-SG', { get: async () => ({ value: 'zh' }) }, true],
+  ['English when chosen in a Chinese browser', 'zh-CN', { get: async () => ({ value: 'en' }) }, false],
+  ['the browser’s with none chosen', 'zh-CN', { get: async () => null }, true],
+  ['the browser’s where cookies cannot be read', 'zh-CN', undefined, true],
+])
+  test(`the semester reminder and the plain nudge are in ${name}`, async () => {
+    const w = worker({ language });
+    w.ctx.self.cookieStore = cookieStore;
+    const words = { title: 'New semester', body: 'Import it', zhTitle: '新学期', zhBody: '请导入' };
+    await w.run('push', { data: { json: () => ({ kind: 'term', ...words }) } });
+    await w.run('push', { data: { json: () => ({ kind: 'card' }) } });
+    assert.deepEqual(
+      w.shown.map(({ body }) => body),
+      zh ? ['请导入', '你的行程有变化。打开 terminus 查看。'] : ['Import it', 'Your trip has changed. Open terminus to see it.'],
+    );
+  });
 
 test('a copy kept under another account’s mark is never an answer, even one written after the change', async () => {
   let isDown = false;

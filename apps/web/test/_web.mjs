@@ -57,11 +57,20 @@ export function zh() {
   return zhTable;
 }
 
-export function loadI18n({ stored = null, cookie = '', languages = ['en-SG', 'en'], language = languages[0], withZh = true } = {}) {
+export function loadI18n({
+  stored = null,
+  cookie = '',
+  languages = ['en-SG', 'en'],
+  language = languages[0],
+  withZh = true,
+  search = '',
+  alt = {},
+  footer = null,
+} = {}) {
   const storage = memoryStorage(stored ? { 'terminus-lang': stored } : {});
   const written = [];
   const classes = new Set();
-  const documentElement = { dataset: {}, lang: '', classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+  const documentElement = { dataset: alt, lang: '', classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
   const document = {
     documentElement,
     cookie,
@@ -69,20 +78,22 @@ export function loadI18n({ stored = null, cookie = '', languages = ['en-SG', 'en
     title: 'terminus',
     body: null,
     write: (s) => written.push(s),
-    querySelector: () => null,
+    querySelector: (sel) => (sel === 'footer nav' ? footer : null),
+    createElement: () => ({ addEventListener: (_, press) => footer.press.push(press) }),
     addEventListener() {},
   };
+  const went = [];
   const box = {
     document,
     localStorage: storage,
     navigator: { languages, language },
-    location: { search: '', replace() {}, reload() {} },
+    location: { search, replace: (to) => went.push(to), assign: (to) => went.push(to), reload: () => went.push('reload') },
     setTimeout: () => 0,
   };
   box.window = box;
   if (withZh) box.TERMINUS_ZH = zh();
   vm.runInNewContext(read('assets/i18n.js'), box);
-  return { i18n: box.i18n, document, storage, written, classes };
+  return { i18n: box.i18n, document, storage, written, classes, went };
 }
 
 export function useLang(lang) {

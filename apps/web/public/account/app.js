@@ -9,6 +9,7 @@ import {
   endTiming,
   forgetAccountHere,
   hour12,
+  importAgain,
   isSameAccount,
   leaveAccount,
   nameKeptAccount,
@@ -36,19 +37,18 @@ import {
 } from './profile.js';
 import { Livery } from './livery.js';
 import { perTab } from '../assets/storage.js';
+import './search-box.js';
+import '../assets/motion.js';
 
 const parts = store(null);
 let loading = null;
 function loadParts() {
   loading ??= Promise.all([
-    import('./settings.js'),
-    import('./onboarding.js'),
-    import('./settings-pages.js'),
-    import('./search-box.js'),
-    import('./search.js'),
-    import('../assets/motion.js'),
-  ]).then(([s, o]) => {
-    parts.set({ Settings: s.Settings, Onboarding: o.Onboarding, signInLeaves: o.signInLeaves });
+    importAgain('/account/settings.js'),
+    importAgain('/account/onboarding.js'),
+    importAgain('/account/settings-pages.js'),
+  ]).then(([s, o, pages]) => {
+    parts.set({ Settings: s.Settings, pages, Onboarding: o.Onboarding, signInLeaves: o.signInLeaves });
   });
   loading.catch(() => (loading = null));
   return loading;
@@ -104,23 +104,23 @@ function accountMoved(shown) {
   location.reload();
 }
 
-let isAskingAgain = false;
+let meAsks = 0;
+let meAnswered = 0;
 
 async function askAgain() {
-  if (!isMeKept || isAskingAgain || hasEnded) return;
-  isAskingAgain = true;
+  if (hasEnded || !(isMeKept || (page.get().view === 'settings' && shownMe.accountTag))) return;
+  const mine = ++meAsks;
   const was = shownMe;
   try {
     const { data: me, isKept } = await apiTagged('/api/me');
-    if (isKept || !isMeKept) return;
+    if (isKept || hasEnded || mine < meAnswered || !isSameAccount(was, shownMe)) return;
+    meAnswered = mine;
     if (!isSameAccount(was, me)) return accountMoved('');
     isMeKept = false;
     if (page.get().me) set({ me });
     else showMe(me);
   } catch (err) {
-    if (err.status === 401) await sessionEnded();
-  } finally {
-    isAskingAgain = false;
+    if (err.status === 401 && mine > meAnswered) await sessionEnded();
   }
 }
 window.addEventListener('online', askAgain);
@@ -405,40 +405,50 @@ function SignIn({ adding }) {
   `;
 }
 
-const latest = store({ a: null, load: null });
+const latest = store({ a: null, failed: false });
+let asks = 0;
+
+function showLatest(a) {
+  if (a?.walkSpeedMs) walkSpeed.set(a.walkSpeedMs);
+  latest.set({ a, failed: false });
+}
+
+async function loadLatest() {
+  const n = ++asks;
+  try {
+    const a = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
+    if (n === asks) showLatest(a);
+  } catch {
+    if (n === asks) latest.set({ a: null, failed: true });
+  }
+}
+
+async function showPressed(asked) {
+  const n = asks;
+  const a = await asked.catch((err) => {
+    if (err.replied) return null;
+    throw err;
+  });
+  if (!a || n !== asks) return loadLatest();
+  asks++;
+  showLatest(a);
+}
 
 export function Preview({ me }) {
-  const { a } = useStore(latest);
-  const setA = (x) => latest.set({ a: x, load });
-  const [failed, setFailed] = useState(false);
+  const { a, failed } = useStore(latest);
   const saved = useStore(saves);
-  const asked = useRef(0);
-  const load = async () => {
-    const n = ++asked.current;
-    try {
-      const answer = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
-      if (n !== asked.current) return;
-      if (answer?.walkSpeedMs) walkSpeed.set(answer.walkSpeedMs);
-      setA(answer);
-      setFailed(false);
-    } catch {
-      if (n !== asked.current) return;
-      setA(null);
-      setFailed(true);
-    }
-  };
   useEffect(() => {
-    load();
+    loadLatest();
   }, [saved]);
-  useInterval(() => document.visibilityState === 'visible' && load(), 60_000);
+  useInterval(() => document.visibilityState === 'visible' && loadLatest(), 60_000);
   return html`
     <section class="side-preview">
       <p class="eyebrow">${t('Your widget right now')}</p>
       ${
         a
-          ? html`<${Card} a=${a} onAnswer=${setA} onChoice=${load} chips />`
+          ? html`<${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips />`
           : failed
-            ? html`<${Message} text=${t('Preview unavailable right now.')}><button type="button" class="link-btn" onClick=${load}>${t('Try again')}</button><//>`
+            ? html`<${Message} text=${t('Preview unavailable right now.')}><button type="button" class="link-btn" onClick=${loadLatest}>${t('Try again')}</button><//>`
             : html`<${Message} text="…" quiet />`
       }
       <${Report} answer=${a} anonymous=${me.anonymous === true} email=${me.email ?? null} onAddEmail=${startAdding} />
@@ -446,8 +456,8 @@ export function Preview({ me }) {
   `;
 }
 
-function Peek() {
-  const { a, load } = useStore(latest);
+export function Peek() {
+  const { a } = useStore(latest);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -458,7 +468,7 @@ function Peek() {
   if (!a) return null;
   return html`
     <div class=${open ? 'peek open' : 'peek'} onClick=${(e) => e.target === e.currentTarget && setOpen(false)}>
-      ${open && html`<div class="peek-card"><${Card} a=${a} onAnswer=${(x) => latest.set({ a: x, load })} onChoice=${load} chips /></div>`}
+      ${open && html`<div class="peek-card"><${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips /></div>`}
       <button type="button" class="peek-bar" aria-expanded=${open} onClick=${() => setOpen(!open)}>
         <span class="peek-text"><span class="eyebrow">${t('Your widget right now')}</span><span class="peek-title">${a.card?.line ?? a.card?.title ?? a.label}</span></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${open ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'} /></svg>
@@ -489,15 +499,15 @@ function AccountPage() {
   if (view === 'ended')
     return html`<p class="hint">${t('You’re signed out.')} <button type="button" class="link-btn" onClick=${() => location.reload()}>${t('Sign in again')}</button></p>`;
   if (view === 'error') return html`<p class="hint">${t('Something went wrong. {0}', error)}</p>`;
-  const { Onboarding, Settings } = p ?? {};
+  const { Onboarding, Settings, pages } = p ?? {};
   if (view === 'signin') return html`<${SignIn} adding=${false} /><${Toast} />`;
   if (!p) return null;
   if (view === 'onboarding')
-    return html`<${Onboarding} onDone=${afterSetup} draft=${draft} onBack=${draft && pauseSetup} account=${state} ready=${haveAccount} arriving=${cameFromSignIn} /><${Toast} />`;
+    return html`<${Onboarding} pages=${pages} onDone=${afterSetup} draft=${draft} onBack=${draft && pauseSetup} account=${state} ready=${haveAccount} arriving=${cameFromSignIn} /><${Toast} />`;
   return html`
     ${adding && html`<${SignIn} adding=${true} />`}
     <div id="app" hidden=${adding}>
-      <${Settings} me=${me} side=${html`<${Preview} me=${me} />`} Peek=${Peek} onAddEmail=${startAdding} onSignOut=${signOut} />
+      <${Settings} me=${me} pages=${pages} onImported=${askAgain} side=${html`<${Preview} me=${me} />`} Peek=${Peek} onAddEmail=${startAdding} onSignOut=${signOut} />
     </div>
     <${Toast} />
   `;
@@ -524,7 +534,7 @@ function showAccount(failed, fromSetup) {
 
 async function start() {
   if (history.state?.setupStep || history.state?.setupFirst)
-    await import('./onboarding.js').then(
+    await importAgain('/account/onboarding.js').then(
       (o) => o.dropSteps(),
       () => {},
     );

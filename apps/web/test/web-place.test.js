@@ -263,6 +263,34 @@ test('a first request that fails sends for the held list at once, so what is kep
   assert.ok($('#tab-now .offline-plan'));
 });
 
+const offlineWith = async (more) => {
+  const app = await openApp();
+  const [first, ...rest] = DAY.items;
+  await app.next()[0].fails();
+  await app.day()[0].answer({ ...DAY, items: [{ ...first, ...more }, ...rest] }, { headers: { 'x-terminus-cached': String(NINE) } });
+  return $('#tab-now .offline-plan');
+};
+
+test('offline, a class with no leave-by has its time and name, and nothing about leaving', async () => {
+  const plan = await offlineWith({ leave: null, line: null });
+  assert.equal(plan.querySelector('.where').textContent, '10:00');
+  assert.equal(plan.querySelector('.big').textContent, 'GEA1000 @ UTown');
+  assert.doesNotMatch(plan.textContent, /leave/i);
+});
+
+test('offline and on the bus, the card says which bus, not to leave', async () => {
+  const line = 'On the R2 · off at UTown · arrive 09:51';
+  const plan = await offlineWith({ leave: null, line, onBus: { svc: 'R2', off: 'UTown', arrive: '2026-08-27T01:51:30Z' } });
+  assert.equal(plan.querySelector('.big').textContent, line);
+  assert.doesNotMatch(plan.textContent, /Leave/);
+});
+
+test('offline, a public bus has its fare mark, and a shuttle or an answer that does not say has none', async () => {
+  const leave = { ...DAY.items[0].leave, at: new Date(NINE - minutes(1)).toISOString(), svc: '95' };
+  assert.equal((await offlineWith({ leave: { ...leave, paid: true } })).querySelector('.detail').textContent, '95 ($) from PGP');
+  assert.equal((await offlineWith({ leave })).querySelector('.detail').textContent, '95 from PGP');
+});
+
 async function poll(app, place, fix = null) {
   const before = app.next().length;
   const polled = everyHalfMinute();

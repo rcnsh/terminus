@@ -60,6 +60,7 @@ const STOP_UNDER_TAP = { layer: { id: 'stops' }, geometry: { coordinates: [PGP.l
 
 test.beforeEach(() => setNow(NINE));
 
+const watched = [];
 async function openMap() {
   const { load } = visit('https://terminus.run/app/#map', '<div id="root" class="map-tab"></div>');
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -67,7 +68,7 @@ async function openMap() {
     Response.json(ANSWERS[new URL(path, location.href).pathname] ?? { available: true, buses: [], board: [] });
   const place = fakePlace();
   place.install();
-  Object.assign(navigator.geolocation, { watchPosition: () => 1, clearWatch() {} });
+  Object.assign(navigator.geolocation, { watchPosition: (ok) => watched.push(ok), clearWatch() {} });
   const { MapTab } = await load('app/map.js');
   const { html, render } = await load('assets/ui.js');
   globalThis.fakeMap = null;
@@ -261,4 +262,42 @@ test('a bus’s sheet turns into its stop’s in place, with nothing sliding', a
   );
   close();
   delete ANSWERS['/api/buses'];
+});
+
+test('the dot that says where you are is still there after the map changes theme', async () => {
+  const { map, close } = await openMap();
+  const data = new Map();
+  map.addSource = (id, source) => data.set(id, source.data);
+  map.getSource = (id) => (data.has(id) ? { setData: (next) => data.set(id, next) } : undefined);
+  map.addLayer = map.updateImage = () => {};
+  map.fire('style.load');
+  assert.deepEqual(data.get('me').features, []);
+  watched.at(-1)(fixAt(PGP.lat));
+  const dot = [103.78, PGP.lat];
+  assert.deepEqual(data.get('me').geometry.coordinates, dot);
+  data.clear();
+  map.fire('style.load');
+  assert.deepEqual(data.get('me').geometry?.coordinates, dot);
+  close();
+});
+
+test('a star on a stop past the limit of favourites says they are full and sends nothing', async (t) => {
+  const places = Array.from({ length: 12 }, (_, i) => ({ key: `p${i}`, label: `P${i}`, to: `S${i}` }));
+  t.mock.property(ANSWERS, '/api/me/profile', { ...PROFILE, places });
+  const { map, close } = await openMap();
+  const puts = [];
+  const plain = globalThis.fetch;
+  globalThis.fetch = (path, init) => {
+    if (init?.method === 'PUT') puts.push(path);
+    return plain(path, init);
+  };
+  map.under = [STOP_UNDER_TAP];
+  map.fire('click', { point: { x: 0, y: 0 } });
+  await drawn();
+  await drawn();
+  document.querySelector('[aria-label="Add to favourites"]').click();
+  await drawn();
+  assert.equal(document.querySelector('[role="alert"]').textContent, "You can't add more favourites. Remove one in Settings first.");
+  assert.deepEqual(puts, []);
+  close();
 });

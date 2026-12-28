@@ -468,6 +468,55 @@ test('beside the home, a pinned stop opened from elsewhere is the card the list 
   P.profile.set({ pinnedStops: [] });
 });
 
+test('beside an open pinned stop, another pin can be chosen, and the open one stays open', async () => {
+  P.profile.set({ pinnedStops: ['KTR', 'LT13', 'AS5'] });
+  B.chosen.set('KTR');
+  B.route.set({ kind: 'stop', code: 'KTR' });
+  render(html`<${B.BusesTab} visible=${false} />`, root);
+  await settle();
+  const checked = () => root.querySelector('.bt-pins input:checked').nextElementSibling.textContent;
+  assert.equal(checked(), 'KTR');
+  root.querySelectorAll('.bt-pins input')[2].dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(B.chosen.get(), 'AS5');
+  assert.equal(checked(), 'AS5');
+  assert.equal(root.querySelector('.bt-pager-page.open').getAttribute('aria-label'), 'KTR');
+  B.route.set({ kind: 'stop', code: 'LT13' });
+  await settle();
+  assert.equal(checked(), 'LT13', 'opening a pinned stop still shows it');
+  render(null, root);
+  await settle();
+  B.route.set({ kind: 'home' });
+  P.profile.set({ pinnedStops: [] });
+});
+
+test("the open card's public bus takes the page's times too, and one it does not have never joins", () => {
+  const card = {
+    stop: { code: 'KTR' },
+    board: [
+      { svc: 'A1', etaS: 200, quality: 'live', later: [] },
+      { svc: '95', paid: true, etaS: 100, quality: 'live', later: [] },
+    ],
+  };
+  const board = {
+    board: [
+      { svc: 'A1', etaS: 60, quality: 'live', later: [] },
+      { svc: '95', paid: true, etaS: 420, quality: 'live', later: [] },
+      { svc: '151', paid: true, etaS: 30, quality: 'live', later: [] },
+    ],
+    available: true,
+    got: 200_000,
+  };
+  assert.deepEqual(
+    B.withBoard(card, 0, board).board.map((r) => [r.svc, r.etaS, r.quality, r.paid]),
+    [
+      ['A1', 60, 'live', undefined],
+      ['95', 420, 'live', true],
+    ],
+  );
+  assert.equal(board.board.length, 3);
+});
+
 test("Stops' sky runs edge to edge at every width, the report has Cancel from 600, and the rail comes before the wordmark", () => {
   const css = read('app/app.css');
   assert.match(css, /\n\.bt-sky \{ margin: 0 calc\(50% - var\(--half\)\); padding: 0 calc\(var\(--half\) - 50%\);/);

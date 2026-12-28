@@ -146,7 +146,10 @@ export function world() {
   };
   W.run = async (type, more) => {
     const waits = [];
-    const shown = more.notification && { ...more.notification, data: { whose: W.notifiedUnder, ...more.notification.data } };
+    const shown = more.notification && {
+      ...more.notification,
+      data: { whose: W.notifiedUnder, date: sgt(Date.now()), ...more.notification.data },
+    };
     listeners[type]({ ...more, notification: shown, waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
   };

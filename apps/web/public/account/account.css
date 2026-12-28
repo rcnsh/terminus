@@ -406,9 +406,6 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .ob-signs > :nth-child(2) { animation-delay: 45ms; }
 .ob-signs > :nth-child(3) { animation-delay: 90ms; }
 
-.check { display: flex; gap: 10px; align-items: flex-start; color: var(--ink); cursor: pointer; }
-.check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
-
 .ob-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
 .ob-app { display: grid; align-content: start; gap: 4px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; color: var(--ink); text-decoration: none; transition: border-color 0.15s ease-out; }
 .ob-app:hover { border-color: var(--accent); }
