@@ -18,11 +18,11 @@ import { TTL, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { rideToday, tripAnswer } from '../answer/next.ts';
+import { tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
-import { ASSUME_MS, takenAsGoneMs } from '../answer/phase.ts';
+import { ASSUME_MS, rideNow, takenAsGoneMs } from '../answer/phase.ts';
 import { m } from '../i18n.ts';
 
 export type DayStatus = 'done' | 'now' | 'next' | 'later';
@@ -103,8 +103,6 @@ export async function dayPlan(
     const done = state.done.has(key) || c.arriveByMin + LATE_GRACE_MIN <= t.minutes;
     const status: DayStatus = done ? 'done' : nextTaken ? 'later' : 'next';
     if (status === 'next') nextTaken = true;
-    const rec = day?.trips[key];
-    const boarded = !done && rec?.kind === 'boarded' ? rec.boarded : undefined;
     const item: DayItem = {
       kind: 'class',
       key,
@@ -121,37 +119,25 @@ export async function dayPlan(
       venue: c.venue || undefined,
       removable: status === 'next' || status === 'later',
     };
-    const plan = status === 'next' && rec?.kind !== 'missed' ? day?.plans?.[key] : undefined;
-    const unsaid = !rec;
-    const assumed = plan?.board && plan.seen && unsaid && nowMs >= Date.parse(plan.board) + ASSUME_MS;
-    const ride = boarded ?? (assumed ? plan : undefined);
-    if (ride) {
+    const plan = status === 'next' ? day?.plans?.[key] : undefined;
+    if (plan?.board && plan.seen && nowMs >= Date.parse(plan.board) + ASSUME_MS) {
       pending.push(
-        rideToday(env, ctx, deps, ride, here, nowMs)
-          .then((on) => {
-            if (on === 'missed') return planLeave(boarded !== undefined);
-            if (on === null) return boarded ? undefined : planLeave();
-            const { b, live } = on;
-            if (on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: !live };
-            else {
-              const c = b.change!;
-              const board = c.board ? clockAt(Date.parse(c.board), h12) : null;
-              item.line = m().svcAtStop(c.svc, board && !live ? m().approx(board) : board, c.stop);
-            }
-          })
-          .catch((e: unknown) => console.error('day ride failed', e instanceof Error ? e.name : typeof e)),
+        rideNow(plan, here, nowMs).then((on) => {
+          if (on === null) return planLeave();
+          const { b } = on;
+          if (on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };
+          else {
+            const c = b.change!;
+            item.line = m().svcAtStop(c.svc, c.board ? m().approx(clockAt(Date.parse(c.board), h12)) : null, c.stop);
+          }
+        }),
       );
-    } else if (
-      plan?.board &&
-      plan.leave &&
-      (Date.parse(plan.board) > nowMs || (unsaid && nowMs < takenAsGoneMs({ ...plan, board: plan.board })))
-    )
-      item.leave = leaveOf(plan);
+    } else if (plan?.board && plan.leave && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) item.leave = leaveOf(plan);
     else pending.push(planLeave());
     items.push(item);
-    if (!state.missed.has(key)) prev = c;
+    prev = c;
 
-    async function planLeave(missed = false): Promise<void> {
+    async function planLeave(): Promise<void> {
       if (!((status === 'next' || status === 'later') && (from || (status === 'next' && here.lat !== null)))) return;
       const [setOff, ask] = status === 'next' ? [here, quiet] : [{ lat: null, lon: null }, quietLater];
       await tripAnswer(
@@ -164,7 +150,7 @@ export async function dayPlan(
         setOff,
         places,
         h12,
-        !missed && day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
+        day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
       )
         .then((a) => {
           item.leave = a.leave ?? null;

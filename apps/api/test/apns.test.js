@@ -164,7 +164,7 @@ test('a request goes to the right host with the topic, push type, priority, expi
   const live = apnsRequest(
     TOPIC,
     parseApnsToken(`apnsla:${LIVE_HEX}`),
-    livePush(liveActivityState(answer('riding-live')), 'update', 1000, true),
+    livePush(liveActivityState(answer('assumed-riding')), 'update', 1000, true),
     'jwt',
   );
   assert.equal(live.url, `https://api.push.apple.com/3/device/${LIVE_HEX}`);
@@ -263,7 +263,7 @@ test("the Live Activity's content-state comes from the card: before the bus, and
     late: false,
     staleAt: Date.parse('2026-08-27T01:06:30Z') / 1000,
   });
-  const riding = liveActivityState(answer('riding-live'));
+  const riding = liveActivityState(answer('assumed-riding'));
   const keys = Object.keys(riding).sort();
   for (const f of ['setup', 'free', 'missed', 'bus-gone', 'class-walk', 'change-riding', 'arrived', 'rest', 'home']) {
     const s = liveActivityState(answer(f));

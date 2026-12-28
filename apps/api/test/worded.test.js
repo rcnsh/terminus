@@ -110,7 +110,7 @@ test('the heading above the card says why you are going', async () => {
     zh(() => headingOf({ ...gap, dest: { ...gap.dest, label: '家' } })),
     '空档较长 · 回家',
   );
-  assert.equal(headingOf(await load('riding-there')), 'GEA1000 @ UTown', 'in the class, it is not the next one');
+  assert.equal(headingOf({ ...(await load('class-bus')), arrived: true }), 'GEA1000 @ UTown', 'in the class, it is not the next one');
   assert.equal(headingOf(await load('arrived')), 'COM 3');
   assert.equal(headingOf(await load('home')), 'Home');
   assert.equal(headingOf(await load('free')), null);
@@ -295,7 +295,7 @@ test('the glance of a trip marks an estimate and always fits, in both clocks and
     inPhase(late, 'due', h12).glance,
     inPhase(late, 'waiting', h12).glance,
     inPhase(late, 'missed', h12).glance,
-    inPhase(riding, 'riding', h12, { rec: { kind: 'boarded', at: 0, boarded: RIDE } }).glance,
+    inPhase(riding, 'riding', h12, { plan: RIDE }).glance,
   ];
   assert.deepEqual(glances(false), ['Leave ~10:36', 'R2 ~10:41', 'R2 ~10:41', 'Off ~10:36']);
   assert.deepEqual(glances(true), ['By ~10:36a', 'R2 ~10:41a', 'R2 ~10:41a', 'Off ~10:36a']);
@@ -310,10 +310,7 @@ test('the glance of a trip marks an estimate and always fits, in both clocks and
   const live = { ...late, leave: { ...late.leave, estimated: false } };
   assert.equal(inPhase(live, 'due').glance, 'Leave 10:36');
   assert.equal(inPhase(live, 'due', true).glance, 'Leave 10:36a');
-  assert.equal(
-    inPhase({ ...riding, quality: 'live' }, 'riding', false, { rec: { kind: 'boarded', at: 0, boarded: RIDE } }).glance,
-    'Off 10:36',
-  );
+  assert.equal(inPhase({ ...riding, quality: 'live' }, 'riding', false, { plan: RIDE }).glance, 'Off 10:36');
 });
 
 test('a leave-by on an old reading marks every time on the card, not only the title', async () => {
@@ -379,7 +376,7 @@ test('a public bus to a place keeps its fare mark on the one-line card', async (
 
 test('the ride says whether its arrival is an estimate', async () => {
   const riding = await load('riding');
-  const ride = (quality) => inPhase({ ...riding, quality }, 'riding', false, { rec: { kind: 'boarded', at: 0, boarded: RIDE } }).ride;
+  const ride = (quality) => inPhase({ ...riding, quality }, 'riding', false, { plan: RIDE }).ride;
   assert.equal(ride('live').estimated, false);
   assert.equal(ride('scheduled').estimated, true);
   assert.equal(ride('stale').estimated, true);

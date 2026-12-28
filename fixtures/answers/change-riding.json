@@ -8,7 +8,7 @@
     "confidence": 0
   },
   "quality": "scheduled",
-  "asOf": "2026-08-27T01:20:00.000Z",
+  "asOf": "2026-08-27T01:30:00.000Z",
   "arrivals": [],
   "arriveAt": "2026-08-27T01:55:38Z",
   "mode": "trip",
@@ -37,7 +37,7 @@
   "walkSpeedMs": 1.3,
   "card": {
     "kind": "trip",
-    "staleAt": "2026-08-27T01:35:00Z",
+    "staleAt": "2026-08-27T01:45:00Z",
     "crowd": null,
     "quality": "Estimated time",
     "leaveBy": null,
@@ -55,7 +55,7 @@
     "line": "On the R2 · change at Kent Vale ~09:38 to P",
     "actions": [],
     "warning": null,
-    "nextChangeAt": "2026-08-27T01:35:00Z",
+    "nextChangeAt": "2026-08-27T01:38:40Z",
     "ride": {
       "svc": "R2",
       "color": "#34a853",

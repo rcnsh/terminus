@@ -65,10 +65,16 @@
     "note": null,
     "estimate": null,
     "phase": "waiting",
-    "phaseText": "Change buses",
+    "phaseText": "At the stop",
     "glance": "P ~09:42",
     "line": "P ~09:42 at Kent Vale · arrive ~09:55 · 4 min early",
-    "actions": [],
+    "actions": [
+      {
+        "id": "skipped",
+        "label": "Not going",
+        "trip": "4:600:CG"
+      }
+    ],
     "warning": null,
     "nextChangeAt": "2026-08-27T01:42:30Z",
     "ride": null,

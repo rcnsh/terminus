@@ -56,9 +56,9 @@ test('two devices changing the day at once: the row ends as the object has it, w
 test('a write that lands late never puts an older record back', async () => {
   const { env } = await tripWorld();
   const day = (kind) => ({ date: TODAY, trips: { [TRIP]: { kind, at: FROZEN_NOW } } });
-  await writeDayRow(env.DB, 'u', day('left'), 20);
+  await writeDayRow(env.DB, 'u', day('arrived'), 20);
   await writeDayRow(env.DB, 'u', day('skipped'), 10);
-  assert.equal(rowOf(env).day.trips[TRIP].kind, 'left');
+  assert.equal(rowOf(env).day.trips[TRIP].kind, 'arrived');
   await writeDayRow(env.DB, 'u', { date: sgtDate(FROZEN_NOW + DAY_MS), trips: {} }, 1);
   await writeDayRow(env.DB, 'u', day('skipped'), 30);
   assert.deepEqual(rowOf(env).day.trips, {}, 'a new day beats any record of the day before');

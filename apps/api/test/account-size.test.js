@@ -91,12 +91,12 @@ async function fullestProfile(w) {
   }
 }
 
-async function boardEveryTrip(w) {
+async function planAndSkipEveryTrip(w) {
   for (let i = 0; i < 80; i++) {
     assert.equal(await save(w, [cls(560 + i, 'CG')], { home: { stops: ['PGP'] } }), 200);
     await w.must('GET', '/api/me/next?lat=1.2915&lon=103.7805');
     await w.must('GET', '/api/me/next');
-    await w.must('POST', '/api/me/signal', { kind: 'boarded' });
+    await w.must('POST', '/api/me/signal', { kind: 'skipped' });
   }
 }
 
@@ -120,7 +120,7 @@ async function widestPush(w) {
 
 test('the most an account with no email can hold in D1 is bounded, store by store', async () => {
   const w = await world();
-  await boardEveryTrip(w);
+  await planAndSkipEveryTrip(w);
   await resetAndStep(w);
   for (let i = 0; i < 7; i++) await w.call('POST', '/api/me/keys', { name: WIDE });
   for (let i = 0; i < 3; i++) await w.must('POST', '/api/me/pair-code', {});

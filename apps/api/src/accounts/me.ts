@@ -64,19 +64,8 @@ import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import {
-  PLATE_WINDOW_S,
-  SIGNALS,
-  type TripRecord,
-  clearTrip,
-  dayRowCurrent,
-  knownDay,
-  loadDay,
-  sgtDate,
-  updateTrip,
-} from '../answer/trip.ts';
+import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
-import { type PlateLookup, applySignal } from '../answer/signal.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
@@ -88,7 +77,6 @@ import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, 
 import { type ServiceBoard, departuresFrom } from '../answer/departures.ts';
 import { stopVia, viaText } from '../answer/via.ts';
 import { haversineM } from '../geo.ts';
-import { isoSeconds } from '../answer/format.ts';
 import { termNoticeFor } from '../ops/monitor.ts';
 import { WALK, sgt } from '../config.ts';
 import { landmark } from '../answer/landmarks.ts';
@@ -421,27 +409,6 @@ const onceReadable = (env: Env, userId: string, changed: Promise<unknown>, nowMs
     () => false,
   );
 
-async function plateAt(
-  env: Env,
-  ctx: ExecutionContext,
-  deps: MeDeps,
-  stopCode: string | undefined,
-  svc: string,
-  nowMs: number,
-  graph: Graph,
-): Promise<{ plate?: string; at?: string }> {
-  if (!stopCode) return {};
-  try {
-    const sa = (await deps.collectArrivals(env, ctx, [stopCode], nowMs, graph)).get(stopCode);
-    const near = (sa?.arrivals ?? [])
-      .filter((x) => x.svc === svc && x.plate && x.etaS !== null && x.etaS <= PLATE_WINDOW_S)
-      .sort((x, y) => x.etaS! - y.etaS!)[0];
-    return near?.plate && sa ? { plate: near.plate, at: isoSeconds(sa.fetchedAt + near.etaS! * 1000) } : {};
-  } catch {
-    return {};
-  }
-}
-
 const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   'DELETE /api/me': async ({ env, db, session, nowMs }) => {
     if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
@@ -645,20 +612,14 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const profile = await ownProfile(db, session);
     const asked = askOf(url);
     const here = { ...asked, at: fixIn(body) ?? asked.at };
-    if (kind === 'location') {
-      const rider = await loadRider(env, ctx, session.user.id, nowMs, {
-        profile,
-        day: knownDay(env, ctx, session.user.id, session.day, nowMs),
-      });
-      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, here, nowMs)));
-    }
     const day = await loadDay(env, session.user.id, nowMs);
     if (kind === 'away' || kind === 'back') {
+      const { skipped, done } = dayState(day);
       const items: { key: string; rec: TripRecord | null }[] =
         kind === 'away'
           ? classesOn(profile, nowMs)
-              .filter((c) => !day?.trips[classKey(c)])
-              .map((c) => ({ key: classKey(c), rec: { kind: 'skipped', at: nowMs, label: c.label, away: true } }))
+              .map((c) => ({ key: classKey(c), rec: { kind: 'skipped' as const, at: nowMs, label: c.label, away: true } }))
+              .filter(({ key }) => !skipped.has(key) && !done.has(key))
           : Object.entries(day?.trips ?? {})
               .filter(([, r]) => r.away)
               .map(([key]) => ({ key, rec: null }));
@@ -673,8 +634,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
     const isUndo = kind === 'reset' && Object.hasOwn(day?.trips ?? {}, key);
     if (key !== now.trip.key && !isUndo && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
-    const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
-    const rec = await applySignal(kind, key, now, day, profile, nowMs, plate);
+    const label = key === now.trip.key ? now.answer.dest?.label : classesOn(profile, nowMs).find((c) => classKey(c) === key)?.label;
+    const rec: TripRecord | null = kind === 'reset' ? null : { kind, at: nowMs, label };
     const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const next = await changed;

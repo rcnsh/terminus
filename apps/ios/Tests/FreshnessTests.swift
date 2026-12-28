@@ -82,7 +82,7 @@ private struct Kept: KeptAnswer {
             let shows = NowShows.of(
                 nearby: false, answer: trip, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
             #expect(shows.road(now: now).bus?.live == !failed)
-            for name in ["class-late", "riding-live"] {
+            for name in ["class-late", "assumed-riding"] {
                 let (a, now) = try golden(name, failed: failed)
                 let f = WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: now)
                 #expect(f.road.bus?.live == !failed, "\(name)")

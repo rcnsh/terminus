@@ -212,11 +212,11 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
 }
 
 @Test func theBackgroundRefreshReadsBothClocksTheSameWay() throws {
-    let (a, asOf) = try answer("riding")
+    let (a, asOf) = try answer("change-riding")
     let fetched = asOf.addingTimeInterval(86_400)
     #expect(Background.refreshAt((a, fetched), now: fetched, skew: -600) == fetched.addingTimeInterval(15 * 60))
     let change = try #require(a.nextChange)
-    let behind = asOf.addingTimeInterval(300)
+    let behind = asOf.addingTimeInterval(60)
     #expect(Background.refreshAt((a, behind), now: behind, skew: -600) == change.addingTimeInterval(600))
     let planChanges = try #require(a.planChanges)
     let ahead = change.addingTimeInterval(-100)

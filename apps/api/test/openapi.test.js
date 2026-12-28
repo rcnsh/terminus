@@ -514,7 +514,7 @@ const CASES = [
   ['POST /api/me/signal', 200, { auth: 'device', body: { kind: 'away' } }],
   ['POST /api/me/signal', 400, { auth: 'cookie', body: { kind: 'flew' } }],
   ['POST /api/me/signal', 400, { auth: 'cookie', body: { kind: 'skipped', trip: '1:2:NOPE' }, why: 'no such trip' }],
-  ['POST /api/me/signal', 409, { auth: 'anon', body: { kind: 'boarded' } }],
+  ['POST /api/me/signal', 409, { auth: 'anon', body: { kind: 'skipped' } }],
   ['POST /api/me/signal', 503, { auth: 'cookie', before: (w) => delete w.env.TRIPS, body: { kind: 'reset' } }],
   [
     'POST /api/me/step',

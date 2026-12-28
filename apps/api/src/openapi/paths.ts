@@ -1052,14 +1052,13 @@ export function paths(): Record<string, unknown> {
     '/api/me/signal': {
       post: {
         tags: ['Account'],
-        summary: 'Say what happened on the trip',
+        summary: 'Say what you plan for a trip',
         description:
-          'What happened on a trip, or a plan for today. Cards offer only plans: `skipped` (not going today), `away` ("Not on campus today", ' +
+          'A plan for today, as card actions offer: `skipped` (not going today), `away` ("Not on campus today", ' +
           'on an idle trip: every class left today) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
-          'happened: no answer is taken as on the planned bus a few minutes after it leaves. `boarded`, `missed`, `left` and `arrived` ' +
-          'still work, for older apps. `trip` is the key from a card action or /me/day; without it, the trip in progress. Recorded for the day ' +
-          'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat`, `lon` and `acc`), which older ' +
-          'Android apps send during a trip, records nothing: it is answered like `/api/me/next` from there.',
+          'happened: no answer is taken as on the planned bus a few minutes after it leaves. `trip` is the key from a card action ' +
+          'or /me/day; without it, the trip in progress. Recorded for the day on every device, and answered with the new `/api/me/next`. ' +
+          'Deleted at the end of the day.',
         operationId: 'meSignal',
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
@@ -1067,7 +1066,7 @@ export function paths(): Record<string, unknown> {
             type: 'object',
             required: ['kind'],
             properties: {
-              kind: { type: 'string', enum: ['boarded', 'missed', 'skipped', 'left', 'arrived', 'location', 'reset', 'away', 'back'] },
+              kind: { type: 'string', enum: ['skipped', 'reset', 'away', 'back'] },
               trip: { type: 'string' },
               lat: { type: 'number' },
               lon: { type: 'number' },
@@ -1078,7 +1077,7 @@ export function paths(): Record<string, unknown> {
               },
             },
           },
-          { kind: 'boarded', trip: '4:600:UTOWN' },
+          { kind: 'skipped', trip: '4:600:UTOWN' },
         ),
         responses: {
           '200': ok({ $ref: '#/components/schemas/MeAnswer' }),

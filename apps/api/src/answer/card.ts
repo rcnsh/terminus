@@ -14,7 +14,7 @@ import { m } from '../i18n.ts';
 export type CardKind = 'class' | 'trip' | 'rest' | 'arrived' | 'setup' | 'free';
 
 export interface CardAction {
-  id: 'boarded' | 'missed' | 'skipped' | 'arrived' | 'reset' | 'away' | 'back';
+  id: 'skipped' | 'reset' | 'away' | 'back';
   label: string;
   trip: string;
 }
@@ -35,7 +35,6 @@ export interface TripView {
   rec?: TripRecord;
   undo?: { key: string; label: string | null } | null;
   plan?: Plan | null;
-  assumed?: boolean;
   gone?: boolean;
   seenOn?: Plan;
   planChanged?: boolean;
@@ -626,16 +625,15 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
         line += ` · ${m().arriveLower(est(l.arrive), slackText((Date.parse(a.timing.classAt) - Date.parse(l.arrive)) / 1000))}`;
       glance = busGlance(l);
     } else if (phase === 'missed') {
-      const missed = trip.rec?.missed ? m().missedThe(at(trip.rec.missed)) : m().missedIt;
-      line = m().missedLine(missed, next, a.timing?.status === 'late' ? a.timing.text : null);
+      line = m().missedLine(m().missedIt, next, a.timing?.status === 'late' ? a.timing.text : null);
       glance = busGlance(l);
     }
     if (goneAt) {
       line = m().missedLine(m().busLeft(at(goneAt)), next, a.timing?.status === 'late' ? a.timing.text : null);
     }
   }
-  const onBus = trip.rec?.boarded ?? (trip.assumed ? trip.plan : null);
-  if (phase === 'riding' && onBus) {
+  const onBus = phase === 'riding' ? trip.plan : null;
+  if (onBus) {
     const c = onBus.change;
     const where = offStop(onBus) ?? (c ? c.stop : (a.dest?.label ?? m().yourStop));
     line = `${m().onThe(onBus.svc)}${onBus.arrive ? ` · ${c ? m().changeAtTime(where, approx(roughly(a), at(onBus.arrive)), c.svc) : m().offAtTime(where, approx(roughly(a), at(onBus.arrive)))}` : ''}`;
@@ -646,7 +644,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
   const actions: CardAction[] = [];
   const key = trip.key;
   if (key) {
-    if (a.dest?.why === 'class' && phase !== 'arrived' && phase !== 'riding' && trip.rec?.kind !== 'boarded')
+    if (a.dest?.why === 'class' && phase !== 'arrived' && phase !== 'riding')
       actions.push({ id: 'skipped', label: m().notGoing, trip: key });
     if (a.dest?.why === 'class' && phase === 'idle') actions.push({ id: 'away', label: m().notOnCampus, trip: key });
   }
@@ -667,17 +665,13 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
 
   return {
     phase,
-    phaseText: goneAt
-      ? m().phaseGone
-      : phase === 'waiting' && trip.rec?.boarded?.change
-        ? m().phaseChange
-        : (PHASE_TEXT[phase]?.() ?? null),
+    phaseText: goneAt ? m().phaseGone : (PHASE_TEXT[phase]?.() ?? null),
     glance,
     line,
     actions,
     warning: a.warning ?? null,
     nextChangeAt: next === undefined ? null : iso(next),
-    ride: phase === 'riding' && onBus ? rideWithChange(onBus, h12, roughly(a)) : null,
+    ride: onBus ? rideWithChange(onBus, h12, roughly(a)) : null,
     gone: goneAt !== null,
     walkTo: walkToOf(a, card.kind, phase),
   };

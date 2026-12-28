@@ -539,7 +539,7 @@ private func busRows(_ a: NextAnswer) throws -> [String] {
     #expect(short.card != nil && short.card?.ride == nil, "one stop is no ride")
 }
 
-@MainActor @Test(arguments: ["riding", "riding-live", "assumed-riding", "change-riding", "change-riding-second"])
+@MainActor @Test(arguments: ["riding", "assumed-riding", "change-riding", "change-riding-second"])
 func theRideIsDrawnInItsServicesColour(_ name: String) throws {
     var color: String?
     let ride = try goldenEdited(name) { o in editCard(&o) { c in color = (c["ride"] as? [String: Any])?["color"] as? String } }.card?.ride

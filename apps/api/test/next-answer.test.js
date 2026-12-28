@@ -343,7 +343,7 @@ test('a public second bus is looked for in the public graph, a shuttle one in th
 });
 
 test('riding counts the bus from its own feed: at a shared shelter, not the older one', async () => {
-  const { liveArrival, nextArrival } = await import('../src/answer/next.ts');
+  const { nextArrival } = await import('../src/answer/next.ts');
   const nowMs = Date.parse('2026-08-27T02:00:00Z');
   const pidx = indexGraph(GRAPH_PUBLIC);
   const alight = [...pidx.routes.get('151/1').pos.keys()][1];
@@ -365,11 +365,9 @@ test('riding counts the bus from its own feed: at a shared shelter, not the olde
       );
     },
   };
-  const b = { svc: '151', route: '151/1', paid: true, stop: 'x', board: null, arrive: null, alightCode: alight, plate: 'SBS1A' };
+  const b = { svc: '151', route: '151/1', paid: true, stop: 'x', board: null, arrive: null, alightCode: alight };
   const want = new Date(pub.fetchedAt + 240_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  assert.equal(await liveArrival({}, {}, deps, b, nowMs), want);
   assert.equal(await nextArrival({}, {}, deps, b, nowMs), want);
   pub.stale = true;
-  assert.equal(await liveArrival({}, {}, deps, b, nowMs), null, 'the public feed stale itself: no live time');
-  assert.equal(await nextArrival({}, {}, deps, b, nowMs), null);
+  assert.equal(await nextArrival({}, {}, deps, b, nowMs), null, 'the public feed stale itself: no live time');
 });
