@@ -199,7 +199,17 @@ internal class App : Application() {
 
     override fun getApplicationContext(): Context = this
 
-    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = files.getOrPut(name) { FakePrefs() }
+    @Volatile var breaks: String? = null
+    @Volatile var broke = 0
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+        val step = breaks
+        if (step != null && Throwable().stackTrace.any { "${it.className}.${it.methodName}".startsWith("sh.rcn.terminus.$step") }) {
+            broke++
+            throw IllegalStateException("$step is broken")
+        }
+        return files.getOrPut(name) { FakePrefs() }
+    }
 
     override fun getResources(): Resources? = if ((prefs.values["lang"] ?: Lang.AUTO) == Lang.AUTO) null else Resources(null, null, null)
 

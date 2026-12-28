@@ -962,7 +962,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (plan) {
                 val before = _state.value.answers[Target.Plan]
                 val changed = before != null && (before.destLabel != answer.destLabel || before.card?.phase != answer.card?.phase)
-                day.cardAnswered(place, due = changed || dayDue())
+                Refresher.afterSave { day.cardAnswered(place, due = changed || dayDue()) }
                 Refresher.scheduleNext(ctx, answer, fetchedAt)
             }
             answeredAt[s.target] = now

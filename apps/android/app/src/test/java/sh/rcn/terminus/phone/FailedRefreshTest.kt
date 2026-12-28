@@ -1,5 +1,6 @@
 package sh.rcn.terminus.phone
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -11,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.KeptCard
@@ -156,5 +158,40 @@ class FailedRefreshTest {
     fun aTripTheAppSaysIsOverEndsTheNotification() = runBlocking {
         val ended = withTimeout(5_000) { holdLive(600_000, Channel(), Store.answerChanges) { null } }
         assertFalse(ended)
+    }
+
+    @Test
+    fun workAfterAnAnswerIsSavedThatBreaksIsNotAFailedRefresh() {
+        val later = java.time.Instant.ofEpochMilli(p.srv.now + 600_000).toString()
+        for (step in listOf("Push.stale", "LeaveAlerts.arm", "LiveService\$Companion.armOwed")) {
+            for ((from, ask) in listOf("widget" to { background() }, "app" to ::foreground)) {
+                val asked = ask()
+                store.liveWakeOwed = true
+                p.app.broke = 0
+                p.app.breaks = step
+                asked.gets(Reply(200, card("saved").put("refreshAt", later).toString(), headers = p.srv.headers()))
+                p.app.breaks = null
+                val name = "$step, $from"
+                if (from == "widget" || step != "Push.stale") assertTrue("$name: it broke", p.app.broke > 0)
+                assertEquals(name, "saved", kept().destLabel)
+                assertFalse(name, kept().refreshFailed)
+                assertNull(name, store.lastError)
+                assertEquals(name, 0, store.refreshFailures)
+                assertEquals("$name: the steps after it still run", "armOwed" in step, store.liveWakeOwed)
+                if (from == "app") {
+                    val state = p.vm.state.value
+                    assertNull(name, state.error)
+                    assertEquals(name, "saved", state.nextAnswer?.destLabel)
+                    assertFalse(name, state.nextAnswer!!.refreshFailed)
+                }
+                p.answerAll()
+            }
+        }
+    }
+
+    @Test
+    fun workAfterAnAnswerIsSavedCanStillBeCancelled() {
+        Refresher.afterSave { error("broken") }
+        assertThrows(CancellationException::class.java) { Refresher.afterSave { throw CancellationException("left") } }
     }
 }

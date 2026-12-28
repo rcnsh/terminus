@@ -126,17 +126,15 @@ object Refresher {
             }
         }
         var fresh: NextAnswer? = null
+        var savedAt = 0L
         var overtaken = false
         val loc = Locator.lastKnown(ctx)
         val asked = System.currentTimeMillis()
         try {
             val api = Api(token, fast, hour12(ctx))
             val json = api.nextJson(Target.Plan, loc?.latitude, loc?.longitude, Locator.accOf(loc))
-            val now = System.currentTimeMillis()
-            val answer = store.saveAnswer(json, now, sentWith = token, askedAtMs = asked) ?: return null to false
-            fresh = answer
-            scheduleNext(ctx, answer, now)
-            if (Push.stale(ctx)) Push.sync(ctx)
+            savedAt = System.currentTimeMillis()
+            fresh = store.saveAnswer(json, savedAt, sentWith = token, askedAtMs = asked) ?: return null to false
         } catch (e: UpdateRequired) {
             overtaken = !failed(ctx, store, asked, token, e.message, retries = false)
         } catch (e: ApiError) {
@@ -151,6 +149,10 @@ object Refresher {
             throw e
         } catch (e: Exception) {
             overtaken = !failed(ctx, store, asked, token, L.s(R.string.offline))
+        }
+        if (fresh != null) {
+            scheduleNext(ctx, fresh, savedAt)
+            afterSave { if (Push.stale(ctx)) Push.sync(ctx) }
         }
         if (fresh != null && extras) return fresh to true
         if (fresh != null && extrasDue(ctx, store)) queueExtras(ctx)
@@ -303,9 +305,23 @@ object Refresher {
         return listOfNotNull(card?.nextChangeAtMs, card?.staleAtMs, leave, ride).filter { it > now }.minOrNull()
     }
 
+    internal inline fun afterSave(step: () -> Unit) {
+        try {
+            step()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("terminus", "a step after saving an answer failed", e)
+        }
+    }
+
     fun scheduleNext(ctx: Context, answer: NextAnswer, fetchedAt: Long) {
-        LeaveAlerts.arm(ctx, answer)
-        LiveService.armOwed(ctx, answer)
+        afterSave { LeaveAlerts.arm(ctx, answer) }
+        afterSave { LiveService.armOwed(ctx, answer) }
+        afterSave { armRefresh(ctx, answer, fetchedAt) }
+    }
+
+    private fun armRefresh(ctx: Context, answer: NextAnswer, fetchedAt: Long) {
         if (!active(ctx)) return
         val widget = widgetCount(ctx) > 0
         val store = Store(ctx)

@@ -29,6 +29,7 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +110,9 @@ object WidgetModes {
     val MODE_FETCHED = longPreferencesKey("mode-fetched")
     val MODE_ERROR = stringPreferencesKey("mode-error")
     val MODE_FAILED = booleanPreferencesKey("mode-failed")
+    val MODE_TAP = longPreferencesKey("mode-tap")
+    val MODE_KEPT = longPreferencesKey("mode-kept")
+    private val asked = AtomicLong()
 
     fun forget(prefs: MutablePreferences) {
         for (k in
@@ -120,6 +124,8 @@ object WidgetModes {
                 MODE_FETCHED,
                 MODE_ERROR,
                 MODE_FAILED,
+                MODE_TAP,
+                MODE_KEPT,
                 NearbySwap.FROM,
                 NearbySwap.TO,
                 NearbySwap.AT,
@@ -196,8 +202,11 @@ object WidgetModes {
 
     suspend fun show(ctx: Context, id: GlanceId, mode: Mode, fresh: Boolean) {
         val now = System.currentTimeMillis()
-        val same = currentMode(ctx, id).id == mode.id
+        var tap = 0L
         updateAppWidgetState(ctx, id) {
+            val same = Mode.of(it[MODE], it[MODE_LABEL]).id == mode.id
+            tap = number(it)
+            it[MODE_TAP] = tap
             it[MODE] = mode.id
             it[MODE_LABEL] = mode.label
             it[MODE_AT] = now
@@ -211,7 +220,7 @@ object WidgetModes {
         redrawWidgets(ctx)
         if (mode is Mode.To) Store(ctx).noteDestination(mode.dest, now)
         if (mode == Mode.Timetable) {
-            updateAppWidgetState(ctx, id) { it.remove(MODE_ERROR) }
+            updateAppWidgetState(ctx, id) { if (it[MODE_TAP] == tap) it.remove(MODE_ERROR) }
             try {
                 Refresher.refreshTapped(ctx)
             } finally {
@@ -220,10 +229,15 @@ object WidgetModes {
             return
         }
         try {
-            request(ctx, mode, fresh)?.let { (token, result) -> record(ctx, id, mode, token, result) }
+            var ask: Ask? = null
+            request(ctx, mode, fresh) {
+                    updateAppWidgetState(ctx, id) { ask = if (it[MODE_TAP] == tap) Ask(tap, number(it)) else null }
+                    ask != null
+                }
+                ?.let { (token, result) -> ask?.let { record(ctx, id, mode, token, it, result) } }
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
-                updateAppWidgetState(ctx, id) { gaveUp(it, now) }
+                updateAppWidgetState(ctx, id) { gaveUp(it, tap) }
                 redrawWidgets(ctx)
                 armChosen(ctx)
             }
@@ -233,15 +247,25 @@ object WidgetModes {
         armChosen(ctx)
     }
 
-    internal fun gaveUp(prefs: MutablePreferences, askedAt: Long) {
-        if (prefs[MODE_AT] != askedAt || prefs[MODE_ERROR] != UPDATING) return
+    internal fun gaveUp(prefs: MutablePreferences, tap: Long) {
+        if (prefs[MODE_TAP] != tap || prefs[MODE_ERROR] != UPDATING) return
         if (prefs[MODE_JSON] == null) prefs[MODE_ERROR] = L.s(R.string.couldnt_load) else prefs.remove(MODE_ERROR)
     }
 
-    private suspend fun request(ctx: Context, mode: Mode, fresh: Boolean): Pair<String, Result<JSONObject>>? {
+    private class Ask(val tap: Long?, val number: Long)
+
+    private fun number(prefs: Preferences): Long = asked.updateAndGet { maxOf(it, prefs[MODE_TAP] ?: 0, prefs[MODE_KEPT] ?: 0) + 1 }
+
+    private suspend fun request(
+        ctx: Context,
+        mode: Mode,
+        fresh: Boolean,
+        sending: suspend () -> Boolean,
+    ): Pair<String, Result<JSONObject>>? {
         val store = Store(ctx)
         val token = store.token ?: return null
         val loc = if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx)
+        if (!sending()) return null
         val api = Api(token, fast = true, hour12 = hour12(ctx))
         val result = runCatching {
             when (mode) {
@@ -257,11 +281,13 @@ object WidgetModes {
         return token to result
     }
 
-    private suspend fun record(ctx: Context, id: GlanceId, mode: Mode, sentWith: String, result: Result<JSONObject>) {
+    private suspend fun record(ctx: Context, id: GlanceId, mode: Mode, sentWith: String, ask: Ask, result: Result<JSONObject>) {
         updateAppWidgetState(ctx, id) {
             if (Store(ctx).token != sentWith) return@updateAppWidgetState
+            if (it[MODE_TAP] != ask.tap || ask.number <= (it[MODE_KEPT] ?: 0)) return@updateAppWidgetState
             result
                 .onSuccess { json ->
+                    it[MODE_KEPT] = ask.number
                     it[MODE_JSON] = json.toString()
                     it[MODE_FETCHED] = System.currentTimeMillis()
                     it.remove(MODE_ERROR)
@@ -277,11 +303,6 @@ object WidgetModes {
                         }
                 }
         }
-    }
-
-    private suspend fun currentMode(ctx: Context, id: GlanceId): Mode {
-        val prefs = getAppWidgetState(ctx, PreferencesGlanceStateDefinition, id)
-        return Mode.of(prefs[MODE], prefs[MODE_LABEL])
     }
 
     private class Chosen(val id: GlanceId, val mode: Mode, val at: Long, val fetchedAt: Long?, val json: String?) {
@@ -323,9 +344,22 @@ object WidgetModes {
     suspend fun refreshChosen(ctx: Context, staleOnly: Boolean = false) {
         val now = System.currentTimeMillis()
         for ((_, same) in due(chosen(ctx, now), now, staleOnly).groupBy { it.mode.id }) {
-            val (token, result) = request(ctx, same.first().mode, fresh = false) ?: return
-            for (c in same) record(ctx, c.id, c.mode, token, result)
+            if (!refresh(ctx, same.map { it.id }, same.first().mode)) return
         }
+    }
+
+    internal suspend fun refresh(ctx: Context, ids: List<GlanceId>, mode: Mode): Boolean {
+        val asks = mutableMapOf<GlanceId, Ask>()
+        val answered =
+            request(ctx, mode, fresh = false) {
+                for (id in ids) updateAppWidgetState(ctx, id) {
+                    if (Mode.of(it[MODE], it[MODE_LABEL]).id == mode.id) asks[id] = Ask(it[MODE_TAP], number(it))
+                }
+                asks.isNotEmpty()
+            }
+        val (token, result) = answered ?: return asks.isEmpty() && Store(ctx).token != null
+        for ((id, ask) in asks) record(ctx, id, mode, token, ask, result)
+        return true
     }
 
     suspend fun armChosen(ctx: Context) {
