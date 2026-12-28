@@ -3,7 +3,7 @@ import { GRAPH } from '../answer/graph.ts';
 import { shapeFor, type RouteShape } from '../map/campus.ts';
 import { type DayFile, dayKey, lineKeys, serviceDate, windowOf } from '../map/timelapse.ts';
 import { collecting } from './collect.ts';
-import { median } from './etamodel.ts';
+import { median } from '../median.ts';
 import { aeSql } from './analytics.ts';
 import { sharedColumns } from '../analytics-rows.ts';
 import { SGT_MS } from '../config.ts';
@@ -19,15 +19,14 @@ const SCORE_DAYS = 28;
 
 export const etaKey = (date: string) => `eta/${date}.json`;
 
-export interface Passing {
+interface Passing {
   svc: string;
   plate: string;
   stop: string;
   t: number;
-  seen?: number;
 }
 
-export interface Prediction {
+interface Prediction {
   t: number;
   svc: string;
   plate: string;
@@ -37,7 +36,7 @@ export interface Prediction {
   berth?: string;
 }
 
-export function departs(p: Pick<Prediction, 'berth'>): boolean {
+function departs(p: Pick<Prediction, 'berth'>): boolean {
   return !!p.berth?.toUpperCase().endsWith('-S');
 }
 
@@ -48,11 +47,11 @@ export interface Scored {
   hour: number;
 }
 
-export const ETA_V = 3;
+const ETA_V = 3;
 
-export const scoredNow = (head: R2Object | null) => head?.customMetadata?.v === String(ETA_V);
+const scoredNow = (head: R2Object | null) => head?.customMetadata?.v === String(ETA_V);
 
-export interface EtaDay {
+interface EtaDay {
   v: 1 | 2 | typeof ETA_V;
   date: string;
   predictions: number;
@@ -113,7 +112,7 @@ export function passingsOf(day: DayFile): Passing[] {
     };
     let odo = 0;
     let peak = 0;
-    const cross = ([t1, a1]: [number, number], d: number, dt: number, seen: number) => {
+    const cross = ([t1, a1]: [number, number], d: number, dt: number) => {
       const from = a1 + Math.max(0, peak - odo);
       odo += d;
       peak = Math.max(peak, odo);
@@ -124,7 +123,7 @@ export function passingsOf(day: DayFile): Passing[] {
           target = ((target % total) + total) % total;
           if (target <= a1) target += total;
         }
-        if (target > from && target <= a1 + d) out.push({ svc, plate, stop: code, t: Math.round(t1 + ((target - a1) / d) * dt), seen });
+        if (target > from && target <= a1 + d) out.push({ svc, plate, stop: code, t: Math.round(t1 + ((target - a1) / d) * dt) });
       }
     };
     let good: [number, number] | null = null;
@@ -132,7 +131,7 @@ export function passingsOf(day: DayFile): Passing[] {
     for (const fix of fixes) {
       const fromGood = good && drive(good, fix);
       if (good && fromGood != null) {
-        cross(good, fromGood, fix[0] - good[0], fix[0]);
+        cross(good, fromGood, fix[0] - good[0]);
         good = fix;
         run = [];
         continue;
@@ -146,7 +145,7 @@ export function passingsOf(day: DayFile): Passing[] {
       run.push(fix);
       if (run.length < (good && fix[0] - good[0] <= MAX_GAP_MS ? RUN_TO_MOVE : 2)) continue;
       odo = peak = 0;
-      for (let k = 1; k < run.length; k++) cross(run[k - 1], drive(run[k - 1], run[k])!, run[k][0] - run[k - 1][0], fix[0]);
+      for (let k = 1; k < run.length; k++) cross(run[k - 1], drive(run[k - 1], run[k])!, run[k][0] - run[k - 1][0]);
       good = fix;
       run = [];
     }
@@ -230,7 +229,7 @@ export async function predictionsFor(env: Env, date: string, nowMs: number, fetc
     .sort((a, b) => a.t - b.t);
 }
 
-export async function gunzipJson<T>(gz: ArrayBuffer): Promise<T> {
+async function gunzipJson<T>(gz: ArrayBuffer): Promise<T> {
   return (await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).json()) as T;
 }
 
@@ -272,7 +271,7 @@ export async function recordEta(env: Env, nowMs: number, fetchImpl: typeof fetch
   return null;
 }
 
-export const HORIZONS: { label: string; maxS: number }[] = [
+const HORIZONS: { label: string; maxS: number }[] = [
   { label: 'under 2 min', maxS: 120 },
   { label: '2 to 5 min', maxS: 300 },
   { label: '5 to 10 min', maxS: 600 },

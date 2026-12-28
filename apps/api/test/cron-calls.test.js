@@ -10,7 +10,6 @@ import { CALLS_KEPT, IDLE_SWEEP, runCron } from '../src/ops/monitor.ts';
 import { recordActive } from '../src/ops/usage.ts';
 import { recordSettings } from '../src/ops/settings.ts';
 import { recordEta } from '../src/ops/eta.ts';
-import { shadowEta } from '../src/ops/etashadow.ts';
 import { dayKey } from '../src/map/timelapse.ts';
 import { DAILY, EVERY_RUN, SLICES, clearDaily, clearOld } from '../src/ops/sweeps.ts';
 import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../src/timing.ts';
@@ -236,7 +235,6 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
     ...makeEnv(KV, makeAnalytics()),
     DB,
     FILES,
-    ETA_MODEL: 'shadow',
     ANALYTICS_TOKEN: 't',
     CF_ACCOUNT_ID: 'c',
   });
@@ -246,7 +244,6 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
     ['usage', () => recordActive(env, NOW)],
     ['settings', () => recordSettings(env, NOW)],
     ['eta', () => recordEta(env, NOW, noRows)],
-    ['etaModel', () => shadowEta(env, NOW, noRows)],
     ['daily clean-up', () => clearDaily(env, NOW, Infinity, (_name, fn) => fn())],
   ]) {
     const timing = new RequestTiming();
@@ -256,7 +253,7 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
   const total = Object.values(calls).reduce((a, b) => a + b);
   assert.deepEqual(
     [calls, total],
-    [{ usage: 4, settings: 4, eta: 60, etaModel: 146, 'daily clean-up': 42 }, 256],
+    [{ usage: 4, settings: 4, eta: 60, 'daily clean-up': 42 }, 110],
     'as docs/operations/monitoring.md says',
   );
   assert.ok(total <= CALLS_KEPT.afterReminders - CALLS_KEPT.heartbeat);

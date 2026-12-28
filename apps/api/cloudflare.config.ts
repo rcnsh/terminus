@@ -29,7 +29,6 @@ function site(mode: string | undefined) {
 			rl: { auth: "1001", public: "1002", me: "1003", mail: "1004", anon: "1005", map: "1006", pair: "1007", anonIp: "1008" },
 			env: {
 				TIMELAPSE_ENABLED: bindings.text("on"),
-				ETA_MODEL: bindings.text("shadow"),
 				TRIP_ROWS: bindings.text("off"),
 				KV_COPIES: bindings.text("off"),
 				APNS_TOPIC: bindings.text("sh.rcn.terminus"),
@@ -52,7 +51,6 @@ function site(mode: string | undefined) {
 			AE_DATASET: bindings.text("terminus_beta"),
 			TIMELAPSE_ENABLED: bindings.text("off"),
 			APNS_TOPIC: bindings.text("sh.rcn.terminus.beta"),
-			ETA_MODEL: bindings.text("off"),
 			TRIP_ROWS: bindings.text("on"),
 			KV_COPIES: bindings.text("on"),
 			...counted(WEB_ANALYTICS_TOKEN.beta),

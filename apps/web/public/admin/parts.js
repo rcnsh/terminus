@@ -108,7 +108,7 @@ export function Tiles({ children }) {
   return html`<div class="tiles" data-cols=${cols} data-alt=${cols % 2 ? null : cols / 2}>${children}</div>`;
 }
 
-export function Table({ cols, rows, sort: initial, empty = 'None.', limit = 0, onRow, isActive, caption }) {
+export function Table({ cols, rows, sort: initial, empty = 'None.', limit = 0, caption }) {
   const [sort, setSort] = useState(initial ?? null);
   const [all, setAll] = useState(false);
   const sorted = useMemo(() => {
@@ -153,11 +153,7 @@ export function Table({ cols, rows, sort: initial, empty = 'None.', limit = 0, o
           ${
             shown.length
               ? shown.map(
-                  (r, i) => html`<tr
-                  key=${r.key ?? i}
-                  class=${`${onRow ? 'pick' : ''} ${isActive?.(r) ? 'active' : ''}`}
-                  onClick=${onRow && (() => onRow(r))}
-                >
+                  (r, i) => html`<tr key=${r.key ?? i}>
                   ${cols.map(
                     (c) => html`<td class=${c.num ? 'num' : ''}>
                       ${
