@@ -711,7 +711,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'give the key a name, so you know what uses it': '给密钥起个名字，方便知道是谁在用',
   'no such key': '没有这个密钥',
   'no such device': '没有这台设备',
-  'trip tracking is not available': '行程跟踪暂不可用',
+  'trip tracking is not available': '行程功能暂不可用',
   'send trip (card.step.trip) and to: card.step.earlier or card.step.later as it is, or null for the best bus':
     '请发送 trip（card.step.trip）和 to：原样发送 card.step.earlier 或 card.step.later，或用 null 回到最佳班次',
   'no trip in progress to say that about': '目前没有进行中的行程',

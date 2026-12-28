@@ -219,7 +219,7 @@
     <string name="heading_appearance">外观</string>
     <string name="heading_your_trips">你的行程</string>
     <string name="just_now">刚刚</string>
-    <string name="keep_account">保留账户的</string>
+    <string name="keep_account">保留账户里的</string>
     <string name="later">稍后设置</string>
     <string name="leave_by">%1$s 前出发</string>
     <string name="leave_now">现在出发</string>
@@ -429,7 +429,7 @@
     <string name="which_setup_text">你想保留哪份课表和设置？</string>
     <string name="works_once">只能用一次，有效 10 分钟。</string>
     <string name="your_classes">你的课</string>
-    <string name="your_last_class">上一节课</string>
+    <string name="your_last_class">上一节课的地点</string>
     <string name="your_timetable">你的课表</string>
     <string name="your_timetable_sub">粘贴你的 NUSMods 分享链接。</string>
     <string name="busy_try_again">terminus 正忙，请一分钟后再试。</string>
@@ -562,7 +562,7 @@
     <string name="heading_from_nusmods">来自 NUSMods</string>
     <string name="heading_your_favourites">你的收藏</string>
     <string name="notify_leave_short">出发前 5 分钟</string>
-    <string name="live_notification_short">下一班巴士和抵达倒计时</string>
+    <string name="live_notification_short">下一班巴士和到达倒计时</string>
     <string name="heading_your_devices">你的设备</string>
     <string name="this_phone_tag">这部手机</string>
     <string name="auto">自动</string>
@@ -661,7 +661,7 @@
     <string name="which_setup_email">你正在登录 %1$s。</string>
     <string name="keep_account_hint">会替换这部手机上的</string>
     <string name="keep_account_hint_tablet">会替换这台平板上的</string>
-    <string name="keep_phone">保留这部手机的</string>
-    <string name="keep_phone_tablet">保留这台平板的</string>
-    <string name="keep_phone_hint">会替换账户的，你的所有设备都会更改</string>
+    <string name="keep_phone">保留这部手机上的</string>
+    <string name="keep_phone_tablet">保留这台平板上的</string>
+    <string name="keep_phone_hint">会替换账户里的内容，在你的所有设备上生效</string>
 </resources>

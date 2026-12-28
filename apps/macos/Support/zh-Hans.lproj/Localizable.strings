@@ -287,7 +287,7 @@
 "Thanks. Your feedback was sent." = "谢谢，你的反馈已发送。";
 "From" = "发件人";
 "Ideas or problems" = "想法或问题";
-"Keep this Mac's" = "保留这台 Mac 的";
+"Keep this Mac's" = "保留这台 Mac 上的";
 "Or open the link in the email and choose %@." = "或者打开邮件里的链接，选择 %@。";
 "Add an email to back up your settings and use other devices." = "添加邮箱，即可备份设置，并在其他设备上使用。";
 "Couldn't add it. Check your connection." = "无法添加。请检查网络连接。";
@@ -423,7 +423,7 @@
 "Send crash and performance reports" = "发送崩溃和性能报告";
 "Excludes your identity and location." = "不含你的身份信息和位置。";
 "Manage account" = "管理账户";
-"Replaces your account's on all your devices" = "会替换账户的，你的所有设备都会更改";
+"Replaces your account's on all your devices" = "会替换账户里的内容，在你的所有设备上生效";
 "You're signing in as %@." = "你正在登录 %@。";
 "What happened?" = "发生了什么？";
 "Finds your nearest stop" = "找到离你最近的车站";
@@ -434,5 +434,5 @@
 "5 min before you leave" = "出发前 5 分钟";
 "Which timetable and settings do you want to keep?" = "你想保留哪份课表和设置？";
 "Replaces what's on this Mac" = "会替换这台 Mac 上的";
-"Keep my account's" = "保留账户的";
+"Keep my account's" = "保留账户里的";
 "Your location" = "你的位置";
