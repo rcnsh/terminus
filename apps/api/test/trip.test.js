@@ -1537,9 +1537,14 @@ test('what an earlier version recorded today is read as nothing said, by the car
       const wake = await wakeCard(t.env, t.TRIPS);
       const there = await t.next(t.phone, atStop('UTOWN'));
       const onMac = await t.next(t.mac);
-      said.push({ card, day, wake: [wake.key, wake.wakeAt, wake.answer.card], there, onMac });
+      const elsewhere = await setup();
+      elsewhere.env.TRIP_ROWS = TRIP_ROWS;
+      if (rec) await updateTrip(elsewhere.env, userOf(elsewhere.env), { items: [{ key: FIRST, rec }] }, FROZEN_NOW);
+      const off = await (await elsewhere.signal(elsewhere.phone, { kind: 'away' })).json();
+      said.push({ card, day, wake: [wake.key, wake.wakeAt, wake.answer.card], there, onMac, off });
     }
     for (const s of said.slice(1)) assert.deepEqual(s, said[0]);
     assert.equal(said[0].onMac.card.phase, 'arrived', 'a class reached is recorded over it');
+    assert.notEqual(said[0].off.card.kind, 'class', 'not on campus leaves no class to go to');
   }
 });

@@ -64,7 +64,7 @@ import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
+import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
@@ -614,11 +614,12 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const here = { ...asked, at: fixIn(body) ?? asked.at };
     const day = await loadDay(env, session.user.id, nowMs);
     if (kind === 'away' || kind === 'back') {
+      const { skipped, done } = dayState(day);
       const items: { key: string; rec: TripRecord | null }[] =
         kind === 'away'
           ? classesOn(profile, nowMs)
-              .filter((c) => !day?.trips[classKey(c)])
-              .map((c) => ({ key: classKey(c), rec: { kind: 'skipped', at: nowMs, label: c.label, away: true } }))
+              .map((c) => ({ key: classKey(c), rec: { kind: 'skipped' as const, at: nowMs, label: c.label, away: true } }))
+              .filter(({ key }) => !skipped.has(key) && !done.has(key))
           : Object.entries(day?.trips ?? {})
               .filter(([, r]) => r.away)
               .map(([key]) => ({ key, rec: null }));
