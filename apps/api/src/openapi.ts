@@ -86,7 +86,7 @@ const ACCOUNT_PARAMETER = {
   required: false,
   schema: { type: 'string', example: '5d0c3e1f9a2b47c801234567' },
   description:
-    'The `accountTag` from GET /api/me. Signed in by the cookie, a request other than a GET must send it. Refused with 412 if it is not this session’s account.',
+    'The `accountTag` from GET /api/me. Signed in by the cookie, a request other than a GET must send it, and so must GET /api/me/export unless `account` is in the address. Refused with 412 if it is not this session’s account.',
 };
 const ACCOUNT_IN_ADDRESS = {
   name: 'account',
