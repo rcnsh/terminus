@@ -83,6 +83,13 @@ async function onSite(t, script, args, buses, onOutput = () => {}, hangs = null,
   return { code, signal, stdout, stderr, asked };
 }
 
+const interruptOn = (text) => {
+  let sent = false;
+  return (said, child) => {
+    if (!sent && said.includes(text)) sent = child.kill('SIGINT');
+  };
+};
+
 for (const [state, buses, said] of [
   ['idle', [200, { buses: [] }], 'idle check A1: 0 buses'],
   ['backing off', [500, {}], 'waiting 20 s'],
@@ -133,9 +140,7 @@ for (const [state, down] of [
   ['old positions', { available: true, stale: true, asOf: '2026-08-27T01:00:00Z', buses: [{ id: 'a', plate: 'PA1', along: 1 }] }],
 ]) {
   test(`record_buses backs off when the site answers with ${state} because the feed is down`, async (t) => {
-    const res = await onSite(t, 'record_buses', ['A1'], [200, down], (said, child) => {
-      if (said.includes('A1 failed (the feed is down), waiting 20 s')) child.kill('SIGINT');
-    });
+    const res = await onSite(t, 'record_buses', ['A1'], [200, down], interruptOn('A1 failed (the feed is down), waiting 20 s'));
     assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 1);
     assert.match(res.stdout, /\n0 readings, 0 of a moving bus; 1 requests failed\./);
   });
@@ -150,9 +155,7 @@ for (const [state, down] of [
       'record_eta',
       ['--out', join(dir, 'x'), 'A1'],
       () => [200, n++ ? down : up],
-      (said, child) => {
-        if (said.includes('failed (the feed is down), waiting 20 s')) child.kill('SIGINT');
-      },
+      interruptOn('failed (the feed is down), waiting 20 s'),
     );
     assert.equal(res.signal, null, res.stderr);
     assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 2);
@@ -167,9 +170,7 @@ test('record_eta backs off when a board has only old times because the feed is d
     'record_eta',
     ['--out', join(dir, 'x'), 'A1'],
     [200, { available: true, stale: false, buses: [{ id: 'a', plate: 'PA1', along: 1 }] }],
-    (said, child) => {
-      if (said.includes('failed (the feed is down), waiting 20 s')) child.kill('SIGINT');
-    },
+    interruptOn('failed (the feed is down), waiting 20 s'),
     null,
     { available: true, asOf: '2026-08-27T01:00:00Z', board: [{ svc: 'A1', etaS: 60, quality: 'stale', later: [] }] },
   );
