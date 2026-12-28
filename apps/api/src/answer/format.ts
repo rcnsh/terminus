@@ -1,4 +1,4 @@
-import type { Answer, Arrival, BusLeg, BusChange, Quality, ScoredOption, Stop } from '../types.ts';
+import type { Answer, Arrival, Boarding, BusLeg, BusChange, Quality, ScoredOption, Stop } from '../types.ts';
 import { LABEL_MAX, PUBLIC, WALK, isMeasured } from '../config.ts';
 import { svcName } from './public.ts';
 import { m } from '../i18n.ts';
@@ -105,6 +105,8 @@ export function walkVerdict(
 
 export const paidOf = (o: { svc: string; paid?: true }): { paid?: true; route?: string } =>
   o.paid ? { paid: true, ...(o.svc !== svcName(o.svc) ? { route: o.svc } : {}) } : {};
+
+export const busToCatch = (a: Pick<Answer, 'leave' | 'boarding'>): Boarding | null => a.leave ?? a.boarding ?? null;
 
 export function legOf(o: ScoredOption, endWalkS = 0): BusLeg {
   const timed = o.quality !== 'unknown';

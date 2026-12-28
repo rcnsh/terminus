@@ -1,11 +1,11 @@
-import type { Leave } from '../types.ts';
+import type { Boarding } from '../types.ts';
 import { WALK } from '../config.ts';
 import { type Plan, secondBusOf, tripEnd } from './trip.ts';
 import { WAIT_EARLY_MS } from './phase.ts';
 
 export const SAME_BUS_MS = 3 * 60_000;
 
-export function planOfLeave(l: Leave | null | undefined, located: boolean, alightCode: string): Plan | null {
+export function planOfLeave(l: (Boarding & { at?: string }) | null | undefined, located: boolean, alightCode: string): Plan | null {
   if (!l?.svc || !l.board) return null;
   const change = secondBusOf(l, alightCode);
   if (change) {
@@ -64,7 +64,7 @@ export function choosePlan({ stored, made, located, atItsStop = false, walkToIts
   const guessed = located && !atItsStop && stored !== undefined && !stored.located && ahead;
   const frozen = !guessed && stored?.board && nowMs >= Math.min(at(stored.board), at(stored.leave)) ? stored : null;
   if (frozen) return { bus: frozen, save: false };
-  if (!located && stored?.located && ahead) return { bus: sameBus(stored, made) ? made : stored, save: false };
+  if (!located && stored?.located && ahead) return { bus: !stored.leave || sameBus(stored, made) ? made : stored, save: false };
 
   const outOfReach =
     located && !atItsStop && walkToItsStopS !== null && nowMs + walkToItsStopS * 1000 > at(stored?.board) + WALK.dwellS * 1000;

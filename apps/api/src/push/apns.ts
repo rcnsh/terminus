@@ -268,6 +268,7 @@ export function liveActivityState(a: MeAnswer & { card: Card }): LiveActivitySta
   const ride = card.ride;
   const j = card.journey;
   const leave = a.leave ?? null;
+  const bus = leave ?? a.bus ?? null;
   const svc = ride?.svc ?? j?.bus?.svc ?? leave?.svc ?? null;
   const onBoard = card.phase === 'riding' || card.phase === 'arrived';
   return {
@@ -284,8 +285,8 @@ export function liveActivityState(a: MeAnswer & { card: Card }): LiveActivitySta
     off: ride ? (ride.stops.at(-1)?.name ?? null) : j ? (j.off ?? j.toStop) : (leave?.off ?? leave?.toStop ?? null),
     leaveAt: onBoard ? null : epochS(leave?.at),
     departAt: ride ? epochS(ride.board) : epochS(j?.boardAt ?? leave?.board),
-    arriveAt: ride ? epochS(ride.arrive) : epochS(leave?.arrive),
-    estimated: Boolean(leave?.estimated),
+    arriveAt: ride ? epochS(ride.arrive) : epochS(bus?.arrive),
+    estimated: Boolean(bus?.estimated),
     gone: card.gone,
     late: card.late,
     staleAt: epochS(card.staleAt),

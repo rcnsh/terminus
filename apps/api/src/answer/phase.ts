@@ -4,6 +4,7 @@ import { haversineM } from '../geo.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { headwayMs } from './departures.ts';
+import { busToCatch } from './format.ts';
 import { HOME_BY_MIN, LATE_GRACE_MIN } from '../timetable/profile.ts';
 
 export const DUE_MS = 5 * 60_000;
@@ -304,8 +305,9 @@ function phaseFor(a: MeAnswer, rec: TripRecord | undefined, c: Clock, w: Where):
   if (rec?.kind === 'missed') return 'missed';
   if (rec?.kind === 'arrived') return 'arrived';
   const leaveAt = a.leave?.at ? Date.parse(a.leave.at) : null;
-  const code = a.leave?.stopCode ?? a.stop.code;
-  if (code && a.leave?.svc && w.atStop(code) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true))) return 'waiting';
+  const bus = busToCatch(a);
+  const code = bus?.stopCode ?? a.stop.code;
+  if (code && bus?.svc && w.atStop(code) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true))) return 'waiting';
   if (rec?.kind === 'left') return 'heading';
   if (leaveAt === null) return 'idle';
   if (c.reached(leaveAt, true)) return 'heading';

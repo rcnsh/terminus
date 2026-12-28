@@ -16,6 +16,7 @@ import {
   updateTrip,
 } from '../src/answer/trip.ts';
 import { ASSUME_MS, DUE_MS, RIDE_GRACE_MS, WAIT_EARLY_MS } from '../src/answer/phase.ts';
+import { liveActivityState } from '../src/push/apns.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { answerWake, loadWake } from '../src/answer/rider.ts';
 import { answerFor, collectArrivals } from '../src/answer/answer.ts';
@@ -317,6 +318,29 @@ test('/api/me/day: on the bus, the arrival is the card’s, marked when it is no
   const plain = await riding(FEED);
   assert.equal(plain.row.onBus.estimated, true, 'no plate to follow');
   assert.deepEqual(plain.alone, [], 'nor a board to read for it');
+});
+
+test('a trip home on a bus known only by its headway: waiting at the stop, a plan kept and a ride recorded, with no time to leave by', async () => {
+  const t = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
+  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  t.clock(FROZEN_NOW + 121 * 60_000);
+  const here = atStop('UTOWN');
+  const a = await t.next(t.phone, here);
+  assert.equal(a.leave, null);
+  assert.equal('boarding' in a, false);
+  assert.equal(a.card.phase, 'waiting');
+  assert.equal(a.card.leaveBy, `${a.bus.svc} at ~${clockAt(Date.parse(a.bus.board))}`);
+  const live = liveActivityState(a);
+  assert.deepEqual([live.leaveAt, live.arriveAt, live.estimated], [null, Date.parse(a.bus.arrive) / 1000, true]);
+  const { plans } = await loadDay(t.env, userOf(t.env), Date.now());
+  assert.equal(plans['home:660'].board, a.bus.board);
+  assert.equal('leave' in plans['home:660'], false);
+  const mac = await t.next(t.mac);
+  assert.equal(mac.leave, null, 'nor is one made up from the plan on another device');
+  const res = await t.call(`/api/me/signal${here}`, { method: 'POST', token: t.phone, body: { kind: 'boarded' } });
+  const riding = await res.json();
+  assert.equal(riding.card.phase, 'riding');
+  assert.equal(riding.card.ride.svc, a.bus.svc);
 });
 
 test('/api/me/day: anything not done yet can be taken off today, the trip home too, and put back', async () => {

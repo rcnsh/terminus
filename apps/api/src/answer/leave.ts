@@ -1,4 +1,4 @@
-import type { ArriveBy, BusChange, Candidate, Graph, Leave, ScoredOption, StopArrivals } from '../types.ts';
+import type { ArriveBy, Boarding, BusChange, Candidate, Graph, Leave, ScoredOption, StopArrivals } from '../types.ts';
 import { PUBLIC, TRANSFER, WALK } from '../config.ts';
 import { legRideS, readyS } from './resolve.ts';
 import { type Departure, type ServiceBoard, departuresFrom, headwayMs, nextDeparture, serviceBoard } from './departures.ts';
@@ -79,24 +79,7 @@ export function leaveBy(f: LeaveInput): Leave | null {
     if (!b || b.quality === 'unknown') return null;
     const at = b.fromMs + (b.boardFromS ?? b.boardS) * 1000 - walkMs(b);
     if (at - f.nowMs < NOW_S * 1000) return null;
-    const endWalkS = f.endWalk?.(b) ?? 0;
-    return {
-      at: isoSeconds(at),
-      estimated: b.quality === 'scheduled',
-      ...(b.quality === 'stale' ? { stale: true as const } : {}),
-      svc: svcName(b.svc),
-      stop: shortStop(b.stop.name),
-      stopCode: b.stop.code,
-      board: isoSeconds(b.fromMs + b.boardS * 1000),
-      arrive: isoSeconds(b.fromMs + b.totalS * 1000),
-      note: null,
-      walkS: b.walkS,
-      rideS: b.rideS,
-      ...offOf(b),
-      ...(endWalkS > 0 ? { endWalkS } : {}),
-      ...paidOf(b),
-      ...(b.change ? { change: busChange(b) } : {}),
-    };
+    return { at: isoSeconds(at), ...boardingOf(f, b) };
   }
 
   const legs: Leg[] = f.options.length ? f.options : fallbackLegs(f.candidates, f.graph);
@@ -137,6 +120,31 @@ export function leaveBy(f: LeaveInput): Leave | null {
   if (!late) return null;
   const { reach: _reach, ...first } = late;
   return { ...unranked(first), at: isoSeconds(first.opens ? first.ms : Math.min(first.ms, f.nowMs)) };
+}
+
+function boardingOf(f: LeaveInput, b: ScoredOption): Boarding {
+  const endWalkS = f.endWalk?.(b) ?? 0;
+  return {
+    estimated: b.quality === 'scheduled',
+    ...(b.quality === 'stale' ? { stale: true as const } : {}),
+    svc: svcName(b.svc),
+    stop: shortStop(b.stop.name),
+    stopCode: b.stop.code,
+    board: isoSeconds(b.fromMs + b.boardS * 1000),
+    arrive: isoSeconds(b.fromMs + b.totalS * 1000),
+    note: null,
+    walkS: b.walkS,
+    rideS: b.rideS,
+    ...offOf(b),
+    ...(endWalkS > 0 ? { endWalkS } : {}),
+    ...paidOf(b),
+    ...(b.change ? { change: busChange(b) } : {}),
+  };
+}
+
+export function boardingNow(f: LeaveInput): Boarding | null {
+  const b = f.options[0];
+  return f.walkAllS !== null || f.arriveBy || !b || b.quality === 'unknown' ? null : boardingOf(f, b);
 }
 
 interface LegLeave {

@@ -1,4 +1,4 @@
-import type { Arrival, BusLeg, Crowd, Dest, Leave, MeAnswer, Quality } from '../types.ts';
+import type { Arrival, Boarding, BusLeg, Crowd, Dest, MeAnswer, Quality } from '../types.ts';
 import { clockAt, slackText } from '../clock.ts';
 import { type Plan, type Phase, type Ride, type TripRecord, isHomeKey, offStop, rideOf } from './trip.ts';
 import { type Change, DUE_MS, LEAVE_GAP_MS } from './phase.ts';
@@ -7,7 +7,7 @@ import type { StepTarget } from './step.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { targetStops } from './landmarks.ts';
-import { isoSeconds as iso, mins, named, shortStop } from './format.ts';
+import { busToCatch, isoSeconds as iso, mins, named, shortStop } from './format.ts';
 import { routeColor } from '../map/campus.ts';
 import { WALK } from '../config.ts';
 import { m } from '../i18n.ts';
@@ -202,7 +202,7 @@ export function cardFor(
   nowMs = Date.parse(a.asOf),
 ): Card {
   const card = baseCard(a, h12);
-  const l = a.leave ?? null;
+  const l = busToCatch(a);
   if (trip.key && trip.phase === 'waiting' && l?.svc && l.board)
     card.leaveBy = m().busAt(named({ svc: l.svc, paid: l.paid }), approx(roughLeave(l), clockAt(Date.parse(l.board), h12)));
   const notice = feedDownSince !== null && QUALITY[a.quality] ? m().feedDown(clockAt(feedDownSince, h12)) : null;
@@ -533,7 +533,7 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
   return card;
 }
 
-const andChange = (l: Leave): string => (l.change ? m().andChange(l.change.from, l.change.svc) : '');
+const andChange = (l: Boarding): string => (l.change ? m().andChange(l.change.from, l.change.svc) : '');
 
 const PHASE_TEXT: Record<Phase, (() => string) | null> = {
   idle: null,
@@ -547,7 +547,7 @@ const PHASE_TEXT: Record<Phase, (() => string) | null> = {
 
 const approx = (estimated: boolean | undefined, clock: string) => (estimated ? m().approx(clock) : clock);
 
-const roughLeave = (l: Leave | null): boolean => Boolean(l?.estimated || l?.stale);
+const roughLeave = (l: Boarding | null): boolean => Boolean(l?.estimated || l?.stale);
 
 const GLANCE_MAX = 12;
 
@@ -609,12 +609,12 @@ function markFare({ label, bus }: MeAnswer): string {
 function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, nowMs: number): Pick<Card, PhaseKeys> {
   const at = (t: string) => clockAt(Date.parse(t), h12);
   const short = (t: string, rough: boolean) => shortClock(Date.parse(t), h12, rough);
-  const l = a.leave ?? null;
+  const phase = trip.phase;
+  const l = phase === 'waiting' ? busToCatch(a) : (a.leave ?? null);
   const est = (iso: string) => approx(roughLeave(l), at(iso));
   const svc = l?.svc ?? null;
   const marked = svc ? named({ svc, paid: l?.paid }) : null;
-  const phase = trip.phase;
-  const busGlance = (leave: Leave) => (svc ? `${svc} ${leave.board ? short(leave.board, roughLeave(leave)) : m().now}` : m().walkNow);
+  const busGlance = (leave: Boarding) => (svc ? `${svc} ${leave.board ? short(leave.board, roughLeave(leave)) : m().now}` : m().walkNow);
 
   const goneAt = trip.gone && phase === 'heading' && trip.key && l ? (trip.plan?.board ?? null) : null;
   const label = markFare(a);
@@ -633,7 +633,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     const next = marked ? `${marked}${l.board ? ` ${est(l.board)}` : ''}` : m().walk;
     if (phase === 'idle' || phase === 'due') {
       line = `${card.leaveBy ?? m().leaveNow} · ${marked && l.stop ? m().svcFrom(marked, l.stop) : m().walk}`;
-      const by = short(l.at, roughLeave(l));
+      const by = short(a.leave!.at, roughLeave(l));
       glance = m().leaveGlance(by);
       if (glance.length > GLANCE_MAX) glance = m().leaveGlanceShort(by);
     } else if (phase === 'heading' || phase === 'waiting') {

@@ -76,7 +76,8 @@ answer from there without creating a tap record.
 ## Keeping a promise about a bus
 
 A plan can be saved as the trip becomes due, or sooner from a phone's
-location. A widget with no location inherits the located plan. Where
+location. A widget with no location inherits the located plan,
+unless its bus may come at any moment and so has no leave time. Where
 it finds the same bus it can use current times. `sameBus` checks service
 and boarding stop, a departure within three minutes, and the connecting
 service and stop if any. A live reading can replace an estimate without

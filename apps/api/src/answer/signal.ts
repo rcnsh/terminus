@@ -3,7 +3,7 @@ import type { Planned } from './next.ts';
 import type { Outcome } from '../accounts/outcomes.ts';
 import { type Profile, classKey, classesOn } from '../timetable/profile.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
-import { isoSeconds } from './format.ts';
+import { busToCatch, isoSeconds } from './format.ts';
 import { type DayRecord, type SignalKind, type TripRecord, isHomeKey, laterChange, leaveOf, secondBusOf } from './trip.ts';
 
 export type PlateLookup = (stopCode: string | undefined, svc: string, graph: Graph) => Promise<{ plate?: string; at?: string }>;
@@ -33,7 +33,7 @@ export async function applySignal(
   const current = key === now.trip.key;
   const p = current ? now.trip.plan : null;
   const gone = p?.board ? Date.parse(p.board) <= nowMs + 60_000 : false;
-  const l = current ? (gone && p ? leaveOf(p) : now.answer.leave) : null;
+  const l = current ? (gone && p ? leaveOf(p) : busToCatch(now.answer)) : null;
   const label = current ? (now.answer.dest?.label ?? undefined) : classesOn(profile, nowMs).find((c) => classKey(c) === key)?.label;
   let rec: TripRecord | null;
   switch (kind) {

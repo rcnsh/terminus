@@ -6,7 +6,7 @@ import { publicCodeOf, shuttleCalls, svcName } from './public.ts';
 import { blankAnswer, buildAnswer, shortStop } from './format.ts';
 import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pickAlt, scoreOptions, wholeWalk } from './resolve.ts';
 import { logAnswer, logBoard } from '../ops/analytics.ts';
-import { type LeaveInput, departureOf, departures, leaveBy, publicLeave } from './leave.ts';
+import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, publicLeave } from './leave.ts';
 import { stepFrom } from './step.ts';
 import { loadCrowdRisk, recordCrowds } from './crowd.ts';
 import { planTransfers } from './transfer.ts';
@@ -160,6 +160,8 @@ export async function answerFor(
     crowdRisk,
   };
   answer.leave = leaveBy(leaveInput);
+  const boarding = answer.leave ? null : boardingNow(leaveInput);
+  if (boarding) answer.boarding = boarding;
   if (input.step) Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
 
   if (input.log !== false)

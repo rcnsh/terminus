@@ -28,7 +28,7 @@ import { GRAPH } from './graph.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { sgt } from '../config.ts';
-import { blankAnswer, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
+import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
 import { atHome } from './residences.ts';
 import { footM, paceSpeed } from './walk.ts';
@@ -300,7 +300,7 @@ export async function tripAnswer(
     ...(step ? { step } : {}),
   };
   const answer = await deps.answerFor(env, ctx, input, dest.label, nowMs);
-  const offWalkS = offWalk(walks, answer.leave?.toCode);
+  const offWalkS = offWalk(walks, busToCatch(answer)?.toCode);
   const onFoot = answer.foot && venueWalkS <= MAX_VENUE_WALK_S ? isoSeconds(nowMs + answer.foot.s * 1000) : null;
   const timing = !dest.trip
     ? null
@@ -538,7 +538,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
     update.watch = { userId, at: wakeAt };
   }
-  const { endWalk: _endWalk, upcoming: _upcoming, beforeClass: _beforeClass, ...shown } = full;
+  const { endWalk: _endWalk, upcoming: _upcoming, beforeClass: _beforeClass, boarding: _boarding, ...shown } = full;
   return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt };
 }
 
@@ -616,7 +616,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const planning = async (): Promise<TripPlan & { save?: boolean; drop?: boolean }> => {
     const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, prefs.earlier.has(key), stepOf(key));
     const stored = day?.plans?.[key];
-    const made = planOfLeave(fresh.leave, located, dest.to);
+    const made = planOfLeave(busToCatch(fresh), located, dest.to);
     const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;
     const atItsStop = located && itsStop !== undefined && haversineM(lat!, lon!, itsStop.lat, itsStop.lon) <= AT_STOP_M;
     const walkToItsStopS = located && itsStop ? footM(lat!, lon!, itsStop) / paceSpeed(profile.walkPace) : null;
