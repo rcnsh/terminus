@@ -92,6 +92,18 @@ class SpokenTest {
     }
 
     @Test
+    fun anEstimatedTimeToGetOffIsSpokenAsAbout() {
+        val a = golden("riding")
+        val at = clock(a.card!!.ride!!.arriveMs)
+        val said = { estimated: Boolean ->
+            val card = a.card.copy(ride = a.card.ride!!.copy(estimated = estimated))
+            Spoken.summary(true, a.copy(card = card), null, card.staleAtMs!! - 60_000, clock = clock)
+        }
+        assertTrue(said(true), said(true).contains("Off at UTown at about $at"))
+        assertTrue(said(false), said(false).contains("Off at UTown at $at"))
+    }
+
+    @Test
     fun anOldRideIsSpokenAsOldAndNamesNoStopToGetOffAt() {
         val a = golden("riding")
         val said = Spoken.summary(true, a, null, a.card!!.staleAtMs!!, clock = clock)
