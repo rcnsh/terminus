@@ -47,7 +47,8 @@ boarding margin when [scoring a bus](answers.md).
 ### Did the rider catch it?
 
 At 09:44, three minutes after the planned departure, with no explicit
-record for that trip, there are three possibilities.
+record for that trip, there are three possibilities. A bus known only
+by its headway gets those three minutes from the end of its window.
 
 | Evidence | What the card can say |
 | --- | --- |
@@ -81,7 +82,8 @@ answer from there without creating a tap record.
 ## Keeping a promise about a bus
 
 A plan can be saved as the trip becomes due, or sooner from a phone's
-location. A widget with no location inherits the located plan. Where
+location. A widget with no location inherits the located plan,
+unless its bus may come at any moment and so has no leave time. Where
 it finds the same bus it can use current times. `sameBus` checks service
 and boarding stop, a departure within three minutes, and the connecting
 service and stop if any. A live reading can replace an estimate without
@@ -128,7 +130,8 @@ when it predates what the rider can still catch. Check
 
 "Not going" skips one trip, with Undo available for ten minutes.
 "Not on campus" marks today's entries that have no record yet with
-an `away` flag on the skip. Coming back clears only those entries.
+an `away` flag on the skip, and keeps each class as skipped in the
+[outcomes](#what-survives-midnight). Coming back clears only those entries.
 For example, if the rider skipped a tutorial before marking the day
 away, restoring the day must leave that tutorial skipped. A reset
 removes the named record. The [signal handler](../../apps/api/src/accounts/me.ts)
@@ -254,7 +257,7 @@ The export reads the object. See [row writes](../../apps/api/test/trip-rows.test
 records for 35 days. They carry the start of the day instead of the
 instant of the action. A `left` signal counts as boarded. Merely
 recognising a ride gives no outcome. Three misses of a class in
-30 days can suggest an earlier bus. Three skips in a row can suggest
-turning off reminders. A declined suggestion waits 30 days.
+30 days can suggest an earlier bus. Skipping the last three times it
+ran can suggest turning off reminders. A declined suggestion waits 30 days.
 [Outcome tests](../../apps/api/test/outcomes.test.js) cover the
 distinction between a day's actions and persistent preferences.

@@ -149,7 +149,9 @@ choose a later bus.
 use a known ride or plan for the next class. Otherwise only the next
 class uses the current location. Later ones use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
-same [gate](feeds.md) as the card. A failed leave calculation leaves
+same [gate](feeds.md) as the card. A ride with a known plate reads the
+board where you get off, as the card does: one stop, or none within
+15 seconds of the card. A failed leave calculation leaves
 the row visible. The whole list can be reused within the same minute
 for the same account, profile, day record, clock, preferences, rough
 location and language. This is separate from the two-minute allowance

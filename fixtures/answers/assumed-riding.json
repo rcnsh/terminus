@@ -51,7 +51,7 @@
     "estimate": null,
     "phase": "riding",
     "phaseText": "On the bus",
-    "glance": "Off 09:15",
+    "glance": "Off ~09:15",
     "line": "On the D2 · off at UTown ~09:15",
     "actions": [],
     "warning": null,
@@ -92,7 +92,8 @@
         }
       ],
       "board": "2026-08-27T01:06:00Z",
-      "arrive": "2026-08-27T01:15:30Z"
+      "arrive": "2026-08-27T01:15:30Z",
+      "estimated": true
     },
     "gone": false,
     "walkTo": null,

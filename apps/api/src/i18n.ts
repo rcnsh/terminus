@@ -95,6 +95,8 @@ const en = {
   walkLabel: ((t: string) => `Walk · ${t}`) as Fn<[string]>,
   noBusWalk: ((t: string) => `No bus · walk ${t}`) as Fn<[string]>,
   servicesEnded: 'Services ended for the night',
+  noBusThere: 'No bus goes there from here',
+  noBusWalkTo: ((t: string, dest: string | null) => `No bus goes there · ${t} walk to ${dest ?? 'there'}`) as Fn<[string, string | null]>,
   isAWalk: ((dest: string | null, t: string) => `${dest ?? 'It'} is a ${t} walk`) as Fn<[string | null, string]>,
   endedWalkTo: ((t: string, dest: string | null) => `Services ended · ${t} walk to ${dest ?? 'there'}`) as Fn<[string, string | null]>,
   busNoLive: ((svc: string) => `${svc} has no live times`) as Fn<[string]>,
@@ -156,6 +158,7 @@ const en = {
   svcFrom: ((svc: string, stop: string) => `${svc} from ${stop}`) as Fn<[string, string]>,
   walk: 'walk',
   leaveGlance: ((t: string) => `Leave ${t}`) as Fn<[string]>,
+  leaveGlanceShort: ((t: string) => `By ${t}`) as Fn<[string]>,
   svcAtStop: ((svc: string, t: string | null, stop: string) => `${svc} ${t ? `${t} ` : ''}at ${stop}`) as Fn<
     [string, string | null, string]
   >,
@@ -205,7 +208,6 @@ const en = {
   atStop: ((stop: string) => `at ${stop}`) as Fn<[string]>,
   busTime: ((svc: string, t: string) => `${svc} ${t}`) as Fn<[string, string]>,
   homeFrom: ((from: string) => `Home, from ${from}`) as Fn<[string]>,
-  homeAfterClass: 'Home after your last class',
 
   dayStarts: ((t: string) => `Day starts ${t}`) as Fn<[string]>,
   doneForToday: 'Done for today',
@@ -254,7 +256,7 @@ const en = {
   youreAt: ((stop: string) => `You're at ${stop}`) as Fn<[string]>,
   setUpHint: 'Send lat/lon for nearby buses, or ?to= a stop or venue',
 
-  suggestQuiet: ((label: string, n: number) => `You've skipped ${label} ${n} weeks running. Stop reminders for it?`) as Fn<
+  suggestQuiet: ((label: string, n: number) => `You've skipped ${label} ${n} times in a row. Stop reminders for it?`) as Fn<
     [string, number]
   >,
   stopReminders: 'Stop reminders',
@@ -265,7 +267,7 @@ const en = {
   noThanks: 'No thanks',
   oneEarlierNote: 'One bus earlier, as you chose for this class.',
   mayBeFull: ((svc: string, stop: string) => `${svc} may be full at ${stop}.`) as Fn<[string, string]>,
-  soOneEarlier: ((svc: string, stop: string) => `One bus earlier because ${svc} is often busy at ${stop}.`) as Fn<[string, string]>,
+  soOneEarlier: ((svc: string, stop: string) => `One bus earlier because ${svc} is often packed at ${stop}.`) as Fn<[string, string]>,
 
   nusmodsNoAnswer: ((mods: string) => `NUSMods didn't respond for ${mods}. Nothing was changed. Try again in a minute.`) as Fn<[string]>,
   modsNoClasses: ((mods: string, many: boolean, term: string) => `${mods} ${many ? 'have' : 'has'} no classes in ${term}`) as Fn<
@@ -433,6 +435,8 @@ const zh: Msgs = {
   walkLabel: (t) => `步行 · ${t}`,
   noBusWalk: (t) => zs`无巴士 · 步行${t}`,
   servicesEnded: '今晚已停运',
+  noBusThere: '这里没有巴士前往目的地',
+  noBusWalkTo: (t, dest) => (dest ? zs`没有巴士前往 · 步行${t}${zhTo(dest)}` : zs`没有巴士前往 · 步行${t}`),
   isAWalk: (dest, t) => (dest ? zs`步行${t}${zhTo(dest)}` : zs`步行${t}`),
   endedWalkTo: (t, dest) => (dest ? zs`已停运 · 步行${t}${zhTo(dest)}` : zs`已停运 · 步行${t}`),
   busNoLive: (svc) => zs`${svc}暂无实时时间`,
@@ -489,6 +493,7 @@ const zh: Msgs = {
   svcFrom: (svc, stop) => zs`在${stop}搭${svc}`,
   walk: '步行',
   leaveGlance: (t) => zs`${t}出发`,
+  leaveGlanceShort: (t) => zs`${t}走`,
   svcAtStop: (svc, t, stop) => zs`在${stop}搭${t ? zs`${t}的` : ''}${svc}`,
   walkThereNow: '现在走过去',
   walkNow: '现在走',
@@ -533,7 +538,6 @@ const zh: Msgs = {
   atStop: (stop) => zs`在${stop}`,
   busTime: (svc, t) => zs`${t}的${svc}`,
   homeFrom: (from) => zs`回家，从${from}出发`,
-  homeAfterClass: '最后一节课后回家',
 
   dayStarts: (t) => zs`一天从${t}开始`,
   doneForToday: '今天结束了',
@@ -583,7 +587,7 @@ const zh: Msgs = {
   youreAt: (stop) => zs`你在${stop}`,
   setUpHint: '发送 lat/lon 查看附近的巴士，或用 ?to= 指定车站或地点',
 
-  suggestQuiet: (label, n) => zs`你已经连续${n} 周没去${label}。要停止提醒吗？`,
+  suggestQuiet: (label, n) => zs`你已经连续${n} 次没去${label}。要停止提醒吗？`,
   stopReminders: '停止提醒',
   keepThem: '继续提醒',
   suggestEarlier: (label, n) => zs`这个月你有${n} 次没赶上去${label}的巴士。以后提早一班出发吗？`,

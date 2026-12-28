@@ -1,4 +1,4 @@
-import type { Env, FeedState, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
+import type { Env, FeedState, Leave, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
 import type { MeDeps } from './answer.ts';
 import {
   MAX_VENUE_WALK_S,
@@ -28,7 +28,7 @@ import { GRAPH } from './graph.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { sgt } from '../config.ts';
-import { blankAnswer, isoSeconds, mins, shortStop } from './format.ts';
+import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
 import { atHome } from './residences.ts';
 import { footM, paceSpeed } from './walk.ts';
@@ -39,6 +39,7 @@ import {
   type Plan,
   type DayRecord,
   type TripUpdate,
+  boardingOf,
   busGraph,
   dayState,
   endOfDayMs,
@@ -52,11 +53,14 @@ import {
 import {
   AT_STOP_M,
   type Aboard,
+  type At,
   type Lookups,
+  type OnBus,
   type TripIn,
   type TripPlan,
   answerPhase,
   phaseOf,
+  rideNow,
   secondLeavesMs,
   tripPhase,
 } from './phase.ts';
@@ -300,10 +304,13 @@ export async function tripAnswer(
     ...(step ? { step } : {}),
   };
   const answer = await deps.answerFor(env, ctx, input, dest.label, nowMs);
-  const offWalkS = offWalk(walks, answer.leave?.toCode);
-  const timing = dest.trip
-    ? timingFor(answer.arriveAt, dest.trip, offWalkS ?? venueWalkS, nowMs, h12, answer.leave?.estimated === true)
-    : null;
+  const offWalkS = offWalk(walks, busToCatch(answer)?.toCode);
+  const onFoot = answer.foot && venueWalkS <= MAX_VENUE_WALK_S ? isoSeconds(nowMs + answer.foot.s * 1000) : null;
+  const timing = !dest.trip
+    ? null
+    : onFoot
+      ? timingFor(onFoot, dest.trip, 0, nowMs, h12)
+      : timingFor(answer.arriveAt, dest.trip, offWalkS ?? venueWalkS, nowMs, h12, answer.bus?.estimated === true);
   const endWalkSOff = offWalkS ?? endWalkS;
   const endWalk = endWalkSOff > 0 ? { endWalk: { s: endWalkSOff, inLeave: input.arriveBy != null } } : {};
   return { ...answer, mode: 'trip', dest: destOf(dest), timing, places, ...endWalk };
@@ -313,19 +320,18 @@ function onCampus(lat: number, lon: number): boolean {
   return GRAPH.stops.some((s) => haversineM(lat, lon, s.lat, s.lon) <= ON_CAMPUS_M);
 }
 
-function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
-  const l = a.leave;
+export function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
+  const l = busToCatch(a) ?? a.bus;
   if (!l?.svc || !l.stop) return null;
   const buses = [
     { svc: l.svc, route: l.route ?? l.svc, stop: l.stop, graph: busGraph(l) },
     ...(l.change ? [{ svc: l.change.svc, route: l.change.svc, stop: l.change.stop, graph: GRAPH }] : []),
   ];
-  for (const b of buses) {
-    const ends = serviceEndsAt(b.graph, b.route, nowMs);
-    if (ends === null || ends <= nowMs || ends - nowMs > LAST_BUS_WARN_MS) continue;
-    return m().lastBus(b.svc, b.stop, Math.max(1, Math.round((ends - nowMs) / 60_000)));
-  }
-  return null;
+  const [first] = buses
+    .map((b) => ({ ...b, ends: serviceEndsAt(b.graph, b.route, nowMs) ?? Infinity }))
+    .filter(({ ends }) => ends > nowMs && ends - nowMs <= LAST_BUS_WARN_MS)
+    .sort((x, y) => x.ends - y.ends);
+  return first ? m().lastBus(first.svc, first.stop, Math.max(1, Math.round((first.ends - nowMs) / 60_000))) : null;
 }
 
 function undoOf(day: DayRecord | null, nowMs: number): TripView['undo'] {
@@ -382,11 +388,7 @@ function classTiming(
   if (!dest.trip || !end) return { timing: null, words: null };
   const walks = endWalks(dest, paceSpeed(profile.walkPace));
   const timing = timingFor(end, dest.trip, offWalk(walks, offCode) ?? walks.venueWalkS, nowMs, h12, !live);
-  const words = timing
-    ? timing.status === 'late'
-      ? timing.text
-      : slackText((Date.parse(timing.classAt) - Date.parse(timing.reachAt!)) / 1000)
-    : null;
+  const words = timing ? slackText((Date.parse(timing.classAt) - Date.parse(timing.reachAt!)) / 1000) : null;
   return { timing, words };
 }
 
@@ -418,10 +420,17 @@ function ridingAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
   };
 }
 
+const changeLeave = (c: Plan, boardMs: number, live: boolean): Leave => ({
+  at: isoSeconds(boardMs),
+  ...boardingOf(c),
+  estimated: !live,
+  walkS: 0,
+});
+
 function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places: PlaceChip[], h12: boolean, profile: Profile): MeAnswer {
   const c = b.change!;
   const boardMs = c.board ? Date.parse(c.board) : nowMs;
-  const wait = mins(Math.max(0, (boardMs - nowMs) / 1000));
+  const wait = etaText(Math.max(0, (boardMs - nowMs) / 1000), live ? 'live' : 'scheduled');
   const end = c.arrive;
   const parts = [m().changeCap(offStop(b) ?? c.stop)];
   if (end) parts.push(m().arriveAt(roughClock(Date.parse(end), live && !c.estimated, h12)));
@@ -429,12 +438,12 @@ function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
   if (words) parts.push(words);
   const stop = indexGraph(GRAPH).byCode.get(c.stopCode ?? '');
   return {
-    ...blankAnswer(nowMs, `${c.svc} · ${live ? wait : m().approx(wait)}`, parts.join(' · ')),
+    ...blankAnswer(nowMs, `${c.svc} · ${wait}`, parts.join(' · ')),
     stop: { code: c.stopCode ?? '', name: stop?.name ?? c.stop, confidence: 0.9 },
     quality: live ? 'live' : 'scheduled',
     departsAt: c.board,
     arriveAt: end ?? undefined,
-    leave: { ...leaveOf(c), at: isoSeconds(boardMs), estimated: !live, walkS: 0 },
+    leave: changeLeave(c, boardMs, live),
     mode: 'trip',
     dest: destOf(dest),
     timing,
@@ -481,7 +490,7 @@ function thereAnswer(
   const end = dest.trip?.endMin !== undefined ? endOf(dest.trip) : undefined;
   const early = dest.trip && sgt(nowMs).minutes < dest.trip.arriveByMin;
   const place = !dest.trip || dest.trip.place;
-  const label = early ? m().youreThere : place ? m().atPlace(dest.label) : m().inClass(dest.trip!.label);
+  const label = clampLabel(early ? m().youreThere : place ? m().atPlace(dest.label) : m().inClass(dest.trip!.label));
   const when = early
     ? place
       ? m().atPlace(dest.label)
@@ -494,6 +503,7 @@ function thereAnswer(
     ...blankAnswer(nowMs, label, detail || m().youreThere),
     quality: 'live',
     arrived: true,
+    ...(early && !place ? { beforeClass: true as const } : {}),
     leave: null,
     mode: 'trip',
     dest: destOf(dest),
@@ -539,7 +549,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
     update.watch = { userId, at: wakeAt };
   }
-  const { endWalk: _endWalk, upcoming: _upcoming, ...shown } = full;
+  const { endWalk: _endWalk, upcoming: _upcoming, beforeClass: _beforeClass, boarding: _boarding, boardBy: _boardBy, ...shown } = full;
   return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt };
 }
 
@@ -617,7 +627,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const planning = async (): Promise<TripPlan & { save?: boolean; drop?: boolean }> => {
     const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, prefs.earlier.has(key), stepOf(key));
     const stored = day?.plans?.[key];
-    const made = planOfLeave(fresh.leave, located, dest.to);
+    const made = planOfLeave(busToCatch(fresh), located, dest.to);
     const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;
     const atItsStop = located && itsStop !== undefined && haversineM(lat!, lon!, itsStop.lat, itsStop.lon) <= AT_STOP_M;
     const walkToItsStopS = located && itsStop ? footM(lat!, lon!, itsStop) / paceSpeed(profile.walkPace) : null;
@@ -630,12 +640,12 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
       classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
       nowMs,
     });
-    const kept = bus && bus !== made && rec?.kind !== 'missed';
+    const kept = bus && bus !== made && rec?.kind !== 'missed' && (bus.leave || atItsStop);
     const answer: MeAnswer = kept
       ? {
           ...fresh,
-          leave: { ...leaveOf(bus), stale: true },
-          steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, fresh.leave, fresh.steps?.moved ?? false, key, nowMs),
+          ...keptBus(bus, fresh, nowMs, h12),
+          steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
         }
       : fresh;
     return { fresh, answer, bus, save, drop };
@@ -719,6 +729,56 @@ function feedLookups(env: Env, ctx: ExecutionContext, deps: MeDeps, nowMs: numbe
     liveArrival: (b) => liveArrival(env, ctx, deps, b, nowMs),
     secondBus: (b) => secondBus(env, ctx, deps, b, nowMs),
     nextArrival: (b) => nextArrival(env, ctx, deps, b, nowMs),
+  };
+}
+
+export function rideToday(env: Env, ctx: ExecutionContext, deps: MeDeps, b: Plan, at: At, nowMs: number): Promise<OnBus> {
+  const feed = feedLookups(env, ctx, deps, nowMs);
+  let board: string | undefined;
+  const oneBoard = (code: string | undefined) => Boolean(b.plate && b.alightCode && code) && (board ??= code) === code;
+  const read = <T>(may: boolean, ask: () => Promise<T>, otherwise: T): Promise<T> =>
+    may
+      ? ask().catch((e: unknown) => {
+          console.error('day ride board failed', e instanceof Error ? e.name : typeof e);
+          return otherwise;
+        })
+      : Promise.resolve(otherwise);
+  return rideNow(b, at, nowMs, {
+    liveArrival: (x) => read(Boolean(x.plate) && oneBoard(x.alightCode), () => feed.liveArrival(x), null),
+    secondBus: (x) => read(oneBoard(x.change!.stopCode), () => feed.secondBus(x), { change: x.change!, live: false }),
+    nextArrival: (x) => read(oneBoard(x.alightCode), () => feed.nextArrival(x), null),
+  });
+}
+
+function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial<MeAnswer> {
+  const leave = leaveOf(b);
+  if (leave) return { leave: { ...leave, stale: true } };
+  const { note: _note, offCode: _offCode, ...bus } = boardingOf(b);
+  const end = tripEnd(b);
+  const code = b.stopCode ?? '';
+  const wait = etaText(Math.max(0, (Date.parse(b.board!) - nowMs) / 1000), 'scheduled');
+  const said = [b.stop, end ? m().arriveAt(roughClock(Date.parse(end), false, h12)) : null, m().estimated];
+  return {
+    label: clampLabel(`${b.svc} · ${wait}`),
+    detail: said.filter(Boolean).join(' · '),
+    stop: { code, name: indexGraph(busGraph(b)).byCode.get(code)?.name ?? b.stop, confidence: 0.9 },
+    quality: 'scheduled',
+    departsAt: b.board,
+    arriveAt: end,
+    ...(fresh.stop.code === code ? {} : { arrivals: [] }),
+    ...(fresh.bus ? {} : { alt: null, altBus: null }),
+    foot: undefined,
+    leave: null,
+    boarding: { ...boardingOf(b), stale: true },
+    bus: {
+      ...bus,
+      svc: b.svc,
+      stop: b.stop,
+      stopCode: code,
+      walkS: b.walkS ?? 0,
+      rideS: b.rideS ?? 0,
+      estimated: true,
+    },
   };
 }
 

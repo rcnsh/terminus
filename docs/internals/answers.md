@@ -127,7 +127,7 @@ radius used to recognise a [trip phase](trips.md).
 | `stale` | An earlier measured arrival, with the original fetch time |
 | `scheduled` | A shuttle estimate from headways or an operator timetable from LTA |
 | `unknown` | No usable time, including an unreadable service or an unavailable feed |
-| `ended` | No service at this time |
+| `ended` | No service at this time, or no bus that goes there |
 
 Only measured times can become stale. An estimate from an old board
 remains an estimate. A failed feed must never turn into a healthy empty
@@ -148,9 +148,10 @@ When the feed lists a last bus, project the next one by the headway
 at that bus's time. Repeat until the close, adjusting across changes of
 hour. A projection past the close is lost. Without a live anchor, use
 a window a headway wide from when the person can reach the stop, cut at
-the close. The card uses the midpoint. The leave time allows for the
-far end. With a 12-minute gap and no other information that is a
-six-minute expected wait and twelve minutes to budget.
+the close. The card uses the midpoint. A class's leave time allows
+for the far end. Without a class there is no leave time, as the bus
+may come first thing. With a 12-minute gap and no other information
+that is a six-minute expected wait and twelve minutes to budget.
 
 For a class the windows align with the latest acceptable boarding time.
 They can extend beyond the ordinary one-day horizon. Before opening,
@@ -266,10 +267,10 @@ catch now?" Estimated and stale times stay marked, even on a saved plan.
 already requested. A bus with a plate and crowd reading due within two
 minutes counts once per stop and Singapore half hour. Group by service,
 stop, kind of day and half hour. At least ten samples with half or more
-packed means often busy. Allow the previous bus unless `fullBusMargin`
-is off, in which case only warn. Lookup failures leave the answer usable.
-A single bus's current load and this historical risk answer different
-questions. See [leave](../../apps/api/test/leave.test.js) and
+packed means often packed. Allow the previous bus unless `fullBusMargin`
+is off, in which case only warn. With a change this covers the first bus.
+Lookup failures leave the answer usable. A single bus's current load and
+this historical risk answer different questions. See [leave](../../apps/api/test/leave.test.js) and
 [crowd](../../apps/api/test/crowd.test.js) tests.
 
 ### Which arrival is on the card?

@@ -31,7 +31,8 @@
     "arrive": "2026-08-27T01:34:00Z",
     "estimated": true,
     "toStop": "College Gr",
-    "paid": true
+    "paid": true,
+    "route": "151/2"
   },
   "altBus": {
     "svc": "P",
@@ -105,7 +106,7 @@
     "phase": "idle",
     "phaseText": null,
     "glance": "151 约 09:04",
-    "line": "151 · 约 4 分钟 · IT",
+    "line": "151 ($) · 约 4 分钟 · IT",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-08-27T01:04:30Z",

@@ -148,7 +148,11 @@
     "suggestion": null,
     "ride": null,
     "gone": false,
-    "walkTo": null,
+    "walkTo": {
+      "name": "PGP",
+      "lat": 1.291765,
+      "lon": 103.780419
+    },
     "notice": null,
     "h12": false,
     "journey": {
