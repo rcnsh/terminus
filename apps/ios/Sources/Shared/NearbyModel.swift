@@ -16,6 +16,7 @@ struct NearbyModel {
 
     var stops: [NearbyStop]? { all.map { WidgetSwap.order($0, swap, now: now) } }
     var first: NearbyStop? { stops?.first }
+    var running: Bool { stops?.prefix(3).contains { s in s.board.contains { $0.etaS != nil } } ?? false }
 
     func busesAt(_ stop: NearbyStop) -> [StopBus] {
         NearbyBoard.buses(stop, fetchedAt: fetchedAt ?? .distantPast, now: now, skew: skew)

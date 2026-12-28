@@ -85,6 +85,17 @@ private func model(
     #expect(model(stops, at: fetched).redraws(both: true, until: at(3_600)).isEmpty)
 }
 
+@Test func busesAtTheNearestThreeStopsKeepTheWidgetRefreshing() throws {
+    let empty = try ["A", "B", "C"].map { try stop($0) }
+    let busy = try stop("D", board: running)
+    for i in 0...3 {
+        var stops = empty
+        stops.insert(busy, at: i)
+        #expect(model(stops, at: fetched).running == (i < 3), "at \(i)")
+    }
+    #expect(!model(empty, at: fetched).running)
+}
+
 @Test func aSwapIsUndoneOnlyWhileItHolds() {
     let kept = WidgetSwap.Swap(from: "A", to: "B", at: fetched)
     #expect(WidgetSwap.pressed(kept, from: "A", to: "B", now: at(60)) == nil)

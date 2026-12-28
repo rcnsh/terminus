@@ -80,7 +80,7 @@ struct NearbyProvider: TimelineProvider {
             let both = family == .systemMedium || family == .systemLarge
             moments.append(f.addingTimeInterval(WidgetMode.nearbyOld + 1))
             moments += model.redraws(both: both, until: horizon)
-            running = model.drawn(both: both, at: now).contains { s in s.board.contains { $0.etaS != nil } }
+            running = model.running
         }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =
