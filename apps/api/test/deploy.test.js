@@ -71,17 +71,18 @@ test('the beta shares no database, store, bucket, limit, dataset, Worker or doma
   }
 });
 
-test('each site answers on its address and its old one, which older apps still call', () => {
+test('each site answers on its own address alone', () => {
   const detached = 'a deploy detaches any domain missing here, taking it offline with every app that still calls it';
-  assert.deepEqual(STABLE.domains, ['terminus.run', 'terminus.rcn.sh'], detached);
-  assert.deepEqual(BETA.domains, ['beta.terminus.run', 'beta.terminus.rcn.sh'], detached);
+  assert.deepEqual(STABLE.domains, ['terminus.run'], detached);
+  assert.deepEqual(BETA.domains, ['beta.terminus.run'], detached);
 });
 
 test('sign-in email comes from an address the email binding may send from', () => {
   for (const w of [STABLE, BETA]) {
     assert.equal(w.env.EMAIL_FROM.value, 'login@terminus.run');
-    assert.ok(
-      w.env.EMAIL.allowedSenderAddresses.includes(w.env.EMAIL_FROM.value),
+    assert.deepEqual(
+      w.env.EMAIL.allowedSenderAddresses,
+      [w.env.EMAIL_FROM.value],
       'outside the allowed senders every send fails, and nobody can sign in by email',
     );
   }

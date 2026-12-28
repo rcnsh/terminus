@@ -1,13 +1,14 @@
-# Keep the old domains for older apps
+# Give each site one address
 
 The project can take `terminus.run` with it on handover. The owner's
 `rcn.sh` stays with the owner. A fallback that sends a session token to
-the old domain would cross that boundary.
+another domain would cross that boundary, so each app calls only its own
+site and each Worker answers on one domain.
 
-During the move, a connection failure on campus could prevent every
-request to the new domain. A single fallback kept apps usable until
-network filters reclassified it. From 3.6.0 the apps have no backup.
-Older builds still need both domains attached.
+This file's name comes from the move to `terminus.run`, when apps could
+retry on an `rcn.sh` address because some campus networks refused the new
+domain. The apps that did so are out of use. The cost is that a network
+which blocks `terminus.run` blocks the app, with no second address to try.
 
 Never fall back from a test or mistyped address. It could send a test
 write to a live account. [Current routing](../operations/addresses.md)

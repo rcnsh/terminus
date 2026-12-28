@@ -143,16 +143,6 @@ export function fakeAeRows(q, nowMs) {
       { fingerprint: 'c9d0', version: '3.4.3', os: 'macOS 26.1', n: 2 },
     ];
   }
-  if (is('legacy')) {
-    return [
-      { what: 'address', client: 'android/3.2.0', route: '/api/me/next', n: 412, last: ago(3) },
-      { what: 'address', client: 'android/3.2.0', route: '/download/latest.json', n: 38, last: ago(5) },
-      { what: 'address', client: 'mac/3.1.2', route: '/download/appcast.xml', n: 29, last: ago(30) },
-      { what: 'address', client: 'browser', route: '/', n: 17, last: ago(50) },
-      { what: 'path', client: 'android/2.5.0', route: '/me/next', n: 6, last: ago(200) },
-      { what: 'outdated', client: 'android/2.6.3', route: '/api/me/next', n: 3, last: ago(400) },
-    ];
-  }
   if (is('apikey')) {
     const used = [...KEYS.filter(([, , , n]) => n), ['demo-key-gone', '', '', 80]];
     if (q.includes(`${COL.apikey.route} AS route`)) {

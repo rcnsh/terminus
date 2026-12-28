@@ -45,8 +45,6 @@ export interface Env {
   RL_ANON_IP?: RateLimit;
   RL_PAIR?: RateLimit;
   PUBLIC_ORIGIN?: string;
-  LINK_ORIGIN?: string;
-  MOVE_PAGES?: string;
   AE_DATASET?: string;
   LTA_ACCOUNT_KEY?: string;
   TIMELAPSE?: DurableObjectNamespace;
