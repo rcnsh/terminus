@@ -1137,7 +1137,7 @@ export function paths(): Record<string, unknown> {
           'when there is nothing to show (no trip), its Live Activity already shows a quiet change, or it registered with `alerts: false`, a background push (`content-available: 1`) with the same `kind` and `phase`. ' +
           'Its Live Activity is sent `liveactivity` pushes, `event` `update` or `end` with the trip as `content-state`; with none running, one is started when the trip is due or missed (`event: start` to its `apnsstart:` token, once per trip and iPhone; see docs/internals/notifications.md). ' +
           "The week before a semester starts, a device whose account imported an older semester's timetable is sent the reminder to import the new one. " +
-          "The Android app from 2.5.0 (by its `x-terminus-client` header) gets only `{kind: 'term'}` and fetches the words from GET /api/me/notice; older Android apps and the web app get `{kind: 'term', title, body, zhTitle, zhBody}`, a notification to show as it is; an iPhone gets an alert in its language with the same fields beside `aps`. " +
+          "The Android app gets only `{kind: 'term'}` and fetches the words from GET /api/me/notice; the web app gets `{kind: 'term', title, body, zhTitle, zhBody}`, a notification to show as it is; an iPhone gets an alert in its language with the same fields beside `aps`. " +
           'A push address lives on one session; one the push service no longer knows is dropped.',
         operationId: 'mePushRegister',
         requestBody: jsonBody(

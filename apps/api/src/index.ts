@@ -439,6 +439,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       case '/api/lines':
         return await handleLines(env, ctx, nowMs);
       default:
+        if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
         if (env.ASSETS && (req.method === 'GET' || req.method === 'HEAD')) {
           if (url.pathname === '/') return markBeta(preloadChinese(await landingPage(req, env.ASSETS, env, nowMs, ctx)), env);
           if (signInFirst(req, url))
