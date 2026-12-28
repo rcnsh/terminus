@@ -393,6 +393,8 @@ class Store(context: Context) {
         return answer.copy(refreshFailed = prefs.getBoolean(KEY_FAILED, false)) to prefs.getLong(KEY_FETCHED, 0)
     }
 
+    fun failedAnswer(): NextAnswer? = synchronized(Store) { lastAnswer()?.first?.takeIf { it.refreshFailed } }
+
     enum class Failure {
         First,
         Again,

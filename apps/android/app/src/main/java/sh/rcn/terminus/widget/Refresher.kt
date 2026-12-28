@@ -236,7 +236,8 @@ object Refresher {
     suspend fun redrawWhileWaiting(ctx: Context) {
         val store = Store(ctx)
         val asked = System.currentTimeMillis()
-        store.token?.takeIf { !online(ctx) }?.let { store.refreshFailed(asked, it, L.s(R.string.offline)) }
+        val failure = store.token?.takeIf { !online(ctx) }?.let { store.refreshFailed(asked, it, L.s(R.string.offline)) }
+        if (failure == Store.Failure.First) LeaveAlerts.unconfirm(ctx)
         armRedraw(ctx, store)
         redrawWidgets(ctx)
         WidgetModes.armChosen(ctx)

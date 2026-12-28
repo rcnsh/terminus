@@ -18,6 +18,7 @@ import org.junit.Test
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.Target
 import sh.rcn.terminus.holdLive
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.UPDATING
@@ -193,5 +194,92 @@ class FailedRefreshTest {
     fun workAfterAnAnswerIsSavedCanStillBeCancelled() {
         Refresher.afterSave { error("broken") }
         assertThrows(CancellationException::class.java) { Refresher.afterSave { throw CancellationException("left") } }
+    }
+
+    private val shown
+        get() = p.vm.state.value.answers.getValue(Target.Plan)
+
+    private val lost = Reply(0, "", lost = true)
+
+    @Test
+    fun aWidgetsFailureReachesTheAppStillOpen() {
+        val gym = Target.SavedPlace("gym")
+        p.vm.select(gym)
+        Net.settle()
+        p.cards().single().says("gym")
+        assertFalse(shown.refreshFailed)
+        background().gets(lost)
+        assertTrue("the plan, though another card is open", shown.refreshFailed)
+        assertFalse("not the open card", p.vm.state.value.answers.getValue(gym).refreshFailed)
+        assertNull(p.vm.state.value.error)
+        assertTrue("no request of its own", p.cards().isEmpty())
+        background().says("widget's")
+        assertTrue("the widget's answer says nothing of the one shown", shown.refreshFailed)
+        p.vm.select(Target.Plan)
+        Net.settle()
+        p.cards().single().says("app's")
+        assertFalse(shown.refreshFailed)
+    }
+
+    @Test
+    fun aFailureForAnotherAnswerDoesNotMarkTheOneShown() {
+        val before = shown
+        background().says("widget's")
+        background().gets(lost)
+        assertTrue(kept().refreshFailed)
+        assertEquals(before, shown)
+    }
+
+    private fun askedAfterPresses(): FakeConn {
+        p.remove(KEYS[2])
+        val older = p.signals().single()
+        p.remove(KEYS[0])
+        p.signals().single { it !== older }.says("newer")
+        older.says("older")
+        p.lists().forEach { p.answerList(it, early = false, fate = Fate.Taken) }
+        return p.cards().single()
+    }
+
+    @Test
+    fun aCardAskedForAfterAPressThatFailsIsUnconfirmed() {
+        for (failure in failures) {
+            val asked = askedAfterPresses()
+            Thread.sleep(5)
+            assertFalse(shown.refreshFailed)
+            asked.gets(failure)
+            assertTrue("${failure.status}", shown.refreshFailed)
+            assertTrue("${failure.status}", kept().refreshFailed)
+            assertNull("${failure.status}", p.vm.state.value.error)
+            assertTrue("${failure.status}: not asked again", p.cards().isEmpty())
+            p.srv.skipped.clear()
+            foreground().says("again")
+            p.answerAll()
+        }
+    }
+
+    @Test
+    fun aCardAskedForAfterAPressThatFailsLateMarksNothingNewer() {
+        val asked = askedAfterPresses()
+        Thread.sleep(5)
+        foreground().says("newest")
+        asked.gets(lost)
+        assertEquals("newest", shown.destLabel)
+        assertFalse(shown.refreshFailed)
+        assertFalse(kept().refreshFailed)
+    }
+
+    @Test
+    fun aCardAskedForAfterAPressThatIsCancelledOrSignedOutMarksNothing() {
+        askedAfterPresses()
+        p.reopen(killed = false)
+        assertFalse(kept().refreshFailed)
+        p.answerAll()
+        p.srv.skipped.clear()
+        foreground().says("again")
+        p.answerAll()
+        askedAfterPresses().gets(Reply(401, "{}"))
+        assertNull(store.lastAnswer())
+        assertNull(store.failedAnswer())
+        assertFalse(p.vm.state.value.paired)
     }
 }
