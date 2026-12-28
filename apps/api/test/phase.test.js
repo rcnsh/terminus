@@ -389,7 +389,7 @@ test('for every golden trip, the phase holds until changesAt and differs at it, 
           const until = changesAt?.at ?? Infinity;
           assert.ok(until > t, `${label}: changes after now`);
           for (let j = i + 1; j < times.length && times[j] < until; j++)
-            assert.equal(seen[j], seen[i], `${label}: unchanged at ${iso(times[j])}`);
+            if (seen[j] !== seen[i]) assert.equal(seen[j], seen[i], `${label}: unchanged at ${iso(times[j])}`);
           if (changesAt) {
             assert.equal(await what(until - 1), seen[i], `${label}: unchanged just before ${iso(until)}`);
             assert.notEqual(await what(until), seen[i], `${label}: changed at ${iso(until)}`);
