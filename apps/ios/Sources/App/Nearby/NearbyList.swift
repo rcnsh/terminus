@@ -245,7 +245,7 @@ struct StopSign: View {
             } else if stop.available, rows.isEmpty, let note {
                 Text(note).foregroundStyle(Color.muted).padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 if listsStopped {
-                    ForEach(stop.board.filter { !$0.running }, id: \.svc) { row in
+                    ForEach(Array(stop.board.filter { !$0.running }.enumerated()), id: \.offset) { _, row in
                         Rectangle().fill(Color.line).frame(height: 1)
                         BusBoardRowView(row: row, color: row.color, now: ServerClock.now, onTap: row.paid ? nil : { onRow(row.svc) })
                     }

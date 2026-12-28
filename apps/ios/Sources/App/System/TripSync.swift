@@ -105,17 +105,18 @@ import WidgetKit
         }
     }
 
-    static func skip(trip: String, shownAt: Date) async {
-        guard let token = AppModel.shared.token, AppModel.shared.accountSince.map({ $0 <= shownAt }) ?? true else { return }
+    static func skip(trip: String, shownAt: Date, now: Date = ServerClock.now) async {
+        guard let token = AppModel.shared.token, AppModel.shared.accountSince.map({ $0 <= shownAt }) ?? true,
+            OfflineDay.sgtDate(shownAt.addingTimeInterval(ServerClock.skew)) == OfflineDay.sgtDate(now)
+        else { return }
         let (press, date) = (AppModel.shared.pressed(), AppModel.shared.listDate)
         do {
             let a = try await Api(token: token, fast: true).signal(kind: "skipped", trip: trip)
             guard TokenStore.read() == token else { return }
             AppModel.shared.leaveOut(trip, on: date)
             guard AppModel.shared.isNewestCard(from: press) else { return }
-            WidgetStore.keep(a)
             Reminders.clear()
-            answered(a)
+            AppModel.shared.showPlan(a)
         } catch {
         }
     }

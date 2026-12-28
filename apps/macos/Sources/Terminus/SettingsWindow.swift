@@ -199,7 +199,7 @@ struct SettingsPaneView: View {
                     }
                 }
             case .devices:
-                DevicesView(setup: setup)
+                if app.hasNoEmail(setup.me) { devicesNeedEmail } else { DevicesView(setup: setup) }
             case .language:
                 Picker(L("Language"), selection: Binding(get: { Lang.pref }, set: { app.setLang($0) })) {
                     Text(L("Follow this Mac")).tag("auto")
@@ -234,6 +234,14 @@ struct SettingsPaneView: View {
         .onChange(of: app.session) { (confirmDelete, confirmSignOut) = (false, false) }
     }
 
+    private var devicesNeedEmail: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Add an email to use other devices")).fontWeight(.semibold)
+            Button(L("Add an email…")) { app.settingsPane = .account }.buttonStyle(.borderedProminent)
+        }
+        .card(padding: 12)
+    }
+
     @ViewBuilder private var account: some View {
         Toggle(
             app.misplaced ? L("Open at login (move to Applications first)") : L("Open at login"),
@@ -262,7 +270,7 @@ struct SettingsPaneView: View {
         }
         .padding(.top, 8)
         Divider().padding(.vertical, 8)
-        if app.anonymous || setup.me?.anonymous == true {
+        if app.hasNoEmail(setup.me) {
             Text(L("No email")).fontWeight(.medium)
             AddEmail(app: app)
             HStack {
@@ -311,7 +319,16 @@ struct SettingsPaneView: View {
 }
 
 private struct FavouritesPane: View {
-    @Bindable var app: AppModel
+    let app: AppModel
+    let setup: SetupModel
+
+    var body: some View {
+        if setup.profile == nil { ProfileWait(setup: setup) } else { LoadedFavourites(app: app, setup: setup) }
+    }
+}
+
+private struct LoadedFavourites: View {
+    let app: AppModel
     let setup: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var fresh: String?
@@ -400,7 +417,7 @@ private struct FavouriteSearch: View {
             ForEach(list, id: \.self) { d in
                 Button {
                     query = ""
-                    withAnimation(motion) { note = setup.addPlace(d).map { L("Already a favourite: %@", $0) } }
+                    withAnimation(motion) { note = setup.addPlace(d) }
                     if note == nil, let key = setup.places.first(where: { $0.to == d.goesTo })?.key { onAdded(key) }
                 } label: {
                     DestinationLabel(destination: d)
@@ -435,17 +452,19 @@ struct TripsPane: View {
     let setup: SetupModel
     let app: AppModel
     @State private var offCampus = false
-    @State private var locating: String?
 
     private let paces = WalkPace.all
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            TripsGroup(title: L("Where you live"), hint: L("Only your stops are saved.")) { home }
-            TripsGroup(title: L("Your day"), hint: L("Outside these hours, you see your next class instead of a bus.")) { day }
+            TripsGroup(title: L("Where you live"), hint: L("Your residence and stops are saved.")) { home }
+            TripsGroup(
+                title: L("Your day"), hint: L("Outside these hours, you see your next class, or the way home if you're still on campus.")
+            ) { day }
             TripsGroup(title: L("Walking")) { walking }
         }
         .onChange(of: setup.homeStops) { offCampus = false }
+        .onDisappear { setup.leftHome() }
     }
 
     @ViewBuilder private var home: some View {
@@ -476,11 +495,10 @@ struct TripsPane: View {
                 }
                 HStack {
                     Button(L("Pick the stop nearest me")) {
-                        locating = L("Finding the nearest stop…")
-                        Task { locating = await setup.pickNearestStop(app: app, campus: campus) }
+                        Task { await setup.pickNearestStop(campus) { await app.whereAmI() } }
                     }
                     .buttonStyle(.link)
-                    if let locating { Hint(locating) }
+                    if let note = setup.nearestNote { Hint(note) }
                 }
             }
             Divider()

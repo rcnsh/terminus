@@ -43,6 +43,7 @@ final class WatchModel {
     private var waitingCode: WatchHandoff.Code?
     private(set) var pairError: String?
     private var session = 0
+    private var placeSteps: [String: Int] = [:]
     private(set) var lang = Lang.pref
 
     init() {
@@ -62,9 +63,11 @@ final class WatchModel {
     var shows: NowShows {
         let now = ServerClock.now
         return NowShows.of(
-            nearby: view == .nearby, answer: answer, old: answer?.isOld(at: now) ?? false, onPlan: view == .plan, paired: paired,
+            nearby: view == .nearby, answer: answer, old: answer?.isPast(at: now) ?? false, onPlan: view == .plan, paired: paired,
             error: error, loading: loading, day: nil, now: now)
     }
+
+    var oldWords: String { error == nil ? L("Updating times…") : L("These times are old") }
 
     func choose(_ v: View) {
         guard v != view else { return }
@@ -101,9 +104,10 @@ final class WatchModel {
                 handle(error, token: token, gen: gen, on: v)
             }
         case .place(let key, _):
+            let steps = placeSteps[key]
             do {
                 let a = try await Api(token: token).next(.place(key: key), lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                guard gen == session else { return }
+                guard gen == session, steps == placeSteps[key] else { return }
                 placeAnswers[key] = a
                 if view == v { error = nil }
             } catch {
@@ -159,11 +163,13 @@ final class WatchModel {
             defer { if gen == session { signalling = false } }
             let loc = WidgetStore.location
             do {
-                let a = try await Api(token: token).step(trip: s.trip, to: to, dir: dir, lat: loc?.lat, lon: loc?.lon)
+                let a = try await Api(token: token).step(trip: s.trip, to: to, dir: dir, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
                 if case .place(let key, _) = v, s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") {
+                    placeSteps[key, default: 0] += 1
                     placeAnswers[key] = a
                 } else {
+                    WidgetStore.pressCards += 1
                     WidgetStore.keep(a)
                     plan = a
                     WatchPlan.redraw()
@@ -215,6 +221,7 @@ final class WatchModel {
             return false
         }
         session += 1
+        signalling = false
         paired = true
         signedOutReason = nil
         lang = Lang.pref
@@ -238,6 +245,7 @@ final class WatchModel {
     func syncSignedOut() {
         guard TokenStore.read() == nil else { return }
         session += 1
+        signalling = false
         paired = false
         signedOutReason = WatchSession.signedOutReason
         view = .plan

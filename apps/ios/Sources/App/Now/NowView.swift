@@ -230,11 +230,15 @@ struct NowView: View {
 
     @ViewBuilder private var goLater: some View {
         if app.target != .plan && app.paired {
-            Button(L("Go later today at…")) { goingLater = true }
-                .buttonStyle(ChipButtonStyle())
-                .padding(.top, 14)
-                .accessibilityIdentifier("goLater")
-                .modifier(CardFades(gone: app.leavingSkeleton, live: true))
+            TimelineView(.everyMinute) { _ in
+                if canGoLater(ServerClock.now) {
+                    Button(L("Go later today at…")) { goingLater = true }
+                        .buttonStyle(ChipButtonStyle())
+                        .padding(.top, 14)
+                        .accessibilityIdentifier("goLater")
+                        .modifier(CardFades(gone: app.leavingSkeleton, live: true))
+                }
+            }
         }
     }
 

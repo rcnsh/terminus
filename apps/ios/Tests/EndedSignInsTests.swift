@@ -47,6 +47,7 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
         Locator.shared = real
         await FakeServer.signOut()
         SignOuts.waitsS = waits
+        TokenStore.ended.forEach(TokenStore.dropEnded)
     }
 
     private func approved(_ outcome: String, _ token: String = third, email: String = "mine@u.nus.edu") -> FakeServer.Reply {
@@ -107,6 +108,45 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
         await FakeServer.until("five tries") { self.ended(first) == 5 }
         await FakeServer.quiet(for: 0.6)
         XCTAssertEqual(ended(first), 5)
+    }
+
+    func testASignOutGivenUpOfflineIsTriedAgainLaterFromTheKeychain() async {
+        SignOuts.waitsS = [0]
+        app.signedIn(token: first, anonymous: false, email: "you@u.nus.edu")
+        FakeServer.fail(logout, .notConnectedToInternet)
+        app.signOut()
+        await FakeServer.until("tried") { self.ended(first) == 1 }
+        await FakeServer.quiet()
+        XCTAssertEqual(TokenStore.ended, [first])
+        XCTAssertTrue(Background.wanted, "a background refresh tries it too")
+        await SignOuts.resume()
+        XCTAssertEqual(TokenStore.ended, [first], "still offline")
+        FakeServer.fail(logout, nil)
+        let worked = await Background.refresh()
+        XCTAssertTrue(worked)
+        XCTAssertEqual(ended(first), 3)
+        XCTAssertEqual(TokenStore.ended, [])
+        XCTAssertFalse(Background.wanted)
+        await SignOuts.resume()
+        XCTAssertEqual(ended(first), 3, "and then left alone")
+    }
+
+    func testComingBackToTheAppTriesASignOutAgain() async {
+        app.signedIn(token: first, anonymous: false, email: "you@u.nus.edu")
+        TokenStore.keepEnded(second)
+        TokenStore.keepEnded(third)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await FakeServer.until("both are forgotten") { TokenStore.ended.isEmpty }
+        await FakeServer.quiet()
+        XCTAssertEqual([ended(second), ended(third)], [1, 1], "\(FakeServer.asked)")
+        XCTAssertEqual(ended(first), 0)
+    }
+
+    func testASignInTheServerNoLongerKnowsIsForgotten() async {
+        TokenStore.keepEnded(second)
+        FakeServer.reply(logout, .init(status: 401, body: #"{"error":"unauthorized"}"#))
+        await SignOuts.resume()
+        XCTAssertEqual(TokenStore.ended, [])
     }
 
     func testASignOutHoldsOffWhileSignInIsRateLimited() async {

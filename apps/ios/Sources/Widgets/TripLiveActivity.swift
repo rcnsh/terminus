@@ -86,7 +86,7 @@ private struct TripBadge: View {
 
     var body: some View {
         if let svc = state.svc {
-            BusBadge(svc: svc, color: state.color, size: size)
+            BusBadge(svc: svc, color: state.color, size: size, paid: state.paid ?? false)
         } else {
             Image(systemName: state.phase == "arrived" ? "checkmark.circle.fill" : "figure.walk")
                 .font(.system(size: size + 2, weight: .semibold))

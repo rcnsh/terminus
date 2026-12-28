@@ -35,12 +35,13 @@ enum WatchPlan {
     private static func fetch() async {
         guard let token = TokenStore.read() else { return }
         let loc = WidgetStore.location
+        let presses = WidgetStore.pressCards
         let written = Mutex<String?>(nil)
         do {
             let a = try await Api(token: token, fast: inExtension).next(.plan, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc) { r in
                 written.withLock { $0 = r.value(forHTTPHeaderField: "content-language") }
             }
-            guard TokenStore.read() == token else { return }
+            guard TokenStore.read() == token, presses == WidgetStore.pressCards else { return }
             WidgetStore.keep(a)
             follow(written.withLock { $0 })
         } catch let e as ApiError where e.status == 401 {

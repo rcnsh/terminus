@@ -18,13 +18,15 @@ struct Glance: Equatable {
     var isCountdown = false
 
     var inline: String {
-        if isCountdown { return svc.map { "\(headline) · \($0)" } ?? headline }
+        if isCountdown { return svc.map { "\(headline) · \(busMark($0, paid: paid))" } ?? headline }
         return short ?? headline
     }
 
     static func of(paired: Bool, answer: NextAnswer?, error: String?, now: Date, skew: TimeInterval = ServerClock.skew) -> Glance {
         guard paired else { return Glance(headline: "terminus", under: L("Open terminus on your iPhone")) }
-        let face = WidgetFace.of(paired: true, mode: .timetable, answer: answer, error: error, offline: nil, now: now)
+        let answer = answer?.unlessEarlierDay(at: now)
+        let face = WidgetFace.of(
+            paired: true, mode: .timetable, answer: answer, error: error, offline: nil, now: now, hasButton: false)
         guard let a = answer else { return Glance(headline: face.headline, under: face.sub) }
         let old = WidgetFace.isOld(a, now: now)
         let done = a.arrived || a.mode == "rest" || a.isFree
@@ -61,7 +63,8 @@ struct Glance: Equatable {
         var out = WidgetTiming.redraws(a, now: now, until: until)
         if let j = a.card?.journey, a.phase != "waiting", j.leave != nil, let leave = a.leaveAt {
             let holds = a.staleAt ?? until
-            var count = (2...60).map { leave.addingTimeInterval(-(Double($0) * 60 + 29.5)) }
+            let most = max(2, Int(leave.timeIntervalSince(now) / 60) + 1)
+            var count = (2...most).map { leave.addingTimeInterval(-(Double($0) * 60 + 29.5)) }
             count += [leave.addingTimeInterval(-119.5), leave]
             out += count.filter { $0 < holds }
         }
@@ -85,7 +88,7 @@ struct InlineGlance: View {
         if let to = g.countdownTo {
             let parts = L("Leave in %@", "\u{1}").components(separatedBy: "\u{1}")
             Text(verbatim: parts.first ?? "") + Text(timerInterval: Date.now...max(Date.now, to), countsDown: true)
-                + Text(verbatim: (parts.count > 1 ? parts[1] : "") + (g.svc.map { " · \($0)" } ?? ""))
+                + Text(verbatim: (parts.count > 1 ? parts[1] : "") + (g.svc.map { " · \(busMark($0, paid: g.paid))" } ?? ""))
         } else {
             Label {
                 Text(verbatim: g.inline)
@@ -104,7 +107,7 @@ struct CircularGlance: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 if let svc = g.svc {
-                    Text(verbatim: svc).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(verbatim: busMark(svc, paid: g.paid)).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(Color(hex: g.color) ?? ink).widgetAccentable()
                 } else {
                     Image(systemName: "bus.fill").font(.system(size: 12)).widgetAccentable()
@@ -133,7 +136,7 @@ struct RectangularGlance: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 if let svc = g.svc {
-                    Text(verbatim: g.paid ? "\(svc) $" : svc).font(.system(size: 13, weight: .heavy)).foregroundStyle(
+                    Text(verbatim: busMark(svc, paid: g.paid)).font(.system(size: 13, weight: .heavy)).foregroundStyle(
                         inkOn(hexRGB(g.color ?? ""))
                     )
                     .padding(.horizontal, 4)

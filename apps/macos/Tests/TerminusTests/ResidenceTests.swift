@@ -1,3 +1,5 @@
+import AppKit
+import CoreLocation
 import Foundation
 import SwiftUI
 import Testing
@@ -70,7 +72,8 @@ private actor Account {
 @MainActor private func settings(_ campus: Campus, home: [String: Any]?) -> SetupModel {
     var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5]
     if let home { profile["home"] = home }
-    return SetupModel(profile: profile, campus: campus)
+    let offline = URLError(.notConnectedToInternet)
+    return SetupModel(profile: profile, campus: campus, server: { .init(read: { throw offline }, save: { _, _ in throw offline }) })
 }
 
 @MainActor @Test func theResidencePickedIsTheOneShownThoughAnotherSharesItsStops() async throws {
@@ -254,4 +257,111 @@ private func json(_ stops: [String]) throws -> String { String(decoding: try JSO
     #expect(!landed(["stops": ["PGP"], "residence": NSNull()], ["stops": utown, "residence": "UTR"]))
     #expect(!ProfileLists.landed(["home": ["stops": utown, "residence": NSNull()]], ["home": NSNull()]))
     #expect(ProfileLists.landed(["home": NSNull()], ["home": NSNull()]))
+}
+
+@MainActor private func at(_ code: String, _ campus: Campus) throws -> CLLocation {
+    let stop = try #require(campus.stops.first { $0.code == code })
+    return CLLocation(latitude: try #require(stop.lat), longitude: try #require(stop.lon))
+}
+
+@MainActor @Test func leavingAResidenceDropsItsSecondStop() async throws {
+    let campus = try serversList()
+    let sheares = try #require(campus.residences.first { $0.code == "SHEARES" })
+    #expect(sheares.stops.count == 2)
+    let homes: [[String: Any]] = [["stops": sheares.stops, "residence": "SHEARES"], ["stops": sheares.stops]]
+    for home in homes {
+        let byHand = settings(campus, home: home)
+        byHand.setFirstHomeStop("KR-MRT")
+        #expect(byHand.homeStops == ["KR-MRT"])
+
+        let cleared = settings(campus, home: home)
+        cleared.setFirstHomeStop("")
+        #expect(cleared.homeStops == [] && cleared.profile?["home"] is NSNull)
+
+        let nearest = settings(campus, home: home)
+        let here = try at("KR-MRT", campus)
+        await nearest.pickNearestStop(campus) { here }
+        #expect(nearest.homeStops == ["KR-MRT"])
+    }
+}
+
+@MainActor @Test func aSecondStopSetByHandIsKeptAndTheFirstReplaced() async throws {
+    let campus = try serversList()
+    let home: [String: Any] = ["stops": ["PGP", "COM3"], "residence": NSNull()]
+    let byHand = settings(campus, home: home)
+    byHand.setFirstHomeStop("KR-MRT")
+    #expect(byHand.homeStops == ["KR-MRT", "COM3"])
+    byHand.setFirstHomeStop("COM3")
+    #expect(byHand.homeStops == ["COM3"])
+
+    let nearest = settings(campus, home: home)
+    let here = try at("KR-MRT", campus)
+    await nearest.pickNearestStop(campus) { here }
+    #expect(nearest.homeStops == ["KR-MRT", "COM3"])
+    #expect(nearest.nearestNote?.hasPrefix("Picked ") == true)
+}
+
+@MainActor @Test(arguments: ["stop", "residence", "another account"])
+func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
+    let campus = try serversList()
+    let pgp = try #require(campus.residences.first { $0.code == "PGP" })
+    let setup = settings(campus, home: nil)
+    let here = try at("KR-MRT", campus)
+    await setup.pickNearestStop(campus) {
+        #expect(setup.nearestNote == "Finding the nearest stop…")
+        switch how {
+        case "stop": setup.setFirstHomeStop("COM3")
+        case "residence": setup.setResidence(pgp)
+        default: setup.reset()
+        }
+        #expect(setup.nearestNote == nil)
+        return here
+    }
+    #expect(setup.homeStops == (how == "stop" ? ["COM3"] : how == "residence" ? pgp.stops : []))
+    #expect(setup.nearestNote == nil)
+}
+
+@MainActor @Test(arguments: ["settings", "setup"]) func theNearestStopsNoteGoesWithItsPageButALookupFinishes(_ place: String) async throws {
+    let campus = try serversList()
+    let app = AppModel(snapshot: true)
+    let setup = try await settings(campus, reading: Account(campus))
+    let here = try at("KR-MRT", campus)
+    let page =
+        place == "setup"
+        ? AnyView(SetupView(app: app, setup: setup)) : AnyView(SettingsPaneView(pane: .trips, app: app, setup: setup))
+    let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: page)
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+
+    await setup.pickNearestStop(campus) { here }
+    #expect(setup.nearestNote?.hasPrefix("Picked ") == true)
+    host.rootView = AnyView(EmptyView())
+    await until(within: 5) { setup.nearestNote == nil }
+    #expect(setup.homeStops == ["KR-MRT"])
+
+    host.rootView = page
+    try await Task.sleep(for: .milliseconds(300))
+    setup.setFirstHomeStop("")
+    await setup.pickNearestStop(campus) {
+        host.rootView = AnyView(EmptyView())
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(setup.nearestNote == "Finding the nearest stop…")
+        return here
+    }
+    #expect(setup.homeStops == ["KR-MRT"] && setup.nearestNote?.hasPrefix("Picked ") == true)
+}
+
+@MainActor @Test func onlyTheLastLookupPicksTheStop() async throws {
+    let campus = try serversList()
+    let setup = settings(campus, home: nil)
+    let (first, last) = (try at("PGP", campus), try at("KR-MRT", campus))
+    await setup.pickNearestStop(campus) {
+        await setup.pickNearestStop(campus) { last }
+        return first
+    }
+    #expect(setup.homeStops == ["KR-MRT"])
 }

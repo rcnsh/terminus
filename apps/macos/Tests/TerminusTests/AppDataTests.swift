@@ -31,7 +31,7 @@ private let longAgo = 1_577_836_800
             let file = support.appendingPathComponent(name)
             try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(token.utf8).write(to: file)
-            #expect(utimes(file.path, [timeval(tv_sec: longAgo, tv_usec: 0), timeval(tv_sec: longAgo, tv_usec: 0)]) == 0)
+            #expect(utimes(file.path, [timeval(tv_sec: longAgo - 1, tv_usec: 0), timeval(tv_sec: longAgo, tv_usec: 0)]) == 0)
         }
         let everything = { Set(fm.enumerator(atPath: support.path)?.compactMap { $0 as? String } ?? []) }
         let before = everything()
@@ -58,7 +58,7 @@ private let longAgo = 1_577_836_800
         for name in names {
             let file = support.appendingPathComponent(name)
             var s = stat()
-            #expect(stat(file.path, &s) == 0 && s.st_atimespec.tv_sec == longAgo, "\(name) was read")
+            #expect(stat(file.path, &s) == 0 && s.st_atimespec.tv_sec == longAgo - 1, "\(name) was read")
             #expect((try? String(contentsOf: file, encoding: .utf8)) == token, "\(name) was changed")
         }
         #expect(everything() == before)

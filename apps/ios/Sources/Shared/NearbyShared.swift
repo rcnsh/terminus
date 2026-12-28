@@ -48,7 +48,7 @@ enum NearbyShared {
     }
 
     static func refreshIfDue(needsPlace: Bool = false) async {
-        guard due(), !needsPlace || isPlace(WidgetStore.location) else { return }
+        guard due(), !needsPlace || isPlace(WidgetStore.nearbyLocation) else { return }
         _ = await refreshUnlessRecent()
     }
 
@@ -81,7 +81,7 @@ enum NearbyShared {
     private static let asking = Mutex<Asking?>(nil)
 
     private static func ask(_ token: String, unlessRecent: Bool = false) -> Task<String?, Never>? {
-        let loc = WidgetStore.location
+        let loc = WidgetStore.nearbyLocation
         let placed = isPlace(loc)
         return asking.withLock { now in
             if let now, now.token == token, now.placed == placed {

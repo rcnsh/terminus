@@ -4,7 +4,7 @@ enum OfflineDay {
     static let classGrace: TimeInterval = 15 * 60
     static let homeFor: TimeInterval = 60 * 60
 
-    enum Step: String { case leaveBy, leaveNow, home }
+    enum Step: String { case leaveBy, leaveNow, onBus, noLeave, home }
 
     struct Pick {
         let item: DayPlan.Item
@@ -25,8 +25,7 @@ enum OfflineDay {
             guard let starts = item.starts else { continue }
             if item.kind == "class" {
                 if now >= starts.addingTimeInterval(classGrace) { continue }
-                let leave = item.leave.flatMap { parseISODate($0.at) }
-                return Pick(item: item, step: leave.map { now < $0 } == true ? .leaveBy : .leaveNow)
+                return Pick(item: item, step: classStep(item, starts: starts, now: now))
             }
             let end = item.endsAt.flatMap(parseISODate) ?? starts.addingTimeInterval(homeFor)
             if now >= end { continue }
@@ -35,12 +34,24 @@ enum OfflineDay {
         return nil
     }
 
+    private static func offAt(_ item: DayPlan.Item, starts: Date) -> Date? {
+        item.onBus.map { $0.arrive.flatMap(parseISODate) ?? starts }
+    }
+
+    private static func classStep(_ item: DayPlan.Item, starts: Date, now: Date) -> Step {
+        if let off = offAt(item, starts: starts) { return item.line != nil && now < off ? .onBus : .noLeave }
+        guard let leave = item.leave.flatMap({ parseISODate($0.at) }) else { return .noLeave }
+        return now < leave ? .leaveBy : .leaveNow
+    }
+
     static func nextChange(_ day: DayPlan?, now: Date) -> Date? {
         guard let day, day.date == sgtDate(now) else { return nil }
         let marks = day.items.filter { $0.status != "done" && $0.status != "skipped" }.flatMap { item -> [Date] in
             guard let starts = item.starts else { return [] }
             if item.kind == "class" {
-                return [item.leave.flatMap { parseISODate($0.at) }, starts.addingTimeInterval(classGrace)].compactMap { $0 }
+                return [
+                    item.leave.flatMap { parseISODate($0.at) }, offAt(item, starts: starts), starts.addingTimeInterval(classGrace),
+                ].compactMap { $0 }
             }
             return [item.endsAt.flatMap(parseISODate) ?? starts.addingTimeInterval(homeFor)]
         }
@@ -57,11 +68,14 @@ enum OfflineDay {
         let item = p.item
         let starts = item.starts.map(campusTime) ?? ""
         if p.step == .home { return Lines(head: starts, big: item.title, how: nil) }
+        if p.step == .onBus || p.step == .noLeave {
+            return Lines(head: L("starts %@", starts), big: item.title, how: p.step == .onBus ? item.line : nil)
+        }
         let at = item.leave.flatMap { parseISODate($0.at) }
         let big = p.step == .leaveBy && at != nil ? L("Leave by %@", L("~%@", campusTime(at!))) : L("Leave now")
         var how: String?
         if let svc = item.leave?.svc {
-            how = L("%@ from %@", svc, item.leave?.stop ?? item.fromName ?? "")
+            how = L("%@ from %@", item.leave?.paid == true ? "\(svc) ($)" : svc, item.leave?.stop ?? item.fromName ?? "")
         } else if at != nil {
             how = L("walk")
         }

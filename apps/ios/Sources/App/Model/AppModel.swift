@@ -128,6 +128,7 @@ final class AppModel {
     private(set) var places: [Place] = []
     private(set) var added: [Added] = Added.load()
     private(set) var destinations: [Destination] = []
+    @ObservationIgnored private var destinationsZh: Bool?
     private(set) var day: DayPlan? {
         didSet { if day == nil { dayAt = nil } }
     }
@@ -247,6 +248,7 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
             [weak self] _ in
             MainActor.assumeIsolated {
+                Task { await SignOuts.resume() }
                 self?.checkToken()
                 self?.dropEarlierDays()
                 self?.askOnReturn()
@@ -471,6 +473,7 @@ final class AppModel {
     func giveUp(_ token: String) {
         guard token != TokenStore.read() else { return }
         SignOuts.send(token)
+        Background.schedule()
     }
 
     func rejected(_ token: String, reason: @autoclosure @escaping () -> String) {
@@ -893,7 +896,7 @@ final class AppModel {
             defer { if gen == session { signalling = false } }
             do {
                 let a = try await Api(token: token).step(
-                    trip: s.trip, to: to, dir: dir, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude)
+                    trip: s.trip, to: to, dir: dir, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                 guard gen == session else { return }
                 if t == .plan {
                     applyPlan(a, from: mine)
@@ -1102,11 +1105,16 @@ final class AppModel {
 
     private func applyPlan(_ a: NextAnswer, from press: Int) {
         guard isNewestCard(from: press) else { return }
+        showPlan(a)
+    }
+
+    func showPlan(_ a: NextAnswer) {
         replaced(.plan)
+        if target == .plan { error = nil }
+        (cardFrom, dayWaiting) = (nil, nil)
         answers[.plan] = a
         places = a.places
         keep(a)
-        (cardFrom, dayWaiting) = (nil, nil)
         fetchedAt = Date()
         answeredAt["plan"] = Date()
     }
@@ -1145,13 +1153,16 @@ final class AppModel {
     }
 
     func loadDestinations() {
-        guard destinations.isEmpty, let token else { return }
+        guard destinations.isEmpty || destinationsZh != Lang.zh, let token else { return }
         Task {
-            let copy = try? await CampusStore.shared.load(self, token: token) { [weak self] in
-                if let c = $0.campus { self?.destinations = c.destinations }
-            }
-            if let c = copy?.campus { destinations = c.destinations }
+            let copy = try? await CampusStore.shared.load(self, token: token) { [weak self] in self?.show($0) }
+            if let copy { show(copy) }
         }
+    }
+
+    private func show(_ copy: CampusCopy) {
+        guard let c = copy.campus else { return }
+        (destinations, destinationsZh) = (c.destinations, Lang.zh)
     }
 
     func report(reason: String?, note: String, answer: Data?) {

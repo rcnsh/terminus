@@ -66,6 +66,14 @@ import MapLibre
         return l
     }
 
+    static func redraw(_ style: MLNStyle, campus: CampusMap) {
+        func give(_ id: String, _ shape: MLNShape?) { (style.source(withIdentifier: id) as? MLNShapeSource)?.shape = shape }
+        let stops = MapGeoJson.stops(campus)
+        give("routes", shape(MapGeoJson.routes(campus)))
+        give("stops", shape(stops))
+        give("stop-labels", shape(stops))
+    }
+
     static func build(_ style: MLNStyle, campus: CampusMap, look: Look, labelsOwnSource: Bool) {
         let routes = source("routes", MapGeoJson.routes(campus))
         let stops = source("stops", MapGeoJson.stops(campus))

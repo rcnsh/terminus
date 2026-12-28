@@ -44,6 +44,16 @@ final class StoreShotsUITests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: png), "capture.sh took no screenshot")
     }
 
+    func saveTime(_ file: String) {
+        guard let dir = env["TERMINUS_SHOTS"] else { return }
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "HH:mm"
+        let kept = URL(fileURLWithPath: dir).appendingPathComponent("\(lang)-\(file).time")
+        XCTAssertNoThrow(try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true))
+        XCTAssertNoThrow(try Data("\(clock.string(from: Date()))\n".utf8).write(to: kept))
+    }
+
     func test1LeaveBy() {
         let app = launch()
         XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15))
@@ -67,6 +77,9 @@ final class StoreShotsUITests: XCTestCase {
         let chip = springboard.buttons.matching(NSPredicate(format: "label == 'Show Timetable' OR label == '查看 课表'")).firstMatch
         if chip.waitForExistence(timeout: 10) { chip.tap() }
         sleep(5)
+        let second = Calendar.current.component(.second, from: Date())
+        if second >= 50 { sleep(UInt32(62 - second)) }
+        saveTime("2-widget")
         save("2-widget", springboard)
     }
 

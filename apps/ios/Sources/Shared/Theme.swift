@@ -69,6 +69,8 @@ func luminance(_ v: UInt32) -> Double {
 
 func serviceColor(_ hex: String?) -> Color { Color(hex: hex) ?? Color(rgb: 0x8A847E) }
 
+func busMark(_ svc: String, paid: Bool) -> String { paid ? "\(svc) $" : svc }
+
 struct BusBadge: View {
     let svc: String
     let color: String?
@@ -78,7 +80,7 @@ struct BusBadge: View {
 
     var body: some View {
         let rgb = color.flatMap(hexRGB) ?? 0x8A847E
-        Text(paid ? "\(svc) $" : svc)
+        Text(verbatim: busMark(svc, paid: paid))
             .font(.system(size: size, weight: .heavy))
             .lineLimit(1)
             .fixedSize()

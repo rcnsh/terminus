@@ -28,7 +28,7 @@ build's own address.
 | --- | --- |
 | Install on a phone or make an IPA | [SIDELOAD.md](SIDELOAD.md), `scripts/sideload.sh [--ipa]`, select with `TEAM` and `DEVICE` |
 | Build into `build/bench` | [bench-build.sh](scripts/bench-build.sh) and [performance](../../docs/guides/performance.md) |
-| Draw the opaque App Store icon from [mark.svg](../web/public/assets/mark.svg) | `swift Support/make-icon.swift`, add `beta` for the BETA band |
+| Draw the opaque App Store icon | `swift Support/make-icon.swift`, add `beta` for the BETA band. The script holds its own copy of the shapes and colours in [mark.svg](../web/public/assets/mark.svg), so change both together |
 | Check the unsigned Release build | [Native checks](../../docs/guides/testing.md#native-checks) |
 
 ## Unit tests
@@ -68,8 +68,9 @@ Balance the two parts by [suite times](scripts/test-times.py).
 `quiet` for ten consecutive 10 ms turns without requests or replies.
 For a delayed save, retry or location timeout, pass the timer's duration
 to `quiet(for:)`. A bare call can finish before the timer fires. Move
-`AppModel.noteClock` with a `HeldClock` and `pass` as in
-[NoteTests](Tests/NoteTests.swift).
+`AppModel.noteClock` with a `HeldClock` and `pass` as
+`testTheyStayLongEnoughToRead` does in
+[TwoSignInsTests](Tests/TwoSignInsTests.swift).
 
 The host app runs its own screens beside the tests. Keep a replaceable
 shared object such as `Locator.shared` in view `@State` so a test swap
@@ -137,7 +138,8 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
 [Shared](Sources/Shared) builds for the phone, extensions and watch.
 Edit [files shared with the Mac](../../docs/guides/repo-map.md) here and
 build both apps. The watch also compiles the phone's
-[NearbyCells](Sources/App/Nearby/NearbyCells.swift).
+[NearbyCells](Sources/App/Nearby/NearbyCells.swift) and
+[Locator](Sources/App/Model/Locator.swift).
 
 The phone and extensions use the app group for the answer, day, nearby
 board and settings. The beta has its own group. The device-only keychain

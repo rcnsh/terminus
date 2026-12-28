@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -86,9 +87,9 @@ private let utown = stop(
 }
 
 @Test func nearbyTimelineWorksTheBusesOutAgainAtEachMoment() {
-    let moments = NearbyBoard.redraws([utown], fetchedAt: fetched, now: at(200), until: at(800), minutesUntil: nil)
+    let moments = NearbyBoard.redraws({ _ in [utown] }, fetchedAt: fetched, now: at(200), until: at(800), minutesUntil: nil)
     #expect(moments == [250, 430, 600, 720].map { at(TimeInterval($0)) })
-    #expect(NearbyBoard.redraws([utown], fetchedAt: fetched, now: fetched, until: at(3600), minutesUntil: nil, max: 2).count == 2)
+    #expect(NearbyBoard.redraws({ _ in [utown] }, fetchedAt: fetched, now: fetched, until: at(3600), minutesUntil: nil, max: 2).count == 2)
 }
 
 @Test func nearbyMinutesRoundDownAndStopFarOff() {
@@ -355,4 +356,16 @@ private let noon = row(
     #expect(RoadLine.words(stop: "COM3", left: 300, live: true) == L("reaches %@ in %@ min", "COM3", "5"))
     #expect(RoadLine.words(stop: "COM3", left: 300, live: false) == L("reaches %@ in about %@ min", "COM3", "5"))
     #expect(RoadLine.words(stop: "COM3", left: 0, live: false) == L("from %@", "COM3"))
+}
+
+@MainActor @Test func bothStoppedRowsOfOneServiceAreDrawn() throws {
+    func image(_ destinations: [String]) throws -> Data {
+        let rows = destinations.map { #"{"svc":"151","etaS":null,"quality":"ended","running":false,"dest":"\#($0)","towards":["\#($0)"]}"# }
+        let sign = StopSign(
+            stop: stop("16009", board: "[\(rows.joined(separator: ","))]"), cells: [],
+            cols: NearbyColumns(badge: 40, layout: .init(between: 8, zoom: 1, widths: [40, 40, 40], stacked: false)), note: "None",
+            listsStopped: true, onStop: {}, onRow: { _ in })
+        return try #require(ImageRenderer(content: sign.frame(width: 360)).uiImage?.pngData())
+    }
+    #expect(try image(["Hougang", "Bukit Merah"]) != image(["Hougang", "Hougang"]))
 }

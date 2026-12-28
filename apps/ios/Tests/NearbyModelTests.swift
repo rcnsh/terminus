@@ -1,0 +1,121 @@
+import Foundation
+import Testing
+
+@testable import Terminus
+
+private let fetched = Date(timeIntervalSince1970: 1_800_000_000)
+private let running = #"[{"svc":"D2","etaS":600,"quality":"live"}]"#
+
+private func at(_ s: TimeInterval) -> Date { fetched.addingTimeInterval(s) }
+
+private func stop(_ code: String, opposite: String? = nil, board: String = "[]") throws -> NearbyStop {
+    let opp = opposite.map { #","opposite":"\#($0)""# } ?? ""
+    return try JSONDecoder().decode(
+        NearbyStop.self,
+        from: Data(#"{"stop":{"code":"\#(code)","name":"\#(code)"},"walkS":60,"available":true\#(opp),"board":\#(board)}"#.utf8))
+}
+
+private func model(
+    _ stops: [NearbyStop], at now: Date, error: String? = nil, swap: WidgetSwap.Swap? = nil, hasButton: Bool = true
+) -> NearbyModel {
+    NearbyModel(
+        paired: true, all: stops, swap: swap, fetchedAt: fetched, error: error, now: now, skew: 0, slot: nil, refresh: true,
+        hasButton: hasButton)
+}
+
+@Test func anOldBoardWhoseBusesHaveGoneAsksForARefresh() throws {
+    let stops = [try stop("A", board: running)]
+    let gone = model(stops, at: at(700))
+    #expect(gone.buses.isEmpty)
+    #expect(gone.old)
+    #expect(gone.problem == L("Tap ↻ to refresh"))
+    #expect(gone.spoken.contains(L("These times are old")))
+    #expect(!gone.spoken.contains(L("No buses due")))
+    #expect(model(stops, at: at(700), hasButton: false).problem == L("Open terminus to refresh"))
+    #expect(model(stops, at: at(700), error: "Offline").problem == "Offline")
+}
+
+@Test func aWidgetWithNoButtonSaysToOpenTheApp() {
+    func problem(_ hasButton: Bool) -> String? {
+        NearbyModel(
+            paired: true, all: nil, swap: nil, fetchedAt: nil, error: nil, now: fetched, skew: 0, slot: nil, refresh: true,
+            hasButton: hasButton
+        ).problem
+    }
+    #expect(problem(true) == L("Tap ↻ to see the buses near you"))
+    #expect(problem(false) == L("Open terminus to see the buses near you"))
+}
+
+@Test func aFreshBoardWithNothingDueSaysSo() throws {
+    let fresh = model([try stop("A")], at: at(60))
+    #expect(!fresh.old)
+    #expect(fresh.problem == L("No buses due"))
+}
+
+@Test func aFirstBusStaysCurrentUntilItHasGone() throws {
+    let resumes = ISO8601DateFormatter().string(from: at(3_600))
+    let night = [try stop("A", board: #"[{"svc":"K","etaS":null,"quality":"","running":false,"resumesAt":"\#(resumes)"}]"#)]
+    #expect(!model(night, at: at(1_000)).old)
+    #expect(model(night, at: at(1_000)).problem == nil)
+    #expect(model(night, at: at(3_700)).old)
+}
+
+@Test func runningBusesAcrossTheRoadAloneCanGoOld() throws {
+    let across = try stop("B", board: running)
+    let v = model([try stop("A", opposite: "B"), across], at: at(200)).with(beside: across)
+    let bus = try #require(v.busesAt(across).first)
+    #expect(v.old)
+    #expect(v.minutes(bus) == nil)
+    #expect(v.empty(try #require(v.first)) == L("Tap ↻ to refresh"))
+}
+
+@Test(arguments: [2, 3]) func theStopAcrossTheRoadIsRedrawnWhereverItIsListed(index: Int) throws {
+    var stops = [try stop("A", opposite: "B"), try stop("C"), try stop("D")]
+    stops.insert(try stop("B", board: running), at: index)
+    let v = model(stops, at: fetched)
+    #expect(v.drawn(both: true, at: fetched).map(\.stop.code) == ["A", "B"])
+    #expect(v.redraws(both: true, until: at(3_600)).contains(at(600 + NearbyBoard.gone)))
+    #expect(v.redraws(both: false, until: at(3_600)).isEmpty)
+    let swapped = model(stops, at: fetched, swap: .init(from: "A", to: "B", at: fetched))
+    #expect(swapped.redraws(both: false, until: at(3_600)).contains(at(600 + NearbyBoard.gone)))
+}
+
+@Test func aStopThatIsNotDrawnCausesNoRedraw() throws {
+    let stops = [try stop("A", opposite: "B"), try stop("C", board: running), try stop("B")]
+    #expect(model(stops, at: fetched).redraws(both: true, until: at(3_600)).isEmpty)
+}
+
+@Test func busesAtTheNearestThreeStopsKeepTheWidgetRefreshing() throws {
+    let empty = try ["A", "B", "C"].map { try stop($0) }
+    let busy = try stop("D", board: running)
+    for i in 0...3 {
+        var stops = empty
+        stops.insert(busy, at: i)
+        #expect(model(stops, at: fetched).running == (i < 3), "at \(i)")
+    }
+    #expect(!model(empty, at: fetched).running)
+}
+
+@Test func aSwapIsUndoneOnlyWhileItHolds() {
+    let kept = WidgetSwap.Swap(from: "A", to: "B", at: fetched)
+    #expect(WidgetSwap.pressed(kept, from: "A", to: "B", now: at(60)) == nil)
+    #expect(WidgetSwap.pressed(kept, from: "A", to: "A", now: at(60)) == nil)
+    let expired = at(WidgetSwap.keep + 1)
+    #expect(WidgetSwap.pressed(kept, from: "A", to: "B", now: expired) == .init(from: "A", to: "B", at: expired))
+    #expect(WidgetSwap.pressed(nil, from: "A", to: "B", now: fetched) == kept)
+}
+
+@Test func oldTimesAndAFailedRefreshWarnOverTheBuses() throws {
+    let long = [try stop("A", board: #"[{"svc":"D2","etaS":1200,"quality":"live"}]"#)]
+    let warned = L("Times may be old · %@", shortCampusTime(fetched))
+    #expect(model(long, at: at(60)).warning == nil)
+    let old = model(long, at: at(200))
+    #expect(old.problem == nil)
+    #expect(old.warning == warned)
+    #expect(old.spoken.contains(Spoken.sentences(warned)))
+    #expect(model(long, at: at(200), error: WidgetFace.updating).warning == warned)
+    let failed = model(long, at: at(60), error: "Offline")
+    #expect(failed.problem == nil)
+    #expect(failed.warning == "Offline")
+    #expect(failed.spoken.contains("Offline"))
+}

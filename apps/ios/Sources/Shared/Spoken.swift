@@ -3,7 +3,7 @@ import Foundation
 enum Spoken {
     static func summary(_ a: NextAnswer, now: Date, withHead: Bool = true) -> String {
         let old = a.isOld(at: now)
-        if a.phase == "riding", let ride = a.card?.ride {
+        if a.phase == "riding", !old, let ride = a.card?.ride {
             return sentences(
                 a.dest.map { L("On the %@, to %@", ride.svc, $0.label) } ?? L("On the %@", ride.svc),
                 L("Off at %@ at %@", ride.stops.last?.name ?? "", campusTime(ride.arriveAt)),
@@ -29,10 +29,10 @@ enum Spoken {
         let head: String = {
             if a.mode == "rest" { return a.label }
             let parts = a.title.components(separatedBy: " · ")
-            return parts.count == 2 ? L("%@, leaves %@", parts[0], parts[1]) : a.title
+            return parts.count == 2 && a.departure != nil ? L("%@, leaves %@", parts[0], parts[1]) : a.title
         }()
         return sentences(
-            withHead ? a.card?.phaseText : nil,
+            withHead && !(old && a.phase == "riding") ? a.card?.phaseText : nil,
             withHead ? a.dest.map { L("To %@", $0.label) } : nil,
             head,
             old ? L("These times are old") : a.detail,

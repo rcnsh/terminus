@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 @testable import Terminus
@@ -17,6 +18,16 @@ private func sentHome() throws -> [String: Any] {
     let body = try XCTUnwrap(FakeServer.asked(save).last?.body)
     let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
     return try XCTUnwrap(sent["home"] as? [String: Any])
+}
+
+@MainActor private func whileLooking(_ gps: FakeManager, _ find: @escaping @MainActor () async -> Void, _ meanwhile: () -> Void) async {
+    let asked = gps.asked
+    let looking = Task { await find() }
+    await FakeServer.until("the location is asked for") { gps.asked == asked + 1 }
+    meanwhile()
+    gps.arrive(fix())
+    await looking.value
+    gps.held = nil
 }
 
 final class ResidenceInProfileTests: XCTestCase {
@@ -72,6 +83,21 @@ final class ResidenceInProfileTests: XCTestCase {
         XCTAssertTrue(p.json["home"] is NSNull)
     }
 
+    func testANewFirstStopReplacesAResidencesStopsButKeepsAHandSetSecond() throws {
+        let campus = try campus()
+        func picked(_ code: String, _ p: ProfileDoc) -> [String] {
+            var p = p
+            p.setFirstHomeStop(code, in: campus)
+            XCTAssertNil(p.residence(in: campus))
+            return p.homeStops
+        }
+        XCTAssertEqual(picked("KR-MRT", home(["HSSML-OPP", "BIZ2"], "SHEARES")), ["KR-MRT"])
+        XCTAssertEqual(picked("KR-MRT", home(["HSSML-OPP", "BIZ2"])), ["KR-MRT"], "a server from before residences were kept")
+        XCTAssertEqual(picked("KR-MRT", home(["PGP", "BIZ2"], NSNull())), ["KR-MRT", "BIZ2"])
+        XCTAssertEqual(picked("BIZ2", home(["PGP", "BIZ2"], NSNull())), ["BIZ2"])
+        XCTAssertEqual(picked("KR-MRT", ProfileDoc(["home": NSNull()])), ["KR-MRT"])
+    }
+
     func testASaveLandedWhenOnlyTheServersChoiceOfResidenceDiffers() {
         let now = Date()
         XCTAssertTrue(home(["UTOWN"], "UTR").holds(home(["UTOWN"], NSNull()), now: now), "the server names the first that fits")
@@ -85,8 +111,11 @@ final class ResidenceInProfileTests: XCTestCase {
 
 @MainActor final class ResidenceInSetupTests: XCTestCase {
     private let app = AppModel.shared
+    private let real = Locator.shared
+    private let gps = FakeManager()
 
     override func setUp() async throws {
+        Locator.shared = Locator(manager: gps)
         app.clearLocal()
         await CampusStore.shared.readKept()
         FakeServer.start(FakeServer.account.merging(FakeServer.newAccount("new-token")) { $1 })
@@ -94,7 +123,47 @@ final class ResidenceInProfileTests: XCTestCase {
 
     override func tearDown() async throws {
         app.clearLocal()
+        Locator.shared = real
         await FakeServer.signOut()
+    }
+
+    func testAPickMadeWhileTheNearestStopIsLookedForStays() async throws {
+        let setup = start()
+        let tembusu = try XCTUnwrap(setup.campus?.residences.first { $0.code == "TEMBUSU" })
+        await whileLooking(gps, setup.pickNearest) {}
+        let near = try XCTUnwrap(setup.homeStops.first)
+        XCTAssertNotNil(setup.locating)
+        XCTAssertNotEqual(near, "KR-MRT")
+        await whileLooking(gps, setup.pickNearest) { setup.setFirstHomeStop("KR-MRT") }
+        XCTAssertEqual(setup.homeStops, ["KR-MRT"])
+        XCTAssertNil(setup.locating)
+        await whileLooking(gps, setup.pickNearest) { setup.setResidence(tembusu) }
+        XCTAssertEqual(setup.residence, tembusu)
+        XCTAssertNil(setup.locating)
+        await whileLooking(gps, setup.pickNearest) {}
+        XCTAssertEqual(setup.homeStops, [near])
+        _ = await setup.prepareSignIn()
+        await FakeServer.quiet()
+    }
+
+    func testANearestStopFoundDuringAnImportIsNotSaidToBePicked() async {
+        let line = "POST /api/me/import"
+        let setup = start()
+        _ = await setup.prepareSignIn()
+        let before = setup.homeStops
+        FakeServer.hold(line)
+        setup.link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
+        let asked = gps.asked
+        let looking = Task { await setup.pickNearest() }
+        await FakeServer.until("the location is asked for") { gps.asked == asked + 1 }
+        let importing = Task { await setup.importTimetable() }
+        await FakeServer.until("importing") { FakeServer.waiting(line) == 1 }
+        gps.arrive(fix())
+        await looking.value
+        XCTAssertEqual(setup.homeStops, before)
+        XCTAssertNil(setup.locating)
+        FakeServer.release(line)
+        _ = await importing.value
     }
 
     private func start() -> OnboardingModel {
@@ -153,6 +222,7 @@ final class ResidenceInProfileTests: XCTestCase {
 
 @MainActor final class ResidenceInSettingsTests: XCTestCase {
     private let model = SettingsModel.shared
+    private let real = Locator.shared
 
     @discardableResult private func signIn(home: [String: Any]) async throws -> Campus {
         var replies = FakeServer.account
@@ -163,7 +233,28 @@ final class ResidenceInProfileTests: XCTestCase {
         return try XCTUnwrap(model.campus)
     }
 
-    override func tearDown() async throws { await FakeServer.signOut() }
+    override func tearDown() async throws {
+        Locator.shared = real
+        await FakeServer.signOut()
+    }
+
+    func testTheNearestStopReplacesTheHomeUnlessOneIsPickedMeanwhile() async throws {
+        let campus = try await signIn(home: ["stops": ["KR-MRT", "BIZ2"], "residence": NSNull()])
+        let gps = FakeManager()
+        Locator.shared = Locator(manager: gps)
+        FakeServer.hold(save)
+        await whileLooking(gps, model.pickNearest) { model.setFirstHomeStop("COM3") }
+        XCTAssertEqual(model.profile?.homeStops, ["COM3", "BIZ2"])
+        XCTAssertNil(model.nearestStop.text)
+        let tembusu = try XCTUnwrap(campus.residences.first { $0.code == "TEMBUSU" })
+        await whileLooking(gps, model.pickNearest) { model.setResidence(tembusu) }
+        XCTAssertEqual(model.residence, tembusu)
+        await whileLooking(gps, model.pickNearest) {}
+        let near = try XCTUnwrap(OnboardingModel.nearest(campus.stops, to: fix().coordinate))
+        XCTAssertEqual(model.profile?.homeStops, [near.code])
+        XCTAssertNotNil(model.nearestStop.text)
+        FakeServer.release(save)
+    }
 
     func testTheResidenceShownIsTheProfilesAndAPickStays() async throws {
         let campus = try await signIn(home: ["stops": ["HSSML-OPP", "BIZ2"], "residence": "SHEARES"])

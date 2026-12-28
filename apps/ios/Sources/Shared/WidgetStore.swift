@@ -73,6 +73,12 @@ enum WidgetStore {
     }
 
     static var location: (lat: Double, lon: Double, acc: Double?)? {
+        guard let kept = nearbyLocation else { return nil }
+        let since = (d.object(forKey: "widget.loc.savedAt") ?? d.object(forKey: "widget.loc.at")) as? Date ?? .distantPast
+        return (kept.lat, kept.lon, (kept.acc ?? 0) + max(0, -since.timeIntervalSinceNow) * Api.accPerS)
+    }
+
+    static var nearbyLocation: (lat: Double, lon: Double, acc: Double?)? {
         guard Kept.isMine, let at = d.object(forKey: "widget.loc.at") as? Date else { return nil }
         guard -at.timeIntervalSinceNow < 2 * 3600 else {
             forgetLocation()
@@ -82,12 +88,13 @@ enum WidgetStore {
         return (d.double(forKey: "widget.loc.lat"), d.double(forKey: "widget.loc.lon"), acc)
     }
 
-    static func saveLocation(lat: Double, lon: Double, acc: Double?, at: Date) {
+    static func saveLocation(lat: Double, lon: Double, acc: Double?, at: Date, savedAt: Date = Date()) {
         Kept.claim()
         d.set((lat * 10_000).rounded() / 10_000, forKey: "widget.loc.lat")
         d.set((lon * 10_000).rounded() / 10_000, forKey: "widget.loc.lon")
         d.set(acc, forKey: "widget.loc.acc")
         d.set(at, forKey: "widget.loc.at")
+        d.set(savedAt, forKey: "widget.loc.savedAt")
     }
 
     struct Slot: Codable {
@@ -176,6 +183,8 @@ enum WidgetStore {
             return refused(token)
         } catch let e as ApiError {
             problem = e.message
+        } catch is DecodingError {
+            problem = L("Unexpected response from terminus")
         } catch {
             problem = L("Offline")
         }
@@ -203,7 +212,7 @@ enum WidgetStore {
 
     static func swap(from: String, to: String, slot id: String) {
         var s = slot(id)
-        if s.swap?.from == from && s.swap?.to == to { s.swap = nil } else { s.swap = WidgetSwap.Swap(from: from, to: to, at: Date()) }
+        s.swap = WidgetSwap.pressed(s.swap, from: from, to: to, now: Date())
         save(s, id)
     }
 
@@ -224,7 +233,7 @@ enum WidgetStore {
     }
 
     static func forgetLocation() {
-        for k in ["widget.loc.lat", "widget.loc.lon", "widget.loc.acc", "widget.loc.at"] { d.removeObject(forKey: k) }
+        for k in ["widget.loc.lat", "widget.loc.lon", "widget.loc.acc", "widget.loc.at", "widget.loc.savedAt"] { d.removeObject(forKey: k) }
     }
 
     static var added: [(code: String, label: String)] {

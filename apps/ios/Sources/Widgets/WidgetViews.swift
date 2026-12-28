@@ -7,7 +7,7 @@ struct BusWidgetView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let s = Scene(entry: entry, dark: scheme == .dark)
+        let s = Scene(entry: entry, dark: scheme == .dark, hasButton: !family.isAccessory)
         Group {
             switch family {
             case .accessoryRectangular: RectangularView(s: s)
@@ -83,6 +83,7 @@ struct Scene {
     let entry: BusEntry
     let look: WidgetLook
     let slot: String?
+    let hasButton: Bool
     var chips: [WidgetMode] = []
     var mode: WidgetMode = .timetable
     var answer: NextAnswer?
@@ -91,8 +92,9 @@ struct Scene {
     var stood = false
     private var standInStops: [NearbyStop]?
 
-    init(entry: BusEntry, dark: Bool) {
+    init(entry: BusEntry, dark: Bool, hasButton: Bool) {
         self.entry = entry
+        self.hasButton = hasButton
         look = WidgetLook(date: entry.date, dark: dark)
         slot = entry.slotID
         answer = entry.plan
@@ -114,12 +116,14 @@ struct Scene {
             entry.slot?.chosen ?? .timetable, at: entry.slot?.at, plan: entry.plan, rowShown: !chips.isEmpty, now: now)
         let onTimetable = mode == .timetable
         if case .to = mode { answer = entry.slot?.answer } else { answer = onTimetable ? entry.plan : nil }
+        answer = answer?.unlessEarlierDay(at: now)
         let error = onTimetable ? entry.error : entry.slot?.error
         var offline: OfflineDay.Pick?
         if onTimetable, entry.paired, let e = error, e != WidgetFace.updating, answer.map({ WidgetFace.isOld($0, now: now) }) ?? true {
             offline = OfflineDay.next(entry.day, now: now)
         }
-        face = WidgetFace.of(paired: entry.paired, mode: mode, answer: answer, error: error, offline: offline, now: now)
+        face = WidgetFace.of(
+            paired: entry.paired, mode: mode, answer: answer, error: error, offline: offline, now: now, hasButton: hasButton)
         if mode == .nearby {
             waiting = entry.paired && !entry.sample && (entry.nearby?.isEmpty ?? true) && entry.slot?.error == WidgetFace.updating
         } else {
@@ -142,6 +146,7 @@ struct Scene {
         return s
     }
 
+    var refreshSlot: String? { mode.refreshSlot(slot) }
     var link: URL { entry.paired ? mode.link : URL(string: "terminus://plan")! }
 
     func nearbyModel(error: String?) -> NearbyModel {
@@ -178,7 +183,7 @@ private struct HeadRow: View {
             small(text ?? "", inks.muted, 12, bold: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .standInHidden()
-            if s.refresh { RefreshButton(slot: s.slot, inks: inks, side: side) }
+            if s.refresh { RefreshButton(slot: s.refreshSlot, inks: inks, side: side) }
         }
         .frame(height: side + 6)
     }
@@ -327,7 +332,7 @@ struct DayLayout: View {
                             Wordmark(size: 15, accent: sky.accent).foregroundStyle(sky.ink)
                         }
                         Spacer(minLength: 0)
-                        if s.refresh { RefreshButton(slot: s.slot, inks: sky, side: 30) }
+                        if s.refresh { RefreshButton(slot: s.refreshSlot, inks: sky, side: 30) }
                     }
                     .frame(height: 36)
                     if let heading = f.heading { small(heading, sky.muted, 12, bold: true).padding(.top, 2) }
@@ -339,7 +344,7 @@ struct DayLayout: View {
                 .frame(height: tallSky, alignment: .topLeading)
                 Spacer().frame(height: 6)
                 if let journey, let a = s.answer {
-                    JourneyView(answer: a, journey: journey, inks: ground, page: s.look.page, now: now).standInHidden()
+                    JourneyView(answer: a, journey: journey, inks: ground, page: s.look.page).standInHidden()
                 } else if let leg = f.leg {
                     LegRow(leg: leg, inks: ground)
                 }
@@ -402,13 +407,13 @@ struct BoardLayout: View {
                         HStack(spacing: 6) {
                             ModeChips(chips: s.chips, showing: s.mode, slot: slot, inks: sky, onChosen: s.onChosenSky)
                             Spacer(minLength: 0)
-                            if s.refresh { RefreshButton(slot: s.slot, inks: sky, side: 30) }
+                            if s.refresh { RefreshButton(slot: s.refreshSlot, inks: sky, side: 30) }
                         }
                         .frame(height: 40)
                     }
                     let other = first.flatMap { WidgetSwap.offer(all, v.swap, now: v.now, onScreen: [$0.stop.code]) }
                     HStack(spacing: 6) {
-                        if v.old, !buses.isEmpty, let at = v.fetchedAt {
+                        if v.old, let at = v.fetchedAt {
                             small(L("Nearby") + " · " + L("Times may be old · %@", v.clock(at)), sky.late, 12, bold: true)
                         } else {
                             small(
@@ -421,7 +426,7 @@ struct BoardLayout: View {
                         if let other, let slot = s.slot, let nearest = all.first, !v.standIn {
                             NearbySwapButton(slot: slot, from: nearest.stop.code, other: other, inks: sky)
                         }
-                        if !large, s.refresh { RefreshButton(slot: s.slot, inks: sky) }
+                        if !large, s.refresh { RefreshButton(slot: s.refreshSlot, inks: sky) }
                     }
                     .frame(height: 34)
                     let name: String = {
@@ -435,11 +440,11 @@ struct BoardLayout: View {
                 }
                 .padding(.top, 8)
                 .frame(height: skyH, alignment: .topLeading)
-                if let first {
+                if first != nil {
                     if v.error == WidgetFace.updating {
                         small(L("Updating…"), ground.muted).padding(.top, 8)
-                    } else if buses.isEmpty {
-                        small(first.available ? L("No buses due") : L("No live data"), ground.muted).padding(.top, 8)
+                    } else if let problem = v.problem {
+                        small(problem, ground.muted).padding(.top, 8)
                     } else {
                         let shown = Array(buses.prefix(rows))
                         VStack(spacing: 0) {
@@ -498,7 +503,7 @@ struct RectangularView: View {
         let f = s.face
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                if let svc = f.journey?.bus?.svc ?? f.leg?.svc {
+                if let svc = f.busShown {
                     Text(verbatim: svc).font(.system(size: 12, weight: .heavy)).padding(.horizontal, 4).background(
                         RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1))
                 }
@@ -521,12 +526,12 @@ struct CircularView: View {
 
     var body: some View {
         let f = s.face
-        let svc = f.journey?.bus?.svc ?? f.leg?.svc
+        let svc = f.busShown
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 if let svc {
-                    Text(verbatim: svc).font(.system(size: 12, weight: .heavy))
+                    Text(verbatim: svc).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                 } else {
                     Image(systemName: "bus.fill").font(.system(size: 12))
                 }
@@ -544,7 +549,7 @@ struct InlineView: View {
     let s: Scene
 
     var body: some View {
-        let text = s.answer?.card?.glance ?? s.face.headline
+        let text = s.face.inline(s.answer, now: s.entry.serverNow)
         Label {
             Text(verbatim: text)
         } icon: {

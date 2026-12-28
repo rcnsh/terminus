@@ -138,25 +138,29 @@ struct GoLater: View {
     @State private var message: String?
     @State private var sending = false
 
-    nonisolated static func soon(now: Date) -> Date {
+    nonisolated static func soon(now: Date) -> Date? {
         let cal = Calendar.campus
-        let d = now.addingTimeInterval(30 * 60)
-        guard cal.isDate(d, inSameDayAs: now) else { return cal.date(bySettingHour: 23, minute: 55, second: 0, of: now) ?? now }
-        let c = cal.dateComponents([.hour, .minute], from: d)
-        let m = min(((c.hour ?? 0) * 60 + (c.minute ?? 0) + 4) / 5 * 5, 23 * 60 + 55)
-        return cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: d) ?? d
+        let c = cal.dateComponents([.hour, .minute], from: now)
+        let minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let m = max(minute + 1, min((minute + 30 + 4) / 5 * 5, 23 * 60 + 55))
+        return m < 24 * 60 ? cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: now) : nil
     }
 
     var body: some View {
         if !open {
-            Button(L("Go later today at…")) {
-                at = Self.soon(now: ServerClock.now)
-                message = nil
-                open = true
+            Ticking(every: 10) { now in
+                if Self.soon(now: now) != nil {
+                    Button(L("Go later today at…")) {
+                        guard let soon = Self.soon(now: ServerClock.now) else { return }
+                        at = soon
+                        message = nil
+                        open = true
+                    }
+                    .buttonStyle(.link)
+                    .font(.callout)
+                    .padding(.horizontal, 4)
+                }
             }
-            .buttonStyle(.link)
-            .font(.callout)
-            .padding(.horizontal, 4)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {

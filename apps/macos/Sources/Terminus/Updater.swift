@@ -13,6 +13,7 @@ final class Updater: NSObject, SPUUpdaterDelegate {
     private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var installNow: (() -> Void)?
     @ObservationIgnored private var closeWatch: NSObjectProtocol?
+    @ObservationIgnored private var settingsWatch: [NSKeyValueObservation] = []
     @ObservationIgnored weak var popoverWindow: NSWindow?
     private(set) var checksAutomatically = false
     private(set) var installsAutomatically = false
@@ -23,20 +24,33 @@ final class Updater: NSObject, SPUUpdaterDelegate {
         guard controller == nil, !misplaced, !Bench.on, Bundle.main.bundleURL.pathExtension == "app" else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
         self.controller = controller
-        checksAutomatically = controller.updater.automaticallyChecksForUpdates
-        installsAutomatically = controller.updater.automaticallyDownloadsUpdates
+        follow(controller.updater)
+    }
+
+    func follow(_ updater: SPUUpdater) {
+        read(updater)
+        settingsWatch = [\SPUUpdater.automaticallyChecksForUpdates, \.automaticallyDownloadsUpdates].map { setting in
+            updater.observe(setting) { [weak self] updater, _ in
+                Task { @MainActor in self?.read(updater) }
+            }
+        }
+    }
+
+    private func read(_ updater: SPUUpdater) {
+        checksAutomatically = updater.automaticallyChecksForUpdates
+        installsAutomatically = updater.automaticallyDownloadsUpdates
     }
 
     func setChecksAutomatically(_ on: Bool) {
         guard let controller else { return }
         controller.updater.automaticallyChecksForUpdates = on
-        checksAutomatically = controller.updater.automaticallyChecksForUpdates
+        read(controller.updater)
     }
 
     func setInstallsAutomatically(_ on: Bool) {
         guard let controller else { return }
         controller.updater.automaticallyDownloadsUpdates = on
-        installsAutomatically = controller.updater.automaticallyDownloadsUpdates
+        read(controller.updater)
     }
 
     func checkNow() {

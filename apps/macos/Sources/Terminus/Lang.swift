@@ -37,14 +37,16 @@ enum Lang {
 
     static func followAccount(_ accountLang: String?) -> String? {
         let applied = AppData.settings.string(forKey: appliedKey)
-        if accountLang == "auto", pref != "auto", applied == nil {
-            AppData.settings.set(pref, forKey: appliedKey)
-            return pref
-        }
-        guard let lang = accountLang, ["auto", "en", "zh"].contains(lang), lang != applied else { return nil }
+        if accountLang == "auto", pref != "auto", applied == nil { return pref }
+        guard let lang = accountLang, ["auto", "en", "zh"].contains(lang) else { return nil }
+        guard lang != applied else { return lang == pref ? nil : pref }
         AppData.settings.set(lang, forKey: appliedKey)
         if lang != pref { set(lang) }
         return nil
+    }
+
+    static func forgetAccount() {
+        if AppData.settings.string(forKey: appliedKey) != nil { noteAccount("") }
     }
 
     static func noteAccount(_ lang: String) { AppData.settings.set(lang, forKey: appliedKey) }

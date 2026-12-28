@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 struct Place: Decodable, Hashable {
     let key: String
@@ -69,13 +70,14 @@ struct NextAnswer: Decodable {
         let ride: Ride?
         let gone: Bool
         let step: Step?
+        let h12: Bool?
 
-        static let kinds: Set = ["class", "trip", "nearby", "rest", "arrived", "setup", "free"]
+        static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
         enum CodingKeys: String, CodingKey {
             case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, note, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, remind, suggestion, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, step, fromNus, reasons
+            case title, heading, remindAt, journey, ride, gone, step, fromNus, reasons, h12
         }
 
         init(from d: Decoder) throws {
@@ -113,6 +115,7 @@ struct NextAnswer: Decodable {
             ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
             gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) == true
             step = try? c.decodeIfPresent(Step.self, forKey: .step)
+            h12 = try? c.decodeIfPresent(Bool.self, forKey: .h12)
         }
     }
 
@@ -152,6 +155,18 @@ struct NextAnswer: Decodable {
         struct Bus: Decodable {
             let svc: String
             let color: String?
+            let stop: String?
+            let paid: Bool
+
+            enum CodingKeys: String, CodingKey { case svc, color, stop, paid }
+
+            init(from d: Decoder) throws {
+                let c = try d.container(keyedBy: CodingKeys.self)
+                svc = try c.decode(String.self, forKey: .svc)
+                color = try? c.decodeIfPresent(String.self, forKey: .color)
+                stop = try? c.decodeIfPresent(String.self, forKey: .stop)
+                paid = (try? c.decodeIfPresent(Bool.self, forKey: .paid)) == true
+            }
         }
         let change: Change?
         struct Change: Decodable {
@@ -186,6 +201,7 @@ struct NextAnswer: Decodable {
             let name: String
         }
         let svc: String
+        let color: String?
         let stops: [Stop]
         let board: String
         let arrive: String
@@ -194,11 +210,12 @@ struct NextAnswer: Decodable {
             let text: String
         }
 
-        enum CodingKeys: String, CodingKey { case svc, stops, board, arrive, change }
+        enum CodingKeys: String, CodingKey { case svc, color, stops, board, arrive, change }
 
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             svc = try c.decode(String.self, forKey: .svc)
+            color = try? c.decodeIfPresent(String.self, forKey: .color)
             stops = c.lenientList(Stop.self, forKey: .stops) ?? []
             board = try c.decode(String.self, forKey: .board)
             arrive = try c.decode(String.self, forKey: .arrive)
@@ -253,14 +270,18 @@ struct NextAnswer: Decodable {
     }
     var staleAt: Date? { card?.staleAt.flatMap(parseISODate) }
 
-    func fromEarlierDay(at now: Date) -> Bool {
-        asOf.flatMap(parseISODate).map { OfflineDay.sgtDate($0) < OfflineDay.sgtDate(now) } ?? false
+    var goneAt: Date? {
+        guard let midnight = asOf.flatMap(parseISODate).flatMap(OfflineDay.midnight) else { return nil }
+        let off = card?.phase == "riding" ? card?.ride.flatMap { parseISODate($0.arrive) } : nil
+        return max(midnight, off?.addingTimeInterval(OfflineDay.classGrace) ?? midnight)
     }
+
+    func fromEarlierDay(at now: Date) -> Bool { goneAt.map { now >= $0 } ?? false }
 
     func isOld(at now: Date) -> Bool { card == nil || staleAt.map { now >= $0 } ?? false || fromEarlierDay(at: now) }
 
     var wentOldAt: Date? {
-        [staleAt, asOf.flatMap(parseISODate).flatMap(OfflineDay.midnight)].compactMap { $0 }.min()
+        [staleAt, goneAt].compactMap { $0 }.min()
     }
 
     var isClassPlan: Bool { card?.kind == "class" }
@@ -349,7 +370,7 @@ func campusTime(_ d: Date) -> String {
     let f = DateFormatter()
     f.locale = Lang.locale
     f.timeZone = .campus
-    f.setLocalizedDateFormatFromTemplate(usesHour12 ? "hmm" : "HHmm")
+    f.setLocalizedDateFormatFromTemplate(Clock.answered ?? usesHour12 ? "hmm" : "HHmm")
     return f.string(from: d).replacingOccurrences(of: #"([上下]午)(\d)"#, with: "$1 $2", options: .regularExpression)
 }
 
@@ -369,7 +390,16 @@ enum Clock {
     private static let key = "clock"
     static var pref: String {
         get { AppData.settings.string(forKey: key) ?? "auto" }
-        set { AppData.settings.set(["12", "24"].contains(newValue) ? newValue : "auto", forKey: key) }
+        set {
+            AppData.settings.set(["12", "24"].contains(newValue) ? newValue : "auto", forKey: key)
+            answered = nil
+        }
+    }
+
+    private static let ofAnswer = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+    static var answered: Bool? {
+        get { ofAnswer.withLock { $0 } }
+        set { ofAnswer.withLock { $0 = newValue } }
     }
 }
 
@@ -617,6 +647,8 @@ struct Choices: Decodable {
     let history: Int
 }
 
+func busName(_ svc: String, paid: Bool) -> String { paid ? "\(svc) ($)" : svc }
+
 struct Device: Decodable, Identifiable, Hashable {
     let id: String
     let name: String?
@@ -632,6 +664,10 @@ struct DayPlan: Decodable {
             let at: String
             let svc: String?
             let stop: String?
+            var paid: Bool? = nil
+        }
+        struct OnBus: Decodable {
+            let arrive: String?
         }
         let kind: String
         let key: String
@@ -643,6 +679,7 @@ struct DayPlan: Decodable {
         let startsAt: String
         let endsAt: String?
         let leave: Leave?
+        var onBus: OnBus? = nil
         let removable: Bool?
         var id: String { key }
     }
