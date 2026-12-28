@@ -634,6 +634,8 @@ private fun AboutPage(onSources: () -> Unit, onLicences: () -> Unit) {
             LinkRow(stringResource(title), { ctx.openWeb(url) }, away = true)
         }
         RowDivider()
+        LinkRow(stringResource(R.string.contact), { ctx.openEmail(SUPPORT) }, sub = SUPPORT, away = true)
+        RowDivider()
         LinkRow(stringResource(R.string.data_sources), onSources)
         RowDivider()
         LinkRow(stringResource(R.string.licences), onLicences)
@@ -641,6 +643,7 @@ private fun AboutPage(onSources: () -> Unit, onLicences: () -> Unit) {
     if (developer) DeveloperGroups()
 }
 
+private const val SUPPORT = "support@terminus.run"
 private const val FEEDBACK_MAX = 1000
 private const val FEEDBACK_NEAR = 900
 

@@ -164,6 +164,7 @@ struct SettingLink: View {
     let title: String
     var sub: String?
     var away = false
+    var opens = L("Opens in Safari")
     var color: Color = .ink
     var id: String?
     let action: () -> Void
@@ -187,7 +188,7 @@ struct SettingLink: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(SettingsRowPressStyle())
-        .accessibilityHint(away ? L("Opens in Safari") : "")
+        .accessibilityHint(away ? opens : "")
         .accessibilityIdentifier(id ?? title)
     }
 }

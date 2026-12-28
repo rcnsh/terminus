@@ -40,4 +40,5 @@ site's bundle ID for `/pair` and `/pair/`. Without the ID the file returns
 If a network blocks the current address, disable `MOVE_PAGES` and set
 `LINK_ORIGIN` to the matching old origin before [deploying](deployment.md).
 This changes emailed links. It cannot change the server built into a
-released app. The project contact is privacy@terminus.run via Email Routing.
+released app. Email Routing carries the project contacts: support@terminus.run
+for riders and privacy@terminus.run for data requests.

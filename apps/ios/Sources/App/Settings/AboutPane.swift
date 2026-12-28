@@ -35,6 +35,10 @@ struct SettingsAboutPane: View {
                 SettingLink(title: link.0, away: true) { openInSafari(link.1) }
             }
             GroupDivider()
+            SettingLink(title: L("Contact"), sub: Api.support, away: true, opens: L("Opens your email app"), id: "settings.contact") {
+                writeToSupport()
+            }
+            GroupDivider()
             SettingLink(title: L("Data sources"), id: "settings.sources") {
                 model.path.append(.sources)
             }
@@ -58,6 +62,15 @@ struct SettingsAboutPane: View {
             (L("Privacy"), "\(base)/privacy"),
             (L("Source code"), "https://github.com/rcnsh/terminus"),
         ]
+    }
+
+    private func writeToSupport() {
+        guard let url = URL(string: "mailto:\(Api.support)") else { return }
+        UIApplication.shared.open(url) { opened in
+            guard !opened else { return }
+            UIPasteboard.general.string = Api.support
+            model.say(L("Email address copied"))
+        }
     }
 
     private func tapVersion() {

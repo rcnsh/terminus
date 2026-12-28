@@ -375,6 +375,7 @@ struct ChoicesSection: View {
 }
 
 struct AboutPane: View {
+    private static let support = "support@terminus.run"
     let app: AppModel
     private let version = Api.version ?? "dev"
     @State private var developer = Servers.menuShown
@@ -404,6 +405,7 @@ struct AboutPane: View {
                 link(L("Status"), "\(Api.linkBase)/status")
                 link(L("Privacy"), "\(Api.linkBase)/privacy")
                 link(L("Source code"), "https://github.com/rcnsh/terminus")
+                link(L("Contact"), "mailto:\(Self.support)").help(Self.support)
                 Button(L("Data sources")) { showSources = true }
                 Button(L("Licences")) { showLicences = true }
             }

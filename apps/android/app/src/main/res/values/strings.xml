@@ -498,6 +498,8 @@
     <string name="status">Status</string>
     <string name="privacy">Privacy</string>
     <string name="source_code">Source code</string>
+    <string name="contact">Contact</string>
+    <string name="email_copied">Email address copied</string>
     <string name="licences">Licences</string>
     <string name="website">Website</string>
     <string name="aup">NUS Acceptable Use Policy for IT Resources</string>
