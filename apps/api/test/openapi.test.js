@@ -6,7 +6,7 @@ import { FROZEN_NOW, installGlobals, makeBucket, makeCtx, makeDurableObjects, ma
 import { makeD1, makeEmail } from './_d1.mjs';
 import { validate } from './_schema.mjs';
 import { makeAuthenticator } from './_passkey.mjs';
-import { naming } from './_caller.mjs';
+import { accountOf, naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { API_VERSION, openApiSpec } from '../src/openapi.ts';
@@ -779,6 +779,22 @@ test('signed in by the cookie, every operation that is not a read refuses a requ
     else await conforms(op, res);
   }
   assert.deepEqual(wrong, []);
+});
+
+test('signed in by the cookie, only the reads that take the account in the address refuse a request that names none', async () => {
+  for (const op of OPS.filter((o) => o.method === 'GET' && (o.path === '/api/me' || o.path.startsWith('/api/me/')))) {
+    const w = await world();
+    const path = op.path.replace(/\{(\w+)\}/g, (_, k) => SAMPLE[k]);
+    const unnamed = { auth: 'cookie', headers: { 'x-terminus-account': null } };
+    const inAddress = (op.op.parameters ?? []).some((p) => p.in === 'query' && p.name === 'account');
+    const res = await send(w, path, unnamed);
+    assert.equal(res.status === 412, inAddress, `${op.key}: ${res.status}`);
+    await conforms(op, res);
+    if (!inAddress) continue;
+    const named = await send(w, `${path}?account=${await accountOf(w.env, w.cookie)}`, unnamed);
+    assert.equal(named.status, 200);
+    await conforms(op, named);
+  }
 });
 
 test('every component schema is used', () => {

@@ -1790,7 +1790,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Download your data',
         description:
-          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, trip outcomes and choices, sign-in requests, and today’s trip.',
+          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, trip outcomes and choices, sign-in requests, and today’s trip. ' +
+          'Signed in by the cookie, it must name the account, unlike other reads: in `x-terminus-account`, or as `?account=` for a link. Naming none, or another one, is refused with 412.',
         operationId: 'meExport',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {

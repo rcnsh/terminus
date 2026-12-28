@@ -120,7 +120,7 @@ export function components(): Record<string, unknown> {
             format: 'date-time',
             description:
               'When the bus leaves the boarding stop. Count down from this rather than re-showing `label` later. With `quality` `scheduled` it is an estimate, and with `stale` an old reading. ' +
-              'Null or absent with no bus to count down to: no time known, nothing running, quicker on foot, or already there.',
+              'Null or absent with no bus to count down to: no time known, nothing running, quicker on foot, already on the bus, already there, or `mode` is `rest` or `free`.',
           },
           arriveAt: {
             type: ['string', 'null'],
@@ -1010,7 +1010,7 @@ export function components(): Record<string, unknown> {
             maximum: 1439,
             default: 360,
             description:
-              'Start of your day, minutes past midnight SGT; before `dayEndMin`. Earlier, `/api/me/next` rests, unless a class starts early or you are on campus away from home (then it gives the trip home).',
+              'Start of your day, minutes past midnight SGT; before `dayEndMin`. Earlier, `/api/me/next` rests, unless a class starts early, or you have a home stop set and are on campus away from home (then it gives the trip home).',
           },
           dayEndMin: {
             type: 'integer',
@@ -1018,7 +1018,7 @@ export function components(): Record<string, unknown> {
             maximum: 1439,
             default: 1080,
             description:
-              'End of your day; after `dayStartMin`. Later, `/api/me/next` rests, unless a class runs late or you are on campus away from home (then it gives the trip home).',
+              'End of your day; after `dayStartMin`. Later, `/api/me/next` rests, unless a class runs late, or you have a home stop set and are on campus away from home (then it gives the trip home).',
           },
           walkPace: {
             type: 'string',

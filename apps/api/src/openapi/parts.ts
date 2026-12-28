@@ -6,8 +6,8 @@ export const quality = {
     '`live`: an ETA from the feed for a tracked bus, or, with `arrived`, you are already there and there is no bus. ' +
     '`stale`: the last cached live answer, returned because the feed is down; `asOf` is when it was originally fetched. ' +
     '`scheduled`: the feed responded but listed no bus, so the time is an estimate from the usual gap between buses; for a public bus, a time from LTA’s timetable rather than a bus on the road. ' +
-    '`unknown`: no time is given, because the feed could not be reached or, on a "Set up" answer, there is nothing to start from. ' +
-    '`ended`: there is no bus to time: the service is outside its operating hours, no bus can be offered, or, on `/api/me` routes, `mode` is `rest` or `free`, even while shuttles run.',
+    '`unknown`: no time is given, because the feed could not be reached, or because there is no location and no stop to start from. ' +
+    '`ended`: there is no bus to time: the service is outside its operating hours, no bus goes there from here, no bus can be offered for another reason, or, on `/api/me` routes, `mode` is `rest` or `free`, even while shuttles run.',
 };
 
 export const stoppedParam = {
