@@ -27,6 +27,7 @@ final class OnboardingModel {
     var profile: ProfileDoc? { saver.doc }
     private var doc: ProfileDoc { profile ?? ProfileDoc([:]) }
     private(set) var campus: Campus?
+    @ObservationIgnored private var campusZh: Bool?
     var message: String?
     private(set) var importing = false
     private(set) var importError: String?
@@ -62,7 +63,7 @@ final class OnboardingModel {
     static func start() -> OnboardingModel {
         let model = OnboardingModel()
         if let profile = SetupFiles.profile { model.saver.open(on: profile) }
-        model.campus = CampusStore.shared.inMemory?.campus
+        if let c = CampusStore.shared.inMemory?.campus { model.show(c) }
         model.syncLang()
         model.beginAccount()
         if model.campus == nil { Task { await model.loadCampus() } }
@@ -91,6 +92,7 @@ final class OnboardingModel {
         moved = false
         syncLang()
         saver.resume()
+        Task { await loadCampus() }
     }
 
     func prepareSignIn() async -> Bool {
@@ -195,22 +197,25 @@ final class OnboardingModel {
     }
 
     func loadCampus() async {
-        if campus == nil { await checkCampus() }
+        if campus == nil || campusZh != Lang.zh { await checkCampus() }
     }
 
     private func checkCampus() async {
         do {
             let copy = try await CampusStore.shared.load(self, token: AppModel.shared.token) { [weak self] in
-                if let c = $0.campus { self?.campus = c }
+                if let c = $0.campus { self?.show(c) }
             }
             guard let c = copy.campus else { throw CampusCopy.unreadable }
-            campus = c
+            show(c)
+        } catch is CancellationError {
         } catch {
             guard campus == nil else { return }
             Timings.drop(.getStarted)
             message = failureMessage(error)
         }
     }
+
+    private func show(_ c: Campus) { (campus, campusZh) = (c, Lang.zh) }
 
     private func syncLang() {
         let pref = Lang.pref

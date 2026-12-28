@@ -86,6 +86,25 @@ import XCTest
         }
     }
 
+    func testSettingsAndSearchNameStopsInTheLanguageChosenLast() async throws {
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        let (settings, app) = (SettingsModel.shared, AppModel.shared)
+        func places(zh: Bool) throws -> [Destination] {
+            let data = try XCTUnwrap(SetupFiles.campus(zh: zh)).data
+            return try XCTUnwrap(CampusCopy.parse(data)?.campus).destinations
+        }
+        XCTAssertNotEqual(try places(zh: true), try places(zh: false))
+        for zh in [true, false, true] {
+            Prefs.shared.lang = zh ? "zh" : "en"
+            await settings.loadCampus()
+            app.loadDestinations()
+            let wanted = try XCTUnwrap(CampusStore.shared.inMemory?.campus).destinations
+            XCTAssertEqual(settings.campus?.destinations, wanted)
+            await FakeServer.until("search follows") { app.destinations == wanted }
+        }
+    }
+
     func testSkippingSetupDuringAnImportIsRememberedWhetherOrNotItWorks() async throws {
         let (line, save) = ("POST /api/me/import", "PUT /api/me/profile")
         let was = Lang.pref

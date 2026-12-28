@@ -67,7 +67,7 @@ private final class Reader {}
     let dir = try scratch()
     try keep(campus("COM3"), in: dir, age: 2 * 3600)
     let server = Server(holding: true)
-    let s = store(dir) { _, etag in
+    let s = store(dir) { _, etag, _ in
         await server.ask(etag)
         return (campus("COM 3"), "\"v2\"")
     }
@@ -89,7 +89,7 @@ private final class Reader {}
 @MainActor @Test func readingTheKeptCopyAheadAsksForNothing() async throws {
     let dir = try scratch()
     let server = Server()
-    let s = store(dir) { _, etag in
+    let s = store(dir) { _, etag, _ in
         await server.ask(etag)
         return nil
     }
@@ -106,7 +106,7 @@ private final class Reader {}
     let dir = try scratch()
     try keep(campus("COM3"), in: dir, age: 2 * 3600)
     let server = Server()
-    let s = store(dir) { _, etag in
+    let s = store(dir) { _, etag, _ in
         await server.ask(etag)
         return nil
     }
@@ -122,7 +122,7 @@ private final class Reader {}
     let dir = try scratch()
     try keep(campus("COM3"), in: dir, age: 2 * 3600)
     let server = Server()
-    let s = store(dir) { _, etag in
+    let s = store(dir) { _, etag, _ in
         await server.ask(etag)
         if await server.asked.count == 1 { throw URLError(.timedOut) }
         return nil
@@ -139,7 +139,7 @@ private final class Reader {}
     let dir = try scratch()
     try keep(campus("COM3"), in: dir, age: 2 * 3600)
     let server = Server(holding: true)
-    let s = store(dir) { _, etag in
+    let s = store(dir) { _, etag, _ in
         await server.ask(etag)
         return nil
     }
@@ -154,7 +154,7 @@ private final class Reader {}
 @MainActor @Test func withNothingKeptTheLookWaits() async throws {
     let dir = try scratch()
     let server = Server()
-    let s = store(dir) { _, etag in
+    let s = store(dir) { _, etag, _ in
         await server.ask(etag)
         return (campus("COM3"), "\"v1\"")
     }
@@ -168,7 +168,7 @@ private final class Reader {}
     let before = Data("<!DOCTYPE html><title>Sign in</title>".utf8)
     try keep(before, in: dir, age: 10)
     let server = Server()
-    let s = store(dir) { _, etag in
+    let s = store(dir) { _, etag, _ in
         await server.ask(etag)
         return (Data("<!DOCTYPE html><title>Try later</title>".utf8), "\"v2\"")
     }
@@ -183,7 +183,7 @@ private final class Reader {}
     try keep(campus("COM3"), in: dir, age: 2 * 3600)
     var refused: [(Int, String?)] = []
     let s = CampusStore(
-        dir: { dir }, zh: { false }, fetch: { _, _ in throw ApiError(status: 401, message: "signed out") },
+        dir: { dir }, zh: { false }, fetch: { _, _, _ in throw ApiError(status: 401, message: "signed out") },
         refused: { e, token in refused.append((e.status, token)) })
     #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "COM3")
     await soon { !refused.isEmpty }
@@ -194,7 +194,7 @@ private final class Reader {}
 @MainActor @Test func theBundledCampusShowsAtOnceAndIsCheckedOnceThereIsAnAccount() async throws {
     let dir = try scratch()
     let server = Server()
-    let s = store(dir, bundled: { _ in (campus("bundled"), "\"b1\"") }) { _, etag in
+    let s = store(dir, bundled: { _ in (campus("bundled"), "\"b1\"") }) { _, etag, _ in
         await server.ask(etag)
         return nil
     }
@@ -215,7 +215,7 @@ private final class Reader {}
 @MainActor @Test func aCampusKeptFromTheServerIsUsedBeforeTheBundledOne() async throws {
     let dir = try scratch()
     try keep(campus("COM3"), in: dir, age: 60)
-    let s = store(dir, bundled: { _ in (campus("bundled"), "\"b1\"") }) { _, _ in nil }
+    let s = store(dir, bundled: { _ in (campus("bundled"), "\"b1\"") }) { _, _, _ in nil }
     #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "COM3")
 }
 
@@ -236,7 +236,7 @@ private final class Reader {}
     try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
     defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
     let server = Server()
-    let s = store(dir, bundled: { _ in (campus("COM3"), "\"v1\"") }) { _, etag in
+    let s = store(dir, bundled: { _ in (campus("COM3"), "\"v1\"") }) { _, etag, _ in
         await server.ask(etag)
         return nil
     }
@@ -245,4 +245,29 @@ private final class Reader {}
     await soon { await !server.asked.isEmpty }
     try? await Task.sleep(for: .milliseconds(100))
     #expect(MapFiles.readCampus(zh: false, in: dir) == nil)
+}
+
+@MainActor @Test func aLateListInTheOtherLanguageIsNeitherShownNorKeptAsTheCurrentOne() async throws {
+    let dir = try scratch()
+    let server = Server(holding: true)
+    var zh = false
+    let s = CampusStore(
+        dir: { dir }, zh: { zh },
+        fetch: { _, etag, zh in
+            await server.ask(etag)
+            return (campus(zh ? "中文" : "English"), nil)
+        }, bundled: { _ in nil }, refused: { _, _ in })
+    let reader = Reader()
+    let english = Task { try await s.load(reader, token: "t") { _ in } }
+    await soon { await server.asked.count == 1 }
+    zh = true
+    let chinese = Task { try await s.load(reader, token: "t") { _ in } }
+    await soon { await server.asked.count == 2 }
+    await server.open()
+    #expect(name(try await chinese.value) == "中文")
+    await #expect(throws: CancellationError.self) { try await english.value }
+    zh = false
+    #expect(name(try await s.load(reader, token: "t") { _ in }) == "English")
+    #expect(MapFiles.readCampus(zh: true, in: dir)?.data == campus("中文"))
+    #expect(MapFiles.readCampus(zh: false, in: dir)?.data == campus("English"))
 }

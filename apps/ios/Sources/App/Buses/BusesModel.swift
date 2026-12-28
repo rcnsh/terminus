@@ -141,7 +141,6 @@ final class BusesModel {
 
     func loadCampus() async {
         guard campus == nil || campusZh != Lang.zh, let token else { return }
-        let zh = Lang.zh
         do {
             let copy = try await CampusStore.shared.load(self, token: token) { [weak self] copy in
                 guard let self, let c = copy.buses else { return }
@@ -150,7 +149,7 @@ final class BusesModel {
             }
             guard let c = copy.buses else { return }
             campus = c
-            campusZh = zh
+            campusZh = Lang.zh
         } catch {
             if campus == nil { gaveUp(error) }
             _ = refused(error, token)

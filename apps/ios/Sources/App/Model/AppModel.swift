@@ -128,6 +128,7 @@ final class AppModel {
     private(set) var places: [Place] = []
     private(set) var added: [Added] = Added.load()
     private(set) var destinations: [Destination] = []
+    @ObservationIgnored private var destinationsZh: Bool?
     private(set) var day: DayPlan? {
         didSet { if day == nil { dayAt = nil } }
     }
@@ -1152,13 +1153,16 @@ final class AppModel {
     }
 
     func loadDestinations() {
-        guard destinations.isEmpty, let token else { return }
+        guard destinations.isEmpty || destinationsZh != Lang.zh, let token else { return }
         Task {
-            let copy = try? await CampusStore.shared.load(self, token: token) { [weak self] in
-                if let c = $0.campus { self?.destinations = c.destinations }
-            }
-            if let c = copy?.campus { destinations = c.destinations }
+            let copy = try? await CampusStore.shared.load(self, token: token) { [weak self] in self?.show($0) }
+            if let copy { show(copy) }
         }
+    }
+
+    private func show(_ copy: CampusCopy) {
+        guard let c = copy.campus else { return }
+        (destinations, destinationsZh) = (c.destinations, Lang.zh)
     }
 
     func report(reason: String?, note: String, answer: Data?) {

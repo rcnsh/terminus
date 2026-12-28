@@ -4,7 +4,7 @@ import Foundation
 final class CampusStore {
     static let shared = CampusStore()
 
-    typealias Fetch = @Sendable (_ token: String?, _ etag: String?) async throws -> (Data, String?)?
+    typealias Fetch = @Sendable (_ token: String?, _ etag: String?, _ zh: Bool) async throws -> (Data, String?)?
     typealias Bundled = @Sendable (_ zh: Bool) -> (data: Data, etag: String?)?
     typealias Refused = @MainActor (ApiError, String?) -> Void
 
@@ -32,7 +32,7 @@ final class CampusStore {
 
     init(
         dir: @escaping () -> URL = { MapFiles.dir }, zh: @escaping () -> Bool = { Lang.zh },
-        fetch: @escaping Fetch = { try await Api(token: $0).campusJSON(etag: $1) },
+        fetch: @escaping Fetch = { try await Api(token: $0, lang: Lang.header(zh: $2)).campusJSON(etag: $1) },
         bundled: @escaping Bundled = SetupFiles.campus, refused: @escaping Refused = CampusStore.signOut
     ) {
         self.dir = dir
@@ -43,10 +43,18 @@ final class CampusStore {
     }
 
     func load(_ owner: AnyObject, token: String?, changed: @escaping @MainActor (CampusCopy) -> Void) async throws -> CampusCopy {
+        let zh = zh()
+        let copy = try await copy(for: owner, zh: zh, token: token, changed: changed)
+        guard self.zh() == zh else { throw CancellationError() }
+        return copy
+    }
+
+    private func copy(for owner: AnyObject, zh: Bool, token: String?, changed: @escaping @MainActor (CampusCopy) -> Void)
+        async throws -> CampusCopy
+    {
         let refused = self.refused
         readers.removeAll { $0.owner == nil || $0.owner === owner }
         readers.append(Reader(owner: owner, changed: changed))
-        let zh = zh()
         let dir = dir()
         let key = "\(dir.path)|\(zh)"
         if let k = await keptCopy(key, zh: zh, in: dir) {
@@ -58,7 +66,7 @@ final class CampusStore {
         if let w = waiting[key] { return try await w.value.copy }
         let fetch = fetch
         let w = Task { () throws -> Kept in
-            guard let (data, tag) = try await fetch(token, nil) else { throw ApiError(status: 304, message: "HTTP 304") }
+            guard let (data, tag) = try await fetch(token, nil, zh) else { throw ApiError(status: 304, message: "HTTP 304") }
             return Kept(copy: try await Self.keep(data, etag: tag, zh: zh, in: dir), savedAt: Date(), etag: tag)
         }
         waiting[key] = w
@@ -94,7 +102,7 @@ final class CampusStore {
         Task {
             defer { checking.remove(key) }
             do {
-                guard let (data, tag) = try await fetch(token, etag) else {
+                guard let (data, tag) = try await fetch(token, etag, zh) else {
                     await Self.touch(zh: zh, in: dir, else: bundled)
                     kept[key]?.savedAt = Date()
                     return

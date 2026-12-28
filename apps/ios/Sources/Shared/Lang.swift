@@ -22,7 +22,9 @@ enum Lang {
 
     private static var systemZh: Bool { Locale.preferredLanguages.first?.hasPrefix("zh") == true }
 
-    static var header: String { zh ? "zh-Hans" : "en" }
+    static var header: String { header(zh: zh) }
+
+    static func header(zh: Bool) -> String { zh ? "zh-Hans" : "en" }
 
     static func header(signedIn: Bool) -> String {
         #if os(watchOS)

@@ -47,6 +47,7 @@ final class SettingsModel {
     @ObservationIgnored private var meAsked = 0
     @ObservationIgnored private var meShown = 0
     private(set) var campus: Campus?
+    @ObservationIgnored private var campusZh: Bool?
     private(set) var devices: [Device]?
     private(set) var choices: [TripChoice] = []
     private(set) var history = 0
@@ -160,18 +161,20 @@ final class SettingsModel {
     }
 
     func loadCampus() async {
-        guard campus == nil else { return }
+        guard campus == nil || campusZh != Lang.zh else { return }
         do {
             let copy = try await CampusStore.shared.load(self, token: app.token) { [weak self] in
-                if let c = $0.campus { self?.campus = c }
+                if let c = $0.campus { self?.show(c) }
             }
             guard let c = copy.campus else { throw CampusCopy.unreadable }
-            campus = c
+            show(c)
         } catch is DecodingError {
             say(L("terminus sent something this version can't read."))
         } catch {
         }
     }
+
+    private func show(_ c: Campus) { (campus, campusZh) = (c, Lang.zh) }
 
     func loadChoices() async {
         guard let token = app.token else { return }
