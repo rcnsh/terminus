@@ -306,6 +306,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     private inner class Reading(private val token: String) : AccountPhone {
         private val askedAt = saver.revision
+        private val ask = order.asked()
 
         override val current
             get() = store.token == token
@@ -318,7 +319,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             store.email = me.email
             store.anonymous = me.anonymous
             settle(me)
-            _state.update { it.copy(email = me.email, needsReimport = me.needsReimport, term = me.term) }
+            _state.update { it.copy(email = me.email) }
+            showTerm(me, ask)
         }
 
         override fun show(profile: Tagged) {
@@ -471,7 +473,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
             try {
                 saver.settled()
+                val sent = order.asked()
                 val r = Api(token).import(link)
+                order.pressTakes(Kept.Term, sent)
                 val shown = saver.adopt(ProfileDoc(r.result.profile), r.version, token)
                 _state.update {
                     it.copy(
@@ -498,14 +502,19 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun readReimport(token: String) {
+        val ask = order.asked()
         viewModelScope.launch(account) {
             try {
                 val me = Api(token).me()
-                if (store.token == token) _state.update { it.copy(needsReimport = me.needsReimport, term = me.term) }
+                if (store.token == token) showTerm(me, ask)
             } catch (e: Exception) {
                 failure(e, token)
             }
         }
+    }
+
+    private fun showTerm(me: Me, ask: Int) {
+        if (order.askTakes(Kept.Term, ask)) _state.update { it.copy(needsReimport = me.needsReimport, term = me.term) }
     }
 
     private fun importDone() {
@@ -822,6 +831,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private enum class Kept {
         Choices,
         History,
+        Term,
     }
 
     private val order = AnswerOrder<Kept>()

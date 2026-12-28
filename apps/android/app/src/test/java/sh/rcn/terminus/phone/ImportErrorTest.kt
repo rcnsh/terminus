@@ -60,6 +60,38 @@ class ImportErrorTest {
         }
     }
 
+    private fun AccountViewModel.importsAgain(term: String, needsReimport: Boolean) {
+        import("https://example.com/2")
+        Net.settle()
+        val reply = """{"profile":{},"term":"$term","missing":[],"unresolved":[],"needsReimport":$needsReimport}"""
+        Net.open().single { it.path == "/api/me/import" }.reply.complete(Reply(200, reply))
+        Net.settle()
+    }
+
+    @Test
+    fun anAccountReadForAnOlderImportSaysNothingOfTheNewerOne() {
+        val vm = reimporting("")
+        vm.importsAgain("Semester 2", needsReimport = false)
+        assertEquals("Semester 2", vm.state.value.term)
+        meSays(true)
+        assertEquals("Semester 2" to false, vm.state.value.run { term to needsReimport })
+    }
+
+    @Test
+    fun anAccountReadBeforeAnImportSaysNothingOfIt() {
+        val vm = reimporting(""","needsReimport":true""")
+        vm.refresh()
+        Net.settle()
+        vm.importsAgain("Semester 2", needsReimport = false)
+        meSays(true)
+        assertEquals("Semester 2" to false, vm.state.value.run { term to needsReimport })
+        vm.refresh()
+        Net.settle()
+        Net.open().filter { it.path != "/api/me" }.forEach { it.reply.complete(Reply(404, "{}")) }
+        meSays(true)
+        assertEquals("a later read is believed", "Semester 1" to true, vm.state.value.run { term to needsReimport })
+    }
+
     private fun refused() = imports(Reply(400, """{"error":"That is not a share link."}"""))
 
     private fun imported(unplaced: String = "", missing: String = "") =
