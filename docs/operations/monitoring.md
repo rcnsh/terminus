@@ -9,8 +9,7 @@ before comparing it with your checkout.
 Register a passkey with `HEALTH_TOKEN` once per device and host.
 [Passkeys](../../apps/api/src/accounts/passkey.ts) are scoped to the domain,
 so stable and beta each need their own. Open the dashboard on terminus.run
-or beta.terminus.run: pages on the old addresses redirect there. A dashboard
-session lasts 12 hours in that tab and cannot register another passkey.
+or beta.terminus.run. A dashboard session lasts 12 hours in that tab and cannot register another passkey.
 
 - Revoke a lost key in KV `operator:passkeys`. Rotate `HEALTH_TOKEN` to
   invalidate existing sessions. To revoke everything do both.

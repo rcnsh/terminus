@@ -280,14 +280,15 @@ test('on the beta, emails come from "terminus beta" and link to the beta site', 
   assert.doesNotMatch(email.sent.at(-1).text, /https:\/\/terminus\.run/);
 });
 
-test('with LINK_ORIGIN, emailed links go there: the old address, if a network refuses terminus.run', async () => {
+test('without PUBLIC_ORIGIN, emails come from "terminus" and link to https://terminus.run', async () => {
   const { env, email } = setup();
-  env.LINK_ORIGIN = 'https://terminus.rcn.sh';
+  assert.equal(env.PUBLIC_ORIGIN, undefined);
   const cookie = await signIn(env, email);
   const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
   await call(env, '/api/pair', { method: 'POST', body: { code, name: 'Pixel' } });
-  assert.match(email.sent.at(-1).text, /https:\/\/terminus\.rcn\.sh\/account/);
-  assert.doesNotMatch(email.sent.at(-1).text, /https:\/\/terminus\.run/);
+  assert.equal(email.sent.at(-1).from.name, 'terminus');
+  assert.match(email.sent.at(-1).text, /https:\/\/terminus\.run\/account/);
+  assert.doesNotMatch(email.sent.at(-1).text, /https:\/\/(?!terminus\.run\/)/);
 });
 
 test('/api/me needs a session', async () => {

@@ -15,7 +15,6 @@ import {
   logCronError,
   logError,
   logKeyUse,
-  logLegacy,
   logNextTook,
   logPoll,
   logRequest,
@@ -67,7 +66,6 @@ async function written() {
   logPoll(env, 'upstream', 'A1', 3);
   logTripWake(env, { changed: true, phase: 'leave', quality: 'live', first: false, gapS: 30, feedAgeS: 5, leaveShiftS: -20, lateS: 1 });
   logActive(env, { scope: 'app', name: 'android', day: '2026-10-11', d1: 1, d7: 2, d30: 3 });
-  logLegacy(env, { what: 'address', client: 'android/3.2.0', route: '/api/me/next' });
   logSetting(env, { setting: 'walkPace', value: 'fast', day: '2026-10-11', n: 6, of: 31 });
   logKeyUse(env, { keyId: 'k1', route: '/api/arrivals', outcome: 'limited' });
   logAppError(env, {
@@ -133,7 +131,6 @@ const RAW = [
   { blobs: ['timelapse', 'upstream', 'A1'], doubles: [3], indexes: ['timelapse'] },
   { blobs: ['tripwake', 'pushed', 'leave', 'live', 'again'], doubles: [30, 5, -20, 1], indexes: ['tripwake'] },
   { blobs: ['active', 'app', 'android', '2026-10-11'], doubles: [1, 2, 3], indexes: ['active'] },
-  { blobs: ['legacy', 'address', 'android/3.2.0', '/api/me/next'], doubles: [1], indexes: ['legacy'] },
   { blobs: ['settings', 'walkPace', 'fast', '2026-10-11'], doubles: [6, 31], indexes: ['settings'] },
   { blobs: ['apikey', 'k1', '/api/arrivals', 'limited'], doubles: [1], indexes: ['k1'] },
   {

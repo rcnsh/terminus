@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { makeAnalytics, makeBucket, makeCtx, makeEnv, makeKV, named } from './_stubs.mjs';
+import { makeAnalytics, makeBucket, makeEnv, makeKV, named } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
-import worker from '../src/index.ts';
 import { SHAPES } from '../src/map/campus.ts';
 import { buildDayFile, dayKey, encodeBus, gzip, mapSnapshot, windowOf } from '../src/map/timelapse.ts';
 import { askedOnce, etaKey, etaSummary, passingsOf, predictionsFor, recordEta, scoreEtas, statsOf } from '../src/ops/eta.ts';
@@ -12,7 +11,6 @@ import { countActive, recordActive } from '../src/ops/usage.ts';
 import { fingerprintOf, scrub, scrubStack } from '../src/ops/apperrors.ts';
 import { collecting } from '../src/ops/collect.ts';
 import { adminStats, undismissed } from '../src/ops/admin.ts';
-import { legacyUses, routeOf, senderOf } from '../src/ops/legacy.ts';
 import { countSettings, readSettings, recordSettings, settingsOf } from '../src/ops/settings.ts';
 import { API_VERSION } from '../src/openapi.ts';
 import { hashToken } from '../src/accounts/accounts.ts';
@@ -22,7 +20,7 @@ const DAY = 86_400_000;
 
 test('every collector is off until the operator turns it on, and only the operator can', async () => {
   const env = { ...makeEnv(), HEALTH_TOKEN: 'op' };
-  for (const name of ['active', 'eta', 'errors', 'legacy', 'settings', 'keys', 'timing'])
+  for (const name of ['active', 'eta', 'errors', 'settings', 'keys', 'timing'])
     assert.equal(await collecting(env, name), false, `${name} starts off`);
   assert.equal(
     (await send(env, '/api/admin/collect', { method: 'POST', body: { name: 'errors', on: true } })).status,
@@ -40,7 +38,6 @@ test('every collector is off until the operator turns it on, and only the operat
     active: false,
     eta: false,
     errors: true,
-    legacy: false,
     settings: false,
     keys: false,
     timing: false,
@@ -68,7 +65,7 @@ test('every collector is off until the operator turns it on, and only the operat
 
 test('a crash report loses what could say who or where, and keeps what says what broke', () => {
   const text = [
-    'GET https://terminus.rcn.sh/api/me/next?lat=1.29661&lon=103.77628#x failed',
+    'GET https://terminus.run/api/me/next?lat=1.29661&lon=103.77628#x failed',
     'for you@u.nus.edu at /Users/jacob/dev/terminus and C:\\Users\\Jacob\\app',
     'token a1b2c3d4e5f6a7b8c9d0e1f2 code 123456',
     'at sh.rcn.terminus.ui.ComposableSingletonsMainScreenKt.lambda$1(MainScreen.kt:42)',
@@ -79,7 +76,7 @@ test('a crash report loses what could say who or where, and keeps what says what
   assert.ok(!out.includes('you@u.nus.edu'), 'no email');
   assert.ok(!out.includes('jacob') && !out.includes('Jacob'), 'no home folder name');
   assert.ok(!out.includes('a1b2c3d4e5f6a7b8c9d0e1f2') && !out.includes('123456'), 'no tokens or long numbers');
-  assert.match(out, /https:\/\/terminus\.rcn\.sh\/api\/me\/next failed/, 'the address without its query');
+  assert.match(out, /https:\/\/terminus\.run\/api\/me\/next failed/, 'the address without its query');
   assert.match(out, /ComposableSingletonsMainScreenKt\.lambda\$1\(MainScreen\.kt:42\)/, 'a long class name is not a token');
 });
 
@@ -303,69 +300,6 @@ test('the counts are written once a Singapore day, and not at all while switched
   assert.deepEqual([all.d1, all.d7, all.d30], [1, 2, 3]);
   assert.equal(await recordActive(env, now + 15 * 60_000), false, 'the next run that day writes nothing');
   assert.equal(await recordActive(env, now + DAY), true, 'the next day counts again');
-});
-
-test('a request on the old address or an old path is counted by app and route, with nothing about who', () => {
-  const req = (url, headers = {}, method = 'GET') => new Request(url, { method, headers });
-  const app = { 'x-terminus-client': 'android/3.2.0' };
-  const old = req('https://terminus.rcn.sh/api/me/next?lat=1.29661&lon=103.77628', app);
-  assert.deepEqual(legacyUses(old, new URL(old.url), 200), ['address']);
-  assert.deepEqual(legacyUses(req('https://terminus.rcn.sh/me', app), new URL('https://terminus.rcn.sh/me'), 426), ['address', 'path']);
-  assert.deepEqual(legacyUses(req('https://terminus.run/api/me', app), new URL('https://terminus.run/api/me'), 426), ['outdated']);
-  assert.deepEqual(
-    legacyUses(req('https://terminus.run/api/me', app), new URL('https://terminus.run/api/me'), 200),
-    [],
-    'most requests are nothing',
-  );
-  const probe = req('https://terminus.rcn.sh/wordpress/.env');
-  assert.deepEqual(legacyUses(probe, new URL(probe.url), 404), [], 'a route that does not exist is a scanner, not a client');
-  assert.equal(senderOf(old), 'android/3.2.0');
-  assert.equal(senderOf(req('https://terminus.rcn.sh/', { accept: 'text/html' })), 'browser');
-  assert.equal(
-    senderOf(req('https://terminus.rcn.sh/api/health', { 'x-terminus-client': 'evil<script>' })),
-    'other',
-    'only a well-formed version',
-  );
-  assert.equal(routeOf('/api/me/next'), '/api/me/next');
-  assert.equal(routeOf('/api/me/trips/9f8e7d6c'), '/api/me/trips');
-  assert.equal(routeOf('/api/stops/UTOWN/arrivals'), '/api/stops/UTOWN');
-  assert.equal(routeOf('/map/tiles/15/25821/16249.mvt'), '/map/tiles/:id');
-  assert.equal(routeOf('/api/arrivals/CGH'), '/api/arrivals/CGH');
-  assert.equal(routeOf('/api/pair/k7qx4m'), '/api/pair/:id');
-  assert.equal(routeOf('/'), '/');
-});
-
-test('the old address and paths are counted only while switched on', async () => {
-  const ae = makeAnalytics();
-  const kv = makeKV();
-  let reads = 0;
-  const get = kv.get;
-  kv.get = (k, type) => (k === 'config:collect:legacy' && reads++, get(k, type));
-  const env = { ...makeEnv(kv, ae), HEALTH_TOKEN: 'op' };
-  const call = async (url, headers) => {
-    const ctx = makeCtx();
-    const res = await worker.fetch(new Request(url, { headers }), env, ctx);
-    await ctx.settle();
-    return res;
-  };
-  const app = { 'x-terminus-client': 'mac/3.2.0' };
-  await call('https://terminus.rcn.sh/api/health', app);
-  await call('https://terminus.rcn.sh/api/health', app);
-  assert.equal(ae.rows('legacy').length, 0, 'off');
-  assert.equal(reads, 1, 'the switch is read once a minute, not on every old request');
-  await send(env, '/api/admin/collect', { method: 'POST', body: { name: 'legacy', on: true }, headers: { 'x-health-token': 'op' } });
-  await call('https://terminus.rcn.sh/api/health?x=1', app);
-  assert.equal((await call('https://bus.example.test/next', app)).status, 426);
-  await call('https://bus.example.test/api/health', app);
-  assert.equal((await call('https://terminus.rcn.sh/.env.bak', {})).status, 404);
-  assert.deepEqual(
-    ae.named('legacy'),
-    [
-      { kind: 'legacy', what: 'address', client: 'mac/3.2.0', route: '/api/health', n: 1 },
-      { kind: 'legacy', what: 'path', client: 'mac/3.2.0', route: '/next', n: 1 },
-    ],
-    'turned on from the dashboard, counted from the next request: one row for each, and none for a request on the new address',
-  );
 });
 
 test("requests made with an API key are counted against it only while switched on, and the dashboard names the key's owner", async () => {

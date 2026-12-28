@@ -35,7 +35,7 @@ class SessionsTest {
     fun aReleasedAppsSessionIsWhereItWas() {
         val installed =
             mapOf("token" to "SEALED", "email" to "a@example.com", "answer" to "{}", "live-updates" to true, "day-fetched" to 5L)
-        for (more in listOf(emptyMap(), mapOf("server" to site), mapOf("server" to "https://terminus.rcn.sh"))) {
+        for (more in listOf(emptyMap(), mapOf("server" to site), mapOf("server" to "https://old.example"))) {
             val prefs = FakePrefs().apply { values.putAll(installed + more) }
             repeat(2) { assertFalse(prefs.on(site)) }
             assertEquals(installed + more, prefs.values.filterKeys { it != "token-of" })

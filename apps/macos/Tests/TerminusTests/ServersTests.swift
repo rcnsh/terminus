@@ -14,7 +14,7 @@ private let stub = "http://localhost:8787"
 
 @Test func aSavedServerNoLongerBuiltInFallsBackToTheDefault() {
     #expect(Servers.pick(stub, from: [site, stub]) == stub)
-    for saved in [nil, "https://terminus.rcn.sh", "https://evil.example", stub] { #expect(Servers.pick(saved, from: [site]) == site) }
+    for saved in [nil, "https://old.example", "https://evil.example", stub] { #expect(Servers.pick(saved, from: [site]) == site) }
 }
 
 @Test func aLocalAddressBuiltInIsNotTheAppsOwn() {
@@ -33,7 +33,7 @@ private let elsewhere = [
     #expect(Servers.isLocal("http://localhost:8787"))
     #expect(Servers.isLocal("http://127.0.0.1:8787"))
     #expect(!Servers.isLocal("https://localhost:8787"))
-    #expect(!Servers.isLocal("https://terminus.rcn.sh"))
+    #expect(!Servers.isLocal("https://old.example"))
     #expect(!Servers.isLocal("http://localhost.evil.example"))
 }
 

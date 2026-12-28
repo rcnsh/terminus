@@ -211,33 +211,17 @@ const SG_DAY = `formatDateTime(timestamp, '%Y-%m-%d', 'Asia/Singapore')`;
 const CRASHES_SHOWN = 25;
 const CRASH_ROWS = 10_000;
 const FINGERPRINT = /^[0-9a-f]{1,32}$/;
-const LEGACY_SHOWN = 100;
-const LEGACY_ROWS = 10_000;
 
 async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
   if (!env.ANALYTICS_TOKEN || !env.CF_ACCOUNT_ID) return null;
   const sql = (q: string) => aeSql(env, q, fetchImpl);
   const dataset = env.AE_DATASET || 'terminus';
   const keysFrom = sgtDate(nowMs - 7 * DAY);
-  const { answer, error, timelapse: poll, active: act, apperror: crash, legacy: old, settings: set, next, apikey: key } = COL;
+  const { answer, error, timelapse: poll, active: act, apperror: crash, settings: set, next, apikey: key } = COL;
   try {
     const [
       dismissed,
-      [
-        daily,
-        quality,
-        routeErrors,
-        timelapse,
-        active,
-        appErrorVersions,
-        appErrorTotals,
-        legacy,
-        settings,
-        nextMs,
-        keyUse,
-        keyRoutes,
-        cronErrors,
-      ],
+      [daily, quality, routeErrors, timelapse, active, appErrorVersions, appErrorTotals, settings, nextMs, keyUse, keyRoutes, cronErrors],
     ] = await Promise.all([
       dismissedCrashes(env),
       Promise.all([
@@ -262,9 +246,6 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
                   SUM(_sample_interval) AS n, SUM(_sample_interval * ${crash.fatal}) AS fatal, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
            GROUP BY fingerprint, platform, type ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
-        sql(`SELECT ${old.what} AS what, ${old.client} AS client, ${old.route} AS route, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
-           WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy'
-           GROUP BY what, client, route ORDER BY n DESC LIMIT ${LEGACY_ROWS}`),
         sql(`SELECT ${set.day} AS day, ${set.setting} AS setting, ${set.value} AS value, max(${set.n}) AS n, max(${set.of}) AS of FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${set.kind} = 'settings' GROUP BY day, setting, value ORDER BY day`),
         sql(`SELECT quantileExactWeighted(0.5)(${next.tookMs}, _sample_interval) AS p50,
@@ -303,8 +284,6 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       appErrors: listed.map((e) => crashDetails(e, texts, appErrorVersions)),
       crashTextsFailed,
       appErrorsUnlisted: crashesByPlatform(crashes.slice(CRASHES_SHOWN)),
-      legacy: legacy.slice(0, LEGACY_SHOWN),
-      legacyUnlisted: unlistedLegacy(legacy.slice(LEGACY_SHOWN)),
       settings,
       next: nextTook(nextMs),
       keys: keyUse,
@@ -353,19 +332,6 @@ function crashesByPlatform(crashes: Record<string, unknown>[]): { platform: stri
     rest.n += Number(e.n);
     rest.fatal += Number(e.fatal);
     out.set(platform, rest);
-  }
-  return [...out.values()];
-}
-
-function unlistedLegacy(rows: Record<string, unknown>[]): { what: string; n: number; last: string }[] {
-  const out = new Map<string, { what: string; n: number; last: string }>();
-  for (const r of rows) {
-    const what = String(r.what);
-    const last = String(r.last);
-    const rest = out.get(what) ?? { what, n: 0, last };
-    rest.n += Number(r.n);
-    if (aeTime(last) > aeTime(rest.last)) rest.last = last;
-    out.set(what, rest);
   }
   return [...out.values()];
 }

@@ -64,7 +64,7 @@ that implements it. Add it to the relevant group here.
 
 ## Service and data storage
 
-- [0006 · Keep old domains for older apps](0006-terminus-run-with-rcn-sh-backup.md)
+- [0006 · Give each site one address](0006-terminus-run-with-rcn-sh-backup.md)
 - [0007 · Put API routes under /api](0007-api-under-api.md)
 - [0008 · Keep migrations additive](0008-migrations-only-add.md)
 - [0036 · Copy two KV settings to D1](0036-kv-settings-copied-to-d1.md)

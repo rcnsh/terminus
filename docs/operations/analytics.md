@@ -372,7 +372,7 @@ GROUP BY route, region, colo ORDER BY n DESC
 
 ## The operator's switches
 
-Seven more kinds of statistics are collected only once switched on, on the
+Six more kinds of statistics are collected only once switched on, on the
 dashboard (`POST /api/admin/collect`, KV `config:collect:<name>`, `src/ops/collect.ts`).
 All start off, and KV failing to answer reads as off.
 
@@ -468,24 +468,6 @@ The dashboard's days are Singapore's (`formatDateTime(timestamp, '%Y-%m-%d',
 SELECT blob4 AS fingerprint, blob5 AS type, blob3 AS version, SUM(_sample_interval) AS n
 FROM terminus WHERE blob1 = 'apperror' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY fingerprint, type, version ORDER BY n DESC
-```
-
-### Old address and paths (`legacy`)
-
-A request writes one row for each thing it uses that is on its way out
-(`src/ops/legacy.ts`), so two when it uses the old address and also an old
-path or an outdated app: `blob2` what (`address`: the old address,
-terminus.rcn.sh or the beta's; `path`: the API's paths from before 3.0;
-`outdated`: an app below `config:minClient`, answered 426), `blob3` who
-sent it (the app and version from `x-terminus-client`, `browser`, or
-`other`), `blob4` the route with no query, at most three parts, and any
-part with a digit in it as `:id`. Apps from 3.6.0 call only terminus.run,
-so the address is safe to detach once its rows stop.
-
-```sql
-SELECT blob2 AS what, blob3 AS client, blob4 AS route, SUM(_sample_interval) AS n, max(timestamp) AS last
-FROM terminus WHERE blob1 = 'legacy' AND timestamp > NOW() - INTERVAL '30' DAY
-GROUP BY what, client, route ORDER BY n DESC
 ```
 
 ### Settings (`settings`)
@@ -592,9 +574,7 @@ A `next` row is a time and nothing else, and a `request` row is a route's
 name, its method and status class, times and counts, and the data centres
 the request came in at and D1 answered from (`SIN`): a city at the finest,
 with nothing beside it to say whose request it was. `active` and `settings` rows are totals only; nothing in them names or
-follows an account, and no setting's value is a stop, place or class. A
-`legacy` row holds the app version and a route with ids taken out, never
-the query, address or account.
+follows an account, and no setting's value is a stop, place or class.
 A `clienttiming` row holds only what its section above lists: no account,
 session, device or install id, no place, and no address (used for the rate
 limit alone).

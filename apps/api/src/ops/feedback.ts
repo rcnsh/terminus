@@ -1,6 +1,6 @@
 import type { Env } from '../types.ts';
 import { mailName } from '../site/site.ts';
-import { isBeta, linkOrigin } from '../origin.ts';
+import { isBeta, siteOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { mail, sendMail } from '../accounts/accounts.ts';
 
@@ -112,7 +112,7 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
     ...(f.reason ? [`What was wrong: ${REASONS[f.reason]}`] : []),
     ...(f.note ? [`They said: ${f.note}`] : []),
     '',
-    `Report ${id}. Who sent it${f.context ? ' and the answer they saw' : ''}: the dashboard at ${linkOrigin(env)}/admin.`,
+    `Report ${id}. Who sent it${f.context ? ' and the answer they saw' : ''}: the dashboard at ${siteOrigin(env)}/admin.`,
   ].join('\n');
   const subject = oneLine(
     `terminus ${f.kind === 'wrong' ? 'wrong answer' : 'feedback'}: ${(f.note || (f.reason ? REASONS[f.reason] : '')).slice(0, 60)}`,
@@ -125,7 +125,7 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
     html: await (
       await mail()
     ).feedbackHtml({
-      origin: linkOrigin(env),
+      origin: siteOrigin(env),
       beta: isBeta(env),
       id,
       what,
