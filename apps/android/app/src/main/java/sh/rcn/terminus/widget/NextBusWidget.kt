@@ -154,7 +154,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                     is Tap.Stop -> MainActivity.intentFor(ctx, to = t.code, label = t.label)
                 }
             )
-        val face = Face.of(paired, mode, answer, error, frame.offline, ServerClock.now()) { clock(ctx, it) }
+        val face = Face.of(paired, mode, answer, frame.error, frame.offline, ServerClock.now()) { clock(ctx, it) }
         val scene =
             Scene(
                 look = look,
@@ -186,7 +186,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                 frame.offline != null ->
                     OfflineDay.lines(frame.offline) { clock(ctx, it) }
                         .let { Spoken.sentences(L.s(R.string.offline), it.head, it.big, it.how) }
-                else -> spokenSummary(ctx, paired, answer, error)
+                else -> spokenSummary(ctx, paired, answer, frame.error)
             }
         Box(
             modifier =
@@ -229,7 +229,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         data class Stop(val code: String, val label: String) : Tap
     }
 
-    data class Frame(val answer: NextAnswer?, val offline: OfflineDay.Pick?, val refreshButton: Boolean, val tap: Tap)
+    data class Frame(val answer: NextAnswer?, val error: String?, val offline: OfflineDay.Pick?, val refreshButton: Boolean, val tap: Tap)
 
     companion object {
         fun frame(paired: Boolean, mode: Mode, kept: NextAnswer?, error: String?, live: Boolean, now: Long, day: () -> DayPlan?): Frame {
@@ -249,7 +249,8 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                         (mode.target as? Target.SavedPlace)?.let { Tap.Place(it.key) }
                             ?: Tap.Stop(mode.dest.id.removePrefix("stop:"), mode.label)
                 }
-            return Frame(answer, offline, refreshButton, tap)
+            val hidden = paired && kept != null && answer == null
+            return Frame(answer, error ?: L.s(R.string.tap_to_refresh).takeIf { hidden }, offline, refreshButton, tap)
         }
     }
 }

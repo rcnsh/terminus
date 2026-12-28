@@ -59,10 +59,11 @@ internal data class Face(
             val onTimetable = mode == Mode.Timetable
             if (answer == null) {
                 val waiting = error == null || error == UPDATING
+                val headline = if (waiting) L.s(R.string.loading) else problem.orEmpty()
                 return Face(
                     mode.label.takeIf { !onTimetable },
-                    if (waiting) L.s(R.string.loading) else problem.orEmpty(),
-                    sub = L.s(R.string.tap_to_refresh),
+                    headline,
+                    sub = L.s(R.string.tap_to_refresh).takeIf { it != headline },
                     placeholder = waiting,
                 )
             }

@@ -10,6 +10,7 @@ import org.junit.Test
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.Destinations
 import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.widget.BaseWidget.Tap
 
@@ -87,6 +88,28 @@ class WidgetFrameTest {
         val tomorrow = day.copy(date = "2026-08-28", items = day.items.map { it.copy(startsAtMs = it.startsAtMs + 86_400_000) })
         assertNotNull(BaseWidget.frame(true, Mode.Timetable, rest, "No connection", false, midnight) { tomorrow }.offline)
         assertEquals(true, frame(live = true, error = null, now = midnight).refreshButton)
+    }
+
+    @Test
+    fun aHiddenCardAsksForATapUnlessOneIsBeingFetched() {
+        val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
+        val place = Mode.To(Destinations.Dest("place:mrt", "KR MRT"))
+        for (mode in listOf(Mode.Timetable, place)) {
+            fun face(answer: NextAnswer?, error: String?): Face {
+                val f = frame(answer = answer, error = error, mode = mode, now = midnight)
+                return Face.of(true, mode, f.answer, f.error, f.offline, midnight) { "" }
+            }
+            val hidden = face(plan, null)
+            assertEquals("Tap to refresh", hidden.headline)
+            assertNull("said once", hidden.sub)
+            assertEquals(false, hidden.placeholder)
+            assertEquals("Loading…", face(plan, UPDATING).headline)
+            assertEquals("Loading…", face(null, null).headline)
+        }
+        val said = Spoken.summary(true, null, frame(error = null, now = midnight).error, midnight) { "" }
+        assertEquals("terminus. Tap to refresh.", said)
+        assertNull("a card shown needs no tap", frame(error = null, now = staleAt - 1).error)
+        assertNull("an unpaired phone asks to pair", frame(error = null, now = midnight, paired = false).error)
     }
 
     @Test
