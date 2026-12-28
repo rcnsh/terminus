@@ -236,7 +236,7 @@ final class AppModel {
         if paired {
             KeptClock.open()
             let now = ServerClock.now
-            if let data = Shared.lastAnswer, let a = try? NextAnswer.decode(data), !a.fromEarlierDay(at: now) {
+            if let a = WidgetStore.plan()?.0, !a.fromEarlierDay(at: now) {
                 answers[.plan] = a
                 places = a.places
             }

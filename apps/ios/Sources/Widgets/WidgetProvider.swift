@@ -159,7 +159,7 @@ struct BusProvider: TimelineProvider {
             next = WidgetTiming.nextRefreshAt(plan, fetchedAt: at.addingTimeInterval(skew), now: now.addingTimeInterval(skew))
                 .addingTimeInterval(-skew)
         }
-        if first.error != nil && first.error != WidgetFace.updating { next = min(next, now.addingTimeInterval(5 * 60)) }
+        if WidgetFace.isFailure(first.error) { next = min(next, now.addingTimeInterval(5 * 60)) }
         return Timeline(entries: entries, policy: .after(WidgetTiming.reloadAt(next, now: now)))
     }
 

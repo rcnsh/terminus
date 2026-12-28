@@ -10,8 +10,13 @@ enum WidgetStore {
 
     static var error: String? {
         get { d.string(forKey: "widget.error") }
-        set { d.set(newValue, forKey: "widget.error") }
+        set {
+            d.set(newValue, forKey: "widget.error")
+            if newValue != WidgetFace.updating { d.set(newValue != nil, forKey: "widget.refreshFailed") }
+        }
     }
+
+    private static var refreshFailed: Bool { d.bool(forKey: "widget.refreshFailed") || WidgetFace.isFailure(error) }
 
     static var pressCards: Int {
         get { d.integer(forKey: "widget.pressCards") }
@@ -19,7 +24,8 @@ enum WidgetStore {
     }
 
     static func plan() -> (NextAnswer, Date)? {
-        guard let data = Shared.lastAnswer, let a = try? NextAnswer.decode(data) else { return nil }
+        guard let data = Shared.lastAnswer, var a = try? NextAnswer.decode(data) else { return nil }
+        a.refreshFailed = refreshFailed
         return (a, answerAt ?? .distantPast)
     }
 
@@ -103,7 +109,10 @@ enum WidgetStore {
         var at: Date?
         var json: Data?
         var fetchedAt: Date?
-        var error: String?
+        var error: String? {
+            didSet { if error != WidgetFace.updating { refreshFailed = error != nil } }
+        }
+        var refreshFailed: Bool?
         var swap: WidgetSwap.Swap?
 
         var chosen: WidgetMode { WidgetMode.of(id: mode, label: label) }
@@ -117,7 +126,9 @@ enum WidgetStore {
 
         var answer: NextAnswer? {
             guard case .to = chosen, let json else { return nil }
-            return try? NextAnswer.decode(json)
+            var a = try? NextAnswer.decode(json)
+            a?.refreshFailed = refreshFailed ?? WidgetFace.isFailure(error)
+            return a
         }
     }
 

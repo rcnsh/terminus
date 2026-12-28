@@ -117,8 +117,14 @@ struct NextAnswer: Decodable, Sendable {
     }
 
     var title: String { card?.title ?? label }
+}
 
-    func isOld(at now: Date) -> Bool { staleAt.map { now >= $0 } ?? false }
+extension NextAnswer: KeptAnswer {
+    var hasCard: Bool { card != nil }
+    var saidAt: Date? { asOf.flatMap(parseISODate) }
+    var rideEnds: Date? { phase == "riding" ? card?.ride?.arriveAt : nil }
+
+    func saysLive(at now: Date) -> Bool { freshness(at: now).saysLive(card?.journey?.live ?? false) }
 }
 
 struct Card: Decodable, Sendable {

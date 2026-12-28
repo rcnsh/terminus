@@ -66,14 +66,14 @@ private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-
 @Test func aFinishedDayIsCurrentOnlyUntilItsAnswerIsOld() throws {
     for name in ["rest", "free", "arrived"] {
         let (a, now) = try golden(name)
-        func shows(old: Bool) -> NowShows {
-            .of(nearby: false, answer: a, old: old, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
+        func shows(_ now: Date) -> NowShows {
+            .of(nearby: false, answer: a, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
         }
-        guard case .dayDone = shows(old: false) else {
+        guard case .dayDone = shows(now) else {
             Issue.record("\(name)")
             continue
         }
-        guard case .plain(_, old: true) = shows(old: true) else {
+        guard case .plain(_, old: true) = shows(try #require(a.staleAt)) else {
             Issue.record("\(name) is not marked old")
             continue
         }
@@ -119,7 +119,7 @@ func rideAcrossMidnight() throws -> NextAnswer {
     #expect(CardShown.of(a, now: on) == .asked(a.asked))
     guard
         case .plain(_, old: false) = NowShows.of(
-            nearby: false, answer: a, old: a.isPast(at: on), onPlan: true, paired: true, error: nil, loading: false, day: nil, now: on)
+            nearby: false, answer: a, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: on)
     else {
         Issue.record("the ride left Now at midnight")
         return

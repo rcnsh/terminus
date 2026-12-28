@@ -285,7 +285,7 @@ final class AppModel {
 
     nonisolated static func isListOld(answeredAt: Date?, at now: Date, under card: NextAnswer?) -> Bool {
         guard let answeredAt, now.timeIntervalSince(answeredAt) < listOldS else { return true }
-        guard let card, card.isOld(at: now) else { return false }
+        guard let card, card.isPast(at: now) else { return false }
         return card.wentOldAt.map { answeredAt < $0 } ?? true
     }
 
@@ -325,7 +325,7 @@ final class AppModel {
     }
 
     func isOld(_ a: NextAnswer?, at now: Date) -> Bool {
-        a?.isOld(at: now) ?? false
+        a?.isPast(at: now) ?? false
     }
 
     func showKept(for token: String? = TokenStore.read(), now: Date? = nil) {
@@ -1522,8 +1522,9 @@ final class AppModel {
                     if online {
                         result = await refresh(looped: true, waiting: waiting)
                         waiting = false
-                    } else if error == nil {
-                        error = L("Offline")
+                    } else {
+                        if error == nil { error = L("Offline") }
+                        for t in answers.keys { couldNotCheck(t) }
                     }
                     switch result {
                     case .done: LeaveNotifier.shared.confirmed(plan)
@@ -1732,6 +1733,23 @@ final class AppModel {
         }
     }
 
+    private func next(_ t: Target, _ api: Api, _ here: Here, second: Bool) async throws -> NextAnswer {
+        let (gen, cards) = (session, cardsTaken)
+        do {
+            return try await api.next(t, lat: here.lat, lon: here.lon, acc: here.acc)
+        } catch {
+            let cancelled = Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
+            let overtaken = t == .plan && cards != cardsTaken
+            if gen == session, !second, !cancelled, !overtaken { couldNotCheck(t) }
+            throw error
+        }
+    }
+
+    private func couldNotCheck(_ t: Target) {
+        guard answers[t]?.refreshFailed == false else { return }
+        answers[t]?.refreshFailed = true
+    }
+
     private func ask(_ api: Api, _ mine: Flight, _ here: Here, located: Bool, second: Bool = false) async -> Fetch {
         let (gen, notes) = (session, lostNotes)
         let (lat, lon, acc) = (here.lat, here.lon, here.acc)
@@ -1744,7 +1762,7 @@ final class AppModel {
                 guard gen == session else { return .skipped }
                 nearby = n
             } else if mine.target != .plan {
-                let a = try await api.next(mine.target, lat: lat, lon: lon, acc: acc)
+                let a = try await next(mine.target, api, here, second: second)
                 guard gen == session else { return .skipped }
                 otherAnswers[mine.target] = a
             }
@@ -1756,7 +1774,7 @@ final class AppModel {
             if dayToo { askDay(api, here) }
             if asksPlan {
                 let before = cardsTaken
-                let p = try await api.next(.plan, lat: lat, lon: lon, acc: acc)
+                let p = try await next(.plan, api, here, second: second)
                 guard gen == session else { return .skipped }
                 if cardsTaken != before {
                     rerun = rerun ?? false

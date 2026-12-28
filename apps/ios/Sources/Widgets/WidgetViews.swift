@@ -119,7 +119,7 @@ struct Scene {
         answer = answer?.unlessEarlierDay(at: now)
         let error = onTimetable ? entry.error : entry.slot?.error
         var offline: OfflineDay.Pick?
-        if onTimetable, entry.paired, let e = error, e != WidgetFace.updating, answer.map({ WidgetFace.isOld($0, now: now) }) ?? true {
+        if onTimetable, entry.paired, WidgetFace.isFailure(error), answer.map({ WidgetFace.isOld($0, now: now) }) ?? true {
             offline = OfflineDay.next(entry.day, now: now)
         }
         face = WidgetFace.of(
@@ -165,7 +165,9 @@ struct Scene {
     var spoken: String {
         if stood { return mode == .nearby ? L("Checking…") : L("Loading…") }
         if mode == .nearby { return nearbyModel(error: entry.slot?.error).spoken }
-        if let a = answer, entry.paired, !WidgetFace.isOld(a, now: entry.serverNow) { return Spoken.summary(a, now: entry.serverNow) }
+        if let a = answer, entry.paired, !WidgetFace.isOld(a, now: entry.serverNow) {
+            return Spoken.summary(a, now: entry.serverNow, problem: mode == .timetable ? entry.error : entry.slot?.error)
+        }
         return Spoken.sentences(face.heading, face.headline, face.sub)
     }
 }

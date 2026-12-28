@@ -40,10 +40,10 @@ struct Road: Equatable {
     var bus: RoadBus?
     var shuttle = true
 
-    static func of(_ j: Journey, now: Date) -> Road {
+    static func of(_ j: Journey, now: Date, live: Bool) -> Road {
         guard let b = j.bus else { return Road(shuttle: false) }
         let due = max(0, j.boardDate?.timeIntervalSince(now) ?? 0)
-        return Road(stop: true, bus: RoadBus(color: hexRGB(b.color ?? "") ?? 0x8A847E, far: due / 900, live: j.live), shuttle: false)
+        return Road(stop: true, bus: RoadBus(color: hexRGB(b.color ?? "") ?? 0x8A847E, far: due / 900, live: live), shuttle: false)
     }
 }
 

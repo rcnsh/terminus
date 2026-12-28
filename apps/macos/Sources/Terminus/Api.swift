@@ -27,6 +27,7 @@ struct NextAnswer: Decodable {
     let card: Card?
     let walkSpeedMs: Double?
     var raw: Data? = nil
+    var refreshFailed = false
 
     struct Timing: Decodable {
         let status: String?
@@ -270,20 +271,6 @@ struct NextAnswer: Decodable {
     }
     var staleAt: Date? { card?.staleAt.flatMap(parseISODate) }
 
-    var goneAt: Date? {
-        guard let midnight = asOf.flatMap(parseISODate).flatMap(OfflineDay.midnight) else { return nil }
-        let off = card?.phase == "riding" ? card?.ride.flatMap { parseISODate($0.arrive) } : nil
-        return max(midnight, off?.addingTimeInterval(OfflineDay.classGrace) ?? midnight)
-    }
-
-    func fromEarlierDay(at now: Date) -> Bool { goneAt.map { now >= $0 } ?? false }
-
-    func isOld(at now: Date) -> Bool { card == nil || staleAt.map { now >= $0 } ?? false || fromEarlierDay(at: now) }
-
-    var wentOldAt: Date? {
-        [staleAt, goneAt].compactMap { $0 }.min()
-    }
-
     var isClassPlan: Bool { card?.kind == "class" }
     var isFree: Bool { mode == "free" }
     var nextChange: Date? { card?.nextChangeAt.flatMap(parseISODate) }
@@ -303,6 +290,14 @@ struct NextAnswer: Decodable {
     }
 
     var hasLiveTime: Bool { departure != nil && quality != "unknown" && quality != "ended" }
+}
+
+extension NextAnswer: KeptAnswer {
+    var hasCard: Bool { card != nil }
+    var saidAt: Date? { asOf.flatMap(parseISODate) }
+    var rideEnds: Date? { card?.phase == "riding" ? card?.ride.flatMap { parseISODate($0.arrive) } : nil }
+
+    func saysLive(at now: Date) -> Bool { freshness(at: now).saysLive(quality == "live") }
 }
 
 enum ServerClock {

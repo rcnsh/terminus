@@ -79,6 +79,24 @@ func nextGoldens() -> [String] {
         #expect(try sure("class-bus", "Offline") == "~")
     }
 
+    @Test(arguments: ["en", "zh"]) func aFailedCheckStaysFailedWhileTheWatchTriesAgain(lang: String) throws {
+        Lang.pref = lang
+        defer { Lang.pref = "en" }
+        var (a, now) = try golden(lang == "zh" ? "zh/place" : "place")
+        let live = Glance.of(paired: true, answer: a, error: nil, now: now)
+        #expect(live.sure == L("Live"))
+        #expect(Spoken.summary(a, now: now).contains(L("Live")))
+        a.refreshFailed = true
+        let failed = Glance.of(paired: true, answer: a, error: WidgetFace.updating, now: now)
+        #expect(failed.sure == nil)
+        #expect(failed.headline == live.headline && failed.under == live.under)
+        #expect(!Spoken.summary(a, now: now).contains(L("Live")))
+        let shows = NowShows.of(
+            nearby: false, answer: a, onPlan: true, paired: true, error: "Offline", loading: false, day: nil, now: now)
+        guard case .journey = shows else { return #expect(Bool(false), "a card that still holds left the screen") }
+        #expect(shows.road(now: now).bus?.live == false)
+    }
+
     @Test func theLastTwoMinutesAreATimer() throws {
         let (a, _) = try holding("class-bus")
         let leave = try #require(a.leaveAt)

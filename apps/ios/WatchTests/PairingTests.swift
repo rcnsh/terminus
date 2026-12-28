@@ -272,7 +272,7 @@ private enum PairServer {
         try await signedInWatch { model in
             let (a, now) = try golden("rest")
             func shows(_ now: Date) -> NowShows {
-                .of(nearby: false, answer: a, old: false, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
+                .of(nearby: false, answer: a, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
             }
             guard case .dayDone = shows(now) else {
                 Issue.record("not shown on its own day")

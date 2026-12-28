@@ -23,24 +23,6 @@ extension DayPlan {
     }
 }
 
-extension NextAnswer {
-    var saidAt: Date? { asOf.flatMap(parseISODate) }
-
-    var goneAt: Date? {
-        guard let midnight = saidAt.flatMap(OfflineDay.midnight(after:)) else { return nil }
-        let ride = phase == "riding" ? card?.ride : nil
-        return max(midnight, ride?.arriveAt.addingTimeInterval(OfflineDay.classGrace) ?? midnight)
-    }
-
-    var wentOldAt: Date? { [staleAt, goneAt].compactMap { $0 }.min() }
-
-    func isPast(at now: Date) -> Bool { card == nil || wentOldAt.map { now >= $0 } ?? false }
-
-    func fromEarlierDay(at now: Date) -> Bool { goneAt.map { now >= $0 } ?? false }
-
-    func unlessEarlierDay(at now: Date) -> NextAnswer? { fromEarlierDay(at: now) ? nil : self }
-}
-
 extension WidgetFace {
     static func todayIsOld(listAt: Date?, listNow: Date? = nil, mode: WidgetMode, answer: NextAnswer?, now: Date) -> Bool {
         let next = mode == .timetable ? answer : nil

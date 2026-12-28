@@ -159,6 +159,8 @@ struct WidgetFace {
 
     static let updating = "Updating…"
 
+    static func isFailure(_ error: String?) -> Bool { error != nil && error != updating }
+
     static func of(
         paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date, hasButton: Bool = true
     ) -> WidgetFace {
@@ -168,11 +170,12 @@ struct WidgetFace {
             let lines = OfflineDay.lines(offline)
             return WidgetFace(heading: L("Offline") + " · " + lines.head, headline: lines.big, sub: lines.how)
         }
-        guard let answer = answer?.unlessEarlierDay(at: now) else {
+        guard var answer = answer?.unlessEarlierDay(at: now) else {
             return WidgetFace(
                 heading: mode == .timetable ? nil : mode.label, headline: problem ?? L("Loading…"),
                 sub: hasButton ? L("Tap to refresh") : L("Open terminus to refresh"))
         }
+        if isFailure(error) { answer.refreshFailed = true }
         let old = isOld(answer, now: now)
         let oldWords = hasButton ? L("Times may be out of date · tap ↻ to refresh") : L("Times may be out of date")
         let card = answer.card
@@ -199,11 +202,14 @@ struct WidgetFace {
                 sub: problem ?? answer.timing?.text,
                 leg: WidgetLeg(svc: ride.svc, color: ride.color ?? "#24211e", text: ride.nextText(at: now)),
                 road: Road(
-                    stop: true, bus: RoadBus(color: ride.color.flatMap(hexRGB) ?? 0x24211E, far: 1 - ride.progress(at: now), live: true),
+                    stop: true,
+                    bus: RoadBus(
+                        color: ride.color.flatMap(hexRGB) ?? 0x24211E, far: 1 - ride.progress(at: now),
+                        live: answer.freshness(at: now).isTrusted),
                     shuttle: false)
             )
         }
-        if let journey, !old { return trip(answer, journey, problem: problem, failed: error != nil && error != updating, now: now) }
+        if let journey, !old { return trip(answer, journey, problem: problem, now: now) }
         if answer.isClassPlan {
             let heading = [card?.phaseText, answer.dest?.label, answer.classAt.map(answer.startsAt)].compactMap { $0 }
                 .joined(separator: " · ")
@@ -226,8 +232,9 @@ struct WidgetFace {
         )
     }
 
-    private static func trip(_ a: NextAnswer, _ j: Journey, problem: String?, failed: Bool, now: Date) -> WidgetFace {
+    private static func trip(_ a: NextAnswer, _ j: Journey, problem: String?, now: Date) -> WidgetFace {
         let bus = j.bus
+        let live = a.saysLive(at: now)
         let headline = a.leaveHeadline(now: now) ?? L("Leave now")
         let leg: WidgetLeg?
         if let bus {
@@ -248,10 +255,10 @@ struct WidgetFace {
             sub: problem ?? j.arriveText,
             pill: bus.flatMap { _ in
                 guard j.live else { return WidgetPill(text: L("Estimate"), good: false) }
-                return JourneyText.saysLive(j, failed: failed) ? WidgetPill(text: L("Live"), good: true) : nil
+                return live ? WidgetPill(text: L("Live"), good: true) : nil
             },
             leg: leg,
-            road: Road.of(j, now: now),
+            road: Road.of(j, now: now, live: live),
             journey: j
         )
     }
