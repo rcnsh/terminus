@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
@@ -157,7 +158,18 @@ internal fun WelcomeScreen(
                 LanguageSwitch(onLang)
             }
             Box(Modifier.fillMaxWidth().height(livery)) {
-                Livery(Modifier.matchParentSize())
+                Livery(
+                    Modifier.matchParentSize().moved { move, ms ->
+                        if (move is Move.Open) {
+                            val open = SetupMotion.Open.livery.at(ms)
+                            alpha = if (open > 0f) 1f else 0f
+                            transformOrigin = TransformOrigin(0.5f, 1f - (MARK_SIDE / 2 + MARK_HALO).toPx() / size.height)
+                            translationY = toMiddle * (1f - SetupMotion.Open.climb.at(ms))
+                            scaleX = open
+                            scaleY = open
+                        }
+                    }
+                )
                 Box(
                     Modifier.align(Alignment.BottomCenter)
                         .onPlaced { toMiddle = middle - it.positionInRoot().y - it.size.height / 2f }
@@ -179,10 +191,10 @@ internal fun WelcomeScreen(
                             val shown = if (moves.move is Move.Open) SetupMotion.Open.climb.at(moves.ms) else 1f
                             drawRoundRect(bg, cornerRadius = CornerRadius(30.dp.toPx()), alpha = shown)
                         }
-                        .padding(6.dp)
+                        .padding(MARK_HALO)
                 ) {
                     BrandMark(
-                        Modifier.size(92.dp).graphicsLayer {
+                        Modifier.size(MARK_SIDE).graphicsLayer {
                             val lifted = if (moves.move is Move.Open) SetupMotion.Open.pole.at(moves.ms) else 1f
                             shadowElevation = 16.dp.toPx() * lifted
                             shape = RoundedCornerShape(24.dp)
@@ -242,6 +254,9 @@ internal fun WelcomeScreen(
     }
 }
 
+private val MARK_SIDE = 92.dp
+private val MARK_HALO = 6.dp
+
 internal val LIVERY =
     listOf(
         "A1" to 0xFFD32F2F,
@@ -262,7 +277,6 @@ private fun Livery(modifier: Modifier) {
     Canvas(modifier.clipToBounds()) {
         val move = moves.move
         val ms = moves.ms.takeIf { move is Move.Enter }
-        val opening = moves.ms.takeIf { move is Move.Open }
         val rise = minOf(size.width * 0.25f, 110.dp.toPx())
         val unit = size.height / 300f
         val left = size.height - 60 * unit + rise / 2
@@ -271,18 +285,15 @@ private fun Livery(modifier: Modifier) {
             val pulled =
                 if (ms == null) 0f
                 else SetupMotion.Enter.stripes.at(ms, SetupMotion.stripeTurn(drawn, stripes.size + 1)) * SetupMotion.Enter.STRIPE_PULL
-            val open = opening?.let { SetupMotion.Open.stripes.at(it, drawn) } ?: 1f
-            if (pulled >= 1f || open <= 0f) return
-            val start = size.width * (1f - open) / 2f
-            val end = size.width - start
+            if (pulled >= 1f) return
             fun y(x: Float, up: Float) = left - rise * x / size.width - up
             translate(left = -side * pulled * size.width, top = pulled * rise) {
                 drawPath(
                     Path().apply {
-                        moveTo(start, y(start, from))
-                        lineTo(end, y(end, from))
-                        lineTo(end, y(end, to + 1f))
-                        lineTo(start, y(start, to + 1f))
+                        moveTo(0f, y(0f, from))
+                        lineTo(size.width, y(size.width, from))
+                        lineTo(size.width, y(size.width, to + 1f))
+                        lineTo(0f, y(0f, to + 1f))
                         close()
                     },
                     color,

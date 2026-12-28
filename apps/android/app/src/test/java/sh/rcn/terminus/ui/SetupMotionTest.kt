@@ -55,7 +55,7 @@ class SetupMotionTest {
         assertEquals(row(320, starts = 360), row(o.flag))
         assertEquals(row(220, starts = 600), row(o.dot))
         assertEquals(row(520, starts = 800, curve = inOut), row(o.climb))
-        assertEquals(row(520, starts = 900, gap = 18, curve = inOut), row(o.stripes))
+        assertEquals(row(560, starts = 900, curve = inOut), row(o.livery))
         assertEquals(row(400, starts = 1_240), row(o.wordmark))
         assertEquals(row(400, starts = 1_300), row(o.tagline))
         assertEquals(row(400, starts = 1_360), row(o.badges))

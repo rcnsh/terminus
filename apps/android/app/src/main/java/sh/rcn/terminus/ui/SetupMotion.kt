@@ -125,7 +125,7 @@ internal object SetupMotion {
         val climb = Piece(520, starts = 800, curve = InOut)
         const val MARK_FROM = 0.95f
         const val MARK_GROWS = 1.25f
-        val stripes = Piece(520, starts = 900, gap = 18, curve = InOut)
+        val livery = Piece(560, starts = 900, curve = InOut)
         val wordmark = Piece(400, starts = 1_240)
         val tagline = Piece(400, starts = 1_300)
         val badges = Piece(400, starts = 1_360)

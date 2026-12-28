@@ -227,22 +227,21 @@ private struct LiveryStripes: View, Animatable {
     }
 
     var body: some View {
+        let open = FirstLaunch.Beats.livery.at(ms)
+        let climbed = FirstLaunch.Beats.climb.at(ms)
         Canvas { g, size in
             let rise = min(size.width * 0.25, 110)
             let unit = size.height / 300
             let left = size.height - 60 * unit + rise / 2
             func strip(_ order: Int, _ from: CGFloat, _ to: CGFloat, _ color: Color) {
-                let stripes = Motion.liveryStripes
-                let open = FirstLaunch.Beats.stripe((order + 1) % stripes).at(ms)
-                let start = size.width * (1 - open) / 2
-                let end = min(size.width * (1 + open) / 2, size.width * (1 - 1.05 * Motion.liveryLeft(order, of: gone)))
-                guard end > start else { return }
+                let end = size.width * (1 - 1.05 * Motion.liveryLeft(order, of: gone))
+                guard end > 0 else { return }
                 func y(_ x: CGFloat, _ up: CGFloat) -> CGFloat { left - rise * x / size.width - up }
                 var p = Path()
-                p.move(to: CGPoint(x: start, y: y(start, from)))
+                p.move(to: CGPoint(x: 0, y: y(0, from)))
                 p.addLine(to: CGPoint(x: end, y: y(end, from)))
                 p.addLine(to: CGPoint(x: end, y: y(end, to + 1)))
-                p.addLine(to: CGPoint(x: start, y: y(start, to + 1)))
+                p.addLine(to: CGPoint(x: 0, y: y(0, to + 1)))
                 p.closeSubpath()
                 g.fill(p, with: .color(color))
             }
@@ -254,6 +253,15 @@ private struct LiveryStripes: View, Animatable {
                 strip(order, at, at + stripe, Color(hex: s.color) ?? .gray)
                 at += stripe
             }
+        }
+        .opacity(open > 0 ? 1 : 0)
+        .visualEffect { flag, place in
+            let mark = place.size.height - WelcomeMark.half
+            let middle = place.bounds(of: .named(WelcomeMark.space))?.midY ?? mark
+            return
+                flag
+                .scaleEffect(max(open, 0.001), anchor: UnitPoint(x: 0.5, y: mark / max(place.size.height, 1)))
+                .offset(y: (middle - mark) * (1 - climbed))
         }
     }
 }

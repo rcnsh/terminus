@@ -22,6 +22,7 @@ final class FirstLaunch {
         static let flag = Beat(starts: 360, lasts: 320)
         static let dot = Beat(starts: 600, lasts: 220)
         static let climb = Beat(starts: 800, lasts: 520, curve: Motion.inOutCurve)
+        static let livery = Beat(starts: 900, lasts: 560, curve: Motion.inOutCurve)
         static let wordmark = Beat(starts: 1_240, lasts: 400)
         static let tagline = Beat(starts: 1_300, lasts: 400)
         static let badges = Beat(starts: 1_360, lasts: 400)
@@ -29,8 +30,6 @@ final class FirstLaunch {
         static let language = Beat(starts: 1_410, lasts: 300)
         static let signIn = Beat(starts: 1_450, lasts: 400)
         static let links = Beat(starts: 1_490, lasts: 400)
-
-        static func stripe(_ order: Int) -> Beat { Beat(starts: 900 + 18 * Double(order), lasts: 520, curve: Motion.inOutCurve) }
     }
 
     static let markGrows: CGFloat = 1.25
@@ -138,6 +137,9 @@ private struct PageOpens: ViewModifier, Animatable {
 
 struct WelcomeMark: View, Animatable {
     nonisolated static let space = "welcome"
+    nonisolated static let side: CGFloat = 92
+    nonisolated static let halo: CGFloat = 6
+    nonisolated static let half = side / 2 + halo
 
     var ms: Double
 
@@ -155,9 +157,9 @@ struct WelcomeMark: View, Animatable {
         TerminusMark(
             pole: FirstLaunch.Beats.pole.at(ms), flag: FirstLaunch.Beats.flag.at(ms), dot: FirstLaunch.Beats.dot.at(ms)
         )
-        .frame(width: 92, height: 92)
+        .frame(width: Self.side, height: Self.side)
         .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-        .padding(6)
+        .padding(Self.halo)
         .background(Color.page.opacity(climbed), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .opacity(tile)
         .visualEffect { mark, place in
