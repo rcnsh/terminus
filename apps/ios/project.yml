@@ -260,6 +260,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus.tests
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: TestPhone
   TerminusUITests:
     type: bundle.ui-testing
     platform: iOS
