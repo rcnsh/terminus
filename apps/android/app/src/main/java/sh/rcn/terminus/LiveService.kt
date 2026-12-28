@@ -268,7 +268,7 @@ class LiveService : Service() {
                 return Words(title, text(phase ?: catch), big, countdownAt)
             }
             val leave = answer.leaveText(now).takeIf { !old }
-            val title = if (answer.arrived) answer.label else answer.clockLabel(fmt)
+            val title = if (answer.arrived) answer.label else answer.title
             return Words(title, text(leave ?: answer.detail), lines(unchecked, leave, answer.detail), countdownAt)
         }
     }

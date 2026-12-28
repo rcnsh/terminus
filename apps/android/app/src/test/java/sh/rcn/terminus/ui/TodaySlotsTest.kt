@@ -5,8 +5,7 @@ import org.junit.Test
 import sh.rcn.terminus.DayItem
 
 class TodaySlotsTest {
-    private fun trip(key: String, at: Long) =
-        DayItem("class", key, key, "later", "PGP", at, null, null, false, "D2", timingText = null, timingStatus = null, removable = true)
+    private fun trip(key: String, at: Long) = DayItem("class", key, key, key, "later", "PGP", at, null, null, "D2", removable = true)
 
     private val a = trip("a", 1)
     private val b = trip("b", 2)

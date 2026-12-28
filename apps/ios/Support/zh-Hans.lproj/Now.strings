@@ -1,7 +1,6 @@
 " or " = " 或 ";
 "%@ removed from today" = "已从今天移除 %@";
 "%@ stop" = "%@ 站";
-"%@ · long gap" = "%@ · 空档较长";
 ", %@ min walk" = "，步行 %@ 分钟";
 "Add your email" = "添加你的邮箱";
 "Add your email to report a wrong answer, so we can reply to you." = "添加邮箱后才能反馈错误的结果，方便我们回复你。";

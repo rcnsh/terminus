@@ -36,16 +36,6 @@ class NearbyTextTest {
     }
 
     @Test
-    fun anOlderServerSaysWhereItEndsUp() {
-        assertEquals(
-            NearbyText.Dest("to Kent Ridge MRT"),
-            NearbyText.dest(BoardRow("A1", 60, "live", towards = listOf("UTown", "Kent Ridge MRT"))),
-        )
-        assertEquals(NearbyText.Dest("to Central Library"), NearbyText.dest(BoardRow("A1", 60, "live", toText = "to Central Library")))
-        assertEquals(NearbyText.Dest("Ends here"), NearbyText.dest(BoardRow("K", null, "scheduled")))
-    }
-
-    @Test
     fun onlyNextCarriesItsUnitAndAGuessIsMarked() {
         val cells = NearbyText.cells(row("PGPR", "D2"))
         assertEquals(
@@ -100,7 +90,7 @@ class NearbyTextTest {
 
     @Test
     fun aGuessUnderAMinuteIsAboutAMinuteNeverNow() {
-        for (words in listOf("~1 min", "now", null)) {
+        for (words in listOf("~1 min", null)) {
             val c = NearbyText.cells(BoardRow("A2", 30, "scheduled", eta = words))[0]
             assertEquals(Cell("1", mark = "~", after = " min", next = true, said = "about 1 minute, estimated"), c)
         }
@@ -132,7 +122,7 @@ class NearbyTextTest {
         val live = NearbyStop("PGP", "PGP", 120, true, listOf(BoardRow("A1", 300, "live", later = listOf(LaterBus(900, "live")))))
         assertNull(foot(listOf(live)))
         assertNull(foot(listOf(live.copy(board = listOf(BoardRow("K", null, "scheduled"))))))
-        val soon = live.copy(board = listOf(BoardRow("A1", 30, "scheduled", eta = "now")))
+        val soon = live.copy(board = listOf(BoardRow("A1", 30, "scheduled", eta = "~1 min")))
         assertNotNull(foot(listOf(soon)))
     }
 }

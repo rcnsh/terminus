@@ -6,4 +6,4 @@ token atomically in a mode 0600 file inside a 0700 directory (b94b67f6).
 
 Published Mac builds now use Developer ID. The file remains the storage
 contract. Check [data isolation and signing](../../apps/macos/README.md)
-before changing it or testing a migration.
+before changing it.

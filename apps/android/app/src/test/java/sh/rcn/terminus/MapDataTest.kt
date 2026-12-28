@@ -222,7 +222,7 @@ class MapDataTest {
         assertEquals(1, list.buses[0].slot)
         assertEquals("PD726D", list.buses[0].plate)
         assertNull(list.buses[1].at)
-        assertNull("an older API: no plate", list.buses[1].plate)
+        assertNull("no plate", list.buses[1].plate)
         assertNull("at a stop: no stretch", list.buses[0].stretch)
         assertEquals(Stretch(812.5, 1100.0, "COM 3"), list.buses[1].stretch)
         assertEquals(812.5, list.buses[0].along!!, 1e-9)
@@ -247,8 +247,8 @@ class MapDataTest {
         val (a, b, c, d) = list.buses
         assertEquals(listOf("LT 13", "AS 5", "BIZ 2", "S", "T", "U", "V"), a.upcoming)
         assertEquals("UTown", a.towards)
-        assertEquals("an older API: none listed", emptyList<String>(), c.upcoming)
-        assertNull("an older API: no end", c.towards)
+        assertEquals("none listed", emptyList<String>(), c.upcoming)
+        assertNull("no end", c.towards)
 
         assertEquals(
             BusStrip(
@@ -291,8 +291,7 @@ class MapDataTest {
             BusStrip.of(b),
         )
         assertFalse(BusStrip.of(b).between)
-        assertEquals(BusStrip(passed = null, here = null, next = "LT 13", after = emptyList(), more = 0), BusStrip.of(c))
-        assertFalse(BusStrip.of(d).any)
+        for (none in listOf(c, d)) assertFalse(BusStrip.of(none).any)
     }
 
     @Test

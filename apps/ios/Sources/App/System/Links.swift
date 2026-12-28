@@ -28,7 +28,7 @@ import Foundation
         let c = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let last = url.pathComponents.dropFirst().first
         switch url.host {
-        case "plan", "next": return .plan
+        case "plan": return .plan
         case "nearby": return .tab(.nearby)
         case "place": return last.map { .place($0) }
         case "to":

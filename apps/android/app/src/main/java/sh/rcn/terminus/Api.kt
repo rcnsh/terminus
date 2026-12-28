@@ -24,7 +24,6 @@ data class NextAnswer(
     val asOf: String,
     val mode: String,
     val destLabel: String?,
-    val why: String?,
     val places: List<Place>,
     val departsAtMs: Long?,
     val timingStatus: String?,
@@ -86,15 +85,6 @@ data class NextAnswer(
     val title: String
         get() = card?.title ?: label
 
-    fun clockLabel(format: (Long) -> String): String {
-        card?.title?.let {
-            return it
-        }
-        val at = departsAtMs ?: return label
-        if (quality == "unknown" || quality == "ended") return label
-        return "${label.substringBefore(" · ")} · ${if (quality != "live") L.s(R.string.approx, format(at)) else format(at)}"
-    }
-
     companion object {
         fun parse(o: JSONObject): NextAnswer = parsing { parseOrThrow(o) }
 
@@ -108,7 +98,6 @@ data class NextAnswer(
                 asOf = o.optStringOrNull("asOf").orEmpty(),
                 mode = o.optString("mode", "trip"),
                 destLabel = dest?.optStringOrNull("label"),
-                why = dest?.optStringOrNull("why"),
                 places =
                     (0 until places.length()).mapNotNull {
                         val p = places.optJSONObject(it) ?: return@mapNotNull null
@@ -238,7 +227,7 @@ data class Ride(
     val boardMs: Long,
     val arriveMs: Long,
     val change: RideChange? = null,
-    val color: Long? = null,
+    val color: Long,
     val estimated: Boolean = false,
 ) {
     fun progress(now: Long): Float = ((now - boardMs).toFloat() / (arriveMs - boardMs)).coerceIn(0f, 1f)
@@ -257,7 +246,7 @@ data class Ride(
             val board = o.optStringOrNull("board")?.let(::parseInstant) ?: return null
             val arrive = o.optStringOrNull("arrive")?.let(::parseInstant) ?: return null
             val change = o.optJSONObject("change")?.let { lenient { RideChange.parse(it) } }
-            val color = o.optStringOrNull("color")?.let(::parseColor)
+            val color = parseColor(o.optStringOrNull("color"))
             return Ride(svc, names, board, arrive, change, color, o.optBoolean("estimated", false)).takeIf {
                 names.size >= 2 && arrive > board
             }
@@ -292,23 +281,16 @@ data class Journey(
     val walk: String?,
     val bus: JourneyBus?,
     val boardAtMs: Long?,
-    val ride: String?,
-    val off: String?,
-    val to: String,
     val toStop: String,
     val arrive: String?,
     val walkEnd: String? = null,
-    val arriveStop: String? = arrive,
+    val arriveStop: String?,
     val slack: String?,
     val live: Boolean,
     val backup: JourneyBus?,
-    val why: String? = null,
-    val text: JourneyWords = JourneyWords(),
+    val text: JourneyWords,
     val change: JourneyChange? = null,
 ) {
-    val place: String
-        get() = text.place ?: to.substringBefore(" @ ")
-
     companion object {
         fun parse(o: JSONObject): Journey? {
             val bus = o.optJSONObject("bus")?.let(JourneyBus::parse)
@@ -321,21 +303,17 @@ data class Journey(
                 walk = o.optStringOrNull("walk"),
                 bus = bus,
                 boardAtMs = board?.takeIf { bus != null },
-                ride = o.optStringOrNull("ride")?.takeIf { bus != null },
-                off = o.optStringOrNull("off"),
-                to = o.optStringOrNull("to").orEmpty(),
                 toStop = o.optStringOrNull("toStop").orEmpty(),
                 arrive = o.optStringOrNull("arrive"),
                 walkEnd = o.optStringOrNull("walkEnd"),
-                arriveStop = o.optStringOrNull("arriveStop") ?: o.optStringOrNull("arrive"),
+                arriveStop = o.optStringOrNull("arriveStop"),
                 slack = o.optStringOrNull("slack"),
                 live = o.optBoolean("live", false),
                 backup = o.optJSONObject("backup")?.let(JourneyBus::parse),
-                why = o.optStringOrNull("why"),
                 text =
                     JourneyWords(
-                        title = o.optStringOrNull("title"),
-                        place = o.optStringOrNull("place"),
+                        title = o.optStringOrNull("title").orEmpty(),
+                        place = o.optStringOrNull("place").orEmpty(),
                         by = o.optStringOrNull("byText"),
                         walk = o.optStringOrNull("walkText"),
                         ride = o.optStringOrNull("rideText"),
@@ -351,8 +329,8 @@ data class Journey(
 }
 
 data class JourneyWords(
-    val title: String? = null,
-    val place: String? = null,
+    val title: String,
+    val place: String,
     val by: String? = null,
     val walk: String? = null,
     val ride: String? = null,
@@ -461,24 +439,21 @@ data class DayItem(
     val kind: String,
     val key: String,
     val label: String,
+    val title: String,
     val status: String,
     val fromName: String?,
     val startsAtMs: Long,
     val endsAtMs: Long?,
     val leaveAtMs: Long?,
-    val leaveEstimated: Boolean,
     val svc: String?,
     val leaveStop: String? = null,
-    val timingText: String?,
-    val timingStatus: String?,
     val onBus: OnBus? = null,
     val removable: Boolean = false,
     val line: String? = null,
-    val title: String? = null,
     val paid: Boolean = false,
 )
 
-data class OnBus(val svc: String, val off: String?, val arriveMs: Long?, val estimated: Boolean = false)
+data class OnBus(val arriveMs: Long?)
 
 data class DayPlan(val items: List<DayItem>, val date: String? = null) {
     companion object {
@@ -490,34 +465,21 @@ data class DayPlan(val items: List<DayItem>, val date: String? = null) {
                         val x = a.getJSONObject(it)
                         val startsAtMs = parseInstant(x.optString("startsAt")) ?: return@mapNotNull null
                         val leave = x.optJSONObject("leave")
-                        val timing = x.optJSONObject("timing")
-                        val bus = x.optJSONObject("onBus")
                         DayItem(
                             kind = x.optString("kind"),
                             key = x.optString("key"),
                             label = x.optString("label"),
+                            title = x.optStringOrNull("title").orEmpty(),
                             status = x.optString("status"),
                             fromName = x.optStringOrNull("fromName"),
                             startsAtMs = startsAtMs,
                             endsAtMs = x.optStringOrNull("endsAt")?.let(::parseInstant),
                             leaveAtMs = leave?.optStringOrNull("at")?.let(::parseInstant),
-                            leaveEstimated = leave?.optBoolean("estimated", false) ?: false,
                             svc = leave?.optStringOrNull("svc"),
                             leaveStop = leave?.optStringOrNull("stop"),
-                            timingText = timing?.optStringOrNull("text"),
-                            timingStatus = timing?.optStringOrNull("status"),
-                            onBus =
-                                bus?.let {
-                                    OnBus(
-                                        it.optString("svc"),
-                                        it.optStringOrNull("off"),
-                                        it.optStringOrNull("arrive")?.let(::parseInstant),
-                                        it.optBoolean("estimated", false),
-                                    )
-                                },
+                            onBus = x.optJSONObject("onBus")?.let { OnBus(it.optStringOrNull("arrive")?.let(::parseInstant)) },
                             removable = x.optBoolean("removable", false),
                             line = x.optStringOrNull("line"),
-                            title = x.optStringOrNull("title"),
                             paid = leave?.optBoolean("paid", false) ?: false,
                         )
                     },
@@ -1149,13 +1111,13 @@ data class Me(
     }
 }
 
-class MadeAccount(val token: String, val me: Me?, val profile: Tagged?) {
+class MadeAccount(val token: String, val me: Me, val profile: Tagged) {
     companion object {
         fun parse(o: JSONObject) =
             MadeAccount(
                 o.getString("token"),
-                o.optJSONObject("me")?.let(Me::parse),
-                o.optJSONObject("profile")?.let { Tagged(it, o.optStringOrNull("profileVersion")) },
+                Me.parse(o.getJSONObject("me")),
+                Tagged(o.getJSONObject("profile"), o.optStringOrNull("profileVersion")),
             )
     }
 }
@@ -1190,13 +1152,9 @@ data class Residence(
     val code: String,
     val name: String,
     val stops: List<String>,
-    val walkM: Int,
+    val walkMin: Int,
     val common: Boolean = false,
-    val walkMin: Int? = null,
-) {
-    val minutes: Int
-        get() = walkMin ?: maxOf(1, Math.round(walkM / 1.3 / 60).toInt())
-}
+)
 
 data class Campus(
     val stops: List<Stop>,
@@ -1220,7 +1178,6 @@ data class Campus(
 
     fun residenceOf(profile: ProfileDoc): Residence? {
         val home = profile.json.optJSONObject("home") ?: return null
-        if (!home.has("residence")) return residences.firstOrNull { it.stops == profile.homeStops }
         val code = home.optStringOrNull("residence") ?: return null
         return residences.firstOrNull { it.code == code }
     }
@@ -1255,9 +1212,8 @@ data class Campus(
                                 x.getString("code"),
                                 x.getString("name"),
                                 x.getJSONArray("stops").stringList(),
-                                x.optInt("walkM"),
+                                x.optInt("walkMin").coerceAtLeast(1),
                                 x.optBoolean("common"),
-                                x.optInt("walkMin", 0).takeIf { it >= 1 },
                             )
                         }
                         .sortedWith(compareByDescending<Residence> { it.common }.thenBy { it.name }),
@@ -1278,7 +1234,7 @@ data class ImportResult(
     val missing: List<String>,
     val term: String,
     val unplaced: List<Unplaced> = emptyList(),
-    val needsReimport: Boolean? = null,
+    val needsReimport: Boolean = false,
 ) {
     companion object {
         fun parse(o: JSONObject): ImportResult = parsing {
@@ -1302,7 +1258,7 @@ data class ImportResult(
                             )
                         }
                     },
-                needsReimport = if (o.has("needsReimport")) o.optBoolean("needsReimport") else null,
+                needsReimport = o.optBoolean("needsReimport", false),
             )
         }
     }

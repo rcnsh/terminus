@@ -24,7 +24,6 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import sh.rcn.terminus.Journey
 import sh.rcn.terminus.JourneyBus
-import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 
@@ -33,7 +32,7 @@ internal fun journeyHeight(journey: Journey): Dp = STEP * stepRows(journey) - (i
 internal fun stepRows(journey: Journey): Int =
     (if (journey.walk != null) 1 else 0) + (if (journey.bus != null) 1 else 0) + (if (journey.change != null) 1 else 0) + 1
 
-private fun lastUnder(journey: Journey): String? = journey.walkEnd?.let { JourneyText.arriveWhere(journey) } ?: journey.slack
+private fun lastUnder(journey: Journey): String? = journey.slack ?: journey.walkEnd?.let { journey.text.arriveWhere }
 
 @Composable internal fun headLines(): Int = if (LocalContext.current.resources.configuration.fontScale > 1.15f) 2 else 1
 
@@ -51,7 +50,7 @@ internal fun WidgetJourney(journey: Journey, inks: Inks, page: ColorProvider) {
                 Dot.YOU,
                 Rail.WALK,
                 L.s(R.string.journey_leave),
-                JourneyText.walk(journey),
+                journey.text.walk,
                 null,
                 inks,
                 page,
@@ -63,7 +62,7 @@ internal fun WidgetJourney(journey: Journey, inks: Inks, page: ColorProvider) {
                 Dot.STOP,
                 Rail.Ride(bus.color),
                 bus.stop,
-                journey.change?.firstRideText ?: JourneyText.ride(journey),
+                journey.change?.firstRideText ?: journey.text.ride,
                 bus,
                 inks,
                 page,
@@ -72,8 +71,8 @@ internal fun WidgetJourney(journey: Journey, inks: Inks, page: ColorProvider) {
         journey.change?.let { c ->
             Step(c.bus.board, Dot.STOP, Rail.Ride(c.bus.color), c.stop, c.changeText, c.bus, inks, page)
         }
-        val there = if (bus != null) journey.toStop.ifEmpty { journey.place } else journey.place
-        Step(journey.arriveStop ?: journey.arrive.orEmpty(), Dot.THERE, null, there, lastUnder(journey), null, inks, page, last = true)
+        val there = if (bus != null) journey.toStop.ifEmpty { journey.text.place } else journey.text.place
+        Step(journey.arriveStop.orEmpty(), Dot.THERE, null, there, lastUnder(journey), null, inks, page, last = true)
     }
 }
 

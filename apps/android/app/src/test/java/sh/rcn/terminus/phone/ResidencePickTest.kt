@@ -128,7 +128,7 @@ class ResidencePickTest {
             val sent = saving()
             assertEquals(code, sent.getJSONObject("home").getString("residence"))
             assertEquals(JSONArray(picked.stops).toString(), sent.getJSONObject("home").getJSONArray("stops").toString())
-            assertEquals(picked.minutes, sent.getInt("homeWalkMin"))
+            assertEquals(picked.walkMin, sent.getInt("homeWalkMin"))
             assertEquals("while the save is on its way", picked.name, shown)
             saves(home(picked.stops, code))
             assertEquals("as the server answers", picked.name, shown)
@@ -147,18 +147,6 @@ class ResidencePickTest {
         assertEquals("""["COM3"]""", sent.getJSONArray("stops").toString())
         saves(home(listOf("COM3"), null))
         assertNull(shown)
-    }
-
-    @Test
-    fun aServerFromBeforeTheFieldShowsTheFirstResidenceWithTheStops() = phone {
-        reads("""{"stops":["UTOWN"]}""")
-        assertEquals("UTown Residence", shown)
-        vm.edit { it.setResidence(residence("TEMBUSU")) }
-        assertEquals("TEMBUSU", saving().getJSONObject("home").getString("residence"))
-        saves("""{"stops":["UTOWN"]}""")
-        assertEquals("UTown Residence", shown)
-        reads("""{"stops":["HSSML-OPP","BIZ2"]}""")
-        assertEquals("Kent Ridge Hall", shown)
     }
 
     private fun at(stop: String): Location {
@@ -244,26 +232,23 @@ class ResidencePickTest {
     fun leavingAResidenceLeavesNoneOfItsStops() {
         val sheares = residence("SHEARES")
         assertEquals("a residence with two stops", 2, sheares.stops.size)
-        val named = home(sheares.stops, "SHEARES")
-        val fromBeforeTheField = JSONObject().put("stops", JSONArray(sheares.stops)).toString()
-        for (before in listOf(named, fromBeforeTheField)) {
-            phone {
-                reads(before)
-                HomePick(CoroutineScope(Dispatchers.Main), vm) { null }.stop(campus, "KR-MRT")
-                assertEquals("by hand", """["KR-MRT"]""", sentStops(this))
+        val before = home(sheares.stops, "SHEARES")
+        phone {
+            reads(before)
+            HomePick(CoroutineScope(Dispatchers.Main), vm) { null }.stop(campus, "KR-MRT")
+            assertEquals("by hand", """["KR-MRT"]""", sentStops(this))
+        }
+        phone {
+            reads(before)
+            looking { _, fix ->
+                fix.complete(at("KR-MRT"))
+                assertEquals("nearest", """["KR-MRT"]""", sentStops(this))
             }
-            phone {
-                reads(before)
-                looking { _, fix ->
-                    fix.complete(at("KR-MRT"))
-                    assertEquals("nearest", """["KR-MRT"]""", sentStops(this))
-                }
-            }
-            phone {
-                reads(before)
-                HomePick(CoroutineScope(Dispatchers.Main), vm) { null }.stop(campus, null)
-                assertTrue("no stop chosen", saving().isNull("home"))
-            }
+        }
+        phone {
+            reads(before)
+            HomePick(CoroutineScope(Dispatchers.Main), vm) { null }.stop(campus, null)
+            assertTrue("no stop chosen", saving().isNull("home"))
         }
     }
 

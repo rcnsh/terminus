@@ -34,8 +34,6 @@ enum JourneyText {
         return Int(at.timeIntervalSince(now))
     }
 
-    static func to(_ j: Journey) -> String { j.title ?? j.to }
-
     static func by(_ a: NextAnswer, _ j: Journey, now: Date) -> String? {
         guard a.phase != "waiting", let at = a.leaveAt, now < at else { return nil }
         return j.byText

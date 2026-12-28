@@ -276,15 +276,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         Waits.drawn(listOfNotNull(Waits.begun(Wait.AccountReady)))
         onAccount?.invoke()
         onAccount = null
-        val got =
-            made.profile ?: runCatching { Api(made.token).profile() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-        if (store.token != made.token) return false
-        if (got != null) {
-            val doc = ProfileDoc(got.json)
-            val shown = saver.adopt(doc, got.version, made.token)
-            _state.update { it.copy(email = null, profile = shown, term = made.me?.term) }
-            syncLang(doc)
-        }
+        val doc = ProfileDoc(made.profile.json)
+        val shown = saver.adopt(doc, made.profile.version, made.token)
+        _state.update { it.copy(email = null, profile = shown, term = made.me.term) }
+        syncLang(doc)
         saver.flush()
         loadCampus(again = true)
         return true
@@ -477,13 +472,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         imported = r.result,
                         profile = shown,
                         sharedLink = null,
-                        needsReimport = r.result.needsReimport ?: it.needsReimport,
+                        needsReimport = r.result.needsReimport,
                         term = r.result.term,
                         unplaced = r.result.unplaced,
                     )
                 }
                 importDone()
-                if (r.result.needsReimport == null) readReimport(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -491,18 +485,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 val message = failure(e, token) ?: return@launch
                 importDone()
                 _state.update { it.copy(importError = message, importErrorSeen = false) }
-            }
-        }
-    }
-
-    private fun readReimport(token: String) {
-        val ask = order.asked()
-        viewModelScope.launch(account) {
-            try {
-                val me = Api(token).me()
-                if (store.token == token) showTerm(me, ask)
-            } catch (e: Exception) {
-                failure(e, token)
             }
         }
     }

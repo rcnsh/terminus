@@ -28,61 +28,14 @@ object JourneyText {
             else -> L.s(s, left.coerceAtLeast(1).toInt())
         }
 
-    fun to(answer: NextAnswer, journey: Journey, clock: (Long) -> String): String =
-        journey.text.title
-            ?: listOfNotNull(
-                    L.s(R.string.journey_to, journey.to),
-                    answer.classAtMs?.takeIf { answer.isClassPlan }?.let { L.s(answer.startsRes, clock(it)) },
-                )
-                .joinToString(" · ")
-
     fun by(answer: NextAnswer, journey: Journey, now: Long): String? {
         if (answer.card?.phase == "waiting") return null
         val at = answer.leaveAtMs ?: return null
         if (now >= at) return null
-        return journey.text.by ?: journey.leave?.let { L.s(R.string.leave_by_short, it) }
+        return journey.text.by
     }
 
-    fun arrive(journey: Journey): String? =
-        journey.text.arrive
-            ?: journey.arrive?.let { listOfNotNull(L.s(R.string.journey_arrive_time, it), journey.slack).joinToString(" · ") }
-
     fun service(svc: String, paid: Boolean): String = if (paid) "$svc ($)" else svc
-
-    fun backup(answer: NextAnswer, journey: Journey): String? =
-        journey.text.backup
-            ?: if (journey.bus == null) journey.why
-            else
-                journey.backup?.let {
-                    L.s(
-                        if (answer.isClassPlan) R.string.journey_backup_now else R.string.journey_backup,
-                        service(it.svc, it.paid),
-                        it.board,
-                        it.stop,
-                    )
-                }
-
-    fun walk(journey: Journey): String? = journey.text.walk ?: journey.walk?.let { L.s(R.string.journey_walk, it) }
-
-    fun ride(journey: Journey): String? =
-        journey.text.ride
-            ?: listOfNotNull(journey.ride?.let { L.s(R.string.journey_ride, it) }, journey.off?.let { L.s(R.string.off_at, it) })
-                .joinToString(" · ")
-                .ifEmpty { null }
-
-    fun onBus(bus: OnBus, clock: (Long) -> String): String =
-        listOfNotNull(
-                L.s(R.string.on_the, bus.svc),
-                bus.off?.let { L.s(R.string.off_at, it) },
-                bus.arriveMs?.let(clock)?.let { L.s(R.string.arrive_at, if (bus.estimated) L.s(R.string.approx, it) else it) },
-            )
-            .joinToString(" · ")
-
-    fun arriveWhere(journey: Journey): String =
-        journey.slack
-            ?: journey.text.arriveWhere
-            ?: journey.walkEnd?.let { L.s(R.string.journey_walk_from, it, journey.toStop) }
-            ?: L.s(R.string.journey_at, journey.toStop)
 
     fun busIn(journey: Journey, now: Long): String? {
         val left = ((journey.boardAtMs ?: return null) - now) / 1000

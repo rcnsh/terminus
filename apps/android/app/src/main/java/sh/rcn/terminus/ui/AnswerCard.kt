@@ -144,16 +144,11 @@ internal fun AnswerCard(
                 Actions(answer, onAction, busy)
                 return@Column
             }
-            val head =
-                answer.card?.heading
-                    ?: when {
-                        answer.why == "gap-home" -> stringResource(R.string.long_gap, answer.destLabel.orEmpty())
-                        else -> answer.destLabel
-                    }
             SkyHead {
                 lead()
-                head?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() }) }
-                val ctx = LocalContext.current
+                answer.card?.heading?.let {
+                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
+                }
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
                 val said = if (old) null else spokenCard(answer, withLead = false)
                 Column(
@@ -161,7 +156,7 @@ internal fun AnswerCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        answer.clockLabel { clock(ctx, it) },
+                        answer.title,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (old) muted else MaterialTheme.colorScheme.onSurface,

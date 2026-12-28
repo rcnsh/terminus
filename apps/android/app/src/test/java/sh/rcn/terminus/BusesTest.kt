@@ -541,17 +541,16 @@ class BusesTest {
         assertEquals(ServiceRoute("A1", listOf("KR-BT", "AS5"), true, "Loop from KR Bus Ter", "via AS 5, PGP, KR MRT"), routes[0])
         TestStrings.install()
         try {
-            val a1 = LineRow.of(routes[0], LineOut(3, "3 out", false)) { it }
+            val a1 = LineRow.of(routes[0], LineOut(3, "3 out", false))
             assertTrue(a1.live)
             assertEquals("Bus A1, Loop from KR Bus Ter, via AS 5, PGP, KR MRT, 3 out", a1.said())
-            val r2 = LineRow.of(routes[1], LineOut(0, "None out", false)) { it }
+            val r2 = LineRow.of(routes[1], LineOut(0, "None out", false))
             assertNull(r2.via)
             assertFalse("none out: the words without the dot", r2.live)
             assertFalse("a count from last time isn't live: no dot", LineRow("K", "K", null, LineOut(2, "2 out", true)).live)
             assertEquals("Bus R2, PGP to Kent Vale, None out", r2.said())
-            assertEquals("Bus A1, Loop from KR Bus Ter, via AS 5, PGP, KR MRT", LineRow.of(routes[0], null) { it }.said())
-            val names = mapOf("COM3" to "COM 3")
-            assertEquals("Loop from COM 3", LineRow.of(routes[2], null) { names[it] ?: it }.name)
+            assertEquals("Bus A1, Loop from KR Bus Ter, via AS 5, PGP, KR MRT", LineRow.of(routes[0], null).said())
+            assertEquals("Bus D1", LineRow.of(routes[2], null).said())
             TestStrings.install("values-zh")
             val zh = LineRow("A1", "KR Bus Ter 环线", "经 AS 5、PGP、KR MRT", LineOut(3, "3 辆在路上", false))
             assertEquals("A1 巴士，KR Bus Ter 环线，经 AS 5、PGP、KR MRT，3 辆在路上", zh.said())
@@ -587,26 +586,6 @@ class BusesTest {
         assertEquals(480, old.etaS)
         assertEquals("not passed off as live", "stale", old.quality)
         assertEquals("no time to count from: as it came", stop, PinnedStop(stop, null).aged(9_999_999L))
-    }
-
-    @Test
-    fun aServiceSaysWhereItGoes() {
-        val names = mapOf("KR-MRT" to "Kent Ridge MRT", "COM3" to "COM 3", "UTOWN" to "University Town")
-        val name = { code: String -> names[code] ?: code }
-        TestStrings.install()
-        try {
-            assertEquals("Loop from Kent Ridge MRT", serviceWhere(ServiceRoute("A1", listOf("KR-MRT", "COM3"), loop = true), name))
-            assertEquals(
-                "COM 3 to University Town",
-                serviceWhere(ServiceRoute("D1", listOf("COM3", "KR-MRT", "UTOWN"), loop = false), name),
-            )
-            assertNull("no stops, no words", serviceWhere(ServiceRoute("X", emptyList(), loop = false), name))
-            TestStrings.install("values-zh")
-            assertEquals("Kent Ridge MRT 环线", serviceWhere(ServiceRoute("A1", listOf("KR-MRT"), loop = true), name))
-            assertEquals("COM 3 至 University Town", serviceWhere(ServiceRoute("D1", listOf("COM3", "UTOWN"), loop = false), name))
-        } finally {
-            TestStrings.install()
-        }
     }
 
     @Test

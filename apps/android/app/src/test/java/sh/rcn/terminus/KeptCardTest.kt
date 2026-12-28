@@ -49,7 +49,7 @@ class KeptCardTest {
         for ((name, answer) in answers) {
             val aged = KeptCard.aged(answer)
             val card = aged.card!!
-            assertEquals(name, answer.clockLabel { "$it" }, aged.clockLabel { "$it" })
+            assertEquals(name, answer.title, aged.title)
             assertEquals(name, answer.card!!.heading, card.heading)
             assertEquals(name, answer.card.actions, card.actions)
             assertEquals(name, "", aged.detail)

@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,7 +53,6 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
-import sh.rcn.terminus.widget.clock
 
 @Composable
 internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable () -> Unit = {}) {
@@ -90,7 +88,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean
     SkyHead {
         lead()
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(JourneyText.to(answer, journey, clockOf()), color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(journey.text.title, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         LeaveHead(answer, journey, now)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOfNotNull(JourneyText.by(answer, journey, now), journey.slack)
@@ -110,7 +108,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean
     Column(Modifier.nowPart(1).padding(top = 18.dp)) {
         val walk = journey.walk
         if (walk != null) {
-            LinePoint(journey.leave ?: stringResource(R.string.now), Dot.START, Line.Walk, JourneyText.walk(journey).orEmpty()) {
+            LinePoint(journey.leave ?: stringResource(R.string.now), Dot.START, Line.Walk, journey.text.walk.orEmpty()) {
                 Text(stringResource(R.string.journey_leave), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -119,7 +117,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean
                 bus.board,
                 if (walk == null) Dot.START else Dot.STOP,
                 Line.Ride(Color(bus.color)),
-                journey.change?.firstRideText ?: JourneyText.ride(journey).orEmpty(),
+                journey.change?.firstRideText ?: journey.text.ride.orEmpty(),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -156,20 +154,20 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean
                 }
             }
         }
-        journey.walkEnd?.let { w ->
-            LinePoint(journey.arriveStop ?: "", Dot.STOP, Line.Walk, journey.text.walkEnd ?: stringResource(R.string.journey_walk, w)) {
+        journey.walkEnd?.let {
+            LinePoint(journey.arriveStop ?: "", Dot.STOP, Line.Walk, journey.text.walkEnd.orEmpty()) {
                 Text(journey.toStop, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
         }
         LinePoint(journey.arrive ?: "", Dot.END, null, null) {
             Text(
-                if (bus == null || journey.walkEnd != null) journey.place else journey.toStop,
+                if (bus == null || journey.walkEnd != null) journey.text.place else journey.toStop,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
         }
     }
-    JourneyText.backup(answer, journey)?.let {
+    journey.text.backup?.let {
         Row(Modifier.nowPart(2).padding(top = 14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_bus), contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -293,12 +291,6 @@ private fun RoadLine(journey: Journey, now: Long, live: Boolean) {
             }
         )
     }
-}
-
-@Composable
-private fun clockOf(): (Long) -> String {
-    val ctx = LocalContext.current
-    return { clock(ctx, it) }
 }
 
 @Composable

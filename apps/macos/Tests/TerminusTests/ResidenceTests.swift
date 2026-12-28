@@ -16,13 +16,11 @@ private actor Account {
     private var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5]
     private var version = 1
     private let residences: [Campus.Residence]
-    private let keepsTheResidence: Bool
     private var homes: [String] = []
     private var losesTheNextReply = false
 
-    init(_ campus: Campus, keepsTheResidence: Bool = true) {
+    init(_ campus: Campus) {
         residences = campus.residences
-        self.keepsTheResidence = keepsTheResidence
     }
 
     func read() throws -> (Data, String?) { (try JSONSerialization.data(withJSONObject: profile), "\"\(version)\"") }
@@ -45,7 +43,6 @@ private actor Account {
 
     private func held(_ home: Any?) -> Any {
         guard let home = home as? [String: Any], let stops = home["stops"] as? [String], !stops.isEmpty else { return NSNull() }
-        guard keepsTheResidence else { return ["stops": stops] }
         let fitting = residences.filter { Set($0.stops) == Set(stops) }
         let code = (fitting.first { $0.code == home["residence"] as? String } ?? fitting.first)?.code
         return ["stops": stops, "residence": code ?? NSNull()] as [String: Any]
@@ -114,33 +111,10 @@ func aResidenceStaysTheOnePickedWhenTheProfileIsReadAgain(_ picked: String, _ sh
 
 private func json(_ stops: [String]) throws -> String { String(decoding: try JSONSerialization.data(withJSONObject: stops), as: UTF8.self) }
 
-@MainActor @Test func aProfileWithoutAResidenceShowsTheFirstWithItsStops() throws {
-    let campus = try serversList()
-    let tembusu = try #require(campus.residences.first { $0.code == "TEMBUSU" })
-    let sheares = try #require(campus.residences.first { $0.code == "SHEARES" })
-    #expect(settings(campus, home: ["stops": tembusu.stops]).residence?.code == "UTR")
-    #expect(settings(campus, home: ["stops": sheares.stops]).residence?.code == "KRH")
-    #expect(settings(campus, home: ["stops": ["KR-MRT"]]).residence == nil)
-    #expect(settings(campus, home: nil).residence == nil)
-}
-
 @MainActor @Test func theResidenceShownIsTheProfilesNotWorkedOutFromItsStops() throws {
     let campus = try serversList()
     #expect(settings(campus, home: ["stops": ["UTOWN"], "residence": "RC4"]).residence?.code == "RC4")
     #expect(settings(campus, home: ["stops": ["UTOWN"], "residence": NSNull()]).residence == nil)
-}
-
-@MainActor @Test func aServerThatKeepsOnlyTheStopsShowsTheFirstResidenceWithThem() async throws {
-    let campus = try serversList()
-    let tembusu = try #require(campus.residences.first { $0.code == "TEMBUSU" })
-    let account = Account(campus, keepsTheResidence: false)
-    let setup = try await settings(campus, reading: account)
-    setup.setResidence(tembusu)
-    #expect(setup.residence?.code == "TEMBUSU")
-    await setup.flush()
-    #expect(setup.saveState == nil && setup.homeStops == tembusu.stops && setup.homeWalkMin == tembusu.walkMin)
-    #expect(setup.residence?.code == "UTR")
-    #expect(try await settings(campus, reading: account).residence?.code == "UTR")
 }
 
 @MainActor @Test func aResidencePickedOnAnotherDeviceIsShownNotTheOnePickedHereBefore() async throws {
@@ -251,7 +225,6 @@ private func json(_ stops: [String]) throws -> String { String(decoding: try JSO
     #expect(landed(["stops": utown, "residence": "TEMBUSU"], ["stops": utown, "residence": "TEMBUSU"]))
     #expect(landed(["stops": utown, "residence": NSNull()], ["stops": utown, "residence": "UTR"]))
     #expect(landed(["stops": utown, "residence": NSNull()], ["stops": utown, "residence": NSNull()]))
-    #expect(landed(["stops": utown, "residence": "TEMBUSU"], ["stops": utown]), "a server that keeps only the stops")
     #expect(!landed(["stops": utown, "residence": "TEMBUSU"], ["stops": utown, "residence": "UTR"]))
     #expect(!landed(["stops": utown, "residence": "TEMBUSU"], ["stops": utown, "residence": NSNull()]))
     #expect(!landed(["stops": ["PGP"], "residence": NSNull()], ["stops": utown, "residence": "UTR"]))
@@ -268,21 +241,19 @@ private func json(_ stops: [String]) throws -> String { String(decoding: try JSO
     let campus = try serversList()
     let sheares = try #require(campus.residences.first { $0.code == "SHEARES" })
     #expect(sheares.stops.count == 2)
-    let homes: [[String: Any]] = [["stops": sheares.stops, "residence": "SHEARES"], ["stops": sheares.stops]]
-    for home in homes {
-        let byHand = settings(campus, home: home)
-        byHand.setFirstHomeStop("KR-MRT")
-        #expect(byHand.homeStops == ["KR-MRT"])
+    let home: [String: Any] = ["stops": sheares.stops, "residence": "SHEARES"]
+    let byHand = settings(campus, home: home)
+    byHand.setFirstHomeStop("KR-MRT")
+    #expect(byHand.homeStops == ["KR-MRT"])
 
-        let cleared = settings(campus, home: home)
-        cleared.setFirstHomeStop("")
-        #expect(cleared.homeStops == [] && cleared.profile?["home"] is NSNull)
+    let cleared = settings(campus, home: home)
+    cleared.setFirstHomeStop("")
+    #expect(cleared.homeStops == [] && cleared.profile?["home"] is NSNull)
 
-        let nearest = settings(campus, home: home)
-        let here = try at("KR-MRT", campus)
-        await nearest.pickNearestStop(campus) { here }
-        #expect(nearest.homeStops == ["KR-MRT"])
-    }
+    let nearest = settings(campus, home: home)
+    let here = try at("KR-MRT", campus)
+    await nearest.pickNearestStop(campus) { here }
+    #expect(nearest.homeStops == ["KR-MRT"])
 }
 
 @MainActor @Test func aSecondStopSetByHandIsKeptAndTheFirstReplaced() async throws {

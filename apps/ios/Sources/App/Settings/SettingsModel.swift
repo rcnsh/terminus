@@ -215,13 +215,13 @@ final class SettingsModel {
 
     func setFirstHomeStop(_ code: String) {
         nearestStop.cancel()
-        edit { [campus] in $0.setFirstHomeStop(code, in: campus) }
+        edit { $0.setFirstHomeStop(code) }
     }
 
     func pickNearest() async {
         guard let campus else { return }
         await nearestStop.find(in: campus) { near in
-            edit { $0.setFirstHomeStop(near.code, in: campus) }
+            edit { $0.setFirstHomeStop(near.code) }
             return true
         }
     }
@@ -294,13 +294,13 @@ final class SettingsModel {
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
                 meShown = meAsked
-                let known = me != nil
                 if let m = me {
                     me = Me(
-                        email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: r.needsReimport ?? m.needsReimport,
+                        email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: r.needsReimport,
                         term: r.term)
+                } else {
+                    Task { await loadMe() }
                 }
-                if r.needsReimport == nil || !known { Task { await loadMe() } }
                 announce(r.summary)
             } catch {
                 guard app.session == session else { return }

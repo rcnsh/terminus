@@ -87,17 +87,6 @@ class AnswerTest {
     }
 
     @Test
-    fun anythingButALiveTimeIsApproximate() {
-        val a = golden("place").copy(card = null)
-        val fmt = { _: Long -> "09:42" }
-        assertEquals("${a.label.substringBefore(" · ")} · 09:42", a.copy(quality = "live").clockLabel(fmt))
-        for (q in listOf("scheduled", "stale", "something-new")) assertEquals(
-            "${a.label.substringBefore(" · ")} · ~09:42",
-            a.copy(quality = q).clockLabel(fmt),
-        )
-    }
-
-    @Test
     fun waitingForABusWithNoTimeToLeaveByNamesTheBus() {
         val a = golden("home-headway")
         assertNull(a.leaveAtMs)
@@ -292,11 +281,12 @@ class AnswerTest {
     fun nullTextInTheJourneyIsNotTheWordNull() {
         val json = goldenJson("class-bus")
         val journey = json.getJSONObject("card").getJSONObject("journey")
-        journey.put("to", JSONObject.NULL).put("toStop", JSONObject.NULL)
+        journey.put("title", JSONObject.NULL).put("place", JSONObject.NULL).put("toStop", JSONObject.NULL)
         journey.getJSONObject("backup").put("stop", JSONObject.NULL).put("board", JSONObject.NULL)
         json.getJSONObject("card").put("upcoming", JSONObject("""{"when":null,"title":"CS2030 at 13:00","where":null,"off":null}"""))
         val c = NextAnswer.parse(json).card!!
-        assertEquals("", c.journey!!.to)
+        assertEquals("", c.journey!!.text.title)
+        assertEquals("", c.journey.text.place)
         assertEquals("", c.journey.toStop)
         assertEquals("", c.journey.backup!!.stop)
         assertEquals("", c.journey.backup.board)
@@ -306,9 +296,8 @@ class AnswerTest {
     @Test
     fun theHeadlineAndHeadingAreTheServers() {
         val bus = golden("class-bus")
-        assertEquals("R2 · 09:06", bus.card!!.title)
-        assertEquals("R2 · 09:06", bus.clockLabel { "never" })
-        assertEquals("Next class · GEA1000 @ UTown", bus.card.heading)
+        assertEquals("R2 · 09:06", bus.title)
+        assertEquals("Next class · GEA1000 @ UTown", bus.card!!.heading)
         val scheduled = golden("scheduled")
         assertEquals("A1 · ~09:11", scheduled.title)
         assertEquals("Going to KR MRT", scheduled.card!!.heading)
@@ -332,8 +321,8 @@ class AnswerTest {
         val j = golden("class-bus").card!!.journey!!
         assertEquals("To GEA1000 @ UTown · starts 10:00", j.text.title)
         assertEquals("by ~09:36", j.text.by)
-        assertEquals("5 min walk", JourneyText.walk(j))
-        assertEquals("Arrive ~09:51 · 9 min early", JourneyText.arrive(j))
+        assertEquals("5 min walk", j.text.walk)
+        assertEquals("Arrive ~09:51 · 9 min early", j.text.arrive)
     }
 
     @Test
@@ -355,8 +344,7 @@ class AnswerTest {
     fun aTripThatChangesBusesCarriesTheSecondBus() {
         val j = golden("change-class").card!!.journey!!
         assertEquals("K", j.bus!!.svc)
-        assertEquals("14 min, then P", j.ride)
-        assertEquals("14 min ride · change at Kent Vale to the 09:42 P · 14 min ride", JourneyText.ride(j))
+        assertEquals("14 min ride · change at Kent Vale to the 09:42 P · 14 min ride", j.text.ride)
         val c = j.change!!
         assertEquals("Kent Vale", c.from)
         assertEquals("P", c.bus.svc)
@@ -425,7 +413,6 @@ class AnswerTest {
         assertEquals("9 min early", j.slack)
         assertEquals(ms("2026-08-27T01:42:00Z"), j.boardAtMs)
         assertEquals("09:06", j.backup?.board)
-        assertNull(j.why)
     }
 
     @Test
@@ -434,20 +421,20 @@ class AnswerTest {
         val j = c.card!!.journey!!
         assertNull(j.bus)
         assertNull(j.boardAtMs)
-        assertNull(j.ride)
+        assertNull(j.text.ride)
         assertEquals("09:53", j.leave)
         assertEquals("3 min", j.walk)
         assertEquals("09:57", j.arrive)
         assertEquals("3 min early", j.slack)
-        assertEquals("CS2030", j.place)
+        assertEquals("CS2030", j.text.place)
         assertNull(JourneyText.busIn(j, 0))
-        assertEquals("D1 would be 13 min", JourneyText.backup(c, j))
+        assertEquals("D1 would be 13 min", j.text.backup)
         val h = golden("heat-walk")
         val home = h.card!!.journey!!
         assertNull(home.leave)
         assertEquals("13 min", home.walk)
         assertEquals("Leave now", JourneyText.leaveIn(h, home, ms("2026-08-27T01:00:00Z")))
-        assertEquals("D2 would be 16 min", JourneyText.backup(h, home))
+        assertEquals("D2 would be 16 min", home.text.backup)
     }
 
     @Test
@@ -465,32 +452,21 @@ class AnswerTest {
         assertNull(JourneyText.leaveTime(a, j, at))
         assertEquals("by 09:03", JourneyText.by(a, j, at - 45_000))
         assertNull(JourneyText.by(a, j, at))
-        assertEquals("Or D2 at 09:14 from PGP", JourneyText.backup(a, j))
-        assertEquals("Arrive 09:10", JourneyText.arrive(j))
+        assertEquals("Or D2 at 09:14 from PGP", j.text.backup)
+        assertEquals("Arrive 09:10", j.text.arrive)
     }
 
     @Test
     fun aRoomJourneyWalksOnFromItsStop() {
         val j = golden("room").card!!.journey!!
         assertEquals("IT", j.toStop)
-        assertEquals("LT3", j.place)
+        assertEquals("LT3", j.text.place)
         assertEquals("1 min", j.walkEnd)
         assertEquals("09:12", j.arriveStop)
         assertEquals("09:13", j.arrive)
         val p = golden("place").card!!.journey!!
         assertNull(p.walkEnd)
         assertEquals(p.arrive, p.arriveStop)
-    }
-
-    @Test
-    fun aOneOffTripSaysArriveByNotStarts() {
-        val untitled = { name: String -> goldenJson(name).apply { getJSONObject("card").getJSONObject("journey").remove("title") } }
-        val once = NextAnswer.parse(untitled("once-from-home"))
-        assertTrue(once.destPlace)
-        assertEquals("To COM 3 · arrive by 12:00", JourneyText.to(once, once.card!!.journey!!) { "12:00" })
-        val lesson = NextAnswer.parse(untitled("class-bus"))
-        assertFalse(lesson.destPlace)
-        assertEquals("To GEA1000 @ UTown · starts 10:00", JourneyText.to(lesson, lesson.card!!.journey!!) { "10:00" })
     }
 
     @Test

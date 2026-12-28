@@ -33,7 +33,7 @@ import UserNotifications
         guard TokenStore.read() != nil else { return .noData }
         d.set(Date(), forKey: "push.heardAt")
         switch userInfo["kind"] as? String {
-        case "card", nil:
+        case "card":
             return await TripSync.refresh(force: true) ? .newData : .failed
         default:
             return .noData

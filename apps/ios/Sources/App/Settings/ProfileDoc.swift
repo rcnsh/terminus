@@ -41,21 +41,18 @@ struct ProfileDoc: @unchecked Sendable {
     private var residenceCode: String? { home?["residence"] as? String }
 
     func residence(in campus: Campus) -> Campus.Residence? {
-        guard let home else { return nil }
-        guard home["residence"] != nil else { return campus.residences.first { $0.stops == homeStops } }
-        return campus.residences.first { $0.code == residenceCode }
+        campus.residences.first { $0.code == residenceCode }
     }
 
     mutating func setHomeStops(_ stops: [String]) { setHome(stops, residence: nil) }
 
-    mutating func setFirstHomeStop(_ code: String, in campus: Campus?) {
-        let fromResidence = residenceCode != nil || campus.flatMap { residence(in: $0) } != nil
-        setHomeStops([code] + (fromResidence ? [] : homeStops.dropFirst()))
+    mutating func setFirstHomeStop(_ code: String) {
+        setHomeStops([code] + (residenceCode == nil ? homeStops.dropFirst() : []))
     }
 
     mutating func setResidence(_ r: Campus.Residence) {
         setHome(r.stops, residence: r.code)
-        homeWalkMin = r.minutes
+        homeWalkMin = r.walkMin
     }
 
     private mutating func setHome(_ stops: [String], residence: String?) {
@@ -239,7 +236,7 @@ struct ProfileDoc: @unchecked Sendable {
     }
 
     func same(_ key: String, as other: ProfileDoc) -> Bool {
-        let residenceIsTheServers = key == "home" && (residenceCode == nil || other.residenceCode == nil)
+        let residenceIsTheServers = key == "home" && other.residenceCode == nil
         func tidy(_ p: ProfileDoc) -> NSObject {
             Self.tidied(residenceIsTheServers ? p.home?.filter { $0.key != "residence" } : p.json[key], key)
         }

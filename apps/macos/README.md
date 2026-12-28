@@ -14,11 +14,10 @@ TERMINUS_API_BASE=http://localhost:8787 TERMINUS_SNAPSHOT=build/shots swift run
 ```
 
 **Plain `swift run` counts as the installed app.** Its executable is
-Terminus, so on the live server it shares the account, files and keychain
-item. Set the stub address even for snapshots. This separates the token,
-kept answers and map files in `terminus-dev`. Stub and live `swift run`
-still share a crash folder, and signing out can delete the installed app's
-legacy keychain item.
+Terminus, so on the live server it shares the account and files. Set the stub
+address even for snapshots. This separates the token, kept answers and map
+files in `terminus-dev`. Stub and live `swift run` still share a crash
+folder.
 
 Snapshots render sample screens as PNGs and quit. ImageRenderer needs
 stand-ins for some native controls. Check the built app for the map
@@ -41,12 +40,11 @@ differs from `swift test list` fails the run. [CI](../../docs/guides/testing.md)
 uses plain SwiftPM tests and also builds arm64 Release.
 
 [AppData](Sources/Terminus/AppData.swift) recognises the real app by
-bundle ID or executable name. Tests get temporary files, settings in
-memory and a separate keychain identity. Always use `AppData.settings`. Concurrent
+bundle ID or executable name. Tests get temporary files and settings in
+memory. Always use `AppData.settings`. Concurrent
 tests can overwrite one another through `UserDefaults.standard`.
 [AppDataTests](Tests/TerminusTests/AppDataTests.swift) checks that rule
-and protects marker files in a test home. Unset `TERMINUS_API_BASE`
-for the keychain migration test.
+and protects marker files in a test home.
 
 [NearbyAccessibilityTests](Tests/TerminusTests/NearbyAccessibilityTests.swift)
 needs a trusted runner in System Settings → Privacy & Security →

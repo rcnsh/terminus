@@ -46,7 +46,7 @@ class ProfileDoc(json: JSONObject) {
 
     fun setResidence(r: Residence) {
         setHome(r.stops, r.code)
-        homeWalkMin = r.minutes
+        homeWalkMin = r.walkMin
     }
 
     private fun setHome(stops: List<String>, residence: String?) {
@@ -369,8 +369,7 @@ private fun asServerKeeps(profile: JSONObject, today: String): JSONObject {
 private fun sameHome(sent: Any?, kept: Any?): Boolean {
     if (sent !is JSONObject || kept !is JSONObject) return sameJson(sent, kept)
     val picked = sent.optStringOrNull("residence")
-    return sameJson(sent, kept, except = "residence") &&
-        (picked == null || !kept.has("residence") || picked == kept.optStringOrNull("residence"))
+    return sameJson(sent, kept, except = "residence") && (picked == null || picked == kept.optStringOrNull("residence"))
 }
 
 internal fun isSaved(sent: JSONObject, kept: JSONObject, today: String): Boolean {

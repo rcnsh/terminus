@@ -187,7 +187,7 @@ private fun Today(items: List<DayItem>, old: Boolean, inks: Inks) {
                         maxLines = 1,
                         modifier = GlanceModifier.width(58.dp),
                     )
-                    Text(item.title ?: item.label, style = TextStyle(color = ink, fontSize = 13.sp), maxLines = 1)
+                    Text(item.title, style = TextStyle(color = ink, fontSize = 13.sp), maxLines = 1)
                     item.line?.let { Text("  $it", style = TextStyle(color = inks.muted, fontSize = 12.sp), maxLines = 1) }
                 }
             }
@@ -219,7 +219,7 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
         SkyImage(bitmap, skyH.dp)
         Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = 6.dp)) {
-                val head = face.tile?.label ?: face.journey?.place ?: face.heading
+                val head = face.tile?.label ?: face.journey?.text?.place ?: face.heading
                 HeadRow(if (big != null && !face.bigFirst) face.bigLabel else head, s, sky, side = 28.dp)
                 if (big != null) {
                     Row(verticalAlignment = Alignment.Bottom) {

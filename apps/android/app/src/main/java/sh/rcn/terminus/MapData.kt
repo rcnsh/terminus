@@ -279,7 +279,7 @@ data class BusStrip(
         const val AFTER = 4
 
         fun of(bus: LiveBus, all: Boolean = false): BusStrip {
-            val ahead = bus.upcoming.ifEmpty { listOfNotNull(bus.nextStop) }
+            val ahead = bus.upcoming
             val codes = ahead.indices.map { bus.upcomingCodes.getOrNull(it) }
             val rest = ahead.drop(1)
             val shown = if (all) rest.size else minOf(rest.size, AFTER)

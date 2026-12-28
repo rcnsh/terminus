@@ -2,7 +2,6 @@ package sh.rcn.terminus.widget
 
 import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.Journey
-import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
@@ -92,7 +91,7 @@ internal data class Face(
                 }
                 ride != null -> {
                     val arrive = clock(ride.arriveMs).let { if (ride.estimated) L.s(R.string.approx, it) else it }
-                    val color = ride.color ?: SHUTTLE_COLOR
+                    val color = ride.color
                     Face(
                         heading = listOfNotNull(answer.phaseText, answer.destLabel).joinToString(" · ").ifEmpty { null },
                         headline = L.s(R.string.off_at_time, ride.stops.last(), arrive),
@@ -116,16 +115,15 @@ internal data class Face(
                     )
                 riding && old ->
                     Face(
-                        heading = card?.heading ?: localHeading(answer),
-                        headline = answer.clockLabel(clock),
+                        heading = card?.heading,
+                        headline = answer.title,
                         dim = true,
                         sub = aged,
                     )
                 else ->
                     Face(
-                        heading =
-                            listOfNotNull(answer.phaseText, card?.heading ?: localHeading(answer)).joinToString(" · ").ifEmpty { null },
-                        headline = answer.clockLabel(clock),
+                        heading = listOfNotNull(answer.phaseText, card?.heading).joinToString(" · ").ifEmpty { null },
+                        headline = answer.title,
                         dim = old,
                         sub = if (old) aged else problem ?: answer.detail,
                         leg = answer.leaveText(now)?.takeIf { !old }?.let { Leg(null, 0, false, it) },
@@ -153,16 +151,16 @@ internal data class Face(
                         listOfNotNull("${L.s(R.string.journey_from, bus.stop)} ${bus.board}", there.ifEmpty { null }).joinToString(" → "),
                     )
                 } else {
-                    JourneyText.backup(answer, journey)?.let {
+                    journey.text.backup?.let {
                         Leg(journey.backup?.svc, journey.backup?.color ?: 0, journey.backup?.paid ?: false, it)
                     }
                 }
             return Face(
-                heading = JourneyText.to(answer, journey, clock),
+                heading = journey.text.title,
                 headline = headline,
                 accent = journey.leave?.takeIf { headline.contains(it) },
                 late = answer.leaveLate,
-                sub = problem ?: JourneyText.arrive(journey),
+                sub = problem ?: journey.text.arrive,
                 pill =
                     when {
                         bus == null -> null
@@ -175,15 +173,5 @@ internal data class Face(
                 journey = journey,
             )
         }
-
-        private const val SHUTTLE_COLOR = 0xFF24211EL
     }
 }
-
-private fun localHeading(answer: NextAnswer): String? =
-    listOfNotNull(
-            answer.destLabel,
-            if (answer.why == "gap-home") L.s(R.string.long_gap_short) else null,
-        )
-        .joinToString(" · ")
-        .ifEmpty { null }

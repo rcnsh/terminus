@@ -32,7 +32,7 @@ struct JourneyView: View {
                 stepRow(
                     time: c.bus.board, dot: .stop, rail: .ride(c.bus.color), name: c.stop, under: c.changeText, bus: c.bus)
             }
-            stepRow(time: j.arriveStop ?? j.arrive ?? "", dot: .there, rail: nil, name: there, under: Self.lastUnder(j), bus: nil)
+            stepRow(time: j.arriveStop ?? "", dot: .there, rail: nil, name: there, under: Self.lastUnder(j), bus: nil)
         }
     }
 

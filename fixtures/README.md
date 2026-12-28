@@ -6,6 +6,8 @@ the iPhone's tests read them, so a change in one shows up in all.
 
 - `answers/`: golden answers (`UPDATE_GOLDEN=1 pnpm test` rewrites them);
   `answers/zh/` the Chinese, checked word for word.
+- `kept-3.12/`: answers as the 3.12.0 server gave them, which a phone or
+  Mac still has saved when it updates. Never regenerated.
 - `offline-day.json`: what each app shows offline from a kept day plan
   (`answers/day.json`).
 - `live-activity.json`: the iPhone Live Activity's state the server pushes

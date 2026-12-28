@@ -518,7 +518,7 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                listOfNotNull(r.stops.firstOrNull()?.let(campus::stopName), stringResource(R.string.min_walk, r.minutes))
+                listOfNotNull(r.stops.firstOrNull()?.let(campus::stopName), stringResource(R.string.min_walk, r.walkMin))
                     .joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,

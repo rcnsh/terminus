@@ -49,6 +49,5 @@ import Testing
     @Test func anOrdinaryBuildIsNoBench() {
         #expect(!Bench.on)
         #expect(Bench.place == nil)
-        #expect(Bench.keychainService == nil)
     }
 }
