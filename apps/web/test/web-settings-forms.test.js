@@ -309,6 +309,47 @@ for (const there of [
       assert.deepEqual([stopsOf(saved), said()], [['KR-MRT'], null]);
     });
 
+const EARLY = { ...at('COM3'), endMin: 1140, weeks: [1, 2, 3] };
+const LATE = { ...at('COM3'), endMin: 1140, weeks: [4, 5, 6] };
+const LONG = { ...LATE, endMin: 1200 };
+const to = (c, code) => ({ ...c, to: code });
+const REST = to(LATE, 'KR-MRT');
+
+for (const [name, here, there, kept, words] of [
+  ['the second moved', [EARLY, LATE], [EARLY, REST], [EARLY, to(LATE, 'UTOWN')], null],
+  ['the second moved and first in the list', [EARLY, LATE], [REST, EARLY], [to(LATE, 'UTOWN'), EARLY], null],
+  ['alike but for the end, the second moved', [LATE, LONG], [LATE, to(LONG, 'KR-MRT')], [LATE, to(LONG, 'UTOWN')], null],
+  ['the second taken off', [EARLY, LATE], [EARLY], [EARLY], CHANGED],
+  [
+    'both given other weeks',
+    [EARLY, LATE],
+    [
+      { ...EARLY, weeks: [7] },
+      { ...LATE, weeks: [8] },
+    ],
+    null,
+    CHANGED,
+  ],
+  ['two alike, both moved', [LATE, LATE], [REST, to(LATE, 'PGP')], null, CHANGED],
+])
+  test(`a new stop for the second of two classes at one time (${name}) never changes the other`, async () => {
+    const saved = await classes(here, there);
+    await moveTo(1, 'UTOWN');
+    assert.deepEqual([saved().manual, said()], [kept ?? there, words]);
+  });
+
+for (const [name, there, kept, words] of [
+  ['unchanged', [EARLY, LATE], [EARLY], null],
+  ['moved', [EARLY, REST], [EARLY, REST], CHANGED],
+  ['already taken off', [EARLY], [EARLY], null],
+])
+  test(`removing the second of two classes at one time, which differ in weeks (${name}), leaves the other`, async () => {
+    const saved = await classes([EARLY, LATE], there);
+    await click($$('.cls .remove')[1]);
+    await settle(10);
+    assert.deepEqual([saved().manual, said()], [kept, words]);
+  });
+
 test('a full list of favourites takes no more, here or once the save meets a list filled on another device', async () => {
   const places = Array.from({ length: 12 }, (_, i) => ({ key: `p${i}`, label: `P${i}`, to: `S${i}` }));
   const FULL = 'You can have up to 12 favourites.';

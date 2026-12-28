@@ -454,7 +454,10 @@ export function Choices() {
 }
 
 const isSlot = (a, b) => a.day === b.day && a.arriveByMin === b.arriveByMin && a.label === b.label;
-const same = (a, b) => isSlot(a, b) && a.to === b.to;
+const isSameBut = (a, b, but = null) =>
+  Object.keys({ ...a, ...b }).every((key) => key === but || JSON.stringify(a[key]) === JSON.stringify(b[key]));
+const same = (a, b) => isSameBut(a, b);
+const isMovedFrom = (a, b) => isSameBut(a, b, 'to');
 
 export function useTerm(me) {
   const done = useStore(lastImport);
@@ -609,33 +612,47 @@ export function weeksText(weeks) {
 
 const sayClassChanged = () => toast(t('A class was changed on another device. Check it and try again.'), { error: true });
 
+function changedRows(c, others, now) {
+  const left = [...now];
+  const rivals = others.filter((o) => {
+    const at = left.findIndex((y) => same(y, o));
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+  const mine = left.filter((y) => isMovedFrom(y, c));
+  const isOnlyMine = mine.length === 1 && !rivals.some((o) => isMovedFrom(mine[0], o));
+  const isOnlyOne = left.length === 1 && rivals.length === 0;
+  return { left, moved: isOnlyMine ? mine[0] : isOnlyOne ? left[0] : undefined };
+}
+
 function editClass({ c, list, nth }, change) {
   const inSlot = (doc) => (doc[list] ?? []).filter((y) => isSlot(y, c));
   const before = inSlot(profile.get());
   const place = before.indexOf(before.filter((y) => same(y, c))[nth]);
+  const others = before.filter((_, i) => i !== place);
   let isMissed = false;
   edit(
     (x) => {
       const now = inSlot(x);
-      const moved = now.length >= before.length ? now[place] : undefined;
+      const { left, moved } = changedRows(c, others, now);
       const alike = now.filter((y) => same(y, c));
-      isMissed = change(x, alike[nth] ?? (moved && alike.at(-1)), moved);
+      isMissed = change(x, alike[nth] ?? (left.length ? alike.at(-1) : undefined), { left, moved });
     },
     { saved: () => isMissed && sayClassChanged() },
   );
 }
 
 const setStop = (row, to) =>
-  editClass(row, (_, at, moved) => {
+  editClass(row, (_, at, { moved }) => {
     const found = at ?? moved;
     if (found) found.to = to;
     return !found;
   });
 
 const removeClass = (row) =>
-  editClass(row, (x, at, moved) => {
+  editClass(row, (x, at, { left }) => {
     if (at) x[row.list] = x[row.list].filter((y) => y !== at);
-    return !at && Boolean(moved);
+    return !at && left.length > 0;
   });
 
 function ClassRow({ c, list, nth }) {
