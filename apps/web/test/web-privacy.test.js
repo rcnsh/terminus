@@ -118,12 +118,37 @@ test('the browser list covers every storage name the scripts spell out, and what
     'terminus-lang-followed',
     ...['ended', 'moved', 'carried', 'arriving'].map((k) => `terminus.${k}`),
   ];
-  const names = /'(terminus[.-][A-Za-z-]+|install-dismissed|added-places|pinned-count)'/g;
+  const caches = ['shell-', 'state-v1', 'signed-out', 'data-v3', 'map-v1'];
   const root = new URL('../public/', import.meta.url);
-  const scripts = fs.readdirSync(root, { recursive: true }).filter((path) => /\.(js|html)$/.test(path) && !/^(admin|vendor)\//.test(path));
-  const stored = new Set(
-    scripts.flatMap((path) => [...fs.readFileSync(new URL(path, root), 'utf8').matchAll(names)].map(([, name]) => name)),
-  );
+  const scripts = fs
+    .readdirSync(root, { recursive: true })
+    .filter((path) => /\.(js|html)$/.test(path) && !/^(admin|vendor)\//.test(path))
+    .map((path) => [path, fs.readFileSync(new URL(path, root), 'utf8')]);
+  const LITERAL = /^(['"`])([\w.-]+)(?:\$\{.*\})?\1$/;
+  const named = (arg, path) => {
+    const own = LITERAL.exec(arg);
+    if (own) return own[2];
+    const givenIn = (text) => new RegExp(`\\b(?:const|let|var) ${arg.replace(/\$/g, '\\$&')} = ((['"\`]).*?\\2);`).exec(text)?.[1];
+    const given = [path, ...scripts.map(([other]) => other)].map((at) => givenIn(scripts.find(([other]) => other === at)[1])).find(Boolean);
+    return given && LITERAL.exec(given)?.[2];
+  };
+  const passedOn = ['assets/storage.js key', 'assets/i18n.js k', 'sw.js name', 'sw.js shell'];
+  const written = (call) =>
+    scripts.flatMap(([path, text]) =>
+      [...text.matchAll(call)]
+        .filter(([, arg]) => !passedOn.includes(`${path} ${arg}`))
+        .map(([, arg]) => named(arg.trim(), path) ?? assert.fail(`${path} saves under ${arg}, whose name this test cannot find`)),
+    );
+  const spelled = scripts.flatMap(([, text]) => [...text.matchAll(/(['"`])(terminus[.-][A-Za-z-]+)\1/g)].map(([, , name]) => name));
+  const stored = new Set([
+    ...spelled,
+    ...written(/\b(?:local|perTab)\.set\(\s*([^,()]+),/g),
+    ...written(/\b(?:localStorage|sessionStorage|area\(\))\.setItem\(\s*([^,()]+),/g),
+  ]);
+  for (const name of written(/\bcaches\.open\(\s*([^,()]+)\)/g))
+    assert.ok(caches.includes(name), `the cache ${name} is not in the policy's list`);
+  const others = scripts.filter(([, text]) => /\bindexedDB\b|\bdocument\.cookie\s*=[^=]/.test(text)).map(([path]) => path);
+  assert.deepEqual(others, ['assets/i18n.js'], 'a script keeps something in a new way, which the policy must name');
   for (const name of Object.keys(kept)) assert.ok(stored.has(name), `${name} is no longer stored`);
   for (const name of stored) assert.ok(name in kept || notes.includes(name), `${name} is stored but not in the policy's list`);
   for (const [inEnglish, inChinese] of Object.values(kept)) {
