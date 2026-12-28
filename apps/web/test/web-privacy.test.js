@@ -95,7 +95,7 @@ test('the crowd count is of packed buses', () => {
   assert.match(entry(POLICY.zh, '巴士有多挤'), /很挤/);
 });
 
-test('the browser list names everything the website stores, and what signing out leaves', () => {
+test('the browser list covers every storage name the scripts spell out, and what signing out leaves', () => {
   const en = entry(POLICY.en, 'What the website keeps in your browser');
   const zh = entry(POLICY.zh, '网站保存在你浏览器里的内容');
   const kept = {
