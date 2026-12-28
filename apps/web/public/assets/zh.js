@@ -286,7 +286,7 @@ window.TERMINUS_ZH = {
   'The Mac menu bar app: leave by 9:41 for CS2030 at 10:00, catch the 9:45 D2 at PGP.':
     'Mac 菜单栏应用：9:41 前出发去上 10:00 的 CS2030，在 PGP 搭 9:45 的 D2。',
   'The start time must be before the end time': '开始时间必须早于结束时间',
-  'The latest bus that still gets you there, walks along campus paths at your pace, and a bus earlier when yours is usually busy.':
+  'The latest bus that still gets you there, walks along campus paths at your pace, and a bus earlier when yours is often packed.':
     '最晚还能让你准时到的那班巴士，按你的步速沿校园路线计算步行时间，你那班经常很挤时就提早一班。',
   'Which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable. Live bus times, a campus map, an Android widget, a Mac menu bar app and the web. Free, and not affiliated with NUS.':
     '根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。实时巴士时间、校园地图、Android 小组件、Mac 菜单栏应用和网页版。免费，与 NUS 无关联。',

@@ -51,7 +51,7 @@
     "estimate": null,
     "phase": "riding",
     "phaseText": "在车上",
-    "glance": "09:38 下车",
+    "glance": "约 09:38 下车",
     "line": "在 R2 上 · 约 09:38 在 Kent Vale 换乘 P",
     "actions": [],
     "warning": null,
@@ -101,6 +101,7 @@
       ],
       "board": "2026-08-27T01:26:00Z",
       "arrive": "2026-08-27T01:38:40Z",
+      "estimated": true,
       "change": {
         "svc": "P",
         "color": "#8a939c",

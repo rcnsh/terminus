@@ -127,7 +127,7 @@
   },
   "timing": {
     "status": "on-time",
-    "text": "Arrive ~09:23 · 37 min early",
+    "text": "Arrive 09:23 · 37 min early",
     "classAt": "2026-08-27T02:00:00Z",
     "reachAt": "2026-08-27T01:23:30Z"
   },
@@ -159,7 +159,7 @@
     "estimate": "Estimated",
     "phase": "idle",
     "phaseText": null,
-    "glance": "Leave 09:35",
+    "glance": "Leave ~09:35",
     "line": "Leave by ~09:35 · R2 from PGP",
     "actions": [
       {

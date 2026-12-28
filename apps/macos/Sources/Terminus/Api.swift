@@ -267,8 +267,8 @@ struct NextAnswer: Decodable {
     var isFree: Bool { mode == "free" }
     var nextChange: Date? { card?.nextChangeAt.flatMap(parseISODate) }
     func leaveHeadline(now: Date = ServerClock.now) -> String? {
-        guard let at = leaveAt else { return nil }
         if card?.phase == "waiting" { return card?.leaveBy }
+        guard let at = leaveAt else { return nil }
         return now >= at ? L("Leave now") : card?.leaveBy
     }
     var leaveLate: Bool { card?.late ?? false }

@@ -66,7 +66,7 @@
     "estimate": null,
     "phase": "waiting",
     "phaseText": "Change buses",
-    "glance": "P 09:42",
+    "glance": "P ~09:42",
     "line": "P ~09:42 at Kent Vale · arrive ~09:55 · 4 min early",
     "actions": [],
     "warning": null,

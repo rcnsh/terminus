@@ -188,3 +188,40 @@ test('after the planned bus of a trip that changes buses has left, "On it" is ab
     },
   });
 });
+
+const FARE = { ...leave, svc: '95', stop: 'IT', stopCode: 'IT', paid: true, route: '95/1', board: iso(8), arrive: iso(20) };
+const gonePlan = (over = {}) => ({
+  svc: 'D2',
+  stop: 'Prince George’s Park',
+  board: iso(-0.5),
+  arrive: iso(12),
+  stopCode: 'PGP',
+  alightCode: 'UTOWN',
+  ...over,
+});
+const boardedAfter = async (plan, fresh) => {
+  const { asked, lookup } = plates();
+  const { rec } = await applySignal('boarded', KEY, planned({ leave: fresh }, { plan }), null, PROFILE, NOW, lookup);
+  return { asked, boarded: rec.boarded };
+};
+
+test('"On it" for a shuttle that has left takes no fare, route or change from the next way there', async () => {
+  const change = { ...TO_KV, reach: iso(12), board: iso(15) };
+  const { asked, boarded } = await boardedAfter(gonePlan(), { ...FARE, change });
+  assert.deepEqual(asked, [{ stopCode: 'PGP', svc: 'D2', graph: GRAPH }]);
+  assert.deepEqual(boarded, {
+    svc: 'D2',
+    stop: 'Prince George’s Park',
+    board: iso(-0.5),
+    arrive: iso(12),
+    stopCode: 'PGP',
+    alightCode: 'UTOWN',
+  });
+});
+
+test('"On it" for a public bus that has left keeps its fare and route when the next way there is a shuttle', async () => {
+  const { asked, boarded } = await boardedAfter(gonePlan({ svc: '95', paid: true, route: '95/1' }), leave);
+  assert.deepEqual(asked, [{ stopCode: 'PGP', svc: '95/1', graph: GRAPH_PUBLIC }]);
+  assert.equal(boarded.paid, true);
+  assert.equal(boarded.route, '95/1');
+});

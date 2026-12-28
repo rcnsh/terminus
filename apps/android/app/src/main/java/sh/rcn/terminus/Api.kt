@@ -51,8 +51,8 @@ data class NextAnswer(
         get() = card?.phaseText
 
     fun leaveHeadline(now: Long): String? {
-        val at = leaveAtMs ?: return null
         if (card?.phase == "waiting") return card.leaveBy
+        val at = leaveAtMs ?: return null
         return if (now >= at) L.s(R.string.leave_now) else card?.leaveBy
     }
 

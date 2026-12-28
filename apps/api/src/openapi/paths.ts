@@ -1145,8 +1145,8 @@ export function paths(): Record<string, unknown> {
         summary: "Today's timeline",
         description:
           "Each of today's classes with where you set off from and its leave-by (an estimate hours ahead), the trips home in long gaps and after the " +
-          'last class, and where each stands: `done`, `next` (the first not done) or `later`, and for a trip home whose time has come, `now`. A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`) ' +
-          'in place of a leave-by. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
+          'last class, and where each stands: `done`, `next` (the first not done) or `later`, and for a trip home whose time has come, `now`. A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`, `estimated`) ' +
+          'in place of a leave-by; between two buses of a change it has neither, only the `line`. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
           'a usual time, a one-off, or a trip home, which then means staying), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
           'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. `note` says why a day has no classes.',
@@ -1187,14 +1187,13 @@ export function paths(): Record<string, unknown> {
                       title: {
                         type: 'string',
                         example: 'Home, from UTown',
-                        description:
-                          'The row’s first line: the class, "Home, from X" (Chinese "回家，从 X 出发"), or "Home after your last class" when that class has no place.',
+                        description: 'The row’s first line: the class, or "Home, from X" (Chinese "回家，从 X 出发").',
                       },
                       line: {
                         type: ['string', 'null'],
                         example: 'Leave by ~09:38 · D2 from PGP',
                         description:
-                          'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), or the bus you are on ("On the D2 · off at UTown · arrive 09:52"). Null once done, and with nothing to say yet. Show it as it is.',
+                          'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), the bus you are on ("On the D2 · off at UTown · arrive 09:52"), or the second bus you are waiting for at a change ("P ~09:35 at Kent Vale"). Null once done, and with nothing to say yet. Show it as it is.',
                       },
                       status: {
                         type: 'string',
@@ -1219,11 +1218,15 @@ export function paths(): Record<string, unknown> {
                           svc: { type: 'string' },
                           off: { type: ['string', 'null'] },
                           arrive: { type: ['string', 'null'], format: 'date-time' },
+                          estimated: {
+                            type: 'boolean',
+                            description: '`arrive` is not from the bus’s live time. Show it with a `~`.',
+                          },
                         },
                       },
                       timing: {
                         oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],
-                        description: 'As `timing` on GET /api/me/next.',
+                        description: 'As `timing` on GET /api/me/next; for a `later` class, by leaving at `leave.at`.',
                       },
                       removable: { type: 'boolean' },
                     },
@@ -1243,7 +1246,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Say what happened on the trip',
         description:
           'What happened on a trip, or a plan for today. Cards offer only plans: `skipped` (not going today), `away` ("Not on campus today", ' +
-          'on an idle trip: every trip left today, not counted as outcomes) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
+          'on an idle trip: every class left today, each kept as skipped) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
           'happened: no answer is taken as on the planned bus a few minutes after it leaves. `boarded`, `missed`, `left` and `arrived` ' +
           'still work, for older apps. `trip` is the key from a card action or /me/day; without it, the trip in progress. Recorded for the day ' +
           'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat`, `lon` and `acc`), which older ' +

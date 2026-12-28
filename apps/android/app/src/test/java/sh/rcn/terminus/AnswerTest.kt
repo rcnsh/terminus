@@ -99,6 +99,14 @@ class AnswerTest {
     }
 
     @Test
+    fun waitingForABusWithNoTimeToLeaveByNamesTheBus() {
+        val a = golden("home-headway")
+        assertNull(a.leaveAtMs)
+        assertEquals("R1 at ~09:06", a.leaveHeadline(0))
+        assertEquals("R1 at ~09:06", JourneyText.leaveIn(a, a.card!!.journey!!, 0))
+    }
+
+    @Test
     fun classCardLinesComeFromTheServer() {
         val a = golden("class-bus")
         assertTrue(a.isClassPlan)
@@ -122,7 +130,7 @@ class AnswerTest {
     fun lateClassIsLate() {
         val a = golden("class-late")
         assertTrue(a.leaveLate)
-        assertEquals("Arrive 09:15 · ~10 min late", a.catchArrive)
+        assertEquals("Arrive 09:15 · ~11 min late", a.catchArrive)
     }
 
     @Test

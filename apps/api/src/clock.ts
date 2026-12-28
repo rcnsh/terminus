@@ -14,6 +14,7 @@ export function clockAt(ms: number, h12 = false): string {
 }
 
 export function slackText(slackS: number): string {
+  if (slackS < 0) return m().lateBy(Math.max(1, Math.round(-slackS / 60)));
   const n = Math.round(slackS / 60);
-  return n > 0 ? m().earlyBy(n) : n === 0 ? m().justInTime : m().lateBy(-n);
+  return n > 0 ? m().earlyBy(n) : m().justInTime;
 }

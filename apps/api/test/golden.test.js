@@ -332,6 +332,11 @@ const CASES = {
       },
     },
   ],
+  'home-headway': [
+    { home: { stops: ['PGP'] }, manual: [cls(480, 'UTOWN', 'GEA1000 @ UTown')], places },
+    `/api/me/next?${AT_UTOWN}`,
+    { trips: true, at: sgtAt(THU_DATE, '09:01'), feed: {} },
+  ],
   'once-in-building': [
     onceDay,
     `/api/me/next?${IN_COM3}`,
@@ -472,6 +477,7 @@ const CASES = {
 };
 
 const SAYS = {
+  'home-headway': 'waiting for a bus home known only by its headway: the bus, and no time to leave by',
   'class-room': 'a class in a room a walk from its stop: the leave-by aims at the room, and the card shows the walk on',
   'room': 'a room searched for by its code: the bus to its stop, then the walk on to the room',
   'free': 'a day with no classes is said plainly, with the next one, and no bus headline',

@@ -1,4 +1,4 @@
-import type { Env, ResolveInput } from './types.ts';
+import type { Answer, Env, ResolveInput } from './types.ts';
 import { sgt } from './config.ts';
 import { venueAt, venueLabel, venueToStop } from './timetable/nusmods.ts';
 import { appVersion, authConfigured, getSession, readFeedAuthEarly } from './feeds/auth.ts';
@@ -80,6 +80,8 @@ function resolveDestination(url: URL) {
   return null;
 }
 
+const shownAnswer = ({ boarding: _boarding, boardBy: _boardBy, ...shown }: Answer): Answer => shown;
+
 async function handleNext(url: URL, env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
   const { lat, lon } = coordsFrom(url);
 
@@ -101,7 +103,7 @@ async function handleNext(url: URL, env: Env, ctx: ExecutionContext, nowMs: numb
     ...(dest?.near ? { endWalkByStopS: dest.near } : {}),
     ...(url.searchParams.get('public') === '1' ? { publicBuses: true } : {}),
   };
-  return json(await answerFor(env, ctx, input, dest?.label ?? null, nowMs));
+  return json(shownAnswer(await answerFor(env, ctx, input, dest?.label ?? null, nowMs)));
 }
 
 async function handleTrip(url: URL, env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
@@ -112,20 +114,22 @@ async function handleTrip(url: URL, env: Env, ctx: ExecutionContext, nowMs: numb
     return json({ error: 'pass lat and lon, or ?from= a stop code' }, 400);
   }
   return json(
-    await answerFor(
-      env,
-      ctx,
-      {
-        lat,
-        lon,
-        to: dest.to,
-        toAlso: dest.also,
-        originCode: lat === null ? dest.from : null,
-        destAt: dest.at,
-        ...(dest.near ? { endWalkByStopS: dest.near } : {}),
-      },
-      dest.label,
-      nowMs,
+    shownAnswer(
+      await answerFor(
+        env,
+        ctx,
+        {
+          lat,
+          lon,
+          to: dest.to,
+          toAlso: dest.also,
+          originCode: lat === null ? dest.from : null,
+          destAt: dest.at,
+          ...(dest.near ? { endWalkByStopS: dest.near } : {}),
+        },
+        dest.label,
+        nowMs,
+      ),
     ),
   );
 }

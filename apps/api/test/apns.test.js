@@ -249,7 +249,7 @@ test("the Live Activity's content-state comes from the card: before the bus, and
     phaseText: null,
     headline: 'R2 · 09:06',
     line: 'Leave by ~09:36 · R2 from PGP',
-    glance: 'Leave 09:36',
+    glance: 'Leave ~09:36',
     to: 'GEA1000',
     svc: 'R2',
     color: '#34a853',
@@ -272,6 +272,11 @@ test("the Live Activity's content-state comes from the card: before the bus, and
     for (const k of ['leaveAt', 'departAt', 'arriveAt', 'staleAt'])
       assert.ok(s[k] === null || Number.isInteger(s[k]), `${f}: ${k} in whole seconds`);
   }
+});
+
+test("the Live Activity's state marks a public bus to catch, and leaves the mark out for a shuttle", () => {
+  assert.equal(liveActivityState(answer('public-wins')).paid, true);
+  assert.equal('paid' in liveActivityState(answer('class-bus')), false);
 });
 
 test("the Live Activity's state for every golden answer is the one the iPhone is held to", () => {

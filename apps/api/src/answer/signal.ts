@@ -3,8 +3,8 @@ import type { Planned } from './next.ts';
 import type { Outcome } from '../accounts/outcomes.ts';
 import { type Profile, classKey, classesOn } from '../timetable/profile.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
-import { isoSeconds } from './format.ts';
-import { type DayRecord, type SignalKind, type TripRecord, isHomeKey, laterChange, leaveOf, secondBusOf } from './trip.ts';
+import { busToCatch, isoSeconds } from './format.ts';
+import { type DayRecord, type SignalKind, type TripRecord, isHomeKey, laterChange, boardingOf, secondBusOf } from './trip.ts';
 
 export type PlateLookup = (stopCode: string | undefined, svc: string, graph: Graph) => Promise<{ plate?: string; at?: string }>;
 
@@ -33,22 +33,8 @@ export async function applySignal(
   const current = key === now.trip.key;
   const p = current ? now.trip.plan : null;
   const gone = p?.board ? Date.parse(p.board) <= nowMs + 60_000 : false;
-  const l = current
-    ? gone && p
-      ? p.change
-        ? { ...now.answer.leave, ...leaveOf(p) }
-        : {
-            ...now.answer.leave,
-            svc: p.svc,
-            stop: p.stop,
-            board: p.board,
-            arrive: p.arrive,
-            off: p.off,
-            stopCode: p.stopCode,
-            offCode: p.alightCode,
-          }
-      : now.answer.leave
-    : null;
+  const next = kind === 'boarded' && now.trip.rec?.kind === 'missed';
+  const l = current ? (gone && p && !next ? boardingOf(p) : busToCatch(now.answer)) : null;
   const label = current ? (now.answer.dest?.label ?? undefined) : classesOn(profile, nowMs).find((c) => classKey(c) === key)?.label;
   let rec: TripRecord | null;
   switch (kind) {

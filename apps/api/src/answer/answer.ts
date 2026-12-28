@@ -6,7 +6,7 @@ import { publicCodeOf, shuttleCalls, svcName } from './public.ts';
 import { blankAnswer, buildAnswer, shortStop } from './format.ts';
 import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pickAlt, scoreOptions, wholeWalk } from './resolve.ts';
 import { logAnswer, logBoard } from '../ops/analytics.ts';
-import { type LeaveInput, departureOf, departures, leaveBy, publicLeave } from './leave.ts';
+import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, publicLeave, splitWindow } from './leave.ts';
 import { stepFrom } from './step.ts';
 import { loadCrowdRisk, recordCrowds } from './crowd.ts';
 import { planTransfers } from './transfer.ts';
@@ -106,11 +106,7 @@ export async function answerFor(
   const transfers = planTransfers(graph, input, cands);
   const crowdLoad =
     input.arriveBy && env.DB
-      ? loadCrowdRisk(
-          env.DB,
-          cands.map((c) => c.stop.code),
-          nowMs,
-        )
+      ? loadCrowdRisk(env.DB, [...cands.map((c) => c.stop.code), ...transfers.routes.map((r) => r.origin.code)], nowMs)
       : undefined;
   const byStop = await collect(env, ctx, [...cands.map((c) => c.stop.code), ...transfers.fetch], nowMs, graph, input.arrivalsFreshMs);
 
@@ -135,6 +131,7 @@ export async function answerFor(
   const walkEndS = walk?.endS ?? endWalkFromS(input);
   const answer = buildAnswer({
     options,
+    noRoute: !transfers.routes.length && cands.every((c) => !c.legs.length),
     alt,
     fallbackStop,
     nearestStop: nearestStop(graph, input.lat, input.lon),
@@ -163,7 +160,10 @@ export async function answerFor(
     crowdRisk,
   };
   answer.leave = leaveBy(leaveInput);
+  const boarding = answer.leave ? null : boardingNow(leaveInput);
+  if (boarding) answer.boarding = boarding;
   if (input.step) Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
+  Object.assign(answer, splitWindow(answer.leave));
 
   if (input.log !== false)
     logAnswer(env, {

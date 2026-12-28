@@ -1,4 +1,4 @@
-import type { Answer, Arrival, BusLeg, BusChange, Quality, ScoredOption, Stop } from '../types.ts';
+import type { Answer, Arrival, Boarding, BusLeg, BusChange, Quality, ScoredOption, Stop } from '../types.ts';
 import { LABEL_MAX, PUBLIC, WALK, isMeasured } from '../config.ts';
 import { svcName } from './public.ts';
 import { m } from '../i18n.ts';
@@ -54,13 +54,21 @@ function ageMin(nowMs: number, fetchedAt: number): number {
   return Math.max(0, Math.round((nowMs - fetchedAt) / 60_000));
 }
 
+export const approxQ = (q: Quality): boolean => q === 'scheduled' || q === 'stale';
+
+const ROUGH_MIN_S = 60;
+
+export function etaText(etaS: number, quality: Quality): string {
+  return approxQ(quality) ? m().approx(mins(Math.max(etaS, ROUGH_MIN_S))) : mins(etaS);
+}
+
 export function etaPhrase(o: ScoredOption): string {
-  if (o.quality === 'unknown') return m().noTimes;
-  return o.quality === 'scheduled' || o.quality === 'stale' ? m().approx(mins(o.boardS)) : mins(o.boardS);
+  return o.quality === 'unknown' ? m().noTimes : etaText(o.boardS, o.quality);
 }
 
 export interface FormatInput {
   options: ScoredOption[];
+  noRoute?: boolean;
   alt: ScoredOption | null;
   fallbackStop: Stop | null;
   nearestStop: Stop | null;
@@ -95,6 +103,12 @@ export function walkVerdict(
   return 'lose';
 }
 
+export const paidOf = (o: { svc: string; paid?: true }): { paid?: true; route?: string } =>
+  o.paid ? { paid: true, ...(o.svc !== svcName(o.svc) ? { route: o.svc } : {}) } : {};
+
+export const busToCatch = (a: Pick<Answer, 'leave' | 'boarding' | 'boardBy'>): Boarding | null =>
+  (a.leave && a.boardBy ? { ...a.leave, latest: a.boardBy } : a.leave) ?? a.boarding ?? null;
+
 export function legOf(o: ScoredOption, endWalkS = 0): BusLeg {
   const timed = o.quality !== 'unknown';
   return {
@@ -109,7 +123,7 @@ export function legOf(o: ScoredOption, endWalkS = 0): BusLeg {
     ...(o.off ? { off: shortStop(o.off.name) } : {}),
     ...(o.to ? { toStop: shortStop(o.to.name) } : {}),
     ...(endWalkS > 0 ? { endWalkS } : {}),
-    ...(o.paid ? { paid: true as const } : {}),
+    ...paidOf(o),
     ...(o.change ? { change: busChange(o) } : {}),
   };
 }
@@ -149,7 +163,7 @@ function buildLabel(best: ScoredOption, nowMs: number): string {
   const name = svcName(best.svc);
   const svc = name.length > 6 ? name.slice(0, 6) : name;
   if (best.quality === 'stale') {
-    return clampLabel(m().staleLabel(svc, mins(best.boardS), ageMin(nowMs, best.fetchedAt)));
+    return clampLabel(m().staleLabel(svc, mins(Math.max(best.boardS, ROUGH_MIN_S)), ageMin(nowMs, best.fetchedAt)));
   }
   return clampLabel(`${svc} · ${etaPhrase(best)}`);
 }
@@ -211,9 +225,16 @@ export function buildAnswer(f: FormatInput): Answer {
     const walk = f.walkAllS;
     const said = walk != null ? walk + (f.walkEndS ?? 0) : null;
     const trivial = said != null && said <= WALK.mentionWithinS;
-    const label = clampLabel(said == null ? m().noBuses : trivial ? m().walkLabel(mins(said)) : m().noBusWalk(mins(said)));
+    const none = f.noRoute ? m().noBusThere : m().servicesEnded;
+    const label = clampLabel(
+      said == null ? (f.noRoute ? none : m().noBuses) : trivial ? m().walkLabel(mins(said)) : m().noBusWalk(mins(said)),
+    );
     const detail =
-      said == null ? m().servicesEnded : trivial ? m().isAWalk(f.destLabel, mins(said)) : m().endedWalkTo(mins(said), f.destLabel);
+      said == null
+        ? none
+        : trivial
+          ? m().isAWalk(f.destLabel, mins(said))
+          : (f.noRoute ? m().noBusWalkTo : m().endedWalkTo)(mins(said), f.destLabel);
     return {
       label,
       detail,
@@ -224,7 +245,7 @@ export function buildAnswer(f: FormatInput): Answer {
       arrivals: f.arrivals,
       departsAt: null,
       arriveAt: walk != null ? iso(f.nowMs + walk * 1000) : null,
-      ...(said != null ? { foot: { s: said, why: trivial ? null : m().servicesEnded } } : {}),
+      ...(said != null ? { foot: { s: said, why: trivial ? null : none } } : {}),
     };
   }
 
