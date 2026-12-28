@@ -89,6 +89,8 @@ extension TripAttributes.ContentState {
         func epoch(_ iso: String?) -> Int? { iso.flatMap(parseISODate).map { Int($0.timeIntervalSince1970.rounded(.down)) } }
         let off: String? =
             if let ride { ride.stops.last?.name } else if let j { j.off ?? j.toStop } else { leave?.off ?? leave?.toStop }
+        let arrive = if let ride { ride.arrive } else if let leave { leave.arrive } else { a.bus?.arrive }
+        let rough = leave.map { $0.estimated == true || $0.stale == true } ?? (a.bus?.estimated == true)
         return Self(
             phase: card.phase,
             phaseText: card.phaseText,
@@ -102,8 +104,8 @@ extension TripAttributes.ContentState {
             off: off,
             leaveAt: onBoard ? nil : epoch(leave?.at),
             departAt: ride.map { epoch($0.board) } ?? epoch(j?.boardAt ?? leave?.board),
-            arriveAt: ride.map { epoch($0.arrive) } ?? epoch(leave?.arrive),
-            estimated: leave?.estimated ?? false,
+            arriveAt: epoch(arrive),
+            estimated: ride?.estimated ?? rough,
             gone: card.gone,
             late: card.late,
             staleAt: epoch(card.staleAt)

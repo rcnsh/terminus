@@ -19,6 +19,7 @@ struct NextAnswer: Decodable, Sendable {
     struct Leave: Decodable, Sendable {
         let at: String
         let estimated: Bool?
+        let stale: Bool?
         let svc: String?
         let stop: String?
         let board: String?
@@ -26,6 +27,11 @@ struct NextAnswer: Decodable, Sendable {
         let note: String?
         let off: String?
         let toStop: String?
+    }
+
+    struct Bus: Decodable, Sendable {
+        let arrive: String?
+        let estimated: Bool?
     }
 
     let label: String
@@ -40,13 +46,14 @@ struct NextAnswer: Decodable, Sendable {
     let refreshAt: String?
     let timing: Timing?
     let leave: Leave?
+    let bus: Bus?
     let card: Card?
     let walkSpeedMs: Double?
     var raw: Data? = nil
     var asked = Date.distantPast
 
     enum CodingKeys: String, CodingKey {
-        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, card, walkSpeedMs
+        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, bus, card, walkSpeedMs
     }
 
     init(from d: Decoder) throws {
@@ -63,6 +70,7 @@ struct NextAnswer: Decodable, Sendable {
         timing = try? c.decodeIfPresent(Timing.self, forKey: .timing)
         arrived = c.bool(.arrived) ?? false
         leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
+        bus = try? c.decodeIfPresent(Bus.self, forKey: .bus)
         card = try? c.decodeIfPresent(Card.self, forKey: .card)
         walkSpeedMs = (try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)).flatMap { $0 }
     }
@@ -90,8 +98,8 @@ struct NextAnswer: Decodable, Sendable {
     var leaveNote: String? { leave?.note }
 
     func leaveHeadline(now: Date) -> String? {
-        guard let at = leaveAt else { return nil }
         if phase == "waiting" { return card?.leaveBy }
+        guard let at = leaveAt else { return nil }
         return now >= at ? L("Leave now") : card?.leaveBy
     }
 
@@ -298,9 +306,10 @@ struct Ride: Decodable, Sendable {
     let stops: [Stop]
     let board: String
     let arrive: String
+    let estimated: Bool
     let change: Change?
 
-    enum CodingKeys: String, CodingKey { case svc, color, stops, board, arrive, change }
+    enum CodingKeys: String, CodingKey { case svc, color, stops, board, arrive, estimated, change }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -309,6 +318,7 @@ struct Ride: Decodable, Sendable {
         stops = c.lenientList(Stop.self, forKey: .stops) ?? []
         board = try c.decode(String.self, forKey: .board)
         arrive = try c.decode(String.self, forKey: .arrive)
+        estimated = c.bool(.estimated) ?? false
         change = try? c.decodeIfPresent(Change.self, forKey: .change)
         guard stops.count >= 2, let b = parseISODate(board), let a = parseISODate(arrive), a > b else {
             throw DecodingError.dataCorruptedError(forKey: .stops, in: c, debugDescription: "a ride needs two stops and its times")

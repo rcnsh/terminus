@@ -13,7 +13,7 @@
     "leaveAt": null,
     "departAt": 1787792760,
     "arriveAt": 1787793330,
-    "estimated": false,
+    "estimated": true,
     "gone": false,
     "late": false,
     "staleAt": 1787793300
@@ -70,7 +70,7 @@
     "leaveAt": null,
     "departAt": 1787794920,
     "arriveAt": 1787795738,
-    "estimated": false,
+    "estimated": true,
     "gone": false,
     "late": false,
     "staleAt": 1787795910
@@ -89,7 +89,7 @@
     "leaveAt": null,
     "departAt": 1787793960,
     "arriveAt": 1787794720,
-    "estimated": false,
+    "estimated": true,
     "gone": false,
     "late": false,
     "staleAt": 1787794500
@@ -150,6 +150,25 @@
     "gone": false,
     "late": false,
     "staleAt": 1787792970
+  },
+  "home-headway": {
+    "phase": "waiting",
+    "phaseText": "At the stop",
+    "headline": "R1 · ~09:06",
+    "line": "R1 ~09:06 at UTown",
+    "glance": "R1 ~09:06",
+    "to": "Home",
+    "svc": "R1",
+    "color": "#f57c1f",
+    "stop": "UTown",
+    "off": "PGP",
+    "leaveAt": null,
+    "departAt": 1787792790,
+    "arriveAt": 1787793360,
+    "estimated": true,
+    "gone": false,
+    "late": false,
+    "staleAt": 1787792820
   },
   "last-bus-warning": {
     "phase": "waiting",
@@ -241,7 +260,7 @@
     "leaveAt": 1787792400,
     "departAt": 1787792760,
     "arriveAt": 1787793330,
-    "estimated": false,
+    "estimated": true,
     "gone": false,
     "late": true,
     "staleAt": 1787792910
@@ -279,7 +298,7 @@
     "leaveAt": null,
     "departAt": 1787794920,
     "arriveAt": 1787795490,
-    "estimated": false,
+    "estimated": true,
     "gone": false,
     "late": false,
     "staleAt": 1787793300

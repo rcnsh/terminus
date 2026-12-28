@@ -286,7 +286,7 @@ export function liveActivityState(a: MeAnswer & { card: Card }): LiveActivitySta
     leaveAt: onBoard ? null : epochS(leave?.at),
     departAt: ride ? epochS(ride.board) : epochS(j?.boardAt ?? leave?.board),
     arriveAt: ride ? epochS(ride.arrive) : epochS(bus?.arrive),
-    estimated: Boolean(bus?.estimated),
+    estimated: ride ? ride.estimated : Boolean(bus?.estimated || leave?.stale),
     gone: card.gone,
     late: card.late,
     staleAt: epochS(card.staleAt),
