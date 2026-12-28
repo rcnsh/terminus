@@ -124,6 +124,34 @@ class LanguageChangeTest {
         close(p.vm)
     }
 
+    @Test
+    fun theStopsTabsCampusFollowsTheLanguage() {
+        for (loaded in listOf(true, false)) inBothLanguages { zh ->
+            if (!loaded) File(folder, "campus-en.json").delete()
+            phone {
+                vm.loadCampus()
+                Net.settle()
+                assertEquals(lines("en").takeIf { loaded }, state.campus?.lines)
+                val late = asked("/api/campus")
+                assertEquals(if (loaded) 0 else 1, late.size)
+                zh()
+                vm.languageChanged()
+                Net.settle()
+                assertEquals(lines("zh"), state.campus?.lines)
+                late.forEach { it.reply.complete(Reply(200, campuses.getValue("en"))) }
+                Net.settle()
+                assertEquals(lines("zh"), state.campus?.lines)
+            }
+        }
+    }
+
+    @Test
+    fun aStopsTabNeverOpenedLoadsNoCampusWhenTheLanguageChanges() = phone {
+        vm.languageChanged()
+        Net.settle()
+        assertEquals(emptyList<FakeConn>(), asked("/api/campus"))
+    }
+
     private fun account(p: RealPhone): AccountViewModel {
         val vm = AccountViewModel(p.app)
         Net.settle()

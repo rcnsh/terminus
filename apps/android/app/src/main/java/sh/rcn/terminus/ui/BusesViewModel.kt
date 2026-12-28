@@ -163,6 +163,8 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private var campusJob: kotlinx.coroutines.Job? = null
 
+    private var campusJobZh: Boolean? = null
+
     private var campusZh: Boolean? = null
 
     init {
@@ -190,8 +192,11 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadCampus() {
         val zh = L.zh
-        if (campusJob?.isActive == true || (_state.value.campus != null && campusZh == zh)) return
+        if (_state.value.campus != null && campusZh == zh) return
+        if (campusJob?.isActive == true && campusJobZh == zh) return
         val token = store.token ?: return
+        campusJob?.cancel()
+        campusJobZh = zh
         campusJob = viewModelScope.launch {
             try {
                 val json = MapFiles.campus(getApplication(), Api(token)) ?: return@launch noList()
@@ -205,6 +210,10 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
                 refused(e, token)
             }
         }
+    }
+
+    fun languageChanged() {
+        if (_state.value.campus != null || campusJob?.isActive == true) loadCampus()
     }
 
     suspend fun refreshBoard(code: String, force: Boolean = false) {

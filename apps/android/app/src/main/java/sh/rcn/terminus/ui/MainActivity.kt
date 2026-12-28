@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
         if (before.locales != newConfig.locales) {
             vm.languageChanged()
             account.languageChanged()
+            buses.languageChanged()
         }
     }
 
