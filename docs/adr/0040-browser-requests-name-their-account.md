@@ -13,8 +13,9 @@ account and say nothing.
 
 Reads and the emailed sign-in forms may go unnamed: a page asks for
 them before it knows who is signed in, or there is no page at all.
-The data export is the exception among reads. It is followed as a link,
-so it must name its account in the address (`?account=`).
+The data export is the exception among reads: it must name its account.
+It is followed as a link, so it can do so in the address (`?account=`)
+instead of the header.
 A page loaded before this rule cannot change anything until it reloads.
 
 ## Alternatives
