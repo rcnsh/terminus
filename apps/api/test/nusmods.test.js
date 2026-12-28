@@ -83,14 +83,14 @@ test('resolveTrips turns selections into destination trips, ignoring unselected 
 });
 
 test('an imported class is called by its building, or by its room when the code starts with none', async () => {
-  const rows = ['COM3-01-20', 'i4-01-02', 'WT-Lab', 'Y-PerfHall', 'UT-AUD1'];
+  const rows = ['COM3-01-20', 'I4-01-02', 'com1-0212', 'WT-Lab', 'Y-PerfHall', 'UT-AUD1'];
   const day = (venue, i) => ({ lessonType: 'Lecture', classNo: '1', day: 'Monday', startTime: `1${i}00`, endTime: `1${i}30`, venue });
   const mods = { GEA1000: { semesterData: [{ semester: 1, timetable: rows.map(day) }] } };
   const share = parseShareUrl('https://nusmods.com/timetable/sem-1/share?GEA1000=LEC:1');
   const { trips } = await resolveTrips(share, Date.UTC(2026, 7, 28), stubFetch(mods));
   assert.deepEqual(
     trips.map((t) => t.label),
-    ['COM3', 'i4', 'WT', 'West Core - Performance Hall', 'UTown Auditorium 1'].map((place) => `GEA1000 @ ${place}`),
+    ['COM3', 'i4', 'COM1', 'WT', 'West Core - Performance Hall', 'UTown Auditorium 1'].map((place) => `GEA1000 @ ${place}`),
   );
 });
 
@@ -175,13 +175,16 @@ test('every code in the venue and room tables finds its own entry, however it is
 test('a destination is called by its building, or by the room’s own name when its code starts with none', () => {
   for (const [code, label] of [
     ['COM1-0212', 'COM1'],
-    ['COM3', 'COM3'],
+    ['com3', 'COM3'],
+    ['I4-01-02', 'i4'],
+    ['EHCOM', 'EHCom'],
     ['Y-PERFHALL', 'West Core - Performance Hall'],
     ['UT-AUD1', 'UTown Auditorium 1'],
     ['TP-SR2', 'TP-SR2'],
   ])
     assert.equal(venueLabel(code), label);
   assert.equal(resolveTo('Y-PerfHall').label, 'West Core - Performance Hall');
+  for (const typed of ['i4-01-02', 'I4-01-02']) assert.equal(resolveTo(typed).label, 'i4');
   for (const code of Object.keys(roomsJson.rooms)) {
     const label = venueLabel(code);
     assert.ok(label.length > 1 && `At ${label}`.length <= 40, `${code}: ${label}`);
