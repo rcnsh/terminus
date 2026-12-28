@@ -189,6 +189,33 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNotEqual(LineFailure.unknown.words, LineFailure.unreached.words)
     }
 
+    func testNotGoingOnAnAlertClearsTheErrorAndThePlaceOfTheCardItReplaces() async {
+        let signal = "POST /api/me/signal"
+        let today = OfflineDay.sgtDate(ServerClock.now)
+        let list = { (title: String) in
+            FakeServer.Reply(
+                body:
+                    #"{"date":"\#(today)","items":[{"kind":"class","key":"a","label":"A","title":"\#(title)","status":"later","startsAt":"\#(today)T23:59:00+08:00","removable":true}]}"#
+            )
+        }
+        FakeServer.reply(FakeServer.day, list("Here"))
+        await app.loadDay()
+        XCTAssertEqual(app.day?.items.map(\.title), ["Here"])
+        gps.held = fix(metresAway: 3_000)
+        FakeServer.reply(FakeServer.day, list("There"))
+        await app.loadDay()
+        XCTAssertEqual(app.day?.items.map(\.title), ["Here"], "the card is still for the old place")
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        await app.load()
+        XCTAssertNotNil(app.error)
+        FakeServer.reply(signal, .init(body: #"{"label":"After","mode":"trip","places":[]}"#))
+        await TripSync.skip(trip: "b", shownAt: Date())
+        XCTAssertEqual(app.plan?.label, "After")
+        XCTAssertNil(app.error)
+        await app.loadDay()
+        XCTAssertEqual(app.day?.items.map(\.title), ["There"])
+    }
+
     func testStopsPinsDroppedAfterSignInAsAnother() async {
         await holdPins()
         beB(needsSetup: true)

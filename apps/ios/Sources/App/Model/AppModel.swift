@@ -1105,11 +1105,12 @@ final class AppModel {
     private func applyPlan(_ a: NextAnswer, from press: Int) {
         guard isNewestCard(from: press) else { return }
         showPlan(a)
-        (cardFrom, dayWaiting) = (nil, nil)
     }
 
     func showPlan(_ a: NextAnswer) {
         replaced(.plan)
+        error = nil
+        (cardFrom, dayWaiting) = (nil, nil)
         answers[.plan] = a
         places = a.places
         keep(a)
