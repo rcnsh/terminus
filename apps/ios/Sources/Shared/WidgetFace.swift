@@ -169,7 +169,9 @@ struct WidgetFace {
             return WidgetFace(heading: L("Offline") + " · " + lines.head, headline: lines.big, sub: lines.how)
         }
         guard let answer = answer?.unlessEarlierDay(at: now) else {
-            return WidgetFace(heading: mode == .timetable ? nil : mode.label, headline: problem ?? L("Loading…"), sub: L("Tap to refresh"))
+            return WidgetFace(
+                heading: mode == .timetable ? nil : mode.label, headline: problem ?? L("Loading…"),
+                sub: hasButton ? L("Tap to refresh") : L("Open terminus to refresh"))
         }
         let old = isOld(answer, now: now)
         let oldWords = hasButton ? L("Times may be out of date · tap ↻ to refresh") : L("Times may be out of date")

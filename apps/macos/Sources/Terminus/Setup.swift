@@ -521,7 +521,7 @@ final class SetupModel {
             do {
                 let missed = try await save(changes, to: server, for: mine)
                 if sends == id { sending = nil }
-                guard current(mine) else { return }
+                guard current(mine) else { return hush(id) }
                 revision += 1
                 lost = lost.flatMap { $0.after(changes, server: confirmed ?? [:]) }
                 showPending()
@@ -533,7 +533,7 @@ final class SetupModel {
                 if turnedAway(added) { say(.failed(Self.placesFull), for: failureShows) }
             } catch {
                 if sends == id { sending = nil }
-                guard current(mine) else { return }
+                guard current(mine) else { return hush(id) }
                 revision += 1
                 let before = saveState?.failed == true ? lost : nil
                 lost = (before ?? Lost(wanted: confirmed ?? [:])).failed(changes, server: confirmed ?? [:])
@@ -620,6 +620,13 @@ final class SetupModel {
             guard !Task.isCancelled else { return }
             say(.saving)
         }
+    }
+
+    private func hush(_ id: Int) {
+        guard sends == id else { return }
+        slow?.cancel()
+        slow = nil
+        if saveState == .saving { saveState = nil }
     }
 
     private func saved() {

@@ -95,13 +95,13 @@ import XCTest
             return try XCTUnwrap(CampusCopy.parse(data)?.campus).destinations
         }
         XCTAssertNotEqual(try places(zh: true), try places(zh: false))
+        FakeServer.fail(FakeServer.campus, .notConnectedToInternet)
         for zh in [true, false, true] {
             Prefs.shared.lang = zh ? "zh" : "en"
             await settings.loadCampus()
             app.loadDestinations()
-            let wanted = try XCTUnwrap(CampusStore.shared.inMemory?.campus).destinations
-            XCTAssertEqual(settings.campus?.destinations, wanted)
-            await FakeServer.until("search follows") { app.destinations == wanted }
+            XCTAssertEqual(settings.campus?.destinations, try XCTUnwrap(CampusStore.shared.inMemory?.campus).destinations)
+            await FakeServer.until("search follows") { app.destinations == CampusStore.shared.inMemory?.campus?.destinations }
         }
     }
 

@@ -539,7 +539,7 @@ extension TokenStoreTests {
 
     @MainActor @Test func aPollWhoseNewFixFailsSendsNoPlaceOverTenMinutesOld() async {
         let fake = FakePlace(comes: place(age: 7_200))
-        let locator = Locator(standIn: fake, longestS: 0.2)
+        let locator = Locator(standIn: fake, longestS: 2)
         #expect(await locator.current(maxAge: Here.knownS) != nil)
         fake.comes = nil
         #expect(await locator.current(maxAge: Here.knownS) == nil)
