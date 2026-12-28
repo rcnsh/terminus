@@ -92,9 +92,10 @@ final class StoreShotsUITests: XCTestCase {
                 return self.springboard.staticTexts.matching(shown).count > 0
             }
         }
-        for _ in 0..<4 where !current() {
-            let second = Calendar.current.component(.second, from: Date())
-            if second >= 10 { sleep(UInt32(62 - second)) }
+        let second = { Calendar.current.component(.second, from: Date()) }
+        for _ in 0..<4 where second() >= 45 || !current() {
+            let past = second()
+            if past >= 10 { sleep(UInt32(62 - past)) }
             for i in 0..<refresh.count { refresh.element(boundBy: i).tap() }
             sleep(8)
         }
