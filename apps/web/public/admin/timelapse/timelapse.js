@@ -49,7 +49,7 @@ export function connect(s) {
 
 export function forget() {
   const { job } = view.get();
-  if (job?.running) job.cancelled = true;
+  if (job?.running) job.cancel.abort();
   if (job?.url) URL.revokeObjectURL(job.url);
   picks++;
   view.set((v) => ({ ...v, ...EMPTY }));
@@ -339,22 +339,25 @@ function settled() {
   });
 }
 
-function drawn() {
+function drawn(cancel) {
   return new Promise((ok, fail) => {
     let timer = null;
     const end = (finish) => {
       clearTimeout(timer);
       map.off('idle', done);
       document.removeEventListener('visibilitychange', wait);
+      cancel.removeEventListener('abort', stop);
       finish();
     };
     const done = () => end(ok);
+    const stop = () => end(() => fail(cancel.reason));
     const wait = () => {
       clearTimeout(timer);
       if (!document.hidden) timer = setTimeout(() => end(() => fail(new Error('The map did not finish drawing a frame.'))), DRAWN_MS);
     };
     map.on('idle', done);
     document.addEventListener('visibilitychange', wait);
+    cancel.addEventListener('abort', stop);
     wait();
     map.triggerRepaint();
   });
@@ -490,6 +493,19 @@ async function preview() {
   }
 }
 
+function visibleTime() {
+  let before = 0;
+  let since = null;
+  const spent = () => before + (since === null ? 0 : performance.now() - since);
+  const turn = () => {
+    before = spent();
+    since = document.hidden ? null : performance.now();
+  };
+  turn();
+  document.addEventListener('visibilitychange', turn);
+  return { spent, stop: () => document.removeEventListener('visibilitychange', turn) };
+}
+
 async function exportVideo() {
   const r = range();
   if (!r) return view.set((v) => ({ ...v, note: 'Pick an end time after the start time.' }));
@@ -500,10 +516,9 @@ async function exportVideo() {
   if (prev?.url) URL.revokeObjectURL(prev.url);
   const job = {
     running: true,
-    cancelled: false,
+    cancel: new AbortController(),
     done: 0,
     total: frames,
-    started: performance.now(),
     eta: null,
     url: null,
     error: null,
@@ -513,6 +528,8 @@ async function exportVideo() {
   view.set((v) => ({ ...v, job, note: '', playing: false }));
   const update = (patch) => view.set((v) => (v.job === job ? { ...v, job: Object.assign(job, patch) } : v));
 
+  const cancel = job.cancel.signal;
+  const time = visibleTime();
   let output = null;
   try {
     await setting;
@@ -532,24 +549,22 @@ async function exportVideo() {
     output.addVideoTrack(source, { frameRate: FPS });
     await output.start();
     for (let i = 0; i < frames; i++) {
-      if (job.cancelled) {
-        await output.cancel();
-        return update({ running: false, done: 0 });
-      }
-      await frameAt(r.a + ((r.b - r.a) * i) / Math.max(1, frames - 1), drawn);
+      cancel.throwIfAborted();
+      await frameAt(r.a + ((r.b - r.a) * i) / Math.max(1, frames - 1), () => drawn(cancel));
       await source.add(i / FPS, 1 / FPS);
       if (i % 5 === 4 || i === frames - 1) {
-        const spent = performance.now() - job.started;
-        update({ done: i + 1, eta: (spent / (i + 1)) * (frames - i - 1) });
+        update({ done: i + 1, eta: (time.spent() / (i + 1)) * (frames - i - 1) });
       }
     }
     await output.finalize();
     const blob = new Blob([output.target.buffer], { type: avc ? 'video/mp4' : 'video/webm' });
     const name = `terminus-${date}-${preset}${view.get().overlay ? '' : '-clean'}.${avc ? 'mp4' : 'webm'}`;
-    update({ running: false, url: URL.createObjectURL(blob), size: blob.size, name, took: performance.now() - job.started });
+    update({ running: false, url: URL.createObjectURL(blob), size: blob.size, name, took: time.spent() });
   } catch (err) {
     if (output && output.state !== 'canceled' && output.state !== 'finalized') await output.cancel().catch(() => {});
-    update({ running: false, error: err.message ?? String(err) });
+    update({ running: false, ...(cancel.aborted ? { done: 0 } : { error: err.message ?? String(err) }) });
+  } finally {
+    time.stop();
   }
 }
 
@@ -588,7 +603,7 @@ function Progress({ job }) {
       <div class="job">
         <div class="bar"><div style=${{ width: `${(job.done / job.total) * 100}%` }}></div></div>
         <div class="meta">${`Frame ${job.done} of ${job.total}${job.codec ? ` · ${job.codec}` : ''}${job.eta != null ? ` · about ${mins(job.eta)} left` : ''}`}</div>
-        <button class="btn ghost small" type="button" onClick=${() => (job.cancelled = true)}>Cancel</button>
+        <button class="btn ghost small" type="button" onClick=${() => job.cancel.abort()}>Cancel</button>
         <p class="hint">Keep this tab in view. The export pauses while it is hidden.</p>
       </div>
     `;

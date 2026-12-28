@@ -152,6 +152,8 @@ async function exporting(t, query) {
   return {
     pass,
     until,
+    text: () => root.querySelector('.job')?.textContent ?? '',
+    cancel: () => [...root.querySelectorAll('.job button')].find((b) => b.textContent === 'Cancel').click(),
     failed: () => root.querySelector('.job.bad')?.textContent ?? null,
     ready: () => Boolean(root.querySelector('.job .meta')?.textContent.startsWith('Ready')),
     hide: (on) => {
@@ -194,6 +196,40 @@ test('an export stops with a reason when a visible map never finishes drawing', 
   await s.until(s.failed, 'the export stops');
   assert.equal(s.failed(), 'The export stopped: The map did not finish drawing a frame.');
   assert.equal(testFrames.length, kept);
+});
+
+test('the time an export says it has left and took leaves out the time its tab was hidden', async (t) => {
+  const real = performance.now.bind(performance);
+  let away = 0;
+  performance.now = () => real() + away;
+  t.after(() => delete performance.now);
+  const s = await exporting(t, 'hidden-time');
+  s.hide(true);
+  await settle(10);
+  const kept = testFrames.length;
+  assert.ok(kept < 50, 'hidden well before the last frame');
+  away = 3_600_000;
+  testMap.on('idle', () => (testMap.stuck = testFrames.length === kept + 6));
+  s.hide(false);
+  await s.until(() => testMap.stuck, 'the export carries on');
+  await settle(10);
+  assert.match(s.text(), /about \d+ s left/);
+  testMap.stuck = false;
+  testMap.triggerRepaint();
+  await s.until(s.ready, 'the export ends');
+  assert.match(s.text(), /60 frames in \d+ s/);
+});
+
+test('Cancel ends an export at once while it waits for the map, in view or hidden', async (t) => {
+  for (const hidden of [false, true]) {
+    const s = await exporting(t, `cancel-${hidden}`);
+    testMap.stuck = true;
+    if (hidden) s.hide(true);
+    await settle(10);
+    s.cancel();
+    await s.until(() => s.text() === 'Cancelled.', 'it says so');
+    assert.equal(s.failed(), null);
+  }
 });
 
 async function reopening(t, query, days) {
