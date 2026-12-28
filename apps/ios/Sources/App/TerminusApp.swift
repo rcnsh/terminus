@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 Shared.lastDay = nil
                 Shared.lastNearby = nil
             }
+            if env["TERMINUS_OPENED"] == "1" { FirstLaunch.markOver(in: Shared.defaults) }
             if env["TERMINUS_API_BASE"] == Servers.stub { Servers.choose(Servers.stub) }
             if let t = env["TERMINUS_TOKEN"], !t.isEmpty {
                 TokenStore.save(t)

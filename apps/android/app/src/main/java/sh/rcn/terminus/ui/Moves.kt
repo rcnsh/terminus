@@ -85,6 +85,8 @@ internal class Moves {
 
     val leaving: Showing? by derivedStateOf { move?.takeIf { clock.ms < it.leaves }?.leaving }
 
+    val opening: Boolean by derivedStateOf { move is Move.Open && clock.ms < SetupMotion.Open.BUTTONS_WORK_MS }
+
     val leavingStep: Int? by derivedStateOf { (move as? Move.Step)?.takeIf { clock.ms < it.leaves }?.from }
 
     fun start(next: Move?) {
@@ -93,6 +95,10 @@ internal class Moves {
     }
 
     fun end() = start(null)
+
+    fun endOpening() {
+        if (move is Move.Open) end()
+    }
 
     suspend fun play() {
         val playing = move ?: return
@@ -157,9 +163,15 @@ internal fun Modifier.screenMoved(leaves: Boolean): Modifier {
             is Move.Enter ->
                 if (leaves && move.from != Showing.Welcome)
                     leave(SetupMotion.Enter.words.at(ms), dx = -side * SetupMotion.Enter.WORDS_SLIDE)
-            is Move.Step -> {}
+            is Move.Step,
+            is Move.Open -> {}
         }
     }
+}
+
+@Composable
+internal fun Modifier.opens(piece: Piece, rise: Float = SetupMotion.Open.RISE): Modifier = moved { move, ms ->
+    if (move is Move.Open) arrive(piece.at(ms), dy = rise)
 }
 
 @Composable

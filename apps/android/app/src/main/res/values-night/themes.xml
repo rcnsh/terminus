@@ -1,6 +1,7 @@
 <resources>
     <style name="Theme.Terminus" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
     <color name="bg">#0F0E0D</color>
 </resources>
