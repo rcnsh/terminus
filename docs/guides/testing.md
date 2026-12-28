@@ -90,7 +90,7 @@ Run each block in the indicated app directory. Use the
 ### [Android](../../apps/android/README.md) · Java 21
 
 ```sh
-./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest :app:compileBetaDebugKotlin
+./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest
 ./gradlew :app:assembleStableRelease :app:checkStableReleaseSize
 ./gradlew :app:assembleBetaRelease :app:checkBetaReleaseSize
 ```
