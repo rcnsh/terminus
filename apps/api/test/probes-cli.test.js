@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkMoves } from '../scripts/probes/bus_moves.mjs';
 
 const PROBES = fileURLToPath(new URL('../scripts/probes/', import.meta.url));
 const run = (script, ...args) => spawnSync(process.execPath, [`${PROBES}${script}.mjs`, ...args], { encoding: 'utf8', timeout: 60_000 });
@@ -61,7 +62,11 @@ async function onSite(t, script, args, buses, onOutput = () => {}, hangs = null)
   const server = createServer((req, res) => {
     asked.push(`${req.method} ${req.url}`);
     if (hangs && req.url.startsWith(hangs)) return void child.kill('SIGINT');
-    const [status, body] = req.url.startsWith('/api/buses') ? buses : [200, req.url === '/api/auth/anon' ? { token: 'k' } : { routes: {} }];
+    const [status, body] = req.url.startsWith('/api/buses')
+      ? typeof buses === 'function'
+        ? buses(req.url, child)
+        : buses
+      : [200, req.url === '/api/auth/anon' ? { token: 'k' } : { routes: {} }];
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -110,16 +115,48 @@ for (const script of ['record_eta', 'record_buses'])
       if (script === 'record_buses') assert.match(res.stdout, /every 5 s, stopped early\n[^]*0 requests failed/);
     });
 
-test('record_buses backs off after a failed round, and Ctrl-C ends the wait with its report', async (t) => {
+test('record_buses backs off after an error, and Ctrl-C ends the wait with its report', async (t) => {
   let pressed = 0;
   const res = await onSite(t, 'record_buses', ['A1', 'D1'], [500, {}], (said, child) => {
-    if (!pressed && said.includes('2 requests failed, waiting 20 s')) pressed = (child.kill('SIGTERM'), Date.now());
+    if (!pressed && said.includes('A1 failed (HTTP 500), waiting 20 s') && said.includes('D1 failed (HTTP 500), waiting 20 s'))
+      pressed = (child.kill('SIGTERM'), Date.now());
   });
   assert.ok(pressed, res.stderr);
   assert.ok(Date.now() - pressed < 10_000);
   assert.match(res.stdout, /stopped early\n[^]*2 requests failed/);
   assert.equal(res.asked.filter((r) => r.startsWith('GET /api/buses')).length, 2);
   assert.equal(res.asked.at(-1), 'DELETE /api/me');
+});
+
+test('record_buses keeps reading the services that answer while another backs off', async (t) => {
+  let answered = 0;
+  const res = await onSite(t, 'record_buses', ['A1', 'D1'], (url, child) => {
+    if (url.endsWith('=A1')) return [500, {}];
+    if (++answered === 2) setTimeout(() => child.kill('SIGINT'), 200);
+    return [200, { buses: [{ id: 'a', along: 1, at: Date.now() }] }];
+  });
+  assert.deepEqual(res.asked.filter((r) => r.startsWith('GET /api/buses')).sort(), [
+    'GET /api/buses?svc=A1',
+    'GET /api/buses?svc=D1',
+    'GET /api/buses?svc=D1',
+  ]);
+  assert.match(res.stdout, /\n2 readings, 0 of a moving bus; 1 requests failed\./);
+});
+
+test('a bus unseen for too long to tell which way it went starts afresh, and a jump between close readings is still flagged', () => {
+  const line = [
+    [103.77, 1.29],
+    [103.77, 1.308],
+  ];
+  const flagged = (loop, ...readings) => {
+    const rows = readings.map(([s, along]) => ({ t: s * 1000, svc: 'A1', id: 'a', colo: 'SIN', along }));
+    return checkMoves({ routes: { A1: { line, loop } }, rows }, ['A1']).bad.map((b) => b.gone);
+  };
+  assert.deepEqual(flagged(true, [0, 100], [120, 1_300]), []);
+  assert.deepEqual(flagged(false, [0, 1_500], [120, 100]), []);
+  assert.deepEqual(flagged(true, [0, 100], [5, 900]), [800]);
+  assert.deepEqual(flagged(true, [0, 500], [5, 300]), [-200]);
+  assert.deepEqual(flagged(true, ...Array.from({ length: 25 }, (_, i) => [i * 5, 500]), [125, 300]), [-200], 'parked, but seen');
 });
 
 test('record_buses counts the readings of a moving bus', async (t) => {
