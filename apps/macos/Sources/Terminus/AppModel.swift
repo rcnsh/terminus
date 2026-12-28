@@ -1633,10 +1633,17 @@ final class AppModel {
             return try await api.next(t, lat: here.lat, lon: here.lon, acc: here.acc)
         } catch {
             let cancelled = Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
-            let overtaken = card.map { !todayState.isNews(card: $0, for: t) } ?? false
-            if gen == session, !second, !cancelled, !overtaken { couldNotCheck(t) }
+            if gen == session, !second, !cancelled, !isOvertaken(card, for: t) { couldNotCheck(t) }
             throw error
         }
+    }
+
+    private func isOvertaken(_ card: Int?, for t: Target) -> Bool { card.map { !todayState.isNews(card: $0, for: t) } ?? false }
+
+    private func sayCheckFailed(_ message: String, askedAs card: Int?) {
+        guard !isOvertaken(card, for: .plan) else { return }
+        error = message
+        answerError = message
     }
 
     private func couldNotCheck(_ t: Target) {
@@ -1650,6 +1657,7 @@ final class AppModel {
         let (lat, lon, acc) = (here.lat, here.lon, here.acc)
         loading = true
         defer { loading = false }
+        var planCard: Int?
         do {
             let onPlan = !mine.nearby && mine.target == .plan
             if mine.nearby {
@@ -1669,6 +1677,7 @@ final class AppModel {
             if dayToo { askDay(api, here) }
             if asksPlan {
                 let card = todayState.askForCard()
+                planCard = card
                 let p = try await next(.plan, api, here, card: card, second: second)
                 guard gen == session else { return .skipped }
                 if !todayState.isNews(card: card, for: .plan) {
@@ -1711,18 +1720,16 @@ final class AppModel {
         } catch let e as ApiError {
             log.error("api error \(e.status): \(e.message, privacy: .public)")
             serverWait = e.retryAfter
-            error = e.message
-            answerError = e.message
+            sayCheckFailed(e.message, askedAs: planCard)
             return .failed
         } catch is DecodingError {
-            error = update != nil ? L("Update terminus to continue") : L("terminus sent something this version can't read.")
-            answerError = error
+            let message = update != nil ? L("Update terminus to continue") : L("terminus sent something this version can't read.")
+            sayCheckFailed(message, askedAs: planCard)
             return .failed
         } catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return .skipped }
             log.error("refresh failed: \(error.localizedDescription, privacy: .public)")
-            self.error = L("Offline")
-            answerError = self.error
+            sayCheckFailed(L("Offline"), askedAs: planCard)
             return .failed
         }
     }

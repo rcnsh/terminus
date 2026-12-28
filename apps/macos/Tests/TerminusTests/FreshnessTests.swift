@@ -187,6 +187,7 @@ extension TokenStoreTests {
         FakeServer.answer(next, status: 503)
         FakeServer.release(next)
         #expect(await check.value == .failed)
+        #expect((app.error == nil) == taken && (app.answerError == nil) == taken)
         #expect(app.plan?.refreshFailed == !taken && app.plan?.saysLive(at: ServerClock.now) == taken)
         let kept = try #require(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token))
         #expect((kept.refreshFailed ?? false) == !taken)
