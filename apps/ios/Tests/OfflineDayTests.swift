@@ -91,10 +91,10 @@ func aClassWithNoLeaveByIsShownWithoutTellingAnyoneToLeave(more: String) throws 
     let day = try classDay(#","line":"\#(line)","onBus":{"svc":"R2","off":"UTown","arrive":"2026-08-27T01:51:30Z"}"#)
     let riding = try pick(day, at: "2026-08-27T01:45:00Z")
     #expect(riding.step == .onBus)
-    let starts = campusTime(try #require(riding.item.starts))
-    #expect(OfflineDay.lines(riding) == .init(head: "GEA1000 @ UTown · starts \(starts)", big: line, how: nil))
+    #expect(OfflineDay.lines(riding).big == "GEA1000 @ UTown")
+    #expect(OfflineDay.lines(riding).how == line)
     #expect(OfflineDay.nextChange(day, now: try #require(parseISODate("2026-08-27T01:45:00Z"))) == parseISODate("2026-08-27T01:51:30Z"))
     let off = try pick(day, at: "2026-08-27T01:52:00Z")
     #expect(off.step == .noLeave)
-    #expect(OfflineDay.lines(off).big == "GEA1000 @ UTown")
+    #expect(OfflineDay.lines(off).how == nil)
 }

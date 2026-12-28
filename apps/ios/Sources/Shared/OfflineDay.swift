@@ -68,9 +68,9 @@ enum OfflineDay {
         let item = p.item
         let starts = item.starts.map(campusTime) ?? ""
         if p.step == .home { return Lines(head: starts, big: item.title, how: nil) }
-        if p.step == .noLeave { return Lines(head: L("starts %@", starts), big: item.title, how: nil) }
-        let head = "\(item.title) · \(L("starts %@", starts))"
-        if p.step == .onBus { return Lines(head: head, big: item.line ?? item.title, how: nil) }
+        if p.step == .onBus || p.step == .noLeave {
+            return Lines(head: L("starts %@", starts), big: item.title, how: p.step == .onBus ? item.line : nil)
+        }
         let at = item.leave.flatMap { parseISODate($0.at) }
         let big = p.step == .leaveBy && at != nil ? L("Leave by %@", L("~%@", campusTime(at!))) : L("Leave now")
         var how: String?
@@ -80,6 +80,6 @@ enum OfflineDay {
             how = L("walk")
         }
         let first = how.map { $0.prefix(1).uppercased(with: Lang.locale) + $0.dropFirst() }
-        return Lines(head: head, big: big, how: first)
+        return Lines(head: "\(item.title) · \(L("starts %@", starts))", big: big, how: first)
     }
 }

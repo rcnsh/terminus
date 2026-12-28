@@ -135,7 +135,8 @@ export function components(): Record<string, unknown> {
             oneOf: [{ $ref: '#/components/schemas/Leave' }, { type: 'null' }],
             description:
               'The latest time to set off. On `/api/me/next` for a class, the latest that still gets you there on time; otherwise, for the bus in `departsAt`. ' +
-              'When you will be late whatever you do, `at` is now, or, when the first bus waits for the service to start, when to leave for that one. Null or absent when you should go now, as when the bus is only known to come within its usual gap. Once `at` has passed, show "Leave now".',
+              'When you will be late whatever you do, `at` is now, or, when the first bus waits for the service to start, when to leave for that one. Null or absent when you should go now, as when the bus is only known to come within its usual gap. Once `at` has passed, show "Leave now". ' +
+              'Released apps before 3.13.0, which name themselves in `x-terminus-client`, get the bus here at the stop (phase `waiting`) even with no time to set off, with `at` the time of the answer.',
           },
           steps: {
             type: ['object', 'null'],

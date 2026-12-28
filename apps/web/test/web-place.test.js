@@ -278,10 +278,12 @@ test('offline, a class with no leave-by has its time and name, and nothing about
   assert.doesNotMatch(plan.textContent, /leave/i);
 });
 
-test('offline and on the bus, the card says which bus, not to leave', async () => {
+test('offline and on the bus, the card names the class and which bus, not to leave', async () => {
   const line = 'On the R2 · off at UTown · arrive 09:51';
   const plan = await offlineWith({ leave: null, line, onBus: { svc: 'R2', off: 'UTown', arrive: '2026-08-27T01:51:30Z' } });
-  assert.equal(plan.querySelector('.big').textContent, line);
+  assert.equal(plan.querySelector('.where').textContent, 'starts 10:00');
+  assert.equal(plan.querySelector('.big').textContent, 'GEA1000 @ UTown');
+  assert.equal(plan.querySelector('.detail').textContent, line);
   assert.doesNotMatch(plan.textContent, /Leave/);
 });
 

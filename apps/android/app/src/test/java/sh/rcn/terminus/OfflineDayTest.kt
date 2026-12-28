@@ -97,8 +97,8 @@ class OfflineDayTest {
         val arrive = ms("2026-08-27T01:51:30Z")
         val aboard = { it: DayItem -> it.copy(leaveAtMs = null, svc = null, line = line, onBus = OnBus("R2", "UTown", arrive)) }
         val pick = withClass("2026-08-27T01:45:00Z", aboard)
-        assertEquals(OfflineDay.Lines("GEA1000 @ UTown · starts 10:00", line, null), OfflineDay.lines(pick, sgt))
-        assertEquals("GEA1000 @ UTown", OfflineDay.lines(withClass("2026-08-27T01:52:00Z", aboard), sgt).big)
+        assertEquals(OfflineDay.Lines("starts 10:00", "GEA1000 @ UTown", line), OfflineDay.lines(pick, sgt))
+        assertNull(OfflineDay.lines(withClass("2026-08-27T01:52:00Z", aboard), sgt).how)
         val edited = day.copy(items = listOf(aboard(day.items.first())))
         assertEquals(arrive, OfflineDay.nextChangeAt(edited, ms("2026-08-27T01:45:00Z")))
     }
