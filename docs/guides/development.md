@@ -99,6 +99,13 @@ The stub serves [web files](../../apps/web/public/) directly. For a street
 background run `scripts/map-tiles.sh --dry-run` and copy the contents of
 `build/map/` into `dev/map/`. Without it only stops and routes draw.
 
+Protomaps deletes a build after about a week, and the dry run then stops
+because the locked one is gone. Commit any changes of your own to
+`scripts/map-tiles.lock`, then run `scripts/map-tiles.sh --update` instead.
+It builds the newest map into `build/map/` and uploads nothing, but rewrites
+the lock. Undo that with `git checkout scripts/map-tiles.lock` unless you are
+[refreshing the street files](../internals/map.md#refreshing-the-street-files).
+
 ```sh
 pnpm exec playwright install chromium-headless-shell
 node apps/api/scripts/dev/shot.mjs http://localhost:8787/ /tmp/site.png --scheme dark --width 390
@@ -112,8 +119,11 @@ over plain HTTP uses the stub's `tm_dev` cookie. Check the
 
 ## README artwork
 
-Use Playwright and `cwebp`. [Artwork sources](../readme/) use `#dark` for
-dark mode. Regenerate in order from the root.
+Use Playwright and `cwebp`. In the [artwork sources](../readme/) the client
+and feature panels, architecture graphic and code breakdown use `#dark` for
+dark mode. The banner, `hero.html`, follows the system colour scheme, and
+the link preview, `banner.html`, has one look. Regenerate in order from
+the root.
 
 1. `node docs/readme/shots.mjs` captures Now, Stops and the map under the
    stub. For morning shots set `STUB_NOW` and `SHOTS_AT` to

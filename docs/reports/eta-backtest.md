@@ -421,19 +421,9 @@ This only shows the script runs and finds a bias it was given.
 | history | 1830 | 62.6 | 33.8 | 71.8 | 60 |
 | blend | 1830 | 21.5 | 20.7 | 40.2 | 7.4 |
 
-## To get real results
+## Running it again
 
-The quickest way is from history production already has: recorder days
-from R2 and the feed's predictions from Analytics Engine. The commands are
-in [eta-model.md](../internals/eta-model.md), under "On production data". For a verdict:
-
-- at least 5 weekdays and 2 weekend days of recorder days;
-- at least 500 matched predictions a day;
-- test days after the training days, never the same day.
-
-Shadow mode has scored every day on its own on the stable site since
-22 October 2026 (`ETA_MODEL=shadow`, with the `eta` collector on). The
-results are in the R2 bucket as `eta/model/<date>.json`, one file a
-day. Give it about 4 weeks, to around 19 November, before deciding whether
-the model should answer anyone, and weigh it alongside the VM recordings'
-backtest.
+The model's guide has [the commands for production days](../internals/eta-model.md#on-production-data),
+[how much data a verdict needs](../internals/eta-model.md#how-much-data-a-verdict-needs)
+and [what the model must pass](../internals/eta-model.md#before-it-answers-anyone)
+before it answers anyone.
