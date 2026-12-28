@@ -7,7 +7,7 @@ import { PROFILES } from './profiles.mjs';
 import { TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
 import { takeRuns, wholePaths } from './runs.mjs';
 import { OUT, PORTS, ask, askJson, commitNow, inTurns, startLink, startStub } from './stack.mjs';
-import { installProbe, sayOnWifi, shiftClock } from './web-page.mjs';
+import { installProbe, shiftClock } from './web-page.mjs';
 import {
   NO_FIX,
   Steps,
@@ -297,7 +297,7 @@ async function map(v) {
 }
 
 async function mapAhead(v) {
-  await v.context.addInitScript(sayOnWifi);
+  await v.context.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { type: 'wifi', saveData: false } }));
   await v.freshPage();
   await v.load('/app/', 'freshCard');
   await v.page.evaluate(() => navigator.serviceWorker.ready);
