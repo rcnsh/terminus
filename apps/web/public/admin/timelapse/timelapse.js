@@ -175,11 +175,28 @@ function setUp() {
   return run;
 }
 
+function whileVisible(ms, late) {
+  let timer = null;
+  const wait = () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(late, ms);
+  };
+  document.addEventListener('visibilitychange', wait);
+  wait();
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', wait);
+  };
+}
+
 const mapEvent = (event) =>
   new Promise((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error(`The map did not finish loading (${event}).`)), 60_000);
+    const stopWaiting = whileVisible(60_000, () => {
+      stopWaiting();
+      fail(new Error(`The map did not finish loading (${event}).`));
+    });
     map.once(event, () => {
-      clearTimeout(timer);
+      stopWaiting();
       ok();
     });
   });
@@ -341,24 +358,17 @@ function settled() {
 
 function drawn(cancel) {
   return new Promise((ok, fail) => {
-    let timer = null;
     const end = (finish) => {
-      clearTimeout(timer);
+      stopWaiting();
       map.off('idle', done);
-      document.removeEventListener('visibilitychange', wait);
       cancel.removeEventListener('abort', stop);
       finish();
     };
     const done = () => end(ok);
     const stop = () => end(() => fail(cancel.reason));
-    const wait = () => {
-      clearTimeout(timer);
-      if (!document.hidden) timer = setTimeout(() => end(() => fail(new Error('The map did not finish drawing a frame.'))), DRAWN_MS);
-    };
+    const stopWaiting = whileVisible(DRAWN_MS, () => end(() => fail(new Error('The map did not finish drawing a frame.'))));
     map.on('idle', done);
-    document.addEventListener('visibilitychange', wait);
     cancel.addEventListener('abort', stop);
-    wait();
     map.triggerRepaint();
   });
 }
@@ -506,6 +516,20 @@ function visibleTime() {
   return { spent, stop: () => document.removeEventListener('visibilitychange', turn) };
 }
 
+async function unlessCancelled(cancel, work) {
+  cancel.throwIfAborted();
+  let stop = null;
+  const cancelled = new Promise((_, fail) => {
+    stop = () => fail(cancel.reason);
+    cancel.addEventListener('abort', stop);
+  });
+  try {
+    return await Promise.race([work, cancelled]);
+  } finally {
+    cancel.removeEventListener('abort', stop);
+  }
+}
+
 async function exportVideo() {
   const r = range();
   if (!r) return view.set((v) => ({ ...v, note: 'Pick an end time after the start time.' }));
@@ -529,17 +553,18 @@ async function exportVideo() {
   const update = (patch) => view.set((v) => (v.job === job ? { ...v, job: Object.assign(job, patch) } : v));
 
   const cancel = job.cancel.signal;
+  const until = (work) => unlessCancelled(cancel, work);
   const time = visibleTime();
   let output = null;
   try {
-    await setting;
-    await drawing?.catch(() => {});
-    const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, canEncodeVideo } = await import(
-      MEDIABUNNY
+    await until(setting);
+    await until(drawing?.catch(() => {}));
+    const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, canEncodeVideo } = await until(
+      import(MEDIABUNNY),
     );
     const opts = { width: w, height: h, frameRate: FPS, quality: QUALITY_HIGH };
-    const avc = await canEncodeVideo('avc', opts);
-    if (!avc && !(await canEncodeVideo('vp9', opts))) throw new Error('This browser can encode neither H.264 nor VP9 video.');
+    const avc = await until(canEncodeVideo('avc', opts));
+    if (!avc && !(await until(canEncodeVideo('vp9', opts)))) throw new Error('This browser can encode neither H.264 nor VP9 video.');
     update({ codec: avc ? 'H.264 MP4' : 'VP9 WebM' });
     output = new Output({
       format: avc ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(),
@@ -547,16 +572,15 @@ async function exportVideo() {
     });
     const source = new CanvasSource(composite, { codec: avc ? 'avc' : 'vp9', quality: QUALITY_HIGH });
     output.addVideoTrack(source, { frameRate: FPS });
-    await output.start();
+    await until(output.start());
     for (let i = 0; i < frames; i++) {
-      cancel.throwIfAborted();
       await frameAt(r.a + ((r.b - r.a) * i) / Math.max(1, frames - 1), () => drawn(cancel));
-      await source.add(i / FPS, 1 / FPS);
+      await until(source.add(i / FPS, 1 / FPS));
       if (i % 5 === 4 || i === frames - 1) {
         update({ done: i + 1, eta: (time.spent() / (i + 1)) * (frames - i - 1) });
       }
     }
-    await output.finalize();
+    await until(output.finalize());
     const blob = new Blob([output.target.buffer], { type: avc ? 'video/mp4' : 'video/webm' });
     const name = `terminus-${date}-${preset}${view.get().overlay ? '' : '-clean'}.${avc ? 'mp4' : 'webm'}`;
     update({ running: false, url: URL.createObjectURL(blob), size: blob.size, name, took: time.spent() });

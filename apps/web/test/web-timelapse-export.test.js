@@ -17,13 +17,14 @@ const STUBS = {
     export class Mp4OutputFormat {}
     export class WebMOutputFormat {}
     export const QUALITY_HIGH = 1;
-    export const canEncodeVideo = async () => true;
+    const held = (step) => globalThis.testHold?.(step);
+    export const canEncodeVideo = async () => (await held('encode'), true);
     export class Output {
       constructor({ target }) { this.target = target; }
       addVideoTrack() {}
-      async start() {}
-      async finalize() { this.state = 'finalized'; }
-      async cancel() { this.state = 'canceled'; }
+      async start() { await held('start'); }
+      async finalize() { this.state = 'finalizing'; await held('finalize'); this.state = 'finalized'; }
+      async cancel() { if (this.state !== 'finalizing') this.state = 'canceled'; }
     }`),
 };
 registerHooks({
@@ -123,7 +124,7 @@ function studio() {
   return w;
 }
 
-async function exporting(t, query) {
+async function exporting(t, query, under = () => testFrames.length >= 10) {
   studio();
   let hidden = false;
   Object.defineProperty(document, 'hidden', { get: () => hidden, configurable: true });
@@ -132,7 +133,7 @@ async function exporting(t, query) {
       ? Response.json({ days: [{ date: DATE, closed: true, bytes: 1_000 }], recording: null })
       : dayFile();
   const pass = longTimers(t);
-  const { Timelapse, connect } = await web(`admin/timelapse/timelapse.js?${query}`);
+  const { Timelapse, connect, forget } = await web(`admin/timelapse/timelapse.js?${query}`);
   connect({ token: () => 'token', signedOut() {} });
   const root = document.getElementById('root');
   t.after(() => render(null, root));
@@ -148,10 +149,11 @@ async function exporting(t, query) {
   box.dispatchEvent(new Event('change', { bubbles: true }));
   await settle();
   start().click();
-  await until(() => testFrames.length >= 10, 'the export is under way');
+  await until(under, 'the export is under way');
   return {
     pass,
     until,
+    forget,
     text: () => root.querySelector('.job')?.textContent ?? '',
     cancel: () => [...root.querySelectorAll('.job button')].find((b) => b.textContent === 'Cancel').click(),
     failed: () => root.querySelector('.job.bad')?.textContent ?? null,
@@ -230,6 +232,29 @@ test('Cancel ends an export at once while it waits for the map, in view or hidde
     await s.until(() => s.text() === 'Cancelled.', 'it says so');
     assert.equal(s.failed(), null);
   }
+});
+
+test('Cancel, or a lock, while an export is set up or finished off ends it at once and leaves no video behind', async (t) => {
+  const { createObjectURL } = URL;
+  let made = 0;
+  URL.createObjectURL = () => `blob:${++made}`;
+  t.after(() => {
+    URL.createObjectURL = createObjectURL;
+    delete globalThis.testHold;
+  });
+  for (const step of ['encode', 'start', 'finalize'])
+    for (const how of ['cancel', 'forget']) {
+      let release = null;
+      globalThis.testHold = (at) => at === step && new Promise((ok) => (release = ok));
+      const s = await exporting(t, `${how}-${step}`, () => release);
+      await s.until(() => release, `the export waits to ${step}`);
+      s[how]();
+      if (how === 'cancel') await s.until(() => s.text() === 'Cancelled.', `${step}: it says so`);
+      release();
+      await settle(20);
+      assert.equal(s.text(), how === 'cancel' ? 'Cancelled.' : '', `${step} ${how}`);
+      assert.equal(made, 0, `${step} ${how}`);
+    }
 });
 
 async function reopening(t, query, days) {
@@ -314,4 +339,25 @@ test('reopening the Timelapse during an export leaves the day being exported alo
   assert.deepEqual(tl.asked, [DATE]);
   [...tl.root.querySelectorAll('.job button')].find((b) => b.textContent === 'Cancel').click();
   await tl.until(() => /Cancelled/.test(tl.root.textContent), 'it stops');
+});
+
+test('the map has a minute in view to load, and time in a hidden tab does not count', async (t) => {
+  const tl = await reopening(t, 'map-load', [{ date: DATE, closed: true, bytes: 1_000 }]);
+  const pass = longTimers(t);
+  let hidden = true;
+  Object.defineProperty(document, 'hidden', { get: () => hidden, configurable: true });
+  let loaded = null;
+  testMap.once = (_event, fn) => (loaded = fn);
+  tl.open();
+  await tl.until(() => loaded, 'the map is loading');
+  pass(600_000);
+  await settle(10);
+  assert.doesNotMatch(tl.root.textContent, /did not finish loading/);
+  hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  pass(59_000);
+  await settle(10);
+  assert.doesNotMatch(tl.root.textContent, /did not finish loading/);
+  pass(1_000);
+  await tl.until(() => /The map did not finish loading \(load\)/.test(tl.root.textContent), 'it says so');
 });
