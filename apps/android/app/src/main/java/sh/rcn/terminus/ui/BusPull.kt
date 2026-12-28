@@ -1,9 +1,11 @@
 package sh.rcn.terminus.ui
 
+import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -226,6 +228,9 @@ internal fun animationsOff(): Boolean {
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { off = read() } }
     return off
 }
+
+internal fun screenReaderOn(ctx: Context): Boolean =
+    ctx.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
 
 internal fun Modifier.pullLead(pv: PullView?): Modifier =
     if (pv == null) this else graphicsLayer { translationY = pv.read().lead * density }

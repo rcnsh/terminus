@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.DeviceKind
+import sh.rcn.terminus.FirstLaunch
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.R
@@ -101,6 +102,7 @@ import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.cut
 import sh.rcn.terminus.nusmodsLink
+import sh.rcn.terminus.terminusPrefs
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -111,6 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Lang.wrap(base))
 
     private var linkTab by mutableStateOf<Tab?>(null)
+    private var firstLaunch = false
 
     private var shown: Configuration? = null
 
@@ -129,11 +132,17 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handle(intent)
             account.openedAfresh()
+            val linked = intent?.data != null || intent?.action == Intent.ACTION_SEND
+            val onWelcome = !linked && !vm.state.value.paired && account.state.value.message == null
+            firstLaunch = FirstLaunch.opens(terminusPrefs(this), onWelcome)
+            if (firstLaunch) splashScreen.setOnExitAnimationListener { it.remove() }
         }
         vm.checkForUpdate(BuildConfig.VERSION_NAME)
         vm.launch.launched(onCard = savedInstanceState?.getBoolean(ON_CARD) ?: ((linkTab ?: Tab.Now) == Tab.Now))
         setContent {
-            TerminusTheme { ProvideWindowWidth { App(vm, account, map, buses, linkTab, onLinkTab = { linkTab = null }) { onCard = it } } }
+            TerminusTheme {
+                ProvideWindowWidth { App(vm, account, map, buses, linkTab, firstLaunch, onLinkTab = { linkTab = null }) { onCard = it } }
+            }
         }
     }
 
@@ -318,6 +327,7 @@ private fun App(
     map: MapViewModel,
     buses: BusesViewModel,
     linkTab: Tab?,
+    firstLaunch: Boolean,
     onLinkTab: () -> Unit,
     onCard: (Boolean) -> Unit,
 ) {
@@ -330,7 +340,9 @@ private fun App(
     var trail by rememberSaveable(stateSaver = TRAIL_SAVER) { mutableStateOf(TabTrail(linkTab ?: Tab.Now)) }
     val tab = trail.tab
     val still = animationsOff()
-    val moves = remember { Moves() }
+    val moves = remember {
+        Moves().apply { if (firstLaunch && !still && !screenReaderOn(ctx)) start(Move.Open()) }
+    }
     val follow = { to: TabTrail ->
         if (to.tab != trail.tab) {
             moves.end()
@@ -366,6 +378,7 @@ private fun App(
         last.signedIn = false
     }
     Plays(moves)
+    LaunchedEffect(state.pendingPair) { if (state.pendingPair != null) moves.endOpening() }
     val signedIn = {
         last.signedIn = true
         setup = store.needsSetup
@@ -416,7 +429,7 @@ private fun App(
                         .zIndex(if (leaves && leavingOnTop) 1f else 0f)
                         .screenMoved(leaves)
                         .then(if (opaque) Modifier.background(page) else Modifier)
-                        .inert(leaves || (on == Showing.Setup && state.pairing), onTouch = moves::end)
+                        .inert(leaves || (on == Showing.Setup && state.pairing) || moves.opening, onTouch = moves::end)
                 ) {
                     CompositionLocalProvider(LocalLeaves provides leaves) {
                         when (on) {

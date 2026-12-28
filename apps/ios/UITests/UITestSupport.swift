@@ -9,6 +9,7 @@ extension XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["TERMINUS_API_BASE"] = stub
         app.launchEnvironment["TERMINUS_RESET"] = "1"
+        app.launchEnvironment["TERMINUS_OPENED"] = "1"
         app.launchEnvironment["TERMINUS_LANG"] = lang
         if let theme { app.launchEnvironment["TERMINUS_THEME"] = theme }
         if signedIn {

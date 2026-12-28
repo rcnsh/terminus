@@ -128,7 +128,8 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
   Give the first step and its skeleton one stage so a late profile
   replaces the skeleton without replaying the entrance.
 - `ScreenTrail` treats a screen as arriving for two seconds after it
-  replaces another. Launch and language changes stay still. Delay setup’s
+  replaces another. An opening plays once per install.
+  Later launches and language changes stay still. Delay setup’s
   background until the welcome stripes have left.
 - Let the system push sign-in and pairing. The compact tab bar fades in.
   Leave the regular-width bar visible because hiding it shifts the page.

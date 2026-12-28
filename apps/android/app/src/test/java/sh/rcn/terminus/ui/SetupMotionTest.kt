@@ -48,6 +48,48 @@ class SetupMotionTest {
     }
 
     @Test
+    fun theFirstLaunchKeepsTheSharedNumbers() {
+        val o = SetupMotion.Open
+        assertEquals(row(220), row(o.tile))
+        assertEquals(row(320, starts = 140), row(o.pole))
+        assertEquals(row(320, starts = 360), row(o.flag))
+        assertEquals(row(220, starts = 600), row(o.dot))
+        assertEquals(row(520, starts = 800, curve = inOut), row(o.climb))
+        assertEquals(row(520, starts = 900, gap = 18, curve = inOut), row(o.stripes))
+        assertEquals(row(400, starts = 1_240), row(o.wordmark))
+        assertEquals(row(400, starts = 1_300), row(o.tagline))
+        assertEquals(row(400, starts = 1_360), row(o.badges))
+        assertEquals(row(400, starts = 1_410), row(o.start))
+        assertEquals(row(300, starts = 1_410), row(o.language))
+        assertEquals(row(400, starts = 1_450), row(o.signIn))
+        assertEquals(row(400, starts = 1_490), row(o.links))
+        assertEquals(1_890, Move.Open().lasts)
+        assertTrue("buttons work once they can be seen", o.start.at(o.BUTTONS_WORK_MS) > 0.5f)
+    }
+
+    @Test
+    fun theLogoStartsLargeAndSettlesAtItsOwnSize() {
+        assertEquals(0.95f * 1.25f, SetupMotion.Open.markScale(0f), 0.001f)
+        assertEquals(1.25f, SetupMotion.Open.markScale(800f), 0.001f)
+        assertEquals(1f, SetupMotion.Open.markScale(MotionClock.REST), 0.001f)
+    }
+
+    @Test
+    fun aTapEndsTheOpeningButNoOtherMove() {
+        val moves = Moves()
+        moves.start(Move.Open())
+        assertTrue(moves.opening)
+        moves.endOpening()
+        assertFalse(moves.opening)
+        assertNull(moves.move)
+        val enter = Move.Enter(Showing.Welcome)
+        moves.start(enter)
+        assertFalse(moves.opening)
+        moves.endOpening()
+        assertSame(enter, moves.move)
+    }
+
+    @Test
     fun welcomeToSetupKeepsTheSharedNumbers() {
         val e = SetupMotion.Enter
         assertEquals(row(360, gap = 12, curve = inOut), row(e.stripes))
