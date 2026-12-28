@@ -6,8 +6,8 @@ a QR code, a typed code or a `https://terminus.run/pair` link.
 
 The three home-screen widgets show when to leave, favourite destinations
 or nearby buses. From 4×2, the nearby widget includes the opposite stop.
-It shows clock times. With exact alarms it also shows minutes for buses
-under 15 minutes away and redraws as each minute passes.
+It shows clock times. With exact alarms, the layout with both sides of
+the road also shows minutes for buses under 15 minutes away.
 
 ## Run against the stub
 
@@ -82,13 +82,15 @@ scripts/android-deps.sh 42   # PR 42 in a worktree under build/
 Allow about 15 minutes. Review the changes before using the printed
 commit and push commands.
 
-1. Gradle writes the app and plugin locks and `gradle/verification-metadata.xml`.
+1. Gradle runs `resolveAll` and CI's tasks to write the app and plugin locks
+   and `gradle/verification-metadata.xml`.
    Start from an empty Gradle home. A warm cache misses downloads that
    a fresh CI runner needs and may include local signing properties.
 2. [android_deps.py](../../scripts/android_deps.py) checks new hashes
    against published SHA-1s, rejects changes to known hashes and covers
    `aapt2` for Linux, macOS and Windows.
-3. A second empty home verifies the build with R8 and `resolveAll`.
+3. A second empty home runs CI's tasks, R8 release builds included, with
+   verification on.
    [ADR 0028](../../docs/adr/0028-ci-jobs-split-by-what-they-hold.md)
    explains why Gradle never gets the push token.
 
@@ -100,7 +102,9 @@ Android, Google and AndroidX groups. Google's mirror of Maven Central
 supplies the rest, including Kotlin plugin markers and the ktfmt jar.
 Central itself comes last, for a file the mirror doesn't have. The root
 [build file](build.gradle.kts) uses `apply false` to pin AGP's built-in
-Kotlin version and overrides vulnerable plugin and lint dependencies.
+Kotlin version and overrides vulnerable plugin dependencies. The
+`androidLintTool` constraints in [app/build.gradle.kts](app/build.gradle.kts)
+override lint's.
 
 Keep `kotlin-stdlib-common` excluded. It is empty from Kotlin 1.9.20
 and only stays in the graph while the lock pins `kotlin-stdlib`.
@@ -126,7 +130,8 @@ Check against a 429 response after a Gradle upgrade because
 
 - Without `TERMINUS_*` signing properties a release stays unsigned.
   Releases ignore `-PapiBase`. [release-beta.sh](../../scripts/release/release-beta.sh)
-  sets `-PbetaVersion` from the next stable version and commit count.
+  sets `-PbetaVersion` to the version you give it and `-PbetaCode` to the
+  commit count.
 - Keep both languages in the Play bundle (`bundle.language.enableSplit = false`)
   so people can choose Chinese on an English phone.
 - Build APKs separately from the bundle. Splitting by CPU and compressing
@@ -262,11 +267,10 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
 - A `Row` or `Column` holds at most 10 children, so gaps are padding
   rather than Spacers, long lists sit in nested Columns, and a row has at
   most 8 buttons (`WidgetModes.MAX_BUTTONS`) or pager dots.
-- It can't measure text: how many buttons fit a row is estimated at
-  7.2 dp a character, 28 dp of padding each and 6 dp between
-  (`WidgetModes.fitting`), as a button cut in half is worse than one
-  fewer. It can't colour part of a line either, so the headline is three
-  Texts in a row.
+- It can't measure text: how many buttons fit a row is estimated from
+  a width per character, wider for Chinese (`WidgetModes.fitting`), as a
+  button cut in half is worse than one fewer. It can't colour part of a
+  line either, so the headline is three Texts in a row.
 - A weighted `Text` beside the clock's RemoteViews gets no width, so it
   sits in a `Box`. The home screen's sizes come a fraction short of whole
   dp, so a layout counts a dp to spare (`NearbyFit.of`).

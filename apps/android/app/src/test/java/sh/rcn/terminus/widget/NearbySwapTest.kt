@@ -41,9 +41,16 @@ class NearbySwapTest {
 
     @Test
     fun tappedWhileSwappedItGoesBackRatherThanStoringTheNearestTwice() {
-        assertTrue(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT-OPP", "KR-MRT-OPP", "KR-MRT"))
-        assertTrue(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT", "KR-MRT-OPP", "KR-MRT"))
-        assertFalse(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT", null, null))
+        assertTrue(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT-OPP", swap, now))
+        assertTrue(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT", swap, now))
+        assertFalse(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT", null, now))
+    }
+
+    @Test
+    fun theSameSwapIsStoredAfreshOnceTheLastHasExpired() {
+        assertTrue(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT", swap, now + NearbySwap.KEEP_MS))
+        assertFalse(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT", swap, now + NearbySwap.KEEP_MS + 1))
+        assertTrue(NearbySwap.undoes("KR-MRT-OPP", "KR-MRT-OPP", swap, now + NearbySwap.KEEP_MS + 1))
     }
 
     @Test

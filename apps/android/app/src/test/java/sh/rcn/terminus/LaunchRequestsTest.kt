@@ -294,7 +294,7 @@ class LaunchRequestsTest {
         assertTrue(load, "if (store.needsSetup || savesFirst) return" in load && "if (!cards.takes(restart, waiting)) return" in load)
         val activity = source("ui/MainActivity")
         val create = activity.substringAfter("fun onCreate(").substringBefore("\n    }\n")
-        assertTrue(create, create.indexOf("handle(intent)") < create.indexOf("vm.launch.launched("))
+        assertTrue(create, create.indexOf("handle(intent)") in 0 until create.indexOf("vm.launch.launched("))
         assertTrue(create, create.indexOf("vm.launch.launched(") in 0 until create.indexOf("setContent"))
         assertTrue(
             "if (!isChangingConfigurations) vm.launch.left()" in activity.substringAfter("fun onPause()").substringBefore("\n    }\n")

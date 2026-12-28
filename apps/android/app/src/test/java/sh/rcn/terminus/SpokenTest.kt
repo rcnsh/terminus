@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.widget.NearbyView
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.nearbySpoken
 
@@ -29,6 +30,23 @@ class SpokenTest {
         assertTrue(said, said.startsWith("To KR MRT. A1, leaves 09:09. "))
         assertTrue(said, said.contains("Leave by 09:03"))
         assertFalse(said, said.contains(" · "))
+    }
+
+    private fun nearby(phone: ContextWrapper, stops: List<NearbyStop>?, error: String?) =
+        nearbySpoken(phone, NearbyView(true, stops, stops, null, null, error), 0)
+
+    @Test
+    fun anAnswerWithNoBusTimeIsNotSpokenAsADeparture() {
+        val said = { name: String -> Spoken.summary(true, golden(name), null, 0, withHead = false, clock = clock) }
+        assertTrue(said("heat-walk"), said("heat-walk").startsWith("Walk, 13 min. "))
+        assertTrue(said("after-last-bus"), said("after-last-bus").startsWith("No bus, walk 27 min. "))
+        assertTrue(said("feed-down"), said("feed-down").startsWith("D2, no times. "))
+        val walk = golden("class-walk")
+        val old = Spoken.summary(true, walk, null, walk.card!!.staleAtMs!!, withHead = false, clock = clock)
+        assertTrue(old, old.startsWith("Walk, 3 min. "))
+        val stale = golden("stale")
+        val aged = Spoken.summary(true, stale, null, stale.card!!.staleAtMs!!, withHead = false, clock = clock)
+        assertTrue(aged, aged.startsWith("A1, leaves about 09:06. "))
     }
 
     @Test
@@ -71,6 +89,18 @@ class SpokenTest {
         assertTrue(said, said.startsWith("On the R2, to "))
         assertTrue(said, said.contains("Off at UTown"))
         assertTrue(said, said.contains("Estimated time"))
+    }
+
+    @Test
+    fun anEstimatedTimeToGetOffIsSpokenAsAbout() {
+        val a = golden("riding")
+        val at = clock(a.card!!.ride!!.arriveMs)
+        val said = { estimated: Boolean ->
+            val card = a.card.copy(ride = a.card.ride!!.copy(estimated = estimated))
+            Spoken.summary(true, a.copy(card = card), null, card.staleAtMs!! - 60_000, clock = clock)
+        }
+        assertTrue(said(true), said(true).contains("Off at UTown at about $at"))
+        assertTrue(said(false), said(false).contains("Off at UTown at $at"))
     }
 
     @Test
@@ -138,15 +168,15 @@ class SpokenTest {
                 val place = Spoken.summary(true, null, UPDATING, 0, clock = clock)
                 assertEquals(lang, Spoken.summary(true, null, null, 0, clock = clock), place)
                 assertEquals(lang, L.s(R.string.a11y_loading, L.s(R.string.a11y_loading_word)), place)
-                val nearby = nearbySpoken(phone, null, null, UPDATING)
-                assertEquals(lang, nearbySpoken(phone, emptyList(), null, null), nearby)
-                assertEquals(lang, L.s(R.string.a11y_nearby_none, L.s(R.string.a11y_checking)), nearby)
-                for (said in listOf(place, nearby)) assertFalse("$lang: $said", UPDATING.trimEnd('…') in said)
+                val said = nearby(phone, null, UPDATING)
+                assertEquals(lang, nearby(phone, emptyList(), null), said)
+                assertEquals(lang, L.s(R.string.a11y_nearby_none, L.s(R.string.a11y_checking)), said)
+                for (words in listOf(place, said)) assertFalse("$lang: $words", UPDATING.trimEnd('…') in words)
             } finally {
                 TestStrings.install()
             }
         }
-        assertEquals("a real problem is still said", "terminus, buses near you. Offline.", nearbySpoken(phone, null, null, "Offline"))
+        assertEquals("a real problem is still said", "terminus, buses near you. Offline.", nearby(phone, null, "Offline"))
     }
 
     @Test

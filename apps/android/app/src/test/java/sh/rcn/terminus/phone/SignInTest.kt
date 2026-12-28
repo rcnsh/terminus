@@ -17,6 +17,7 @@ import sh.rcn.terminus.LogoutWorker
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.AccountViewModel
 import sh.rcn.terminus.ui.Screen
 import sh.rcn.terminus.ui.Showing
@@ -427,6 +428,76 @@ class SignInTest {
             assertEquals("That code is not right.", state.message)
             vm.cancelSignIn()
             assertNull(state.message)
+        }
+
+    @Test
+    fun tooManyWrongCodesEndTheRequestAndSaySo() =
+        phone(account = null) {
+            vm.pollEveryMs = 20
+            val code = entersCode()
+            answer(code, 400, """{"status":"denied","error":"Too many wrong codes; start again."}""")
+            Net.open().filter { it.path == "/api/auth/app/poll" }.forEach { answer(it, 200, """{"status":"denied"}""") }
+            rests(100)
+            assertEquals(SignIn.Email, state.signIn)
+            assertEquals("Too many wrong codes; start again.", state.message)
+            assertFalse(state.busy)
+            assertTrue("asked no more", Net.open().none { it.path == "/api/auth/app/poll" })
+        }
+
+    @Test
+    fun aCodeForAnExpiredRequestGoesBackToTheEmail() =
+        phone(account = null) {
+            answer(entersCode(), 400, """{"status":"expired","error":"That request expired; start again."}""")
+            assertEquals(SignIn.Email, state.signIn)
+            assertEquals(TestStrings.read("values").getValue("request_expired"), state.message)
+            assertFalse(state.busy)
+        }
+
+    private fun Phone.codeExpiresWhileAPollIsOut(status: Int): FakeConn {
+        val poll = polls()
+        vm.enterCode("472958") { signedIn++ }
+        Net.settle()
+        answer(asked("/api/auth/app/code"), status, """{"status":"expired"}""")
+        assertEquals(SignIn.Waiting(EMAIL, 42), state.signIn)
+        assertNull(state.message)
+        return poll
+    }
+
+    @Test
+    fun aCodeWhoseApprovalThePollCollectedSignsIn() {
+        for (status in listOf(200, 400)) phone(account = null) {
+            approves(codeExpiresWhileAPollIsOut(status), "created")
+            answersTheRest()
+            assertEquals("B", token)
+            assertEquals(EMAIL, state.email)
+            assertNull(state.signIn)
+            assertFalse(state.busy)
+            assertEquals(1, signedIn)
+            assertEquals(emptyList<String>(), givenBack)
+        }
+    }
+
+    @Test
+    fun aCodeForAnExpiredRequestEndsItOnceThePollOutBringsNothing() {
+        val nothing = listOf(Reply(200, """{"status":"pending"}"""), Reply(200, """{"status":"expired"}"""), Reply(0, "", lost = true))
+        for (reply in nothing) phone(account = null) {
+            codeExpiresWhileAPollIsOut(400).reply.complete(reply)
+            Net.settle()
+            assertEquals(SignIn.Email, state.signIn)
+            assertEquals(TestStrings.read("values").getValue("request_expired"), state.message)
+            assertFalse(state.busy)
+            rests(100)
+            assertEquals("asked no more", emptyList<FakeConn>(), Net.open())
+        }
+    }
+
+    @Test
+    fun aWrongCodeCanBeTriedAgain() =
+        phone(account = null) {
+            answer(entersCode(), 400, """{"status":"pending","error":"That code is not right."}""")
+            assertEquals(SignIn.Waiting(EMAIL, 42), state.signIn)
+            assertEquals("That code is not right.", state.message)
+            assertFalse(state.busy)
         }
 
     @Test

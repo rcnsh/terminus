@@ -75,7 +75,7 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
     var offCampus by rememberSaveable(stops) { mutableStateOf(false) }
     val picking = offCampus || residence == null
 
-    Group(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved)) {
+    Group(stringResource(R.string.where_live), stringResource(R.string.home_saved)) {
         ValueRow(
             label = stringResource(R.string.residence),
             options = campus.residences.map { it.code to it.name },
@@ -106,7 +106,7 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
                 options = campus.stops.map { it.code to it.name },
                 selected = stops.firstOrNull(),
                 blank = stringResource(R.string.choose_stop),
-                onSelect = { code -> account.edit { it.setHomeStops(listOfNotNull(code) + stops.drop(1).filter { s -> s != code }) } },
+                onSelect = { code -> pick.stop(campus, code) },
             )
             Column(Modifier.padding(horizontal = 4.dp)) {
                 if (Locator.hasForeground(ctx)) {

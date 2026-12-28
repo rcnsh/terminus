@@ -108,6 +108,9 @@ data class AccountState(
                     p.homeStops.isNotEmpty() || listOf("trips", "manual", "places").any { (p.json.optJSONArray(it)?.length() ?: 0) > 0 }
                 } ?: storedAnswers
 
+    val importedWhole: Boolean
+        get() = imported != null && imported.missing.isEmpty() && unplaced.isEmpty()
+
     val resumesSetup: Boolean
         get() = setupPaused && (setupAnswers || setupStep > 0)
 
@@ -141,7 +144,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse) { c -> _state.update { it.copy(campus = c) } }
+            MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse) { campus, lang ->
+                campusLoad.took(lang)
+                _state.update { it.copy(campus = campus) }
+            }
         }
     }
 
@@ -245,10 +251,13 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         Waits.begin(Wait.AccountReady)
         _state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
+            val lang = MapFiles.campusLang()
             val list = load()
             if (store.paired || !state.value.busy || state.value.signIn != null) return@launch
             onAccount = onMade
+            campusLoad.took(lang)
             _state.update { it.copy(busy = false, campus = list.campus, profile = ProfileDoc(list.profile)) }
+            loadCampus()
             maker.start()
             onStarted()
         }
@@ -296,6 +305,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     private inner class Reading(private val token: String) : AccountPhone {
         private val askedAt = saver.revision
+        private val ask = order.asked()
 
         override val current
             get() = store.token == token
@@ -308,7 +318,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             store.email = me.email
             store.anonymous = me.anonymous
             settle(me)
-            _state.update { it.copy(email = me.email, needsReimport = me.needsReimport, term = me.term) }
+            _state.update { it.copy(email = me.email) }
+            showTerm(me, ask)
         }
 
         override fun show(profile: Tagged) {
@@ -360,13 +371,14 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
-    fun loadCampus(again: Boolean = false) {
-        if (_state.value.campus != null && !again) return
-        viewModelScope.launch {
+    private val campusLoad = LanguageLoad(viewModelScope, shown = { _state.value.campus != null })
+
+    fun loadCampus(again: Boolean = false) =
+        campusLoad.load(again) { lang, show ->
             try {
-                val json = MapFiles.campus(getApplication(), Api(store.token)) ?: return@launch Waits.drop(Seen(Wait.StartTap))
+                val json = MapFiles.campus(getApplication(), store.token, lang) ?: return@load Waits.drop(Seen(Wait.StartTap))
                 val c = withContext(Dispatchers.Default) { Campus.parse(json) }
-                _state.update { it.copy(campus = c) }
+                show { _state.update { it.copy(campus = c) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ParseError) {
@@ -376,7 +388,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 Waits.drop(Seen(Wait.StartTap))
             }
         }
-    }
 
     private val saves = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saveWait: Begun? = null
@@ -391,7 +402,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         override suspend fun save(json: JSONObject, version: String?) = api.saveProfile(json, version)
     }
 
-    private val saver =
+    private val saver: ProfileSaver =
         ProfileSaver(
             viewModelScope,
             saves,
@@ -407,6 +418,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
                     override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) {
                         Waits.drawn(listOfNotNull(saveWait))
+                        langKept(save.doc.lang)
                         notes.saved(more)
                         _state.update {
                             it.copy(
@@ -415,10 +427,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                                 message = if (save.missed) L.s(R.string.class_changed_elsewhere) else it.message,
                             )
                         }
+                        if (save.placesFull) notes.refused(L.s(R.string.not_saved, L.s(R.string.map_places_full)))
                     }
 
                     override suspend fun refused(e: Exception, by: ProfileServer) {
                         Waits.drop(Seen(Wait.ProfileSave))
+                        if (!saver.saving) langSent = null
                         val why = failure(e, (by as Server).token) ?: return
                         notes.refused(L.s(R.string.not_saved, why))
                     }
@@ -455,7 +469,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
             try {
                 saver.settled()
+                val sent = order.asked()
                 val r = Api(token).import(link)
+                order.pressTakes(Kept.Term, sent)
                 val shown = saver.adopt(ProfileDoc(r.result.profile), r.version, token)
                 _state.update {
                     it.copy(
@@ -463,12 +479,13 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         imported = r.result,
                         profile = shown,
                         sharedLink = null,
-                        needsReimport = false,
+                        needsReimport = r.result.needsReimport ?: it.needsReimport,
                         term = r.result.term,
                         unplaced = r.result.unplaced,
                     )
                 }
                 importDone()
+                if (r.result.needsReimport == null) readReimport(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -478,6 +495,22 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(importError = message, importErrorSeen = false) }
             }
         }
+    }
+
+    private fun readReimport(token: String) {
+        val ask = order.asked()
+        viewModelScope.launch(account) {
+            try {
+                val me = Api(token).me()
+                if (store.token == token) showTerm(me, ask)
+            } catch (e: Exception) {
+                failure(e, token)
+            }
+        }
+    }
+
+    private fun showTerm(me: Me, ask: Int) {
+        if (order.askTakes(Kept.Term, ask)) _state.update { it.copy(needsReimport = me.needsReimport, term = me.term) }
     }
 
     private fun importDone() {
@@ -504,23 +537,53 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun syncLang(p: ProfileDoc) {
         val app = getApplication<Application>()
         val local = Lang.pref(app)
-        if (p.lang == Lang.AUTO && local != Lang.AUTO && Lang.applied(app) == null) {
-            Lang.noteAccount(app, local)
-            edit(tell = false) { it.lang = local }
+        val applied = Lang.applied(app)
+        if (p.lang == Lang.AUTO && local != Lang.AUTO && applied == null && !Lang.followed(app)) {
+            sendLang(local, tell = false)
+        } else if (p.lang == applied) {
+            saveSystemLang(p)
         } else if (Lang.followAccount(app, p.lang)) {
             _state.update { it.copy(langChanged = true, message = null, importError = null) }
         }
     }
 
+    private fun saveSystemLang(p: ProfileDoc) {
+        val app = getApplication<Application>()
+        val local = Lang.pref(app)
+        if ((p.lang != Lang.applied(app) && p.lang != langSent) || local == p.lang) return
+        sendLang(local, tell = false)
+    }
+
+    private var langSent: String? = null
+
+    private fun sendLang(lang: String, tell: Boolean) {
+        langSent = lang
+        edit(tell = tell) { it.lang = lang }
+    }
+
+    private fun langKept(lang: String) {
+        val sent = langSent ?: return
+        Lang.noteAccount(getApplication(), lang)
+        if (lang == sent) langSent = null
+    }
+
+    fun languageChanged() {
+        clearMessage()
+        if (_state.value.campus != null) loadCampus()
+        if (store.token != null) _state.value.profile?.let(::saveSystemLang)
+    }
+
     fun setLang(pref: String) {
         val app = getApplication<Application>()
         Lang.set(app, pref)
-        Lang.noteAccount(app, pref)
-        edit { it.lang = pref }
+        sendLang(pref, tell = true)
         _state.update { it.copy(langChanged = true, message = null, importError = null) }
     }
 
-    fun langShown() = _state.update { it.copy(langChanged = false) }
+    fun langShown() {
+        _state.update { it.copy(langChanged = false) }
+        if (_state.value.campus != null) loadCampus()
+    }
 
     fun setClock(pref: String) {
         val app = getApplication<Application>()
@@ -554,6 +617,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private var anonToken: String? = null
     private var approvedToken: String? = null
     private var merging = false
+    private var pollOut: Job? = null
     internal var pollEveryMs = 3_000L
 
     fun beginSignIn() = _state.update { it.copy(signIn = SignIn.Email, message = null) }
@@ -570,13 +634,33 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (request == r) throw e
+                    if (request != r) return@attempt
+                    val status = (e as? ApiError)?.state
+                    if (collectedByPoll(r, status)) return@attempt
+                    if (!codeEnded(status, e.message)) throw e
                     return@attempt
                 }
             if (request != r) return@attempt cameLate(p, held, onSignedIn)
             if (p.status == "approved" && p.token != null && p.email != null) approved(p.token, p.email, p.outcome, onSignedIn)
-            else _state.update { it.copy(busy = false) }
+            else if (!collectedByPoll(r, p.status) && !codeEnded(p.status, null)) _state.update { it.copy(busy = false) }
         }
+    }
+
+    private suspend fun collectedByPoll(r: SignInRequest, status: String?): Boolean {
+        if (status == "expired") pollOut?.join()
+        return request != r
+    }
+
+    private fun codeEnded(status: String?, said: String?): Boolean {
+        val why =
+            when (status) {
+                "denied" -> said ?: L.s(R.string.signin_cancelled)
+                "expired" -> L.s(R.string.request_expired)
+                else -> return false
+            }
+        request = null
+        _state.update { it.copy(signIn = SignIn.Email, busy = false, message = why) }
+        return true
     }
 
     private fun cameLate(p: SignInPoll, held: String?, onSignedIn: () -> Unit) {
@@ -644,32 +728,38 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             while (System.currentTimeMillis() < until) {
                 delay(pollEveryMs)
                 if (request != r) return@launch
-                val p =
-                    try {
-                        store.tokenRoom.before { Api(null).signInPoll(r) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: TokenNotKept) {
-                        if (request != r) return@launch
-                        full = fail(e)
-                        _state.update { it.copy(message = full) }
-                        continue
-                    } catch (e: Exception) {
-                        continue
+                val out = Job()
+                pollOut = out
+                try {
+                    val p =
+                        try {
+                            store.tokenRoom.before { Api(null).signInPoll(r) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: TokenNotKept) {
+                            if (request != r) return@launch
+                            full = fail(e)
+                            _state.update { it.copy(message = full) }
+                            continue
+                        } catch (e: Exception) {
+                            continue
+                        }
+                    if (request != r) return@launch cameLate(p, held, onSignedIn)
+                    if (full != null) _state.update { if (it.message == full) it.copy(message = null) else it }
+                    full = null
+                    when (p.status) {
+                        "pending" -> continue
+                        "approved" -> {
+                            val token = p.token
+                            val email = p.email
+                            if (token != null && email != null) return@launch approved(token, email, p.outcome, onSignedIn)
+                            break
+                        }
+                        "denied" -> return@launch _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.signin_cancelled)) }
+                        else -> break
                     }
-                if (request != r) return@launch cameLate(p, held, onSignedIn)
-                if (full != null) _state.update { if (it.message == full) it.copy(message = null) else it }
-                full = null
-                when (p.status) {
-                    "pending" -> continue
-                    "approved" -> {
-                        val token = p.token
-                        val email = p.email
-                        if (token != null && email != null) return@launch approved(token, email, p.outcome, onSignedIn)
-                        break
-                    }
-                    "denied" -> return@launch _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.signin_cancelled)) }
-                    else -> break
+                } finally {
+                    out.complete()
                 }
             }
             if (request == r) _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.request_expired)) }
@@ -734,12 +824,23 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private enum class Kept {
+        Choices,
+        History,
+        Term,
+    }
+
+    private val order = AnswerOrder<Kept>()
+
     fun loadChoices() {
         val sent = store.token
+        val ask = order.asked()
         viewModelScope.launch(account) {
             try {
                 val (c, history) = Api(sent).choices()
-                _state.update { it.copy(choices = c, history = history) }
+                if (order.askTakes(Kept.Choices, ask)) _state.update { it.copy(choices = c) }
+                else if (order.askedDuringPress(Kept.Choices, ask)) loadChoices()
+                if (order.askTakes(Kept.History, ask)) _state.update { it.copy(history = history) }
             } catch (e: Exception) {
                 failure(e, sent)
             }
@@ -747,15 +848,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun undoChoice(c: sh.rcn.terminus.TripChoice) {
+        val press = order.asked()
         attempt {
             val list = api().choice("undo", trip = c.trip, pref = c.pref)
-            _state.update { it.copy(choices = list) }
+            if (order.pressTakes(Kept.Choices, press)) _state.update { it.copy(choices = list) } else loadChoices()
         }
     }
 
     fun clearHistory() {
+        val press = order.asked()
         attempt {
             api().clearHistory()
+            order.pressTakes(Kept.History, press)
             _state.update { it.copy(history = 0, message = L.s(R.string.history_cleared)) }
         }
     }
@@ -845,6 +949,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         leave.over()
         onAccount = null
         saver.clear()
+        langSent = null
         notes.forget()
     }
 }

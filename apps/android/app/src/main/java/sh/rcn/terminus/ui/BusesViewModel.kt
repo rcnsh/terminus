@@ -1,12 +1,14 @@
 package sh.rcn.terminus.ui
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -16,7 +18,6 @@ import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.Board
 import sh.rcn.terminus.BusTimes
 import sh.rcn.terminus.CampusMap
-import sh.rcn.terminus.L
 import sh.rcn.terminus.Line
 import sh.rcn.terminus.LineOut
 import sh.rcn.terminus.LinesPoll
@@ -27,6 +28,7 @@ import sh.rcn.terminus.PinPages
 import sh.rcn.terminus.PinnedStop
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullOutcome
+import sh.rcn.terminus.R
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
@@ -40,6 +42,11 @@ sealed interface BusRoute {
     data class Line(val svc: String, val from: String?) : BusRoute
 }
 
+enum class LineFailure(@StringRes val words: Int, val keepsStops: Boolean) {
+    Unknown(R.string.buses_unknown_line, keepsStops = false),
+    Unreached(R.string.cant_reach, keepsStops = true),
+}
+
 data class BusesUi(
     val campus: CampusMap? = null,
     val boards: Map<String, Board> = emptyMap(),
@@ -47,9 +54,10 @@ data class BusesUi(
     val across: Set<String> = emptySet(),
     val pinned: Map<String, PinnedStop> = emptyMap(),
     val pinFailed: Set<String> = emptySet(),
+    val pinMissing: Set<String> = emptySet(),
     val outs: Outs = Outs(),
     val lines: Map<String, Line> = emptyMap(),
-    val lineFailed: Set<String> = emptySet(),
+    val lineFailed: Map<String, LineFailure> = emptyMap(),
     val stack: List<BusRoute> = emptyList(),
     val openedFrom: Tab? = null,
 ) {
@@ -69,7 +77,10 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private val asked = mutableMapOf<String, Long>()
 
+    private fun left(token: String) = store.token != token
+
     private suspend fun refused(e: Exception, token: String): Boolean {
+        if (left(token)) return true
         if (e !is ApiError || e.status != 401) return false
         Session.rejected(getApplication(), token)
         return true
@@ -126,6 +137,9 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     var openStop: String? = null
 
+    private val fetchedStop: String?
+        get() = openStop?.let(_state.value::shown)
+
     private fun nextUpdateAt(key: String, timedAt: Long?): Long? {
         val at = timedAt?.takeIf { it > System.currentTimeMillis() } ?: return null
         return if (at - (asked[key] ?: 0) < MIN_GAP_MS) at + BusTimes.REFRESH_MS else at
@@ -133,7 +147,8 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pageNextAt(code: String): Long? = nextUpdateAt(_state.value.shown(code), pageTimedAt)
 
-    fun pinNextAt(code: String): Long? = if (code == openStop) pageNextAt(code) else nextUpdateAt(pinKey(code), pinsTimedAt)
+    fun pinNextAt(code: String): Long? =
+        if (code == fetchedStop) nextUpdateAt(code, pageTimedAt) else nextUpdateAt(pinKey(code), pinsTimedAt)
 
     fun lineNextAt(svc: String, from: String?): Long? = nextUpdateAt("line:${lineKey(svc, from)}", pageTimedAt)
 
@@ -145,36 +160,47 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun pullLine(svc: String, from: String?): PullOutcome =
         pulled("line:${lineKey(svc, from)}") { refreshLine(svc, from, force = true) }
 
-    private var campusJob: kotlinx.coroutines.Job? = null
-
-    private var campusZh: Boolean? = null
+    private val campusLoad = LanguageLoad(viewModelScope, shown = { _state.value.campus != null })
 
     init {
+        viewModelScope.launch { Store.accountChanges.drop(1).collect { forgetAccount() } }
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, { CampusMap.parse(it).first }) { c ->
-                campusZh = L.zh
+            MapFiles.onCampusChange({ _state.value.campus != null }, { CampusMap.parse(it).first }) { c, lang ->
+                campusLoad.took(lang)
                 _state.update { it.copy(campus = c) }
             }
         }
     }
 
-    fun loadCampus() {
-        val zh = L.zh
-        if (campusJob?.isActive == true || (_state.value.campus != null && campusZh == zh)) return
-        val token = store.token ?: return
-        campusJob = viewModelScope.launch {
-            try {
-                val json = MapFiles.campus(getApplication(), Api(token)) ?: return@launch noList()
-                val c = withContext(Dispatchers.Default) { CampusMap.parse(json).first }
-                campusZh = zh
-                _state.update { it.copy(campus = c) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                noList()
-                refused(e, token)
-            }
+    private fun forgetAccount() {
+        asked.clear()
+        answeredAt.clear()
+        pinsTimedAt = null
+        pageTimedAt = null
+        openStop = null
+        pinShown = null
+        pinsBefore = emptyList()
+        linesAskedAt = null
+        closesOnceHidden = false
+        _state.update { BusesUi(campus = it.campus) }
+    }
+
+    fun loadCampus() = campusLoad.load { lang, show ->
+        val token = store.token ?: return@load
+        try {
+            val json = MapFiles.campus(getApplication(), token, lang) ?: return@load noList()
+            val c = withContext(Dispatchers.Default) { CampusMap.parse(json).first }
+            show { _state.update { it.copy(campus = c) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            noList()
+            refused(e, token)
         }
+    }
+
+    fun languageChanged() {
+        if (_state.value.campus != null || campusLoad.loading) loadCampus()
     }
 
     suspend fun refreshBoard(code: String, force: Boolean = false) {
@@ -184,6 +210,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         fetching(code) {
             try {
                 val board = Api(token).board(code, publicBuses)
+                if (left(token)) return@fetching
                 val got = board.copy(code = board.code.ifEmpty { code }, gotMs = ServerClock.now())
                 answered(code)
                 _state.update { s ->
@@ -222,7 +249,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
                     { asked[pinKey(it)] },
                     System.currentTimeMillis(),
                     MIN_GAP_MS,
-                    openStop?.takeIf { _state.value.pinned[it]?.answerFresh(ServerClock.now()) == true },
+                    fetchedStop?.takeIf { _state.value.pinned[it]?.answerFresh(ServerClock.now()) == true },
                 )
         if (ask.isEmpty()) return
         val token = store.token ?: return
@@ -232,6 +259,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val loc = location()
             val (stops, _) = Api(token).stops(ask, loc?.latitude, loc?.longitude)
+            if (left(token)) return
             val got = ServerClock.now()
             keys.forEach(::answered)
             val byCode =
@@ -240,14 +268,20 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     .toMap()
             if (byCode.size < ask.size) noList()
-            _state.update { s -> s.copy(pinned = s.pinned + byCode, pinFailed = s.pinFailed - byCode.keys + (ask - byCode.keys)) }
+            _state.update { s ->
+                s.copy(
+                    pinned = s.pinned + byCode,
+                    pinFailed = s.pinFailed - ask.toSet(),
+                    pinMissing = s.pinMissing - byCode.keys + (ask - byCode.keys),
+                )
+            }
         } catch (e: CancellationException) {
             keys.forEach { asked.remove(it) }
             throw e
         } catch (e: Exception) {
             noList()
             if (refused(e, token)) return
-            _state.update { it.copy(pinFailed = it.pinFailed + ask) }
+            _state.update { it.copy(pinFailed = it.pinFailed + ask, pinMissing = it.pinMissing - ask.toSet()) }
         } finally {
             asking.update { it - keys.toSet() }
         }
@@ -262,7 +296,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         Locator.lastKnown(ctx)?.let {
             return it
         }
-        if (fixing == null && Locator.hasForeground(ctx)) {
+        if (fixing?.isActive != true && Locator.hasForeground(ctx)) {
             fixing = viewModelScope.launch { Locator.fresh(ctx) }
         }
         return null
@@ -278,6 +312,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         linesAskedAt = System.currentTimeMillis()
         try {
             val (lines, asOfMs) = Api(token).lines()
+            if (left(token)) return
             if (lines.values.none { it != null }) noList()
             _state.update { it.copy(outs = it.outs.listed(lines, asOfMs ?: ServerClock.now())) }
         } catch (e: CancellationException) {
@@ -299,24 +334,20 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun line(token: String, svc: String, from: String?, key: String) {
         try {
-            got(key, svc, Api(token).line(svc, from).copy(gotMs = ServerClock.now()))
+            got(token, key, svc, Api(token).line(svc, from).copy(gotMs = ServerClock.now()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (refused(e, token)) return
-            if (from != null && e is ApiError && e.status == 400) {
-                try {
-                    got(key, svc, Api(token).line(svc).copy(gotMs = ServerClock.now()))
-                    return
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {}
-            }
-            _state.update { it.copy(lineFailed = it.lineFailed + key) }
+            val unknown = e is ApiError && e.status == 400
+            if (unknown && from != null) return line(token, svc, null, key)
+            val why = if (unknown) LineFailure.Unknown else LineFailure.Unreached
+            _state.update { it.copy(lineFailed = it.lineFailed + (key to why)) }
         }
     }
 
-    private fun got(key: String, svc: String, line: Line) {
+    private fun got(token: String, key: String, svc: String, line: Line) {
+        if (left(token)) return
         answered("line:$key")
         _state.update {
             it.copy(

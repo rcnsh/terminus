@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
+import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 import sh.rcn.terminus.widget.clock
@@ -283,21 +284,19 @@ private fun DayRow(item: DayItem, old: Boolean, fmt: (Long) -> String, end: (@Co
                         item.line != null -> item.line
                         item.status == "skipped" -> stringResource(R.string.not_going_today)
                         else ->
-                            item.onBus?.let { b ->
-                                listOfNotNull(
-                                        L.s(R.string.on_the, b.svc),
-                                        b.off?.let { L.s(R.string.off_at, it) },
-                                        b.arriveMs?.let { L.s(R.string.arrive_at, fmt(it)) },
-                                    )
-                                    .joinToString(" · ")
-                            }
+                            item.onBus?.let { JourneyText.onBus(it, fmt) }
                                 ?: item.leaveAtMs?.let { at ->
                                     val time = if (item.leaveEstimated) L.s(R.string.approx, fmt(at)) else fmt(at)
                                     val by = L.s(R.string.leave_by, time)
                                     listOfNotNull(
                                             by,
-                                            item.svc?.let { L.s(R.string.svc_from, it, item.leaveStop ?: item.fromName.orEmpty()) }
-                                                ?: L.s(R.string.walk),
+                                            item.svc?.let {
+                                                L.s(
+                                                    R.string.svc_from,
+                                                    JourneyText.service(it, item.paid),
+                                                    item.leaveStop ?: item.fromName.orEmpty(),
+                                                )
+                                            } ?: L.s(R.string.walk),
                                             item.timingText.takeIf { item.timingStatus == "late" },
                                         )
                                         .joinToString(" · ")

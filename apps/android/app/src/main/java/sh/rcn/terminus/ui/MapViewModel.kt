@@ -82,7 +82,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     private var styleKey: Pair<Boolean, Boolean>? = null
     private var styleJob: Job? = null
-    private var campusJob: Job? = null
+    private val campusLoad = LanguageLoad(viewModelScope, shown = { _state.value.campus != null })
     private var tilesJob: Job? = null
     private var styleFailed = false
     private var campusFailed = false
@@ -93,7 +93,10 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, ::readCampus, ::showCampus)
+            MapFiles.onCampusChange({ _state.value.campus != null }, ::readCampus) { read, lang ->
+                campusLoad.took(lang)
+                showCampus(read)
+            }
         }
     }
 
@@ -165,28 +168,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { s -> s.copy(style = style ?: s.style).let { it.copy(failed = failed(it)) } }
             }
         }
-        if (_state.value.campus == null && campusJob?.isActive != true) {
-            campusJob = viewModelScope.launch {
-                val token = store.token
-                try {
-                    val json = MapFiles.campus(ctx, Api(token))
-                    campusFailed = json == null
-                    if (json == null) {
-                        noMap()
-                        _state.update { it.copy(failed = failed(it)) }
-                    } else {
-                        showCampus(withContext(Dispatchers.Default) { readCampus(json) })
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (e is ApiError && e.status == 401) Session.rejected(ctx, token)
-                    campusFailed = true
-                    noMap()
-                    _state.update { it.copy(failed = failed(it)) }
-                }
-            }
-        }
+        loadCampus()
         if ((_state.value.campus == null || _state.value.downloadFailed) && tilesJob?.isActive != true) {
             tilesJob = viewModelScope.launch {
                 val before = MapFiles.tilesPath(ctx)
@@ -201,6 +183,29 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+        }
+    }
+
+    private fun loadCampus() = campusLoad.load { lang, show ->
+        val ctx = getApplication<Application>()
+        val token = store.token
+        try {
+            val json = MapFiles.campus(ctx, token, lang)
+            campusFailed = json == null
+            if (json == null) {
+                noMap()
+                _state.update { it.copy(failed = failed(it)) }
+            } else {
+                val read = withContext(Dispatchers.Default) { readCampus(json) }
+                show { showCampus(read) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiError && e.status == 401) Session.rejected(ctx, token)
+            campusFailed = true
+            noMap()
+            _state.update { it.copy(failed = failed(it)) }
         }
     }
 
@@ -262,7 +267,8 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openStop(code: String) = _state.update {
-        it.copy(sheet = MapSheet.Stop(code), board = null, boardFailed = false, boardError = false)
+        if ((it.sheet as? MapSheet.Stop)?.code == code) it
+        else it.copy(sheet = MapSheet.Stop(code), board = null, boardFailed = false, boardError = false)
     }
 
     fun showStop(code: String, from: MapSheet.Bus? = null) = _state.update {

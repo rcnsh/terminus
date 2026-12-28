@@ -55,6 +55,16 @@ class WidgetModesTest {
     }
 
     @Test
+    fun chineseLabelsTakeTheirFullWidth() {
+        assertEquals(1, WidgetModes.fitting(listOf("课表", "附近"), 113f))
+        assertEquals(2, WidgetModes.fitting(listOf("课表", "附近"), 115f))
+        val labels = listOf("课表", "附近", "图书馆", "宿舍楼", "体育馆", "食堂")
+        assertEquals("all six would be cut at the end", 4, WidgetModes.fitting(labels, 315f))
+        assertEquals(2, WidgetModes.fitting(listOf("KR MRT", "MRT 站"), 148f))
+        assertEquals(1, WidgetModes.fitting(listOf("KR MRT", "MRT 站"), 146f))
+    }
+
+    @Test
     fun modesSurviveBeingStored() {
         assertEquals(Mode.Timetable, Mode.of(null, null))
         assertEquals(Mode.Nearby, Mode.of("nearby", "Nearby"))

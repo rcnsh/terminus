@@ -44,6 +44,8 @@ class DoubtedSkipTest {
         assertTrue("if (doubted.taken(kept.plan)) skipWasTaken(token)" in load)
         val taken = source.substringAfter("private fun skipWasTaken(").substringBefore("\n    }\n")
         assertTrue("copy(removed = null)" in taken)
-        assertEquals("one card and no list", 1, Regex("""\bApi\(|\bload\w*\(""").findAll(taken).count())
+        assertTrue("askPlan(token)" in taken)
+        val ask = source.substringAfter("private fun askPlan(").substringBefore("\n    }\n")
+        assertEquals("one card and no list", 1, Regex("""\bApi\(|\bload\w*\(""").findAll(taken + ask).count())
     }
 }

@@ -51,8 +51,8 @@ class LiveService : Service() {
         lastStartId = startId
         if (intent?.getBooleanExtra(EXTRA_FORCE, false) == true) force.set(true)
         val store = Store(this)
-        val cached = store.lastAnswer()
-        if (runCatching { foreground(cached?.first) }.isFailure) {
+        val cached = showable(store.lastAnswer()?.first, ServerClock.now())
+        if (runCatching { foreground(cached) }.isFailure) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -84,6 +84,7 @@ class LiveService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         val power = getSystemService(PowerManager::class.java)
         var failures = 0
+        store.liveWakeOwed = false
         while (scope.isActive) {
             handledStartId = lastStartId
             val pushed = force.getAndSet(false)
@@ -93,9 +94,11 @@ class LiveService : Service() {
                 if (Refresher.refresh(this, force = pushed) != null) failures = 0 else failures++
             }
             if (Outdated.holding() || !store.paired) break
-            val answer = store.lastAnswer()?.first
+            val kept = store.lastAnswer()?.first
+            val answer = showable(kept, ServerClock.now())
             if (answer == null || answer.mode == "rest" || answer.card?.phase !in TRIP_PHASES) {
-                betweenTripsWakeAt(answer, ServerClock.now())?.let { wakeAt(this, ServerClock.toDevice(it)) }
+                betweenTripsWakeAt(kept, ServerClock.now())?.let { wakeAt(this, ServerClock.toDevice(it)) }
+                store.liveWakeOwed = answer == null
                 break
             }
             nm?.notify(NOTIFICATION_ID, build(this, answer))
@@ -147,6 +150,7 @@ class LiveService : Service() {
         }
 
         fun stop(ctx: Context) {
+            Store(ctx).liveWakeOwed = false
             ctx.stopService(Intent(ctx, LiveService::class.java))
             ctx.getSystemService(AlarmManager::class.java)?.cancel(startIntent(ctx))
         }
@@ -155,11 +159,27 @@ class LiveService : Service() {
             ctx.getSystemService(AlarmManager::class.java)?.setWhileIdle(at, startIntent(ctx))
         }
 
+        internal fun armOwed(ctx: Context, answer: NextAnswer) {
+            val store = Store(ctx)
+            if (!store.liveWakeOwed) return
+            val at = owedWakeAt(answer, ServerClock.now()) ?: return
+            store.liveWakeOwed = false
+            wakeAt(ctx, ServerClock.toDevice(at))
+        }
+
+        internal fun owedWakeAt(answer: NextAnswer, now: Long): Long? {
+            val shown = showable(answer, now) ?: return null
+            return if (shown.card?.phase in TRIP_PHASES) now + MIN_WAKE_MS else betweenTripsWakeAt(shown, now)
+        }
+
         private fun startIntent(ctx: Context): PendingIntent =
             ctx.pendingBroadcast(3, Intent(ctx, LiveReceiver::class.java).setAction(ACTION_START))
 
         internal fun betweenTripsWakeAt(answer: NextAnswer?, now: Long): Long? =
             listOfNotNull(answer?.card?.remindAtMs, answer?.refreshAtMs).filter { it > now }.minOrNull()?.coerceAtLeast(now + MIN_WAKE_MS)
+
+        internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? =
+            KeptCard.toShow(kept, now)?.takeIf { answer -> !isOld(answer, now) || KeptCard.tripOverAt(answer)?.let { now < it } ?: true }
 
         internal fun countdownAt(answer: NextAnswer): Long? {
             val card = answer.card
@@ -249,7 +269,7 @@ class LiveService : Service() {
             b.setContentTitle(title)
                 .setContentText(unconfirmed ?: leave ?: answer.detail)
                 .setStyle(Notification.BigTextStyle().bigText(listOfNotNull(unconfirmed ?: leave, answer.detail).joinToString("\n")))
-            (answer.destLabel ?: if (answer.mode == "nearby") L.s(R.string.chip_nearby) else null)?.let { b.setSubText(it) }
+            answer.destLabel?.let { b.setSubText(it) }
             return b.countdownTo(countdownAt(answer).takeIf { unconfirmed == null }, now).build()
         }
     }

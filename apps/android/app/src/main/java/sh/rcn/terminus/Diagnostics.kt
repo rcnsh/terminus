@@ -51,7 +51,9 @@ object RequestLog {
         _changes.value++
     }
 
-    fun pathOnly(path: String): String = path.substringBefore('?').substringBefore('#')
+    private val DEVICE = Regex("(?<=/api/me/devices/)[^/]+")
+
+    fun pathOnly(path: String): String = path.substringBefore('?').substringBefore('#').replace(DEVICE, ":id")
 
     fun hostOf(base: String): String = base.substringAfter("://").substringBefore('/')
 }

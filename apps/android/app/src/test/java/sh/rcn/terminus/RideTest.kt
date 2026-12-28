@@ -4,6 +4,7 @@ import java.time.Instant
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RideTest {
@@ -41,6 +42,22 @@ class RideTest {
             )
         assertEquals(OnBus("D2", "UTown", arrive), day.items[0].onBus)
         assertNull(day.items[1].onBus)
+    }
+
+    @Test
+    fun todaysListMarksAnEstimatedArrival() {
+        fun said(estimated: String, words: String): String {
+            TestStrings.install(words)
+            val item =
+                """{"items":[{"kind":"class","key":"a","label":"GEA1000 @ UTown","status":"next","startsAt":"2026-10-01T02:00:00Z",
+                "onBus":{"svc":"D2","off":"UTown","arrive":"2026-10-01T01:50:00Z"$estimated}}]}"""
+            return JourneyText.onBus(DayPlan.parse(JSONObject(item)).items.single().onBus!!) { "09:50" }.also { TestStrings.install() }
+        }
+        val live = "On the D2 · off at UTown · arrive 09:50"
+        assertEquals("On the D2 · off at UTown · arrive ~09:50", said(""","estimated":true""", "values"))
+        assertEquals(live, said(""","estimated":false""", "values"))
+        assertEquals("an older server sends none", live, said("", "values"))
+        assertTrue("约 09:50" in said(""","estimated":true""", "values-zh"))
     }
 
     @Test

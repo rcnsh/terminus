@@ -2,6 +2,7 @@ package sh.rcn.terminus
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,23 +28,78 @@ class StringsTest {
         for ((k, v) in zh) assertTrue("$k: $v", v.any { it in '\u4e00'..'\u9fff' || it in '\u3000'..'\u303f' || it in '\uff00'..'\uffef' })
     }
 
+    private val drawn = Regex("""\bText\(\s*(?:text\s*=\s*)?"|\bcontentDescription\s*=\s*"""")
+
+    private fun afterTemplate(code: String, open: Int): Int {
+        var i = open
+        var depth = 1
+        while (depth > 0) {
+            when (code[i]) {
+                '{' -> depth++
+                '}' -> depth--
+                '"' -> i = literal(code, i + 1).second - 1
+            }
+            i++
+        }
+        return i
+    }
+
+    private fun literal(code: String, start: Int): Pair<String, Int> {
+        val words = StringBuilder()
+        var i = start
+        while (code[i] != '"') {
+            val name = if (code[i] == '$') code.drop(i + 1).takeWhile { it.isLetterOrDigit() || it == '_' } else ""
+            when {
+                code[i] == '\\' -> i += 2
+                code.startsWith("\${", i) -> i = afterTemplate(code, i + 2)
+                name.isNotEmpty() -> i += 1 + name.length
+                else -> words.append(code[i++])
+            }
+        }
+        return words.toString() to i + 1
+    }
+
+    private fun writtenIn(code: String): List<String> {
+        val allowed = setOf("terminus", "English", "中文")
+        return drawn
+            .findAll(code)
+            .map { literal(code, it.range.last + 1).first }
+            .filter { words -> words.any(Char::isLetter) && words !in allowed && !words.startsWith("http") }
+            .toList()
+    }
+
+    @Test
+    fun offCampusStandsApartFromTheVenue() {
+        assertEquals(" (off campus)", en["off_campus_paren"])
+    }
+
+    @Test
+    fun remindersAreNotCalledLeaveAlerts() {
+        for ((k, v) in en) assertFalse("$k: $v", "leave alert" in v.lowercase())
+    }
+
+    @Test
+    fun aPairCodeIsForAnyDevice() {
+        for (strings in listOf(en, zh)) assertFalse("Mac" in strings.getValue("on_new_device_enter"))
+    }
+
     @Test
     fun noTextIsWrittenInTheCode() {
-        val allowed = setOf("terminus", "English", "中文")
-        val text = Regex("""\bText\("([^"$]*[A-Za-z][^"]*)"""")
         val found =
-            File("src/main/java")
-                .walk()
-                .filter { it.extension == "kt" }
-                .flatMap { f ->
-                    text
-                        .findAll(f.readText())
-                        .map { it.groupValues[1] }
-                        .filter { it !in allowed && !it.startsWith("http") }
-                        .map { "${f.name}: $it" }
-                }
-                .toList()
-        assertEquals(emptyList<String>(), found)
+            File("src/main/java").walk().filter { it.extension == "kt" }.flatMap { f -> writtenIn(f.readText()).map { "${f.name}: $it" } }
+        assertEquals(emptyList<String>(), found.toList())
+    }
+
+    @Test
+    fun textWrittenInTheCodeIsFoundHoweverItIsLaidOut() {
+        assertEquals(listOf("Leave now"), writtenIn("""Text("Leave now")"""))
+        assertEquals(listOf("Leave now"), writtenIn("Text(\n    \"Leave now\",\n    style = small,\n)"))
+        assertEquals(listOf("Leave now"), writtenIn("Text(\n    text = \"Leave now\",\n)"))
+        assertEquals(listOf("Close"), writtenIn("""Icon(cross, contentDescription = "Close")"""))
+        assertEquals(listOf(" stops"), writtenIn("Text(\"\$n stops\")"))
+        assertEquals(listOf(" stops"), writtenIn("Text(\"\${names.joinToString(\"} and \") { it }} stops\")"))
+        assertEquals(listOf("出发"), writtenIn("""Text("出发")"""))
+        assertEquals(emptyList<String>(), writtenIn("Text(\n    \"✓ \${stringResource(R.string.on_)} · \$name\",\n)"))
     }
 
     @Test

@@ -50,7 +50,6 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseNearby
 import sh.rcn.terminus.ui.MainActivity
-import sh.rcn.terminus.ui.eta
 
 abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
 
@@ -136,14 +135,15 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val chips = if (chipsWanted) WidgetModes.chips(snap.uses, plan?.places.orEmpty(), snap.added, chipsWidth, now0) else emptyList()
         val mode = WidgetModes.effective(chosen.mode, chosen.at, plan, chips.isNotEmpty(), now0, ServerClock::toDevice)
         val onTimetable = mode == Mode.Timetable
-        val answer =
+        val kept =
             when (mode) {
                 Mode.Timetable -> plan
                 is Mode.To -> chosen.answer
                 Mode.Nearby -> null
             }
         val error = if (onTimetable) snap.error else chosen.error
-        val frame = frame(paired, mode, answer, error, snap.live, ServerClock.now()) { snap.day }
+        val frame = frame(paired, mode, kept, error, snap.live, ServerClock.now()) { snap.day }
+        val answer = frame.answer
         val refresh = if (onTimetable) actionRunCallback<RefreshAction>() else chipAction(ctx, mode, appWidgetId)
         val tap =
             actionStartActivity(
@@ -154,7 +154,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                     is Tap.Stop -> MainActivity.intentFor(ctx, to = t.code, label = t.label)
                 }
             )
-        val face = Face.of(paired, mode, answer, error, frame.offline, ServerClock.now()) { clock(ctx, it) }
+        val face = Face.of(paired, mode, answer, frame.error, frame.offline, ServerClock.now()) { clock(ctx, it) }
         val scene =
             Scene(
                 look = look,
@@ -178,11 +178,15 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val spoken =
             when {
                 mode == Mode.Nearby ->
-                    nearbySpoken(ctx, chosen.nearbyStops?.let { NearbySwap.order(it, chosen.swap, now0) }, chosen.fetchedAt, chosen.error)
+                    nearbySpoken(
+                        ctx,
+                        NearbyView.of(paired, chosen.nearbyStops, chosen.swap, chosen.fetchedAt, chosen.error, chosen.page, now0),
+                        now0,
+                    )
                 frame.offline != null ->
                     OfflineDay.lines(frame.offline) { clock(ctx, it) }
                         .let { Spoken.sentences(L.s(R.string.offline), it.head, it.big, it.how) }
-                else -> spokenSummary(ctx, paired, answer, error)
+                else -> spokenSummary(ctx, paired, answer, frame.error)
             }
         Box(
             modifier =
@@ -225,16 +229,18 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         data class Stop(val code: String, val label: String) : Tap
     }
 
-    data class Frame(val offline: OfflineDay.Pick?, val refreshButton: Boolean, val tap: Tap)
+    data class Frame(val answer: NextAnswer?, val error: String?, val offline: OfflineDay.Pick?, val refreshButton: Boolean, val tap: Tap)
 
     companion object {
-        fun frame(paired: Boolean, mode: Mode, answer: NextAnswer?, error: String?, live: Boolean, now: Long, day: () -> DayPlan?): Frame {
+        fun frame(paired: Boolean, mode: Mode, kept: NextAnswer?, error: String?, live: Boolean, now: Long, day: () -> DayPlan?): Frame {
+            val answer = KeptCard.toShow(kept, now)
             val onTimetable = mode == Mode.Timetable
             val offline =
                 if (onTimetable && paired && error != null && error != UPDATING && (answer == null || isOld(answer, now)))
                     OfflineDay.next(day(), now)
                 else null
-            val refreshButton = paired && (!live || !onTimetable)
+            val asksForRefresh = error == null && kept != null && KeptCard.old(kept, now)
+            val refreshButton = paired && (!live || !onTimetable || asksForRefresh)
             val tap =
                 when (mode) {
                     Mode.Timetable -> Tap.Plan
@@ -243,17 +249,9 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                         (mode.target as? Target.SavedPlace)?.let { Tap.Place(it.key) }
                             ?: Tap.Stop(mode.dest.id.removePrefix("stop:"), mode.label)
                 }
-            return Frame(offline, refreshButton, tap)
+            val hidden = paired && kept != null && answer == null
+            return Frame(answer, error ?: L.s(R.string.tap_to_refresh).takeIf { hidden }, offline, refreshButton, tap)
         }
-
-        fun departures(s: NearbyStop, ageS: Long, n: Int): String =
-            s.board
-                .filter { it.etaS != null }
-                .take(n)
-                .joinToString(" · ") { r ->
-                    val left = (r.etaS!! - ageS).toInt()
-                    "${r.svc} ${r.eta?.takeIf { ageS < SERVER_ETA_S } ?: eta(left.coerceAtLeast(0), r.quality)}"
-                }
     }
 }
 

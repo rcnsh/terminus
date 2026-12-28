@@ -37,12 +37,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Terminus">
 
-        <!-- A theme or language chosen in Settings redraws the app in place
-             (MainActivity.onConfigurationChanged) rather than starting it
-             again, which blanked the screen for a moment. So does a new
-             window size (a fold, a rotation, split screen, a resized
-             window): the layout follows the window's width as it changes.
-             Nothing locks the orientation or the size. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

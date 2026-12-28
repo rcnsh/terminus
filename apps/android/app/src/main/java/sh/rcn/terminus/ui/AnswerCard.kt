@@ -150,7 +150,6 @@ internal fun AnswerCard(
             val head =
                 answer.card?.heading
                     ?: when {
-                        answer.mode == "nearby" -> stringResource(R.string.chip_nearby)
                         answer.why == "gap-home" -> stringResource(R.string.long_gap, answer.destLabel.orEmpty())
                         else -> answer.destLabel
                     }

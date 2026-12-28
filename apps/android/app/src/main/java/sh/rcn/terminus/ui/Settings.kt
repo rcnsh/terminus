@@ -63,8 +63,10 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -403,7 +405,7 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
             }
         SettingsPage.Notifications ->
             listOfNotNull(
-                    if (ui.leaveAlerts) stringResource(R.string.short_leave_alerts) else null,
+                    if (ui.leaveAlerts) stringResource(R.string.notify_leave) else null,
                     if (ui.liveUpdates) stringResource(R.string.short_live) else null,
                 )
                 .joinToString(stringResource(R.string.list_sep))
@@ -954,7 +956,7 @@ private fun PairCodeDialog(code: String, onClose: () -> Unit) {
         title = { Text(stringResource(R.string.add_device)) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.on_mac_enter))
+                Text(stringResource(R.string.on_new_device_enter))
                 Text(
                     "${code.take(3)} ${code.drop(3)}",
                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
@@ -1050,7 +1052,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                                 Text("${dayShort(t.day)} ${time(t.arriveByMin)} · ${t.label}", style = MaterialTheme.typography.bodyLarge)
                                 val about =
                                     listOfNotNull(
-                                        campus?.let { L.s(R.string.stop_suffix, it.placeName(t.to)) },
+                                        campus?.stopLine(t.to),
                                         if (imported) null else stringResource(R.string.added_by_hand),
                                     )
                                 if (about.isNotEmpty()) Hint(about.joinToString(" · "))
@@ -1107,7 +1109,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("${dayShort(u.day)} ${time(u.atMin)} · ${place.label}", style = MaterialTheme.typography.bodyLarge)
-                        if (campus != null) Hint(stringResource(R.string.stop_suffix, campus.placeName(place.to)))
+                        if (campus != null) Hint(campus.stopLine(place.to))
                     }
                     RemoveButton({ account.edit { it.removeUsual(u) } })
                 }
@@ -1123,6 +1125,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
     var end by rememberSaveable { mutableStateOf<Int?>(null) }
     var label by rememberSaveable { mutableStateOf("") }
     var where by remember { mutableStateOf<Destination?>(null) }
+    val tooSoon = TimetableClass.endsTooSoon(start, end)
     val reveal = remember { BringIntoViewRequester() }
     LaunchedEffect(settled) {
         if (!settled) return@LaunchedEffect
@@ -1135,6 +1138,13 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
             TimeButton(stringResource(R.string.starts), start, { start = it }, Modifier.weight(1f))
             TimeButton(stringResource(R.string.ends), end, { end = it }, Modifier.weight(1f))
         }
+        if (tooSoon)
+            Text(
+                stringResource(R.string.ends_too_soon),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         OutlinedTextField(
             label,
             { if (it.length <= maxLabel) label = it },
@@ -1157,7 +1167,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
                                 TimetableClass(
                                     day,
                                     s,
-                                    end?.takeIf { e -> e > s },
+                                    end,
                                     if (w.kind == "landmark") w.code else w.stopCode,
                                     label.trim(),
                                     "",
@@ -1167,7 +1177,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
                         onDone()
                     }
                 },
-                enabled = start != null && where != null && label.isNotBlank(),
+                enabled = start != null && !tooSoon && where != null && label.isNotBlank(),
             )
         }
     }
@@ -1193,8 +1203,7 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.label, style = MaterialTheme.typography.bodyLarge)
-                                if (campus != null && p.label != placeName(p.to))
-                                    Hint(stringResource(R.string.stop_suffix, placeName(p.to)))
+                                if (campus != null && p.label != placeName(p.to)) Hint(campus.stopLine(p.to))
                             }
                             RemoveButton({
                                 if (p.key in leaving) return@RemoveButton

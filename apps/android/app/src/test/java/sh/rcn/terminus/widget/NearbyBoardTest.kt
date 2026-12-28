@@ -210,6 +210,33 @@ class NearbyBoardTest {
     }
 
     @Test
+    fun theOppositeStopsBusesAreRedrawnWhereverItIsInTheList() {
+        val near = stop("YIH", opposite = "YIH-OPP", rows = listOf(BoardRow("A1", 900, "live")))
+        val opposite = stop("YIH-OPP", opposite = "YIH", rows = listOf(BoardRow("A2", 30, "live")))
+        val others = listOf(stop("CLB", rows = listOf(BoardRow("D1", 800, "live"))), stop("LT13"))
+        val goes = fetched + 30_000 + NearbyBoard.GONE_MS
+        for (stops in listOf(listOf(near, others[0], opposite), listOf(near) + others + opposite)) {
+            assertEquals(goes, NearbyBoard.boardRedrawAt(stops, fetched, fetched, exact = false))
+            assertEquals(goes, NearbyBoard.drawnRedrawAt(stops, fetched, fetched, exact = false))
+            assertEquals(goes, NearbyBoard.boardRefetchAt(stops, fetched))
+        }
+    }
+
+    @Test
+    fun aStopNoWidgetDrawsCausesNoRedraw() {
+        val bus = { svc: String, s: Int -> listOf(BoardRow(svc, s, "live")) }
+        val stops =
+            listOf(
+                stop("YIH", opposite = "YIH-OPP", rows = bus("A1", 900)),
+                stop("CLB", rows = bus("D1", 60)),
+                stop("LT13", rows = bus("D2", 30)),
+                stop("YIH-OPP", opposite = "YIH", rows = bus("A2", 800)),
+            )
+        assertEquals(fetched + 60_000 + NearbyBoard.GONE_MS, NearbyBoard.boardRedrawAt(stops, fetched, fetched, exact = false))
+        assertEquals("a tile's extra stop is redrawn, not fetched", fetched + 180_000, NearbyBoard.boardRefetchAt(stops, fetched))
+    }
+
+    @Test
     fun aBusKeepsThePlacesItPasses() {
         val row = BoardRow("A2", 120, "live", via = listOf("Science", "Kent Ridge MRT", "PGP"))
         val b = NearbyBoard.buses(stop("YIH-OPP", rows = listOf(row)), fetched, fetched).single()

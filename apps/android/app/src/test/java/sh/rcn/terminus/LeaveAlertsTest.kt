@@ -81,6 +81,15 @@ class LeaveAlertsTest {
     }
 
     @Test
+    fun theSameClassNextWeekIsRemindedAgain() {
+        val week = 7 * 24 * 60 * 60_000L
+        val (first, after) = run(feedDownPlan(leaveAt = now + 4 * 60_000), fresh, now)
+        assertTrue("$first", first is Step.HeadsUp)
+        val (next, _) = run(feedDownPlan(leaveAt = now + week + 4 * 60_000), after, now + week, showing = false)
+        assertTrue("$next", next is Step.HeadsUp)
+    }
+
+    @Test
     fun aDismissedHeadsUpStopsTheFollowUpChecks() {
         val a = plan(leaveAt = now + 4 * 60_000, nextChangeAt = now + 5 * 60_000)
         assertEquals(Step.Follow(false, null), LeaveAlerts.decide(a, State(true, classAt), showing = false, pushActive = false, now = now))

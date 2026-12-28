@@ -34,6 +34,7 @@ object DeviceKind {
             R.string.signed_out_removed to R.string.signed_out_removed_tablet,
             R.string.signed_out_unused to R.string.signed_out_unused_tablet,
             R.string.tap_to_pair to R.string.tap_to_pair_tablet,
+            R.string.diag_clock to R.string.diag_clock_tablet,
             R.string.diag_push_unavailable to R.string.diag_push_unavailable_tablet,
             R.string.no_space_left to R.string.no_space_left_tablet,
             R.string.no_browser to R.string.no_browser_tablet,
