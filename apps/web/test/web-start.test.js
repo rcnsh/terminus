@@ -19,7 +19,10 @@ const parts = { fail: false, held: null };
 const broken = { file: null, asked: new Set() };
 registerHooks({
   resolve(spec, ctx, next) {
-    if (parts.fail && spec.split('?')[0].endsWith('settings-pages.js')) throw new TypeError('Failed to fetch dynamically imported module');
+    if (parts.fail && spec.split('?')[0].endsWith('settings-pages.js'))
+      throw parts.fail === 'another version'
+        ? new SyntaxError("The requested module './dom.js' does not provide an export named 'clockIn'")
+        : new TypeError('Failed to fetch dynamically imported module');
     const address = spec.split('/').at(-1);
     if (address === broken.file) broken.asked.add(address);
     if (broken.asked.has(address)) throw new TypeError('Failed to fetch dynamically imported module');
@@ -29,10 +32,19 @@ registerHooks({
 const unhandled = [];
 process.on('unhandledRejection', (err) => unhandled.push(err));
 
-async function openAccount({ search = '?next=/app/', me = null, meHeaders = {}, tab = {}, steps = 0, said = null } = {}) {
+async function openAccount({
+  search = '?next=/app/',
+  me = null,
+  meHeaders = {},
+  tab = {},
+  steps = 0,
+  said = null,
+  isReloaded = false,
+} = {}) {
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   if (said !== null) localStorage.setItem('terminus.account', said);
   for (let i = 1; i <= steps; i++) history.pushState({ setupStep: i }, '');
+  if (isReloaded) history.replaceState({ isReloaded }, '');
   for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
   Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
   const registered = [];
@@ -75,6 +87,10 @@ async function openAccount({ search = '?next=/app/', me = null, meHeaders = {}, 
       asked.push(one);
     });
   };
+  let left = null;
+  let reloads = 0;
+  Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
+  Object.defineProperty(location, 'replace', { value: (to) => (left = to), configurable: true });
   if (!parts.fail && !broken.file) await Promise.all(PARTS.map((name) => load(`account/${name}.js`)));
   await load('account/app.js');
   await settle(30);
@@ -85,10 +101,6 @@ async function openAccount({ search = '?next=/app/', me = null, meHeaders = {}, 
     await settle(20);
     await pass(300);
   };
-  let left = null;
-  let reloads = 0;
-  Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
-  Object.defineProperty(location, 'replace', { value: (to) => (left = to), configurable: true });
   return {
     load,
     asked,
@@ -527,6 +539,38 @@ test('a start that fails after the code page was left is not said on the email f
   } finally {
     parts.fail = false;
   }
+});
+
+const SIGNED_IN = { email: 'a@u.nus.edu', anonymous: false, onboarding: null, sessionTag: 'a' };
+
+test('parts from another version load the page again, once, and not while the sign-in form is only getting ready', async () => {
+  parts.fail = 'another version';
+  try {
+    const s = await openAccount();
+    assert.equal(s.reloads(), 0, 'nothing was asked for yet');
+    await s.tapStart();
+    assert.deepEqual([s.reloads(), s.$('#login-error').textContent, s.accounts().length], [1, '', 0]);
+    const again = await openAccount({ isReloaded: true });
+    await again.tapStart();
+    assert.equal(again.reloads(), 0, 'it did not help the first time');
+    assert.match(again.$('#login-error').textContent, /Couldn't reach terminus/);
+  } finally {
+    parts.fail = false;
+  }
+});
+
+test('signed in, parts from another version load the page again, and one that opens may do so at the next deploy', async () => {
+  parts.fail = 'another version';
+  try {
+    const s = await openAccount({ search: '', me: SIGNED_IN });
+    for (const one of s.asked) await one.answer?.(one.path === '/api/campus' ? CAMPUS : { version: 1, ...NEW_PROFILE });
+    assert.equal(s.reloads(), 1);
+  } finally {
+    parts.fail = false;
+  }
+  const s = await openAccount({ search: '', me: SIGNED_IN, isReloaded: true });
+  await settle(20);
+  assert.deepEqual([s.reloads(), history.state.isReloaded], [0, false]);
 });
 
 for (const busy of [false, undefined])

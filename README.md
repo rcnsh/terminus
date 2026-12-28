@@ -1,7 +1,7 @@
 <a href="https://terminus.run">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.webp">
-    <img alt="terminus: never run for a bus again. Your NUS timetable in, one answer out: which shuttle, from which stop, and when to leave. Every client stands on the live campus map, with the D2 line and its buses running back to the horizon under the sky: the Android widget on your home screen (leave by 9:39 AM, walk to PGP, R2 to UTown), the Mac menu bar app (leave by 9:41, catch the 9:45 D2 at PGP) and the web app on a phone (when to leave, live)." src="docs/readme/banner-light.webp" width="100%">
+    <img alt="terminus: never run for a bus again. Your NUS timetable in, one answer out: which shuttle, from which stop, and when to leave. Every client stands on the live campus map, with the D2 line and its buses running back to the horizon under the sky: the Android widget on your home screen (leave by 9:37 AM, R2 from PGP to UTown), the Mac menu bar app (leave by 9:41, catch the 9:45 D2 at PGP) and the web app on a phone (when to leave, live)." src="docs/readme/banner-light.webp" width="100%">
   </picture>
 </a>
 
@@ -31,7 +31,7 @@ The same answer on your home screen, in your menu bar and on the web, in light o
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/clients-dark.webp">
-  <img alt="Four cards. On the web: Now in the web app, under the daytime sky, says when to leave for GEA1000 at UTown, walking 5 minutes to PGP and riding the R2 for 10; the app in any browser, with your trip drawn as a line, added to your home screen like an app, with notifications when it's time to leave. On your home screen: the Android widget says leave by 9:39 AM, with the trip as a line from you to PGP to UTown and buttons for favourites; it keeps itself up to date, with a live notification when it's time to go. In your menu bar: the Mac app says leave by 9:41 for CS2030 at 10:00, catch the 9:45 D2 at PGP; click for the whole trip, your favourites, or anywhere else on campus. Every stop's buses: the Stops tab with COM 3 and PGP pinned, COM 3's next buses live, and every service below; pin a stop or search any stop or service, on Android, iPhone and the web." src="docs/readme/clients-light.webp" width="100%">
+  <img alt="Four cards. On the web: Now in the web app, under the daytime sky, says when to leave for GEA1000 at UTown, walking 5 minutes to PGP and riding the R2 for 10; the app in any browser, with your trip drawn as a line, added to your home screen like an app, with notifications when it's time to leave. On your home screen: the Android widget says leave by 9:37 AM, take the R2 from PGP to UTown and arrive 8 minutes early, with buttons for favourites; it keeps itself up to date, with a live notification when it's time to go. In your menu bar: the Mac app says leave by 9:41 for CS2030, catch the 9:45 D2 at PGP; click for the whole trip, your favourites, or anywhere else on campus. Every stop's buses: the Stops tab with COM 3 and PGP pinned, COM 3's next buses live, and every service below; pin a stop or search any stop or service, on Android, iPhone and the web." src="docs/readme/clients-light.webp" width="100%">
 </picture>
 
 ## What it knows

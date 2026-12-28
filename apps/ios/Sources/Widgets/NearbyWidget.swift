@@ -76,11 +76,10 @@ struct NearbyProvider: TimelineProvider {
         var moments = BusProvider.skyChanges(after: now, until: horizon)
         var running = false
         let model = first.model
-        if let f = first.fetchedAt, model.first != nil {
+        if first.fetchedAt != nil, model.first != nil {
             let both = family == .systemMedium || family == .systemLarge
-            moments.append(f.addingTimeInterval(WidgetMode.nearbyOld + 1))
-            moments += model.redraws(both: both, until: horizon)
-            running = model.running
+            moments += model.moments(both: both, until: horizon)
+            running = model.running(both: both)
         }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =

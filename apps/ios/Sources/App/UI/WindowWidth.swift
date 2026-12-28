@@ -155,6 +155,7 @@ struct PaneEmpty: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("pane-empty")
         }
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background(Color.page)
         .toolbar(.hidden, for: .navigationBar)
     }

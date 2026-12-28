@@ -146,13 +146,9 @@ private struct HeadWords: View {
         } else if let warning = v.warning {
             small(warning, inks.late, 12)
         } else if let first = v.first {
-            if #available(iOS 18, *) {
-                HStack(spacing: 0) {
-                    NowClock(inks: inks)
-                    if walk { small(" · " + NearbyModel.walk(first), inks.muted, 12) }
-                }
-            } else if v.beside == nil {
-                small(NearbyModel.walk(first), inks.muted, 12)
+            HStack(spacing: 0) {
+                if let now = v.nowText { NowClock(time: now, inks: inks) }
+                if walk { small((v.nowText == nil ? "" : " · ") + NearbyModel.walk(first), inks.muted, 12) }
             }
         } else {
             small(L("Nearby"), inks.muted, 12)
@@ -160,17 +156,12 @@ private struct HeadWords: View {
     }
 }
 
-@available(iOS 18, *)
 struct NowClock: View {
+    let time: String
     let inks: Inks
 
-    private var time: Date.FormatStyle {
-        let locale = Locale(identifier: (Lang.zh ? "zh-Hans" : "en") + (Clock.hour12 ? "-u-hc-h12" : "-u-hc-h23"))
-        return Date.FormatStyle(locale: locale, timeZone: .campus).hour().minute()
-    }
-
     var body: some View {
-        (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(.currentDate, format: time).foregroundColor(inks.ink))
+        (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(verbatim: time).foregroundColor(inks.ink))
             .font(.system(size: 12, weight: .medium))
             .lineLimit(1)
     }
@@ -251,9 +242,9 @@ private struct NearbySides: View {
                     small(" " + v.firstLabel(b), inks.muted, 10)
                 } else if b.crowd == "high" {
                     small(" " + L("Packed"), inks.late, 10, bold: true)
-                } else if b.live {
+                } else if b.liveNow {
                     small(" ● " + L("Live"), inks.good, 10)
-                } else {
+                } else if !b.live {
                     small(" " + L("Estimate"), inks.muted, 10)
                 }
             }
@@ -415,7 +406,11 @@ struct NearbyPills: View {
             PillView(pill: WidgetPill(text: v.firstLabel(b), good: false), inks: inks)
         } else {
             HStack(spacing: 4) {
-                PillView(pill: b.live ? WidgetPill(text: L("Live"), good: true) : WidgetPill(text: L("Estimate"), good: false), inks: inks)
+                if b.liveNow {
+                    PillView(pill: WidgetPill(text: L("Live"), good: true), inks: inks)
+                } else if !b.live {
+                    PillView(pill: WidgetPill(text: L("Estimate"), good: false), inks: inks)
+                }
                 if let crowd = crowdWords(b.crowd, inks) {
                     Text(verbatim: crowd.0).font(.system(size: 11, weight: .medium)).foregroundStyle(crowd.1).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(inks.chip ?? inks.raised, in: Capsule())

@@ -28,11 +28,13 @@ private let token = "nearby-token"
     func testWidgetsAskingAtOnceShareOneRequest() async {
         stand()
         FakeServer.hold(nearby)
-        let all = (0..<4).map { i in Task { i == 0 ? _ = await NearbyShared.refresh(tapped: true) : await NearbyShared.refreshIfDue() } }
+        let tap = Task { await NearbyShared.refresh(tapped: true) }
         await FakeServer.until("the board is asked for") { FakeServer.waiting(nearby) > 0 }
+        let others = (0..<3).map { _ in Task { await NearbyShared.refreshIfDue() } }
         await FakeServer.whileHeld()
         FakeServer.release(nearby)
-        for t in all { await t.value }
+        _ = await tap.value
+        for t in others { await t.value }
         XCTAssertEqual(asks(), 1)
         XCTAssertNotNil(NearbyShared.stops())
     }

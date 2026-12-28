@@ -402,12 +402,14 @@ export function setClockPref(v) {
 const browserHour12 = () => new Intl.DateTimeFormat(locale() ?? [], { hour: 'numeric' }).resolvedOptions().hour12 === true;
 export const hour12 = () => (clockPref === '12' ? true : clockPref === '24' ? false : browserHour12());
 
-export const clockOpts = () =>
-  hour12() ? { hour: 'numeric', minute: '2-digit', hour12: true } : { hour: '2-digit', minute: '2-digit', hour12: false };
+const clockOpts = () =>
+  hour12() ? { hour: 'numeric', minute: '2-digit', hour12: true } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 
-export const spaced = (s) => s.replace(/([上下]午)(\d)/, '$1 $2');
+const spaced = (s) => s.replace(/([上下]午)(\d)/, '$1 $2');
 
-export const clock = (iso) => spaced(new Date(iso).toLocaleTimeString(locale() ?? [], { ...clockOpts(), timeZone: 'Asia/Singapore' }));
+export const clockIn = (date, timeZone) => spaced(date.toLocaleTimeString(locale() ?? 'en-US', { ...clockOpts(), timeZone }));
+
+export const clock = (iso) => clockIn(new Date(iso), 'Asia/Singapore');
 
 const SKEW_MIN_MS = 3_000;
 const SKEW_SAMPLES = 5;

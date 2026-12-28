@@ -796,6 +796,11 @@ export const ERRORS_ZH: Record<string, string> = {
   'unsupported passkey type': '不支持这种通行密钥',
   'too many passkeys; remove one first': '通行密钥太多，请先删除一个',
   'walkPace must be slow, normal or fast': 'walkPace 必须是 slow、normal 或 fast',
+  'trips must be a list of up to 100': '课程最多 100 节',
+  'manual must be a list of up to 100': '自己添加的课程最多 100 节',
+  'places must be a list of up to 12': '最多可以收藏 12 个地点',
+  'usual must be a list of up to 30': '平时的行程最多 30 个',
+  'once must be a list of up to 10': '单次行程最多 10 个',
   'your settings were changed on another device; try again': '你的设置刚在另一台设备上改过，请再试一次',
   "terminus can't reach your account right now; try again in a minute": 'terminus 现在无法访问你的账户，请一分钟后再试',
 };

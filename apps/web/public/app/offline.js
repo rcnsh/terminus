@@ -10,9 +10,10 @@ export function offlineNext(day, nowMs) {
     const start = Date.parse(item.startsAt);
     if (item.kind === 'class') {
       if (nowMs >= start + CLASS_GRACE_MS) continue;
-      if (item.onBus) return { item, step: item.line && nowMs < Date.parse(item.onBus.arrive ?? item.startsAt) ? 'onBus' : 'noLeave' };
-      if (!item.leave?.at) return { item, step: 'noLeave' };
-      return { item, step: nowMs < Date.parse(item.leave.at) ? 'leaveBy' : 'leaveNow' };
+      if (item.onBus) return { item, step: item.line && nowMs < (Date.parse(item.onBus.arrive) || start) ? 'onBus' : 'noLeave' };
+      const leave = Date.parse(item.leave?.at);
+      if (Number.isNaN(leave)) return { item, step: 'noLeave' };
+      return { item, step: nowMs < leave ? 'leaveBy' : 'leaveNow' };
     }
     const end = item.endsAt ? Date.parse(item.endsAt) : start + HOME_FOR_MS;
     if (nowMs >= end) continue;

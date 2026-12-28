@@ -54,6 +54,19 @@ function loadParts() {
   return loading;
 }
 
+const markReloaded = (isReloaded) => history.replaceState({ ...history.state, isReloaded }, '');
+async function needParts() {
+  try {
+    await loadParts();
+    if (history.state?.isReloaded) markReloaded(false);
+  } catch (err) {
+    if (err?.name !== 'SyntaxError' || history.state?.isReloaded) throw err;
+    markReloaded(true);
+    location.reload();
+    await new Promise(() => {});
+  }
+}
+
 const params = new URLSearchParams(location.search);
 const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
@@ -257,7 +270,7 @@ function SignIn({ adding }) {
     setError('');
     setBusy(true);
     try {
-      await loadParts();
+      await needParts();
     } catch {
       dropTiming('start_tap_next_screen');
       if (shown.current === step) setError(t("Couldn't reach terminus. Check your connection."));
@@ -556,7 +569,7 @@ async function start() {
   }
   hasHeldAccount = true;
   showMe(me);
-  await Promise.all([loadProfile(), loadCampus(), loadParts()]).finally(() => void askAgain());
+  await Promise.all([loadProfile(), loadCampus(), needParts()]).finally(() => void askAgain());
   if (hasEnded) return;
   me = shownMe;
   set({ me });

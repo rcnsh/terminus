@@ -19,7 +19,11 @@ internal data class StopBus(
     val later: List<Long>,
     val first: Boolean = false,
     val via: List<String> = emptyList(),
-)
+    val current: Boolean = true,
+) {
+    val liveNow: Boolean
+        get() = live && current
+}
 
 internal object NearbyBoard {
     const val GONE_MS = 60_000L

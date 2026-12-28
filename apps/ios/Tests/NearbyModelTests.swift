@@ -52,6 +52,15 @@ private func model(
     #expect(fresh.problem == L("No buses due"))
 }
 
+@Test func busesAreMarkedLiveOnlyWhileTheBoardIsCurrent() throws {
+    let stops = [try stop("A", board: running)]
+    #expect(model(stops, at: at(60)).buses.map(\.liveNow) == [true])
+    #expect(model(stops, at: at(60), error: WidgetFace.updating).buses.map(\.liveNow) == [true])
+    #expect(model(stops, at: at(60), error: "Offline").buses.map(\.liveNow) == [false])
+    #expect(model(stops, at: at(60), error: "Offline").buses.map(\.live) == [true])
+    #expect(model(stops, at: at(200)).buses.map(\.liveNow) == [false])
+}
+
 @Test func aFirstBusStaysCurrentUntilItHasGone() throws {
     let resumes = ISO8601DateFormatter().string(from: at(3_600))
     let night = [try stop("A", board: #"[{"svc":"K","etaS":null,"quality":"","running":false,"resumesAt":"\#(resumes)"}]"#)]
@@ -85,15 +94,41 @@ private func model(
     #expect(model(stops, at: fetched).redraws(both: true, until: at(3_600)).isEmpty)
 }
 
-@Test func busesAtTheNearestThreeStopsKeepTheWidgetRefreshing() throws {
-    let empty = try ["A", "B", "C"].map { try stop($0) }
-    let busy = try stop("D", board: running)
-    for i in 0...3 {
-        var stops = empty
-        stops.insert(busy, at: i)
-        #expect(model(stops, at: fetched).running == (i < 3), "at \(i)")
+@Test(arguments: [0, 20.4, -75.5]) func nowIsRedrawnEachMinuteUntilTheAnswerIsOld(skew: TimeInterval) throws {
+    let asked = at(25)
+    var v = NearbyModel(
+        paired: true, all: [try stop("A", board: running)], swap: nil, fetchedAt: asked, error: nil, now: asked, skew: skew, slot: nil,
+        refresh: true)
+    let moments = v.moments(both: true, until: at(3_600))
+    for second in 0...180 {
+        let seen = asked.addingTimeInterval(Double(second))
+        v.now = moments.filter { $0 <= seen }.max() ?? asked
+        #expect(v.nowText == shortCampusTime(seen.addingTimeInterval(skew)), "\(second) s after it was asked")
     }
-    #expect(!model(empty, at: fetched).running)
+    v.now = asked.addingTimeInterval(181)
+    #expect(moments.contains(v.now))
+    #expect(v.nowText == nil)
+}
+
+@Test func nowGoesFromANightBoardThatStaysCurrent() throws {
+    let resumes = ISO8601DateFormatter().string(from: at(3_600))
+    let night = [try stop("A", board: #"[{"svc":"K","etaS":null,"quality":"","running":false,"resumesAt":"\#(resumes)"}]"#)]
+    #expect(model(night, at: at(100)).nowText != nil)
+    #expect(model(night, at: at(1_000)).warning == nil)
+    #expect(model(night, at: at(1_000)).nowText == nil)
+}
+
+@Test(arguments: 1...3) func busesAtTheStopsDrawnKeepTheWidgetRefreshing(index: Int) throws {
+    let empty = [try stop("A", opposite: "B"), try stop("C"), try stop("D")]
+    var across = empty
+    across.insert(try stop("B", board: running), at: index)
+    #expect(model(across, at: fetched).running(both: true))
+    #expect(!model(across, at: fetched).running(both: false))
+    var elsewhere = empty + [try stop("B")]
+    elsewhere.insert(try stop("E", board: running), at: index)
+    #expect(!model(elsewhere, at: fetched).running(both: true))
+    #expect(model([try stop("A", board: running)] + empty.dropFirst(), at: fetched).running(both: false))
+    #expect(!model(empty, at: fetched).running(both: true))
 }
 
 @Test func aSwapIsUndoneOnlyWhileItHolds() {

@@ -471,13 +471,16 @@
                  "departsAt":"\(iso(300))",
                  "timing":{"status":"on-time","text":"","classAt":"\(iso(2160))","reachAt":"\(iso(960))"},
                  "leave":{"at":"\(iso(1020))","estimated":false,"svc":"D2","stop":"PGP","board":"\(iso(1260))","arrive":"\(iso(1920))"},
-                 "card":{"kind":"class","crowd":"Crowding: low","leaveBy":"Leave by 9:41","catch":"Catch the 9:45 D2 at PGP","arrive":"Arrive 9:56 · 4 min early","goNow":"Or go now: D2 at 9:29 · arrive 9:40"},
+                 "card":{"kind":"class","heading":"Next class · CS2030 @ COM1","crowd":"Crowding: low","leaveBy":"Leave by 9:41","catch":"Catch the 9:45 D2 at PGP","arrive":"Arrive 9:56 · 4 min early","goNow":"Or go now: D2 at 9:29 · arrive 9:40",
+                         "actions":[{"id":"skipped","label":"Not going","trip":"2:600:COM3"},{"id":"away","label":"Not on campus today","trip":"2:600:COM3"}],
+                         "step":{"trip":"2:600:COM3","earlier":{"svc":"D2","stop":"PGP","board":"\(iso(900))"},"later":{"svc":"D2","stop":"PGP","board":"\(iso(1620))"},"moved":false,"earlierLabel":"Earlier bus","laterLabel":"Later bus","bestLabel":"Best bus"}},
                  "arrivals":[{"svc":"D2","crowd":"low"}],
                  "quality":"live","asOf":"2026-09-29T01:24:00Z","mode":"trip","dest":{"to":"COM3","label":"CS2030 @ COM1","why":"class"},
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"deck","label":"The Deck"}]}
                 """
             let answer = try! JSONDecoder().decode(NextAnswer.self, from: Data(json.utf8))
             let m = showing(answer, at: now)
+            m.added = []
             for (scheme, bg) in [
                 (ColorScheme.light, Color(red: 0.965, green: 0.961, blue: 0.953)), (.dark, Color(red: 0.137, green: 0.129, blue: 0.122)),
             ] {
@@ -485,7 +488,7 @@
                     .environment(\.fixedNow, now)
                     .background(bg)
                     .environment(\.colorScheme, scheme)
-                write(view, scale: 3, to: dir, as: "showcase-\(scheme == .dark ? "dark" : "light")")
+                writeHosted(view, scale: 3, to: dir, as: "showcase-\(scheme == .dark ? "dark" : "light")")
             }
         }
 

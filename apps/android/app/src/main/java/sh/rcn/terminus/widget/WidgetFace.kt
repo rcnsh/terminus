@@ -100,7 +100,7 @@ internal data class Face(
                         road = Road(stop = true, bus = RoadBus(color, 1f - ride.progress(now), live = true), shuttle = false),
                     )
                 }
-                journey != null && !old -> trip(answer, journey, problem, now, clock)
+                journey != null && !old -> trip(answer, journey, problem, error != null && error != UPDATING, now, clock)
                 answer.isClassPlan ->
                     Face(
                         heading =
@@ -130,7 +130,14 @@ internal data class Face(
             }
         }
 
-        private fun trip(answer: NextAnswer, journey: Journey, problem: String?, now: Long, clock: (Long) -> String): Face {
+        private fun trip(
+            answer: NextAnswer,
+            journey: Journey,
+            problem: String?,
+            failed: Boolean,
+            now: Long,
+            clock: (Long) -> String,
+        ): Face {
             val bus = journey.bus
             val headline = answer.leaveHeadline(now) ?: L.s(R.string.leave_now)
             val leg =
@@ -154,7 +161,12 @@ internal data class Face(
                 late = answer.leaveLate,
                 sub = problem ?: JourneyText.arrive(journey),
                 pill =
-                    bus?.let { if (journey.live) Pill(L.s(R.string.journey_live), true) else Pill(L.s(R.string.buses_scheduled), false) },
+                    when {
+                        bus == null -> null
+                        !journey.live -> Pill(L.s(R.string.buses_scheduled), false)
+                        failed -> null
+                        else -> Pill(L.s(R.string.journey_live), true)
+                    },
                 leg = leg,
                 road = roadFor(journey, now),
                 journey = journey,

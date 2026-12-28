@@ -5,9 +5,10 @@ import { duration, month } from '/status/outages.js';
 
 const TZ = { timeZone: 'Asia/Singapore' };
 const LOCALE = window.i18n?.lang === 'zh' ? 'zh-CN' : 'en-SG';
+const capitals = (s) => s.replace(/\b[ap]m\b/, (m) => m.toUpperCase());
 const dateTime = (iso) =>
-  new Date(iso).toLocaleString(LOCALE, { ...TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const time = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { ...TZ, hour: 'numeric', minute: '2-digit' });
+  capitals(new Date(iso).toLocaleString(LOCALE, { ...TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
+const time = (iso) => capitals(new Date(iso).toLocaleTimeString(LOCALE, { ...TZ, hour: 'numeric', minute: '2-digit' }));
 
 const RED = '#d32f2f';
 
@@ -66,7 +67,7 @@ function now(s) {
       kind: 'maintenance',
       headline: t('Night-time maintenance'),
       detail: t(
-        "Since {0}. NUS's live feed isn't answering overnight (11:30pm to 7am), when no shuttle runs. Not counted as an outage.",
+        "Since {0}. NUS's live feed isn't answering overnight (11:30 PM to 7 AM), when no shuttle runs. Not counted as an outage.",
         dateTime(s.since),
       ),
       chip: t('Maintenance'),

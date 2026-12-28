@@ -162,7 +162,7 @@ window.TERMINUS_ZH = {
   'Monday': '星期一',
   'NUS released a new version of uNivUS and stopped accepting the old one': 'NUS 发布了新版 uNivUS，不再接受旧版',
   "NUS's live feed is down": 'NUS 的实时数据中断了',
-  "Since {0}. NUS's live feed isn't answering overnight (11:30pm to 7am), when no shuttle runs. Not counted as an outage.":
+  "Since {0}. NUS's live feed isn't answering overnight (11:30 PM to 7 AM), when no shuttle runs. Not counted as an outage.":
     '自 {0} 起。现在是夜间（晚上 11:30 到早上 7 点），没有校园巴士运行，NUS 的实时数据没有回应。不算作中断。',
   'Since {0}. NUS released a new version of uNivUS and stopped accepting the old one. The apps show estimated times until terminus switches to the new one.':
     '自 {0} 起。NUS 发布了新版 uNivUS，不再接受旧版。在 terminus 换用新版之前，应用会显示估计时间。',
@@ -281,10 +281,10 @@ window.TERMINUS_ZH = {
   'Sun': '周日',
   'Sunday': '星期日',
   'That device is now signed in.': '那台设备已经登录了。',
-  'The Android home-screen widget: leave by 9:39 AM for GEA1000, with the trip drawn as a line from you to PGP to UTown, and buttons for favourites.':
-    'Android 主屏幕小组件：上午 9:39 前出发去 GEA1000，行程画成一条线，从你到 PGP 再到 UTown，还有收藏按钮。',
-  'The Mac menu bar app: leave by 9:41 for CS2030 at 10:00, catch the 9:45 D2 at PGP.':
-    'Mac 菜单栏应用：9:41 前出发去上 10:00 的 CS2030，在 PGP 搭 9:45 的 D2。',
+  'The Android home-screen widget: leave by 9:37 AM for GEA1000, take the R2 from PGP to UTown and arrive 8 min early, with buttons for favourites.':
+    'Android 主屏幕小组件：上午 9:37 前出发去 GEA1000，在 PGP 搭 R2 到 UTown，早到 8 分钟，还有收藏按钮。',
+  'The Mac menu bar app: leave by 9:41 for CS2030, catch the 9:45 D2 at PGP.':
+    'Mac 菜单栏应用：9:41 前出发去上 CS2030，在 PGP 搭 9:45 的 D2。',
   'The start time must be before the end time': '开始时间必须早于结束时间',
   'The latest bus that still gets you there, walks along campus paths at your pace, and a bus earlier when yours is often packed.':
     '最晚还能让你准时到的那班巴士，按你的步速沿校园路线计算步行时间，你那班经常很挤时就提早一班。',

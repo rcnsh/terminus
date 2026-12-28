@@ -77,11 +77,9 @@ private let longAgo = 1_577_836_800
         #expect(AppData.keychainService != "sh.rcn.terminus")
     }
 
-    @Test func onlyTerminusItselfKeepsItsSettingsWhereMacOSKeepsAnApps() throws {
-        let name = FileManager.default.temporaryDirectory.appendingPathComponent("terminus-settings-\(UUID().uuidString)/settings").path
-        defer { try? FileManager.default.removeItem(atPath: (name as NSString).deletingLastPathComponent) }
-        #expect(AppData.settings(forTheApp: true, named: name) === UserDefaults.standard)
-        let apart = AppData.settings(forTheApp: false, named: name)
+    @Test func onlyTerminusItselfKeepsItsSettingsWhereMacOSKeepsAnApps() {
+        #expect(AppData.settings(forTheApp: true) === UserDefaults.standard)
+        let apart = AppData.settings(forTheApp: false)
         #expect(apart !== UserDefaults.standard && AppData.settings !== UserDefaults.standard)
 
         let key = "a-setting-only-this-test-writes-\(UUID().uuidString)"
@@ -89,6 +87,21 @@ private let longAgo = 1_577_836_800
         defer { AppData.settings.removeObject(forKey: key) }
         #expect(AppData.settings.string(forKey: key) == "kept apart" && AppData.ownSettings?[key] as? String == "kept apart")
         #expect(UserDefaults.standard.object(forKey: key) == nil && apart.object(forKey: key) == nil)
+    }
+
+    @Test func settingsKeptApartReadBackWhateverWasLastWritten() {
+        let apart = AppData.settings(forTheApp: false)
+        apart.set(true, forKey: "on")
+        apart.set(7, forKey: "count")
+        apart.set(1.5, forKey: "share")
+        apart.set(Data("a".utf8), forKey: "data")
+        apart.set(["zh-Hans"], forKey: "AppleLanguages")
+        #expect(apart.bool(forKey: "on") && apart.integer(forKey: "count") == 7 && apart.double(forKey: "share") == 1.5)
+        #expect(apart.data(forKey: "data") == Data("a".utf8) && apart.stringArray(forKey: "AppleLanguages") == ["zh-Hans"])
+        apart.set(false, forKey: "on")
+        apart.removeObject(forKey: "AppleLanguages")
+        #expect(!apart.bool(forKey: "on") && apart.object(forKey: "AppleLanguages") == nil)
+        #expect(Set(apart.persistentDomain(forName: "any")?.keys ?? [:].keys) == ["on", "count", "share", "data"])
     }
 
     @Test func everySettingIsReadAndWrittenThroughAppData() throws {

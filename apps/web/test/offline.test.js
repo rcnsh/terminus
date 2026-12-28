@@ -9,9 +9,12 @@ const spec = JSON.parse(fs.readFileSync(new URL('offline-day.json', FIXTURES), '
 const day = JSON.parse(fs.readFileSync(new URL(spec.day, FIXTURES), 'utf8'));
 
 test('offline: the day plan gives the next thing at each moment', () => {
+  const [first, ...rest] = day.items;
   for (const c of spec.cases) {
-    const got = offlineNext(day, Date.parse(c.at));
-    assert.deepEqual(got ? { key: got.item.key, step: got.step } : null, c.key === null ? null : { key: c.key, step: c.step }, c.at);
+    if (c.edit) assert.ok(spec.edits[c.edit], c.edit);
+    const got = offlineNext({ ...day, items: [{ ...first, ...spec.edits[c.edit] }, ...rest] }, Date.parse(c.at));
+    const want = c.key === null ? null : { key: c.key, step: c.step };
+    assert.deepEqual(got ? { key: got.item.key, step: got.step } : null, want, `${c.edit ?? 'as kept'} ${c.at}`);
   }
 });
 
@@ -26,16 +29,7 @@ test('offline: what was done or taken off when the plan was fetched stays that w
   assert.equal(offlineNext({ ...day, items: [] }, at), null);
 });
 
-test('offline: a class with no leave-by is just the class, and one you are on the bus for says so until you get off', () => {
-  const [first, ...rest] = day.items;
-  const next = (more, at) => offlineNext({ ...day, items: [{ ...first, leave: null, line: null, ...more }, ...rest] }, Date.parse(at));
-  for (const at of ['2026-08-27T01:00:00Z', '2026-08-27T02:10:00Z'])
-    for (const leave of [null, undefined, { at: null }]) assert.equal(next({ leave }, at).step, 'noLeave', at);
-  const riding = { onBus: { svc: 'R2', off: 'UTown', arrive: '2026-08-27T01:51:30Z' }, line: 'On the R2 · off at UTown · arrive 09:51' };
-  assert.equal(next(riding, '2026-08-27T01:45:00Z').step, 'onBus');
-  assert.equal(next(riding, '2026-08-27T01:55:00Z').step, 'noLeave');
-  assert.equal(next({ ...riding, line: null }, '2026-08-27T01:45:00Z').step, 'noLeave');
-  const open = { ...riding, onBus: { ...riding.onBus, arrive: null } };
-  assert.equal(next(open, '2026-08-27T01:59:00Z').step, 'onBus');
-  assert.equal(next(open, '2026-08-27T02:01:00Z').step, 'noLeave');
+test('offline: a class whose plan leaves out the leave-by is just the class', () => {
+  const [{ leave: _, ...first }, ...rest] = day.items;
+  assert.equal(offlineNext({ ...day, items: [first, ...rest] }, Date.parse('2026-08-27T01:00:00Z')).step, 'noLeave');
 });
