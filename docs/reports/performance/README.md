@@ -7,7 +7,7 @@ For a new comparison use the [benchmark guide](../../guides/performance.md).
 Start with the [corrected comparison](comparison.md). Both sides were
 measured on 24 December on the same Mac and the same version of the link.
 The web's cold first visit to a card on simulated slow 4G took a median
-of 4,822 ms on 3.12.2 and 2,722 ms on the performance branch.
+of 4,823 ms on 3.12.2 and 2,722 ms on the performance branch.
 
 | Question | Evidence |
 | --- | --- |

@@ -18,13 +18,13 @@ and check operator alerts for a sustained flood.
 
 ## Restore the challenge if needed
 
-1. Revert these commits, newest first:
-   - `docs: the website's human check is gone, not switched off`
-   - `chore(scripts): the dev stub no longer plays a human check`
-   - `refactor(api): the server's side of the website's human check is gone`
-   - `refactor(web): the website's human check is gone`
-2. Set `TURNSTILE` to `on` in `cloudflare.config.ts` for both sites: the reverted config has it `off`, and so does a test in `apps/api/test/deploy.test.js`, which changes with it. The privacy page lost its words about Turnstile in an earlier commit, so write them again, in both languages.
-3. Use the widget still in the Cloudflare dashboard, whose site key the reverted config names, or make a new one and put its key there. Managed, not invisible: an invisible one leaves a doubted browser with no way in.
+1. Port the check back by hand from the two commits that removed it. The code has moved on, so a plain `git revert` conflicts:
+   - `28d19b1d6`, `refactor(api): the server's side of the website's human check is gone`
+   - `2b78bf8c5`, `refactor(web): the website's human check is gone`
+
+   To try it on the dev stub, port `25e308990` too.
+2. Set `TURNSTILE` to `on` in `cloudflare.config.ts` for both sites: the removed config had it `off`. The privacy page lost its words about Turnstile in an earlier commit, so write them again, in both languages. The test in `deploy.test.js` that comes back with the port expects `off`, so change it too.
+3. Use the widget still in the Cloudflare dashboard, whose site key the removed config names, or make a new one and put its key there. Managed, not invisible: an invisible one leaves a doubted browser with no way in.
 4. Set the widget's secret, `TURNSTILE_SECRET`, on each Worker, then deploy.
 
 A sign-in page loaded before that deploy has no way to show the check, so it is refused until it is reloaded.

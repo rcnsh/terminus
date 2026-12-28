@@ -8,7 +8,8 @@ before comparing it with your checkout.
 
 Register a passkey with `HEALTH_TOKEN` once per device and host.
 [Passkeys](../../apps/api/src/accounts/passkey.ts) are scoped to the domain,
-so stable, beta and the old address each need their own. A dashboard
+so stable and beta each need their own. Open the dashboard on terminus.run
+or beta.terminus.run: pages on the old addresses redirect there. A dashboard
 session lasts 12 hours in that tab and cannot register another passkey.
 
 - Revoke a lost key in KV `operator:passkeys`. Rotate `HEALTH_TOKEN` to
@@ -112,7 +113,9 @@ responses omit the header. The operator still has the `request` row.
 | `compute` | Remainder after measured waits. Can include shared waits charged to another request. |
 
 Don't add overlapping phases. Parallel calls of one kind count elapsed
-time once. Background work counts towards calls but adds no timed phase.
+time once. Background work adds no timed phase and is left out of the
+calls counted per kind in the header and the `request` row. Its D1
+statements still count.
 The deployed clock advances at I/O boundaries. For tests use
 `timingOf(res)` after `ctx.settle()` to include background calls.
 [Timing implementation](../../apps/api/src/timing.ts)

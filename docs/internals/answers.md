@@ -177,10 +177,11 @@ measured day group.
 
 [Headways](../../apps/api/data/headways.json) vary by service, term,
 exams or vacation, day kind and hour. Reading week ran within half a
-minute of teaching weeks. In the November–December 2026 exams, A and D
-gaps at 07:00, 09:00 and 13:00 grew by two to four minutes, while the
-16:00 service grew denser. D2 after 20:00 ran every 15 minutes against
-11 in term. K, R1 and R2 showed no such change.
+minute of teaching weeks. In the November–December 2026 exams, weekday
+A and D gaps grew by three to four minutes at 09:00 and by up to three
+at 07:00 and 13:00, while the 16:00 service grew denser. At 20:00 and
+21:00, D2 ran every 15 minutes against 11 in term. K, R1 and R2 showed no
+such change.
 
 Use the nearest measured hour for that day group, then the service's
 usual gap. Exam days missing a group can borrow term data. For an

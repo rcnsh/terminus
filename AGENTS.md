@@ -72,7 +72,7 @@ migration or recovery step changes.
 
 ## Workflow
 
-Use Node 24 (22.18 or newer works) and the pinned pnpm. Run `pnpm install`
+Use Node 24 (22.19 or newer works) and the pinned pnpm. Run `pnpm install`
 in a new checkout. **After the last edit run both `pnpm lint` and `pnpm check`.**
 Before that, run only [the test files for what you changed](docs/guides/testing.md#while-you-work):
 several agents often share one machine.
@@ -141,10 +141,12 @@ answers against `fixtures/answers/zh` word for word.
     commit that needs none has no body.
 - **Merging.** PRs are squash-merged (merge commits are off), so the PR
   title becomes the commit on `main` with ` (#n)` added: it follows the
-  commit rules and stays under 94 characters. Branch commits can be rough,
-  and merging `main` into the branch is fine; both are squashed away. Use rebase-and-merge
-  only for a PR whose commits each build and stand alone. GitHub deletes
-  the branch on merge; locally, `git branch -D <branch>` (a squashed
+  commit rules and stays under 93 characters. Branch commits can be rough,
+  and merging `main` into the branch is fine, but GitHub fills the squash
+  body with the branch's commit messages. Give the body when merging, blank
+  unless one is needed: `gh pr merge <n> --squash --body ''`. Use
+  rebase-and-merge only for a PR whose commits each build and stand alone.
+  GitHub deletes the branch on merge; locally, `git branch -D <branch>` (a squashed
   branch never looks merged, so `-d` refuses) and `git fetch --prune`.
 - **After pushing,** watch CI on the commit and fix anything red straight
   away. Pushed history stays as it is unless you're asked to rewrite it.

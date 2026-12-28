@@ -1,6 +1,6 @@
 # Testing a change
 
-Use Node 24 as in [CI](../../.github/workflows/js.yml) (22.18 or newer
+Use Node 24 as in [CI](../../.github/workflows/js.yml) (22.19 or newer
 works), Python 3 and the pnpm version in [package.json](../../package.json).
 Run `pnpm install` at the root of a fresh checkout. The API and website
 tests need neither live feeds nor keys.

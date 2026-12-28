@@ -205,8 +205,9 @@ the relative extra walk to other stops. The phone needn't report a room.
 
 [walk_routes.py](../../apps/api/scripts/data/walk_routes.py) starts
 with [venues-base.json](../../apps/api/data/src/venues-base.json) and
-OpenStreetMap paths. Join all path nodes within 40 m to avoid taking
-a long detour through a single entrance. Beyond 120 m from any path
+OpenStreetMap paths. Each stop and building joins the paths at every node
+within 40 m, or at the nearest one if none is that close, because mapped
+footpaths often stop short of the road or the door. Beyond 120 m from any path
 there is no reliable snap. Steps cost 1.6 times their length. Paths
 cannot come out shorter than a straight line. Outlying room positions
 fall back to the building, and a suspicious doubling of an established

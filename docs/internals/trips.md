@@ -61,7 +61,12 @@ even when the phase name doesn't change. Don't record a miss just
 because a device stopped sending locations.
 
 The Worker rounds coordinates to four decimal places and drops fixes
-with uncertainty over 200 m. Clients include age in that uncertainty.
+with uncertainty over 200 m. Clients add a fix's age to that uncertainty
+in every request that can plan or record a trip: the card, the day and
+steps, from the phone, widgets and Watch. Buses near you only lists
+stops, so on Apple devices it may reuse a stored fix for up to two hours
+without adding its age.
+
 An absent coordinate must stay absent. In [trip.ts](../../apps/api/src/answer/trip.ts),
 `seenOnBus` requires a point within 60 m of the road between boarding
 and alighting, farther from boarding than a brisk walk since departure
