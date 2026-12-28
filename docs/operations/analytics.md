@@ -28,9 +28,9 @@ doesn't fail the rider's request.
 
 ## Answers and their buses (`answer`, `arrival`)
 
-A rider's `/api/next`, `/api/trip` or card request (`/api/me/next`,
-`/api/me/signal`, `/api/me/step`, `/api/me/once`) that has to work out
-a way there, or the buses nearby, logs one answer and up to eight timed
+A rider's card request (`/api/me/next`, `/api/me/signal`,
+`/api/me/step`, `/api/me/once`) that has to work out a way there, or
+the buses nearby, logs one answer and up to eight timed
 arrivals. One that doesn't logs neither: already there, at home, resting,
 nothing planned, no starting point, or on a bus the rider said they
 boarded. Trip wakes and Today's leave-bys

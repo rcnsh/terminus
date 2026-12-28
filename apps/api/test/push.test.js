@@ -10,7 +10,7 @@ import { Trip } from '../src/push/tripdo.ts';
 import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
-import { fetchesNotice, remindUser } from '../src/push/push.ts';
+import { remindUser } from '../src/push/push.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { indexGraph } from '../src/answer/resolve.ts';
 import { answerRequest, loadRider } from '../src/answer/rider.ts';
@@ -1050,20 +1050,12 @@ test('the week before a semester, push users with an older timetable are reminde
   const before = fcm.sent.length;
   assert.equal(await remindTerm(env, Date.now()), 1);
   const [sent] = fcm.sent.slice(before);
-  assert.equal(sent.data.kind, 'term');
-  assert.equal(sent.data.title, 'Sem 1 2026/27 starts Mon 10 Aug');
-  assert.equal(sent.data.zhTitle, '2026/27 第 1 学期将于 8 月 10 日（周一）开始');
-  assert.match(sent.data.body, /NUSMods/);
+  assert.deepEqual(sent.data, { kind: 'term' }, 'no words through Firebase');
   assert.equal(await remindTerm(env, Date.now()), 0, 'once a semester');
-
-  await env.KV.delete('term:reminded');
-  env.DB._db.prepare("UPDATE sessions SET client = 'android/2.5.0' WHERE push_token = 'fcm-phone'").run();
-  const bare = fcm.sent.length;
-  assert.equal(await remindTerm(env, Date.now()), 1);
-  assert.deepEqual(fcm.sent.slice(bare)[0].data, { kind: 'term' }, 'no words through Firebase');
   const { notice } = await (await call('/api/me/notice', { token: phone })).json();
   assert.equal(notice.title, 'Sem 1 2026/27 starts Mon 10 Aug');
   assert.equal(notice.zhTitle, '2026/27 第 1 学期将于 8 月 10 日（周一）开始');
+  assert.match(notice.body, /NUSMods/);
 
   await env.KV.delete('term:reminded');
   setProfile({ term: { acadYear: '2026/2027', semester: 1 } });
@@ -1265,8 +1257,10 @@ test('a retried semester reminder reads the profile again: imported since, nothi
     const before = fcm.sent.length;
     clock(start + 15 * 60_000);
     assert.equal(await remindTerm(env, Date.now()), 1);
-    assert.equal(fcm.sent[before].data.title, fcm.sent[before].data.zhTitle);
-    assert.match(fcm.sent[before].data.title, /学期/);
+    assert.deepEqual(fcm.sent[before].data, { kind: 'term' });
+    const { notice } = await (await call('/api/me/notice', { token: phone })).json();
+    assert.equal(notice.title, notice.zhTitle);
+    assert.match(notice.title, /学期/);
 
     await env.KV.delete('term:reminded');
     setProfile({});
@@ -1284,12 +1278,6 @@ test('a retried semester reminder reads the profile again: imported since, nothi
     globalThis.fetch = real;
     console.error = quiet;
   }
-});
-
-test('which apps fetch the reminder words themselves: Android from 2.5.0', () => {
-  for (const c of ['android/2.5.0', 'android/2.5.0-beta.1', 'android/2.10.0', 'android/3.0.0']) assert.equal(fetchesNotice(c), true, c);
-  for (const c of ['android/2.4.2', 'android/2.4.10', 'android/1.9.9', 'mac/3.0.0', 'web', null, ''])
-    assert.equal(fetchesNotice(c), false, String(c));
 });
 
 test('the access token is kept in the isolate: one KV read, not one per push batch', async () => {

@@ -223,8 +223,8 @@ build remains the end-to-end check.
 trip alarms. From 10:00 Singapore time in the seven days before an
 ordinary semester, it looks for accounts with imported trips and no
 timetable for that term or a later one. It respects the account
-language. Android from 2.5.0 can fetch the notice after a bare `term`
-message. Older clients receive the words. The term topic expires
+language. Android receives a bare `term` message and fetches the
+notice. Other clients receive the words. The term topic expires
 after two days.
 
 The cron stores progress in `term:reminded` before sending, pairs

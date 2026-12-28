@@ -1,18 +1,14 @@
-import type { Answer, Env, ResolveInput } from './types.ts';
+import type { Env } from './types.ts';
 import { sgt } from './config.ts';
-import { venueAt, venueLabel, venueToStop } from './timetable/nusmods.ts';
 import { appVersion, authConfigured, getSession, readFeedAuthEarly } from './feeds/auth.ts';
 import { candidates, lookUp, parseVersion, versionString } from './feeds/appversion.ts';
 import { fmsConfigured, getBuses } from './feeds/fms.ts';
-import { shortStop } from './answer/format.ts';
-import { boardAsOf, boardAt, displayName, indexGraph, nearStopWalks } from './answer/resolve.ts';
+import { boardAsOf, boardAt, displayName, indexGraph } from './answer/resolve.ts';
 import { serviceEndsAt, serviceResumesAt, stoppedReason } from './answer/hours.ts';
 import { campusReply, ROUTE_COLORS } from './map/campus.ts';
 import { busesOnLine, lineStops, trackedBuses } from './map/buses.ts';
-import { stopPairs } from './map/pairs.ts';
 import { adminStats, canReadAppVersion, handleDeleteReport, handleDismissCrash, holdsHealthToken, isOperator } from './ops/admin.ts';
 import { handleCollect } from './ops/collect.ts';
-import { handleWhere } from './ops/where.ts';
 import { handleAppError } from './ops/apperrors.ts';
 import { handleClientTimings, sayWhetherTimed } from './ops/timings.ts';
 import { handlePasskey } from './accounts/passkey.ts';
@@ -32,7 +28,6 @@ import { landingPage } from './site/landing.ts';
 import { sitePage, visitCounter, withCounter } from './site/page.ts';
 import { markShell, serviceWorker, shellOn } from './site/shell.ts';
 import { handleMap } from './map/map.ts';
-import { landmark, targetStops } from './answer/landmarks.ts';
 import { ACCOUNTS_DOWN, callerOrDown, d1Unavailable, recentCallerFor } from './accounts/access.ts';
 import { fcmEnabled } from './push/push.ts';
 import { webPushEnabled } from './push/webpush.ts';
@@ -45,7 +40,7 @@ import { appSiteAssociation, markBeta, movedApi, movedPage, preloadChinese } fro
 import { isBeta, linkOrigin } from './origin.ts';
 import { noteLegacy } from './ops/legacy.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
-import { type MeDeps, answerFor, arrivedAnswer, collectArrivals, needsSetupAnswer } from './answer/answer.ts';
+import { type MeDeps, answerFor, arrivedAnswer, collectArrivals } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
 import { duringRequest, outliveRequest } from './afterwards.ts';
 import { RequestTiming, arrive, inBackground, keepTiming, timed, withTimedBindings, withTiming } from './timing.ts';
@@ -53,87 +48,10 @@ import { exposureOf, isMePath, limitedPerIp, policyOf, routeLabel, serverTiming,
 import { overLimit, retryAfter } from './limits.ts';
 import type { Lang } from './i18n.ts';
 
-let stopPairsMemo: ReturnType<typeof stopPairs> | null = null;
-
 export { GRAPH, answerFor, arrivedAnswer, collectArrivals, coordsFrom, numParam };
 export { Trip } from './push/tripdo.ts';
 export { TimelapseRecorder } from './map/timelapsedo.ts';
 export { FeedGate } from './feeds/feedgate.ts';
-
-function resolveDestination(url: URL) {
-  const idx = indexGraph(GRAPH);
-  const raw = url.searchParams.get('to')?.trim().toUpperCase() || null;
-  const fromRaw = url.searchParams.get('from')?.trim().toUpperCase() || null;
-  const from = fromRaw && idx.byCode.has(fromRaw) ? fromRaw : null;
-  if (!raw) return null;
-
-  const stop = idx.byCode.get(raw);
-  if (stop)
-    return { to: stop.code, also: [] as string[], from, label: shortStop(stop.name, 14), at: null, near: nearStopWalks(GRAPH, stop.code) };
-  const lm = landmark(raw);
-  if (lm) {
-    const t = targetStops(raw);
-    return { to: t.to, also: t.also, from, label: lm.name, at: null };
-  }
-
-  const venue = venueToStop(raw);
-  if (venue) return { to: venue.stop, also: [] as string[], from, label: venueLabel(raw), at: venueAt(raw) };
-  return null;
-}
-
-const shownAnswer = ({ boarding: _boarding, boardBy: _boardBy, ...shown }: Answer): Answer => shown;
-
-async function handleNext(url: URL, env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
-  const { lat, lon } = coordsFrom(url);
-
-  const dest = resolveDestination(url);
-  const to = dest?.to ?? null;
-  const originCode = dest?.from ?? null;
-
-  if (lat === null && to === null && originCode === null) {
-    return json(needsSetupAnswer(nowMs));
-  }
-
-  const input: ResolveInput = {
-    lat,
-    lon,
-    to,
-    toAlso: dest?.also,
-    originCode,
-    destAt: dest?.at ?? null,
-    ...(dest?.near ? { endWalkByStopS: dest.near } : {}),
-    ...(url.searchParams.get('public') === '1' ? { publicBuses: true } : {}),
-  };
-  return json(shownAnswer(await answerFor(env, ctx, input, dest?.label ?? null, nowMs)));
-}
-
-async function handleTrip(url: URL, env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
-  const dest = resolveDestination(url);
-  if (!dest) return json({ error: 'unknown destination: pass ?to= a stop or venue code' }, 400);
-  const { lat, lon } = coordsFrom(url);
-  if (lat === null && !dest.from) {
-    return json({ error: 'pass lat and lon, or ?from= a stop code' }, 400);
-  }
-  return json(
-    shownAnswer(
-      await answerFor(
-        env,
-        ctx,
-        {
-          lat,
-          lon,
-          to: dest.to,
-          toAlso: dest.also,
-          originCode: lat === null ? dest.from : null,
-          destAt: dest.at,
-          ...(dest.near ? { endWalkByStopS: dest.near } : {}),
-        },
-        dest.label,
-        nowMs,
-      ),
-    ),
-  );
-}
 
 async function probeAuth(env: Env, nowMs: number): Promise<Record<string, unknown>> {
   if (!authConfigured(env)) return { ok: false, reason: 'auth not configured' };
@@ -487,10 +405,6 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
           'cache-control': 'public, max-age=300',
           ...CORS,
         });
-      case '/api/next':
-        return await handleNext(url, env, ctx, nowMs);
-      case '/api/trip':
-        return await handleTrip(url, env, ctx, nowMs);
       case '/api/health':
         return await handleHealth(req, url, env, nowMs);
       case '/api/status.json':
@@ -506,8 +420,6 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       }
       case '/api/admin/collect':
         return await handleCollect(req, env, nowMs);
-      case '/api/admin/where':
-        return await handleWhere(req, url, env, nowMs);
       case '/api/admin/crashes/dismiss':
         return await handleDismissCrash(req, env, nowMs);
       case '/api/admin/reports/delete':
@@ -518,8 +430,6 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
         return await handleClientTimings(req, env, nowMs);
       case '/api/campus':
         return await handleCampus(req);
-      case '/api/stops/pairs':
-        return await jsonCached(req, (stopPairsMemo ??= stopPairs(GRAPH)), 3600, 'private');
       case '/api/arrivals':
         return await handleArrivals(url, env, ctx, nowMs);
       case '/api/buses':
@@ -529,6 +439,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       case '/api/lines':
         return await handleLines(env, ctx, nowMs);
       default:
+        if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
         if (env.ASSETS && (req.method === 'GET' || req.method === 'HEAD')) {
           if (url.pathname === '/') return markBeta(preloadChinese(await landingPage(req, env.ASSETS, env, nowMs, ctx)), env);
           if (signInFirst(req, url))

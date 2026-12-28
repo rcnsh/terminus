@@ -53,7 +53,7 @@ async function abandon(w, { reached, go }, { method = 'POST', path, body, form, 
   await reached;
   let over = false;
   const rest = ctx.settle().then(() => (over = true));
-  assert.equal((await w.get('/api/auth/config')).status, 200);
+  assert.equal((await w.get('/api/status.json')).status, 200);
   assert.equal(over, false, 'the runtime is told that there is more to do');
   go();
   await rest;

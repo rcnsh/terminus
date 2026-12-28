@@ -380,18 +380,18 @@ test("requests made with an API key are counted against it only while switched o
   );
   insert.run('k1', 'u1', await hashToken('tk_one'), 'Bot', '_one', now - DAY, null);
   insert.run('k2', 'u2', await hashToken('tk_two'), 'Script', '_two', now - 2 * DAY, null);
-  const ask = (key) => send(env, '/api/stops/pairs', { headers: { 'x-api-key': key } });
+  const ask = (key) => send(env, '/api/campus', { headers: { 'x-api-key': key } });
 
   assert.equal((await ask('tk_one')).status, 200);
   assert.equal(ae.rows('apikey').length, 0, 'off');
   await send(env, '/api/admin/collect', { method: 'POST', body: { name: 'keys', on: true }, headers: { 'x-health-token': 'op' } });
   assert.equal((await ask('tk_one')).status, 200);
-  assert.equal((await send(env, '/api/stops/pairs?x=1')).status, 401, 'no key: nothing counted');
+  assert.equal((await send(env, '/api/campus?x=1')).status, 401, 'no key: nothing counted');
   env.RL_PUBLIC = { limit: async () => ({ success: false }) };
   assert.equal((await ask('tk_two')).status, 429);
   assert.deepEqual(ae.named('apikey'), [
-    { kind: 'apikey', keyId: 'k1', route: '/api/stops/pairs', outcome: 'ok', n: 1 },
-    { kind: 'apikey', keyId: 'k2', route: '/api/stops/pairs', outcome: 'limited', n: 1 },
+    { kind: 'apikey', keyId: 'k1', route: '/api/campus', outcome: 'ok', n: 1 },
+    { kind: 'apikey', keyId: 'k2', route: '/api/campus', outcome: 'limited', n: 1 },
   ]);
   assert.deepEqual(
     ae.rows('apikey').map((r) => r.indexes),

@@ -1,7 +1,6 @@
 import type { Env } from '../types.ts';
 import { TTL } from '../config.ts';
 import { inBackground } from '../timing.ts';
-import { probeAnswer } from '../whereabouts.ts';
 import { within } from '../within.ts';
 
 export class GateBusy extends Error {}
@@ -60,8 +59,6 @@ export class FeedGate {
   }
 
   async fetch(req: Request): Promise<Response> {
-    const probed = probeAnswer(req);
-    if (probed) return probed;
     const path = new URL(req.url).pathname;
     const body = (await req.json().catch(() => null)) as {
       freshMs?: unknown;

@@ -422,7 +422,7 @@ function resultOf({ id, taken, profile, temp, retaken, retried }) {
 
 async function startPinnedStub() {
   const stub = await startStub(PORTS.stub, { STUB_NOW: STARTS_AT });
-  const { headers } = await ask({ port: PORTS.stub, path: '/api/auth/config' });
+  const { headers } = await ask({ port: PORTS.stub, path: '/api/status.json' });
   return { ...stub, clockShiftMs: Date.parse(headers.date) - Date.now() };
 }
 
