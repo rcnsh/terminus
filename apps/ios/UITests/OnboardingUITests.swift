@@ -31,6 +31,24 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Get started"].waitForExistence(timeout: 5))
     }
 
+    func testATapSkipsTheFirstLaunchAndTheNextOpeningIsStill() {
+        let app = XCUIApplication.terminus(lang: "en", extra: ["TERMINUS_OPENED": "0", "TERMINUS_SLOW": "20"])
+        app.launch()
+        let button = app.buttons["welcome.start"]
+        XCTAssertFalse(button.waitForExistence(timeout: 3) && button.isHittable, "still playing")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(button.waitForExistence(timeout: 3))
+        XCTAssertTrue(button.isHittable)
+        shot("welcome-first-launch-skipped", app)
+        app.terminate()
+        app.launchEnvironment["TERMINUS_RESET"] = nil
+        app.launch()
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(button.isHittable, "the second opening does not play it again")
+        start(app)
+        XCTAssertTrue(app.buttons["home.PGP"].waitForExistence(timeout: 10))
+    }
+
     func testBackToWelcomeAndResume() {
         for (lang, theme) in [("en", "light"), ("zh", "dark")] {
             let app = XCUIApplication.terminus(lang: lang, theme: theme)

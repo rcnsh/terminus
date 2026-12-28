@@ -47,6 +47,10 @@ internal sealed class Move {
     open val leavingOnTop: Boolean
         get() = false
 
+    class Open : Move() {
+        override val lasts = SetupMotion.Open.links.ends()
+    }
+
     class Enter(val from: Showing) : Move() {
         override val lasts = SetupMotion.Enter.blocks.ends(SetupMotion.BLOCKS)
         override val leaving = from
@@ -111,6 +115,33 @@ internal object SetupMotion {
     const val LAST_BLOCK = BLOCKS - 1
 
     const val FADE_MS = 180
+
+    object Open {
+        val tile = Piece(220)
+        val pole = Piece(320, starts = 140)
+        val flag = Piece(320, starts = 360)
+        val dot = Piece(220, starts = 600)
+        const val DOT_FROM = 0.5f
+        val climb = Piece(520, starts = 800, curve = InOut)
+        const val MARK_FROM = 0.95f
+        const val MARK_GROWS = 1.25f
+        val livery = Piece(560, starts = 900, curve = InOut)
+        val wordmark = Piece(400, starts = 1_240)
+        val tagline = Piece(400, starts = 1_300)
+        val badges = Piece(400, starts = 1_360)
+        val start = Piece(400, starts = 1_410)
+        val language = Piece(300, starts = 1_410)
+        val signIn = Piece(400, starts = 1_450)
+        val links = Piece(400, starts = 1_490)
+        const val RISE = 12f
+        const val BUTTONS_WORK_MS = 1_500f
+
+        fun markScale(ms: Float): Float {
+            val climbed = climb.at(ms)
+            val settled = MARK_FROM + (1f - MARK_FROM) * tile.at(ms)
+            return (settled + (1f - settled) * climbed) * (MARK_GROWS + (1f - MARK_GROWS) * climbed)
+        }
+    }
 
     object Enter {
         val stripes = Piece(360, gap = 12, curve = InOut)
