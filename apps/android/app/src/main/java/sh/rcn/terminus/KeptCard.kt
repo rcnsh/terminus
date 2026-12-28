@@ -3,6 +3,7 @@ package sh.rcn.terminus
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.isOld
 
 object KeptCard {
@@ -11,6 +12,24 @@ object KeptCard {
     private const val LIST_GOOD_FOR_MS = 15 * 60_000L
     private const val CLOCK_SLACK_MS = 60_000L
     private val SINGAPORE = ZoneOffset.ofHours(8)
+
+    data class Standing(val expired: Boolean, val earlierDay: Boolean, val refreshFailed: Boolean) {
+        val old: Boolean
+            get() = expired || earlierDay
+
+        val unconfirmed: Boolean
+            get() = old || refreshFailed
+
+        fun live(journey: Journey): Boolean = journey.live && !unconfirmed
+
+        fun checked(at: Long?, clock: (Long) -> String): String? =
+            at?.takeIf { unconfirmed }?.let { L.s(R.string.unconfirmed_checked, clock(it)) }
+    }
+
+    fun standing(answer: NextAnswer, now: Long, error: String? = null): Standing =
+        Standing(isOld(answer, now), fromEarlierDay(answer, now), answer.refreshFailed || isFailure(error))
+
+    fun isFailure(error: String?): Boolean = error != null && error != UPDATING
 
     fun tripOverAt(answer: NextAnswer): Long? {
         val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }
@@ -26,7 +45,7 @@ object KeptCard {
 
     private fun fromEarlierDay(answer: NextAnswer, now: Long): Boolean = hiddenFrom(answer)?.let { now >= it } ?: false
 
-    fun old(answer: NextAnswer, now: Long): Boolean = isOld(answer, now) || fromEarlierDay(answer, now)
+    fun old(answer: NextAnswer, now: Long): Boolean = standing(answer, now).old
 
     private fun midnightAfter(ms: Long): Long =
         Instant.ofEpochMilli(ms).atOffset(SINGAPORE).truncatedTo(ChronoUnit.DAYS).plusDays(1).toInstant().toEpochMilli()

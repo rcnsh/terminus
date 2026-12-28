@@ -333,6 +333,7 @@ class Store(context: Context) {
                     .putLong(KEY_ASKED, askedAtMs)
                     .putInt(KEY_REFRESH_FAILS, 0)
                     .remove(KEY_ERROR)
+                    .remove(KEY_FAILED)
             }
             runCatching { Shortcuts.update(app, answer.places) }
         }
@@ -388,15 +389,27 @@ class Store(context: Context) {
     fun lastAnswer(): Pair<NextAnswer, Long>? {
         val raw = prefs.getString(KEY_ANSWER, null) ?: return null
         val answer = runCatching { NextAnswer.parse(JSONObject(raw)) }.getOrNull() ?: return null
-        return answer to prefs.getLong(KEY_FETCHED, 0)
+        return answer.copy(refreshFailed = prefs.getBoolean(KEY_FAILED, false)) to prefs.getLong(KEY_FETCHED, 0)
     }
+
+    fun refreshFailed(askedAtMs: Long, sentWith: String): Boolean =
+        synchronized(Store) {
+            val kept = prefs.getLong(KEY_ASKED, 0)
+            val answered = askedAtMs < kept && kept <= System.currentTimeMillis()
+            if (token != sentWith || answered || prefs.getBoolean(KEY_FAILED, false)) return false
+            prefs.edit { putBoolean(KEY_FAILED, true) }
+            true
+        }
 
     fun answerKept(): Pair<String, Long>? =
         synchronized(Store) { prefs.getString(KEY_ANSWER, null)?.let { it to prefs.getLong(KEY_FETCHED, 0) } }
 
     var lastError: String?
         get() = prefs.getString(KEY_ERROR, null)
-        set(value) = prefs.edit { putString(KEY_ERROR, value) }
+        set(value) = prefs.edit {
+            putString(KEY_ERROR, value)
+            if (KeptCard.isFailure(value)) putBoolean(KEY_FAILED, true)
+        }
 
     var lastUpdateCheck: Long
         get() = prefs.getLong(KEY_UPDATE_CHECK, 0)
@@ -605,6 +618,7 @@ class Store(context: Context) {
         private const val KEY_ANSWER = "answer"
         private const val KEY_FETCHED = "fetched"
         private const val KEY_ERROR = "error"
+        private const val KEY_FAILED = "refresh-failed"
         private const val KEY_LEAVE_ALERTS = "leave-alerts"
         private const val KEY_LIVE = "live-updates"
         private const val KEY_DEST_USE = "destination-uses"
@@ -646,6 +660,7 @@ class Store(context: Context) {
                 KEY_FETCHED,
                 KEY_ASKED,
                 KEY_ERROR,
+                KEY_FAILED,
                 KEY_DAY,
                 KEY_DAY_AT,
                 KEY_DAY_OUT,

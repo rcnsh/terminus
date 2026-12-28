@@ -189,21 +189,10 @@ object LeaveAlerts {
         val fmt = { ms: Long -> clock(ctx, ms) }
         val card = answer.card
         val ride = card?.ride?.takeIf { card.phase == "riding" }
-        val after = card?.phase == "riding" || card?.phase == "missed" || card?.gone == true
-        val (title, said) =
-            when {
-                after -> (card?.line ?: answer.label) to answer.detail
-                else -> (answer.leaveHeadline(now) ?: return false) to (answer.catchLine ?: answer.destLabel.orEmpty())
-            }
+        val after = pastLeaving(card)
         val store = Store(ctx)
-        val body =
-            if (card?.staleAtMs?.let { now >= it } == true) {
-                store.lastAnswer()?.second?.let {
-                    listOf(L.s(R.string.unconfirmed_checked, fmt(it)), said).filter { s -> s.isNotEmpty() }.joinToString(" · ")
-                } ?: said
-            } else {
-                said
-            }
+        val unchecked = KeptCard.standing(answer, now).checked(store.lastAnswer()?.second, fmt)
+        val (title, body) = words(answer, unchecked, now) ?: return false
         val where = listOfNotNull(answer.destLabel, answer.classAtMs?.let { L.s(answer.startsRes, fmt(it)) }).joinToString(" · ")
         val open = ctx.pendingOpenApp()
         val moment =
@@ -223,13 +212,22 @@ object LeaveAlerts {
                 .setCategory(android.app.Notification.CATEGORY_REMINDER)
                 .setOnlyAlertOnce(!alert)
                 .apply { answer.classAtMs?.let { setTimeoutAfter((it - now).coerceAtLeast(60_000)) } }
-                .apply { ride?.let { RideStyle.apply(ctx, this, card, it, now) } }
+                .apply { ride?.let { RideStyle.apply(ctx, this, card, it, now, unchecked) } }
                 .apply { skipAction(ctx, answer, now)?.let { addAction(it) } }
                 .build()
         nm.notify(NOTIFICATION_ID, n)
         val redraw = ride?.let { RideStyle.nextRedrawAt(it, now) }?.plus(1_000)
         if (redraw != null) setAlarm(ctx, ACTION_RIDE, redraw) else cancelAlarm(ctx, ACTION_RIDE)
         return true
+    }
+
+    private fun pastLeaving(card: Card?): Boolean = card?.phase == "riding" || card?.phase == "missed" || card?.gone == true
+
+    internal fun words(answer: NextAnswer, unchecked: String?, now: Long): Pair<String, String>? {
+        val (title, said) =
+            if (pastLeaving(answer.card)) (answer.card?.line ?: answer.label) to answer.detail
+            else (answer.leaveHeadline(now) ?: return null) to (answer.catchLine ?: answer.destLabel.orEmpty())
+        return title to listOfNotNull(unchecked, said).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
     private fun skipAction(ctx: Context, answer: NextAnswer, now: Long): android.app.Notification.Action? {

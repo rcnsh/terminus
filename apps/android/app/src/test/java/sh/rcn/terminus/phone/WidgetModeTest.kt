@@ -175,4 +175,19 @@ class WidgetModeTest {
         answers("/api/me/next", 500, """{"error":"No buses today"}""")
         assertEquals("No buses today.", says)
     }
+
+    @Test
+    fun aPlaceNotRefreshedStaysMarkedThroughARetryUntilItIsAnswered() = widget {
+        taps(com3)
+        answers("/api/me/next", 200, answer)
+        assertNull(kept[WidgetModes.MODE_FAILED])
+        taps(com3)
+        answers("/api/me/next", 500, "{}")
+        assertEquals(true, kept[WidgetModes.MODE_FAILED])
+        taps(com3)
+        assertEquals(UPDATING, says)
+        assertEquals(true, kept[WidgetModes.MODE_FAILED])
+        answers("/api/me/next", 200, answer)
+        assertNull(kept[WidgetModes.MODE_FAILED])
+    }
 }

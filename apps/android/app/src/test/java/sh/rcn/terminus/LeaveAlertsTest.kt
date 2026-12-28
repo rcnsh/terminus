@@ -160,4 +160,16 @@ class LeaveAlertsTest {
         assertEquals(Step.Cancel, run(a, State(true, classAt), now, showing = true).first)
         assertEquals(Step.Keep, run(a, fresh, now).first)
     }
+
+    @Test
+    fun aReminderFromAnAnswerThatWasNotRefreshedSaysSo() {
+        val a = golden("class-bus")
+        val old = a.card!!.staleAtMs!!
+        fun body(a: NextAnswer, now: Long) = LeaveAlerts.words(a, KeptCard.standing(a, now).checked(0) { "09:01" }, now)!!
+        val good = body(a, old - 1)
+        assertEquals(a.leaveHeadline(old - 1) to a.catchLine, good)
+        val unconfirmed = good.first to "Not confirmed · last checked 09:01 · ${good.second}"
+        assertEquals(unconfirmed, body(a.copy(refreshFailed = true), old - 1))
+        assertEquals(unconfirmed, body(a, old))
+    }
 }

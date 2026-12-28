@@ -9,6 +9,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.ui.roadFor
+import sh.rcn.terminus.widget.UPDATING
 
 class KeptCardTest {
     private fun at(iso: String) = Instant.parse(iso).toEpochMilli()
@@ -218,5 +220,52 @@ class KeptCardTest {
         prefs.taken(prefs.press("2026-08-27", all[2], off = true))
         prefs.keepDay(raw, prefs.numberNextDay(), listAt, "en")
         assertEquals("a new list is whole", all, kept())
+    }
+
+    @Test
+    fun expiryAnEarlierDayAndAFailedRefreshAreToldApart() {
+        val midnight = at("2026-08-27T16:00:00Z")
+        val none = KeptCard.Standing(expired = false, earlierDay = false, refreshFailed = false)
+        assertEquals(none, KeptCard.standing(classBus, staleAt - 1))
+        assertEquals(none.copy(expired = true), KeptCard.standing(classBus, staleAt))
+        val neverStale = classBus.copy(card = classBus.card!!.copy(staleAtMs = null, phase = "idle"))
+        assertEquals(none, KeptCard.standing(neverStale, midnight - 1))
+        assertEquals(none.copy(earlierDay = true), KeptCard.standing(neverStale, midnight))
+        val failed = classBus.copy(refreshFailed = true)
+        assertEquals(none.copy(refreshFailed = true), KeptCard.standing(failed, staleAt - 1))
+        assertEquals(none.copy(expired = true, refreshFailed = true), KeptCard.standing(failed, staleAt))
+        assertEquals(none.copy(refreshFailed = true), KeptCard.standing(classBus, staleAt - 1, "Offline"))
+        assertEquals("a refresh under way has not failed", none, KeptCard.standing(classBus, staleAt - 1, UPDATING))
+        assertTrue("but one that failed before it still has", KeptCard.standing(failed, staleAt - 1, UPDATING).refreshFailed)
+        assertTrue("an answer with no card", KeptCard.standing(noCard, staleAt - 1).expired)
+    }
+
+    @Test
+    fun onlyACurrentAnswerIsLive() {
+        val place = NextAnswer.parse(json("place"))
+        val journey = place.card!!.journey!!
+        val old = place.card.staleAtMs!!
+        assertTrue(journey.live)
+        assertTrue(KeptCard.standing(place, old - 1).live(journey))
+        assertFalse("expired", KeptCard.standing(place, old).live(journey))
+        assertFalse("not refreshed", KeptCard.standing(place.copy(refreshFailed = true), old - 1).live(journey))
+        assertFalse("an estimate never is", KeptCard.standing(place, old - 1).live(journey.copy(live = false)))
+        for (live in listOf(true, false)) assertEquals(live, roadFor(journey, old - 1, live).bus!!.live)
+    }
+
+    @Test
+    fun aFailedRefreshNeitherHidesNorAgesTheAnswerOrToday() {
+        val midnight = at("2026-08-27T16:00:00Z")
+        val failed = classBus.copy(refreshFailed = true)
+        val listAt = staleAt - 60_000
+        for (now in listOf(staleAt - 1, staleAt, midnight - 1, midnight)) {
+            assertEquals(KeptCard.old(classBus, now), KeptCard.old(failed, now))
+            assertEquals(KeptCard.oldFrom(classBus, now), KeptCard.oldFrom(failed, now))
+            assertEquals(KeptCard.toShow(classBus, now) == null, KeptCard.toShow(failed, now) == null)
+            assertEquals(LiveService.showable(classBus, now) == null, LiveService.showable(failed, now) == null)
+            assertEquals(KeptCard.todayOld(listAt, now, classBus), KeptCard.todayOld(listAt, now, failed))
+            assertEquals(KeptCard.widgetTodayOld(listAt, now, classBus), KeptCard.widgetTodayOld(listAt, now, failed))
+            assertEquals(KeptCard.todayOldFrom(listAt, now, classBus), KeptCard.todayOldFrom(listAt, now, failed))
+        }
     }
 }

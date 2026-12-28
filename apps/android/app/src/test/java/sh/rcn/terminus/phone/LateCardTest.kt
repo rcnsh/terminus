@@ -11,6 +11,7 @@ import sh.rcn.terminus.Store
 import sh.rcn.terminus.Suggestion
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.widget.UPDATING
 
 class LateCardTest {
     private val state
@@ -251,6 +252,42 @@ class LateCardTest {
         assertTrue("asked again after the choice", asked !== old)
         asked.says(card("chosen"))
         assertEquals("chosen", shown())
+        close(p.vm)
+    }
+
+    @Test
+    fun aFailedRefreshIsKeptWithTheAnswerForTheWidgetsAndTheNextOpening() {
+        val store = Store(p.app)
+        val marked = { store.lastAnswer()!!.first.refreshFailed }
+        assertFalse(marked())
+        asksForACard().reply.complete(Reply(0, "", lost = true))
+        Net.settle()
+        assertTrue(marked())
+        assertNull("the widgets own refresh is not said to have failed", store.lastError)
+        store.lastError = UPDATING
+        assertTrue("a retry under way confirms nothing", marked())
+        store.lastError = null
+        p.reopen(killed = true)
+        assertTrue(state.answers.getValue(Target.Plan).refreshFailed)
+        p.cards().single().says(card("answered"))
+        assertFalse(marked())
+        assertFalse(state.answers.getValue(Target.Plan).refreshFailed)
+        store.lastError = "Offline"
+        assertTrue("a widget's failed refresh too", marked())
+        close(p.vm)
+    }
+
+    @Test
+    fun aFailureOlderThanTheAnswerKeptDoesNotMarkIt() {
+        val store = Store(p.app)
+        val asked = System.currentTimeMillis()
+        store.saveAnswer(card("kept"), asked, sentWith = "A", askedAtMs = asked)
+        assertFalse(store.refreshFailed(asked - 1, "A"))
+        assertFalse("another account's", store.refreshFailed(asked, "B"))
+        assertFalse(store.lastAnswer()!!.first.refreshFailed)
+        assertTrue(store.refreshFailed(asked, "A"))
+        assertFalse("marked once", store.refreshFailed(asked, "A"))
+        assertTrue(store.lastAnswer()!!.first.refreshFailed)
         close(p.vm)
     }
 }

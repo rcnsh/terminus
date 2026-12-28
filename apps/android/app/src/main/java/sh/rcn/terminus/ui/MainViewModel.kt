@@ -985,16 +985,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             throw e
         } catch (e: UpdateRequired) {
             noCard()
+            keepFailure(s.target, token, askedAtMs)
             _state.update { it.refreshFailed(s.target).copy(loading = false, error = null, updateRequired = true) }
         } catch (e: ApiError) {
             noCard()
             val signedOut = rejected(e, token) || e.status == 401
+            if (!signedOut) keepFailure(s.target, token, askedAtMs)
             _state.update {
                 if (signedOut || order.isOld(s.target, ask)) it.copy(loading = false)
                 else it.refreshFailed(s.target).copy(loading = false, error = e.message)
             }
         } catch (e: ParseError) {
             noCard()
+            keepFailure(s.target, token, askedAtMs)
             _state.update {
                 if (order.isOld(s.target, ask)) return@update it.copy(loading = false)
                 it.refreshFailed(s.target)
@@ -1005,6 +1008,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (e: Exception) {
             noCard()
+            keepFailure(s.target, token, askedAtMs)
             _state.update {
                 if (order.isOld(s.target, ask)) it.copy(loading = false)
                 else it.refreshFailed(s.target).copy(loading = false, error = L.s(R.string.offline))
@@ -1012,6 +1016,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (dayJob?.isActive != true) noDay()
         return false
+    }
+
+    private fun keepFailure(target: Target, token: String, askedAtMs: Long) {
+        if (target == Target.Plan && store.refreshFailed(askedAtMs, token)) redrawLater(getApplication())
     }
 
     private fun overtaken(): Boolean {

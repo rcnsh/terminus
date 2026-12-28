@@ -19,6 +19,7 @@ import androidx.core.net.toUri
 import androidx.core.os.BundleCompat
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
@@ -107,6 +108,7 @@ object WidgetModes {
     val MODE_JSON = stringPreferencesKey("mode-json")
     val MODE_FETCHED = longPreferencesKey("mode-fetched")
     val MODE_ERROR = stringPreferencesKey("mode-error")
+    val MODE_FAILED = booleanPreferencesKey("mode-failed")
 
     fun forget(prefs: MutablePreferences) {
         for (k in
@@ -117,6 +119,7 @@ object WidgetModes {
                 MODE_JSON,
                 MODE_FETCHED,
                 MODE_ERROR,
+                MODE_FAILED,
                 NearbySwap.FROM,
                 NearbySwap.TO,
                 NearbySwap.AT,
@@ -202,6 +205,7 @@ object WidgetModes {
             if (!same) {
                 it.remove(MODE_JSON)
                 it.remove(MODE_FETCHED)
+                it.remove(MODE_FAILED)
             }
         }
         redrawWidgets(ctx)
@@ -261,8 +265,10 @@ object WidgetModes {
                     it[MODE_JSON] = json.toString()
                     it[MODE_FETCHED] = System.currentTimeMillis()
                     it.remove(MODE_ERROR)
+                    it.remove(MODE_FAILED)
                 }
                 .onFailure { e ->
+                    it[MODE_FAILED] = true
                     it[MODE_ERROR] =
                         when {
                             e is ApiError && e.status == 400 && mode == Mode.Nearby -> L.s(R.string.turn_on_location)

@@ -25,7 +25,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.clock
-import sh.rcn.terminus.widget.isOld
 import sh.rcn.terminus.widget.redrawWidgets
 
 class LiveService : Service() {
@@ -130,6 +129,8 @@ class LiveService : Service() {
         super.onDestroy()
     }
 
+    internal data class Words(val title: String?, val text: String?, val big: String, val countdownAt: Long?)
+
     companion object {
         const val CHANNEL = "live"
         private const val NOTIFICATION_ID = 2
@@ -179,7 +180,9 @@ class LiveService : Service() {
             listOfNotNull(answer?.card?.remindAtMs, answer?.refreshAtMs).filter { it > now }.minOrNull()?.coerceAtLeast(now + MIN_WAKE_MS)
 
         internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? =
-            KeptCard.toShow(kept, now)?.takeIf { answer -> !isOld(answer, now) || KeptCard.tripOverAt(answer)?.let { now < it } ?: true }
+            KeptCard.toShow(kept, now)?.takeIf { answer ->
+                !KeptCard.old(answer, now) || KeptCard.tripOverAt(answer)?.let { now < it } ?: true
+            }
 
         internal fun countdownAt(answer: NextAnswer): Long? {
             val card = answer.card
@@ -220,57 +223,53 @@ class LiveService : Service() {
             if (answer == null) return b.setContentTitle("terminus").setContentText(L.s(R.string.checking)).build()
             val card = answer.card
             val fmt = { ms: Long -> clock(ctx, ms) }
-            val unconfirmed =
-                if (isOld(answer, now)) Store(ctx).lastAnswer()?.second?.let { L.s(R.string.unconfirmed_checked, fmt(it)) } else null
+            val standing = KeptCard.standing(answer, now)
+            val unchecked = standing.checked(Store(ctx).lastAnswer()?.second, fmt)
             if (
                 android.os.Build.VERSION.SDK_INT >= 36 &&
                     android.os.Build.VERSION.SDK_INT_FULL >= android.os.Build.VERSION_CODES_FULL.BAKLAVA_1 &&
                     card?.phase in TRIP_PHASES
             ) {
                 b.setRequestPromotedOngoing(true)
-                if (unconfirmed == null) card?.glance?.let { b.setShortCriticalText(it) }
+                if (!standing.old) card?.glance?.let { b.setShortCriticalText(it) }
             }
             val ride = card?.ride
             if (card != null && card.phase == "riding" && ride != null) {
                 b.setSubText(answer.destLabel)
-                RideStyle.apply(ctx, b, card, ride, now)
-                if (unconfirmed != null) b.setContentText(listOf(unconfirmed, ride.nextText(now)).joinToString(" · "))
+                RideStyle.apply(ctx, b, card, ride, now, unchecked)
                 return b.build()
             }
+            val words = words(answer, standing, unchecked, now, fmt)
+            b.setContentTitle(words.title).setContentText(words.text).setStyle(Notification.BigTextStyle().bigText(words.big))
+            if (answer.isClassPlan)
+                b.setSubText(listOfNotNull(answer.destLabel, answer.classAtMs?.let { L.s(answer.startsRes, fmt(it)) }).joinToString(" · "))
+            else answer.destLabel?.let { b.setSubText(it) }
+            return b.countdownTo(words.countdownAt, now).build()
+        }
 
+        internal fun words(answer: NextAnswer, standing: KeptCard.Standing, unchecked: String?, now: Long, fmt: (Long) -> String): Words {
+            val card = answer.card
+            val old = standing.old
+            val countdownAt = countdownAt(answer).takeIf { !old }
+            fun text(usable: String?) =
+                if (old) unchecked ?: usable else listOfNotNull(unchecked, usable).filter { it.isNotEmpty() }.joinToString(" · ")
+            fun lines(vararg parts: String?) = parts.filterNotNull().joinToString("\n")
             if (answer.isClassPlan) {
                 val catch = answer.catchLine
                 val gone = card?.gone == true && card.line != null
-                val head =
-                    if (gone) card?.line
-                    else if (unconfirmed != null) card?.leaveBy ?: answer.leaveHeadline(now) else answer.leaveHeadline(now)
-                b.setContentTitle(head)
-                    .setContentText(unconfirmed ?: if (gone) card?.phaseText ?: catch else catch)
-                    .setStyle(
-                        Notification.BigTextStyle()
-                            .bigText(
-                                listOfNotNull(
-                                        unconfirmed,
-                                        card?.phaseText.takeIf { gone },
-                                        catch,
-                                        answer.leaveNote.takeIf { unconfirmed == null },
-                                        answer.goNowLine.takeIf { unconfirmed == null },
-                                    )
-                                    .joinToString("\n")
-                            )
-                    )
-                    .setSubText(
-                        listOfNotNull(answer.destLabel, answer.classAtMs?.let { L.s(answer.startsRes, fmt(it)) }).joinToString(" · ")
-                    )
-                return b.countdownTo(countdownAt(answer).takeIf { unconfirmed == null }, now).build()
+                val title =
+                    when {
+                        gone -> card?.line
+                        old -> card?.leaveBy ?: answer.leaveHeadline(now)
+                        else -> answer.leaveHeadline(now)
+                    }
+                val phase = card?.phaseText.takeIf { gone }
+                val big = lines(unchecked, phase, catch, answer.leaveNote.takeIf { !old }, answer.goNowLine.takeIf { !old })
+                return Words(title, text(phase ?: catch), big, countdownAt)
             }
+            val leave = answer.leaveText(now).takeIf { !old }
             val title = if (answer.arrived) answer.label else answer.clockLabel(fmt)
-            val leave = answer.leaveText(now).takeIf { unconfirmed == null }
-            b.setContentTitle(title)
-                .setContentText(unconfirmed ?: leave ?: answer.detail)
-                .setStyle(Notification.BigTextStyle().bigText(listOfNotNull(unconfirmed ?: leave, answer.detail).joinToString("\n")))
-            answer.destLabel?.let { b.setSubText(it) }
-            return b.countdownTo(countdownAt(answer).takeIf { unconfirmed == null }, now).build()
+            return Words(title, text(leave ?: answer.detail), lines(unchecked, leave, answer.detail), countdownAt)
         }
     }
 }

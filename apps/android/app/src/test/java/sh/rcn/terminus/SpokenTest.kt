@@ -190,4 +190,15 @@ class SpokenTest {
             TestStrings.install()
         }
     }
+
+    @Test
+    fun aRefreshThatFailedIsSaidWithTheTimesStillGood() {
+        for (name in listOf("class-bus", "riding", "place")) {
+            val a = golden(name)
+            val now = a.card!!.staleAtMs!! - 1
+            val good = Spoken.summary(true, a, null, now, clock = clock)
+            assertEquals(name, "$good Offline.", Spoken.summary(true, a, "Offline", now, clock = clock))
+            assertEquals("$name: being checked", good, Spoken.summary(true, a, UPDATING, now, clock = clock))
+        }
+    }
 }
