@@ -934,6 +934,33 @@ test('one-off trips joined stop at the limit, the surviving ones first, past one
   assert.deepEqual(await join([trip('KV', 0)]), [trip('KV', 0), ...others.slice(1)], 'one for today stays');
 });
 
+test('a nearly full profile takes the pinned stops first, then each one-off trip there is room for', async () => {
+  const { env, db } = setup();
+  const now = Date.now();
+  db.exec("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'u@u.nus.edu', 0, 0)");
+  const long = { ...trip('KV', 2), label: 'x'.repeat(60) };
+  const from = { pinnedStops: ['UTOWN'], once: [trip('KV'), long, trip('KV', 3)] };
+  const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
+  const roomFor = (kept) => {
+    const base = { share: '', ...kept };
+    return PROFILE_LIMITS.bytes - bytes(base);
+  };
+  for (const [name, kept] of [
+    ['both short trips', { pinnedStops: ['UTOWN'], once: [from.once[0], from.once[2]] }],
+    ['one trip', { pinnedStops: ['UTOWN'], once: [from.once[0]] }],
+    ['the pinned stop alone', { pinnedStops: ['UTOWN'] }],
+    ['nothing', {}],
+  ]) {
+    const full = { share: 'x'.repeat(roomFor(kept)) };
+    const want = { ...full, ...kept };
+    assert.equal(bytes(want), PROFILE_LIMITS.bytes);
+    db._db.prepare("INSERT OR REPLACE INTO profiles VALUES ('u', ?, 5)").run(JSON.stringify(full));
+    await env.DB.batch(carryInto(env.DB, 'u', from, now, { sql: '1 = ?', params: [1] }));
+    assert.deepEqual(JSON.parse(db._db.prepare("SELECT json FROM profiles WHERE user_id = 'u'").get().json), want, name);
+    assert.deepEqual(withCarried(full, from, now), want, name);
+  }
+});
+
 test('pinned stops joined stop at the limit, and never at a profile the account could not save or read', async () => {
   const eight = GRAPH.stops.slice(0, 8).map((s) => s.code);
   const others = GRAPH.stops.slice(8, 16).map((s) => s.code);

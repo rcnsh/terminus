@@ -425,13 +425,21 @@ export function withCarried(profile: unknown, other: unknown, nowMs: number): un
   const own = carriedOf(profile, nowMs);
   const more = carriedOf(other, nowMs);
   const pinnedStops = [...new Set([...own.pinnedStops, ...more.pinnedStops])].slice(0, PROFILE_LIMITS.pinnedStops);
-  const once = [...own.once, ...more.once.filter((o) => !own.once.some((mine) => sameTrip(mine, o)))].slice(0, PROFILE_LIMITS.once);
-  const joined = {
-    ...(profile as object),
-    ...(pinnedStops.length > own.pinnedStops.length && { pinnedStops }),
-    ...(once.length > own.once.length && { once }),
+  let joined = profile as object;
+  const take = (carried: Partial<Carried>) => {
+    const next = { ...joined, ...carried };
+    if (!profileFits(next)) return false;
+    joined = next;
+    return true;
   };
-  return profileFits(joined) ? joined : profile;
+  if (pinnedStops.length > own.pinnedStops.length) take({ pinnedStops });
+  let { once } = own;
+  for (const trip of more.once) {
+    if (once.length >= PROFILE_LIMITS.once) break;
+    const longer = [...once, trip];
+    if (!once.some((o) => sameTrip(o, trip)) && take({ once: longer })) once = longer;
+  }
+  return joined;
 }
 
 const PINS_JOINED = `json((SELECT json_group_array(value) FROM (
@@ -449,11 +457,7 @@ const TRIPS_JOINED = `json((SELECT json_group_array(json(trip)) FROM (
 
 export function carryInto(db: D1Database, userId: string, from: unknown, nowMs: number, live: Live): D1PreparedStatement[] {
   const { pinnedStops, once } = carriedOf(from, nowMs);
-  if (!pinnedStops.length && !once.length) return [];
-  const carried = { ...(pinnedStops.length && { pinnedStops }), ...(once.length && { once }) };
-  const parts = [pinnedStops.length && `'$.pinnedStops', ${PINS_JOINED}`, once.length && `'$.once', ${TRIPS_JOINED}`].filter(Boolean);
-  const joined = `json_set(profiles.json, ${parts.join(', ')})`;
-  return [
+  const take = (carried: Partial<Carried>, joined: string) =>
     whileLive(
       db,
       `INSERT INTO profiles (user_id, json, updated) SELECT ?, ?, ? WHERE {live}
@@ -461,7 +465,10 @@ export function carryInto(db: D1Database, userId: string, from: unknown, nowMs: 
         WHERE CASE WHEN json_valid(profiles.json) THEN LENGTH(CAST(${joined} AS BLOB)) <= ${PROFILE_LIMITS.bytes} ELSE 0 END`,
       [userId, JSON.stringify(carried), nowMs],
       live,
-    ),
+    );
+  return [
+    ...(pinnedStops.length ? [take({ pinnedStops }, `json_set(profiles.json, '$.pinnedStops', ${PINS_JOINED})`)] : []),
+    ...once.map((trip) => take({ once: [trip] }, `json_set(profiles.json, '$.once', ${TRIPS_JOINED})`)),
   ];
 }
 
