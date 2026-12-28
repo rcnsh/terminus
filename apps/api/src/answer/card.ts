@@ -241,7 +241,7 @@ export function reasonsOf(a: MeAnswer, kind: CardKind, journey: Journey | null, 
 }
 
 export function titleOf(a: MeAnswer, h12: boolean): string {
-  const l = a.leave;
+  const l = busToCatch(a);
   if (l?.stale && l.svc && l.board) return `${named({ svc: l.svc, paid: l.paid })} · ${m().approx(clockAt(Date.parse(l.board), h12))}`;
   if (!timedAt(a)) return a.label;
   return `${a.label.split(' · ')[0]} · ${approx(roughly(a), clockAt(Date.parse(a.departsAt!), h12))}`;
@@ -610,7 +610,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
   const at = (t: string) => clockAt(Date.parse(t), h12);
   const short = (t: string, rough: boolean) => shortClock(Date.parse(t), h12, rough);
   const phase = trip.phase;
-  const l = phase === 'waiting' ? busToCatch(a) : (a.leave ?? null);
+  const l = phase === 'idle' || phase === 'due' ? (a.leave ?? null) : busToCatch(a);
   const est = (iso: string) => approx(roughLeave(l), at(iso));
   const svc = l?.svc ?? null;
   const marked = svc ? named({ svc, paid: l?.paid }) : null;

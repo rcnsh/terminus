@@ -1139,7 +1139,7 @@ export function paths(): Record<string, unknown> {
         description:
           "Each of today's classes with where you set off from and its leave-by (an estimate hours ahead), the trips home in long gaps and after the " +
           'last class, and where each stands: `done`, `next` (the first not done) or `later`, and for a trip home whose time has come, `now`. A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`, `estimated`) ' +
-          'in place of a leave-by. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
+          'in place of a leave-by; between two buses of a change it has neither, only the `line`. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
           'a usual time, a one-off, or a trip home, which then means staying), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
           'classes are planned from the class or home before them. Clients cache it for the day. `note` says why a day has no classes.',

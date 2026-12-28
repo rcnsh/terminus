@@ -363,12 +363,46 @@ test('/api/me/day: on a trip that changes buses, the row is about the bus the ca
   const between = await at(30);
   assert.equal(between.card.card.phase, 'waiting');
   assert.equal(between.row.onBus, undefined);
-  assert.equal(between.row.leave.board, between.card.leave.board);
+  assert.equal(between.row.leave, undefined, 'no time for a client, offline too, to call a leave-by');
   assert.equal(between.row.line, 'P ~09:35 at Kent Vale');
   const second = await at(40);
   assert.equal(second.card.label, 'On the P');
   assert.equal(second.row.onBus.svc, 'P');
   assert.equal(second.row.onBus.arrive, second.card.card.ride.arrive);
+  const still = atStop('KV');
+  t.clock(FROZEN_NOW + 39 * 60_000);
+  const missed = await t.next(t.phone, still);
+  assert.equal(missed.card.phase, 'missed');
+  const [row] = (await (await t.call(`/api/me/day${still}`, { token: t.phone })).json()).items;
+  assert.equal(row.onBus, undefined);
+  assert.ok(missed.leave.at);
+  assert.deepEqual([row.leave, row.timing], [missed.leave, missed.timing], 'missed the change: the new way there, as on the card');
+  assert.ok(row.line);
+});
+
+test('once a bus known only by its headway is due, no device makes a leave-by of it, and a miss still says what is next', async () => {
+  const t = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
+  await t.signal(t.phone, { kind: 'arrived', trip: FIRST });
+  t.clock(FROZEN_NOW + 121 * 60_000);
+  const here = atStop('UTOWN');
+  const { bus } = await t.next(t.phone, here);
+  const board = Date.parse(bus.board);
+  const due = clockAt(board);
+  t.clock(board + 60_000);
+  const mac = await t.next(t.mac);
+  assert.deepEqual([mac.leave, mac.card.phase, mac.card.leaveBy], [null, 'idle', null]);
+  const phone = await t.next(t.phone, here);
+  assert.deepEqual([phone.leave, phone.card.phase, phone.bus.board], [null, 'waiting', bus.board]);
+  assert.equal(phone.card.title, `${bus.svc} · ~${due}`);
+  assert.equal(phone.card.line, `${bus.svc} ~${due} at UTown`);
+  assert.equal(liveActivityState(phone).arriveAt, Date.parse(bus.arrive) / 1000);
+  t.clock(board + ASSUME_MS + 60_000);
+  const gone = await t.next(t.mac);
+  assert.equal(gone.card.gone, true);
+  assert.match(gone.card.line, new RegExp(`^The ${due} has left · next \\S+ ~\\d\\d:\\d\\d$`));
+  const missed = await (await t.signal(t.phone, { kind: 'missed' })).json();
+  assert.equal(missed.leave, null);
+  assert.match(missed.card.line, new RegExp(`^Missed the ${due} · next \\S+ ~\\d\\d:\\d\\d$`));
 });
 
 test('a trip home on a bus known only by its headway: waiting at the stop, a plan kept and a ride recorded, with no time to leave by', async () => {

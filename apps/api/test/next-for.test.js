@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lastBusWarning, nextFor } from '../src/answer/next.ts';
+import { lastBusWarning, nextFor, rideToday } from '../src/answer/next.ts';
 import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
 import { NO_PREFS } from '../src/accounts/outcomes.ts';
 import { answerFor } from '../src/answer/answer.ts';
@@ -180,4 +180,25 @@ test('the arrival in the timing is marked by its own bus, not by the one to leav
   assert.equal(a.leave.estimated, true);
   assert.equal(a.bus.estimated, false);
   assert.match(a.timing.text, /^Arrive \d\d:\d\d · /);
+});
+
+test('Today’s ride keeps the saved bus, as an estimate, when its board cannot be read', async (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  const down = {
+    ...deps,
+    collectArrivals: async () => {
+      throw new Error('down');
+    },
+  };
+  const ride = {
+    svc: 'D2',
+    stop: 'PGP',
+    stopCode: 'PGP',
+    board: null,
+    arrive: '2026-08-27T02:10:00Z',
+    alightCode: 'UTOWN',
+    plate: 'SBS1A',
+  };
+  assert.deepEqual(await rideToday({}, ctx, down, ride, NOWHERE, NOW), { phase: 'riding', b: ride, live: false });
+  assert.equal(said.mock.callCount(), 1);
 });

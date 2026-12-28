@@ -39,6 +39,7 @@ import {
   type Plan,
   type DayRecord,
   type TripUpdate,
+  boardingOf,
   busGraph,
   dayState,
   endOfDayMs,
@@ -320,7 +321,7 @@ function onCampus(lat: number, lon: number): boolean {
 }
 
 export function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
-  const l = a.leave ?? a.bus;
+  const l = busToCatch(a) ?? a.bus;
   if (!l?.svc || !l.stop) return null;
   const buses = [
     { svc: l.svc, route: l.route ?? l.svc, stop: l.stop, graph: busGraph(l) },
@@ -419,9 +420,9 @@ function ridingAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
   };
 }
 
-export const changeLeave = (c: Plan, boardMs: number, live: boolean): Leave => ({
-  ...leaveOf(c),
+const changeLeave = (c: Plan, boardMs: number, live: boolean): Leave => ({
   at: isoSeconds(boardMs),
+  ...boardingOf(c),
   estimated: !live,
   walkS: 0,
 });
@@ -639,12 +640,12 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
       classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
       nowMs,
     });
-    const kept = bus && bus !== made && rec?.kind !== 'missed';
+    const kept = bus && bus !== made && rec?.kind !== 'missed' && (bus.leave || atItsStop);
     const answer: MeAnswer = kept
       ? {
           ...fresh,
-          leave: { ...leaveOf(bus), stale: true },
-          steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, fresh.leave, fresh.steps?.moved ?? false, key, nowMs),
+          ...keptBus(bus),
+          steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
         }
       : fresh;
     return { fresh, answer, bus, save, drop };
@@ -735,11 +736,37 @@ export function rideToday(env: Env, ctx: ExecutionContext, deps: MeDeps, b: Plan
   const feed = feedLookups(env, ctx, deps, nowMs);
   let board: string | undefined;
   const oneBoard = (code: string | undefined) => Boolean(b.plate && b.alightCode && code) && (board ??= code) === code;
+  const read = <T>(may: boolean, ask: () => Promise<T>, otherwise: T): Promise<T> =>
+    may
+      ? ask().catch((e: unknown) => {
+          console.error('day ride board failed', e instanceof Error ? e.name : typeof e);
+          return otherwise;
+        })
+      : Promise.resolve(otherwise);
   return rideNow(b, at, nowMs, {
-    liveArrival: async (x) => (x.plate && oneBoard(x.alightCode) ? feed.liveArrival(x) : null),
-    secondBus: async (x) => (oneBoard(x.change!.stopCode) ? feed.secondBus(x) : { change: x.change!, live: false }),
-    nextArrival: async (x) => (oneBoard(x.alightCode) ? feed.nextArrival(x) : null),
+    liveArrival: (x) => read(Boolean(x.plate) && oneBoard(x.alightCode), () => feed.liveArrival(x), null),
+    secondBus: (x) => read(oneBoard(x.change!.stopCode), () => feed.secondBus(x), { change: x.change!, live: false }),
+    nextArrival: (x) => read(oneBoard(x.alightCode), () => feed.nextArrival(x), null),
   });
+}
+
+function keptBus(b: Plan): Pick<MeAnswer, 'leave' | 'boarding' | 'bus'> {
+  const leave = leaveOf(b);
+  if (leave) return { leave: { ...leave, stale: true } };
+  const { note: _note, offCode: _offCode, ...bus } = boardingOf(b);
+  return {
+    leave: null,
+    boarding: { ...boardingOf(b), stale: true },
+    bus: {
+      ...bus,
+      svc: b.svc,
+      stop: b.stop,
+      stopCode: b.stopCode ?? '',
+      walkS: b.walkS ?? 0,
+      rideS: b.rideS ?? 0,
+      estimated: true,
+    },
+  };
 }
 
 function reachedOf(ask: Ask, nowMs: number, profile: Profile, day: DayRecord | null, p: Planned): { reached?: string } {

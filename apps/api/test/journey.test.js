@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardFor } from '../src/answer/card.ts';
 import { planOfLeave } from '../src/answer/plan.ts';
-import { leaveOf } from '../src/answer/trip.ts';
+import { boardingOf, leaveOf } from '../src/answer/trip.ts';
 
 const load = async (name) => {
   const { default: fixture } = await import(`../../../fixtures/answers/${name}.json`, { with: { type: 'json' } });
@@ -98,7 +98,7 @@ test('a kept plan that changes buses never gives the change stop as where you ge
     stopCode: 'PGP',
     alightCode: 'KR-MRT',
   };
-  const l = leaveOf({
+  const l = boardingOf({
     ...first,
     change: { svc: 'D2', stop: 'Opp KR MRT', board: '2026-10-07T01:10:00Z', arrive: '2026-10-07T01:20:00Z', stopCode: 'KR-MRT-OPP' },
   });
@@ -106,7 +106,7 @@ test('a kept plan that changes buses never gives the change stop as where you ge
   assert.equal(l.toStop, undefined);
   assert.equal(l.offCode, undefined);
   assert.equal(l.change.fromCode, 'KR-MRT');
-  const k = leaveOf({
+  const k = boardingOf({
     ...first,
     change: {
       svc: 'D2',

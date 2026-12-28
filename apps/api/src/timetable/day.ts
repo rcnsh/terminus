@@ -18,7 +18,7 @@ import { TTL, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { changeLeave, rideToday, tripAnswer } from '../answer/next.ts';
+import { rideToday, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
@@ -130,28 +130,25 @@ export async function dayPlan(
       pending.push(
         rideToday(env, ctx, deps, ride, here, nowMs)
           .then((on) => {
-            if (on === null || on === 'missed') return boarded ? undefined : planLeave();
+            if (on === 'missed') return planLeave(boarded !== undefined);
+            if (on === null) return boarded ? undefined : planLeave();
             const { b, live } = on;
             if (on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: !live };
             else {
-              const l = changeLeave(b.change!, b.change!.board ? Date.parse(b.change!.board) : nowMs, live);
-              item.leave = l;
-              item.line = m().svcAtStop(
-                l.svc!,
-                l.estimated ? m().approx(clockAt(Date.parse(l.at), h12)) : clockAt(Date.parse(l.at), h12),
-                l.stop!,
-              );
+              const c = b.change!;
+              const board = c.board ? clockAt(Date.parse(c.board), h12) : null;
+              item.line = m().svcAtStop(c.svc, board && !live ? m().approx(board) : board, c.stop);
             }
           })
           .catch((e: unknown) => console.error('day ride failed', e instanceof Error ? e.name : typeof e)),
       );
-    } else if (plan?.board && (Date.parse(plan.board) > nowMs || (unsaid && nowMs < Date.parse(plan.board) + ASSUME_MS)))
+    } else if (plan?.board && plan.leave && (Date.parse(plan.board) > nowMs || (unsaid && nowMs < Date.parse(plan.board) + ASSUME_MS)))
       item.leave = leaveOf(plan);
     else pending.push(planLeave());
     items.push(item);
     if (!state.missed.has(key)) prev = c;
 
-    async function planLeave(): Promise<void> {
+    async function planLeave(missed = false): Promise<void> {
       if (!((status === 'next' || status === 'later') && (from || (status === 'next' && here.lat !== null)))) return;
       const [setOff, ask] = status === 'next' ? [here, quiet] : [{ lat: null, lon: null }, quietLater];
       await tripAnswer(
@@ -164,8 +161,8 @@ export async function dayPlan(
         setOff,
         places,
         h12,
-        earlier.has(key),
-        day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
+        !missed && earlier.has(key),
+        !missed && day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
       )
         .then((a) => {
           item.leave = a.leave ?? null;
