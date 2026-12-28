@@ -261,6 +261,15 @@ test('a route that is gone answers the plain 404', async () => {
     const { res } = await call(path, { fetchImpl, env, headers: { 'x-health-token': 'op' } });
     assert.deepEqual([res.status, await res.json()], [404, { error: 'not found' }], path);
   }
+  for (const [method, path] of [
+    ['GET', '/me'],
+    ['GET', '/next?to=UTOWN&from=PGP'],
+    ['POST', '/pair'],
+    ['POST', '/auth/anon'],
+  ]) {
+    const { res } = await call(path, { method, fetchImpl, env, headers: { 'x-terminus-client': 'android/2.9.0' } });
+    assert.deepEqual([res.status, res.headers.get('location')], [404, null], `${method} ${path}`);
+  }
   assert.equal(fetchImpl.counts.shuttle, 0);
 });
 
