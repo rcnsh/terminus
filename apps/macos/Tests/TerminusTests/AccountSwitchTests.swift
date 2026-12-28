@@ -402,6 +402,28 @@ extension TokenStoreTests {
         #expect(settings.importedClasses == 1)
     }
 
+    @MainActor @Test func anAccountReadFromBeforeAnImportDoesNotBringItsTermBack() async throws {
+        let path = "/api/me"
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.popoverOpen = false
+        FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
+        FakeServer.answer("/api/me/import", to: tokenA, with: #"{"profile":{"lang":"auto","trips":[]},"term":"Sem 2"}"#)
+        let settings = SetupModel(app: app)
+        await settings.load()
+        FakeServer.hold(path)
+        let load = Task { await settings.load() }
+        await until(within: 5) { FakeServer.waiting(path) == 1 }
+        let importing = Task { await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1") }
+        await until(within: 5) { FakeServer.waiting(path) == 2 }
+        FakeServer.releaseNth(1, path, saying: #"{"anonymous":true,"needsReimport":false,"term":"Sem 2"}"#)
+        await importing.value
+        #expect(settings.me?.needsReimport == false)
+        FakeServer.releaseNth(0, path, saying: #"{"anonymous":true,"needsReimport":true,"term":"Sem 1"}"#)
+        await load.value
+        #expect(settings.me?.needsReimport == false)
+    }
+
     @MainActor @Test(arguments: ["undo", "clear"]) func olderTripChoicesDoNotBringBackWhatWasUndone(_ button: String) async throws {
         let path = "/api/me/choices"
         let app = await signedInWithoutAnEmail()

@@ -44,6 +44,8 @@ final class SettingsModel {
 
     var profile: ProfileDoc? { saver.doc }
     private(set) var me: Me?
+    @ObservationIgnored private var meAsked = 0
+    @ObservationIgnored private var meShown = 0
     private(set) var campus: Campus?
     private(set) var devices: [Device]?
     private(set) var choices: [TripChoice] = []
@@ -125,10 +127,12 @@ final class SettingsModel {
 
     private func loadMe() async {
         guard let token = app.token else { return }
+        meAsked += 1
+        let mine = meAsked
         do {
             let m = try await Api(token: token).me()
             guard token == app.token else { return }
-            me = m
+            if mine > meShown { (me, meShown) = (m, mine) }
             app.email = m.email
             app.anonymous = m.anonymous == true || m.email == nil
         } catch {
@@ -306,12 +310,14 @@ final class SettingsModel {
                 unplaced = r.unplaced
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
+                meShown = meAsked
+                let known = me != nil
                 if let m = me {
                     me = Me(
                         email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: r.needsReimport ?? m.needsReimport,
                         term: r.term)
                 }
-                if r.needsReimport == nil { Task { await loadMe() } }
+                if r.needsReimport == nil || !known { Task { await loadMe() } }
                 announce(r.summary)
             } catch {
                 guard app.session == session else { return }

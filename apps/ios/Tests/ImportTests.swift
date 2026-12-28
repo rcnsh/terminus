@@ -50,6 +50,42 @@ import XCTest
         XCTAssertEqual(model.me?.needsReimport, true, "an older server is asked")
     }
 
+    func testAnAccountReadFromBeforeAnImportDoesNotBringItsTermBack() async {
+        let model = SettingsModel.shared
+        let me = { (due: Bool, term: String) in
+            FakeServer.Reply(body: #"{"email":"you@u.nus.edu","anonymous":false,"needsReimport":\#(due),"term":"\#(term)"}"#)
+        }
+        FakeServer.reply(
+            "POST /api/me/import",
+            .init(
+                body: #"{"profile":{"trips":[]},"term":"Semester 2","needsReimport":false,"reimportReason":null}"#,
+                headers: ["etag": "\"p2\""]))
+        for known in [true, false] {
+            model.reset()
+            FakeServer.reply(FakeServer.me, me(true, "Semester 1"))
+            FakeServer.hold(FakeServer.me)
+            defer { FakeServer.release(FakeServer.me) }
+            let first = Task { await model.refresh() }
+            await FakeServer.until("asked") { FakeServer.waiting(FakeServer.me) == 1 }
+            var late = first
+            if known {
+                FakeServer.release(FakeServer.me, nth: 0)
+                await first.value
+                late = Task { await model.refresh() }
+                await FakeServer.until("asked again") { FakeServer.waiting(FakeServer.me) == 1 }
+            }
+            model.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1")
+            await FakeServer.until("imported") { model.imported != nil }
+            FakeServer.release(FakeServer.me, nth: 0)
+            await late.value
+            XCTAssertNotEqual(model.me?.term, "Semester 1", "known: \(known)")
+            FakeServer.reply(FakeServer.me, me(false, "Semester 2"))
+            FakeServer.release(FakeServer.me)
+            await FakeServer.until("the new term") { model.me?.term == "Semester 2" }
+            XCTAssertEqual(model.me?.needsReimport, false, "known: \(known)")
+        }
+    }
+
     func testSkippingSetupDuringAnImportIsRememberedWhetherOrNotItWorks() async throws {
         let (line, save) = ("POST /api/me/import", "PUT /api/me/profile")
         let was = Lang.pref

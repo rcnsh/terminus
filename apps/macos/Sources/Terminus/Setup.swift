@@ -92,6 +92,8 @@ final class SetupModel {
     private(set) var unplaced: [Unplaced] = []
     private(set) var me: Me?
     private(set) var choices: Choices?
+    @ObservationIgnored private var meAsked = 0
+    @ObservationIgnored private var meShown = 0
     @ObservationIgnored private var choicesAsked = 0
     @ObservationIgnored private var choicesShown = 0
 
@@ -197,6 +199,7 @@ final class SetupModel {
                 campus = c
                 campusChanges += 1
             }
+            let meAsk = askForMe()
             async let m = try? api.me()
             async let ch = try? api.choices()
             let (data, tag) = try await p
@@ -212,7 +215,7 @@ final class SetupModel {
             }
             Clock.pref = clock
             if campusChanges == changes { campus = cam }
-            me = who
+            show(who, asked: meAsk)
             show(chosen, asked: choicesAsk)
         } catch {
             guard current(s) else { return }
@@ -770,6 +773,17 @@ final class SetupModel {
         show(c, asked: ask)
     }
 
+    private func askForMe() -> Int {
+        meAsked += 1
+        return meAsked
+    }
+
+    private func show(_ who: Me?, asked: Int) {
+        guard asked > meShown else { return }
+        meShown = asked
+        me = who
+    }
+
     private func askForChoices() -> Int {
         choicesAsked += 1
         return choicesAsked
@@ -856,9 +870,11 @@ final class SetupModel {
             imported = r
             profile = r.profile
             unplaced = r.unplaced
+            meShown = meAsked
+            let meAsk = askForMe()
             let who = try? await api.me()
             guard current(s) else { return }
-            me = who
+            show(who, asked: meAsk)
         } catch {
             guard current(s) else { return }
             importError = failureMessage(error)
