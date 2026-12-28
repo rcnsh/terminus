@@ -66,7 +66,7 @@ function now(s) {
       kind: 'maintenance',
       headline: t('Night-time maintenance'),
       detail: t(
-        "Since {0}. NUS's live feed isn't answering, outside the hours shuttles run (7am to 11:30pm). Not counted as an outage.",
+        "Since {0}. NUS's live feed isn't answering overnight (11:30pm to 7am), when no shuttle runs. Not counted as an outage.",
         dateTime(s.since),
       ),
       chip: t('Maintenance'),

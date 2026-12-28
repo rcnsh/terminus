@@ -100,6 +100,24 @@ test('a favourite is called what was picked, keyed from its name, one per place'
   assert.equal(new Set(p.places.map((x) => x.key)).size, p.places.length);
 });
 
+test('a favourite past the limit is not added, and one already there still is found', () => {
+  const places = Array.from({ length: 12 }, (_, i) => ({ key: `p${i}`, label: `P${i}`, to: `S${i}` }));
+  for (const [limits, count] of [
+    [undefined, 12],
+    [{ places: 3 }, 3],
+  ]) {
+    const p = { limits, places: places.slice(0, count) };
+    const keep = {};
+    assert.equal(P.withPlace(p, 'COM3', 'COM3', keep), null);
+    assert.deepEqual([p.places.length, keep.isFull], [count, true]);
+    assert.equal(P.withPlace(p, 'S1', 'S1', keep).key, 'p1');
+    assert.equal(keep.isFull, false);
+    p.places.pop();
+    P.withPlace(p, 'COM3', 'COM3', keep);
+    assert.deepEqual([p.places.at(-1).to, keep.isFull], ['COM3', false]);
+  }
+});
+
 test("a reload while a save is on its way keeps the change, not the server's copy from before it", async () => {
   await withServer({ walkPace: 'normal' }, async (server) => {
     const release = server.hold();

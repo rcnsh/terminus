@@ -64,6 +64,9 @@ test('an old kept card says so, counts nothing down, and gives way to the fresh 
 
 test('the kept card is judged by the clock it was kept with: a phone ten minutes fast shows it as it is', async () => {
   setNow(NINE + minutes(11));
+  await openApp({ keptNext: CARD, keptAt: NINE + minutes(10), phoneFastMs: minutes(10) });
+  assert.match(cardText(), /Leave in 36 min/);
+  assert.equal(isOldCard(), false);
   const { load } = await openApp({ keptNext: null });
   const D = await load('account/dom.js');
   const keptThen = { 'x-terminus-cached': String(Date.now() - 60_000), date: new Date(NINE).toUTCString() };
@@ -118,6 +121,18 @@ for (const [name, title, points] of [
     setNow(NINE);
   });
 
+for (const name of ['riding-there', 'home', 'arrived'])
+  test(`an old card does not name a trip that is over as the next one: ${name}`, async () => {
+    const answer = fixture(name);
+    setNow(Date.parse(answer.card.staleAt) + 1_000);
+    for (const heading of [answer.card.heading, null]) {
+      await openApp({ keptNext: { ...answer, card: { ...answer.card, heading } }, keptAt: NINE });
+      assert.ok(isOldCard());
+      assert.equal($('#tab-now .widget.old .where').textContent, '\u00a0');
+    }
+    setNow(NINE);
+  });
+
 test('the held place goes when the answer fails', async () => {
   setNow(NINE + minutes(20));
   const app = await openApp({ keptNext: CARD, keptAt: NINE });
@@ -159,6 +174,18 @@ test('when the fresh answer fails, the old card stays and says its times are old
   setNow(NINE);
 });
 
+test('when the fresh answer fails, the foot of a card still in time says when it is from', async () => {
+  setNow(NINE + minutes(1));
+  const app = await openApp({ keptNext: CARD, keptAt: NINE });
+  assert.equal(foot(), 'Updating…');
+  await app.day()[0].answer({ error: 'busy' }, { status: 429 });
+  await app.next()[0].answer({ error: 'busy' }, { status: 429 });
+  assert.equal(isOldCard(), false);
+  assert.match($('#tab-now .offline').textContent, /Couldn't update/);
+  assert.equal(foot(), 'Updated 09:00');
+  setNow(NINE);
+});
+
 test('a kept answer from yesterday is never shown, even when nothing else comes', async () => {
   setNow(NINE + minutes(24 * 60));
   const app = await openApp({ keptNext: CARD, keptDay: DAY, keptAt: NINE });
@@ -191,6 +218,87 @@ test('offline with only another day’s answer kept, the page says so and stops 
     .answer({ ...CARD, asOf: new Date(Date.now()).toISOString(), card: { ...CARD.card, staleAt: null } });
   assert.match(cardText(), /GEA1000/);
   assert.equal($('#tab-now .offline'), null);
+  setNow(NINE);
+});
+
+const ANOTHER_DAY = 'The last update saved here is from another day.';
+const failsBoth = async (app) => {
+  for (const x of [...app.day(), ...app.next()]) if (!x.done) await x.fails();
+};
+const offlinePlan = async () => {
+  const app = await openApp();
+  await app.day()[0].answer(DAY);
+  await app.next()[0].fails();
+  assert.ok($('#tab-now .offline-plan'), 'the plan stands in for the card');
+  return app;
+};
+
+for (const online of [true, false])
+  test(`the plan standing in for the card goes the next day when nothing newer comes: ${online ? 'online' : 'offline'}`, async (t) => {
+    const app = await offlinePlan();
+    t.mock.getter(navigator, 'onLine', () => online);
+    setNow(NINE + minutes(24 * 60));
+    for (let i = 0; i < 2; i++) {
+      dispatchEvent(new Event('online'));
+      await drawn();
+      await failsBoth(app);
+      assert.equal(cardText(), ANOTHER_DAY);
+      assert.equal(
+        $('#tab-now .offline').textContent,
+        online ? "Couldn't update. Trying again soon." : "You're offline. This will update when you're back online.",
+      );
+    }
+    setNow(NINE);
+  });
+
+test('the plan standing in for the card moves on by itself, and asks for nothing', async () => {
+  const at = (min) => new Date(NINE + minutes(min)).toISOString();
+  const [first] = DAY.items;
+  const ride = { ...first, key: 'ride', title: 'GEA1000', status: 'next', startsAt: at(60), endsAt: at(120), leave: null };
+  ride.onBus = { svc: 'R2', off: 'UTown', arrive: at(20) };
+  ride.line = 'On the R2 · off at UTown';
+  const walk = { ...first, key: 'walk', title: 'CS2030', status: 'next', startsAt: at(180), endsAt: at(240), line: null, onBus: null };
+  walk.leave = { ...first.leave, at: at(160) };
+  const home = { ...DAY.items.at(-1), key: 'home', kind: 'home', title: 'Home', status: 'next', startsAt: at(250), endsAt: null };
+  const app = await openApp();
+  await app.day()[0].answer({ ...DAY, items: [ride, walk, home] });
+  await app.next()[0].fails();
+  const plan = () => $('#tab-now .offline-plan').textContent;
+  let gone = 0;
+  let before = null;
+  for (const [min, shows, not] of [
+    [19, /On the R2/, /CS2030/],
+    [21, /GEA1000/, /On the R2/],
+    [74, /GEA1000/, /CS2030/],
+    [76, /CS2030.*Leave by/, /GEA1000/],
+    [161, /CS2030.*Leave now/, /Leave by/],
+    [196, /Home/, /CS2030/],
+    [309, /Home/, /No more classes/],
+    [311, /No more classes today/, /Home/],
+  ]) {
+    await pass(minutes(min - gone));
+    gone = min;
+    await drawn();
+    assert.match(plan(), shows, `${min} min on`);
+    assert.doesNotMatch(plan(), not, `${min} min on`);
+    before ??= app.next().length;
+  }
+  assert.equal(app.next().length, before);
+  setNow(NINE);
+});
+
+test('the plan standing in for the card goes at midnight on an open page', async () => {
+  const LATE = Date.parse('2026-08-27T15:59:00Z');
+  setNow(LATE);
+  const app = await openApp();
+  const home = { ...DAY.items.at(-1), key: 'late', kind: 'home', status: 'next', startsAt: new Date(LATE).toISOString(), endsAt: null };
+  await app.day()[0].answer({ ...DAY, items: [home] });
+  await app.next()[0].fails();
+  assert.ok($('#tab-now .offline-plan'));
+  await pass(61_000);
+  await drawn();
+  assert.equal($('#tab-now .offline-plan'), null);
+  assert.equal(cardText(), ANOTHER_DAY);
   setNow(NINE);
 });
 

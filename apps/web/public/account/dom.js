@@ -274,6 +274,17 @@ export const ADDED_PLACES_KEY = 'added-places';
 export const PIN_COUNT_KEY = 'pinned-count';
 const LANG_APPLIED_KEY = 'terminus-lang-applied';
 
+const importFails = new Map();
+export async function importAgain(path) {
+  const fails = importFails.get(path) ?? 0;
+  try {
+    return await import(fails ? `${path}?retry=${fails}` : path);
+  } catch (err) {
+    importFails.set(path, fails + 1);
+    throw err;
+  }
+}
+
 let leaving = false;
 export const isLeaving = () => leaving;
 

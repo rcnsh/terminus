@@ -73,7 +73,7 @@ const LiveTags = ({ live, crowd }) =>
 
 const Badge = ({ bus }) =>
   html`<span class="bus-badge" style=${{ background: bus.color, color: inkOn(bus.color) }}>${bus.svc}${bus.paid ? html`<span class="fare" role="img" aria-label=${t('Public bus, fare applies')}>$</span>` : ''}</span>`;
-const named = (bus) => (bus.paid ? `${bus.svc} ($)` : bus.svc);
+export const named = (bus) => (bus.paid ? `${bus.svc} ($)` : bus.svc);
 const secondBus = (c) => `${named(c.bus)} ${t('from {0}', c.stop)} ${c.bus.board}`;
 
 function useNow(a, j) {
@@ -101,7 +101,7 @@ export function roadWords(j, left, stop) {
   const n = Math.max(1, Math.round(left / 60));
   if (left <= 0) return t('from {0}', stop);
   if (!j.live) return t('reaches {0} in about {1} min', stop, n);
-  return left < 60 ? t('arriving at {0}', stop) : t('reaches {0} in {1} min', stop, n);
+  return left < 45 ? t('arriving at {0}', stop) : t('reaches {0} in {1} min', stop, n);
 }
 
 function RoadLine({ j, now }) {

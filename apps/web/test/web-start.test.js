@@ -16,9 +16,13 @@ const MADE = {
 };
 const PARTS = ['settings', 'onboarding', 'settings-pages', 'search-box', 'search'];
 const parts = { fail: false, held: null };
+const broken = { file: null, asked: new Set() };
 registerHooks({
   resolve(spec, ctx, next) {
-    if (parts.fail && spec.endsWith('settings-pages.js')) throw new TypeError('Failed to fetch dynamically imported module');
+    if (parts.fail && spec.split('?')[0].endsWith('settings-pages.js')) throw new TypeError('Failed to fetch dynamically imported module');
+    const address = spec.split('/').at(-1);
+    if (address === broken.file) broken.asked.add(address);
+    if (broken.asked.has(address)) throw new TypeError('Failed to fetch dynamically imported module');
     return next(spec, ctx);
   },
 });
@@ -47,7 +51,9 @@ async function openAccount({ search = '?next=/app/', me = null, meHeaders = {}, 
     if (url.pathname === '/api/me')
       return (
         asked.push({ path: '/api/me' }),
-        Promise.resolve(me ? Response.json(me, { headers: meHeaders }) : Response.json({ error: 'Sign in' }, { status: 401 }))
+        typeof me === 'function'
+          ? me()
+          : Promise.resolve(me ? Response.json(me, { headers: meHeaders }) : Response.json({ error: 'Sign in' }, { status: 401 }))
       );
     return new Promise((ok, fail) => {
       const body = init.body ? JSON.parse(init.body) : undefined;
@@ -69,7 +75,7 @@ async function openAccount({ search = '?next=/app/', me = null, meHeaders = {}, 
       asked.push(one);
     });
   };
-  if (!parts.fail) await Promise.all(PARTS.map((name) => load(`account/${name}.js`)));
+  if (!parts.fail && !broken.file) await Promise.all(PARTS.map((name) => load(`account/${name}.js`)));
   await load('account/app.js');
   await settle(30);
   const of = (path) => asked.filter((x) => x.path === path);
@@ -824,6 +830,20 @@ test('setup that has not loaded at the tap leaves the form, and says why', async
   assert.deepEqual(unhandled, []);
 });
 
+for (const file of ['settings.js', 'onboarding.js', 'settings-pages.js'])
+  test(`a part that failed to load (${file}), which the browser remembers, is asked for at a new address at the next tap`, async () => {
+    broken.file = file;
+    const s = await openAccount();
+    assert.deepEqual([...broken.asked], [file]);
+    broken.file = null;
+    try {
+      await s.tapStart();
+      assert.equal(s.heading(), 'Where do you live?');
+    } finally {
+      broken.asked.clear();
+    }
+  });
+
 test('the marks: the first step ends its wait before the account, which has its own', async () => {
   const s = await openAccount();
   await s.tapStart();
@@ -1295,8 +1315,8 @@ test('the account page reloads when another tab shows the browser on another acc
   await settle(20);
   assert.deepEqual(
     [s.of('/api/me').length, s.reloads()],
-    [1, 0],
-    'the same account in another tab, or coming back to this one, asks nothing',
+    [2, 0],
+    'coming back to this tab asks once, and the same account in another tab asks nothing',
   );
   await otherTabShows('second+');
   assert.equal(s.reloads(), 1);
@@ -1327,6 +1347,42 @@ for (const [name, live, reloads, words] of [
     await settle(20);
     assert.deepEqual([s.reloads(), localStorage.getItem('terminus.account')], [reloads, words]);
   });
+
+test('on the account page the newest answer about the account counts, though a later request fails or an older one comes after', async () => {
+  const kept = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const waiting = [];
+  let isOpen = false;
+  const me = async () => {
+    if (isOpen) return new Promise((ok, fail) => waiting.push({ ok, fail }));
+    isOpen = true;
+    return Response.json(kept, { headers: { 'x-terminus-cached': '1' } });
+  };
+  const s = await openAccount({ search: '', me, said: 'live+' });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  const ask = async () => {
+    window.dispatchEvent(new Event('online'));
+    await settle(20);
+    return waiting.at(-1);
+  };
+  const answer = async (one, email) => {
+    one.ok(Response.json({ ...kept, email }));
+    await settle(20);
+    return localStorage.getItem('terminus.account');
+  };
+  const good = await ask();
+  const lost = await ask();
+  lost.fail(new TypeError('offline'));
+  await settle(20);
+  assert.equal(await answer(good, 'a@u.nus.edu'), 'first+', 'the later one failed');
+  const [older, newer] = [await ask(), await ask()];
+  assert.equal(await answer(older, null), 'first');
+  assert.equal(await answer(newer, 'a@u.nus.edu'), 'first+', 'both in turn');
+  const [late, first] = [await ask(), await ask()];
+  await answer(first, 'a@u.nus.edu');
+  assert.equal(await answer(late, null), 'first+', 'the older one came last');
+});
 
 test('an email added in another tab reloads an account page that shows none, also while its own form is open', async () => {
   const me = { ...EMAIL, email: null, anonymous: true, onboarding: null, accountTag: 'first' };

@@ -13,22 +13,6 @@ import {
 } from '../assets/ui.js';
 import { signOut, t } from './dom.js';
 import { edit, lists, profile, reloadProfile, stopName } from './profile.js';
-import {
-  About,
-  Account,
-  Appearance,
-  Devices,
-  Feedback,
-  Favourites,
-  Language,
-  Page,
-  Timetable,
-  Trips,
-  deviceCount,
-  importDone,
-  importOffer,
-  theme,
-} from './settings-pages.js';
 import { Band } from './sky.js';
 
 const GROUPS = [['trips', 'timetable', 'favourites', 'notifications'], ['language', 'appearance', 'devices'], ['feedback']];
@@ -60,26 +44,21 @@ const TITLES = {
 
 const addEmailFromApp = () => location.assign('/account/?add=1&next=/app/');
 
-export function offerImport(link) {
-  importOffer.set(link);
-}
-
 const paceName = (p) => ({ slow: t('Slow'), normal: t('Normal'), fast: t('Fast') })[p.walkPace ?? 'normal'] ?? t('Normal');
 
-function summaries({ p, me, notifyOn, devices, imported }) {
+function summaries({ p, needsReimport, me, notifyOn, devices, look }) {
   const pace = paceName(p);
   const home = p.home?.stops?.[0];
   const classes = p.trips.length + p.manual.length;
   return {
     trips: home ? `${stopName(home)} · ${t('{0} pace', pace)}` : t('Choose your stop'),
-    timetable:
-      me.needsReimport && !imported
-        ? t('Re-import needed')
-        : classes === 0
-          ? t('Import from NUSMods')
-          : classes === 1
-            ? t('1 class')
-            : t('{0} classes', classes),
+    timetable: needsReimport
+      ? t('Re-import needed')
+      : classes === 0
+        ? t('Import from NUSMods')
+        : classes === 1
+          ? t('1 class')
+          : t('{0} classes', classes),
     favourites: p.places.map((x) => x.label).join(', ') || t('None yet'),
     notifications: notifyOn ? t('On for this device') : t('Off'),
     devices: me.anonymous
@@ -97,12 +76,14 @@ function summaries({ p, me, notifyOn, devices, imported }) {
       .join(' · '),
     account: me.email ?? t('No email'),
     feedback: t("Tell us what's wrong, or what you'd like"),
-    appearance: { auto: t('Auto'), light: t('Light'), dark: t('Dark') }[theme.get()] ?? t('Auto'),
+    appearance: { auto: t('Auto'), light: t('Light'), dark: t('Dark') }[look] ?? t('Auto'),
   };
 }
 
 export function Settings({
   me,
+  pages,
+  onImported,
   inApp = false,
   Notify = null,
   notifyOn = false,
@@ -112,11 +93,12 @@ export function Settings({
   onAddEmail = addEmailFromApp,
   onSignOut = signOut,
 }) {
+  const { About, Account, Appearance, Devices, Feedback, Favourites, Language, Page, Timetable, Trips } = pages;
   const p = useStore(profile);
-  const devices = useStore(deviceCount);
-  const imported = useStore(importDone) > 0;
-  const offer = useStore(importOffer);
-  useStore(theme);
+  const devices = useStore(pages.deviceCount);
+  const { needsReimport } = pages.useTerm(me);
+  const offer = useStore(pages.importOffer);
+  const look = useStore(pages.theme);
   const wide = useMedia('(min-width: 800px)');
   const roomy = useMedia('(min-width: 1100px)');
   const rail = Boolean(side) && roomy;
@@ -124,7 +106,7 @@ export function Settings({
   const listHash = inApp ? '#settings' : '';
   const pageHash = inApp ? '#settings/' : '#';
   const groups = GROUPS.map((g) => g.filter((x) => x !== 'notifications' || Notify));
-  const pages = ['account', ...groups.flat(), ...FOOT];
+  const ids = ['account', ...groups.flat(), ...FOOT];
 
   useEffect(() => {
     const mine = window.i18n?.followAccount(profile.get().lang ?? 'auto');
@@ -132,7 +114,7 @@ export function Settings({
   }, []);
 
   const named = hash.startsWith(pageHash) ? hash.slice(pageHash.length) : '';
-  const inAddress = pages.includes(named) ? named : null;
+  const inAddress = ids.includes(named) ? named : null;
   const elsewhere = Boolean(listHash) && !hash.startsWith(listHash);
   const want = inAddress ?? (wide ? 'trips' : null);
 
@@ -285,10 +267,10 @@ export function Settings({
     document.body.classList.toggle('set-sky', sky);
     return () => document.body.classList.remove('set-sky');
   }, [sky]);
-  const sum = summaries({ p, me, notifyOn, devices, imported });
+  const sum = summaries({ p, needsReimport, me, notifyOn, devices, look });
   const todo = {
     trips: !p.home?.stops?.length,
-    timetable: (me.needsReimport && !imported) || p.trips.length + p.manual.length === 0,
+    timetable: needsReimport || p.trips.length + p.manual.length === 0,
   };
   const page = (id, body) => html`
     <${Page} id=${id} title=${TITLES[id]} nodes=${nodes} onBack=${closePage} shown=${shown === id} leaving=${leaving?.node === id ? leaving : null} sky=${sky}>${body}<//>
@@ -360,7 +342,7 @@ export function Settings({
       </div>
       <div class="settings-pages">
         ${page('trips', html`<${Trips} />`)}
-        ${page('timetable', html`<${Timetable} me=${me} />`)}
+        ${page('timetable', html`<${Timetable} me=${me} onImported=${onImported} />`)}
         ${page('favourites', html`<${Favourites} />`)}
         ${Notify && page('notifications', html`<${Notify} />`)}
         ${page('devices', html`<${Devices} me=${me} />`)}

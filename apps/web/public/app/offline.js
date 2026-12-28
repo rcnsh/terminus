@@ -10,12 +10,21 @@ export function offlineNext(day, nowMs) {
     const start = Date.parse(item.startsAt);
     if (item.kind === 'class') {
       if (nowMs >= start + CLASS_GRACE_MS) continue;
-      const leave = item.leave?.at ? Date.parse(item.leave.at) : null;
-      return { item, step: leave !== null && nowMs < leave ? 'leaveBy' : 'leaveNow' };
+      if (item.onBus) return { item, step: item.line && nowMs < Date.parse(item.onBus.arrive ?? item.startsAt) ? 'onBus' : 'noLeave' };
+      if (!item.leave?.at) return { item, step: 'noLeave' };
+      return { item, step: nowMs < Date.parse(item.leave.at) ? 'leaveBy' : 'leaveNow' };
     }
     const end = item.endsAt ? Date.parse(item.endsAt) : start + HOME_FOR_MS;
     if (nowMs >= end) continue;
     return { item, step: 'home' };
   }
   return null;
+}
+
+export function offlineTurnsAt(day, nowMs) {
+  const turns = (day.items ?? []).flatMap(({ startsAt, endsAt, leave, onBus }) => {
+    const start = Date.parse(startsAt);
+    return [start, start + CLASS_GRACE_MS, start + HOME_FOR_MS, Date.parse(endsAt), Date.parse(leave?.at), Date.parse(onBus?.arrive)];
+  });
+  return Math.min(...turns.filter((at) => at > nowMs));
 }

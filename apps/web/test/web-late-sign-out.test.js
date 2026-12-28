@@ -7,6 +7,10 @@ import { ORIGIN, off, world } from './_world.mjs';
 const A = 'A@u.nus.edu';
 const B = 'B@u.nus.edu';
 const PLACES = JSON.stringify([{ to: 'COM3', label: 'COM3' }]);
+const placesKept = () => {
+  const kept = JSON.parse(localStorage.getItem('added-places'));
+  return JSON.stringify(kept?.list ?? kept);
+};
 const OUT = ['POST', '/api/auth/logout'];
 const EVERYWHERE = ['DELETE', '/api/me/sessions'];
 const DELETE = ['DELETE', '/api/me'];
@@ -98,7 +102,7 @@ const endings = {
 };
 
 const isUntouched = ({ W, seen }) => {
-  assert.equal(localStorage.getItem('added-places'), PLACES);
+  assert.equal(placesKept(), PLACES);
   assert.equal(localStorage.getItem('terminus.account'), `of ${B}+`);
   assert.deepEqual(seen, { unsubscribed: 0, reloads: 0, went: [] });
   assert.equal(W.page.dom.isLeaving(), false);

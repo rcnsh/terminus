@@ -4,6 +4,7 @@ import { api, apiTagged, dropTiming, endTiming, serverNow, setClockPref, sgtDate
 export const profile = store(null);
 profile.subscribe((p) => p && setClockPref(p.clock));
 export const campus = store(null);
+export const lastImport = store(null);
 export const walkSpeed = store(1.3);
 export const saves = store(0);
 export const lists = store(0);
@@ -66,6 +67,7 @@ let noAccount = false;
 const keeping = new WeakSet();
 const awaited = new WeakSet();
 const own = new WeakSet();
+const onSaved = new WeakMap();
 let savingTimer = null;
 let savingToast = null;
 let edits = 0;
@@ -159,6 +161,7 @@ export function forgetProfile(sayLate = (say) => say()) {
   pending = [];
   saidEnough();
   profile.set(null);
+  lastImport.set(null);
   if (isLost) sayLate(sayNotSaved);
 }
 
@@ -176,9 +179,10 @@ export async function reloadProfile() {
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
-export function edit(change, { run = false, quiet = false } = {}) {
+export function edit(change, { run = false, quiet = false, saved = null } = {}) {
   startTiming('profile_save');
   if (quiet) own.add(change);
+  if (saved) onSaved.set(change, saved);
   record(change);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(sendWaiting, RUN_MS);
@@ -270,6 +274,7 @@ function sendSave() {
         endTiming('profile_save');
       }
       saves.set((n) => n + 1);
+      for (const change of changes) onSaved.get(change)?.();
       return saved;
     } catch (err) {
       if (account !== accounts) {
@@ -322,24 +327,6 @@ export async function saveNow(mine) {
   }
 }
 
-const isInPlaceOf = (c, u) =>
-  c.day === u.day && c.arriveByMin === u.arriveByMin && venueKept(c.venue) === venueKept(u.venue) && c.label.startsWith(`${u.module} @ `);
-
-const endsAs = (c, u) => (c.endMin ?? null) === (u.endMin ?? null);
-
-function carryPlaced(doc, unresolved) {
-  const placed = doc.manual ?? [];
-  const isKept = (c) => unresolved.some((u) => isInPlaceOf(c, u) && endsAs(c, u));
-  return unresolved.filter((u) => {
-    if (placed.some((c) => isInPlaceOf(c, u) && endsAs(c, u))) return false;
-    const moved = placed.find((c) => isInPlaceOf(c, u) && !isKept(c));
-    if (!moved) return true;
-    if (u.endMin) moved.endMin = u.endMin;
-    else delete moved.endMin;
-    return false;
-  });
-}
-
 export async function importTimetable(share) {
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -353,11 +340,9 @@ export async function importTimetable(share) {
       confirmed = { doc: data.profile, etag };
       const doc = withChanges(data.profile, pending);
       profile.set(doc);
+      lastImport.set({ term: data.term, needsReimport: data.needsReimport === true });
       const listed = data.unresolved ?? [];
-      const carried = structuredClone(doc);
-      const unresolved = carryPlaced(carried, listed);
-      if (spelled(carried.manual) !== spelled(doc.manual)) edit((x) => void carryPlaced(x, listed));
-      return { ...data, unresolved };
+      return { ...data, unresolved: listed };
     } finally {
       if (account === accounts) importing = null;
       if (!saveTimer) sendSave().catch(() => {});
@@ -426,9 +411,17 @@ export function residenceFor(home) {
   return residencesByName().find(isPicked) ?? null;
 }
 
+export function homeWithStop(home, code) {
+  const rest = residenceFor(home) ? [] : (home?.stops ?? []).slice(1).filter((s) => s !== code);
+  const stops = code ? [code, ...rest] : rest;
+  return stops.length ? { stops, residence: null } : null;
+}
+
 export const limit = (key, fallback) => profile.get()?.limits?.[key] ?? fallback;
 
 export const pinMax = () => limit('pinnedStops', 8);
+
+export const placeMax = () => limit('places', 12);
 
 export async function togglePin(code) {
   if (!profile.get()) await reloadProfile().catch(() => {});
@@ -455,7 +448,9 @@ export async function togglePin(code) {
 
 export function withPlace(p, to, label, keep = {}) {
   const same = p.places.find((x) => x.to === to);
+  keep.isFull = !same && p.places.length >= (p.limits?.places ?? 12);
   if (same) return same;
+  if (keep.isFull) return null;
   label = wholeText(label.slice(0, 24));
   let key =
     label

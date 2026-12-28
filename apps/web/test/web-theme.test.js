@@ -97,7 +97,7 @@ test('set() keeps the choice, redraws in it and tells the map; auto forgets it',
 test('each dark palette written twice (the device in dark mode, and dark chosen) is the same both times', () => {
   const DEVICE = ':root:not([data-theme="light"])';
   const CHOSEN = ':root[data-theme="dark"]';
-  for (const file of ['assets/site.css', 'assets/sky.css', 'app/app.css']) {
+  for (const file of ['assets/site.css', 'assets/sky.css', 'app/app.css', 'account/account.css', 'admin/admin.css']) {
     const css = read(file);
     const rules = { [DEVICE]: new Map(), [CHOSEN]: new Map() };
     for (const m of css.matchAll(/(:root:not\(\[data-theme="light"\]\)|:root\[data-theme="dark"\])([^{},]*)\{([^}]*)\}/g)) {

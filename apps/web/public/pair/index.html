@@ -14,6 +14,13 @@
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/i18n.js"></script>
+<link rel="modulepreload" href="/assets/ui.js">
+<link rel="modulepreload" href="/vendor/preact-10.29.8/preact.mjs">
+<link rel="modulepreload" href="/vendor/preact-10.29.8/hooks.mjs">
+<link rel="modulepreload" href="/vendor/preact-10.29.8/htm.mjs">
+<link rel="modulepreload" href="/account/dom.js">
+<link rel="modulepreload" href="/assets/storage.js">
+<link rel="modulepreload" href="/account/livery.js">
 <style>
   main { padding-top: 12px; max-width: 560px; }
   .btn { padding: 12px 20px; border-radius: 999px; }
@@ -56,7 +63,7 @@
       <p class="sub">Type this code in terminus on the new device.</p>
       <p class="code" id="code"></p>
       <p class="expires">This code works once, for 10 minutes.</p>
-      <p class="careful">Only use a code you made on your own account page. Someone else's would sign this device in to their account.</p>
+      <p class="careful">Only use a code you made yourself, on your own device or account page. Someone else's would sign this device in to their account.</p>
     </div>
     <div id="no-code">
       <h1>This link has no code</h1>
@@ -73,7 +80,7 @@
   <h2 class="group-h">This phone doesn't have terminus yet</h2>
   <ol class="steps">
     <li><div><h3>Install the app</h3><p>Android 12 or later.</p><a class="btn small ghost" href="/download/android">Download the Android app</a></div></li>
-    <li><div><h3>Open it and tap “Pair with a code instead”</h3><p>Or scan the QR code on the account page again.</p></div></li>
+    <li><div><h3>Open it and tap “Pair with a code instead”</h3><p>Or scan the QR code again.</p></div></li>
     <li><div><h3 id="type-code">Type the code from your other device</h3><p>On a Mac, open the terminus menu bar app and type the code.</p></div></li>
   </ol>
 </main>
