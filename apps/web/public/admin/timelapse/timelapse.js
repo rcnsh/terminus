@@ -100,7 +100,11 @@ async function fetchDay(date) {
     const file = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
     const day = decodeDay(file);
     if (mine !== picks) return;
+    const was = range();
+    const at = was && headIn(was);
     view.set((v) => ({ ...v, day, loading: false }));
+    const now = range();
+    if (was && now) view.set((v) => ({ ...v, scrub: Math.min(1, Math.max(0, (at - now.a) / (now.b - now.a))) }));
     await setUp();
     await preview();
     if (mine === picks) view.set((v) => ({ ...v, stale: open }));
@@ -116,6 +120,8 @@ function range() {
   const b = to == null ? day.end : Math.min(day.end, to);
   return b > a ? { a, b } : null;
 }
+
+const headIn = (r) => r.a + (r.b - r.a) * view.get().scrub;
 
 function windowOf(day) {
   return { a: Math.min(day.start, timeOn(day.date, '06:30')), b: Math.max(day.end, timeOn(day.date, '00:30')) };
@@ -488,7 +494,7 @@ let wanted = null;
 async function preview() {
   const r = range();
   if (!r || !map || setting || view.get().job?.running) return;
-  wanted = r.a + (r.b - r.a) * view.get().scrub;
+  wanted = headIn(r);
   if (drawing) return;
   try {
     while (wanted !== null) {
@@ -589,6 +595,7 @@ async function exportVideo() {
     update({ running: false, ...(cancel.aborted ? { done: 0 } : { error: err.message ?? String(err) }) });
   } finally {
     time.stop();
+    if (view.get().stale) loadDays();
   }
 }
 

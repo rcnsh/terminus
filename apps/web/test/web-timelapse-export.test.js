@@ -296,6 +296,12 @@ test('a day still recording is fetched again when the Timelapse is reopened, unt
   tl.root.querySelector('[data-grip="from"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   await settle(10);
   assert.equal(tl.at('from'), '08:01');
+  for (let i = 0; i < 5; i++) {
+    tl.root.querySelector('[data-grip="head"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await settle();
+  }
+  const head = tl.at('head');
+  assert.ok(head > '08:01', head);
 
   tl.leave();
   tl.server.day = () => dayFile(7_240_000);
@@ -304,6 +310,7 @@ test('a day still recording is fetched again when the Timelapse is reopened, unt
   await tl.until(() => tl.at('to') === '10:00' && tl.ready(), 'the later buses are there');
   await settle(10);
   assert.equal(tl.at('from'), '08:01', 'the chosen start is kept');
+  assert.equal(tl.at('head'), head, 'and so is the time in the preview');
   assert.deepEqual(tl.asked, [DATE, DATE]);
 
   tl.leave();
@@ -337,8 +344,11 @@ test('reopening the Timelapse during an export leaves the day being exported alo
   tl.open();
   await settle(20);
   assert.deepEqual(tl.asked, [DATE]);
+  tl.server.day = () => dayFile(7_240_000);
   [...tl.root.querySelectorAll('.job button')].find((b) => b.textContent === 'Cancel').click();
   await tl.until(() => /Cancelled/.test(tl.root.textContent), 'it stops');
+  await tl.until(() => tl.at('to') === '10:00', 'and the day still recording is fetched again');
+  assert.deepEqual(tl.asked, [DATE, DATE]);
 });
 
 test('the map has a minute in view to load, and time in a hidden tab does not count', async (t) => {
