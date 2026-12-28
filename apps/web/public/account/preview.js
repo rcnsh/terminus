@@ -381,7 +381,7 @@ export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky =
   if (a.mode === 'rest' || a.mode === 'free' || a.arrived)
     return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace}>${actionsBut(true)}${row}<//>`;
   if (a.card?.journey) {
-    return html`<div class="widget"><${Journey} a=${a} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} failed=${failed} />${actions}${row}</div>`;
+    return html`<div class="widget"><${Journey} a=${a} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} />${actions}${row}</div>`;
   }
   if (a.card?.kind === 'class') {
     return html`<div class="widget"><${InSky} sky=${sky}><${Phase} a=${a} /><${ClassPlan} a=${a} /><//>${steps}${actions}${row}</div>`;

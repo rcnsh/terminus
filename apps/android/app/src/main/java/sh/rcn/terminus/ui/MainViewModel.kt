@@ -156,6 +156,8 @@ data class UiState(
         )
     }
 
+    fun refreshFailed(at: Target) = answers[at]?.let { copy(answers = answers + (at to it.copy(refreshFailed = true))) } ?: this
+
     fun choosing(next: Target) = copy(target = next, error = null, leavingCard = if (answers[next] == null) answer ?: leavingCard else null)
 
     fun withoutPairError() = copy(pairError = null, signedOut = null)
@@ -983,24 +985,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             throw e
         } catch (e: UpdateRequired) {
             noCard()
-            _state.update { it.copy(loading = false, error = null, updateRequired = true) }
+            _state.update { it.refreshFailed(s.target).copy(loading = false, error = null, updateRequired = true) }
         } catch (e: ApiError) {
             noCard()
             val signedOut = rejected(e, token) || e.status == 401
-            _state.update { it.copy(loading = false, error = if (signedOut || order.isOld(s.target, ask)) it.error else e.message) }
+            _state.update {
+                if (signedOut || order.isOld(s.target, ask)) it.copy(loading = false)
+                else it.refreshFailed(s.target).copy(loading = false, error = e.message)
+            }
         } catch (e: ParseError) {
             noCard()
             _state.update {
-                it.copy(
-                    loading = false,
-                    error =
-                        if (order.isOld(s.target, ask)) it.error
-                        else if (it.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer),
-                )
+                if (order.isOld(s.target, ask)) return@update it.copy(loading = false)
+                it.refreshFailed(s.target)
+                    .copy(
+                        loading = false,
+                        error = if (it.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer),
+                    )
             }
         } catch (e: Exception) {
             noCard()
-            _state.update { it.copy(loading = false, error = if (order.isOld(s.target, ask)) it.error else L.s(R.string.offline)) }
+            _state.update {
+                if (order.isOld(s.target, ask)) it.copy(loading = false)
+                else it.refreshFailed(s.target).copy(loading = false, error = L.s(R.string.offline))
+            }
         }
         if (dayJob?.isActive != true) noDay()
         return false

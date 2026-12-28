@@ -47,7 +47,13 @@ final class WatchModel {
     private(set) var lang = Lang.pref
 
     init() {
-        plan = paired ? WidgetStore.plan()?.0 : nil
+        plan = paired ? Self.keptPlan() : nil
+    }
+
+    private static func keptPlan() -> NextAnswer? {
+        var a = WidgetStore.plan()?.0
+        a?.refreshFailed = WidgetStore.error != nil && WidgetStore.error != WidgetFace.updating
+        return a
     }
 
     var places: [Place] { plan?.places ?? [] }
@@ -89,7 +95,7 @@ final class WatchModel {
             await WatchPlan.refresh()
             guard gen == session else { return }
             if TokenStore.read() != token { return syncSignedOut() }
-            plan = WidgetStore.plan()?.0
+            plan = Self.keptPlan()
             if view == v { error = WidgetStore.error }
             if Lang.pref != before { lang = Lang.pref }
             if WidgetStore.answerAt != came || Lang.pref != before { WatchPlan.redraw() }
@@ -111,6 +117,8 @@ final class WatchModel {
                 placeAnswers[key] = a
                 if view == v { error = nil }
             } catch {
+                let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+                if gen == session, !cancelled { placeAnswers[key]?.refreshFailed = true }
                 handle(error, token: token, gen: gen, on: v)
             }
         }
@@ -258,7 +266,7 @@ final class WatchModel {
 
     func reopened() {
         if paired && TokenStore.read() == nil { syncSignedOut() }
-        if paired { plan = WidgetStore.plan()?.0 ?? plan }
+        if paired { plan = Self.keptPlan() ?? plan }
         if lang != Lang.pref { lang = Lang.pref }
     }
 

@@ -125,7 +125,7 @@ internal fun AnswerCard(
                     Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    JourneyCard(answer, journey, failed, lead)
+                    JourneyCard(answer, journey, lead)
                 }
                 StepBus(answer, onStep, busy, turn = 3)
                 Actions(answer, onAction, busy, onSuggestion, turn = 4)

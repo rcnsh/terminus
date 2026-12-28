@@ -56,7 +56,7 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
 
 @Composable
-internal fun JourneyCard(answer: NextAnswer, journey: Journey, failed: Boolean, lead: @Composable () -> Unit = {}) {
+internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable () -> Unit = {}) {
     val now by
         produceState(ServerClock.now(), answer.leaveAtMs, journey.boardAtMs) {
             while (true) {
@@ -65,7 +65,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, failed: Boolean, 
                 delay(if (soonest != null && soonest - value < 150_000) 1_000 else 15_000)
             }
         }
-    Steps(answer, journey, now, JourneyText.saysLive(journey, failed), lead)
+    Steps(answer, journey, now, JourneyText.saysLive(journey, answer.refreshFailed), lead)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }

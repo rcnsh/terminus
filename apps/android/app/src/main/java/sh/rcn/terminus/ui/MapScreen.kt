@@ -270,6 +270,9 @@ internal fun creditLift(height: Int, top: Int, inset: Int, sheet: Int, room: Int
 
 private val CREDIT_ROOM = 56.dp
 private val STACKED_ROOM = 88.dp
+
+internal fun sheetMax(clear: Dp): Dp = (clear - STACKED_ROOM).coerceIn(120.dp, 480.dp)
+
 private val CREDIT_BESIDE_LOGO = 280.dp
 
 private class MapCover(framing: MutableState<String?>) {
@@ -333,6 +336,8 @@ private class MapCover(framing: MutableState<String?>) {
 private val LocalSheetInset = compositionLocalOf { 0.dp }
 
 private val LocalSheetRoom = compositionLocalOf<Dp?> { null }
+
+private val LocalSheetMax = compositionLocalOf { 480.dp }
 
 @Composable
 private fun mapLook(): Pair<Boolean, Boolean> {
@@ -515,6 +520,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                         val room = with(density) { (cover.height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
                         CompositionLocalProvider(
                             LocalSheetRoom provides if (floats) room.coerceAtLeast(120.dp) else null,
+                            LocalSheetMax provides sheetMax(with(density) { (cover.height - cover.top).toDp() }),
                             LocalSheetInset provides if (floats) 0.dp else bottomInset,
                         ) {
                             when (val sheet = drawn.sheet) {
@@ -1126,7 +1132,7 @@ private fun MapSheetFrame(
     Surface(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(max = room ?: 480.dp)
+                .heightIn(max = room ?: LocalSheetMax.current)
                 .onSizeChanged { height = it.height }
                 .offset { IntOffset(0, y().roundToInt()) }
                 .drawWithContent {

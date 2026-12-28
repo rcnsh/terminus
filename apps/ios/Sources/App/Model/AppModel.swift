@@ -708,6 +708,7 @@ final class AppModel {
             case let e as URLError where e.code == .cancelled: return
             default: self.error = L("Offline")
             }
+            answers[t]?.refreshFailed = true
             Timings.drop(TimedPath.on(.now))
         }
     }

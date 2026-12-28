@@ -109,7 +109,7 @@ function RoadLine({ j, now }) {
   return html`<div class="road-line"><${Badge} bus=${j.bus} /><span><${Fill} text=${text} parts=${[html`<strong>${j.bus.stop}</strong>`]} /></span></div>`;
 }
 
-export function Journey({ a, sky = false, lead = null, steps = null, failed = false }) {
+export function Journey({ a, sky = false, lead = null, steps = null }) {
   const j = a.card.journey;
   const now = useNow(a, j);
   const late = a.card.late ? ' late' : '';
@@ -120,7 +120,7 @@ export function Journey({ a, sky = false, lead = null, steps = null, failed = fa
       : html`${lead}${head}`;
   return html`
     <div class="journey">
-      <${Steps} a=${a} j=${j} now=${now} late=${late} top=${top} live=${j.live && !failed} />
+      <${Steps} a=${a} j=${j} now=${now} late=${late} top=${top} live=${j.live && !a.refreshFailed} />
       ${small && html`<div class="small-print">${small}</div>`}
       ${j.bus && !j.live && a.card.quality && html`<div class="note">${a.card.quality}</div>`}
       ${steps}

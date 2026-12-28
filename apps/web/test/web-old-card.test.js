@@ -148,6 +148,13 @@ test('a card says Live only until a refresh fails', async () => {
   assert.equal(isOldCard(), false);
   assert.match(cardText(), /09:06/);
   assert.equal(saysLive(), false);
+  const [plan, place] = document.querySelectorAll('.chips-scroll button');
+  place.click();
+  await drawn();
+  plan.click();
+  await drawn();
+  assert.match(cardText(), /09:06/);
+  assert.equal(saysLive(), false, 'nor on coming back to it');
 });
 
 test('the held place goes when the answer fails', async () => {

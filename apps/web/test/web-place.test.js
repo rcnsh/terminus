@@ -278,6 +278,13 @@ test('offline, a class with no leave-by has its time and name, and nothing about
   assert.doesNotMatch(plan.textContent, /leave/i);
 });
 
+test('offline and before the leave-by, the card says what Today says, and works it out only without that', async () => {
+  const line = 'Leave by 09:36 · R2 from PGP · ~5 min late';
+  const says = (plan) => [plan.querySelector('.big').textContent, plan.querySelector('.detail')?.textContent];
+  assert.deepEqual(says(await offlineWith({ line })), [line, undefined]);
+  assert.deepEqual(says(await offlineWith({ line: null })), ['Leave by ~09:36', 'R2 from PGP']);
+});
+
 test('offline and on the bus, the card names the class and which bus, not to leave', async () => {
   const line = 'On the R2 · off at UTown · arrive 09:51';
   const plan = await offlineWith({ leave: null, line, onBus: { svc: 'R2', off: 'UTown', arrive: '2026-08-27T01:51:30Z' } });
