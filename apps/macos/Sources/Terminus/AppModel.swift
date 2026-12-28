@@ -408,7 +408,12 @@ final class AppModel {
         keepDay(for: token)
     }
 
+    private func readRawDay() {
+        if day?.raw == nil { day?.raw = Kept.rawBody(.day) }
+    }
+
     private func holdRow(_ key: String, on date: String?) {
+        readRawDay()
         if day?.date == date, let row = DayPlan.row(key, of: day?.raw) {
             takenRows[key] = (date, row)
         } else if takenRows[key]?.date != date {
@@ -417,7 +422,7 @@ final class AppModel {
     }
 
     private func keepDay(for token: String) {
-        if day?.raw == nil { day?.raw = Kept.rawBody(.day) }
+        readRawDay()
         guard let day, var raw = day.raw else { return }
         let rows = day.items
         for at in rows.indices.reversed() {

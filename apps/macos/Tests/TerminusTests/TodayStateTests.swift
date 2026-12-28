@@ -365,4 +365,25 @@ extension TodayState {
         state.putBack("b", on: today, press: state.press())
         #expect(state.shown == "abc")
     }
+
+    @Test func theCardsUndoPutsBackTheRowTheNewestListHas() throws {
+        func titled(_ title: String) throws -> DayPlan {
+            let row = """
+                {"kind":"class","key":"b","label":"b","title":"\(title)","status":"later","startsAt":"\(today)T02:00:00Z","removable":true}
+                """
+            return try JSONDecoder().decode(DayPlan.self, from: Data(#"{"date":"\#(today)","items":[\#(row)]}"#.utf8))
+        }
+        var state = TodayState(unansweredUndo: .givesWayToNewerLists)
+        state.show(try titled("old"), asked: state.ask())
+        let removal = try state.remove("b")
+        state.removalTaken(removal)
+        state.undoTaken(try state.undo())
+        state.show(try titled("new"), asked: state.ask())
+        state.leaveOut("b", on: today, press: state.press())
+        let late = state.ask()
+        state.putBack("b", on: today, press: state.press())
+        #expect(state.day?.items.map(\.title) == ["new"])
+        state.show(try list(""), asked: late)
+        #expect(state.day?.items.map(\.title) == ["new"], "after a list asked for before the Undo")
+    }
 }

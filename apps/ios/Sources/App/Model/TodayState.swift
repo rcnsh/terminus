@@ -250,10 +250,13 @@ extension TodayState {
 
     mutating func putBack(_ key: String, on date: String, press: Int) {
         var back = Press(kind: .back, number: press, date: date)
-        if let removal = newestRemoval[key], removal.date == date {
+        let rows = day?.date == date ? listed : nil
+        if let rows, let row = rows.first(where: { $0.key == key }) {
+            (back.item, back.whole) = (row, rows)
+        } else if let removal = newestRemoval[key], removal.date == date {
             (back.item, back.whole) = (removal.item, removal.whole)
-        } else if day?.date == date, let listed {
-            (back.item, back.whole) = (listed.first { $0.key == key }, listed)
+        } else if let rows {
+            back.whole = rows
         }
         takeLate(back, for: key)
     }

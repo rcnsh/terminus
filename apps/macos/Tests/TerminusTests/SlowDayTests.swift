@@ -136,12 +136,12 @@ extension TokenStoreTests {
         #expect(shown(app) == "abcd")
     }
 
-    @MainActor private func reopened() async -> AppModel {
+    @MainActor private func reopened(listing fresh: String = "abcd") async -> AppModel {
         #expect(TokenStore.write(FakeServer.token))
         Kept.save(.next, Data(#"{"label":"kept","mode":"trip","places":[]}"#.utf8), for: FakeServer.token)
         Kept.save(.day, Data(list("abc").utf8), for: FakeServer.token)
         FakeServer.start(holding: ["/api/me/next", "/api/me/signal"])
-        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abcd"))
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(fresh))
         let app = AppModel(snapshot: true)
         app.paired = true
         app.showKept()
@@ -643,6 +643,17 @@ extension TokenStoreTests {
         try await answerNext(500, in: app)
         expect(pressedUnderTheNextDay ? "ac" : "abc", in: app, "both answered")
         #expect(app.day?.date == next)
+    }
+
+    @MainActor @Test func theCardsUndoAfterALaunchKeepsAClassTheNewListLost() async throws {
+        let app = await reopened(listing: "acd")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        await pressTheCardsUndo(in: app)
+        try await takeTheNewestPress(in: app)
+        await until(within: 5) { shown(app) == "abcd" }
+        #expect(shown(app) == "abcd")
+        #expect(shown(launchedOfflineAfterQuitting(app)) == "abcd")
     }
 
     @MainActor private func pressTheCardsUndo(in app: AppModel) async {
