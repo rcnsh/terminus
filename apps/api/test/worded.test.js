@@ -117,12 +117,11 @@ test('the heading above the card says why you are going', async () => {
   assert.equal(headingOf(await load('nearby-list')), null);
 });
 
-test('the reminder goes five minutes before the leave-by, only for a class with reminders on', async () => {
+test('the reminder goes five minutes before the leave-by, only for a class', async () => {
   const cls = await load('class-bus');
   const card = cardFor(cls);
   assert.equal(Date.parse(card.remindAt), Date.parse(cls.leave.at) - DUE_MS);
   assert.equal(card.remindAt, '2026-08-27T01:31:40Z');
-  assert.equal(remindAtOf(cls, 'class', { key: 'k', phase: 'idle', remind: false }), null, 'reminders off');
   assert.equal(remindAtOf(cls, 'class', { key: 'k', phase: 'heading' }), null, 'already on the way');
   assert.equal(remindAtOf(cls, 'class', { key: 'k', phase: 'due' }), card.remindAt, 'still due');
   assert.equal(remindAtOf({ ...cls, leave: null }, 'class', { key: null, phase: 'idle' }), null, 'no leave-by');

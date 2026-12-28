@@ -1246,7 +1246,7 @@ export function components(): Record<string, unknown> {
                     format: 'date-time',
                     example: '2026-08-27T01:31:40Z',
                     description:
-                      'When to post the leave reminder: `leave.at` less five minutes (when the trip turns `due`). Null when there is none to post: reminders off for the trip (`remind` false), not a class, no leave-by, the trip under way or over (any phase but `idle` and `due`), or the class has started. ' +
+                      'When to post the leave reminder: `leave.at` less five minutes (when the trip turns `due`). Null when there is none to post: not a class, no leave-by, the trip under way or over (any phase but `idle` and `due`), or the class has started. ' +
                       'Schedule it on the device; at `leave.at` the reminder becomes "Leave now".',
                   },
                   staleAt: {
@@ -1358,18 +1358,8 @@ export function components(): Record<string, unknown> {
                     description:
                       'When this card is next expected to change by itself (the next phase, or going stale): fetch again then. A leave-by counts here no sooner than 30 s ahead, so a late bus sliding it does not mean polling every few seconds.',
                   },
-                  remind: { type: 'boolean', description: 'False when the user turned reminders off for this trip. See `remindAt`.' },
-                  suggestion: {
-                    type: ['object', 'null'],
-                    description:
-                      'Something terminus has learned and offers to change, with its two buttons: send `id` and the choice to POST /api/me/choice. Never during a trip.',
-                    properties: {
-                      id: { type: 'string', example: 'earlier:4:600:UTOWN' },
-                      text: { type: 'string' },
-                      accept: { type: 'string', example: 'Leave earlier' },
-                      dismiss: { type: 'string', example: 'No thanks' },
-                    },
-                  },
+                  remind: { type: 'boolean', description: 'Always true. Kept for older apps; see `remindAt`.' },
+                  suggestion: { type: 'null', description: 'Always null. Kept for older apps.' },
                   ride: {
                     type: ['object', 'null'],
                     description:
@@ -1678,16 +1668,6 @@ export function components(): Record<string, unknown> {
             },
           },
         ],
-      },
-      Choice: {
-        type: 'object',
-        description: 'A class you leave one bus earlier for (`earlier`), or get no reminders for (`quiet`).',
-        properties: {
-          trip: { type: 'string', example: '4:600:UTOWN' },
-          pref: { type: 'string', enum: ['earlier', 'quiet'] },
-          label: { type: ['string', 'null'] },
-          since: { type: 'string', format: 'date-time' },
-        },
       },
       OperatorSession: {
         type: 'object',

@@ -94,11 +94,6 @@ test('nothing is pushed to the web app when there is nothing to show', async () 
   const { env, call, cookie, pushes, userId } = await setup();
   await call('/api/me/push', { method: 'POST', cookie, body: { subscription: (await browser()).subscription } });
   assert.deepEqual(await nudgeUser(env, userId, { phase: 'idle', urgent: false }, Date.now()), { sent: 0, failed: 0 }, 'an idle card');
-  assert.deepEqual(
-    await nudgeUser(env, userId, { phase: 'due', urgent: true, remind: false }, Date.now()),
-    { sent: 0, failed: 0 },
-    'reminders off for the trip',
-  );
   assert.equal(pushes.length, 0);
 });
 

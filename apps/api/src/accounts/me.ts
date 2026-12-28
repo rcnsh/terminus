@@ -60,7 +60,7 @@ import {
   reimportReason,
 } from '../timetable/profile.ts';
 import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
-import { answerRequest, loadRider, prefsAfter, prefsFor, tripDay } from '../answer/rider.ts';
+import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
@@ -80,7 +80,6 @@ import { type PlateLookup, applySignal } from '../answer/signal.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
-import { NO_PREFS, type PrefKind, clearHistory, choicesAndHistory, listPrefs, outcomeWrite, setPref } from './outcomes.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { fromStored } from '../text.ts';
 import { termName } from '../timetable/calendar.ts';
@@ -182,10 +181,6 @@ const isWayHome = (key: string) => /^home:(\d{1,4}|evening)$/.test(key) || /^gap
 
 function todaysTrip(profile: Profile, key: string, nowMs: number): boolean {
   return isWayHome(key) || classesOn(profile, nowMs).some((t) => classKey(t) === key);
-}
-
-function knownTrip(profile: Profile, key: string, nowMs: number): boolean {
-  return todaysTrip(profile, key, nowMs) || [...profile.trips, ...profile.manual].some((t) => classKey(t) === key);
 }
 
 function fixIn(body: Record<string, unknown> | null): Coords | null {
@@ -636,14 +631,11 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   },
   'GET /api/me/day': async ({ url, env, ctx, nowMs, deps, db, session }) => {
     const profile = await ownProfile(db, session);
-    const [day, prefs] = await Promise.all([
-      tripDay(env, ctx, session.user.id, profile, session.day, nowMs),
-      prefsFor(db, session.user.id, profile, nowMs),
-    ]);
+    const day = await tripDay(env, ctx, session.user.id, profile, session.day, nowMs);
     const { at: here, h12: clientH12 } = askOf(url);
     const h12 = hour12(clientH12, profile);
-    const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, prefs.earlier, here);
-    return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, [...prefs.earlier], here, lang()], plan));
+    const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, here);
+    return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, here, lang()], plan));
   },
   'POST /api/me/signal': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
@@ -672,36 +664,22 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
               .map(([key]) => ({ key, rec: null }));
       const changed = items.length ? updateTrip(env, session.user.id, { items }, nowMs) : null;
       const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
-      if (changed) {
-        const said = changed.then((next) =>
-          db.batch(
-            items
-              .filter(({ key, rec }) => rec === null || next?.trips[key])
-              .map(({ key, rec }) => outcomeWrite(db, session.user.id, key, rec ? 'skipped' : 'clear', nowMs)),
-          ),
-        );
-        ctx.waitUntil(said.catch((e: unknown) => console.error('day away not saved', e instanceof Error ? e.name : typeof e)));
-      }
       const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
       logSignal(env, kind);
       return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
     }
-    const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
+    const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day }, here, nowMs);
     const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
     if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
     const isUndo = kind === 'reset' && Object.hasOwn(day?.trips ?? {}, key);
     if (key !== now.trip.key && !isUndo && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
     const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
-    const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
+    const rec = await applySignal(kind, key, now, day, profile, nowMs, plate);
     const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const next = await changed;
     logSignal(env, kind);
-    const prefs =
-      outcome && (rec === null || next?.trips[key])
-        ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
-        : await prefsFor(db, session.user.id, profile, nowMs);
-    const rider = { userId: session.user.id, profile, day: next, prefs };
+    const rider = { userId: session.user.id, profile, day: next };
     return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
   },
   'POST /api/me/step': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
@@ -771,34 +749,18 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     await setPushToken(db, session.tokenHash, null);
     return json({ ok: true });
   },
-  'POST /api/me/choice': async ({ req, nowMs, db, session }) => {
-    const body = await readJson(req);
-    const choice = CHOICES.find((c) => c === body?.choice);
-    const [pref, trip] =
-      typeof body?.id === 'string' && body.id.includes(':')
-        ? [body.id.slice(0, body.id.indexOf(':')), body.id.slice(body.id.indexOf(':') + 1)]
-        : [body?.pref, body?.trip];
-    if (!choice || (pref !== 'earlier' && pref !== 'quiet') || typeof trip !== 'string' || !trip || trip.length > 80) {
-      return json(
-        { error: "send id (from card.suggestion) or trip and pref ('earlier' or 'quiet'), and choice: accept, dismiss or undo" },
-        400,
-      );
-    }
-    const profile = await ownProfile(db, session);
-    if (choice !== 'undo' && !knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
-    const label = [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].find((t) => classKey(t) === trip)?.label ?? null;
-    await setPref(db, session.user.id, trip, pref as PrefKind, choice, label, nowMs);
-    return json({ ok: true, choices: await listPrefs(db, session.user.id) });
+  'POST /api/me/choice': async ({ req }) => {
+    if ((await readJson(req))?.choice === 'accept') return json({ error: 'that suggestion has gone' }, 409);
+    return json({ ok: true, choices: [] });
   },
   'GET /api/me/notice': async ({ session, nowMs }) => {
     return json({ notice: termNoticeFor((session.profile?.json ?? null) as Parameters<typeof termNoticeFor>[0], nowMs) });
   },
-  'GET /api/me/choices': async ({ db, session }) => {
-    return json(await choicesAndHistory(db, session.user.id));
+  'GET /api/me/choices': async () => {
+    return json({ choices: [], history: 0 });
   },
-  'DELETE /api/me/history': async ({ db, session }) => {
-    const cleared = await clearHistory(db, session.user.id);
-    return json({ ok: true, cleared });
+  'DELETE /api/me/history': async () => {
+    return json({ ok: true, cleared: 0 });
   },
   'POST /api/me/feedback': async ({ req, env, ctx, nowMs, db, session }) => {
     const email = session.user.email;
@@ -1138,8 +1100,6 @@ async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknow
     );
   return fresh;
 }
-
-const CHOICES = ['accept', 'dismiss', 'undo'] as const;
 
 export function onboardingFor(hasProfile: boolean, seen: string[]): 'full' | null {
   return !hasProfile && !seen.includes('onboarding') ? 'full' : null;

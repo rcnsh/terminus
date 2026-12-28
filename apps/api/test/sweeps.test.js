@@ -80,10 +80,14 @@ const ROWS = {
     add: (i, old) =>
       `(token_hash, user_id, kind, created, last_seen) ${upTo(i)} SELECT 'd${old}' || i, 'u' || i, 'device', 0, ${NOW - 90 * DAY} ${old ? '- 1' : ''} FROM k`,
   },
-  'old trip outcomes': {
+  'trip history': {
     table: 'trip_outcomes',
     add: (i, old) =>
-      `(user_id, trip_key, day, outcome, at) ${upTo(i)} SELECT 'u' || i, '${old}', 'd', 'skipped', ${Date.parse(`${sgtDate(NOW - 35 * DAY)}T00:00:00+08:00`)} ${old ? '- 1' : ''} FROM k`,
+      `(user_id, trip_key, day, outcome, at) ${upTo(i)} SELECT 'u' || i, '${old}', 'd', 'skipped', ${NOW} ${old ? '' : '+ 1'} FROM k`,
+  },
+  'trip choices': {
+    table: 'trip_prefs',
+    add: (i, old) => `(user_id, trip_key, pref, set_at) ${upTo(i)} SELECT 'u' || i, '${old}', 'quiet', ${NOW} ${old ? '' : '+ 1'} FROM k`,
   },
   'old reports': {
     table: 'feedback',
@@ -128,17 +132,21 @@ test('a day of browser accounts made at the limit, their sessions all expired: n
      SELECT 'h' || i, 'w' || i, 'web', ${then}, ${then}, ${then + 30 * DAY} FROM k`,
   );
   accounts(db, 'u', 5, { seen: NOW, email: true });
-  for (const name of ['old reports', 'old trip outcomes', 'idle devices'])
+  for (const name of ['old reports', 'trip history', 'trip choices', 'idle devices'])
     db.exec(`INSERT INTO ${ROWS[name].table} ${ROWS[name].add(5, 'old')}`);
 
   await quietly(() => runCron(env, NOW));
   assert.equal(count(db, 'sessions'), PER_DAY - SLICES * 1_000);
-  assert.deepEqual([count(db, 'feedback'), count(db, 'trip_outcomes')], [0, 0], 'the backlog holds up nothing beside it');
-  assert.equal(await mark(env), `${sgtDate(NOW)} idle devices,old trip outcomes,old reports,old crowd sightings`);
+  assert.deepEqual(
+    [count(db, 'feedback'), count(db, 'trip_outcomes'), count(db, 'trip_prefs')],
+    [0, 0, 0],
+    'the backlog holds up nothing beside it',
+  );
+  assert.equal(await mark(env), `${sgtDate(NOW)} idle devices,old reports,old crowd sightings`);
 
   const before = seen.deletes.length;
   await quietly(() => runCron(env, NOW + RUN));
-  const again = seen.deletes.slice(before).filter((sql) => /trip_outcomes|feedback|crowd_seen|'device'/.test(sql));
+  const again = seen.deletes.slice(before).filter((sql) => /feedback|crowd_seen|'device'/.test(sql));
   assert.deepEqual(again, [], 'what is done for the day is not read again');
 
   const runs = await runsUntil(env, () => count(db, 'sessions') === 0, { from: NOW + 2 * RUN });
@@ -148,9 +156,9 @@ test('a day of browser accounts made at the limit, their sessions all expired: n
   assert.deepEqual(seen.refused, []);
 });
 
-test('accounts that each said "not going" to 32 trips in a day, 35 days on: never refused, and gone in a few runs', async () => {
+test('accounts that each said "not going" to 32 trips in a day: never refused, and gone in a few runs', async () => {
   const { env, db, seen } = world();
-  const then = NOW - 36 * DAY;
+  const then = NOW - DAY;
   accounts(db, 'a', 10_000 / SCALE, { seen: NOW, via: 'app' });
   db.exec(
     `INSERT INTO trip_outcomes (user_id, trip_key, day, outcome, at) ${upTo(10_000 / SCALE)}, t(j) AS (SELECT 1 UNION ALL SELECT j + 1 FROM t WHERE j < 32)
@@ -168,7 +176,7 @@ test('a statement that fails is counted as its own step, stops no other, and onl
   for (const { table, add } of Object.values(ROWS)) db.exec(`INSERT INTO ${table} ${add(5, 'old')}`);
   await quietly(() => runCron(env, NOW));
   const failed = env.AE.events.map(named).filter((r) => r.kind === 'error' && r.route.startsWith('cron clean-up'));
-  assert.deepEqual(failed.map((r) => r.route).sort(), ['cron clean-up: old sign-in links', 'cron clean-up: old trip outcomes']);
+  assert.deepEqual(failed.map((r) => r.route).sort(), ['cron clean-up: old sign-in links', 'cron clean-up: trip history']);
   const left = () => Object.values(ROWS).flatMap(({ table }) => (count(db, table) ? [table] : []));
   assert.deepEqual(left(), ['magic_links', 'trip_outcomes']);
   down = false;
@@ -190,7 +198,7 @@ test('two backlogs of different lengths: each part is done for the day once, whi
     marks.push((await mark(env)).split(/[ ,](?=old|idle)/).sort());
   }
   const today = sgtDate(NOW);
-  const others = ['old crowd sightings', 'old reports', 'old trip outcomes'];
+  const others = ['old crowd sightings', 'old reports'];
   assert.deepEqual(marks, [[today, ...others], [today, 'idle devices', ...others], [today]]);
 });
 

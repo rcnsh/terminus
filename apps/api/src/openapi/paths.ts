@@ -1232,12 +1232,11 @@ export function paths(): Record<string, unknown> {
         summary: 'Say what happened on the trip',
         description:
           'What happened on a trip, or a plan for today. Cards offer only plans: `skipped` (not going today), `away` ("Not on campus today", ' +
-          'on an idle trip: every class left today, each kept as skipped) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
+          'on an idle trip: every class left today) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
           'happened: no answer is taken as on the planned bus a few minutes after it leaves. `boarded`, `missed`, `left` and `arrived` ' +
           'still work, for older apps. `trip` is the key from a card action or /me/day; without it, the trip in progress. Recorded for the day ' +
           'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat`, `lon` and `acc`), which older ' +
-          'Android apps send during a trip, records nothing: it is answered like `/api/me/next` from there. What was said, and "Not going", is kept ' +
-          "35 days as the trip's outcome (in the export, deleted with the account); repeated misses or skips produce a `card.suggestion`.",
+          'Android apps send during a trip, records nothing: it is answered like `/api/me/next` from there.',
         operationId: 'meSignal',
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
@@ -1313,7 +1312,7 @@ export function paths(): Record<string, unknown> {
           "When the trip's phase changes, an app gets a data message `{kind: 'card', phase}` and should fetch `/api/me/next`. " +
           'The web app gets the same as an encrypted payload `{kind, phase, urgent, account}`, only when there is something to show; `account` is the `accountTag` of the account it is for. ' +
           "An iPhone gets an alert with the card's words (`aps.alert` with `mutable-content: 1`, so its notification service extension may re-word it from /api/me/next, `interruption-level` time-sensitive when it's time to go, passive otherwise) and `kind` and `phase` beside `aps`; " +
-          'when there is nothing to show (reminders off, no trip), its Live Activity already shows a quiet change, or it registered with `alerts: false`, a background push (`content-available: 1`) with the same `kind` and `phase`. ' +
+          'when there is nothing to show (no trip), its Live Activity already shows a quiet change, or it registered with `alerts: false`, a background push (`content-available: 1`) with the same `kind` and `phase`. ' +
           'Its Live Activity is sent `liveactivity` pushes, `event` `update` or `end` with the trip as `content-state`; with none running, one is started when the trip is due or missed (`event: start` to its `apnsstart:` token, once per trip and iPhone; see docs/internals/notifications.md). ' +
           "The week before a semester starts, a device whose account imported an older semester's timetable is sent the reminder to import the new one. " +
           "The Android app from 2.5.0 (by its `x-terminus-client` header) gets only `{kind: 'term'}` and fetches the words from GET /api/me/notice; older Android apps and the web app get `{kind: 'term', title, body, zhTitle, zhBody}`, a notification to show as it is; an iPhone gets an alert in its language with the same fields beside `aps`. " +
@@ -1391,33 +1390,24 @@ export function paths(): Record<string, unknown> {
     '/api/me/choice': {
       post: {
         tags: ['Account'],
-        summary: 'Accept or turn down a suggestion',
+        summary: 'Accept or turn down a suggestion (older apps)',
+        deprecated: true,
         description:
-          '`id` from `card.suggestion` with `choice: accept` or `dismiss`; or `trip` and `pref` (`earlier`: leave one bus earlier for that class; ' +
-          '`quiet`: no reminders for it) with `choice: undo`. A suggestion turned down is not offered again for 30 days.',
+          'Changes nothing. terminus keeps no trip history and makes no suggestions; this answers for older apps, and refuses `accept`.',
         operationId: 'meChoice',
         requestBody: jsonBody(
-          {
-            type: 'object',
-            required: ['choice'],
-            properties: {
-              id: { type: 'string' },
-              trip: { type: 'string' },
-              pref: { type: 'string', enum: ['earlier', 'quiet'] },
-              choice: { type: 'string', enum: ['accept', 'dismiss', 'undo'] },
-            },
-          },
-          { id: 'earlier:4:600:UTOWN', choice: 'accept' },
+          { type: 'object', properties: { choice: { type: 'string', enum: ['accept', 'dismiss', 'undo'] } } },
+          { choice: 'dismiss' },
         ),
         responses: {
+          '409': errorResponse('`accept`: there is nothing left to accept.', { error: 'that suggestion has gone' }),
           '200': ok({
             type: 'object',
             properties: {
               ok: { type: 'boolean' },
-              choices: { type: 'array', items: { $ref: '#/components/schemas/Choice' }, description: 'As in GET /api/me/choices.' },
+              choices: { type: 'array', maxItems: 0, items: { type: 'object' }, description: 'Always empty.' },
             },
           }),
-          '400': errorResponse('No such suggestion or choice, or no such trip today.', { error: 'no such trip today' }),
         },
       },
     },
@@ -1460,15 +1450,16 @@ export function paths(): Record<string, unknown> {
     '/api/me/choices': {
       get: {
         tags: ['Account'],
-        summary: 'Trip choices',
-        description: 'Classes you leave one bus earlier for, or get no reminders for, and how many trips are in the history.',
+        summary: 'Trip choices (older apps)',
+        deprecated: true,
+        description: 'Does nothing. terminus keeps no trip history and makes no suggestions; this answers for older apps.',
         operationId: 'meChoices',
         responses: {
           '200': ok({
             type: 'object',
             properties: {
-              choices: { type: 'array', items: { $ref: '#/components/schemas/Choice' } },
-              history: { type: 'integer', description: 'Trips in the history (the last 35 days), which DELETE /api/me/history clears.' },
+              choices: { type: 'array', maxItems: 0, items: { type: 'object' }, description: 'Always empty.' },
+              history: { type: 'integer', description: 'Always 0.' },
             },
           }),
         },
@@ -1477,14 +1468,17 @@ export function paths(): Record<string, unknown> {
     '/api/me/history': {
       delete: {
         tags: ['Account'],
-        summary: 'Clear trip history',
-        description:
-          'Forgets what happened on each trip (caught, missed, skipped or arrived; kept 35 days otherwise). Suggestions (`card.suggestion`) come from this history, so none is made from the trips forgotten. Choices already made stay; undo those with POST /api/me/choice.',
+        summary: 'Clear trip history (older apps)',
+        deprecated: true,
+        description: 'Does nothing. terminus keeps no trip history and makes no suggestions; this answers for older apps.',
         operationId: 'meClearHistory',
         responses: {
           '200': ok({
             type: 'object',
-            properties: { ok: { type: 'boolean' }, cleared: { type: 'integer', description: 'Trips forgotten.' } },
+            properties: {
+              ok: { type: 'boolean' },
+              cleared: { type: 'integer', description: 'Always 0.' },
+            },
           }),
         },
       },
@@ -1785,7 +1779,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Download your data',
         description:
-          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, trip outcomes and choices, sign-in requests, and today’s trip. ' +
+          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, sign-in requests, and today’s trip. ' +
           'Signed in by the cookie, it must name the account, unlike other reads: in `x-terminus-account`, or as `?account=` for a link. Naming none, or another one, is refused with 412.',
         operationId: 'meExport',
         responses: {
@@ -1801,25 +1795,6 @@ export function paths(): Record<string, unknown> {
               profile: {
                 type: ['object', 'null'],
                 description: 'The profile as saved (see GET /api/me/profile); null before the first save.',
-              },
-              tripOutcomes: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: { trip: { type: 'string' }, day: { type: 'string', format: 'date' }, outcome: { type: 'string' } },
-                },
-              },
-              tripChoices: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    trip: { type: 'string' },
-                    pref: { type: 'string' },
-                    label: { type: ['string', 'null'] },
-                    setAt: { type: 'string', format: 'date-time' },
-                  },
-                },
               },
               today: { type: ['object', 'null'], description: 'Today’s trip as the server keeps it.' },
               sessions: {

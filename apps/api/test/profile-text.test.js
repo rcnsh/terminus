@@ -24,7 +24,7 @@ const ROUTES = [
   ['GET', '/api/me/next?place=gym'],
   ['GET', '/api/me/day'],
   ['GET', '/api/me/choices'],
-  ['POST', '/api/me/choice', { trip: TRIP, pref: 'quiet', choice: 'accept' }],
+  ['POST', '/api/me/choice', { trip: TRIP, pref: 'quiet', choice: 'undo' }],
   ['POST', '/api/me/signal', { kind: 'skipped', trip: TRIP }],
   ['GET', '/api/me/export'],
   ['POST', '/api/me/signal', { kind: 'reset', trip: TRIP }],

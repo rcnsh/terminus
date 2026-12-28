@@ -1,25 +1,11 @@
 import type { Graph } from '../types.ts';
 import type { Planned } from './next.ts';
-import type { Outcome } from '../accounts/outcomes.ts';
 import { type Profile, classKey, classesOn } from '../timetable/profile.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { busToCatch, isoSeconds } from './format.ts';
-import { type DayRecord, type SignalKind, type TripRecord, isHomeKey, laterChange, boardingOf, secondBusOf } from './trip.ts';
+import { type DayRecord, type SignalKind, type TripRecord, laterChange, boardingOf, secondBusOf } from './trip.ts';
 
 export type PlateLookup = (stopCode: string | undefined, svc: string, graph: Graph) => Promise<{ plate?: string; at?: string }>;
-
-const OUTCOME_OF: Partial<Record<TripRecord['kind'], Exclude<Outcome, 'none'>>> = {
-  boarded: 'boarded',
-  left: 'boarded',
-  missed: 'missed',
-  skipped: 'skipped',
-  arrived: 'arrived',
-};
-
-export interface SignalApplied {
-  rec: TripRecord | null;
-  outcome: Exclude<Outcome, 'none'> | 'clear' | null;
-}
 
 export async function applySignal(
   kind: Exclude<SignalKind, 'location' | 'away' | 'back'>,
@@ -29,7 +15,7 @@ export async function applySignal(
   profile: Profile,
   nowMs: number,
   plateAt: PlateLookup,
-): Promise<SignalApplied> {
+): Promise<TripRecord | null> {
   const current = key === now.trip.key;
   const p = current ? now.trip.plan : null;
   const gone = p?.board ? Date.parse(p.board) <= nowMs + 60_000 : false;
@@ -91,6 +77,5 @@ export async function applySignal(
     default:
       rec = { kind, at: nowMs, label };
   }
-  const outcome = rec === null ? 'clear' : isHomeKey(key) ? null : (OUTCOME_OF[rec.kind] ?? null);
-  return { rec, outcome };
+  return rec;
 }

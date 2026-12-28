@@ -69,7 +69,7 @@ test("the Trip object's card is worked out without logging", async () => {
     collectArrivals: async () => new Map(),
   };
   const ctx = makeCtx();
-  const card = await answerWake(env, ctx, deps, await loadWake(env, userId, Date.now()), null, Date.now(), { savePlan: async () => {} });
+  const card = await answerWake(env, ctx, deps, await loadWake(env, userId), null, Date.now(), { savePlan: async () => {} });
   await ctx.settle();
   assert.ok(card, 'a card for a day with classes');
   assert.ok(seen.length > 0);

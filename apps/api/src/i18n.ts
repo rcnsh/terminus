@@ -256,16 +256,6 @@ const en = {
   youreAt: ((stop: string) => `You're at ${stop}`) as Fn<[string]>,
   setUpHint: 'Send lat/lon for nearby buses, or ?to= a stop or venue',
 
-  suggestQuiet: ((label: string, n: number) => `You've skipped ${label} ${n} times in a row. Stop reminders for it?`) as Fn<
-    [string, number]
-  >,
-  stopReminders: 'Stop reminders',
-  keepThem: 'Keep them',
-  suggestEarlier: ((label: string, n: number) =>
-    `You've missed the bus to ${label} ${n} times this month. Leave one bus earlier for it?`) as Fn<[string, number]>,
-  leaveEarlier: 'Leave earlier',
-  noThanks: 'No thanks',
-  oneEarlierNote: 'One bus earlier, as you chose for this class.',
   mayBeFull: ((svc: string, stop: string) => `${svc} may be full at ${stop}.`) as Fn<[string, string]>,
   soOneEarlier: ((svc: string, stop: string) => `One bus earlier because ${svc} is often packed at ${stop}.`) as Fn<[string, string]>,
 
@@ -587,13 +577,6 @@ const zh: Msgs = {
   youreAt: (stop) => zs`你在${stop}`,
   setUpHint: '发送 lat/lon 查看附近的巴士，或用 ?to= 指定车站或地点',
 
-  suggestQuiet: (label, n) => zs`你已经连续${n} 次没去${label}。要停止提醒吗？`,
-  stopReminders: '停止提醒',
-  keepThem: '继续提醒',
-  suggestEarlier: (label, n) => zs`这个月你有${n} 次没赶上去${label}的巴士。以后提早一班出发吗？`,
-  leaveEarlier: '提早出发',
-  noThanks: '不用了',
-  oneEarlierNote: '按你对这节课的设置，提早一班。',
   mayBeFull: (svc, stop) => zs`${svc}到${stop}时可能会满。`,
   soOneEarlier: (svc, stop) => zs`${svc}在${stop}经常很挤，已提早一班。`,
 
@@ -681,6 +664,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'stop not on this service': '这条线路不经过这个车站',
   'that request came from another site': '这个请求来自其他网站',
   'no such trip today': '今天没有这趟行程',
+  'that suggestion has gone': '这条建议已经不在了',
   'too many requests, slow down': '请求太多了，请慢一点',
   'too many requests for this key, slow down': '这个密钥的请求太多了，请慢一点',
   'not found': '找不到',
@@ -720,8 +704,6 @@ export const ERRORS_ZH: Record<string, string> = {
   'send token (the FCM registration token) or subscription': '请发送 token（FCM 注册令牌）或 subscription',
   'send token as apns:<hex device token>, apnsla:<hex Live Activity token> or apnsstart:<hex Live Activity start token>, with :sandbox from a development build':
     '请以 apns:<十六进制设备令牌>、apnsla:<十六进制实时活动令牌> 或 apnsstart:<十六进制实时活动启动令牌> 发送 token，开发版本再加上 :sandbox',
-  "send id (from card.suggestion) or trip and pref ('earlier' or 'quiet'), and choice: accept, dismiss or undo":
-    "请发送 id（来自 card.suggestion）或 trip 和 pref（'earlier' 或 'quiet'），以及 choice：accept、dismiss 或 undo",
   "that's a lot of reports for one day; thanks, try again tomorrow": '今天的反馈已经很多了，谢谢！请明天再试',
   'accounts are not configured': '账户功能未配置',
   'too many attempts, try again in a minute': '尝试次数太多，请一分钟后再试',

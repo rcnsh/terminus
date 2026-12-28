@@ -302,9 +302,6 @@ body.app .add-form { scroll-margin-bottom: calc(var(--tabbar-h) + env(safe-area-
 .skip-menu button { display: block; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: 500 1rem/1.3 var(--font); text-align: left; cursor: pointer; }
 .skip-menu button:hover { background: var(--surface-2); }
 .skip-menu button:focus-visible { outline-offset: -2px; }
-.suggestion { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 0.93rem; line-height: 1.4; }
-#trip-choices h3, #trip-history h3 { margin: 18px 0 4px; font-size: 1rem; }
-#trip-history .btn { margin-top: 8px; }
 
 .pairing { text-align: center; }
 .pair-group { scroll-margin-top: 16px; }

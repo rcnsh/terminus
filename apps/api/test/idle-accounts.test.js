@@ -11,7 +11,7 @@ const DAY = 86_400_000;
 const NOW = FROZEN_NOW;
 const RUN = 15 * 60_000;
 const PER_RUN = IDLE_SWEEP.slice * IDLE_SWEEP.slices;
-const CHILDREN = ['sessions', 'profiles', 'pair_codes', 'api_keys', 'feedback', 'trip_outcomes', 'trip_prefs', 'trip_days'];
+const CHILDREN = ['sessions', 'profiles', 'pair_codes', 'api_keys', 'feedback', 'trip_days'];
 
 const count = (db, table, where = '1') => db._db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get().n;
 
