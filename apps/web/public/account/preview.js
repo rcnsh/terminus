@@ -1,22 +1,12 @@
 import { Fill, MARK, announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
-import { api, holdAccount, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
+import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
+import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
 import { lists, toast } from './profile.js';
 import { Journey, JourneySkeleton, StepSkeleton, spokenJourney, startsAt } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
   Boolean(a.timing?.text) && !a.card?.ride && !a.detail?.toLowerCase().includes(a.timing.text.toLowerCase());
-
-export const midnightAfter = (ms) => Date.parse(`${sgtDate(ms + 86_400_000)}T00:00:00+08:00`);
-
-export const fromEarlierDay = (a, now = serverNow()) => Boolean(a?.asOf) && now >= midnightAfter(Date.parse(a.asOf));
-
-function goesOldAt(a) {
-  const times = [a?.card?.staleAt && Date.parse(a.card.staleAt), a?.asOf && midnightAfter(Date.parse(a.asOf))].filter(Boolean);
-  return times.length ? Math.min(...times) : null;
-}
-
-export const isStale = (a, now = serverNow()) => !a?.card || now >= (goesOldAt(a) ?? Infinity);
 
 const LIST_OLD_MS = 15 * 60_000;
 
