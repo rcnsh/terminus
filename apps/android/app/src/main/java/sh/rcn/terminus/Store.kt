@@ -488,6 +488,11 @@ class Store(context: Context) {
             !prefs.contains(KEY_TOKEN) &&
             listOf(KEY_ANSWER, KEY_DAY, KEY_NEARBY, KEY_ADDED, KEY_DEST_USE, KEY_PUSH).any(prefs::contains)
 
+    fun forgetEmail() {
+        val old = listOf("email", "anonymous").filter(prefs::contains)
+        if (old.isNotEmpty()) prefs.edit { old.forEach { remove(it) } }
+    }
+
     fun forgetAnswers() =
         synchronized(Store) {
             prefs.edit(commit = true) { ANSWER_KEYS.forEach { remove(it) } }

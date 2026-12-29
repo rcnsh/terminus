@@ -211,6 +211,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _state: MutableStateFlow<UiState>
 
     init {
+        store.forgetEmail()
         val signedOut = Session.message(store.takeSignedOut())
         val paired = store.paired
         if (!paired && store.hasLeftovers()) Session.clearLeftovers(app)

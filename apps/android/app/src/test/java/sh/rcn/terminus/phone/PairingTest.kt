@@ -223,4 +223,16 @@ class PairingTest {
             )
         assertEquals(AccountState(sharedLink = link, setupDone = true), setup.paired())
     }
+
+    @Test
+    fun anUpdateDropsTheEmailAnOlderVersionKept() {
+        val token = p.prefs.values["token"]
+        p.prefs.values["email"] = "a@example.com"
+        p.prefs.values["anonymous"] = false
+        close(p.vm)
+        p.start()
+        assertFalse("email" in p.prefs.values)
+        assertFalse("anonymous" in p.prefs.values)
+        assertEquals(token, p.prefs.values["token"])
+    }
 }
