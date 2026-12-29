@@ -148,16 +148,17 @@ extension TokenStoreTests {
         await until { app.plan != nil && app.day != nil }
         #expect(names(dir) == ["day.json", "device-token", "next.json"])
         app.unpair()
-        #expect(names(dir) == [])
+        #expect(names(dir) == ["ended-tokens"])
         #expect(app.shown == nil && app.day == nil && app.updated == nil && !app.paired)
-        await until { FakeServer.asked.contains("/api/auth/logout") }
+        await until { names(dir) == [] }
+        #expect(FakeServer.asked.contains("/api/auth/logout") && names(dir) == [])
     }
 
     @MainActor @Test func deletingTheAccountDeletesWhatWasKept() async {
         let app = await launched()
         defer { quit(app) }
         await until { app.plan != nil && app.day != nil }
-        app.deleteAnonymousAccount()
+        app.deleteData()
         await until { !app.paired }
         #expect(names(dir) == [])
         #expect(app.shown == nil && app.day == nil)

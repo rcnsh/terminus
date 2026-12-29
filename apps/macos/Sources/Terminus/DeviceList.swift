@@ -1,0 +1,1 @@
+../../../ios/Sources/App/Settings/DeviceList.swift

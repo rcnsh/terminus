@@ -14,15 +14,15 @@ extension TokenStoreTests {
     @MainActor @Test func theTapShowsTheMainScreenAndTheAccountIsMadeBehindIt() async {
         let app = signedOut(holding: ["/api/auth/anon"])
         defer { quit(app) }
-        app.startWithoutEmail()
-        #expect(app.signedInOrStarting && !app.paired)
+        app.startSetup()
+        #expect(app.pairedOrStarting && !app.paired)
         await until { FakeServer.asked.contains("/api/auth/anon") }
         await app.refresh()
-        #expect(app.signedInOrStarting && FakeServer.asked == ["/api/auth/anon"])
+        #expect(app.pairedOrStarting && FakeServer.asked == ["/api/auth/anon"])
         FakeServer.release("/api/auth/anon")
         await until { app.plan != nil && app.day != nil }
         try? await Task.sleep(for: .milliseconds(200))
-        #expect(app.paired && app.anonymous && app.needsSetup && !app.startingAnon)
+        #expect(app.paired && app.needsSetup && !app.startingAnon)
         #expect(FakeServer.asked.sorted() == ["/api/auth/anon", "/api/me/day", "/api/me/next"])
     }
 
@@ -30,15 +30,15 @@ extension TokenStoreTests {
         let app = signedOut()
         defer { quit(app) }
         FakeServer.answer("/api/auth/anon", status: 503)
-        app.startWithoutEmail()
+        app.startSetup()
         app.selectNearby()
         await until { !app.startingAnon }
-        #expect(!app.signedInOrStarting && app.signInError != nil)
+        #expect(!app.pairedOrStarting && app.startError != nil)
         #expect(app.target == .plan && !app.showNearby && !TokenStore.exists)
         #expect(FakeServer.asked == ["/api/auth/anon"])
         FakeServer.answer("/api/auth/anon", status: 201)
-        app.startWithoutEmail()
-        #expect(app.signInError == nil)
+        app.startSetup()
+        #expect(app.startError == nil)
         await until { app.paired }
         #expect(app.paired)
     }
@@ -46,11 +46,11 @@ extension TokenStoreTests {
     @MainActor @Test func setupOpensOnTheProfileTheAccountCameWith() async throws {
         let app = signedOut()
         defer { quit(app) }
-        app.startWithoutEmail()
+        app.startSetup()
         await until { app.plan != nil && app.day != nil }
         let new = try #require(app.takeNewAccount())
         #expect(app.takeNewAccount() == nil)
-        #expect(new.version == "\"0\"" && new.me?.anonymous == true)
+        #expect(new.version == "\"0\"" && new.me?.devices == 1)
         let setup = SetupModel(app: app)
         await setup.load(new: new)
         #expect(setup.profile?["lang"] as? String == "auto")

@@ -11,18 +11,18 @@ private func device(_ json: String) -> Device {
 }
 
 @Test func aWatchIsNamedAWatch() {
-    #expect(devicePlatformName(device(#"{"id":"a","platform":"ios","watch":true}"#)) == "Apple Watch")
-    #expect(devicePlatformName(device(#"{"id":"b","platform":"ios","watch":false}"#)) == "iPhone")
-    #expect(devicePlatformName(device(#"{"id":"c","platform":"ios"}"#)) == "iPhone")
-    #expect(devicePlatformName(device(#"{"id":"d","platform":"mac"}"#)) == "Mac")
-    #expect(devicePlatformName(device(#"{"id":"e","name":"iPhone 17","platform":"ios"}"#)) == "iPhone")
+    #expect(settingsPlatformName(device(#"{"id":"a","platform":"ios","watch":true}"#)) == "Apple Watch")
+    #expect(settingsPlatformName(device(#"{"id":"b","platform":"ios","watch":false}"#)) == "iPhone")
+    #expect(settingsPlatformName(device(#"{"id":"c","platform":"ios"}"#)) == "iPhone")
+    #expect(settingsPlatformName(device(#"{"id":"d","platform":"mac"}"#)) == "Mac")
+    #expect(settingsPlatformName(device(#"{"id":"e","name":"iPhone 17","platform":"ios"}"#)) == "iPhone")
 }
 
 @Test func anIPadIsNamedAndDrawnAsAnIPad() {
     let iPad = device(#"{"id":"a","name":"iPad","platform":"ios"}"#)
-    #expect(devicePlatformName(iPad) == "iPad" && deviceSymbol(iPad) == "ipad")
+    #expect(settingsPlatformName(iPad) == "iPad" && deviceSymbol(iPad) == "ipad")
     let watch = device(#"{"id":"b","name":"iPad","platform":"ios","watch":true}"#)
-    #expect(devicePlatformName(watch) == "Apple Watch" && deviceSymbol(watch) == "applewatch")
+    #expect(settingsPlatformName(watch) == "Apple Watch" && deviceSymbol(watch) == "applewatch")
 }
 
 @Test func aWatchIsDrawnAsAWatch() {
@@ -30,6 +30,7 @@ private func device(_ json: String) -> Device {
     #expect(deviceSymbol(device(#"{"id":"c","platform":"ios"}"#)) == "iphone")
     #expect(deviceSymbol(device(#"{"id":"e","platform":"android"}"#)) == "iphone")
     #expect(deviceSymbol(device(#"{"id":"d","platform":"mac"}"#)) == "laptopcomputer")
+    #expect(deviceSymbol(device(#"{"id":"b","name":"Safari on Mac","platform":"web"}"#)) == "globe")
 }
 
 private let thisMac = #"{"id":"mac","name":"This Mac","platform":"mac","current":true}"#
@@ -175,38 +176,5 @@ extension TokenStoreTests {
         #expect(setup.message == nil)
         setup.reset()
         #expect(setup.importError == nil)
-    }
-}
-
-extension TokenStoreTests {
-    @MainActor private func devicesAskedFor(anonymous: Bool) async throws -> Int {
-        let setup = try devicesScreen()
-        let app = AppModel(snapshot: true)
-        app.paired = true
-        app.anonymous = anonymous
-        defer { quit(app) }
-        let window = NSWindow(
-            contentRect: .init(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .devices, app: app, setup: setup))
-        window.orderFront(nil)
-        defer { window.close() }
-        if anonymous { try await Task.sleep(for: .milliseconds(500)) } else { await until { listsAsked() > 0 } }
-        return listsAsked()
-    }
-
-    @MainActor @Test func anAccountWithNoEmailIsNotOfferedAnotherDevice() async throws {
-        #expect(try await devicesAskedFor(anonymous: false) == 1)
-        #expect(try await devicesAskedFor(anonymous: true) == 0)
-    }
-
-    @MainActor @Test func anAccountWithNoEmailCannotSignOutFromTheMenu() {
-        let app = AppModel(snapshot: true)
-        defer { quit(app) }
-        app.paired = true
-        app.anonymous = true
-        #expect(!app.canSignOut && app.hasNoEmail(nil))
-        app.anonymous = false
-        #expect(app.canSignOut && !app.hasNoEmail(nil))
     }
 }

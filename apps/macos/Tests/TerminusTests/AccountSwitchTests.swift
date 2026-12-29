@@ -10,7 +10,7 @@ private let row =
     #"{"kind":"class","key":"a-row","label":"CLASS OF A","title":"CLASS OF A","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
 
 extension TokenStoreTests {
-    @MainActor func signedInWithoutAnEmail() async -> AppModel {
+    @MainActor func startedAsA() async -> AppModel {
         let today = OfflineDay.sgtDate(ServerClock.now)
         FakeServer.start()
         for (token, name, rows) in [(tokenA, "A", row), (tokenB, "B", "")] {
@@ -19,7 +19,7 @@ extension TokenStoreTests {
             FakeServer.answer("/api/me/profile", to: token, with: #"{"lang":"auto","home":{"stops":["\#(name)"]}}"#)
         }
         let app = AppModel(snapshot: true)
-        app.startWithoutEmail()
+        app.startSetup()
         await until { app.plan?.label == "CARD OF A" && app.day?.note == "A" && !app.loading }
         app.popoverOpen = true
         app.selectNearby()
@@ -29,32 +29,32 @@ extension TokenStoreTests {
         return app
     }
 
-    @MainActor private func signInAsB(_ app: AppModel) async {
+    @MainActor private func pairWithB(_ app: AppModel) async {
+        FakeServer.answer("/api/pair", to: "", with: #"{"token":"\#(tokenB)"}"#)
         FakeServer.hold("/api/me/next", "/api/me/day")
         let before = app.session
-        app.chooseSetup = (tokenB, "b@example.com")
-        app.keepSetup(mac: false)
+        app.pair("TEST67")
         await until { app.session > before }
     }
 
     @MainActor @Test func aTokenThatVanishesTakesItsAccountsCardWithIt() async {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.addPlace(code: "COM3", label: "PLACE OF A")
         app.popoverOpen = false
         #expect(TokenStore.write(nil))
         await app.refresh(waiting: false)
-        #expect(!app.paired && !app.anonymous && !app.needsSetup)
+        #expect(!app.paired && !app.needsSetup)
         #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.updated == nil && app.added.isEmpty)
         FakeServer.hold("/api/auth/anon")
-        app.startWithoutEmail()
-        #expect(app.signedInOrStarting && app.plan == nil && app.day == nil)
+        app.startSetup()
+        #expect(app.pairedOrStarting && app.plan == nil && app.day == nil)
         FakeServer.release("/api/auth/anon")
         await until { !app.startingAnon }
     }
 
     @MainActor @Test func aTokenReplacedOnDiskIsAnotherAccount() async {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.addPlace(code: "COM3", label: "PLACE OF A")
         FakeServer.hold("/api/me/next", "/api/me/day")
@@ -62,7 +62,7 @@ extension TokenStoreTests {
         let refresh = Task { await app.refresh(waiting: false) }
         await until { FakeServer.senders("/api/me/next").last == tokenB }
         #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.added.isEmpty)
-        #expect(app.paired && !app.anonymous && !app.needsSetup && app.takeNewAccount() == nil)
+        #expect(app.paired && !app.needsSetup && app.takeNewAccount() == nil)
         FakeServer.release("/api/me/next")
         FakeServer.release("/api/me/day")
         _ = await refresh.value
@@ -71,7 +71,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [true, false]) func aButtonOnTheLastAccountsCardIsNotSentWithTheNewToken(_ onTheList: Bool) async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         let rowOfA = try #require(app.day?.items.first)
         #expect(TokenStore.write(tokenB))
@@ -95,7 +95,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [true, false]) func whatIsKeptGoesWhenAnotherAccountsTokenIsNoticed(_ cardFailsToo: Bool) async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         #expect(kept() == ["next", "day"])
         try replaceOnDisk(with: tokenB)
@@ -108,7 +108,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aLaunchWithAnotherAccountsTokenStartsOver() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         app.stop()
         app.addPlace(code: "COM3", label: "PLACE OF A")
         AppData.settings.set("trip-of-A", forKey: "soonTrip")
@@ -116,13 +116,13 @@ extension TokenStoreTests {
         let again = reopened()
         defer { quit(again) }
         #expect(again.plan == nil && again.day == nil && again.places.isEmpty && again.updated == nil)
-        #expect(!again.anonymous && !again.needsSetup && again.added.isEmpty)
+        #expect(!again.needsSetup && again.added.isEmpty)
         #expect(AppData.settings.string(forKey: "soonTrip") == nil)
         #expect(kept() == [])
     }
 
     @MainActor @Test func aTokenReplacedBeforeTheFirstRefreshIsNoticed() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         app.stop()
         let again = reopened()
         defer { quit(again) }
@@ -136,7 +136,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func whatAnOlderVersionKeptIsNotShownButNothingElseGoes() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         app.stop()
         app.addPlace(code: "COM3", label: "PLACE OF A")
         for kind in Kept.Kind.allCases {
@@ -150,11 +150,11 @@ extension TokenStoreTests {
             quit(again)
         }
         #expect(again.plan == nil && again.day == nil)
-        #expect(again.anonymous && again.added.count == 1)
+        #expect(again.needsSetup && again.added.count == 1)
     }
 
     @MainActor @Test func whatIsKeptSaysWhoseItIsWithoutTheToken() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         for kind in Kept.Kind.allCases {
             let text = try String(contentsOf: kind.file, encoding: .utf8)
@@ -165,7 +165,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aPickedPlaceIsNotAskedForWithTheNewToken() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.goSomewhere(code: "COM3", label: "PLACE OF A")
         await until { !app.loading && app.answers[app.target] != nil }
@@ -175,7 +175,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aButtonAfterTheTokenVanishedTakesTheCardAway() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         try await Task.sleep(for: .milliseconds(200))
         try FileManager.default.removeItem(at: TokenStore.fileURL)
@@ -187,10 +187,10 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [true, false]) func deletingOneAccountLeavesTheOneThatCameMeanwhile(_ noticed: Bool) async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         FakeServer.hold("/api/me")
-        app.deleteAnonymousAccount()
+        app.deleteData()
         await until { FakeServer.asked.contains("/api/me") }
         try replaceOnDisk(with: tokenB)
         if noticed { await app.refresh(waiting: false) }
@@ -200,31 +200,28 @@ extension TokenStoreTests {
         #expect(TokenStore.read() == tokenB && app.paired && app.plan?.label == "CARD OF B")
     }
 
-    @MainActor @Test(arguments: ["pair", "sign in", "start"]) func theNextAccountGetsNoneOfTheLastOnesMarks(_ how: String) async throws {
-        let app = await signedInWithoutAnEmail()
+    @MainActor @Test(arguments: ["pair", "start"]) func theNextAccountGetsNoneOfTheLastOnesMarks(_ how: String) async throws {
+        let app = await startedAsA()
         app.addPlace(code: "COM3", label: "PLACE OF A")
         AppData.settings.set("trip-of-A", forKey: "soonTrip")
         app.stop()
         try FileManager.default.removeItem(at: TokenStore.fileURL)
         let next = AppModel(snapshot: true)
         defer { quit(next) }
-        #expect(!next.paired && next.anonymous && next.needsSetup && next.added.count == 1)
+        #expect(!next.paired && next.needsSetup && next.added.count == 1)
         switch how {
         case "pair":
             FakeServer.answer("/api/pair", to: "", with: #"{"token":"\#(tokenB)"}"#)
             next.pair("TEST67")
-        case "sign in":
-            next.chooseSetup = (tokenB, "b@example.com")
-            next.keepSetup(mac: false)
-        default: next.startWithoutEmail()
+        default: next.startSetup()
         }
         await until { next.paired && next.plan != nil && !next.loading }
         #expect(next.added.isEmpty && AppData.settings.string(forKey: "soonTrip") == nil)
-        #expect(next.anonymous == (how == "start") && next.needsSetup == (how == "start"))
+        #expect(next.needsSetup == (how == "start"))
     }
 
     @MainActor @Test func aLaunchWithNoTokenLeavesNoMarksForTheNextOne() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         app.addPlace(code: "COM3", label: "PLACE OF A")
         AppData.settings.set("trip-of-A", forKey: "soonTrip")
         Clock.pref = "24"
@@ -238,31 +235,8 @@ extension TokenStoreTests {
         next.paired = true
         defer { quit(next) }
         next.showKept()
-        #expect(next.added.isEmpty && !next.anonymous && !next.needsSetup)
+        #expect(next.added.isEmpty && !next.needsSetup)
         #expect(AppData.settings.string(forKey: "soonTrip") == nil && Clock.pref == "auto")
-    }
-
-    @MainActor @Test(arguments: [true, false]) func signingInKeepsThePlacesOnlyOfTheAccountItCarries(_ gone: Bool) async throws {
-        let app = await signedInWithoutAnEmail()
-        defer {
-            app.added = []
-            quit(app)
-        }
-        app.addPlace(code: "COM3", label: "PLACE OF A")
-        AppData.settings.set("trip-of-A", forKey: "soonTrip")
-        defer { AppData.settings.removeObject(forKey: "soonTrip") }
-        for sender in ["", tokenA] {
-            FakeServer.answer("/api/auth/app/start", to: sender, with: #"{"request":"r","poll":"p","match":7}"#)
-        }
-        FakeServer.answer("/api/auth/app/code", to: "", with: #"{"status":"approved","token":"\#(tokenB)","outcome":"signed-in"}"#)
-        app.stop()
-        if gone { try FileManager.default.removeItem(at: TokenStore.fileURL) }
-        app.signIn(email: "b@example.com")
-        await until { app.signInWaiting != nil }
-        #expect(app.paired == !gone)
-        app.enterCode("123456")
-        await until { app.plan?.label == "CARD OF B" }
-        #expect(app.added.isEmpty == gone && (AppData.settings.string(forKey: "soonTrip") == nil) == gone)
     }
 
     @MainActor @Test func aPlacePickedWhileTheAccountIsMadeStays() async {
@@ -272,31 +246,19 @@ extension TokenStoreTests {
             app.added = []
             quit(app)
         }
-        app.startWithoutEmail()
+        app.startSetup()
         app.goSomewhere(code: "COM3", label: "COM 3")
         FakeServer.release("/api/auth/anon")
         await until { app.paired && !app.loading }
         #expect(app.added.map(\.code) == ["COM3"] && app.target == .code("COM3", label: "COM 3"))
     }
 
-    @MainActor @Test func signingInAsksForTheNewAccountsCardAtOnce() async throws {
-        let app = await signedInWithoutAnEmail()
-        defer { quit(app) }
-        try await Task.sleep(for: .milliseconds(200))
-        try replaceOnDisk(with: tokenB)
-        app.signIn(email: "x@example.com")
-        await until(within: 3) { app.plan?.label == "CARD OF B" }
-        app.cancelSignIn()
-        #expect(app.plan?.label == "CARD OF B")
-        #expect(FakeServer.senders("/api/me/next").filter { $0 == tokenB }.count == 1)
-    }
-
-    @MainActor @Test func signingInToAnotherAccountLeavesNothingOfTheFirst() async throws {
-        let app = await signedInWithoutAnEmail()
+    @MainActor @Test func pairingLeavesNothingOfTheFirstAccount() async throws {
+        let app = await startedAsA()
         defer { quit(app) }
         let rowOfA = try #require(app.day?.items.first)
         app.removed = rowOfA
-        await signInAsB(app)
+        await pairWithB(app)
         #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.removed == nil && app.updated == nil)
         #expect(app.takeNewAccount() == nil)
         #expect(names(dir) == ["device-token"])
@@ -314,7 +276,7 @@ private func names(_ dir: URL) -> [String] { ((try? FileManager.default.contents
 
 extension TokenStoreTests {
     @MainActor @Test func setupOpensOnWhatWasSavedInSettingsFirst() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
         let settings = SetupModel(app: app)
@@ -336,7 +298,7 @@ extension TokenStoreTests {
     }
 
     @MainActor private func settingsOfA() async throws -> (AppModel, SetupModel) {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         app.popoverOpen = false
         for token in [tokenA, tokenB] { FakeServer.answer("/api/campus", to: token, with: try campusReply()) }
         let settings = SetupModel(app: app, announces: true)
@@ -349,7 +311,7 @@ extension TokenStoreTests {
 
     @MainActor @Test(arguments: [true, false]) func aProfileAskedForBeforeASaveEndedIsNotShownAfterIt(_ askedFirst: Bool) async throws {
         let path = "/api/me/profile"
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.popoverOpen = false
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
@@ -382,7 +344,7 @@ extension TokenStoreTests {
 
     @MainActor @Test func aProfileAskedForBeforeAnImportDoesNotTakeItsClassesAway() async throws {
         let path = "/api/me/profile"
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.popoverOpen = false
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
@@ -403,7 +365,7 @@ extension TokenStoreTests {
 
     @MainActor @Test func anAccountReadFromBeforeAnImportDoesNotBringItsTermBack() async throws {
         let path = "/api/me"
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.popoverOpen = false
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
@@ -415,10 +377,10 @@ extension TokenStoreTests {
         await until(within: 5) { FakeServer.waiting(path) == 1 }
         let importing = Task { await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1") }
         await until(within: 5) { FakeServer.waiting(path) == 2 }
-        FakeServer.releaseNth(1, path, saying: #"{"anonymous":true,"needsReimport":false,"term":"Sem 2"}"#)
+        FakeServer.releaseNth(1, path, saying: #"{"devices":1,"needsReimport":false,"term":"Sem 2"}"#)
         await importing.value
         #expect(settings.me?.needsReimport == false)
-        FakeServer.releaseNth(0, path, saying: #"{"anonymous":true,"needsReimport":true,"term":"Sem 1"}"#)
+        FakeServer.releaseNth(0, path, saying: #"{"devices":1,"needsReimport":true,"term":"Sem 1"}"#)
         await load.value
         #expect(settings.me?.needsReimport == false)
     }
@@ -445,7 +407,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aResidencePickedUnderOneAccountIsNotShownForAnotherWithTheSameStops() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.popoverOpen = false
         let home = { (residence: String) in #"{"lang":"auto","home":{"stops":["UTOWN"],"residence":"\#(residence)"}}"# }
@@ -487,7 +449,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [true, false]) func aLanguageIsSavedOnlyToTheAccountItWasChosenUnder(_ replaced: Bool) async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         let applied = AppData.settings.string(forKey: "langApplied")
         defer {
             AppData.settings.set(applied, forKey: "langApplied")
@@ -502,7 +464,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [200, 500]) func aReportSentUnderOneAccountSaysNothingUnderTheNext(_ status: Int) async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.startReport()
         app.reportNote = "NOTE OF A"
@@ -520,7 +482,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func pressingReturnAgainSendsOneReport() async throws {
-        let app = await signedInWithoutAnEmail()
+        let app = await startedAsA()
         defer { quit(app) }
         app.startReport()
         app.reportNote = "NOTE"
@@ -534,23 +496,7 @@ extension TokenStoreTests {
         #expect(FakeServer.senders("POST /api/me/feedback").count == 1 && app.reportSent)
     }
 
-    @MainActor @Test func pressingReturnAgainAsksForOneSignInEmail() async throws {
-        let start = "/api/auth/app/start"
-        let app = await signedInWithoutAnEmail()
-        defer { quit(app) }
-        FakeServer.hold(start)
-        app.askForCode(email: "a@example")
-        #expect(!app.signingIn)
-        app.askForCode(email: "a@example.com ")
-        await until(within: 5) { FakeServer.waiting(start) == 1 }
-        app.askForCode(email: "a@example.com")
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(FakeServer.senders(start).count == 1 && app.signingIn)
-        app.cancelSignIn()
-        FakeServer.release(start)
-    }
-
-    @MainActor @Test func signingOutOfTheLastAccountLeavesTheNewOneSignedIn() async throws {
+    @MainActor @Test func unpairingTheLastAccountLeavesTheNewOne() async throws {
         let (app, _) = try await settingsOfA()
         defer { quit(app) }
         app.unpair()
@@ -576,26 +522,26 @@ extension TokenStoreTests {
         _ = app.currentToken()
         #expect(app.session != asked)
         app.unpair(askedIn: asked)
-        app.deleteAnonymousAccount(askedIn: asked)
+        app.deleteData(askedIn: asked)
         try await Task.sleep(for: .milliseconds(200))
         #expect(app.paired && TokenStore.read() == tokenB && FakeServer.changes(from: tokenB) == [])
     }
 
     @MainActor @Test(.enabled(if: AXIsProcessTrusted()))
     func aQuestionAboutOneAccountClosesWhenAnotherTakesOver() async throws {
-        let (app, settings, window) = try await asked("Sign out of this Mac")
+        let (app, settings, window) = try await asked("Unpair this Mac")
         defer { quit(app) }
         defer { window.close() }
         try replaceOnDisk(with: tokenB)
         await app.refresh(waiting: false)
         settings.reset()
         await settings.load()
-        #expect(settings.me?.email == "b@example.com")
+        #expect(settings.homeStops == ["B"])
         await until(within: 5) { window.attachedSheet == nil }
         #expect(window.attachedSheet == nil)
     }
 
-    @MainActor @Test(.enabled(if: AXIsProcessTrusted()), arguments: [("Sign out of this Mac", "Sign out"), ("Delete account", "Delete")])
+    @MainActor @Test(.enabled(if: AXIsProcessTrusted()), arguments: [("Unpair this Mac", "Unpair"), ("Delete my data", "Delete")])
     func aPressBeforeTheQuestionHasClosedDoesNothingToTheNextAccount(_ question: String, _ yes: String) async throws {
         let (app, _, window) = try await asked(question)
         defer { quit(app) }
@@ -611,12 +557,11 @@ extension TokenStoreTests {
     }
 
     @MainActor private func asked(_ question: String) async throws -> (AppModel, SetupModel, NSWindow) {
-        let app = await signedInWithoutAnEmail()
-        app.anonymous = question == "Delete account"
+        let app = await startedAsA()
         _ = app.takeNewAccount()
-        for (token, name) in [(tokenA, "a"), (tokenB, "b")] {
+        for token in [tokenA, tokenB] {
             FakeServer.answer("/api/campus", to: token, with: try campusReply())
-            FakeServer.answer("/api/me", to: token, with: #"{"email":"\#(name)@example.com","anonymous":\#(app.anonymous)}"#)
+            FakeServer.answer("/api/me", to: token, with: #"{"devices":2}"#)
         }
         let settings = SetupModel(app: app)
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -625,9 +570,9 @@ extension TokenStoreTests {
             contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         await settings.load()
-        window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .account, app: app, setup: settings))
+        window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .data, app: app, setup: settings))
         window.orderFrontRegardless()
-        #expect(settings.me?.email == "a@example.com")
+        #expect(settings.sharesTimetable)
         await readOut()
         #expect(press(question, in: window))
         await until(within: 5) { window.attachedSheet != nil }
@@ -671,7 +616,7 @@ extension TokenStoreTests {
         return unsafeBitCast(hit.method(for: press), to: Press.self)(hit, press)
     }
 
-    private func campusReply() throws -> String {
+    func campusReply() throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/setup")
             .standardized
         return try String(contentsOf: root.appendingPathComponent("campus-en.json"), encoding: .utf8)

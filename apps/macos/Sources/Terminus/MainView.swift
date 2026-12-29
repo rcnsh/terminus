@@ -192,7 +192,6 @@ struct GoLater: View {
 struct ReportForm: View {
     @Bindable var model: AppModel
     @FocusState private var focused: Bool
-    @Environment(\.openWindow) private var openWindow
 
     static var reasons: [(id: String, label: String)] {
         [
@@ -217,30 +216,6 @@ struct ReportForm: View {
     }
 
     var body: some View {
-        if model.anonymous { needsEmail } else { form }
-    }
-
-    private var needsEmail: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("Add an email to report a wrong answer, so we can reply to you."))
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button(L("Cancel")) { model.cancelReport() }.controlSize(.small).keyboardShortcut(.cancelAction)
-                Button(L("Add an email…")) {
-                    model.cancelReport()
-                    model.settingsPane = .account
-                    openWindow(id: "settings")
-                    NSApp.activate()
-                }
-                .controlSize(.small)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .card(padding: 10)
-    }
-
-    private var form: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("What was wrong?")).font(.callout.weight(.semibold))
             FlowLayout(spacing: 6, alignment: .top) {
@@ -276,8 +251,9 @@ struct ReportForm: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit { model.sendReport() }
-            Text(L("We'll reply by email"))
-                .font(.caption).foregroundStyle(.secondary)
+            ContactField(contact: $model.reportContact)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { model.sendReport() }
             if let r = model.reportResult { Text(r).font(.caption).foregroundStyle(Color.bad).announced(r) }
             HStack {
                 Spacer()

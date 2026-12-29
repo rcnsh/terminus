@@ -382,7 +382,7 @@ struct MapWindow: View {
 extension MapModel.Refusal {
     var text: String {
         switch self {
-        case .signedOut: L("Signed out. Sign in again from terminus in the menu bar.")
+        case .signedOut: L("This Mac is no longer paired. Open terminus in the menu bar.")
         case .outdated: L("Update terminus to keep using it.")
         }
     }

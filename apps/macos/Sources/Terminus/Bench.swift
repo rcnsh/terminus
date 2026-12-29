@@ -127,7 +127,7 @@ import SwiftUI
             switch (words.first, words.dropFirst().first) {
             case ("popover", nil): openPopover(app)
             case ("popover", "close"): popover?.orderOut(nil)
-            case ("anon", nil): app.startWithoutEmail()
+            case ("anon", nil): app.startSetup()
             case ("pair", let code?): app.pair(code)
             case ("tab", "plan"): app.select(.plan)
             case ("tab", "nearby"): app.selectNearby()

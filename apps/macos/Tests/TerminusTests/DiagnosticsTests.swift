@@ -94,12 +94,12 @@ private final class MapAnswers: URLProtocol {
 @Test func theReportCarriesTheStateAndTheRequests() {
     let facts = Diagnostics.Facts(
         version: "3.6.0", build: "100", channel: "stable", debug: false, macOS: "Version 27.0", language: "en",
-        server: "https://terminus.run", skewS: 0, signedIn: true, anonymous: true, notifications: nil, leaveAlerts: true,
+        server: "https://terminus.run", skewS: 0, signedIn: true, notifications: nil, leaveAlerts: true,
         nextReminder: nil, answerAt: now.addingTimeInterval(-30), quality: "live", lastError: nil)
     let req = RequestLog.Entry(at: now, method: "GET", path: "/api/me/next", host: "terminus.run", status: 200, tookMs: 143)
     let text = Diagnostics.report(facts, requests: [req], now: now)
     #expect(text.hasPrefix("terminus: 3.6.0 (100) stable\n"))
-    #expect(text.contains("signed in: anonymous\n"))
+    #expect(text.contains("signed in: yes\n"))
     #expect(text.contains("notifications: -\n"))
     #expect(text.contains("answer: 30 s ago\n"))
     #expect(text.hasSuffix("13:06:40 GET /api/me/next terminus.run 200 143 ms\n"))

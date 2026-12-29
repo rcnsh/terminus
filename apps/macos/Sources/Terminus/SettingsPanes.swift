@@ -397,15 +397,10 @@ private struct ServerSection: View {
                 }
             }
             .pickerStyle(.radioGroup)
-            .onChange(of: chosen) { _, base in
-                Task {
-                    if base != Api.base { await AppModel.shared.settleQuestion() }
-                    Servers.choose(base) { chosen = Api.base }
-                }
-            }
+            .onChange(of: chosen) { _, base in Servers.choose(base) { chosen = Api.base } }
             Hint(
                 L(
-                    "Which server this app talks to. Only terminus's own are here. terminus starts again to switch, and the dev stub keeps its own sign-in."
+                    "Which server this app talks to. Only terminus's own are here. terminus starts again to switch, and the dev stub keeps its own timetable."
                 ))
         }
     }
@@ -445,7 +440,7 @@ private struct DiagnosticsSection: View {
                 Button(L("Copy diagnostics")) { copy() }
                 if copied { Hint(L("Copied")) }
             }
-            Hint(L("Diagnostics exclude your account and location."))
+            Hint(L("Diagnostics exclude your timetable and location."))
         }
         .task {
             while !Task.isCancelled {
@@ -525,10 +520,29 @@ func clippedUTF16(_ s: String, _ limit: Int) -> String {
         })
 }
 
+struct ContactField: View {
+    @Binding var contact: String
+
+    static let limit = 100
+
+    static func clipped(_ s: String) -> String {
+        clippedUTF16(s.components(separatedBy: .newlines).joined(separator: " "), limit)
+    }
+
+    var body: some View {
+        TextField(L("How can we reach you? (optional)"), text: $contact, prompt: Text(L("How can we reach you? (optional)")))
+            .autocorrectionDisabled()
+            .onChange(of: contact) { _, now in
+                let kept = Self.clipped(now)
+                if kept != now { contact = kept }
+            }
+    }
+}
+
 struct FeedbackPane: View {
-    let app: AppModel
     let setup: SetupModel
     @State private var note = ""
+    @State private var contact = ""
     @State private var result: String?
     @State private var sent = false
     @State private var sending = false
@@ -540,28 +554,14 @@ struct FeedbackPane: View {
     private var canSend: Bool { !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending }
 
     var body: some View {
-        if app.hasNoEmail(setup.me) { needsEmail } else { compose }
-    }
-
-    private var needsEmail: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("Add an email to send feedback")).fontWeight(.semibold)
-            Text(L("So we can reply."))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(L("Add an email…")) { app.settingsPane = .account }
-                .buttonStyle(.borderedProminent)
-                .padding(.top, 4)
-        }
-        .card(padding: 12)
-    }
-
-    private var compose: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(spacing: 0) {
-                from
-                Divider()
                 editor
+                Divider()
+                ContactField(contact: $contact)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 36)
                 Divider()
                 footer
             }
@@ -575,16 +575,6 @@ struct FeedbackPane: View {
                     result)
             }
         }
-    }
-
-    private var from: some View {
-        HStack(spacing: 8) {
-            Text(L("From")).foregroundStyle(.secondary)
-            Text(setup.me?.email ?? "").lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 36)
     }
 
     private var editor: some View {
@@ -617,7 +607,7 @@ struct FeedbackPane: View {
             Button(L("Send")) {
                 sending = true
                 Task {
-                    result = await setup.sendFeedback(note)
+                    result = await setup.sendFeedback(note, contact: contact)
                     sent = result == nil
                     if sent { note = "" }
                     sending = false
@@ -629,59 +619,4 @@ struct FeedbackPane: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
-}
-
-struct AddEmail: View {
-    @Bindable var app: AppModel
-    @State private var email = ""
-    @State private var code = ""
-
-    private var emailOK: Bool { looksLikeEmail(email) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let c = app.chooseSetup {
-                Text(L("Which timetable and settings do you want to keep?")).font(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
-                Hint(L("You're signing in as %@.", c.email))
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Button(L("Keep my account's")) { app.keepSetup(mac: false) }
-                        Hint(L("Replaces what's on this Mac"))
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Button(L("Keep this Mac's")) { app.keepSetup(mac: true) }
-                        Hint(L("Replaces your account's on all your devices"))
-                    }
-                    Button(L("Cancel")) { app.cancelSignIn() }
-                }
-                .disabled(app.signingIn)
-            } else if let w = app.signInWaiting {
-                Text(L("Sent to %@. Not there after a minute? Check your spam folder. The code works for 15 minutes.", w.email))
-                    .fixedSize(horizontal: false, vertical: true)
-                CodeField(code: $code, label: L("Code from the email"), alphabet: CodeField.digits, onEdit: { app.signInError = nil }) {
-                    app.enterCode($0)
-                }
-                .padding(.vertical, 4)
-                Hint(L("Or open the link in the email and choose %@.", "\(w.match)"))
-                Button(L("Use a different email")) {
-                    code = ""
-                    app.cancelSignIn()
-                }
-            } else {
-                Text(L("Add an email to back up your settings and use other devices."))
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    TextField(L("Email"), text: $email, prompt: Text(verbatim: "you@u.nus.edu")).textFieldStyle(.roundedBorder).frame(
-                        maxWidth: 260)
-                    Button(app.signingIn ? L("Sending…") : L("Email me a code")) {
-                        app.askForCode(email: email)
-                    }
-                    .disabled(!emailOK || app.signingIn || app.deleting)
-                }
-            }
-            if let e = app.signInError { Text(e).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e) }
-        }
-    }
-
 }

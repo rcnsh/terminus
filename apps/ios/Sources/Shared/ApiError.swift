@@ -6,7 +6,6 @@ struct ApiError: LocalizedError {
     #if os(macOS)
         var retryAfter: TimeInterval? = nil
     #endif
-    var state: String? = nil
     var errorDescription: String? { message }
     var updateRequired: Bool { status == 426 }
 }

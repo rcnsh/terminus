@@ -83,10 +83,23 @@ final class SetupModel {
     private(set) var importing = false
     private(set) var importError: String?
     private(set) var imported: ImportResult?
-    private(set) var devices: [Device]?
+    private(set) var devices: [Device]? { didSet { if let devices { deviceCount = settingsCounted(devices) } } }
+    private(set) var deviceCount: Int?
+    var sharesTimetable: Bool { (deviceCount ?? 1) > 1 }
+
+    struct Leaving: Equatable {
+        enum Way: Equatable {
+            case unpair
+            case delete(others: Bool)
+        }
+        let way: Way
+        let session: Int
+    }
+    var leaving: Leaving?
+    private var leavingAsked = 0
     private(set) var pairCode: String?
     private var pairCodeAt = Date()
-    private var onAccountBeforeCode: Set<String>?
+    private var devicesBeforeCode: Set<String>?
     static let pairCodeS: TimeInterval = 10 * 60
     private(set) var busy = false
     private(set) var unplaced: [Unplaced] = []
@@ -96,6 +109,7 @@ final class SetupModel {
 
     private let token: @MainActor () -> String?
     private let session: @MainActor () -> Int
+    private let rejected: @MainActor (String) -> Void
     private var owner: Int?
     var stale: Bool { owner != nil && owner != session() }
     private func current(_ s: Int) -> Bool { s == session() }
@@ -109,6 +123,7 @@ final class SetupModel {
     init(app: @autoclosure @escaping @MainActor () -> AppModel = .shared, announces: Bool = false) {
         token = { app().currentToken() }
         session = { app().session }
+        rejected = { app().rejected($0) }
         self.announces = announces
         server = nil
     }
@@ -120,6 +135,13 @@ final class SetupModel {
         return (api, before)
     }
 
+    private func refused(_ error: any Error, _ token: String?) -> Bool {
+        guard (error as? ApiError)?.status == 401, let token else { return false }
+        let before = session()
+        rejected(token)
+        return !current(before)
+    }
+
     #if DEBUG
         init(
             profile: [String: Any], campus: Campus, devices: [Device]? = nil, pairCode: String? = nil,
@@ -129,6 +151,7 @@ final class SetupModel {
         ) {
             token = { TokenStore.read() }
             self.session = session
+            rejected = { _ in }
             self.announces = announces
             self.version = version
             self.saveState = saveState
@@ -164,8 +187,10 @@ final class SetupModel {
         imported = nil
         unplaced = []
         devices = nil
+        deviceCount = nil
+        leaving = nil
         pairCode = nil
-        onAccountBeforeCode = nil
+        devicesBeforeCode = nil
         added = nil
         me = nil
     }
@@ -180,6 +205,7 @@ final class SetupModel {
             profile = base
             version = new.version
             me = new.me
+            deviceCount = new.me?.devices
             owner = s
             await loadCampus(s)
             return
@@ -210,7 +236,7 @@ final class SetupModel {
             if campusChanges == changes { campus = cam }
             show(who, asked: meAsk)
         } catch {
-            guard current(s) else { return }
+            guard current(s), !refused(error, token) else { return }
             message = failureMessage(error)
         }
     }
@@ -765,14 +791,18 @@ final class SetupModel {
         guard asked > meShown else { return }
         meShown = asked
         me = who
+        if let n = who?.devices { deviceCount = n }
     }
 
-    func sendFeedback(_ note: String) async -> String? {
+    func sendFeedback(_ note: String, contact: String = "") async -> String? {
         guard let (api, _) = mine() else { return L("Couldn't reach terminus. Try again in a moment.") }
         do {
-            try await api.feedback(note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+            try await api.feedback(
+                note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+                contact: contact.trimmingCharacters(in: .whitespacesAndNewlines))
             return nil
         } catch {
+            if refused(error, api.token) { return L("This Mac is no longer paired. Open terminus in the menu bar.") }
             return failureMessage(error, otherwise: L("Couldn't reach terminus. Try again in a moment."))
         }
     }
@@ -790,6 +820,7 @@ final class SetupModel {
             try data.write(to: url)
             message = nil
         } catch let e as ApiError {
+            guard current(s), !refused(e, api.token) else { return }
             message = e.message
         } catch {
             message = L("Couldn't save your data. %@", error.localizedDescription)
@@ -822,7 +853,7 @@ final class SetupModel {
             guard current(s) else { return }
             show(who, asked: meAsk)
         } catch {
-            guard current(s) else { return }
+            guard current(s), !refused(error, api.token) else { return }
             importError = failureMessage(error)
         }
     }
@@ -862,6 +893,7 @@ final class SetupModel {
             return d
         } catch {
             guard current(s), !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return nil }
+            if refused(error, api.token) { return nil }
             message = failureMessage(error)
             return nil
         }
@@ -874,9 +906,9 @@ final class SetupModel {
         do {
             try await api.removeDevice(d.id)
             guard current(s) else { return }
-            devices?.removeAll { $0.id == d.id }
+            devices?.removeAll { $0.id == d.id || $0.phone == d.id }
         } catch {
-            guard current(s) else { return }
+            guard current(s), !refused(error, api.token) else { return }
             message = failureMessage(error, otherwise: L("Couldn't remove it. Try again in a moment."))
         }
     }
@@ -889,26 +921,53 @@ final class SetupModel {
         do {
             let code = try await api.pairCode()
             guard current(s) else { return }
-            onAccountBeforeCode = Set(before.map(\.id))
+            devicesBeforeCode = Set(before.map(\.id))
             pairCode = code
             pairCodeAt = Date()
             message = nil
         } catch {
+            guard current(s), !refused(error, api.token) else { return }
+            message = failureMessage(error)
+        }
+    }
+
+    func stopLeaving() {
+        leavingAsked += 1
+        leaving = nil
+    }
+
+    func askToLeave(deleting: Bool) async {
+        guard !busy, let (api, s) = mine() else { return }
+        busy = true
+        defer { busy = false }
+        message = nil
+        let turn = leavingAsked
+        do {
+            let asked = askForMe()
+            let who = try await api.me()
             guard current(s) else { return }
-            if let e = error as? ApiError {
-                message =
-                    e.status == 403
-                    ? L("Add an email to your account first. Devices can only be added to an account with an email.") : e.message
-            } else {
-                message = L("Couldn't reach terminus. Check your connection and try again.")
+            show(who, asked: asked)
+        } catch {
+            guard current(s), !refused(error, api.token), turn == leavingAsked else { return }
+            guard deleting, (error as? ApiError)?.updateRequired == true else {
+                message = failureMessage(error)
+                return
             }
+        }
+        guard turn == leavingAsked else { return }
+        if deleting {
+            leaving = Leaving(way: .delete(others: deviceCount != 1), session: s)
+        } else if sharesTimetable {
+            leaving = Leaving(way: .unpair, session: s)
+        } else {
+            message = L("Only this Mac has your timetable now.")
         }
     }
 
     var added: String?
 
     func waitForNewDevice(every poll: Duration = .seconds(3), for lasts: TimeInterval = pairCodeS) async {
-        var known = onAccountBeforeCode
+        var known = devicesBeforeCode
         let code = pairCode
         let s = session()
         let until = pairCodeAt.addingTimeInterval(lasts)
@@ -930,7 +989,7 @@ final class SetupModel {
                 continue
             }
             if let added = now.first(where: { !before.contains($0.id) }) {
-                self.added = added.name ?? L("Device")
+                self.added = added.name ?? settingsPlatformName(added) ?? L("A device")
                 try? await Task.sleep(for: .seconds(1.2))
                 guard current(s) else { return }
                 self.added = nil
@@ -1279,58 +1338,51 @@ private struct PermissionRow: View {
 }
 
 struct DevicesView: View {
+    let app: AppModel
     let setup: SetupModel
+    @State private var removing: Device?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L("Devices")).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             if let code = setup.pairCode {
                 PairCodeCard(code: code) { Task { await setup.closePairCode() } }
                     .transition(.opacity)
                     .task(id: code) { await setup.waitForNewDevice() }
                     .overlay { if let name = setup.added { AddedTick(name: name).transition(.opacity) } }
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: setup.added)
+            } else if app.pairPage {
+                PairCard(model: app).transition(.opacity)
             } else {
                 deviceList.transition(.opacity)
             }
-            if let m = setup.message { Text(m).font(.callout).foregroundStyle(Color.bad).announced(m) }
+            if let m = setup.message {
+                Text(m).font(.callout).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(m)
+            }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: setup.pairCode)
-        .padding(20)
-        .frame(width: 440, height: 540, alignment: .top)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: app.pairPage)
         .task { if setup.devices == nil { await setup.loadDevices() } }
+        .onDisappear { app.leavePairing() }
+        .alert(
+            removing.map { L("Remove %@?", $0.name ?? settingsPlatformName($0) ?? L("this device")) } ?? "",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing
+        ) { d in
+            Button(L("Remove"), role: .destructive) { Task { await setup.remove(d) } }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: { d in
+            Text(
+                setup.devices?.contains { $0.phone == d.id } == true
+                    ? L("It and its Apple Watch will stop showing your timetable.") : L("It will stop showing your timetable."))
+        }
     }
 
     @ViewBuilder private var deviceList: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let devices = setup.devices {
-                List(devices) { d in
-                    HStack(spacing: 10) {
-                        Image(systemName: deviceSymbol(d))
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(d.name ?? L("Device")) + Text(d.current == true ? "  " + L("This Mac") : "").foregroundColor(.secondary)
-                            Hint(
-                                [
-                                    devicePlatformName(d),
-                                    d.lastSeen.map {
-                                        L(
-                                            "last used %@",
-                                            Date(timeIntervalSince1970: $0 / 1000).formatted(
-                                                .relative(presentation: .named).locale(Lang.locale)))
-                                    },
-                                ].compactMap { $0 }.joined(separator: " · "))
-                        }
-                        Spacer()
-                        if d.current != true {
-                            Button(L("Remove")) { Task { await setup.remove(d) } }.disabled(setup.busy)
-                        }
-                    }
-                    .padding(.vertical, 2)
+        TripsGroup(title: L("Your devices")) {
+            if let devices = setup.devices.map(settingsInOrder) {
+                ForEach(Array(devices.enumerated()), id: \.element.id) { i, d in
+                    if i > 0 { Divider() }
+                    DeviceRow(device: d, busy: setup.busy) { removing = d }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -1345,27 +1397,56 @@ struct DevicesView: View {
                 .shimmering()
                 .skeletonSpoken()
             }
-            Button(L("Add a device…")) { Task { await setup.newPairCode() } }.disabled(setup.busy)
         }
+        HStack {
+            Button(L("Add a device")) { Task { await setup.newPairCode() } }
+            Button(L("Pair with a code")) { app.openPairing() }
+        }
+        .disabled(setup.busy)
     }
 }
 
-func devicePlatformName(_ d: Device) -> String? {
-    if d.watch == true { return "Apple Watch" }
-    return switch d.platform {
-    case "android": "Android"
-    case "mac": "Mac"
-    case "ios": isIPad(d) ? "iPad" : "iPhone"
-    default: nil
+private struct DeviceRow: View {
+    let device: Device
+    let busy: Bool
+    let remove: () -> Void
+
+    var body: some View {
+        let name = device.name ?? settingsPlatformName(device) ?? L("A device")
+        HStack(spacing: 10) {
+            Image(systemName: deviceSymbol(device))
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name) + Text(device.current == true ? "  " + L("This Mac") : "").foregroundColor(.secondary)
+                Hint([settingsPlatformName(device), used].compactMap { $0 }.joined(separator: " · "))
+            }
+            Spacer()
+            if device.current != true {
+                Button(L("Remove"), action: remove).disabled(busy).accessibilityLabel(L("Remove %@", name))
+            }
+        }
+        .padding(.leading, device.watch == true ? 34 : 0)
+        .padding(.vertical, 2)
+    }
+
+    private var used: String? {
+        guard let ms = device.lastSeen else { return nil }
+        let at = Date(timeIntervalSince1970: ms / 1000)
+        if -at.timeIntervalSinceNow < 60 { return L("used %@", L("just now")) }
+        return L("used %@", at.formatted(.relative(presentation: .named).locale(Lang.locale)))
     }
 }
-
-private func isIPad(_ d: Device) -> Bool { d.platform == "ios" && d.name?.hasPrefix("iPad") == true }
 
 func deviceSymbol(_ d: Device) -> String {
     if d.watch == true { return "applewatch" }
-    if isIPad(d) { return "ipad" }
-    return d.platform == "mac" ? "laptopcomputer" : "iphone"
+    return switch d.platform {
+    case "mac": "laptopcomputer"
+    case "web": "globe"
+    default: isIPad(d) ? "ipad" : "iphone"
+    }
 }
 
 private struct AddedTick: View {
@@ -1395,7 +1476,7 @@ private struct PairCodeCard: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(L("On the other device, open terminus and enter:"))
+            Text(L("On the new device, open terminus and enter:"))
             Text("\(code.prefix(3)) \(code.dropFirst(3))").font(.system(size: 30, weight: .bold, design: .monospaced)).textSelection(
                 .enabled
             )

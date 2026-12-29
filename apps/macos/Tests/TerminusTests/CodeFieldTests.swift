@@ -18,9 +18,8 @@ private func type(_ s: String, from start: String = "") -> String {
 
 @Test func aPastedCodeKeepsOnlyTheCodeFromAroundIt() {
     #expect(codeEdit(old: "", new: "Your terminus code: 7KQ2XM") == "7KQ2XM")
-    #expect(codeEdit(old: "", new: "Your sign-in code is 7KQ2XM. It works for 15 minutes.") == "7KQ2XM")
     #expect(codeEdit(old: "", new: "Your code is 7KQ2XM within 15 minutes") == "7KQ2XM")
-    #expect(codeEdit(old: "", new: "你的登录验证码是 7KQ2XM。") == "7KQ2XM")
+    #expect(codeEdit(old: "", new: "用这个链接配对 terminus，或输入代码 7KQ2XM。") == "7KQ2XM")
     #expect(codeEdit(old: "", new: " 7kq2xm\n") == "7KQ2XM")
 }
 
@@ -29,15 +28,6 @@ private func type(_ s: String, from start: String = "") -> String {
     #expect(codeEdit(old: "", new: "7KQ-2XM") == "7KQ2XM")
     #expect(codeEdit(old: "AB", new: "AB7KQ2XM") == "7KQ2XM")
     #expect(codeEdit(old: "ABCDEF", new: "ABCDEF7KQ2XM") == "7KQ2XM")
-}
-
-@Test func anEmailCodeTakesOnlyDigits() {
-    let d = CodeField.digits
-    #expect(codeEdit(old: "47", new: "47k", alphabet: d) == "47")
-    #expect(codeEdit(old: "", new: "472958", alphabet: d) == "472958")
-    #expect(codeEdit(old: "", new: "Your sign-in code is 472958. It works for 15 minutes.", alphabet: d) == "472958")
-    #expect(codeEdit(old: "", new: "你的登录验证码是472958。", alphabet: d) == "472958")
-    #expect(codeEdit(old: "", new: "472 958", alphabet: d) == "472958")
 }
 
 @Test func aFixSaysHowFarOutItMayBe() throws {
@@ -49,13 +39,4 @@ private func type(_ s: String, from start: String = "") -> String {
     #expect(q.map(\.name) == ["lat", "lon", "acc"])
     #expect(q.last?.value == "160")
     #expect(Api.coords(nil, 103.78, 20).isEmpty)
-}
-
-@Test func anEmailIsOfferedACodeOnceItLooksLikeOne() {
-    #expect(looksLikeEmail("you@u.nus.edu"))
-    #expect(looksLikeEmail("  you@u.nus.edu "))
-    #expect(!looksLikeEmail("you@u"))
-    #expect(!looksLikeEmail("you u@nus.edu"))
-    #expect(!looksLikeEmail("you@@nus.edu"))
-    #expect(!looksLikeEmail("you@nus.e"))
 }

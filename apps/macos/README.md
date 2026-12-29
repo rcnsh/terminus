@@ -48,8 +48,7 @@ and protects marker files in a test home.
 
 [NearbyAccessibilityTests](Tests/TerminusTests/NearbyAccessibilityTests.swift)
 needs a trusted runner in System Settings → Privacy & Security →
-Accessibility and skips in CI. Set `signInPollS` to 0.5 for tests waiting
-for a poll. Keep the shipped 3 s when no poll should occur.
+Accessibility and skips in CI.
 
 ## Popover and map
 

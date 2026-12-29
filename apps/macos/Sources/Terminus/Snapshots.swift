@@ -56,15 +56,6 @@
 
             let cases: [(String, AppModel)] = [
                 ("next", model(nearbyTab: false)),
-                ("pair", model(nearbyTab: false, paired: false)),
-                (
-                    "signin",
-                    {
-                        let m = model(nearbyTab: false, paired: false)
-                        m.signInWaiting = ("you@u.nus.edu", 47)
-                        return m
-                    }()
-                ),
                 ("rest", model(nearbyTab: false, resting: true)),
                 (
                     "report-nus",
@@ -131,6 +122,8 @@
             ]
             renderShowcase(to: dir)
             renderSetup(to: dir)
+            renderPairing(to: dir)
+            renderLeaving(to: dir)
             renderGoldens(to: dir)
             renderMapStatus(to: dir)
             renderBusCards(to: dir)
@@ -428,9 +421,6 @@
             var views: [(String, AnyView)] = (0..<3).map {
                 ("setup-\($0 + 1)", AnyView(SetupView(app: app, setup: SetupModel(profile: profile, campus: campus), step: $0)))
             }
-            views.append(
-                ("devices", AnyView(DevicesView(setup: SetupModel(profile: profile, campus: campus, devices: devices, pairCode: "K7QX4M"))))
-            )
             RequestLog.clear()
             for (i, (path, status)) in [("/api/campus", 200), ("/api/me", 200), ("/api/me/next", nil), ("/api/me/next", 304)].enumerated() {
                 RequestLog.record(
@@ -461,6 +451,83 @@
                     ))
             }
             for (name, view) in views { writeBoth(view, to: dir, as: name) }
+        }
+
+        private static func inBothLanguages(_ render: (_ suffix: String) -> Void) {
+            defer { Lang.snapshotTable = nil }
+            let table = chinese()
+            for zh in [false, true] where !zh || table != nil {
+                Lang.snapshotTable = zh ? table : nil
+                render(zh ? "-zh" : "")
+            }
+        }
+
+        static func renderPairing(to dir: String) {
+            func model(paired: Bool = false, _ change: (AppModel) -> Void) -> AppModel {
+                let m = AppModel(snapshot: true)
+                m.paired = paired
+                m.wasRemoved = false
+                change(m)
+                return m
+            }
+            let asked = { (m: AppModel) in m.pairQuestion = .init(code: "K7QX4M", name: "Safari on iPhone") }
+            inBothLanguages { suffix in
+                let welcome: [(String, AppModel)] = [
+                    ("welcome", model { _ in }),
+                    ("welcome-removed", model { $0.wasRemoved = true }),
+                    ("welcome-failed", model { $0.startError = L("Couldn't reach terminus. Check your connection and try again.") }),
+                    ("pair", model { $0.openPairing() }),
+                    (
+                        "pair-question",
+                        model {
+                            $0.openPairing()
+                            asked($0)
+                        }
+                    ),
+                ]
+                for (name, m) in welcome {
+                    writeBoth(Popover(model: m, startShown: true), hosted: true, to: dir, as: name + suffix)
+                }
+                welcome.forEach { $0.1.wasRemoved = false }
+                let cards: [(String, AppModel)] = [
+                    ("pair-replaces", model(paired: true, asked)), ("pair-already", model(paired: true) { $0.alreadyPaired = true }),
+                ]
+                for (name, m) in cards {
+                    writeBoth(PairCard(model: m).frame(width: 440).padding(24), hosted: true, to: dir, as: name + suffix)
+                }
+            }
+        }
+
+        static func renderLeaving(to dir: String) {
+            let campus = try! JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
+            let at = { (ago: Double) in (Date().timeIntervalSince1970 - ago) * 1000 }
+            let mac = Device(id: "a", name: "MacBook Air", platform: "mac", lastSeen: at(0), current: true)
+            let several = [
+                mac, Device(id: "p", name: "iPhone 17", platform: "ios", lastSeen: at(7200), current: false),
+                Device(id: "b", name: "Safari on Mac", platform: "web", lastSeen: at(90_000), current: false),
+                Device(id: "w", name: "Apple Watch", platform: "ios", watch: true, phone: "p", lastSeen: at(600), current: false),
+            ]
+            let app = AppModel(snapshot: true)
+            app.paired = true
+            inBothLanguages { suffix in
+                for (count, devices) in [("one", [mac]), ("several", several)] {
+                    for pane in [SettingsPane.devices, .data] {
+                        let setup = SetupModel(profile: [:], campus: campus, devices: devices)
+                        let view = SettingsPaneView(pane: pane, app: app, setup: setup).frame(width: 480, alignment: .leading).padding(24)
+                        writeBoth(view, hosted: true, to: dir, as: "\(pane.rawValue)-\(count)\(suffix)")
+                    }
+                }
+                for pane in [SettingsPane.general, .feedback] {
+                    let setup = SetupModel(profile: [:], campus: campus, devices: several)
+                    let view = SettingsPaneView(pane: pane, app: app, setup: setup).frame(width: 480, alignment: .leading).padding(24)
+                    writeBoth(view, hosted: true, to: dir, as: "\(pane.rawValue)\(suffix)")
+                }
+                let code = SetupModel(profile: [:], campus: campus, devices: several, pairCode: "K7QX4M")
+                let card = DevicesView(app: app, setup: code).frame(width: 440).padding(24)
+                writeBoth(card, hosted: true, to: dir, as: "devices-code\(suffix)")
+                app.startReport()
+                writeBoth(ReportForm(model: app).frame(width: 332).padding(14), hosted: true, to: dir, as: "report\(suffix)")
+            }
         }
 
         static func renderShowcase(to dir: String) {

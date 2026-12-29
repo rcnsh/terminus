@@ -377,8 +377,7 @@ struct Api: Sendable {
             throw ApiError(
                 status: status,
                 message: status == 426
-                    ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment."),
-                state: o?["status"] as? String
+                    ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment.")
             )
         }
         if token != nil, Outdated.gated(method, path) { Outdated.served() }

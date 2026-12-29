@@ -14,6 +14,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var statuses: [String: Int] = [:]
         var bodies: [String: String] = [:]
         var senders: [String: [String]] = [:]
+        var sent: [String: Data] = [:]
         var servers: Set<String> = []
         var perPlace: [String: (status: Int, body: String)] = [:]
         var ended: Set<String> = []
@@ -31,7 +32,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         "/api/me/day": #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
         "/api/me/profile": #"{"lang":"auto"}"#,
         "/api/auth/anon":
-            #"{"token":"THE-TOKEN","me":{"email":null,"anonymous":true},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
+            #"{"token":"THE-TOKEN","me":{"devices":1},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
         "/api/me/nearby": #"{"stops":[]}"#,
         "/api/me/signal": #"{"label":"D2","mode":"trip","places":[]}"#,
         "/api/me/once": #"{"label":"D2","mode":"trip","places":[]}"#,
@@ -57,6 +58,9 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
     static func changes(from token: String) -> [String] {
         lock.withLock { state.senders.filter { $0.value.contains(token) }.keys.filter { $0.contains(" ") && !$0.hasPrefix("GET ") } }
+    }
+    static func sent(_ path: String) -> [String: Any]? {
+        lock.withLock { state.sent[path] }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
     static func senders(_ path: String) -> [String] { lock.withLock { state.senders[path] ?? [] } }
     static func answer(_ path: String, status: Int) { lock.withLock { state.statuses[path] = status } }
@@ -85,6 +89,14 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     private var token: String { String((request.value(forHTTPHeaderField: "authorization") ?? "").dropFirst("Bearer ".count)) }
     private var path: String { request.url?.path ?? "" }
+    private var body: Data? {
+        guard let stream = request.httpBodyStream else { return request.httpBody }
+        stream.open()
+        defer { stream.close() }
+        var (all, some) = (Data(), [UInt8](repeating: 0, count: 4096))
+        while case let n = stream.read(&some, maxLength: some.count), n > 0 { all.append(contentsOf: some.prefix(n)) }
+        return all
+    }
     private var lat: String? {
         request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "lat" }?.value
     }
@@ -92,7 +104,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool {
         request.value(forHTTPHeaderField: "authorization")?.hasPrefix("Bearer \(tokenStart)") == true
             || [
-                "/api/auth/anon", "/api/auth/app/start", "/api/auth/app/code", "/api/auth/app/poll", "/api/pair", "/favicon.svg",
+                "/api/auth/anon", "/api/pair", "/api/pair/check", "/favicon.svg",
             ].contains(request.url?.path)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -103,6 +115,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
             Self.state.asked.append(path)
             Self.state.servers.insert(String((request.url?.absoluteString ?? "").prefix { $0 != "?" }.dropLast(path.count)))
             Self.state.places[path, default: []].append(lat)
+            Self.state.sent[path] = body
             Self.state.senders[path, default: []].append(token)
             Self.state.senders["\(request.httpMethod ?? "GET") \(path)", default: []].append(token)
             guard Self.state.held.contains(path) else { return false }
@@ -116,7 +129,12 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let (status, own) = Self.lock.withLock {
             let here = Self.state.perPlace["\(path) \(lat ?? "-")"]
             let ended = Self.state.ended.contains(token) && path != "/api/auth/logout"
-            return (ended ? 401 : here?.status ?? Self.state.statuses[path] ?? 200, here?.body ?? Self.state.bodies["\(path) \(token)"])
+            return (
+                ended
+                    ? 401
+                    : here?.status ?? Self.state.statuses["\(request.httpMethod ?? "GET") \(path)"] ?? Self.state.statuses[path] ?? 200,
+                here?.body ?? Self.state.bodies["\(path) \(token)"]
+            )
         }
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
@@ -152,7 +170,7 @@ extension TokenStoreTests {
         app.paired = false
         app.forgetAccount()
         app.needsSetup = false
-        app.anonymous = false
+        app.wasRemoved = false
         _ = TokenStore.write(nil)
         try? FileManager.default.removeItem(at: dir)
     }
