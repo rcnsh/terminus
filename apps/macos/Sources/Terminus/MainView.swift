@@ -218,14 +218,17 @@ struct ReportForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("What was wrong?")).font(.callout.weight(.semibold))
-            FlowLayout(spacing: 6, alignment: .top) {
-                ForEach(Self.offered(model.reportReasons), id: \.id) { r in
-                    let on = model.reportReason == r.id
-                    Button(r.label) { model.reportReason = on ? nil : r.id }
-                        .buttonStyle(.bordered)
-                        .tint(on ? Color.brand : nil)
-                        .controlSize(.small)
-                        .accessibilityAddTraits(on ? .isSelected : [])
+            let offered = Self.offered(model.reportReasons)
+            if !offered.isEmpty {
+                FlowLayout(spacing: 6, alignment: .top) {
+                    ForEach(offered, id: \.id) { r in
+                        let on = model.reportReason == r.id
+                        Button(r.label) { model.reportReason = on ? nil : r.id }
+                            .buttonStyle(.bordered)
+                            .tint(on ? Color.brand : nil)
+                            .controlSize(.small)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                    }
                 }
             }
             if aboutNus {

@@ -26,8 +26,30 @@ test('on the bus, "Bus never came" is not offered', () => {
   assert.deepEqual(keys(riding.card), ['times-off', 'wrong-stop', 'walk-longer', 'wrong-class']);
 });
 
-test('a day that is done offers only "Wrong class"', () => {
-  assert.deepEqual(keys(rest.card), ['wrong-class']);
+test('a day that is done offers no reasons, only the note', async () => {
+  assert.deepEqual(keys(rest.card), []);
+  const root = document.getElementById('root');
+  sent.length = 0;
+  render(html`<${P.Report} answer=${rest} />`, root);
+  await settle();
+  root.querySelector('.report-open').click();
+  await settle();
+  assert.equal(root.querySelector('.report-chips').childNodes.length, 0, 'an empty row, which the CSS hides');
+  assert.ok(root.querySelector('.report-send').disabled, 'nothing to send yet');
+  const note = root.querySelector('.report-note');
+  note.value = 'I still have a class';
+  note.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+  const send = root.querySelector('.report-send');
+  assert.ok(!send.disabled, 'a note alone is enough');
+  send.click();
+  await settle(10);
+  assert.deepEqual(
+    sent.map((body) => [body.reason, body.note]),
+    [[undefined, 'I still have a class']],
+  );
+  render(null, root);
+  sent.length = 0;
 });
 
 test('with no card, every reason is offered', () => {

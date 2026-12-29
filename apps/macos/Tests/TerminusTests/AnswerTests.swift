@@ -653,6 +653,6 @@ extension TokenStoreTests {
     let ids = { (name: String) in ReportForm.offered(try golden(name).card?.reasons).map(\.id) }
     #expect(try ids("class-bus") == ["never-came", "times-off", "wrong-stop", "walk-longer", "wrong-class"])
     #expect(try ids("riding") == ["times-off", "wrong-stop", "walk-longer", "wrong-class"], "on the bus, it did come")
-    #expect(try ids("rest") == ["wrong-class"], "a day that's done has no bus, stop or walk")
+    #expect(try ids("rest") == [], "a day that's done has no bus or trip")
     #expect(ReportForm.offered(nil).count == 5, "a server that doesn't say offers them all")
 }

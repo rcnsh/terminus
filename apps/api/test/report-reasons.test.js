@@ -29,6 +29,6 @@ test('on foot (a walk, no bus left), the bus it was weighed against can be off, 
   for (const name of ['class-walk', 'heat-walk', 'after-last-bus']) assert.deepEqual(reasons(name), ['times-off', ...WALK], name);
 });
 
-test('with no trip (a day that is done, a free day, there already, not set up), only the class can be wrong', () => {
-  for (const name of ['rest', 'free', 'arrived', 'setup']) assert.deepEqual(reasons(name), ['wrong-class'], name);
+test('with no trip (a day that is done, a free day, there already, not set up), no reason is offered', () => {
+  for (const name of ['rest', 'free', 'arrived', 'setup']) assert.deepEqual(reasons(name), [], name);
 });

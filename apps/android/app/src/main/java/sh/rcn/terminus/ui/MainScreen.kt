@@ -646,22 +646,24 @@ private fun ReportSheet(
                                     Text(line, style = MaterialTheme.typography.titleSmall)
                                 }
                             }
-                            Spacer(Modifier.height(16.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                reasons.forEach { (key, label) ->
-                                    val on = reason == key
-                                    FilterChip(
-                                        selected = on,
-                                        onClick = { reason = if (on) null else key },
-                                        label = { Text(stringResource(label)) },
-                                        colors = chosenChip(),
-                                        border =
-                                            FilterChipDefaults.filterChipBorder(
-                                                enabled = true,
-                                                selected = on,
-                                                borderColor = colors.outline,
-                                            ),
-                                    )
+                            if (reasons.isNotEmpty()) {
+                                Spacer(Modifier.height(16.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    reasons.forEach { (key, label) ->
+                                        val on = reason == key
+                                        FilterChip(
+                                            selected = on,
+                                            onClick = { reason = if (on) null else key },
+                                            label = { Text(stringResource(label)) },
+                                            colors = chosenChip(),
+                                            border =
+                                                FilterChipDefaults.filterChipBorder(
+                                                    enabled = true,
+                                                    selected = on,
+                                                    borderColor = colors.outline,
+                                                ),
+                                        )
+                                    }
                                 }
                             }
                             Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -688,7 +690,7 @@ private fun ReportSheet(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(if (reasons.isEmpty()) 12.dp else 8.dp))
                             val noteLabel = stringResource(R.string.report_note)
                             TextField(
                                 value = note,

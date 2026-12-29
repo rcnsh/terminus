@@ -118,7 +118,7 @@ func everyGoldenIsSpokenInSentences(name: String) throws {
     let all = ["never-came", "times-off", "wrong-stop", "walk-longer", "wrong-class"]
     #expect(try offered("class-bus") == all)
     #expect(try offered("riding") == ["times-off", "wrong-stop", "walk-longer", "wrong-class"], "on the bus there's none to come")
-    #expect(try offered("rest") == ["wrong-class"], "a day that's done has no bus or walk")
+    #expect(try offered("rest") == [], "a day that's done has no bus or trip")
     #expect(ReportSheet.reasons(fitting: nil) == all, "with no card, every reason")
 }
 

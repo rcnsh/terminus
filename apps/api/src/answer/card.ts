@@ -216,7 +216,7 @@ export function reasonsOf(a: MeAnswer, kind: CardKind, journey: Journey | null, 
     'times-off': bus || trip,
     'wrong-stop': bus,
     'walk-longer': trip,
-    'wrong-class': true,
+    'wrong-class': bus || trip,
   };
   return REPORT_REASONS.filter((r) => fits[r]);
 }

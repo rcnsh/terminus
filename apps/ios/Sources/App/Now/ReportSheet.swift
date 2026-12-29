@@ -105,20 +105,22 @@ struct ReportSheet: View {
                 .background(Color.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 14)
             }
-            FlowLayout(spacing: 8) {
-                ForEach(reasons, id: \.0) { key, label in
-                    let on = reason == key
-                    Button {
-                        reason = on ? nil : key
-                    } label: {
-                        Text(label)
+            if !reasons.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(reasons, id: \.0) { key, label in
+                        let on = reason == key
+                        Button {
+                            reason = on ? nil : key
+                        } label: {
+                            Text(label)
+                        }
+                        .buttonStyle(ChipButtonStyle(filled: on))
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier("reason.\(key)")
                     }
-                    .buttonStyle(ChipButtonStyle(filled: on))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("reason.\(key)")
                 }
+                .padding(.top, 16)
             }
-            .padding(.top, 16)
             if aboutNus {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("Bus times come from NUS")).font(.subheadline.weight(.semibold))

@@ -548,7 +548,7 @@ class AnswerTest {
         val all = listOf("never-came", "times-off", "wrong-stop", "walk-longer", "wrong-class")
         assertEquals(all, offered(golden("class-bus").card))
         assertEquals(all - "never-came", offered(golden("riding").card))
-        assertEquals(listOf("wrong-class"), offered(golden("rest").card))
+        assertEquals(emptyList<String>(), offered(golden("rest").card))
     }
 
     @Test

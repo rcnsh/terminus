@@ -1250,7 +1250,7 @@ export function components(): Record<string, unknown> {
                     items: { type: 'string', enum: ['never-came', 'times-off', 'wrong-stop', 'walk-longer', 'wrong-class'] },
                     example: ['never-came', 'times-off', 'wrong-stop', 'walk-longer', 'wrong-class'],
                     description:
-                      'The reasons the “Is this wrong?” sheet offers for this card, in its order, as `POST /api/me/feedback` takes them. One only fits what the card has: `never-came` a bus to catch; `wrong-stop` that or the bus you’re on; `times-off` and `walk-longer` any trip; `wrong-class` always. A card with no trip offers only `wrong-class`.',
+                      'The reasons the “Is this wrong?” sheet offers for this card, in its order, as `POST /api/me/feedback` takes them. One only fits what the card has: `never-came` a bus to catch; `wrong-stop` that or the bus you’re on; `walk-longer` a trip; `times-off` and `wrong-class` any of these. Empty on a card with no bus or trip, where the sheet asks only for a note.',
                   },
                   phase: {
                     type: 'string',

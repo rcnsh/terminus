@@ -457,6 +457,7 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .report-quote { position: relative; margin-top: 14px; padding: 12px 14px 12px 26px; border-radius: 12px; background: var(--surface-2); font-weight: 600; font-size: 0.95rem; }
 .report-quote::before { content: ""; position: absolute; left: 12px; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; background: var(--accent); }
 .report-chips { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.report-chips:empty { display: none; }
 .report-chip { min-height: 36px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: transparent; color: var(--ink); font: inherit; font-size: 0.9rem; cursor: pointer; }
 .report-chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .report-chip[aria-pressed="true"]::before { content: "✓ "; font-weight: 700; }
