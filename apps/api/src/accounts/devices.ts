@@ -45,11 +45,13 @@ export async function leave(db: D1Database, tokenHash: string, nowMs: number): P
   return deletedUser(gone);
 }
 
-export async function endReplaced(db: D1Database, { tokenHash, replaces }: SessionInfo, nowMs: number): Promise<string | null> {
+export async function endReplaced(db: D1Database, { user, tokenHash, replaces }: SessionInfo, nowMs: number): Promise<string | null> {
   if (replaces === null) return null;
   const [gone] = await db.batch([
     ...leaving(db, replaces, nowMs),
-    db.prepare('DELETE FROM sessions WHERE replaces = ? AND unused = 1').bind(replaces),
+    db
+      .prepare('DELETE FROM sessions WHERE replaces = ? AND token_hash != ? AND (unused = 1 OR user_id = ?)')
+      .bind(replaces, tokenHash, user.id),
     db.prepare('UPDATE sessions SET replaces = NULL WHERE token_hash = ?').bind(tokenHash),
   ]);
   return deletedUser(gone);
@@ -106,7 +108,7 @@ export async function codeMaker(db: D1Database, code: string, client: Client, no
   return row && { userId: row.userId, name: deviceLabel(row), platform: platformOf(row) };
 }
 
-const UNCLAIMED = `(SELECT COUNT(*) FROM sessions u WHERE u.user_id = p.user_id AND u.replaces = ? AND ${live('u')})`;
+const UNCLAIMED = `EXISTS (SELECT 1 FROM sessions u WHERE u.user_id = p.user_id AND u.replaces = ? AND ${live('u')})`;
 
 export interface Joining {
   kind: 'web' | 'device';
@@ -148,11 +150,6 @@ export async function redeemPairCode(
         ...most,
       ),
     db.prepare('DELETE FROM pair_codes WHERE code = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)').bind(code, tokenHash),
-    db
-      .prepare(
-        `DELETE FROM sessions WHERE replaces = ? AND token_hash != ? AND user_id = (SELECT user_id FROM sessions WHERE token_hash = ?)`,
-      )
-      .bind(replaces, tokenHash, tokenHash),
   ]);
   if (made.results.length) return { token };
   const unspent = await db
