@@ -214,6 +214,66 @@ extension TokenStoreTests {
         #expect(app.signedOutReason == nil)
     }
 
+    @MainActor @Test(arguments: ["report", "step", "signal", "later"]) func aButtonThatFindsTheMacRemovedGoesBackToWelcome(_ button: String)
+        async throws
+    {
+        let app = await startedAsA()
+        defer { quit(app) }
+        app.stop()
+        FakeServer.end(tokenA)
+        switch button {
+        case "report":
+            app.startReport()
+            app.reportReason = "times-off"
+            app.sendReport()
+        case "step":
+            let step = #"{"trip":"class","earlierLabel":"","laterLabel":"","bestLabel":""}"#
+            app.target = .code("COM3", label: "COM3")
+            app.step(try JSONDecoder().decode(NextAnswer.Step.self, from: Data(step.utf8)), to: nil)
+        case "signal": app.signal(CardAction(id: "away", label: "", trip: "class"))
+        default:
+            app.target = .code("COM3", label: "COM3")
+            _ = await app.goLater(atMin: 600)
+        }
+        await until(within: 1) { !app.paired }
+        #expect(isCleared(app) && app.signedOutReason == removed && app.error == nil && app.reportResult == nil)
+    }
+
+    @MainActor @Test func feedbackFromARemovedMacIsNotCalledSent() async throws {
+        let (app, settings) = try await onItsOwnPane()
+        defer { quit(app) }
+        FakeServer.end(tokenA)
+        #expect(await settings.sendFeedback("Late") != nil)
+        #expect(!app.paired && app.signedOutReason == removed)
+    }
+
+    @MainActor @Test func anOutdatedMacCanTryALostDeleteAgain() async {
+        let app = await startedAsA()
+        defer { quit(app) }
+        await whoseDeleteWasLost(app, landed: false)
+        FakeServer.answer("GET /api/me", status: 426)
+        defer { Outdated.mark(until: .distantPast) }
+        app.deleteData(askedIn: app.session)
+        await until(within: 5) { !app.deleting }
+        #expect(isCleared(app) && deletes == [tokenA, tokenA])
+    }
+
+    @MainActor @Test func aQuestionStillComingWhenThePaneIsLeftIsNotAsked() async throws {
+        let (app, settings) = try await onItsOwnPane()
+        defer { quit(app) }
+        FakeServer.hold("/api/me")
+        let asking = Task { await settings.askToLeave(deleting: true) }
+        await until(within: 5) { FakeServer.waiting("/api/me") == 1 }
+        settings.stopLeaving()
+        FakeServer.release("/api/me")
+        await asking.value
+        #expect(settings.leaving == nil && !settings.busy)
+        await settings.askToLeave(deleting: true)
+        #expect(settings.leaving != nil)
+        settings.stopLeaving()
+        #expect(settings.leaving == nil)
+    }
+
     @MainActor @Test func removingAPhoneTakesItsWatchOffTheListToo() async throws {
         let (app, settings) = try await onItsOwnPane()
         defer { quit(app) }

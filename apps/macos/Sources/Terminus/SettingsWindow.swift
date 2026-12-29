@@ -284,6 +284,7 @@ struct SettingsPaneView: View {
         } message: { asked in
             Text(asked.message)
         }
+        .onDisappear { setup.stopLeaving() }
         if let e = app.leaveError { Text(e).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e) }
     }
 }

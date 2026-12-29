@@ -96,6 +96,7 @@ final class SetupModel {
         let session: Int
     }
     var leaving: Leaving?
+    private var leavingAsked = 0
     private(set) var pairCode: String?
     private var pairCodeAt = Date()
     private var devicesBeforeCode: Set<String>?
@@ -801,7 +802,7 @@ final class SetupModel {
                 contact: contact.trimmingCharacters(in: .whitespacesAndNewlines))
             return nil
         } catch {
-            if refused(error, api.token) { return nil }
+            if refused(error, api.token) { return L("This Mac is no longer paired. Open terminus in the menu bar.") }
             return failureMessage(error, otherwise: L("Couldn't reach terminus. Try again in a moment."))
         }
     }
@@ -930,23 +931,30 @@ final class SetupModel {
         }
     }
 
+    func stopLeaving() {
+        leavingAsked += 1
+        leaving = nil
+    }
+
     func askToLeave(deleting: Bool) async {
         guard !busy, let (api, s) = mine() else { return }
         busy = true
         defer { busy = false }
         message = nil
+        let turn = leavingAsked
         do {
             let asked = askForMe()
             let who = try await api.me()
             guard current(s) else { return }
             show(who, asked: asked)
         } catch {
-            guard current(s), !refused(error, api.token) else { return }
+            guard current(s), !refused(error, api.token), turn == leavingAsked else { return }
             guard deleting, (error as? ApiError)?.updateRequired == true else {
                 message = failureMessage(error)
                 return
             }
         }
+        guard turn == leavingAsked else { return }
         if deleting {
             leaving = Leaving(way: .delete(others: deviceCount != 1), session: s)
         } else if sharesTimetable {
@@ -1355,7 +1363,7 @@ struct DevicesView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: setup.pairCode)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: app.pairPage)
         .task { if setup.devices == nil { await setup.loadDevices() } }
-        .onDisappear { app.closePairing() }
+        .onDisappear { app.leavePairing() }
         .alert(
             removing.map { L("Remove %@?", $0.name ?? settingsPlatformName($0) ?? L("this device")) } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing

@@ -224,6 +224,20 @@ extension TokenStoreTests {
         #expect(logouts.isEmpty && TokenStore.read() == tokenA)
     }
 
+    @MainActor @Test(arguments: [true, false]) func aPairingLeftWhileItRunsFinishesUnseen(_ works: Bool) async {
+        let app = await onA()
+        defer { quit(app) }
+        if !works { FakeServer.answer(pairing, status: 409) }
+        FakeServer.hold(pairing)
+        app.pair("ABC234")
+        await until(within: 5) { FakeServer.waiting(pairing) == 1 }
+        app.leavePairing()
+        #expect(!app.pairPage && app.pairing)
+        FakeServer.release(pairing)
+        await until(within: 5) { !app.pairing }
+        #expect(!app.pairPage && app.pairError == nil && TokenStore.read() == (works ? tokenB : tokenA))
+    }
+
     @MainActor @Test(arguments: ["pairing", "start"]) func aTokenThatCannotBeWrittenIsGivenBack(_ how: String) async throws {
         let app = atWelcome()
         _ = TokenStore.write("x")

@@ -129,7 +129,12 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let (status, own) = Self.lock.withLock {
             let here = Self.state.perPlace["\(path) \(lat ?? "-")"]
             let ended = Self.state.ended.contains(token) && path != "/api/auth/logout"
-            return (ended ? 401 : here?.status ?? Self.state.statuses[path] ?? 200, here?.body ?? Self.state.bodies["\(path) \(token)"])
+            return (
+                ended
+                    ? 401
+                    : here?.status ?? Self.state.statuses["\(request.httpMethod ?? "GET") \(path)"] ?? Self.state.statuses[path] ?? 200,
+                here?.body ?? Self.state.bodies["\(path) \(token)"]
+            )
         }
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)

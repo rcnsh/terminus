@@ -443,6 +443,11 @@ final class AppModel {
         pairPage = false
     }
 
+    func leavePairing() {
+        pairPage = false
+        closePairing()
+    }
+
     func codeEdited() {
         guard !pairing else { return }
         forgetPairing()
@@ -500,7 +505,7 @@ final class AppModel {
                 giveBack(old.token)
             } catch {
                 Marks.startFailed()
-                guard gen == session else { return }
+                guard gen == session, pairPage else { return }
                 pairError = failureMessage(error)
             }
         }
@@ -614,7 +619,7 @@ final class AppModel {
                     guard gen == session else { return }
                     _ = await refresh()
                 } catch {
-                    guard gen == session else { return }
+                    guard gen == session, !refused(error, token) else { return }
                     self.error = failureMessage(error, otherwise: L("Offline"))
                 }
             }
@@ -650,7 +655,7 @@ final class AppModel {
         } catch {
             guard gen == session else { return nil }
             let message = failureMessage(error, otherwise: L("Offline"))
-            if showingError { self.error = message }
+            if !refused(error, token), showingError { self.error = message }
             return message
         }
     }
@@ -756,6 +761,12 @@ final class AppModel {
         }
     }
 
+    private func refused(_ error: any Error, _ token: String) -> Bool {
+        guard (error as? ApiError)?.status == 401 else { return false }
+        rejected(token)
+        return !paired
+    }
+
     func rejected(_ token: String) {
         guard paired, !deleting, !pairing, sameToken() == token else { return }
         signedOut()
@@ -783,6 +794,8 @@ final class AppModel {
             _ = try await Api(token: token).me()
         } catch let e as ApiError where e.status == 401 {
             return false
+        } catch let e as ApiError where e.updateRequired {
+            return true
         }
         deleteUnheard = false
         return true
@@ -817,7 +830,7 @@ final class AppModel {
             await askDay(api, here).value
             return nil
         } catch {
-            guard gen == session else { return nil }
+            guard gen == session, !refused(error, token) else { return nil }
             return failureMessage(error, otherwise: L("Couldn't add it. Check your connection."))
         }
     }
@@ -1037,7 +1050,7 @@ final class AppModel {
                     if !Task.isCancelled { reportSent = false }
                 }
             } catch {
-                guard gen == session else { return }
+                guard gen == session, !refused(error, token) else { return }
                 reportResult = failureMessage(error, otherwise: L("Couldn't reach terminus. Try again in a moment."))
             }
         }

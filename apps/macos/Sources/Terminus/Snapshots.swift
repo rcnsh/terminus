@@ -466,6 +466,7 @@
             func model(paired: Bool = false, _ change: (AppModel) -> Void) -> AppModel {
                 let m = AppModel(snapshot: true)
                 m.paired = paired
+                m.wasRemoved = false
                 change(m)
                 return m
             }
