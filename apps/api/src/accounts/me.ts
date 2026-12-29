@@ -41,6 +41,7 @@ import {
   isPhone,
   isWatch,
   leave,
+  unpair,
   listDevices,
   normalizePairCode,
   redeemPairCode,
@@ -294,7 +295,7 @@ function reimportState(profile: Profile, nowMs: number) {
 }
 
 async function meReply(
-  { kind, saved, devices }: { kind: SessionInfo['kind']; saved: boolean; devices: number },
+  { kind, saved, devices, hasRestoreTicket = false }: Pick<SessionInfo, 'kind' | 'hasRestoreTicket'> & { saved: boolean; devices: number },
   profile: Profile,
   nowMs: number,
   web?: { token: string; userId: string } | null,
@@ -302,6 +303,7 @@ async function meReply(
   return {
     kind,
     devices,
+    hasRestoreTicket,
     ...reimportState(profile, nowMs),
     term: profile.term ? termName(profile.term) : null,
     ...(web && { sessionTag: await shortDigest(`setup:${web.token}`), accountTag: await accountTag(web.userId) }),
@@ -333,7 +335,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
   },
   'GET /api/me/export': async ({ env, db, session, nowMs }) => {
-    return json(await exportAccount(db, session.user.id, await loadDay(env, session.user.id, nowMs)), 200, {
+    return json(await exportAccount(db, session.user.id, await loadDay(env, session.user.id, nowMs), session.tokenHash), 200, {
       'content-disposition': 'attachment; filename="terminus-export.json"',
     });
   },
@@ -341,7 +343,12 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const profile = await ownProfile(db, session);
     return json(
       await meReply(
-        { kind: session.kind, saved: Boolean(session.profile), devices: session.devices ?? 0 },
+        {
+          kind: session.kind,
+          saved: Boolean(session.profile),
+          devices: session.devices ?? 0,
+          hasRestoreTicket: session.hasRestoreTicket,
+        },
         profile,
         nowMs,
         session.kind === 'web' ? { token: tokenFrom(req) ?? '', userId: session.user.id } : null,
@@ -622,7 +629,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     if (busy) return busy;
     const parsed = parseFeedback(await readJson(req));
     if (!parsed.ok) return json({ error: parsed.error }, 400);
-    const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
+    const id = await saveFeedback(db, session.user.id, session.tokenHash, parsed.value, nowMs);
     if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 409);
     ctx.waitUntil(
       inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) => console.error('feedback email failed', sendFailure(e))),
@@ -711,11 +718,14 @@ async function joinByCode(
   return watch ? json({ error: m().tooManyWatches(MAX_WATCHES) }, 409) : tooManyDevices();
 }
 
-async function endThisSession({ req, env, db, nowMs }: OpenContext, session: SessionInfo | null): Promise<Response> {
+async function endThisSession({ req, url, env, db, nowMs }: OpenContext, session: SessionInfo | null): Promise<Response> {
   if (session && signsInByCookie(req) && (await isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, session.user.id)))
     return json(NOT_THIS_ACCOUNT, 412);
-  if (session) await forget(env, leave(db, session.tokenHash, nowMs));
-  else {
+  if (session) {
+    const replaced = session.kind === 'device' && !signsInByCookie(req) && url.searchParams.get('replaced') === '1';
+    if (replaced) await forget(env, leave(db, session.tokenHash, nowMs));
+    else if (!(await unpair(db, session.tokenHash, nowMs))) return json({ error: 'only this device has your timetable now' }, 409);
+  } else {
     const guessing = tokenFrom(req) && (await overLimit(env, req, 'badToken'));
     if (guessing) return guessing;
   }
@@ -785,6 +795,8 @@ export async function handleMe(
       authenticate(db, req, nowMs, ctx, {
         withProfile: own?.readsProfile,
         withDevices: own?.countsDevices,
+        ending: operation?.caller === 'anyoneOrSession',
+        verifying: asked?.key === 'GET /api/me' && url.searchParams.get('verify') === '1' && !byCookie,
         dayOf: own?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
         copiesFor: env,
       }),
@@ -806,7 +818,7 @@ export async function handleMe(
   if (namesAccount(own) && (await isForAnotherAccount(named, mustName, session.user.id))) return json(NOT_THIS_ACCOUNT, 412);
   const handler = OWN_HANDLERS[asked.key as OperationKey<OwnCaller>];
   const res = await handler({ ...open, ctx, deps, session, rest: asked.rest }).catch(refuseTooBig);
-  await keepCookie(open, session, res);
+  if (asked.key === 'GET /api/me' && req.headers.get('x-terminus-renew') === '1') await keepCookie(open, session, res);
   if (own.saysAccount && byCookie && res.ok) res.headers.set(ACCOUNT_HEADER, named ?? (await accountTag(session.user.id)));
   return res;
 }

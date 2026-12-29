@@ -42,9 +42,9 @@ final class AppModel {
     var alreadyPaired = false
     var pairQuestion: PairQuestion?
 
-    private(set) var deleting = false
+    private(set) var leaving = false
     var leaveError: String?
-    private var deleteUnheard = false { didSet { lostNotes += 1 } }
+    private var leaveUnheard = false { didSet { lostNotes += 1 } }
     private var lostNotes = 0
 
     struct AddedPlace: Codable, Hashable {
@@ -462,7 +462,7 @@ final class AppModel {
     }
 
     func checkCode(_ code: String) {
-        guard !pairing, !startingAnon, !deleting, code.count == CodeField.length, code != checking else { return }
+        guard !pairing, !startingAnon, !leaving, code.count == CodeField.length, code != checking else { return }
         forgetPairing()
         let mine = whoPairs()
         guard mine.known else { return }
@@ -482,7 +482,7 @@ final class AppModel {
     }
 
     func pair(_ code: String) {
-        guard !pairing, !startingAnon, !deleting else { return }
+        guard !pairing, !startingAnon, !leaving else { return }
         forgetPairing()
         let old = whoPairs()
         guard old.known else { return }
@@ -494,15 +494,29 @@ final class AppModel {
             do {
                 let token = try await Api(token: nil).pair(code: code, name: deviceName)
                 guard gen == session else { return giveBack(token) }
-                guard TokenStore.write(token) else {
+                var adopted = false
+                defer { if !adopted { giveBack(token) } }
+                if let previous = old.token {
+                    guard TokenStore.keepEnded(token) else {
+                        Marks.startFailed()
+                        pairError = Self.notKept
+                        return
+                    }
+                    try await Api(token: token).verifyPairing()
+                    guard gen == session, sameToken() == previous else {
+                        if gen == session, pairPage { pairError = Self.notKept }
+                        return
+                    }
+                }
+                guard TokenStore.adopt(token, replacing: old.token) else {
                     Marks.startFailed()
-                    giveBack(token)
                     pairError = Self.notKept
                     return
                 }
+                adopted = true
                 startOver()
                 takeUp()
-                giveBack(old.token)
+                giveBack(old.token, reason: .replaced)
             } catch {
                 Marks.startFailed()
                 guard gen == session, pairPage else { return }
@@ -699,9 +713,9 @@ final class AppModel {
             defer { startingAnon = false }
             do {
                 let made = try await Api(token: nil).anon(name: deviceName)
-                guard gen == session else { return giveBack(made.token) }
+                guard gen == session else { return giveBack(made.token, reason: .replaced) }
                 guard TokenStore.write(made.token) else {
-                    giveBack(made.token)
+                    giveBack(made.token, reason: .replaced)
                     notStarted()
                     startError = Self.notKept
                     return
@@ -726,33 +740,44 @@ final class AppModel {
         showNearby = false
     }
 
-    func deleteData(askedIn asked: Int? = nil) {
-        guard !deleting, asked == nil || asked == session else { return }
-        let before = session
-        guard let token = sameToken() else {
-            if session == before, TokenStore.exists { leaveError = Self.notKept }
+    func deleteData(askedIn asked: Int? = nil) { leave(deleting: true, askedIn: asked) }
+
+    func unpair(askedIn asked: Int? = nil) { leave(deleting: false, askedIn: asked) }
+
+    private func leave(deleting: Bool, askedIn asked: Int?) {
+        guard !leaving, !pairing, !startingAnon, asked == nil || asked == session else { return }
+        let gen = session
+        func held() -> String? {
+            let token = currentToken() ?? (deleting ? nil : lastToken)
+            return session == gen ? token : nil
+        }
+        guard let token = held() else {
+            if session == gen, TokenStore.exists { leaveError = Self.notKept }
             return
         }
         leaveError = nil
-        deleting = true
-        let gen = session
+        leaving = true
         Task {
-            defer { if gen == session { deleting = false } }
+            defer { if gen == session { leaving = false } }
             var sent = false
             do {
                 let there = try await isStillThere(token)
-                guard gen == session else { return }
+                guard held() == token else { return }
                 guard there else { return signedOut() }
                 sent = true
-                try await Api(token: token).deleteAccount()
-                guard currentToken() == token else { return }
-                TokenStore.write(nil)
+                let api = Api(token: token)
+                if deleting { try await api.deleteAccount() } else { try await api.logout(replaced: false) }
+                guard held() == token else { return }
+                stop()
+                if !TokenStore.write(nil) { TokenStore.keepEnded(token, reason: .leaving) }
                 clearLocal()
             } catch {
-                guard currentToken() == token, gen == session else { return }
-                guard (error as? ApiError)?.status == 401 else {
-                    if sent, mayHaveLanded(error) { deleteUnheard = true }
-                    leaveError = failureMessage(error)
+                guard held() == token else { return }
+                guard deleting, (error as? ApiError)?.status == 401 else {
+                    if sent, mayHaveLanded(error) { leaveUnheard = true }
+                    leaveError =
+                        !deleting && (error as? ApiError)?.status == 409
+                        ? L("This Mac is your only device. Pair another device first.") : failureMessage(error)
                     self.error = leaveError
                     return
                 }
@@ -768,12 +793,12 @@ final class AppModel {
     }
 
     func rejected(_ token: String) {
-        guard paired, !deleting, !pairing, sameToken() == token else { return }
+        guard paired, !leaving, !pairing, sameToken() == token else { return }
         signedOut()
     }
 
     private func signedOut() {
-        let removed = !deleteUnheard
+        let removed = !leaveUnheard
         TokenStore.write(nil)
         clearLocal()
         wasRemoved = removed
@@ -784,12 +809,12 @@ final class AppModel {
     }
 
     private func stillAnswers(askedAt notes: Int) {
-        guard deleteUnheard, notes == lostNotes, !deleting else { return }
-        deleteUnheard = false
+        guard leaveUnheard, notes == lostNotes, !leaving else { return }
+        leaveUnheard = false
     }
 
     private func isStillThere(_ token: String) async throws -> Bool {
-        guard deleteUnheard else { return true }
+        guard leaveUnheard else { return true }
         do {
             _ = try await Api(token: token).me()
         } catch let e as ApiError where e.status == 401 {
@@ -797,7 +822,7 @@ final class AppModel {
         } catch let e as ApiError where e.updateRequired {
             return true
         }
-        deleteUnheard = false
+        leaveUnheard = false
         return true
     }
 
@@ -846,27 +871,29 @@ final class AppModel {
 
     @ObservationIgnored var giveBackAfterS: [TimeInterval] = [0, 5, 60, 600, 3600]
 
-    private func giveBack(_ token: String?, leaving: Bool = false) {
+    private func giveBack(_ token: String?, reason: TokenStore.EndReason = .discarded) {
         guard let token else { return }
-        var saved = TokenStore.keepEnded(token, leaving: leaving)
+        var saved = TokenStore.keepEnded(token, reason: reason)
         let waits = giveBackAfterS
         Task {
             for wait in waits {
                 try? await Task.sleep(for: .seconds(max(wait, Quiet.until(.signIn).timeIntervalSinceNow, 0)))
                 if !saved {
-                    saved = TokenStore.keepEnded(token, leaving: leaving)
+                    saved = TokenStore.keepEnded(token, reason: reason)
                     if !saved { log.error("couldn't save an unfinished logout; only this run can finish it") }
                 }
-                if await end(token, leaving: leaving) { return }
+                if await end(token, reason: reason) { return }
             }
         }
     }
 
-    private func end(_ token: String, leaving: Bool) async -> Bool {
-        if leaving || TokenStore.read() != token {
+    private func end(_ token: String, reason: TokenStore.EndReason) async -> Bool {
+        let current = TokenStore.read()
+        if reason != .leaving, current == nil, TokenStore.exists { return false }
+        if reason == .leaving || current != token {
             do {
-                try await Api(token: token).logout()
-            } catch let e as ApiError where e.status == 401 {
+                try await Api(token: token).logout(replaced: reason == .replaced)
+            } catch let e as ApiError where e.status == 401 || (reason != .replaced && e.status == 409) {
             } catch {
                 return false
             }
@@ -876,18 +903,7 @@ final class AppModel {
     }
 
     func endLeftSessions() {
-        for ended in TokenStore.kept { giveBack(ended.token, leaving: ended.leaving) }
-    }
-
-    func unpair(askedIn asked: Int? = nil) {
-        let before = asked ?? session
-        let last = lastToken
-        let token = currentToken() ?? last
-        guard session == before else { return }
-        stop()
-        TokenStore.write(nil)
-        clearLocal()
-        giveBack(token, leaving: true)
+        for ended in TokenStore.kept { giveBack(ended.token, reason: ended.reason) }
     }
 
     private var lastToken: String?
@@ -944,8 +960,8 @@ final class AppModel {
         forgetPairing()
         startError = nil
         lastToken = nil
-        deleteUnheard = false
-        deleting = false
+        leaveUnheard = false
+        leaving = false
         leaveError = nil
         rerun = nil
         dropSecond()
@@ -1438,7 +1454,7 @@ final class AppModel {
         } catch let e as ApiError where e.status == 401 && TokenStore.read() != api.token {
             return .skipped
         } catch let e as ApiError where e.status == 401 {
-            if deleting || pairing { return .failed }
+            if leaving || pairing { return .failed }
             signedOut()
             return .skipped
         } catch let e as ApiError where e.updateRequired {

@@ -391,6 +391,7 @@ const CASES = [
   ['POST /api/auth/logout', 200, { auth: 'cookie' }],
   ['POST /api/auth/logout', 200, { why: 'signed out already' }],
   ['POST /api/auth/logout', 403, { auth: 'cookie', headers: cross }],
+  ['POST /api/auth/logout', 409, { auth: 'anon' }],
   ['POST /api/pair', 200, { before: pairing, body: (w) => ({ code: w.code, name: 'Pixel 8', platform: 'android' }) }],
   ['POST /api/pair', 400, { headers: WATCH, body: { code: 'ZZZZZZ' } }],
   [

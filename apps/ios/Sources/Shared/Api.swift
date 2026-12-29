@@ -104,8 +104,9 @@ struct Api: Sendable {
         return (issued(r.token), r.ticket)
     }
 
-    func logout() async throws {
-        _ = try await send("POST", "/api/auth/logout", json: Data("{}".utf8))
+    func logout(replaced: Bool = false) async throws {
+        let query = replaced ? [URLQueryItem(name: "replaced", value: "1")] : []
+        _ = try await send("POST", "/api/auth/logout", query: query, json: Data("{}".utf8))
     }
 
     func next(
@@ -207,8 +208,16 @@ struct Api: Sendable {
         }
     }
 
+    func verifyPairing() async throws -> Me {
+        let account: Me = try await request("GET", "/api/me", query: [URLQueryItem(name: "verify", value: "1")])
+        guard let devices = account.devices, (1...5).contains(devices) else { throw URLError(.cannotParseResponse) }
+        return account
+    }
+
     func me() async throws -> Me {
-        try JSONDecoder().decode(Me.self, from: await send("GET", "/api/me"))
+        let me = try JSONDecoder().decode(Me.self, from: await send("GET", "/api/me"))
+        if let token { SignOuts.worked(token) }
+        return me
     }
 
     func profile() async throws -> [String: Any] {
@@ -381,7 +390,6 @@ struct Api: Sendable {
             )
         }
         if token != nil, Outdated.gated(method, path) { Outdated.served() }
-        if let token, path.hasPrefix("/api/me") { SignOuts.worked(token) }
         return data
     }
 

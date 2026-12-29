@@ -252,10 +252,16 @@ async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIf
   if (isWhoAsk(String(path), method)) askingWho();
   const start = coldOrWarm('request_total');
   const sentAt = asked?.from ?? performance.now();
-  const res = await (asked?.reply ?? fetch(path, { ...init, signal: timeout(timeoutMs) })).catch((err) => {
-    if (isWhoAsk(String(path), method)) heardWho();
-    throw ['TimeoutError', 'AbortError', 'TypeError'].includes(err?.name) ? unreachable() : err;
-  });
+  const request = (renew) => {
+    if (renew) init.headers = { ...init.headers, 'x-terminus-renew': '1' };
+    return fetch(path, { ...init, signal: timeout(timeoutMs) });
+  };
+  const res = await (asked?.reply ?? (isWhoAsk(String(path), method) ? changeSession(request, { renewing: true }) : request())).catch(
+    (err) => {
+      if (isWhoAsk(String(path), method)) heardWho();
+      throw ['TimeoutError', 'AbortError', 'TypeError'].includes(err?.name) ? unreachable() : err;
+    },
+  );
   if (isWhoAsk(String(path), method) && !res.ok) heardWho();
   if (res.status === 412 && account !== undefined) noteRefused(res.clone(), account);
   if (res.status === 401 && (dropsThen !== drops || !isStillHere())) throw accountLeft();
@@ -334,12 +340,30 @@ const isUnknownHere = () =>
     (err) => err.status === 401,
   );
 
+export async function changeSession(work, { pairing = false, renewing = false } = {}) {
+  let started = false;
+  try {
+    const options = renewing ? { mode: 'shared', ifAvailable: true } : {};
+    return await navigator.locks.request('pair-device', options, (lock) => {
+      started = true;
+      return work(renewing && Boolean(lock));
+    });
+  } catch (err) {
+    if (started) throw err;
+    if (pairing) throw new Error(t('This browser cannot pair safely. Try another browser.'));
+    return work();
+  }
+}
+
 export async function endHere(path, method, isStillHere = holdAccount()) {
   const account = shown;
   try {
-    await api(path, { method });
+    await changeSession(() => {
+      if (account !== shown || !isStillHere()) throw accountLeft();
+      return api(path, { method });
+    });
   } catch (err) {
-    if (err.status || !isStillHere()) throw err;
+    if (err.status || err.isOtherAccount || !isStillHere()) throw err;
     askedToEnd = account;
     if (!(await isUnknownHere())) throw err;
   }

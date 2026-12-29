@@ -66,9 +66,11 @@ scripts/release/release-beta.sh <x.y.z-beta.n>
 ```
 
 [The beta script](../../scripts/release/release-beta.sh) deploys the beta
-Worker before uploading. Its API version alone cannot identify the deployed
-commit. The beta build number comes from the commit count. A stable build
-can also ship to the beta channel.
+Worker before uploading. Before the first beta with migration 0033, complete
+[the beta reset and guarded deploy](deployment.md#removal-of-email-sign-in)
+separately. The script's repeat deploy keeps new setups. The API version
+alone cannot identify the deployed commit. The beta build number comes
+from the commit count. A stable build can also ship to the beta channel.
 
 Give the last beta at least one full campus day. Release **that exact
 commit** to stable. Newer commits need another beta, except a hotfix patch.
@@ -76,6 +78,7 @@ commit** to stable. Newer commits need another beta, except a hotfix patch.
 ## Stable
 
 1. [Deploy and verify the stable Worker](deployment.md#deploy-and-verify).
+   The first stable build with 0033 needs [its own reset](deployment.md#removal-of-email-sign-in).
 2. From the repository root run `scripts/release/release.sh --dry-run`.
    Inspect `build/dry-run/`.
 3. Run `scripts/release/release.sh`. If it stops, use the printed recovery
@@ -113,7 +116,9 @@ xcodebuild -project terminus.xcodeproj -scheme Terminus \
 Use `codesign -d --entitlements -` on the archived app, both extensions,
 Watch app and Watch widgets. All five need `group.sh.rcn.terminus`.
 Check push, Time Sensitive notifications and `applinks:terminus.run` on the
-phone app. Never archive with `CODE_SIGNING_ALLOWED=NO`.
+phone app. Match the Watch and phone marketing versions. The Worker
+checks both against the same iOS minimum. Never archive with
+`CODE_SIGNING_ALLOWED=NO`.
 
 For an app group mismatch, enable the group on the new target's App ID,
 remove its cached profile from `~/Library/Developer/Xcode/UserData/Provisioning Profiles`

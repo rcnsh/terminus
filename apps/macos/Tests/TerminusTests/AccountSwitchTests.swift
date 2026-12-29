@@ -13,6 +13,7 @@ extension TokenStoreTests {
     @MainActor func startedAsA() async -> AppModel {
         let today = OfflineDay.sgtDate(ServerClock.now)
         FakeServer.start()
+        FakeServer.answer("/api/me", to: tokenB, with: #"{"devices":2}"#)
         for (token, name, rows) in [(tokenA, "A", row), (tokenB, "B", "")] {
             FakeServer.answer("/api/me/next", to: token, with: #"{"label":"CARD OF \#(name)","mode":"trip","places":[]}"#)
             FakeServer.answer("/api/me/day", to: token, with: #"{"date":"\#(today)","items":[\#(rows)],"note":"\#(name)"}"#)
@@ -261,6 +262,7 @@ extension TokenStoreTests {
         await pairWithB(app)
         #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.removed == nil && app.updated == nil)
         #expect(app.takeNewAccount() == nil)
+        await until { TokenStore.ended.isEmpty }
         #expect(names(dir) == ["device-token"])
         app.removeFromToday(rowOfA)
         app.undoRemove()

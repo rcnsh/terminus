@@ -5,6 +5,7 @@ import {
   apiTagged,
   arriveSoon,
   carryTiming,
+  changeSession,
   dropTiming,
   endTiming,
   forgetAccountHere,
@@ -147,7 +148,7 @@ async function createAccount() {
   account.set({ status: 'making' });
   startTiming('start_account_ready');
   try {
-    const made = await api('/api/auth/anon/web', { method: 'POST', body: {} });
+    const made = await changeSession(() => api('/api/auth/anon/web', { method: 'POST', body: {} }));
     endTiming('start_account_ready');
     hasHeldAccount = true;
     isMeKept = false;

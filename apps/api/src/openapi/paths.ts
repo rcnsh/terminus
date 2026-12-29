@@ -54,6 +54,7 @@ const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', exam
       me: {
         kind,
         devices: 1,
+        hasRestoreTicket: false,
         ...(kind === 'web' && { sessionTag: 'b3f7c51be7d1a41301234567', accountTag: '5d0c3e1f9a2b47c801234567' }),
         needsReimport: false,
         reimportReason: null,
@@ -598,8 +599,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Pair an app',
         description:
           'Exchanges a 6-character code from `/api/me/pair-code` for a device token on the setup the code is from. Send the token as ' +
-          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. Use it at once: until its first request the device is not listed and does not keep the setup, and a token never used can stop working after a day. A code works once, for 10 minutes. ' +
-          'Nothing is merged: the app stores the new token, makes a request with it, then ends its old one with `/api/auth/logout`, which deletes the setup it leaves if no other device is on it. ' +
+          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. Use it at once: until its first regular request the device is not listed and does not keep the setup, and an unused place can be reclaimed after a minute on a full setup, or swept after a day. A code works once, for 10 minutes. ' +
+          'Nothing is merged: the app checks the new token with `GET /api/me?verify=1`, saves it, starts using it and ends its old one with `/api/auth/logout?replaced=1`, which deletes the setup it leaves if no other device is on it. ' +
           'A setup holds 5 devices, browsers included. ' +
           'From the watch app (`x-terminus-client: ios-watch/<version>`) a code works only if an iPhone made it. The watch then belongs to that iPhone: it ends when the iPhone is removed or unpaired, and is not one of the 5.',
         operationId: 'pair',
@@ -633,7 +634,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Pair a browser',
         description:
           'Exchanges a code for a web session cookie on the setup the code is from, as `/api/pair` does for an app. The browser is listed by a coarse name read from `User-Agent`. ' +
-          'A session the browser already had is ended by its first request with the new cookie, so a lost reply leaves the old one working. If no other device was on that setup, it is deleted then. Make a request with the new cookie at once, as `/api/pair` says of a token. Takes a JSON body only.',
+          'A session the browser already had is ended by its first request with the new cookie, so a lost reply leaves the old one working. If no other device was on that setup, it is deleted then. Make a request with the new cookie at once, as `/api/pair` says of a token. Serialise pairing, Start, deletion and logout across tabs. Pairing holds the exclusive Web Lock through the first request with the new cookie. Takes a JSON body only.',
         operationId: 'pairWeb',
         requestBody: jsonBody({ type: 'object', required: ['code'], properties: { code: { type: 'string' } } }, { code: 'K7QX4M' }),
         responses: {
@@ -678,7 +679,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Rejoin after a restore from a backup',
         description:
           'A phone restored from a backup trades the ticket in it (from `/api/me/restore-ticket`) for a token of its own on the same setup, as one more of its 5 devices, and a ticket of its own to keep instead. The phone the ticket is from keeps working. ' +
-          'Use the token at once. Until its first request the phone is not listed and does not keep the setup, asking again with the same ticket replaces it, and a token never used can stop working after a day, so that a lost reply leaves no device behind. Send one request at a time. The ticket works for as long as the phone it is from stays paired.',
+          'Use the token at once. Until its first request the phone is not listed and does not keep the setup, asking again with the same ticket replaces it, and an unused place on a full setup can be reclaimed after a minute. The first authenticated request consumes the original ticket unless it discards the unsaved token with logout. Send one request at a time.',
         operationId: 'restore',
         requestBody: jsonBody(
           {
@@ -702,7 +703,7 @@ export function paths(): Record<string, unknown> {
             { token: 'k3Jx…', ticket: 'w2Fd…' },
           ),
           '400': errorResponse(
-            'No ticket, or one whose phone is no longer paired (start again), or not from an iPhone or Android app: `only a phone can use a restore ticket`.',
+            'No ticket, one already used, one whose phone is no longer paired (start again), or not from an iPhone or Android app: `only a phone can use a restore ticket`.',
             { error: 'that restore ticket no longer works' },
           ),
           '409': SETUP_FULL,
@@ -1113,7 +1114,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Report a wrong answer',
         description:
-          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. `contact` is an optional line saying how to reach you. Kept with your account for 30 days (in the export, deleted with it). The operator is emailed the reason, the app and its version, never your note, the answer or the contact line. Up to ten a day.',
+          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. `contact` is an optional line saying how to reach you. Kept with your account for 30 days and deleted with it. Only the sending session can export the contact line. The operator is emailed the reason, the app and its version, never your note, the answer or the contact line. Up to ten a day.',
         operationId: 'sendFeedback',
         requestBody: jsonBody(
           {
@@ -1388,8 +1389,25 @@ export function paths(): Record<string, unknown> {
         summary: 'Who you are signed in as',
         description:
           'The first thing every page and app asks. `kind` is how this request signed in: a browser (`web`) or an app (`device`). `needsReimport` (with `reimportReason`) says the timetable is from an old term or semester. ' +
-          '`onboarding` is the first-time setup step to show, or null. In a browser this keeps the session going and returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`. `devices` counts the devices on the setup, browsers included and Apple Watches not: at 1, this is the only one, and leaving deletes the setup.',
+          '`onboarding` is the first-time setup step to show, or null. In a browser this returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`. `devices` counts the devices on the setup, browsers included and Apple Watches not: at 1, unpairing is refused. Warn that deletion revokes any API keys. A phone without a ticket (`hasRestoreTicket` is false) can ask for a new one.',
         operationId: 'me',
+        parameters: [
+          {
+            name: 'verify',
+            in: 'query',
+            schema: { type: 'string', enum: ['1'] },
+            example: '1',
+            description:
+              'Check an app pairing token before saving it. The count includes this device, but it cannot keep the setup until a regular request activates it.',
+          },
+          {
+            name: 'x-terminus-renew',
+            in: 'header',
+            schema: { type: 'string', enum: ['1'] },
+            example: '1',
+            description: 'Request browser cookie renewal while holding the shared Web Lock for session changes. Omit during pairing.',
+          },
+        ],
         responses: {
           '200': ok({ $ref: '#/components/schemas/Me' }),
           '401': errorResponse('No valid session.'),
@@ -1493,7 +1511,11 @@ export function paths(): Record<string, unknown> {
                     kind: { type: 'string' },
                     reason: { type: ['string', 'null'], description: 'What was wrong, from the list in POST /api/me/feedback.' },
                     note: { type: 'string' },
-                    contact: { type: ['string', 'null'], description: 'The contact line sent with it.' },
+                    contact: {
+                      type: ['string', 'null'],
+                      description: 'The contact line, or null if omitted or exported from another session.',
+                      example: '@kentridge',
+                    },
                     platform: { type: 'string' },
                     appVersion: { type: ['string', 'null'] },
                     answer: { type: ['object', 'null'], description: 'The answer sent with the report.' },
@@ -1532,7 +1554,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Get a ticket for a restored phone',
         description:
-          'A secret for this phone to keep where its backup reaches, so that a phone restored from the backup can rejoin the setup with `/api/restore`. The token itself must stay out of backups. The ticket works until this phone is removed or unpaired, or goes 150 days unused. Each request replaces the ticket before it, so ask once and keep it. iPhone and Android apps only.',
+          'A secret for this phone to keep where its backup reaches, so that a phone restored from the backup can rejoin the setup with `/api/restore`. The token itself must stay out of backups. One restore consumes it when the new phone first authenticates. It also expires if this phone leaves, goes 150 days unused or requests a new ticket. Keep it until `/api/me` reports `hasRestoreTicket: false`. iPhone and Android apps only.',
         operationId: 'restoreTicket',
         responses: {
           '200': ok({ type: 'object', required: ['ticket'], properties: { ticket: { type: 'string' } } }, { ticket: 'r8Qm…' }),
@@ -1563,7 +1585,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Your devices',
         description:
-          'The apps and browsers on the setup, oldest first, and their Apple Watches. One that has just joined is listed from its first request on. One unused for 150 days is gone from the list. `current` is the device asking.',
+          'The apps and browsers on the setup, oldest first, and their Apple Watches. One that has just joined is listed from its first regular request on. One unused for 150 days is gone from the list. `current` is the device asking.',
         operationId: 'listDevices',
         responses: {
           '200': ok(
@@ -1659,11 +1681,21 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Unpair this device',
         description:
-          'Ends this session (a browser’s, or a device token) and clears the cookie. An iPhone’s watches end with it. When it is the last device on the setup, not counting Apple Watches, the setup is deleted with everything kept for it. An app that has just paired elsewhere calls it with its old token. Answers 200 when the session had already ended.',
+          'Ends this session (a browser’s, or a device token) and clears the cookie. An iPhone’s watches end with it. The last device, excluding Watches, cannot unpair. Use DELETE /api/me for deliberate deletion. After confirming a replacement, an app retires its previous token with `replaced=1`, deleting that setup if it was the last device. Answers 200 when the session had already ended.',
         operationId: 'logout',
+        parameters: [
+          {
+            name: 'replaced',
+            in: 'query',
+            schema: { type: 'string', enum: ['1'] },
+            example: '1',
+            description: 'App bearer token only. Allow cleanup of a replaced setup or an abandoned setup attempt.',
+          },
+        ],
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '403': errorResponse('The form was posted from another site.'),
+          '409': errorResponse('This is the last device. Its session stays active.', { error: 'only this device has your timetable now' }),
           '429': BAD_TOKEN_429,
         },
       },

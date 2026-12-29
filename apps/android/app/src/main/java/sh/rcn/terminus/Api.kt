@@ -647,9 +647,9 @@ class Api(
     private val lang: String? = null,
 ) {
 
-    suspend fun pair(code: String, name: String): String {
+    suspend fun pair(code: String, name: String, server: String): String {
         val body = JSONObject().put("code", code).put("name", name)
-        return parsing { request("POST", "/api/pair", body).getString("token") }
+        return parsing { request("POST", "/api/pair", body, server = server).getString("token") }
     }
 
     suspend fun anon(name: String): MadeAccount = parsing {
@@ -668,6 +668,12 @@ class Api(
                 conn.disconnect()
             }
         }
+    }
+
+    suspend fun verifyPairing(server: String) {
+        val me = request("GET", "/api/me?verify=1", server = server)
+        val count = (me.opt("devices") as? Number)?.toDouble()
+        if (count == null || count !in 1.0..5.0 || count % 1.0 != 0.0) throw ParseError("invalid device count")
     }
 
     suspend fun me(): Me = Me.parse(request("GET", "/api/me"))
@@ -854,8 +860,9 @@ class Api(
 
     suspend fun export(): JSONObject = request("GET", "/api/me/export")
 
-    suspend fun logout(server: String) {
-        request("POST", "/api/auth/logout", JSONObject(), server = server)
+    suspend fun logout(server: String = Servers.base, replaced: Boolean = false) {
+        val path = if (replaced) "/api/auth/logout?replaced=1" else "/api/auth/logout"
+        request("POST", path, JSONObject(), server = server)
     }
 
     private suspend fun request(
@@ -1085,6 +1092,7 @@ data class Me(
     val needsSetup: Boolean,
     val needsReimport: Boolean = false,
     val term: String? = null,
+    val hasRestoreTicket: Boolean? = null,
 ) {
     companion object {
         fun parse(o: JSONObject) =
@@ -1093,6 +1101,7 @@ data class Me(
                 needsSetup = o.optStringOrNull("onboarding") != null,
                 needsReimport = o.optBoolean("needsReimport", false),
                 term = o.optStringOrNull("term"),
+                hasRestoreTicket = o.opt("hasRestoreTicket") as? Boolean,
             )
     }
 }

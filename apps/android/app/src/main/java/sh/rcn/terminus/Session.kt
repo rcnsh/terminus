@@ -5,7 +5,7 @@ import androidx.annotation.StringRes
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -63,23 +63,18 @@ object Session {
         CoroutineScope(Dispatchers.Default).launch { runCatching { forgetWidgets(app) } }
     }
 
-    fun signOut(ctx: Context) {
-        val token = Store(ctx).token
-        val server = Servers.base
-        clearLocal(ctx)
-        if (token != null) end(ctx, LogoutWorker.input(token, server))
+    fun resumeLogouts(ctx: Context) {
+        for (id in Store(ctx).pendingLogouts()) giveBack(ctx, id)
     }
 
-    fun giveBack(ctx: Context, token: String) = end(ctx, LogoutWorker.input(token, Servers.base))
-
-    private fun end(ctx: Context, session: Data) {
+    fun giveBack(ctx: Context, id: String) {
         val work =
             OneTimeWorkRequestBuilder<LogoutWorker>()
-                .setInputData(session)
+                .setInputData(LogoutWorker.input(id))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-        WorkManager.getInstance(ctx).enqueue(work)
+        runCatching { WorkManager.getInstance(ctx).enqueueUniqueWork(id, ExistingWorkPolicy.KEEP, work) }
     }
 
     @StringRes
@@ -91,29 +86,33 @@ object Session {
         }
 }
 
+internal class Logout(val token: String, val server: String, val replaced: Boolean)
+
 class LogoutWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        val token = inputData.getString(TOKEN) ?: return Result.success()
-        val server = Servers.ofSession(inputData.getString(SERVER)) ?: return Result.success()
-        return try {
-            Api(token).logout(server)
-            Result.success()
+        val id = inputData.getString(PENDING)
+        val store = Store(applicationContext)
+        try {
+            val session =
+                if (id != null) store.logout(id)
+                else inputData.getString(TOKEN)?.let { Logout(it, inputData.getString(SERVER) ?: BuildConfig.SITE, replaced = false) }
+            if (session != null && Servers.ofSession(session.server) != null) Api(session.token).logout(session.server, session.replaced)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: ApiError) {
-            if (e.status == 429 || e.status >= 500) again() else Result.success()
         } catch (e: Exception) {
-            again()
+            if (e !is ApiError || e.status == 429 || e.status >= 500)
+                return if (runAttemptCount < MAX_TRIES) Result.retry() else Result.success()
         }
+        if (id != null) store.finishedLogout(id)
+        return Result.success()
     }
-
-    private fun again() = if (runAttemptCount < MAX_TRIES) Result.retry() else Result.success()
 
     companion object {
         const val TOKEN = "token"
         const val SERVER = "server"
+        const val PENDING = "pending"
         private const val MAX_TRIES = 10
 
-        fun input(token: String, server: String) = workDataOf(TOKEN to token, SERVER to server)
+        fun input(id: String) = workDataOf(PENDING to id)
     }
 }

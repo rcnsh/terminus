@@ -342,7 +342,7 @@ Adding a device to an account with a pairing code made on one of its devices.
 _Avoid_: linking, pair (for stops)
 
 **Unpairing**:
-A device leaving its account. The last one to leave deletes it.
+A device leaving a setup that another device still uses. The last device can only delete or replace the setup.
 _Avoid_: signing out, removing (that's done to another device)
 
 **Pairing code**:
@@ -350,7 +350,7 @@ The short-lived code a device shows to let another join its account.
 _Avoid_: sign-in code, login code
 
 **Restore ticket**:
-The secret a phone keeps in its backup, so that a phone restored from it can rejoin the account as a new device.
+The single-use secret a phone keeps in its backup, so that a phone restored from it can rejoin the account as a new device.
 _Avoid_: recovery code, backup key
 
 **API key**:

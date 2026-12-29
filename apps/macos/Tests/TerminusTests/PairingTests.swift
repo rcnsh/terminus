@@ -73,15 +73,78 @@ extension TokenStoreTests {
         app.addPlace(code: "COM3", label: "PLACE OF A")
         await asked(app)
         #expect(FakeServer.senders(check) == [tokenA] && TokenStore.read() == tokenA)
-        FakeServer.hold(pairing)
+        FakeServer.hold(pairing, "/api/me")
         app.pair("ABC234")
         await until(within: 5) { FakeServer.waiting(pairing) == 1 }
         #expect(logouts.isEmpty && TokenStore.read() == tokenA, "nothing is left before the new token is kept")
         FakeServer.release(pairing)
-        await until(within: 5) { logouts == [tokenA] }
+        await until(within: 5) { FakeServer.waiting("/api/me") == 1 }
+        #expect(FakeServer.senders("GET /api/me") == [tokenB])
+        #expect(FakeServer.queries("/api/me") == ["verify=1"])
+        #expect(TokenStore.read() == tokenA && TokenStore.ended == [tokenB] && logouts.isEmpty && app.added.count == 1)
+        FakeServer.release("/api/me")
+        await until(within: 5) { logouts == [tokenA] && TokenStore.ended.isEmpty }
+        #expect(FakeServer.senders("POST " + logout) == [tokenA] && FakeServer.queries(logout) == ["replaced=1"])
         #expect(TokenStore.read() == tokenB && app.paired && app.added.isEmpty && !app.pairPage)
         await until(within: 5) { app.plan?.label == "CARD OF B" }
         #expect(TokenStore.ended.isEmpty)
+    }
+
+    @MainActor
+    @Test(arguments: [
+        (401, "{}"), (503, "{}"), (200, "unreadable"), (200, "{}"), (200, #"{"devices":0}"#), (200, #"{"devices":6}"#),
+        (NSURLErrorNotConnectedToInternet, ""),
+    ])
+    func anUnconfirmedSwitchKeepsTheOldTimetable(
+        _ status: Int, _ body: String
+    ) async {
+        let app = await onA()
+        defer {
+            app.added = []
+            quit(app)
+        }
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        FakeServer.answer("/api/me", status: status)
+        FakeServer.answer("/api/me", to: tokenB, with: body)
+        app.pair("ABC234")
+        await until(within: 5) { !app.pairing }
+        #expect(app.pairError != nil && app.pairPage && app.plan?.label == "CARD OF A")
+        #expect(TokenStore.read() == tokenA && app.needsSetup)
+        let again = AppModel(snapshot: true)
+        again.showKept()
+        #expect(again.plan?.label == "CARD OF A" && again.day?.note == "A")
+        #expect(again.needsSetup && again.added == app.added && again.added.count == 1)
+        await until(within: 5) { TokenStore.ended.isEmpty }
+        #expect(logouts == [tokenB] && FakeServer.queries(logout) == [""])
+    }
+
+    @MainActor @Test(arguments: [true, false]) func relaunchDuringASwitchOnlyDiscardsTheInactiveToken(_ switched: Bool) async {
+        let app = await onA()
+        defer { quit(app) }
+        #expect(TokenStore.keepEnded(tokenB))
+        if switched {
+            #expect(TokenStore.keepEnded(tokenA, reason: .replaced))
+            #expect(TokenStore.write(tokenB))
+        }
+        let again = AppModel(snapshot: true)
+        again.endLeftSessions()
+        again.showKept()
+        await until(within: 5) { TokenStore.ended.isEmpty }
+        #expect(TokenStore.read() == (switched ? tokenB : tokenA))
+        #expect(logouts == [switched ? tokenA : tokenB] && FakeServer.queries(logout) == [switched ? "replaced=1" : ""])
+        if !switched { #expect(again.plan?.label == "CARD OF A" && again.needsSetup) }
+    }
+
+    @MainActor @Test func anAccountThatArrivesDuringConfirmationStays() async throws {
+        let app = await onA()
+        defer { quit(app) }
+        FakeServer.hold("/api/me")
+        app.pair("ABC234")
+        await until(within: 5) { FakeServer.waiting("/api/me") == 1 }
+        try replaceOnDisk(with: tokenA + "-other")
+        FakeServer.release("/api/me")
+        await until(within: 5) { !app.pairing && TokenStore.ended.isEmpty }
+        #expect(logouts == [tokenB] && TokenStore.read() == tokenA + "-other")
     }
 
     @MainActor @Test func aCodeOfItsOwnTimetableChangesNothing() async {
@@ -265,6 +328,7 @@ extension TokenStoreTests {
         await until(within: 5) { app.pairError != nil }
         #expect(app.pairError == inTheWay && app.paired && TokenStore.read() == tokenA)
         await until(within: 5) { logouts == [tokenB] }
+        #expect(Kept.read(.next, as: NextAnswer.self, for: tokenA)?.body.label == "CARD OF A")
     }
 
     @MainActor @Test func aFileThatCannotBeReplacedIsSaidWhereItWasPressed() async throws {
@@ -277,7 +341,7 @@ extension TokenStoreTests {
         app.checkCode("ABC234")
         #expect(app.pairError == inTheWay && !app.pairBusy)
         app.deleteData(askedIn: app.session)
-        #expect(app.leaveError == inTheWay && !app.deleting)
+        #expect(app.leaveError == inTheWay && !app.leaving)
         #expect(!FakeServer.asked.contains(check) && !FakeServer.asked.contains("/api/me"))
         try setFile(readable: false, locked: false)
         await asked(app)

@@ -19,6 +19,8 @@ private let token = "first-token"
     }
 
     override func tearDown() async throws {
+        FakeServer.release(logout)
+        FakeServer.fail(logout, nil)
         FakeServer.fail(FakeServer.me, nil)
         await FakeServer.signOut()
     }
@@ -50,7 +52,8 @@ private let token = "first-token"
         let way = await asked(deleting: true)
         XCTAssertEqual(way, .delete(others: false))
         XCTAssertEqual(
-            english(.delete(others: false)), "This deletes your timetable, favourites and settings. This cannot be undone.")
+            english(.delete(others: false)),
+            "This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone.")
     }
 
     func testADeviceAmongOthersCanUnpairOrDeleteEverywhere() async {
@@ -62,7 +65,8 @@ private let token = "first-token"
         XCTAssertEqual(everywhere, .delete(others: true))
         XCTAssertEqual(
             english(.delete(others: true)),
-            "This deletes your timetable, favourites and settings on all your devices. This cannot be undone.")
+            "This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone."
+        )
         XCTAssertEqual(
             english(.unpair), "Your timetable stays on your other devices. Pair again with a code from one of them.")
     }
@@ -88,6 +92,15 @@ private let token = "first-token"
         XCTAssertEqual(TokenStore.read(), token)
     }
 
+    func testDeleteAlwaysWarnsAboutKeysInChinese() {
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        Lang.pref = "zh"
+        for others in [true, false] {
+            XCTAssertTrue(SettingsAccountPane.message(.delete(others: others)).contains("如有 API 密钥也会失效"))
+        }
+    }
+
     func testAnOutdatedAppCanStillDeleteItsData() async {
         devices(2)
         await settings.refresh()
@@ -111,11 +124,74 @@ private let token = "first-token"
     }
 
     func testUnpairingEndsThisDeviceAlone() async {
+        FakeServer.hold(logout)
         settings.unpair()
-        XCTAssertFalse(app.paired)
+        settings.unpair()
+        await FakeServer.until("waiting") { FakeServer.waiting(logout) == 1 }
+        XCTAssertEqual(TokenStore.read(), token)
+        XCTAssertTrue(settings.busy)
+        FakeServer.release(logout)
+        await FakeServer.until("ended") { !app.paired }
         XCTAssertNil(app.signedOutReason, "it was asked for")
-        await FakeServer.until("ended") { FakeServer.asked(logout).map(\.token) == [token] }
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [token])
+        XCTAssertNil(FakeServer.asked(logout).first?.query)
         XCTAssertEqual(FakeServer.asked(delete), [])
+    }
+
+    func testUnpairingOfflineKeepsTheSetupWithoutQueuingDeletion() async {
+        FakeServer.fail(logout, .notConnectedToInternet)
+        settings.unpair()
+        await FakeServer.until("offline") { !settings.busy && settings.message != nil }
+        XCTAssertEqual(TokenStore.read(), token)
+        XCTAssertNotNil(RestoreTicket.read())
+        XCTAssertFalse(TokenStore.ended.contains(token))
+        await SignOuts.resume()
+        XCTAssertEqual(FakeServer.asked(logout).count, 1)
+    }
+
+    func testAnotherDeviceCanLeaveWhileUnpairIsOnScreen() async {
+        devices(2)
+        let way = await asked(deleting: false)
+        XCTAssertEqual(way, .unpair)
+        devices(1)
+        FakeServer.reply(logout, .init(status: 409))
+        FakeServer.forget()
+        settings.unpair()
+        await FakeServer.until("refused") { !settings.busy }
+        XCTAssertEqual(FakeServer.asked(logout).count, 1)
+        XCTAssertNil(FakeServer.asked(logout).first?.query)
+        XCTAssertEqual(FakeServer.asked(FakeServer.devices).count, 1)
+        XCTAssertEqual(settings.devices?.count, 1)
+        XCTAssertEqual(TokenStore.read(), token)
+        XCTAssertNotNil(RestoreTicket.read())
+        XCTAssertFalse(app.sharesTimetable)
+        XCTAssertNotNil(settings.message)
+        XCTAssertFalse(TokenStore.ended.contains(token))
+    }
+
+    func testAnOlderCountCannotUndoALastDeviceRefusal() async {
+        devices(2)
+        FakeServer.hold(FakeServer.me)
+        let old = Task { await app.refreshMe() }
+        await FakeServer.until("asking") { FakeServer.waiting(FakeServer.me) == 1 }
+        devices(1)
+        FakeServer.reply(logout, .init(status: 409))
+        settings.unpair()
+        await FakeServer.until("refused") { !settings.busy }
+        devices(2)
+        FakeServer.release(FakeServer.me)
+        await old.value
+        XCTAssertEqual(app.devices, 1)
+    }
+
+    func testALateLogoutDoesNotClearANewSetup() async {
+        FakeServer.hold(logout)
+        settings.unpair()
+        await FakeServer.until("waiting") { FakeServer.waiting(logout) == 1 }
+        app.signedIn(token: "other-token")
+        FakeServer.release(logout)
+        await FakeServer.quiet()
+        XCTAssertEqual(app.token, "other-token")
     }
 
     func testDeletingClearsThePhoneOnceItIsDone() async {

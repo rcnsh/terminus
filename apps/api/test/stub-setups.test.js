@@ -78,7 +78,7 @@ test('the stub’s test rider is put back with its first profile once its last d
   w.db._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify({ gapHours: 5 }), RIDER);
   assert.equal(riderProfile(w.db, PROFILE).gapHours, 5, 'what it saved is kept while it is there');
   const token = await openSession(w.db, RIDER, 'device', 'Stub device', FROZEN_NOW);
-  await w.ask('/api/auth/logout', { token }, 'POST');
+  await w.ask('/api/auth/logout?replaced=1', { token }, 'POST');
   assert.deepEqual(w.users(), []);
   assert.deepEqual(riderProfile(w.db, PROFILE), PROFILE);
   const again = await openSession(w.db, RIDER, 'device', 'Stub device', FROZEN_NOW);

@@ -177,7 +177,7 @@ private fun List<Said>.unknownTo(number: Int, day: String?): List<Said> {
 }
 
 internal fun SharedPreferences.forgetSession(then: SharedPreferences.Editor.() -> Unit = {}) {
-    val texts = Store.OUTLASTS_SESSION + all.keys.filter { it.startsWith(Store.KEY_TOKEN_AT) }
+    val texts = Store.OUTLASTS_SESSION + all.keys.filter { it.startsWith(Store.KEY_TOKEN_AT) || it.startsWith(Store.KEY_LOGOUT) }
     val keep = texts.associateWith { getString(it, null) }
     val menu = getBoolean(Servers.KEY_MENU, false)
     val crashReports = getBoolean(CrashReports.KEY_ENABLED, true)
@@ -278,11 +278,35 @@ class Store(context: Context) {
             true
         }
 
-    fun pairWith(paired: String): String? =
+    private fun sealLogout(token: String, server: String, replaced: Boolean) =
+        encrypt(JSONObject().put("token", token).put("server", server).put("replaced", replaced).toString())
+
+    internal fun stageLogout(token: String, server: String): String =
         synchronized(Store) {
-            val previous = token
-            install(paired, unfinished = false)
-            previous
+            val id = KEY_LOGOUT + java.util.UUID.randomUUID()
+            if (!prefs.edit().putString(id, sealLogout(token, server, replaced = false)).commit()) {
+                prefs.edit { remove(id) }
+                throw TokenNotKept(full = true)
+            }
+            id
+        }
+
+    internal fun pendingLogouts() = prefs.all.keys.filter { it.startsWith(KEY_LOGOUT) }
+
+    internal fun logout(id: String): Logout? =
+        synchronized(Store) {
+            val sealed = prefs.getString(id, null) ?: return@synchronized null
+            val entry = JSONObject(decrypt(sealed))
+            Logout(entry.getString("token"), entry.getString("server"), entry.getBoolean("replaced"))
+        }
+
+    internal fun finishedLogout(id: String) = synchronized(Store) { prefs.edit(commit = true) { remove(id) } }
+
+    internal fun pairWith(paired: String, replacing: String? = token, pending: String? = null): Boolean =
+        synchronized(Store) {
+            if (token != replacing) return@synchronized false
+            install(paired, unfinished = false, pending = pending)
+            true
         }
 
     fun restoreWith(restored: Restored): Boolean =
@@ -304,6 +328,13 @@ class Store(context: Context) {
                 prefs.getString(KEY_TICKET_OF, null) == mine && ticketFile.read(Servers.base) != null
             }
 
+    internal fun needsTicket(forToken: String, consumed: Boolean): Boolean =
+        synchronized(Store) {
+            if (token != forToken) return@synchronized false
+            if (consumed) forgetTicket()
+            !keepsTicket
+        }
+
     fun keepTicket(ticket: String, givenTo: String) =
         synchronized(Store) {
             if (token == givenTo && ticketFile.keep(Servers.base, ticket)) prefs.edit { putString(KEY_TICKET_OF, Push.tag(givenTo)) }
@@ -321,14 +352,20 @@ class Store(context: Context) {
         unknown: Boolean = false,
         paused: Boolean = false,
         answers: Boolean = false,
+        pending: String? = null,
     ) {
         val undo = prefs.edit().putString(KEY_TOKEN, prefs.getString(KEY_TOKEN, null))
         for (key in listOf(KEY_NEEDS_SETUP, KEY_SETUP_UNKNOWN, KEY_PAUSED, KEY_ANSWERS)) {
             if (prefs.contains(key)) undo.putBoolean(key, prefs.getBoolean(key, false)) else undo.remove(key)
         }
         if (prefs.contains(KEY_STEP)) undo.putInt(KEY_STEP, prefs.getInt(KEY_STEP, 0)) else undo.remove(KEY_STEP)
+        val leaving = pending?.let {
+            undo.putString(it, prefs.getString(it, null))
+            sealLogout(requireNotNull(token), Servers.base, replaced = true)
+        }
         val edit =
             prefs.edit().putString(KEY_TOKEN, encrypt(value)).apply {
+                if (pending != null) putString(pending, leaving)
                 (ANSWER_KEYS + KEY_PUSH + KEY_STEP).forEach { remove(it) }
                 putBoolean(KEY_NEEDS_SETUP, unfinished)
                 putBoolean(KEY_SETUP_UNKNOWN, unknown)
@@ -640,6 +677,7 @@ class Store(context: Context) {
         internal const val KEY_TOKEN = "token"
         internal const val KEY_TOKEN_OF = "token-of"
         internal const val KEY_TOKEN_SITE = "token-site"
+        internal const val KEY_LOGOUT = "logout "
         internal const val KEY_TOKEN_AT = "token-at "
         private const val KEY_INTENT = "intent-key"
         internal const val KEY_DAY = "day"

@@ -111,6 +111,39 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         XCTAssertEqual(ended(first), 0)
     }
 
+    func testOnlyAnExplicitReplacementCanDeleteTheLastSetupOnRetry() async {
+        TokenStore.keepEnded(second)
+        TokenStore.keepEnded(third, replaced: true)
+        await SignOuts.resume()
+        let sent = FakeServer.asked(logout)
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertNil(sent.first { $0.token == second }?.query)
+        XCTAssertEqual(sent.first { $0.token == third }?.query, "replaced=1")
+        XCTAssertTrue(TokenStore.ended.isEmpty)
+    }
+
+    func testACrashBeforeSavingTheNewTokenOnlyUnpairsTheCandidate() async {
+        app.signedIn(token: first)
+        TokenStore.keepEnded(first, replaced: true)
+        TokenStore.keepEnded(second)
+        await SignOuts.resume()
+        XCTAssertTrue(TokenStore.ended.isEmpty)
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
+        XCTAssertNil(FakeServer.asked(logout).first?.query)
+        XCTAssertEqual(TokenStore.read(), first)
+    }
+
+    func testACrashAfterSavingTheNewTokenRetiresOnlyTheOldOneOnRelaunch() async {
+        TokenStore.keepEnded(first, replaced: true)
+        TokenStore.keepEnded(second)
+        app.signedIn(token: second)
+        await SignOuts.resume()
+        XCTAssertTrue(TokenStore.ended.isEmpty)
+        XCTAssertEqual(ended(first), 1)
+        XCTAssertEqual(ended(second), 0)
+        XCTAssertEqual(TokenStore.read(), second)
+    }
+
     func testATokenTheServerNoLongerKnowsIsForgotten() async {
         TokenStore.keepEnded(second)
         FakeServer.reply(logout, .init(status: 401, body: #"{"error":"unauthorized"}"#))

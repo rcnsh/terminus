@@ -16,6 +16,8 @@ import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.LogoutWorker
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Servers
+import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.TicketFile
 import sh.rcn.terminus.ui.AccountState
@@ -28,8 +30,11 @@ class PairingTest {
     private val state
         get() = p.vm.state.value
 
+    private val logouts
+        get() = QuietWork.queued.map { store.logout(it.workSpec.input.getString(LogoutWorker.PENDING)!!)!! }
+
     private val unpaired
-        get() = QuietWork.queued.map { it.workSpec.input.getString(LogoutWorker.TOKEN) }
+        get() = logouts.map { it.token }
 
     @Before fun quiet() = QuietWork.queued.clear()
 
@@ -55,7 +60,7 @@ class PairingTest {
     }
 
     private fun startsAfresh() {
-        p.vm.unpair()
+        p.vm.signedOut()
         QuietWork.queued.clear()
         Net.settle()
     }
@@ -92,8 +97,15 @@ class PairingTest {
         assertEquals("A", store.token)
         assertEquals(emptyList<String>(), unpaired)
         answer("/api/pair", 200, """{"token":"B"}""")
+        assertEquals("A", store.token)
+        assertEquals(emptyList<String>(), unpaired)
+        val confirmed = answer("/api/me", 200, """{"devices":5}""")
+        assertEquals("GET", confirmed.requestMethod)
+        assertEquals("verify=1", confirmed.url.query)
+        assertEquals("Bearer B", confirmed.props["authorization"])
         assertEquals("B", store.token)
         assertEquals(listOf("A"), unpaired)
+        assertTrue(logouts.single().replaced)
         assertNull("the old timetable is off the screen", state.answer)
     }
 
@@ -159,18 +171,97 @@ class PairingTest {
     }
 
     @Test
+    fun aRejectedOrOfflineKeyLeavesSetupAndItsBackupAlone() {
+        store.needsSetup = true
+        store.rememberSetup(paused = true, answers = true)
+        store.rememberStep(2)
+        store.keepTicket("OLD", givenTo = "A")
+        for (failure in
+            listOf(
+                Reply(401, "{}"),
+                Reply(500, "{}"),
+                Reply(200, "{"),
+                Reply(200, "{}"),
+                Reply(200, """{"devices":0}"""),
+                Reply(200, """{"devices":6}"""),
+                Reply(200, """{"devices":1.5}"""),
+                Reply(200, """{"devices":"2"}"""),
+                Reply(200, """{"devices":null}"""),
+                Reply(200, """{"devices":true}"""),
+                Reply(200, """{"devices":-1}"""),
+                Reply(200, """{"devices":4294967297}"""),
+                Reply(0, "", lost = true),
+            )) {
+            pairs()
+            answer("/api/pair", 200, """{"token":"B"}""")
+            asked("/api/me").reply.complete(failure)
+            Net.settle()
+            assertNotNull(failure.text, state.pairError)
+            assertFalse(state.pairing)
+            assertEquals("A", store.token)
+            assertTrue(store.setupPaused)
+            assertEquals(2, store.setupStep)
+            assertTrue(store.keepsTicket)
+            assertFalse("A" in unpaired)
+        }
+    }
+
+    @Test
+    fun confirmationCannotReplaceAnotherAccountThatArrivedFirst() {
+        pairs()
+        answer("/api/pair", 200, """{"token":"B"}""")
+        store.pairWith("C")
+        answer("/api/me", 200, """{"devices":2}""")
+        assertEquals("C", store.token)
+        assertFalse(state.justPaired)
+        assertFalse(state.pairing)
+        assertEquals(listOf("B"), unpaired)
+        assertFalse(logouts.single().replaced)
+    }
+
+    @Test
+    fun killingTheAppDuringConfirmationReopensTheOldTimetable() {
+        store.keepTicket("OLD", givenTo = "A")
+        pairs()
+        answer("/api/pair", 200, """{"token":"B"}""")
+        asked("/api/me")
+        assertEquals("B", store.logout(store.pendingLogouts().single())!!.token)
+        p.reopen(killed = true)
+        QuietWork.queued.clear()
+        Session.resumeLogouts(p.app)
+        assertEquals(listOf("B"), unpaired)
+        assertFalse(logouts.single().replaced)
+        assertEquals("A", store.token)
+        assertTrue(store.keepsTicket)
+        assertTrue(state.paired)
+        assertFalse("A" in unpaired)
+    }
+
+    @Test
+    fun aCrashAfterCommittingTheNewKeyLeavesOnlyTheOldKeyToEnd() {
+        val pending = store.stageLogout("B", Servers.base)
+        assertTrue(store.pairWith("B", replacing = "A", pending = pending))
+        p.reopen(killed = true)
+        assertEquals("B", store.token)
+        Session.resumeLogouts(p.app)
+        assertEquals(listOf("A"), unpaired)
+        assertTrue(logouts.single().replaced)
+    }
+
+    @Test
     fun pairingEndsAnUnfinishedSetupAndItsRestoreTicket() {
         store.needsSetup = true
         store.rememberSetup(paused = true, answers = true)
         store.keepTicket("OLD", givenTo = "A")
         pairs()
         answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/me", 200, """{"devices":1}""")
         assertFalse(store.setupPaused)
         assertFalse(store.needsSetup)
-        assertNull(TicketFile.of(p.app).read(sh.rcn.terminus.Servers.base))
+        assertNull(TicketFile.of(p.app).read(Servers.base))
         val ticket = answer("/api/me/restore-ticket", 200, """{"ticket":"NEW"}""")
         assertEquals("Bearer B", ticket.props["authorization"])
-        assertEquals("NEW", TicketFile.of(p.app).read(sh.rcn.terminus.Servers.base))
+        assertEquals("NEW", TicketFile.of(p.app).read(Servers.base))
     }
 
     @Test
@@ -248,6 +339,7 @@ class PairingTest {
         assertNotNull(state.pairError)
         pairs()
         answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/me", 200, """{"devices":2}""")
         assertTrue(state.justPaired)
         p.vm.pairingShown()
         assertFalse(state.justPaired)

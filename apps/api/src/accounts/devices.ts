@@ -30,7 +30,7 @@ const MANAGES = 'EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id
 const leaving = (db: D1Database, tokenHash: string, nowMs: number): D1PreparedStatement[] => [
   db
     .prepare(
-      `DELETE FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND phone IS NULL)
+      `DELETE FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND phone IS NULL AND unused = 0)
           AND NOT EXISTS (SELECT 1 FROM sessions d WHERE d.user_id = users.id AND d.token_hash != ? AND ${inUse('d')})
         RETURNING id`,
     )
@@ -39,6 +39,21 @@ const leaving = (db: D1Database, tokenHash: string, nowMs: number): D1PreparedSt
 ];
 
 const deletedUser = ({ results }: D1Result): string | null => (results as { id: string }[])[0]?.id ?? null;
+
+export async function unpair(db: D1Database, tokenHash: string, nowMs: number): Promise<boolean> {
+  const [, still] = await db.batch([
+    db
+      .prepare(
+        `DELETE FROM sessions WHERE token_hash = ?
+         AND (unused = 1 OR phone IS NOT NULL OR EXISTS (
+           SELECT 1 FROM sessions d WHERE d.user_id = sessions.user_id AND d.token_hash != sessions.token_hash AND ${inUse('d')}
+         ))`,
+      )
+      .bind(tokenHash, ...liveAt(nowMs)),
+    db.prepare('SELECT 1 FROM sessions WHERE token_hash = ?').bind(tokenHash),
+  ]);
+  return still.results.length === 0;
+}
 
 export async function leave(db: D1Database, tokenHash: string, nowMs: number): Promise<string | null> {
   const [gone] = await db.batch(leaving(db, tokenHash, nowMs));
@@ -110,6 +125,29 @@ export async function codeMaker(db: D1Database, code: string, client: Client, no
 
 const UNCLAIMED = `EXISTS (SELECT 1 FROM sessions u WHERE u.user_id = p.user_id AND u.replaces = ? AND ${live('u')})`;
 
+const CLAIM_MS = 60_000;
+
+function reclaimPlace(
+  db: D1Database,
+  nowMs: number,
+  fullSetup: string,
+  params: (string | number | null)[],
+  watch = false,
+): D1PreparedStatement {
+  const phone = watch ? 'IS NOT NULL' : 'IS NULL';
+  return db
+    .prepare(
+      `DELETE FROM sessions WHERE unused = 1 AND phone ${phone} AND (user_id, COALESCE(replaces, token_hash)) IN (
+       SELECT d.user_id, COALESCE(d.replaces, d.token_hash) FROM sessions d
+        WHERE d.user_id = (${fullSetup}) AND d.phone ${phone} AND ${live('d')}
+        GROUP BY d.user_id, COALESCE(d.replaces, d.token_hash)
+       HAVING MIN(d.unused) = 1 AND MAX(d.last_seen) <= ?
+        ORDER BY MAX(d.last_seen) LIMIT 1
+     )`,
+    )
+    .bind(...params, ...liveAt(nowMs), nowMs - CLAIM_MS);
+}
+
 export interface Joining {
   kind: 'web' | 'device';
   name: string;
@@ -130,7 +168,8 @@ export async function redeemPairCode(
     ? [`${watchesOf('p.user_id')} < ?`, [...liveAt(nowMs), MAX_WATCHES]]
     : [`${devicesOf('p.user_id')} - ${UNCLAIMED} < ?`, [...liveAt(nowMs), replaces, ...liveAt(nowMs), MAX_DEVICES]];
   const usable = [code, nowMs, ...liveAt(nowMs)];
-  const [made] = await db.batch([
+  const [, joined] = await db.batch([
+    reclaimPlace(db, nowMs, `SELECT p.user_id FROM ${codeFor(watch)} AND NOT (${room})`, [...usable, ...most], watch),
     db
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, phone, replaces, unused)
@@ -151,7 +190,7 @@ export async function redeemPairCode(
       ),
     db.prepare('DELETE FROM pair_codes WHERE code = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)').bind(code, tokenHash),
   ]);
-  if (made.results.length) return { token };
+  if (joined.results.length) return { token };
   const unspent = await db
     .prepare(`SELECT 1 FROM ${codeFor(watch)}`)
     .bind(...usable)
@@ -179,12 +218,17 @@ export async function redeemRestoreTicket(
 ): Promise<{ token: string; ticket: string } | 'full' | null> {
   const made = { token: newToken(), ticket: newToken() };
   const given = await hashToken(ticket);
-  const issuer = `sessions t WHERE t.restore_hash = ? AND ${live('t')}`;
+  const issuer = `sessions t WHERE t.restore_hash = ? AND t.unused = 0 AND ${live('t')}`;
   const usable = [given, ...liveAt(nowMs)];
-  const [, joined] = await db.batch([
+  const [, , joined] = await db.batch([
     db
       .prepare(`DELETE FROM sessions WHERE user_id = (SELECT t.user_id FROM ${issuer}) AND restored_with = ? AND unused = 1`)
       .bind(...usable, given),
+    reclaimPlace(db, nowMs, `SELECT t.user_id FROM ${issuer} AND ${devicesOf('t.user_id')} >= ?`, [
+      ...usable,
+      ...liveAt(nowMs),
+      MAX_DEVICES,
+    ]),
     db
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, platform, client, restore_hash, restored_with, unused)

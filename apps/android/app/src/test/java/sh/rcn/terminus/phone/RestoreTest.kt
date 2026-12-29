@@ -24,6 +24,8 @@ import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.TicketFile
+import sh.rcn.terminus.ui.AccountViewModel
+import sh.rcn.terminus.ui.Leave
 import sh.rcn.terminus.ui.MainViewModel
 import sh.rcn.terminus.ui.Restore
 
@@ -37,7 +39,7 @@ class RestoreTest {
         get() = vm!!.state.value
 
     private val unpaired
-        get() = QuietWork.queued.map { it.workSpec.input.getString(LogoutWorker.TOKEN) }
+        get() = QuietWork.queued.map { store.logout(it.workSpec.input.getString(LogoutWorker.PENDING)!!)!!.token }
 
     @Before
     fun quiet() {
@@ -188,6 +190,52 @@ class RestoreTest {
     }
 
     @Test
+    fun aConsumedTicketIsReplacedOnceEvenWithOverlappingAccountReads() {
+        store.startWith("A")
+        store.keepTicket("OLD", givenTo = "A")
+        val account = AccountViewModel(app)
+        try {
+            account.refresh()
+            Net.settle()
+            val slow = asked("/api/me")
+            assertNull(slow.url.query)
+            account.refresh()
+            Net.settle()
+            val missing = Reply(200, """{"hasRestoreTicket":false}""")
+            Net.open().single { it.path == "/api/me" && it !== slow }.reply.complete(missing)
+            Net.settle()
+            asksForATicket()
+            assertEquals("Bearer A", answer("/api/me/restore-ticket", 200, """{"ticket":"NEW"}""").props["authorization"])
+            assertEquals("NEW", kept())
+            slow.reply.complete(missing)
+            Net.settle()
+            assertTrue(Net.open().none { it.path == "/api/me/restore-ticket" })
+        } finally {
+            close(account)
+        }
+    }
+
+    @Test
+    fun losingTheNewTicketReplyLeavesNoConsumedTicketToBlockTheNextTry() {
+        store.startWith("A")
+        store.keepTicket("OLD", givenTo = "A")
+        val account = AccountViewModel(app)
+        try {
+            account.refresh()
+            Net.settle()
+            answer("/api/me", 200, """{"hasRestoreTicket":false}""")
+            answer("/api/me/restore-ticket", 0, "")
+            assertNull(kept())
+            assertTrue(Net.open().none { it.path == "/api/me/restore-ticket" })
+            asksForATicket()
+            answer("/api/me/restore-ticket", 200, """{"ticket":"NEW"}""")
+            assertEquals("NEW", kept())
+        } finally {
+            close(account)
+        }
+    }
+
+    @Test
     fun aTicketThatComesAfterTheKeyIsGoneIsNotKept() {
         store.startWith("A")
         asksForATicket()
@@ -200,7 +248,14 @@ class RestoreTest {
     fun unpairingDeletingAndBeingRemovedForgetTheTicket() {
         val ways =
             mapOf<String, () -> Unit>(
-                "unpair" to { vm!!.unpair() },
+                "unpair" to
+                    {
+                        val account = AccountViewModel(app)
+                        account.leaveAccount(Leave.Unpair, vm!!::signedOut)
+                        Net.settle()
+                        answer("/api/auth/logout", 200, "{}")
+                        close(account)
+                    },
                 "delete" to { vm!!.signedOut() },
                 "removed elsewhere" to { store.signOutIf("A") },
             )

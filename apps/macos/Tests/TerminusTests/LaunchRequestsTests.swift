@@ -8,6 +8,7 @@ private let tokenStart = "a-token-only-tests-send"
 final class FakeServer: URLProtocol, @unchecked Sendable {
     private struct State {
         var asked: [String] = []
+        var queries: [String: [String]] = [:]
         var places: [String: [String?]] = [:]
         var held: Set<String> = []
         var waiting: [FakeServer] = []
@@ -40,6 +41,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     static var asked: [String] { lock.withLock { state.asked } }
     static var servers: Set<String> { lock.withLock { state.servers } }
+    static func queries(_ path: String) -> [String] { lock.withLock { state.queries[path] ?? [] } }
     static func latitudes(_ path: String) -> [String?] { lock.withLock { state.places[path] ?? [] } }
 
     private static let registered = URLProtocol.registerClass(FakeServer.self)
@@ -113,6 +115,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let wait = Self.lock.withLock {
             guard token.isEmpty || token.hasPrefix(Self.current) else { return false }
             Self.state.asked.append(path)
+            Self.state.queries[path, default: []].append(request.url?.query ?? "")
             Self.state.servers.insert(String((request.url?.absoluteString ?? "").prefix { $0 != "?" }.dropLast(path.count)))
             Self.state.places[path, default: []].append(lat)
             Self.state.sent[path] = body
@@ -135,6 +138,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
                     : here?.status ?? Self.state.statuses["\(request.httpMethod ?? "GET") \(path)"] ?? Self.state.statuses[path] ?? 200,
                 here?.body ?? Self.state.bodies["\(path) \(token)"]
             )
+        }
+        if status < 0 {
+            client?.urlProtocol(self, didFailWithError: URLError(URLError.Code(rawValue: status)))
+            return
         }
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)

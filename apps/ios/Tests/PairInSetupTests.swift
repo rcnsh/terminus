@@ -318,7 +318,8 @@ private let (first, second) = ("first-token", "second-token")
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("setup goes on") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
-        XCTAssertEqual(FakeServer.asked(with: second), [logout], "and it is ended")
+        await FakeServer.until("ended") { !FakeServer.asked(logout).isEmpty }
+        XCTAssertEqual(FakeServer.asked(with: second), [FakeServer.me, logout], "and it is ended")
     }
 
     func testALinkOpenedWhileTheAccountIsBeingMadeAsksToo() async {

@@ -579,6 +579,8 @@
     <string name="unpair_phone">取消配对这部手机</string>
     <string name="unpair_phone_title">取消配对这部手机？</string>
     <string name="unpair_text">你的课表会保留在其他设备上。用其中一台设备上的代码即可重新配对。</string>
+    <string name="unpair_last_device">这是你唯一的设备。如要保留课表，请先配对另一台设备。</string>
+    <string name="delete_api_keys">你创建的所有 API 密钥都将失效。</string>
     <string name="delete_data">删除我的数据</string>
     <string name="delete_data_title">删除我的数据？</string>
     <string name="delete_data_text">你的课表、收藏和设置都会删除，无法恢复。</string>

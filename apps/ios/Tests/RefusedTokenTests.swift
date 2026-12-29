@@ -72,6 +72,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertTrue(app.inSetup, "still on the same step")
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(with: first), [logout], "it is only ended")
+        XCTAssertEqual(FakeServer.asked(logout).first?.query, "replaced=1")
         keepWrites()
         await FakeServer.quiet(for: 0.6)
         XCTAssertNil(TokenStore.read(), "nothing tries again by itself")
@@ -97,6 +98,8 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet(for: 0.6)
         XCTAssertNil(TokenStore.read())
         XCTAssertEqual(FakeServer.asked(pairing).count, 1)
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
+        XCTAssertNil(FakeServer.asked(logout).first?.query)
     }
 
     func testPairingAPhoneInUseSaysSoAndItsOwnTimetableStaysWhole() async {

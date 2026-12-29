@@ -203,7 +203,7 @@
 "Send feedback" = "发送反馈";
 "Download my data" = "下载我的数据";
 "Delete" = "删除";
-"This deletes your timetable, favourites and settings on all your devices. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，无法恢复。";
+"This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";
 "In your timetable" = "在你的课表里";
 "1 class had a venue we couldn't place. Pick the nearest stop, or skip it:" = "有 1 节课的地点我们无法确定。选择最近的车站，或跳过：";
 "%@ classes had a venue we couldn't place. Pick the nearest stop, or skip it:" = "有 %@ 节课的地点我们无法确定。选择最近的车站，或跳过：";
@@ -378,7 +378,7 @@
 "Unpair this Mac?" = "取消配对这台 Mac？";
 "Delete my data?" = "删除我的数据？";
 "Your timetable stays on your other devices. Pair again with a code from one of them." = "你的课表会保留在其他设备上。要重新配对，请使用其中一台设备上的代码。";
-"This deletes your timetable, favourites and settings. This cannot be undone." = "你的课表、收藏和设置都会删除，无法恢复。";
+"This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone." = "你的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";
 "Which server this app talks to. Only terminus's own are here. terminus starts again to switch, and the dev stub keeps its own timetable." = "这个应用连接的服务器。这里只有 terminus 自己的。切换时 terminus 会重新启动，开发用的模拟服务器有自己的课表。";
 "Diagnostics exclude your timetable and location." = "诊断信息不包含你的课表和位置。";
 "How can we reach you? (optional)" = "怎么联系你？（可选）";
@@ -398,6 +398,7 @@
 "Settings, Devices, then Add a device" = "依次选择“设置”“设备”“添加设备”";
 "On the web" = "在网页上";
 "%@/account, then Add a device" = "在 %@/account 选择“添加设备”";
+"This Mac is your only device. Pair another device first." = "这台 Mac 是你唯一的设备。请先配对另一台设备。";
 "Only this Mac has your timetable now." = "现在只有这台 Mac 上有你的课表。";
 "A device" = "一台设备";
 "Remove %@?" = "移除 %@？";

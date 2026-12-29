@@ -135,6 +135,7 @@ class TerminusApp : Application(), WorkConfiguration.Provider {
         Http.init(this)
         CrashReports.install(this)
         WorkManager.getInstance(this)
+        Session.resumeLogouts(this)
         Timings.init(this)
         ServerClock.init(this)
         Quiet.init(this)

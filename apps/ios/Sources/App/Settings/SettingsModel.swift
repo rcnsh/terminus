@@ -135,10 +135,11 @@ final class SettingsModel {
         guard let token = app.token else { return }
         meAsked += 1
         let mine = meAsked
+        let revision = app.deviceRevision
         do {
-            let m = try await Api(token: token).me()
-            guard token == app.token else { return }
-            if mine > meShown { (me, meShown) = (m, mine) }
+            let m = try await RestoreTicket.checkAccount(token)
+            guard token == app.token, mine > meShown, revision == app.deviceRevision else { return }
+            (me, meShown) = (m, mine)
             app.devices = m.devices
         } catch {
             _ = rejected(error, token)
@@ -183,9 +184,10 @@ final class SettingsModel {
     func loadDevices() async {
         guard let token = app.token else { return }
         let session = app.session
+        let revision = app.deviceRevision
         do {
             let d = try await Api(token: token).devices()
-            guard app.session == session else { return }
+            guard app.session == session, revision == app.deviceRevision else { return }
             devices = d
             app.devices = settingsCounted(d)
         } catch {
@@ -302,9 +304,9 @@ final class SettingsModel {
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
                 meShown = meAsked
-                if let m = me {
-                    me = Me(
-                        devices: m.devices, onboarding: m.onboarding, needsReimport: r.needsReimport, term: r.term)
+                if me != nil {
+                    me?.needsReimport = r.needsReimport
+                    me?.term = r.term
                 } else {
                     Task { await loadMe() }
                 }
@@ -382,9 +384,9 @@ final class SettingsModel {
         Task {
             defer { if app.session == session { busy = false } }
             do {
-                let count = try await Api(token: token).me().devices
+                let account = try await RestoreTicket.checkAccount(token)
                 guard app.session == session else { return }
-                app.devices = count
+                app.devices = account.devices
             } catch let e as ApiError where deleting && e.updateRequired {
                 guard app.session == session else { return }
             } catch {
@@ -395,26 +397,35 @@ final class SettingsModel {
             } else if app.sharesTimetable {
                 leaving = .unpair
             } else {
-                say(onIPad ? L("Only this iPad has your timetable now.") : L("Only this phone has your timetable now."))
+                onlyDevice()
             }
         }
     }
 
-    func unpair() {
-        reset()
-        app.signOut()
+    private func onlyDevice() {
+        say(onIPad ? L("Only this iPad has your timetable now.") : L("Only this phone has your timetable now."))
     }
 
-    func deleteAccount() {
+    func unpair() { leave(deleting: false) }
+
+    func deleteAccount() { leave(deleting: true) }
+
+    private func leave(deleting: Bool) {
         guard let token = app.token, !busy else { return }
         busy = true
         let session = app.session
         Task {
             defer { if app.session == session { busy = false } }
             do {
-                try await Api(token: token).deleteAccount()
+                let api = Api(token: token)
+                if deleting { try await api.deleteAccount() } else { try await api.logout() }
                 guard app.session == session else { return }
                 signedOut()
+            } catch let e as ApiError where !deleting && e.status == 409 {
+                guard app.session == session else { return }
+                app.lastDevice()
+                onlyDevice()
+                await loadDevices()
             } catch {
                 failed(error, token)
             }

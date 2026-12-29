@@ -944,6 +944,11 @@ struct Api {
         _ = try? await URLSession.shared.data(for: req)
     }
 
+    func verifyPairing() async throws {
+        let account: Me = try await request("GET", "/api/me", query: [URLQueryItem(name: "verify", value: "1")])
+        guard let devices = account.devices, (1...5).contains(devices) else { throw URLError(.cannotParseResponse) }
+    }
+
     func me() async throws -> Me {
         try JSONDecoder().decode(Me.self, from: await send("GET", "/api/me"))
     }
@@ -988,9 +993,9 @@ struct Api {
         return r.version
     }
 
-    func logout() async throws {
-        struct R: Decodable {}
-        let _: R = try await request("POST", "/api/auth/logout", body: [:])
+    func logout(replaced: Bool) async throws {
+        let query = replaced ? [URLQueryItem(name: "replaced", value: "1")] : []
+        _ = try await send("POST", "/api/auth/logout", query: query, json: Data("{}".utf8))
     }
 
     static func coords(_ lat: Double?, _ lon: Double?, _ acc: Double? = nil) -> [URLQueryItem] {

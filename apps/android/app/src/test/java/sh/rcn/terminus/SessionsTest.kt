@@ -110,9 +110,9 @@ class SessionsTest {
     }
 
     @Test
-    fun aSignOutIsQueuedWithItsServer() {
-        val data = LogoutWorker.input("T", stub)
-        assertEquals(mapOf("token" to "T", "server" to stub), data.keyValueMap)
+    fun theWorkQueueOnlyNeedsTheIdOfTheEncryptedSignOut() {
+        val data = LogoutWorker.input("logout id")
+        assertEquals(mapOf("pending" to "logout id"), data.keyValueMap)
         assertEquals("the class a phone's queue names", "sh.rcn.terminus.LogoutWorker", LogoutWorker::class.java.name)
     }
 }

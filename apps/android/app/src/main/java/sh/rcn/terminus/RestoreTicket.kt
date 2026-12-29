@@ -6,6 +6,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal class TicketFile(private val file: File) {
@@ -40,17 +41,23 @@ internal class TicketFile(private val file: File) {
 object RestoreTicket {
     private val asking = Mutex()
 
-    suspend fun keep(ctx: Context) {
+    @Volatile
+    var revision = 0L
+        private set
+
+    suspend fun keep(ctx: Context, token: String? = Store(ctx).token, missingAt: Long? = null) {
+        if (token == null) return
         val store = Store(ctx.applicationContext)
-        if (!asking.tryLock()) return
-        try {
-            val token = withContext(Dispatchers.IO) { store.token.takeUnless { store.keepsTicket } } ?: return
-            val ticket = Api(token).restoreTicket()
-            withContext(Dispatchers.IO) { store.keepTicket(ticket, givenTo = token) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {} finally {
-            asking.unlock()
+        asking.withLock {
+            if (missingAt != null && missingAt != revision) return
+            if (!withContext(Dispatchers.IO) { store.needsTicket(token, consumed = missingAt != null) }) return
+            try {
+                val ticket = Api(token).restoreTicket()
+                withContext(Dispatchers.IO) { store.keepTicket(ticket, givenTo = token) }
+                revision++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {}
         }
     }
 }

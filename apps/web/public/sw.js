@@ -450,12 +450,14 @@ async function changeAccount(req, path) {
 async function changedAccount(req, path) {
   const isLeft = await isFromPageLeft(req);
   const isWayIn = WAYS_IN.includes(path);
-  const forgotten = isLeft || isWayIn ? Promise.resolve() : forgetData();
+  const isLogout = path === '/api/auth/logout';
+  const forgotten = isLeft || isWayIn || isLogout ? Promise.resolve() : forgetData();
   const forget = () => forgotten.then(forgetData);
   const res = await fetch(req).catch(async (err) => {
     await forget();
     throw err;
   });
+  if (isLogout && res.status === 409) return res;
   const isStale = res.status === 412 ? !isLeft && (!isWayIn || req.headers.has(ACCOUNT_HEADER)) : res.ok || !isWayIn;
   if (isStale) await forget();
   if (res.ok && isWayIn) await endSignedOut();

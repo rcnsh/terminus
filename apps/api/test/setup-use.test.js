@@ -88,13 +88,14 @@ test('a Watch in use does not keep its setup or its phone', async () => {
 });
 
 test('a browser session lasts 150 days from its last use, and its cookie as long, whichever page used it', async () => {
-  for (const path of ['/api/me', '/api/me/next', '/api/me/profile']) {
+  for (const path of ['/api/me/next', '/api/me/profile']) {
     const w = world();
     const phone = { token: await startOn(w.env) };
     const browser = { cookie: await joinInBrowser(w.env, phone) };
     const cookieAt = async (ms) => {
       w.at(ms);
-      const { status: said, cookie } = await w.ask(path, browser);
+      assert.equal((await w.ask(path, browser)).cookie, null);
+      const { status: said, cookie } = await w.ask('/api/me', { ...browser, headers: { 'x-terminus-renew': '1' } });
       return [said, cookie && /Max-Age=(\d+)/.exec(cookie)[1]];
     };
     assert.deepEqual(await cookieAt(DAY / 2), [200, null], path);

@@ -109,6 +109,7 @@ test('pairing: a code from the browser becomes a device token that can be revoke
   assert.deepEqual(me, {
     kind: 'device',
     devices: 2,
+    hasRestoreTicket: false,
     needsReimport: false,
     reimportReason: null,
     term: null,
@@ -148,13 +149,13 @@ test('an expired pairing code is refused', async () => {
 test('a web session in use renews itself; a fresh one is left alone', async () => {
   const { env, db } = setup();
   const cookie = await signIn(env);
-  const fresh = await call(env, '/api/me', { cookie });
+  const fresh = await call(env, '/api/me', { cookie, headers: { 'x-terminus-renew': '1' } });
   assert.equal(fresh.status, 200);
   assert.equal(fresh.headers.get('set-cookie'), null, 'nothing to renew yet');
 
   const soon = Date.now() + 8 * 86_400_000;
   db.exec(`UPDATE sessions SET expires = ${soon}`);
-  const res = await call(env, '/api/me', { cookie });
+  const res = await call(env, '/api/me', { cookie, headers: { 'x-terminus-renew': '1' } });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('set-cookie'), /Max-Age=12960000$/);
   const { expires } = await db.prepare('SELECT expires FROM sessions').first();
@@ -164,6 +165,7 @@ test('a web session in use renews itself; a fresh one is left alone', async () =
 test('logout ends the session', async () => {
   const { env } = setup();
   const cookie = await signIn(env);
+  await phoneOn(env, cookie);
   const out = await call(env, '/api/auth/logout', { method: 'POST', cookie });
   assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
   assert.equal((await call(env, '/api/me', { cookie })).status, 401);
@@ -1632,7 +1634,8 @@ test('deleting, leaving or removing a device from an account reads no whole tabl
   await watched(async () => {
     const id = devices.find((d) => !d.current).id;
     assert.equal((await call(env, `/api/me/devices/${id}`, { method: 'DELETE', token: other })).status, 200);
-    assert.equal((await call(env, '/api/auth/logout', { method: 'POST', token: other })).status, 200);
+    assert.equal((await call(env, '/api/auth/logout', { method: 'POST', token: other })).status, 409);
+    assert.equal((await call(env, '/api/auth/logout?replaced=1', { method: 'POST', token: other })).status, 200);
     assert.equal((await call(env, '/api/me', { method: 'DELETE', token: second })).status, 200);
   });
   assert.equal(db._db.prepare('SELECT count(*) AS n FROM users').get().n, 0);
@@ -1660,6 +1663,7 @@ test('a form on another site cannot start an account, from a browser that sends 
 test('a form on another site cannot sign a visitor out, from a browser that sends no Sec-Fetch-Site', async () => {
   const { env } = setup();
   const cookie = await signIn(env);
+  await phoneOn(env, cookie);
   const out = async (headers) =>
     worker.fetch(new Request(`${BASE}/api/auth/logout`, { method: 'POST', headers: await naming(env, headers) }), env, makeCtx());
   for (const origin of ['https://evil.example', 'null']) {

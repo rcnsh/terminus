@@ -39,15 +39,18 @@ test('a ticket is stored as its hash only, against the phone that asked', async 
   assert.equal(w.rows('SELECT restore_hash FROM sessions')[0].restore_hash, await hashToken(ticket));
 });
 
-test('a ticket works for as long as its phone stays, and the new phone’s own ticket works after that', async () => {
+test('a ticket works once, and the original phone can back up with a fresh one', async () => {
   const w = world();
   const old = { token: await startOn(w.env) };
   const ticket = await ticketFor(w, old);
   const first = (await restore(w, ticket)).body;
   assert.equal(await status(w, first), 200);
-  const second = (await restore(w, ticket)).body;
-  assert.equal(await status(w, second), 200, 'a second restore from the same backup');
-  assert.equal(await status(w, first), 200, 'and the first restored phone stays');
+  assert.equal((await restore(w, ticket)).status, 400);
+  assert.equal((await w.ask('/api/me', old)).body.hasRestoreTicket, false);
+  assert.equal((await w.ask('/api/me', first)).body.hasRestoreTicket, true);
+  const fresh = await ticketFor(w, old);
+  assert.equal((await w.ask('/api/me', old)).body.hasRestoreTicket, true);
+  assert.equal((await restore(w, fresh)).status, 200);
   await w.ask(`/api/me/devices/${await idOf(w, old)}`, first, 'DELETE');
   const gone = await restore(w, ticket);
   assert.deepEqual([gone.status, gone.body], [400, USED]);
@@ -167,4 +170,26 @@ test('restoring is held to the same limits as pairing', async () => {
   }
   assert.deepEqual(asked, ['pair:unknown', 'pair:global']);
   assert.deepEqual(w.everything(), before);
+});
+
+test('a pending restore cannot survive rotation of its source ticket or grant further restores', async () => {
+  const w = world();
+  const old = { token: await startOn(w.env) };
+  const pending = (await restore(w, await ticketFor(w, old))).body;
+  assert.equal((await restore(w, pending.ticket)).status, 400);
+  const fresh = await ticketFor(w, old);
+  assert.equal(await status(w, pending), 401);
+  assert.equal((await restore(w, fresh)).status, 200);
+});
+
+test('discarding a restored key the phone could not save leaves its backup usable', async () => {
+  for (const query of ['', '?replaced=1']) {
+    const w = world();
+    const source = { token: await startOn(w.env) };
+    const ticket = await ticketFor(w, source);
+    const pending = (await restore(w, ticket)).body;
+    assert.equal((await w.ask('/api/auth/logout' + query, pending, 'POST')).status, 200);
+    assert.equal(await status(w, pending), 401);
+    assert.equal((await restore(w, ticket)).status, 200);
+  }
 });
