@@ -29,13 +29,13 @@ For [benchmarks](../../docs/guides/performance.md), assemble with
 | `:app:installStableDebug` | `sh.rcn.terminus` | `terminus.run` |
 | `:app:installBetaDebug` | `sh.rcn.terminus.beta` | `beta.terminus.run` |
 
-Beta installs alongside stable and has its own accounts.
+Beta installs alongside stable and has its own timetables.
 
 Each flavour ships one site. Debug builds add the stub through
 `adb reverse` or the emulator host. A fixed `-PapiBase` build offers only
 that address. Settings → About → Developer is visible in debug and beta
-builds. Tap the version seven times in stable releases. The stub uses its
-own sign-in. See [Servers.kt](app/src/main/java/sh/rcn/terminus/Servers.kt)
+builds. Tap the version seven times in stable releases. The stub has its
+own pairing codes. See [Servers.kt](app/src/main/java/sh/rcn/terminus/Servers.kt)
 and [addresses](../../docs/operations/addresses.md).
 
 ## Test a change
@@ -156,7 +156,7 @@ requests 2 s to connect, 7 s to read and 9 s overall to fit a broadcast.
 Cancellation disconnects the exchange. Keep new POSTs out of
 `harmlessTwice` until a replay is safe. HttpEngine can repeat a request
 on a broken reused connection. A fixed-length body prevents rewinding
-a request that could create a second account.
+a request that could create a second timetable.
 
 [ProfileSaver](app/src/main/java/sh/rcn/terminus/ProfileSaver.kt) groups
 stepper changes over 400 ms. Preserve unknown profile fields and replay
@@ -168,7 +168,9 @@ before consuming a code. Store commits the encrypted token synchronously
 so process death after pairing can't lose it. Check both token and
 request order before caching a result. A widget can finish after the app.
 Keep WorkManager's custom initialisation so a full disk delays background
-work without preventing the app from opening.
+work without preventing the app from opening. The
+[backup rules](app/src/main/res/xml/data_extraction_rules.xml) may include
+the restore ticket's file and nothing else, never shared preferences.
 
 ## Screens and permissions
 
@@ -239,7 +241,7 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
   recomposing the screen every frame.
 - Keep the outgoing screen’s last values until it leaves. Put the
   background behind both screens. Exclude keyboard padding on Welcome
-  so opening the sign-in keyboard cannot squeeze it mid-slide.
+  so opening the pairing keyboard cannot squeeze it mid-slide.
 - Clear focus only if the outgoing view owns it. Otherwise the new
   heading loses focus. Keep the step buttons outside the moving content.
 - Remember the previous screen in memory only. Activity recreation
@@ -250,16 +252,16 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
 - [TodaySlots](app/src/main/java/sh/rcn/terminus/ui/TodaySlots.kt) keeps
   a class and its Undo line in one slot until the line folds away.
 
-### Permissions and account changes
+### Permissions and unpairing
 
 - **Location.** After two refusals Android stops showing its dialog. The
   app tells that from a dialog closed with Back by whether Android would
   have explained itself before the ask and whether the dialog paused the
   app (`Onboarding.kt`, `LocationAsk.kt`), and then sends you to the app's
   settings page.
-- **Signing out** cancels every request for the account together (one
+- **Unpairing** cancels every request for the timetable together (one
   `SupervisorJob` per view model), and `Store.saveAnswer` drops a reply
-  asked for with a token that's gone, so nothing of the old account lands
+  asked for with a token that's gone, so nothing of the old timetable lands
   after.
 
 ## Glance widget limits

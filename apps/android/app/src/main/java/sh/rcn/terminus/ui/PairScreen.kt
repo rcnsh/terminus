@@ -23,12 +23,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,10 +50,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.rcn.terminus.BuildConfig
@@ -64,10 +68,16 @@ private val SITE_HOST = BuildConfig.SITE.removePrefix("https://")
 
 @Composable internal fun UiState.pairMessage(): String? = pairError ?: signedOut?.let { stringResource(it) }
 
+internal fun codeTyped(before: TextFieldValue, now: TextFieldValue): TextFieldValue {
+    val code = codeEdit(before.text, now.text)
+    return if (code.length == now.text.length) now.copy(text = code) else TextFieldValue(code, TextRange(code.length))
+}
+
 @Composable
 internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var code by rememberSaveable { mutableStateOf("") }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val code = typed.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
@@ -88,12 +98,12 @@ internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> 
             )
             val label = stringResource(R.string.pairing_code)
             BasicTextField(
-                value = code,
+                value = typed,
                 onValueChange = { v ->
-                    val clean = codeEdit(code, v)
-                    val full = clean.length == CODE_LENGTH && code.length < CODE_LENGTH
-                    code = clean
-                    if (full && !state.pairing) onPair(clean)
+                    val next = codeTyped(typed, v)
+                    val full = next.text.length == CODE_LENGTH && typed.text.length < CODE_LENGTH
+                    typed = next
+                    if (full && !state.pairing) onPair(next.text)
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
@@ -143,6 +153,28 @@ internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> 
             Text(if (state.pairing) stringResource(R.string.pairing) else stringResource(R.string.pair))
         }
     }
+}
+
+@Composable
+internal fun PairDialog(pending: PendingPair, onDismiss: () -> Unit, onPair: () -> Unit) {
+    if (pending.already) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.already_paired)) },
+            text = { Text(stringResource(DeviceKind.word(R.string.already_paired_text), pending.from)) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
+        )
+        return
+    }
+    val details = stringResource(DeviceKind.word(R.string.pair_phone_text), pending.from)
+    val replaces = stringResource(DeviceKind.word(R.string.pair_replaces)).takeIf { pending.replaces }
+    ConfirmDialog(
+        stringResource(DeviceKind.word(R.string.pair_phone_title)),
+        listOfNotNull(replaces, details).joinToString("\n\n"),
+        stringResource(if (pending.replaces) R.string.pair_replaces_confirm else R.string.pair),
+        onDismiss,
+        onPair,
+    )
 }
 
 @Composable

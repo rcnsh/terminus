@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,12 +49,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -87,7 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
-import sh.rcn.terminus.DeviceKind
+import sh.rcn.terminus.CODE_LENGTH
 import sh.rcn.terminus.FirstLaunch
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
@@ -133,7 +132,7 @@ class MainActivity : ComponentActivity() {
             handle(intent)
             account.openedAfresh()
             val linked = intent?.data != null || intent?.action == Intent.ACTION_SEND
-            val onWelcome = !linked && !vm.state.value.paired && account.state.value.message == null
+            val onWelcome = !linked && !vm.state.value.paired && vm.state.value.restore == null && account.state.value.message == null
             firstLaunch = FirstLaunch.opens(terminusPrefs(this), onWelcome)
             if (firstLaunch) splashScreen.setOnExitAnimationListener { it.remove() }
         }
@@ -208,7 +207,7 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return
         if (data.scheme == "https" && data.host in Servers.siteHosts && data.path?.startsWith("/pair") == true) {
             val code = data.getQueryParameter("code")?.filter { it.isLetterOrDigit() }?.uppercase()
-            if (code != null && code.length == 6 && account.state.value.signIn == null) vm.checkPairLink(code)
+            if (code != null && code.length == CODE_LENGTH) vm.checkPair(code, answers = account.state.value.setupAnswers)
             return
         }
         if (data.scheme != "terminus") return
@@ -362,6 +361,10 @@ private fun App(
         vm.leftTab()
         screen = to
     }
+    val openPair = {
+        vm.openPairing()
+        show(Screen.Pair)
+    }
     LaunchedEffect(linkTab) {
         if (linkTab != null) {
             follow(TabTrail(linkTab))
@@ -370,33 +373,33 @@ private fun App(
     }
     var setup by rememberSaveable { mutableStateOf(store.needsSetup) }
     val starting = acct.newAccount != null
-    val showing = Showing.of(state.paired, setup, starting, screen, acct.setupPaused)
+    val showing = Showing.of(state.paired, setup, starting, screen, acct.setupPaused, restoring = state.restore != null)
     val last = remember { Shown(showing) }
     if (last.showing != showing) {
-        moves.start(if (still) null else SetupMotion.between(last.showing, showing, onNow = tab == Tab.Now, signedIn = last.signedIn))
+        moves.start(if (still) null else SetupMotion.between(last.showing, showing, onNow = tab == Tab.Now))
         last.showing = showing
-        last.signedIn = false
     }
     Plays(moves)
     LaunchedEffect(state.pairing, state.pendingPair) { if (state.pairing || state.pendingPair != null) moves.endOpening() }
-    val signedIn = {
-        last.signedIn = true
-        setup = store.needsSetup
-        screen = Screen.Main
-        trail = TabTrail()
-        vm.signedIn()
-    }
-    val signedOut = {
+    val left = {
         account.reset()
         setup = false
         screen = Screen.Main
         trail = TabTrail()
     }
-    LaunchedEffect(state.paired, acct.setupDone) {
-        if (state.paired && !store.needsSetup && screen == Screen.Pair) {
+    val kept = rememberSaveableStateHolder()
+    LaunchedEffect(showing) {
+        if (showing == Showing.Welcome) trail = TabTrail()
+        if (showing != Showing.Tabs && showing != Showing.Pair) kept.removeState(Showing.Tabs)
+    }
+    LaunchedEffect(state.justPaired) {
+        if (!state.justPaired) return@LaunchedEffect
+        if (screen == Screen.Pair || tab == Tab.Settings) trail = TabTrail()
+        if (screen == Screen.Pair) {
             setup = store.needsSetup
             screen = Screen.Main
         }
+        vm.pairingShown()
     }
     LaunchedEffect(state.paired, state.fetchedAt) {
         if (state.paired && store.setupUnknown) account.settleSetup()
@@ -423,7 +426,7 @@ private fun App(
         Box(Modifier.fillMaxSize()) {
             for (on in listOfNotNull(leaving, showing)) key(on) {
                 val leaves = on != showing
-                val opaque = on == Showing.SignIn || on == Showing.Pair
+                val opaque = on == Showing.Pair
                 Box(
                     Modifier.fillMaxSize()
                         .zIndex(if (leaves && leavingOnTop) 1f else 0f)
@@ -434,22 +437,21 @@ private fun App(
                     CompositionLocalProvider(LocalLeaves provides leaves) {
                         when (on) {
                             Showing.Tabs ->
-                                Tabs(
-                                    tab,
-                                    go,
-                                    previousTab = trail.previous,
-                                    onBack = goBack,
-                                    vm,
-                                    account,
-                                    map,
-                                    buses,
-                                    acct,
-                                    onAddEmail = {
-                                        account.beginSignIn()
-                                        show(Screen.SignIn)
-                                    },
-                                    onSignedOut = signedOut,
-                                )
+                                kept.SaveableStateProvider(on) {
+                                    Tabs(
+                                        tab,
+                                        go,
+                                        previousTab = trail.previous,
+                                        onBack = goBack,
+                                        vm,
+                                        account,
+                                        map,
+                                        buses,
+                                        acct,
+                                        onPair = openPair,
+                                        onLeft = left,
+                                    )
+                                }
                             Showing.Welcome ->
                                 WelcomeScreen(
                                     resume = lastWhile(!leaves, acct.resumesSetup),
@@ -460,14 +462,7 @@ private fun App(
                                         vm.forgetPairError()
                                         account.start(onStarted = { setup = true }, onMade = vm::accountMade)
                                     },
-                                    onSignIn = {
-                                        account.beginSignIn()
-                                        show(Screen.SignIn)
-                                    },
-                                    onPair = {
-                                        vm.openPairing()
-                                        show(Screen.Pair)
-                                    },
+                                    onPair = openPair,
                                     onLang = { pref ->
                                         Lang.set(ctx, pref)
                                         vm.forgetFailedPair()
@@ -475,28 +470,8 @@ private fun App(
                                         recreateOn12(ctx)
                                     },
                                 )
-                            Showing.SignIn -> {
-                                BackHandler(enabled = !leaves) {
-                                    last.signedIn = false
-                                    account.cancelSignIn()
-                                    screen = Screen.Main
-                                }
-                                SignInScreen(
-                                    lastWhile(!leaves, acct),
-                                    adding = lastWhile(!leaves, state.paired && !acct.setupPaused),
-                                    phase = skyPhase(),
-                                    onSend = { account.sendSignIn(it, signedIn) },
-                                    onCode = { account.enterCode(it, signedIn) },
-                                    onChoose = { keepPhone -> account.choose(keepPhone, signedIn) },
-                                    onDifferentEmail = account::differentEmail,
-                                    onEdit = account::clearMessage,
-                                    onCancel = {
-                                        last.signedIn = false
-                                        account.cancelSignIn()
-                                        screen = Screen.Main
-                                    },
-                                )
-                            }
+                            Showing.Restoring ->
+                                RestoringScreen(lastWhile(!leaves, state.restore ?: Restore.Asking), vm::restore, vm::leaveRestore)
                             Showing.Pair,
                             Showing.Setup ->
                                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().column().padding(horizontal = 16.dp)) {
@@ -506,14 +481,18 @@ private fun App(
                                             screen = Screen.Main
                                         }
                                         BackHandler(enabled = !leaves, onBack = back)
-                                        PairScreen(lastWhile(!leaves, state), { vm.submitPair(it, acct.setupAnswers) }, onBack = back)
+                                        PairScreen(
+                                            lastWhile(!leaves, state),
+                                            { vm.checkPair(it, answers = acct.setupAnswers) },
+                                            onBack = back,
+                                        )
                                     } else
                                         OnboardingScreen(
                                             lastWhile(!leaves, acct),
                                             account,
                                             vm,
                                             lastWhile(!leaves, state.pairMessage()),
-                                            starting || store.anonymousSetup,
+                                            starting || store.unfinishedSetup,
                                         )
                                 }
                         }
@@ -547,26 +526,16 @@ private fun App(
         }
     }
     state.pendingPair?.let { p ->
-        val warning = stringResource(R.string.pair_discard)
-        val details = p.account?.let { stringResource(DeviceKind.word(R.string.pair_phone_text), it) }
-        val warns = details == null || acct.setupAnswers
-        AlertDialog(
-            onDismissRequest = vm::dismissPairLink,
-            title = { Text(stringResource(DeviceKind.word(R.string.pair_phone_title))) },
-            text = { Text(listOfNotNull(details, warning.takeIf { warns }).joinToString("\n\n")) },
-            confirmButton = {
-                TextButton(onClick = { vm.pair(p.code) }) {
-                    Text(stringResource(if (warns) R.string.pair_discard_confirm else R.string.pair))
-                }
-            },
-            dismissButton = { TextButton(onClick = vm::dismissPairLink) { Text(stringResource(R.string.cancel)) } },
-        )
+        PairDialog(p, vm::dismissPairLink) {
+            if (showing == Showing.Tabs) go(Tab.Now)
+            vm.pair(p.code)
+        }
     }
 }
 
 private val TRAIL_SAVER = listSaver<TabTrail, String>(save = { it.saved() }, restore = { TabTrail.of(it) })
 
-private class Shown(var showing: Showing, var signedIn: Boolean = false)
+private class Shown(var showing: Showing)
 
 @Composable
 private fun Plays(moves: Moves) {
@@ -584,8 +553,8 @@ private fun Tabs(
     map: MapViewModel,
     buses: BusesViewModel,
     acct: AccountState,
-    onAddEmail: () -> Unit,
-    onSignedOut: () -> Unit,
+    onPair: () -> Unit,
+    onLeft: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
@@ -629,6 +598,11 @@ private fun Tabs(
         val note = acct.saveNote ?: return@LaunchedEffect
         snackbars.showSaveNote(note)
         account.saveNoteShown(note)
+    }
+    LaunchedEffect(state.pairError) {
+        val said = state.pairError ?: return@LaunchedEffect
+        snackbars.showSnackbar(Notice(said, duration = SnackbarDuration.Long, error = true))
+        vm.forgetFailedPair()
     }
     val rail = windowWidth().rail
     val side = trailing()
@@ -698,7 +672,7 @@ private fun Tabs(
                     val visible = fadedIn(FADE_DELAY_MS)
                     saved.SaveableStateProvider(t.name) {
                         CompositionLocalProvider(LocalFadedIn provides visible, LocalTabCurrent provides (t == tab)) {
-                            if (t != Tab.Settings) LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
+                            if (t != Tab.Settings) LaunchedEffect(acct.profile == null) { if (acct.profile == null) account.refresh() }
                             when (t) {
                                 Tab.Map ->
                                     Box(Modifier.fillMaxSize().padding(bottom = if (rail) 0.dp else inner.calculateBottomPadding())) {
@@ -775,15 +749,15 @@ private fun Tabs(
                                                 vm,
                                                 inner,
                                                 toList = settingsAgain,
-                                                onAddEmail = onAddEmail,
-                                                onSignedOut = onSignedOut,
+                                                onPair = onPair,
+                                                onLeft = onLeft,
                                             )
                                         }
                                     }
                                 Tab.Now ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         if (state.askedAt != null) MapAheadOfTime(map)
-                                        MainScreen(state, vm, insets = inner, email = acct.email, onAddEmail = onAddEmail)
+                                        MainScreen(state, vm, insets = inner)
                                     }
                                 Tab.Nearby ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner)) {

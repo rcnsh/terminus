@@ -83,7 +83,7 @@ export function derive(s) {
 
 export const SECTIONS = [
   ['overview', 'Overview', 'The headline numbers and anything that needs you.'],
-  ['accounts', 'Accounts', 'How many accounts there are, how many are active by app and version, and today’s sign-in emails.'],
+  ['accounts', 'Accounts', 'How many accounts there are, and how many are active by app and version.'],
   ['devices', 'Devices', 'Paired apps, the versions they run, API keys and web sessions.'],
   ['answers', 'Answers', 'Answers given per day, how sure they were, how long they took, and the errors.'],
   ['feed', 'Feed & recorder', 'The NUS feed’s health, its outages, and what the timelapse recorder asked of it.'],
@@ -112,23 +112,6 @@ export function attention(s, d) {
       `The database is ${pct(share(s.database.bytes, s.database.maxBytes))} full: ${bytes(s.database.bytes)} of ${bytes(s.database.maxBytes)}.`,
       '#/accounts',
     ]);
-  const mails = s.signInMail ?? [];
-  const lastOf = (key) =>
-    mails
-      .map((x) => x[key])
-      .filter(Boolean)
-      .sort()
-      .at(-1);
-  const refused = sum(mails.map((x) => x.refused));
-  const failed = sum(mails.map((x) => x.failed));
-  if (refused)
-    out.push([
-      'warn',
-      `At least ${plural(refused, 'sign-in email')} refused today, the last ${when(lastOf('lastRefused'))}.`,
-      '#/accounts',
-    ]);
-  if (failed)
-    out.push(['warn', `${plural(failed, 'sign-in email')} could not be sent today, the last ${when(lastOf('lastFailed'))}.`, '#/accounts']);
   if (!s.analytics) out.push(['info', 'Analytics Engine isn’t connected: answers, crashes and active accounts are missing.', '#/answers']);
   else if (s.analytics.error) out.push(['bad', `Analytics Engine: ${s.analytics.error}`, '#/answers']);
   if (d.rate7 != null && d.rate7 > 0.02)
@@ -341,38 +324,6 @@ function ActiveAccounts({ s, d }) {
   `;
 }
 
-const ASKED_FOR_EMAIL = {
-  known: 'Website, with an account',
-  new: 'Website, new',
-  'app-known': 'Apps, with an account',
-  app: 'Apps, new',
-};
-
-function SignInMail({ s }) {
-  const rows = (s.signInMail ?? []).map((x) => ({
-    ...x,
-    key: x.share,
-    who: ASKED_FOR_EMAIL[x.share] ?? x.share,
-    last: [x.lastRefused, x.lastFailed].filter(Boolean).sort().at(-1) ?? null,
-  }));
-  return html`
-    <${Card} title="Sign-in emails today" sub="Since 08:00, when each day’s count starts. More than those shown may have been refused.">
-      <${Table}
-        cols=${[
-          { key: 'who', label: 'Asked for by' },
-          { key: 'sent', label: 'Sent', num: true },
-          { key: 'refused', label: 'Refused', num: true },
-          { key: 'failed', label: 'Could not be sent', num: true },
-          { key: 'last', label: 'Last one not sent', fmt: (v) => (v ? when(v) : '—') },
-        ]}
-        rows=${rows}
-        sort=${{ key: 'sent', dir: 'desc' }}
-        empty="None asked for yet."
-      />
-    <//>
-  `;
-}
-
 export function Accounts({ s, d }) {
   const a = s.accounts ?? {};
   return html`
@@ -388,7 +339,6 @@ export function Accounts({ s, d }) {
         sub=${s.database?.bytes != null ? `of ${bytes(s.database.maxBytes)} at most` : null}
       />
     <//>
-    <${SignInMail} s=${s} />
     <${ActiveAccounts} s=${s} d=${d} />
   `;
 }
@@ -919,7 +869,7 @@ export function Reports({ s, d, query, remove }) {
     (f) =>
       (!reason || (f.reason ?? 'Other') === reason) &&
       (!plat || f.platform === plat) &&
-      matches(needle, f.note, f.reason, f.answer, f.email, f.appVersion),
+      matches(needle, f.note, f.reason, f.answer, f.contact, f.appVersion),
   );
   const perDay = new Map();
   for (const f of all) {
@@ -933,7 +883,7 @@ export function Reports({ s, d, query, remove }) {
     <${Tiles}>
       <${Tile} k="This week" n=${fb.last7d} />
       <${Tile} k="Listed here" n=${all.length} sub="the latest 25" />
-      <${Tile} k="Can be answered" n=${all.filter((f) => f.email).length} sub="with an email to reply to" />
+      <${Tile} k="Can be answered" n=${all.filter((f) => f.contact).length} sub="with a contact line" />
     <//>
     <${Card} title="Reports per day" sub="Of the ones listed here, from the oldest.">
       <${Chart}
@@ -943,7 +893,7 @@ export function Reports({ s, d, query, remove }) {
       />
     <//>
     <div class="toolbar">
-      <${Search} value=${q} onChange=${setQ} placeholder="Search note, answer, email, version" />
+      <${Search} value=${q} onChange=${setQ} placeholder="Search note, answer, contact, version" />
       <${Chips} label="Reason" value=${reason} onChange=${setReason} options=${[['', 'All', all.length], ...reasons.map((r) => [r, r, all.filter((f) => (f.reason ?? 'Other') === r).length])]} />
       ${
         platforms.length > 1 &&
@@ -969,10 +919,8 @@ export function Reports({ s, d, query, remove }) {
               <dl class="facts">
                 <dt>Answer</dt>
                 <dd>${f.answer}</dd>
-                <dt>From</dt>
-                <dd>
-                  ${f.email ? html`<a href=${`mailto:${f.email}`}>${f.email}</a>` : 'No email'}
-                </dd>
+                <dt>Contact</dt>
+                <dd>${f.contact ?? 'None given'}</dd>
                 <dt>Kind</dt>
                 <dd>${f.kind}</dd>
               </dl>

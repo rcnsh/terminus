@@ -18,6 +18,7 @@ import java.net.SocketException
 import java.net.URL
 import java.net.URLConnection
 import java.net.URLStreamHandler
+import java.nio.file.Files
 import java.security.KeyStoreSpi
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -190,12 +191,20 @@ class Keys : KeyStoreSpi() {
     override fun engineLoad(s: java.io.InputStream?, p: CharArray?) = Unit
 }
 
+private val FILES =
+    File("build/tmp/review")
+        .apply { mkdirs() }
+        .let { Files.createTempDirectory(it.toPath(), "run").toFile() }
+        .also { run ->
+            Runtime.getRuntime().addShutdownHook(Thread { run.deleteRecursively() })
+        }
+
 internal class App : Application() {
     private val files = java.util.concurrent.ConcurrentHashMap<String, FakePrefs>()
     val prefs: FakePrefs
         get() = files.getOrPut("terminus") { FakePrefs() }
 
-    private val dir = File("build/tmp/review").apply { mkdirs() }
+    private val dir = FILES.apply { resolve("restore").deleteRecursively() }
 
     override fun getApplicationContext(): Context = this
 

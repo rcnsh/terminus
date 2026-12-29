@@ -124,9 +124,9 @@ class WiringTest {
     fun aTokenThatCannotBeKeptIsSaidInItsOwnWords() {
         val fail = source("ui/AccountViewModel").substringAfter("private fun fail(e: Throwable)").substringBefore("\n        }\n")
         assertTrue(fail, "is TokenNotKept -> e.said()" in fail)
-        val pair = source("ui/MainViewModel").substringAfter("fun pair(code: String)").substringBefore("\n    }\n")
+        val pair = source("ui/MainViewModel").substringAfter("fun <T : Any> pairingStep(").substringBefore("\n    }\n")
         val caught = pair.substringAfter("catch (e: TokenNotKept) {").substringBefore("}")
-        assertTrue(caught, "pairError = e.said()" in caught)
+        assertEquals("e.said()", caught.trim())
     }
 
     @Test

@@ -53,8 +53,8 @@ function draw(t, vnode) {
   return box;
 }
 
-test('signed out, a warm-up of Settings that fails is left for the sign-in to try again', () => {
-  assert.ok(document.querySelector('.signin'), 'the sign-in card is up');
+test('with nobody here, a warm-up of Settings that fails is left for Start to try again', () => {
+  assert.ok(document.querySelector('.welcome'), 'the start page is up');
   assert.deepEqual(
     rejections.map((e) => String(e)),
     [],
@@ -63,7 +63,7 @@ test('signed out, a warm-up of Settings that fails is left for the sign-in to tr
 });
 
 test('the preview shows the newest answer asked for, not the last to arrive', async (t) => {
-  const box = draw(t, html`<${app.Preview} me=${{ anonymous: false, email: 'a@u.nus.edu' }} />`);
+  const box = draw(t, html`<${app.Preview} />`);
   await settle();
   assert.equal(calls.next.length, 1, 'asked once on opening');
   saves.set((n) => n + 1);
@@ -79,7 +79,7 @@ test('the preview shows the newest answer asked for, not the last to arrive', as
 
 test('a failure arriving late does not take a newer answer off the preview', async (t) => {
   const was = calls.next.length;
-  const box = draw(t, html`<${app.Preview} me=${{ anonymous: false, email: 'a@u.nus.edu' }} />`);
+  const box = draw(t, html`<${app.Preview} />`);
   await settle();
   saves.set((n) => n + 1);
   await settle();
@@ -92,7 +92,6 @@ test('a failure arriving late does not take a newer answer off the preview', asy
   assert.equal(box.textContent.includes('Preview unavailable'), false);
 });
 
-const ME = { anonymous: false, email: 'a@u.nus.edu' };
 const big = (box) => box.querySelector('.big')?.textContent;
 const pressIn = (box, text) => [...box.querySelectorAll('button')].find((x) => x.textContent.includes(text)).click();
 const plain = (title) => ({ ...answer(title), card: { ...answer(title).card, journey: null, kind: 'bus' } });
@@ -112,7 +111,7 @@ async function previewed(t, Part = app.Preview) {
     Date.now = now;
     toastText.set(null);
   });
-  const preview = draw(t, html`<${app.Preview} me=${ME} />`);
+  const preview = draw(t, html`<${app.Preview} />`);
   await settle();
   calls.next.at(-1).answer(WITH_ALL);
   await settle();

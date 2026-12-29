@@ -12,7 +12,7 @@ second argument). The feature graphic says terminus is unofficial, since
 NUS's name is on it in large type.
 The phone screenshots are in `screenshots/`: 1080×1920, each an emulator capture at the phone's own 1280×2856
 from `captures/` (taken against `apps/api/scripts/dev/dev-stub.mjs`: fake buses and a
-test account, no real data) in a phone under a headline, drawn with
+test timetable, no real data) in a phone under a headline, drawn with
 `node apps/android/store/frame.mjs`.
 
 ## App name (30 characters max)
@@ -59,13 +59,13 @@ ANYWHERE ON CAMPUS
 ALSO
 • Today: your classes, when to leave for each, and the trip home.
 • In English and Simplified Chinese (简体中文).
-• Works with the terminus menu bar app for Mac and the website, on iPhone too. Add an email and they all show the same trip.
+• Works with the terminus menu bar app for Mac and the website, on iPhone too. Pair them with a code and they all show the same trip.
 
 YOUR PRIVACY
-• No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device, send feedback or report a wrong answer.
+• No account, no email. Your timetable is kept under a random ID, and a code from one device pairs the next.
 • Your location is used to find the stops near you and show where you are on the map, only while you use the app or tap a widget button. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
-• Download what terminus keeps with your account from Settings. Delete your account and everything with it from Settings (with an email added, from the account page).
+• Download or delete everything terminus keeps for you, from Settings.
 
 terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed, and public bus times from LTA DataMall.
 ```
@@ -116,13 +116,13 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 还有
 • 今天：你的课、每节课什么时候出发，以及回家的行程。
 • 支持英文和简体中文。
-• 可以配合 terminus 的 Mac 菜单栏应用和网站使用，iPhone 也可以。添加邮箱后，它们都显示同一段行程。
+• 可以配合 terminus 的 Mac 菜单栏应用和网站使用，iPhone 也可以。用代码配对后，它们都显示同一段行程。
 
 你的隐私
-• 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。
+• 不用账户，也不用邮箱。你的课表保存在一个随机编号下，用一台设备上的代码就能配对另一台。
 • 只有在你使用应用或点小组件按钮时，才会用位置找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
-• 可以在设置里下载 terminus 随你的账户保存的数据。可以在设置里删除你的账户和所有数据（添加邮箱后在账户页面删除）。
+• 可以在设置里下载或删除 terminus 为你保存的所有数据。
 
 terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。校园巴士时间来自 NUS 公开的校园巴士数据，公共巴士时间来自 LTA DataMall。
 ```
@@ -139,12 +139,12 @@ Each is framed: the capture from `captures/en` or `captures/zh` in a phone under
 4. `4-buses.png` "What's coming at your stop": the Stops tab with two pinned stops, COM 3 showing: each service's next three buses, live (an estimate marked "~"), and every line below.
 5. `5-on-the-bus.png` "With you all the way": on the bus, with how far along the ride you are, the next stop and the arrival.
 
-How the captures were taken (28 December 2026, a debug build of the code after 3.12.2): the dev stub started with the clock at 9:26 and a class at 10:00 (`STUB_NOW=2026-10-09T01:26:00Z CLASS_IN_MIN=34`), then held still with `/__stub/freeze` and moved with `/__stub/at`. Use an emulator no other session is driving (an AVD of your own from the same Pixel 10 Pro image). The emulator's clock set to the stub's time (`adb shell cmd alarm set-time`) before signing in and again just before each capture, since it runs on while the stub's is frozen; the app keeps the server's clock offset from its last answer, so after moving the phone's clock, launch it twice before trusting the countdown; the status bar cleaned with SystemUI demo mode and its clock set to the stub's. Demo mode doesn't hide notification icons on Android 17: snooze each one instead (`adb shell cmd notification list`, then `adb shell "cmd notification snooze --for 86400000 '<key>'"`, quoted for the device's shell; the shield is the "no screen lock" safety notification). The phone was placed a short walk north of PGP (1.2927, 103.7803, as in the iPhone set) with test location providers (`adb shell appops set com.android.shell android:mock_location allow`, then `cmd location providers add-test-provider`, `set-test-provider-enabled` and `set-test-provider-location` for each of `gps`, `network` and `fused`; with `gps` alone the app keeps an older fix), since `adb emu geo fix` stops working once the clock has been moved. From 1.29375, 103.7811 the trip is the P from KR MRT, not the R2 from PGP. The app is a debug build with `-PapiBase=http://localhost:8787` and `adb reverse tcp:8787 tcp:8787`, signed in as the stub's test account (Sign in, `you@u.nus.edu`, then the code the stub prints); the Chinese set uses `adb shell cmd locale set-app-locales sh.rcn.terminus --locales zh-CN`, which also switches the app's answers to Chinese. Gboard types pinyin while the app is in Chinese, so sign in before switching.
+How the captures were taken (28 December 2026, a debug build of the code after 3.12.2): the dev stub started with the clock at 9:26 and a class at 10:00 (`STUB_NOW=2026-10-09T01:26:00Z CLASS_IN_MIN=34`), then held still with `/__stub/freeze` and moved with `/__stub/at`. Use an emulator no other session is driving (an AVD of your own from the same Pixel 10 Pro image). The emulator's clock set to the stub's time (`adb shell cmd alarm set-time`) before pairing and again just before each capture, since it runs on while the stub's is frozen; the app keeps the server's clock offset from its last answer, so after moving the phone's clock, launch it twice before trusting the countdown; the status bar cleaned with SystemUI demo mode and its clock set to the stub's. Demo mode doesn't hide notification icons on Android 17: snooze each one instead (`adb shell cmd notification list`, then `adb shell "cmd notification snooze --for 86400000 '<key>'"`, quoted for the device's shell; the shield is the "no screen lock" safety notification). The phone was placed a short walk north of PGP (1.2927, 103.7803, as in the iPhone set) with test location providers (`adb shell appops set com.android.shell android:mock_location allow`, then `cmd location providers add-test-provider`, `set-test-provider-enabled` and `set-test-provider-location` for each of `gps`, `network` and `fused`; with `gps` alone the app keeps an older fix), since `adb emu geo fix` stops working once the clock has been moved. From 1.29375, 103.7811 the trip is the P from KR MRT, not the R2 from PGP. The app is a debug build with `-PapiBase=http://localhost:8787` and `adb reverse tcp:8787 tcp:8787`, paired with the stub's test timetable (Pair with a code, then `TEST67`); the Chinese set uses `adb shell cmd locale set-app-locales sh.rcn.terminus --locales zh-CN`, which also switches the app's answers to Chinese. Gboard types pinyin while the app is in Chinese, so pair before switching.
 
 - **The map** needs the street map, fonts and icons in `dev/map/`: [get them](../../../docs/guides/development.md#screenshots) first (the fonts include the Chinese ones). The campus's name hides under a bus that stops on it: move the clock a minute or two (`/__stub/at`) until the middle of campus is clear.
 - **The widgets:** open the Nearby tab once, then add Next bus + favourites and Buses near you (both 4×2) from the launcher's widget picker. `frame.mjs` cuts the widgets and the bottom row of icons out of the capture at fixed places (`HOME`), so measure them again if the layout moves. Set the clock to 9:26 and tap both refresh buttons just before the capture: the widgets draw "Now" from the phone's clock. The refresh waits for a new fix, so send the test location again after the tap. `frame.mjs` redraws the status bar with 9:26.
 - **On the bus** is only assumed where the phone is: step the clock through the bus's departure a few minutes at a time, with the phone at the stop until it leaves, then along its route (PGP, then Opp HSSML and Opp NUSS for the R2). A bigger jump, or a phone left at home, gives "If you missed it" instead.
-- The stub remembers the day's trip, so restart it (and sign in again) before going back to an earlier time.
+- The stub remembers the day's trip, so restart it (and pair again) before going back to an earlier time.
 
 ## Tablet screenshots
 
@@ -158,7 +158,7 @@ Store presence → Main store listing → Tablet assets, and the same in the zh-
 3. `3-stops.png` "What's coming at your stop": Stops with COM 3 and PGP pinned, PGP open in the detail pane.
 4. `4-line.png` "Every bus along its line": A1's line in the detail pane, its buses between the stops.
 
-The captures (28 December 2026, from the same build) were taken as the phone's were: the stub at 9:26 with the class at 10:00, frozen, the device's clock and test location providers set to match, demo mode on and the safety notification snoozed, in English and then with `set-app-locales zh-CN`. The stub sends the account's saved language, which beats the app's locale: for the Chinese set also pick 中文 in Settings, under Language and time, then clear the stub's cache with `/__stub/at`. With the stub on a port other than 8787, `adb reverse` that port too, or the map stays grey. A second device signs in to the stub's test account only after the stub is restarted (it sends one code per email), so take one device's set fully, then restart the stub for the other. On the fold, the map hides stop names at the zoom that fits campus.
+The captures (28 December 2026, from the same build) were taken as the phone's were: the stub at 9:26 with the class at 10:00, frozen, the device's clock and test location providers set to match, demo mode on and the safety notification snoozed, in English and then with `set-app-locales zh-CN`. The stub sends the timetable's saved language, which beats the app's locale: for the Chinese set also pick 中文 in Settings, under Language and time, then clear the stub's cache with `/__stub/at`. With the stub on a port other than 8787, `adb reverse` that port too, or the map stays grey. Each of the stub's codes works once: pair a second device with `TEST78`. On the fold, the map hides stop names at the zoom that fits campus.
 
 ## Category and contact
 
@@ -171,15 +171,15 @@ The captures (28 December 2026, from the same build) were taken as the phone's w
 
 - **Ads:** no.
 - **App access:** everything works without special access. Reviewer note:
-  "No sign-in needed: a fresh install makes its own account. Setup asks where you live and for a NUSMods timetable link; any public NUSMods share link works, or tap "I'll do this later" (or "Skip setup"). Bus times are live for NUS campus shuttles in Singapore time. Public buses are off until turned on in Settings and use LTA DataMall. Location is optional. 'Add your email' is optional. On the phone it only unlocks sending feedback and reporting a wrong answer, so that we can reply."
+  "No sign-in: tap Start. Setup asks where you live and for a NUSMods timetable link; any public NUSMods share link works, or tap "I'll do this later" (or "Skip setup"). Bus times are live for NUS campus shuttles in Singapore time. Public buses are off until turned on in Settings and use LTA DataMall. Location is optional. 'Pair with a code' is only for sharing a timetable with another of your own devices."
 - **Advertising ID:** no. The app doesn't declare `AD_ID`.
 - **Target audience:** 18 and over (university students). Not designed for children.
 - **Exact alarms:** `SCHEDULE_EXACT_ALARM` needs no declaration. The user allows it under "Alarms & reminders".
 - **Location:** `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` only, never `ACCESS_BACKGROUND_LOCATION`. Every use starts from something the user does (the app open, a tap on the widget or the live notification), so it's while-in-use access, and the location foreground service runs only after such a tap. No background location declaration is needed. The foreground service one below is, and so is Location permissions, which asks why precise location is needed: Search nearby and Navigation, since stops are 50 to 200 m apart.
-- **Account deletion URL:** https://terminus.run/privacy/policy/#s6 (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete account), and is deleted anyway 60 days after it was last used.
+- **Account deletion URL:** https://terminus.run/privacy/policy/#s6 (section "Your controls"): everything is deleted in the app (Settings → Your data → Delete my data) or from a paired browser at https://terminus.run/account, and is deleted anyway 150 days after it was last used.
 - **Data safety:** as given in Play Console:
   - Location: precise, collected, ephemeral, optional, App functionality.
-  - Email: optional; Account management and App functionality.
+  - Other personal info: the contact line on feedback and wrong-answer reports, which can hold an email address or phone number. Optional; App functionality.
   - User IDs, app interactions and user-generated content: required.
   - Device IDs: the push token, device name and app version.
   - Crash logs and diagnostics: optional; Analytics.
@@ -203,4 +203,4 @@ Play Console → App content → Foreground service permissions. Two permissions
 
 ## Before the first upload: app signing
 
-Play App Signing re-signs apps with its own key unless told otherwise, and an APK signed with another key can't update the one already installed. People who installed terminus from the website or GitHub would have to uninstall it (losing an email-less setup) to move to Play. So when Play Console first asks how to sign, choose **Use your existing app signing key** ("Export and upload a key from Java keystore"), and upload the release key (`TERMINUS_KEYSTORE` in `~/.gradle/gradle.properties`) with Google's PEPK tool. This can't be changed after the first upload.
+Play App Signing re-signs apps with its own key unless told otherwise, and an APK signed with another key can't update the one already installed. People who installed terminus from the website or GitHub would have to uninstall it (losing a timetable that is on no other device) to move to Play. So when Play Console first asks how to sign, choose **Use your existing app signing key** ("Export and upload a key from Java keystore"), and upload the release key (`TERMINUS_KEYSTORE` in `~/.gradle/gradle.properties`) with Google's PEPK tool. This can't be changed after the first upload.

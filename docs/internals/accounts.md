@@ -56,7 +56,7 @@ Even saving a clock preference makes `/api/me` stop suggesting setup.
 
 | Client | Restoring anonymous setup |
 | --- | --- |
-| [Android](../../apps/android/app/src/test/java/sh/rcn/terminus/phone/SignInTest.kt) | Pause on a fresh launch unless a NUSMods share opened the app. Keep the step when the system restores the app. Resume on the saved step. |
+| [Android](../../apps/android/app/src/test/java/sh/rcn/terminus/phone/SetupPauseTest.kt) | Pause on a fresh launch unless a NUSMods share opened the app. Keep the step when the system restores the app. Resume on the saved step. |
 | [iPhone](../../apps/ios/Tests/SetupTests.swift) | Pause on every cold launch. Resume on the saved step, which is cleared for another account. |
 | [Web](../../apps/web/test/web-start.test.js) | Reload restores active or paused status only for the same session. Another tab can change the cookie. |
 

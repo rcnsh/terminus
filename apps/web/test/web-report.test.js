@@ -37,7 +37,7 @@ test('with no card, every reason is offered', () => {
 test('a reason picked on an earlier opening is not sent once the answer no longer offers it', async () => {
   const root = document.getElementById('root');
   const draw = async (a) => {
-    render(html`<${P.Report} answer=${a} email="you@u.nus.edu" />`, root);
+    render(html`<${P.Report} answer=${a} />`, root);
     await settle();
   };
   const click = async (sel, text) => {
@@ -57,4 +57,30 @@ test('a reason picked on an earlier opening is not sent once the answer no longe
   await settle();
   assert.deepEqual(sent, []);
   render(null, root);
+});
+
+test('a wrong answer is sent by anyone, with how to reach them only when they say', async () => {
+  const root = document.getElementById('root');
+  sent.length = 0;
+  const report = async (contact) => {
+    render(html`<${P.Report} answer=${classBus} />`, root);
+    await settle();
+    root.querySelector('.report-open').click();
+    await settle();
+    root.querySelector('.report-chip').click();
+    const box = root.querySelector('#report-contact');
+    assert.equal(box.getAttribute('maxlength'), '100');
+    box.value = contact;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    root.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle(10);
+    render(null, root);
+  };
+  await report('  ');
+  await report(' @sam on Telegram ');
+  assert.deepEqual(
+    sent.map((body) => body.contact),
+    [undefined, '@sam on Telegram'],
+  );
 });

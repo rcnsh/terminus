@@ -603,7 +603,7 @@ sealed interface Target {
     data class Code(val code: String, val label: String) : Target
 }
 
-open class ApiError(val status: Int, message: String, val state: String? = null) : IOException(sentence(message))
+open class ApiError(val status: Int, message: String) : IOException(sentence(message))
 
 class UpdateRequired(message: String) : ApiError(426, message)
 
@@ -711,27 +711,11 @@ class Api(
         Line.parse(request("GET", "/api/line?svc=${enc(svc)}" + (stop?.let { "&stop=${enc(it)}" } ?: "")))
     }
 
-    suspend fun signInStart(email: String, name: String): SignInRequest {
-        val o = request("POST", "/api/auth/app/start", JSONObject().put("email", email).put("name", name))
-        return parsing { SignInRequest(o.getString("request"), o.getString("poll"), o.getInt("match")) }
-    }
+    suspend fun restoreTicket(): String = parsing { request("POST", "/api/me/restore-ticket", JSONObject()).getString("ticket") }
 
-    suspend fun signInPoll(r: SignInRequest): SignInPoll {
-        val o = request("POST", "/api/auth/app/poll", JSONObject().put("request", r.request).put("poll", r.poll))
-        return parsing {
-            SignInPoll(o.getString("status"), o.optStringOrNull("token"), o.optStringOrNull("email"), o.optStringOrNull("outcome"))
-        }
-    }
-
-    suspend fun signInCode(r: SignInRequest, code: String): SignInPoll {
-        val o = request("POST", "/api/auth/app/code", JSONObject().put("request", r.request).put("poll", r.poll).put("code", code))
-        return parsing {
-            SignInPoll(o.getString("status"), o.optStringOrNull("token"), o.optStringOrNull("email"), o.optStringOrNull("outcome"))
-        }
-    }
-
-    suspend fun merge(anon: String, keepDevice: Boolean) {
-        request("POST", "/api/auth/app/merge", JSONObject().put("anon", anon).put("keep", if (keepDevice) "device" else "account"))
+    suspend fun restore(ticket: String, name: String): Restored {
+        val o = request("POST", "/api/restore", JSONObject().put("ticket", ticket).put("name", name))
+        return parsing { Restored(o.getString("token"), o.getString("ticket")) }
     }
 
     suspend fun pairCode(): String = parsing { request("POST", "/api/me/pair-code", JSONObject()).getString("code") }
@@ -749,6 +733,7 @@ class Api(
                     d.optLong("lastSeen"),
                     d.optBoolean("current", false),
                     d.optBoolean("watch", false),
+                    d.optStringOrNull("phone"),
                 )
             }
         }
@@ -843,22 +828,28 @@ class Api(
         return json to (written?.let { if (it.startsWith("zh")) "zh-Hans" else "en" } ?: asked)
     }
 
-    suspend fun pairCheck(code: String): String = parsing {
-        request("POST", "/api/pair/check", JSONObject().put("code", code)).getString("account")
+    suspend fun pairCheck(code: String): CodeMaker {
+        val o = request("POST", "/api/pair/check", JSONObject().put("code", code))
+        return parsing { CodeMaker(o.optStringOrNull("name") ?: L.s(R.string.device_unnamed), o.optBoolean("paired", false)) }
     }
 
     suspend fun latestVersion(): String = parsing { request("GET", "/download/latest.json").getString("version") }
 
-    suspend fun report(reason: String?, note: String, answer: JSONObject?, appVersion: String) {
-        val body = JSONObject().put("kind", "wrong").put("note", note).put("platform", "android").put("appVersion", appVersion)
+    private fun feedbackBody(kind: String, note: String, contact: String, appVersion: String): JSONObject {
+        val body = JSONObject().put("kind", kind).put("note", note.trim()).put("platform", "android").put("appVersion", appVersion)
+        contact.trim().ifEmpty { null }?.let { body.put("contact", it) }
+        return body
+    }
+
+    suspend fun report(reason: String?, note: String, contact: String, answer: JSONObject?, appVersion: String) {
+        val body = feedbackBody("wrong", note, contact, appVersion)
         reason?.let { body.put("reason", it) }
         answer?.let { body.put("context", it) }
         request("POST", "/api/me/feedback", body)
     }
 
-    suspend fun feedback(note: String, appVersion: String) {
-        val body = JSONObject().put("kind", "other").put("note", note).put("platform", "android").put("appVersion", appVersion)
-        request("POST", "/api/me/feedback", body)
+    suspend fun feedback(note: String, contact: String, appVersion: String) {
+        request("POST", "/api/me/feedback", feedbackBody("other", note, contact, appVersion))
     }
 
     suspend fun export(): JSONObject = request("GET", "/api/me/export")
@@ -959,8 +950,7 @@ class Api(
             Outdated.refused()
             throw UpdateRequired(L.s(R.string.update_required))
         }
-        if (status !in 200..299)
-            throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering), json?.optStringOrNull("status"))
+        if (status !in 200..299) throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering))
         if (token != null && Outdated.gated(method, path)) Outdated.served()
         return json ?: throw ParseError("not JSON")
     }
@@ -1042,7 +1032,8 @@ open class QuietGate(
 
     fun waitMs(): Long = maxOf(remainingMs(), laterElapsed - elapsed(), 0)
 
-    internal fun auth(path: String) = path.startsWith("/api/auth/") || path.startsWith("/api/pair") || path.startsWith("/api/me/pair-code")
+    internal fun auth(path: String) =
+        path.startsWith("/api/auth/") || path.startsWith("/api/pair") || path == "/api/restore" || path.startsWith("/api/me/pair-code")
 }
 
 object Outdated : OutdatedGate()
@@ -1090,8 +1081,7 @@ open class OutdatedGate(private val wall: () -> Long = { System.currentTimeMilli
 val CLIENT = "android/${BuildConfig.VERSION_NAME}"
 
 data class Me(
-    val email: String?,
-    val anonymous: Boolean,
+    val devices: Int?,
     val needsSetup: Boolean,
     val needsReimport: Boolean = false,
     val term: String? = null,
@@ -1099,8 +1089,7 @@ data class Me(
     companion object {
         fun parse(o: JSONObject) =
             Me(
-                email = o.optStringOrNull("email"),
-                anonymous = o.optBoolean("anonymous", false),
+                devices = o.optInt("devices").takeIf { it > 0 },
                 needsSetup = o.optStringOrNull("onboarding") != null,
                 needsReimport = o.optBoolean("needsReimport", false),
                 term = o.optStringOrNull("term"),
@@ -1119,9 +1108,9 @@ class MadeAccount(val token: String, val me: Me, val profile: Tagged) {
     }
 }
 
-data class SignInRequest(val request: String, val poll: String, val match: Int)
+data class CodeMaker(val name: String, val paired: Boolean)
 
-data class SignInPoll(val status: String, val token: String?, val email: String?, val outcome: String?)
+data class Restored(val token: String, val ticket: String)
 
 data class Device(
     val id: String,
@@ -1130,6 +1119,7 @@ data class Device(
     val lastSeenMs: Long,
     val current: Boolean,
     val watch: Boolean = false,
+    val phone: String? = null,
 ) {
     val platformName: String?
         get() =

@@ -53,6 +53,7 @@ import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullOutcome
 import sh.rcn.terminus.Push
 import sh.rcn.terminus.R
+import sh.rcn.terminus.RestoreTicket
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
@@ -94,9 +95,11 @@ data class UiState(
     val askedAt: Long? = null,
     val pairing: Boolean = false,
     val pairError: String? = null,
+    val justPaired: Boolean = false,
     @StringRes val signedOut: Int? = null,
     val destinations: List<Destination> = emptyList(),
     val pendingPair: PendingPair? = null,
+    val restore: Restore? = null,
     val update: String? = null,
     val leaveAlerts: Boolean = false,
     val liveUpdates: Boolean = false,
@@ -194,9 +197,13 @@ enum class Today {
 
 data class TodayNote(val item: DayItem, val at: Int, val before: String?, val failed: Boolean = false)
 
-data class PendingPair(val code: String, val account: String?)
+data class PendingPair(val code: String, val from: String, val already: Boolean = false, val replaces: Boolean = false)
 
-internal fun takesPairLink(paired: Boolean, setup: Boolean) = !paired || setup
+sealed interface Restore {
+    data object Asking : Restore
+
+    data class Failed(val why: String) : Restore
+}
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -205,9 +212,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _state: MutableStateFlow<UiState>
 
     init {
+        store.forgetEmail()
         val signedOut = Session.message(store.takeSignedOut())
         val paired = store.paired
-        if (!paired && store.hasLeftovers()) Session.clearLocal(app)
+        if (!paired && store.hasLeftovers()) Session.clearLeftovers(app)
         val last = if (paired) store.lastAnswer() else null
         val now = ServerClock.now()
         val (keptDay, keptDayAt) = store.lastDay() ?: (null to 0L)
@@ -223,6 +231,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dayAt = KeptCard.listAt(keptDayAt),
                         dayExpected = KeptCard.dayExpected(keptDay, now),
                         signedOut = signedOut,
+                        restore = if (store.ticketToTrade != null) Restore.Asking else null,
                         updateRequired = Outdated.required,
                     )
                     .let { s ->
@@ -352,59 +361,111 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         leftPairing = false
     }
 
+    fun pairingShown() = _state.update { it.copy(justPaired = false) }
+
     fun leavePairing() {
         leftPairing = true
         forgetFailedPair()
     }
 
-    fun submitPair(code: String, discardAnswers: Boolean) {
-        if (discardAnswers) _state.update { it.copy(pendingPair = PendingPair(code, null)) } else pair(code)
+    fun checkPair(code: String, answers: Boolean) {
+        if (_state.value.pairing) return
+        leftPairing = false
+        _state.update { it.withoutPairError().copy(pairing = true) }
+        viewModelScope.launch {
+            restoring?.join()
+            val asker = store.token
+            val maker = pairingStep { Api(asker).pairCheck(code) } ?: return@launch
+            if (leftPairing) return@launch _state.update { it.copy(pairing = false) }
+            val replaces = answers || (asker != null && !store.needsSetup)
+            _state.update { it.copy(pairing = false, pendingPair = PendingPair(code, maker.name, maker.paired, replaces)) }
+        }
     }
 
     fun pair(code: String) {
-        if (_state.value.pairing || (store.paired && !store.anonymousSetup)) return
+        if (_state.value.pairing) return
         leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true, pendingPair = null) }
         viewModelScope.launch {
-            try {
-                val token = store.tokenRoom.before { Api(null).pair(code.trim(), deviceName()) }
-                val previous = withContext(Dispatchers.IO) { store.pairWith(token) }
-                if (previous != null) viewModelScope.launch { runCatching { Api(token).merge(previous, keepDevice = false) } }
-            } catch (e: ApiError) {
-                return@launch _state.update { it.copy(pairing = false, pairError = e.message.takeIf { !leftPairing }) }
-            } catch (e: TokenNotKept) {
-                return@launch _state.update { it.copy(pairing = false, pairError = e.said()) }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                return@launch _state.update { it.copy(pairing = false, pairError = L.s(R.string.cant_reach).takeIf { !leftPairing }) }
-            }
+            var previous: String? = null
+            pairingStep {
+                val token = store.tokenRoom.before { Api(null).pair(code, deviceName()) }
+                previous = withContext(Dispatchers.IO) { store.pairWith(token) }
+            } ?: return@launch
+            previous?.let { Session.giveBack(getApplication(), it) }
             nowPaired()
         }
+    }
+
+    private suspend fun <T : Any> pairingStep(ask: suspend () -> T): T? {
+        val failure =
+            try {
+                return ask()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TokenNotKept) {
+                e.said()
+            } catch (e: ApiError) {
+                e.message.takeIf { !leftPairing }
+            } catch (e: Exception) {
+                L.s(R.string.cant_reach).takeIf { !leftPairing }
+            }
+        _state.update { it.copy(pairing = false, pairError = failure) }
+        return null
     }
 
     private suspend fun nowPaired() {
         endAccount()
         Session.signedIn(getApplication())
-        _state.update { it.copy(paired = true, pairing = false).withoutAccount() }
+        _state.update {
+            it.copy(paired = true, pairing = false, pendingPair = null, justPaired = true, restore = null, signedOut = null)
+                .withoutAccount()
+        }
         Session.nowPaired()
         Refresher.schedule(getApplication())
         runCatching { Push.sync(getApplication()) }
         load()
+        keepRestoreTicket()
     }
 
-    fun checkPairLink(code: String) {
-        if (_state.value.pairing || !takesPairLink(_state.value.paired, setup = store.anonymous && store.needsSetup)) return
-        _state.update { it.withoutPairError().copy(pairing = true) }
-        viewModelScope.launch {
-            try {
-                val account = Api(null).pairCheck(code)
-                _state.update { it.copy(pairing = false, pendingPair = PendingPair(code, account)) }
-            } catch (e: ApiError) {
-                _state.update { it.copy(pairing = false, pairError = e.message) }
-            } catch (e: Exception) {
-                _state.update { it.copy(pairing = false, pairError = L.s(R.string.cant_reach)) }
-            }
+    private var restoring: Job? = null
+
+    init {
+        if (_state.value.restore != null) restore()
+    }
+
+    fun restore() {
+        if (restoring?.isActive == true || _state.value.pairing) return
+        _state.update { it.copy(restore = Restore.Asking) }
+        restoring = viewModelScope.launch {
+            val ticket = withContext(Dispatchers.IO) { store.ticketToTrade } ?: return@launch leaveRestore()
+            val failure =
+                try {
+                    val restored = store.tokenRoom.before { Api(null).restore(ticket, deviceName()) }
+                    if (withContext(Dispatchers.IO) { store.restoreWith(restored) }) nowPaired()
+                    else Session.giveBack(getApplication(), restored.token)
+                    return@launch leaveRestore()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: TokenNotKept) {
+                    e.said()
+                } catch (e: ApiError) {
+                    if (e.status == 400) {
+                        withContext(Dispatchers.IO) { store.forgetTicket() }
+                        return@launch leaveRestore()
+                    }
+                    e.message
+                } catch (e: Exception) {
+                    L.s(R.string.cant_reach)
+                }
+            _state.update { it.copy(restore = Restore.Failed(failure.orEmpty())) }
         }
+    }
+
+    fun leaveRestore() = _state.update { it.copy(restore = null) }
+
+    private fun keepRestoreTicket() {
+        viewModelScope.launch { RestoreTicket.keep(getApplication()) }
     }
 
     fun setLeaveAlerts(on: Boolean) {
@@ -471,6 +532,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun accountMade() {
         _state.update { it.copy(paired = true).withoutAccount() }
         Push.sync(getApplication())
+        keepRestoreTicket()
     }
 
     private var savesFirst = false
@@ -483,14 +545,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             savesFirst = false
             load(restart = true)
         }
-    }
-
-    fun signedIn() {
-        endAccount()
-        _state.update { it.withoutPairError().copy(paired = true).withoutAccount() }
-        Refresher.schedule(getApplication())
-        Push.sync(getApplication())
-        load(restart = true)
     }
 
     fun recheckNotifications() {
@@ -506,7 +560,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (live) LiveService.start(ctx) else LiveService.stop(ctx)
         }
-        if (store.paired) Push.sync(ctx)
+        if (!store.paired) return
+        Push.sync(ctx)
+        keepRestoreTicket()
     }
 
     fun signedOut() {
@@ -534,13 +590,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun rejected(e: ApiError, token: String): Boolean = e.status == 401 && Session.rejected(getApplication(), token)
 
-    fun report(reason: String?, note: String, answer: String?, appVersion: String) {
+    fun report(reason: String?, note: String, contact: String, answer: String?, appVersion: String) {
         val token = store.token ?: return
         _state.update { it.copy(reportSending = true, reportResult = null) }
         viewModelScope.launch(account) {
             val failure =
                 try {
-                    Api(token).report(reason, note.trim(), answer?.let { org.json.JSONObject(it) }, appVersion)
+                    Api(token).report(reason, note, contact, answer?.let { org.json.JSONObject(it) }, appVersion)
                     null
                 } catch (e: CancellationException) {
                     throw e

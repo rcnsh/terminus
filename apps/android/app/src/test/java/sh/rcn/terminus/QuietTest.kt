@@ -11,10 +11,10 @@ class QuietTest {
     private val outdated = OutdatedGate { now }
 
     @Test
-    fun anAnonymousLimitLeavesSignInAndPairingAvailable() {
+    fun aLimitOnStartingLeavesPairingAndRestoringAvailable() {
         quiet.after("/api/auth/anon", "30")
         assertTrue(quiet.blocked("/api/auth/anon"))
-        for (path in listOf("/api/auth/app/start", "/api/auth/app/poll", "/api/pair/check", "/api/pair")) assertFalse(quiet.blocked(path))
+        for (path in listOf("/api/pair/check", "/api/pair", "/api/restore")) assertFalse(quiet.blocked(path))
         now += 30_000
         assertFalse(quiet.blocked("/api/auth/anon"))
         quiet.after("/api/me/next", "60")
@@ -22,9 +22,9 @@ class QuietTest {
     }
 
     @Test
-    fun aSignInLimitHoldsBackOnlySignIn() {
-        quiet.after("/api/auth/app/start", "60")
-        assertTrue(quiet.blocked("/api/auth/app/poll"))
+    fun aPairingLimitHoldsBackOnlyPairingAndRestoring() {
+        quiet.after("/api/pair", "60")
+        assertTrue(quiet.blocked("/api/restore"))
         assertTrue(quiet.blocked("/api/pair/check"))
         assertFalse(quiet.blocked("/api/me/next"))
         assertEquals(0, quiet.remainingMs())
@@ -34,7 +34,7 @@ class QuietTest {
     fun anAppWideLimitHoldsEverythingUntilRetryAfter() {
         quiet.after("/api/me/next", "30")
         assertTrue(quiet.blocked("/api/me/next"))
-        assertTrue(quiet.blocked("/api/auth/app/start"))
+        assertTrue(quiet.blocked("/api/pair"))
         assertEquals(30_000, quiet.remainingMs())
         now += 30_000
         assertFalse(quiet.blocked("/api/me/next"))

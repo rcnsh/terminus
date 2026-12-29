@@ -5,24 +5,30 @@ import androidx.compose.animation.core.Easing
 
 internal enum class Screen {
     Main,
-    SignIn,
     Pair,
 }
 
 internal enum class Showing {
     Tabs,
     Welcome,
-    SignIn,
+    Restoring,
     Pair,
     Setup;
 
     companion object {
-        fun of(paired: Boolean, setup: Boolean, starting: Boolean, screen: Screen, paused: Boolean = false): Showing =
+        fun of(
+            paired: Boolean,
+            setup: Boolean,
+            starting: Boolean,
+            screen: Screen,
+            paused: Boolean = false,
+            restoring: Boolean = false,
+        ): Showing =
             when {
+                restoring && !paired -> Restoring
                 paused && screen == Screen.Main -> Welcome
                 paired && !setup && screen == Screen.Main -> Tabs
                 !paired && !starting && screen == Screen.Main -> Welcome
-                screen == Screen.SignIn -> SignIn
                 screen == Screen.Pair -> Pair
                 else -> Setup
             }
@@ -129,7 +135,7 @@ internal object SetupMotion {
         val badges = Piece(400, starts = 1_360)
         val start = Piece(400, starts = 1_410)
         val language = Piece(300, starts = 1_410)
-        val signIn = Piece(400, starts = 1_450)
+        val pair = Piece(400, starts = 1_450)
         val links = Piece(400, starts = 1_490)
         const val RISE = 12f
         const val BUTTONS_WORK_MS = 1_500f
@@ -210,13 +216,13 @@ internal object SetupMotion {
         const val ERROR_DROP = 4f
     }
 
-    fun between(from: Showing, to: Showing, onNow: Boolean, signedIn: Boolean): Move? =
+    fun between(from: Showing, to: Showing, onNow: Boolean): Move? =
         when {
             from == to -> null
             to == Showing.Setup && from != Showing.Tabs -> Move.Enter(from)
-            to == Showing.Tabs && onNow && (from != Showing.SignIn || signedIn) -> Move.ToNow(from)
-            from == Showing.Welcome && (to == Showing.SignIn || to == Showing.Pair) -> Move.Push(from, to)
-            to == Showing.Welcome && (from == Showing.SignIn || from == Showing.Pair) -> Move.Push(from, to)
+            to == Showing.Tabs && onNow -> Move.ToNow(from)
+            from == Showing.Welcome && to == Showing.Pair -> Move.Push(from, to)
+            to == Showing.Welcome && from == Showing.Pair -> Move.Push(from, to)
             else -> null
         }
 

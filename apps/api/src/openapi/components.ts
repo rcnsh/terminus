@@ -1109,10 +1109,8 @@ export function components(): Record<string, unknown> {
       },
       Me: {
         type: 'object',
-        required: ['email', 'anonymous', 'kind', 'devices', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
+        required: ['kind', 'devices', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
         properties: {
-          email: { type: 'null', description: 'Always null: an account has no email.' },
-          anonymous: { type: 'boolean', description: 'Always true.', example: true },
           kind: { type: 'string', enum: ['web', 'device'] },
           devices: {
             type: 'integer',

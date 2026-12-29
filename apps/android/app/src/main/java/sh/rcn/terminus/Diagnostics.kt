@@ -69,8 +69,7 @@ object Diagnostics {
         val language: String,
         val server: String,
         val skewMs: Long,
-        val signedIn: Boolean,
-        val anonymous: Boolean,
+        val paired: Boolean,
         val notifications: Boolean,
         val leaveAlerts: Boolean,
         val liveUpdates: Boolean,
@@ -102,8 +101,7 @@ object Diagnostics {
             language = L.header(),
             server = Servers.base,
             skewMs = ServerClock.skewMs,
-            signedIn = store.paired,
-            anonymous = store.anonymous,
+            paired = store.paired,
             notifications = LeaveAlerts.canNotify(ctx),
             leaveAlerts = store.leaveAlerts && LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL),
             liveUpdates = store.liveUpdates && LeaveAlerts.canNotify(ctx, LiveService.CHANNEL),
@@ -137,7 +135,7 @@ object Diagnostics {
         line("at", stamp(now))
         line("server", f.server)
         line("clock", skew(f.skewMs))
-        line("signed in", if (!f.signedIn) "no" else if (f.anonymous) "anonymous" else "yes")
+        line("paired", on(f.paired))
         line("notifications", on(f.notifications))
         line("leave alerts", on(f.leaveAlerts))
         line("live notification", on(f.liveUpdates))

@@ -61,7 +61,7 @@ class SetupMotionTest {
         assertEquals(row(400, starts = 1_360), row(o.badges))
         assertEquals(row(400, starts = 1_410), row(o.start))
         assertEquals(row(300, starts = 1_410), row(o.language))
-        assertEquals(row(400, starts = 1_450), row(o.signIn))
+        assertEquals(row(400, starts = 1_450), row(o.pair))
         assertEquals(row(400, starts = 1_490), row(o.links))
         assertEquals(1_890, Move.Open().lasts)
         assertTrue("buttons work once they can be seen", o.start.at(o.BUTTONS_WORK_MS) > 0.5f)
@@ -184,9 +184,8 @@ class SetupMotionTest {
         assertEquals(Showing.Setup, of(starting = true))
         assertEquals(Showing.Setup, of(paired = true, setup = true))
         assertEquals(Showing.Tabs, of(paired = true))
-        assertEquals(Showing.SignIn, of(screen = Screen.SignIn))
-        assertEquals("adding an email", Showing.SignIn, of(paired = true, screen = Screen.SignIn))
         assertEquals(Showing.Pair, of(screen = Screen.Pair))
+        assertEquals("before the welcome screen", Showing.Restoring, Showing.of(false, false, false, Screen.Main, restoring = true))
         assertEquals("paired, before the screen is told", Showing.Pair, of(paired = true, screen = Screen.Pair))
     }
 
@@ -203,18 +202,16 @@ class SetupMotionTest {
         assertEquals(300, SetupMotion.Step.HOLD_MS)
     }
 
-    private fun between(from: Showing, to: Showing, onNow: Boolean = true, signedIn: Boolean = false) =
-        SetupMotion.between(from, to, onNow, signedIn)
+    private fun between(from: Showing, to: Showing, onNow: Boolean = true) = SetupMotion.between(from, to, onNow)
 
     @Test
     fun onlyTheSetupSequenceMoves() {
         assertTrue(between(Showing.Welcome, Showing.Setup) is Move.Enter)
-        assertTrue(between(Showing.SignIn, Showing.Setup, signedIn = true) is Move.Enter)
         assertTrue(between(Showing.Setup, Showing.Tabs) is Move.ToNow)
         assertTrue(between(Showing.Pair, Showing.Tabs) is Move.ToNow)
         assertTrue(between(Showing.Welcome, Showing.Tabs) is Move.ToNow)
-        assertTrue(between(Showing.SignIn, Showing.Tabs, signedIn = true) is Move.ToNow)
-        assertNull("a sign-in given up", between(Showing.SignIn, Showing.Tabs))
+        assertTrue("a phone restored", between(Showing.Restoring, Showing.Tabs) is Move.ToNow)
+        assertNull("nothing to restore", between(Showing.Restoring, Showing.Welcome))
         assertNull("setup left on another tab", between(Showing.Setup, Showing.Tabs, onNow = false))
         for (to in Showing.entries) assertNull("from the tabs to $to", between(Showing.Tabs, to))
         for (same in Showing.entries) assertNull("$same again", between(same, same))
@@ -223,7 +220,7 @@ class SetupMotionTest {
 
     @Test
     fun aPageFromWelcomePushesInAndBackOut() {
-        for (page in listOf(Showing.SignIn, Showing.Pair)) {
+        for (page in listOf(Showing.Pair)) {
             val push = between(Showing.Welcome, page) as Move.Push
             assertFalse(push.back)
             assertFalse("the new page slides in over the welcome screen", push.leavingOnTop)
@@ -238,7 +235,7 @@ class SetupMotionTest {
     @Test
     fun theOldScreenStaysOnlyWhileItLeaves() {
         assertEquals("until the accent line is gone", 444, Move.Enter(Showing.Welcome).leaves)
-        assertEquals(200, Move.Enter(Showing.SignIn).leaves)
+        assertEquals(200, Move.Enter(Showing.Pair).leaves)
         assertEquals(170, Move.Step(0, 1).leaves)
         assertEquals(200, Move.ToNow(Showing.Setup).leaves)
         assertEquals(Showing.Setup, Move.ToNow(Showing.Setup).leaving)
@@ -374,11 +371,5 @@ class SetupMotionTest {
         withContext(frames + off) { moves.play() }
         assertNull(moves.move)
         assertEquals("no frame was waited for", 0, frames.drawn)
-    }
-
-    @Test
-    fun signInsStepsAreInOrder() {
-        val steps = listOf(null, SignIn.Email, SignIn.Waiting("you@u.nus.edu", 42), SignIn.Choose("you@u.nus.edu"))
-        assertEquals(listOf(0, 0, 1, 2), steps.map { it.order() })
     }
 }

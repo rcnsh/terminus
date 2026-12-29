@@ -127,7 +127,7 @@ test('where the browser cannot paste, the field has no button until something is
   assert.equal(button(), null);
 });
 
-const ENDED = { term: 'Sem 1', email: 'you@u.nus.edu', needsReimport: true };
+const ENDED = { term: 'Sem 1', needsReimport: true };
 const banner = () => $('.banner')?.textContent ?? '';
 
 test('importing a semester that has ended still asks for a re-import, and names that semester', async () => {
@@ -388,7 +388,7 @@ test('the code card takes the place of “Add a device”, and an expired one of
     'POST /api/me/pair-code': () => reply({ code: `ABC12${++made}`, expires }),
   });
   window.qrcode = () => ({ addData() {}, make() {}, createSvgTag: () => '<svg></svg>' });
-  await draw(html`<${Devices} me=${{ email: 'you@u.nus.edu' }} />`);
+  await draw(html`<${Devices} me=${{ accountTag: 'A' }} />`);
   expires = 0;
   await click($('.add-device'));
   assert.equal($('.add-device'), null);

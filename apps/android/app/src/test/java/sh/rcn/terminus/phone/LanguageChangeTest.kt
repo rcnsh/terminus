@@ -297,7 +297,7 @@ class LanguageChangeTest {
             val c = Net.open().firstOrNull { it.requestMethod == "GET" } ?: return
             c.reply.complete(
                 when (c.path) {
-                    "/api/me" -> Reply(200, """{"email":null,"anonymous":true}""")
+                    "/api/me" -> Reply(200, """{"devices":1}""")
                     "/api/me/profile" -> Reply(200, """{"lang":"$lang"}""", headers = mapOf("etag" to "\"1\""))
                     else -> Reply(404, "{}")
                 }

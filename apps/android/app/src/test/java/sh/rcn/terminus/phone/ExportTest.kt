@@ -68,14 +68,14 @@ class ExportTest {
         }
     }
 
-    private val data = Reply(200, """{"email":"a@u.nus.edu","profile":{"walkPace":"normal"}}""")
+    private val data = Reply(200, """{"devices":["Pixel 9"],"profile":{"walkPace":"normal"}}""")
 
     @Test
     fun theDataDownloadedIsWrittenToTheFilePicked() = phone {
         val file = ByteArrayOutputStream()
         answer(exports { file }, data)
         assertEquals(words.getValue("export_saved"), says)
-        assertEquals("a@u.nus.edu", JSONObject(file.toString()).getString("email"))
+        assertEquals("Pixel 9", JSONObject(file.toString()).getJSONArray("devices").getString(0))
     }
 
     @Test

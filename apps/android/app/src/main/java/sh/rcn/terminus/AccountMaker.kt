@@ -39,8 +39,6 @@ internal class AccountMaker(
                 }
                 .also { call = it }
 
-    suspend fun awaitCurrent() = call?.await()
-
     suspend fun made(): Boolean {
         val going = start()
         val timer = scope.launch {

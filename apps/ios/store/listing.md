@@ -61,7 +61,7 @@ ALSO
 • Works with the terminus menu bar app for Mac and the website. Pair them with a code and they all show the same trip.
 
 YOUR PRIVACY
-• No sign-up, no email, no password. To use terminus on another device, pair it with a code.
+• No account, no email. Your timetable is kept under a random ID, and a code from one device pairs the next.
 • Your location is used to find the stops near you and show where you are on the map, and read only while you use the app. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
 • Download everything terminus keeps about you, or delete it, from Settings.
@@ -126,7 +126,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 可以配合 terminus 的 Mac 菜单栏应用和网站使用。用配对码配对后，它们都显示同一段行程。
 
 你的隐私
-• 不用注册，不用邮箱，也不用密码。想在其他设备上使用 terminus，用配对码配对就行。
+• 不用账户，也不用邮箱。你的课表保存在一个随机编号下，用一台设备上的代码就能配对另一台。
 • 只有在你使用应用时才会读取位置，用来找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
 • 可以在设置里下载或删除 terminus 保存的所有与你有关的数据。
