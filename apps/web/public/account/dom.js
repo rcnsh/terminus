@@ -290,6 +290,7 @@ export async function importAgain(path) {
 }
 
 let leaving = false;
+let askedToEnd = null;
 export const isLeaving = () => leaving;
 
 export function holdAccount() {
@@ -305,7 +306,7 @@ export function holdAccount() {
 export async function forgetAccountHere(isOver = true, isStillHere = holdAccount()) {
   if (!isStillHere()) return;
   leaving = true;
-  if (isOver) showNobody();
+  if (isOver || (askedToEnd && askedToEnd === shown)) showNobody();
   for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');
@@ -321,8 +322,25 @@ export async function leaveAccount(isOver = true, isStillHere = holdAccount()) {
   if (isStillHere()) location.reload();
 }
 
+const isUnknownHere = () =>
+  api('/api/me').then(
+    () => false,
+    (err) => err.status === 401,
+  );
+
+export async function endHere(path, method, isStillHere = holdAccount()) {
+  const account = shown;
+  try {
+    await api(path, { method });
+  } catch (err) {
+    if (err.status || !isStillHere()) throw err;
+    askedToEnd = account;
+    if (!(await isUnknownHere())) throw err;
+  }
+}
+
 export async function unpair(isStillHere = holdAccount()) {
-  await api('/api/auth/logout', { method: 'POST' });
+  await endHere('/api/auth/logout', 'POST', isStillHere);
   await leaveAccount(true, isStillHere);
 }
 
