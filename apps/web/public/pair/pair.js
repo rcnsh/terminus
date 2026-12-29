@@ -1,25 +1,25 @@
 import { html, render, useEffect, useRef, useState } from '/assets/ui.js';
-import { onOtherAccount, showAccountOf, showNobody, t } from '/account/dom.js';
+import { nameNobody, onOtherAccount, showAccountOf, t } from '/account/dom.js';
 import { PairWithCode, codeIn, isWhole, whoIsHere } from '/account/join.js';
 import { Livery } from '/account/livery.js';
 
 const given = codeIn(new URLSearchParams(location.search).get('code'));
 const code = isWhole(given) ? given : '';
 
-let here = null;
-const known = whoIsHere().then(
-  (who) => {
-    here = who;
-    if (who) showAccountOf(who);
-  },
-  (err) => {
-    if (err.status === 401) showNobody();
-  },
-);
+let here;
+let asking = null;
+async function findOut() {
+  const who = await whoIsHere();
+  if (who) showAccountOf(who);
+  else nameNobody();
+  return (here = who);
+}
+const identify = async () => (here === undefined ? (asking ??= findOut().finally(() => (asking = null))) : here);
+identify().catch(() => {});
 onOtherAccount.run = () => location.reload();
 
 const pairer = (onBack, typed) =>
-  html`<${PairWithCode} code=${typed} who=${() => here} hasTimetable=${() => Boolean(here) && here.onboarding !== 'full'} ready=${() => known} onBack=${onBack} />`;
+  html`<${PairWithCode} code=${typed} identify=${identify} hasTimetable=${() => Boolean(here) && here.onboarding !== 'full'} onBack=${onBack} />`;
 
 const Code = () =>
   html`<p class="flaps" role="img" aria-label=${`${code.slice(0, 3)} ${code.slice(3)}`}>${[...code].map((c, i) => html`<span class="flap" key=${i}>${c}</span>`)}</p>`;

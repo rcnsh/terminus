@@ -634,6 +634,26 @@ test('letters typed as soon as the box opens are not selected, so the next one d
   assert.equal(selected, 1, 'a wrong code is, to be typed over');
 });
 
+test('Cancel on the confirmation goes back to the code box, and Back to the start page', async () => {
+  const s = await atConfirm();
+  await s.click(ghost(s));
+  assert.equal(joinHeading(s), 'Pair with a code');
+  assert.equal(s.$('#pair-code').value, CODE);
+  await s.click(ghost(s));
+  assert.equal(s.$('.welcome h1').textContent, 'Welcome to terminus');
+});
+
+test('a start whose reply was lost, then a code: the timetable it did make is opened, not taken for a pairing', async () => {
+  const s = await openFree();
+  await s.tapStart();
+  await s.accounts()[0].fails();
+  await atHistory(() => history.back());
+  answersAs(s, SET_UP);
+  await typeCode(s);
+  assert.equal(checks(s).length, 0);
+  assert.deepEqual([s.reloads(), s.left()], [1, null]);
+});
+
 test('a timetable that is full says so, and the browser keeps what it had', async () => {
   const s = await atConfirm();
   pairButton(s).click();

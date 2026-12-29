@@ -191,6 +191,12 @@ function show(account) {
 }
 
 export const showNobody = () => show(null);
+export function nameNobody() {
+  shown = null;
+  said = local.get(ACCOUNT_KEY) ?? '';
+  isTold = true;
+  heardWho();
+}
 export const wasPairedHere = () => Boolean(local.get(ACCOUNT_KEY));
 export const accountNamed = () => shown ?? null;
 export function nameKeptAccount(me) {

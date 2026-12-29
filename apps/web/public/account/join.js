@@ -1,5 +1,5 @@
 import { html, useEffect, useRef, useState } from '../assets/ui.js';
-import { api, apiTagged, arriveSoon, isSameAccount, setClockPref, showAccountOf, t, whenQuiet } from './dom.js';
+import { api, apiTagged, arriveSoon, isSameAccount, setClockPref, showAccountOf, t, unreachable, whenQuiet } from './dom.js';
 
 const CODE_LENGTH = 6;
 export const codeIn = (text) =>
@@ -9,12 +9,32 @@ export const codeIn = (text) =>
     .slice(0, CODE_LENGTH);
 export const isWhole = (code) => code.length === CODE_LENGTH;
 
+const ASK_AGAIN_MS = [1_000, 3_000];
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function askWho() {
+  try {
+    const { data, isKept } = await apiTagged('/api/me');
+    if (!isKept) return data;
+  } catch (err) {
+    if (err.status === 401) return null;
+    throw err;
+  }
+  throw unreachable();
+}
+
 export async function whoIsHere() {
-  const { data, isKept } = await apiTagged('/api/me');
-  return isKept ? null : data;
+  for (const ms of ASK_AGAIN_MS) {
+    const who = await askWho().catch(() => undefined);
+    if (who !== undefined) return who;
+    await pause(ms);
+  }
+  return askWho();
 }
 
 const hasMoved = (was, who) => Boolean(who?.accountTag) && !(was && isSameAccount(was, who));
+const asUnsure = (err) => Object.assign(err, { isUnsure: true });
+const unfinished = () => Object.assign(new Error(t('Pairing didn’t finish. Get a new code and try again.')), { isSpent: true });
 
 let pairing = null;
 export const pairWith = (code, was) => (pairing ??= join(code, was).finally(() => (pairing = null)));
@@ -28,22 +48,22 @@ async function join(code, was) {
       return err;
     },
   );
-  const who = await whoIsHere().catch(() => null);
-  if (lost && !hasMoved(was, who)) throw lost;
-  return who;
+  const who = await whoIsHere().catch((err) => {
+    throw asUnsure(lost ?? err);
+  });
+  if (hasMoved(was, who)) return who;
+  throw lost ? asUnsure(lost) : unfinished();
 }
 
 export async function openPaired(who) {
-  if (who) {
-    showAccountOf(who);
-    const profile = await api('/api/me/profile').catch(() => null);
-    if (profile) setClockPref(profile.clock);
-  }
+  showAccountOf(who);
+  const profile = await api('/api/me/profile').catch(() => null);
+  if (profile) setClockPref(profile.clock);
   arriveSoon();
-  location.replace(who?.onboarding === 'full' ? '/account/?next=/app/' : '/app/');
+  location.replace(who.onboarding === 'full' ? '/account/?next=/app/' : '/app/');
 }
 
-export function PairWithCode({ code: given = '', who = () => null, hasTimetable = () => false, ready = async () => {}, onBack }) {
+export function PairWithCode({ code: given = '', identify, hasTimetable, onBack }) {
   const [code, setCode] = useState(given);
   const [maker, setMaker] = useState(null);
   const [error, setError] = useState('');
@@ -61,36 +81,40 @@ export function PairWithCode({ code: given = '', who = () => null, hasTimetable 
     try {
       if (await work()) return;
     } catch (err) {
-      isUnsure.current ||= !err.status;
+      isUnsure.current ||= err.isUnsure === true;
       setError(err.message);
-      if (err.status === 400) setMaker(null);
+      if (err.status === 400 || err.isSpent) setMaker(null);
     }
     isBusy.current = false;
     setBusy(false);
   };
 
-  const arrivedAfterAll = async () => {
+  const arrivedAfterAll = async (was) => {
     if (!isUnsure.current) return false;
-    const now = await whoIsHere().catch(() => null);
-    if (!hasMoved(who(), now)) return false;
+    const now = await whoIsHere();
+    if (!hasMoved(was, now)) return false;
     await openPaired(now);
     return true;
   };
 
   const check = (typed) =>
     during(async () => {
-      await ready();
-      if (await arrivedAfterAll()) return true;
+      if (await arrivedAfterAll(await identify())) return true;
       setMaker(await api('/api/pair/check', { method: 'POST', body: { code: typed } }));
     });
 
   const pair = () =>
     during(async () => {
-      await ready();
-      if (await arrivedAfterAll()) return true;
-      await openPaired(await pairWith(code, who()));
+      const was = await identify();
+      if (await arrivedAfterAll(was)) return true;
+      await openPaired(await pairWith(code, was));
       return true;
     });
+
+  const cancel = () => {
+    setError('');
+    setMaker(null);
+  };
 
   useEffect(() => {
     if (isWhole(given)) check(given);
@@ -99,7 +123,7 @@ export function PairWithCode({ code: given = '', who = () => null, hasTimetable 
     if (maker) heading.current?.focus();
     else if (!busy) {
       box.current?.focus();
-      if (error) box.current?.select();
+      if (code) box.current?.select();
     }
   }, [maker, busy]);
 
@@ -122,7 +146,7 @@ export function PairWithCode({ code: given = '', who = () => null, hasTimetable 
         <p class="careful">${t('Only use a code you made yourself. Someone else’s would put this browser on their timetable.')}</p>
         ${problem}
         <button type="button" class="btn accent wide" disabled=${busy} onClick=${pair}>${busy ? t('Pairing…') : hasTimetable() ? t('Replace and pair') : t('Pair')}</button>
-        <button type="button" class="btn ghost wide" disabled=${busy} onClick=${onBack}>${t('Cancel')}</button>
+        <button type="button" class="btn ghost wide" disabled=${busy} onClick=${cancel}>${t('Cancel')}</button>
       </div>
     `;
 

@@ -18,6 +18,7 @@ import {
   showAccountOf,
   startTiming,
   t,
+  unreachable,
   wasPairedHere,
 } from './dom.js';
 import { Card, Message, Report } from './preview.js';
@@ -34,7 +35,7 @@ import {
   toast,
   walkSpeed,
 } from './profile.js';
-import { PairWithCode } from './join.js';
+import { PairWithCode, whoIsHere } from './join.js';
 import { Livery } from './livery.js';
 import { perTab } from '../assets/storage.js';
 import './search-box.js';
@@ -182,6 +183,19 @@ async function settleSetup() {
   }
 }
 
+async function identify() {
+  if (draft) await settleSetup();
+  if (isMeKept) {
+    await askAgain();
+    if (isMeKept) throw unreachable();
+  }
+  if (account.get().status === 'failed' && (await whoIsHere())) {
+    accountMoved('');
+    throw unreachable();
+  }
+  return page.get().me;
+}
+
 function Welcome({ isRemoved }) {
   const resume = hasProgress(useStore(profile));
   const [isPairing, setPairing] = useState(false);
@@ -222,7 +236,7 @@ function Welcome({ isRemoved }) {
       <div class="welcome-step">
         ${
           isPairing
-            ? html`<${PairWithCode} who=${() => page.get().me} hasTimetable=${() => Boolean(resume)} ready=${async () => draft && settleSetup()} onBack=${() => setPairing(false)} />`
+            ? html`<${PairWithCode} identify=${identify} hasTimetable=${() => Boolean(resume)} onBack=${() => setPairing(false)} />`
             : html`<h1>${t('Welcome to terminus')}</h1>
               ${
                 isRemoved
