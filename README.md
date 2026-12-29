@@ -52,13 +52,15 @@ On Android, the web and the Mac (in a window of its own): every bus route in its
 
 ## Set up in two minutes
 
-**On Android:** install the app and tap **Get started**. It asks where you live, for your NUSMods timetable (paste the share link, or tap Share in NUSMods and pick terminus) and about alerts. Change your walking pace in Settings. No account or email needed; add an email later in Settings to keep your setup and use it on other devices.
+**On Android:** install the app and tap **Start**. It asks where you live, for your NUSMods timetable (paste the share link, or tap Share in NUSMods and pick terminus) and about alerts. Change your walking pace in Settings. No account, no email.
 
 **On the web or a Mac:**
 
-1. **Sign in** at [terminus.run/account](https://terminus.run/account) with a code or link sent to your email, no password needed. Or choose **Use terminus in this browser only** and skip the email.
+1. **Start** at [terminus.run/account](https://terminus.run/account). No account, no email.
 2. **Import** your NUSMods share link and pick your home stop.
-3. **Install** the Mac menu bar app and sign in with the same email: approve it from the link we email you, on any device, by choosing the number the Mac shows. Or pair it with a code from the account page or the Android app's Settings, or choose **Use terminus without an email** to keep its setup on that Mac.
+3. **Install** the Mac menu bar app and tap **Start** there, or pair it to use the same timetable.
+
+To use one timetable on several devices, open **Settings**, then **Devices**, choose **Add a device** and type its code on the other one. Up to five devices and browsers can share it.
 
 It updates through the day and goes quiet in the evening. The Android and web apps have five tabs: **Now** (the card and your places), **Nearby** (every bus at the stops around you), **Stops** (your pinned stops, any stop's buses live, and each service's line), **Map** and **Settings**. The Mac's menu bar shows your next trip, Nearby and your places, with Map and Settings in their own windows.
 
@@ -84,7 +86,7 @@ count down to the times on it. [Follow a trip](docs/architecture.md) or
 
 ## Quickstart
 
-Run the site with fake buses and a test account. You need Node 24, pnpm
+Run the site with fake buses and a test timetable. You need Node 24, pnpm
 (the version in `package.json`) and Python 3 for the tests.
 
 ```sh
@@ -95,7 +97,7 @@ node apps/api/scripts/dev/dev-stub.mjs
 ```
 
 Open [localhost:8787/__stub/session](http://localhost:8787/__stub/session)
-to sign in as the test rider. No feed keys needed.
+to open it as the test rider. No feed keys needed.
 [Stub options and screenshots](docs/guides/development.md) ·
 [Contributing](.github/CONTRIBUTING.md)
 

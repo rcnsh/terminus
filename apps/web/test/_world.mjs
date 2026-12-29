@@ -51,7 +51,7 @@ export function world() {
   const stores = new Map();
   const caches = memoryCaches(stores);
   const net = [];
-  const W = { stores, caches, net, hears: [], who: 'A@u.nus.edu', offline: false, storage: {}, left: [], skew: 0, profile: PROFILE };
+  const W = { stores, caches, net, hears: [], who: 'A', offline: false, storage: {}, left: [], skew: 0, profile: PROFILE };
   W.serverNow = () => Date.now() + W.skew;
   W.snapshot = () => null;
 
@@ -67,7 +67,7 @@ export function world() {
         return drawn();
       };
       const { accountTag } = W.me();
-      const isTagged = accountTag && !W.isOldServer && one.method === 'GET' && ['/api/me/next', '/api/me/day'].includes(url.pathname);
+      const isTagged = !W.isOldServer && one.method === 'GET' && ['/api/me/next', '/api/me/day'].includes(url.pathname);
       const headers = () => ({
         'content-type': 'application/json',
         date: new Date(W.serverNow()).toUTCString(),
@@ -82,9 +82,7 @@ export function world() {
       net.push(one);
     });
   W.me = () =>
-    W.who === null
-      ? new Response('{}', { status: 401 })
-      : { email: W.who || null, anonymous: W.who === '', onboarding: null, ...(W.isTagged ? { accountTag: `of ${W.who}` } : {}) };
+    W.who === null ? new Response('{}', { status: 401 }) : { kind: 'web', devices: 1, accountTag: `of ${W.who}`, onboarding: null };
 
   const listeners = {};
   const self = {
@@ -209,7 +207,7 @@ export function world() {
   W.listsFail = async () => {
     for (const x of net.filter((y) => !y.done && y.path !== '/api/me/signal')) await x.fails();
   };
-  W.changesAccount = async (who, path = '/api/auth/code', { isHeard = true } = {}) => {
+  W.changesAccount = async (who, path = '/api/pair/web', { isHeard = true } = {}) => {
     const { hears } = W;
     if (!isHeard) W.hears = [];
     const asked = W.fetch(path, { method: 'POST', body: '{}' });
@@ -258,7 +256,7 @@ export const applyPress = (state, { kind, trip }) => {
   if (kind === 'back') for (const [k, v] of state) if (v === 'away') state.delete(k);
 };
 
-export const opened = async ({ who = 'A@u.nus.edu', ...options } = {}) => {
+export const opened = async ({ who = 'A', ...options } = {}) => {
   setNow(NINE);
   const W = world();
   W.who = who;

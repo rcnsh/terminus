@@ -140,7 +140,13 @@ export const unreachable = () => new Error(t("Couldn't reach terminus. Check you
 export const unreadable = () => Object.assign(unreachable(), { replied: true });
 
 let inFlight = 0;
+let quieted = [];
 export const isAsking = () => inFlight > 0;
+const QUIET_WAIT_MS = 10_000;
+export const whenQuiet = () =>
+  isAsking()
+    ? Promise.race([new Promise((done) => quieted.push(done)), new Promise((done) => setTimeout(done, QUIET_WAIT_MS))])
+    : Promise.resolve();
 
 export async function send(path, options) {
   inFlight++;
@@ -148,6 +154,7 @@ export async function send(path, options) {
     return await sendNow(path, options);
   } finally {
     inFlight--;
+    if (!isAsking()) for (const done of quieted.splice(0)) done();
   }
 }
 
@@ -174,7 +181,8 @@ function askingWho() {
   asking = { answer, heard, timer: setTimeout(heardWho, SEND_TIMEOUT_MS) };
 }
 
-function show(account, words) {
+function show(account) {
+  const words = account ?? '';
   shown = account;
   heardWho();
   if (words === said) return;
@@ -182,7 +190,14 @@ function show(account, words) {
   isTold = local.get(ACCOUNT_KEY) === words || local.set(ACCOUNT_KEY, words);
 }
 
-export const showNobody = () => show(null, '');
+export const showNobody = () => show(null);
+export function nameNobody() {
+  shown = null;
+  said = local.get(ACCOUNT_KEY) ?? '';
+  isTold = true;
+  heardWho();
+}
+export const wasPairedHere = () => Boolean(local.get(ACCOUNT_KEY));
 export const accountNamed = () => shown ?? null;
 export function nameKeptAccount(me) {
   if (shown !== undefined || !me?.accountTag) return;
@@ -190,31 +205,27 @@ export function nameKeptAccount(me) {
   heardWho();
 }
 export function showAccountOf(me) {
-  if (me?.accountTag) return show(me.accountTag, `${me.accountTag}${me.email ? '+' : ''}`);
+  if (me?.accountTag) return show(me.accountTag);
   shown = said = undefined;
   if (!me) drops++;
   heardWho();
 }
 
-export const isSameAccount = (was, who) =>
-  was.accountTag && who.accountTag
-    ? was.accountTag === who.accountTag
-    : was.email === who.email && Boolean(who.email || !(was.accountTag || who.accountTag));
+export const isSameAccount = (was, who) => Boolean(was.accountTag) && was.accountTag === who.accountTag;
 
 function heardFromTabs(words, isNews = false) {
   if (isTold && said !== undefined && words !== null && words !== said) onOtherAccount.run(said, isNews);
 }
-const tagIn = (words) => words.replace(/\+$/, '');
 globalThis.window?.addEventListener?.('storage', (e) => {
   if (e.key !== ACCOUNT_KEY) return;
-  const isNews = e.newValue !== null && tagIn(e.newValue) !== shown;
+  const isNews = e.newValue !== null && e.newValue !== shown;
   if (said !== undefined) heardFromTabs(e.newValue, isNews);
   else if (isNews && (shown || asking)) onOtherAccount.run('', isNews);
 });
 globalThis.document?.addEventListener('visibilitychange', () => document.hidden || heardFromTabs(local.get(ACCOUNT_KEY)));
 
 const isWhoAsk = (path, method) => method === 'GET' && path === '/api/me';
-const namesAccount = (path, method) => !isWhoAsk(path, method) && /^\/api\/(me|auth)(\/|\?|$)/.test(path);
+const namesAccount = (path, method) => !isWhoAsk(path, method) && /^\/api\/(me|auth|pair)(\/|\?|$)/.test(path);
 
 async function noteRefused(res, account) {
   const refused = await res.json().catch(() => null);
@@ -285,6 +296,7 @@ export async function importAgain(path) {
 }
 
 let leaving = false;
+let askedToEnd = null;
 export const isLeaving = () => leaving;
 
 export function holdAccount() {
@@ -293,14 +305,14 @@ export function holdAccount() {
   return () => {
     if (shown && shown !== account) return false;
     const heard = local.get(ACCOUNT_KEY);
-    return !heard || heard === words || tagIn(heard) === account;
+    return !heard || heard === words || heard === account;
   };
 }
 
 export async function forgetAccountHere(isOver = true, isStillHere = holdAccount()) {
   if (!isStillHere()) return;
   leaving = true;
-  if (isOver) showNobody();
+  if (isOver || (askedToEnd && askedToEnd === shown)) showNobody();
   for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');
@@ -316,18 +328,31 @@ export async function leaveAccount(isOver = true, isStillHere = holdAccount()) {
   if (isStillHere()) location.reload();
 }
 
-export async function signOut() {
-  const isStillHere = holdAccount();
-  const failed = await api('/api/auth/logout', { method: 'POST' }).then(
-    () => null,
-    (err) => err,
+const isUnknownHere = () =>
+  api('/api/me').then(
+    () => false,
+    (err) => err.status === 401,
   );
-  if (!failed?.isOtherAccount) await leaveAccount(failed === null, isStillHere);
+
+export async function endHere(path, method, isStillHere = holdAccount()) {
+  const account = shown;
+  try {
+    await api(path, { method });
+  } catch (err) {
+    if (err.status || !isStillHere()) throw err;
+    askedToEnd = account;
+    if (!(await isUnknownHere())) throw err;
+  }
+}
+
+export async function unpair(isStillHere = holdAccount()) {
+  await endHere('/api/auth/logout', 'POST', isStillHere);
+  await leaveAccount(true, isStillHere);
 }
 
 export async function signedOut() {
   const isStillHere = holdAccount();
-  await forgetAccountHere(true, isStillHere);
+  await forgetAccountHere(false, isStillHere);
   if (isStillHere()) globalThis.location?.replace('/account/?next=/app/');
   throw new Error('signed out');
 }
@@ -336,13 +361,7 @@ export async function api(path, opts) {
   return (await apiTagged(path, opts)).data;
 }
 
-const CHANGES_ACCOUNT = new Set([
-  'POST /api/auth/code',
-  'POST /api/auth/anon/web',
-  'POST /api/auth/logout',
-  'DELETE /api/me/sessions',
-  'DELETE /api/me',
-]);
+const CHANGES_ACCOUNT = new Set(['POST /api/auth/anon/web', 'POST /api/pair/web', 'POST /api/auth/logout', 'DELETE /api/me']);
 
 async function tellWorker() {
   const reg = await navigator.serviceWorker?.getRegistration('/app/');

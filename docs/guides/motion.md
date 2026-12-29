@@ -10,7 +10,7 @@ stationary setup window.
 | [Android](../../apps/android/README.md#setup-and-sheet-motion) | [SetupMotion](../../apps/android/app/src/main/java/sh/rcn/terminus/ui/SetupMotion.kt) · [Moves](../../apps/android/app/src/main/java/sh/rcn/terminus/ui/Moves.kt) | [SetupMotionTest](../../apps/android/app/src/test/java/sh/rcn/terminus/ui/SetupMotionTest.kt) |
 | [iPhone](../../apps/ios/README.md#setup-motion) | [Motion](../../apps/ios/Sources/App/UI/Motion.swift) | [MotionTests](../../apps/ios/Tests/MotionTests.swift) |
 
-## Setup and sign-in
+## Setup and pairing
 
 - **Welcome.** Draw setup over the departing welcome screen. Keep the
   background continuous so the change never flashes a blank page.
@@ -25,7 +25,7 @@ stationary setup window.
 
 ## First look at Now
 
-Play the entrance only after setup or sign-in. An ordinary launch stays
+Play the entrance only after setup or pairing. An ordinary launch stays
 still. Show the card as soon as it’s ready. If the skeleton is already
 visible, fade it into the card. Never delay a reply to finish an animation.
 

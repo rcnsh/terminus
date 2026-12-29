@@ -17,9 +17,9 @@ async function opened(first) {
   assert.deepEqual(chips(), ['COM3'], 'a list kept before it named its account goes to the one signed in');
   return { app, becomes };
 }
-const A = { email: 'a@u.nus.edu', accountTag: 'A' };
-const B = { email: 'b@u.nus.edu', accountTag: 'B' };
-const NEW = { email: null, accountTag: 'N' };
+const A = { accountTag: 'A' };
+const B = { accountTag: 'B' };
+const NEW = { accountTag: 'N' };
 
 test('the places one account searched for are not shown to the next, and are there when the first comes back', async () => {
   const { becomes } = await opened(A);
@@ -29,40 +29,17 @@ test('the places one account searched for are not shown to the next, and are the
   assert.deepEqual(chips(), ['COM3']);
 });
 
-test('an account started without an email keeps its places when it signs in to one, and that one’s stay its own', async () => {
-  const { becomes } = await opened(NEW);
-  await becomes(B);
-  assert.deepEqual(chips(), ['COM3']);
-  await becomes(A);
+test('a new timetable started here does not get the places of the one before it', async () => {
+  const { becomes } = await opened(A);
+  await becomes(NEW);
   assert.deepEqual(chips(), []);
-});
-
-test('an account that adds an email keeps its places, and the next account does not get them', async () => {
-  const { becomes } = await opened(NEW);
-  await becomes({ email: 'n@u.nus.edu' });
-  assert.deepEqual(chips(), ['COM3']);
-  await becomes(B);
-  assert.deepEqual(chips(), []);
-});
-
-test('an account started without an email does not get the places of one before it', async () => {
-  for (const first of [A, { email: null, accountTag: 'M' }]) {
-    const { becomes } = await opened(first);
-    await becomes(NEW);
-    assert.deepEqual(chips(), []);
-  }
-});
-
-test('with no account tag from the server the places are kept as they were', async () => {
-  await opened({ email: 'a@u.nus.edu' });
-  assert.deepEqual(isKept(), [PLACE]);
 });
 
 const OLD = { to: 'PGP', label: 'PGP' };
 const KENT = { kind: 'stop', code: 'KRMRT', label: 'Kent Ridge MRT' };
 const NEW_PLACE = { to: KENT.code, label: KENT.label };
 
-async function openUnknown(owner = { tag: 'A', isAnonymous: false }) {
+async function openUnknown(owner = { tag: 'A' }) {
   const stored = { 'added-places': JSON.stringify({ owner, list: [OLD] }) };
   const app = await openApp({ held: ['/api/me'], stored });
   assert.deepEqual(chips(), [], 'whose places they are is not known yet');
@@ -92,7 +69,7 @@ test('a place searched for before the account is known joins the ones that accou
   assert.deepEqual(isKept().list, [OLD], 'the kept list is left alone until then');
   await known(A);
   assert.deepEqual(chips(), [KENT.label, 'PGP']);
-  assert.deepEqual(isKept(), { owner: { tag: 'A', isAnonymous: false }, list: [NEW_PLACE, OLD] });
+  assert.deepEqual(isKept(), { owner: { tag: 'A' }, list: [NEW_PLACE, OLD] });
 });
 
 test('a place searched for before the account is known is all that another account gets, and the first has its own again', async () => {

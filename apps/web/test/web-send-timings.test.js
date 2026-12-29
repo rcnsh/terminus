@@ -52,7 +52,7 @@ globalThis.PerformanceObserver = class {
   }
 };
 const LIVE = { ...classBus, asOf: new Date().toISOString(), card: { ...classBus.card, staleAt: null } };
-const BODIES = { '/api/me/next': LIVE, '/api/me/day': { items: [] }, '/api/me': { email: 'a@u.nus.edu' } };
+const BODIES = { '/api/me/next': LIVE, '/api/me/day': { items: [] }, '/api/me': { accountTag: 'tag-a' } };
 globalThis.fetch = async (path, init = {}) => {
   if (path === '/api/timings') {
     net.sent.push({ ...init, body: JSON.parse(init.body) });
