@@ -528,7 +528,7 @@ private fun App(
     state.pendingPair?.let { p ->
         PairDialog(p, vm::dismissPairLink) {
             if (showing == Showing.Tabs) go(Tab.Now)
-            vm.pair(p.code)
+            vm.pair(p)
         }
     }
 }

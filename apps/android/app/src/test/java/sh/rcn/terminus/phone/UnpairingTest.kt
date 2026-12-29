@@ -126,8 +126,8 @@ class UnpairingTest {
         val store = Store(phone.app)
         store.keepTicket("OLD", givenTo = "A")
         fun unpair(): FakeConn {
-            account.leaveAccount(Leave.Unpair, phone.vm::signedOut)
-            account.leaveAccount(Leave.Unpair, phone.vm::signedOut)
+            account.leaveAccount(Leave.Unpair, account.state.value.generation, phone.vm::signedOut)
+            account.leaveAccount(Leave.Unpair, account.state.value.generation, phone.vm::signedOut)
             Net.settle()
             val request = Net.open().single { it.path == "/api/auth/logout" }
             assertEquals("POST", request.requestMethod)
@@ -177,7 +177,7 @@ class UnpairingTest {
         val phone = RealPhone()
         val account = AccountViewModel(phone.app)
         try {
-            account.leaveAccount(Leave.Unpair, phone.vm::signedOut)
+            account.leaveAccount(Leave.Unpair, account.state.value.generation, phone.vm::signedOut)
             Net.settle()
             Store(phone.app).pairWith("B")
             Net.open().single { it.path == "/api/auth/logout" }.reply.complete(Reply(200, "{}"))

@@ -289,10 +289,13 @@ class PlacesWidget : BaseWidget(large = true)
 
 internal val VERSION = longPreferencesKey("version")
 
-suspend fun forgetWidgets(ctx: Context) {
+suspend fun forgetWidgets(ctx: Context, generation: Int) {
+    val session = Store(ctx).session
     val mgr = GlanceAppWidgetManager(ctx)
     for (widget in allWidgets()) {
-        for (id in mgr.getGlanceIds(widget.javaClass)) updateAppWidgetState(ctx, id) { WidgetModes.forget(it) }
+        for (id in mgr.getGlanceIds(widget.javaClass)) updateAppWidgetState(ctx, id) {
+            if (session.value.generation == generation) WidgetModes.forget(it)
+        }
     }
     redrawWidgets(ctx)
 }

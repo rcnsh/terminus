@@ -48,6 +48,7 @@ import sh.rcn.terminus.SaveNotes
 import sh.rcn.terminus.SavedProfile
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
+import sh.rcn.terminus.SessionState
 import sh.rcn.terminus.SetupLeave
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
@@ -60,6 +61,7 @@ import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.readAccount
 
 data class AccountState(
+    val generation: Int = 0,
     val deviceCount: Int? = null,
     val ending: Boolean = false,
     val profile: ProfileDoc? = null,
@@ -79,6 +81,7 @@ data class AccountState(
     val term: String? = null,
     val unplaced: List<sh.rcn.terminus.Unplaced> = emptyList(),
     val setupPaused: Boolean = false,
+    val setupElsewhere: Boolean = false,
     val storedAnswers: Boolean = false,
     val setupStep: Int = 0,
     val setupDue: Boolean = false,
@@ -91,6 +94,7 @@ data class AccountState(
     val setupAnswers: Boolean
         get() =
             importing ||
+                setupElsewhere ||
                 profile?.let { p ->
                     p.homeStops.isNotEmpty() || listOf("trips", "manual", "places").any { (p.json.optJSONArray(it)?.length() ?: 0) > 0 }
                 } ?: storedAnswers
@@ -101,14 +105,17 @@ data class AccountState(
     val resumesSetup: Boolean
         get() = setupPaused && (setupAnswers || setupStep > 0)
 
-    fun paired() = AccountState(campus = campus, sharedLink = sharedLink, setupDone = true)
+    fun paired(generation: Int = this.generation) =
+        AccountState(generation = generation, campus = campus, sharedLink = sharedLink, setupDone = true)
 }
 
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
+    private var shown = store.session.value
     private val _state =
         MutableStateFlow(
             AccountState(
+                generation = shown.generation,
                 setupPaused = store.setupPaused,
                 storedAnswers = store.setupAnswers,
                 setupStep = store.setupStep,
@@ -119,14 +126,14 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val account = SupervisorJob(viewModelScope.coroutineContext[Job])
 
     init {
-        viewModelScope.launch { Session.signedOut.collect { reset() } }
-        viewModelScope.launch { Session.paired.collect { paired() } }
+        viewModelScope.launch(Dispatchers.Main) { store.session.collect { follow(it) } }
         viewModelScope.launch {
             state
                 .map { it.setupPaused to it.setupAnswers }
                 .distinctUntilChanged()
                 .collect { (paused, answers) ->
-                    if (store.setupPaused != paused || store.setupAnswers != answers) store.rememberSetup(paused, answers)
+                    if (!state.value.setupElsewhere && (store.setupPaused != paused || store.setupAnswers != answers))
+                        store.rememberSetup(paused, answers)
                 }
         }
         viewModelScope.launch {
@@ -136,6 +143,42 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private fun follow(now: SessionState = store.session.value) {
+        val before = shown
+        if (now == before) return
+        shown = now
+        val same = now.generation == before.generation
+        when (now) {
+            is SessionState.SignedOut -> if (before !is SessionState.SignedOut) reset()
+            is SessionState.SettingUp ->
+                if (same) _state.update { it.copy(setupDue = true) }
+                else if (!ownsAccount()) {
+                    endAccount()
+                    _state.value =
+                        AccountState(
+                            generation = now.generation,
+                            campus = _state.value.campus,
+                            sharedLink = _state.value.sharedLink,
+                            setupPaused = true,
+                            setupElsewhere = true,
+                            setupDue = true,
+                        )
+                }
+            is SessionState.Paired ->
+                if (same)
+                    _state.update {
+                        it.copy(setupPaused = false, setupElsewhere = false, setupDue = false, setupDone = true, setupStep = 0)
+                    }
+                else paired()
+        }
+    }
+
+    private fun ownsAccount() = store.token?.let(saver::owns) == true
+
+    private fun AccountState.resumed() =
+        if (!setupElsewhere) copy(setupPaused = false)
+        else copy(setupPaused = false, setupElsewhere = false, storedAnswers = store.setupAnswers, setupStep = store.setupStep)
 
     private fun api() = Api(store.token)
 
@@ -153,8 +196,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         return fail(e)
     }
 
-    private fun attempt(failed: (AccountState) -> AccountState = { it }, quiet: Boolean = false, block: suspend () -> Unit): Job {
-        val sent = store.token
+    private fun attempt(
+        failed: (AccountState) -> AccountState = { it },
+        quiet: Boolean = false,
+        sent: String? = store.token,
+        block: suspend () -> Unit,
+    ): Job {
         return viewModelScope.launch(account) {
             try {
                 block()
@@ -226,8 +273,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val current = state.value
         if (current.busy) return
         if (current.setupPaused) {
-            _state.update { it.copy(setupPaused = false, message = null) }
-            store.rememberSetup(false, current.setupAnswers)
+            _state.update { it.resumed().copy(message = null) }
+            store.rememberSetup(false, state.value.setupAnswers)
             onStarted()
             return
         }
@@ -266,14 +313,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         onAccount = null
         val doc = ProfileDoc(made.profile.json)
         val shown = saver.adopt(doc, made.profile.version, made.token)
-        _state.update { it.copy(deviceCount = made.me.devices, profile = shown, term = made.me.term) }
+        _state.update {
+            it.copy(generation = store.session.value.generation, deviceCount = made.me.devices, profile = shown, term = made.me.term)
+        }
         syncLang(doc)
         saver.flush()
+        trackSetupEdits()
         loadCampus(again = true)
         return true
     }
 
-    private suspend fun haveAccount(): Boolean = store.token != null || maker.made()
+    private suspend fun haveAccount(): Boolean =
+        if (state.value.newAccount == NewAccount.Making) maker.made() else store.token != null || maker.made()
 
     private val leave =
         SetupLeave(viewModelScope, account = { haveAccount() }, show = { from -> _state.update { it.copy(leaving = from) } })
@@ -331,10 +382,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun settle(me: Me) {
         if (!store.setupUnknown) return
         store.setupUnknown = false
-        if (me.needsSetup) {
-            store.needsSetup = true
-            _state.update { it.copy(setupDue = true) }
-        }
+        if (me.needsSetup) store.needsSetup = true
     }
 
     private var settleJob: Job? = null
@@ -425,6 +473,19 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (store.token != null && !_state.value.importing) Waits.begin(Wait.ProfileSave)
         if (tell && !store.needsSetup && store.token != null) notes.changed()
         saver.edit(current, inARun, change)
+        trackSetupEdits()
+    }
+
+    private var savingSetup: Job? = null
+
+    private fun trackSetupEdits() {
+        val setup = store.session.value as? SessionState.SettingUp ?: return
+        importJob?.takeIf { it.isActive }?.let { setup.edits.add(it) }
+        if (!saver.saving || savingSetup?.isActive == true) return
+        val job = saves.launch { saver.settled() }
+        savingSetup = job
+        setup.edits.removeAll { it.isCompleted }
+        setup.edits.add(job)
     }
 
     fun saveNow() = saver.flush()
@@ -473,16 +534,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(importError = message, importErrorSeen = false) }
             }
         }
+        trackSetupEdits()
     }
 
     private fun showTerm(me: Me, ask: Int) {
         if (order.askTakes(Kept.Term, ask)) _state.update { it.copy(needsReimport = me.needsReimport, term = me.term) }
     }
 
-    private fun importDone() {
+    private suspend fun importDone() {
         if (state.value.setupPaused) store.rememberSetup(true, state.value.setupAnswers)
         saver.held = false
         saver.flush()
+        saver.settled()
     }
 
     fun place(u: sh.rcn.terminus.Unplaced, to: String) {
@@ -496,7 +559,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun skip(u: sh.rcn.terminus.Unplaced) = _state.update { it.copy(unplaced = it.unplaced - u) }
 
-    fun shared(link: String) = _state.update { it.copy(sharedLink = link, setupPaused = false) }
+    fun shared(link: String) = _state.update { it.resumed().copy(sharedLink = link) }
 
     fun dismissShared() = _state.update { it.copy(sharedLink = null) }
 
@@ -558,16 +621,25 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         sh.rcn.terminus.widget.Refresher.refreshSoon(app)
     }
 
-    fun finishSetup(from: Leaving, onDone: (saves: (suspend () -> Unit)?) -> Unit) =
+    fun finishSetup(from: Leaving, onDone: () -> Unit) =
         leave.start(
             from,
             left = {
-                store.needsSetup = false
-                val choicesFirst = saver.saving
-                val p = _state.value.profile
-                if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") }
-                saver.flush()
-                onDone(if (choicesFirst) saver::settled else null)
+                val account = shown.generation
+                synchronized(Store) {
+                    follow()
+                    if (shown.generation != account && !ownsAccount()) {
+                        leave.over()
+                        return@start
+                    }
+                    val choicesFirst = saver.saving
+                    val p = _state.value.profile
+                    if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") }
+                    saver.flush()
+                    store.finishSetup(if (choicesFirst) saves.launch { saver.settled() } else null)
+                    shown = store.session.value
+                }
+                onDone()
                 _state.update { it.copy(setupDone = true, setupStep = 0) }
             },
             stayed = { Waits.drop(Seen(Wait.OnboardingCard)) },
@@ -649,11 +721,15 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal fun leaveAccount(way: Leave, onDone: () -> Unit) {
-        val token = store.token ?: return
+    internal fun leaveAccount(way: Leave, generation: Int, onDone: () -> Unit) {
+        val token =
+            synchronized(Store) {
+                if (store.session.value.generation != generation) return
+                store.token ?: return
+            }
         if (state.value.ending) return
         _state.update { it.copy(ending = true, message = null) }
-        attempt({ it.copy(ending = false) }) {
+        attempt({ it.copy(ending = false) }, sent = token) {
             try {
                 when (way) {
                     Leave.Unpair -> Api(token).logout()
@@ -685,7 +761,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun paired() {
         Waits.drop(Seen(Wait.AccountReady), Seen(Wait.OnboardingCard))
         endAccount()
-        _state.update { it.paired() }
+        _state.update { it.paired(shown.generation) }
     }
 
     private fun endAccount() {
@@ -696,6 +772,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         leave.over()
         onAccount = null
         saver.clear()
+        savingSetup = null
         langSent = null
         notes.forget()
     }

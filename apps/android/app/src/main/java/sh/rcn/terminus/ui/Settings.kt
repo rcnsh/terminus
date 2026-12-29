@@ -144,7 +144,7 @@ internal fun SettingsScreen(
     onLeft: () -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    LifecycleResumeEffect(Unit) {
+    LifecycleResumeEffect(state.generation) {
         account.refresh()
         if (open != SettingsPage.Devices) account.countDevices()
         onPauseOrDispose {}
@@ -200,7 +200,7 @@ internal fun SettingsScreen(
                                 over = listOf(SettingsPage.Licences, SettingsPage.Licence)
                             }
                         }
-                    else -> SettingsPageContent(page, state, account, main, onPair, onLeft)
+                    else -> key(state.generation) { SettingsPageContent(page, state, account, main, onPair, onLeft) }
                 }
             }
         }
@@ -701,7 +701,7 @@ private fun NotificationSettings(main: MainViewModel) {
 @Composable
 private fun YourData(state: AccountState, account: AccountViewModel, main: MainViewModel, onLeft: () -> Unit) {
     val ctx = LocalContext.current
-    var leaving by remember { mutableStateOf<Leave?>(null) }
+    var leaving by remember(state.generation) { mutableStateOf<Leave?>(null) }
     val export =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(account::exportTo) }
     Group(null) {
@@ -732,7 +732,7 @@ private fun YourData(state: AccountState, account: AccountViewModel, main: MainV
                 onDismiss = { leaving = null },
             ) {
                 leaving = null
-                account.leaveAccount(Leave.Unpair) {
+                account.leaveAccount(Leave.Unpair, state.generation) {
                     main.signedOut()
                     onLeft()
                 }
@@ -745,7 +745,7 @@ private fun YourData(state: AccountState, account: AccountViewModel, main: MainV
                 onDismiss = { leaving = null },
             ) {
                 leaving = null
-                account.leaveAccount(Leave.Delete) {
+                account.leaveAccount(Leave.Delete, state.generation) {
                     main.signedOut()
                     onLeft()
                 }

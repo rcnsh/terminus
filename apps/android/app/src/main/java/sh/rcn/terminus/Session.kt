@@ -15,40 +15,44 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.forgetWidgets
 
+sealed interface SessionState {
+    val generation: Int
+
+    data class SignedOut(override val generation: Int, val reason: String? = null) : SessionState
+
+    data class SettingUp(override val generation: Int) : SessionState {
+        internal val edits = mutableSetOf<Job>()
+    }
+
+    data class Paired(override val generation: Int, val saving: List<Job> = emptyList()) : SessionState {
+        internal var firstCard: Job? = null
+        internal var firstDay: Job? = null
+    }
+}
+
 object Session {
-    private val ended = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-
-    val signedOut: SharedFlow<Unit> = ended
-
-    private val replaced = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-
-    val paired: SharedFlow<Unit> = replaced
-
-    fun nowPaired() = replaced.tryEmit(Unit)
-
     suspend fun rejected(ctx: Context, token: String?): Boolean {
         if (token == null) return false
         val app = ctx.applicationContext
         val store = Store(app)
-        if (!withContext(Dispatchers.IO) { store.signOutIf(token) }) return false
-        Refresher.cancel(app)
-        store.lastError = L.s(R.string.device_removed)
-        runCatching { forgetWidgets(app) }
-        ended.tryEmit(Unit)
-        return true
-    }
-
-    suspend fun signedIn(ctx: Context) {
-        val app = ctx.applicationContext
-        withContext(Dispatchers.IO) { Store(app).forgetAnswers() }
-        runCatching { forgetWidgets(app) }
+        return withContext(NonCancellable + Dispatchers.IO) {
+            val generation =
+                synchronized(Store) {
+                    if (!store.signOutIf(token)) return@withContext false
+                    Refresher.cancel(app)
+                    store.lastError = L.s(R.string.device_removed)
+                    store.session.value.generation
+                }
+            runCatching { forgetWidgets(app, generation) }
+            true
+        }
     }
 
     fun clearLocal(ctx: Context) {
@@ -58,9 +62,14 @@ object Session {
 
     fun clearLeftovers(ctx: Context) {
         val app = ctx.applicationContext
-        Store(app).clear()
-        Refresher.cancel(app)
-        CoroutineScope(Dispatchers.Default).launch { runCatching { forgetWidgets(app) } }
+        val store = Store(app)
+        val generation =
+            synchronized(Store) {
+                store.clear()
+                Refresher.cancel(app)
+                store.session.value.generation
+            }
+        CoroutineScope(Dispatchers.Default).launch { runCatching { forgetWidgets(app, generation) } }
     }
 
     fun resumeLogouts(ctx: Context) {

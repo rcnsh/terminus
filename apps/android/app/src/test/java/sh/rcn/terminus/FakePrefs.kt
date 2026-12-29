@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 
 internal class FakePrefs : SharedPreferences {
     val values = mutableMapOf<String, Any?>()
+    @Volatile var full = false
 
     override fun getAll(): MutableMap<String, *> = values
 
@@ -46,7 +47,7 @@ internal class FakePrefs : SharedPreferences {
 
             override fun clear() = apply { values.clear() }
 
-            override fun commit() = true
+            override fun commit() = !full
 
             override fun apply() = Unit
         }

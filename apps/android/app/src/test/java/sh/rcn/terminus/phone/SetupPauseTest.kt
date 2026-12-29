@@ -13,9 +13,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Campus
+import sh.rcn.terminus.Leaving
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
+import sh.rcn.terminus.ui.MainViewModel
 import sh.rcn.terminus.ui.Screen
 import sh.rcn.terminus.ui.Showing
 import sh.rcn.terminus.ui.stepForShare
@@ -72,8 +74,8 @@ class SetupPauseTest {
         }
     }
 
-    private fun Phone.startSetup(): FakeConn {
-        vm.start({}, {}) {
+    private fun Phone.startSetup(onMade: () -> Unit = {}): FakeConn {
+        vm.start({}, onMade) {
             val fixtures = File("../../../fixtures/setup")
             SetupList(
                 Campus.parse(JSONObject(File(fixtures, "campus-en.json").readText())),
@@ -108,6 +110,124 @@ class SetupPauseTest {
             assertEquals(listOf("UTOWN"), state.profile?.homeStops)
             vm.start({}, {}) { error("reloaded") }
             assertFalse(Store(app).setupPaused)
+        }
+
+    @Test
+    fun skippingAsTheAccountIsKeptWaitsForTheHomeStopBeforeAskingForTheCard() =
+        phone(null) {
+            val main = MainViewModel(app)
+            val other = MainViewModel(app)
+            try {
+                val making = startSetup(main::accountMade)
+                vm.edit { it.setHomeStops(listOf("UTOWN")) }
+                making.reply.complete(Reply(200, MADE))
+                val end = System.nanoTime() + 5_000_000_000
+                while (token == null) {
+                    check(System.nanoTime() < end)
+                    Pump.run(0)
+                }
+                vm.finishSetup(Leaving.SKIP, main::afterSetup)
+                Net.settle()
+                other.load()
+                Net.settle()
+                val profile = "/api/me/profile"
+                assertTrue(state.setupDone)
+                assertFalse(Store(app).needsSetup)
+                vm.setupLeft()
+                assertNull(state.leaving)
+                val saving = asked(profile)
+                assertEquals("PUT", saving.requestMethod)
+                assertTrue(saving.body.toString().contains("UTOWN"))
+                assertTrue(Net.open().none { it.path == "/api/me/next" })
+                saving.reply.complete(Reply(200, saving.body.toString(), headers = mapOf("etag" to "v2")))
+                Net.settle()
+                val seen = asked(profile)
+                assertTrue(Net.open().none { it.path == "/api/me/next" })
+                answer(seen, 200, seen.body.toString())
+                assertEquals("Bearer A", asked("/api/me/next").props["authorization"])
+            } finally {
+                close(other)
+                close(main)
+            }
+        }
+
+    @Test
+    fun anImportStartedBeforeAccountCreationFinishesComesBeforeTheCard() =
+        phone(null) {
+            val main = MainViewModel(app)
+            try {
+                val making = startSetup(main::accountMade)
+                vm.import("https://example.com")
+                answer(making, 200, MADE)
+                val importing = asked("/api/me/import")
+                vm.finishSetup(Leaving.SKIP, main::afterSetup)
+                Net.settle()
+                assertTrue(Net.open().none { it.path == "/api/me/next" || it.path == "/api/me/day" })
+                val imported = """{"profile":{},"term":"Semester 1","missing":[],"unresolved":[]}"""
+                importing.reply.complete(Reply(200, imported, headers = mapOf("etag" to "v2")))
+                Net.settle()
+                val saving = asked("/api/me/profile")
+                assertEquals("PUT", saving.requestMethod)
+                answer(saving, 200, saving.body.toString())
+                assertEquals("Bearer A", asked("/api/me/next").props["authorization"])
+            } finally {
+                close(main)
+            }
+        }
+
+    @Test
+    fun pausingBeforeTheProfileLoadsKeepsTheOtherWindowsAnswers() =
+        phone("A") {
+            val other = AccountViewModel(app)
+            try {
+                other.openedAfresh()
+                Store(app).rememberSetup(false, true)
+                other.start({}, {})
+                other.pauseSetup()
+                Net.settle()
+                assertTrue(Store(app).setupAnswers)
+            } finally {
+                close(other)
+            }
+        }
+
+    @Test
+    fun finishingInAnotherWindowWaitsForTheFirstWindowsChoices() =
+        phone(null) {
+            val main = MainViewModel(app)
+            val other = AccountViewModel(app)
+            try {
+                answer(startSetup(), 200, MADE)
+                other.start({}, {})
+                vm.edit { it.setHomeStops(listOf("UTOWN")) }
+                Net.settle()
+                val saving = asked("/api/me/profile")
+                other.finishSetup(Leaving.SKIP, main::afterSetup)
+                Net.settle()
+                assertTrue(Net.open().none { it.path == "/api/me/next" || it.path == "/api/me/day" })
+                answer(saving, 200, saving.body.toString())
+                assertEquals("Bearer A", asked("/api/me/next").props["authorization"])
+            } finally {
+                close(other)
+                close(main)
+            }
+        }
+
+    @Test
+    fun aSecondTryAfterTheKeyCouldNotBeKeptCarriesOnWithSetup() =
+        phone(null) {
+            val making = startSetup()
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            app.prefs.full = true
+            answer(making, 200, MADE)
+            app.prefs.full = false
+            assertNull(token)
+            vm.tryAgain()
+            Net.settle()
+            answer(asked("/api/auth/anon"), 200, MADE.replace("\"A\"", "\"A2\""))
+            assertEquals("A2", token)
+            assertFalse(state.setupPaused)
+            assertEquals(listOf("UTOWN"), state.profile?.homeStops)
         }
 
     @Test
