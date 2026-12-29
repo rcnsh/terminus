@@ -641,11 +641,12 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const warned = (a: MeAnswer) => (home ? { ...a, warning: lastBusWarning(a, nowMs) } : a);
   if (v.kind === 'held') return { answer: warned(answer), trip: { key, phase: 'idle', undo, changesAt, wakesAt } };
   const flags = { ...(save ? { planChanged: true } : {}), ...(drop ? { planDropped: true } : {}) };
+  const seenOn = 'seenNow' in v && v.seenNow ? { seenOn: { ...bus!, seen: true as const } } : {};
   switch (v.kind) {
     case 'missed':
       return {
-        answer: fresh,
-        trip: { key, phase: 'missed', undo, ...flags, plan: bus, planChanged: false, changesAt, wakesAt },
+        answer: warned(fresh),
+        trip: { key, phase: 'missed', undo, ...flags, plan: bus, planChanged: false, ...seenOn, changesAt, wakesAt },
       };
     case 'seen':
       return {
@@ -655,13 +656,13 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
           phase: v.on.phase,
           undo,
           plan: v.on.b,
-          ...(v.seenNow ? { seenOn: { ...bus!, seen: true as const } } : {}),
+          ...seenOn,
           changesAt,
           wakesAt,
         },
       };
     case 'gone':
-      return { answer: warned(fresh), trip: { key, phase: v.phase, undo, plan: bus, gone: true, changesAt, wakesAt } };
+      return { answer: warned(fresh), trip: { key, phase: v.phase, undo, plan: bus, gone: true, ...seenOn, changesAt, wakesAt } };
   }
   return {
     answer: warned(answer),

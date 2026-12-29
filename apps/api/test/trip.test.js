@@ -362,12 +362,58 @@ test('/api/me/day: on a trip that changes buses, the row is about the bus the ca
   const still = atStop('KV');
   t.clock(FROZEN_NOW + 39 * 60_000);
   const missed = await t.next(t.phone, still);
-  assert.deepEqual([missed.card.phase, missed.card.gone, missed.card.ride], ['heading', true, null]);
+  assert.deepEqual([missed.card.phase, missed.card.gone, missed.card.ride], ['missed', false, null]);
+  assert.match(missed.card.line, /^Missed it · next \S+ ~?\d\d:\d\d/, 'the change, not the first bus it caught');
   const [row] = (await (await t.call(`/api/me/day${still}`, { token: t.phone })).json()).items;
   assert.equal(row.onBus, undefined);
   assert.ok(missed.leave.at);
   assert.deepEqual([row.leave, row.timing], [missed.leave, missed.timing], 'missed the change: the new way there, as on the card');
   assert.ok(row.line);
+});
+
+test('a miss at the change that first shows the rider caught the first bus is remembered, so it stays a miss', async () => {
+  const t = await setup({ ...PROFILE, manual: [cls(615, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
+  const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString();
+  const change = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(35), arrive: time(50), alightCode: 'UTOWN', rideS: 900 };
+  const plan = { svc: 'K', stop: 'PGP', stopCode: 'PGP', board: time(30), arrive: time(33), alightCode: 'KV', change };
+  const key = `${THU}:615:UTOWN`;
+  await updateTrip(t.env, userOf(t.env), { plans: { [key]: plan }, basis: { [key]: 0 } }, FROZEN_NOW);
+  t.clock(FROZEN_NOW + 38 * 60_000);
+  assert.equal((await t.next(t.phone, atStop('KV'))).card.phase, 'missed');
+  assert.equal((await loadDay(t.env, userOf(t.env), Date.now())).plans[key].seen, true);
+  t.clock(FROZEN_NOW + 45 * 60_000);
+  const later = await t.next(t.phone, atStop('KV'));
+  assert.deepEqual([later.card.phase, later.card.gone], ['missed', false]);
+});
+
+test('on the way home, a missed bus or change still warns that the last bus is near', async () => {
+  const profile = { home: { stops: ['UTOWN'] }, manual: [cls(1260, 'PGP', 'GEA1000 @ PGP')] };
+  const start = FROZEN_NOW + (22 * 60 + 35 - 9 * 60) * 60_000;
+  const time = (min) => new Date(start + min * 60_000).toISOString();
+  const single = { svc: 'D2', stop: 'PGP', stopCode: 'PGP', board: time(4), arrive: time(14), alightCode: 'UTOWN', leave: time(2) };
+  const change = { svc: 'D2', stop: 'PGP', stopCode: 'PGP', board: time(4), arrive: time(14), alightCode: 'UTOWN', rideS: 600 };
+  const two = {
+    svc: 'K',
+    stop: 'Kent Vale',
+    stopCode: 'KV',
+    board: time(-15),
+    arrive: time(-2),
+    alightCode: 'PGP',
+    leave: time(-20),
+    change,
+    seen: true,
+  };
+  for (const [plan, phase] of [
+    [single, 'missed'],
+    [two, 'waiting'],
+  ]) {
+    const t = await setup(profile);
+    await updateTrip(t.env, userOf(t.env), { plans: { 'home:1320': plan }, basis: { 'home:1320': 0 } }, start);
+    t.clock(start + 4 * 60_000 + ASSUME_MS);
+    const { card } = await t.next(t.phone, atStop('PGP'));
+    assert.equal(card.phase, phase);
+    assert.match(card.warning ?? '', /^Last D2 from PGP in \d+ min$/);
+  }
 });
 
 test('once a bus known only by its headway is due, no device makes a leave-by of it, and a miss still says what is next', async () => {

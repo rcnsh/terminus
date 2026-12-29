@@ -183,6 +183,36 @@ test('a trip that changes buses is on the first bus, at the change, then on the 
   assert.equal(await stageAt(plan, end + RIDE_GRACE_MS), 'over');
 });
 
+test('three minutes after the second bus left, a phone still at the change has missed it; one that moved on is on it', async () => {
+  const plan = planOfLeave(TWO_BUS_LEAVE, true, 'CG');
+  const kv = GRAPH.stops.find((s) => s.code === 'KV');
+  const missedAt = board + ASSUME_MS;
+  const kindAt = async (at, ms) => (await tripPhase({ ...onTwo(plan), at }, ms, fixtureFeed().look)).verdict.kind;
+  assert.equal(await kindAt(kv, missedAt - 1), 'seen');
+  assert.equal((await tripPhase({ ...onTwo(plan), at: kv }, missedAt - 1, fixtureFeed().look)).changesAt.at, missedAt);
+  assert.equal(await kindAt(kv, missedAt), 'missed');
+  assert.equal(await kindAt(nowhere, missedAt), 'seen');
+});
+
+test('at the change with the second bus gone, a next bus from that stop is one to wait for, not a miss', async () => {
+  const plan = planOfLeave(TWO_BUS_LEAVE, true, 'CG');
+  const kv = GRAPH.stops.find((s) => s.code === 'KV');
+  const missedAt = board + ASSUME_MS;
+  const from = (leave) => ({
+    ...onTwo(plan),
+    at: kv,
+    planned: async () => ({
+      answer: leaveAt(FROZEN_NOW),
+      bus: { ...plan, seen: true },
+      fresh: { ...leaveAt(leave), stop: { code: 'KV' }, leave: { at: iso(leave), svc: 'P', stopCode: 'KV', board: iso(leave + MIN) } },
+    }),
+  });
+  assert.equal(await phaseAt(from(missedAt + 2 * MIN), missedAt), 'waiting', 'a late second bus, or the next one');
+  const { verdict, changesAt } = await tripPhase(from(missedAt + 20 * MIN), missedAt, fixtureFeed().look);
+  assert.equal(phaseOf(verdict), 'missed', 'nothing to wait for yet');
+  assert.equal(changesAt.at, missedAt + 5 * MIN);
+});
+
 test('a guessed second bus keeps you at the change for a headway, and a later one from the feed for as long as it is due', async () => {
   const plan = planOfLeave(TWO_BUS_LEAVE, true, 'CG');
   const guess = { ...plan, change: { ...plan.change, estimated: true } };
