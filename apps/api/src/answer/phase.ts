@@ -1,10 +1,11 @@
 import type { MeAnswer } from '../types.ts';
-import { type Phase, type Plan, type TripRecord, seenOnBus } from './trip.ts';
+import { type Phase, type Plan, type TripRecord, afterMiss, rideDone, seenOnBus, toLastStop, withWalkOn } from './trip.ts';
 import { haversineM } from '../geo.ts';
+import { WALK } from '../config.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { headwayMs } from './departures.ts';
-import { busToCatch } from './format.ts';
+import { busToCatch, isoSeconds } from './format.ts';
 import { HOME_BY_MIN, LATE_GRACE_MIN } from '../timetable/profile.ts';
 
 export const DUE_MS = 5 * 60_000;
@@ -20,6 +21,14 @@ export function secondLeavesMs(c: Plan): number | null {
   if (!c.estimated) return at;
   return at + headwayMs(GRAPH, c.svc, at);
 }
+
+export function movedTo(c: Plan, board: string): Plan {
+  const { estimated: _guess, live: _live, ...rest } = c;
+  const shift = c.board ? Date.parse(board) - Date.parse(c.board) : 0;
+  return { ...rest, board, ...(c.arrive ? { arrive: isoSeconds(Date.parse(c.arrive) + shift) } : {}) };
+}
+
+export const lastKnown = (c: Plan): Plan => (c.live ? movedTo(c, c.live) : c);
 
 export const takenAsGoneMs = (b: Plan & { board: string }): number => Date.parse(b.latest ?? b.board) + ASSUME_MS;
 
@@ -37,6 +46,7 @@ interface Where {
   decided: boolean;
   atStop(code: string): boolean;
   onBus(b: Plan, ms: number): boolean;
+  caughtAt(b: Plan, ms: number): string | null;
 }
 
 function whereOf({ lat, lon }: At): Where {
@@ -58,6 +68,11 @@ function whereOf({ lat, lon }: At): Where {
       else notOn.add(b);
       return yes;
     },
+    caughtAt(b, ms) {
+      if (!w.onBus(b, ms)) return null;
+      const rodeMs = (rideDone(b, lat!, lon!, ms) ?? 0) * (b.rideS ?? 0) * 1000;
+      return isoSeconds(Math.max(Date.parse(b.board!), ms - Math.max(rodeMs, ASSUME_MS)));
+    },
   };
   return w;
 }
@@ -66,6 +81,8 @@ export interface TripPlan {
   fresh: MeAnswer;
   answer: MeAnswer;
   bus: Plan | null;
+  made?: Plan | null;
+  missed?: Plan;
 }
 
 export interface TripIn {
@@ -82,9 +99,10 @@ export type Verdict =
   | { kind: 'home' }
   | { kind: 'there' }
   | { kind: 'held' }
-  | { kind: 'missed'; seenNow?: boolean }
-  | { kind: 'seen'; on: Aboard; seenNow: boolean }
-  | { kind: 'gone'; phase: Phase; seenNow?: boolean }
+  | { kind: 'missed' }
+  | { kind: 'lost'; phase: 'waiting' | 'missed'; bus: Plan }
+  | { kind: 'seen'; on: Aboard; seenNow: boolean; bus: Plan }
+  | { kind: 'gone'; phase: Phase }
   | { kind: 'plan'; phase: Phase };
 
 export function phaseOf(v: Verdict): Phase {
@@ -99,6 +117,7 @@ export function phaseOf(v: Verdict): Phase {
       return 'missed';
     case 'seen':
       return v.on.phase;
+    case 'lost':
     case 'gone':
     case 'plan':
       return v.phase;
@@ -189,10 +208,17 @@ function remembered(look: Lookups): { now: Lookups; later: Lookups } {
       nextArrival: (b) => keep('next', b, () => look.nextArrival(b)),
     },
     later: {
-      secondBus: (b) => kept('second', b, { change: b.change!, live: false }),
+      secondBus: (b) => kept('second', b, { change: lastKnown(b.change!), live: false }),
       nextArrival: (b) => kept('next', b, null),
     },
   };
+}
+
+export function lastSeenAt(at: At, plan: Plan | undefined): At {
+  const missed = at.lat === null || at.lon === null ? plan?.missed : undefined;
+  const code = missed && (leftAtStop(plan!, missed) ?? missed.stopCode);
+  const stop = code ? indexGraph(GRAPH).byCode.get(code) : undefined;
+  return stop ? { lat: stop.lat, lon: stop.lon } : at;
 }
 
 export async function tripPhase(
@@ -203,13 +229,14 @@ export async function tripPhase(
   const feed = remembered(look);
   let planned: Promise<TripPlan> | undefined;
   const asNow: TripIn = { ...t, planned: () => (planned ??= t.planned()) };
-  let seenNow = false;
+  let was: Verdict | undefined;
   const asLater: TripIn = {
     ...t,
     planned: async () => {
       if (!planned) throw new NotPlanned();
       const p = await planned;
-      return seenNow && p.bus ? { ...p, bus: { ...p.bus, seen: true } } : p;
+      if (was?.kind === 'lost') return { fresh: p.fresh, answer: p.fresh, bus: afterMiss(p.made, was.bus), missed: was.bus };
+      return was?.kind === 'seen' && was.seenNow ? { ...p, bus: { ...was.bus, seen: true }, missed: undefined } : p;
     },
   };
   let first = true;
@@ -218,9 +245,8 @@ export async function tripPhase(
     async (c) => {
       if (!first) return phaseAt(asLater, here, c, feed.later);
       first = false;
-      const v = await phaseAt(asNow, here, c, feed.now);
-      seenNow = 'seenNow' in v && v.seenNow === true;
-      return v;
+      was = await phaseAt(asNow, here, c, feed.now);
+      return was;
     },
     nowMs,
     (a, b) => shown(a) === shown(b),
@@ -261,62 +287,75 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
   if (t.home && w.located) w.decided = true;
   else if (t.home && c.reached(t.home.homeBy ?? t.home.lastEndMs + HOME_BY_MIN * 60_000)) return { kind: 'home' };
 
-  const { fresh, answer, bus } = await t.planned();
+  const { fresh, answer, bus, missed } = await t.planned();
   if (fresh.arrived && t.classAtMs != null && !c.reached(t.classAtMs)) return { kind: 'there' };
   if (t.home && !c.reached(t.home.lastEndMs)) return { kind: 'held' };
 
+  if (missed && !answer.arrived && !(bus?.board && c.reached(Date.parse(bus.board)))) {
+    const at = w.caughtAt(missed, c.ms);
+    const caught = at && movedTo(missed, at);
+    const on = caught && (await onBus(toLastStop(caught), w, c, look, caught.walkOnS));
+    if (on && 'phase' in on) return { kind: 'seen', on, seenNow: true, bus: caught };
+  }
   if (bus?.board && !answer.arrived && c.reached(Date.parse(bus.board) + ASSUME_MS)) {
     const gone = c.reached(takenAsGoneMs({ ...bus, board: bus.board }));
-    if (gone && phaseFor(answer, c, w) === 'waiting') return { kind: 'missed' };
+    if (gone && !bus.seen && phaseFor(answer, c, w) === 'waiting') return { kind: 'missed' };
     const onSecond = (b: Plan) => Boolean(b.change?.board && c.reached(Date.parse(b.change.board)) && w.onBus(b.change, c.ms));
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
-      const on = await onBus(bus, w, c, look);
-      if (on === 'missed')
-        return phaseFor(fresh, c, w) === 'waiting' ? { kind: 'gone', phase: 'waiting', seenNow } : { kind: 'missed', seenNow };
-      if (on) return { kind: 'seen', on, seenNow };
+      const on = await onBus(toLastStop(bus), w, c, look, bus.walkOnS);
+      if (on && 'missed' in on)
+        return { kind: 'lost', phase: phaseFor(fresh, c, w) === 'waiting' ? 'waiting' : 'missed', bus: withWalkOn(on.missed, bus.walkOnS) };
+      if (on) return { kind: 'seen', on, seenNow, bus };
     }
     if (gone) {
       const phase = phaseFor(fresh, c, w);
       return { kind: 'gone', phase: phase === 'idle' || phase === 'due' ? 'heading' : phase };
     }
   }
-  return { kind: 'plan', phase: phaseFor(answer, c, w) };
+  const phase = phaseFor(answer, c, w, missed && !w.located ? leftAtStop(bus, missed) : undefined);
+  return { kind: 'plan', phase: phase === 'idle' && missed ? 'missed' : phase };
 }
 
-function phaseFor(a: MeAnswer, c: Clock, w: Where): Phase {
+const leftAtStop = (bus: Plan | null, missed: Plan): string | undefined =>
+  bus?.stopCode === missed.stopCode || (bus?.located && (bus.walkS ?? Infinity) <= AT_STOP_M / WALK.speedMs) ? bus?.stopCode : undefined;
+
+function phaseFor(a: MeAnswer, c: Clock, w: Where, lastAt?: string): Phase {
   if (a.arrived) return 'arrived';
   const leaveAt = a.leave?.at ? Date.parse(a.leave.at) : null;
   const bus = busToCatch(a);
   const code = bus?.stopCode ?? a.stop.code;
-  if (code && bus?.svc && w.atStop(code) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true))) return 'waiting';
+  if (code && bus?.svc && (code === lastAt || w.atStop(code)) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true)))
+    return 'waiting';
   if (leaveAt === null) return 'idle';
   if (c.reached(leaveAt, true)) return 'heading';
   if (c.reached(leaveAt - DUE_MS, true)) return 'due';
   return 'idle';
 }
 
-async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<Aboard | 'missed' | null> {
+async function onBus(b: Plan, w: Where, c: Clock, look: Lookups, walkOnS = 0): Promise<Aboard | { missed: Plan } | null> {
   const second = b.change;
   if (second) {
     if (!b.arrive || !c.reached(Date.parse(b.arrive))) return { phase: 'riding', b };
     const fed = await look.secondBus(b);
     const gone = secondLeavesMs(fed.change);
     if (gone === null || !c.reached(gone + CHANGE_GRACE_MS)) return { phase: 'waiting', b: { ...b, change: fed.change }, live: fed.live };
-    if (second.stopCode && w.atStop(second.stopCode) && c.reached(gone + ASSUME_MS)) return 'missed';
-    return onBus(fed.change, w, c, look);
+    if (second.stopCode && w.atStop(second.stopCode) && c.reached(gone + ASSUME_MS)) return { missed: fed.change };
+    return onBus(fed.change, w, c, look, walkOnS);
   }
   if (b.arrive === null || !c.reached(Date.parse(b.arrive))) return { phase: 'riding', b };
-  if (c.reached(Date.parse(b.arrive) + RIDE_GRACE_MS)) return null;
+  const roomMs = Date.parse(b.arrive) + walkOnS * 1000;
+  if (!c.reached(roomMs)) return { phase: 'riding', b: { ...b, arrive: null } };
+  if (c.reached(roomMs + RIDE_GRACE_MS)) return null;
   return { phase: 'riding', b: { ...b, arrive: await look.nextArrival(b) } };
 }
 
 const NO_BOARDS: Lookups = {
-  secondBus: async (b) => ({ change: b.change!, live: false }),
+  secondBus: async (b) => ({ change: lastKnown(b.change!), live: false }),
   nextArrival: async () => null,
 };
 
 export async function rideNow(b: Plan, at: At, nowMs: number): Promise<Aboard | null> {
-  const on = await onBus(b, whereOf(at), noting(nowMs, new Map()), NO_BOARDS);
-  return on === 'missed' ? null : on;
+  const on = await onBus(toLastStop(b), whereOf(at), noting(nowMs, new Map()), NO_BOARDS, b.walkOnS);
+  return on && 'phase' in on ? on : null;
 }

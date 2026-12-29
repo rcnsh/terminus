@@ -1,6 +1,6 @@
 import { loadCalendar } from '../timetable/calendarsync.ts';
 import type { Env } from '../types.ts';
-import { type Plan, type DayRecord, type TripUpdate, endOfDayMs, sgtDate, tripRev } from '../answer/trip.ts';
+import { type Plan, type DayRecord, type TripUpdate, endOfDayMs, missOnly, sgtDate, tripRev } from '../answer/trip.ts';
 import type { MeDeps } from '../answer/answer.ts';
 import { answerWake, loadWake, nudgeOf } from '../answer/rider.ts';
 import { type Delivered, nudgeUser, pushEnabled, retryLiveStart, updateLive } from './push.ts';
@@ -150,8 +150,8 @@ export class Trip {
       else delete steps[key];
       next.steps = steps;
       if (next.plans?.[key]) {
-        const { [key]: _old, ...plans } = next.plans;
-        next.plans = plans;
+        const { [key]: old, ...plans } = next.plans;
+        next.plans = old.missed ? { ...plans, [key]: missOnly(old.missed) } : plans;
       }
       bump(next, key);
       changed = true;

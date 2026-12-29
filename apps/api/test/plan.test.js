@@ -171,3 +171,22 @@ test("a plan made without a location gives way to the phone's, past its leave-by
     'a device without a location still says it',
   );
 });
+
+test('after a missed change the saved next bus follows the feed only until it leaves', () => {
+  const at = (min) => new Date(Date.parse('2026-08-27T01:45:00Z') + min * 60_000).toISOString();
+  const missed = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: at(-10), arrive: at(5) };
+  const next = (min) => ({
+    svc: 'R1',
+    stop: 'Kent Vale',
+    stopCode: 'KV',
+    leave: at(min),
+    board: at(min),
+    arrive: at(min + 3),
+    located: true,
+    missed,
+  });
+  const choose = (nowMin) =>
+    choosePlan({ stored: next(0), made: next(2), located: true, atItsStop: true, classAtMs: null, nowMs: Date.parse(at(nowMin)) });
+  assert.deepEqual([choose(-1).bus.board, choose(-1).save], [at(2), true]);
+  assert.deepEqual([choose(1).bus.board, choose(1).save], [at(0), false], 'it left: the one two minutes later is another bus');
+});

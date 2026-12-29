@@ -3,11 +3,12 @@ import type { StepTarget } from './step.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { sgtDate } from '../timetable/calendar.ts';
+import { HOME_BY_MIN } from '../timetable/profile.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
 import { alongNear } from '../map/buses.ts';
-import { shortStop } from './format.ts';
+import { isoSeconds, shortStop } from './format.ts';
 import { inBackground, timed } from '../timing.ts';
 import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, SEED_REV, distrustDayRow, readsDayRows, writeDayRow } from './triprow.ts';
@@ -36,7 +37,21 @@ export interface Plan {
   seen?: true;
   change?: Plan;
   crossS?: number;
+  live?: string;
+  missed?: Plan;
+  walkOnS?: number;
 }
+
+export const afterMiss = (made: Plan | null | undefined, missed: Plan): Plan | null => (made ? { ...made, missed } : null);
+
+export const missOnly = (missed: Plan): Plan => ({
+  svc: missed.svc,
+  stop: missed.stop,
+  ...(missed.stopCode ? { stopCode: missed.stopCode } : {}),
+  board: null,
+  arrive: missed.arrive,
+  missed,
+});
 
 export function isHomeKey(key: string): boolean {
   return key.startsWith('home:') || key.startsWith('gap-home:');
@@ -95,6 +110,17 @@ export function offStop(b: Plan): string | null {
   return s ? shortStop(s.name) : null;
 }
 
+export function toLastStop({ walkOnS, ...b }: Plan): Plan {
+  if (!walkOnS) return b;
+  const off = (iso: string | null) => (iso ? isoSeconds(Date.parse(iso) - walkOnS * 1000) : null);
+  return b.change ? { ...b, change: { ...b.change, arrive: off(b.change.arrive) } } : { ...b, arrive: off(b.arrive) };
+}
+
+export function withWalkOn(b: Plan, walkOnS = 0): Plan {
+  if (!walkOnS || !b.arrive) return b;
+  return { ...b, arrive: isoSeconds(Date.parse(b.arrive) + walkOnS * 1000), walkOnS };
+}
+
 export const tripEnd = (b: Plan): string | null => (b.change ? b.change.arrive : b.arrive);
 
 export function secondBusOf(l: Pick<Leave, 'change' | 'arrive' | 'off' | 'offCode' | 'toCode'>, alightCode: string): Plan | undefined {
@@ -137,26 +163,29 @@ export function rideOf(b: Plan): Ride | null {
   };
 }
 
-export function seenOnBus(b: Plan, lat: number, lon: number, nowMs: number): boolean {
-  if (!b.board || !b.stopCode || !b.alightCode || b.paid) return false;
+export const seenOnBus = (b: Plan, lat: number, lon: number, nowMs: number): boolean => rideDone(b, lat, lon, nowMs) !== null;
+
+export function rideDone(b: Plan, lat: number, lon: number, nowMs: number): number | null {
+  if (!b.board || !b.stopCode || !b.alightCode || b.paid) return null;
   const idx = indexGraph(GRAPH);
   const r = idx.routes.get(b.svc);
   const stop = idx.byCode.get(b.stopCode);
   const span = rideSpan(idx, b.svc, b.stopCode, b.alightCode);
   const shape = shapeFor(b.svc, GRAPH.routes?.[b.svc] ?? []);
-  if (!r || !stop || !span || span.hops === 0 || !shape) return false;
+  if (!r || !stop || !span || span.hops === 0 || !shape) return null;
   const walked = (WALK_MAX_MS * Math.max(0, nowMs - Date.parse(b.board))) / 1000 + MAX_FIX_ACC_M;
-  if (haversineM(lat, lon, stop.lat, stop.lon) <= walked) return false;
+  if (haversineM(lat, lon, stop.lat, stop.lon) <= walked) return null;
   const start = shape.at[span.i];
   const lap = r.loop ? shape.at[r.seq.length] : undefined;
   const end = span.i + span.hops;
   const rideM = end < shape.at.length ? shape.at[end] - start : lap !== undefined ? lap - start + shape.at[end - r.seq.length] : null;
-  if (rideM === null) return false;
+  if (rideM === null) return null;
   const ahead = (m: number) => (m >= start ? m - start : lap !== undefined ? lap - start + m : Infinity);
   const behind = (m: number) => (m <= start ? start - m : lap !== undefined ? start + lap - m : Infinity);
   const near = alongNear(shape, lat, lon, ON_RIDE_M);
-  if (near.some((m) => ahead(m) <= walked || behind(m) <= walked)) return false;
-  return near.some((m) => ahead(m) <= rideM);
+  if (near.some((m) => ahead(m) <= walked || behind(m) <= walked)) return null;
+  const doneM = Math.min(...near.map(ahead));
+  return doneM <= rideM ? doneM / rideM : null;
 }
 
 export interface TripRecord {
@@ -224,7 +253,7 @@ export function dayState(day: DayRecord | null): {
   }
   for (const [k, plan] of Object.entries(day?.plans ?? {})) {
     const end = tripEnd(plan);
-    if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + HOME_GRACE_MS);
+    if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + (plan.board ? HOME_GRACE_MS : HOME_BY_MIN * 60_000));
   }
   return { skipped, done, homeBy, away };
 }
