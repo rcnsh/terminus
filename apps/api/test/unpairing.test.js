@@ -197,8 +197,8 @@ async function pairingBrowser(w) {
 
 test('a browser whose pairing reply was lost keeps its own setup and its cookie', async () => {
   const w = world();
-  const { phone, old, left } = await pairingBrowser(w);
-  assert.equal((await w.ask('/api/me', phone)).body.devices, 2, 'the server paired it');
+  const { old, left } = await pairingBrowser(w);
+  assert.equal(w.rows('SELECT 1 FROM sessions WHERE unused = 1').length, 1, 'the server paired it');
   assert.equal(await status(w, old), 200);
   assert.ok(w.users().includes(left));
   assert.deepEqual(w.cleared, []);
@@ -212,7 +212,7 @@ test('a browser that pairs again after a lost reply takes one place, not two', a
   assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 200);
   const again = await redeemInBrowser(w.env, await codeFrom(w.env, phone), old);
   assert.equal(again.status, 200);
-  assert.equal((await devicesOf(w, phone)).length, 5, 'before the new cookie is used');
+  assert.equal(w.rows('SELECT 1 FROM sessions WHERE unused = 1').length, 1, 'before the new cookie is used');
   assert.equal(await status(w, { cookie: cookieOf(again) }), 200);
   assert.equal((await w.ask('/api/me', phone)).body.devices, 5);
   assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 409, 'the place is taken');
@@ -226,13 +226,12 @@ test('whichever pairing cookie a browser is left with works, and the others end 
     const left = await userOf(w.env, old.cookie);
     const joined = [];
     for (const by of setups) joined.push({ cookie: cookieOf(await redeemInBrowser(w.env, await codeFrom(w.env, by), old)) });
-    const other = await userOf(w.env, joined[1 - kept].cookie);
-    await w.ask('/api/auth/logout', setups[1 - kept], 'POST');
-    assert.ok(w.users().includes(other), 'held by the cookie nobody has used yet');
     assert.equal(await status(w, joined[kept]), 200);
     assert.equal(await status(w, joined[1 - kept]), 401);
-    assert.deepEqual(w.cleared.toSorted(), [left, other].toSorted());
+    assert.deepEqual(w.cleared, [left]);
     assert.equal((await w.ask('/api/me', setups[kept])).body.devices, 2);
+    assert.equal((await w.ask('/api/me', setups[1 - kept])).body.devices, 1);
+    assert.equal(w.rows('SELECT 1 FROM sessions').length, 3);
   }
 });
 

@@ -53,7 +53,7 @@ const FIX_AGE_MS = 70_000;
 const PANE_IN_MS = 700;
 const AHEAD_WAIT_MS = 60_000;
 const RECIPE = 'Debug, -O, whole module, no debug dylib';
-const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN', 'EMAIL'].map((name) => `TERMINUS_${name}`);
+const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN'].map((name) => `TERMINUS_${name}`);
 
 const NAMES = {
   start: 'launch to the first frame, from didFinishLaunching',
@@ -307,13 +307,13 @@ class Bench {
   }
 
   async signIn() {
-    const { token, email } = await askJson({ port: STUB, method: 'POST', path: '/__stub/session' });
+    const { token } = await askJson({ port: STUB, method: 'POST', path: '/__stub/session' });
     this.token = token;
-    await this.phone.env({ RESET: '1', TOKEN: token, EMAIL: email });
+    await this.phone.env({ RESET: '1', TOKEN: token });
     const since = await this.relaunch();
     await this.phone.mark('launch_fresh_card', since);
     await this.link.quiet();
-    await this.phone.env({ RESET: null, TOKEN: null, EMAIL: null });
+    await this.phone.env({ RESET: null, TOKEN: null });
   }
 
   async openSignedIn(classInMin = 50) {
@@ -373,7 +373,7 @@ const setup = {
     await b.setClock();
     await b.settle();
     await Phone.drive('settings', 'clear-app-state', APP);
-    await b.phone.env({ RESET: '1', TOKEN: null, EMAIL: null });
+    await b.phone.env({ RESET: '1', TOKEN: null });
     const opened = await b.phone.mark('launch_first_frame', await b.relaunch());
     const launch = await b.took(sinceLaunched(opened));
     await b.handOver(id('welcome.start'));
@@ -656,7 +656,7 @@ async function onlyBooted() {
 }
 
 async function prepare(phone) {
-  await phone.env({ API_BASE: SERVER, LANG: 'en', BENCH: '1', RESET: '1', TOKEN: null, EMAIL: null });
+  await phone.env({ API_BASE: SERVER, LANG: 'en', BENCH: '1', RESET: '1', TOKEN: null });
   await phone.checkServer();
   await phone.simctl('install', resolve(o.app));
   await phone.simctl('privacy', 'grant', 'location', APP);

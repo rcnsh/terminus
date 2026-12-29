@@ -84,7 +84,7 @@ test('a restore whose reply was lost is tried again without leaving a second dev
   const ticket = await ticketFor(w, old);
   const lost = (await restore(w, ticket)).body;
   const got = (await restore(w, ticket)).body;
-  assert.equal((await devicesOf(w, old)).length, 2);
+  assert.equal(w.rows('SELECT 1 FROM sessions').length, 2);
   assert.equal(await status(w, lost), 401);
   assert.equal(await status(w, got), 200);
   assert.equal((await restore(w, lost.ticket)).status, 400);
@@ -121,6 +121,28 @@ test('only a phone’s app keeps a ticket, and a Watch trades none', async () =>
   const ticket = await ticketFor(w, phone);
   assert.equal((await restore(w, ticket, WATCH, 'Apple Watch')).status, 400);
   assert.equal((await restore(w, ticket, ANDROID, 'Pixel 11')).status, 200);
+});
+
+test('only a phone trades a ticket, by its header or its platform', async () => {
+  const w = world();
+  const ticket = await ticketFor(w, { token: await startOn(w.env) });
+  const before = w.everything();
+  const ONLY = { error: 'only a phone can use a restore ticket' };
+  for (const [headers, platform] of [
+    [MAC, undefined],
+    [MAC, 'ios'],
+    [WATCH, undefined],
+    [{}, 'mac'],
+    [{}, 'web'],
+    [{}, undefined],
+  ]) {
+    const got = await w.ask('/api/restore', { headers }, 'POST', { ticket, platform });
+    assert.deepEqual([got.status, got.body], [400, ONLY], JSON.stringify([headers, platform]));
+  }
+  const zh = await restore(w, ticket, { ...MAC, 'accept-language': 'zh-CN' });
+  assert.match(zh.body.error, /[\u4e00-\u9fff]/);
+  assert.deepEqual(w.everything(), before);
+  assert.equal((await w.ask('/api/restore', {}, 'POST', { ticket, platform: 'android' })).status, 200);
 });
 
 test('a missing, made-up or malformed ticket is refused, in the reader’s language', async () => {

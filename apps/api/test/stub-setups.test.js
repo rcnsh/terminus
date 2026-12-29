@@ -3,8 +3,20 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
 import { ANDROID, IPHONE, MAC, WATCH, redeem, redeemInBrowser, send } from './_caller.mjs';
+import { openSession } from '../src/accounts/accounts.ts';
 import { devicesOf, world } from './_setups.mjs';
-import { CALLERS, FIXED_CODES, SETUPS, makeCode, makeSetup, makeTicket, seedCodes, setupAsked } from '../scripts/dev/stub-setups.mjs';
+import {
+  CALLERS,
+  FIXED_CODES,
+  RIDER,
+  SETUPS,
+  makeCode,
+  makeSetup,
+  makeTicket,
+  riderProfile,
+  seedCodes,
+  setupAsked,
+} from '../scripts/dev/stub-setups.mjs';
 
 const PROFILE = { gapHours: 3 };
 const asked = (query) => setupAsked(new URLSearchParams(query));
@@ -58,4 +70,35 @@ test('the stub gives out codes and restore tickets that the Worker takes, and no
   assert.equal(await trade({}), 200);
   assert.equal(await trade({ devices: 'full', platform: 'android' }), 409);
   assert.equal(await trade({ platform: 'mac' }), null);
+});
+
+test('the stub’s test rider is put back with its first profile once its last device has gone', async () => {
+  const w = world();
+  assert.deepEqual(riderProfile(w.db, PROFILE), PROFILE);
+  w.db._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify({ gapHours: 5 }), RIDER);
+  assert.equal(riderProfile(w.db, PROFILE).gapHours, 5, 'what it saved is kept while it is there');
+  const token = await openSession(w.db, RIDER, 'device', 'Stub device', FROZEN_NOW);
+  await w.ask('/api/auth/logout', { token }, 'POST');
+  assert.deepEqual(w.users(), []);
+  assert.deepEqual(riderProfile(w.db, PROFILE), PROFILE);
+  const again = await openSession(w.db, RIDER, 'device', 'Stub device', FROZEN_NOW);
+  assert.equal((await w.ask('/api/me/profile', { token: again })).body.gapHours, 3);
+});
+
+test('seeding the stub’s codes again puts back the used ones and leaves the others', async () => {
+  const w = world();
+  await seedCodes(w.db, PROFILE, FROZEN_NOW);
+  const codes = () => Object.fromEntries(w.rows('SELECT code, user_id FROM pair_codes').map((r) => [r.code, r.user_id]));
+  const first = codes();
+  assert.equal((await redeem(w.env, 'TEST67')).status, 200);
+  assert.equal((await redeemInBrowser(w.env, 'TEST22')).status, 200);
+  await seedCodes(w.db, PROFILE, FROZEN_NOW);
+  const second = codes();
+  assert.deepEqual(
+    FIXED_CODES.map(({ code }) => code).filter((code) => first[code] !== second[code]),
+    ['TEST67', 'TEST22'],
+  );
+  assert.equal((await redeem(w.env, 'TEST67')).status, 200);
+  assert.equal((await redeemInBrowser(w.env, 'TEST22')).status, 200);
+  assert.equal((await redeem(w.env, 'TEST55')).status, 409);
 });

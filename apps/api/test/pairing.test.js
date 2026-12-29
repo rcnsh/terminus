@@ -68,7 +68,7 @@ test('a browser and an unnamed device are named in the reader’s language', asy
   const w = world();
   const phone = { token: await startOn(w.env, ANDROID, '') };
   await joinInBrowser(w.env, phone);
-  await redeemInBrowser(w.env, await codeFrom(w.env, phone), { headers: { 'user-agent': 'curl/8' } });
+  await joinInBrowser(w.env, phone, { headers: { 'user-agent': 'curl/8' } });
   const named = async (headers) => (await devicesOf(w, { ...phone, headers })).map((d) => d.name);
   assert.deepEqual(await named({}), ['Android phone', 'Safari on Mac', 'Browser']);
   assert.deepEqual(await named({ 'accept-language': 'zh-CN' }), ['Android 手机', 'Mac 上的 Safari', '浏览器']);
@@ -150,7 +150,7 @@ test('of two devices redeeming one code at once, one gets in', async () => {
     const got = await overlapping(w, [() => redeem(w.env, code), () => second(w.env, code)]);
     assert.deepEqual(got.map((r) => r.status).toSorted(), [200, 400]);
   }
-  assert.equal((await w.ask('/api/me', phone)).body.devices, 3);
+  assert.equal(w.rows('SELECT 1 FROM sessions').length, 3);
 });
 
 test('of two devices racing for the last place, one gets in, by a code or by a restore ticket', async () => {
@@ -159,9 +159,9 @@ test('of two devices racing for the last place, one gets in, by a code or by a r
   await w.ask('/api/auth/logout', last, 'POST');
   const { ticket } = (await w.ask('/api/me/restore-ticket', phone, 'POST')).body;
   const code = await codeFrom(w.env, phone);
-  const got = await overlapping(w, [() => redeem(w.env, code), () => w.ask('/api/restore', {}, 'POST', { ticket })]);
+  const got = await overlapping(w, [() => redeem(w.env, code), () => w.ask('/api/restore', { headers: IPHONE }, 'POST', { ticket })]);
   assert.deepEqual(got.map((r) => r.status).toSorted(), [200, 409]);
-  assert.equal((await w.ask('/api/me', phone)).body.devices, 5);
+  assert.equal(w.rows('SELECT 1 FROM sessions').length, 5);
 });
 
 test('a pairing that fails in the database changes nothing, and the code still works', async () => {
@@ -207,12 +207,20 @@ test('a Watch pairs only with a code its iPhone made, and takes no notice of any
     assert.deepEqual([checked.status, checked.body], [400, { error: WRONG }]);
     const res = await redeem(w.env, code, WATCH, 'Apple Watch');
     assert.deepEqual([res.status, await res.json()], [400, { error: WRONG }]);
-    assert.equal((await redeem(w.env, code)).status, 200, 'the code is still there for a phone');
-    const joined = (await devicesOf(w, iphone)).at(-1);
-    await w.ask(`/api/me/devices/${joined.id}`, iphone, 'DELETE');
+    const joined = await redeem(w.env, code);
+    assert.equal(joined.status, 200, 'the code is still there for a phone');
+    await w.ask('/api/auth/logout', { token: (await joined.json()).token }, 'POST');
   }
-  assert.equal((await redeem(w.env, await codeFrom(w.env, iphone), WATCH, 'Apple Watch')).status, 200);
+  assert.ok(await pairWatch(w.env, iphone));
   assert.equal((await devicesOf(w, iphone)).filter((d) => d.watch).length, 1);
+});
+
+test('a Watch counts itself among the devices no more on its first request than later', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const { token } = await (await redeem(w.env, await codeFrom(w.env, phone), WATCH, 'Apple Watch')).json();
+  assert.equal((await w.ask('/api/me', { token })).body.devices, 1);
+  assert.equal((await w.ask('/api/me', { token })).body.devices, 1);
 });
 
 test('five Watches at most, counted apart from the devices', async () => {

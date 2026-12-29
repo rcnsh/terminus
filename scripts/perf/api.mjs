@@ -71,7 +71,9 @@ const WATCH = { 'x-terminus-client': 'ios-watch/3.12.2' };
 const as = (token) => ({ token });
 const newPhone = async () => (await direct('POST', '/api/auth/anon', { body: { platform: 'ios' } })).token;
 const pairCode = async () => ({ body: { code: (await direct('POST', '/api/me/pair-code', as(await newPhone()))).code, name: 'Perf' } });
-const restoreTicket = async () => ({ body: { ticket: (await direct('POST', '/api/me/restore-ticket', as(await newPhone()))).ticket } });
+const restoreTicket = async () => ({
+  body: { ticket: (await direct('POST', '/api/me/restore-ticket', as(await newPhone()))).ticket, platform: 'ios' },
+});
 
 const get = (path, token = STUDENT) => ({ key: `GET ${path}`, method: 'GET', path, token });
 const send = (method, path, more = {}) => ({ key: `${method} ${path}`, method, path, token: STUDENT, ...more });
