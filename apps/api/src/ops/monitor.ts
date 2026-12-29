@@ -8,7 +8,7 @@ import { KV_APP_VERSION, UpstreamRejected, appVersion } from '../feeds/auth.ts';
 import { autoUpdateVersion, type AutoResult } from '../feeds/appversion.ts';
 import { calendarThrough, semesterSoon, termFrom, termName } from '../timetable/calendar.ts';
 import { CALENDAR_DATA_KEY, loadCalendar, refreshCalendar } from '../timetable/calendarsync.ts';
-import { ACCOUNT_TTL, KV_MIN_CLIENT } from '../accounts/accounts.ts';
+import { KV_MIN_CLIENT } from '../accounts/accounts.ts';
 import { mail } from './mail.ts';
 import { copyFromKv } from '../kvcopies.ts';
 import { type Notice, pushEnabled, remindUser } from '../push/push.ts';
@@ -18,7 +18,7 @@ import { isBeta, siteOrigin } from '../origin.ts';
 import { ensureRecorder } from '../map/timelapse.ts';
 import { logCronError } from './analytics.ts';
 import { ACCOUNTS_PER_MINUTE, DB_ALERT_BYTES, DB_MAX_BYTES, gigabytes, newAccountsFill, readSize } from './dbsize.ts';
-import { EVERY_RUN, SWEEP_BUDGET_MS, clearDaily, clearOld } from './sweeps.ts';
+import { EVERY_RUN, IDLE_DAYS, IDLE_MS, SWEEP_BUDGET_MS, clearDaily, clearOld } from './sweeps.ts';
 import { recordActive } from './usage.ts';
 import { type Feed, lastBreakerOpen, breakerError, tripMinutes } from '../feeds/feedwatch.ts';
 import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../timing.ts';
@@ -312,7 +312,7 @@ export const DELETE_IDLE_SQL = `DELETE FROM users WHERE id IN (
 ) RETURNING id`;
 
 export async function deleteIdleAccounts(env: Env, nowMs: number, until = Date.now() + SWEEP_BUDGET_MS): Promise<number> {
-  const slice = env.DB!.prepare(DELETE_IDLE_SQL).bind(nowMs - ACCOUNT_TTL.anonIdleMs, IDLE_SWEEP.slice);
+  const slice = env.DB!.prepare(DELETE_IDLE_SQL).bind(nowMs - IDLE_MS, IDLE_SWEEP.slice);
   let deleted = 0;
   for (let i = 0; i < IDLE_SWEEP.slices && Date.now() < until && callsLeft() > IDLE_SWEEP.slice; i++) {
     const { results } = await slice.all<{ id: string }>();
@@ -353,7 +353,7 @@ export async function checkDatabaseSize(env: Env, bytes: number | null, nowMs: n
       `The database holds ${gigabytes(bytes)}. D1 allows ${gigabytes(DB_MAX_BYTES)} and that limit can't be raised. A full database takes no new accounts, paired devices or saved changes.`,
       `Look at how many accounts there are on the dashboard, under Accounts: ${siteOrigin(env)}/admin/#/accounts`,
       `If new ones are pouring in, it is a flood. New accounts alone, ${ACCOUNTS_PER_MINUTE} a minute and each as full as it can be, would fill the rest in ${newAccountsFill(bytes)}. Accounts already made can fill it faster, and so can a flood through more than one Cloudflare location.`,
-      'From apps/api, lower the limits on new accounts (RL_ANON and RL_ANON_IP in cloudflare.config.ts) and deploy. That does not slow accounts already made. The cron deletes accounts unused for 60 days by itself; newer ones have to be deleted by hand.',
+      `From apps/api, lower the limits on new accounts (RL_ANON and RL_ANON_IP in cloudflare.config.ts) and deploy. That does not slow accounts already made. The cron deletes accounts unused for ${IDLE_DAYS} days by itself; newer ones have to be deleted by hand.`,
       'If not, terminus has grown: move what takes the most room out of the database before it is full.',
     ].join('\n\n'),
   );

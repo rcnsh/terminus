@@ -50,7 +50,7 @@ const ROWS = {
   'idle devices': {
     table: 'sessions',
     add: (i, old) =>
-      `(token_hash, user_id, kind, created, last_seen) ${upTo(i)} SELECT 'd${old}' || i, 'u' || i, 'device', 0, ${NOW - 90 * DAY} ${old ? '- 1' : ''} FROM k`,
+      `(token_hash, user_id, kind, created, last_seen) ${upTo(i)} SELECT 'd${old}' || i, 'u' || i, 'device', 0, ${NOW - 150 * DAY} ${old ? '- 1' : ''} FROM k`,
   },
   'trip history': {
     table: 'trip_outcomes',
@@ -93,11 +93,11 @@ test('the most rows a slice may take stay far below what D1 refuses, and none ma
 
 test('a day of browser accounts made at the limit, their sessions all expired: never refused, and the rest goes meanwhile', async () => {
   const { env, db, seen } = world();
-  const then = NOW - 31 * DAY;
+  const then = NOW - 151 * DAY;
   accounts(db, 'w', PER_DAY, { seen: then });
   db.exec(
     `INSERT INTO sessions (token_hash, user_id, kind, created, last_seen, expires) ${upTo(PER_DAY)}
-     SELECT 'h' || i, 'w' || i, 'web', ${then}, ${then}, ${then + 30 * DAY} FROM k`,
+     SELECT 'h' || i, 'w' || i, 'web', ${then}, ${then}, ${then + 150 * DAY} FROM k`,
   );
   accounts(db, 'u', 5, { seen: NOW, email: true });
   for (const name of ['old reports', 'trip history', 'trip choices', 'idle devices'])

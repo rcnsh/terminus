@@ -5,7 +5,8 @@ import { sizeAfter } from './dbsize.ts';
 import { callsLeft } from '../timing.ts';
 
 const DAY = 86_400_000;
-export const DEVICE_IDLE_MS = 90 * DAY;
+export const IDLE_DAYS = 150;
+export const IDLE_MS = IDLE_DAYS * DAY;
 export const SLICES = 10;
 export const SWEEP_BUDGET_MS = 5 * 60_000;
 
@@ -32,7 +33,7 @@ export const EVERY_RUN: Sweep[] = [
 
 export const DAILY: Sweep[] = [
   sweep('old web sessions', 'sessions', "kind = 'web' AND expires < ?", 1_000, (now) => now),
-  sweep('idle devices', 'sessions', "kind = 'device' AND last_seen < ?", 1_000, (now) => now - DEVICE_IDLE_MS),
+  sweep('idle devices', 'sessions', "kind = 'device' AND last_seen < ?", 1_000, (now) => now - IDLE_MS),
   sweep('old reports', 'feedback', 'created < ?', 1_000, (now) => now - FEEDBACK_KEEP_DAYS * DAY),
 ];
 

@@ -1,6 +1,6 @@
 import type { Env } from '../types.ts';
 import { inBackground } from '../timing.ts';
-import { authenticate, hashToken, newToken, tokenFrom } from './accounts.ts';
+import { ACCOUNT_TTL, authenticate, hashToken, newToken, tokenFrom } from './accounts.ts';
 
 export const KEY_PREFIX = 'tk_';
 export const MAX_KEYS = 5;
@@ -29,7 +29,11 @@ export async function callerFor(env: Env, req: Request, nowMs: number, ctx?: Exe
   if (found && !row && !found.bearer) return null;
   if (row) {
     if (row.last_used === null || nowMs - row.last_used > TOUCH_MS) {
-      const touchKey = () => db.prepare('UPDATE api_keys SET last_used = ? WHERE id = ?').bind(nowMs, row.id).run();
+      const touchKey = () =>
+        db.batch([
+          db.prepare('UPDATE api_keys SET last_used = ? WHERE id = ?').bind(nowMs, row.id),
+          db.prepare('UPDATE users SET last_seen = ? WHERE id = ? AND last_seen < ?').bind(nowMs, row.user_id, nowMs - ACCOUNT_TTL.touchMs),
+        ]);
       const touch = ctx ? inBackground(touchKey) : touchKey();
       if (ctx)
         ctx.waitUntil(
