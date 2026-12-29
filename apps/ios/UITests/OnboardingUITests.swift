@@ -4,7 +4,7 @@ import XCTest
 final class OnboardingUITests: XCTestCase {
     nonisolated override func setUp() {
         continueAfterFailure = false
-        stubPost("/__stub/reset")
+        stubFreshDay()
     }
 
     nonisolated override func tearDown() {
@@ -220,7 +220,7 @@ final class OnboardingUITests: XCTestCase {
         field.typeText("zz-zz zz")
         XCTAssertTrue(app.staticTexts["pair.error"].waitForExistence(timeout: 10))
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
-        let code = freshPairCode()
+        let code = stubPairCode()
         field.typeText(String(code.prefix(3)))
         shot("pair-3-typing", app)
         field.typeText(String(code.dropFirst(3)))
@@ -257,7 +257,7 @@ final class OnboardingUITests: XCTestCase {
         let why = app.staticTexts["setup.pairError"]
         XCTAssertTrue(why.waitForExistence(timeout: 10), "a wrong code says nothing")
         shot(name("1-wrong"), app)
-        let first = freshPairCode()
+        let first = stubPairCode()
         openPairLink(first, app)
         XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "no question")
         XCTAssertFalse(why.exists)
@@ -268,7 +268,7 @@ final class OnboardingUITests: XCTestCase {
         shot(name("3-cancelled"), app)
         openPairLink(first, app)
         XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "not asked a second time")
-        let second = freshPairCode()
+        let second = stubPairCode()
         openPairLink(second, app)
         sleep(3)
         XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "the second link's question")
@@ -288,7 +288,6 @@ final class OnboardingUITests: XCTestCase {
 
     func testPairingInEveryLook() {
         for (lang, theme) in looks {
-            stubPost("/__stub/reset")
             let app = XCUIApplication.terminus(lang: lang, theme: theme)
             app.launch()
             XCTAssertTrue(app.buttons["welcome.pair"].waitForExistence(timeout: 10))
@@ -318,7 +317,6 @@ final class OnboardingUITests: XCTestCase {
 
     func testABackupBringsTheTimetableBack() {
         for (lang, theme) in looks {
-            stubPost("/__stub/class?in=50")
             let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: ["TERMINUS_TICKET": restoreTicket()])
             app.launch()
             XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
@@ -358,7 +356,7 @@ final class OnboardingUITests: XCTestCase {
             app.launch()
             XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
             removeEveryOtherDevice(than: pairedDevice(with: token))
-            app.tabBars.buttons.element(boundBy: 4).tap()
+            app.settingsTab.tap()
             let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '150'")).firstMatch
             XCTAssertTrue(said.waitForExistence(timeout: 15), "nothing says why")
             XCTAssertTrue(app.buttons["welcome.start"].exists)
@@ -397,11 +395,5 @@ final class OnboardingUITests: XCTestCase {
                 return
             }
         }
-    }
-
-    private func freshPairCode() -> String {
-        let code = pairCode(from: stubSession())
-        XCTAssertEqual(code.count, 6)
-        return code
     }
 }

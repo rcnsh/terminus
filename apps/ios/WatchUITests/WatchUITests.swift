@@ -28,7 +28,7 @@ final class WatchUITests: XCTestCase {
         if signedIn {
             _ = post("/__stub/reset")
             _ = post("/__stub/class?in=50")
-            let o = (try? JSONSerialization.jsonObject(with: post("/__stub/session"))) as? [String: Any]
+            let o = (try? JSONSerialization.jsonObject(with: post("/__stub/session?platform=ios&devices=one"))) as? [String: Any]
             app.launchEnvironment["TERMINUS_TOKEN"] = try? XCTUnwrap(o?["token"] as? String)
         }
         return app

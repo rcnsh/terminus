@@ -250,6 +250,7 @@ final class NowUITests: XCTestCase {
 
     func testAReportTakesAWayToReachYou() {
         for (lang, theme) in [("en", "light"), ("zh", "dark")] {
+            stubPost("/__stub/class?in=50")
             let extra = ["TERMINUS_TOKEN": stubSession(devices: "one"), "TERMINUS_SKY": "day"]
             let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: extra)
             app.launch()

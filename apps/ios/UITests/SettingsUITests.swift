@@ -6,7 +6,7 @@ final class SettingsUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        stubPost("/__stub/reset")
+        stubFreshDay()
         let t = stubSession()
         saved = apiJSON("GET", "/api/me/profile", token: t)
         token = t
@@ -25,9 +25,8 @@ final class SettingsUITests: XCTestCase {
         let app = XCUIApplication.terminus(signedIn: signedIn, lang: lang, theme: theme, extra: extra)
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
-        let tab = app.tabBars.buttons.element(boundBy: 4)
-        XCTAssertTrue(tab.waitForExistence(timeout: 15))
-        tab.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15))
+        app.settingsTab.tap()
         XCTAssertTrue(app.buttons["settings.tile.account"].waitForExistence(timeout: 10))
         return app
     }
@@ -39,7 +38,7 @@ final class SettingsUITests: XCTestCase {
     }
 
     private func back(_ app: XCUIApplication) {
-        app.buttons["settings.back"].firstMatch.tap()
+        if app.buttons["settings.back"].exists { app.buttons["settings.back"].firstMatch.tap() }
         XCTAssertTrue(app.buttons["settings.tile.account"].waitForExistence(timeout: 5))
     }
 
@@ -313,7 +312,6 @@ final class SettingsUITests: XCTestCase {
 
     func testPairingAgainReplacesTheTimetable() throws {
         for (lang, theme) in [("en", "light"), ("zh", "dark")] {
-            stubPost("/__stub/reset")
             let mine = stubSession(devices: "one")
             let app = open(lang: lang, theme: theme, signedIn: false, extra: ["TERMINUS_TOKEN": mine])
             tile(app, "devices").tap()

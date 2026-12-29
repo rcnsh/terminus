@@ -17,7 +17,14 @@ extension XCUIApplication {
             app.launchEnvironment["TERMINUS_TOKEN"] = stubSession()
         }
         for (k, v) in extra { app.launchEnvironment[k] = v }
+        if ProcessInfo.processInfo.environment["TERMINUS_TURN"] == "1" { XCUIDevice.shared.orientation = .landscapeLeft }
         return app
+    }
+
+    var settingsTab: XCUIElement {
+        let bar = tabBars.firstMatch
+        if bar.exists { return bar.buttons.element(boundBy: 4) }
+        return buttons.matching(NSPredicate(format: "label IN {'Settings', '设置'}")).firstMatch
     }
 }
 
@@ -77,6 +84,11 @@ func removeEveryOtherDevice(than token: String) {
     }
 }
 
+func stubFreshDay() {
+    stubPost("/__stub/reset")
+    stubPost("/__stub/class?in=50")
+}
+
 func stubPost(_ path: String) {
     var req = URLRequest(url: URL(string: stub + path)!)
     req.httpMethod = "POST"
@@ -85,7 +97,8 @@ func stubPost(_ path: String) {
 
 extension XCTestCase {
     @MainActor func shot(_ name: String, _ app: XCUIApplication) {
-        let s = app.screenshot()
+        let turned = XCUIDevice.shared.orientation.isLandscape
+        let s = turned ? XCUIScreen.main.screenshot() : app.screenshot()
         let a = XCTAttachment(screenshot: s)
         a.name = name
         a.lifetime = .keepAlways

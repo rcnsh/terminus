@@ -13,6 +13,7 @@ private let (made, other) = ("restored-token", "other-token")
 
     override func setUp() async throws {
         app.clearLocal()
+        try? FileManager.default.removeItem(at: RestoreTicket.file)
         welcome.pairError = nil
         var all = FakeServer.account
         all[restoring] = .init(body: #"{"token":"\#(made)","ticket":"ticket-2"}"#)
