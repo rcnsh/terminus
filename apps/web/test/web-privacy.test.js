@@ -228,11 +228,13 @@ test('the account deletion link in the Play listing opens the section it names',
 });
 
 test('the store listings promise only the data and deletion the policy gives', () => {
+  assert.match(listing('ios'), /Download what terminus keeps with your account from Settings\./);
+  assert.match(listing('ios'), /from Settings \(with an email added, from the account page\)/);
+  assert.match(listing('ios'), /下载 terminus 随你的账户保存的数据。/);
+  assert.match(listing('ios'), /（添加邮箱后在账户页面删除）/);
+  assert.match(listing('android'), /Download or delete everything terminus keeps for you, from Settings\./);
+  assert.match(listing('android'), /可以在设置里下载或删除 terminus 为你保存的所有数据。/);
   for (const app of ['ios', 'android']) {
-    assert.match(listing(app), /Download what terminus keeps with your account from Settings\./);
-    assert.match(listing(app), /from Settings \(with an email added, from the account page\)/);
-    assert.match(listing(app), /下载 terminus 随你的账户保存的数据。/);
-    assert.match(listing(app), /（添加邮箱后在账户页面删除）/);
     assert.match(listing(app), /Public buses are off until turned on in Settings(, and their times come from| and use) LTA DataMall\./);
   }
 });
@@ -246,13 +248,17 @@ test('the store listings stay within the stores’ character limits', () => {
   }
 });
 
-test('the store listings say what an email is needed for', () => {
-  for (const app of ['ios', 'android']) {
-    assert.match(listing(app), /on another device, send feedback or report a wrong answer\./);
-    assert.match(listing(app), /只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。/);
-    assert.match(listing(app), /only unlocks sending feedback and reporting a wrong answer/);
-    assert.doesNotMatch(listing(app), /unlocks nothing extra/);
-  }
+test('the App Store listing says what an email is needed for', () => {
+  assert.match(listing('ios'), /on another device, send feedback or report a wrong answer\./);
+  assert.match(listing('ios'), /只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。/);
+  assert.match(listing('ios'), /only unlocks sending feedback and reporting a wrong answer/);
+  assert.doesNotMatch(listing('ios'), /unlocks nothing extra/);
+});
+
+test('the Play listing asks for no account or email', () => {
+  assert.match(listing('android'), /No account, no email\. Your timetable is kept under a random ID/);
+  assert.match(listing('android'), /不用账户，也不用邮箱。你的课表保存在一个随机编号下/);
+  assert.doesNotMatch(listing('android'), /add (an|your) email|sign-up|添加邮箱|anonym|匿名/i);
 });
 
 test('the store listings show the ride only when the location puts you on the bus', () => {
