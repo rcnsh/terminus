@@ -53,7 +53,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
     tags: [
       { name: 'Stops', description: 'Per-stop arrivals and static campus data.' },
       { name: 'Service', description: 'Health and configuration.' },
-      { name: 'Account', description: 'Start an account in an app or a browser, or pair a watch with a code.' },
+      { name: 'Account', description: 'Start in an app or a browser, or join another device’s setup with a code.' },
       { name: 'Map', description: 'The campus street map, for MapLibre. Open, like the website.' },
       { name: 'Downloads', description: 'The apps, and what their update checks read.' },
     ],

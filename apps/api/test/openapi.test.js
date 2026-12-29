@@ -6,7 +6,7 @@ import { FROZEN_NOW, installGlobals, makeBucket, makeCtx, makeDurableObjects, ma
 import { makeD1 } from './_d1.mjs';
 import { validate } from './_schema.mjs';
 import { makeAuthenticator } from './_passkey.mjs';
-import { WATCH, accountOf, cookieFor, naming, pairWatch, phoneOn } from './_caller.mjs';
+import { IPHONE, WATCH, accountOf, cookieFor, joinWith, naming, pairWatch } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { API_VERSION, openApiSpec } from '../src/openapi.ts';
@@ -198,13 +198,12 @@ async function world() {
   w.call = call;
 
   w.cookie = await cookieFor(w.env);
-  w.env.DB._db.exec("UPDATE users SET email = 'you@u.nus.edu'");
   assert.equal((await call('/api/me/profile', { method: 'PUT', auth: 'cookie', body: PROFILE })).status, 200);
   const key = await (await call('/api/me/keys', { method: 'POST', auth: 'cookie', body: { name: 'script' } })).json();
   w.key = key.key;
   w.keyId = key.id;
-  w.device = await phoneOn(w.env, w.cookie, 'Pixel 8');
-  w.watch = await pairWatch(w.env, { cookie: w.cookie });
+  w.device = await joinWith(w.env, { cookie: w.cookie }, IPHONE, 'iPhone');
+  w.watch = await pairWatch(w.env, { token: w.device });
   w.anon = (await (await call('/api/auth/anon', { method: 'POST', body: { name: 'Phone', platform: 'android' } })).json()).token;
   assert.ok(w.cookie && w.key && w.device && w.watch && w.anon, 'the world has its callers');
   return w;
@@ -212,6 +211,13 @@ async function world() {
 
 const pairing = async (w) => {
   w.code = (await (await w.call('/api/me/pair-code', { method: 'POST', auth: 'cookie' })).json()).code;
+};
+const pairingFull = async (w) => {
+  for (let i = 0; i < 3; i++) await joinWith(w.env, { cookie: w.cookie }, IPHONE, `iPhone ${i}`);
+  await pairing(w);
+};
+const restoring = async (w) => {
+  w.ticket = (await (await w.call('/api/me/restore-ticket', { method: 'POST', auth: 'device' })).json()).ticket;
 };
 const accountsFail = (w) => {
   w.env.DB.prepare = () => {
@@ -385,23 +391,45 @@ const CASES = [
   ['POST /api/auth/logout', 200, { auth: 'cookie' }],
   ['POST /api/auth/logout', 200, { why: 'signed out already' }],
   ['POST /api/auth/logout', 403, { auth: 'cookie', headers: cross }],
-  ['POST /api/pair', 200, { before: pairing, headers: WATCH, body: (w) => ({ code: w.code, name: 'Apple Watch' }) }],
+  ['POST /api/pair', 200, { before: pairing, body: (w) => ({ code: w.code, name: 'Pixel 8', platform: 'android' }) }],
   ['POST /api/pair', 400, { headers: WATCH, body: { code: 'ZZZZZZ' } }],
   [
     'POST /api/pair',
     409,
     {
       before: async (w) => {
-        for (let i = 0; i < 4; i++) await pairWatch(w.env, { cookie: w.cookie });
-        await pairing(w);
+        for (let i = 0; i < 4; i++) await pairWatch(w.env, { token: w.device });
+        w.code = (await (await w.call('/api/me/pair-code', { method: 'POST', auth: 'device' })).json()).code;
       },
       headers: WATCH,
       body: (w) => ({ code: w.code, name: 'Sixth' }),
+      why: 'a sixth watch',
     },
   ],
+  ['POST /api/pair', 409, { before: pairingFull, body: (w) => ({ code: w.code, name: 'Sixth' }), why: 'a sixth device' }],
+  ['POST /api/pair/web', 200, { before: pairing, body: (w) => ({ code: w.code }) }],
+  ['POST /api/pair/web', 400, { body: { code: 'ZZZZZZ' } }],
+  ['POST /api/pair/web', 403, { headers: cross, body: { code: 'ZZZZZZ' } }],
+  ['POST /api/pair/web', 409, { before: pairingFull, body: (w) => ({ code: w.code }) }],
+  ['POST /api/pair/web', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' }, body: { code: 'ZZZZZZ' } }],
+  ['POST /api/pair/web', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
+  ['POST /api/restore', 200, { before: restoring, body: (w) => ({ ticket: w.ticket, name: 'iPhone 18', platform: 'ios' }) }],
+  ['POST /api/restore', 400, { body: { ticket: 'made-up' } }],
+  [
+    'POST /api/restore',
+    409,
+    {
+      before: async (w) => {
+        await restoring(w);
+        await pairingFull(w);
+      },
+      body: (w) => ({ ticket: w.ticket }),
+    },
+  ],
+  ['POST /api/restore', 429, { block: ['RL_PAIR'], body: { ticket: 'made-up' } }],
   ['POST /api/pair', 429, { block: ['RL_AUTH'], body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
-  ['POST /api/pair/check', 200, { before: pairing, headers: WATCH, body: (w) => ({ code: w.code }) }],
+  ['POST /api/pair/check', 200, { before: pairing, auth: 'cookie', body: (w) => ({ code: w.code }) }],
   ['POST /api/pair/check', 400, { body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair/check', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
 
@@ -462,11 +490,17 @@ const CASES = [
     201,
     {
       auth: 'cookie',
-      body: { kind: 'wrong', note: 'The D2 never came', platform: 'web', appVersion: '2.4.2', context: { label: 'D2 · 4 min' } },
+      body: {
+        kind: 'wrong',
+        note: 'The D2 never came',
+        contact: '@kentridge',
+        platform: 'web',
+        appVersion: '2.4.2',
+        context: { label: 'D2 · 4 min' },
+      },
     },
   ],
   ['POST /api/me/feedback', 400, { auth: 'cookie', body: { note: '', platform: 'web' } }],
-  ['POST /api/me/feedback', 403, { auth: 'anon', body: { note: 'hi', platform: 'android' } }],
   [
     'POST /api/me/feedback',
     409,
@@ -479,6 +513,7 @@ const CASES = [
       body: { note: 'again', platform: 'web' },
     },
   ],
+  ['POST /api/me/feedback', 429, { auth: 'cookie', block: ['RL_AUTH'], body: { note: 'hi', platform: 'web' }, why: 'from one IP' }],
   ['POST /api/me/feedback', 429, { auth: 'cookie', block: ['RL_ME'], body: { note: 'hi', platform: 'web' } }],
   ['GET /api/me/keys', 200, { auth: 'cookie' }],
   ['POST /api/me/keys', 201, { auth: 'cookie', body: { name: 'Another' } }],
@@ -532,10 +567,11 @@ const CASES = [
         w.call('/api/me/feedback', { method: 'POST', auth: 'cookie', body: { note: 'kept', platform: 'web', context: { label: 'x' } } }),
     },
   ],
-  ['DELETE /api/me/sessions', 200, { auth: 'cookie' }],
-  ['DELETE /api/me/sessions', 403, { auth: 'device' }],
-  ['DELETE /api/me/sessions', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' } }],
   ['POST /api/me/pair-code', 200, { auth: 'cookie' }],
+  ['POST /api/me/pair-code', 403, { auth: 'watch' }],
+  ['POST /api/me/restore-ticket', 200, { auth: 'device' }],
+  ['POST /api/me/restore-ticket', 403, { auth: 'cookie' }],
+  ['POST /api/me/restore-ticket', 403, { auth: 'watch', why: 'a watch' }],
   ['POST /api/me/pair-code', 200, { auth: 'anon' }],
   ['POST /api/me/pair-code', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' } }],
   ['GET /api/me/devices', 200, { auth: 'device' }],
@@ -545,11 +581,23 @@ const CASES = [
     {
       auth: 'cookie',
       before: async (w) => {
-        w.deviceId = (await (await w.call('/api/me/devices', { auth: 'cookie' })).json()).devices[0].id;
+        w.deviceId = (await (await w.call('/api/me/devices', { auth: 'cookie' })).json()).devices.find((d) => !d.current).id;
       },
       path: (w) => `/api/me/devices/${w.deviceId}`,
     },
   ],
+  [
+    'DELETE /api/me/devices/{id}',
+    400,
+    {
+      auth: 'device',
+      before: async (w) => {
+        w.deviceId = (await (await w.call('/api/me/devices', { auth: 'device' })).json()).devices.find((d) => d.current).id;
+      },
+      path: (w) => `/api/me/devices/${w.deviceId}`,
+    },
+  ],
+  ['DELETE /api/me/devices/{id}', 403, { auth: 'watch', path: '/api/me/devices/nope' }],
   ['DELETE /api/me/devices/{id}', 404, { auth: 'anon', path: '/api/me/devices/nope' }],
   ['DELETE /api/me/devices/{id}', 404, { auth: 'cookie', path: '/api/me/devices/nope' }],
 
