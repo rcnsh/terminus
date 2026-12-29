@@ -171,52 +171,35 @@ test('the dashboard: a failed first load can be tried again, and Lock wins over 
   assert.equal(sessionStorage.getItem('terminus-operator-token'), null);
 });
 
-test('the Overview warns of sign-in emails refused today, and says nothing when none were', () => {
-  const d = derive({ now: '2026-10-23T22:00:00Z', accounts: { total: 0 } });
-  const said = (signInMail) => attention({ signInMail, collect: {} }, d).filter(([, text]) => /sign-in email/.test(text));
-  const row = (share, refused, lastRefused) => ({ share, sent: 3, refused, lastRefused, failed: 0, lastFailed: null });
-  assert.deepEqual(said(undefined), []);
-  assert.deepEqual(said([row('known', 0, null)]), []);
-  const [[level, text, to]] = said([row('new', 30, '2026-10-23T21:00:00Z'), row('app', 4, '2026-10-23T21:40:00Z'), row('known', 0, null)]);
-  assert.equal(level, 'warn');
-  assert.match(text, /^At least 34 sign-in emails refused today, the last /);
-  assert.equal(to, '#/accounts');
-  const unsent = said([{ ...row('known', 0, null), failed: 2, lastFailed: '2026-10-23T21:40:00Z' }]);
-  assert.equal(unsent.length, 1);
-  assert.match(unsent[0][1], /^2 sign-in emails could not be sent today, the last /);
-});
-
-test('Accounts shows today’s sign-in emails by who asked, where the Overview’s warning leads', () => {
-  page({ html: '<div id="root"></div>' });
+test('Reports shows how to reach each person, says when none was given, and finds a report by it', async (t) => {
+  page({ url: 'https://terminus.run/admin/#/reports', html: '<div id="root"></div>' });
   const root = document.getElementById('root');
-  const cells = (signInMail) => {
-    const s = { now: '2026-10-23T22:00:00Z', accounts: { total: 3 }, analytics: null, collect: {}, signInMail };
-    render(null, root);
-    render(html`<${Accounts} s=${s} d=${derive(s)} />`, root);
-    const card = [...root.querySelectorAll('.card')].find((x) => x.textContent.includes('Sign-in emails today'));
-    return [...card.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
+  t.after(() => render(null, root));
+  const report = (id, contact) => ({
+    id,
+    created: '2026-10-22T02:00:00Z',
+    platform: 'web',
+    reason: 'Wrong stop',
+    note: `note ${id}`,
+    contact,
+  });
+  const s = {
+    now: '2026-10-23T22:00:00Z',
+    accounts: { total: 3 },
+    collect: {},
+    feedback: { last7d: 2, latest: [report('r1', '@sam on Telegram'), report('r2', null)] },
   };
-  const row = (share, sent, refused = 0, lastRefused = null) => ({ share, sent, refused, lastRefused, failed: 0, lastFailed: null });
-  const shown = cells([
-    { ...row('app', 1), failed: 4, lastFailed: '2026-10-23T21:50:00Z' },
-    row('app-known', 2),
-    row('known', 3),
-    row('new', 300, 34, '2026-10-23T21:40:00Z'),
-  ]);
-  assert.deepEqual(
-    shown.map((r) => r.slice(0, 4)),
-    [
-      ['Website, new', '300', '34', '0'],
-      ['Website, with an account', '3', '0', '0'],
-      ['Apps, with an account', '2', '0', '0'],
-      ['Apps, new', '1', '0', '4'],
-    ],
-  );
-  assert.deepEqual(
-    shown.map((r) => r[4] === '—'),
-    [false, true, true, false],
-  );
-  for (const none of [[], undefined]) assert.deepEqual(cells(none), [['None asked for yet.']]);
+  render(html`<${Reports} s=${s} d=${derive(s)} query=${{}} />`, root);
+  await settle();
+  const items = () => [...root.querySelectorAll('.items > *')].map((x) => x.textContent);
+  assert.equal(items().length, 2);
+  assert.match(items()[0], /Contact\s*@sam on Telegram/);
+  assert.match(items()[1], /Contact\s*None given/);
+  const search = root.querySelector('input[type="search"]');
+  search.value = 'telegram';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+  assert.equal(items().length, 1);
 });
 
 test('a chart of whole counts labels its axis in whole numbers, whatever its highest bar', () => {
