@@ -50,7 +50,12 @@ const ROWS = {
   'idle devices': {
     table: 'sessions',
     add: (i, old) =>
-      `(token_hash, user_id, kind, created, last_seen) ${upTo(i)} SELECT 'd${old}' || i, 'u' || i, 'device', 0, ${NOW - 90 * DAY} ${old ? '- 1' : ''} FROM k`,
+      `(token_hash, user_id, kind, created, last_seen) ${upTo(i)} SELECT 'd${old}' || i, 'u' || i, 'device', 0, ${NOW - 150 * DAY} ${old ? '- 1' : ''} FROM k`,
+  },
+  'unused sessions': {
+    table: 'sessions',
+    add: (i, old) =>
+      `(token_hash, user_id, kind, created, last_seen, unused) ${upTo(i)} SELECT 'n${old}' || i, 'u' || i, 'device', ${NOW - DAY} ${old ? '- 1' : ''}, ${NOW}, 1 FROM k`,
   },
   'trip history': {
     table: 'trip_outcomes',
@@ -93,11 +98,11 @@ test('the most rows a slice may take stay far below what D1 refuses, and none ma
 
 test('a day of browser accounts made at the limit, their sessions all expired: never refused, and the rest goes meanwhile', async () => {
   const { env, db, seen } = world();
-  const then = NOW - 31 * DAY;
+  const then = NOW - 151 * DAY;
   accounts(db, 'w', PER_DAY, { seen: then });
   db.exec(
     `INSERT INTO sessions (token_hash, user_id, kind, created, last_seen, expires) ${upTo(PER_DAY)}
-     SELECT 'h' || i, 'w' || i, 'web', ${then}, ${then}, ${then + 30 * DAY} FROM k`,
+     SELECT 'h' || i, 'w' || i, 'web', ${then}, ${then}, ${then + 150 * DAY} FROM k`,
   );
   accounts(db, 'u', 5, { seen: NOW, email: true });
   for (const name of ['old reports', 'trip history', 'trip choices', 'idle devices'])
@@ -110,7 +115,7 @@ test('a day of browser accounts made at the limit, their sessions all expired: n
     [0, 0, 0],
     'the backlog holds up nothing beside it',
   );
-  assert.equal(await mark(env), `${sgtDate(NOW)} idle devices,old reports`);
+  assert.equal(await mark(env), `${sgtDate(NOW)} idle devices,unused sessions,old reports`);
 
   const before = seen.deletes.length;
   await quietly(() => runCron(env, NOW + RUN));
@@ -163,10 +168,10 @@ test('two backlogs of different lengths: each part is done for the day once, whi
   const marks = [];
   for (let run = 0; run < 3; run++) {
     await quietly(() => runCron(env, NOW + run * RUN));
-    marks.push((await mark(env)).split(/[ ,](?=old|idle)/).sort());
+    marks.push((await mark(env)).split(/[ ,](?=old|idle|unused)/).sort());
   }
   const today = sgtDate(NOW);
-  assert.deepEqual(marks, [[today, 'old reports'], [today, 'idle devices', 'old reports'], [today]]);
+  assert.deepEqual(marks, [[today, 'old reports', 'unused sessions'], [today, 'idle devices', 'old reports', 'unused sessions'], [today]]);
 });
 
 test('no slice starts past the time a run has, and what is left waits for the next', async () => {

@@ -124,9 +124,9 @@ test('with nobody to email it stays unsaid, and the beta says it in its log, onc
 
 test('the email says how long new accounts alone would take, and that it can go faster, at any size', async () => {
   for (const [bytes, said] of [
-    [DB_ALERT_BYTES, 'about 6 hours'],
-    [6_000_000_000, 'about 3 hours'],
-    [9_500_000_000, 'about 22 minutes'],
+    [DB_ALERT_BYTES, 'about 2 hours'],
+    [6_000_000_000, 'about 49 minutes'],
+    [9_500_000_000, 'about 6 minutes'],
     [9_990_000_000, 'less than 2 minutes'],
     [DB_MAX_BYTES + 1, 'less than 2 minutes'],
   ]) {

@@ -22,9 +22,9 @@ export function components(): Record<string, unknown> {
         type: 'http',
         scheme: 'bearer',
         description:
-          'A device token (from `/api/pair` or `/api/auth/anon`), on every route that takes a bearer token. On the answer routes (Answers and Stops) an API key works too; on `/api/me` routes it does not: an API key opens only the answers.',
+          'A device token (from `/api/pair`, `/api/restore` or `/api/auth/anon`), on every route that takes a bearer token. On the answer routes (Answers and Stops) an API key works too; on `/api/me` routes it does not: an API key opens only the answers.',
       },
-      cookie: { type: 'apiKey', in: 'cookie', name: '__Host-tm_s', description: 'Set by `/api/auth/anon/web`.' },
+      cookie: { type: 'apiKey', in: 'cookie', name: '__Host-tm_s', description: 'Set by `/api/auth/anon/web` and `/api/pair/web`.' },
       operator: {
         type: 'apiKey',
         in: 'header',
@@ -1109,11 +1109,17 @@ export function components(): Record<string, unknown> {
       },
       Me: {
         type: 'object',
-        required: ['email', 'anonymous', 'kind', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
+        required: ['email', 'anonymous', 'kind', 'devices', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
         properties: {
           email: { type: 'null', description: 'Always null: an account has no email.' },
           anonymous: { type: 'boolean', description: 'Always true.', example: true },
           kind: { type: 'string', enum: ['web', 'device'] },
+          devices: {
+            type: 'integer',
+            description:
+              'Devices on the setup, browsers included, Apple Watches not. At most 5. At 1 this is the only device, and unpairing it deletes the setup.',
+            example: 2,
+          },
           needsReimport: { type: 'boolean' },
           reimportReason: { type: ['string', 'null'] },
           term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },

@@ -13,7 +13,7 @@ import { ACCOUNT_OPERATIONS, isOwn, limitedPerIp, namesAccount, operationAt, pol
 const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_ANON', 'RL_ANON_IP', 'RL_PAIR'];
 const COOKIE = { cookie: `${SESSION_COOKIE}=web-token` };
 const DEVICE = { authorization: 'Bearer device-token' };
-const PAIRED = { authorization: 'Bearer paired-token' };
+const WATCH = { authorization: 'Bearer watch-token' };
 const GUESS = { authorization: 'Bearer nope' };
 const KEY = { 'x-api-key': 'tk_key' };
 const OLD = { 'x-terminus-client': 'android/1.0.0' };
@@ -21,27 +21,28 @@ const NAMED = { ...COOKIE, 'x-terminus-account': await accountTag('me') };
 const WRONG = { 'x-terminus-account': 'another' };
 const CROSS = { 'sec-fetch-site': 'cross-site' };
 const hashes = Object.fromEntries(
-  await Promise.all(['web-token', 'device-token', 'paired-token', 'tk_key'].map(async (t) => [t, await hashToken(t)])),
+  await Promise.all(['web-token', 'device-token', 'watch-token', 'tk_key'].map(async (t) => [t, await hashToken(t)])),
 );
 
 function seeded() {
   const DB = makeD1();
   const now = Date.now();
   const run = (sql, ...values) => DB._db.prepare(sql).run(...values);
-  run("INSERT INTO users (id, email, created, last_seen) VALUES ('me', 'you@u.nus.edu', ?, ?), ('anon', NULL, ?, ?)", now, now, now, now);
-  for (const [token, user, kind, paired] of [
-    ['web-token', 'me', 'web', 0],
-    ['device-token', 'me', 'device', 0],
-    ['paired-token', 'anon', 'device', 1],
+  run("INSERT INTO users (id, email, created, last_seen) VALUES ('me', NULL, ?, ?)", now, now);
+  for (const [token, kind, phone] of [
+    ['web-token', 'web', null],
+    ['device-token', 'device', null],
+    ['watch-token', 'device', hashes['device-token']],
   ])
     run(
-      'INSERT INTO sessions (token_hash, user_id, kind, created, last_seen, paired) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO sessions (token_hash, user_id, kind, platform, created, last_seen, phone) VALUES (?, ?, ?, ?, ?, ?, ?)',
       hashes[token],
-      user,
+      'me',
       kind,
+      kind === 'web' ? null : 'ios',
       now,
       now,
-      paired,
+      phone,
     );
   run("INSERT INTO api_keys (id, user_id, key_hash, name, hint, created) VALUES ('kid', 'me', ?, 'k', 'k', ?)", hashes.tk_key, now);
   return DB;
@@ -127,7 +128,9 @@ const WAYS_IN = [
   ['POST /api/auth/anon', 201, [`RL_ANON_IP anon:${IP}`, 'RL_ANON anon:global', 'body', 'd1']],
   ['POST /api/auth/anon/web', 201, [`RL_ANON_IP anon:${IP}`, 'body', 'RL_ANON anon:global', 'd1']],
   ['POST /api/pair', 400, [...PAIRING, 'body']],
+  ['POST /api/pair/web', 400, [...PAIRING, 'body']],
   ['POST /api/pair/check', 400, [...PAIRING, 'body']],
+  ['POST /api/restore', 400, [...PAIRING, 'body']],
 ];
 
 test('each way in asks its own limiters, in order, before or after it reads the body', async () => {
@@ -168,8 +171,8 @@ test('nothing answers where email sign-in was', async () => {
       }
 });
 
-const SETS_A_SESSION = ['/api/auth/logout', '/api/auth/anon/web'];
-const SETS_NONE = ['/api/auth/anon', '/api/pair', '/api/pair/check'];
+const SETS_A_SESSION = ['/api/auth/logout', '/api/auth/anon/web', '/api/pair/web'];
+const SETS_NONE = ['/api/auth/anon', '/api/pair', '/api/pair/check', '/api/restore'];
 
 test('another site is refused where a session is set or ended, whoever it sends, and elsewhere only with the cookie', async () => {
   for (const method of ['POST', 'PUT', 'DELETE'])
@@ -214,7 +217,8 @@ test('an app too old to be served can still sign out, delete its account and sto
   const old = { ...DEVICE, ...OLD };
   assert.equal((await ask('POST /api/auth/logout', { headers: old })).status, 200);
   assert.equal((await ask('DELETE /api/me/push', { headers: old })).status, 200);
-  assert.equal((await ask('DELETE /api/me', { headers: { ...PAIRED, ...OLD } })).status, 403);
+  assert.equal((await ask('DELETE /api/me', { headers: { ...WATCH, ...OLD } })).status, 403);
+  assert.equal((await ask('DELETE /api/me', { headers: old })).status, 200);
   for (const route of ['GET /api/me', 'POST /api/me/push', 'DELETE /api/me/devices/x', 'GET /api/me/nothing', 'GET /api/campus'])
     assert.equal((await ask(route, { headers: old })).status, 426, route);
   assert.equal((await ask('GET /api/campus', { headers: { ...KEY, ...OLD } })).status, 200, 'an API key has no app');
@@ -286,7 +290,7 @@ test('the open and the operator’s routes are held per address, and the rest ar
 });
 
 const SPEC = openApiSpec(BASE).paths;
-const ACCOUNT_PATH = /^\/(?:api\/)?(?:auth\/|pair|me(?:\/|$))/;
+const ACCOUNT_PATH = /^\/(?:api\/)?(?:auth\/|pair|restore|me(?:\/|$))/;
 const DOCUMENTED = Object.entries(SPEC)
   .filter(([path]) => ACCOUNT_PATH.test(path))
   .flatMap(([path, item]) => Object.entries(item).map(([method, op]) => ({ route: `${method.toUpperCase()} ${path}`, op })));
@@ -297,7 +301,7 @@ const documentedWhere = (test) =>
 const takes = (...ways) => JSON.stringify(ways.map((way) => (way ? { [way]: [] } : {})));
 const listed = (...ways) => documentedWhere((op) => JSON.stringify(op.security) === takes(...ways));
 const MINE = documentedWhere((_, route) => /^\w+ \/api\/me/.test(route));
-const WEB_ONLY = ['DELETE /api/me/keys/{id}', 'DELETE /api/me/sessions', 'POST /api/me/keys'];
+const WEB_ONLY = ['DELETE /api/me/keys/{id}', 'POST /api/me/keys'];
 
 test('the reference says who may call each account route, and what each must say of itself', () => {
   assert.deepEqual(listed('cookie'), WEB_ONLY);
@@ -309,7 +313,12 @@ test('the reference says who may call each account route, and what each must say
   assert.deepEqual(listed(), WAYS_IN.map(([route]) => route).toSorted());
 
   const names = (where, name) => (op) => (op.parameters ?? []).some((p) => p.in === where && p.name === name);
-  const named = [...MINE.filter((route) => route !== 'GET /api/me'), 'POST /api/auth/anon/web', 'POST /api/auth/logout'];
+  const named = [
+    ...MINE.filter((route) => route !== 'GET /api/me'),
+    'POST /api/auth/anon/web',
+    'POST /api/auth/logout',
+    'POST /api/pair/web',
+  ];
   assert.deepEqual(documentedWhere(names('header', 'x-terminus-account')), named.toSorted());
   assert.deepEqual(
     documentedWhere((op) => '412' in op.responses),
@@ -347,6 +356,10 @@ test('what an account route declares is what the Worker does', async () => {
     assert.equal(unasked.steps.includes('RL_ME me:me'), own, `${route}: on the account’s limit`);
     assert.equal((await ask(route)).status === 401, own, `${route}: needs a caller`);
     assert.equal(unasked.status === 403, operation.caller === 'web', `${route}: from the account page`);
+
+    const watch = await ask(route, { headers: WATCH });
+    const forThePhone = /on your iPhone/.test(await watch.res.text());
+    assert.equal(forThePhone, operation.managesSetup === true, `${route}: not from a Watch`);
 
     const wrong = await ask(route, { headers: { ...COOKIE, ...WRONG } });
     assert.equal(wrong.status === 412, namesAccount(operation), `${route}: names its account`);

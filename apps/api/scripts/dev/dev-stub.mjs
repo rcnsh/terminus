@@ -8,10 +8,11 @@ import { Trip } from '../../src/push/tripdo.ts';
 import { TimelapseRecorder } from '../../src/map/timelapsedo.ts';
 import { FeedGate } from '../../src/feeds/feedgate.ts';
 import { ensureRecorder, inWindow, nextOpen, serviceDate } from '../../src/map/timelapse.ts';
-import { SESSION_COOKIE as DEV_COOKIE, openSession, sessionCookie } from '../../src/accounts/accounts.ts';
+import { ACCOUNT_TTL, SESSION_COOKIE as DEV_COOKIE, openSession, sessionCookie } from '../../src/accounts/accounts.ts';
 import { API_VERSION } from '../../src/openapi.ts';
 import { makeD1, makeEmail } from '../../test/_d1.mjs';
 import { fakeAeRows, seedAdmin } from './stub-admin.mjs';
+import { FIXED_CODES, RIDER, makeCode, makeSetup, makeTicket, riderProfile, seedCodes, setupAsked } from './stub-setups.mjs';
 import { shellHashes } from '../deploy/shell.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -180,9 +181,7 @@ const profile = {
   share: null,
   term: null,
 };
-db.exec(`INSERT INTO users (id, created, last_seen, via) VALUES ('test-user', 0, 0, 'web')`);
-db._db.prepare('INSERT INTO profiles VALUES (?, ?, 1)').run('test-user', JSON.stringify(profile));
-for (const code of ['TEST67', 'TEST78', 'TEST89']) db.exec(`INSERT INTO pair_codes VALUES ('${code}', 'test-user', 9999999999999)`);
+await seedCodes(db, riderProfile(db, profile), stubNow());
 
 const WEB = new URL('../../../web/public/', import.meta.url).pathname;
 const TYPES = {
@@ -320,14 +319,34 @@ async function serve(req, res) {
       rows.map((r) => ({ name: r.name, token: `${r.push_token.slice(0, 8)}…` })),
     );
   }
-  if (req.method === 'GET' && req.url === '/__stub/session') {
-    const token = await openSession(db, 'test-user', 'web', null, stubNow());
-    res.writeHead(303, { location: '/app/', 'set-cookie': devCookie(sessionCookie(token, 30 * 86_400)) });
+  const stubUrl = new URL(req.url, 'http://x');
+  const rider = () => riderProfile(db, profile);
+  if (req.method === 'GET' && stubUrl.pathname === '/__stub/session') {
+    let token;
+    if (stubUrl.searchParams.has('devices')) {
+      stubUrl.searchParams.set('platform', 'web');
+      const asked = setupAsked(stubUrl.searchParams);
+      if (asked.error) return say(400, asked.error);
+      ({ token } = await makeSetup(db, asked, rider(), stubNow()));
+    } else {
+      rider();
+      token = await openSession(db, RIDER, 'web', null, stubNow());
+    }
+    res.writeHead(303, { location: '/app/', 'set-cookie': devCookie(sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000)) });
     return res.end();
   }
+  const makes = { '/__stub/session': makeSetup, '/__stub/pair-code': makeCode, '/__stub/restore-ticket': makeTicket }[stubUrl.pathname];
+  if (req.method === 'POST' && makes && (makes !== makeSetup || stubUrl.searchParams.has('devices'))) {
+    const asked = setupAsked(stubUrl.searchParams);
+    if (asked.error) return say(400, asked.error);
+    const made = await makes(db, asked, rider(), stubNow());
+    if (!made) return say(400, 'only a phone can keep a restore ticket\n');
+    return say(200, makes === makeSetup ? { token: made.token } : makes === makeCode ? { code: made } : { ticket: made });
+  }
   if (req.method === 'POST' && req.url === '/__stub/session') {
-    const token = await openSession(db, 'test-user', 'device', 'Stub device', stubNow(), { platform: null, client: null });
-    return say(200, { token, email: 'you@u.nus.edu' });
+    rider();
+    const token = await openSession(db, RIDER, 'device', 'Stub device', stubNow(), { platform: null, client: null });
+    return say(200, { token });
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/timelapse')) {
     const minutes = Number(new URL(req.url, 'http://x').searchParams.get('minutes') ?? 60);
@@ -344,13 +363,16 @@ async function serve(req, res) {
     frozenAt = null;
     realHours(process.env.STUB_HOURS === 'real');
     forgetFeeds();
+    await seedCodes(db, rider(), stubNow());
     return say(200, `now ${new Date(stubNow()).toISOString()}\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/class')) {
     const inMin = Number(new URL(req.url, 'http://x').searchParams.get('in') ?? 50);
-    const row = db._db.prepare('SELECT json FROM profiles WHERE user_id = ?').get('test-user');
-    const saved = { ...(row ? JSON.parse(row.json) : profile), manual: [classIn(inMin)] };
-    db._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify(saved), 'test-user');
+    const saved = { ...rider(), manual: [classIn(inMin)] };
+    db._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify(saved), RIDER);
+    db._db
+      .prepare("UPDATE profiles SET json = json_set(json, '$.manual', json(?)) WHERE user_id LIKE 'stub-%'")
+      .run(JSON.stringify(saved.manual));
     return say(200, `class at ${saved.manual[0].arriveByMin} min past midnight\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/skip')) {
@@ -407,7 +429,7 @@ listen(
   PORT,
   () =>
     console.log(
-      `dev API with fake buses on http://localhost:${PORT}${where} (sign a browser in at /__stub/session; pairing codes TEST67, TEST78, TEST89)`,
+      `dev API with fake buses on http://localhost:${PORT}${where} (sign a browser in at /__stub/session; pairing codes ${FIXED_CODES.map(({ code, devices }) => (devices === 'one' ? code : `${code} (${devices})`)).join(', ')})`,
     ),
 );
 if (process.env.STUB_TLS) {

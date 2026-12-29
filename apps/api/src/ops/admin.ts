@@ -84,7 +84,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       )
       .bind(d7, d30, nowMs - 90 * DAY),
     db.prepare(
-      `SELECT id, created, kind, reason, note, platform, app_version AS appVersion, context
+      `SELECT id, created, kind, reason, note, reply_to AS contact, platform, app_version AS appVersion, context
          FROM feedback ORDER BY created DESC LIMIT 25`,
     ),
     db.prepare(
@@ -102,6 +102,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     kind: string;
     reason: string | null;
     note: string;
+    contact: string | null;
     platform: string;
     appVersion: string | null;
     context: string | null;

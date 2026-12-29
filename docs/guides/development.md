@@ -13,8 +13,10 @@ to sign the browser in as the test rider and land in the app. Restarting
 the stub resets the database.
 
 The test rider lives at PGP and has GEA1000 at UTown in 50 minutes.
-Three buses travel each route, moving every 18 seconds. Pair a watch
-with `TEST67`, `TEST78` or `TEST89`.
+Three buses travel each route, moving every 18 seconds. `TEST67`,
+`TEST78` and `TEST89` each pair one phone, Mac, browser or watch with an
+iPhone's setup. A browser made `TEST22`, on a setup of three devices and a
+watch. `TEST55` is for a setup that is full. Each code works once.
 
 ## Pick a scenario
 
@@ -60,11 +62,19 @@ cached answers and feed gates.
 | GET | `feeds` | Cumulative arrivals and LTA calls per stop, buses per service including recorder calls. [Compare client changes](../operations/feed-limits.md). |
 | GET | `trips`, `push` | Trip storage and alarms, or sessions with push tokens masked |
 | POST | `freeze`, `thaw`, `skip?min=N` | Hold, resume or advance time |
-| POST | `at?t=<ISO>`, `hours?real=1`, `reset` | Set time, use real hours, or restore startup clock and hours |
+| POST | `at?t=<ISO>`, `hours?real=1`, `reset` | Set time, use real hours, or restore startup clock and hours and any `TEST…` code that was used |
 | POST | `class?in=N` | Move the test class |
 | POST | `timelapse?minutes=N` | Name the stub's service date for the recorder, then advance and record fake buses. Count its calls with `feeds`. |
 | GET | `session` | Sign the browser in as the test rider and open the app |
 | POST | `session` | Create a test session for a debug client. Keep its token private. |
+| GET | `session?devices=…` | Sign the browser in on a new setup of that kind, except `watch` |
+| POST | `session?devices=…&platform=…` | Create that setup and reply with the token of one of its devices |
+| POST | `pair-code?devices=…&platform=…` | Create that setup and reply with a fresh code made by that device |
+| POST | `restore-ticket?devices=…&platform=…` | Create that setup and reply with a restore ticket of that phone |
+
+`devices` is `one`, `watch` (one iPhone and its watch), `several` (a watch and
+a browser among them) or `full`. `platform` is `ios`, `android`, `mac` or
+`web`. Left out, they are `one` and `ios`.
 
 ## Run a client
 

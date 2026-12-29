@@ -5,16 +5,15 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { hashToken, newPairCode, normalizePairCode } from '../src/accounts/accounts.ts';
+import { hashToken } from '../src/accounts/accounts.ts';
+import { newPairCode, normalizePairCode } from '../src/accounts/devices.ts';
 import { MAIL_TIMEOUT_MS, sendMail } from '../src/ops/mail.ts';
 import { callerFor, d1Unavailable } from '../src/accounts/access.ts';
 import { WALK } from '../src/config.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import residencesJson from '../data/residences.json' with { type: 'json' };
-import { BASE, WATCH, cookieFor, naming, pairWatch, phoneOn, send } from './_caller.mjs';
-
-const REACHABLE = 'friend@u.nus.edu';
+import { BASE, IPHONE, cookieFor, joinWith, naming, pairWatch, phoneOn, send } from './_caller.mjs';
 
 function setup() {
   installGlobals(makeFetch());
@@ -36,8 +35,6 @@ function call(env, path, { key, accept, ifMatch, tab, headers: extra, ...options
 }
 
 const signIn = cookieFor;
-
-const giveEmail = (db) => db._db.prepare('UPDATE users SET email = ?').run(REACHABLE);
 
 test('another site cannot post a sign-out', async () => {
   const { env } = setup();
@@ -78,7 +75,7 @@ test('pairing codes have one ceiling for everyone, on lookups and redeems', asyn
   assert.equal((await call(full, '/api/pair/check', { method: 'POST', body: { code } })).status, 429);
   assert.equal((await call(full, '/api/pair', { method: 'POST', body: { code } })).status, 429);
   assert.deepEqual(keys, ['pair:global', 'pair:global']);
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code }, headers: WATCH })).status, 200);
+  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code } })).status, 200);
 });
 
 test('tokens are stored hashed, never raw', async () => {
@@ -97,14 +94,14 @@ test('/api/me needs a session', async () => {
   assert.equal((await call(env, '/api/me', { token: 'made-up' })).status, 401);
 });
 
-test('pairing: a code from the web session becomes a device token that can be revoked', async () => {
+test('pairing: a code from the browser becomes a device token that can be revoked', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env);
 
   const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
   assert.match(code, /^[2-9A-HJ-NP-TV-Z]{6}$/);
 
-  const paired = await call(env, '/api/pair', { method: 'POST', body: { code: code.toLowerCase(), name: 'Apple Watch' }, headers: WATCH });
+  const paired = await call(env, '/api/pair', { method: 'POST', body: { code: code.toLowerCase(), name: 'My phone' }, headers: IPHONE });
   assert.equal(paired.status, 200);
   const { token } = await paired.json();
 
@@ -113,23 +110,31 @@ test('pairing: a code from the web session becomes a device token that can be re
     email: null,
     anonymous: true,
     kind: 'device',
+    devices: 2,
     needsReimport: false,
     reimportReason: null,
     term: null,
     onboarding: 'full',
   });
 
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code, name: 'x' }, headers: WATCH })).status, 400);
+  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code, name: 'x' }, headers: IPHONE })).status, 400);
 
   assert.equal(email.sent.length, 0, 'nobody to tell');
 
   const { devices } = await (await call(env, '/api/me/devices', { cookie })).json();
-  assert.equal(devices.length, 1);
-  assert.equal(devices[0].name, 'Apple Watch');
-  assert.equal(devices[0].current, false, 'the browser asking is not the device');
+  assert.deepEqual(
+    devices.map((d) => [d.name, d.platform, d.current]),
+    [
+      ['Browser', 'web', true],
+      ['My phone', 'ios', false],
+    ],
+  );
   const mine = await (await call(env, '/api/me/devices', { token })).json();
-  assert.equal(mine.devices[0].current, true);
-  const del = await call(env, `/api/me/devices/${devices[0].id}`, { method: 'DELETE', cookie });
+  assert.deepEqual(
+    mine.devices.map((d) => d.current),
+    [false, true],
+  );
+  const del = await call(env, `/api/me/devices/${devices[1].id}`, { method: 'DELETE', cookie });
   assert.equal(del.status, 200);
   assert.equal((await call(env, '/api/me', { token })).status, 401, 'a revoked device is signed out');
 });
@@ -139,7 +144,7 @@ test('an expired pairing code is refused', async () => {
   const cookie = await signIn(env);
   const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
   db.exec('UPDATE pair_codes SET expires = 0');
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code }, headers: WATCH })).status, 400);
+  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code } })).status, 400);
 });
 
 test('a web session in use renews itself; a fresh one is left alone', async () => {
@@ -153,9 +158,9 @@ test('a web session in use renews itself; a fresh one is left alone', async () =
   db.exec(`UPDATE sessions SET expires = ${soon}`);
   const res = await call(env, '/api/me', { cookie });
   assert.equal(res.status, 200);
-  assert.match(res.headers.get('set-cookie'), /Max-Age=2592000/);
+  assert.match(res.headers.get('set-cookie'), /Max-Age=12960000$/);
   const { expires } = await db.prepare('SELECT expires FROM sessions').first();
-  assert.ok(expires > Date.now() + 29 * 86_400_000);
+  assert.ok(expires > Date.now() + 149 * 86_400_000);
 });
 
 test('logout ends the session', async () => {
@@ -385,13 +390,16 @@ test('/api/me/next rests outside the day, but favourites still answer', async ()
   assert.equal(place.mode, 'trip');
 });
 
-test('a device idle for 90 days is signed out', async () => {
+test('a device idle for 150 days is signed out', async () => {
   const { env, db } = setup();
   const cookie = await signIn(env);
   const token = await phoneOn(env, cookie);
   assert.equal((await call(env, '/api/me', { token })).status, 200);
   db.exec(`UPDATE sessions SET last_seen = 0 WHERE kind = 'device'`);
-  installGlobals(makeFetch(), 91 * 86_400_000);
+  installGlobals(makeFetch(), 149 * 86_400_000);
+  assert.equal((await call(env, '/api/me', { token })).status, 200);
+  db.exec(`UPDATE sessions SET last_seen = 0 WHERE kind = 'device'`);
+  installGlobals(makeFetch(), 151 * 86_400_000);
   assert.equal((await call(env, '/api/me', { token })).status, 401);
 });
 
@@ -399,9 +407,9 @@ test('delete account removes every row for the user', async () => {
   const { env, db } = setup();
   const cookie = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { places: [{ key: 'mrt', label: 'KR MRT', to: 'KR-MRT' }] } });
-  const token = await pairWatch(env, { cookie });
+  const iphone = await joinWith(env, { cookie }, IPHONE);
+  const token = await pairWatch(env, { token: iphone });
   assert.equal((await call(env, '/api/me', { method: 'DELETE', token })).status, 403, 'a watch cannot delete the account');
-  giveEmail(db);
 
   assert.ok((await call(env, '/api/me/keys', { method: 'POST', cookie, body: { name: 'My script' } })).ok);
   assert.ok((await call(env, '/api/me/feedback', { method: 'POST', cookie, body: { kind: 'other', note: 'hello', platform: 'web' } })).ok);
@@ -430,13 +438,13 @@ async function movedBrowser() {
 
 const CHANGES = [
   ['DELETE', '/api/me'],
-  ['DELETE', '/api/me/sessions'],
   ['POST', '/api/me/pair-code'],
   ['POST', '/api/me/keys', { name: 'My script' }],
   ['PUT', '/api/me/profile', { gapHours: 3 }],
   ['POST', '/api/me/import', { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' }],
   ['POST', '/api/auth/logout'],
   ['POST', '/api/auth/anon/web', {}],
+  ['POST', '/api/pair/web', { code: 'ABCDEF' }],
   ['GET', '/api/me/export'],
 ];
 
@@ -576,24 +584,6 @@ test("export: an iPhone's push address, its Live Activity's (and the one that st
       pushClock: '12',
     },
   );
-});
-
-test('sign out everywhere ends every session', async () => {
-  const { env } = setup();
-  const cookie = await signIn(env);
-  const token = await phoneOn(env, cookie);
-  const res = await call(env, '/api/me/sessions', { method: 'DELETE', cookie });
-  assert.equal((await res.json()).ended, 2);
-  assert.equal((await call(env, '/api/me', { token })).status, 401);
-  assert.equal((await call(env, '/api/me', { cookie })).status, 401);
-});
-
-test('sign out everywhere also cancels pairing codes made before it', async () => {
-  const { env } = setup();
-  const cookie = await signIn(env);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  assert.equal((await call(env, '/api/me/sessions', { method: 'DELETE', cookie })).status, 200);
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code }, headers: WATCH })).status, 400);
 });
 
 test('home keeps stops only: coordinates are dropped on save', async () => {
@@ -1165,7 +1155,6 @@ test('feedback: a wrong answer is kept with the account, the operator emailed wi
   const { env, email, db } = setup();
   env.ALERT_EMAIL = 'ops@example.test';
   const cookie = await signIn(env);
-  giveEmail(db);
   const token = await phoneOn(env, cookie);
   assert.equal((await call(env, '/api/me/feedback', { method: 'POST', body: { platform: 'mac' } })).status, 401);
 
@@ -1179,9 +1168,9 @@ test('feedback: a wrong answer is kept with the account, the operator emailed wi
   const sent = email.sent.at(-1);
   assert.equal(sent.to, 'ops@example.test');
   assert.equal(sent.subject, 'terminus wrong answer');
-  assert.match(sent.text, /Who sent it, their note and the answer they saw are on the dashboard: https:\/\/\S+\/admin$/);
+  assert.match(sent.text, /Their note and the answer they saw are on the dashboard: https:\/\/\S+\/admin$/);
   assert.match(sent.html, /href="https:\/\/[^"]+\/admin"/);
-  assert.doesNotMatch(JSON.stringify(sent), new RegExp(`It never came|${REACHABLE}|PGP|Prince George|D2`));
+  assert.doesNotMatch(JSON.stringify(sent), /It never came|PGP|Prince George|D2/);
 
   const row = db._db.prepare('SELECT kind, note, platform, app_version, context FROM feedback').get();
   assert.deepEqual(
@@ -1203,7 +1192,6 @@ test('feedback: a reason picked from the sheet is enough on its own, said in wor
   env.ALERT_EMAIL = 'ops@example.test';
   env.HEALTH_TOKEN = 'operator-secret';
   const cookie = await signIn(env);
-  giveEmail(db);
   const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
   assert.equal((await post({ reason: 'never-came', platform: 'web', context: { label: 'D2 · 4 min' } })).status, 201);
   const sent = email.sent.at(-1);
@@ -1213,7 +1201,7 @@ test('feedback: a reason picked from the sheet is enough on its own, said in wor
   assert.equal((await post({ reason: 'times-off', note: 'Seven minutes late', platform: 'web' })).status, 201, 'a reason and a note');
   const noted = email.sent.at(-1);
   assert.equal(noted.subject, 'terminus wrong answer: The times were off');
-  assert.match(noted.text, /What was wrong: The times were off\n+Report \S+ Who sent it and their note are on the dashboard/);
+  assert.match(noted.text, /What was wrong: The times were off\n+Report \S+ Their note is on the dashboard/);
   assert.doesNotMatch(JSON.stringify(noted), /Seven minutes late/);
   assert.deepEqual(
     db._db
@@ -1267,7 +1255,6 @@ test('feedback: the iPhone app sends both kinds as platform ios; an unknown plat
   const { env, email, db } = setup();
   env.ALERT_EMAIL = 'ops@example.test';
   const cookie = await signIn(env);
-  giveEmail(db);
   const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
   assert.equal(
     (await post({ reason: 'never-came', platform: 'ios', appVersion: '3.0.0', context: { label: 'D2 · 4 min' } })).status,
@@ -1295,31 +1282,9 @@ test('feedback: the iPhone app sends both kinds as platform ios; an unknown plat
   assert.equal((await bad.json()).error, "platform is 'android', 'mac', 'ios' or 'web'");
 });
 
-test('feedback: an account without an email is asked to sign in, and nothing is kept or emailed', async () => {
-  const { env, email, db } = setup();
-  env.ALERT_EMAIL = 'ops@example.test';
-  const { token } = await (await call(env, '/api/auth/anon', { method: 'POST', body: {} })).json();
-  const res = await call(env, '/api/me/feedback', {
-    method: 'POST',
-    token,
-    body: { kind: 'other', note: 'Add Kent Vale', platform: 'android' },
-  });
-  assert.equal(res.status, 403);
-  assert.equal((await res.json()).error, 'sign in to send feedback');
-  const wrong = await call(env, '/api/me/feedback', {
-    method: 'POST',
-    token,
-    body: { note: 'It never came', platform: 'android', context: { label: 'D2 · 4 min' } },
-  });
-  assert.equal(wrong.status, 403, 'a wrong answer too');
-  assert.equal(db._db.prepare('SELECT count(*) AS n FROM feedback').get().n, 0);
-  assert.equal(email.sent.filter((m) => m.to === 'ops@example.test').length, 0);
-});
-
 test('feedback: validated, and capped at ten a day per account', async () => {
-  const { env, db } = setup();
+  const { env } = setup();
   const cookie = await signIn(env);
-  giveEmail(db);
   const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
   assert.equal((await post({ platform: 'web' })).status, 400, 'a wrong answer needs a note');
   assert.equal((await post({ platform: 'web', context: { label: 'D2 · 4 min' } })).status, 400, 'the answer alone is not enough');
@@ -1337,10 +1302,9 @@ test('feedback: validated, and capped at ten a day per account', async () => {
 });
 
 test('/api/admin/stats: operator only; counts accounts, devices by platform and reports', async () => {
-  const { env, db } = setup();
+  const { env } = setup();
   env.HEALTH_TOKEN = 'operator-secret';
   const cookie = await signIn(env);
-  giveEmail(db);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] } } });
   const token = await phoneOn(env, cookie, 'MacBook', { platform: 'mac', client: 'mac/3.12.2' });
   await call(env, '/api/me/feedback', {
@@ -1366,7 +1330,6 @@ test('/api/admin/stats: operator only; counts accounts, devices by platform and 
   assert.ok(!('apps' in s) && !('signups' in s) && !('signInMail' in s), 'no sign-up, setup or email counts');
   assert.deepEqual(s.devices, [{ platform: 'mac', total: 1, active7: 1 }]);
   assert.equal(s.feedback.last7d, 1);
-  assert.ok(!JSON.stringify(s).includes(REACHABLE), 'nobody’s address');
   assert.equal(s.feedback.latest[0].answer, 'A1 · 2 min');
   assert.equal(s.analytics, null, 'no Analytics Engine token: skipped');
 });
@@ -1374,7 +1337,6 @@ test('/api/admin/stats: operator only; counts accounts, devices by platform and 
 test('limits hold when requests arrive all at once: API keys and feedback', async () => {
   const { env, db } = setup();
   const cookie = await signIn(env);
-  giveEmail(db);
   await Promise.all(Array.from({ length: 12 }, (_, i) => call(env, '/api/me/keys', { method: 'POST', cookie, body: { name: `k${i}` } })));
   assert.equal(db._db.prepare('SELECT count(*) AS n FROM api_keys').get().n, 5);
   await Promise.all(
@@ -1650,24 +1612,36 @@ test('no client is sent half a character, from a profile saved with one or from 
   assert.deepEqual([p.manual[0].label, p.manual[0].venue], ['Lab', 'x'.repeat(39)]);
 });
 
-test('deleting an account, or signing out everywhere, reads no whole table', async () => {
+test('deleting, leaving or removing a device from an account reads no whole table', async () => {
   const { env, db } = setup();
-  const asked = new Set(['SELECT 1 FROM pair_codes WHERE user_id = ?']);
-  const prepare = env.DB.prepare;
-  const user = async (path) => {
-    const { token } = await (await call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json();
-    db.exec("UPDATE sessions SET kind = 'web', expires = 9999999999999");
+  const children = db._db
+    .prepare(
+      `SELECT t.name AS child, f."from" AS via FROM sqlite_master t JOIN pragma_foreign_key_list(t.name) f
+        WHERE t.type = 'table' AND f."table" IN ('users', 'sessions')`,
+    )
+    .all();
+  assert.ok(children.some((c) => c.via === 'phone') && children.some((c) => c.via === 'maker'));
+  const asked = new Set(children.map(({ child, via }) => `SELECT 1 FROM ${child} WHERE ${via} = ?`));
+  const watched = (run) => {
+    const { prepare } = env.DB;
     env.DB.prepare = (sql) => (asked.add(sql), prepare(sql));
-    assert.equal((await call(env, path, { method: 'DELETE', token })).status, 200, path);
-    env.DB.prepare = prepare;
+    return run().finally(() => (env.DB.prepare = prepare));
   };
-  await user('/api/me');
-  await user('/api/me/sessions');
-  assert.ok(asked.size >= 5, [...asked].join('\n'));
+  const start = async () => (await (await call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json()).token;
+  const [first, second] = [await start(), await start()];
+  const other = await joinWith(env, { token: first }, IPHONE);
+  const { devices } = await (await call(env, '/api/me/devices', { token: other })).json();
+  await watched(async () => {
+    const id = devices.find((d) => !d.current).id;
+    assert.equal((await call(env, `/api/me/devices/${id}`, { method: 'DELETE', token: other })).status, 200);
+    assert.equal((await call(env, '/api/auth/logout', { method: 'POST', token: other })).status, 200);
+    assert.equal((await call(env, '/api/me', { method: 'DELETE', token: second })).status, 200);
+  });
+  assert.equal(db._db.prepare('SELECT count(*) AS n FROM users').get().n, 0);
   for (const sql of asked) {
     const plan = db._db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(sql.match(/\?/g) ?? []).map(() => 'x'));
     assert.deepEqual(
-      plan.map((r) => r.detail).filter((d) => d.startsWith('SCAN')),
+      plan.map((r) => r.detail).filter((d) => d.startsWith('SCAN') && d !== 'SCAN CONSTANT ROW'),
       [],
       sql,
     );

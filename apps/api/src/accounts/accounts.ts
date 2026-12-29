@@ -1,7 +1,7 @@
 import type { DayRecord } from '../answer/trip.ts';
 import { dayFromRow } from '../answer/triprow.ts';
 import type { Env } from '../types.ts';
-import { DEVICE_IDLE_MS } from '../ops/sweeps.ts';
+import { IDLE_MS } from '../ops/sweeps.ts';
 import { TTL } from '../config.ts';
 import { shortDigest } from '../http.ts';
 import { onlyCookie } from '../cookies.ts';
@@ -16,28 +16,27 @@ import { compareNums } from '../feeds/appversion.ts';
 import { b64url } from '../push/webpush.ts';
 
 export const ACCOUNT_TTL = {
-  webSessionMs: 30 * 86_400_000,
-  webRenewBelowMs: 23 * 86_400_000,
+  webSessionMs: IDLE_MS,
+  webRenewBelowMs: IDLE_MS - 86_400_000,
   pairCodeMs: 10 * 60_000,
+  joiningMs: 10 * 60_000,
   touchMs: 3_600_000,
-  anonIdleMs: 60 * 86_400_000,
 } as const;
 
 export const SESSION_COOKIE = '__Host-tm_s';
 
-const PAIR_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
-
 export interface User {
   id: string;
-  email: string | null;
 }
 
 export interface SessionInfo {
   user: User;
   kind: 'web' | 'device';
   tokenHash: string;
-  paired: boolean;
+  watch: boolean;
+  replaces: string | null;
   expires: number | null;
+  devices?: number;
   profile?: SavedProfile | null;
   day?: DayRecord | null;
 }
@@ -58,23 +57,6 @@ export function newToken(): string {
 export const hashToken = (token: string): Promise<string> => shortDigest(token, 32);
 export const accountTag = (userId: string): Promise<string> => shortDigest(`account:${userId}`);
 export const ACCOUNT_HEADER = 'x-terminus-account';
-
-export function newPairCode(): string {
-  const under = 256 - (256 % PAIR_ALPHABET.length);
-  const out: string[] = [];
-  while (out.length < 6) {
-    for (const b of crypto.getRandomValues(new Uint8Array(12))) {
-      if (b < under && out.length < 6) out.push(PAIR_ALPHABET[b % PAIR_ALPHABET.length]);
-    }
-  }
-  return out.join('');
-}
-
-export function normalizePairCode(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const c = raw.replace(/[\s-]/g, '').toUpperCase();
-  return c.length === 6 && [...c].every((ch) => PAIR_ALPHABET.includes(ch)) ? c : null;
-}
 
 export class ProfileTooBig extends Error {}
 
@@ -121,7 +103,7 @@ export interface Client {
   platform: Platform | null;
   client: string | null;
 }
-const NO_CLIENT: Client = { platform: null, client: null };
+export const NO_CLIENT: Client = { platform: null, client: null };
 
 export function clientFrom(req: Request): Client {
   const raw = req.headers.get('x-terminus-client')?.trim().toLowerCase() ?? '';
@@ -195,9 +177,9 @@ export async function createAnonymous(db: D1Database, name: string, client: Clie
   return openSession(db, id, 'device', name, nowMs, client, insert);
 }
 
-export async function createAnonymousWeb(db: D1Database, nowMs: number): Promise<{ token: string; userId: string }> {
+export async function createAnonymousWeb(db: D1Database, name: string, nowMs: number): Promise<{ token: string; userId: string }> {
   const { id, insert } = newAnonymousUser(db, 'web', nowMs);
-  return { token: await openSession(db, id, 'web', null, nowMs, NO_CLIENT, insert), userId: id };
+  return { token: await openSession(db, id, 'web', name, nowMs, NO_CLIENT, insert), userId: id };
 }
 
 function newAnonymousUser(db: D1Database, via: 'app' | 'web', nowMs: number): { id: string; insert: D1PreparedStatement } {
@@ -220,6 +202,16 @@ export function hasSessionCookie(req: Request): boolean {
   return cookieToken(req) !== null;
 }
 
+export const live = (s: string) => `(${s}.expires IS NULL OR ${s}.expires >= ?) AND (${s}.kind = 'web' OR ${s}.last_seen >= ?)`;
+export const liveAt = (nowMs: number): [number, number] => [nowMs, nowMs - IDLE_MS];
+
+export const inUse = (s: string) => `${s}.phone IS NULL AND ${s}.unused = 0 AND ${live(s)}`;
+
+export const devicesOf = (user: string) =>
+  `(SELECT COUNT(DISTINCT COALESCE(d.replaces, d.token_hash)) FROM sessions d WHERE d.user_id = ${user} AND d.phone IS NULL AND ${live('d')})`;
+
+const devicesInUse = (user: string) => `(SELECT COUNT(*) FROM sessions d WHERE d.user_id = ${user} AND ${inUse('d')})`;
+
 function withoutCopies<T>(err: unknown, lookUp: () => Promise<T>): Promise<T> {
   const reason = err instanceof Error ? err.message : String(err);
   if (!reason.includes('kv_copies')) throw err;
@@ -232,7 +224,12 @@ export async function authenticate(
   req: Request,
   nowMs: number,
   ctx?: ExecutionContext,
-  { withProfile = false, dayOf = null, copiesFor }: { withProfile?: boolean; dayOf?: string | null; copiesFor?: Env } = {},
+  {
+    withProfile = false,
+    withDevices = false,
+    dayOf = null,
+    copiesFor,
+  }: { withProfile?: boolean; withDevices?: boolean; dayOf?: string | null; copiesFor?: Env } = {},
 ): Promise<SessionInfo | null> {
   const token = tokenFrom(req);
   if (!token) return null;
@@ -241,21 +238,23 @@ export async function authenticate(
   const lookUp = (columns: string) =>
     db
       .prepare(
-        `SELECT s.kind, s.last_seen, s.expires, s.client, u.id, u.email, s.paired${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}${columns}
+        `SELECT s.kind, s.last_seen, s.expires, s.client, u.id, s.phone, s.replaces, s.unused${withDevices ? `, (s.unused AND s.phone IS NULL) + ${devicesInUse('u.id')} AS devices` : ''}${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}${columns}
          FROM sessions s JOIN users u ON u.id = s.user_id
          ${withProfile ? 'LEFT JOIN profiles p ON p.user_id = u.id' : ''}
          ${dayOf ? 'LEFT JOIN trip_days t ON t.user_id = u.id AND t.date = ?' : ''}
         WHERE s.token_hash = ?`,
       )
-      .bind(...(dayOf ? [dayOf] : []), hash)
+      .bind(...(withDevices ? liveAt(nowMs) : []), ...(dayOf ? [dayOf] : []), hash)
       .first<{
         kind: 'web' | 'device';
         last_seen: number;
         expires: number | null;
         client: string | null;
         id: string;
-        email: string | null;
-        paired: number;
+        phone: string | null;
+        replaces: string | null;
+        unused: number;
+        devices?: number;
         profile?: string | null;
         updated?: number | null;
         day?: string | null;
@@ -265,30 +264,39 @@ export async function authenticate(
   if (!row) return null;
   if (copiesEnv) carryCopies(copiesEnv, row.copies);
   if (row.expires !== null && row.expires < nowMs) return null;
-  if (row.kind === 'device' && nowMs - row.last_seen > DEVICE_IDLE_MS) return null;
+  if (row.kind === 'device' && nowMs - row.last_seen > IDLE_MS) return null;
 
   const client = row.kind === 'device' ? clientFrom(req) : NO_CLIENT;
-  if (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || (client.client !== null && client.client !== row.client)) {
+  const moved = client.client !== null && client.client !== row.client;
+  if (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || moved || row.unused) {
     const touchBoth = () =>
       db.batch([
         db
           .prepare(
-            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END, client = COALESCE(?, client) WHERE token_hash = ?',
+            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END, client = COALESCE(?, client), unused = 0 WHERE token_hash = ?',
           )
           .bind(nowMs, client.client, client.platform, client.client, hash),
-        db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id),
+        ...(row.phone === null ? [db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id)] : []),
       ]);
-    const touch = ctx ? inBackground(touchBoth) : touchBoth();
-    if (ctx) ctx.waitUntil(touch.catch((err) => console.error('last_seen not updated:', err instanceof Error ? err.message : String(err))));
-    else await touch;
+    if (row.unused) {
+      const [marked] = await touchBoth();
+      if (!marked.meta.changes) return null;
+    } else {
+      const touch = ctx ? inBackground(touchBoth) : touchBoth();
+      if (ctx)
+        ctx.waitUntil(touch.catch((err) => console.error('last_seen not updated:', err instanceof Error ? err.message : String(err))));
+      else await touch;
+    }
   }
   const session: SessionInfo = {
-    user: { id: row.id, email: row.email },
+    user: { id: row.id },
     kind: row.kind,
     tokenHash: hash,
-    paired: row.paired === 1,
+    watch: row.phone !== null,
+    replaces: row.replaces,
     expires: row.expires,
   };
+  if (withDevices) session.devices = row.devices;
   if (dayOf) session.day = dayFromRow(row.day);
   if (withProfile) session.profile = row.profile ? { json: fromStored(row.profile), updated: row.updated! } : null;
   return session;
@@ -297,120 +305,23 @@ export async function authenticate(
 export async function renewWebSession(db: D1Database, session: SessionInfo, nowMs: number): Promise<boolean> {
   if (session.kind !== 'web' || session.expires === null || session.expires >= nowMs + ACCOUNT_TTL.webRenewBelowMs) return false;
   const r = await db
-    .prepare("UPDATE sessions SET expires = ? WHERE token_hash = ? AND kind = 'web' AND expires IS NOT NULL AND expires < ?")
-    .bind(nowMs + ACCOUNT_TTL.webSessionMs, session.tokenHash, nowMs + ACCOUNT_TTL.webRenewBelowMs)
+    .prepare(
+      `UPDATE sessions SET expires = ? WHERE token_hash = ? AND kind = 'web' AND expires IS NOT NULL AND expires < ?
+          AND NOT EXISTS (SELECT 1 FROM sessions r WHERE r.replaces = ? AND r.created > ?)`,
+    )
+    .bind(
+      nowMs + ACCOUNT_TTL.webSessionMs,
+      session.tokenHash,
+      nowMs + ACCOUNT_TTL.webRenewBelowMs,
+      session.tokenHash,
+      nowMs - ACCOUNT_TTL.joiningMs,
+    )
     .run();
   return (r.meta.changes ?? 0) > 0;
 }
 
-export async function endSession(db: D1Database, tokenHash: string): Promise<void> {
-  await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
-}
-
 export function sessionCookie(token: string, maxAgeS: number): string {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeS}`;
-}
-
-export const SIGNED_IN = 'EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = ?)';
-
-export async function createPairCode(
-  db: D1Database,
-  { user, tokenHash }: SessionInfo,
-  nowMs: number,
-): Promise<{ code: string; expires: number } | null> {
-  const code = newPairCode();
-  const expires = nowMs + ACCOUNT_TTL.pairCodeMs;
-  const [, made] = await db.batch([
-    db.prepare('DELETE FROM pair_codes WHERE user_id = ? OR (code = ? AND expires < ?)').bind(user.id, code, nowMs),
-    db
-      .prepare(`INSERT INTO pair_codes (code, user_id, expires) SELECT ?, ?, ? WHERE ${SIGNED_IN} RETURNING code`)
-      .bind(code, user.id, expires, tokenHash, user.id),
-  ]);
-  return made.results.length ? { code, expires } : null;
-}
-
-export function isWatch(client: Pick<Client, 'client'>): boolean {
-  return client.client?.startsWith('ios-watch/') ?? false;
-}
-
-export async function watchCodeLive(db: D1Database, code: string, nowMs: number, client: Client): Promise<boolean> {
-  if (!isWatch(client)) return false;
-  return (await db.prepare('SELECT 1 FROM pair_codes WHERE code = ? AND expires >= ?').bind(code, nowMs).first()) !== null;
-}
-
-export const MAX_WATCHES = 5;
-
-async function watchesFull(db: D1Database, code: string, nowMs: number): Promise<boolean> {
-  const row = await db
-    .prepare(
-      `SELECT 1 FROM pair_codes p WHERE p.code = ? AND p.expires >= ?
-        AND (SELECT COUNT(*) FROM sessions s WHERE s.user_id = p.user_id AND s.paired = 1) >= ?`,
-    )
-    .bind(code, nowMs, MAX_WATCHES)
-    .first();
-  return row !== null;
-}
-
-export async function redeemPairCode(
-  db: D1Database,
-  code: string,
-  name: string,
-  nowMs: number,
-  client: Client = NO_CLIENT,
-): Promise<{ token: string } | 'full' | null> {
-  if (!isWatch(client)) return null;
-  const token = newToken();
-  const tokenHash = await hashToken(token);
-  const [made] = await db.batch([
-    db
-      .prepare(
-        `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, paired)
-         SELECT ?, p.user_id, 'device', ?, ?, ?, NULL, ?, ?, 1 FROM pair_codes p
-          WHERE p.code = ? AND p.expires >= ?
-            AND (SELECT COUNT(*) FROM sessions s WHERE s.user_id = p.user_id AND s.paired = 1) < ? RETURNING user_id`,
-      )
-      .bind(tokenHash, name, nowMs, nowMs, client.platform, client.client, code, nowMs, MAX_WATCHES),
-    db.prepare('DELETE FROM pair_codes WHERE code = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)').bind(code, tokenHash),
-  ]);
-  if (made.results.length) return { token };
-  return (await watchesFull(db, code, nowMs)) ? 'full' : null;
-}
-
-export interface DeviceRow {
-  id: string;
-  name: string | null;
-  platform: string | null;
-  watch: boolean;
-  created: number;
-  lastSeen: number;
-  current: boolean;
-}
-
-export async function listDevices(db: D1Database, userId: string, currentHash: string | null = null): Promise<DeviceRow[]> {
-  const { results } = await db
-    .prepare(
-      "SELECT substr(token_hash, 1, 16) AS id, name, platform, client, created, last_seen AS lastSeen FROM sessions WHERE user_id = ? AND kind = 'device' ORDER BY created",
-    )
-    .bind(userId)
-    .all<Omit<DeviceRow, 'current' | 'watch'> & { client: string | null }>();
-  return results.map((d) => ({
-    id: d.id,
-    name: d.name,
-    platform: d.platform,
-    watch: isWatch(d),
-    created: d.created,
-    lastSeen: d.lastSeen,
-    current: currentHash !== null && currentHash.startsWith(d.id),
-  }));
-}
-
-export async function revokeDevice(db: D1Database, userId: string, id: string): Promise<string | null> {
-  if (!/^[0-9a-f]{16}$/.test(id)) return null;
-  const row = await db
-    .prepare("DELETE FROM sessions WHERE user_id = ? AND kind = 'device' AND substr(token_hash, 1, 16) = ? RETURNING name")
-    .bind(userId, id)
-    .first<{ name: string | null }>();
-  return row ? (row.name ?? '') : null;
 }
 
 export interface ProfileRow {
@@ -463,18 +374,6 @@ export async function saveProfileIf(
   return row?.updated ?? null;
 }
 
-export async function endAllSessions(db: D1Database, userId: string): Promise<number> {
-  const [r] = await db.batch([
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),
-    db.prepare('DELETE FROM pair_codes WHERE user_id = ?').bind(userId),
-  ]);
-  return r.meta?.changes ?? 0;
-}
-
-export async function deleteAccount(db: D1Database, userId: string): Promise<void> {
-  await db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
-}
-
 function pushOf(token: string | null): { service: 'firebase' | 'web' | 'apple'; address: unknown } | null {
   if (!token) return null;
   if (/^apns(la|start)?:/.test(token)) return { service: 'apple', address: token };
@@ -520,7 +419,7 @@ export async function exportAccount(db: D1Database, userId: string, today: unkno
     .all<{ name: string; hint: string; created: number; lastUsed: number | null }>();
   const { results: feedback } = await db
     .prepare(
-      'SELECT created, kind, reason, note, platform, app_version AS appVersion, context FROM feedback WHERE user_id = ? ORDER BY created',
+      'SELECT created, kind, reason, note, reply_to AS contact, platform, app_version AS appVersion, context FROM feedback WHERE user_id = ? ORDER BY created',
     )
     .bind(userId)
     .all<{
@@ -528,6 +427,7 @@ export async function exportAccount(db: D1Database, userId: string, today: unkno
       kind: string;
       reason: string | null;
       note: string;
+      contact: string | null;
       platform: string;
       appVersion: string | null;
       context: string | null;
@@ -564,6 +464,7 @@ export async function exportAccount(db: D1Database, userId: string, today: unkno
       kind: f.kind,
       reason: f.reason,
       note: f.note,
+      contact: f.contact,
       platform: f.platform,
       appVersion: f.appVersion,
       answer: f.context ? fromStored(f.context) : null,

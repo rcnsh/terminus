@@ -102,7 +102,9 @@ const SECRET_ROUTES = [
   '/api/auth/anon/web',
   '/api/auth/logout',
   '/api/pair',
+  '/api/pair/web',
   '/api/pair/check',
+  '/api/restore',
   '/api/admin/passkey/signin',
 ];
 
@@ -163,11 +165,11 @@ test('the routes that say only a total, or nothing, are the ones they were', () 
     '/api/timings',
     '/api/me/push',
     '/api/me/pair-code',
+    '/api/me/restore-ticket',
     '/api/me/keys',
     '/api/me/keys/{id}',
     '/api/me/devices',
     '/api/me/devices/{id}',
-    '/api/me/sessions',
   ]);
   assert.deepEqual(
     saying('none').filter((r) => !r.startsWith('/api/admin/')),

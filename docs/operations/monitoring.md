@@ -50,30 +50,32 @@ update while the current uNivUS version is refused.
 
 D1 stops accepting writes at 10 GB. At 2 GB the operator gets an alert,
 repeated weekly while above the threshold. Check the Accounts panel.
-[The estimate](../../apps/api/src/ops/dbsize.ts) uses 77,030 bytes per full
+[The estimate](../../apps/api/src/ops/dbsize.ts) uses 272,700 bytes per full
 new account. Existing accounts and traffic in multiple locations can fill
 the database faster.
 
 Check [sweeps](../../apps/api/src/ops/sweeps.ts) for backlogs before
 changing limits. If new accounts are flooding in, reduce `RL_ANON` and
 `RL_ANON_IP` and deploy. Those limits cannot slow existing accounts.
-Anonymous accounts expire after 60 days of inactivity.
+Accounts expire after 150 days of inactivity.
 
 ### Storage per anonymous account
 
 The [size test](../../apps/api/test/account-size.test.js) exercises the main
-stores. The alert estimates one full new account, before additional
-paired watches accumulate.
+stores. The alert estimates one full new account, before other
+devices join it.
 
 | Table | Bytes | What bounds it |
 | --- | --- | --- |
+| `feedback` | 195,657 | `FEEDBACK_LIMITS`, ten reports a day, each kept 30 days |
 | `trip_days` | 39,921 | trips, plans, steps and counts a day |
 | `profiles` | 16,467 | `PROFILE_LIMITS.bytes` |
-| `sessions` | 13,594 each | `MAX_PUSH_TOKEN` (2,048 characters), `KEY_LENGTH` of a web push key |
+| `sessions` | 13,606 each | `MAX_PUSH_TOKEN` (2,048 characters), `KEY_LENGTH` of a web push key |
 | `api_keys` | 2,122 | `MAX_KEYS`, web sessions only |
 | `users`, `pair_codes` | 210 | one row each |
 
-An account can pair up to five watches. Each adds a session. Feedback is refused from an account with no email.
+An account can have five devices and five watches, each with a session. Reports are
+also limited to 10 a minute per address, because every new account can send ten.
 
 ### Keep the cron within its budget
 
@@ -85,7 +87,7 @@ measures the daily work after reminders.
 
 | Usage | Daily clean-up | Total |
 | --- | --- | --- |
-| 4 | 32 | 36 |
+| 4 | 42 | 46 |
 
 Allow for redirect hops, Analytics Engine writes and uncertainty over
 batch accounting. Keep the separate two-minute trigger limited to the

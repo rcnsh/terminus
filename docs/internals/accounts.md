@@ -6,7 +6,8 @@ profile. [Decision 0041](../adr/0041-no-email-addresses.md)
 
 [me.ts](../../apps/api/src/accounts/me.ts) handles requests.
 [accounts.ts](../../apps/api/src/accounts/accounts.ts) holds the session
-and profile writes. For request and response shapes
+and profile writes and [devices.ts](../../apps/api/src/accounts/devices.ts)
+the pairing, restoring and leaving. For request and response shapes
 see [OpenAPI](https://terminus.run/docs).
 
 ## Ways in
@@ -15,9 +16,11 @@ see [OpenAPI](https://terminus.run/docs).
 flowchart TD
     A[First run of an app or browser] --> B[Anonymous user and session in D1]
     B --> H[Web cookie or device bearer token]
-    S[Signed-in device] --> K[One-use pairing code]
-    K --> J[Watch joins that account]
+    S[Any device of an account] --> K[One-use pairing code]
+    K --> J[Another device joins that account]
     J --> H
+    P[Phone with a restore ticket in its backup] --> R[Restored phone joins as a new device]
+    R --> H
 ```
 
 A new account has a null email. Its response includes account
@@ -31,14 +34,15 @@ each Cloudflare location.
 
 Guard every related D1 statement with the same live code. Consume the
 pairing code in the batch that creates the session. Two simultaneous
-redemptions must yield only one session. A failed batch leaves the code
-usable. Read the time after receiving the body: a request opened just
+redemptions must yield only one session, and so must two devices racing
+for the last place. A failed batch leaves the code usable. Read the time after receiving the body: a request opened just
 before expiry cannot hold a code open by sending its body slowly. See
 [held requests](../../apps/api/test/held-expiry.test.js).
 
 [afterwards.ts](../../apps/api/src/afterwards.ts) keeps work alive
 across a client disconnect. An account deletion already requested
-finishes, with its Trip object cleared. See
+finishes, with its Trip object cleared, and so does the unpairing of a
+last device. See
 [abandoned requests](../../apps/api/test/abandoned.test.js).
 
 ## Back from setup to the welcome screen
@@ -60,22 +64,70 @@ A [creation limit](#ways-in) must still allow pairing.
 
 ## Pairing and ownership
 
-A pairing code is valid once for ten minutes. A new code replaces the
-account's previous code. Delete only that user's old codes on issuance
-and recheck the session in the write. The cron handles expired codes
-for everyone else. Because any live code could match, checking and redeeming
-share a per-IP limit and a 60-per-minute overall limit per location.
+A pairing code is valid once for ten minutes. Any device can make one,
+a browser included, and any device can redeem one. A new code replaces the
+account's previous code, and a code goes with the device that made it.
+Delete only that user's old codes on issuance and recheck the session in
+the write. The cron handles expired codes for everyone else. Because any
+live code could match, checking and redeeming share a per-IP limit and a
+60-per-minute overall limit per location. Trading a restore ticket is held
+to the same two.
 
-Only a watch client (`ios-watch/<version>`) can check or redeem a code.
-Anything else is told the code is wrong or has expired. A watch reports
-iOS as its platform and carries a separate watch flag. The account can
-have up to five paired watches. A sixth gets 409, which suggests signing
-out a watch no longer used.
+`POST /api/pair/check` names the device that made a code before the
+rider joins it, and says when the asker is already on that account.
+Pairing merges nothing: the joining device takes the account's profile.
 
-The starting session controls the account. A paired session can sign
-itself out. It cannot remove other devices, issue codes or delete the
-account. See [pairing](../../apps/api/test/pair-codes.test.js) and
+An account has at most five devices, browsers included, all with equal
+powers: make a code, remove any other device, delete everything. A sixth
+gets 409. An expired session takes no place and is not listed.
+
+A session made by a code or a ticket is `unused` until its first request,
+because the reply that carried its key may have been lost. It holds a place
+among the five, so that a race for the last one has one winner. It is not
+listed or counted for the rider, does not keep the account when the last
+device in use leaves, and is swept a day later. The first request waits for
+the mark to be cleared, and is refused if the session has gone.
+
+A watch is a companion of the iPhone that paired it. Only a watch client
+(`ios-watch/<version>`) redeems as one, and only a code an iPhone made.
+Any other code is told to it as wrong or expired. `sessions.phone` holds the
+iPhone's session, so a watch ends with it, however it ends. A watch takes no
+place among the five, cannot manage the account, and does not keep it from
+expiring. An account can have five watches as well. See
+[pairing](../../apps/api/test/pairing.test.js) and
 [account access](../../apps/api/test/account-holds.test.js) tests.
+
+### Leaving
+
+`POST /api/auth/logout` unpairs the device that asks. The last device to
+leave deletes the account in the same batch, and its Trip object after.
+A device cannot remove itself from the list, so nothing is deleted by an
+action that sounds smaller. See
+[leaving](../../apps/api/test/unpairing.test.js) tests.
+
+A lost reply must not cost a device its setup. An app stores its new token,
+makes a request with it, then unpairs with the old one. A browser cannot do that: the reply that
+sets its new cookie takes the old one. So `POST /api/pair/web` records the
+old session in `sessions.replaces`, and the server ends it at the first
+request to an account route that arrives with the new cookie. Until then the
+old cookie works. It is not renewed for a short while after a pairing, because
+a slow reply would put it back over the new one. A page should still let its
+other requests finish before it pairs. When a browser pairs again before it
+uses a new cookie, every session it was given works until it uses one, which
+ends the rest. Until then those on one account hold one place between them.
+
+### Restoring a phone from a backup
+
+A phone asks for a restore ticket and keeps it where its backup reaches,
+unlike its session token. A phone restored from that backup trades the
+ticket at `POST /api/restore` for a session and a ticket of its own. The old
+phone keeps working. The ticket is stored as a hash on the session it was
+given to, and works until that session ends or asks for another.
+
+Trading a ticket again removes a session made from it that was never used,
+because its reply was lost. A client must therefore use its new token before
+anything else trades the same ticket. See
+[restore tests](../../apps/api/test/restore.test.js).
 
 ## Sessions and access
 
@@ -85,16 +137,20 @@ rejects conflicting duplicates. Only spaces and tabs before a name are
 ignored. Broader Unicode trimming can confuse a different cookie with the
 host-only one. Changes that use cookies check `Sec-Fetch-Site` when present.
 A sibling site such as beta is a different origin. Older browsers without
-that header rely on JSON content types for starting an account and an
-origin check for logout.
+that header rely on JSON content types for starting or joining an account
+and an origin check for logout.
 
-A browser session lasts 30 days. An account check renews it below
-23 days remaining, for as long as it is used, because an account has no
-other way back in.
-Device sessions use bearer tokens and expire after 90 days idle.
-`last_seen` normally changes at most once an hour, or at once when
-the reported client changes. Signing out everywhere also invalidates
-unspent pairing codes.
+Accounts, devices and browser sessions all end after 150 days without
+use, because an account has no other way back in. A browser's cookie is
+renewed at most once a day by any request to an account route, save just
+after [a pairing](#leaving).
+Device sessions use bearer tokens. `last_seen` normally changes at most
+once an hour, or at once when the reported client changes. A request with
+an API key counts as use of its account only while a device is still on it.
+Otherwise nobody could reach the account to revoke the key.
+
+A browser is listed by its make and system only, such as "Safari on Mac",
+read from its User-Agent when its session is made.
 
 [API keys](../../apps/api/src/accounts/access.ts) grant access to
 shared answers only. They cannot read or change the owner's profile.
@@ -153,11 +209,13 @@ adding a table. Expired rows can wait for the next
 [sweep](../../apps/api/src/ops/sweeps.ts).
 
 `users.email`, `users.email_added`, `sessions.joined` and
-`feedback.reply_to` stay in the schema and nothing writes them.
-A feedback note can itself contain user-entered details.
+`sessions.paired` stay in the schema and nothing writes them.
+A feedback note can itself contain user-entered details. A report can also
+carry a contact line, kept in `feedback.reply_to`. It is shown on the
+dashboard and in the export, never in the alert email, analytics or logs.
 
 [Idle cleanup](../../apps/api/src/ops/monitor.ts) removes anonymous
-accounts unused for 60 days. At most nine slices of 500 run per
+accounts unused for 150 days. At most nine slices of 500 run per
 15-minute cron, oldest first, subject to time and call budgets.
 Delete accounts with their dependent rows first, then clear their
 Trip objects in groups of 20. Reversing this order could clear the
