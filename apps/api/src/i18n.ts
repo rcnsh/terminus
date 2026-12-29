@@ -261,13 +261,22 @@ const en = {
   tooManyModules: ((n: number, max: number) => `that link has ${n} modules; the limit is ${max}`) as Fn<[number, number]>,
   notAModule: ((code: string) => `"${code}" is not a module code`) as Fn<[string]>,
   noteTooLong: ((n: number) => `keep the note under ${n} characters`) as Fn<[number]>,
+  contactTooLong: ((n: number) => `keep the contact line to ${n} characters`) as Fn<[number]>,
   tooManyOnce: ((n: number) => `up to ${n} one-off trips at a time`) as Fn<[number]>,
   tooManyKeys: ((n: number) => `you can have ${n} keys; revoke one first`) as Fn<[number]>,
-  tooManyWatches: ((n: number) => `this account already has ${n} watches; sign out on one you no longer use`) as Fn<[number]>,
+  tooManyWatches: ((n: number) => `you already have ${n} watches paired, the most there can be; remove one in Devices first`) as Fn<
+    [number]
+  >,
+  tooManyDevices: ((n: number) => `that timetable is already on ${n} devices, the most there can be; remove one in Devices first`) as Fn<
+    [number]
+  >,
   needsKey: ((site: string) => `this needs an API key: create one at ${site}/account and send it as x-api-key`) as Fn<[string]>,
   signalKinds: ((kinds: string) => `kind is one of ${kinds}`) as Fn<[string]>,
 
-  accountWithoutEmail: 'an account without an email',
+  browserOn: ((browser: string, system: string) => `${browser} on ${system}`) as Fn<[string, string]>,
+  aBrowser: 'Browser',
+  anAndroidPhone: 'Android phone',
+  aDevice: 'Device',
   mailFooter: 'terminus, NUS shuttle bus times. An independent student project, not affiliated with NUS.',
 };
 
@@ -510,13 +519,18 @@ const zh: Msgs = {
   tooManyModules: (n, max) => `这个链接有 ${n} 个模块，最多 ${max} 个`,
   notAModule: (code) => `“${code}”不是模块代码`,
   noteTooLong: (n) => `说明请少于 ${n} 个字符`,
+  contactTooLong: (n) => `联系方式最多 ${n} 个字符`,
   tooManyOnce: (n) => `一次最多 ${n} 个单次行程`,
   tooManyKeys: (n) => `最多只能有 ${n} 个密钥，请先停用一个`,
-  tooManyWatches: (n) => `这个账户已经有 ${n} 块手表；请在不再使用的手表上退出登录`,
+  tooManyWatches: (n) => `已经配对了 ${n} 块手表，达到上限；请先在“设备”里移除一块`,
+  tooManyDevices: (n) => `这个课表已经在 ${n} 台设备上使用，达到上限；请先在“设备”里移除一台`,
   needsKey: (site) => `这需要 API 密钥：在 ${site}/account 创建，并以 x-api-key 发送`,
   signalKinds: (kinds) => `kind 必须是以下之一：${kinds}`,
 
-  accountWithoutEmail: '一个没有邮箱的账户',
+  browserOn: (browser, system) => zs`${system}上的${browser}`,
+  aBrowser: '浏览器',
+  anAndroidPhone: 'Android 手机',
+  aDevice: '设备',
   mailFooter: 'terminus，NUS 校园巴士时间。独立的学生项目，与 NUS 无关。',
 };
 
@@ -551,7 +565,10 @@ export const ERRORS_ZH: Record<string, string> = {
   'something went wrong on our side': '我们这边出了问题',
   'nothing was changed, because this page is not for the account this browser is signed in to. Reload the page, then try again':
     '没有更改任何内容，因为这个页面显示的不是浏览器当前登录的账户。请刷新页面，然后再试',
-  'only the device that started this account can do that': '只有创建这个账户的设备才能这样做',
+  'only a phone can keep a restore ticket': '只有手机可以保存恢复凭证',
+  'that restore ticket no longer works': '这个恢复凭证已失效',
+  'do this on your iPhone': '请在 iPhone 上操作',
+  'this is the device you are using: unpair it instead': '这是你正在使用的设备：请改用取消配对',
   'send the profile as JSON': '请以 JSON 发送资料',
   'that is too much to save: remove some classes or favourites, or shorten their names, then try again':
     '内容太多，无法保存：请删除一些课或收藏，或缩短名称，然后再试',
@@ -580,10 +597,9 @@ export const ERRORS_ZH: Record<string, string> = {
   'pairing is busy, try again in a minute': '配对繁忙，请一分钟后再试',
   'that code is wrong or has expired': '配对代码不对或已失效',
   'terminus is busy, try again in a minute': 'terminus 正忙，请一分钟后再试',
-  'enter the 6-character code from the account page': '请输入账户页面上的 6 位配对代码',
+  'enter the 6-character pairing code': '请输入 6 位配对代码',
   'sign in first': '请先登录',
   'Update terminus to keep using it.': '请更新 terminus 以继续使用。',
-  'sign in to send feedback': '请先登录再发送反馈',
   'do this from the account page': '请在账户页面进行',
   'turn on location, or add a home stop in Settings': '打开定位，或在设置里添加家附近的车站',
   'profile must be an object': '资料必须是一个对象',
