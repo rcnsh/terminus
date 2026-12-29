@@ -302,24 +302,6 @@ td:not(.num) .with-meter { justify-content: flex-start; }
 .mini span { color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini time { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.setting-values { display: grid; gap: 6px; min-width: 16rem; }
-.setting-values .stack { margin: 0; height: 8px; }
-.setting-values .vals { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
-.setting-values .vals span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.setting-values .vals i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-.setting-values code { color: var(--ink); }
-
-.funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.funnel-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
-.funnel-h span { flex: 1; }
-.funnel-h b { font: 700 1.2rem var(--display); }
-.funnel-h em { font-style: normal; color: var(--muted); min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
-.funnel-bar { height: 12px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
-.funnel-bar i { display: block; height: 100%; border-radius: 6px; transform-origin: left; }
-.dash.intro .funnel-bar i { animation: fill 0.5s var(--ease) both; }
-@keyframes fill { from { transform: scaleX(0); } }
-.funnel .hint { margin-top: 4px; font-size: 0.8rem; }
-
 .status { color: var(--ink); display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
 .status > i { width: 14px; height: 14px; margin-top: 8px; border-radius: 50%; flex: none; background: var(--bad); }
 .status.good > i { background: var(--good); }

@@ -6,7 +6,6 @@ import { answerWake, loadWake, nudgeOf } from '../answer/rider.ts';
 import { type Delivered, nudgeUser, pushEnabled, retryLiveStart, updateLive } from './push.ts';
 import { type LiveActivityState, apnsEnabled, liveActivityState } from './apns.ts';
 import { type Lang, withLang } from '../i18n.ts';
-import { logTripWake } from '../ops/analytics.ts';
 import { scopeCache } from '../feeds/edgecache.ts';
 import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
@@ -45,7 +44,6 @@ function withStarts(s: Started, out: Delivered): Started {
 
 interface LastWake {
   at: number;
-  leaveAt: number | null;
 }
 
 interface Woke {
@@ -209,7 +207,7 @@ export class Trip {
       await this.storage.delete('wakeAt');
       const fails = (await this.storage.get<number>('wakeFails')) ?? 0;
       try {
-        woke = await this.wake(nowMs, wakeAt);
+        woke = await this.wake(nowMs);
         if (fails) await this.storage.delete('wakeFails');
       } catch (err) {
         console.error('trip wake failed', err instanceof Error ? err.message : typeof err);
@@ -242,7 +240,7 @@ export class Trip {
     this.state.waitUntil(this.keepRow());
   }
 
-  private async wake(nowMs: number, askedAt: number): Promise<Woke> {
+  private async wake(nowMs: number): Promise<Woke> {
     const stop: Woke = { next: null };
     const env = this.env;
     const userId = await this.storage.get<string>('userId');
@@ -265,17 +263,9 @@ export class Trip {
       plans.push(p);
       return p;
     };
-    const read: number[] = [];
-    const collect: MeDeps['collectArrivals'] = async (...args) => {
-      const byStop = await collectArrivals(...args);
-      for (const sa of byStop.values()) if (sa.available) read.push(sa.fetchedAt);
-      return byStop;
-    };
-    const deps: MeDeps = { collectArrivals: collect, answerFor: (e, c, i, l, n) => answerFor(e, c, i, l, n, collect) };
+    const deps: MeDeps = { answerFor, collectArrivals };
     const lang: Lang = audience.iphoneLang ?? 'en';
-    const card = await withLang(lang, () =>
-      answerWake(env, ctx, deps, rows, day, nowMs, { savePlan, h12: audience.iphoneH12, rewordDeps: { answerFor, collectArrivals } }),
-    );
+    const card = await withLang(lang, () => answerWake(env, ctx, deps, rows, day, nowMs, { savePlan, h12: audience.iphoneH12 }));
     await Promise.allSettled(plans);
     if (plans.length && readsDayRows(env)) await this.writeRow();
     const keys = new Set([...revs.keys(), ...(card?.key ? [card.key] : [])]);
@@ -284,23 +274,8 @@ export class Trip {
       const stored = today(await this.storedDay(), date);
       stale = [...keys].some((k) => tripRev(stored, k) !== expected(k));
     }
-    const prev = (await this.storage.get<LastWake>('lastWake')) ?? null;
-    const before = prev && sgtDate(prev.at) === date ? prev : null;
-    const log = (changed: boolean, phase: string, quality: string, leaveAt: number | null) =>
-      logTripWake(env, {
-        changed,
-        phase,
-        quality,
-        first: !before,
-        gapS: before ? Math.round((nowMs - before.at) / 1000) : 0,
-        feedAgeS: read.length ? Math.max(0, Math.round((nowMs - Math.min(...read)) / 1000)) : -1,
-        leaveShiftS: before?.leaveAt != null && leaveAt !== null ? Math.round((leaveAt - before.leaveAt) / 1000) : 0,
-        lateS: Math.max(0, Math.round((nowMs - askedAt) / 1000)),
-      });
-    if (stale) {
-      if (card) log(false, card.answer.card.phase, card.answer.quality, null);
-      return { next: nowMs + MIN_WAKE_GAP_MS, seen: { at: nowMs, leaveAt: before?.leaveAt ?? null } };
-    }
+    const seen: LastWake = { at: nowMs };
+    if (stale) return { next: nowMs + MIN_WAKE_GAP_MS, seen };
     const last = (await this.storage.get<Pushed>('pushed')) ?? null;
     const apns = apnsEnabled(env) && audience.lives > 0;
     if (!card) {
@@ -382,8 +357,6 @@ export class Trip {
       } else unsent = true;
     }
     if (unsent && !card.key) throw new Error('trip end not sent');
-    log(changed, now.phase, card.answer.quality, card.leaveAt);
-    const seen = { at: nowMs, leaveAt: card.leaveAt };
     const next = card.wakeAt === null ? null : Math.max(card.wakeAt, nowMs + MIN_WAKE_GAP_MS);
     return { next: card.key ? next : null, seen };
   }

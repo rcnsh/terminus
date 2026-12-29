@@ -52,8 +52,8 @@ import XCTest
     func testAStepSendsHowRoughThePlaceIs() async throws {
         FakeServer.reply(step, .init(body: #"{"label":"D2","mode":"trip","places":[]}"#))
         let api = Api(token: "test-token")
-        _ = try await api.step(trip: "t", to: nil, dir: nil, lat: 1.2927, lon: 103.7803, acc: 250.4)
-        _ = try await api.step(trip: "t", to: nil, dir: nil, lat: 1.2927, lon: 103.7803)
+        _ = try await api.step(trip: "t", to: nil, lat: 1.2927, lon: 103.7803, acc: 250.4)
+        _ = try await api.step(trip: "t", to: nil, lat: 1.2927, lon: 103.7803)
         let bodies = try FakeServer.asked(step).map {
             try XCTUnwrap(JSONSerialization.jsonObject(with: Data(XCTUnwrap($0.body).utf8)) as? [String: Any])
         }

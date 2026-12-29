@@ -11,7 +11,6 @@ import {
   makeFetch,
   makeKV,
   keyed,
-  named,
   withApiKey,
   withRider,
   asRider,
@@ -614,38 +613,13 @@ test('the destination stop is never offered as somewhere to catch a bus', async 
   assert.notEqual(a.stop.code, 'COM3', 'boarding at your destination is not an option');
 });
 
-test('an answer logs one decision row plus a row per timed arrival', async () => {
+test('an answer is counted once, by its quality and nothing else', async () => {
   const ae = makeAnalytics();
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
   const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl, env: makeEnv(makeKV(), ae) });
-  const a = await res.json();
-
-  const answers = ae.rows('answer');
-  assert.equal(answers.length, 1, 'exactly one decision per request');
-
-  const [row] = answers;
-  const r = named(row);
-  assert.equal(r.stop, a.stop.code, 'what the row says; its positions are pinned in analytics-rows.test.js');
-  assert.equal(r.svc, 'D2');
-  assert.equal(r.dest, 'UTOWN', 'destination, for checking the direction later');
-  assert.equal(r.quality, 'live');
-  assert.deepEqual(row.indexes, [a.stop.code]);
-  assert.equal(r.confidence, a.stop.confidence);
-  assert.equal(r.hadCoords, 0, 'no coordinates were sent');
-  assert.equal(r.via, '', 'one bus: no change stop');
-  assert.equal(r.changeWaitS, -1, 'one bus: no wait at a change');
-
-  const arrivals = ae.named('arrival');
-  assert.ok(arrivals.length > 0);
-  assert.ok(
-    arrivals.every((r) => r.etaS >= 0),
-    'a null eta carries no timing information and is not logged',
-  );
-  assert.equal(arrivals.length, a.arrivals.filter((x) => x.etaS != null).length, 'one row per timed arrival, none for "-"');
-  assert.ok(
-    arrivals.some((r) => r.plate.length > 0),
-    'plate is recorded: it joins segment times across stops',
-  );
+  assert.equal((await res.json()).quality, 'live');
+  assert.deepEqual(ae.named('answer'), [{ kind: 'answer', quality: 'live' }]);
+  assert.equal(ae.rows('arrival').length, 0);
 });
 
 test('arrivals come from a POST to the bus proxy, authenticated like uNivUS 2.59.2', async () => {

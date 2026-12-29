@@ -371,13 +371,13 @@ struct StepBus: View {
         if let s = answer.card?.step {
             HStack(spacing: 8) {
                 button("‹ \(s.earlierLabel)", spoken: s.earlierLabel, id: "step.earlier", enabled: s.earlier != nil) {
-                    app.step(s, to: s.earlier, dir: "earlier")
+                    app.step(s, to: s.earlier)
                 }
                 if s.moved {
-                    button(s.bestLabel, spoken: s.bestLabel, id: "step.best", enabled: true) { app.step(s, to: nil, dir: nil) }
+                    button(s.bestLabel, spoken: s.bestLabel, id: "step.best", enabled: true) { app.step(s, to: nil) }
                 }
                 button("\(s.laterLabel) ›", spoken: s.laterLabel, id: "step.later", enabled: s.later != nil) {
-                    app.step(s, to: s.later, dir: "later")
+                    app.step(s, to: s.later)
                 }
             }
             .disabled(app.signalling)

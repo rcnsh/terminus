@@ -433,7 +433,7 @@ private struct StepButtons: View {
                     }
                 }
                 if s.moved {
-                    Button(s.bestLabel) { model.step(s, to: nil, dir: nil) }.accessibilityIdentifier("step.best")
+                    Button(s.bestLabel) { model.step(s, to: nil) }.accessibilityIdentifier("step.best")
                 }
             }
             .disabled(model.signalling)
@@ -443,7 +443,7 @@ private struct StepButtons: View {
 
     private func earlier(_ s: Step) -> some View {
         Button {
-            model.step(s, to: s.earlier, dir: "earlier")
+            model.step(s, to: s.earlier)
         } label: {
             Text("‹ \(s.earlierLabel)").lineLimit(1).fixedSize()
         }
@@ -454,7 +454,7 @@ private struct StepButtons: View {
 
     private func later(_ s: Step) -> some View {
         Button {
-            model.step(s, to: s.later, dir: "later")
+            model.step(s, to: s.later)
         } label: {
             Text("\(s.laterLabel) ›").lineLimit(1).fixedSize()
         }

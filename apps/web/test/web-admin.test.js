@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
-const { Accounts, Answers, Crashes, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
+const { Accounts, Answers, Crashes, Feed, Overview, Reports, SECTIONS, attention, derive, Collection, Devices } =
+  await web('admin/views.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
 const { Table } = await web('admin/parts.js');
@@ -100,42 +101,31 @@ test('the database: the Overview warns once its size passes the alert, and Accou
   for (const unknown of [size(null), undefined]) assert.deepEqual(at(unknown), { warned: [], tile: ['—', false, undefined] });
 });
 
-test("each API key's requests: today and the 7 full days before it, what was turned away, its commonest route, and unlisted keys counted apart", () => {
-  const d14 = Array.from({ length: 14 }, (_, i) => new Date(Date.UTC(2026, 9, 11 + i)).toISOString().slice(0, 10));
-  const s = {
-    apiKeys: {
-      list: [
-        { id: 'k1', name: 'Bot', hint: 'abcd', email: 'a@u.nus.edu', userId: 'u1' },
-        { id: 'k2', name: 'Idle', hint: 'efgh', email: null, userId: 'u2' },
-      ],
-    },
-    analytics: {
-      keys: [
-        { keyId: 'k1', day: '2026-10-16', outcome: 'ok', n: '500' },
-        { keyId: 'k1', day: '2026-10-17', outcome: 'ok', n: '30' },
-        { keyId: 'k1', day: '2026-10-23', outcome: 'limited', n: '4' },
-        { keyId: 'k1', day: '2026-10-24', outcome: 'ok', n: '10' },
-        { keyId: 'k1', day: '2026-10-24', outcome: 'limited', n: '25' },
-        { keyId: 'gone', day: '2026-10-20', outcome: 'ok', n: '7' },
-      ],
-      keyRoutes: [
-        { keyId: 'k1', route: '/api/buses', n: '40' },
-        { keyId: 'k1', route: '/api/arrivals', n: '29' },
-      ],
-    },
-  };
-  const { rows, unlisted, counted } = keyRows(s, d14);
+test('Collection says the switches are for optional statistics, and that others are always collected', () => {
+  const [, , what] = SECTIONS.find(([id]) => id === 'collection');
+  assert.match(what, /^Optional statistics, each off until turned on here\. Others, such as answer counts, .* are always collected\.$/);
+  const { root } = drawn(Collection, {});
   assert.deepEqual(
-    rows.map((r) => [r.id, r.today, r.n7, r.limited7, r.route]),
-    [
-      ['k1', 35, 34, 4, '/api/buses'],
-      ['k2', 0, 0, 0, ''],
-    ],
-    'the 16th is before the week; today is apart from it',
+    [...root.querySelectorAll('[role="switch"]')].map((b) => b.getAttribute('aria-label')),
+    ['Active accounts', 'Crash reports', 'App timings'],
   );
-  assert.equal(unlisted, 7);
-  assert.equal(counted, true);
-  assert.equal(keyRows({ apiKeys: s.apiKeys, analytics: { error: 'x' } }, d14).rows[0].n7, 0, 'Analytics Engine failing: no counts');
+});
+
+test('Accounts and Devices keep totals and when each API key was last used, with no sign-up, setup or per-key counts', () => {
+  assert.deepEqual(Object.keys(drawn(Accounts, {}).tiles()), ['Accounts', 'Active, last 24 h', 'Active this week', 'Database']);
+  const list = [
+    { id: 'k1', name: 'Bot', hint: 'abcd', created: '2026-10-01T00:00:00Z', lastUsed: '2026-10-23T21:00:00Z' },
+    { id: 'k2', name: 'Idle', hint: 'efgh', created: '2026-10-01T00:00:00Z', lastUsed: null },
+  ];
+  const card = drawn(Devices, { apiKeys: { total: 2, used7d: 1, list } }).card('API keys');
+  assert.deepEqual(
+    [...card.querySelectorAll('th')].map((x) => x.textContent.trim().replace(/[^\w ]/g, '')),
+    ['Name', 'Ends in', 'Made', 'Last used'],
+  );
+  assert.deepEqual(
+    [...card.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].at(-1).textContent.trim() === 'Never'),
+    [false, true],
+  );
 });
 
 const asked = [];
@@ -622,10 +612,6 @@ test('the dashboard’s labels say what their figures cover', () => {
   );
   assert.match(errors.textContent, /Of those listed/);
   assert.match(drawn(Feed, {}).card('Outages').textContent, /The latest five\. The status page lists up to 20\./);
-  const settings = [{ day: '2026-10-23', setting: 'pinnedStops', value: 'yes', n: '1', of: '3' }];
-  const pinned = drawn(Accounts, { analytics: { daily: [], settings } }).card('Settings').textContent;
-  assert.match(pinned, /Pinned stops/);
-  assert.doesNotMatch(pinned, /Stops pinned to Buses/);
 });
 
 test('a retry is a request inside a poll, not another poll, in the share answered from the cache', () => {

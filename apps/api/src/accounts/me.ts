@@ -1,5 +1,5 @@
 import { mailFeedback, parseFeedback, saveFeedback } from '../ops/feedback.ts';
-import { logNextTook, logSignal, logStep } from '../ops/analytics.ts';
+import { logNextTook } from '../ops/analytics.ts';
 import { forOldApps } from '../answer/oldapps.ts';
 import { approvable, decide, enterCode, forgetHold, holdAppLogins, mergeAnonymous, pollAppLogin, startAppLogin } from './applogin.ts';
 import type { Env, Graph, GraphIndex, Stop, StopArrivals } from '../types.ts';
@@ -626,7 +626,6 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       const changed = items.length ? updateTrip(env, session.user.id, { items }, nowMs) : null;
       const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
       const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
-      logSignal(env, kind);
       return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
     }
     const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day }, here, nowMs);
@@ -639,7 +638,6 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const next = await changed;
-    logSignal(env, kind);
     const rider = { userId: session.user.id, profile, day: next };
     return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
   },
@@ -665,7 +663,6 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
-    logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
     return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
   },
   'POST /api/me/push': async ({ req, env, db, session }) => {

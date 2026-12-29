@@ -78,7 +78,7 @@ internal fun AnswerCard(
     onAction: (CardAction) -> Unit = {},
     busy: Boolean = false,
     onPlace: (String) -> Unit = {},
-    onStep: (Step, StepTarget?, String?) -> Unit = { _, _, _ -> },
+    onStep: (Step, StepTarget?) -> Unit = { _, _ -> },
     coming: NextAnswer? = null,
 ) {
     val answer = if (old) given?.let(KeptCard::aged) else given
@@ -238,13 +238,13 @@ internal fun withoutLocalUndo(answer: NextAnswer?, undoing: Set<String>): NextAn
 }
 
 @Composable
-private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?, String?) -> Unit, busy: Boolean, turn: Int = 0) {
+private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?) -> Unit, busy: Boolean, turn: Int = 0) {
     val step = answer.card?.step ?: return
     Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val wide = Modifier.weight(1f).heightIn(min = 48.dp)
         val pad = PaddingValues(horizontal = 8.dp)
         LineButton(
-            onClick = { onStep(step, step.earlier, "earlier") },
+            onClick = { onStep(step, step.earlier) },
             enabled = !busy && step.earlier != null,
             modifier = wide,
             contentPadding = pad,
@@ -253,11 +253,11 @@ private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?, String?) -> 
             Text(step.earlierLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (step.moved)
-            LineButton(onClick = { onStep(step, null, null) }, enabled = !busy, modifier = wide, contentPadding = pad) {
+            LineButton(onClick = { onStep(step, null) }, enabled = !busy, modifier = wide, contentPadding = pad) {
                 Text(step.bestLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         LineButton(
-            onClick = { onStep(step, step.later, "later") },
+            onClick = { onStep(step, step.later) },
             enabled = !busy && step.later != null,
             modifier = wide,
             contentPadding = pad,

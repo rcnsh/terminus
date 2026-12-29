@@ -800,9 +800,8 @@ class Api(
         return request("POST", "/api/me/signal" + if (hour12) "?h12=1" else "", body)
     }
 
-    suspend fun step(step: Step, to: StepTarget?, dir: String?, at: Fix?): JSONObject {
+    suspend fun step(step: Step, to: StepTarget?, at: Fix?): JSONObject {
         val body = JSONObject().put("trip", step.trip).put("to", to?.let { JSONObject(it.json) } ?: JSONObject.NULL)
-        dir?.let { body.put("dir", it) }
         at?.let { body.put("lat", coord(it.lat).toDouble()).put("lon", coord(it.lon).toDouble()) }
         at?.accM?.let { body.put("acc", Math.round(it)) }
         return request("POST", "/api/me/step" + if (hour12) "?h12=1" else "", body)

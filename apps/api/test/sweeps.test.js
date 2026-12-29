@@ -92,7 +92,7 @@ const ROWS = {
   'old reports': {
     table: 'feedback',
     add: (i, old) =>
-      `(id, user_id, created, kind, note, platform) ${upTo(i)} SELECT '${old}' || i, 'u' || i, ${NOW - 365 * DAY} ${old ? '- 1' : ''}, 'other', 'x', 'web' FROM k`,
+      `(id, user_id, created, kind, note, platform) ${upTo(i)} SELECT '${old}' || i, 'u' || i, ${NOW - 30 * DAY} ${old ? '- 1' : ''}, 'other', 'x', 'web' FROM k`,
   },
   'old crowd sightings': {
     table: 'crowd_seen',

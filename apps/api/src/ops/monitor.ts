@@ -20,7 +20,6 @@ import { logCronError } from './analytics.ts';
 import { ACCOUNTS_PER_MINUTE, DB_ALERT_BYTES, DB_MAX_BYTES, gigabytes, newAccountsFill, readSize } from './dbsize.ts';
 import { EVERY_RUN, SWEEP_BUDGET_MS, clearDaily, clearOld } from './sweeps.ts';
 import { recordActive } from './usage.ts';
-import { recordSettings } from './settings.ts';
 import { type Feed, lastBreakerOpen, breakerError, tripMinutes } from '../feeds/feedwatch.ts';
 import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../timing.ts';
 import { within } from '../within.ts';
@@ -721,7 +720,6 @@ async function runChecks(env: Env, nowMs: number): Promise<void> {
   await step('timelapse', () => ensureRecorder(env, nowMs));
   await step('term', () => remindTerm(env, nowMs));
   await step('usage', () => recordActive(env, nowMs));
-  await step('settings', () => recordSettings(env, nowMs));
   if (env.DB) {
     await clearDaily(env, nowMs, until, cleanUp);
     await cleanUp('idle accounts', () => deleteIdleAccounts(env, nowMs, until));

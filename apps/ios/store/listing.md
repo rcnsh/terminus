@@ -168,9 +168,9 @@ terminus is an independent student project, not affiliated with the National Uni
 - Privacy policy: https://terminus.run/privacy/policy/
 - Privacy choices: https://terminus.run/account/
 - Collected, none for tracking, and for App Functionality unless said:
-  - Linked to the user: email address, customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (what happened on today's trip, deleted at midnight; also Analytics).
-  - Not linked: crash data; performance data and coarse location (both Analytics only).
-- Coarse location is declared because the answer statistics keep the boarding stop, usually one near the user. Coordinates are rounded, used for one answer and dropped. (Play's form, which asks differently, lists location as ephemeral.)
+  - Linked to the user: email address, customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (what happened on today's trip, deleted at midnight; also Analytics, for the daily counts of active accounts).
+  - Not linked: crash data; performance data (Analytics only).
+- Location isn't declared: coordinates are rounded, used for one answer and dropped, and no statistic about an answer names a stop. (Play's form, which asks differently, lists location as ephemeral.)
 
 ## Screenshots
 

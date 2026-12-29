@@ -1497,7 +1497,7 @@ test('/api/me without any token is a plain 401 and does not count as a guess', a
   assert.equal((await call(env, '/api/me', { token: 'nonsense' })).status, 429, 'a presented bad token still counts');
 });
 
-test('feedback: a wrong answer is kept with the account, its note emailed without who or what, exported and deleted with it', async () => {
+test('feedback: a wrong answer is kept with the account, the operator emailed without the note, who or what, exported and deleted with it', async () => {
   const { env, email, db } = setup();
   env.ALERT_EMAIL = 'ops@example.test';
   const cookie = await signIn(env, email);
@@ -1514,9 +1514,10 @@ test('feedback: a wrong answer is kept with the account, its note emailed withou
   assert.equal(res.status, 201, 'from a paired device too');
   const sent = email.sent.at(-1);
   assert.equal(sent.to, 'ops@example.test');
-  assert.equal(sent.subject, 'terminus wrong answer: It never came');
-  assert.match(sent.text, /It never came/);
-  assert.doesNotMatch(`${sent.subject}\n${sent.text}`, new RegExp(`${INVITED}|PGP|Prince George|D2`));
+  assert.equal(sent.subject, 'terminus wrong answer');
+  assert.match(sent.text, /Who sent it, their note and the answer they saw are on the dashboard: https:\/\/\S+\/admin$/);
+  assert.match(sent.html, /href="https:\/\/[^"]+\/admin"/);
+  assert.doesNotMatch(JSON.stringify(sent), new RegExp(`It never came|${INVITED}|PGP|Prince George|D2`));
 
   const row = db._db.prepare('SELECT kind, note, platform, app_version, context FROM feedback').get();
   assert.deepEqual(
@@ -1543,9 +1544,12 @@ test('feedback: a reason picked from the sheet is enough on its own, said in wor
   const sent = email.sent.at(-1);
   assert.equal(sent.subject, 'terminus wrong answer: The bus never came');
   assert.match(sent.text, /What was wrong: The bus never came/);
-  assert.doesNotMatch(sent.text, /They said/, 'no note, so nothing they said');
+  assert.doesNotMatch(sent.text, /their note/, 'no note, so none to read');
   assert.equal((await post({ reason: 'times-off', note: 'Seven minutes late', platform: 'web' })).status, 201, 'a reason and a note');
-  assert.match(email.sent.at(-1).text, /What was wrong: The times were off\n+They said: Seven minutes late/);
+  const noted = email.sent.at(-1);
+  assert.equal(noted.subject, 'terminus wrong answer: The times were off');
+  assert.match(noted.text, /What was wrong: The times were off\n+Report \S+ Who sent it and their note are on the dashboard/);
+  assert.doesNotMatch(JSON.stringify(noted), /Seven minutes late/);
   assert.deepEqual(
     db._db
       .prepare('SELECT reason, note FROM feedback ORDER BY created, rowid')
@@ -1609,7 +1613,10 @@ test('feedback: the iPhone app sends both kinds as platform ios; an unknown plat
     201,
     'Send feedback',
   );
-  assert.match(email.sent.at(-1).text, / on ios 3\.0\.0, /);
+  const sent = email.sent.at(-1);
+  assert.equal(sent.subject, 'terminus feedback');
+  assert.match(sent.text, / on ios 3\.0\.0, /);
+  assert.doesNotMatch(JSON.stringify(sent), /Love the Live Activity/);
   assert.deepEqual(
     db._db
       .prepare('SELECT DISTINCT platform FROM feedback')
@@ -1738,10 +1745,8 @@ test('/api/admin/stats: operator only; counts accounts, devices by platform and 
   const s = await res.json();
   const { n } = env.DB._db.prepare('SELECT page_count AS n FROM pragma_page_count').get();
   assert.deepEqual(s.database, { bytes: n * 4096, alertBytes: 2_000_000_000, maxBytes: 10_000_000_000 });
-  assert.equal(s.accounts.total, 1);
-  assert.equal(s.accounts.new7d, 1);
-  assert.equal(s.accounts.withHome, 1);
-  assert.equal(s.accounts.active1d, 1);
+  assert.deepEqual(s.accounts, { total: 1, active1d: 1, active7d: 1, webSessions7d: 1 });
+  assert.ok(!('apps' in s) && !('signups' in s), 'no sign-up, setup or email counts');
   assert.deepEqual(s.devices, [{ platform: 'mac', total: 1, active7: 1 }]);
   assert.equal(s.feedback.last7d, 1);
   assert.equal(s.feedback.latest[0].email, INVITED);

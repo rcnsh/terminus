@@ -546,7 +546,7 @@ final class AppModel {
         }
     }
 
-    func step(_ step: NextAnswer.Step, to: StepTarget?, dir: StepDirection?) {
+    func step(_ step: NextAnswer.Step, to: StepTarget?) {
         guard !signalling, let token = sameToken() else { return }
         signalling = true
         dropSecond()
@@ -554,11 +554,11 @@ final class AppModel {
         Task {
             defer { signalling = false }
             if t == .plan {
-                await send(token: token) { try await $0.step(trip: step.trip, to: to, dir: dir) }
+                await send(token: token) { try await $0.step(trip: step.trip, to: to) }
             } else {
                 let gen = session
                 do {
-                    _ = try await Api(token: token).step(trip: step.trip, to: to, dir: dir)
+                    _ = try await Api(token: token).step(trip: step.trip, to: to)
                     guard gen == session else { return }
                     _ = await refresh()
                 } catch {

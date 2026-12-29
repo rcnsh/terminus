@@ -271,12 +271,12 @@ const stepTo = (body) => api(`/api/me/step${hour12() ? '?h12=1' : ''}`, { method
 function StepBus({ a, onSend }) {
   const s = a.card?.step ?? null;
   if (!s) return null;
-  const go = (to, dir) => () => onSend(stepTo({ trip: s.trip, to, ...(dir ? { dir } : {}) }));
+  const go = (to) => () => onSend(stepTo({ trip: s.trip, to }));
   return html`
     <div class="step-bus">
-      <${Busy} class="btn small ghost" disabled=${!s.earlier} onClick=${go(s.earlier, 'earlier')}>‹ ${s.earlierLabel}<//>
+      <${Busy} class="btn small ghost" disabled=${!s.earlier} onClick=${go(s.earlier)}>‹ ${s.earlierLabel}<//>
       ${s.moved && html`<${Busy} class="btn small ghost best" onClick=${go(null)}>${s.bestLabel}<//>`}
-      <${Busy} class="btn small ghost" disabled=${!s.later} onClick=${go(s.later, 'later')}>${s.laterLabel} ›<//>
+      <${Busy} class="btn small ghost" disabled=${!s.later} onClick=${go(s.later)}>${s.laterLabel} ›<//>
     </div>
   `;
 }

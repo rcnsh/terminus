@@ -1770,10 +1770,10 @@ test("a watch never brings the Trip object's wake within 30 s of its last one", 
   const watch = (at) => updateTrip({ TRIPS: trips }, 'u1', { watch: { userId: 'u1', at } }, FROZEN_NOW);
   await watch(FROZEN_NOW + 30_000);
   const storage = trips.instances.get('u1').storage;
-  await storage.put('lastWake', { at: FROZEN_NOW, leaveAt: null });
+  await storage.put('lastWake', { at: FROZEN_NOW });
   await watch(FROZEN_NOW + 7_000);
   assert.equal(trips.alarms.get('u1'), FROZEN_NOW + 30_000, 'another phone 2 s after a wake, its leave-by 5 s on: held to 30 s');
-  await storage.put('lastWake', { at: FROZEN_NOW - 60_000, leaveAt: null });
+  await storage.put('lastWake', { at: FROZEN_NOW - 60_000 });
   await watch(FROZEN_NOW + 7_000);
   assert.equal(trips.alarms.get('u1'), FROZEN_NOW + 7_000, 'past the gap, a watch moves it sooner');
 });

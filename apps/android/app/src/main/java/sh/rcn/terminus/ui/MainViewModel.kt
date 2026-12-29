@@ -594,10 +594,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return store.isNewest(place, token).also { store.failed(place, token) }
     }
 
-    fun step(step: Step, to: StepTarget?, dir: String?) {
+    fun step(step: Step, to: StepTarget?) {
         val token = store.token ?: return
         send(token, _state.value.target) { api, ctx ->
-            api.step(step, to, dir, Locator.lastKnown(ctx, maxAgeMs = 60_000)?.let(Locator::fixOf))
+            api.step(step, to, Locator.lastKnown(ctx, maxAgeMs = 60_000)?.let(Locator::fixOf))
         }
     }
 

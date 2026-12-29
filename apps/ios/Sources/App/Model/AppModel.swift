@@ -806,7 +806,7 @@ final class AppModel {
         }
     }
 
-    func step(_ s: Step, to: StepTarget?, dir: String?) {
+    func step(_ s: Step, to: StepTarget?) {
         guard let token, !signalling else { return }
         dropSecond()
         signalling = true
@@ -818,7 +818,7 @@ final class AppModel {
             defer { if gen == session { signalling = false } }
             do {
                 let a = try await Api(token: token).step(
-                    trip: s.trip, to: to, dir: dir, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+                    trip: s.trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                 guard gen == session else { return }
                 if t == .plan {
                     applyPlan(a, from: mine)

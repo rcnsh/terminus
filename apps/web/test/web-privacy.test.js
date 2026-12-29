@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { FEEDBACK_KEEP_DAYS } from '../../api/src/ops/feedback.ts';
+
 const page = (path) => fs.readFileSync(new URL(`../public/privacy/${path}index.html`, import.meta.url), 'utf8');
 const SUMMARY = { en: page(''), zh: page('zh/') };
 const POLICY = { en: page('policy/'), zh: page('policy/zh/') };
@@ -62,9 +64,15 @@ test('what is kept from a location covers the stop and bus, arriving, being on t
   }
 });
 
-test('the answer statistics name both walking times', () => {
-  assert.match(POLICY.en, /anonymous statistics about answers:[^.]*the walk to the stop, the walk all the way there,/);
-  assert.match(POLICY.zh, /关于答案的匿名统计：[^。]*走到车站的步行时间、全程步行的时间、/);
+test('answers are counted by when and how sure alone, and API keys keep only when they were last used', () => {
+  const en = entry(POLICY.en, 'answers</strong>');
+  assert.match(en, /says only when the answer was given and how sure it was/);
+  assert.match(en, /nothing about the stop, the bus, where you were or where you were going, and carries no account/);
+  assert.match(entry(POLICY.en, 'API keys you make'), /last used\. The key itself is stored only as a one-way hash\.<\/li>$/);
+  const zh = entry(POLICY.zh, '答案</strong>');
+  assert.match(zh, /只包含答案是什么时候给出的，以及它有多可靠/);
+  assert.match(zh, /没有车站、巴士、你在哪里或要去哪里，也不包含账户/);
+  assert.match(entry(POLICY.zh, '你创建的 API 密钥'), /最后使用的时间。密钥本身只以单向哈希的形式保存。<\/li>$/);
 });
 
 test('the iPhone’s start token, reminder and clock settings are listed', () => {
@@ -161,20 +169,22 @@ test('the browser list covers every storage name the scripts spell out, and what
   assert.match(zh, /清除这些地点、固定车站的数量和答案的副本。其余内容会一直保留，直到你在浏览器里清除/);
 });
 
-test('request records, trip checks and button counts are described and kept three months', () => {
+test('request records are described, and what is no longer recorded is named only as running out in three months', () => {
   const en = entry(POLICY.en, 'how each request went');
-  assert.match(en, /checks your trip in the background/);
-  assert.match(en, /counts presses of the trip buttons/);
   assert.match(en, /no account, email or location/);
+  assert.doesNotMatch(en, /trip/);
+  assert.match(POLICY.en, /<li>The counts of answers,[^<]*the records of requests,[^<]*three months/);
   assert.match(
     POLICY.en,
-    /<li>The statistics about answers,[^<]*records of requests and trip checks, the counts of button presses,[^<]*three months/,
+    /no longer records: journey details and arrival times, trip checks, button presses, settings in total, and requests/,
   );
+  assert.doesNotMatch(POLICY.en, /how many have each setting|counts presses|checks your trip/);
   const zh = entry(POLICY.zh, '每个请求的处理情况');
-  assert.match(zh, /在后台检查你的行程/);
-  assert.match(zh, /行程按钮被点了多少次/);
   assert.match(zh, /不包含账户、邮箱或位置/);
-  assert.match(POLICY.zh, /<li>关于答案的统计、[^<]*请求和行程检查的记录、按钮点击的计数、[^<]*三个月/);
+  assert.doesNotMatch(zh, /行程/);
+  assert.match(POLICY.zh, /<li>答案的计数、[^<]*请求的记录、[^<]*三个月/);
+  assert.match(POLICY.zh, /已不再记录的统计也是如此：行程详情和到站时间、行程检查、按钮点击、各项设置的总数，以及用 API 密钥发出的请求/);
+  assert.doesNotMatch(POLICY.zh, /每项设置各有多少账户|按钮被点了多少次|后台检查你的行程/);
 });
 
 test('only the Android app is said to send the HTTP version', () => {
@@ -206,6 +216,15 @@ test('signing in to an existing account says what goes with the one without an e
   assert.match(zh, /如果那个邮箱已经有账户/);
   assert.match(zh, /它今天的行程和 API 密钥会被删除，报告会转到你登录的账户/);
   assert.match(zh, /由两个账户合并而成，例如固定的车站（最多 8 个）。除此之外，两份设置只保留一份/);
+});
+
+test('reports are kept as long as the sweep keeps them, and emailed without the note', () => {
+  for (const { en, zh } of [SUMMARY, POLICY]) {
+    assert.match(entry(en, 'Reports you send'), new RegExp(`for ${FEEDBACK_KEEP_DAYS} days.*without your note`));
+    assert.match(entry(zh, '你发送的报告'), new RegExp(`${FEEDBACK_KEEP_DAYS} 天.*不包含你的说明`));
+  }
+  assert.ok(POLICY.en.includes(`<li>Reports are deleted after ${FEEDBACK_KEEP_DAYS} days.</li>`));
+  assert.ok(POLICY.zh.includes(`<li>报告在 ${FEEDBACK_KEEP_DAYS} 天后删除。</li>`));
 });
 
 test('the store listings say packed, and the account deletion link opens the section it names', () => {

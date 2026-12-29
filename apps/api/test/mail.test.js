@@ -51,7 +51,7 @@ test('an operator email keeps commands and responses in a box, as written', asyn
   assert.match(html, />NUS&#x27;s full response:<\/p><pre[^>]*>\{&quot;code&quot;:&quot;401&quot;\}<\/pre>/);
 });
 
-test('a report shows the app, the time and their words as text', async () => {
+test('a report shows the app, the time and where the rest is', async () => {
   const html = await feedbackHtml({
     origin,
     beta: false,
@@ -60,14 +60,12 @@ test('a report shows the app, the time and their words as text', async () => {
     from: 'Web',
     at: Date.parse('2026-10-11T03:05:00Z'),
     reason: null,
-    note: 'Use <EA>',
-    withAnswer: false,
+    onDashboard: 'Who sent it and their note are on the dashboard',
   });
   assert.match(html, /<h1[^>]*>Feedback<\/h1>/);
   assert.match(html, /Web · 11 Oct 2026, 11:05 Singapore time/);
-  assert.ok(html.includes('Use &lt;EA&gt;'), 'their note is text, never markup');
   assert.ok(html.includes(`href="${origin}/admin"`));
-  assert.match(html, /Report fb_1\. Who sent it is on the dashboard/);
+  assert.match(html, /Report fb_1\. Who sent it and their note are on the dashboard, not in this email\./);
 });
 
 test('a wrong answer shows the reason they picked', async () => {
@@ -79,8 +77,7 @@ test('a wrong answer shows the reason they picked', async () => {
     from: 'Android 3.1.0',
     at: 0,
     reason: 'The bus never came',
-    note: '',
-    withAnswer: true,
+    onDashboard: 'Who sent it and the answer they saw are on the dashboard',
   });
   assert.match(html, /<span[^>]*>The bus never came<\/span>/);
   assert.match(html, /Who sent it and the answer they saw are on the dashboard/);

@@ -56,11 +56,6 @@ export function derive(s) {
   const week = (xs) => sum(xs.slice(7, 14));
   const before = (xs) => sum(xs.slice(0, 7));
   const change = (a, b) => (b ? (a - b) / b : null);
-  const signMap = new Map((s.signups ?? []).map((r) => [r.day, Number(r.n)]));
-  const signups = d30.map((d) => signMap.get(d) ?? 0);
-  const total = s.accounts?.total ?? 0;
-  let run = total - sum(signups);
-  const accountsRun = signups.map((n) => (run += n));
   const activeAll = new Map((an?.active ?? []).filter((r) => r.scope === 'all').map((r) => [r.day, Number(r.d1)]));
   const crashes = an?.appErrors ?? [];
   const unlisted = an?.appErrorsUnlisted ?? [];
@@ -78,8 +73,6 @@ export function derive(s) {
     answersChange: change(week(answers15), before(answers15)),
     rate7: share(week(failed15), week(answers15)),
     rateChange: change(share(week(failed15), week(answers15)) ?? 0, share(before(failed15), before(answers15)) ?? 0),
-    signups,
-    accountsRun,
     active: d30.map((d) => activeAll.get(d) ?? null),
     crashes,
     crashErrors: crashes.length + sum(unlisted.map((e) => e.errors)),
@@ -90,13 +83,17 @@ export function derive(s) {
 
 export const SECTIONS = [
   ['overview', 'Overview', 'The headline numbers and anything that needs you.'],
-  ['accounts', 'Accounts', 'Who uses terminus: sign-ups, setup, and active accounts by app and version.'],
+  ['accounts', 'Accounts', 'How many accounts there are, how many are active by app and version, and today’s sign-in emails.'],
   ['devices', 'Devices', 'Paired apps, the versions they run, API keys and web sessions.'],
   ['answers', 'Answers', 'Answers given per day, how sure they were, how long they took, and the errors.'],
   ['feed', 'Feed & recorder', 'The NUS feed’s health, its outages, and what the timelapse recorder asked of it.'],
   ['crashes', 'Crash reports', 'Crashes and errors from the apps and the website this week, the same error grouped.'],
   ['reports', 'Reports', '“This was wrong” reports and feedback, newest first.'],
-  ['collection', 'Collection', 'What’s collected. Everything is off until turned on here.'],
+  [
+    'collection',
+    'Collection',
+    'Optional statistics, each off until turned on here. Others, such as answer counts, errors and request timings, are always collected.',
+  ],
 ];
 
 const CRON_WARN = 10;
@@ -153,7 +150,9 @@ export function attention(s, d) {
   if (off.length)
     out.push([
       'quiet',
-      off.length <= 2 ? `Not collecting ${off.join(' or ')}.` : `${off.length} of ${SWITCHES.length} kinds of data aren’t being collected.`,
+      off.length <= 2
+        ? `Not collecting ${off.join(' or ')}.`
+        : `${off.length} of ${SWITCHES.length} optional statistics aren’t being collected.`,
       '#/collection',
     ]);
   return out;
@@ -164,7 +163,7 @@ export function Overview({ s, d }) {
   const items = attention(s, d);
   return html`
     <${Tiles}>
-      <${Tile} k="Accounts" n=${a.total} sub=${`+${fmt(a.new7d)} this week`} spark=${d.accountsRun} href="#/accounts" />
+      <${Tile} k="Accounts" n=${a.total} href="#/accounts" />
       <${Tile} k="Active, last 24 h" n=${a.active1d} sub=${`${fmt(a.active7d)} this week`} spark=${d.an ? d.active : null} href="#/accounts" />
       <${Tile}
         k="Answers, 7 days to yesterday"
@@ -201,24 +200,15 @@ export function Overview({ s, d }) {
       />
       <${Tile} k="Reports this week" n=${s.feedback?.last7d ?? 0} sub=${`latest ${fmt(s.feedback?.latest?.length ?? 0)} listed`} href="#/reports" />
     <//>
-    <div class="grid two">
-      <${Card} title="Needs a look">
-        <ul class="attention">
-          ${
-            items.length
-              ? items.map(([tone, text, href]) => html`<li class=${tone}><a href=${href}><i></i><span>${text}</span><b>→</b></a></li>`)
-              : html`<li class="good"><span><i></i>Nothing needs you.</span></li>`
-          }
-        </ul>
-      <//>
-      <${Card} title="Sign-ups, last 30 days" sub=${`${fmt(sum(d.signups))} in 30 days`}>
-        <${Chart}
-          height=${180}
-          rows=${d.d30.map((x, i) => ({ label: dayLong(x), short: dayShort(x), values: [d.signups[i]] }))}
-          series=${[{ name: 'Sign-ups', color: 'var(--accent-bright)' }]}
-        />
-      <//>
-    </div>
+    <${Card} title="Needs a look">
+      <ul class="attention">
+        ${
+          items.length
+            ? items.map(([tone, text, href]) => html`<li class=${tone}><a href=${href}><i></i><span>${text}</span><b>→</b></a></li>`)
+            : html`<li class="good"><span><i></i>Nothing needs you.</span></li>`
+        }
+      </ul>
+    <//>
     ${
       d.an &&
       html`<${Card}
@@ -269,19 +259,6 @@ export function Overview({ s, d }) {
       <//>
     </div>
   `;
-}
-
-function Funnel({ steps }) {
-  const first = steps[0]?.[1] || 0;
-  return html`<ol class="funnel">
-    ${steps.map(
-      ([label, n, sub], i) => html`<li>
-        <div class="funnel-h"><span>${label}</span><b>${fmt(n)}</b><em>${i ? pct(share(n, first)) : ''}</em></div>
-        <div class="funnel-bar"><i style=${{ width: `${first ? Math.max(1, (n / first) * 100) : 0}%`, background: 'var(--s1)' }}></i></div>
-        ${sub && html`<p class="hint">${sub}</p>`}
-      </li>`,
-    )}
-  </ol>`;
 }
 
 const METRICS = [
@@ -398,17 +375,11 @@ function SignInMail({ s }) {
 
 export function Accounts({ s, d }) {
   const a = s.accounts ?? {};
-  const ap = s.apps ?? {};
-  const [cumulative, setCumulative] = useState(false);
   return html`
     <${Tiles}>
-      <${Tile} k="Accounts" n=${a.total} spark=${d.accountsRun} />
-      <${Tile} k="New this week" n=${a.new7d} sub=${`${fmt(a.new30d)} this month`} />
+      <${Tile} k="Accounts" n=${a.total} />
       <${Tile} k="Active, last 24 h" n=${a.active1d} sub=${pct(share(a.active1d, a.total)) + ' of accounts'} />
       <${Tile} k="Active this week" n=${a.active7d} sub=${pct(share(a.active7d, a.total)) + ' of accounts'} />
-      <${Tile} k="With a timetable" n=${a.withTimetable} sub=${pct(share(a.withTimetable, a.total)) + ' of accounts'} />
-      <${Tile} k="With home stops" n=${a.withHome} sub=${pct(share(a.withHome, a.total)) + ' of accounts'} />
-      <${Tile} k="Without an email" n=${a.anonymous} sub=${pct(share(a.anonymous, a.total)) + ' of accounts'} />
       <${Tile}
         k="Database"
         n=${s.database?.bytes ?? null}
@@ -417,45 +388,12 @@ export function Accounts({ s, d }) {
         sub=${s.database?.bytes != null ? `of ${bytes(s.database.maxBytes)} at most` : null}
       />
     <//>
-    <div class="grid two">
-      <${Card} title="Sign-ups, last 30 days" tools=${html`<${Segmented}
-          label="Show"
-          value=${cumulative}
-          options=${[
-            [false, 'Per day'],
-            [true, 'Accounts'],
-          ]}
-          onChange=${setCumulative}
-        />`}>
-        <${Chart}
-          line=${cumulative}
-          rows=${d.d30.map((x, i) => ({
-            label: dayLong(x),
-            short: dayShort(x),
-            values: [cumulative ? d.accountsRun[i] : d.signups[i]],
-            note: cumulative ? `+${fmt(d.signups[i])} that day` : null,
-          }))}
-          series=${[{ name: cumulative ? 'Accounts' : 'Sign-ups', color: 'var(--accent-bright)' }]}
-          note=${`${fmt(sum(d.signups))} sign-ups in 30 days, ${fmt(a.new7d)} in the last 7.`}
-        />
-      <//>
-      <${Card} title="New app installs, last 30 days" sub="An app’s first launch makes an account; these are the ones that went on.">
-        <${Funnel}
-          steps=${[
-            ['Installed', ap.installs30d],
-            ['Finished setup', ap.onboarded30d],
-            ['Added an email', ap.addedEmail30d, `${fmt(ap.addedEmail)} accounts have added an email ever.`],
-          ]}
-        />
-      <//>
-    </div>
     <${SignInMail} s=${s} />
     <${ActiveAccounts} s=${s} d=${d} />
-    <${Settings} s=${s} />
   `;
 }
 
-export function Devices({ s, d }) {
+export function Devices({ s }) {
   const devices = (s.devices ?? []).map((x) => ({ ...x, key: x.platform, share: share(x.active7, x.total) }));
   const clients = (s.clients ?? []).map((c) => {
     const [p, v] = String(c.client).split('/');
@@ -529,151 +467,31 @@ export function Devices({ s, d }) {
         />
       <//>
     </div>
-    <${ApiKeys} s=${s} d=${d} />
+    <${ApiKeys} s=${s} />
   `;
 }
 
-export function keyRows(s, d14) {
-  const an = s.analytics && !s.analytics.error ? s.analytics : null;
-  const today = d14.at(-1);
-  const week = new Set(d14.slice(-8, -1));
-  const use = new Map();
-  for (const r of an?.keys ?? []) {
-    const on = day(r);
-    if (on !== today && !week.has(on)) continue;
-    const n = Number(r.n) || 0;
-    const u = use.get(r.keyId) ?? { all: 0, today: 0, n7: 0, limited7: 0 };
-    u.all += n;
-    if (on === today) u.today += n;
-    else {
-      u.n7 += n;
-      if (r.outcome === 'limited') u.limited7 += n;
-    }
-    use.set(r.keyId, u);
-  }
-  const top = new Map();
-  for (const r of an?.keyRoutes ?? []) if (!top.has(r.keyId)) top.set(r.keyId, r.route);
-  const rows = (s.apiKeys?.list ?? []).map((k) => {
-    const u = use.get(k.id);
-    use.delete(k.id);
-    return { ...k, key: k.id, today: u?.today ?? 0, n7: u?.n7 ?? 0, limited7: u?.limited7 ?? 0, route: top.get(k.id) ?? '' };
-  });
-  return { rows, unlisted: sum([...use.values()].map((u) => u.all)), counted: Boolean(an?.keys?.length) };
-}
-
-function ApiKeys({ s, d }) {
+function ApiKeys({ s }) {
   const [q, setQ] = useState('');
-  const { rows, unlisted, counted } = useMemo(() => keyRows(s, d.d14), [s, d.d14]);
-  const counting = Boolean(d.an && (s.collect?.keys || counted));
+  const rows = (s.apiKeys?.list ?? []).map((k) => ({ ...k, key: k.id }));
   const needle = q.trim().toLowerCase();
-  const shown = rows.filter((r) => matches(needle, r.name, r.email ?? 'no email', r.userId.slice(0, 8), r.hint));
-  const sub = !s.analytics
-    ? 'Requests per key need Analytics Engine connected.'
-    : s.analytics.error
-      ? `Requests per key can’t be read: ${s.analytics.error}`
-      : `${s.collect?.keys ? 'Requests made with each key, by Singapore day: today so far, and the 7 full days before; turned away means its rate limit refused them; the commonest route counts the same 8 days.' : `Not counting requests: turn on “API key requests” under Collection to count them.${counted ? ' The counts below are from before it was turned off.' : ''}`}${unlisted ? ` ${plural(unlisted, 'request')} in those 8 days came from keys not listed here (revoked, or past the 500 most lately used).` : ''}${s.analytics.keysCut ? ' Too many rows came back to count them all: these may be short.' : ''}`;
+  const shown = rows.filter((r) => matches(needle, r.name, r.hint));
   return html`
     <${Card}
       title="API keys"
-      sub=${sub}
-      tools=${rows.length > 8 && html`<${Search} value=${q} onChange=${setQ} placeholder="Search name, owner, last four" />`}
+      tools=${rows.length > 8 && html`<${Search} value=${q} onChange=${setQ} placeholder="Search name, last four" />`}
     >
       <${Table}
-        key=${counting ? 'counts' : 'keys'}
         cols=${[
           { key: 'name', label: 'Name' },
-          {
-            key: 'email',
-            label: 'Owner',
-            sort: (r) => r.email ?? '',
-            cell: (r) => r.email ?? html`<span class="muted">No email (account ${r.userId.slice(0, 8)})</span>`,
-          },
           { key: 'hint', label: 'Ends in', cell: (r) => html`<code>${`…${r.hint}`}</code>` },
           { key: 'created', label: 'Made', fmt: (v) => ago(v) },
           { key: 'lastUsed', label: 'Last used', sort: (r) => r.lastUsed ?? '', fmt: (v) => (v ? ago(v) : 'Never') },
-          ...(counting
-            ? [
-                { key: 'today', label: 'Today', num: true },
-                { key: 'n7', label: '7 days to yesterday', num: true, meter: true },
-                { key: 'limited7', label: 'Turned away, 7 days', num: true },
-                { key: 'route', label: 'Most asked', cell: (r) => (r.route ? html`<code>${r.route}</code>` : '—') },
-              ]
-            : []),
         ]}
         rows=${shown}
-        sort=${counting ? { key: 'n7', dir: 'desc' } : { key: 'lastUsed', dir: 'desc' }}
+        sort=${{ key: 'lastUsed', dir: 'desc' }}
         limit=${25}
         empty=${rows.length ? 'No key matches.' : 'No API keys yet.'}
-      />
-    <//>
-  `;
-}
-
-const SETTINGS = {
-  publicBuses: 'Public buses',
-  fullBusMargin: 'Allow for packed buses',
-  preferBus: 'Prefer the bus',
-  walkPace: 'Walking pace',
-  lang: 'Language',
-  clock: 'Time format',
-  gapHours: 'Home between classes (gap, hours)',
-  home: 'Home stops',
-  timetable: 'An imported timetable',
-  manualClasses: 'Classes added by hand',
-  favourites: 'Favourites',
-  usualTimes: 'Usual times',
-  pinnedStops: 'Pinned stops',
-  notifications: 'Devices taking pushes',
-};
-
-function Settings({ s }) {
-  if (!s.analytics || s.analytics.error) return null;
-  const all = s.analytics.settings ?? [];
-  const latest = all.reduce((m, r) => (day(r) > m ? day(r) : m), '');
-  const groups = new Map();
-  for (const r of all) {
-    if (day(r) !== latest) continue;
-    const g = groups.get(r.setting) ?? {
-      key: r.setting,
-      name: SETTINGS[r.setting] ?? r.setting,
-      whole: r.setting !== 'notifications',
-      values: [],
-    };
-    g.values.push({ value: r.value, n: Number(r.n), of: Number(r.of), share: share(Number(r.n), Number(r.of)) });
-    groups.set(r.setting, g);
-  }
-  const rows = [...groups.values()].map((g) => ({ ...g, values: g.values.sort((x, y) => y.n - x.n), top: g.values[0]?.share ?? 0 }));
-  const of = all.find((r) => day(r) === latest && r.setting !== 'notifications')?.of;
-  const values = (g) => html`<div class="setting-values">
-    ${g.whole && html`<${Stack} parts=${g.values.map((v, i) => ({ name: v.value, n: v.n, color: S(i) }))} />`}
-    <span class="vals">
-      ${g.values.map(
-        (v, i) =>
-          html`<span>${g.whole && html`<i style=${{ background: S(i) }}></i>`}<code>${g.whole ? v.value : platform(v.value)}</code> ${
-            g.whole ? `${fmt(v.n)} · ${pct(v.share)}` : `${fmt(v.n)} of ${fmt(v.of)} devices · ${pct(v.share)}`
-          }</span>`,
-      )}
-    </span>
-  </div>`;
-  return html`
-    <${Card}
-      title="Settings"
-      sub=${
-        s.collect?.settings
-          ? latest
-            ? `Accounts used in the 30 days to ${dayLong(latest)}${of ? ` (${fmt(of)})` : ''}, by each setting’s value; pushes are the share of each app’s devices that take them. Leave alerts aren’t counted.`
-            : 'Counted once a day, after midnight: nothing yet.'
-          : `Not collecting: turn on “Settings” under Collection to count them.${latest ? ` The counts below are from ${dayLong(latest)}, before it was turned off.` : ''}`
-      }
-    >
-      <${Table}
-        cols=${[
-          { key: 'name', label: 'Setting' },
-          { key: 'top', label: 'Values, most common first', num: false, sort: (g) => g.top, cell: values },
-        ]}
-        rows=${rows}
-        sort=${{ key: 'name', dir: 'asc' }}
-        empty=${s.collect?.settings ? 'Nothing counted yet.' : 'Not collecting.'}
       />
     <//>
   `;
@@ -1186,16 +1004,6 @@ export const SWITCHES = [
     'errors',
     'Crash reports',
     'Crashes and errors from the apps and the website, with no account, device or address. Each app has a switch to stop sending them.',
-  ],
-  [
-    'settings',
-    'Settings',
-    'How many accounts used this month have each setting, and how many devices take notifications. Counted from the profiles already kept; only the totals are stored.',
-  ],
-  [
-    'keys',
-    'API key requests',
-    'Each request made with an API key, counted against that key by route, and whether its rate limit turned it away. The key and nothing else from the request.',
   ],
   [
     'timing',
