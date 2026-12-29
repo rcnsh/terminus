@@ -3,9 +3,9 @@ import SwiftUI
 struct ReportSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Binding var addEmail: Bool
     @State private var reason: String?
     @State private var note = ""
+    @State private var contact = ""
     @State private var raw: Data?
     @State private var line = ""
     @State private var fromNus = false
@@ -15,8 +15,7 @@ struct ReportSheet: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @ScaledMetric(relativeTo: .body) private var threeLines: CGFloat = 66
 
-    init(addEmail: Binding<Bool>) {
-        _addEmail = addEmail
+    init() {
         let a = AppModel.shared.answer
         _raw = State(initialValue: a?.raw)
         _line = State(initialValue: a?.card?.line ?? a?.label ?? "")
@@ -81,36 +80,17 @@ struct ReportSheet: View {
     private var page: some View {
         ZStack(alignment: .top) {
             if app.reportSent {
-                ReportSent(email: app.email) { dismiss() }
+                ReportSent { dismiss() }
                     .transition(.opacity.animation(.easeOut(duration: 0.21).delay(ReportSent.after)))
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let email = app.email { form(email) } else { needsEmail }
-                }
-                .transition(.opacity.animation(.easeOut(duration: ReportSent.after)))
+                form.transition(.opacity.animation(.easeOut(duration: ReportSent.after)))
             }
         }
         .animation(.easeOut(duration: 0.3), value: app.reportSent)
         .padding(20)
     }
 
-    private var needsEmail: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(L("What was wrong?")).font(.title2.weight(.bold))
-            Text(L("Add your email to report a wrong answer, so we can reply to you."))
-                .foregroundStyle(Color.muted)
-                .padding(.top, 10)
-            Button(L("Add your email")) {
-                addEmail = true
-                dismiss()
-            }
-            .buttonStyle(.primary)
-            .padding(.top, 20)
-            .accessibilityIdentifier("report.addEmail")
-        }
-    }
-
-    private func form(_ email: String) -> some View {
+    private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(L("What was wrong?")).font(.title2.weight(.bold))
             if !line.isEmpty {
@@ -168,19 +148,16 @@ struct ReportSheet: View {
                 .padding(.top, 12)
                 .onChange(of: note) { _, n in if n.utf16.count > 1000 { note = clippedUTF16(n, 1000) } }
                 .accessibilityIdentifier("report.note")
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "envelope").foregroundStyle(Color.muted)
-                Text(withEmail(L("We'll reply to %@", email), email))
-                    .font(.footnote)
-                    .foregroundStyle(Color.muted)
-            }
-            .padding(.top, 12)
+            ContactField(contact: $contact)
+                .padding(12)
+                .background(Color.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.top, 12)
             if let failure = app.reportResult {
                 Text(failure).font(.footnote).foregroundStyle(Color.bad).padding(.top, 8).announced(failure)
             }
             Button(app.reportSending ? L("Sending…") : aboutNus ? L("Send anyway") : L("Send")) {
                 noteFocused = false
-                app.report(reason: reason, note: note, answer: raw)
+                app.report(reason: reason, note: note, contact: contact, answer: raw)
             }
             .buttonStyle(.primary)
             .disabled(app.reportSending || (reason == nil && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
@@ -274,7 +251,6 @@ func soonOnCampus(_ now: Date = ServerClock.now) -> Date {
 }
 
 private struct ReportSent: View {
-    let email: String?
     let done: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var settled = false
@@ -295,13 +271,6 @@ private struct ReportSent: View {
                 .font(.title2.weight(.bold))
                 .padding(.top, 14)
                 .announced(L("Thanks, it's sent"))
-            if let email {
-                Text(withEmail(L("We'll reply to %@ if needed.", email), email))
-                    .font(.subheadline)
-                    .foregroundStyle(Color.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 6)
-            }
             Button(L("Done"), action: done)
                 .buttonStyle(.primary)
                 .padding(.top, 24)
@@ -312,11 +281,23 @@ private struct ReportSent: View {
     }
 }
 
-private func withEmail(_ text: String, _ email: String) -> AttributedString {
-    var s = AttributedString(text)
-    if let r = s.range(of: email) {
-        s[r].foregroundColor = .ink
-        s[r].font = .footnote.weight(.semibold)
+struct ContactField: View {
+    @Binding var contact: String
+
+    static let limit = 100
+
+    static func clipped(_ s: String) -> String {
+        clippedUTF16(s.components(separatedBy: .newlines).joined(separator: " "), limit)
     }
-    return s
+
+    var body: some View {
+        TextField(text: $contact, prompt: Text(L("How can we reach you? (optional)"))) { Text(L("How can we reach you? (optional)")) }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .onChange(of: contact) { _, now in
+                let kept = Self.clipped(now)
+                if kept != now { contact = kept }
+            }
+            .accessibilityIdentifier("feedback.contact")
+    }
 }

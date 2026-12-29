@@ -5,7 +5,7 @@ struct WelcomeFlow: View {
     @State private var model = WelcomeModel.shared
     @Binding var deep: Bool
 
-    enum Page: Hashable { case signIn, pair }
+    enum Page: Hashable { case pair }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -13,7 +13,6 @@ struct WelcomeFlow: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Page.self) { page in
                     switch page {
-                    case .signIn: SignInView(model: SignInModel()) {}
                     case .pair: PairView(model: model)
                     }
                 }
@@ -29,33 +28,33 @@ private struct PairQuestion: ViewModifier {
     @State private var welcome = WelcomeModel.shared
 
     func body(content: Content) -> some View {
-        let discards = AppModel.shared.hasSetupAnswers
+        let replaces = welcome.replaces
         content
             .alert(
                 (onIPad ? L("Pair this iPad?") : L("Pair this phone?")),
-                isPresented: Binding(get: { welcome.pendingPair != nil }, set: { if !$0 { welcome.pendingPair = nil } }),
-                presenting: welcome.pendingPair
-            ) { p in
-                Button(discards ? L("Discard and pair") : L("Pair"), role: discards ? .destructive : nil) {
-                    welcome.pair(p.code, confirmed: true)
-                }
-                Button(L("Cancel"), role: .cancel) { welcome.pendingPair = nil }
-            } message: { p in
-                let warning = L("Pairing will discard your setup answers and use the other account’s setup.")
-                if let account = p.account {
-                    Text(
-                        (onIPad
-                            ? L(
-                                "This link pairs this iPad with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
-                                account)
-                            : L(
-                                "This link pairs this phone with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
-                                account)) + (discards ? "\n\n" + warning : ""))
-                } else {
-                    Text(warning)
-                }
+                isPresented: Binding(get: { welcome.question != nil }, set: { if !$0 { welcome.question = nil } }),
+                presenting: welcome.question
+            ) { q in
+                Button(replaces ? L("Replace and pair") : L("Pair"), role: replaces ? .destructive : nil) { welcome.pair(q) }
+                Button(L("Cancel"), role: .cancel) { welcome.question = nil }
+            } message: { q in
+                Text(pairWarning(from: q.name, replaces: replaces))
+            }
+            .alert(
+                welcome.told ?? "", isPresented: Binding(get: { welcome.told != nil }, set: { if !$0 { welcome.told = nil } })
+            ) {
+                Button(L("OK"), role: .cancel) {}
             }
     }
+}
+
+func pairWarning(from name: String, replaces: Bool) -> String {
+    let warning = L(
+        "This code is from %@. Only continue if you made it yourself. With someone else's code, they would get your trips and location.",
+        name)
+    guard replaces else { return warning }
+    return warning + "\n\n"
+        + (onIPad ? L("Pairing replaces the timetable on this iPad.") : L("Pairing replaces the timetable on this phone."))
 }
 
 extension View {
@@ -75,7 +74,7 @@ struct WelcomeView: View {
             ScrollView { page(livery: 160...160) }
         }
         .coordinateSpace(.named(WelcomeMark.space))
-        .playsFirstLaunch(interrupted: message != nil || model.pendingPair != nil || Outdated.required)
+        .playsFirstLaunch(interrupted: message != nil || model.question != nil || model.told != nil || Outdated.required)
         .background(Color.page.ignoresSafeArea())
         .announced(message)
         .onAppear {
@@ -124,7 +123,7 @@ struct WelcomeView: View {
         }
     }
 
-    private var message: String? { (model.pendingPair == nil && !pairPageOpen ? model.pairError : nil) ?? app.signedOutReason }
+    private var message: String? { (model.question == nil && !pairPageOpen ? model.pairError : nil) ?? app.signedOutReason }
 
     @ViewBuilder private var actions: some View {
         VStack(spacing: 0) {
@@ -145,32 +144,26 @@ struct WelcomeView: View {
                     .padding(.bottom, 12)
                     .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
             }
-            Button(app.resumesSetup ? L("Resume setup") : L("Get started")) { model.start() }
+            Button(app.resumesSetup ? L("Resume setup") : L("Start")) { model.start() }
                 .buttonStyle(.primary)
                 .disabled(model.pairing)
                 .accessibilityIdentifier("welcome.start")
                 .opens(FirstLaunch.Beats.start)
                 .padding(.bottom, 12)
-            Button(L("Sign in")) { open(.signIn) }
+            Button(L("Pair with a code")) { open(.pair) }
                 .buttonStyle(.secondary)
                 .disabled(model.pairing)
-                .accessibilityIdentifier("welcome.signIn")
-                .opens(FirstLaunch.Beats.signIn)
-            HStack(spacing: 4) {
-                Button(L("Pair with a code instead")) { open(.pair) }
-                    .accessibilityIdentifier("welcome.pair")
+                .accessibilityIdentifier("welcome.pair")
+                .opens(FirstLaunch.Beats.pair)
+            if let url = URL(string: Api.linkBase + "/privacy") {
+                Link(L("Privacy"), destination: url)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.muted)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
-                if let url = URL(string: Api.linkBase + "/privacy") {
-                    Link(L("Privacy"), destination: url)
-                        .foregroundStyle(Color.muted)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 44)
-                }
+                    .padding(.top, 6)
+                    .opens(FirstLaunch.Beats.links)
             }
-            .font(.subheadline.weight(.medium))
-            .padding(.top, 6)
-            .opens(FirstLaunch.Beats.links)
         }
         .column(gutter: 24)
         .padding(.bottom, 12)
@@ -266,6 +259,46 @@ private struct LiveryStripes: View, Animatable {
                 .scaleEffect(max(open, 0.001), anchor: UnitPoint(x: 0.5, y: mark / max(place.size.height, 1)))
                 .offset(y: (middle - mark) * (1 - climbed))
         }
+    }
+}
+
+struct RestoringView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let failure: String? = if case .failed(let why) = app.restoring { why } else { nil }
+        VStack(spacing: 0) {
+            TerminusMark().frame(width: WelcomeMark.side, height: WelcomeMark.side)
+            Text(L("Getting your timetable back"))
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("restore.title")
+                .padding(.top, 24)
+            if let failure {
+                Text(failure)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.bad)
+                    .announced(failure)
+                    .accessibilityIdentifier("restore.failed")
+                    .padding(.top, 8)
+                Button(L("Try again")) { Task { await app.restore() } }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("restore.again")
+                    .padding(.top, 24)
+                Button(L("Start without it")) { app.leaveRestoring() }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier("restore.leave")
+                    .padding(.top, 12)
+            } else {
+                ProgressView().padding(.top, 20)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .column(gutter: 24)
+        .frame(maxHeight: .infinity)
+        .background(Color.page.ignoresSafeArea())
     }
 }
 

@@ -4,6 +4,7 @@ import Foundation
 struct Owner {
     static let files = Owner(key: "kept.for")
     static let account = Owner(key: "account.for")
+    static let ticket = Owner(key: "ticket.for")
 
     let key: String
 

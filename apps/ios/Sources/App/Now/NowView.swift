@@ -16,8 +16,6 @@ struct NowView: View {
     @State private var scrolled: CGFloat = 0
     @State private var onScreen = false
     @State private var reporting = false
-    @State private var addEmail = false
-    @State private var signingIn = false
     @State private var goingLater = false
     @State private var pull = SkyPull()
     @State private var chipsWidth: CGFloat = 0
@@ -208,13 +206,7 @@ struct NowView: View {
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
         .timedCard { CardShown.of(app.leavingSkeleton ? nil : app.answer, now: ServerClock.now) }
-        .sheet(
-            isPresented: $reporting,
-            onDismiss: {
-                if addEmail { (addEmail, signingIn) = (false, true) }
-            }
-        ) { ReportSheet(addEmail: $addEmail) }
-        .sheet(isPresented: $signingIn) { SignInSheet().centredSheet() }
+        .sheet(isPresented: $reporting) { ReportSheet() }
         .sheet(isPresented: $goingLater) { GoLaterSheet() }
         .overlay(alignment: .top) { NoteView(text: app.note) }
     }

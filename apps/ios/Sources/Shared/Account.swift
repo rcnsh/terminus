@@ -1,24 +1,15 @@
 import Foundation
 
 struct Me: Decodable, Sendable {
-    let email: String?
-    let anonymous: Bool?
+    let devices: Int?
     let onboarding: String?
     let needsReimport: Bool?
     let term: String?
 }
 
-struct SignInRequest: Decodable, Equatable, Sendable {
-    let request: String
-    let poll: String
-    let match: Int
-}
-
-struct SignInPoll: Decodable, Sendable {
-    let status: String
-    let token: String?
-    let email: String?
-    let outcome: String?
+struct PairMaker: Decodable, Sendable {
+    let name: String
+    let paired: Bool
 }
 
 struct Device: Decodable, Identifiable, Hashable, Sendable {
@@ -26,6 +17,7 @@ struct Device: Decodable, Identifiable, Hashable, Sendable {
     let name: String?
     let platform: String?
     let watch: Bool?
+    var phone: String? = nil
     let lastSeen: Double?
     let current: Bool?
 }

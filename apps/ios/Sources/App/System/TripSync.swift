@@ -91,7 +91,7 @@ import WidgetKit
         let before = WidgetStore.plan()?.0
         let token = TokenStore.read()
         guard let a = await WidgetStore.refreshPlan(force: force) else {
-            if let token, WidgetStore.error == signedOutHere { AppModel.shared.rejected(token, reason: signedOutHere) }
+            if let token, WidgetStore.error == signedOutHere { AppModel.shared.rejected(token) }
             WidgetReload.all()
             return false
         }

@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         Timings.launched()
+        Backup.leaveOut()
         InFront.shared.start()
         CrashReporter.shared.start()
         WatchLink.shared.start()
@@ -60,8 +61,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
         static func openedPairLink(_ url: URL) -> Bool {
             guard url.scheme == "terminus", url.host == "pair" else { return false }
-            if let code = SignInCode.pairCode(scanned: Servers.stub + "/pair?" + (url.query ?? "")) {
-                WelcomeModel.shared.checkPairLink(code)
+            if let code = PairCode.scanned(Servers.stub + "/pair?" + (url.query ?? "")) {
+                WelcomeModel.shared.check(code)
             }
             return true
         }
@@ -70,6 +71,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             let env = ProcessInfo.processInfo.environment
             if env["TERMINUS_RESET"] == "1" {
                 TokenStore.clear()
+                RestoreTicket.forget()
                 for k in Shared.defaults.dictionaryRepresentation().keys { Shared.defaults.removeObject(forKey: k) }
                 Shared.lastAnswer = nil
                 Shared.lastDay = nil
@@ -79,10 +81,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if env["TERMINUS_API_BASE"] == Servers.stub { Servers.choose(Servers.stub) }
             if let t = env["TERMINUS_TOKEN"], !t.isEmpty {
                 TokenStore.save(t)
-                Shared.defaults.set(env["TERMINUS_EMAIL"], forKey: "email")
-                Shared.defaults.set(env["TERMINUS_EMAIL"] == nil, forKey: "anonymous")
                 Shared.defaults.set(false, forKey: "needsSetup")
             }
+            if let t = env["TERMINUS_TICKET"], !t.isEmpty { RestoreTicket.leave(t) }
             if let l = env["TERMINUS_LANG"] {
                 Lang.pref = l
                 langPinned = true

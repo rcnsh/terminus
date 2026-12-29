@@ -71,7 +71,7 @@ let onIPad = (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] 
 
 var signedOutHere: String {
     #if os(watchOS)
-        return L("This watch was signed out of your account.")
+        return L("This watch is no longer paired with your iPhone.")
     #else
         return signedOutPhone
     #endif
@@ -79,8 +79,8 @@ var signedOutHere: String {
 
 private var signedOutPhone: String {
     onIPad
-        ? L("This iPad was signed out of your account. Sign in again with your email.")
-        : L("This phone was signed out of your account. Sign in again with your email.")
+        ? L("This iPad was unpaired from another device, or not used for 150 days.")
+        : L("This phone was unpaired from another device, or not used for 150 days.")
 }
 
 func spokenTimes(_ s: String) -> String {

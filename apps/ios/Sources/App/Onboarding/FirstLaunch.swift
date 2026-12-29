@@ -28,7 +28,7 @@ final class FirstLaunch {
         static let badges = Beat(starts: 1_360, lasts: 400)
         static let start = Beat(starts: 1_410, lasts: 400)
         static let language = Beat(starts: 1_410, lasts: 300)
-        static let signIn = Beat(starts: 1_450, lasts: 400)
+        static let pair = Beat(starts: 1_450, lasts: 400)
         static let links = Beat(starts: 1_490, lasts: 400)
     }
 

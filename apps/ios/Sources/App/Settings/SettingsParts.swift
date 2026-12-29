@@ -304,20 +304,6 @@ struct SettingsToast: View {
     }
 }
 
-struct AccountInitial: View {
-    let email: String
-    var size: CGFloat = 44
-
-    var body: some View {
-        Text(email.prefix(1).uppercased())
-            .font(.system(size: size * 0.42, weight: .heavy))
-            .foregroundStyle(Color.onBrand)
-            .frame(width: size, height: size)
-            .background(Color.brand, in: Circle())
-            .accessibilityHidden(true)
-    }
-}
-
 enum SettingsTime {
     static func clock(_ min: Int) -> String {
         clockText(Date(timeIntervalSince1970: TimeInterval(min * 60)), in: TimeZone(identifier: "UTC")!)
@@ -354,6 +340,15 @@ func settingsClassCount(_ n: Int) -> String {
     case 1: L("1 class")
     default: L("%@ classes", "\(n)")
     }
+}
+
+func settingsCounted(_ devices: [Device]) -> Int { devices.filter { $0.watch != true }.count }
+
+func settingsInOrder(_ devices: [Device]) -> [Device] {
+    let phones = devices.filter { $0.watch != true }
+    let watches = devices.filter { $0.watch == true }
+    let lost = watches.filter { w in !phones.contains { $0.id == w.phone } }
+    return phones.flatMap { d in [d] + watches.filter { $0.phone == d.id } } + lost
 }
 
 func settingsDeviceCount(_ n: Int) -> String { n == 1 ? L("1 device") : L("%@ devices", "\(n)") }

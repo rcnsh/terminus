@@ -164,7 +164,7 @@ struct WidgetFace {
     static func of(
         paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date, hasButton: Bool = true
     ) -> WidgetFace {
-        if !paired { return WidgetFace(headline: "terminus", sub: error ?? L("Open terminus to sign in")) }
+        if !paired { return WidgetFace(headline: "terminus", sub: error ?? L("Open terminus to start")) }
         let problem = error.map { $0 == updating ? L("Updating…") : $0 }
         if let offline {
             let lines = OfflineDay.lines(offline)

@@ -65,7 +65,6 @@
 "On the %@, to %@" = "在 %@ 上，去 %@";
 "Open terminus to refresh" = "打开 terminus 刷新";
 "Open terminus to see the buses near you" = "打开 terminus 查看附近的巴士";
-"Open terminus to sign in" = "打开 terminus 登录";
 "Pull to refresh" = "下拉刷新";
 "Sent. Open terminus on your watch." = "已发送。请在手表上打开 terminus。";
 "Settings" = "设置";
@@ -78,11 +77,6 @@
 "terminus sent something this version can't read." = "terminus 返回的内容这个版本无法读取。";
 "then %@ min" = "之后 %@ 分钟";
 "These times are old" = "这些时间已过时";
-"This iPad was signed out of your account. Sign in again with your email." = "这台 iPad 已从你的账户退出登录。请用你的邮箱重新登录。";
-"This iPad's setup was removed after a long time unused. Start again or sign in." = "这台 iPad 的设置因长时间未使用已被删除。请重新开始或登录。";
-"This phone was signed out of your account. Sign in again with your email." = "这部手机已从你的账户退出登录。请用你的邮箱重新登录。";
-"This phone's setup was removed after a long time unused. Start again or sign in." = "这部手机的设置因长时间未使用已被删除。请重新开始或登录。";
-"This watch was signed out of your account." = "这块手表已从你的账户退出登录。";
 "Times may be out of date" = "时间可能已过时";
 "Times may be out of date · tap ↻ to refresh" = "时间可能已过时 · 点按 ↻ 刷新";
 "Timetable" = "课表";
@@ -97,3 +91,7 @@
 "Your residence and bus stops are saved." = "会保存你的宿舍和车站。";
 "~%@" = "约 %@";
 "~%@ min" = "约 %@ 分钟";
+"Open terminus to start" = "打开 terminus 开始使用";
+"This iPad was unpaired from another device, or not used for 150 days." = "这台 iPad 已在另一台设备上被取消配对，或已有 150 天未使用。";
+"This phone was unpaired from another device, or not used for 150 days." = "这部手机已在另一台设备上被取消配对，或已有 150 天未使用。";
+"This watch is no longer paired with your iPhone." = "这块手表已不再与你的 iPhone 配对。";

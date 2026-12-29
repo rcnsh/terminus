@@ -5,7 +5,6 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @Environment(\.windowWidth) private var width
-    @State private var signingIn = false
 
     var body: some View {
         Group {
@@ -41,8 +40,6 @@ struct SettingsView: View {
         .task { await model.refresh() }
         .onChange(of: phase) { _, p in if p == .active { Task { await model.cameBack() } } }
         .onChange(of: app.session) { _, _ in model.reset() }
-        .onReceive(NotificationCenter.default.publisher(for: .settingsSignIn)) { _ in signingIn = true }
-        .sheet(isPresented: $signingIn, onDismiss: { Task { await model.refresh() } }) { SignInSheet().centredSheet() }
         .onReceive(NotificationCenter.default.publisher(for: .settingsImportTimetable)) { n in
             guard let link = n.object as? String else { return }
             model.sharedLink = link
@@ -53,7 +50,6 @@ struct SettingsView: View {
 
 extension Notification.Name {
     static let settingsImportTimetable = Notification.Name("terminus.importTimetable")
-    static let settingsSignIn = Notification.Name("terminus.signIn")
 }
 
 private struct SettingsList: View {
@@ -66,7 +62,6 @@ private struct SettingsList: View {
     var body: some View {
         SettingsScaffold(title: L("Settings"), back: false) {
             VStack(spacing: 12) {
-                accountTile
                 ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, group in
                     SettingsGroup(title: nil) {
                         ForEach(Array(group.enumerated()), id: \.element.0) { i, row in
@@ -87,39 +82,10 @@ private struct SettingsList: View {
 
     private static let groups: [[(SettingsPage, String)]] = [
         [(.trips, "mappin.and.ellipse"), (.timetable, "calendar"), (.favourites, "heart"), (.notifications, "bell")],
-        [(.language, "globe"), (.appearance, "circle.lefthalf.filled"), (.devices, "ipad.and.iphone")],
+        [(.language, "globe"), (.appearance, "circle.lefthalf.filled")],
+        [(.devices, "ipad.and.iphone"), (.account, "hand.raised")],
         [(.feedback, "bubble.left")],
     ]
-
-    private var accountTile: some View {
-        Button {
-            model.open(.account)
-        } label: {
-            HStack(spacing: 12) {
-                if let email = app.email { AccountInitial(email: email) } else { TerminusMark().frame(width: 44, height: 44) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(app.email ?? L("Not signed in"))
-                        .font(.headline)
-                        .foregroundStyle(Color.ink)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(devicesSummary ?? " ").font(.subheadline).foregroundStyle(app.email == nil ? Color.brand : Color.muted).lineLimit(
-                        2
-                    )
-                    .accessibilityHidden(devicesSummary == nil)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint)
-            }
-            .padding(16)
-            .chosenRow(model.chosen == .account)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.line))
-            .contentShape(RoundedRectangle(cornerRadius: 18))
-        }
-        .buttonStyle(SettingsTilePressStyle())
-        .accessibilityIdentifier("settings.account")
-    }
 
     private func row(_ page: SettingsPage, icon: String) -> some View {
         let s = summary(page)
@@ -208,16 +174,10 @@ private struct SettingsList: View {
             let parts = [settingsThemeName(prefs.theme), prefs.newToNus ? L("Show destinations") : nil]
             return (parts.compactMap { $0 }.joined(separator: " · "), .plain)
         case .devices:
-            if app.email == nil { return (L("Add an email to use other devices"), .plain) }
-            return (model.devices.map { settingsDeviceCount($0.count) }, .plain)
+            return (app.devices.map(settingsDeviceCount), .plain)
         default:
             return (nil, .plain)
         }
-    }
-
-    private var devicesSummary: String? {
-        if app.email == nil { return L("Add your email") }
-        return model.devices.map { settingsDeviceCount($0.count) }
     }
 }
 
@@ -250,6 +210,14 @@ private struct SettingsPageView: View {
     let model: SettingsModel
 
     var body: some View {
+        if page == .pair {
+            PairView(model: .shared)
+        } else {
+            pane
+        }
+    }
+
+    private var pane: some View {
         SettingsScaffold(title: page.title) {
             switch page {
             case .trips: SettingsTripsPane(model: model)
@@ -259,6 +227,7 @@ private struct SettingsPageView: View {
             case .language: SettingsLanguagePane(model: model)
             case .appearance: SettingsAppearancePane()
             case .devices: SettingsDevicesPane(model: model)
+            case .pair: EmptyView()
             case .account: SettingsAccountPane(model: model)
             case .feedback: SettingsFeedbackPane(model: model)
             case .about: SettingsAboutPane(model: model)

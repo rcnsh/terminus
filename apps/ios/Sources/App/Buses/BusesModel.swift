@@ -120,7 +120,7 @@ final class BusesModel {
 
     private func refused(_ e: Error, _ token: String) -> Bool {
         guard let e = e as? ApiError, e.status == 401 else { return false }
-        AppModel.shared.rejected(token, reason: signedOutHere)
+        AppModel.shared.rejected(token)
         return true
     }
 

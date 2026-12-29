@@ -7,13 +7,17 @@ struct RootView: View {
     @State private var trail = ScreenTrail()
     @State private var welcomeDeep = false
 
-    private var screen: ScreenTrail.Screen { app.setupPaused ? .welcome : app.inSetup ? .setup : app.paired ? .tabs : .welcome }
+    private var screen: ScreenTrail.Screen {
+        app.restoring != nil ? .restoring : app.setupPaused ? .welcome : app.inSetup ? .setup : app.paired ? .tabs : .welcome
+    }
 
     var body: some View {
         let arriving = trail.came(to: screen)
         ZStack {
             Color.page.ignoresSafeArea()
-            if screen == .setup {
+            if screen == .restoring {
+                RestoringView().transition(Leaves(screen: .restoring))
+            } else if screen == .setup {
                 OnboardingFlow(arriving: arriving).id(app.setupID).transition(Leaves(screen: .setup)).zIndex(2)
             } else if screen == .welcome {
                 WelcomeFlow(deep: $welcomeDeep)
@@ -47,9 +51,9 @@ struct RootView: View {
             Links.open(url)
         }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-            guard let url = activity.webpageURL, let code = SignInCode.pairCode(scanned: url.absoluteString) else { return }
+            guard let url = activity.webpageURL, let code = PairCode.scanned(url.absoluteString) else { return }
             firstLaunch.skip()
-            WelcomeModel.shared.checkPairLink(code)
+            WelcomeModel.shared.check(code)
         }
     }
 }

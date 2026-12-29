@@ -85,32 +85,23 @@ struct Api: Sendable {
         return issued(r.token)
     }
 
-    func pairCheck(code: String) async throws -> String {
-        struct R: Decodable { let account: String }
-        let r: R = try await request("POST", "/api/pair/check", body: ["code": code])
-        return r.account
+    func pairCheck(code: String) async throws -> PairMaker {
+        try await request("POST", "/api/pair/check", body: ["code": code])
     }
 
-    func signInStart(email: String, name: String) async throws -> SignInRequest {
-        try await request("POST", "/api/auth/app/start", body: ["email": email, "name": name])
+    func restoreTicket() async throws -> String {
+        struct R: Decodable { let ticket: String }
+        let r: R = try await request("POST", "/api/me/restore-ticket", body: [:])
+        return r.ticket
     }
 
-    func signInPoll(_ r: SignInRequest) async throws -> SignInPoll {
-        let p: SignInPoll = try await request("POST", "/api/auth/app/poll", body: ["request": r.request, "poll": r.poll])
-        _ = p.token.map(issued)
-        return p
-    }
-
-    func signInCode(_ r: SignInRequest, code: String) async throws -> SignInPoll {
-        let p: SignInPoll = try await request("POST", "/api/auth/app/code", body: ["request": r.request, "poll": r.poll, "code": code])
-        _ = p.token.map(issued)
-        return p
-    }
-
-    func merge(anon: String, keepDevice: Bool) async throws {
-        _ = try await send(
-            "POST", "/api/auth/app/merge",
-            json: JSONSerialization.data(withJSONObject: ["anon": anon, "keep": keepDevice ? "device" : "account"]))
+    func restore(ticket: String, name: String) async throws -> (token: String, ticket: String) {
+        struct R: Decodable {
+            let token: String
+            let ticket: String
+        }
+        let r: R = try await request("POST", "/api/restore", body: ["ticket": ticket, "name": name, "platform": "ios"])
+        return (issued(r.token), r.ticket)
     }
 
     func logout() async throws {
@@ -280,17 +271,19 @@ struct Api: Sendable {
         return (t, b)
     }
 
-    func report(reason: String?, note: String, answer: Data?) async throws {
+    func report(reason: String?, note: String, contact: String = "", answer: Data?) async throws {
         try await feedback(
-            kind: "wrong", note: note, reason: reason, context: answer.flatMap { try? JSONSerialization.jsonObject(with: $0) })
+            kind: "wrong", note: note, contact: contact, reason: reason,
+            context: answer.flatMap { try? JSONSerialization.jsonObject(with: $0) })
     }
 
-    func feedback(note: String) async throws {
-        try await feedback(kind: "other", note: note)
+    func feedback(note: String, contact: String = "") async throws {
+        try await feedback(kind: "other", note: note, contact: contact)
     }
 
-    private func feedback(kind: String, note: String, reason: String? = nil, context: Any? = nil) async throws {
+    private func feedback(kind: String, note: String, contact: String, reason: String? = nil, context: Any? = nil) async throws {
         var body: [String: Any] = ["kind": kind, "note": note, "platform": "ios", "appVersion": Api.version]
+        if !contact.isEmpty { body["contact"] = contact }
         if let reason { body["reason"] = reason }
         if let context { body["context"] = context }
         _ = try await send("POST", "/api/me/feedback", json: try JSONSerialization.data(withJSONObject: body))

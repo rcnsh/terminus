@@ -21,7 +21,7 @@ struct SetupView: View {
                 if model.pairing {
                     HStack(spacing: 8) {
                         ProgressView().frame(width: 20, height: 20)
-                        Text(L("Signing in…")).foregroundStyle(Color.muted)
+                        Text(L("Setting up…")).foregroundStyle(Color.muted)
                     }
                 } else if let e = model.pairError {
                     Text(e).font(.footnote).foregroundStyle(Color.warn)

@@ -15,7 +15,7 @@ struct PairView: View {
                 Text((onIPad ? L("Pair this iPad") : L("Pair this phone")))
                     .font(.largeTitle.bold())
                     .accessibilityAddTraits(.isHeader)
-                Text(L("Type the code from a phone or computer that's already signed in."))
+                Text(L("Type the code from a device that already has your timetable."))
                     .font(.body)
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -31,7 +31,7 @@ struct PairView: View {
                         .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
                 }
                 HStack(alignment: .top, spacing: 10) {
-                    WhereCard(icon: "iphone", title: L("On a phone"), how: L("Settings, then Add a device"))
+                    WhereCard(icon: "iphone", title: L("On a phone"), how: L("Settings, Devices, then Add a device"))
                     if let url = URL(string: Api.linkBase + "/account") {
                         Link(destination: url) {
                             WhereCard(
@@ -60,9 +60,9 @@ struct PairView: View {
         .announced(model.pairError)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            Button(model.pairing ? L("Pairing…") : L("Pair")) { model.pair(code) }
+            Button(model.joining ? L("Pairing…") : L("Pair")) { model.check(code) }
                 .buttonStyle(.primary)
-                .disabled(code.count < SignInCode.length || model.pairing)
+                .disabled(code.count < PairCode.length || model.pairing)
                 .column(gutter: 20)
                 .padding(.vertical, 10)
                 .background(Color.page)
@@ -74,12 +74,13 @@ struct PairView: View {
             model.openPairing()
             focused = true
         }
+        .onDisappear { model.leavePairing() }
         .sheet(
             isPresented: $scanning,
             onDismiss: {
                 guard scanned else { return }
                 scanned = false
-                model.pair(code)
+                model.check(code)
             }
         ) {
             ScanSheet { found in
@@ -96,18 +97,18 @@ struct PairView: View {
                 text: Binding(
                     get: { code },
                     set: { new in
-                        let clean = SignInCode.edit(old: code, new: new)
-                        let full = clean.count == SignInCode.length && code.count < SignInCode.length
+                        let clean = PairCode.edit(old: code, new: new)
+                        let full = clean.count == PairCode.length && code.count < PairCode.length
                         code = clean
                         if model.pairError != nil { model.pairError = nil }
-                        if full { model.pair(clean) }
+                        if full { model.check(clean) }
                     })
             )
             .keyboardType(.asciiCapable)
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()
             .submitLabel(.go)
-            .onSubmit { model.pair(code) }
+            .onSubmit { model.check(code) }
             .focused($focused)
             .foregroundStyle(.clear)
             .tint(.clear)
@@ -116,7 +117,7 @@ struct PairView: View {
             .accessibilityIdentifier("pair.code")
             HStack(spacing: 7) {
                 let chars = Array(code)
-                ForEach(0..<SignInCode.length, id: \.self) { i in
+                ForEach(0..<PairCode.length, id: \.self) { i in
                     Flap(char: i < chars.count ? chars[i] : nil, current: focused && i == chars.count)
                         .frame(maxWidth: 56)
                 }
@@ -205,7 +206,7 @@ private struct ScanSheet: View {
                 switch access {
                 case .allowed:
                     Scanner { text in
-                        if let code = SignInCode.pairCode(scanned: text) {
+                        if let code = PairCode.scanned(text) {
                             found(code)
                         } else {
                             notOurs = true

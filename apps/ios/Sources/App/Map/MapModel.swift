@@ -69,7 +69,7 @@ final class MapModel {
         let s = ProfileSaver(wire: .readingFirst)
         s.say = { [weak self] in self?.say($0) }
         s.saying = { $0 is ApiError ? L("Not saved. %@", failureMessage($0)) : L("Not saved. Check your connection.") }
-        s.onRejected = { AppModel.shared.rejected($0, reason: signedOutHere) }
+        s.onRejected = { AppModel.shared.rejected($0) }
         return s
     }()
 
@@ -108,7 +108,7 @@ final class MapModel {
                 show(try await CampusStore.shared.load(self, token: token) { [weak self] in self?.show($0) })
                 campusArrived()
             } catch let e as ApiError where e.status == 401 {
-                if let token { app.rejected(token, reason: signedOutHere) }
+                if let token { app.rejected(token) }
             } catch {}
         }
         if changed || style == nil { style = await MapFiles.style(dark: dark, zh: zh) ?? style }
@@ -181,7 +181,7 @@ final class MapModel {
             if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { sheet = nil }
             return false
         } catch let e as ApiError where e.status == 401 {
-            app.rejected(token, reason: signedOutHere)
+            app.rejected(token)
             return false
         } catch {
             guard !Task.isCancelled, svc == selected else { return false }
@@ -266,7 +266,7 @@ final class MapModel {
             guard code == openStop else { return false }
             switch e.status {
             case 401:
-                app.rejected(token, reason: signedOutHere)
+                app.rejected(token)
                 return false
             case 404:
                 board = Board(

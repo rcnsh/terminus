@@ -6,6 +6,7 @@ struct TerminusWatchApp: App {
         #if DEBUG
             WatchDevLaunch.apply()
         #endif
+        Backup.leaveOut()
         PhoneLink.shared.start()
     }
 

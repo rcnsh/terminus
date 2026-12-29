@@ -120,7 +120,7 @@ final class NearbyTabModel {
             answeredAt = fetchedAt
             error = nil
         } catch let e as ApiError where e.status == 401 {
-            if gen == app.session { app.rejected(token, reason: signedOutHere) }
+            if gen == app.session { app.rejected(token) }
         } catch {
             guard isNews(), !isSecond else { return }
             switch error {

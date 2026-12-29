@@ -10,7 +10,7 @@ final class OnboardingModel {
 
     var offCampus: Bool?
     var hasAnswers: Bool { !homeStops.isEmpty || !classes.isEmpty || share != nil || linkPending || !doc.places.isEmpty }
-    var canGoBack: Bool { step > 0 || AppModel.shared.anonymousSetup }
+    var canGoBack: Bool { step > 0 || AppModel.shared.inSetup }
 
     var step = 0
 
@@ -95,17 +95,6 @@ final class OnboardingModel {
         Task { await loadCampus() }
     }
 
-    func prepareSignIn() async -> Bool {
-        if let makingAccount { _ = await makingAccount.value }
-        if account == nil { return AppModel.shared.starting === self }
-        if saver.awaitsAccount { _ = await haveAccount() }
-        guard stillIn else { return false }
-        syncLang()
-        saver.resume()
-        await saver.flush()
-        return stillIn && !saver.saving
-    }
-
     private func waitForAccount() async -> Bool {
         let slow = Task {
             try? await Task.sleep(for: slowAccount)
@@ -126,15 +115,10 @@ final class OnboardingModel {
                 guard AppModel.shared.starting === self else { return false }
                 let made = try await Api(token: nil).anon(name: deviceName())
                 guard AppModel.shared.starting === self else {
-                    let app = AppModel.shared
-                    if WelcomeModel.shared.pairedIn == app.visit, let token = app.token {
-                        app.discardSetup(made.token, pairedWith: token)
-                    } else {
-                        app.giveUp(made.token)
-                    }
+                    AppModel.shared.giveUp(made.token)
                     return false
                 }
-                guard AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true, bySetup: true) else {
+                guard AppModel.shared.signedIn(token: made.token, needsSetup: true, devices: 1, bySetup: true) else {
                     AppModel.shared.giveUp(made.token)
                     Timings.drop(.accountReady)
                     accountFailure = AccountFailure(text: AppModel.notKept, outdated: false)
@@ -155,7 +139,7 @@ final class OnboardingModel {
             Timings.drop(.accountReady)
             let outdated = (error as? ApiError)?.updateRequired == true
             accountFailure = AccountFailure(
-                text: outdated ? failureMessage(error) : L("Couldn't create your account. %@", failureMessage(error)), outdated: outdated)
+                text: outdated ? failureMessage(error) : L("Couldn't start. %@", failureMessage(error)), outdated: outdated)
             return false
         }
     }
@@ -169,7 +153,7 @@ final class OnboardingModel {
             self?.message = nil
             self?.importError = nil
         }
-        s.onRejected = { AppModel.shared.rejected($0, reason: signedOutHere) }
+        s.onRejected = { AppModel.shared.rejected($0) }
         return s
     }()
 
@@ -185,7 +169,7 @@ final class OnboardingModel {
             if link.isEmpty { link = share ?? "" }
             syncLang()
         } catch let e as ApiError where e.status == 401 {
-            AppModel.shared.rejected(token, reason: signedOutHere)
+            AppModel.shared.rejected(token)
             return
         } catch {
             Timings.drop(.getStarted, .setupQuestion)
@@ -219,7 +203,7 @@ final class OnboardingModel {
 
     private func syncLang() {
         let pref = Lang.pref
-        guard pref != "auto", doc.lang != pref, doc.lang == "auto" || AppModel.shared.anonymousSetup else { return }
+        guard pref != "auto", doc.lang != pref, doc.lang == "auto" || AppModel.shared.inSetup else { return }
         edit(by: .app) { $0.lang = pref }
     }
 

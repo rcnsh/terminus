@@ -142,7 +142,7 @@ final class CampusStore {
 
     static func signOut(_ e: ApiError, token: String?) {
         guard e.status == 401, let token else { return }
-        AppModel.shared.rejected(token, reason: signedOutHere)
+        AppModel.shared.rejected(token)
     }
 }
 

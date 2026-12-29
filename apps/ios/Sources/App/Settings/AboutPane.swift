@@ -92,7 +92,7 @@ private struct ServerGroup: View {
         SettingsGroup(
             title: L("Developer"),
             hint: L(
-                "Which server this app talks to. Only terminus's own are here. Switching to or from the dev stub keeps each one's sign-in apart."
+                "Which server this app talks to. Only terminus's own are here. Switching to or from the dev stub keeps each one's timetable apart."
             )
         ) {
             ForEach(Array(Servers.choices.enumerated()), id: \.element) { i, base in
@@ -132,7 +132,7 @@ private struct ServerGroup: View {
     private func restart() {
         SettingsModel.shared.reset()
         if let token = TokenStore.read() {
-            app.takeUp(token, anonymous: Shared.defaults.bool(forKey: "anonymous"), email: nil)
+            app.takeUp(token)
         } else {
             app.clearLocal()
         }
@@ -145,7 +145,7 @@ private struct DiagnosticsGroup: View {
     @State private var facts: Diagnostics.Facts?
 
     var body: some View {
-        SettingsGroup(title: L("Diagnostics"), hint: L("Diagnostics exclude your account and location.")) {
+        SettingsGroup(title: L("Diagnostics"), hint: L("Diagnostics exclude your timetable and location.")) {
             if let f = facts {
                 TimelineView(.periodic(from: .now, by: 1)) { tick in
                     VStack(alignment: .leading, spacing: 0) {

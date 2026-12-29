@@ -2,8 +2,6 @@
 "%@ removed from today" = "已从今天移除 %@";
 "%@ stop" = "%@ 站";
 ", %@ min walk" = "，步行 %@ 分钟";
-"Add your email" = "添加你的邮箱";
-"Add your email to report a wrong answer, so we can reply to you." = "添加邮箱后才能反馈错误的结果，方便我们回复你。";
 "After" = "再之后";
 "arriving at %@" = "即将到达 %@";
 "Buildings" = "建筑";
@@ -53,11 +51,10 @@
 "Updating times…" = "正在更新时间…";
 "Walk is longer" = "步行更久";
 "We can't fix late or missing buses." = "巴士晚点或没来，我们无法解决。";
-"We'll reply to %@ if needed." = "如有需要，我们会回复到 %@。";
 "What was wrong?" = "哪里不对？";
 "Wrong class" = "课不对";
 "Wrong stop" = "车站不对";
 "Your note" = "你的说明";
 "~ is an estimate, not a live time." = "~ 是估计时间，不是实时时间。";
 "What happened?" = "发生了什么？";
-"We'll reply to %@" = "我们会回复到 %@";
+"How can we reach you? (optional)" = "怎么联系你？（可选）";
