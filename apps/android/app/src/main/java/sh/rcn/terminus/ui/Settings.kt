@@ -144,7 +144,7 @@ internal fun SettingsScreen(
     onLeft: () -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    LifecycleResumeEffect(Unit) {
+    LifecycleResumeEffect(state.generation) {
         account.refresh()
         if (open != SettingsPage.Devices) account.countDevices()
         onPauseOrDispose {}
@@ -200,7 +200,7 @@ internal fun SettingsScreen(
                                 over = listOf(SettingsPage.Licences, SettingsPage.Licence)
                             }
                         }
-                    else -> SettingsPageContent(page, state, account, main, onPair, onLeft)
+                    else -> key(state.generation) { SettingsPageContent(page, state, account, main, onPair, onLeft) }
                 }
             }
         }

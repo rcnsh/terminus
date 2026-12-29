@@ -71,10 +71,52 @@ class TwoWindowsTest {
         assertEquals("B", store.token)
         assertTrue(second.state.value.paired)
         assertTrue(first.paired)
-        assertTrue(first.justPaired)
+        assertFalse(first.justPaired)
+        assertTrue(second.state.value.justPaired)
         assertNull(first.signedOut)
         assertTrue(account.state.value.setupDone)
         assertEquals("only the pairing window asks for the first card", listOf("Bearer B"), p.cards().map { it.props["authorization"] })
+    }
+
+    @Test
+    fun aLatePairingFailureCannotInterruptTheNextCheck() {
+        p.vm.pair("ABC234")
+        Net.settle()
+        val old = Net.open().single { it.path == "/api/pair" }
+        second.signedOut()
+        Net.settle()
+        p.vm.checkPair("DEF567", answers = false)
+        Net.settle()
+        old.reply.complete(Reply(400, """{"error":"that code is wrong or has expired"}"""))
+        Net.settle()
+        assertNull(first.pairError)
+        assertTrue(first.pairing)
+        Net.open().single { it.path == "/api/pair/check" }.reply.complete(Reply(200, """{"name":"Pixel","paired":false}"""))
+        Net.settle()
+        assertEquals("DEF567", first.pendingPair?.code)
+    }
+
+    @Test
+    fun aLateActivationCannotUnlockTheNextPairing() {
+        p.vm.pair("ABC234")
+        Net.settle()
+        Net.open().single { it.path == "/api/pair" }.reply.complete(Reply(200, """{"activate":true,"token":"B"}"""))
+        Net.settle()
+        val old = Net.open().single { it.path == "/api/me" }
+        second.signedOut()
+        Net.settle()
+        p.vm.pair("DEF567")
+        Net.settle()
+        old.reply.complete(Reply(200, """{"devices":2}"""))
+        Net.settle()
+        assertTrue(first.pairing)
+        assertNull(store.token)
+        assertFalse(first.justPaired)
+        Net.open().single { it.path == "/api/pair" }.reply.complete(Reply(200, """{"token":"C"}"""))
+        Net.settle()
+        assertEquals("C", store.token)
+        assertTrue(first.justPaired)
+        assertFalse(second.state.value.justPaired)
     }
 
     @Test

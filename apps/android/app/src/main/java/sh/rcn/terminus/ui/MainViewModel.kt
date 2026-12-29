@@ -255,15 +255,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (now == before) return
         shown = now
         if (now.generation == before.generation) {
-            if (now is SessionState.Paired) _state.update { it.copy(pendingPair = it.pendingPair?.copy(replaces = true)) }
+            if (now is SessionState.SettingUp) {
+                endAccount()
+                _state.update { it.withoutAccount() }
+            } else if (now is SessionState.Paired) _state.update { it.copy(pendingPair = it.pendingPair?.copy(replaces = true)) }
             return
         }
         endAccount()
         val setupStarted = now is SessionState.SettingUp && before is SessionState.SignedOut
-        if (!setupStarted && checking?.isActive == true) {
-            checking?.cancel()
-            _state.update { it.copy(pairing = false) }
-        }
+        val keepChecking = checking?.isActive == true && (setupStarted || (now is SessionState.Paired && restoring?.isActive == true))
+        if (!keepChecking) checking?.cancel()
         when (now) {
             is SessionState.SignedOut -> {
                 Waits.left()
@@ -277,6 +278,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             generation = now.generation,
                             restore = null,
                             signedOut = null,
+                            pairing = keepChecking,
+                            justPaired = false,
+                            pairError = null,
                             pendingPair = it.pendingPair?.takeIf { setupStarted }?.copy(replaces = true),
                         )
                         .withoutAccount()
@@ -287,7 +291,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             paired = true,
                             generation = now.generation,
                             pendingPair = null,
-                            justPaired = true,
+                            pairing = keepChecking,
+                            justPaired = false,
+                            pairError = null,
                             restore = null,
                             signedOut = null,
                         )
@@ -426,9 +432,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true) }
         viewModelScope.launch {
+            checking = coroutineContext.job
             restoring?.join()
             follow()
-            checking = coroutineContext.job
             val asker = store.token
             val maker = pairingStep { Api(asker).pairCheck(code) } ?: return@launch
             if (leftPairing) return@launch _state.update { it.copy(pairing = false) }
@@ -442,7 +448,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pair(confirmation: PendingPair) = pair(confirmation.code, confirmation)
 
     internal fun pair(code: String, confirmation: PendingPair? = null) {
-        val previous =
+        val (previous, generation) =
             synchronized(Store) {
                 follow()
                 if (_state.value.pairing || (confirmation != null && _state.value.pendingPair !== confirmation)) return
@@ -450,30 +456,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(pendingPair = confirmation.copy(replaces = true)) }
                     return
                 }
-                store.token
+                store.token to shown.generation
             }
         leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true, pendingPair = null) }
         viewModelScope.launch {
             val server = Servers.base
             val installed =
-                pairingStep {
+                pairingStep(generation) {
                     val token = store.tokenRoom.before { Api(null).pair(code, deviceName(), server, replacing = previous != null) }
                     val pending = previous?.let { withContext(Dispatchers.IO) { store.stageLogout(token, server) } }
                     try {
                         if (previous != null) Api(token).activatePairing(server)
                         withContext(Dispatchers.IO) {
-                            token.takeIf { Servers.base == server && store.pairWith(token, replacing = previous, pending = pending) }
+                            synchronized(Store) {
+                                token.takeIf {
+                                    store.session.value.generation == generation &&
+                                        Servers.base == server &&
+                                        store.pairWith(token, replacing = previous, pending = pending)
+                                }
+                            }
                         }
                     } finally {
                         if (pending != null) Session.giveBack(getApplication(), pending)
                     }
-                } ?: return@launch _state.update { it.copy(pairing = false) }
-            nowPaired(installed)
+                }
+            if (installed != null) nowPaired(installed, pairedHere = true)
+            else if (store.session.value.generation == generation) _state.update { it.copy(pairing = false) }
         }
     }
 
-    private suspend fun <T : Any> pairingStep(ask: suspend () -> T?): T? {
+    private suspend fun <T : Any> pairingStep(generation: Int? = null, ask: suspend () -> T?): T? {
         val failure =
             try {
                 return ask()
@@ -488,14 +501,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 L.s(R.string.cant_reach).takeIf { !leftPairing }
             }
-        _state.update { it.copy(pairing = false, pairError = failure) }
+        if (generation == null || store.session.value.generation == generation)
+            _state.update { it.copy(pairing = false, pairError = failure) }
         return null
     }
 
-    private suspend fun nowPaired(token: String) {
+    private suspend fun nowPaired(token: String, pairedHere: Boolean = false) {
         follow()
-        _state.update { it.copy(pairing = false) }
         if (store.token != token) return
+        if (pairedHere) _state.update { it.copy(justPaired = true) }
         load(ahead = true)
         runCatching { forgetWidgets(getApplication(), shown.generation) }
         if (store.token != token) return
@@ -1051,7 +1065,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 first.join()
                 val (kept, raw) =
                     synchronized(Store) {
-                        if (store.token != token) return@launch
+                        if (store.session.value !== paired || store.token != token) return@launch
                         store.lastAnswer() to store.answerKept()?.first
                     }
                 if (kept == null) {

@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.w3c.dom.Element
+import sh.rcn.terminus.Leaving
 import sh.rcn.terminus.LogoutWorker
 import sh.rcn.terminus.RestoreTicket
 import sh.rcn.terminus.Servers
@@ -101,6 +102,54 @@ class RestoreTest {
         assertEquals("the new key is used at once", "Bearer B", asked("/api/me/next").props["authorization"])
         assertTrue("it has its own ticket already", Net.open().none { it.path == "/api/me/restore-ticket" })
         assertEquals("the old phone keeps working", emptyList<String>(), unpaired)
+    }
+
+    @Test
+    fun aPairingCodeArrivingDuringRestoreChecksTheRestoredAccountOnce() {
+        backedUp()
+        opens()
+        val main = requireNotNull(vm)
+        main.checkPair("ABC234", answers = false)
+        answer("/api/restore", 200, """{"token":"B","ticket":"NEW"}""")
+        assertTrue(state.pairing)
+        assertFalse(state.justPaired)
+        main.checkPair("DEF567", answers = false)
+        Net.settle()
+        val check = answer("/api/pair/check", 200, """{"name":"Pixel","paired":false}""")
+        assertEquals("Bearer B", check.props["authorization"])
+        assertEquals("ABC234", state.pendingPair?.code)
+        assertFalse(state.pairing)
+    }
+
+    @Test
+    fun aRestoredPhoneReplacesTheCardAndDayWhenSetupIsRequired() {
+        backedUp()
+        opens()
+        answer("/api/restore", 200, """{"token":"B","ticket":"NEW"}""")
+        val main = requireNotNull(vm)
+        val other = MainViewModel(app)
+        val account = AccountViewModel(app)
+        try {
+            val before = asked("/api/me/next")
+            val day = asked("/api/me/day")
+            other.load()
+            account.settleSetup()
+            Net.settle()
+            answer("/api/me", 200, """{"devices":1,"onboarding":"full"}""")
+            assertTrue(store.needsSetup)
+            assertTrue(before.ended)
+            assertTrue(day.ended)
+            account.finishSetup(Leaving.SKIP, main::afterSetup)
+            other.load()
+            main.load()
+            Net.settle()
+            assertFalse(store.needsSetup)
+            assertEquals("Bearer B", asked("/api/me/next").props["authorization"])
+            assertEquals("Bearer B", asked("/api/me/day").props["authorization"])
+        } finally {
+            close(account)
+            close(other)
+        }
     }
 
     @Test
