@@ -168,25 +168,9 @@ before consuming a code. Store commits the encrypted token synchronously
 so process death after pairing can't lose it. Check both token and
 request order before caching a result. A widget can finish after the app.
 Keep WorkManager's custom initialisation so a full disk delays background
-work without preventing the app from opening.
-
-### Restore after a backup
-
-The server gives each phone a restore ticket, which a new install trades
-once for a token of its own on the same timetable. The ticket sits in a
-file by itself, `files/restore/ticket`, with the address of the server
-that gave it. [data_extraction_rules.xml](app/src/main/res/xml/data_extraction_rules.xml)
-includes only that file, so Auto Backup and a move to a new phone carry
-it and nothing else. Never include shared preferences: they hold the token,
-and its Keystore key can't leave the phone.
-
-[RestoreTicket.kt](app/src/main/java/sh/rcn/terminus/RestoreTicket.kt)
-asks for a ticket once for each token. A launch that finds a ticket and
-no usable token trades it before showing Welcome. The app forgets the
-ticket when the server refuses it, and when the phone is unpaired,
-removed, paired with another timetable or its data is deleted. It keeps
-the ticket when the server can't be reached or the timetable is full,
-and offers to try again.
+work without preventing the app from opening. The
+[backup rules](app/src/main/res/xml/data_extraction_rules.xml) may include
+the restore ticket's file and nothing else, never shared preferences.
 
 ## Screens and permissions
 
