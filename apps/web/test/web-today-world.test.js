@@ -749,7 +749,6 @@ const FORGETS = [
   ['unpairing', 'POST', '/api/auth/logout', () => new Response('{}')],
   ['unpairing with no connection', 'POST', '/api/auth/logout', null],
   ['pairing with a code', 'POST', '/api/pair/web', () => new Response('{}')],
-  ['a wrong code', 'POST', '/api/pair/web', () => new Response('{}', { status: 400 })],
   ['starting a timetable', 'POST', '/api/auth/anon/web', () => new Response('{}', { status: 201 })],
   ['deleting the timetable', 'DELETE', '/api/me', () => new Response('{}')],
 ];

@@ -449,14 +449,16 @@ async function changeAccount(req, path) {
 
 async function changedAccount(req, path) {
   const isLeft = await isFromPageLeft(req);
-  const forgotten = isLeft ? Promise.resolve() : forgetData();
+  const isWayIn = WAYS_IN.includes(path);
+  const forgotten = isLeft || isWayIn ? Promise.resolve() : forgetData();
   const forget = () => forgotten.then(forgetData);
   const res = await fetch(req).catch(async (err) => {
     await forget();
     throw err;
   });
-  if (!isLeft || res.status !== 412) await forget();
-  if (res.ok && WAYS_IN.includes(path)) await endSignedOut();
+  const isStale = res.status === 412 ? !isLeft && (!isWayIn || req.headers.has(ACCOUNT_HEADER)) : res.ok || !isWayIn;
+  if (isStale) await forget();
+  if (res.ok && isWayIn) await endSignedOut();
   if (res.ok) await tellPages({ kind: 'account' }).catch(() => {});
   return res;
 }

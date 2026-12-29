@@ -1151,9 +1151,40 @@ test('unpaired, a launch asks the server first, so the app never shows before th
   assert.equal(await (await open(w, 'c', windows)).text(), 'one /app/', 'paired again');
 });
 
+for (const path of ['/api/pair/web', '/api/auth/anon/web'])
+  for (const status of [400, 409, 429, 500])
+    test(`${path} refused with ${status}: this browser is where it was, so what is kept stays`, async () => {
+      const { w, replies, told } = await ownedBy('A');
+      replies[path] = json({ error: 'no' }, { status });
+      const before = await mark(w);
+      assert.equal((await w.dispatch(path, { method: 'POST', ...as('A') }).responded).status, status);
+      assert.deepEqual([told, await mark(w)], [[], before]);
+      assert.equal(await isKept(w, '/api/me/day'), true);
+    });
+
+for (const [name, headers, stays] of [
+  ['naming the kept account', as('A'), false],
+  ['naming nobody', {}, true],
+])
+  test(`a pairing refused for another account, ${name}: what is kept ${stays ? 'stays' : 'goes'}`, async () => {
+    const { w, replies } = await ownedBy('A');
+    replies['/api/pair/web'] = REFUSED;
+    await w.dispatch('/api/pair/web', { method: 'POST', ...headers }).responded;
+    assert.equal(await isKept(w, '/api/me/day'), stays);
+  });
+
+test('a pairing whose reply is lost empties what is kept', async () => {
+  const { w } = await ownedBy('A');
+  w.ctx.fetch = () => Promise.reject(new TypeError('offline'));
+  await assert.rejects(w.dispatch('/api/pair/web', { method: 'POST', ...as('A') }).responded);
+  assert.equal(await isKept(w, '/api/me/day'), false);
+});
+
 test('a failed pairing leaves the launch asking first; an answer for an account ends that', async () => {
   const { w, stores, answerWith } = await launched('one');
-  answerWith(() => json({ error: 'wrong code' }, { status: 401 }));
+  answerWith(() => json({ ok: true }));
+  await w.dispatch('/api/auth/logout', { method: 'POST' }).responded;
+  answerWith(() => json({ error: 'wrong code' }, { status: 400 }));
   await w.dispatch('/api/pair/web', { method: 'POST' }).responded;
   assert.ok(stores.has('signed-out'));
   answerWith(null);
