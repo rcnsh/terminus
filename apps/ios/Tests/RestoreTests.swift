@@ -99,6 +99,24 @@ private let (made, other) = ("restored-token", "other-token")
         XCTAssertEqual(FakeServer.asked(logout), [])
     }
 
+    func testASessionLeftBeforeRestoringIsEndedOnceTheNewTokenHasWorked() async {
+        backedUp()
+        TokenStore.keepEnded(other)
+        defer { TokenStore.dropEnded(other) }
+        for line in [FakeServer.me, FakeServer.next, FakeServer.day, FakeServer.profile, FakeServer.devices, FakeServer.push] {
+            FakeServer.reply(line, .init(status: 503))
+        }
+        await app.restore()
+        await FakeServer.quiet()
+        await SignOuts.resume()
+        XCTAssertEqual(TokenStore.read(), made)
+        XCTAssertEqual(FakeServer.asked("POST /api/auth/logout"), [])
+        FakeServer.reply(FakeServer.me, .init(body: #"{"devices":2}"#))
+        await app.refreshMe()
+        await FakeServer.until("ended") { TokenStore.ended.isEmpty }
+        XCTAssertEqual(FakeServer.asked("POST /api/auth/logout").map(\.token), [other])
+    }
+
     func testARefusedTicketIsForgottenAndTheRestIsWiped() async {
         for (status, body) in [(400, "that restore ticket no longer works"), (409, "that timetable is already on 5 devices")] {
             backedUp()
@@ -176,7 +194,7 @@ private let (made, other) = ("restored-token", "other-token")
         app.signedIn(token: other)
         await FakeServer.until("kept") { RestoreTicket.read() == "ticket-new" }
         FakeServer.reply(FakeServer.ticket, .init(body: #"{"ticket":"ticket-3"}"#))
-        XCTAssertTrue(app.pairedWith(made, needsSetup: false, devices: 2))
+        XCTAssertTrue(app.pairedWith(made))
         XCTAssertNil(RestoreTicket.read(), "the old timetable's")
         await FakeServer.until("its own") { RestoreTicket.read() == "ticket-3" }
     }

@@ -382,6 +382,7 @@ struct Api: Sendable {
             )
         }
         if token != nil, Outdated.gated(method, path) { Outdated.served() }
+        if let token, path.hasPrefix("/api/me") { SignOuts.worked(token) }
         return data
     }
 

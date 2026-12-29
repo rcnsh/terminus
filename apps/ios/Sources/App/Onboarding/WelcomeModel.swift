@@ -105,9 +105,7 @@ final class WelcomeModel {
             do {
                 let token = try await Api(token: nil).pair(code: q.code, name: deviceName())
                 guard q.visit == app.visit else { return overtaken(token) }
-                let me = try? await Api(token: token).me()
-                guard q.visit == app.visit else { return overtaken(token) }
-                guard app.pairedWith(token, needsSetup: me.map { $0.onboarding != nil }, devices: me?.devices) else {
+                guard app.pairedWith(token) else {
                     app.giveUp(token)
                     return say(AppModel.notKept)
                 }

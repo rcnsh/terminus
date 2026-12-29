@@ -61,7 +61,7 @@ private let (first, second) = ("first-token", "second-token")
     private func sayYes() async {
         guard let question = welcome.question else { return XCTFail("no question to say yes to") }
         welcome.pair(question)
-        await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing }
+        await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing && app.devices != nil }
     }
 
     func testALinkNamesTheDeviceThatMadeTheCodeAndChangesNothing() async {
@@ -318,7 +318,7 @@ private let (first, second) = ("first-token", "second-token")
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("setup goes on") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
-        XCTAssertEqual(FakeServer.asked(with: second), [FakeServer.me, logout], "and it is ended")
+        XCTAssertEqual(FakeServer.asked(with: second), [logout], "and it is ended")
     }
 
     func testALinkOpenedWhileTheAccountIsBeingMadeAsksToo() async {
@@ -369,7 +369,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(app.added.count, 1)
         FakeServer.hold(FakeServer.next)
         FakeServer.release(pairing)
-        await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing }
+        await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing && app.devices != nil }
         XCTAssertFalse(app.inSetup)
         XCTAssertEqual(app.devices, 2)
         XCTAssertTrue(app.added.isEmpty)

@@ -330,12 +330,22 @@ final class AppModel {
         return true
     }
 
-    func pairedWith(_ token: String, needsSetup: Bool?, devices: Int?) -> Bool {
-        let old = tokenHeld
-        guard TokenStore.save(token) else { return false }
-        takeUpAnother(token, needsSetup: needsSetup, devices: devices)
+    private func keepUntried(_ token: String, replacing old: String? = nil) -> Bool {
+        let oldIsUntried = old.map(Owner.untried.names) ?? false
+        Owner.untried.set(token)
+        if let old { TokenStore.keepEnded(old) }
+        if TokenStore.save(token) { return true }
+        if let old { TokenStore.dropEnded(old) }
+        if oldIsUntried, let old { Owner.untried.set(old) } else { Owner.untried.forget() }
+        return false
+    }
+
+    func pairedWith(_ token: String) -> Bool {
+        let old = tokenHeld == token ? nil : tokenHeld
+        guard keepUntried(token, replacing: old) else { return false }
+        takeUpAnother(token, needsSetup: nil)
         tab = .now
-        if let old, old != token {
+        if let old {
             WatchLink.shared.accountChanged(token: token)
             giveUp(old)
         }
@@ -349,7 +359,7 @@ final class AppModel {
         do {
             let made = try await Api(token: nil).restore(ticket: ticket, name: deviceName())
             guard visit == self.visit else { return giveUp(made.token) }
-            guard TokenStore.save(made.token) else {
+            guard keepUntried(made.token) else {
                 restoring = .failed(Self.notKept)
                 return
             }
@@ -484,6 +494,7 @@ final class AppModel {
         Timings.dropAll()
         TripSync.signedOut(tokenHeld)
         TokenStore.clear()
+        Owner.untried.forget()
         RestoreTicket.forget()
         hold(nil)
         visit += 1
