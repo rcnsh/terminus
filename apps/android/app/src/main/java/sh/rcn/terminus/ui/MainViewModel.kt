@@ -169,6 +169,7 @@ data class UiState(
 
     fun withoutAccount() =
         copy(
+            target = Target.Plan,
             answers = emptyMap(),
             leavingCard = null,
             rawAnswers = emptyMap(),
