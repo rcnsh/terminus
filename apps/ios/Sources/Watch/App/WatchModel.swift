@@ -196,7 +196,7 @@ final class WatchModel {
             let old = TokenStore.read()
             let before = signOuts
             do {
-                let token = try await Api(token: nil).pair(code: c.code, name: watchName)
+                let token = try await Api(token: nil).pair(code: c.code, name: watchName).token
                 if before == signOuts {
                     let kept = takeUp(token, c)
                     if let old, old != token { SignOuts.send(old) }

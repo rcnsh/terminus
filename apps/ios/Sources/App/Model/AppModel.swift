@@ -347,13 +347,14 @@ final class AppModel {
         return false
     }
 
-    func pairedWith(_ token: String, account: Me) -> Bool {
+    func pairedWith(_ token: String, account: Me?) -> Bool {
         let old = tokenHeld == token ? nil : tokenHeld
+        guard old == nil || account != nil else { return false }
         if let old, !SignOuts.stage(old, replaced: true) { return false }
         let saved = TokenStore.save(token)
         if let old { finishStaging(old, retiring: saved) }
         guard saved else { return false }
-        takeUpAnother(token, needsSetup: account.onboarding != nil, devices: account.devices, checked: true)
+        takeUpAnother(token, needsSetup: account.map { $0.onboarding != nil }, devices: account?.devices, checked: account != nil)
         tab = .now
         WatchLink.shared.accountChanged(token: token)
         return true

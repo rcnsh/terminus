@@ -83,7 +83,9 @@ extension TokenStoreTests {
         #expect(setup.devices?.map(\.id) == ["mac"])
         #expect(FakeServer.asked.filter { $0.hasPrefix("/api/me/") } == ["/api/me/devices", "/api/me/pair-code"])
         await setup.closePairCode()
+        FakeServer.answer("/api/me/pair-code", to: FakeServer.token, with: #"{"code":"ABC234","expires":650000}"#)
         await setup.newPairCode()
+        #expect(setup.pairCode == "ABC234")
         #expect(
             FakeServer.asked.filter { $0.hasPrefix("/api/me/") }.suffix(3) == ["/api/me/devices", "/api/me/devices", "/api/me/pair-code"],
             "the list it has is asked for again before the next code")

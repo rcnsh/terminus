@@ -647,10 +647,10 @@ class Api(
     private val lang: String? = null,
 ) {
 
-    suspend fun pair(code: String, name: String, server: String): String {
+    suspend fun pair(code: String, name: String, server: String, replacing: Boolean): String {
         val body = JSONObject().put("code", code).put("name", name)
         val paired = request("POST", "/api/pair", body, server = server)
-        if (paired.opt("activate") != true) throw ParseError("pairing activation unavailable")
+        if (replacing && paired.opt("activate") != true) throw ParseError("pairing activation unavailable")
         return parsing { paired.getString("token") }
     }
 

@@ -79,16 +79,13 @@ struct Api: Sendable {
         Task { _ = try? await session.data(for: asked) }
     }
 
-    func pair(code: String, name: String) async throws -> String {
+    func pair(code: String, name: String) async throws -> (token: String, activate: Bool) {
         struct R: Decodable {
             let token: String
             let activate: Bool?
         }
         let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name, "platform": "ios"])
-        #if !os(watchOS)
-            guard r.activate == true else { throw URLError(.cannotParseResponse) }
-        #endif
-        return issued(r.token)
+        return (issued(r.token), r.activate == true)
     }
 
     func pairCheck(code: String) async throws -> PairMaker {

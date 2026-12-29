@@ -393,7 +393,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val server = Servers.base
             val installed =
                 pairingStep {
-                    val token = store.tokenRoom.before { Api(null).pair(code, deviceName(), server) }
+                    val token = store.tokenRoom.before { Api(null).pair(code, deviceName(), server, replacing = previous != null) }
                     val pending = previous?.let { withContext(Dispatchers.IO) { store.stageLogout(token, server) } }
                     try {
                         if (previous != null) Api(token).activatePairing(server)

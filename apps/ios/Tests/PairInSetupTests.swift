@@ -64,6 +64,19 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing && app.devices != nil }
     }
 
+    func testAFreshPhoneCanPairWithATokenOnlyReply() async {
+        FakeServer.reply(pairing, .init(body: #"{"token":"\#(second)"}"#))
+        await openLink()
+        welcome.pair(welcome.question!)
+        await FakeServer.until("finished") { !welcome.pairing }
+        await FakeServer.quiet()
+        XCTAssertEqual(app.token, second)
+        XCTAssertEqual(app.devices, 2)
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).map(\.token), [second])
+        XCTAssertNil(FakeServer.asked(FakeServer.me).first?.query)
+        XCTAssertEqual(FakeServer.asked(logout), [])
+    }
+
     func testALinkNamesTheDeviceThatMadeTheCodeAndChangesNothing() async {
         let setup = await setupWithItsAccount()
         setup.next()

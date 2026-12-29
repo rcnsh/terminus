@@ -56,6 +56,7 @@ extension TokenStoreTests {
     @MainActor @Test func aNewMacIsAskedOnceBeforeItPairs() async {
         let app = atWelcome()
         defer { quit(app) }
+        FakeServer.answer(pairing, to: "", with: #"{"token":"\#(tokenB)"}"#)
         await asked(app)
         #expect(app.pairQuestion?.name == "Safari on Mac" && !app.paired && !app.pairBusy)
         #expect(FakeServer.senders(check) == [""] && !FakeServer.asked.contains(pairing))

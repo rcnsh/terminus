@@ -923,7 +923,7 @@ final class SetupModel {
             let made = try await api.pairCode()
             guard current(s) else { return }
             devicesBeforeCode = Set(before.map(\.id))
-            issuedAt = made.issuedAt
+            issuedAt = made.issuedAt ?? 0
             pairCode = made.code
             pairCodeAt = Date()
             message = nil

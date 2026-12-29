@@ -821,13 +821,13 @@ struct Api {
 
     static let client = "mac/\(version ?? "dev")"
 
-    func pair(code: String, name: String) async throws -> String {
+    func pair(code: String, name: String, replacing: Bool) async throws -> String {
         struct R: Decodable {
             let token: String
-            let activate: Bool
+            let activate: Bool?
         }
         let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name, "platform": "mac"])
-        guard r.activate else { throw URLError(.cannotParseResponse) }
+        guard !replacing || r.activate == true else { throw URLError(.cannotParseResponse) }
         return r.token
     }
 
@@ -911,7 +911,7 @@ struct Api {
 
     struct PairCode: Decodable {
         let code: String
-        let issuedAt: Double
+        let issuedAt: Double?
     }
 
     func pairCode() async throws -> PairCode {

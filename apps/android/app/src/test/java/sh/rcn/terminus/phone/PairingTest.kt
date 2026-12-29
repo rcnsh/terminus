@@ -81,7 +81,7 @@ class PairingTest {
         assertNull(store.token)
         pairs()
         assertNull(state.pendingPair)
-        answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
+        answer("/api/pair", 200, """{"token":"B"}""")
         assertEquals("B", store.token)
         assertTrue(state.paired)
         assertEquals("there is no earlier timetable to leave", emptyList<String>(), unpaired)

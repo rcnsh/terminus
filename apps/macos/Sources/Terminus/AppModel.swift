@@ -492,7 +492,7 @@ final class AppModel {
         Task {
             defer { pairing = false }
             do {
-                let token = try await Api(token: nil).pair(code: code, name: deviceName)
+                let token = try await Api(token: nil).pair(code: code, name: deviceName, replacing: old.token != nil)
                 guard gen == session else { return giveBack(token) }
                 var adopted = false
                 defer { if !adopted { giveBack(token) } }

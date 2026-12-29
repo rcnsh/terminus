@@ -103,8 +103,13 @@ final class WelcomeModel {
         Task {
             defer { joining = false }
             do {
-                let token = try await Api(token: nil).pair(code: q.code, name: deviceName())
+                let (token, activate) = try await Api(token: nil).pair(code: q.code, name: deviceName())
                 guard q.visit == app.visit else { return overtaken(token) }
+                if !activate {
+                    guard !app.paired, TokenStore.gone else { throw URLError(.cannotParseResponse) }
+                    if !app.pairedWith(token, account: nil) { say(AppModel.notKept) }
+                    return
+                }
                 guard SignOuts.stage(token, replaced: false) else {
                     app.giveUp(token)
                     return say(AppModel.notKept)
