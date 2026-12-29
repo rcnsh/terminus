@@ -65,7 +65,7 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     private var cards: [FakeServer.Asked] { FakeServer.asked(FakeServer.next) }
-    private var asked: [String] { FakeServer.asked.filter { $0 != FakeServer.push }.sorted() }
+    private var asked: [String] { FakeServer.asked.filter { $0 != FakeServer.push } }
 
     private var cardsAndLists: [String] { asked.filter { [FakeServer.next, FakeServer.day].contains($0) } }
 
@@ -79,9 +79,10 @@ private let (first, second) = ("first-token", "second-token")
         await openHeld()
         becomeActive()
         await FakeServer.whileHeld()
+        XCTAssertEqual(asked, [FakeServer.next], "the backup check waits for the card")
         FakeServer.release(FakeServer.next)
         await FakeServer.quiet()
-        XCTAssertEqual(asked, [FakeServer.next], "the active screen takes the request already sent")
+        XCTAssertEqual(asked, [FakeServer.next, FakeServer.me], "the active screen takes the request already sent")
     }
 
     func testAReplyThatBeatsTheScreenIsNotAskedForAgain() async {
@@ -89,7 +90,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet()
         becomeActive()
         await FakeServer.quiet()
-        XCTAssertEqual(asked, [FakeServer.next])
+        XCTAssertEqual(asked, [FakeServer.next, FakeServer.me])
     }
 
     func testAScreenActiveAgainWithNoOpeningAsksAsBefore() async {
@@ -98,7 +99,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet()
         becomeActive()
         await FakeServer.quiet()
-        XCTAssertEqual(asked, [FakeServer.next, FakeServer.next])
+        XCTAssertEqual(asked, [FakeServer.next, FakeServer.me, FakeServer.next])
     }
 
     func testALaunchAsksOnceItIsActiveAsBefore() async {
@@ -111,7 +112,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(asked, [], "in front with no going away before it: the first frame comes first")
         becomeActive()
         await FakeServer.quiet()
-        XCTAssertEqual(asked, [FakeServer.next])
+        XCTAssertEqual(asked, [FakeServer.next, FakeServer.me])
     }
 
     func testAModelMadeInTheBackgroundAsksNothing() async {
@@ -158,7 +159,7 @@ private let (first, second) = ("first-token", "second-token")
         Links.open(URL(string: "terminus://plan")!)
         becomeActive()
         await FakeServer.quiet()
-        XCTAssertEqual(asked, [FakeServer.next])
+        XCTAssertEqual(asked, [FakeServer.next, FakeServer.me])
     }
 
     func testALinkToAnotherTabAsksForNoCardUntilNowIsShown() async {
