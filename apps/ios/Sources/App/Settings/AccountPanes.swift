@@ -159,18 +159,6 @@ struct SettingsWatchGroup: View {
     }
 }
 
-private func isIPad(_ d: Device) -> Bool { d.platform == "ios" && d.name?.hasPrefix("iPad") == true }
-
-func settingsPlatformName(_ d: Device) -> String? {
-    if d.watch == true { return "Apple Watch" }
-    return switch d.platform {
-    case "android": "Android"
-    case "mac": "Mac"
-    case "ios": isIPad(d) ? "iPad" : "iPhone"
-    default: nil
-    }
-}
-
 struct SettingsPairCodeSheet: View {
     let code: String
     let onDone: () -> Void

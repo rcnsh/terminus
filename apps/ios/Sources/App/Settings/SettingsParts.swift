@@ -342,15 +342,6 @@ func settingsClassCount(_ n: Int) -> String {
     }
 }
 
-func settingsCounted(_ devices: [Device]) -> Int { devices.filter { $0.watch != true }.count }
-
-func settingsInOrder(_ devices: [Device]) -> [Device] {
-    let phones = devices.filter { $0.watch != true }
-    let watches = devices.filter { $0.watch == true }
-    let lost = watches.filter { w in !phones.contains { $0.id == w.phone } }
-    return phones.flatMap { d in [d] + watches.filter { $0.phone == d.id } } + lost
-}
-
 func settingsDeviceCount(_ n: Int) -> String { n == 1 ? L("1 device") : L("%@ devices", "\(n)") }
 
 var settingsListSep: String { L(", ") }
