@@ -34,8 +34,8 @@ const MAP_FILE_BYTES = 3_000_000;
 const MAP_AHEAD_WITHIN_S = 90;
 const NAMES = {
   P1: 'fresh install to first card',
-  P2: 'start without an email',
-  'P2.frame': 'start without an email, first frame of the next screen',
+  P2: 'tap Start',
+  'P2.frame': 'tap Start, first frame of the next screen',
   P3: 'relaunch to a card on screen',
   P3b: 'relaunch to a fresh card',
   'P3.old': 'relaunch to a card on screen, the kept one old',
@@ -285,13 +285,15 @@ async function signIn(phone) {
   waits.forget();
   await agent('open', APP, '--no-snapshot');
   await waits.next({ wait: 'launch_first_frame' }, LONGEST_WAIT_MS);
-  await agent('wait', 'text', 'Pair with a code instead');
-  await phone.press('Pair with a code instead');
+  await agent('wait', 'text', 'Pair with a code');
+  await phone.press('Pair with a code');
   await agent('wait', 'text', 'Pair this phone');
   await pause(1_000);
   await agent('type', mine.code).catch((err) => {
     if (!said(err).includes(MAY_HAVE_TYPED)) throw err;
   });
+  await agent('wait', 'text', 'Pair this phone?');
+  await phone.press('Pair');
   await agent('wait', 'text', 'Nearby');
   await phone.link.quiet();
   return mine;
@@ -394,7 +396,7 @@ const step = (n) => ({ wait: 'onboarding_step', detail: String(n) });
 
 async function onboard(phone, open, suffix, temp) {
   const taken = { open };
-  const [frame, home] = await phone.tap('Get started', { wait: 'start_tap_first_frame' }, { wait: 'start_tap_next_screen' });
+  const [frame, home] = await phone.tap('Start', { wait: 'start_tap_first_frame' }, { wait: 'start_tap_next_screen' });
   taken.start = home;
   if (!suffix) {
     phone.keep('P2', temp, home);
@@ -410,7 +412,7 @@ async function firstRun(phone, suffix) {
   await shell(`am force-stop ${APP}; pm clear ${APP}`);
   await allow();
   const [shown] = await phone.launchCold({ wait: 'launch_first_frame', temp: 'cold' });
-  await agent('wait', 'text', 'Get started');
+  await agent('wait', 'text', 'Pair with a code');
   await onboard(phone, shown, suffix, 'cold');
   if (!suffix) {
     const [frame, streets] = await phone.tap('Map', { wait: 'map_first_frame' }, { wait: 'map_streets' });
@@ -419,11 +421,11 @@ async function firstRun(phone, suffix) {
   }
   await phone.link.quiet();
   await phone.press('Settings');
-  await phone.press('Not signed in');
-  await phone.press('Delete account');
-  await agent('wait', 'text', 'Delete your account?');
+  await phone.press('Your data');
+  await phone.press('Delete my data');
+  await agent('wait', 'text', 'Delete your data?');
   await phone.press('Delete');
-  await agent('wait', 'text', 'Get started');
+  await agent('wait', 'text', 'Pair with a code');
   const [again] = await phone.launchWarm();
   await onboard(phone, again, suffix, 'warm');
 }
