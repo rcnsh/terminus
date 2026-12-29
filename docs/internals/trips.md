@@ -151,7 +151,8 @@ Allow 30 seconds after the second departure before showing the second
 ride. A rider still at the change stop three minutes after departure
 waits for the next bus there if one is due soon, and otherwise has missed
 it. Either way the next bus replaces the plan, with the missed one kept in
-`missed`, so a later request without a location doesn't put the rider on it.
+`missed`. A later request without a location plans from the change stop and
+doesn't put the rider on the missed bus.
 Only a fix along the missed bus's road before the next bus leaves does.
 
 The second bus's last live departure is kept in `live`. Once the feed drops

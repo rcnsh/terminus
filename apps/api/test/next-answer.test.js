@@ -359,6 +359,27 @@ test('a second bus last seen live and gone is not mistaken for the next one of i
   assert.equal((await look({ live: at(1) })).change.board, at(2), 'still due when last read: it is running later');
 });
 
+test('a second bus is one the rider can reach, and is followed as it slips further than its plan', async () => {
+  const { secondBus } = await import('../src/answer/next.ts');
+  const nowMs = Date.parse('2026-08-27T02:00:00Z');
+  const at = (min) => new Date(nowMs + min * 60_000).toISOString().replace('.000Z', 'Z');
+  const look = (mins, first, change) =>
+    secondBus(
+      {},
+      {},
+      {
+        collectArrivals: async (_e, _c, [code]) =>
+          new Map([[code, { fetchedAt: nowMs, stale: false, available: true, arrivals: mins.map((m) => ({ svc: 'D2', etaS: m * 60 })) }]]),
+      },
+      { svc: 'K', stop: 'y', board: null, arrive: first, change: { svc: 'D2', stop: 'x', stopCode: 'COM3', arrive: at(20), ...change } },
+      nowMs,
+    );
+  const crossing = await look([0.5, 4], at(0), { board: at(2), crossS: 120 });
+  assert.equal(crossing.change.board, at(4), 'not the one that leaves while the rider crosses the road');
+  const slipped = await look([4], at(-3), { board: at(0), live: at(2.75) });
+  assert.deepEqual([slipped.change.board, slipped.change.arrive, slipped.live], [at(4), at(24), true]);
+});
+
 test('riding counts the bus from its own feed: at a shared shelter, not the older one', async () => {
   const { nextArrival } = await import('../src/answer/next.ts');
   const nowMs = Date.parse('2026-08-27T02:00:00Z');

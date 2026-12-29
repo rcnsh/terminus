@@ -57,6 +57,8 @@ import {
   afterMiss,
   answerPhase,
   lastKnown,
+  lastSeenAt,
+  missOnly,
   movedTo,
   phaseOf,
   secondLeavesMs,
@@ -97,7 +99,7 @@ export const ON_CAMPUS_M = 500;
 export const LAST_BUS_WARN_MS = 45 * 60_000;
 export const UNDO_MS = 10 * 60_000;
 
-interface Dest {
+export interface Dest {
   to: string;
   label: string;
   why: Why;
@@ -377,6 +379,9 @@ function classTiming(
   return { timing, words };
 }
 
+export const planTiming = (dest: Dest, b: Plan, nowMs: number, h12: boolean, profile: Profile): MeAnswer['timing'] =>
+  classTiming(dest, tripEnd(b), !b.estimated, nowMs, h12, profile, (b.change ?? b).alightCode).timing;
+
 function ridingAnswer(nowMs: number, dest: Dest, b: Plan, places: PlaceChip[], h12: boolean, profile: Profile): MeAnswer {
   const end = tripEnd(b);
   const endMs = end ? Date.parse(end) : null;
@@ -446,14 +451,21 @@ export async function secondBus(
   const sa = (await deps.collectArrivals(env, ctx, [c.stopCode], nowMs, busGraph(c))).get(c.stopCode);
   const feed = rideFeed(sa, c);
   const planned = Date.parse(c.board);
+  const reachMs = b.arrive ? Date.parse(b.arrive) + (c.crossS ?? 0) * 1000 : 0;
   const times =
-    feed && sa ? sa.arrivals.filter((x) => x.svc === rideSvc(c) && x.etaS !== null).map((x) => feed.fetchedAt + x.etaS! * 1000) : [];
+    feed && sa
+      ? sa.arrivals
+          .filter((x) => x.svc === rideSvc(c) && x.etaS !== null)
+          .map((x) => feed.fetchedAt + x.etaS! * 1000)
+          .filter((t) => t >= Math.min(reachMs, planned))
+      : [];
   const latest = secondLeavesMs(c)!;
-  const same = c.estimated
-    ? times.filter((t) => t >= planned - SAME_BUS_MS && t <= latest).sort((x, y) => x - y)[0]
-    : times.filter((t) => Math.abs(t - planned) <= SAME_BUS_MS).sort((x, y) => Math.abs(x - planned) - Math.abs(y - planned))[0];
-  const leftAt = c.live && Date.parse(c.live) <= nowMs ? Date.parse(c.live) : null;
-  if (same === undefined || (leftAt !== null && same - leftAt > SAME_BUS_MS)) return { change: lastKnown(c), live: false };
+  const isPlanned = (t: number) => (c.estimated ? t >= planned - SAME_BUS_MS && t <= latest : Math.abs(t - planned) <= SAME_BUS_MS);
+  const live = c.live ? Date.parse(c.live) : null;
+  const isIt = (t: number) => (live !== null && Math.abs(t - live) <= SAME_BUS_MS) || ((live === null || live > nowMs) && isPlanned(t));
+  const near = live ?? (c.estimated ? 0 : planned);
+  const same = times.filter(isIt).sort((x, y) => Math.abs(x - near) - Math.abs(y - near))[0];
+  if (same === undefined) return { change: lastKnown(c), live: false };
   return { change: movedTo(c, isoSeconds(same)), live: true };
 }
 
@@ -581,8 +593,8 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const home = dest.why === 'home' || dest.why === 'gap-home';
   const located = lat !== null && lon !== null;
   const planning = async (): Promise<TripPlan & { save?: boolean; drop?: boolean }> => {
-    const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, stepOf(key));
     const stored = day?.plans?.[key];
+    const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, lastSeenAt(at, stored), places, h12, stepOf(key));
     const next = planOfLeave(busToCatch(fresh), located, dest.to);
     const made = stored?.missed ? afterMiss(next, stored.missed) : next;
     const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;
@@ -597,11 +609,12 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
       classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
       nowMs,
     });
-    const kept = bus && bus !== made && (bus.leave || bus.missed || atItsStop);
+    const kept = bus && bus !== made && (bus.leave || atItsStop);
     const answer: MeAnswer = kept
       ? {
           ...fresh,
           ...keptBus(bus, fresh, nowMs, h12),
+          ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
           steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
         }
       : fresh;
@@ -649,11 +662,8 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
         trip: { key, phase: 'missed', undo, ...flags, plan: bus, planChanged: false, changesAt, wakesAt },
       };
     case 'lost': {
-      const plan = afterMiss(made, v.bus);
-      return {
-        answer: warned(fresh),
-        trip: { key, phase: v.phase, undo, plan, ...(plan ? { planChanged: true } : { planDropped: true }), changesAt, wakesAt },
-      };
+      const plan = afterMiss(made, v.bus) ?? missOnly(v.bus);
+      return { answer: warned(fresh), trip: { key, phase: v.phase, undo, plan, planChanged: true, changesAt, wakesAt } };
     }
     case 'seen':
       return {

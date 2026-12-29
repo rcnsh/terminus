@@ -72,8 +72,7 @@ export function choosePlan({ stored, made, located, atItsStop = false, walkToIts
   const guessed = located && !atItsStop && stored !== undefined && !stored.located && ahead;
   const frozen = !guessed && stored?.board && nowMs >= Math.min(at(stored.board), at(stored.leave)) ? stored : null;
   if (frozen) return { bus: frozen, save: false };
-  if (!located && stored?.located && ahead)
-    return { bus: (!stored.leave && !stored.missed) || sameBus(stored, made) ? made : stored, save: false };
+  if (!located && stored?.located && ahead) return { bus: !stored.leave || sameBus(stored, made) ? made : stored, save: false };
 
   const outOfReach =
     located && !atItsStop && walkToItsStopS !== null && nowMs + walkToItsStopS * 1000 > at(stored?.board) + WALK.dwellS * 1000;

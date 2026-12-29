@@ -208,6 +208,21 @@ function remembered(look: Lookups): { now: Lookups; later: Lookups } {
 
 export const afterMiss = (made: Plan | null | undefined, missed: Plan): Plan | null => (made ? { ...made, missed } : null);
 
+export const missOnly = (missed: Plan): Plan => ({
+  svc: missed.svc,
+  stop: missed.stop,
+  ...(missed.stopCode ? { stopCode: missed.stopCode } : {}),
+  board: null,
+  arrive: null,
+  missed,
+});
+
+export function lastSeenAt(at: At, plan: Plan | undefined): At {
+  const code = at.lat === null || at.lon === null ? plan?.missed?.stopCode : undefined;
+  const stop = code ? indexGraph(GRAPH).byCode.get(code) : undefined;
+  return stop ? { lat: stop.lat, lon: stop.lon } : at;
+}
+
 export async function tripPhase(
   t: TripIn,
   nowMs: number,
@@ -297,16 +312,17 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
       return { kind: 'gone', phase: phase === 'idle' || phase === 'due' ? 'heading' : phase };
     }
   }
-  const phase = phaseFor(answer, c, w);
+  const phase = phaseFor(answer, c, w, w.located ? undefined : bus?.missed?.stopCode);
   return { kind: 'plan', phase: phase === 'idle' && bus?.missed ? 'missed' : phase };
 }
 
-function phaseFor(a: MeAnswer, c: Clock, w: Where): Phase {
+function phaseFor(a: MeAnswer, c: Clock, w: Where, lastAt?: string): Phase {
   if (a.arrived) return 'arrived';
   const leaveAt = a.leave?.at ? Date.parse(a.leave.at) : null;
   const bus = busToCatch(a);
   const code = bus?.stopCode ?? a.stop.code;
-  if (code && bus?.svc && w.atStop(code) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true))) return 'waiting';
+  if (code && bus?.svc && (code === lastAt || w.atStop(code)) && (leaveAt === null || c.reached(leaveAt - WAIT_EARLY_MS, true)))
+    return 'waiting';
   if (leaveAt === null) return 'idle';
   if (c.reached(leaveAt, true)) return 'heading';
   if (c.reached(leaveAt - DUE_MS, true)) return 'due';
