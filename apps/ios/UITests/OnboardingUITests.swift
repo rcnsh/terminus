@@ -303,6 +303,8 @@ final class OnboardingUITests: XCTestCase {
             XCTAssertTrue(yes.waitForExistence(timeout: 10))
             yes.tap()
             XCTAssertTrue(app.staticTexts["pair.error"].waitForExistence(timeout: 10), "a full timetable says nothing")
+            sleep(1)
+            XCTAssertLessThanOrEqual(app.staticTexts["pair.error"].frame.maxY, app.buttons["pair.pair"].frame.minY, "hidden by the button")
             shot("pair-full-\(lang)-\(theme)", app)
             retype(stubPairCode(), field)
             XCTAssertTrue(yes.waitForExistence(timeout: 10))

@@ -9,56 +9,66 @@ struct PairView: View {
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var still
 
+    private static let error = "error"
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text((onIPad ? L("Pair this iPad") : L("Pair this phone")))
-                    .font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Text(L("Type the code from a device that already has your timetable."))
-                    .font(.body)
-                    .foregroundStyle(Color.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
-                tiles.padding(.top, 28).animation(nil, value: model.pairError)
-                if let e = model.pairError {
-                    Text(e)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.bad)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text((onIPad ? L("Pair this iPad") : L("Pair this phone")))
+                        .font(.largeTitle.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text(L("Type the code from a device that already has your timetable."))
+                        .font(.body)
+                        .foregroundStyle(Color.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 12)
-                        .accessibilityIdentifier("pair.error")
-                        .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
-                }
-                HStack(alignment: .top, spacing: 10) {
-                    WhereCard(icon: "iphone", title: L("On a phone"), how: L("Settings, Devices, then Add a device"))
-                    if let url = URL(string: Api.linkBase + "/account") {
-                        Link(destination: url) {
-                            WhereCard(
-                                icon: "safari", title: L("On the web"), how: L("%@/account, then Add a device", Api.siteHost), opens: true)
+                        .padding(.top, 6)
+                    tiles.padding(.top, 28).animation(nil, value: model.pairError)
+                    if let e = model.pairError {
+                        Text(e)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.bad)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 12)
+                            .accessibilityIdentifier("pair.error")
+                            .id(Self.error)
+                            .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
+                    }
+                    HStack(alignment: .top, spacing: 10) {
+                        WhereCard(icon: "iphone", title: L("On a phone"), how: L("Settings, Devices, then Add a device"))
+                        if let url = URL(string: Api.linkBase + "/account") {
+                            Link(destination: url) {
+                                WhereCard(
+                                    icon: "safari", title: L("On the web"), how: L("%@/account, then Add a device", Api.siteHost),
+                                    opens: true)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 24)
+                    if Scanner.hasCamera {
+                        Button {
+                            focused = false
+                            scanning = true
+                        } label: {
+                            Label(L("Scan the QR code"), systemImage: "qrcode.viewfinder")
+                        }
+                        .buttonStyle(.secondary)
+                        .padding(.top, 14)
+                        .accessibilityIdentifier("pair.scan")
                     }
                 }
-                .padding(.top, 24)
-                if Scanner.hasCamera {
-                    Button {
-                        focused = false
-                        scanning = true
-                    } label: {
-                        Label(L("Scan the QR code"), systemImage: "qrcode.viewfinder")
-                    }
-                    .buttonStyle(.secondary)
-                    .padding(.top, 14)
-                    .accessibilityIdentifier("pair.scan")
-                }
+                .column(gutter: 20)
+                .padding(.bottom, 16)
+                .animation(still ? nil : Motion.out(200), value: model.pairError)
             }
-            .column(gutter: 20)
-            .padding(.bottom, 16)
-            .animation(still ? nil : Motion.out(200), value: model.pairError)
+            .announced(model.pairError)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: model.pairError) { _, error in
+                guard error != nil else { return }
+                withAnimation(still ? nil : Motion.out(200)) { reader.scrollTo(Self.error, anchor: .bottom) }
+            }
         }
-        .announced(model.pairError)
-        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             Button(model.joining ? L("Pairing…") : L("Pair")) { model.check(code) }
                 .buttonStyle(.primary)
