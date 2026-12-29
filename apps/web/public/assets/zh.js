@@ -12,7 +12,6 @@ window.TERMINUS_ZH = {
     '一个会自动更新的小组件，收藏一点就到；该出发时，还有实时通知提醒你。',
   'API': 'API',
   'API keys': 'API 密钥',
-  'Account': '账户',
   'Add': '添加',
   'Add a class or commitment by hand': '手动添加课或其他安排',
   'Add a favourite': '添加收藏',

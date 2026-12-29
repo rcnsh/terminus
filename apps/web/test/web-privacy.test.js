@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { FEEDBACK_KEEP_DAYS } from '../../api/src/ops/feedback.ts';
+import { IDLE_DAYS } from '../../api/src/ops/sweeps.ts';
 
 const page = (path) => fs.readFileSync(new URL(`../public/privacy/${path}index.html`, import.meta.url), 'utf8');
 const SUMMARY = { en: page(''), zh: page('zh/') };
@@ -67,11 +68,11 @@ test('what is kept from a location covers the stop and bus, arriving, being on t
 test('answers are counted by when and how sure alone, and API keys keep only when they were last used', () => {
   const en = entry(POLICY.en, 'answers</strong>');
   assert.match(en, /says only when the answer was given and how sure it was/);
-  assert.match(en, /nothing about the stop, the bus, where you were or where you were going, and carries no account/);
+  assert.match(en, /nothing about the stop, the bus, where you were or where you were going, and carries no id/);
   assert.match(entry(POLICY.en, 'API keys you make'), /last used\. The key itself is stored only as a one-way hash\.<\/li>$/);
   const zh = entry(POLICY.zh, '答案</strong>');
   assert.match(zh, /只包含答案是什么时候给出的，以及它有多可靠/);
-  assert.match(zh, /没有车站、巴士、你在哪里或要去哪里，也不包含账户/);
+  assert.match(zh, /没有车站、巴士、你在哪里或要去哪里，也不包含编号/);
   assert.match(entry(POLICY.zh, '你创建的 API 密钥'), /最后使用的时间。密钥本身只以单向哈希的形式保存。<\/li>$/);
 });
 
@@ -96,7 +97,7 @@ test('saved settings name the bus preference', () => {
   assert.match(entry(POLICY.zh, '你的设置'), /是否优先搭巴士/);
 });
 
-test('the browser list covers every storage name the scripts spell out, and what signing out leaves', () => {
+test('the browser list covers every storage name the scripts spell out, and what unpairing leaves', () => {
   const en = entry(POLICY.en, 'What the website keeps in your browser');
   const zh = entry(POLICY.zh, '网站保存在你浏览器里的内容');
   const kept = {
@@ -109,8 +110,8 @@ test('the browser list covers every storage name the scripts spell out, and what
     'pinned-count': [/how many stops you pinned/, /固定了多少个车站/],
     'terminus.last-asked': [/when the web app last updated today's trips/, /上次更新今天行程的时间/],
     'terminus.timingsSent': [/last sent loading times/, /上次发送加载时间的时间/],
-    'terminus.account': [/codes that stand for the account last used there/, /代表上次在这里使用的账户/],
-    'terminus.push-account': [/the one that turned on notifications/, /开启通知的账户的代码/],
+    'terminus.account': [/codes that stand for the timetable last used there/, /代表上次在这里使用的课表/],
+    'terminus.push-account': [/the one that turned on notifications/, /开启通知的课表的代码/],
     'terminus.setup': [/how far you got in setup/, /设置进行到哪一步/],
     'terminus.say': [/what to show on the next page/, /下一页要显示什么/],
   };
@@ -156,15 +157,15 @@ test('the browser list covers every storage name the scripts spell out, and what
     assert.match(en, inEnglish);
     assert.match(zh, inChinese);
   }
-  assert.match(en, /your account's email, your timetable's semester, your favourites, and today's classes and trips/);
-  assert.match(zh, /你的账户邮箱、课表所属的学期、收藏，以及今天的课和行程/);
+  assert.match(en, /how many devices share your timetable, its semester, your favourites, and today's classes and trips/);
+  assert.match(zh, /有多少台设备共用你的课表、课表所属的学期、收藏，以及今天的课和行程/);
   assert.match(en, /removes the places, the number of pinned stops and the copy of the answers\. The rest stays until you clear/);
   assert.match(zh, /清除这些地点、固定车站的数量和答案的副本。其余内容会一直保留，直到你在浏览器里清除/);
 });
 
 test('request records are described, and what is no longer recorded is named only as running out in three months', () => {
   const en = entry(POLICY.en, 'how each request went');
-  assert.match(en, /no account, email or location/);
+  assert.match(en, /no id and no location/);
   assert.doesNotMatch(en, /trip/);
   assert.match(POLICY.en, /<li>The counts of answers,[^<]*the records of requests,[^<]*three months/);
   assert.match(
@@ -173,7 +174,7 @@ test('request records are described, and what is no longer recorded is named onl
   );
   assert.doesNotMatch(POLICY.en, /how many have each setting|counts presses|checks your trip/);
   const zh = entry(POLICY.zh, '每个请求的处理情况');
-  assert.match(zh, /不包含账户、邮箱或位置/);
+  assert.match(zh, /不包含编号或位置/);
   assert.doesNotMatch(zh, /行程/);
   assert.match(POLICY.zh, /<li>答案的计数、[^<]*请求的记录、[^<]*三个月/);
   assert.match(POLICY.zh, /已不再记录的统计也是如此：行程详情和到站时间、行程检查、按钮点击、各项设置的总数，以及用 API 密钥发出的请求/);
@@ -200,24 +201,52 @@ test('the controls name what can be edited, cleared, downloaded and asked for', 
   assert.match(zh, /只删除某一份报告，请发邮件到<a href="mailto:privacy@terminus\.run">/);
 });
 
-test('signing in to an existing account says what goes with the one without an email', () => {
+test('no email address is asked for, a random id stands in for one, and nobody is told they are anonymous', () => {
+  assert.match(entry(SUMMARY.en, 'A random id'), /doesn't ask for your name, an email address or a password, and keeps none/);
+  assert.match(entry(SUMMARY.zh, '一个随机编号'), /不会要求你提供姓名、邮箱或密码，也不保存这些/);
   const en = between(POLICY.en, 's2', 's3');
-  assert.match(en, /If that email already has an account/);
-  assert.match(en, /today's trip and its API keys are deleted, and its reports move to the account you signed in to/);
-  assert.match(en, /joined from both accounts, such as pinned stops, up to the limit of 8\. Otherwise only one of the two setups is kept/);
+  assert.match(en, /makes a random id and keeps everything listed above under it\. This doesn't make you anonymous/);
+  assert.match(between(POLICY.zh, 's2', 's3'), /生成一个随机编号，并把上面列出的所有内容保存在这个编号之下。这并不代表你是匿名的/);
+  for (const html of [SUMMARY.en, SUMMARY.zh, POLICY.en, POLICY.zh])
+    assert.doesNotMatch(html, /blocklist|sign-in (email|code|link)|Signing out|signed in|your account|屏蔽名单|登录|账户页面|你的账户/i);
+});
+
+test('pairing says who can join, what a backup carries and what it never does', () => {
+  const en = between(POLICY.en, 's2', 's3');
+  assert.match(en, /A code works once, for 10 minutes\. Whoever types it is shown the name of the device that made it and can join/);
+  assert.match(en, /restore ticket where its iCloud or Google backup/);
+  assert.match(en, /The key itself is never in the backup\./);
   const zh = between(POLICY.zh, 's2', 's3');
-  assert.match(zh, /如果那个邮箱已经有账户/);
-  assert.match(zh, /它今天的行程和 API 密钥会被删除，报告会转到你登录的账户/);
-  assert.match(zh, /由两个账户合并而成，例如固定的车站（最多 8 个）。除此之外，两份设置只保留一份/);
+  assert.match(zh, /代码只能用一次，有效 10 分钟。输入代码的人会看到生成它的设备的名称/);
+  assert.match(zh, /密钥本身绝不会进入备份。/);
+  assert.match(POLICY.en, /<li>Pairing codes expire after 10 minutes\.<\/li>/);
+  assert.match(POLICY.zh, /<li>配对代码 10 分钟后失效。<\/li>/);
+});
+
+test('a timetable and a device are kept without use for as long as the sweeps keep them', () => {
+  const en = between(POLICY.en, 's5', 's6');
+  assert.ok(en.includes(`is deleted after ${IDLE_DAYS} days without use.`));
+  assert.ok(en.includes(`one not used for ${IDLE_DAYS} days is unpaired.`));
+  const zh = between(POLICY.zh, 's5', 's6');
+  assert.ok(zh.includes(`在 ${IDLE_DAYS} 天没有使用后删除。`));
+  assert.ok(zh.includes(`${IDLE_DAYS} 天没有使用的会被取消配对。`));
+  assert.ok(SUMMARY.en.includes(`Everything is deleted after ${IDLE_DAYS} days without use.`));
+  assert.ok(SUMMARY.zh.includes(`${IDLE_DAYS} 天没有使用后，所有内容都会被删除。`));
+  for (const html of [SUMMARY.en, SUMMARY.zh, POLICY.en, POLICY.zh])
+    assert.doesNotMatch(html, /\b(23|60|90|180) (to 30 )?(days|天|到 30 天)/);
 });
 
 test('reports are kept as long as the sweep keeps them, and emailed without the note', () => {
   for (const { en, zh } of [SUMMARY, POLICY]) {
     assert.match(entry(en, 'Reports you send'), new RegExp(`for ${FEEDBACK_KEEP_DAYS} days.*without your note`));
     assert.match(entry(zh, '你发送的报告'), new RegExp(`${FEEDBACK_KEEP_DAYS} 天.*不包含你的说明`));
+    assert.match(entry(en, 'Reports you send'), /[Hh]ow to reach you is shown only on the dashboard of the person who runs terminus/);
+    assert.match(entry(en, 'Reports you send'), /without your note(,| or) how to reach you/);
+    assert.match(entry(zh, '你发送的报告'), /联系方式只显示在运营 terminus 的人的后台/);
+    assert.match(entry(zh, '你发送的报告'), /不包含你的说明[和、]联系方式/);
   }
-  assert.ok(POLICY.en.includes(`<li>Reports are deleted after ${FEEDBACK_KEEP_DAYS} days.</li>`));
-  assert.ok(POLICY.zh.includes(`<li>报告在 ${FEEDBACK_KEEP_DAYS} 天后删除。</li>`));
+  assert.ok(POLICY.en.includes(`<li>Reports are deleted after ${FEEDBACK_KEEP_DAYS} days, with how to reach you.</li>`));
+  assert.ok(POLICY.zh.includes(`<li>报告在 ${FEEDBACK_KEEP_DAYS} 天后删除，连同联系方式。</li>`));
 });
 
 test('the account deletion link in the Play listing opens the section it names', () => {
@@ -227,14 +256,9 @@ test('the account deletion link in the Play listing opens the section it names',
   assert.ok(POLICY.en.includes(`<h2 id="${id}">${section}</h2>`));
 });
 
-test('the store listings promise only the data and deletion the policy gives', () => {
-  for (const app of ['ios', 'android']) {
-    assert.match(listing(app), /Download what terminus keeps with your account from Settings\./);
-    assert.match(listing(app), /from Settings \(with an email added, from the account page\)/);
-    assert.match(listing(app), /下载 terminus 随你的账户保存的数据。/);
-    assert.match(listing(app), /（添加邮箱后在账户页面删除）/);
+test('the store listings say whose times public buses use, and that they are off at first', () => {
+  for (const app of ['ios', 'android'])
     assert.match(listing(app), /Public buses are off until turned on in Settings(, and their times come from| and use) LTA DataMall\./);
-  }
 });
 
 test('the store listings stay within the stores’ character limits', () => {
@@ -243,15 +267,6 @@ test('the store listings stay within the stores’ character limits', () => {
     const long = blocks.filter((text) => /^terminus (tells you|告诉你)/.test(text));
     assert.equal(long.length, 2, app);
     for (const text of long) assert.ok(text.length <= 4000, `${app}: ${text.length}`);
-  }
-});
-
-test('the store listings say what an email is needed for', () => {
-  for (const app of ['ios', 'android']) {
-    assert.match(listing(app), /on another device, send feedback or report a wrong answer\./);
-    assert.match(listing(app), /只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。/);
-    assert.match(listing(app), /only unlocks sending feedback and reporting a wrong answer/);
-    assert.doesNotMatch(listing(app), /unlocks nothing extra/);
   }
 });
 
