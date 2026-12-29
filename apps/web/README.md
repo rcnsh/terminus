@@ -7,8 +7,8 @@ There is no build step or runtime evaluation of script strings.
 ## Run and test
 
 From the repository root, run `node apps/api/scripts/dev/dev-stub.mjs`.
-Open [localhost:8787](http://localhost:8787) and use the code printed
-for `you@u.nus.edu`. Reload to see edits. An installed shell can take a
+Open [localhost:8787/__stub/session](http://localhost:8787/__stub/session)
+to sign in as the test rider. Reload to see edits. An installed shell can take a
 second launch to update. See [development](../../docs/guides/development.md)
 for screenshots and local street tiles. Without tiles, routes and stops
 still draw over a blank map.

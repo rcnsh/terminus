@@ -66,8 +66,8 @@ const newStudent = async () => {
 };
 const { card } = await direct('GET', '/api/me/next', { token: STUDENT });
 const TRIP = card.actions.find((action) => action.id === 'skipped').trip;
-let serial = 0;
 
+const WATCH = { 'x-terminus-client': 'ios-watch/3.12.2' };
 const as = (token) => ({ token });
 const pairCode = async () => ({ body: { code: (await direct('POST', '/api/me/pair-code', as(await newAccount()))).code, name: 'Perf' } });
 
@@ -77,7 +77,6 @@ const send = (method, path, more = {}) => ({ key: `${method} ${path}`, method, p
 const CASES = [
   send('POST', '/api/auth/anon', { token: null, body: {} }),
   send('POST', '/api/auth/anon/web', { token: null, body: {} }),
-  send('POST', '/api/auth/login', { token: null, before: () => ({ body: { email: `perf${++serial}@u.nus.edu` } }) }),
   get('/api/me'),
   send('DELETE', '/api/me', { before: async () => as(await newAccount()) }),
   get('/api/me/profile'),
@@ -98,8 +97,8 @@ const CASES = [
   get('/api/me/notice'),
   get('/api/me/export', DEVICE),
   send('POST', '/api/me/pair-code', { token: DEVICE }),
-  send('POST', '/api/pair/check', { token: null, body: { code: 'TEST67' } }),
-  send('POST', '/api/pair', { token: null, headers: { 'x-terminus-client': 'ios-watch/3.12.2' }, before: pairCode }),
+  send('POST', '/api/pair/check', { token: null, headers: WATCH, body: { code: 'TEST67' } }),
+  send('POST', '/api/pair', { token: null, headers: WATCH, before: pairCode }),
   get('/api/campus'),
   get('/api/arrivals?stop=PGP'),
   get('/api/buses?svc=D2'),

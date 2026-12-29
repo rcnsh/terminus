@@ -8,7 +8,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
 const { chromium } = await import(process.env.PLAYWRIGHT ? join(process.env.PLAYWRIGHT, 'index.mjs') : 'playwright');
 const origin = 'http://localhost:8787';
-const email = 'you@u.nus.edu';
 
 const stub = spawn(process.execPath, ['scripts/dev/dev-stub.mjs'], { cwd: join(root, 'apps/api'), stdio: ['ignore', 'pipe', 'inherit'] });
 let out = '';
@@ -25,9 +24,7 @@ const browser = await chromium.launch(process.env.CHROME ? { executablePath: pro
 try {
   const signIn = await browser.newContext();
   await signIn.request.post(`${origin}/__stub/freeze`);
-  await signIn.request.post(`${origin}/api/auth/login`, { data: { email } });
-  await until(() => /sign-in code: (\w{6})/.test(out));
-  await signIn.request.post(`${origin}/api/auth/code`, { data: { email, code: out.match(/sign-in code: (\w{6})/)[1] } });
+  await signIn.request.get(`${origin}/__stub/session`);
   const profile = await (await signIn.request.get(`${origin}/api/me/profile`)).json();
   const { accountTag } = await (await signIn.request.get(`${origin}/api/me`)).json();
   const pinned = await signIn.request.put(`${origin}/api/me/profile`, {

@@ -8,7 +8,7 @@ import { Trip } from '../../src/push/tripdo.ts';
 import { TimelapseRecorder } from '../../src/map/timelapsedo.ts';
 import { FeedGate } from '../../src/feeds/feedgate.ts';
 import { ensureRecorder, inWindow, nextOpen, serviceDate } from '../../src/map/timelapse.ts';
-import { SESSION_COOKIE as DEV_COOKIE, openSession } from '../../src/accounts/accounts.ts';
+import { SESSION_COOKIE as DEV_COOKIE, openSession, sessionCookie } from '../../src/accounts/accounts.ts';
 import { API_VERSION } from '../../src/openapi.ts';
 import { makeD1, makeEmail } from '../../test/_d1.mjs';
 import { fakeAeRows, seedAdmin } from './stub-admin.mjs';
@@ -160,7 +160,6 @@ const realHours = (on) => {
 realHours(process.env.STUB_HOURS === 'real');
 
 const db = makeD1();
-const email = makeEmail();
 const classIn = (inMin) => {
   const at = new Date(stubNow() + 8 * 3_600_000 + inMin * 60_000);
   const min = at.getUTCHours() * 60 + at.getUTCMinutes();
@@ -181,7 +180,7 @@ const profile = {
   share: null,
   term: null,
 };
-db.exec(`INSERT INTO users (id, email, created, last_seen, via) VALUES ('test-user', 'you@u.nus.edu', 0, 0, 'web')`);
+db.exec(`INSERT INTO users (id, created, last_seen, via) VALUES ('test-user', 0, 0, 'web')`);
 db._db.prepare('INSERT INTO profiles VALUES (?, ?, 1)').run('test-user', JSON.stringify(profile));
 for (const code of ['TEST67', 'TEST78', 'TEST89']) db.exec(`INSERT INTO pair_codes VALUES ('${code}', 'test-user', 9999999999999)`);
 
@@ -243,7 +242,7 @@ env = {
   ...makeEnv(),
   LTA_ACCOUNT_KEY: 'dev',
   DB: db,
-  EMAIL: email,
+  EMAIL: makeEmail(),
   EMAIL_FROM: 'login@example.test',
   ASSETS,
   FILES,
@@ -288,6 +287,8 @@ async function fastForward(minutes) {
   return polls;
 }
 
+const devCookie = (cookie) => cookie.replace(`${DEV_COOKIE}=`, 'tm_dev=').replace(/; Secure/i, '');
+
 async function serve(req, res) {
   const body = ['GET', 'HEAD'].includes(req.method)
     ? undefined
@@ -318,6 +319,11 @@ async function serve(req, res) {
       200,
       rows.map((r) => ({ name: r.name, token: `${r.push_token.slice(0, 8)}…` })),
     );
+  }
+  if (req.method === 'GET' && req.url === '/__stub/session') {
+    const token = await openSession(db, 'test-user', 'web', null, stubNow());
+    res.writeHead(303, { location: '/app/', 'set-cookie': devCookie(sessionCookie(token, 30 * 86_400)) });
+    return res.end();
   }
   if (req.method === 'POST' && req.url === '/__stub/session') {
     const token = await openSession(db, 'test-user', 'device', 'Stub device', stubNow(), { platform: null, client: null });
@@ -377,20 +383,10 @@ async function serve(req, res) {
   await ctx.settle();
   const outHeaders = Object.fromEntries(out.headers);
   const cookies = out.headers.getSetCookie();
-  if (cookies.length) outHeaders['set-cookie'] = cookies.map((c) => c.replace(`${DEV_COOKIE}=`, 'tm_dev=').replace(/; Secure/i, ''));
+  if (cookies.length) outHeaders['set-cookie'] = cookies.map(devCookie);
   outHeaders.date = new Date(stubNow()).toUTCString();
   res.writeHead(out.status, outHeaders);
   res.end(Buffer.from(await out.arrayBuffer()));
-  if (email.sent.length) {
-    const approve = /\/auth\/approve\?r=[A-Za-z0-9_-]+/.exec(email.sent.at(-1)?.text ?? '')?.[0];
-    console.log(
-      'sign-in code:',
-      email.lastCode(),
-      ' link:',
-      approve ? `http://localhost:${PORT}${approve}` : email.lastToken() && `http://localhost:${PORT}/auth/verify?t=${email.lastToken()}`,
-    );
-    email.sent.length = 0;
-  }
 }
 
 const HOSTS = process.env.STUB_HOST ? [process.env.STUB_HOST] : ['127.0.0.1', '::1'];
@@ -409,7 +405,10 @@ const where = process.env.STUB_HOST ? ` (listening on ${process.env.STUB_HOST}, 
 listen(
   () => http.createServer({ keepAliveTimeout: 120_000 }, serve),
   PORT,
-  () => console.log(`dev API with fake buses on http://localhost:${PORT}${where} (pairing codes TEST67, TEST78, TEST89)`),
+  () =>
+    console.log(
+      `dev API with fake buses on http://localhost:${PORT}${where} (sign a browser in at /__stub/session; pairing codes TEST67, TEST78, TEST89)`,
+    ),
 );
 if (process.env.STUB_TLS) {
   const tls = process.env.STUB_TLS;

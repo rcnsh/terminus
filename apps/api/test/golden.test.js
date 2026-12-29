@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
-import { makeD1, makeEmail } from './_d1.mjs';
-import { naming } from './_caller.mjs';
+import { makeD1 } from './_d1.mjs';
+import { cookieFor, naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { ASSUME_MS, CHANGE_GRACE_MS } from '../src/answer/phase.ts';
@@ -55,8 +55,6 @@ async function account(profile, { at = FROZEN_NOW, feed = FEED, upstream = {}, k
   const env = {
     ...makeEnv(makeKV(kv)),
     DB: makeD1(),
-    EMAIL: makeEmail(),
-    EMAIL_FROM: 'x@example.test',
     ...more,
   };
   if (trips) env.TRIPS = makeDurableObjects(Trip, () => env);
@@ -68,17 +66,7 @@ async function account(profile, { at = FROZEN_NOW, feed = FEED, upstream = {}, k
     await env.TRIPS?.settle();
     return res;
   };
-  await call('/api/auth/login', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'you@u.nus.edu' }),
-  });
-  const verify = await call('/auth/verify', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: `t=${env.EMAIL.lastToken()}`,
-  });
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const cookie = await cookieFor(env);
   const put = await call('/api/me/profile', {
     method: 'PUT',
     headers: { cookie, 'content-type': 'application/json' },

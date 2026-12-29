@@ -3,7 +3,7 @@ import { matchesEtag, pageHeaders, shortDigest } from '../http.ts';
 import { timed } from '../timing.ts';
 
 const COUNTER = 'https://static.cloudflareinsights.com/beacon.min.js';
-const NOT_COUNTED = ['/admin', '/auth/', '/pair'];
+const NOT_COUNTED = ['/admin', '/pair'];
 const TOKEN = /^[0-9a-f]{32}$/;
 
 export function visitCounter(env: Env, path: string): string {

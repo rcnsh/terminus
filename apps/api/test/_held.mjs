@@ -1,5 +1,5 @@
 import { FROZEN_NOW, installGlobals, makeCtx, makeFetch } from './_stubs.mjs';
-import { BASE } from './_form.mjs';
+import { BASE } from './_caller.mjs';
 import worker from '../src/index.ts';
 
 export const at = (ms) => installGlobals(makeFetch(), FROZEN_NOW + ms);

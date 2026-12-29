@@ -143,12 +143,6 @@ test('every reply that carries the profile carries the residence', async () => {
   assert.equal(once.status, 200);
   assert.deepEqual(w.stored(), home, 'a change that is not a PUT saves the residence too');
   assert.deepEqual(await w.read(), home);
-
-  const other = await (await w.call('POST', '/api/auth/anon', {}, { name: 'Tablet' })).json();
-  assert.equal(other.profile.home, null);
-  const merged = await w.call('POST', '/api/auth/app/merge', { authorization: `Bearer ${other.token}` }, { anon: w.token, keep: 'device' });
-  assert.equal(merged.status, 200);
-  assert.deepEqual((await merged.json()).profile.home, home);
 });
 
 test('a profile salvaged after a stop vanished keeps the residence only while it still fits', async () => {

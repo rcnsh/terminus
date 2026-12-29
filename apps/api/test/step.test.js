@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import { cookieFor, pairPhone, send } from './_caller.mjs';
+import { cookieFor, phoneOn, send } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { loadDay, updateTrip } from '../src/answer/trip.ts';
 import { findTarget, stepFrom, stepsPastLeave, targetOf } from '../src/answer/step.ts';
@@ -37,7 +37,7 @@ async function setup(profile = PROFILE) {
   const call = (path, options) => send(env, path, options);
   const cookie = await cookieFor(env);
   assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: profile })).status, 200);
-  const pair = (name) => pairPhone(env, cookie, name);
+  const pair = (name) => phoneOn(env, cookie, name);
   const phone = await pair('Pixel');
   const mac = await pair('MacBook');
   const next = async (token, q = '') => (await call(`/api/me/next${q}`, { token })).json();

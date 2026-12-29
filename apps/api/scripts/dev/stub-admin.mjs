@@ -158,7 +158,7 @@ export async function seedAdmin({ db, kv, nowMs }) {
       { start: nowMs - 12 * DAY, end: nowMs - 11.9 * DAY, cause: 'feed' },
     ]),
   );
-  const users = db._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, ?, ?, ?)');
+  const users = db._db.prepare('INSERT INTO users (id, created, last_seen) VALUES (?, ?, ?)');
   const sessions = db._db.prepare(
     'INSERT INTO sessions (token_hash, user_id, kind, created, last_seen, platform, client) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
@@ -166,9 +166,7 @@ export async function seedAdmin({ db, kv, nowMs }) {
   for (let i = 0; i < 240; i++) {
     const id = `demo-${i}`;
     const created = nowMs - Math.floor(rand(`c${i}`) ** 1.4 * 60 * DAY);
-    const app = rand(`v${i}`) < 0.7;
-    const withEmail = !app || rand(`m${i}`) < 0.35;
-    users.run(id, withEmail ? `demo${i}@u.nus.edu` : null, created, created);
+    users.run(id, created, created);
     const seen = nowMs - Math.floor(rand(`s${i}`) ** 2 * 20 * DAY);
     const platform = platforms[i % platforms.length];
     if (platform === 'web') sessions.run(`demo-web-${i}`, id, 'web', created, seen, null, null);

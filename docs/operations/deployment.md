@@ -115,19 +115,19 @@ Switch off at any time. Repeat step 4 when re-enabling. After rolling back
 to code that predates the table, clear it ten minutes later and start
 again at step 1 on the next rollout.
 
-### Sign-in emails
+### Removal of email sign-in
 
-When crossing [the email limits change](../adr/0038-sign-in-emails-in-shares.md)
-(migrations 0022–0027) in either direction, website codes issued on the
-other version can fail for up to 15 minutes. The emailed link and app codes
-still work. Requesting a new code works too. Hourly and wrong-code counts
-can restart, and the inbox cooldown can restart at deployment.
+Migration 0028 drops the tables behind
+[email sign-in](../adr/0041-no-email-addresses.md) before the new Worker
+is live. Until the deploy finishes, the old Worker fails email sign-in,
+account deletion, the data export, signing out everywhere, the dashboard
+and parts of the cron. If the deploy fails, fix it and deploy again rather
+than leaving the old Worker running.
 
-The older Worker leaves hashes behind. If it stays over a day, clear
-`inbox_mail` and `wrong_codes` in the affected database to meet retention
-limits. Use `pnpm exec cf d1 query <db-id> --sql "DELETE FROM inbox_mail"`
-and repeat for `wrong_codes`. Before rolling back to a build that requires
-Turnstile, restore its secret and check the [site requirements](../adr/0034-the-website-has-no-human-check.md).
+Before rolling back past 0028, recreate the seven tables it drops, empty,
+as [the earlier migrations](../../apps/api/migrations/) leave them. Before
+rolling back to a build that requires Turnstile, also restore its secret and
+check the [site requirements](../adr/0034-the-website-has-no-human-check.md).
 
 ### Visit counter
 

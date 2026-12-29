@@ -5,28 +5,28 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { MAIL_TIMEOUT_MS, hashToken, newPairCode, normalizePairCode, sendMail } from '../src/accounts/accounts.ts';
+import { hashToken, newPairCode, normalizePairCode } from '../src/accounts/accounts.ts';
+import { MAIL_TIMEOUT_MS, sendMail } from '../src/ops/mail.ts';
 import { callerFor, d1Unavailable } from '../src/accounts/access.ts';
 import { WALK } from '../src/config.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import residencesJson from '../data/residences.json' with { type: 'json' };
-import { BASE, naming, send } from './_caller.mjs';
+import { BASE, WATCH, cookieFor, naming, pairWatch, phoneOn, send } from './_caller.mjs';
 
-const INVITED = 'friend@u.nus.edu';
-const BLOCKED = 'spammer@example.com';
+const REACHABLE = 'friend@u.nus.edu';
 
 function setup() {
   installGlobals(makeFetch());
   const db = makeD1();
-  db.exec(`INSERT INTO blocklist VALUES ('${BLOCKED}', 0)`);
   const email = makeEmail();
   const env = { ...makeEnv(), DB: db, EMAIL: email, EMAIL_FROM: 'terminus@example.test' };
   return { db, email, env };
 }
 
-function call(env, path, { key, accept, ifMatch, tab, ...options } = {}) {
+function call(env, path, { key, accept, ifMatch, tab, headers: extra, ...options } = {}) {
   const headers = {
+    ...extra,
     ...(ifMatch ? { 'if-match': ifMatch } : {}),
     ...(tab === undefined ? {} : { 'x-terminus-account': tab }),
     ...(key ? { 'x-api-key': key } : {}),
@@ -35,130 +35,20 @@ function call(env, path, { key, accept, ifMatch, tab, ...options } = {}) {
   return send(env, path, { ...options, headers });
 }
 
-async function signIn(env, email) {
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } });
-  assert.equal(res.status, 303);
-  return res.headers.get('set-cookie').split(';')[0];
-}
+const signIn = cookieFor;
 
-test('sign-up is open; a blocked address gets the same reply and no email', async () => {
-  const { env, email } = setup();
-  const a = await call(env, '/api/auth/login', { method: 'POST', body: { email: 'Friend@U.NUS.edu ' } });
-  const b = await call(env, '/api/auth/login', { method: 'POST', body: { email: BLOCKED } });
-  const c = await call(env, '/api/auth/login', { method: 'POST', body: { email: 'anyone@gmail.com' } });
-  assert.equal(a.status, 200);
-  assert.deepEqual(await a.json(), await b.json(), 'the reply must not reveal the blocklist');
-  assert.equal(c.status, 200);
-  assert.deepEqual(
-    email.sent.map((m) => m.to),
-    [INVITED, 'anyone@gmail.com'],
-  );
-});
+const giveEmail = (db) => db._db.prepare('UPDATE users SET email = ?').run(REACHABLE);
 
-test('an older sign-in page still works: what it sends of the human check is ignored', async () => {
-  const { env, email } = setup();
-  const asked = [];
-  globalThis.fetch = async (url) => {
-    asked.push(String(url));
-    return Response.json({ success: false });
-  };
-  const tokens = [null, 'a token from Cloudflare', '', 7, { a: 1 }];
-  for (const [i, turnstile] of tokens.entries()) {
-    const to = `old${i}@u.nus.edu`;
-    assert.equal((await call(env, '/api/auth/login', { method: 'POST', body: { email: to, turnstile, next: '/app/' } })).status, 200);
-    assert.equal(email.sent.at(-1).to, to);
-    const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: { turnstile } });
-    assert.equal(made.status, 201);
-    assert.ok(made.headers.get('set-cookie'));
-  }
-  assert.deepEqual(asked, []);
-});
-
-test('web setup recognises its session across reloads and changes tags on sign-in', async () => {
-  const { env, email } = setup();
-  const tag = async (res) => {
-    const { me } = await res.json();
-    const cookie = res.headers.get('set-cookie').split(';')[0];
-    assert.match(me.sessionTag, /^[a-f0-9]{24}$/);
-    assert.equal((await (await call(env, '/api/me', { cookie })).json()).sessionTag, me.sessionTag);
-    return me.sessionTag;
-  };
-  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
-  const cookie = made.headers.get('set-cookie').split(';')[0];
-  const first = await tag(made);
-  await call(env, '/api/auth/login', { method: 'POST', cookie, body: { email: INVITED } });
-  const signed = await call(env, '/api/auth/code', { method: 'POST', cookie, body: { email: INVITED, code: email.lastCode() } });
-  assert.notEqual(await tag(signed), first);
-});
-
-test('opening the link does not spend it; the POST does, once', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const t = email.lastToken();
-
-  const get = await call(env, `/auth/verify?t=${t}`);
-  assert.equal(get.status, 200, 'a mail scanner fetching the link must not use it up');
-  assert.match(await get.text(), /method="post"/);
-
-  const first = await call(env, '/auth/verify', { method: 'POST', form: { t } });
-  assert.equal(first.status, 303);
-  assert.match(first.headers.get('set-cookie'), /tm_s=.+HttpOnly; Secure; SameSite=Lax/);
-
-  const again = await call(env, '/auth/verify', { method: 'POST', form: { t } });
-  assert.equal(again.status, 400);
-});
-
-test('wrong emailed codes sent all at once still only get five tries', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const code = email.lastCode();
-  const wrong = code === '222222' ? '333333' : '222222';
-  await Promise.all(
-    Array.from({ length: 20 }, () => call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code: wrong } })),
-  );
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code } })).status, 400);
-});
-
-test('signing in from the web app: the emailed link goes back to it, and nowhere else', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED, next: '/app/' } });
-  const text = email.sent.at(-1).text;
-  assert.match(text, /\/auth\/verify\?t=[A-Za-z0-9_-]+&next=app/);
-  const t = email.lastToken();
-  assert.match(await (await call(env, `/auth/verify?t=${t}&next=app`)).text(), /name="next" value="app"/);
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t, next: 'app' } });
-  assert.equal(res.headers.get('location'), '/account/?next=/app/');
-
-  const { env: env2, email: email2 } = setup();
-  await call(env2, '/api/auth/login', { method: 'POST', body: { email: INVITED, next: 'https://evil.example/' } });
-  assert.doesNotMatch(email2.sent.at(-1).text, /next=/);
-  const other = await call(env2, '/auth/verify', { method: 'POST', form: { t: email2.lastToken(), next: 'https://evil.example/' } });
-  assert.equal(other.headers.get('location'), '/account');
-});
-
-test('another site cannot post a sign-in link or a sign-out', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const t = email.lastToken();
-  const post = async (path, site, body) => {
-    const ctx = makeCtx();
-    const headers = { 'content-type': 'application/x-www-form-urlencoded' };
-    if (site) headers['sec-fetch-site'] = site;
-    const res = await worker.fetch(new Request(BASE + path, { method: 'POST', headers, body }), env, ctx);
-    await ctx.settle();
-    return res;
-  };
-  for (const site of ['cross-site', 'same-site']) {
-    assert.equal((await post('/auth/verify', site, new URLSearchParams({ t }).toString())).status, 403, site);
-    assert.equal((await post('/api/auth/logout', site, '')).status, 403, site);
-  }
-  assert.equal((await post('/auth/verify', 'same-origin', new URLSearchParams({ t }).toString())).status, 303);
+test('another site cannot post a sign-out', async () => {
+  const { env } = setup();
+  const post = (site) => call(env, '/api/auth/logout', { method: 'POST', form: {}, headers: { 'sec-fetch-site': site } });
+  for (const site of ['cross-site', 'same-site']) assert.equal((await post(site)).status, 403, site);
+  assert.equal((await post('same-origin')).status, 200);
 });
 
 test('a page on a sibling subdomain cannot change the account with the session cookie', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const raw = async (path, headers, body) => {
     const ctx = makeCtx();
     const res = await worker.fetch(new Request(BASE + path, { method: 'POST', headers: await naming(env, headers), body }), env, ctx);
@@ -168,127 +58,37 @@ test('a page on a sibling subdomain cannot change the account with the session c
   const sneaky = { 'content-type': 'text/plain; x=application/json' };
   assert.equal((await raw('/api/me/pair-code', { cookie, 'sec-fetch-site': 'same-site' })).status, 403);
   assert.equal((await raw('/api/me/feedback', { ...sneaky, cookie, 'sec-fetch-site': 'same-site' }, '{"note":"hi"}')).status, 403);
-  assert.equal((await raw('/api/auth/code', { ...sneaky, 'sec-fetch-site': 'same-site' }, '{}')).status, 403);
-  const before = email.sent.length;
-  assert.equal(
-    (await raw('/api/auth/login', sneaky, JSON.stringify({ email: INVITED }))).status,
-    400,
-    'an old browser without the header: not read as JSON',
-  );
-  assert.equal(email.sent.length, before);
+  assert.equal((await raw('/api/auth/anon/web', { ...sneaky, 'sec-fetch-site': 'same-site' }, '{}')).status, 403);
+  assert.equal((await raw('/api/auth/anon/web', sneaky, '{}')).status, 403, 'an old browser without the header: not read as JSON');
   assert.equal((await raw('/api/me/pair-code', { cookie, 'sec-fetch-site': 'same-origin' })).status, 200);
   assert.equal(
-    (
-      await raw(
-        '/api/auth/login',
-        { 'content-type': 'application/json; charset=utf-8', 'sec-fetch-site': 'same-origin' },
-        JSON.stringify({ email: 'other@u.nus.edu' }),
-      )
-    ).status,
-    200,
+    (await raw('/api/auth/anon/web', { 'content-type': 'application/json; charset=utf-8', 'sec-fetch-site': 'same-origin' }, '{}')).status,
+    201,
   );
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const { token } = await (await call(env, '/api/pair', { method: 'POST', body: { code } })).json();
+  const token = await phoneOn(env, cookie);
   assert.equal((await raw('/api/me/pair-code', { authorization: `Bearer ${token}`, cookie, 'sec-fetch-site': 'cross-site' })).status, 200);
 });
 
 test('pairing codes have one ceiling for everyone, on lookups and redeems', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
   const keys = [];
   const full = { ...env, RL_PAIR: { limit: async ({ key }) => (keys.push(key), { success: false }) } };
   assert.equal((await call(full, '/api/pair/check', { method: 'POST', body: { code } })).status, 429);
   assert.equal((await call(full, '/api/pair', { method: 'POST', body: { code } })).status, 429);
   assert.deepEqual(keys, ['pair:global', 'pair:global']);
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code } })).status, 200);
-});
-
-test('the emailed code signs in once, and spends the link with it', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const msg = email.sent.at(-1);
-  const code = email.lastCode();
-  assert.match(code, /^[2-9]{6}$/, 'digits, which the keyboard offers from the email');
-  assert.equal(msg.subject, `Your terminus code: ${code}`);
-  assert.match(msg.text, /because someone entered this address/);
-
-  const typed = `${code.slice(0, 3).toLowerCase()} -${code.slice(3)}`;
-  const res = await call(env, '/api/auth/code', { method: 'POST', body: { email: ' Friend@U.NUS.edu', code: typed } });
-  assert.equal(res.status, 200);
-  const cookie = res.headers.get('set-cookie');
-  assert.match(cookie, /tm_s=.+HttpOnly; Secure; SameSite=Lax/);
-  const me = await call(env, '/api/me', { cookie: cookie.split(';')[0] });
-  assert.equal((await me.json()).email, INVITED);
-
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code } })).status, 400, 'code is single-use');
-  assert.equal((await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } })).status, 400, 'its link went with it');
-});
-
-test('a spent link kills its code', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const code = email.lastCode();
-  assert.equal((await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } })).status, 303);
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code } })).status, 400);
-});
-
-test('a code only works for its own address, and dies after five wrong guesses', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const code = email.lastCode();
-  const wrong = code === '222222' ? '333333' : '222222';
-
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: 'other@u.nus.edu', code } })).status, 400);
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code: 'nope' } })).status, 400);
-  for (let i = 0; i < 5; i++) {
-    assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code: wrong } })).status, 400);
-  }
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code } })).status, 400, 'dead after 5 misses');
-  assert.equal((await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } })).status, 303);
-});
-
-test('the code is stored hashed, never raw', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  assert.ok(!JSON.stringify([...env.KV._map]).includes(INVITED));
-  const { code_hash } = env.DB._db.prepare('SELECT * FROM magic_links').get();
-  assert.equal(code_hash, await hashToken(email.lastCode()));
-  assert.ok(!JSON.stringify([...env.KV._map, env.DB._db.prepare('SELECT * FROM magic_links').all()]).includes(email.lastCode()));
+  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code }, headers: WATCH })).status, 200);
 });
 
 test('tokens are stored hashed, never raw', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   const raw = cookie.split('=')[1];
   const rows = db._db.prepare('SELECT token_hash FROM sessions').all();
   assert.equal(rows.length, 1);
   assert.notEqual(rows[0].token_hash, raw);
   assert.match(rows[0].token_hash, /^[0-9a-f]{64}$/);
-});
-
-test('on the beta, emails come from "terminus beta" and link to the beta site', async () => {
-  const { env, email } = setup();
-  env.PUBLIC_ORIGIN = 'https://beta.terminus.run';
-  const cookie = await signIn(env, email);
-  assert.equal(email.sent[0].from.name, 'terminus beta');
-
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  await call(env, '/api/pair', { method: 'POST', body: { code, name: 'Pixel' } });
-  assert.equal(email.sent.at(-1).from.name, 'terminus beta');
-  assert.match(email.sent.at(-1).text, /https:\/\/beta\.terminus\.run\/account/);
-  assert.doesNotMatch(email.sent.at(-1).text, /https:\/\/terminus\.run/);
-});
-
-test('without PUBLIC_ORIGIN, emails come from "terminus" and link to https://terminus.run', async () => {
-  const { env, email } = setup();
-  assert.equal(env.PUBLIC_ORIGIN, undefined);
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  await call(env, '/api/pair', { method: 'POST', body: { code, name: 'Pixel' } });
-  assert.equal(email.sent.at(-1).from.name, 'terminus');
-  assert.match(email.sent.at(-1).text, /https:\/\/terminus\.run\/account/);
-  assert.doesNotMatch(email.sent.at(-1).text, /https:\/\/(?!terminus\.run\/)/);
 });
 
 test('/api/me needs a session', async () => {
@@ -299,19 +99,19 @@ test('/api/me needs a session', async () => {
 
 test('pairing: a code from the web session becomes a device token that can be revoked', async () => {
   const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const cookie = await signIn(env);
 
   const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
   assert.match(code, /^[2-9A-HJ-NP-TV-Z]{6}$/);
 
-  const paired = await call(env, '/api/pair', { method: 'POST', body: { code: code.toLowerCase(), name: 'Pixel' } });
+  const paired = await call(env, '/api/pair', { method: 'POST', body: { code: code.toLowerCase(), name: 'Apple Watch' }, headers: WATCH });
   assert.equal(paired.status, 200);
   const { token } = await paired.json();
 
   const me = await (await call(env, '/api/me', { token })).json();
   assert.deepEqual(me, {
-    email: INVITED,
-    anonymous: false,
+    email: null,
+    anonymous: true,
     kind: 'device',
     needsReimport: false,
     reimportReason: null,
@@ -319,47 +119,32 @@ test('pairing: a code from the web session becomes a device token that can be re
     onboarding: 'full',
   });
 
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code, name: 'x' } })).status, 400);
+  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code, name: 'x' }, headers: WATCH })).status, 400);
 
-  assert.equal(email.sent.at(-1).to, INVITED);
-  assert.equal(email.sent.at(-1).subject, 'terminus was added to Pixel');
-
-  assert.equal((await call(env, '/api/me/pair-code', { method: 'POST', token })).status, 200);
+  assert.equal(email.sent.length, 0, 'nobody to tell');
 
   const { devices } = await (await call(env, '/api/me/devices', { cookie })).json();
   assert.equal(devices.length, 1);
-  assert.equal(devices[0].name, 'Pixel');
+  assert.equal(devices[0].name, 'Apple Watch');
   assert.equal(devices[0].current, false, 'the browser asking is not the device');
   const mine = await (await call(env, '/api/me/devices', { token })).json();
   assert.equal(mine.devices[0].current, true);
   const del = await call(env, `/api/me/devices/${devices[0].id}`, { method: 'DELETE', cookie });
   assert.equal(del.status, 200);
-  assert.equal(email.sent.at(-1).subject, 'terminus was added to Pixel', 'removing a device sends no email');
   assert.equal((await call(env, '/api/me', { token })).status, 401, 'a revoked device is signed out');
 });
 
-test('pairing: an app that names its platform in the body, with no client header, is listed by it', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const paired = await call(env, '/api/pair', { method: 'POST', body: { code, name: 'iPhone', platform: 'ios' } });
-  assert.equal(paired.status, 200);
-  const { devices } = await (await call(env, '/api/me/devices', { cookie })).json();
-  assert.equal(devices[0].platform, 'ios');
-  assert.equal(devices[0].watch, false, 'an iPhone, not a watch');
-});
-
 test('an expired pairing code is refused', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
   db.exec('UPDATE pair_codes SET expires = 0');
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code } })).status, 400);
+  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code }, headers: WATCH })).status, 400);
 });
 
 test('a web session in use renews itself; a fresh one is left alone', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   const fresh = await call(env, '/api/me', { cookie });
   assert.equal(fresh.status, 200);
   assert.equal(fresh.headers.get('set-cookie'), null, 'nothing to renew yet');
@@ -373,28 +158,17 @@ test('a web session in use renews itself; a fresh one is left alone', async () =
   assert.ok(expires > Date.now() + 29 * 86_400_000);
 });
 
-test('a web session in daily use still ends 180 days after sign-in, except with no email to sign in again', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
-  const old = Date.now() - 181 * 86_400_000;
-  db.exec(`UPDATE sessions SET created = ${old}, expires = ${Date.now() + 20 * 86_400_000}`);
-  assert.equal((await call(env, '/api/me', { cookie })).status, 401);
-  const anon = db._db.prepare('SELECT user_id FROM sessions').get().user_id;
-  db.exec(`UPDATE users SET email = NULL WHERE id = '${anon}'`);
-  assert.equal((await call(env, '/api/me', { cookie })).status, 200);
-});
-
 test('logout ends the session', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const out = await call(env, '/api/auth/logout', { method: 'POST', cookie });
   assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
   assert.equal((await call(env, '/api/me', { cookie })).status, 401);
 });
 
 test('profile: defaults, validated writes, and unknown stops rejected', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
 
   const empty = await (await call(env, '/api/me/profile', { cookie })).json();
   assert.equal(empty.gapHours, 2);
@@ -433,8 +207,8 @@ test('profile: defaults, validated writes, and unknown stops rejected', async ()
 });
 
 test('/api/me/next with nothing set up asks for setup instead of inventing a trip', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const body = await (await call(env, '/api/me/next', { cookie })).json();
   assert.equal(body.mode, 'free');
   assert.equal(body.label, 'No timetable yet');
@@ -465,8 +239,8 @@ test('an anonymous account and its session are saved together or not at all', as
 });
 
 test('/api/me/next reads the profile with the session, in one D1 round trip, and logs how long it took', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   await call(env, '/api/me/profile', {
     method: 'PUT',
     cookie,
@@ -492,8 +266,8 @@ test('/api/me/next reads the profile with the session, in one D1 round trip, and
 });
 
 test('a profile read with the session is only ever the session’s own, and none is read for a session that has ended', async () => {
-  const { env, email, db } = setup();
-  const mine = await signIn(env, email);
+  const { env, db } = setup();
+  const mine = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie: mine, body: { home: { stops: ['PGP'] } } });
   const { token: theirs } = await (await call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json();
   const { token: empty } = await (await call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json();
@@ -520,15 +294,15 @@ test('a profile read with the session is only ever the session’s own, and none
 });
 
 test('/api/me/day answers for an account with no profile saved', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const day = await call(env, '/api/me/day', { cookie });
   assert.equal(day.status, 200);
 });
 
 test('/api/me/stops: the stops asked for, as Nearby shows them, with your walk only when it knows where you are', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const near = await (await call(env, '/api/me/nearby?lat=1.2918&lon=103.7804', { cookie })).json();
   const res = await call(env, '/api/me/stops?codes=pgp,NOWHERE,COM3&lat=1.2918&lon=103.7804', { cookie });
   assert.equal(res.status, 200);
@@ -558,11 +332,11 @@ test('/api/me/stops: the stops asked for, as Nearby shows them, with your walk o
 });
 
 test('/api/me/nearby?stopped=1 lists the services not running too', async () => {
-  const { env, email } = setup();
+  const { env } = setup();
   const realNow = Date.now;
   Date.now = () => Date.UTC(2026, 9, 7, 13, 30);
   try {
-    const cookie = await signIn(env, email);
+    const cookie = await signIn(env);
     const body = await (await call(env, '/api/me/nearby?lat=1.2918&lon=103.7804&stopped=1', { cookie })).json();
     const r1 = body.stops[0].board.find((r) => r.svc === 'R1');
     assert.deepEqual([r1.running, r1.stopped, r1.resumesAt], [false, 'ended', '2026-10-07T23:40:00.000Z']);
@@ -589,8 +363,8 @@ test('pairing codes avoid look-alike characters and normalise user input', () =>
 });
 
 test('/api/me/next rests outside the day, but favourites still answer', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   await call(env, '/api/me/profile', {
     method: 'PUT',
     cookie,
@@ -612,10 +386,9 @@ test('/api/me/next rests outside the day, but favourites still answer', async ()
 });
 
 test('a device idle for 90 days is signed out', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const { token } = await (await call(env, '/api/pair', { method: 'POST', body: { code } })).json();
+  const { env, db } = setup();
+  const cookie = await signIn(env);
+  const token = await phoneOn(env, cookie);
   assert.equal((await call(env, '/api/me', { token })).status, 200);
   db.exec(`UPDATE sessions SET last_seen = 0 WHERE kind = 'device'`);
   installGlobals(makeFetch(), 91 * 86_400_000);
@@ -623,35 +396,22 @@ test('a device idle for 90 days is signed out', async () => {
 });
 
 test('delete account removes every row for the user', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { places: [{ key: 'mrt', label: 'KR MRT', to: 'KR-MRT' }] } });
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const { token } = await (await call(env, '/api/pair', { method: 'POST', body: { code } })).json();
-  assert.equal((await call(env, '/api/me', { method: 'DELETE', token })).status, 403, 'a device cannot delete the account');
+  const token = await pairWatch(env, { cookie });
+  assert.equal((await call(env, '/api/me', { method: 'DELETE', token })).status, 403, 'a watch cannot delete the account');
+  giveEmail(db);
 
   assert.ok((await call(env, '/api/me/keys', { method: 'POST', cookie, body: { name: 'My script' } })).ok);
   assert.ok((await call(env, '/api/me/feedback', { method: 'POST', cookie, body: { kind: 'other', note: 'hello', platform: 'web' } })).ok);
   const userId = db._db.prepare('SELECT id FROM users').get().id;
   db.exec(`INSERT INTO trip_outcomes (user_id, trip_key, day, outcome, at) VALUES ('${userId}', 'home:1080', '2026-10-01', 'arrived', 0)`);
   db.exec(`INSERT INTO trip_prefs (user_id, trip_key, pref, label, set_at) VALUES ('${userId}', 'home:1080', 'quiet', 'Home', 0)`);
-  db.exec(`INSERT INTO login_requests (id, email, poll_hash, link_hash, code_hash, match, device_name, platform, status, created, expires)
-    VALUES ('r', '${INVITED}', 'p', 'l', 'c', 7, 'Pixel', 'android', 'pending', 0, ${Date.now() + 60_000})`);
 
   const res = await call(env, '/api/me', { method: 'DELETE', cookie });
   assert.equal(res.status, 200);
-  for (const t of [
-    'users',
-    'sessions',
-    'profiles',
-    'pair_codes',
-    'magic_links',
-    'api_keys',
-    'feedback',
-    'trip_outcomes',
-    'trip_prefs',
-    'login_requests',
-  ]) {
+  for (const t of ['users', 'sessions', 'profiles', 'pair_codes', 'api_keys', 'feedback', 'trip_outcomes', 'trip_prefs']) {
     assert.equal(db._db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n, 0, t);
   }
   assert.equal((await call(env, '/api/me', { token })).status, 401);
@@ -661,7 +421,7 @@ async function movedBrowser() {
   const w = setup();
   const made = await call(w.env, '/api/auth/anon/web', { method: 'POST', body: {} });
   const left = (await made.json()).me.accountTag;
-  const cookie = await signIn(w.env, w.email);
+  const cookie = await signIn(w.env);
   const { accountTag: now } = await (await call(w.env, '/api/me', { cookie })).json();
   const kept = () =>
     JSON.stringify(['users', 'sessions', 'profiles', 'pair_codes', 'api_keys'].map((t) => w.db._db.prepare(`SELECT * FROM ${t}`).all()));
@@ -741,7 +501,7 @@ test('a link to the export names its account in the address', async () => {
   const w = await movedBrowser();
   const link = (account) => call(w.env, `/api/me/export?account=${account}`, { cookie: w.cookie, tab: null });
   assert.equal((await link(w.left)).status, 412);
-  assert.equal((await (await link(w.now)).json()).email, INVITED);
+  assert.equal((await link(w.now)).status, 200);
   assert.equal(
     (await call(w.env, `/api/me/profile?account=${w.left}`, { cookie: w.cookie, tab: null })).status,
     200,
@@ -749,69 +509,30 @@ test('a link to the export names its account in the address', async () => {
   );
 });
 
-test('a code typed on a page that shows another account does not sign the browser in over this one', async () => {
-  const w = await movedBrowser();
-  installGlobals(makeFetch(), Date.UTC(2026, 7, 27, 12));
-  await call(w.env, '/api/auth/login', { method: 'POST', body: { email: 'other@u.nus.edu' } });
-  const code = () => ({ email: 'other@u.nus.edu', code: w.email.lastCode() });
-  for (const tab of [w.left, null]) {
-    const res = await call(w.env, '/api/auth/code', { method: 'POST', cookie: w.cookie, body: code(), tab });
-    assert.equal(res.status, 412);
-    assert.equal(res.headers.get('set-cookie'), null);
-  }
-  assert.equal(
-    (await call(w.env, '/api/auth/code', { method: 'POST', cookie: w.cookie, body: code(), tab: w.now })).status,
-    200,
-    'the code was not spent',
-  );
-});
-
 test('a bearer token is one account’s, and need not name it', async () => {
   const w = await movedBrowser();
-  const { code } = await (await call(w.env, '/api/me/pair-code', { method: 'POST', cookie: w.cookie })).json();
-  const { token } = await (await call(w.env, '/api/pair', { method: 'POST', body: { code } })).json();
+  const token = await phoneOn(w.env, w.cookie);
   assert.equal((await call(w.env, '/api/me/profile', { method: 'PUT', token, body: { gapHours: 3 } })).status, 200);
   assert.equal((await call(w.env, '/api/me/profile', { method: 'PUT', token, body: { gapHours: 3 }, tab: w.left })).status, 412);
 });
 
-test('signing in again to the same account keeps an open page working; a new account under the email does not', async () => {
-  const { env, email } = setup();
-  let hour = 0;
-  const signInAsNew = async () => {
-    installGlobals(makeFetch(), Date.UTC(2026, 7, 27, hour++));
-    const cookie = await signIn(env, email);
-    return { cookie, ...(await (await call(env, '/api/me', { cookie })).json()) };
-  };
-  const first = await signInAsNew();
-  const again = await signInAsNew();
-  assert.notEqual(again.sessionTag, first.sessionTag);
-  assert.equal(again.accountTag, first.accountTag);
-  const save = (cookie) => call(env, '/api/me/profile', { method: 'PUT', cookie, body: { gapHours: 3 }, tab: first.accountTag });
-  assert.equal((await save(again.cookie)).status, 200);
-  await call(env, '/api/me', { method: 'DELETE', cookie: again.cookie });
-  const remade = await signInAsNew();
-  assert.equal((await save(remade.cookie)).status, 412);
-});
-
 test('export returns the profile and sessions, never token hashes', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { gapHours: 3 } });
   const res = await call(env, '/api/me/export', { cookie });
   assert.match(res.headers.get('content-disposition'), /attachment/);
   const body = await res.json();
-  assert.equal(body.email, INVITED);
   assert.equal(body.profile.gapHours, 3);
   assert.equal(body.sessions.length, 1);
   assert.doesNotMatch(JSON.stringify(body), /[0-9a-f]{64}/);
-  for (const k of ['created', 'lastSeen', 'startedIn', 'emailAdded', 'today', 'signInRequests']) assert.ok(k in body, k);
+  assert.deepEqual(Object.keys(body), ['created', 'lastSeen', 'startedIn', 'profile', 'today', 'sessions', 'apiKeys', 'feedback']);
 });
 
 test('export: each device with its app, version and push address, as the policy lists them', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  await call(env, '/api/pair', { method: 'POST', body: { code, name: 'Pixel 8' } });
+  const { env, db } = setup();
+  const cookie = await signIn(env);
+  await phoneOn(env, cookie, 'Pixel 8');
   db.exec(`UPDATE sessions SET platform = 'android', client = 'android/2.4.2', push_token = 'fcm-token' WHERE kind = 'device'`);
   const body = await (await call(env, '/api/me/export', { cookie })).json();
   const phone = body.sessions.find((s) => s.kind === 'device');
@@ -830,10 +551,9 @@ test('export: each device with its app, version and push address, as the policy 
 });
 
 test("export: an iPhone's push address, its Live Activity's (and the one that starts it) and the language it's pushed in", async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  await call(env, '/api/pair', { method: 'POST', body: { code, name: 'iPhone' } });
+  const { env, db } = setup();
+  const cookie = await signIn(env);
+  await phoneOn(env, cookie, 'iPhone');
   const [push, live, start] = [`apns:${'ab'.repeat(32)}`, `apnsla:${'cd'.repeat(40)}`, `apnsstart:${'ef'.repeat(40)}`];
   db.exec(
     `UPDATE sessions SET platform = 'ios', push_token = '${push}', live_token = '${live}', start_token = '${start}', push_lang = 'zh', push_h12 = 1 WHERE kind = 'device'`,
@@ -859,36 +579,26 @@ test("export: an iPhone's push address, its Live Activity's (and the one that st
 });
 
 test('sign out everywhere ends every session', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const { token } = await (await call(env, '/api/pair', { method: 'POST', body: { code } })).json();
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const token = await phoneOn(env, cookie);
   const res = await call(env, '/api/me/sessions', { method: 'DELETE', cookie });
   assert.equal((await res.json()).ended, 2);
   assert.equal((await call(env, '/api/me', { token })).status, 401);
   assert.equal((await call(env, '/api/me', { cookie })).status, 401);
 });
 
-test('sign out everywhere also cancels pairing codes and sign-in links made before it', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+test('sign out everywhere also cancels pairing codes made before it', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
   const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const realNow = Date.now;
-  Date.now = () => realNow() + 120_000;
-  try {
-    await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-    const link = email.lastToken();
-    assert.equal((await call(env, '/api/me/sessions', { method: 'DELETE', cookie })).status, 200);
-    assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code } })).status, 400);
-    assert.equal((await call(env, '/auth/verify', { method: 'POST', form: { t: link } })).status, 400);
-  } finally {
-    Date.now = realNow;
-  }
+  assert.equal((await call(env, '/api/me/sessions', { method: 'DELETE', cookie })).status, 200);
+  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code }, headers: WATCH })).status, 400);
 });
 
 test('home keeps stops only: coordinates are dropped on save', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { lat: 1.2918, lon: 103.7804, stops: ['PGP'] } } });
   const raw = db._db.prepare('SELECT json FROM profiles').get().json;
   assert.doesNotMatch(raw, /103\.78/);
@@ -898,22 +608,14 @@ test('home keeps stops only: coordinates are dropped on save', async () => {
 });
 
 test('every limit that refuses says when to try again', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const never = { limit: async () => ({ success: false }) };
   const share = 'https://nusmods.com/timetable/sem-1/share?CS2030=LAB:B1';
   const cases = [
     ['RL_PUBLIC', 'GET', '/api/status.json'],
-    ['RL_PUBLIC', 'POST', '/auth/verify', { form: { t: 'x' } }],
-    ['RL_PUBLIC', 'GET', '/auth/approve?r=x'],
-    ['RL_PUBLIC', 'POST', '/api/auth/app/poll', { body: { request: 'r', poll: 'p' } }, '10'],
-    ['RL_AUTH', 'POST', '/api/auth/login', { body: { email: INVITED } }],
-    ['RL_AUTH', 'POST', '/api/auth/code', { body: { email: INVITED, code: 'ABC123' } }],
     ['RL_ANON_IP', 'POST', '/api/auth/anon', { body: {} }],
     ['RL_ANON_IP', 'POST', '/api/auth/anon/web', { body: {} }],
-    ['RL_AUTH', 'POST', '/api/auth/app/start', { body: { email: INVITED } }],
-    ['RL_AUTH', 'POST', '/api/auth/app/code', { body: { request: 'r', poll: 'p', code: 'ABC123' } }],
-    ['RL_AUTH', 'POST', '/auth/approve', { form: { r: 'x', n: '1' } }],
     ['RL_AUTH', 'POST', '/api/pair/check', { body: { code: 'ABC123' } }],
     ['RL_AUTH', 'POST', '/api/pair', { body: { code: 'ABC123' } }],
     ['RL_AUTH', 'GET', '/api/me', { token: 'nonsense' }],
@@ -923,10 +625,10 @@ test('every limit that refuses says when to try again', async () => {
     ['RL_PAIR', 'POST', '/api/pair', { body: { code: 'ABC123' } }],
     ['RL_ME', 'GET', '/api/me', { cookie }],
   ];
-  for (const [binding, method, path, opts = {}, after = '60'] of cases) {
+  for (const [binding, method, path, opts = {}] of cases) {
     const res = await call({ ...env, [binding]: never }, path, { method, ...opts });
     assert.equal(res.status, 429, `${binding} ${method} ${path}`);
-    assert.equal(res.headers.get('retry-after'), after, `${binding} ${method} ${path}`);
+    assert.equal(res.headers.get('retry-after'), '60', `${binding} ${method} ${path}`);
   }
 });
 
@@ -943,8 +645,8 @@ test('no 429 in the API goes out without a retry-after', () => {
 });
 
 test('signed in, the map and answers are limited per account, not per IP', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const never = { limit: async () => ({ success: false }) };
   assert.equal((await call({ ...env, RL_PUBLIC: never }, '/api/campus', { cookie })).status, 200);
   const keys = [];
@@ -989,8 +691,8 @@ const LAB = {
 };
 
 test('import: limited per account, since each one fetches from NUSMods', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   withNusmods({ CS2030: LAB });
   const keys = [];
   const res = await call(
@@ -1010,8 +712,8 @@ test('import: limited per account, since each one fetches from NUSMods', async (
 });
 
 test('import: a NUSMods failure changes nothing and names the module', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   withNusmods({ CS2030: LAB });
   const ok = await call(env, '/api/me/import', {
     method: 'POST',
@@ -1036,8 +738,8 @@ test('import: a NUSMods failure changes nothing and names the module', async () 
 });
 
 test('import: nothing found is refused, not saved as an empty timetable', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: [{ day: 1, arriveByMin: 600, to: 'COM3', label: 'Gym' }] } });
   withNusmods({});
   const r = await call(env, '/api/me/import', {
@@ -1050,8 +752,8 @@ test('import: nothing found is refused, not saved as an empty timetable', async 
 });
 
 test('import: bad module codes and oversized links are rejected up front', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   withNusmods({});
   const odd = await call(env, '/api/me/import', {
     method: 'POST',
@@ -1070,8 +772,8 @@ test('import: bad module codes and oversized links are rejected up front', async
 });
 
 test('import: a link that is not a NUSMods share link, or has no modules, is a 400', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   withNusmods({});
   for (const share of [
     '',
@@ -1094,20 +796,6 @@ test('import: a link that is not a NUSMods share link, or has no modules, is a 4
   assert.equal((await call(env, '/api/me/import', { method: 'POST', cookie, body: {} })).status, 400);
 });
 
-test('email: odd characters are refused; +tags and gmail dots share one cooldown and the blocklist', async () => {
-  const { env, email } = setup();
-  assert.equal((await call(env, '/api/auth/login', { method: 'POST', body: { email: 'x,spammer@example.com' } })).status, 400);
-  assert.equal((await call(env, '/api/auth/login', { method: 'POST', body: { email: '<a>@example.com' } })).status, 400);
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: 'spammer+1@example.com' } });
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: 'Jo.Tan@gmail.com' } });
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: 'jotan+x@gmail.com' } });
-  assert.deepEqual(
-    email.sent.map((m) => m.to),
-    ['jo.tan@gmail.com'],
-    'blocked via +tag; second gmail spelling cooled down',
-  );
-});
-
 test('an unexpected error is logged and answered with a bare 500', async () => {
   const { env } = setup();
   const errors = [];
@@ -1124,25 +812,15 @@ test('an unexpected error is logged and answered with a bare 500', async () => {
 });
 
 test('oversized JSON bodies are refused', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const r = await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { places: [], junk: 'x'.repeat(70_000) } });
   assert.equal(r.status, 400);
 });
 
-test('pair/check names the account (masked) without spending the code', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const r = await call(env, '/api/pair/check', { method: 'POST', body: { code } });
-  assert.deepEqual(await r.json(), { account: 'f•••@u.nus.edu', anonymous: false });
-  assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code, name: 'p' } })).status, 200, 'still usable');
-  assert.equal((await call(env, '/api/pair/check', { method: 'POST', body: { code } })).status, 400, 'spent now');
-});
-
 test('/api/me/next carries refreshAt: the next class start while one is ahead', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   await call(env, '/api/me/profile', {
     method: 'PUT',
     cookie,
@@ -1154,29 +832,16 @@ test('/api/me/next carries refreshAt: the next class start while one is ahead', 
   assert.equal(place.refreshAt, undefined);
 });
 
-test('the sign-in page names the account and refuses a dead link up front; the cookie is __Host-', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const page = await call(env, `/auth/verify?t=${email.lastToken()}`);
-  const html = await page.text();
-  assert.match(html, /friend@u\.nus\.edu/);
-  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
-  assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
-  assert.equal((await call(env, '/auth/verify?t=nonsense')).status, 400);
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } });
-  assert.match(res.headers.get('set-cookie'), /^__Host-tm_s=.*Secure/);
-});
-
 test('only the __Host- session cookie is read', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const old = cookie.replace('__Host-tm_s=', 'tm_s=');
   assert.equal((await call(env, '/api/me', { cookie: old })).status, 401);
 });
 
 test('/api/me/next: a class carries a leave-by time, moved by the walk from home', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const put = (homeWalkMin) =>
     call(env, '/api/me/profile', {
       method: 'PUT',
@@ -1195,8 +860,8 @@ test('/api/me/next: a class carries a leave-by time, moved by the walk from home
 });
 
 test('/api/me/next between classes counts the walk from the last room to its stop', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const put = (venue) =>
     call(env, '/api/me/profile', {
       method: 'PUT',
@@ -1218,8 +883,8 @@ test('/api/me/next between classes counts the walk from the last room to its sto
 });
 
 test('/api/me/next: a slower walking pace means leaving earlier', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const m = venuesJson.venues.ARTSCTN.m;
   const put = (walkPace) =>
     call(env, '/api/me/profile', {
@@ -1244,8 +909,8 @@ test('/api/me/next: a slower walking pace means leaving earlier', async () => {
 });
 
 test('/api/me: a new account gets the full setup, then never again', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const me = async () => (await (await call(env, '/api/me', { cookie })).json()).onboarding;
   assert.equal(await me(), 'full');
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] } } });
@@ -1255,8 +920,8 @@ test('/api/me: a new account gets the full setup, then never again', async () =>
 });
 
 test('a food court works as a favourite and a destination', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const put = await call(env, '/api/me/profile', {
     method: 'PUT',
     cookie,
@@ -1273,8 +938,8 @@ test('a food court works as a favourite and a destination', async () => {
 });
 
 test('/api/me/next in your residence: "You\'re home" after the last class, leave-by in a long gap', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const ring = residencesJson.residences.PGP.areas[0];
   const [lat, lon] = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length].map((v) =>
     v.toFixed(4),
@@ -1299,8 +964,8 @@ test('/api/me/next in your residence: "You\'re home" after the last class, leave
 });
 
 test('/api/me/next from inside your residence counts your own walk to your stop', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const ring = residencesJson.residences.PGP.areas[0];
   const [lat, lon] = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length].map((v) =>
     v.toFixed(4),
@@ -1316,8 +981,8 @@ test('/api/me/next from inside your residence counts your own walk to your stop'
 });
 
 test('/api/campus lists PGP and UTown Residence first, marked common, then the rest by name', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const { residences } = await (await call(env, '/api/campus', { cookie })).json();
   const common = residences.filter((r) => r.common);
   assert.deepEqual(
@@ -1334,8 +999,8 @@ test('/api/campus lists PGP and UTown Residence first, marked common, then the r
 });
 
 test("/api/campus words a landmark's kind in the request's language, each with its own ETag", async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const en = await call(env, '/api/campus?lang=en', { cookie });
   const zh = await call(env, '/api/campus?lang=zh', { cookie });
   const deck = (body) => body.destinations.find((d) => d.code === 'THE-DECK');
@@ -1345,16 +1010,16 @@ test("/api/campus words a landmark's kind in the request's language, each with i
 });
 
 test('/api/campus gives each residence its walk in minutes, at the normal pace, never under three', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const { residences } = await (await call(env, '/api/campus', { cookie })).json();
   assert.equal(residences.find((r) => r.code === 'PGP').walkMin, 3);
   for (const r of residences) assert.equal(r.walkMin, Math.max(3, Math.round(r.walkM / WALK.speedMs / 60)), r.code);
 });
 
 test('the profile comes with its limits, wherever it is sent, and they are the ones enforced', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const want = {
     pinnedStops: 8,
     label: 60,
@@ -1397,8 +1062,8 @@ test('the profile comes with its limits, wherever it is sent, and they are the o
 });
 
 test('API keys: made on the account page, shown once, work anywhere, revocable', async () => {
-  const { env, db, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   const made = await (await call(env, '/api/me/keys', { method: 'POST', cookie, body: { name: 'My script' } })).json();
   assert.match(made.key, /^tk_/);
   assert.equal(made.hint, made.key.slice(-4));
@@ -1472,14 +1137,13 @@ test('/api/buses remembers who was let in for a while; /me and the other answers
 });
 
 test('API keys: a name is required, five at most, and a phone cannot make them', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   assert.equal((await call(env, '/api/me/keys', { method: 'POST', cookie, body: {} })).status, 400);
   for (let i = 0; i < 5; i++)
     assert.equal((await call(env, '/api/me/keys', { method: 'POST', cookie, body: { name: `k${i}` } })).status, 201);
   assert.equal((await call(env, '/api/me/keys', { method: 'POST', cookie, body: { name: 'one too many' } })).status, 409);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const { token } = await (await call(env, '/api/pair', { method: 'POST', body: { code, name: 'Phone' } })).json();
+  const token = await phoneOn(env, cookie, 'Phone');
   assert.equal((await call(env, '/api/me/keys', { method: 'POST', token, body: { name: 'from phone' } })).status, 403);
 });
 
@@ -1500,9 +1164,9 @@ test('/api/me without any token is a plain 401 and does not count as a guess', a
 test('feedback: a wrong answer is kept with the account, the operator emailed without the note, who or what, exported and deleted with it', async () => {
   const { env, email, db } = setup();
   env.ALERT_EMAIL = 'ops@example.test';
-  const cookie = await signIn(env, email);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const { token } = await (await call(env, '/api/pair', { method: 'POST', body: { code } })).json();
+  const cookie = await signIn(env);
+  giveEmail(db);
+  const token = await phoneOn(env, cookie);
   assert.equal((await call(env, '/api/me/feedback', { method: 'POST', body: { platform: 'mac' } })).status, 401);
 
   const answer = { label: 'D2 · 4 min', stop: { code: 'PGP', name: "Prince George's Park" }, quality: 'live' };
@@ -1517,7 +1181,7 @@ test('feedback: a wrong answer is kept with the account, the operator emailed wi
   assert.equal(sent.subject, 'terminus wrong answer');
   assert.match(sent.text, /Who sent it, their note and the answer they saw are on the dashboard: https:\/\/\S+\/admin$/);
   assert.match(sent.html, /href="https:\/\/[^"]+\/admin"/);
-  assert.doesNotMatch(JSON.stringify(sent), new RegExp(`It never came|${INVITED}|PGP|Prince George|D2`));
+  assert.doesNotMatch(JSON.stringify(sent), new RegExp(`It never came|${REACHABLE}|PGP|Prince George|D2`));
 
   const row = db._db.prepare('SELECT kind, note, platform, app_version, context FROM feedback').get();
   assert.deepEqual(
@@ -1538,7 +1202,8 @@ test('feedback: a reason picked from the sheet is enough on its own, said in wor
   const { env, email, db } = setup();
   env.ALERT_EMAIL = 'ops@example.test';
   env.HEALTH_TOKEN = 'operator-secret';
-  const cookie = await signIn(env, email);
+  const cookie = await signIn(env);
+  giveEmail(db);
   const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
   assert.equal((await post({ reason: 'never-came', platform: 'web', context: { label: 'D2 · 4 min' } })).status, 201);
   const sent = email.sent.at(-1);
@@ -1601,7 +1266,8 @@ test('feedback: a reason picked from the sheet is enough on its own, said in wor
 test('feedback: the iPhone app sends both kinds as platform ios; an unknown platform is refused', async () => {
   const { env, email, db } = setup();
   env.ALERT_EMAIL = 'ops@example.test';
-  const cookie = await signIn(env, email);
+  const cookie = await signIn(env);
+  giveEmail(db);
   const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
   assert.equal(
     (await post({ reason: 'never-came', platform: 'ios', appVersion: '3.0.0', context: { label: 'D2 · 4 min' } })).status,
@@ -1650,50 +1316,10 @@ test('feedback: an account without an email is asked to sign in, and nothing is 
   assert.equal(email.sent.filter((m) => m.to === 'ops@example.test').length, 0);
 });
 
-for (const [way, spend] of [
-  ['code', (email, address) => ['/api/auth/code', { body: { email: address, code: email.lastCode() } }]],
-  ['link', (email) => ['/auth/verify', { form: { t: email.lastToken() } }]],
-])
-  test(`signing in by ${way} moves the browser’s notifications to its new session, or ends them when the account is another`, async () => {
-    const { env, email, db } = setup();
-    const signInAs = async (address, cookie) => {
-      db.exec('DELETE FROM inbox_mail');
-      await call(env, '/api/auth/login', { method: 'POST', body: { email: address } });
-      const [path, sent] = spend(email, address);
-      return (await call(env, path, { method: 'POST', cookie, ...sent })).headers.get('set-cookie').split(';')[0];
-    };
-    const first = await signInAs('first@u.nus.edu');
-    const otherBrowser = await signInAs('first@u.nus.edu');
-    const elsewhere = await signInAs('elsewhere@u.nus.edu');
-    db.exec(`UPDATE sessions SET push_token = 'webpush:' || token_hash, push_lang = 'en', push_alerts = 1, push_h12 = 1,
-      live_token = 'live:' || token_hash, start_token = 'start:' || token_hash`);
-    const live = async (cookie) => (await call(env, '/api/me', { cookie })).status === 200;
-    const pushOf = async (cookie) =>
-      Object.values(
-        db._db
-          .prepare('SELECT push_token, push_lang, push_alerts, push_h12, live_token, start_token FROM sessions WHERE token_hash = ?')
-          .get(await hashToken(cookie.split('=')[1])),
-      );
-    const NONE = Array(6).fill(null);
-    const [mine, others, theirs] = [await pushOf(first), await pushOf(otherBrowser), await pushOf(elsewhere)];
-    const untouched = async () => assert.deepEqual([await pushOf(otherBrowser), await pushOf(elsewhere)], [others, theirs]);
-
-    assert.equal((await call(env, '/auth/verify', { method: 'POST', cookie: first, form: { t: 'spent' } })).status, 400);
-    assert.deepEqual([await live(first), await pushOf(first)], [true, mine], 'a link that does not work ends nothing');
-
-    const again = await signInAs('first@u.nus.edu', first);
-    assert.deepEqual([await pushOf(first), await pushOf(again)], [NONE, mine], 'the same account keeps its reminders');
-    await untouched();
-
-    const second = await signInAs('second@u.nus.edu', again);
-    assert.deepEqual([await pushOf(first), await pushOf(again), await pushOf(second)], [NONE, NONE, NONE]);
-    await untouched();
-    for (const cookie of [first, again, second, otherBrowser, elsewhere]) assert.equal(await live(cookie), true);
-  });
-
 test('feedback: validated, and capped at ten a day per account', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
+  giveEmail(db);
   const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
   assert.equal((await post({ platform: 'web' })).status, 400, 'a wrong answer needs a note');
   assert.equal((await post({ platform: 'web', context: { label: 'D2 · 4 min' } })).status, 400, 'the answer alone is not enough');
@@ -1711,21 +1337,12 @@ test('feedback: validated, and capped at ten a day per account', async () => {
 });
 
 test('/api/admin/stats: operator only; counts accounts, devices by platform and reports', async () => {
-  const { env, email } = setup();
+  const { env, db } = setup();
   env.HEALTH_TOKEN = 'operator-secret';
-  const cookie = await signIn(env, email);
+  const cookie = await signIn(env);
+  giveEmail(db);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] } } });
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  const pairRes = await worker.fetch(
-    new Request(BASE + '/api/pair', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-terminus-client': 'mac/3.12.2' },
-      body: JSON.stringify({ code, name: 'MacBook' }),
-    }),
-    env,
-    makeCtx(),
-  );
-  const { token } = await pairRes.json();
+  const token = await phoneOn(env, cookie, 'MacBook', { platform: 'mac', client: 'mac/3.12.2' });
   await call(env, '/api/me/feedback', {
     method: 'POST',
     token,
@@ -1743,63 +1360,21 @@ test('/api/admin/stats: operator only; counts accounts, devices by platform and 
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');
   const s = await res.json();
-  const { n } = env.DB._db.prepare('SELECT page_count AS n FROM pragma_page_count').get();
+  const { n } = env.DB._db.prepare('SELECT page_count - freelist_count AS n FROM pragma_page_count, pragma_freelist_count').get();
   assert.deepEqual(s.database, { bytes: n * 4096, alertBytes: 2_000_000_000, maxBytes: 10_000_000_000 });
   assert.deepEqual(s.accounts, { total: 1, active1d: 1, active7d: 1, webSessions7d: 1 });
-  assert.ok(!('apps' in s) && !('signups' in s), 'no sign-up, setup or email counts');
+  assert.ok(!('apps' in s) && !('signups' in s) && !('signInMail' in s), 'no sign-up, setup or email counts');
   assert.deepEqual(s.devices, [{ platform: 'mac', total: 1, active7: 1 }]);
   assert.equal(s.feedback.last7d, 1);
-  assert.equal(s.feedback.latest[0].email, INVITED);
+  assert.ok(!JSON.stringify(s).includes(REACHABLE), 'nobody’s address');
   assert.equal(s.feedback.latest[0].answer, 'A1 · 2 min');
   assert.equal(s.analytics, null, 'no Analytics Engine token: skipped');
 });
 
-test('a browser can use terminus without an email, and an email added later keeps its setup', async () => {
-  const { env, email } = setup();
-  const anon = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
-  assert.equal(anon.status, 201);
-  const cookie = anon.headers.get('set-cookie').split(';')[0];
-  const me = await (await call(env, '/api/me', { cookie })).json();
-  assert.equal(me.anonymous, true);
-  assert.equal(me.email, null);
-  const put = await call(env, '/api/me/profile', {
-    method: 'PUT',
-    cookie,
-    body: { home: { stops: ['PGP'] }, places: [], trips: [], manual: [] },
-  });
-  assert.equal(put.status, 200);
-
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() }, cookie });
-  assert.equal(res.status, 303);
-  const signedIn = res.headers.get('set-cookie').split(';')[0];
-  const after = await (await call(env, '/api/me', { cookie: signedIn })).json();
-  assert.equal(after.email, INVITED);
-  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie: signedIn })).json()).home, { stops: ['PGP'], residence: 'KEVII' });
-  assert.equal((await call(env, '/api/me', { cookie })).status, 401);
-});
-
-test('an email that has an account already wins over a browser without one', async () => {
-  const { env, email } = setup();
-  const owner = await signIn(env, email);
-  await call(env, '/api/me/profile', {
-    method: 'PUT',
-    cookie: owner,
-    body: { home: { stops: ['KR-MRT'] }, places: [], trips: [], manual: [] },
-  });
-  const cookie = (await call(env, '/api/auth/anon/web', { method: 'POST', body: {} })).headers.get('set-cookie').split(';')[0];
-  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] }, places: [], trips: [], manual: [] } });
-  env.DB._db.exec('DELETE FROM inbox_mail');
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() }, cookie });
-  const signedIn = res.headers.get('set-cookie').split(';')[0];
-  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie: signedIn })).json()).home, { stops: ['KR-MRT'], residence: null });
-  assert.equal((await call(env, '/api/me', { cookie })).status, 401, 'the browser account is gone');
-});
-
 test('limits hold when requests arrive all at once: API keys and feedback', async () => {
-  const { env, db, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
+  giveEmail(db);
   await Promise.all(Array.from({ length: 12 }, (_, i) => call(env, '/api/me/keys', { method: 'POST', cookie, body: { name: `k${i}` } })));
   assert.equal(db._db.prepare('SELECT count(*) AS n FROM api_keys').get().n, 5);
   await Promise.all(
@@ -1850,8 +1425,8 @@ test("a page that isn't there is the not-found page for a browser, still a 404",
 });
 
 test('profile: a save sent with If-Match is refused when another device saved first; one without is not', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const fresh = await call(env, '/api/me/profile', { cookie });
   assert.equal(fresh.headers.get('etag'), '"0"', 'never saved');
   const first = await call(env, '/api/me/profile', { method: 'PUT', cookie, ifMatch: '"0"', body: { home: { stops: ['PGP'] } } });
@@ -1882,8 +1457,8 @@ test('profile: a save sent with If-Match is refused when another device saved fi
 });
 
 test('a one-off trip added while another device saves is not lost, nor is the other save', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   const tomorrow = new Date(Date.now() + 8 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
   const add = (to, atMin) => call(env, '/api/me/once', { method: 'POST', cookie, body: { to, atMin, date: tomorrow } });
   assert.equal((await add('COM3', 600)).status, 200);
@@ -1919,8 +1494,8 @@ test('a one-off trip added while another device saves is not lost, nor is the ot
 });
 
 test('D1 down: the answers and /me say 503 with Retry-After; one dropped query is tried again', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const log = console.error;
   console.error = () => {};
   const prepare = env.DB.prepare;
@@ -1966,8 +1541,8 @@ test('D1 down: the answers and /me say 503 with Retry-After; one dropped query i
 });
 
 test('a last_seen update that fails is logged, and the request still answers', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   db._db.prepare('UPDATE sessions SET last_seen = ?').run(Date.now() - 86_400_000);
   const errors = [];
   const log = console.error;
@@ -1986,25 +1561,6 @@ test('a last_seen update that fails is logged, and the request still answers', a
     errors.some((e) => e.startsWith('last_seen not updated')),
     errors.join('\n'),
   );
-});
-
-test('a code whose sign-in fails part way can be typed again', async () => {
-  const { env, email, db } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const code = email.lastCode();
-  const batch = db.batch;
-  db.batch = async () => {
-    throw new Error('D1_ERROR: Network connection lost.');
-  };
-  const log = console.error;
-  console.error = () => {};
-  try {
-    assert.ok((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code } })).status >= 500);
-  } finally {
-    db.batch = batch;
-    console.error = log;
-  }
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code } })).status, 200);
 });
 
 test('only an unreachable D1 counts as an outage; a fault in the query stays a 500', () => {
@@ -2046,8 +1602,8 @@ test('an email send that hangs fails after MAIL_TIMEOUT_MS, as a failed send doe
 });
 
 test('a one-off trip on a date that does not exist is a 400, not a server error', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   for (const date of ['2026-13-01', '2026-02-30', '2026-10-45']) {
     const res = await call(env, '/api/me/once', { method: 'POST', cookie, body: { to: 'COM3', atMin: 600, date } });
     assert.equal(res.status, 400, date);
@@ -2055,8 +1611,8 @@ test('a one-off trip on a date that does not exist is a 400, not a server error'
 });
 
 test('no client is sent half a character, from a profile saved with one or from a cut', async () => {
-  const { env, email, db } = setup();
-  const cookie = await signIn(env, email);
+  const { env, db } = setup();
+  const cookie = await signIn(env);
   const tram = '\u{1f68b}';
   const halves = /\\ud[89a-f]/i;
   const day = new Date(Date.now() + 8 * 3_600_000).getUTCDay();
@@ -2107,7 +1663,7 @@ test('deleting an account, or signing out everywhere, reads no whole table', asy
   };
   await user('/api/me');
   await user('/api/me/sessions');
-  assert.ok(asked.size >= 7, [...asked].join('\n'));
+  assert.ok(asked.size >= 5, [...asked].join('\n'));
   for (const sql of asked) {
     const plan = db._db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(sql.match(/\?/g) ?? []).map(() => 'x'));
     assert.deepEqual(
@@ -2130,8 +1686,8 @@ test('a form on another site cannot start an account, from a browser that sends 
 });
 
 test('a form on another site cannot sign a visitor out, from a browser that sends no Sec-Fetch-Site', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const out = async (headers) =>
     worker.fetch(new Request(`${BASE}/api/auth/logout`, { method: 'POST', headers: await naming(env, headers) }), env, makeCtx());
   for (const origin of ['https://evil.example', 'null']) {
@@ -2158,8 +1714,8 @@ const importing = async (env, cookie, link = 'CS2030=LAB:B1', query = '') => {
 };
 
 test('import: a class placed by hand is not asked about again, and takes its new end time', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const placed = { day: 1, arriveByMin: 600, endMin: 720, to: 'COM3', label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' };
   const gym = { day: 1, arriveByMin: 600, endMin: 660, to: 'KV', label: 'Gym', venue: '' };
   withNusmods({ CS2030: lessonAt('NOWHERE-01') });
@@ -2179,8 +1735,8 @@ test('import: a class placed by hand is not asked about again, and takes its new
 });
 
 test('import: two classes in one slot with different ends are two, and a stop for one is not taken from the other', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const placed = { day: 1, arriveByMin: 600, endMin: 660, to: 'COM3', label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' };
   const [shorter, longer] = ['1100', '1200'].map((end) => lessonAt('NOWHERE-01', end).semesterData[0].timetable[0]);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: [placed] } });
@@ -2190,8 +1746,8 @@ test('import: two classes in one slot with different ends are two, and a stop fo
 });
 
 test('import: a changed end is carried only when one lesson and one placed class are left to match, in any order', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   const until = (endMin, to = 'COM3') => ({ day: 1, arriveByMin: 600, endMin, to, label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' });
   const lesson = (end) => lessonAt('NOWHERE-01', end).semesterData[0].timetable[0];
   for (const [ends, placed, asked, kept] of [
@@ -2209,8 +1765,8 @@ test('import: a changed end is carried only when one lesson and one placed class
 });
 
 test('import: a timetable that is all online says so, in both languages, and changes nothing', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   withNusmods({ CS2030: lessonAt('E-Learn_C') });
   const en = await importing(env, cookie);
   assert.deepEqual(
@@ -2226,14 +1782,14 @@ test('import: a timetable that is all online says so, in both languages, and cha
 });
 
 test('import: a link for a semester that has ended still needs a re-import', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
+  const { env } = setup();
+  const cookie = await signIn(env);
   withNusmods({ CS2030: lessonAt('COM3-0120') });
   const now = await importing(env, cookie);
   assert.deepEqual([now.needsReimport, now.reimportReason], [false, null]);
   installGlobals(makeFetch(), Date.parse('2026-12-28T02:00:00Z'));
   withNusmods({ CS2030: lessonAt('COM3-0120') });
-  const late = await signIn(env, email);
+  const late = await signIn(env);
   const ended = await importing(env, late);
   assert.deepEqual([ended.status, ended.needsReimport, ended.reimportReason], [200, true, 'ended']);
   const me = await (await call(env, '/api/me', { cookie: late })).json();

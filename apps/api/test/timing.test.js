@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { API_KEY, installGlobals, makeAnalytics, makeCtx, makeEnv, makeFetch, makeKV, withApiKey } from './_stubs.mjs';
-import { makeD1, makeEmail } from './_d1.mjs';
+import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { openSession } from '../src/accounts/accounts.ts';
 import { openApiSpec } from '../src/openapi.ts';
@@ -29,12 +29,10 @@ async function setup() {
   installGlobals(makeFetch({ byStop: { PGP: [{ name: 'D2', arrivalTime: '4', nextArrivalTime: '14', passengers: 'low' }] } }));
   const env = await withApiKey({
     ...makeEnv(makeKV(), makeAnalytics()),
-    EMAIL: makeEmail(),
-    EMAIL_FROM: 'x@example.test',
     HEALTH_TOKEN: 'op',
   });
   const now = Date.now();
-  env.DB._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'you@u.nus.edu', ?, ?)").run(now, now);
+  env.DB._db.prepare("INSERT INTO users (id, created, last_seen) VALUES ('u', ?, ?)").run(now, now);
   const bearer = { authorization: `Bearer ${await openSession(env.DB, 'u', 'device', 'Phone', now)}` };
   const call = async (path, { body, ...init } = {}) => {
     const ctx = makeCtx();
@@ -100,39 +98,24 @@ test('calls side by side count their time once, and work nobody waits for counts
 });
 
 const SECRET_ROUTES = [
-  '/api/auth/login',
-  '/api/auth/code',
   '/api/auth/anon',
   '/api/auth/anon/web',
-  '/api/auth/app/start',
-  '/api/auth/app/poll',
-  '/api/auth/app/code',
-  '/api/auth/app/merge',
   '/api/auth/logout',
   '/api/pair',
   '/api/pair/check',
   '/api/admin/passkey/signin',
 ];
 
-test('a route that takes an email, a code or a token says nothing of its time, whatever it answers', async () => {
+test('a route that takes a code or a token says nothing of its time, whatever it answers', async () => {
   const { bearer, call } = await setup();
   for (const path of SECRET_ROUTES) {
-    for (const body of [{}, { email: 'you@u.nus.edu', code: '222222' }, { email: 'nobody@u.nus.edu', code: '222222' }]) {
+    for (const body of [{}, { code: '222222' }]) {
       const res = await call(path, { method: 'POST', body, headers: bearer });
       assert.notEqual(res.status, 404, path);
       assert.equal(res.headers.get('server-timing'), null, `${path} ${res.status}`);
     }
     for (const status of [200, 201, 400, 401, 403, 429, 500, 503]) assert.equal(exposureOf(path, status), 'none', `${path} ${status}`);
   }
-});
-
-test('signing in with a known address and an unknown one answers alike, header for header', async () => {
-  const { call } = await setup();
-  const names = async (email) => {
-    const res = await call('/api/auth/login', { method: 'POST', body: { email } });
-    return [res.status, [...res.headers.keys()], await res.text()];
-  };
-  assert.deepEqual(await names('you@u.nus.edu'), await names('nobody@u.nus.edu'));
 });
 
 test('a refused token or key learns nothing from the header, and a failed request only the total', async () => {
@@ -153,7 +136,7 @@ test('each API request writes one row: its route, method, status class, times an
   const { env, bearer, call } = await setup();
   await call('/api/me/profile?lat=1.2966', { headers: bearer });
   await call('/api/me/devices/0b9f3c2e', { method: 'DELETE', headers: bearer });
-  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
+  await call('/api/pair', { method: 'POST', body: { code: 'ABCDEF' } });
   await call('/api/you@u.nus.edu', { method: 'BREW' });
   await call('/robots.txt');
   await call('/api/me', { method: 'OPTIONS' });
@@ -163,7 +146,7 @@ test('each API request writes one row: its route, method, status class, times an
     [
       ['/api/me/profile', 'GET', '2xx'],
       ['/api/me/devices/{id}', 'DELETE', '4xx'],
-      ['/api/auth/login', 'POST', '2xx'],
+      ['/api/pair', 'POST', '4xx'],
       ['other', 'other', '4xx'],
     ],
   );

@@ -1,4 +1,4 @@
-import { BAD_TOKEN_429, RETRY_AFTER, errorResponse, slowDown } from './openapi/parts.ts';
+import { RETRY_AFTER, errorResponse, slowDown } from './openapi/parts.ts';
 import { paths } from './openapi/paths.ts';
 import { components } from './openapi/components.ts';
 import { type Tagged, tagged } from './http.ts';
@@ -18,7 +18,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
       description: [
         'Arrival times for the NUS internal shuttle buses, returned as short text ready to display.',
         '',
-        'Every endpoint is under `/api`, apart from `/map/*`, `/download/*`, the two pages a sign-in email links to (`/auth/verify` and `/auth/approve`) and these docs.',
+        'Every endpoint is under `/api`, apart from `/map/*`, `/download/*` and these docs.',
         '',
         'For a signed-in account or a paired device, `/api/me/next` returns a `label` (for example `D2 · 4 min`) and a one-line `detail`. Clients ' +
           'show these as they are instead of formatting times themselves, so every client shows the same text.',
@@ -31,7 +31,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         'Every answer has a `quality` field. When the upstream feed is down, the API returns the last cached ' +
           'answer with its original `asOf` time, or says that live times are unavailable.',
         '',
-        'Arrivals, buses and campus data need an API key: sign in at /account, create one under API keys, and send it in the ' +
+        'Arrivals, buses and campus data need an API key: open /account, create one under API keys, and send it in the ' +
           '`x-api-key` header (or as a bearer token). A signed-in session or a paired device works too. Without one they answer 401. Each key ' +
           'is limited to 60 requests a minute, and a request with no valid key to 60 a minute from its IP address. Arrivals are cached for 15 seconds per stop, so repeated requests ' +
           'for the same stop do not reach the NUS feed. Please do not poll many stops in bulk.',
@@ -41,7 +41,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         '',
         'A browser shares one session cookie between its tabs, so a request signed in by the cookie says which account it is for: send the `accountTag` from GET /api/me ' +
           'as `x-terminus-account`. A request that changes anything, or ends or replaces the session, is refused with 412 unless it names the account the cookie is for, ' +
-          'so a page left open on one account never acts on another. The forms on the two pages a sign-in email links to (`/auth/verify` and `/auth/approve`) are not checked, since a plain form cannot send a header. ' +
+          'so a page left open on one account never acts on another. ' +
           'A read under `/api/me/` is checked when it names an account, and GET /api/me/export must name one, in the header or, for a link, as `?account=`. Bearer tokens belong to one account and need not send it.',
         '',
         'When the account database cannot be reached for a moment, any call that needs a key or a session answers 503 with ' +
@@ -53,7 +53,7 @@ export function openApiSpec(origin: string): Record<string, unknown> {
     tags: [
       { name: 'Stops', description: 'Per-stop arrivals and static campus data.' },
       { name: 'Service', description: 'Health and configuration.' },
-      { name: 'Account', description: 'Sign in on the account page, or pair a device with a code from it.' },
+      { name: 'Account', description: 'Start an account in an app or a browser, or pair a watch with a code.' },
       { name: 'Map', description: 'The campus street map, for MapLibre. Open, like the website.' },
       { name: 'Downloads', description: 'The apps, and what their update checks read.' },
     ],
@@ -107,9 +107,7 @@ type Documented = { security?: Security; parameters?: unknown[]; responses: Reco
 
 const SECURITY: Record<Caller, Security> = {
   anyone: [],
-  anyoneOrApp: [{}, { bearer: [] }],
   anyoneOrSession: [{}, { bearer: [] }, { cookie: [] }],
-  app: [{ bearer: [] }],
   session: [{ bearer: [] }, { cookie: [] }],
   web: [{ cookie: [] }],
 };
@@ -130,9 +128,9 @@ function withCommonErrors(spec: Record<string, unknown>): Record<string, unknown
           ? { ...outdated, description: `${outdated.description} Or: ${OTHER_ACCOUNT_412}` }
           : errorResponse(OTHER_ACCOUNT_412, OTHER_ACCOUNT_EXAMPLE);
       }
-      if (own || policy?.caller === 'app') {
+      if (own) {
         r['401'] ??= NO_SESSION_401;
-        r['429'] ??= own ? ACCOUNT_429 : BAD_TOKEN_429;
+        r['429'] ??= ACCOUNT_429;
       }
       if (own && method !== 'get')
         r['403'] = r['403'] ? { ...r['403'], description: `${r['403'].description} Or: ${CROSS_SITE}` } : errorResponse(CROSS_SITE);

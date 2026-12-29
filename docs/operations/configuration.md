@@ -45,7 +45,7 @@ from Singapore on 23 December 2026.
 Update the resource IDs in the config, D1 migration commands in
 [package.json](../../apps/api/package.json) and KV IDs used by
 [operator alerts](../../apps/api/src/ops/monitor.ts). Set your own
-[domains and email links](addresses.md). Email Sending requires Workers
+[domains](addresses.md). Email Sending requires Workers
 Paid and an onboarded sender domain. Set `EMAIL_FROM` and
 `allowedSenderAddresses` accordingly.
 
@@ -118,5 +118,5 @@ one can answer once with its previous value while refreshing.
 
 Older identified versions get HTTP 426 on protected routes. A prerelease
 sorts before its release. Missing or malformed versions and platforms
-without a minimum pass. Sign-in, pairing, sign-out, removing push and
+without a minimum pass. Starting an account, pairing, sign-out, removing push and
 deleting the account remain available.

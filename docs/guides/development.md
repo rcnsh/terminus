@@ -8,13 +8,12 @@ pnpm install
 node apps/api/scripts/dev/dev-stub.mjs
 ```
 
-Open [localhost:8787](http://localhost:8787). Sign in with `you@u.nus.edu`
-and the code in the terminal. Reuse the session while testing. Repeated
-sign-ins can look successful without printing another code during the
-cooldown. Restarting the stub resets the database.
+Open [localhost:8787/__stub/session](http://localhost:8787/__stub/session)
+to sign the browser in as the test rider and land in the app. Restarting
+the stub resets the database.
 
 The test rider lives at PGP and has GEA1000 at UTown in 50 minutes.
-Three buses travel each route, moving every 18 seconds. Pair a device
+Three buses travel each route, moving every 18 seconds. Pair a watch
 with `TEST67`, `TEST78` or `TEST89`.
 
 ## Pick a scenario
@@ -64,6 +63,7 @@ cached answers and feed gates.
 | POST | `at?t=<ISO>`, `hours?real=1`, `reset` | Set time, use real hours, or restore startup clock and hours |
 | POST | `class?in=N` | Move the test class |
 | POST | `timelapse?minutes=N` | Name the stub's service date for the recorder, then advance and record fake buses. Count its calls with `feeds`. |
+| GET | `session` | Sign the browser in as the test rider and open the app |
 | POST | `session` | Create a test session for a debug client. Keep its token private. |
 
 ## Run a client

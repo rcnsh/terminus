@@ -25,7 +25,6 @@ or beta.terminus.run. A dashboard session lasts 12 hours in that tab and cannot 
 | `cron <step>` errors | The dashboard lists failed steps separately from busy routes. Look for `clean-up:` plus the table group. A failure in one step needn't stop the others. |
 | Shuttle times down | Check the cause and last success. Code `10009` means the app version was refused. Check the automatic update before changing `config:appVersion`. |
 | Only map positions missing | The live-bus endpoint can fail independently of arrivals. Check its breaker before assuming a campus-wide outage. |
-| Sign-in emails refused | Check which [share](../adr/0038-sign-in-emails-in-shares.md) is full. For sustained abuse see the [human check recovery steps](../adr/0034-the-website-has-no-human-check.md). |
 | Classes appear during recess | Check `cron calendar` and coverage of the academic year. The calendar refreshes weekly. Beyond its coverage, imported classes for unlisted terms repeat every week. |
 | Slow card | Compare the `next` and `request` rows in [analytics](analytics.md), then check [phase timings](#where-a-requests-time-goes). |
 | Late push | Look for `trip wake failed` in the Worker's logs before changing [wake behaviour](../internals/notifications.md). |
@@ -74,7 +73,7 @@ paired watches accumulate.
 | `api_keys` | 2,122 | `MAX_KEYS`, web sessions only |
 | `users`, `pair_codes` | 210 | one row each |
 
-An anonymous account can pair up to five watches. Each adds a session. Feedback needs an email.
+An account can pair up to five watches. Each adds a session. Feedback is refused from an account with no email.
 
 ### Keep the cron within its budget
 
@@ -96,7 +95,7 @@ minimum-version copy. [Rollback precautions](deployment.md#settings-copies-and-t
 
 Read `Server-Timing` in milliseconds. `cold` marks an isolate's first
 request. The [route policy](../../apps/api/src/routes.ts) hides details
-on sensitive routes. Sign-in, operator requests and 401, 403 and 429
+on sensitive routes. Starting an account, pairing, sign-out, operator requests and 401, 403 and 429
 responses omit the header. The operator still has the `request` row.
 
 | Phase | Interpretation |

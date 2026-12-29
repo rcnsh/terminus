@@ -5,7 +5,7 @@ import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeDurableObjects,
 import { makeD1, makeEmail } from './_d1.mjs';
 import { unlessStuck } from './_waits.mjs';
 import { serviceAccount } from './_keys.mjs';
-import { cookieFor, pairPhone, send } from './_caller.mjs';
+import { cookieFor, phoneOn, send } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
@@ -59,7 +59,7 @@ async function setup({ push = true, wrap = (f) => f, extra = {}, ae } = {}) {
   const call = (path, { lang, ...options } = {}) => send(env, path, { ...options, headers: lang ? { 'accept-language': lang } : {} });
   const cookie = await cookieFor(env);
   await call('/api/me/profile', { method: 'PUT', cookie, body: PROFILE });
-  const pair = (name) => pairPhone(env, cookie, name);
+  const pair = (name) => phoneOn(env, cookie, name);
   const phone = await pair('Pixel');
   const mac = await pair('MacBook');
   const tablet = await pair('Galaxy Tab');

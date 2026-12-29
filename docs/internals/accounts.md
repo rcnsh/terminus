@@ -1,137 +1,45 @@
-# Accounts, sign-in and saved setup
+# Accounts, pairing and saved setup
 
-An installation can use terminus before its owner gives an email
-address. That first profile already belongs to a D1 user. Signing in
-later can add an address to that same user or move the rider to another
-account. The difference determines which devices stay signed in and
-which timetable survives.
+Nobody signs in with an email address. An installation starts an
+anonymous account of its own, and the devices joined to it share one
+profile. [Decision 0041](../adr/0041-no-email-addresses.md)
 
 [me.ts](../../apps/api/src/accounts/me.ts) handles requests.
 [accounts.ts](../../apps/api/src/accounts/accounts.ts) holds the session
-and profile writes. [applogin.ts](../../apps/api/src/accounts/applogin.ts)
-handles approval and joining accounts. For request and response shapes
+and profile writes. For request and response shapes
 see [OpenAPI](https://terminus.run/docs).
 
 ## Ways in
 
 ```mermaid
 flowchart TD
-    A[Start without email] --> B[Anonymous user and session]
-    W[Browser sign-in] --> M[Email with code and link]
-    M --> C[Enter code or confirm on link page]
-    P[App sign-in] --> R[Request and private poll token]
-    R --> E[Email with code and approval link]
-    E --> U[Enter code in app]
-    E --> V[Enter app's match number on approval page]
-    V --> Q[App collects approved request]
-    U --> D[Spend proof and create session in D1]
-    C --> D
-    Q --> D
-    B -->|Existing setup| D
-    D --> H[Web cookie or device bearer token]
+    A[First run of an app or browser] --> B[Anonymous user and session in D1]
+    B --> H[Web cookie or device bearer token]
     S[Signed-in device] --> K[One-use pairing code]
-    K --> J[Join that account on another device]
+    K --> J[Watch joins that account]
+    J --> H
 ```
 
-A new anonymous account has a null email. Its response includes account
+A new account has a null email. Its response includes account
 and profile data and the initial profile version `"0"`. The app can
 start setup with no extra read. Anonymous creation has separate limits
 of 60 per IP and 300 overall per minute, leaving room for many students
 on one network. Workers rate-limit bindings count approximately within
-each Cloudflare location. The D1 counters below have different scope.
+each Cloudflare location.
 
-### Email in a browser
+### Spending a code exactly once
 
-A request for a sign-in email creates no account. The address is proved
-when a code or link is spent. The email puts its six digits in the
-subject too. Digits 2–9 avoid ambiguous characters and work with phone
-autofill. In October 2026 an iPhone offered an unusable code when the
-mail included letters. Device names in mail omit model numbers that
-could be mistaken for a code.
-
-A link first shows the full address and a confirmation button. A masked
-address could hide that a forwarded link belongs to someone else.
-Only the button's POST spends the link. Outlook can open a link before
-the intended recipient does. A successful code response can carry the
-existing setup as well as the cookie. Failure to read that setup must
-not lose the cookie after the code has been spent.
-
-### Email in an app
-
-The app keeps the request ID and a private polling secret. It displays
-a two-digit match number. The user can enter the emailed code directly
-in the app. On another device, the approval page asks for the number
-shown in the app. A wrong match cancels the request. "This wasn't me"
-also pauses app sign-ins for that inbox for six hours. Web sign-in and
-pairing remain separate ways in.
-
-The app polls every three seconds. The approved request yields a device
-token once. The polling secret, code and link are different values.
-The device that requested an email cannot approve itself just by polling.
-The request and browser link each last fifteen minutes. A code has five
-tries. The daily limit of 20 wrong entries per address spans app and web
-and resets at midnight **UTC**. A link can still work after that limit.
-
-[Sign-in timing](../../apps/api/test/signin-timing.test.js),
-[held requests](../../apps/api/test/held-expiry.test.js) and
-[wrong-code tests](../../apps/api/test/wrong-codes.test.js) cover
-important boundaries. Read the time after receiving the body on
-sign-in, approval and pairing. A request opened just before expiry
-cannot hold a code open by sending its body slowly.
-
-### Spending proof exactly once
-
-Guard every related D1 statement with the same live proof. Consume the
-link, code, approved app request or pairing code in the batch that
-creates the session. Two simultaneous redemptions must yield only one
-session. A failed batch leaves the sign-in recoverable. A poll can then
-return pending and the app can collect on its next attempt.
+Guard every related D1 statement with the same live code. Consume the
+pairing code in the batch that creates the session. Two simultaneous
+redemptions must yield only one session. A failed batch leaves the code
+usable. Read the time after receiving the body: a request opened just
+before expiry cannot hold a code open by sending its body slowly. See
+[held requests](../../apps/api/test/held-expiry.test.js).
 
 [afterwards.ts](../../apps/api/src/afterwards.ts) keeps work alive
-across a client disconnect. Finish a mail claim, its send or rollback,
-a device-added email, a hold, and the cleanup after joining or deleting
-accounts. Protect the part of a sign-in that spends the proof. Starting
-that protection too early could consume an abandoned poll and issue
-a token nobody receives. An account deletion already requested can
-finish even after another sign-in. See
+across a client disconnect. An account deletion already requested
+finishes, with its Trip object cleared. See
 [abandoned requests](../../apps/api/test/abandoned.test.js).
-
-## Which setup survives?
-
-`hasSetup` checks for home stops, imported or manual classes, or
-favourites. A language preference, pinned stops or one-off trips alone
-don't count. Joining keeps the pinned stops and coming one-off trips of
-both sides, up to the profile's limits, the surviving setup's first.
-When an app signs in from the original anonymous session, follow this
-table.
-
-| Situation | App outcome | Result |
-| --- | --- | --- |
-| No user yet for this email | `added-email` | Keep the anonymous user and add the verified address |
-| Email already registered, device has no setup | `signed-in` | Use the existing account and remove the anonymous user |
-| Only the device has setup and it fits | `moved-setup` | Copy the profile into the existing account and remove the anonymous user |
-| Both have setup or the device's setup cannot move automatically | `choose` | Keep both until the rider chooses which setup to keep |
-
-A sign-in with no eligible anonymous user can create a new account
-(`created`) or sign in to an existing one. Browser sign-in follows
-`claimEmail`. It can fill an empty account from a browser's setup, but
-if both have setup the existing account wins. An oversized profile
-that would need copying is left behind.
-
-For the app's explicit choice, require both sessions. Recheck them in
-the batch that copies any chosen setup and removes the anonymous
-account. The first choice to land wins. `sessions.joined` records
-the choice and a hash of the old token so repeating the same choice
-after a lost response succeeds. A conflicting choice cannot reverse
-it. An oversized choice gets 413. A 400 has a different meaning to
-older clients. See [join tests](../../apps/api/test/join.test.js)
-and [profile limits](../../apps/api/test/profile-cap.test.js).
-
-Adding an email ends other sessions, invalidates outstanding pairing
-codes and closes already approved access that could otherwise be
-collected later. An unapproved request still requires the inbox.
-Folding the anonymous user into another account moves its feedback
-and clears its [Trip object](trips.md). A watch must be paired again.
 
 ## Back from setup to the welcome screen
 
@@ -148,86 +56,26 @@ Even saving a clock preference makes `/api/me` stop suggesting setup.
 | [iPhone](../../apps/ios/Tests/SetupTests.swift) | Pause on every cold launch. Resume on the saved step, which is cleared for another account. |
 | [Web](../../apps/web/test/web-start.test.js) | Reload restores active or paused status only for the same session. Another tab can change the cookie. |
 
-**Signing in** waits for creation, imports and saves before
-[merging](#which-setup-survives). If creation fails, proceed without a
-token. If import fails, keep the token. If saving fails, stop to protect
-unsaved answers. A [creation limit](#ways-in) must still allow sign-in
-and pairing.
-
-**Pairing a phone** keeps the other account’s setup. Confirm before
-discarding answers. Store the new token before calling `/api/auth/app/merge`
-to remove the anonymous account. The [60-day sweep](#deletion-and-retention)
-covers failures.
+A [creation limit](#ways-in) must still allow pairing.
 
 ## Pairing and ownership
 
 A pairing code is valid once for ten minutes. A new code replaces the
 account's previous code. Delete only that user's old codes on issuance
 and recheck the session in the write. The cron handles expired codes
-for everyone else. Checking a code shows a masked account address
-before joining. Because any live code could match, checking and redeeming
+for everyone else. Because any live code could match, checking and redeeming
 share a per-IP limit and a 60-per-minute overall limit per location.
 
-A paired device joining an account with email triggers a device-added
-email. Pairing is the way in that did not require reading the inbox.
-For an anonymous account, only a watch client (`ios-watch/<version>`)
-can check or redeem the code. It reports iOS as its platform and carries
-a separate watch flag. The account can have up to five paired watches.
-A sixth gets 409, which suggests signing out a watch no longer used, or
-adding an email, which signs out every watch.
+Only a watch client (`ios-watch/<version>`) can check or redeem a code.
+Anything else is told the code is wrong or has expired. A watch reports
+iOS as its platform and carries a separate watch flag. The account can
+have up to five paired watches. A sixth gets 409, which suggests signing
+out a watch no longer used.
 
-Without an inbox, the starting session controls the account. A paired
-session can sign itself out. It cannot remove other devices, issue
-codes, delete the account, add an address or merge the account into
-another. If it signs in separately, it leaves the original account
-alone. See [pairing](../../apps/api/test/pair-codes.test.js) and
-[adding email](../../apps/api/test/added-email.test.js) tests.
-
-## Why a code may not arrive
-
-The account address is trimmed and lower-cased. `inboxKey` strips
-plus tags, treats googlemail.com as gmail.com and ignores dots at
-Gmail. Send mail to the submitted address after normalisation.
-Use the inbox identity for shared budgets and holds. A blocklist
-entry can target the address or inbox.
-
-[mailshare.ts](../../apps/api/src/accounts/mailshare.ts) reserves
-capacity separately for browser and app, and within each for new
-and known addresses. Each of the four shares has 30 messages per
-minute. Each new-address share also has a UTC-day limit of 300 on
-stable and 50 on beta. Existing users can still sign in after the
-new-address budget runs out. Cloudflare's own sending quota applies
-across these shares.
-
-One inbox gets one email a minute and ten an hour across both clients.
-`takeEmail` claims the inbox, stores the link or request and counts it
-together in D1. Only the winner of simultaneous claims asks for the
-minute share. An undecided claim holds the inbox for 30 seconds.
-A refused share rolls back the claim, link and count. An isolate
-remembers a full new-address share for five seconds to avoid repeatedly
-holding inboxes for mail that cannot go out.
-
-| What happened | What remains |
-| --- | --- |
-| Provider accepted the send | Keep the proof and count the inbox and day |
-| Claim was over five seconds old before handover | Skip sending, remove the proof and release inbox and daily capacity. Count a late failure |
-| Provider refused the send | Remove the proof and release inbox and daily capacity. The typed address still spends an hourly attempt |
-| No answer within 20 seconds | Remove the proof but keep inbox and daily charges. Delivery may still finish with a dead link |
-
-That last distinction is important when a student receives an unusable
-code after a service interruption. The Email binding cannot cancel a
-send. Log only safe error names and codes. Plain text and the lazily
-loaded [HTML mail](../../apps/api/src/site/mail.ts) must agree.
-
-The web form can return the same success response whether or not mail
-was sent. `busy` reflects aggregate form traffic and daily capacity.
-When busy, sending happens behind the reply. App sign-in can say that
-new addresses have exhausted the day. This reveals a difference between
-new and existing users in that case. See
-[ADR 0038](../adr/0038-sign-in-emails-in-shares.md),
-[inbox rules](../../apps/api/test/inbox-rule.test.js),
-[share tests](../../apps/api/test/signin-shares.test.js) and
-[monitoring](../operations/monitoring.md).
+The starting session controls the account. A paired session can sign
+itself out. It cannot remove other devices, issue codes or delete the
+account. See [pairing](../../apps/api/test/pair-codes.test.js) and
+[account access](../../apps/api/test/account-holds.test.js) tests.
 
 ## Sessions and access
 
@@ -237,17 +85,16 @@ rejects conflicting duplicates. Only spaces and tabs before a name are
 ignored. Broader Unicode trimming can confuse a different cookie with the
 host-only one. Changes that use cookies check `Sec-Fetch-Site` when present.
 A sibling site such as beta is a different origin. Older browsers without
-that header rely on JSON content types for sign-in and an origin check for
-logout. The emailed confirmation forms have weaker protection there because
-their no-referrer pages can post with a null origin.
+that header rely on JSON content types for starting an account and an
+origin check for logout.
 
 A browser session lasts 30 days. An account check renews it below
-23 days remaining. For a user with email, sign in again after 180
-days regardless of use. Anonymous accounts lack another way back in.
+23 days remaining, for as long as it is used, because an account has no
+other way back in.
 Device sessions use bearer tokens and expire after 90 days idle.
 `last_seen` normally changes at most once an hour, or at once when
 the reported client changes. Signing out everywhere also invalidates
-unspent links, pairing codes and uncollected app approvals.
+unspent pairing codes.
 
 [API keys](../../apps/api/src/accounts/access.ts) grant access to
 shared answers only. They cannot read or change the owner's profile.
@@ -299,25 +146,15 @@ See [profile text](../../apps/api/test/profile-text.test.js),
 
 ## Deletion and retention
 
-Account deletion must account for every copy of an address, including
-hashes. Update `deleteAccount`, the privacy pages and
-[account hash tests](../../apps/api/test/account-hashes.test.js)
-together when adding one. Expiries below can be followed by a wait
-for the next [sweep](../../apps/api/src/ops/sweeps.ts).
+Deleting an account deletes its row in `users` and, by cascade, every row
+that belongs to it. Update the privacy pages and the list in the
+[account access tests](../../apps/api/test/account-holds.test.js) when
+adding a table. Expired rows can wait for the next
+[sweep](../../apps/api/src/ops/sweeps.ts).
 
-| Store outside `users` | Data | Normal lifetime |
-| --- | --- | --- |
-| `magic_links`, `login_requests` | Address | Up to 15 minutes of sign-in validity |
-| `inbox_mail` | Inbox and address hashes | One hour |
-| `wrong_codes` | Address hash | Until midnight UTC |
-| KV `held:` | Inbox hash | Six hours after a denial |
-| `feedback.reply_to` | Legacy address, written briefly in October 2026 | 30 days with the report |
-| `blocklist` | Address or inbox | Until removed manually, survives account deletion |
-
-Inbox-wide deletion applies to the inbox counts and hold. Other aliases
-expire independently. A feedback note can itself contain user-entered
-details. A failed hold deletion retries after 1.5 seconds, then logs
-the failure and leaves the hold to expire.
+`users.email`, `users.email_added`, `sessions.joined` and
+`feedback.reply_to` stay in the schema and nothing writes them.
+A feedback note can itself contain user-entered details.
 
 [Idle cleanup](../../apps/api/src/ops/monitor.ts) removes anonymous
 accounts unused for 60 days. At most nine slices of 500 run per

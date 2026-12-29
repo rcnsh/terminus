@@ -22,9 +22,9 @@ export function components(): Record<string, unknown> {
         type: 'http',
         scheme: 'bearer',
         description:
-          'A device token (from `/api/pair`, `/api/auth/anon` or an app’s sign-in), on every route that takes a bearer token. On the answer routes (Answers and Stops) an API key works too; on `/api/me` routes it does not: an API key opens only the answers.',
+          'A device token (from `/api/pair` or `/api/auth/anon`), on every route that takes a bearer token. On the answer routes (Answers and Stops) an API key works too; on `/api/me` routes it does not: an API key opens only the answers.',
       },
-      cookie: { type: 'apiKey', in: 'cookie', name: '__Host-tm_s', description: 'Set by signing in on the account page.' },
+      cookie: { type: 'apiKey', in: 'cookie', name: '__Host-tm_s', description: 'Set by `/api/auth/anon/web`.' },
       operator: {
         type: 'apiKey',
         in: 'header',
@@ -1014,7 +1014,7 @@ export function components(): Record<string, unknown> {
             enum: ['auto', 'en', 'zh'],
             default: 'auto',
             description:
-              "The language terminus writes in: answers, cards, emails and errors. `auto` follows each request's `Accept-Language` (any `zh*` is Simplified Chinese); `?lang=en|zh` on a request overrides it, and a set `lang` here overrides both.",
+              "The language terminus writes in: answers, cards and errors. `auto` follows each request's `Accept-Language` (any `zh*` is Simplified Chinese); `?lang=en|zh` on a request overrides it, and a set `lang` here overrides both.",
           },
           clock: {
             type: 'string',
@@ -1087,7 +1087,7 @@ export function components(): Record<string, unknown> {
             type: 'object',
             readOnly: true,
             description:
-              'Sent with the profile (GET and PUT /api/me/profile, a new account, the import, the merge): the limits the server enforces, so an app’s fields and pickers stop where it does. Ignored when sent back.',
+              'Sent with the profile (GET and PUT /api/me/profile, a new account, the import): the limits the server enforces, so an app’s fields and pickers stop where it does. Ignored when sent back.',
             required: ['pinnedStops', 'label', 'places', 'placeLabel', 'homeStops', 'homeWalkMin', 'trips', 'usual', 'once'],
             properties: {
               pinnedStops: { type: 'integer', example: 8, description: 'Most stops in `pinnedStops`.' },
@@ -1111,8 +1111,8 @@ export function components(): Record<string, unknown> {
         type: 'object',
         required: ['email', 'anonymous', 'kind', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
         properties: {
-          email: { type: ['string', 'null'] },
-          anonymous: { type: 'boolean', description: 'No email yet: an app’s first launch, or "Use terminus in this browser only".' },
+          email: { type: 'null', description: 'Always null: an account has no email.' },
+          anonymous: { type: 'boolean', description: 'Always true.', example: true },
           kind: { type: 'string', enum: ['web', 'device'] },
           needsReimport: { type: 'boolean' },
           reimportReason: { type: ['string', 'null'] },
@@ -1641,7 +1641,7 @@ export function components(): Record<string, unknown> {
               publicBuses: { type: 'boolean', description: 'LTA DataMall, for the public buses.' },
               analytics: { type: 'boolean' },
               accounts: { type: 'boolean', description: 'The account database.' },
-              email: { type: 'boolean', description: 'Sign-in and other emails can be sent.' },
+              email: { type: 'boolean', description: 'Reports and alerts can be emailed to the operator.' },
               alerts: { type: 'boolean', description: 'Feed alerts are emailed to the operator.' },
               pushAndroid: { type: 'boolean' },
               pushWeb: { type: 'boolean' },

@@ -20,7 +20,7 @@ the [local stub](../guides/development.md#run-a-client).
 
 ## Where do links go?
 
-Emailed links go to `PUBLIC_ORIGIN`, falling back to https://terminus.run.
+Links in operator mail go to `PUBLIC_ORIGIN`, falling back to https://terminus.run.
 [Site origin](../../apps/api/src/origin.ts)
 
 Each host needs platform association files. Android serves `assetlinks.json`

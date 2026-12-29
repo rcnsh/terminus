@@ -20,7 +20,7 @@ async function world() {
   installGlobals(makeFetch({ byStop: { PGP: D2, PGPR: D2, UTOWN: D2 } }));
   const env = { ...makeEnv(), DB: makeD1() };
   env.TRIPS = makeDurableObjects(Trip, () => env);
-  env.DB._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'you@u.nus.edu', ?, ?)").run(FROZEN_NOW, FROZEN_NOW);
+  env.DB._db.prepare("INSERT INTO users (id, created, last_seen) VALUES ('u', ?, ?)").run(FROZEN_NOW, FROZEN_NOW);
   env.DB._db.prepare("INSERT INTO profiles VALUES ('u', ?, 1)").run(JSON.stringify(PROFILE));
   const device = { authorization: `Bearer ${await openSession(env.DB, 'u', 'device', 'Phone', FROZEN_NOW)}` };
   const web = { cookie: `${SESSION_COOKIE}=${await openSession(env.DB, 'u', 'web', null, FROZEN_NOW)}` };
@@ -55,7 +55,7 @@ const ROUTES = [
   { method: 'POST', path: '/api/me/signal', body: { kind: 'skipped' }, trips: 1, statements: 1 },
   { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 1, statements: 1 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },
-  { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 6 },
+  { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 2 },
 ];
 
 for (const { method, path, as = 'device', body, trips, statements, copies = 0 } of ROUTES) {

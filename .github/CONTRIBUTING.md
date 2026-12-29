@@ -14,8 +14,8 @@ pnpm install
 node apps/api/scripts/dev/dev-stub.mjs
 ```
 
-Open [localhost:8787](http://localhost:8787) and sign in as `you@u.nus.edu`
-with the code printed in your terminal. The **Now** tab shows when to leave
+Open [localhost:8787/__stub/session](http://localhost:8787/__stub/session)
+to sign in as the test rider. The **Now** tab shows when to leave
 for class. To try a tighter connection, [move the class earlier][].
 
 ## Make a change

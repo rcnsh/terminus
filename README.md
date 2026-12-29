@@ -94,8 +94,8 @@ pnpm lint
 node apps/api/scripts/dev/dev-stub.mjs
 ```
 
-Open [localhost:8787](http://localhost:8787) and sign in as `you@u.nus.edu`
-with the code printed in the terminal. No feed keys needed.
+Open [localhost:8787/__stub/session](http://localhost:8787/__stub/session)
+to sign in as the test rider. No feed keys needed.
 [Stub options and screenshots](docs/guides/development.md) ·
 [Contributing](.github/CONTRIBUTING.md)
 

@@ -537,54 +537,14 @@ export function paths(): Record<string, unknown> {
         },
       },
     },
-    '/api/auth/login': {
-      post: {
-        tags: ['Account'],
-        summary: 'Email a sign-in code and link',
-        description:
-          'Emails a 6-digit sign-in code and a sign-in link to the address. The reply is the same whether or not the address is blocked, has an account or was emailed at all. ' +
-          'Addresses with no account share a number of emails a minute and a day; past it they are sent none. Addresses with an account have a share of their own. ' +
-          'One email per address per minute and ten an hour, an app sign-in’s included. Either the code (`/api/auth/code`) or the link signs in, once, within 15 minutes.',
-        operationId: 'login',
-        requestBody: jsonBody(
-          {
-            type: 'object',
-            required: ['email'],
-            properties: {
-              email: { type: 'string', format: 'email' },
-              next: { type: 'string', enum: ['/app/'], description: 'Signing in from the web app: the link goes back to it.' },
-            },
-          },
-          { email: 'you@u.nus.edu' },
-        ),
-        responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              ok: { type: 'boolean' },
-              message: { type: 'string' },
-              busy: {
-                type: 'boolean',
-                description:
-                  'Many are signing in, or the day’s emails to new addresses are used up, so an email may not come. It never depends on the address sent, nor on any asked for before.',
-              },
-            },
-          }),
-          '400': errorResponse('Not an email address.'),
-          '403': errorResponse('The request came from another site.'),
-          '429': { ...errorResponse('Too many attempts from this IP.'), headers: RETRY_AFTER },
-          '502': errorResponse('The email could not be sent. Try again later.', { error: 'could not send the email, try again later' }),
-        },
-      },
-    },
     '/api/auth/anon': {
       post: {
         tags: ['Account'],
         summary: 'Start without an account',
         description:
-          "An app's first launch: creates an account with no email and returns a device token for it, so the app can use `/api/me` " +
-          'straight away. Feedback needs an email first, and making or revoking API keys and signing out everywhere are done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
-          'Add an email later with `/api/auth/app/start`. Deleted after 60 days unused.',
+          "An app's first launch: creates an account and returns a device token for it, so the app can use `/api/me` " +
+          'straight away. Making or revoking API keys and signing out everywhere are done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
+          'Deleted after 60 days unused.',
         operationId: 'anon',
         requestBody: jsonBody(
           {
@@ -604,8 +564,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Start without an account, in a browser',
         description:
-          'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Takes a JSON body only, which may be empty. ' +
-          "Signing in with an email from that browser (`/api/auth/code` or the link) adds the email to it, or switches to the email's account if it has one.",
+          'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Takes a JSON body only, which may be empty.',
         operationId: 'anonWeb',
         requestBody: jsonBody({ type: 'object' }, {}),
         responses: {
@@ -619,175 +578,13 @@ export function paths(): Record<string, unknown> {
         },
       },
     },
-    '/api/auth/app/start': {
-      post: {
-        tags: ['Account'],
-        summary: 'Sign in an app, approved from the email',
-        description:
-          'Emails a code to type into the app, and a link to approve it from another device by typing the number the app shows (returned here). ' +
-          'Send the anonymous token (if the app has one) as `Authorization: Bearer` to keep its setup. Then poll `/api/auth/app/poll`. ' +
-          'One email per address per minute and ten an hour, a website sign-in’s included; a request lasts 15 minutes. After “This wasn’t me” on the approval page, the address takes no app sign-ins for 6 hours (403).',
-        operationId: 'appStart',
-        requestBody: jsonBody(
-          {
-            type: 'object',
-            required: ['email'],
-            properties: {
-              email: { type: 'string', format: 'email' },
-              name: { type: 'string', maxLength: 40 },
-              platform: { type: 'string', enum: ['android', 'mac', 'ios'] },
-            },
-          },
-          { email: 'you@u.nus.edu', name: 'MacBook Air' },
-        ),
-        responses: {
-          '201': created({
-            type: 'object',
-            properties: {
-              request: { type: 'string' },
-              poll: { type: 'string' },
-              match: { type: 'integer', example: 47 },
-              expires: { type: 'string', format: 'date-time' },
-            },
-          }),
-          '400': errorResponse('Not an email address.'),
-          '403': errorResponse(
-            'The address turned an app sign-in down in the last 6 hours (“This wasn’t me”). Pair the device from the website instead, or, when the request came from an account without an email, add the email later.',
-          ),
-          '409': errorResponse('This device is already signed in.'),
-          '429': {
-            ...errorResponse(
-              'An email went to this address in the last minute, too many attempts, or too many app sign-in emails this minute. Or, with a `Retry-After` of 1 since pairing and starting without an email need no wait: ten emails were asked for to this address in the last hour, or the day’s emails for addresses with no account are used up until 00:00 UTC (addresses with an account are still emailed).',
-            ),
-            headers: RETRY_AFTER,
-          },
-          '502': errorResponse('The email could not be sent. Try again later.', { error: 'could not send the email, try again later' }),
-        },
-      },
-    },
-    '/api/auth/app/poll': {
-      post: {
-        tags: ['Account'],
-        summary: 'Wait for the approval',
-        description:
-          'Every 3 seconds while the app shows the number. `approved` comes once, with the token; after that the request is spent. ' +
-          '`outcome` says what happened to the accounts; `choose` means both this device and the account have a setup, and the app should ask which to keep and call `/api/auth/app/merge`.',
-        operationId: 'appPoll',
-        requestBody: jsonBody({
-          type: 'object',
-          required: ['request', 'poll'],
-          properties: { request: { type: 'string' }, poll: { type: 'string' } },
-        }),
-        responses: {
-          '200': ok({
-            type: 'object',
-            required: ['status'],
-            properties: {
-              status: { type: 'string', enum: ['pending', 'approved', 'denied', 'expired'] },
-              token: { type: 'string' },
-              email: { type: 'string' },
-              outcome: { type: 'string', enum: ['created', 'added-email', 'signed-in', 'moved-setup', 'choose'] },
-            },
-          }),
-          '400': errorResponse('No `request` or `poll`.', { error: 'send request and poll' }),
-          '429': {
-            ...slowDown('Polled too often from this IP: over 60 polls and codes a minute. Wait for `Retry-After` (10 seconds).'),
-            headers: { 'Retry-After': { ...RETRY_AFTER['Retry-After'], schema: { type: 'integer', example: 10 } } },
-          },
-        },
-      },
-    },
-    '/api/auth/app/code': {
-      post: {
-        tags: ['Account'],
-        summary: 'Confirm with the code from the email',
-        description:
-          'The 6-digit code from the `/api/auth/app/start` email, typed into the app. Right, it answers like an approved poll, with the token. ' +
-          'Five wrong codes end the request. The link in the same email (choosing the number) is the alternative.',
-        operationId: 'appCode',
-        requestBody: jsonBody({
-          type: 'object',
-          required: ['request', 'poll', 'code'],
-          properties: { request: { type: 'string' }, poll: { type: 'string' }, code: { type: 'string' } },
-        }),
-        responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              status: { type: 'string', enum: ['approved'] },
-              token: { type: 'string' },
-              email: { type: 'string' },
-              outcome: { type: 'string', enum: ['created', 'added-email', 'signed-in', 'moved-setup', 'choose'] },
-            },
-          }),
-          '400': errorResponse(
-            'No `request` or `poll`, a wrong code (`status: pending`), too many wrong codes or a request cancelled from the email (`denied`), or an old request (`expired`). ' +
-              'After 20 wrong codes for the address in a day (UTC), every code is refused as a wrong one is (`status: pending`) until the next day; the email’s link still works.',
-          ),
-          '429': {
-            ...errorResponse(
-              'Too many codes tried from this IP (over 10 a minute), or over 60 polls and codes a minute from it (then `Retry-After` is 10).',
-            ),
-            headers: RETRY_AFTER,
-          },
-        },
-      },
-    },
-    '/api/auth/app/merge': {
-      post: {
-        tags: ['Account'],
-        summary: 'Keep one setup after signing in',
-        description:
-          "After a `choose` outcome, with the new token as the session: `keep: 'device'` replaces the account's setup with the one " +
-          "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. " +
-          "Pinned stops and coming one-off trips of both are kept either way, up to their limits, the kept setup's first. The anonymous account is deleted either way. " +
-          'The first answer counts: sent again with the same tokens it gets the same 200, and the other one then changes nothing and gets the 400.',
-        operationId: 'appMerge',
-        requestBody: jsonBody({
-          type: 'object',
-          required: ['anon', 'keep'],
-          properties: { anon: { type: 'string' }, keep: { type: 'string', enum: ['account', 'device'] } },
-        }),
-        responses: {
-          '200': ok({ type: 'object', properties: { ok: { type: 'boolean' }, profile: { $ref: '#/components/schemas/Profile' } } }),
-          '400': errorResponse('No `anon` or `keep`, or `anon` is not an anonymous account (any more, once the other answer was given).'),
-          '413': TOO_BIG,
-        },
-      },
-    },
-    '/api/auth/code': {
-      post: {
-        tags: ['Account'],
-        summary: 'Sign in with an emailed code',
-        description:
-          'Spends the code from the `/api/auth/login` email and sets the web session cookie. A code dies after 5 wrong guesses; the link in the same email still works. ' +
-          'The reply carries what `GET /api/me` and `GET /api/me/profile` say for the account, so the page needs neither.',
-        operationId: 'signInCode',
-        requestBody: jsonBody(
-          {
-            type: 'object',
-            required: ['email', 'code'],
-            properties: { email: { type: 'string', format: 'email' }, code: { type: 'string' } },
-          },
-          { email: 'you@u.nus.edu', code: '482735' },
-        ),
-        responses: {
-          '200': ok({ type: 'object', required: ['ok'], properties: { ok: { type: 'boolean' }, ...SETUP } }),
-          '400': errorResponse(
-            'Wrong or expired code, or no code sent: the answer is the same. After 20 wrong codes for the address in a day (UTC) every code is refused until the next day, and the email’s link still works.',
-          ),
-          '403': errorResponse('The request came from another site.'),
-          '429': { ...errorResponse('Too many attempts from this IP.'), headers: RETRY_AFTER },
-        },
-      },
-    },
     '/api/pair': {
       post: {
         tags: ['Account'],
         summary: 'Pair a device',
         description:
           'Exchanges the 6-character code shown on the account page for a device token. Send the token as ' +
-          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until it is revoked on the account page, or until it goes 90 days unused. Codes work once, for 10 minutes. The account’s owner is emailed to say a device was added. A code from an account without an email is taken only from the watch app (`x-terminus-client: ios-watch/<version>`); from anything else it is a wrong code, so a code sent as a link can’t pair someone’s phone to a stranger’s account.',
+          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until it is revoked on the account page, or until it goes 90 days unused. Codes work once, for 10 minutes. A code is taken only from the watch app (`x-terminus-client: ios-watch/<version>`); from anything else it is a wrong code, so a code sent as a link can’t pair someone’s phone to a stranger’s account.',
         operationId: 'pair',
         requestBody: jsonBody(
           {
@@ -803,17 +600,14 @@ export function paths(): Record<string, unknown> {
               },
             },
           },
-          { code: 'K7QX4M', name: 'Pixel 8', platform: 'android' },
+          { code: 'K7QX4M', name: 'Apple Watch', platform: 'ios' },
         ),
         responses: {
           '200': ok({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
           '400': errorResponse('Wrong or expired code.'),
-          '409': errorResponse(
-            'An account without an email already has 5 watches. Signing one out makes room. Adding an email lifts the limit but signs out every watch.',
-            {
-              error: 'this account already has 5 watches; sign out on one you no longer use, or add an email and pair them all again',
-            },
-          ),
+          '409': errorResponse('The account already has 5 watches. Signing one out makes room.', {
+            error: 'this account already has 5 watches; sign out on one you no longer use',
+          }),
           '429': {
             ...errorResponse('Too many attempts from this IP, or too many pairing attempts for everyone this minute.'),
             headers: RETRY_AFTER,
@@ -824,9 +618,9 @@ export function paths(): Record<string, unknown> {
     '/api/pair/check': {
       post: {
         tags: ['Account'],
-        summary: 'Whose code is this',
+        summary: 'Whether a code works',
         description:
-          'Shows which account a pairing code belongs to, masked, without spending it. Apps ask before pairing from a link. An anonymous account has no address to show: `account` is then "an account without an email", in the language asked for, and `anonymous` is true. Only the watch app (`x-terminus-client: ios-watch/<version>`) can pair with such a code, so to anything else it is a wrong code.',
+          'Checks a pairing code without spending it. No account has an address to show: `account` is "an account without an email", in the language asked for, and `anonymous` is true. Only the watch app (`x-terminus-client: ios-watch/<version>`) can pair with a code, so to anything else it is a wrong code.',
         operationId: 'pairCheck',
         requestBody: jsonBody({ type: 'object', required: ['code'], properties: { code: { type: 'string' } } }, { code: 'K7QX4M' }),
         responses: {
@@ -834,8 +628,8 @@ export function paths(): Record<string, unknown> {
             type: 'object',
             required: ['account', 'anonymous'],
             properties: {
-              account: { type: 'string', description: 'The masked address, or words to show in its place.', example: 'j•••@u.nus.edu' },
-              anonymous: { type: 'boolean', description: 'The account has no email.', example: false },
+              account: { type: 'string', description: 'Words to show for the account.', example: 'an account without an email' },
+              anonymous: { type: 'boolean', description: 'Always true.', example: true },
             },
           }),
           '400': errorResponse('Wrong or expired code.'),
@@ -1249,7 +1043,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Report a wrong answer',
         description:
-          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. Only for an account with an email (signed in), so the operator can reply. Kept with your account for 30 days (in the export, deleted with it); the operator is emailed the reason, the app and its version, never your note, your address or the answer. Up to ten a day.',
+          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. Only for an account with an email, which no account can be given, so every new account gets 403. Kept with your account for 30 days (in the export, deleted with it); the operator is emailed the reason, the app and its version, never your note or the answer. Up to ten a day.',
         operationId: 'sendFeedback',
         requestBody: jsonBody(
           {
@@ -1288,7 +1082,7 @@ export function paths(): Record<string, unknown> {
           '201': created({ type: 'object', properties: { ok: { type: 'boolean' }, id: { type: 'string' } } }),
           '400': errorResponse('Missing or invalid field (no reason and an empty note, too); the message names it.'),
           '401': errorResponse('No valid session.'),
-          '403': errorResponse('An anonymous account: sign in with an email first.'),
+          '403': errorResponse('The account has no email.'),
           '409': errorResponse('Ten reports already today.', { error: "that's a lot of reports for one day; thanks, try again tomorrow" }),
           '429': { ...errorResponse('Too many requests from this account.'), headers: RETRY_AFTER },
         },
@@ -1519,15 +1313,12 @@ export function paths(): Record<string, unknown> {
       delete: {
         tags: ['Account'],
         summary: 'Delete the account',
-        description:
-          'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email can delete itself from its app.',
+        description: 'Deletes the account and everything kept for it, today’s trip included, and signs out every device.',
         operationId: 'deleteMe',
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '401': errorResponse('No valid session.'),
-          '403': errorResponse(
-            'An account with an email: delete it from the account page. Or a device paired to an account without an email: only the device that started the account can delete it.',
-          ),
+          '403': errorResponse('A paired device: only the device that started the account can delete it.'),
         },
       },
     },
@@ -1536,18 +1327,16 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Download your data',
         description:
-          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, sign-in requests, and today’s trip. ' +
+          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, and today’s trip. ' +
           'Signed in by the cookie, it must name the account, unlike other reads: in `x-terminus-account`, or as `?account=` for a link. Naming none, or another one, is refused with 412.',
         operationId: 'meExport',
         responses: {
           '200': ok({
             type: 'object',
             properties: {
-              email: { type: ['string', 'null'] },
               created: { type: ['string', 'null'], format: 'date-time' },
               lastSeen: { type: ['string', 'null'], format: 'date-time' },
               startedIn: { type: ['string', 'null'], description: 'Where the account was made: the website, or an app.' },
-              emailAdded: { type: ['string', 'null'], format: 'date-time' },
               profile: {
                 type: ['object', 'null'],
                 description: 'The profile as saved (see GET /api/me/profile); null before the first save.',
@@ -1593,19 +1382,6 @@ export function paths(): Record<string, unknown> {
                     },
                     created: { type: 'string', format: 'date-time' },
                     lastSeen: { type: 'string', format: 'date-time' },
-                    expires: { type: ['string', 'null'], format: 'date-time' },
-                  },
-                },
-              },
-              signInRequests: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    device: { type: 'string' },
-                    platform: { type: ['string', 'null'] },
-                    status: { type: 'string' },
-                    created: { type: ['string', 'null'], format: 'date-time' },
                     expires: { type: ['string', 'null'], format: 'date-time' },
                   },
                 },
@@ -1667,7 +1443,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Make a pairing code',
         description:
-          'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). Any signed-in account can make one, an anonymous one too. It works once, for 10 minutes, and a new code replaces the one before. A device added with it emails the account, when the account has an email. On an anonymous account only the device that started it makes codes, and only the watch app can redeem them.',
+          'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). It works once, for 10 minutes, and a new code replaces the one before. Only the device that started the account makes codes, and only the watch app can redeem them.',
         operationId: 'pairCode',
         responses: {
           '200': ok({
@@ -1678,7 +1454,7 @@ export function paths(): Record<string, unknown> {
             },
           }),
           '401': errorResponse('No valid session.'),
-          '403': errorResponse('A device paired to an account without an email: only the device that started the account makes codes.'),
+          '403': errorResponse('A paired device: only the device that started the account makes codes.'),
         },
       },
     },
@@ -1736,94 +1512,15 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Remove a device',
         description:
-          'Signs the device out. Any device of the account can remove any other, or itself. On an account without an email only the device that started it can, so a paired watch can’t cut off the phone and keep the account; the watch signs itself out with `/api/auth/logout`.',
+          'Signs the device out. Only the device that started the account can, so a paired watch can’t cut off the phone and keep the account; the watch signs itself out with `/api/auth/logout`.',
         operationId: 'removeDevice',
         parameters: [
           { name: 'id', in: 'path', required: true, description: 'The `id` from `GET /api/me/devices`.', schema: { type: 'string' } },
         ],
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
-          '403': errorResponse(
-            'A device paired to an account without an email: only the device that started the account can remove devices.',
-          ),
+          '403': errorResponse('A paired device: only the device that started the account can remove devices.'),
           '404': errorResponse('No such device.'),
-        },
-      },
-    },
-    '/auth/verify': {
-      get: {
-        tags: ['Account'],
-        summary: 'The sign-in link',
-        description:
-          'Where the link in the `/api/auth/login` email goes. An HTML page naming the account, with a button that posts the form below; opening the link spends nothing, because mail scanners open every link.',
-        operationId: 'verifyPage',
-        parameters: [{ name: 't', in: 'query', required: true, description: 'The token from the email.', schema: { type: 'string' } }],
-        responses: {
-          '200': { description: 'The sign-in page.', content: { 'text/html': {} } },
-          '400': { description: 'The link has expired or was used.', content: { 'text/html': {} } },
-        },
-      },
-      post: {
-        tags: ['Account'],
-        summary: 'Sign in with the link',
-        description:
-          'The page’s form. Spends the token, sets the web session cookie and goes to the account page. Only from the site’s own pages.',
-        operationId: 'verify',
-        requestBody: {
-          required: true,
-          content: {
-            'application/x-www-form-urlencoded': {
-              schema: { type: 'object', required: ['t'], properties: { t: { type: 'string' }, next: { type: 'string', enum: ['app'] } } },
-            },
-          },
-        },
-        responses: {
-          '303': { description: 'Signed in: on to the account page.' },
-          '400': { description: 'The link has expired or was used.', content: { 'text/html': {} } },
-          '403': errorResponse('The form was posted from another site.'),
-        },
-      },
-    },
-    '/auth/approve': {
-      get: {
-        tags: ['Account'],
-        summary: 'Approve an app’s sign-in',
-        description:
-          'Where the link in the `/api/auth/app/start` email goes. An HTML page asking for the number the app shows, and a "This wasn’t me" button.',
-        operationId: 'approvePage',
-        parameters: [{ name: 'r', in: 'query', required: true, description: 'The request from the email.', schema: { type: 'string' } }],
-        responses: {
-          '200': { description: 'The approval page.', content: { 'text/html': {} } },
-          '400': { description: 'The request has expired.', content: { 'text/html': {} } },
-          '429': slowDown('Too many requests from this IP. Wait for `Retry-After`.'),
-        },
-      },
-      post: {
-        tags: ['Account'],
-        summary: 'Type the number',
-        description:
-          'The page’s form: the right number approves the app’s sign-in (its next `/api/auth/app/poll` gets the token); a wrong one, or `none`, cancels it (`none` also stops app sign-ins to the address for 6 hours). Only from the site’s own pages.',
-        operationId: 'approve',
-        requestBody: {
-          required: true,
-          content: {
-            'application/x-www-form-urlencoded': {
-              schema: {
-                type: 'object',
-                required: ['r', 'n'],
-                properties: { r: { type: 'string' }, n: { type: 'string', description: 'The number typed, or `none`.' } },
-              },
-            },
-          },
-        },
-        responses: {
-          '200': { description: 'Approved, or cancelled with `none`.', content: { 'text/html': {} } },
-          '400': {
-            description: 'The wrong number (the sign-in is cancelled), or the request has expired.',
-            content: { 'text/html': {} },
-          },
-          '403': errorResponse('The form was posted from another site.'),
-          '429': { ...errorResponse('Too many attempts from this IP.'), headers: RETRY_AFTER },
         },
       },
     },
@@ -1954,26 +1651,6 @@ export function paths(): Record<string, unknown> {
                 },
               },
               accounts: { type: 'object', additionalProperties: { type: 'integer' } },
-              signInMail: {
-                type: 'array',
-                description:
-                  'Sign-in emails since 00:00 UTC by share: `known` (the website, addresses with an account), `new` (the website, other addresses), `app` (an app, other addresses), `app-known` (an app, addresses with an account). A share with none is left out.',
-                items: {
-                  type: 'object',
-                  properties: {
-                    share: { type: 'string', enum: ['known', 'new', 'app', 'app-known'] },
-                    sent: { type: 'integer' },
-                    refused: { type: 'integer', description: 'At least this many: counting stops at 30 a minute.' },
-                    lastRefused: { type: ['string', 'null'], format: 'date-time' },
-                    failed: {
-                      type: 'integer',
-                      description:
-                        'Asked for and not sent: Cloudflare refused it or did not answer, or the database or rate limiter took over five seconds first.',
-                    },
-                    lastFailed: { type: ['string', 'null'], format: 'date-time' },
-                  },
-                },
-              },
               devices: {
                 type: 'array',
                 items: {

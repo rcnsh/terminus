@@ -86,7 +86,7 @@ test('security headers: every response; CSP on HTML only; /docs may load unpkg',
   assert.match(csp['connect-src'], / https:\/\/cloudflareinsights\.com( |$)/);
   const docs = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), '/docs');
   assert.match(docs.headers.get('content-security-policy'), /unpkg/);
-  assert.equal(withSecurityHeaders(new Response(''), '/auth/verify').headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(withSecurityHeaders(new Response(''), '/pair/').headers.get('referrer-policy'), 'no-referrer');
 });
 
 test('the CSP: workers only from our own files, on every page', async () => {

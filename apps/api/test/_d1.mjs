@@ -89,13 +89,5 @@ export function makeEmail() {
       sent.push(msg);
       return { messageId: `stub-${sent.length}` };
     },
-    lastToken() {
-      const m = /\/auth\/verify\?t=([A-Za-z0-9_-]+)/.exec(sent.at(-1)?.text ?? '');
-      return m ? m[1] : null;
-    },
-    lastCode() {
-      const m = /(?:sign-in code is|登录验证码是) ([A-Z0-9]{6})/.exec(sent.at(-1)?.text ?? '');
-      return m ? m[1] : null;
-    },
   };
 }

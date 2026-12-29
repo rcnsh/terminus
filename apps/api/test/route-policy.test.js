@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
-import { makeD1, makeEmail } from './_d1.mjs';
+import { makeD1 } from './_d1.mjs';
 import { BASE } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { SESSION_COOKIE, accountTag, hashToken } from '../src/accounts/accounts.ts';
@@ -10,7 +10,7 @@ import { openApiSpec } from '../src/openapi.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { ACCOUNT_OPERATIONS, isOwn, limitedPerIp, namesAccount, operationAt, policyOf } from '../src/routes.ts';
 
-const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_ANON', 'RL_ANON_IP', 'RL_PAIR', 'RL_MAIL'];
+const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_ANON', 'RL_ANON_IP', 'RL_PAIR'];
 const COOKIE = { cookie: `${SESSION_COOKIE}=web-token` };
 const DEVICE = { authorization: 'Bearer device-token' };
 const PAIRED = { authorization: 'Bearer paired-token' };
@@ -77,8 +77,6 @@ async function ask(route, { headers = {}, body = {}, block, d1Fails = 0 } = {}) 
   const env = {
     ...makeEnv(makeKV({ 'config:minClient': { android: '3.0.0' } })),
     DB,
-    EMAIL: makeEmail(),
-    EMAIL_FROM: 'x@example.test',
     TRIPS: makeDurableObjects(Trip),
     ...Object.fromEntries(
       LIMITERS.map((name) => [
@@ -92,17 +90,16 @@ async function ask(route, { headers = {}, body = {}, block, d1Fails = 0 } = {}) 
       ]),
     ),
   };
-  const form = path.startsWith('/auth/');
   const ctx = makeCtx();
   const res = await worker.fetch(
     new Request(BASE + path, {
       method,
       headers: {
         'cf-connecting-ip': '1.2.3.4',
-        'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json',
+        'content-type': 'application/json',
         ...headers,
       },
-      ...(method === 'GET' || method === 'HEAD' ? {} : { body: bodyThatSays(steps, form ? '' : JSON.stringify(body)), duplex: 'half' }),
+      ...(method === 'GET' || method === 'HEAD' ? {} : { body: bodyThatSays(steps, JSON.stringify(body)), duplex: 'half' }),
     }),
     env,
     ctx,
@@ -126,48 +123,53 @@ const quietly = async (run) => {
 const IP = '1.2.3.4';
 const PUB = `RL_PUBLIC pub:${IP}`;
 const PAIRING = [`RL_AUTH pair:${IP}`, 'RL_PAIR pair:global'];
-const SIGN_IN = [
-  ['POST /api/auth/login', 400, [`RL_AUTH login:${IP}`, 'body']],
-  ['POST /api/auth/code', 400, [`RL_AUTH code:${IP}`, 'body']],
-  ['GET /auth/verify', 400, [PUB]],
-  ['POST /auth/verify', 400, [PUB, 'body']],
+const WAYS_IN = [
   ['POST /api/auth/anon', 201, [`RL_ANON_IP anon:${IP}`, 'RL_ANON anon:global', 'body', 'd1']],
   ['POST /api/auth/anon/web', 201, [`RL_ANON_IP anon:${IP}`, 'body', 'RL_ANON anon:global', 'd1']],
-  ['POST /api/auth/app/start', 400, [`RL_AUTH appstart:${IP}`, 'body']],
-  ['POST /api/auth/app/poll', 400, [`RL_PUBLIC poll:${IP}`, 'body']],
-  ['POST /api/auth/app/code', 400, [`RL_PUBLIC poll:${IP}`, `RL_AUTH appcode:${IP}`, 'body']],
-  ['GET /auth/approve', 400, [PUB]],
-  ['POST /auth/approve', 400, [`RL_AUTH approve:${IP}`, 'body']],
   ['POST /api/pair', 400, [...PAIRING, 'body']],
   ['POST /api/pair/check', 400, [...PAIRING, 'body']],
 ];
 
-test('each way to sign in or pair asks its own limiters, in order, before or after it reads the body', async () => {
-  for (const [route, status, steps] of SIGN_IN) {
+test('each way in asks its own limiters, in order, before or after it reads the body', async () => {
+  for (const [route, status, steps] of WAYS_IN) {
     const got = await ask(route);
     assert.deepEqual([got.status, got.steps], [status, steps], route);
   }
 });
 
-test('a limiter that refuses stops a sign-in there, and says how long to wait', async () => {
-  for (const [route, , steps] of SIGN_IN)
+test('a limiter that refuses stops it there, and says how long to wait', async () => {
+  for (const [route, , steps] of WAYS_IN)
     for (const [i, step] of steps.entries()) {
       if (!step.startsWith('RL_')) continue;
       const got = await ask(route, { block: step.slice(step.indexOf(' ') + 1) });
-      const wait = step.includes(' poll:') ? '10' : '60';
-      assert.deepEqual([got.status, got.wait, got.steps], [429, wait, steps.slice(0, i + 1)], `${route}: ${step}`);
+      assert.deepEqual([got.status, got.wait, got.steps], [429, '60', steps.slice(0, i + 1)], `${route}: ${step}`);
     }
 });
 
-test('a method an emailed page or the setup has no use for is still counted against the address', async () => {
-  assert.deepEqual((await ask('PUT /auth/verify')).steps, [PUB]);
-  assert.deepEqual((await ask('PUT /auth/approve')).steps, []);
-  assert.deepEqual((await ask('PUT /api/auth/login')).steps, []);
-  for (const route of ['PUT /auth/verify', 'PUT /auth/approve', 'PUT /api/auth/login']) assert.equal((await ask(route)).status, 401, route);
+const EMAIL_SIGN_IN = [
+  '/api/auth/login',
+  '/api/auth/code',
+  '/auth/verify',
+  '/auth/approve',
+  '/api/auth/app/start',
+  '/api/auth/app/poll',
+  '/api/auth/app/code',
+  '/api/auth/app/merge',
+];
+
+test('nothing answers where email sign-in was', async () => {
+  for (const path of EMAIL_SIGN_IN)
+    for (const method of ['GET', 'POST'])
+      for (const headers of [{}, NAMED, DEVICE]) {
+        const got = await ask(`${method} ${path}`, { headers, body: { email: 'you@u.nus.edu', code: '222222' } });
+        const signedOut = path.startsWith('/api/') && headers !== NAMED && headers !== DEVICE;
+        assert.equal(got.status, signedOut ? 401 : 404, `${method} ${path}`);
+        assert.equal(got.res.headers.get('set-cookie'), null, path);
+      }
 });
 
-const SETS_A_SESSION = ['/auth/verify', '/auth/approve', '/api/auth/logout', '/api/auth/login', '/api/auth/code', '/api/auth/anon/web'];
-const SETS_NONE = ['/api/auth/anon', '/api/auth/app/start', '/api/auth/app/poll', '/api/auth/app/code', '/api/pair', '/api/pair/check'];
+const SETS_A_SESSION = ['/api/auth/logout', '/api/auth/anon/web'];
+const SETS_NONE = ['/api/auth/anon', '/api/pair', '/api/pair/check'];
 
 test('another site is refused where a session is set or ended, whoever it sends, and elsewhere only with the cookie', async () => {
   for (const method of ['POST', 'PUT', 'DELETE'])
@@ -176,7 +178,7 @@ test('another site is refused where a session is set or ended, whoever it sends,
         const got = await ask(`${method} ${path}`, { headers: { ...CROSS, ...headers } });
         assert.deepEqual([got.status, got.steps], [403, []], `${method} ${path} ${JSON.stringify(headers)}`);
       }
-  for (const path of [...SETS_NONE, '/api/auth/app/merge', '/api/me/push', '/api/me/keys', '/api/me/nothing']) {
+  for (const path of [...SETS_NONE, '/api/me/push', '/api/me/keys', '/api/me/nothing']) {
     const byCookie = await ask(`POST ${path}`, { headers: { ...CROSS, ...NAMED } });
     assert.deepEqual([byCookie.status, byCookie.steps], [403, []], path);
     for (const headers of [{}, DEVICE, { ...COOKIE, ...DEVICE }]) {
@@ -188,7 +190,7 @@ test('another site is refused where a session is set or ended, whoever it sends,
   const foreign = { origin: 'https://elsewhere.test' };
   for (const method of ['GET', 'POST'])
     assert.equal((await ask(`${method} /api/auth/logout`, { headers: foreign })).status, 403, `${method} without Sec-Fetch-Site`);
-  assert.equal((await ask('POST /api/auth/login', { headers: foreign })).status, 400, 'only the sign-out reads Origin');
+  assert.equal((await ask('POST /api/auth/anon/web', { headers: foreign })).status, 201, 'only the sign-out reads Origin');
 });
 
 test('a personal route checks the session, the app’s age, the limit, the route, the page, then the account', async () => {
@@ -213,25 +215,18 @@ test('an app too old to be served can still sign out, delete its account and sto
   assert.equal((await ask('POST /api/auth/logout', { headers: old })).status, 200);
   assert.equal((await ask('DELETE /api/me/push', { headers: old })).status, 200);
   assert.equal((await ask('DELETE /api/me', { headers: { ...PAIRED, ...OLD } })).status, 403);
-  assert.equal((await ask('POST /api/auth/app/merge', { headers: old })).status, 400);
   for (const route of ['GET /api/me', 'POST /api/me/push', 'DELETE /api/me/devices/x', 'GET /api/me/nothing', 'GET /api/campus'])
     assert.equal((await ask(route, { headers: old })).status, 426, route);
   assert.equal((await ask('GET /api/campus', { headers: { ...KEY, ...OLD } })).status, 200, 'an API key has no app');
 });
 
-test('signing out names its account and joining two takes only a token', async () => {
+test('signing out names its account', async () => {
   const ended = (headers) => ask('POST /api/auth/logout', { headers });
   assert.deepEqual([(await ended({})).status, (await ended({})).steps], [200, []]);
   assert.equal((await ended(COOKIE)).status, 412);
   assert.equal((await ended({ ...COOKIE, ...WRONG })).status, 412);
   assert.equal((await ended(NAMED)).status, 200);
   assert.equal((await ended({ ...DEVICE, ...WRONG })).status, 200);
-  const joined = (headers, more) => ask('POST /api/auth/app/merge', { headers, ...more });
-  assert.deepEqual([(await joined(NAMED)).status, (await joined(NAMED)).steps], [401, []]);
-  assert.deepEqual((await joined(GUESS)).steps, ['d1', `RL_AUTH badtoken:${IP}`]);
-  const own = await joined(DEVICE);
-  assert.deepEqual([own.status, own.steps], [400, ['d1', 'body']], 'on no limit of the account’s');
-  assert.equal((await joined({ ...DEVICE, ...WRONG }, { body: { anon: 'nope', keep: 'account' } })).status, 400);
 });
 
 const ANSWERS = ['/api/arrivals', '/api/buses', '/api/lines', '/api/line', '/api/campus'];
@@ -259,7 +254,7 @@ test('only an answer other than the live buses asks a database that failed once 
       const status = (await ask(`GET ${path}`, { headers: DEVICE, d1Fails: 1 })).status;
       assert.equal(status === 503, path === '/api/buses', `${path}: ${status}`);
     }
-    for (const route of ['GET /api/me', 'POST /api/auth/logout', 'POST /api/auth/app/merge', 'POST /api/auth/anon', 'POST /api/me/push']) {
+    for (const route of ['GET /api/me', 'POST /api/auth/logout', 'POST /api/auth/anon', 'POST /api/me/push']) {
       const got = await ask(route, { headers: DEVICE, d1Fails: 1 });
       assert.deepEqual([got.status, got.steps.filter((s) => s === 'd1').length], [503, 1], route);
     }
@@ -310,23 +305,11 @@ test('the reference says who may call each account route, and what each must say
     listed('bearer', 'cookie'),
     MINE.filter((route) => !WEB_ONLY.includes(route)),
   );
-  assert.deepEqual(listed('bearer'), ['POST /api/auth/app/merge']);
-  assert.deepEqual(listed('', 'bearer'), ['POST /api/auth/app/start']);
   assert.deepEqual(listed('', 'bearer', 'cookie'), ['POST /api/auth/logout']);
-  assert.deepEqual(
-    listed(),
-    SIGN_IN.map(([route]) => route)
-      .filter((route) => route !== 'POST /api/auth/app/start')
-      .toSorted(),
-  );
+  assert.deepEqual(listed(), WAYS_IN.map(([route]) => route).toSorted());
 
   const names = (where, name) => (op) => (op.parameters ?? []).some((p) => p.in === where && p.name === name);
-  const named = [
-    ...MINE.filter((route) => route !== 'GET /api/me'),
-    'POST /api/auth/anon/web',
-    'POST /api/auth/code',
-    'POST /api/auth/logout',
-  ];
+  const named = [...MINE.filter((route) => route !== 'GET /api/me'), 'POST /api/auth/anon/web', 'POST /api/auth/logout'];
   assert.deepEqual(documentedWhere(names('header', 'x-terminus-account')), named.toSorted());
   assert.deepEqual(
     documentedWhere((op) => '412' in op.responses),
@@ -362,8 +345,8 @@ test('what an account route declares is what the Worker does', async () => {
     const unasked = await ask(route, { headers: DEVICE });
     const own = isOwn(operation);
     assert.equal(unasked.steps.includes('RL_ME me:me'), own, `${route}: on the account’s limit`);
-    assert.equal((await ask(route)).status === 401, own || operation.caller === 'app', `${route}: needs a caller`);
-    assert.equal(unasked.status === 403, operation.caller === 'web' || route === 'DELETE /api/me', `${route}: from the account page`);
+    assert.equal((await ask(route)).status === 401, own, `${route}: needs a caller`);
+    assert.equal(unasked.status === 403, operation.caller === 'web', `${route}: from the account page`);
 
     const wrong = await ask(route, { headers: { ...COOKIE, ...WRONG } });
     assert.equal(wrong.status === 412, namesAccount(operation), `${route}: names its account`);

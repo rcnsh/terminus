@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
-import { makeD1, makeEmail } from './_d1.mjs';
+import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { BASE, send } from './_caller.mjs';
 
@@ -13,7 +13,7 @@ function refusing() {
 
 function setup(bindings) {
   installGlobals(makeFetch());
-  const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', ...bindings };
+  const env = { ...makeEnv(), DB: makeD1(), ...bindings };
   const call = (path, options) => send(env, path, options);
   return { env, call };
 }
@@ -67,35 +67,4 @@ test('a new account is capped per IP on a limiter of its own, apart from the one
     assert.equal((await free.call(path, { method: 'POST', body: {} })).status, 201, path);
     assert.deepEqual(guessing.keys, [], path);
   }
-});
-
-test('a sign-in email Cloudflare refuses is logged with its reason and without the address', async () => {
-  const refused = Object.assign(new Error('could not send to new@u.nus.edu'), { code: 'E_DAILY_LIMIT_EXCEEDED' });
-  const EMAIL = {
-    send: async () => {
-      throw refused;
-    },
-  };
-  for (const [path, body] of [
-    ['/api/auth/login', { email: 'new@u.nus.edu' }],
-    ['/api/auth/app/start', { email: 'new@u.nus.edu', name: 'Pixel 9' }],
-  ]) {
-    const { call } = setup({ EMAIL });
-    const lines = [];
-    const err = console.error;
-    console.error = (...a) => lines.push(a.map(String).join(' '));
-    try {
-      assert.equal((await call(path, { method: 'POST', body })).status, 502, path);
-    } finally {
-      console.error = err;
-    }
-    assert.deepEqual(lines, ['sign-in email failed Error E_DAILY_LIMIT_EXCEEDED'], path);
-  }
-});
-
-test('the app polling for its sign-in is capped per IP', async () => {
-  const rl = refusing();
-  const { call } = setup({ RL_PUBLIC: rl });
-  await assert429(await call('/api/auth/app/poll', { method: 'POST', body: { request: 'r', poll: 'p' } }), '10');
-  assert.deepEqual(rl.keys, ['poll:unknown']);
 });

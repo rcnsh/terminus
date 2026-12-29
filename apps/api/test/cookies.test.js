@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { cookieOf, world } from './_form.mjs';
+import { world } from './_form.mjs';
+import { cookieOf } from './_caller.mjs';
 import { source, workerd } from './_workerd.mjs';
 import { onlyCookie } from '../src/cookies.ts';
 import { SESSION_COOKIE } from '../src/accounts/accounts.ts';
@@ -77,40 +78,6 @@ test('a session under a look-alike name, or beside another, signs no one in', as
     [own, planted],
   ])
     assert.equal(await reads(`${SESSION_COOKIE}=${one}; ${SESSION_COOKIE}=${two}`), 401);
-});
-
-async function signUpWith(planted) {
-  const w = world();
-  const mine = cookieOf(await w.post('/api/auth/anon/web', {}));
-  const token = mine.split('=')[1];
-  const { id } = w.row('SELECT id FROM users WHERE email IS NULL');
-  const { code } = await (await w.post('/api/me/pair-code', {}, { cookie: mine })).json();
-  const cookie = `a=1; ${planted}=${token}`;
-  await w.login('newcomer@u.nus.edu', { cookie });
-  const done = await w.post('/api/auth/code', { email: 'newcomer@u.nus.edu', code: w.email.lastCode() }, { cookie });
-  assert.equal(done.status, 200);
-  assert.equal((await (await w.get('/api/me', cookieOf(done))).json()).email, 'newcomer@u.nus.edu');
-  const theirs = w.row("SELECT id FROM users WHERE email = 'newcomer@u.nus.edu'").id;
-  return { w, mine, token, id, code, theirs };
-}
-
-for (const planted of ['__Host-tm_n', '\u00a0__Host-tm_n', ...LOOK_ALIKES])
-  test(`an account planted in a browser as ${JSON.stringify(planted)} has nothing to do with who signs up there`, async () => {
-    const { w, mine, id, theirs } = await signUpWith(planted);
-    assert.notEqual(theirs, id);
-    assert.equal((await (await w.get('/api/me', mine)).json()).email, null, 'the planter’s own account, as empty as it was');
-  });
-
-test('planted as the real session cookie, which takes a browser that ignores the prefix, the account becomes theirs and shuts the planter out', async () => {
-  const { w, mine, token, id, code, theirs } = await signUpWith(SESSION_COOKIE);
-  assert.equal(theirs, id, 'a browser’s own account takes the email, as it always has');
-  assert.equal((await w.get('/api/me', mine)).status, 401);
-  for (const headers of [{}, { 'x-terminus-client': 'ios-watch/3.13.0' }])
-    assert.equal((await w.post('/api/pair', { code, name: 'x' }, { headers })).status, 400);
-  const other = await (await w.post('/api/auth/anon', {})).json();
-  const headers = { authorization: `Bearer ${other.token}` };
-  assert.equal((await w.post('/api/auth/app/merge', { anon: token, keep: 'device' }, { headers })).status, 400);
-  assert.equal(w.row('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', id).n, 1);
 });
 
 test('the language cookie is read the same way', () => {

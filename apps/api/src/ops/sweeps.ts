@@ -1,5 +1,4 @@
 import type { Env } from '../types.ts';
-import { INBOX_MAIL_KEEP_MS, busySince, utcDay } from '../accounts/mailshare.ts';
 import { FEEDBACK_KEEP_DAYS } from './feedback.ts';
 import { sgtDate } from '../timetable/calendar.ts';
 import { sizeAfter } from './dbsize.ts';
@@ -25,14 +24,8 @@ const sweep = (name: string, table: string, old: string, slice: number, before: 
 });
 
 export const EVERY_RUN: Sweep[] = [
-  sweep('old sign-in links', 'magic_links', 'expires < ?', 1_000, (now) => now),
-  sweep('old app sign-ins', 'login_requests', 'expires < ?', 1_000, (now) => now),
   sweep('old pairing codes', 'pair_codes', 'expires < ?', 5_000, (now) => now),
   sweep('old trip days', 'trip_days', 'date < ?', 1_000, (now) => sgtDate(now)),
-  sweep('old sign-in email counts', 'signin_mail', 'day < ?', 1_000, (now) => utcDay(now - DAY)),
-  sweep('old wrong-code counts', 'wrong_codes', 'day < ?', 5_000, (now) => utcDay(now)),
-  sweep('old inbox counts', 'inbox_mail', 'at <= ?', 5_000, (now) => now - INBOX_MAIL_KEEP_MS),
-  sweep('old form counts', 'form_asks', 'minute < ?', 1_000, (now) => busySince(now)),
   sweep('trip history', 'trip_outcomes', 'at <= ?', 5_000, (now) => now),
   sweep('trip choices', 'trip_prefs', 'set_at <= ?', 5_000, (now) => now),
 ];
