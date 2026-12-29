@@ -1,7 +1,10 @@
 package sh.rcn.terminus
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import sh.rcn.terminus.ui.codeTyped
 
 class PairCodeTest {
     private fun type(s: String, start: String = "") = s.fold(start) { code, c -> codeEdit(code, code + c) }
@@ -16,6 +19,15 @@ class PairCodeTest {
     @Test
     fun typingPastTheLastBoxDoesNothing() {
         assertEquals("7KQ2XM", type("A", "7KQ2XM"))
+    }
+
+    @Test
+    fun theCursorStaysAfterTheLastLetter() {
+        fun after(before: String, now: String) = codeTyped(TextFieldValue(before), TextFieldValue(now, TextRange(now.length)))
+        for ((before, now) in listOf("7K" to "7Kq", "" to "Your code is 7KQ2XM.", "7KQ2XM" to "7KQ2XMA", "7KQ" to "7K")) {
+            val typed = after(before, now)
+            assertEquals("$now over $before", TextRange(typed.text.length), typed.selection)
+        }
     }
 
     @Test

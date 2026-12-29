@@ -392,15 +392,14 @@ private fun App(
         if (showing == Showing.Welcome) trail = TabTrail()
         if (showing != Showing.Tabs && showing != Showing.Pair) kept.removeState(Showing.Tabs)
     }
-    LaunchedEffect(state.justPaired, state.paired, acct.setupDone) {
-        if (state.justPaired) {
-            if (screen == Screen.Pair || tab == Tab.Settings) trail = TabTrail()
-            vm.pairingShown()
-        }
-        if (state.paired && !store.needsSetup && screen == Screen.Pair) {
+    LaunchedEffect(state.justPaired) {
+        if (!state.justPaired) return@LaunchedEffect
+        if (screen == Screen.Pair || tab == Tab.Settings) trail = TabTrail()
+        if (screen == Screen.Pair) {
             setup = store.needsSetup
             screen = Screen.Main
         }
+        vm.pairingShown()
     }
     LaunchedEffect(state.paired, state.fetchedAt) {
         if (state.paired && store.setupUnknown) account.settleSetup()

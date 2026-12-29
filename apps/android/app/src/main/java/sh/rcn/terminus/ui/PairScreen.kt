@@ -50,10 +50,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.rcn.terminus.BuildConfig
@@ -66,10 +68,16 @@ private val SITE_HOST = BuildConfig.SITE.removePrefix("https://")
 
 @Composable internal fun UiState.pairMessage(): String? = pairError ?: signedOut?.let { stringResource(it) }
 
+internal fun codeTyped(before: TextFieldValue, now: TextFieldValue): TextFieldValue {
+    val code = codeEdit(before.text, now.text)
+    return if (code.length == now.text.length) now.copy(text = code) else TextFieldValue(code, TextRange(code.length))
+}
+
 @Composable
 internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var code by rememberSaveable { mutableStateOf("") }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val code = typed.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
@@ -90,12 +98,12 @@ internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> 
             )
             val label = stringResource(R.string.pairing_code)
             BasicTextField(
-                value = code,
+                value = typed,
                 onValueChange = { v ->
-                    val clean = codeEdit(code, v)
-                    val full = clean.length == CODE_LENGTH && code.length < CODE_LENGTH
-                    code = clean
-                    if (full && !state.pairing) onPair(clean)
+                    val next = codeTyped(typed, v)
+                    val full = next.text.length == CODE_LENGTH && typed.text.length < CODE_LENGTH
+                    typed = next
+                    if (full && !state.pairing) onPair(next.text)
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
