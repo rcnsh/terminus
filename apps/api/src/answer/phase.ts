@@ -272,7 +272,7 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
       const on = await onBus(bus, w, c, look);
-      if (on === 'missed') return { kind: 'missed' };
+      if (on === 'missed') return phaseFor(fresh, c, w) === 'waiting' ? { kind: 'gone', phase: 'waiting' } : { kind: 'missed' };
       if (on) return { kind: 'seen', on, seenNow };
     }
     if (gone) {
