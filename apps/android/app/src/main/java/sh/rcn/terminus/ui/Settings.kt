@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -74,7 +73,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
@@ -111,6 +109,7 @@ import sh.rcn.terminus.Theme
 import sh.rcn.terminus.TimetableClass
 import sh.rcn.terminus.WEEKDAYS
 import sh.rcn.terminus.Wait
+import sh.rcn.terminus.contactLine
 import sh.rcn.terminus.cut
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
@@ -126,7 +125,7 @@ internal enum class SettingsPage(val title: Int) {
     Devices(R.string.heading_devices),
     Language(R.string.heading_language),
     Appearance(R.string.heading_appearance),
-    Account(R.string.heading_account),
+    Account(R.string.heading_your_data),
     About(R.string.about),
     Feedback(R.string.send_feedback),
     DataSources(R.string.data_sources),
@@ -141,20 +140,17 @@ internal fun SettingsScreen(
     main: MainViewModel,
     insets: PaddingValues,
     toList: Flow<Unit>,
-    onAddEmail: () -> Unit,
-    onSignedOut: () -> Unit,
+    onPair: () -> Unit,
+    onLeft: () -> Unit,
 ) {
+    var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     LifecycleResumeEffect(Unit) {
         account.refresh()
-        onPauseOrDispose {}
-    }
-    LifecycleResumeEffect(state.email) {
-        if (state.email != null) account.loadDevices()
+        if (open != SettingsPage.Devices) account.countDevices()
         onPauseOrDispose {}
     }
     LaunchedEffect(Unit) { account.loadCampus() }
 
-    var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var over by rememberSaveable { mutableStateOf(emptyList<SettingsPage>()) }
     var licence by rememberSaveable { mutableStateOf("") }
     val licenceList = rememberLazyListState()
@@ -204,7 +200,7 @@ internal fun SettingsScreen(
                                 over = listOf(SettingsPage.Licences, SettingsPage.Licence)
                             }
                         }
-                    else -> SettingsPageContent(page, state, account, main, onAddEmail, onSignedOut)
+                    else -> SettingsPageContent(page, state, account, main, onPair, onLeft)
                 }
             }
         }
@@ -279,48 +275,10 @@ private fun SettingsList(
             TitleBand(stringResource(R.string.settings), phase, top)
             Column(Modifier.column().padding(horizontal = 16.dp)) {
                 Spacer(Modifier.height(12.dp))
-                AccountTile(state, ui, chosen == SettingsPage.Account, onOpen)
                 SettingsGround(state, ui, profile, chosen, onOpen)
             }
         }
         StatusStrip(phase, top, scroll)
-    }
-}
-
-@Composable
-private fun AccountTile(state: AccountState, ui: UiState, chosen: Boolean, onOpen: (SettingsPage) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val muted = c.onSurfaceVariant
-    LinkTile({ onOpen(SettingsPage.Account) }, Modifier.fillMaxWidth().chosenCard(chosen, 18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val email = state.email
-            if (email != null) {
-                Initial(email, 44.dp, 18.sp)
-            } else {
-                BrandMark(Modifier.size(44.dp))
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(
-                    email ?: stringResource(R.string.not_signed_in),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                summary(SettingsPage.Devices, state, ui)?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = muted)
-        }
-    }
-}
-
-@Composable
-private fun Initial(email: String, size: Dp, fontSize: TextUnit) {
-    val c = MaterialTheme.colorScheme
-    Box(Modifier.size(size).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
-        Text(email.take(1).uppercase(), color = c.onPrimary, fontWeight = FontWeight.ExtraBold, fontSize = fontSize)
     }
 }
 
@@ -337,7 +295,7 @@ private val GROUPS =
             SettingsPage.Appearance to R.drawable.ic_contrast,
             SettingsPage.Devices to R.drawable.ic_devices,
         ),
-        listOf(SettingsPage.Feedback to R.drawable.ic_chat),
+        listOf(SettingsPage.Feedback to R.drawable.ic_chat, SettingsPage.Account to R.drawable.ic_lock),
     )
 
 @Composable
@@ -376,7 +334,8 @@ private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc
                         Spacer(Modifier.width(14.dp))
                         val said =
                             when (page) {
-                                SettingsPage.Feedback -> null
+                                SettingsPage.Feedback,
+                                SettingsPage.Account -> null
                                 SettingsPage.Language,
                                 SettingsPage.Appearance -> displaySummary(page, state)
                                 else -> summary(page, state, ui)
@@ -449,11 +408,7 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
                 )
                 .joinToString(stringResource(R.string.list_sep))
                 .ifEmpty { stringResource(R.string.all_off) }
-        SettingsPage.Devices ->
-            when {
-                state.email == null -> stringResource(R.string.devices_need_email)
-                else -> state.devices?.let { deviceCount(it.size) }
-            }
+        SettingsPage.Devices -> state.deviceCount?.let { deviceCount(it) }
         else -> null
     }
 }
@@ -528,8 +483,8 @@ private fun SettingsPageContent(
     state: AccountState,
     account: AccountViewModel,
     main: MainViewModel,
-    onAddEmail: () -> Unit,
-    onSignedOut: () -> Unit,
+    onPair: () -> Unit,
+    onLeft: () -> Unit,
 ) {
     val profile = state.profile
     val needsProfile = page in setOf(SettingsPage.Trips, SettingsPage.Timetable, SettingsPage.Favourites)
@@ -563,15 +518,7 @@ private fun SettingsPageContent(
             }
         SettingsPage.Favourites -> if (profile != null) Groups { Favourites(profile, state.campus, account) }
         SettingsPage.Notifications -> Groups { NotificationSettings(main) }
-        SettingsPage.Devices ->
-            Groups {
-                if (state.email == null) {
-                    Hint(stringResource(R.string.not_signed_in_hint))
-                    InkButton(stringResource(R.string.add_email), onAddEmail)
-                } else {
-                    Devices(state, account, main, onSignedOut)
-                }
-            }
+        SettingsPage.Devices -> Groups { Devices(state, account, onPair) }
         SettingsPage.Language ->
             Groups {
                 LanguagePicker(account)
@@ -584,8 +531,8 @@ private fun SettingsPageContent(
                 ThemePicker()
                 NearbyWidgetSettings()
             }
-        SettingsPage.Account -> Groups { AccountSection(state, account, main, onAddEmail, onSignedOut) }
-        SettingsPage.Feedback -> Groups { FeedbackPage(state, account, onAddEmail) }
+        SettingsPage.Account -> Groups { YourData(state, account, main, onLeft) }
+        SettingsPage.Feedback -> Groups { FeedbackPage(state, account) }
         SettingsPage.About,
         SettingsPage.DataSources,
         SettingsPage.Licences,
@@ -647,46 +594,38 @@ private const val FEEDBACK_MAX = 1000
 private const val FEEDBACK_NEAR = 900
 
 @Composable
-private fun FeedbackPage(state: AccountState, account: AccountViewModel, onAddEmail: () -> Unit) {
-    val email = state.email
-    if (email == null) {
-        Group(stringResource(R.string.feedback_needs_email), stringResource(R.string.feedback_needs_email_hint)) {
-            InkButton(stringResource(R.string.add_email), onAddEmail, Modifier.fillMaxWidth().padding(16.dp))
-        }
-        return
-    }
+private fun FeedbackPage(state: AccountState, account: AccountViewModel) {
     var note by rememberSaveable { mutableStateOf("") }
+    var contact by rememberSaveable { mutableStateOf("") }
     val c = MaterialTheme.colorScheme
     val count by animateColorAsState(if (note.length >= FEEDBACK_NEAR) c.tertiary else c.onSurfaceVariant, label = "count")
+    val clear =
+        TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        )
     Group(null) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.feedback_from), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                email,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        RowDivider()
         TextField(
             value = note,
             onValueChange = { note = it.cut(FEEDBACK_MAX) },
             placeholder = { Text(stringResource(R.string.feedback_placeholder)) },
             minLines = 6,
             maxLines = 10,
-            colors =
-                TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
+            colors = clear,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = L.s(R.string.feedback_placeholder) },
+        )
+        RowDivider()
+        TextField(
+            value = contact,
+            onValueChange = { contact = contactLine(it) },
+            label = { Text(stringResource(R.string.contact_line)) },
+            singleLine = true,
+            colors = clear,
+            modifier = Modifier.fillMaxWidth(),
         )
         RowDivider()
         Row(
@@ -701,7 +640,7 @@ private fun FeedbackPage(state: AccountState, account: AccountViewModel, onAddEm
             )
             InkButton(
                 stringResource(R.string.send),
-                { account.sendFeedback(note) { note = "" } },
+                { account.sendFeedback(note, contact) { note = "" } },
                 enabled = note.isNotBlank() && !state.busy,
             )
         }
@@ -760,51 +699,13 @@ private fun NotificationSettings(main: MainViewModel) {
 }
 
 @Composable
-private fun AccountSection(
-    state: AccountState,
-    account: AccountViewModel,
-    main: MainViewModel,
-    onAddEmail: () -> Unit,
-    onSignedOut: () -> Unit,
-) {
+private fun YourData(state: AccountState, account: AccountViewModel, main: MainViewModel, onLeft: () -> Unit) {
     val ctx = LocalContext.current
-    val c = MaterialTheme.colorScheme
-    var confirm by remember { mutableStateOf<String?>(null) }
+    var leaving by remember { mutableStateOf<Leave?>(null) }
     val export =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(account::exportTo) }
-    val email = state.email
-    if (email == null) {
-        Group(stringResource(R.string.not_signed_in), stringResource(R.string.not_signed_in_hint)) {
-            InkButton(stringResource(R.string.add_email), onAddEmail, Modifier.fillMaxWidth().padding(16.dp))
-        }
-    } else {
-        Group(stringResource(R.string.heading_signed_in)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Initial(email, 40.dp, 17.sp)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(
-                        email,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    state.devices?.let { Hint(deviceCount(it.size)) }
-                }
-                LineButton(onClick = { confirm = "signout" }) { Text(stringResource(R.string.sign_out)) }
-            }
-        }
-    }
-    Group(stringResource(R.string.heading_your_data)) {
+    Group(null) {
         LinkRow(stringResource(R.string.download_data), { export.launch("terminus-export.json") })
-        if (email != null) {
-            RowDivider()
-            LinkRow(
-                stringResource(R.string.account_page),
-                { ctx.openWeb("${BuildConfig.SITE}/account") },
-                away = true,
-            )
-        }
         RowDivider()
         var crashReports by remember { mutableStateOf(CrashReports.enabled(ctx)) }
         ToggleFieldRow(stringResource(R.string.crash_reports), crashReports, stringResource(R.string.crash_reports_hint)) { on ->
@@ -813,57 +714,76 @@ private fun AccountSection(
         }
     }
     Group(null) {
-        if (email == null) {
-            LinkRow(stringResource(R.string.delete_account), { confirm = "delete" }, color = c.error)
-        } else {
-            LinkRow(
-                stringResource(R.string.delete_account),
-                { ctx.openWeb("${BuildConfig.SITE}/account/#account") },
-                away = true,
-                color = c.error,
-            )
+        for (way in Leave.offered(state.deviceCount)) {
+            if (way == Leave.Unpair) {
+                LinkRow(stringResource(DeviceKind.word(R.string.unpair_phone)), { leaving = way })
+                RowDivider()
+            } else LinkRow(stringResource(R.string.delete_data), { leaving = way }, color = MaterialTheme.colorScheme.error)
         }
     }
-    when (confirm) {
-        "delete" ->
+    when (leaving) {
+        Leave.Unpair ->
             ConfirmDialog(
-                stringResource(R.string.delete_account_title),
-                stringResource(R.string.delete_account_text),
-                stringResource(R.string.delete),
-                onDismiss = { confirm = null },
+                stringResource(DeviceKind.word(R.string.unpair_phone_title)),
+                stringResource(R.string.unpair_text),
+                stringResource(R.string.unpair),
+                onDismiss = { leaving = null },
             ) {
-                confirm = null
-                account.deleteAccount {
-                    main.signedOut()
-                    onSignedOut()
-                }
-            }
-        "signout" ->
-            ConfirmDialog(
-                stringResource(DeviceKind.word(R.string.sign_out_title)),
-                stringResource(R.string.sign_out_text, email.orEmpty()),
-                stringResource(R.string.sign_out),
-                onDismiss = { confirm = null },
-            ) {
-                confirm = null
+                leaving = null
                 main.unpair()
                 account.reset()
-                onSignedOut()
+                onLeft()
             }
+        Leave.Delete ->
+            ConfirmDialog(
+                stringResource(R.string.delete_data_title),
+                stringResource(Leave.deletes(state.deviceCount)),
+                stringResource(R.string.delete),
+                onDismiss = { leaving = null },
+            ) {
+                leaving = null
+                account.deleteAccount {
+                    main.signedOut()
+                    onLeft()
+                }
+            }
+        null -> {}
     }
+}
+
+internal enum class Leave {
+    Unpair,
+    Delete;
+
+    companion object {
+        fun offered(devices: Int?): List<Leave> = if (devices != null && devices > 1) listOf(Unpair, Delete) else listOf(Delete)
+
+        fun deletes(devices: Int?): Int = if (devices == 1) R.string.delete_data_text else R.string.delete_data_everywhere
+    }
+}
+
+internal fun List<Device>.underPhones(): List<Device> {
+    val watches = filter { it.phone != null }.groupBy { it.phone }
+    val listed = filter { it.phone == null }.flatMap { listOf(it) + watches[it.id].orEmpty() }
+    return listed + (this - listed.toSet())
 }
 
 internal fun deviceIcon(d: Device): Int =
     when {
         d.watch -> R.drawable.ic_device_watch
         d.platform == "mac" -> R.drawable.ic_device_mac
+        d.platform == "web" -> R.drawable.ic_globe
         else -> R.drawable.ic_device_phone
     }
 
 @Composable
-private fun Devices(state: AccountState, account: AccountViewModel, main: MainViewModel, onSignedOut: () -> Unit) {
+private fun Devices(state: AccountState, account: AccountViewModel, onPair: () -> Unit) {
+    LifecycleResumeEffect(Unit) {
+        account.loadDevices()
+        onPauseOrDispose {}
+    }
     var removing by remember { mutableStateOf<Device?>(null) }
-    val devices = state.devices
+    val devices = remember(state.devices) { state.devices?.underPhones() }
     if (devices == null) {
         CircularProgressIndicator(Modifier.size(20.dp))
     } else if (devices.isNotEmpty()) {
@@ -871,7 +791,9 @@ private fun Devices(state: AccountState, account: AccountViewModel, main: MainVi
             devices.forEachIndexed { i, d ->
                 if (i > 0) RowDivider()
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .padding(start = if (d.phone == null) 16.dp else 52.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -903,25 +825,25 @@ private fun Devices(state: AccountState, account: AccountViewModel, main: MainVi
                                 )
                         Hint(listOfNotNull(d.platformName, stringResource(R.string.used_when, used)).joinToString(" · "))
                     }
-                    RemoveButton({ removing = d })
+                    if (!d.current) RemoveButton({ removing = d })
                 }
             }
         }
     }
-    InkButton(stringResource(R.string.add_device), account::newPairCode, Modifier.fillMaxWidth())
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        InkButton(stringResource(R.string.add_device), account::newPairCode, Modifier.fillMaxWidth())
+        LineButton(onPair, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pair_with_code)) }
+    }
 
     removing?.let { d ->
         ConfirmDialog(
             stringResource(R.string.remove_device_title, d.name),
-            if (d.current) stringResource(DeviceKind.word(R.string.remove_this_phone)) else stringResource(R.string.remove_other),
+            stringResource(R.string.remove_other),
             stringResource(R.string.remove),
             onDismiss = { removing = null },
         ) {
             removing = null
-            account.removeDevice(d) {
-                main.signedOut()
-                onSignedOut()
-            }
+            account.removeDevice(d)
         }
     }
     state.pairCode?.let { code -> PairCodeDialog(code, account::closePairCode) }

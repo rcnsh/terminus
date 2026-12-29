@@ -44,11 +44,10 @@ class TokenRoomTest {
     fun everyRequestThatEndsInATokenChecksForRoomFirst() {
         val source =
             listOf("AccountViewModel", "MainViewModel").joinToString("\n") { File("src/main/java/sh/rcn/terminus/ui/$it.kt").readText() }
-        for (call in listOf("anon", "pair", "signInStart", "signInCode", "signInPoll", "merge")) {
+        for (call in listOf("anon", "pair", "restore")) {
             val every = Regex("""\b[Aa]pi\([^()]*\)\.$call\(""").findAll(source).count()
             val checked = Regex("""tokenRoom\.before \{ [Aa]pi\([^()]*\)\.$call\(""").findAll(source).count()
-            val cleanup = if (call == "merge") 1 else 0
-            assertEquals(call, 1 + cleanup, every)
+            assertEquals(call, 1, every)
             assertEquals(call, 1, checked)
         }
     }

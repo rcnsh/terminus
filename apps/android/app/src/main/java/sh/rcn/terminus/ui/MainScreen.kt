@@ -104,9 +104,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
@@ -128,6 +125,7 @@ import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.Wait
+import sh.rcn.terminus.contactLine
 import sh.rcn.terminus.cut
 import sh.rcn.terminus.soonOnCampus
 import sh.rcn.terminus.whileCardShows
@@ -157,8 +155,6 @@ internal fun MainScreen(
     held: UiState,
     vm: MainViewModel,
     insets: PaddingValues,
-    email: String?,
-    onAddEmail: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -408,14 +404,11 @@ internal fun MainScreen(
                                         line = reportingLine,
                                         fromNus = reportingFromNus,
                                         reasons = reportReasons(reportingReasons),
-                                        email = email,
                                         sending = state.reportSending,
                                         sent = state.reportSent,
                                         failure = state.reportResult,
-                                        onSend = { reason, note -> vm.report(reason, note, reporting, BuildConfig.VERSION_NAME) },
-                                        onAddEmail = {
-                                            opened = false
-                                            onAddEmail()
+                                        onSend = { reason, note, contact ->
+                                            vm.report(reason, note, contact, reporting, BuildConfig.VERSION_NAME)
                                         },
                                         onDismiss = { opened = false },
                                     )
@@ -559,7 +552,6 @@ internal fun reportReasons(fits: List<String>?): List<Pair<String, Int>> =
 private val NUS_REASONS = setOf("never-came", "times-off")
 
 private enum class ReportPage {
-    NeedsEmail,
     Form,
     Sent,
 }
@@ -574,16 +566,15 @@ private fun ReportSheet(
     line: String,
     fromNus: Boolean,
     reasons: List<Pair<String, Int>>,
-    email: String?,
     sending: Boolean,
     sent: Boolean,
     failure: String?,
-    onSend: (String?, String) -> Unit,
-    onAddEmail: () -> Unit,
+    onSend: (String?, String, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var reason by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
+    var contact by rememberSaveable { mutableStateOf("") }
     val aboutNus = fromNus && reason in NUS_REASONS
     val colors = MaterialTheme.colorScheme
     val wide = Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -597,12 +588,7 @@ private fun ReportSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp).verticalScroll(rememberScrollState())) {
             AnimatedContent(
-                targetState =
-                    when {
-                        sent -> ReportPage.Sent
-                        email == null -> ReportPage.NeedsEmail
-                        else -> ReportPage.Form
-                    },
+                targetState = if (sent) ReportPage.Sent else ReportPage.Form,
                 transitionSpec = {
                     fadeIn(tween(SENT_IN_MS, SENT_OUT_MS)) togetherWith
                         fadeOut(tween(SENT_OUT_MS)) using
@@ -640,29 +626,8 @@ private fun ReportSheet(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                             )
-                            if (email != null) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    withEmail(stringResource(R.string.report_sent_body, email), email, colors.onSurface),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
                             Spacer(Modifier.height(20.dp))
                             FilledTonalButton(onClick = close, modifier = wide) { Text(stringResource(R.string.done)) }
-                        }
-                        ReportPage.NeedsEmail -> {
-                            Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                stringResource(R.string.report_needs_email),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(20.dp))
-                            Button(onClick = onAddEmail, modifier = wide) { Text(stringResource(R.string.add_email)) }
                         }
                         ReportPage.Form -> {
                             Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
@@ -732,29 +697,19 @@ private fun ReportSheet(
                                 minLines = 3,
                                 maxLines = 6,
                                 shape = RoundedCornerShape(12.dp),
-                                colors =
-                                    TextFieldDefaults.colors(
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                        disabledIndicatorColor = Color.Transparent,
-                                    ),
+                                colors = bareField(),
                                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = noteLabel },
                             )
                             Spacer(Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    painterResource(R.drawable.ic_mail),
-                                    contentDescription = null,
-                                    tint = colors.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    withEmail(stringResource(R.string.report_hint, email.orEmpty()), email.orEmpty(), colors.onSurface),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
+                            TextField(
+                                value = contact,
+                                onValueChange = { contact = contactLine(it) },
+                                label = { Text(stringResource(R.string.contact_line)) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = bareField(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             failure?.let {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
@@ -766,7 +721,7 @@ private fun ReportSheet(
                             }
                             Spacer(Modifier.height(16.dp))
                             Button(
-                                onClick = { onSend(reason, note) },
+                                onClick = { onSend(reason, note, contact) },
                                 enabled = !sent && !sending && (reason != null || note.isNotBlank()),
                                 modifier = wide,
                             ) {
@@ -788,11 +743,13 @@ private fun ReportSheet(
     }
 }
 
-private fun withEmail(text: String, email: String, ink: Color) = buildAnnotatedString {
-    append(text)
-    val at = text.indexOf(email)
-    if (at >= 0) addStyle(SpanStyle(color = ink, fontWeight = FontWeight.SemiBold), at, at + email.length)
-}
+@Composable
+private fun bareField() =
+    TextFieldDefaults.colors(
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+    )
 
 @Composable
 private fun chosenChip() =

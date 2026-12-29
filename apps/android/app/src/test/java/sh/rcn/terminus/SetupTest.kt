@@ -20,7 +20,7 @@ class SetupTest {
     private val fixtures = File("../../../fixtures/setup")
 
     private val made =
-        JSONObject("""{"token": "t", "me": {"email": null, "anonymous": true, "onboarding": "full"}, "profileVersion": "\"0\""}""")
+        JSONObject("""{"token": "t", "me": {"devices": 1, "onboarding": "full"}, "profileVersion": "\"0\""}""")
             .put("profile", JSONObject(File(fixtures, "profile.json").readText()))
 
     private inner class Phone(scope: CoroutineScope) : ProfileServer {

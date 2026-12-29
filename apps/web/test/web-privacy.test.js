@@ -264,6 +264,11 @@ test('the account deletion link in the Play listing opens the section it names',
   assert.ok(POLICY.en.includes(`<h2 id="${id}">${section}</h2>`));
 });
 
+test('the Play listing promises only the data and deletion the policy gives', () => {
+  assert.match(listing('android'), /Download or delete everything terminus keeps for you, from Settings\./);
+  assert.match(listing('android'), /可以在设置里下载或删除 terminus 为你保存的所有数据。/);
+});
+
 test('the store listings say whose times public buses use, and that they are off at first', () => {
   for (const app of ['ios', 'android'])
     assert.match(listing(app), /Public buses are off until turned on in Settings(, and their times come from| and use) LTA DataMall\./);
@@ -276,6 +281,12 @@ test('the store listings stay within the stores’ character limits', () => {
     assert.equal(long.length, 2, app);
     for (const text of long) assert.ok(text.length <= 4000, `${app}: ${text.length}`);
   }
+});
+
+test('the Play listing asks for no account or email', () => {
+  assert.match(listing('android'), /No account, no email\. Your timetable is kept under a random ID/);
+  assert.match(listing('android'), /不用账户，也不用邮箱。你的课表保存在一个随机编号下/);
+  assert.doesNotMatch(listing('android'), /add (an|your) email|sign-up|添加邮箱|anonym|匿名/i);
 });
 
 test('the store listings show the ride only when the location puts you on the bus', () => {

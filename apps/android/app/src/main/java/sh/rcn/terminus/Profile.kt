@@ -340,6 +340,10 @@ private fun makeWhole(value: Any?) {
     }
 }
 
+private const val CONTACT_MAX = 100
+
+internal fun contactLine(typed: String) = typed.replace(GAPS, " ").trimStart().cut(CONTACT_MAX)
+
 private fun oneLine(text: String) = wholeText(text).replace(GAPS, " ").trim(' ')
 
 private fun asServerKeeps(profile: JSONObject, today: String): JSONObject {
