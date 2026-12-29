@@ -644,6 +644,7 @@ window.TERMINUS_ZH = {
   'Pair': '配对',
   'Replace and pair': '替换并配对',
   'Pairing…': '正在配对…',
+  'Pairing didn’t finish. Get a new code and try again.': '配对没有完成。请获取新的代码，再试一次。',
   'Already paired': '已经配对',
   'This browser already shares a timetable with {0}.': '这个浏览器已经和 {0} 共用一份课表。',
   'Open terminus': '打开 terminus',
