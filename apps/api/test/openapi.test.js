@@ -414,7 +414,7 @@ const CASES = [
   ['POST /api/pair/web', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' }, body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair/web', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
   ['POST /api/restore', 200, { before: restoring, body: (w) => ({ ticket: w.ticket, name: 'iPhone 18', platform: 'ios' }) }],
-  ['POST /api/restore', 400, { body: { ticket: 'made-up' } }],
+  ['POST /api/restore', 400, { body: { ticket: 'made-up', platform: 'ios' } }],
   [
     'POST /api/restore',
     409,
@@ -423,7 +423,7 @@ const CASES = [
         await restoring(w);
         await pairingFull(w);
       },
-      body: (w) => ({ ticket: w.ticket }),
+      body: (w) => ({ ticket: w.ticket, platform: 'ios' }),
     },
   ],
   ['POST /api/restore', 429, { block: ['RL_PAIR'], body: { ticket: 'made-up' } }],

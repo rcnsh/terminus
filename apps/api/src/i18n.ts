@@ -566,6 +566,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'nothing was changed, because this page is not for the account this browser is signed in to. Reload the page, then try again':
     '没有更改任何内容，因为这个页面显示的不是浏览器当前登录的账户。请刷新页面，然后再试',
   'only a phone can keep a restore ticket': '只有手机可以保存恢复凭证',
+  'only a phone can use a restore ticket': '只有手机可以使用恢复凭证',
   'that restore ticket no longer works': '这个恢复凭证已失效',
   'do this on your iPhone': '请在 iPhone 上操作',
   'this is the device you are using: unpair it instead': '这是你正在使用的设备：请改用取消配对',
