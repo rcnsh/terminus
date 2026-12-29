@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
 import { world } from './_form.mjs';
-import { WATCH, cookieOf, userOf } from './_caller.mjs';
+import { cookieOf, userOf } from './_caller.mjs';
 
 const EXPIRED = 5_000;
 
@@ -24,7 +24,7 @@ test('making a pairing code replaces that account’s own and leaves every other
   const second = await (await w.make()).json();
   assert.equal(w.count(w.id), 1);
   assert.equal(w.count('known'), EXPIRED, 'the cron’s to clear');
-  const pair = (code) => w.post('/api/pair', { code, name: 'w' }, { headers: WATCH });
+  const pair = (code) => w.post('/api/pair', { code, name: 'w' });
   assert.equal((await pair(first.code)).status, 400);
   assert.equal((await pair(second.code)).status, 200);
 });

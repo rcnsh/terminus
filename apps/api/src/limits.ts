@@ -18,6 +18,7 @@ const RULES: Record<Limit, Rule> = {
   everyAnon: { limiter: 'RL_ANON', key: 'anon:global', shared: true, says: { error: 'terminus is busy, try again in a minute' } },
   pair: { limiter: 'RL_AUTH', key: 'pair', says: TOO_MANY_ATTEMPTS },
   everyPair: { limiter: 'RL_PAIR', key: 'pair:global', shared: true, says: { error: 'pairing is busy, try again in a minute' } },
+  report: { limiter: 'RL_AUTH', key: 'report', says: TOO_MANY_ATTEMPTS },
   badToken: { limiter: 'RL_AUTH', key: 'badtoken', says: TOO_MANY_ATTEMPTS },
 };
 

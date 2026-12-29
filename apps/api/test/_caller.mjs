@@ -60,7 +60,33 @@ export async function phoneOn(env, cookie, name = 'Phone', client) {
   return openSession(env.DB, await userOf(env, cookie), 'device', name, Date.now(), client);
 }
 
-export async function pairWatch(env, by, name = 'Apple Watch') {
-  const { code } = await (await send(env, '/api/me/pair-code', { method: 'POST', ...by })).json();
-  return (await (await send(env, '/api/pair', { method: 'POST', body: { code, name }, headers: WATCH })).json()).token;
+export const IPHONE = { 'x-terminus-client': 'ios/4.0.0' };
+export const ANDROID = { 'x-terminus-client': 'android/4.0.0' };
+export const MAC = { 'x-terminus-client': 'mac/4.0.0' };
+export const SAFARI = {
+  'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15',
+};
+
+export async function startOn(env, headers = IPHONE, name = 'iPhone') {
+  return (await (await send(env, '/api/auth/anon', { method: 'POST', body: { name }, headers })).json()).token;
 }
+
+export async function codeFrom(env, by) {
+  return (await (await send(env, '/api/me/pair-code', { method: 'POST', ...by })).json()).code;
+}
+
+export const redeem = (env, code, headers = ANDROID, name = 'Pixel 9') =>
+  send(env, '/api/pair', { method: 'POST', body: { code, name }, headers });
+
+export const redeemInBrowser = (env, code, { cookie, headers = SAFARI } = {}) =>
+  send(env, '/api/pair/web', { method: 'POST', body: { code }, cookie, headers });
+
+export async function joinWith(env, by, headers, name) {
+  return (await (await redeem(env, await codeFrom(env, by), headers, name)).json()).token;
+}
+
+export async function joinInBrowser(env, by, options) {
+  return cookieOf(await redeemInBrowser(env, await codeFrom(env, by), options));
+}
+
+export const pairWatch = (env, phone, name = 'Apple Watch') => joinWith(env, phone, WATCH, name);

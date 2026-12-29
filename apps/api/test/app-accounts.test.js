@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 import { installGlobals, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
-import { BASE, WATCH, pairWatch, send as call } from './_caller.mjs';
+import { BASE, send as call } from './_caller.mjs';
 import { clientFrom, versionBelow } from '../src/accounts/accounts.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
@@ -77,140 +77,6 @@ test('an anonymous account cannot make API keys, but its app can delete it', asy
   assert.equal((await call(env, '/api/me', { method: 'DELETE', token })).status, 200);
   assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
   assert.equal(await hasTrip(env, id), false);
-});
-
-test('an anonymous account pairs another device: same account', async () => {
-  const { env, db } = setup();
-  const phone = await anon(env);
-  await call(env, '/api/me/profile', { method: 'PUT', token: phone, body: HOME });
-  const watch = await pairWatch(env, { token: phone });
-
-  const me = await (await call(env, '/api/me', { token: watch })).json();
-  assert.equal(me.anonymous, true);
-  assert.equal((await call(env, '/api/me/next', { token: watch, headers: WATCH })).status, 200);
-  assert.deepEqual((await (await call(env, '/api/me/profile', { token: watch })).json()).home, HOME.home);
-  assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
-
-  const { devices } = await (await call(env, '/api/me/devices', { token: phone })).json();
-  assert.deepEqual(
-    devices.map((d) => [d.name, d.platform, d.watch, d.current]),
-    [
-      ['Pixel 8', 'android', false, true],
-      ['Apple Watch', 'ios', true, false],
-    ],
-    'the phone sees the watch as a watch; its platform stays ios for older apps',
-  );
-  const client = db._db.prepare("SELECT client FROM sessions WHERE name = 'Apple Watch'").get().client;
-  assert.equal(client, WATCH['x-terminus-client']);
-});
-
-test('a watch is a watch in the devices list by the app it runs, whatever it is named; an iPhone is not', async () => {
-  const { env } = setup();
-  const phone = await anon(env);
-  const made = await call(env, '/api/me/pair-code', { method: 'POST', token: phone });
-  const { code } = await made.json();
-  assert.equal(
-    (await call(env, '/api/pair', { method: 'POST', body: { code, name: 'iPhone' }, headers: WATCH })).status,
-    200,
-    'named as an iPhone, no platform in the body: the header alone says watch',
-  );
-  const { devices } = await (await call(env, '/api/me/devices', { token: phone })).json();
-  assert.deepEqual(
-    devices.map((d) => [d.platform, d.watch]),
-    [
-      ['android', false],
-      ['ios', true],
-    ],
-  );
-});
-
-test("an anonymous account's phone removes its paired watch, which is signed out", async () => {
-  const { env } = setup();
-  const phone = await anon(env);
-  const watch = await pairWatch(env, { token: phone });
-  const { devices } = await (await call(env, '/api/me/devices', { token: phone })).json();
-  const id = devices.find((d) => !d.current).id;
-  assert.equal((await call(env, `/api/me/devices/${id}`, { method: 'DELETE', token: phone })).status, 200);
-  assert.equal((await call(env, '/api/me', { token: watch })).status, 401);
-  assert.equal((await call(env, '/api/me', { token: phone })).status, 200);
-});
-
-test("an anonymous account's pairing codes work once, last 10 minutes, and a new one replaces the old", async () => {
-  const { env } = setup();
-  const phone = await anon(env);
-  const code = async () => (await (await call(env, '/api/me/pair-code', { method: 'POST', token: phone })).json()).code;
-  const pair = (c) => call(env, '/api/pair', { method: 'POST', body: { code: c, name: 'Apple Watch' }, headers: WATCH });
-  const first = await code();
-  const second = await code();
-  assert.equal((await pair(first)).status, 400, 'replaced by the second');
-  assert.equal((await pair(second)).status, 200);
-  assert.equal((await pair(second)).status, 400, 'spent');
-  const late = await code();
-  installGlobals(makeFetch(), Date.now() + 10 * 60_000 + 1);
-  assert.equal((await pair(late)).status, 400, 'expired');
-});
-
-test("pair/check names an anonymous account's code without an address, in the asker's language", async () => {
-  const { env } = setup();
-  const phone = await anon(env);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', token: phone })).json();
-  const en = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: WATCH });
-  assert.equal(en.status, 200);
-  assert.deepEqual(await en.json(), { account: 'an account without an email', anonymous: true });
-  const zh = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: { ...WATCH, 'accept-language': 'zh-CN' } });
-  assert.deepEqual(await zh.json(), { account: '一个没有邮箱的账户', anonymous: true });
-  assert.equal(
-    (await call(env, '/api/pair', { method: 'POST', body: { code, name: 'p' }, headers: WATCH })).status,
-    200,
-    'not spent by the check',
-  );
-});
-
-test("only the watch app takes an anonymous account's code: a link someone sent can't pair your phone to their account", async () => {
-  const { env, db } = setup();
-  const theirs = await anon(env);
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', token: theirs })).json();
-  const phone = { 'x-terminus-client': 'ios/3.11.0' };
-  const check = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: phone });
-  assert.equal(check.status, 400);
-  assert.deepEqual(await check.json(), { error: 'that code is wrong or has expired' });
-  const inChinese = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: { 'accept-language': 'zh-CN' } });
-  assert.deepEqual(await inChinese.json(), { error: '配对代码不对或已失效' });
-  for (const headers of [phone, { 'x-terminus-client': 'android/3.11.0' }, {}]) {
-    const paired = await call(env, '/api/pair', { method: 'POST', body: { code, name: 'iPhone', platform: 'ios' }, headers });
-    assert.equal(paired.status, 400);
-  }
-  assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 1, 'no session made');
-  assert.equal(
-    (await call(env, '/api/pair', { method: 'POST', body: { code, name: 'Apple Watch' }, headers: WATCH })).status,
-    200,
-    'still unspent',
-  );
-});
-
-test("a watch paired to an anonymous account can't delete it, pair or remove devices; the phone can", async () => {
-  const { env, db } = setup();
-  const phone = await anon(env);
-  const watch = await pairWatch(env, { token: phone });
-  const { devices } = await (await call(env, '/api/me/devices', { token: watch })).json();
-  const phoneId = devices.find((d) => d.name === 'Pixel 8').id;
-  const refused = [
-    ['DELETE', '/api/me'],
-    ['POST', '/api/me/pair-code'],
-    ['DELETE', `/api/me/devices/${phoneId}`],
-  ];
-  for (const [method, path] of refused) {
-    const res = await call(env, path, { method, token: watch, headers: WATCH });
-    assert.equal(res.status, 403, `${method} ${path}`);
-    assert.deepEqual(await res.json(), { error: 'only the device that started this account can do that' });
-  }
-  const zh = await call(env, '/api/me', { method: 'DELETE', token: watch, headers: { ...WATCH, 'accept-language': 'zh-CN' } });
-  assert.deepEqual(await zh.json(), { error: '只有创建这个账户的设备才能这样做' });
-  assert.equal((await call(env, '/api/me', { token: phone })).status, 200, 'the phone is still signed in');
-  assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
-  assert.equal((await call(env, '/api/auth/logout', { method: 'POST', token: watch })).status, 200, 'the watch can still sign itself out');
-  assert.equal((await call(env, '/api/me', { token: watch })).status, 401);
-  assert.equal((await call(env, '/api/me', { method: 'DELETE', token: phone })).status, 200, 'the phone deletes the account');
 });
 
 test('the client header names the platform and version; the User-Agent says nothing', () => {
@@ -299,19 +165,4 @@ test('migration 0006 keeps every row when it rebuilds users (D1 cascades on DROP
   for (const t of ['sessions', 'profiles', 'api_keys', 'feedback', 'pair_codes']) {
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
   }
-});
-
-test('a pairing that fails part way can be tried again with the same code', async (t) => {
-  const { env, db } = setup();
-  t.mock.method(console, 'error', () => {});
-  const { code } = await (await call(env, '/api/me/pair-code', { method: 'POST', token: await anon(env) })).json();
-  const pair = () => call(env, '/api/pair', { method: 'POST', body: { code, name: 'Apple Watch' }, headers: WATCH });
-  const { batch } = db;
-  db.batch = async () => {
-    throw new Error('D1_ERROR: Network connection lost.');
-  };
-  assert.equal((await pair()).status, 503);
-  db.batch = batch;
-  assert.equal((await pair()).status, 200);
-  assert.equal((await pair()).status, 400, 'still only once');
 });
