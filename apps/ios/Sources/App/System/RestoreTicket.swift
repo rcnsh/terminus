@@ -4,6 +4,11 @@ import Foundation
     static let file = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Restore").appendingPathComponent("ticket.json")
 
+    static let toDisk: (Data, URL) throws -> Void = {
+        try $0.write(to: $1, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    static var write = toDisk
+
     private static var asking: String?
 
     private static var kept: [String: String] {
@@ -14,7 +19,7 @@ import Foundation
                 return
             }
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            do { try write(data, file) } catch { try? FileManager.default.removeItem(at: file) }
         }
     }
 
@@ -22,6 +27,7 @@ import Foundation
 
     static func keep(_ ticket: String, for token: String) {
         kept[TokenStore.account(for: Api.base)] = ticket
+        guard read() == ticket else { return Owner.ticket.forget() }
         Owner.ticket.set(token)
     }
 

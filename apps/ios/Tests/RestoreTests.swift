@@ -28,6 +28,7 @@ private let (made, other) = ("restored-token", "other-token")
 
     override func tearDown() async throws {
         TokenStore.keychain = .init()
+        RestoreTicket.write = RestoreTicket.toDisk
         FakeServer.fail(restoring, nil)
         for line in [restoring, pairing, FakeServer.me, FakeServer.ticket] { FakeServer.release(line) }
         welcome.pairError = nil
@@ -330,6 +331,38 @@ private let (made, other) = ("restored-token", "other-token")
             Outdated.served()
             Shared.defaults.removeObject(forKey: "quiet.signIn")
         }
+    }
+
+    func testATicketThatCouldNotBeWrittenIsAskedForUntilItIsKept() async throws {
+        backedUp()
+        let folder = RestoreTicket.file.deletingLastPathComponent().path
+        func allow(_ mode: Int) throws { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: folder) }
+        try allow(0o500)
+        defer { try? allow(0o700) }
+        await app.restore()
+        await FakeServer.quiet()
+        XCTAssertEqual(TokenStore.read(), made)
+        XCTAssertEqual(RestoreTicket.read(), "ticket-1", "the original phone's is stuck in the file")
+        XCTAssertFalse(Owner.ticket.isNamed)
+        let asked = FakeServer.asked(FakeServer.ticket).map(\.token)
+        XCTAssertTrue([[made], [made, made]].contains(asked), "on taking up, and with the first answer if that comes later")
+        FakeServer.forget()
+        try allow(0o700)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await app.load()
+        await FakeServer.quiet()
+        XCTAssertEqual(RestoreTicket.read(), "ticket-new")
+        XCTAssertTrue(Owner.ticket.names(made))
+        XCTAssertEqual(FakeServer.asked(FakeServer.ticket).map(\.token), [made])
+    }
+
+    func testAForgottenTicketIsGoneEvenWhenTheRestCannotBeWritten() throws {
+        backedUp()
+        let both = [TokenStore.account(for: Api.base): "ticket-1", "another server": "ticket-9"]
+        try JSONEncoder().encode(both).write(to: RestoreTicket.file)
+        RestoreTicket.write = { _, _ in throw CocoaError(.fileWriteOutOfSpace) }
+        RestoreTicket.forget()
+        XCTAssertNil(RestoreTicket.read())
     }
 
     func testUnpairingAndDeletingForgetTheTicket() async {
