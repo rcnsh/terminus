@@ -12,7 +12,7 @@ import { ACCOUNT_TTL, SESSION_COOKIE as DEV_COOKIE, openSession, sessionCookie }
 import { API_VERSION } from '../../src/openapi.ts';
 import { makeD1, makeEmail } from '../../test/_d1.mjs';
 import { fakeAeRows, seedAdmin } from './stub-admin.mjs';
-import { FIXED_CODES, makeCode, makeSetup, makeTicket, seedCodes, setupAsked } from './stub-setups.mjs';
+import { FIXED_CODES, RIDER, makeCode, makeSetup, makeTicket, riderProfile, seedCodes, setupAsked } from './stub-setups.mjs';
 import { shellHashes } from '../deploy/shell.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -181,9 +181,7 @@ const profile = {
   share: null,
   term: null,
 };
-db.exec(`INSERT INTO users (id, created, last_seen, via) VALUES ('test-user', 0, 0, 'web')`);
-db._db.prepare('INSERT INTO profiles VALUES (?, ?, 1)').run('test-user', JSON.stringify(profile));
-await seedCodes(db, profile, stubNow());
+await seedCodes(db, riderProfile(db, profile), stubNow());
 
 const WEB = new URL('../../../web/public/', import.meta.url).pathname;
 const TYPES = {
@@ -322,15 +320,18 @@ async function serve(req, res) {
     );
   }
   const stubUrl = new URL(req.url, 'http://x');
-  const riderProfile = () => JSON.parse(db._db.prepare("SELECT json FROM profiles WHERE user_id = 'test-user'").get().json);
+  const rider = () => riderProfile(db, profile);
   if (req.method === 'GET' && stubUrl.pathname === '/__stub/session') {
     let token;
     if (stubUrl.searchParams.has('devices')) {
       stubUrl.searchParams.set('platform', 'web');
       const asked = setupAsked(stubUrl.searchParams);
       if (asked.error) return say(400, asked.error);
-      ({ token } = await makeSetup(db, asked, riderProfile(), stubNow()));
-    } else token = await openSession(db, 'test-user', 'web', null, stubNow());
+      ({ token } = await makeSetup(db, asked, rider(), stubNow()));
+    } else {
+      rider();
+      token = await openSession(db, RIDER, 'web', null, stubNow());
+    }
     res.writeHead(303, { location: '/app/', 'set-cookie': devCookie(sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000)) });
     return res.end();
   }
@@ -338,13 +339,14 @@ async function serve(req, res) {
   if (req.method === 'POST' && makes && (makes !== makeSetup || stubUrl.searchParams.has('devices'))) {
     const asked = setupAsked(stubUrl.searchParams);
     if (asked.error) return say(400, asked.error);
-    const made = await makes(db, asked, riderProfile(), stubNow());
+    const made = await makes(db, asked, rider(), stubNow());
     if (!made) return say(400, 'only a phone can keep a restore ticket\n');
     return say(200, makes === makeSetup ? { token: made.token } : makes === makeCode ? { code: made } : { ticket: made });
   }
   if (req.method === 'POST' && req.url === '/__stub/session') {
-    const token = await openSession(db, 'test-user', 'device', 'Stub device', stubNow(), { platform: null, client: null });
-    return say(200, { token, email: 'you@u.nus.edu' });
+    rider();
+    const token = await openSession(db, RIDER, 'device', 'Stub device', stubNow(), { platform: null, client: null });
+    return say(200, { token });
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/timelapse')) {
     const minutes = Number(new URL(req.url, 'http://x').searchParams.get('minutes') ?? 60);
@@ -361,13 +363,13 @@ async function serve(req, res) {
     frozenAt = null;
     realHours(process.env.STUB_HOURS === 'real');
     forgetFeeds();
+    await seedCodes(db, rider(), stubNow());
     return say(200, `now ${new Date(stubNow()).toISOString()}\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/class')) {
     const inMin = Number(new URL(req.url, 'http://x').searchParams.get('in') ?? 50);
-    const row = db._db.prepare('SELECT json FROM profiles WHERE user_id = ?').get('test-user');
-    const saved = { ...(row ? JSON.parse(row.json) : profile), manual: [classIn(inMin)] };
-    db._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify(saved), 'test-user');
+    const saved = { ...rider(), manual: [classIn(inMin)] };
+    db._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify(saved), RIDER);
     db._db
       .prepare("UPDATE profiles SET json = json_set(json, '$.manual', json(?)) WHERE user_id LIKE 'stub-%'")
       .run(JSON.stringify(saved.manual));

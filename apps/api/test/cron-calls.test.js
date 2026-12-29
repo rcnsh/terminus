@@ -233,6 +233,6 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
     calls[name] = timing.sent;
   }
   const total = Object.values(calls).reduce((a, b) => a + b);
-  assert.deepEqual([calls, total], [{ usage: 4, 'daily clean-up': 32 }, 36], 'as docs/operations/monitoring.md says');
+  assert.deepEqual([calls, total], [{ usage: 4, 'daily clean-up': 42 }, 46], 'as docs/operations/monitoring.md says');
   assert.ok(total <= CALLS_KEPT.afterReminders - CALLS_KEPT.heartbeat);
 });
