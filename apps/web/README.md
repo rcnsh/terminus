@@ -8,7 +8,7 @@ There is no build step or runtime evaluation of script strings.
 
 From the repository root, run `node apps/api/scripts/dev/dev-stub.mjs`.
 Open [localhost:8787/__stub/session](http://localhost:8787/__stub/session)
-to sign in as the test rider. Reload to see edits. An installed shell can take a
+to open it as the test rider. Reload to see edits. An installed shell can take a
 second launch to update. See [development](../../docs/guides/development.md)
 for screenshots and local street tiles. Without tiles, routes and stops
 still draw over a blank map.
@@ -25,7 +25,7 @@ report reasons and sky hours aligned with their sources.
 | Page | Purpose |
 | --- | --- |
 | [Landing](public/index.html) | Install and download |
-| [Account](public/account) | Sign in, timetable import, home, places, pairing and widget preview |
+| [Account](public/account) | Start page, setup, timetable import, home, places, pairing and widget preview |
 | [App](public/app) | Installable web app with five tabs |
 | [Pair](public/pair) | Open the app from a QR code or show its code |
 | [Privacy](public/privacy) | Summary and [full policy](public/privacy/policy), each with a Chinese copy |
@@ -55,8 +55,8 @@ to the original tab and replace it if another tab wins. Cover both in
 Stops, Map and Settings load on demand. Accept tab presses while
 `/api/me` is in flight. Settings waits for identity before reading the
 profile. On a 401 stop the tabs before clearing the account. An iPhone
-Home Screen install has its own cookies. Enter the sign-in code there
-because an emailed link opens Safari. A shared NUSMods link opens
+Home Screen install has its own cookies, so it joins with a pairing code
+of its own. A shared NUSMods link opens
 Settings with the input filled and waits for confirmation. So does a link
 pasted over a timetable, because an import replaces it. Setup and an empty
 timetable import at once. All use `LinkField` in
@@ -72,9 +72,8 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
 - **History.** Give each step an entry. Forward must respect validation.
   Clear old steps on entry and exit so Back cannot reopen finished setup.
 - **Crossing pages.** Account sets `terminus.arriving` in tab storage only
-  after setup or code sign-in. Consume it once within 10 seconds. A fresh
-  visit through Account or an emailed link in another tab skips the
-  entrance. Late content joins the same animation clock.
+  after setup or pairing. Consume it once within 10 seconds. A fresh
+  visit through Account skips the entrance. Late content joins the same animation clock.
 - **Step marker.** Keep `overflow-x: clip` so moving the marker cannot
   make the page scroll sideways.
 - **Map.** [sink](public/app/map.js) copies the sheet where a drag or slide
@@ -145,8 +144,9 @@ The shell opens immediately. Identity, card and day go to the network
 first. Keep answers separate by destination and place. A cached reply
 carries `x-terminus-cached`. Use it with the server Date for clock skew,
 dim old times and fall back to [the offline plan](public/app/offline.js).
-Sign-out, deletion and 401 invalidate saved replies. Check ownership again
-after a fetch because another tab can change accounts meanwhile.
+Pairing, unpairing, deletion and 401 invalidate saved replies. Check
+ownership again after a fetch because another tab can change accounts
+meanwhile.
 
 Cache only JSON for campus data to exclude captive portals. Revalidate
 with the ETag after an hour. The Cache API cannot store a 206, so keep
