@@ -15,8 +15,9 @@ import Testing
     #expect(retryAfterS("Wed, 07 Oct 2026 01:16:02 GMT", now: later.addingTimeInterval(10)) == nil)
 }
 
-@Test func signingInAndTheAnswersWaitApart() {
-    #expect(Quiet.scope("/api/auth/app/code") == .signIn)
+@Test func pairingAndTheAnswersWaitApart() {
+    #expect(Quiet.scope("/api/auth/logout") == .signIn)
+    #expect(Quiet.scope("/api/pair/check") == .signIn)
     #expect(Quiet.scope("/api/pair") == .signIn)
     #expect(Quiet.scope("/api/me/next") == .app)
     #expect(Quiet.scope("/api/me/pair-code") == .signIn)
@@ -32,12 +33,11 @@ import Testing
     #expect(Quiet.until(.signIn) < Date())
 }
 
-@Test func aLimitOnStartingWithoutAnEmailLeavesSignInAndPairingOpen() {
+@Test func aLimitOnStartingLeavesPairingOpen() {
     #expect(Quiet.scope("/api/auth/anon") == .anon)
     let signInBefore = Quiet.until(.signIn)
     Quiet.after("120", scope: Quiet.scope("/api/auth/anon"))
     #expect(Quiet.until(.anon) > Date().addingTimeInterval(100))
-    #expect(Quiet.until(Quiet.scope("/api/auth/app/start")) == signInBefore)
     #expect(Quiet.until(Quiet.scope("/api/pair")) == signInBefore)
     Quiet.after("1", scope: .anon, now: .distantPast)
 }
@@ -56,7 +56,7 @@ import Testing
     #expect(Quiet.wait(now: at) == 0)
 }
 
-@Test func anOutdatedAppCanStillSignOutAndLeave() {
+@Test func anOutdatedAppCanStillLeave() {
     #expect(Outdated.gated("GET", "/api/me/next"))
     #expect(Outdated.gated("GET", "/api/me"))
     #expect(Outdated.gated("POST", "/api/me/feedback"))

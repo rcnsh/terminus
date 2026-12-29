@@ -592,8 +592,7 @@ struct ImportResult {
 }
 
 struct Me: Decodable {
-    let email: String?
-    let anonymous: Bool?
+    let devices: Int?
     let needsReimport: Bool?
     let term: String?
 }
@@ -632,6 +631,7 @@ struct Device: Decodable, Identifiable, Hashable {
     let name: String?
     let platform: String?
     var watch: Bool? = nil
+    var phone: String? = nil
     let lastSeen: Double?
     let current: Bool?
 }
@@ -730,17 +730,9 @@ struct StepTarget: Decodable, Hashable {
     let board: String
 }
 
-struct SignInRequest: Decodable, Equatable {
-    let request: String
-    let poll: String
-    let match: Int
-}
-
-struct SignInPoll: Decodable {
-    let status: String
-    let token: String?
-    let email: String?
-    let outcome: String?
+struct PairMaker: Decodable {
+    let name: String
+    let paired: Bool
 }
 
 enum Quiet {
@@ -754,7 +746,7 @@ enum Quiet {
 
     static func scope(_ path: String) -> Scope {
         if path == "/api/auth/anon" { return .anon }
-        return path == "/api/pair" || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/") ? .signIn : .app
+        return path.hasPrefix("/api/pair") || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/") ? .signIn : .app
     }
 
     static func until(_ scope: Scope) -> Date { lock.withLock { untilDates[scope] ?? .distantPast } }
@@ -784,7 +776,7 @@ enum Outdated {
 
     static var active: Bool { lock.withLock { Date() < untilDate } }
 
-    static func mark() { lock.withLock { untilDate = Date().addingTimeInterval(holdS) } }
+    static func mark(until end: Date = Date().addingTimeInterval(holdS)) { lock.withLock { untilDate = end } }
 
     static func gated(_ method: String, _ path: String) -> Bool {
         let p = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
@@ -829,20 +821,12 @@ struct Api {
 
     func pair(code: String, name: String) async throws -> String {
         struct R: Decodable { let token: String }
-        let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name])
+        let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name, "platform": "mac"])
         return r.token
     }
 
-    func signInStart(email: String, name: String) async throws -> SignInRequest {
-        try await request("POST", "/api/auth/app/start", body: ["email": email, "name": name])
-    }
-
-    func signInPoll(_ r: SignInRequest) async throws -> SignInPoll {
-        try await request("POST", "/api/auth/app/poll", body: ["request": r.request, "poll": r.poll])
-    }
-
-    func signInCode(_ r: SignInRequest, code: String) async throws -> SignInPoll {
-        try await request("POST", "/api/auth/app/code", body: ["request": r.request, "poll": r.poll, "code": code])
+    func pairCheck(code: String) async throws -> PairMaker {
+        try await request("POST", "/api/pair/check", body: ["code": code])
     }
 
     func next(_ target: Target, lat: Double?, lon: Double?, acc: Double? = nil) async throws -> NextAnswer {
@@ -865,9 +849,10 @@ struct Api {
         return try await answer("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body))
     }
 
-    func report(reason: String?, note: String, answer: Data?) async throws {
+    func report(reason: String?, note: String, contact: String = "", answer: Data?) async throws {
         try await feedback(
-            kind: "wrong", note: note, reason: reason, context: answer.flatMap { try? JSONSerialization.jsonObject(with: $0) })
+            kind: "wrong", note: note, contact: contact, reason: reason,
+            context: answer.flatMap { try? JSONSerialization.jsonObject(with: $0) })
     }
 
     func profile() async throws -> Data {
@@ -959,12 +944,6 @@ struct Api {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    func merge(anon: String, keepDevice: Bool) async throws {
-        _ = try await send(
-            "POST", "/api/auth/app/merge",
-            json: JSONSerialization.data(withJSONObject: ["anon": anon, "keep": keepDevice ? "device" : "account"]))
-    }
-
     func me() async throws -> Me {
         try JSONDecoder().decode(Me.self, from: await send("GET", "/api/me"))
     }
@@ -982,12 +961,13 @@ struct Api {
             "POST", "/api/me/once", query: Self.coords(lat, lon, acc) + Self.h12, json: try JSONSerialization.data(withJSONObject: body))
     }
 
-    func feedback(note: String) async throws {
-        try await feedback(kind: "other", note: note)
+    func feedback(note: String, contact: String = "") async throws {
+        try await feedback(kind: "other", note: note, contact: contact)
     }
 
-    private func feedback(kind: String, note: String, reason: String? = nil, context: Any? = nil) async throws {
+    private func feedback(kind: String, note: String, contact: String, reason: String? = nil, context: Any? = nil) async throws {
         var body: [String: Any] = ["kind": kind, "note": note, "platform": "mac"]
+        if !contact.isEmpty { body["contact"] = contact }
         if let reason { body["reason"] = reason }
         if let v = Api.version { body["appVersion"] = v }
         if let context { body["context"] = context }
@@ -1102,8 +1082,7 @@ struct Api {
                 status: status,
                 message: status == 426
                     ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment."),
-                retryAfter: retryAfterS(retryAfter),
-                state: o?["status"] as? String
+                retryAfter: retryAfterS(retryAfter)
             )
         }
         return (data, http?.value(forHTTPHeaderField: "etag"))

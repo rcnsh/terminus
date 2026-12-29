@@ -22,10 +22,6 @@ struct Footer: View {
                     Button(L("Settings…")) { open("settings") }
                     Button(L("Refresh now")) { Task { await model.refresh() } }
                     Button(L("Report a wrong answer…")) { model.startReport() }
-                    if model.canSignOut {
-                        Divider()
-                        Button(L("Sign out of this Mac")) { model.unpair() }
-                    }
                 } label: {
                     Label(L("Settings"), systemImage: "gearshape")
                 }

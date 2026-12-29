@@ -76,19 +76,21 @@ import Testing
         #expect(try fm.contentsOfDirectory(atPath: dir.path).sorted() == ["device-token", "somebody-elses"])
     }
 
-    @Test func theOpenQuestionsTokenIsPrivateAndNeverReadThroughALink() throws {
+    @Test func theEndedTokensArePrivateAndNeverReadThroughALink() throws {
         defer { cleanUp() }
-        #expect(TokenStore.write("a-token") && TokenStore.inQuestion == nil)
-        TokenStore.inQuestion = "asked-about"
-        let file = dir.appendingPathComponent("question-token")
-        #expect(TokenStore.inQuestion == "asked-about" && TokenStore.read() == "a-token")
+        #expect(TokenStore.write("a-token") && TokenStore.ended == [])
+        for token in ["one", "two", "one"] { TokenStore.keepEnded(token) }
+        let file = dir.appendingPathComponent("ended-tokens")
+        #expect(TokenStore.ended == ["one", "two"] && TokenStore.read() == "a-token")
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber
         #expect(mode?.intValue == 0o600)
-        TokenStore.inQuestion = nil
+        TokenStore.dropEnded("one")
+        #expect(TokenStore.ended == ["two"])
+        TokenStore.dropEnded("two")
         #expect(!FileManager.default.fileExists(atPath: file.path))
         try FileManager.default.createSymbolicLink(at: file, withDestinationURL: TokenStore.fileURL)
-        #expect(TokenStore.inQuestion == nil)
-        TokenStore.inQuestion = nil
+        #expect(TokenStore.ended == [])
+        TokenStore.dropEnded("a-token")
         #expect(TokenStore.read() == "a-token")
     }
 

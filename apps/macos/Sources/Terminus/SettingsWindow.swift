@@ -2,15 +2,15 @@ import AppKit
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case trips, timetable, favourites, notifications, devices, language, appearance, account, about, feedback
+    case trips, timetable, favourites, notifications, devices, data, language, appearance, general, about, feedback
 
     var id: String { rawValue }
 
     static let groups: [(String?, [SettingsPane])] = [
         (L("Your day"), [.trips, .timetable, .favourites, .notifications]),
-        (L("Account"), [.account, .devices]),
+        (nil, [.devices, .data]),
         (L("Display"), [.language, .appearance]),
-        (nil, [.about, .feedback]),
+        (nil, [.general, .about, .feedback]),
     ]
 
     var title: String {
@@ -22,7 +22,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .devices: L("Devices")
         case .language: L("Language and time")
         case .appearance: L("Appearance")
-        case .account: L("Account")
+        case .data: L("Your data")
+        case .general: L("General")
         case .about: L("About")
         case .feedback: L("Send feedback")
         }
@@ -37,7 +38,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .devices: "laptopcomputer.and.iphone"
         case .language: "globe"
         case .appearance: "circle.lefthalf.filled"
-        case .account: "person.crop.circle"
+        case .data: "hand.raised"
+        case .general: "gearshape"
         case .about: "info.circle"
         case .feedback: "bubble.left"
         }
@@ -171,9 +173,6 @@ struct SettingsPaneView: View {
     let setup: SetupModel
     @AppStorage(Appearance.key, store: AppData.settings) private var theme = "auto"
     @AppStorage(CrashReporter.key, store: AppData.settings) private var sendCrashReports = true
-    @State private var confirmDelete = false
-    @State private var confirmSignOut = false
-    @State private var askedIn = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -198,7 +197,7 @@ struct SettingsPaneView: View {
                     }
                 }
             case .devices:
-                if app.hasNoEmail(setup.me) { devicesNeedEmail } else { DevicesView(setup: setup) }
+                DevicesView(app: app, setup: setup)
             case .language:
                 Picker(L("Language"), selection: Binding(get: { Lang.pref }, set: { app.setLang($0) })) {
                     Text(L("Follow this Mac")).tag("auto")
@@ -221,27 +220,20 @@ struct SettingsPaneView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .onChange(of: theme) { Appearance.apply() }
-            case .account:
-                account
+            case .data:
+                data
+            case .general:
+                general
             case .about:
                 AboutPane(app: app)
             case .feedback:
-                FeedbackPane(app: app, setup: setup)
+                FeedbackPane(setup: setup)
             }
         }
         .disabled(setup.importing)
-        .onChange(of: app.session) { (confirmDelete, confirmSignOut) = (false, false) }
     }
 
-    private var devicesNeedEmail: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("Add an email to use other devices")).fontWeight(.semibold)
-            Button(L("Add an email…")) { app.settingsPane = .account }.buttonStyle(.borderedProminent)
-        }
-        .card(padding: 12)
-    }
-
-    @ViewBuilder private var account: some View {
+    @ViewBuilder private var general: some View {
         Toggle(
             app.misplaced ? L("Open at login (move to Applications first)") : L("Open at login"),
             isOn: Binding(get: { app.openAtLogin }, set: { app.setOpenAtLogin($0) })
@@ -261,6 +253,10 @@ struct SettingsPaneView: View {
             isOn: Binding(get: { Updater.shared.installsAutomatically }, set: { Updater.shared.setInstallsAutomatically($0) })
         )
         .disabled(!Updater.shared.running || !Updater.shared.checksAutomatically)
+    }
+
+    @ViewBuilder private var data: some View {
+        Button(L("Download my data")) { Task { await setup.export() } }
         Toggle(isOn: $sendCrashReports) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Send crash and performance reports"))
@@ -269,51 +265,38 @@ struct SettingsPaneView: View {
         }
         .padding(.top, 8)
         Divider().padding(.vertical, 8)
-        if app.hasNoEmail(setup.me) {
-            Text(L("No email")).fontWeight(.medium)
-            AddEmail(app: app)
-            HStack {
-                Button(L("Download my data")) { Task { await setup.export() } }
-                Button(L("Delete account"), role: .destructive) { (askedIn, confirmDelete) = (app.session, true) }
-                    .disabled(app.deleting)
+        HStack {
+            if setup.sharesTimetable {
+                Button(L("Unpair this Mac"), role: .destructive) { Task { await setup.askToLeave(deleting: false) } }
             }
-            .padding(.top, 8)
-            .confirmationDialog(L("Delete your account?"), isPresented: $confirmDelete) {
-                Button(L("Delete"), role: .destructive) { app.deleteAnonymousAccount(askedIn: askedIn) }
-            } message: {
-                Text(
-                    L(
-                        "This deletes your timetable, favourites and settings on all your devices. This cannot be undone."
-                    ))
-            }
-            deleteFailure
-        } else {
-            deleteFailure
-            if let email = setup.me?.email { Text(L("Signed in as %@", email)).fontWeight(.medium) }
-            HStack {
-                Button(L("Download my data")) { Task { await setup.export() } }
-                Button(L("Sign out of this Mac")) { (askedIn, confirmSignOut) = (app.session, true) }
-            }
-            .confirmationDialog(L("Sign out of this Mac?"), isPresented: $confirmSignOut) {
-                Button(L("Sign out"), role: .destructive) { app.unpair(askedIn: askedIn) }
-            }
-            Divider().padding(.vertical, 8)
-            Button(L("Manage account")) { openAccountPage() }
-                .buttonStyle(.link)
-            Button(L("Delete account…"), role: .destructive) { openAccountPage() }
-                .buttonStyle(.link)
-                .foregroundStyle(Color.bad)
-                .padding(.top, 6)
+            Button(L("Delete my data"), role: .destructive) { Task { await setup.askToLeave(deleting: true) } }
         }
+        .disabled(setup.busy || app.deleting)
+        .confirmationDialog(
+            setup.leaving?.title ?? "", isPresented: Binding(get: { setup.leaving != nil }, set: { if !$0 { setup.leaving = nil } }),
+            presenting: setup.leaving
+        ) { asked in
+            if asked.way == .unpair {
+                Button(L("Unpair"), role: .destructive) { app.unpair(askedIn: asked.session) }
+            } else {
+                Button(L("Delete"), role: .destructive) { app.deleteData(askedIn: asked.session) }
+            }
+        } message: { asked in
+            Text(asked.message)
+        }
+        if let e = app.leaveError { Text(e).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e) }
     }
+}
 
-    @ViewBuilder private var deleteFailure: some View {
-        if let e = app.deleteError { Text(e).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e) }
-    }
+extension SetupModel.Leaving {
+    var title: String { way == .unpair ? L("Unpair this Mac?") : L("Delete my data?") }
 
-    private func openAccountPage() {
-        app.deleteError = nil
-        NSWorkspace.shared.open(URL(string: "\(Api.linkBase)/account/#account")!)
+    var message: String {
+        switch way {
+        case .unpair: L("Your timetable stays on your other devices. Pair again with a code from one of them.")
+        case .delete(others: true): L("This deletes your timetable, favourites and settings on all your devices. This cannot be undone.")
+        case .delete: L("This deletes your timetable, favourites and settings. This cannot be undone.")
+        }
     }
 }
 

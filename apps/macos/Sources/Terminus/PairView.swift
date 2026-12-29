@@ -1,13 +1,7 @@
 import SwiftUI
 
-struct Pair: View {
-    @Bindable var model: AppModel
-    @State private var code = ""
-    @State private var email = ""
-    @State private var useCode = false
-    @State private var emailCode = ""
-
-    private var emailOK: Bool { looksLikeEmail(email) }
+struct Welcome: View {
+    let model: AppModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -27,163 +21,139 @@ struct Pair: View {
                 .announced(r)
             }
 
-            if let w = model.signInWaiting {
-                waiting(w.email, w.match)
-            } else if useCode {
-                pairCard
-            } else {
-                emailCard
-            }
+            if model.pairPage { PairCard(model: model) } else { start }
         }
     }
 
-    private var emailCard: some View {
+    private var start: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: L("Sign in"))
-            TextField(L("Email"), text: $email, prompt: Text(verbatim: "you@u.nus.edu"))
-                .textFieldStyle(.roundedBorder)
-                .textContentType(.emailAddress)
-                .onSubmit { model.askForCode(email: email) }
             Button {
-                model.askForCode(email: email)
+                model.startSetup()
             } label: {
-                Text(model.signingIn ? L("Sending…") : L("Email me a code")).frame(maxWidth: .infinity)
+                Text(L("Start")).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(!emailOK || model.signingIn)
-            if let e = model.signInError {
-                Text(e).font(.callout).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e)
-            }
-            Button(L("Pair with a code instead")) { useCode = true }
-                .buttonStyle(.link)
-                .font(.callout)
-            Divider().padding(.vertical, 2)
             Button {
-                model.startWithoutEmail()
+                model.openPairing()
             } label: {
-                Text(L("Use terminus without an email")).frame(maxWidth: .infinity)
+                Text(L("Pair with a code")).frame(maxWidth: .infinity)
             }
-            .controlSize(.large)
-            Text(
-                L(
-                    "Only this Mac can open your setup. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost."
-                )
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            if let e = model.startError { Failure(e) }
+        }
+        .controlSize(.large)
+        .card()
+    }
+}
+
+private struct Failure: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.callout).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(text)
+    }
+}
+
+func pairWarning(from name: String) -> String {
+    L(
+        "This code is from %@. Only continue if you made it yourself. With someone else's code, they would get your trips and location.",
+        name)
+}
+
+struct PairCard: View {
+    let model: AppModel
+    @State private var code: String
+
+    init(model: AppModel, code: String = "") {
+        self.model = model
+        _code = State(initialValue: code)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if model.alreadyPaired {
+                Text(L("Already paired")).font(.headline).announced(L("Already paired"))
+                HStack {
+                    Spacer()
+                    Button(L("OK")) { model.closePairing() }.keyboardShortcut(.defaultAction)
+                }
+            } else if let q = model.pairQuestion {
+                question(q)
+            } else {
+                entry
+            }
         }
         .card()
     }
 
-    private func waiting(_ email: String, _ match: Int) -> some View {
-        VStack(alignment: .center, spacing: 10) {
-            SectionLabel(text: L("Check your email")).frame(maxWidth: .infinity, alignment: .leading)
-            Text(L("Sent to %@. Not there after a minute? Check your spam folder. The code works for 15 minutes.", email))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            CodeField(code: $emailCode, label: L("Code from the email"), alphabet: CodeField.digits, onEdit: { model.signInError = nil }) {
-                model.enterCode($0)
-            }
+    @ViewBuilder private func question(_ q: AppModel.PairQuestion) -> some View {
+        let warning = pairWarning(from: q.name)
+        let replaces = model.paired ? L("Pairing replaces the timetable on this Mac.") : nil
+        Text(L("Pair this Mac?")).font(.headline).accessibilityAddTraits(.isHeader)
+        Text(warning).fixedSize(horizontal: false, vertical: true)
+            .announced([L("Pair this Mac?"), warning, replaces].compactMap { $0 }.joined(separator: " "))
+        if let replaces { Text(replaces).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true) }
+        HStack {
+            Spacer()
+            Button(L("Cancel")) { model.pairQuestion = nil }.keyboardShortcut(.cancelAction)
+            Button(model.paired ? L("Replace and pair") : L("Pair"), role: model.paired ? .destructive : nil) { model.pair(q.code) }
+        }
+        .padding(.top, 2)
+    }
+
+    @ViewBuilder private var entry: some View {
+        SectionLabel(text: L("Pair this Mac"))
+        Text(L("Type the code from a device that already has your timetable."))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        CodeField(code: $code, label: L("Pairing code"), onEdit: { model.codeEdited() }) { model.checkCode($0) }
             .padding(.vertical, 4)
-            Button {
-                model.enterCode(emailCode)
-            } label: {
-                Text(model.signingIn ? L("Checking…") : L("Sign in")).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(emailCode.count != CodeField.length || model.signingIn)
-            if let e = model.signInError {
-                Text(e).font(.callout).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e)
-            }
-            Divider().padding(.vertical, 2)
-            Text(L("Reading it on another device?")).font(.callout.weight(.semibold))
-            HStack(spacing: 10) {
-                Text(L("Open the link in the email, then choose"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(String(match))
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.brand)
-                    .accessibilityLabel(L("The number to choose: %@", "\(match)"))
-            }
-            Text(L("This Mac signs in by itself once you do."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(L("Use a different email")) {
-                emailCode = ""
-                model.cancelSignIn()
-            }
+            .disabled(model.pairing)
+        Button {
+            model.checkCode(code)
+        } label: {
+            Text(model.pairing ? L("Pairing…") : L("Pair")).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(code.count != CodeField.length || model.pairBusy)
+        if let e = model.pairError { Failure(e) }
+        VStack(alignment: .leading, spacing: 6) {
+            place(L("On a phone"), L("Settings, Devices, then Add a device"))
+            place(L("On the web"), L("%@/account, then Add a device", Api.siteHost))
+        }
+        .padding(.vertical, 2)
+        Button(L("Back")) { model.closePairing() }
             .buttonStyle(.link)
             .font(.callout)
-        }
-        .frame(maxWidth: .infinity)
-        .card()
+            .disabled(model.pairing)
     }
 
-    private var pairCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: L("Pair this Mac"))
-            Text(
-                L(
-                    "On your phone: Settings, then Add a device. Or on %@/account: Add a device. Then enter the 6-character code here.",
-                    Api.siteHost)
-            )
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            CodeField(code: $code, label: L("Pairing code"), onEdit: { model.pairError = nil }) { model.pair($0) }
-                .padding(.vertical, 4)
-            Button {
-                model.pair(code)
-            } label: {
-                Text(model.pairing ? L("Pairing…") : L("Pair")).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(code.count != CodeField.length || model.pairing)
-            if let e = model.pairError {
-                Text(e).font(.callout).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e)
-            }
-            Button(L("Sign in with email instead")) { useCode = false }
-                .buttonStyle(.link)
-                .font(.callout)
+    private func place(_ title: String, _ how: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption.weight(.semibold))
+            Hint(how)
         }
-        .card()
+        .accessibilityElement(children: .combine)
     }
 }
 
-func looksLikeEmail(_ s: String) -> Bool {
-    s.trimmingCharacters(in: .whitespaces).range(of: #"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$"#, options: .regularExpression) != nil
-}
-
-func codeEdit(old: String, new: String, alphabet: Set<Character> = CodeField.pairing) -> String {
+func codeEdit(old: String, new: String) -> String {
     let up = new.uppercased()
-    let letters = alphabet.contains { ("A"..."Z").contains($0) }
-    let isCode = { (c: Character) in ("0"..."9").contains(c) || (letters && ("A"..."Z").contains(c)) }
+    let isCode = { (c: Character) in ("0"..."9").contains(c) || ("A"..."Z").contains(c) }
     let chars = String(up.filter(isCode))
     if chars.count - old.count <= 1 { return String(chars.prefix(CodeField.length)) }
     let words = up.split(whereSeparator: { !isCode($0) })
-    if let w = words.last(where: { $0.count == CodeField.length && $0.allSatisfy(alphabet.contains) }) { return String(w) }
+    if let w = words.last(where: { $0.count == CodeField.length && $0.allSatisfy(CodeField.alphabet.contains) }) { return String(w) }
     return String(chars.suffix(CodeField.length))
 }
 
 struct CodeField: View {
     nonisolated static let length = 6
-    nonisolated static let pairing = Set("23456789ABCDEFGHJKMNPQRSTVWXYZ")
-    nonisolated static let digits = Set("0123456789")
+    nonisolated static let alphabet = Set("23456789ABCDEFGHJKMNPQRSTVWXYZ")
 
     @Binding var code: String
     let label: String
-    var alphabet = CodeField.pairing
     var onEdit: () -> Void = {}
     let onComplete: (String) -> Void
     @FocusState private var focused: Bool
@@ -200,7 +170,7 @@ struct CodeField: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(label)
                 .onChange(of: code) { old, v in
-                    let clean = codeEdit(old: old, new: v, alphabet: alphabet)
+                    let clean = codeEdit(old: old, new: v)
                     if clean != v {
                         code = clean
                         return

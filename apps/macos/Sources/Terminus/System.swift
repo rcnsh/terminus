@@ -46,21 +46,29 @@ enum TokenStore {
         return nil
     }
 
-    private static var questionURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("question-token") }
+    private static var endedURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("ended-tokens") }
 
-    static var inQuestion: String? {
+    private(set) static var ended: [String] {
         get {
-            let kind = try? FileManager.default.attributesOfItem(atPath: questionURL.path)[.type] as? FileAttributeType
-            guard kind == .typeRegular else { return nil }
-            return (try? String(contentsOf: questionURL, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
+            let kind = try? FileManager.default.attributesOfItem(atPath: endedURL.path)[.type] as? FileAttributeType
+            guard kind == .typeRegular else { return [] }
+            return (try? String(contentsOf: endedURL, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
         }
         set {
-            if let newValue {
-                writePrivately(Data(newValue.utf8), to: questionURL)
+            if newValue.isEmpty {
+                try? FileManager.default.removeItem(at: endedURL)
             } else {
-                try? FileManager.default.removeItem(at: questionURL)
+                writePrivately(Data(newValue.joined(separator: "\n").utf8), to: endedURL)
             }
         }
+    }
+
+    static func keepEnded(_ token: String) {
+        if !ended.contains(token) { ended.append(token) }
+    }
+
+    static func dropEnded(_ token: String) {
+        if ended.contains(token) { ended.removeAll { $0 == token } }
     }
 
     static var inTheWay: Bool {
