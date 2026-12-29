@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { world } from './_form.mjs';
-import { WATCH, cookieOf } from './_caller.mjs';
+import { cookieOf } from './_caller.mjs';
 import { at, open } from './_held.mjs';
 
 const SECOND = 1000;
 const MIN = 60 * SECOND;
-const watches = (w) => w.row('SELECT COUNT(*) AS n FROM sessions WHERE paired = 1').n;
+const joined = (w) => w.row("SELECT COUNT(*) AS n FROM sessions WHERE kind = 'device'").n;
 
 const pairCode = async (w) => {
   const cookie = cookieOf(await w.post('/api/auth/anon/web', {}));
@@ -23,19 +23,19 @@ for (const [what, seconds, paired] of [
     at(0);
     const code = await pairCode(w);
     at(10 * MIN - 2 * SECOND);
-    const held = open(w, '/api/pair', { body: { code, name: 'x' }, headers: WATCH });
+    const held = open(w, '/api/pair', { body: { code, name: 'x' } });
     await new Promise((r) => setImmediate(r));
     at(10 * MIN + seconds * SECOND);
     held.finish();
     await held.done;
-    assert.equal(watches(w), paired);
+    assert.equal(joined(w), paired);
   });
 
 test('a pairing code that has ended says nothing of its account to a request opened before', async () => {
   const w = world();
   at(0);
   const code = await pairCode(w);
-  const held = open(w, '/api/pair/check', { body: { code }, headers: WATCH });
+  const held = open(w, '/api/pair/check', { body: { code } });
   await new Promise((r) => setImmediate(r));
   at(10 * MIN + SECOND);
   held.finish();

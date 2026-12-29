@@ -1280,11 +1280,11 @@ test("a deleted account's trip state goes at once, and a request still under way
 
 test("the cron's deletion of an idle anonymous account takes its trip state too", async () => {
   const { deleteIdleAccounts } = await import('../src/ops/monitor.ts');
-  const { ACCOUNT_TTL } = await import('../src/accounts/accounts.ts');
+  const { IDLE_MS } = await import('../src/ops/sweeps.ts');
   const { env, TRIPS } = await setup();
   env.DB._db.exec(`INSERT INTO users (id, email, created, last_seen) VALUES ('idle', NULL, 0, 0), ('used', NULL, 0, ${FROZEN_NOW})`);
   for (const id of ['idle', 'used']) await updateTrip(env, id, { watch: { userId: id, at: FROZEN_NOW + 60_000 } }, FROZEN_NOW);
-  await deleteIdleAccounts(env, FROZEN_NOW + ACCOUNT_TTL.anonIdleMs - 1000);
+  await deleteIdleAccounts(env, FROZEN_NOW + IDLE_MS - 1000);
   assert.deepEqual(
     env.DB._db
       .prepare("SELECT id FROM users WHERE id IN ('idle', 'used')")

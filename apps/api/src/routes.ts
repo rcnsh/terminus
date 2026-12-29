@@ -5,7 +5,7 @@ export type Exposure = 'phases' | 'total' | 'none';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-export type Limit = 'ip' | 'anon' | 'everyAnon' | 'pair' | 'everyPair' | 'badToken';
+export type Limit = 'ip' | 'anon' | 'everyAnon' | 'pair' | 'everyPair' | 'report' | 'badToken';
 
 export type OpenCaller = 'anyone';
 export type OwnCaller = 'session' | 'web';
@@ -29,6 +29,8 @@ export interface OwnOperation {
   saysAccount?: true;
   readsProfile?: true;
   readsDay?: true;
+  countsDevices?: true;
+  managesSetup?: true;
 }
 
 export type Operation = OpenOperation | SessionEndingOperation | OwnOperation;
@@ -55,8 +57,8 @@ const ROUTES = {
 
   '/api/me': {
     timing: 'phases',
-    GET: { caller: 'session', asksWho: true, readsProfile: true },
-    DELETE: { caller: 'session', leaving: true },
+    GET: { caller: 'session', asksWho: true, readsProfile: true, countsDevices: true },
+    DELETE: { caller: 'session', leaving: true, managesSetup: true },
   },
   '/api/me/next': {
     timing: 'phases',
@@ -80,18 +82,24 @@ const ROUTES = {
   '/api/me/export': { timing: 'phases', GET: { caller: 'session', followedAsLink: true } },
   '/api/me/push/key': { timing: 'phases', GET: { caller: 'session' } },
   '/api/me/push': { timing: 'total', POST: { caller: 'session' }, DELETE: { caller: 'session', leaving: true } },
-  '/api/me/pair-code': { timing: 'total', POST: { caller: 'session' } },
+  '/api/me/pair-code': { timing: 'total', POST: { caller: 'session', managesSetup: true } },
+  '/api/me/restore-ticket': { timing: 'total', POST: { caller: 'session', managesSetup: true } },
   '/api/me/keys': { timing: 'total', GET: { caller: 'session' }, POST: { caller: 'web' } },
   '/api/me/keys/{id}': { timing: 'total', DELETE: { caller: 'web' } },
   '/api/me/devices': { timing: 'total', GET: { caller: 'session' } },
-  '/api/me/devices/{id}': { timing: 'total', DELETE: { caller: 'session' } },
-  '/api/me/sessions': { timing: 'total', DELETE: { caller: 'web' } },
+  '/api/me/devices/{id}': { timing: 'total', DELETE: { caller: 'session', managesSetup: true } },
 
   '/api/auth/anon': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['anon', 'everyAnon'] } },
   '/api/auth/anon/web': { timing: 'none', setsSession: true, POST: { caller: 'anyone', namesAccount: true, limits: ['anon'] } },
   '/api/auth/logout': { timing: 'none', setsSession: true, POST: { caller: 'anyoneOrSession', namesAccount: true } },
   '/api/pair': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['pair', 'everyPair'] } },
+  '/api/pair/web': {
+    timing: 'none',
+    setsSession: true,
+    POST: { caller: 'anyone', namesAccount: true, limits: ['pair', 'everyPair'] },
+  },
   '/api/pair/check': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['pair', 'everyPair'] } },
+  '/api/restore': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['pair', 'everyPair'] } },
 
   '/api/health': { timing: 'none', perIp: true },
   '/api/admin/stats': { timing: 'none', perIp: true },

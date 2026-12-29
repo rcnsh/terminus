@@ -5,29 +5,20 @@ import { forOldApps } from '../answer/oldapps.ts';
 import type { Env, Graph, GraphIndex, Stop, StopArrivals } from '../types.ts';
 import {
   ACCOUNT_TTL,
-  MAX_WATCHES,
+  NO_CLIENT,
   type SessionInfo,
   authenticate,
   clientFrom,
-  watchCodeLive,
   clientOutdated,
   UPDATE_REQUIRED,
   createAnonymous,
-  createPairCode,
-  deleteAccount,
-  endAllSessions,
   exportAccount,
-  endSession,
-  listDevices,
   loadProfileJson,
   loadProfileRow,
-  normalizePairCode,
   tokenFrom,
   hasSessionCookie,
   createAnonymousWeb,
-  redeemPairCode,
   renewWebSession,
-  revokeDevice,
   saveProfileJson,
   saveProfileIf,
   sessionCookie,
@@ -37,6 +28,24 @@ import {
   accountTag,
   signsInByCookie,
 } from './accounts.ts';
+import { browserName } from './browser.ts';
+import {
+  type Joining,
+  MAX_DEVICES,
+  MAX_WATCHES,
+  codeMaker,
+  createPairCode,
+  deleteAccount,
+  endReplaced,
+  giveRestoreTicket,
+  isWatch,
+  leave,
+  listDevices,
+  normalizePairCode,
+  redeemPairCode,
+  redeemRestoreTicket,
+  removeDevice,
+} from './devices.ts';
 import {
   PROFILE_LIMITS,
   type Profile,
@@ -89,9 +98,11 @@ import {
 } from '../routes.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
 import { edgeCache, inBackground, timed } from '../timing.ts';
-import { evenIfAbandoned } from '../afterwards.ts';
+import { evenIfAbandoned, outliveRequest } from '../afterwards.ts';
 
 const SIGN_IN_FIRST = { error: 'sign in first' };
+const WRONG_CODE = { error: 'that code is wrong or has expired' };
+const ANOTHER_SITE = { error: 'that request came from another site' };
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_PUSH_TOKEN = 2_048;
@@ -257,10 +268,23 @@ async function isForAnotherAccount(named: string | null, mustName: boolean, user
   return named === null ? mustName : named !== (await accountTag(userId));
 }
 
-async function refusesBrowserAccount(db: D1Database, req: Request, nowMs: number): Promise<boolean> {
-  if (!signsInByCookie(req)) return false;
-  const current = await authenticate(db, req, nowMs);
-  return current !== null && isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, current.user.id);
+const forget = (env: Env, leaving: Promise<string | null>): Promise<string | null> =>
+  evenIfAbandoned(leaving.then(async (gone) => (gone && (await clearTrip(env, gone)), gone)));
+
+async function whoAsks(env: Env, db: D1Database, nowMs: number, asking: Promise<SessionInfo | null>): Promise<SessionInfo | null> {
+  const session = await asking;
+  if (session?.replaces)
+    outliveRequest(
+      inBackground(() => forget(env, endReplaced(db, session, nowMs))).catch((err) =>
+        console.error('replaced session not ended:', err instanceof Error ? err.message : String(err)),
+      ),
+    );
+  return session;
+}
+
+async function browserSession({ req, env, db }: OpenContext, nowMs: number): Promise<{ current: SessionInfo | null; refused: boolean }> {
+  const current = signsInByCookie(req) ? await whoAsks(env, db, nowMs, authenticate(db, req, nowMs)) : null;
+  return { current, refused: current !== null && (await isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, current.user.id)) };
 }
 
 function reimportState(profile: Profile, nowMs: number) {
@@ -269,7 +293,7 @@ function reimportState(profile: Profile, nowMs: number) {
 }
 
 async function meReply(
-  { kind, saved }: { kind: SessionInfo['kind']; saved: boolean },
+  { kind, saved, devices }: { kind: SessionInfo['kind']; saved: boolean; devices: number },
   profile: Profile,
   nowMs: number,
   web?: { token: string; userId: string } | null,
@@ -278,6 +302,7 @@ async function meReply(
     email: null,
     anonymous: true,
     kind,
+    devices,
     ...reimportState(profile, nowMs),
     term: profile.term ? termName(profile.term) : null,
     ...(web && { sessionTag: await shortDigest(`setup:${web.token}`), accountTag: await accountTag(web.userId) }),
@@ -288,7 +313,7 @@ async function meReply(
 async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, web?: { token: string; userId: string }) {
   const profile = readProfile(null, GRAPH);
   return {
-    me: await meReply({ kind, saved: false }, profile, nowMs, web),
+    me: await meReply({ kind, saved: false, devices: 1 }, profile, nowMs, web),
     profile: profileReply(profile),
     profileVersion: versionTag(null),
   };
@@ -305,9 +330,7 @@ const onceReadable = (env: Env, userId: string, changed: Promise<unknown>, nowMs
 
 const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   'DELETE /api/me': async ({ env, db, session }) => {
-    if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-    const { id } = session.user;
-    await evenIfAbandoned(deleteAccount(db, id).then(() => clearTrip(env, id)));
+    if (!(await forget(env, deleteAccount(db, session)))) return json(SIGN_IN_FIRST, 401);
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
   },
   'GET /api/me/export': async ({ env, db, session, nowMs }) => {
@@ -315,23 +338,15 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       'content-disposition': 'attachment; filename="terminus-export.json"',
     });
   },
-  'DELETE /api/me/sessions': async ({ db, session }) => {
-    const ended = await endAllSessions(db, session.user.id);
-    return json({ ok: true, ended }, 200, { 'set-cookie': sessionCookie('', 0) });
-  },
   'GET /api/me': async ({ req, nowMs, db, session }) => {
-    const renewed = await renewWebSession(db, session, nowMs);
-    const token = renewed ? tokenFrom(req) : null;
     const profile = await ownProfile(db, session);
     return json(
       await meReply(
-        { kind: session.kind, saved: Boolean(session.profile) },
+        { kind: session.kind, saved: Boolean(session.profile), devices: session.devices ?? 0 },
         profile,
         nowMs,
         session.kind === 'web' ? { token: tokenFrom(req) ?? '', userId: session.user.id } : null,
       ),
-      200,
-      token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
     );
   },
   'GET /api/me/profile': async ({ db, session }) => {
@@ -444,9 +459,12 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     );
   },
   'POST /api/me/pair-code': async ({ nowMs, db, session }) => {
-    if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
     const made = await createPairCode(db, session, nowMs);
     return made ? json(made) : json(SIGN_IN_FIRST, 401);
+  },
+  'POST /api/me/restore-ticket': async ({ db, session }) => {
+    const ticket = await giveRestoreTicket(db, session.tokenHash);
+    return ticket ? json({ ticket }) : json({ error: 'only a phone can keep a restore ticket' }, 403);
   },
   'GET /api/me/keys': async ({ db, session }) => {
     return json({ keys: await listKeys(db, session.user.id) });
@@ -463,14 +481,14 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const ok = await revokeKey(db, session.user.id, rest);
     return ok ? json({ ok: true }) : json({ error: 'no such key' }, 404);
   },
-  'GET /api/me/devices': async ({ db, session }) => {
-    return json({ devices: await listDevices(db, session.user.id, session.tokenHash) });
+  'GET /api/me/devices': async ({ nowMs, db, session }) => {
+    return json({ devices: await listDevices(db, session.user.id, session.tokenHash, nowMs) });
   },
   'DELETE /api/me/devices/{id}': async ({ db, session, rest }) => {
-    if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-    const name = await revokeDevice(db, session.user.id, rest);
-    if (name === null) return json({ error: 'no such device' }, 404);
-    return json({ ok: true });
+    const done = await removeDevice(db, session, rest);
+    if (done === 'itself') return json({ error: 'this is the device you are using: unpair it instead' }, 400);
+    if (done === 'unknown') return json({ error: 'no such device' }, 404);
+    return done === 'removed' ? json({ ok: true }) : json(SIGN_IN_FIRST, 401);
   },
   'GET /api/me/next': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     const profile = await ownProfile(db, session);
@@ -601,7 +619,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     return json({ notice: termNoticeFor((session.profile?.json ?? null) as Parameters<typeof termNoticeFor>[0], nowMs) });
   },
   'POST /api/me/feedback': async ({ req, env, ctx, nowMs, db, session }) => {
-    if (!session.user.email) return json({ error: 'sign in to send feedback' }, 403);
+    const busy = await overLimit(env, req, 'report');
+    if (busy) return busy;
     const parsed = parseFeedback(await readJson(req));
     if (!parsed.ok) return json({ error: parsed.error }, 400);
     const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
@@ -627,45 +646,90 @@ const OPEN_HANDLERS: Record<OperationKey<OpenCaller>, OpenHandler> = {
     const token = await createAnonymous(db, deviceName(body), clientWith(req, body), nowMs);
     return json({ token, ...(await newAccountSetup('device', nowMs)) }, 201);
   },
-  'POST /api/auth/anon/web': async ({ req, env, db }) => {
+  'POST /api/auth/anon/web': async (c) => {
+    const { req, env, db } = c;
     const { sent: body, nowMs } = await onArrival(readJson(req));
-    if (await refusesBrowserAccount(db, req, nowMs)) return json(NOT_THIS_ACCOUNT, 412);
-    if (!body) return json({ error: 'that request came from another site' }, 403);
+    if ((await browserSession(c, nowMs)).refused) return json(NOT_THIS_ACCOUNT, 412);
+    if (!body) return json(ANOTHER_SITE, 403);
     const busy = await overLimit(env, req, 'everyAnon');
     if (busy) return busy;
-    const made = await createAnonymousWeb(db, nowMs);
+    const made = await createAnonymousWeb(db, browserName(req.headers.get('user-agent')), nowMs);
     return json({ ok: true, ...(await newAccountSetup('web', nowMs, made)) }, 201, {
       'set-cookie': sessionCookie(made.token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });
   },
-  'POST /api/pair/check': async ({ req, db }) => {
+  'POST /api/pair/check': async ({ req, env, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const code = normalizePairCode(body?.code);
-    if (!code || !(await watchCodeLive(db, code, nowMs, clientFrom(req)))) return json({ error: 'that code is wrong or has expired' }, 400);
-    return json({ account: m().accountWithoutEmail, anonymous: true });
+    const maker = code && (await codeMaker(db, code, clientFrom(req), nowMs));
+    if (!maker) return json(WRONG_CODE, 400);
+    const session = await whoAsks(env, db, nowMs, authenticate(db, req, nowMs));
+    return json({ name: maker.name, platform: maker.platform, paired: session?.user.id === maker.userId });
   },
   'POST /api/pair': async ({ req, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
-    const code = normalizePairCode(body?.code);
-    const name = deviceName(body);
-    if (!code) return json({ error: 'enter the 6-character code from the account page' }, 400);
-    const paired = await redeemPairCode(db, code, name, nowMs, clientWith(req, body));
-    if (!paired) return json({ error: 'that code is wrong or has expired' }, 400);
-    if (paired === 'full') return json({ error: m().tooManyWatches(MAX_WATCHES) }, 409);
-    return json({ token: paired.token });
+    const paired = await joinByCode(db, body, { kind: 'device', name: deviceName(body), client: clientWith(req, body) }, nowMs);
+    return paired instanceof Response ? paired : json({ token: paired.token });
+  },
+  'POST /api/pair/web': async (c) => {
+    const { req, db } = c;
+    const { sent: body, nowMs } = await onArrival(readJson(req));
+    const { current, refused } = await browserSession(c, nowMs);
+    if (refused) return json(NOT_THIS_ACCOUNT, 412);
+    if (!body) return json(ANOTHER_SITE, 403);
+    const name = browserName(req.headers.get('user-agent'));
+    const replaces = current?.kind === 'web' ? current.tokenHash : null;
+    const paired = await joinByCode(db, body, { kind: 'web', name, client: NO_CLIENT, replaces }, nowMs);
+    if (paired instanceof Response) return paired;
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(paired.token, ACCOUNT_TTL.webSessionMs / 1000) });
+  },
+  'POST /api/restore': async ({ req, db }) => {
+    const { sent: body, nowMs } = await onArrival(readJson(req));
+    const client = clientWith(req, body);
+    const ticket = typeof body?.ticket === 'string' && !isWatch(client) ? body.ticket : null;
+    const restored = ticket && (await redeemRestoreTicket(db, ticket, { name: deviceName(body), client }, nowMs));
+    if (!restored) return json({ error: 'that restore ticket no longer works' }, 400);
+    return restored === 'full' ? tooManyDevices() : json(restored);
   },
 };
 
-async function endThisSession({ req, env, db }: OpenContext, session: SessionInfo | null): Promise<Response> {
+const tooManyDevices = () => json({ error: m().tooManyDevices(MAX_DEVICES) }, 409);
+
+async function joinByCode(
+  db: D1Database,
+  body: Record<string, unknown> | null,
+  joining: Joining,
+  nowMs: number,
+): Promise<{ token: string } | Response> {
+  const code = normalizePairCode(body?.code);
+  if (!code) return json({ error: 'enter the 6-character pairing code' }, 400);
+  const paired = await redeemPairCode(db, code, joining, nowMs);
+  if (!paired) return json(WRONG_CODE, 400);
+  if (paired !== 'full') return paired;
+  const watch = joining.kind === 'device' && isWatch(joining.client);
+  return watch ? json({ error: m().tooManyWatches(MAX_WATCHES) }, 409) : tooManyDevices();
+}
+
+async function endThisSession({ req, env, db, nowMs }: OpenContext, session: SessionInfo | null): Promise<Response> {
   if (session && signsInByCookie(req) && (await isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, session.user.id)))
     return json(NOT_THIS_ACCOUNT, 412);
-  if (session) await endSession(db, session.tokenHash);
+  if (session) await forget(env, leave(db, session.tokenHash, nowMs));
   else {
     const guessing = tokenFrom(req) && (await overLimit(env, req, 'badToken'));
     if (guessing) return guessing;
   }
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
+}
+
+async function keepCookie({ req, db, nowMs }: OpenContext, session: SessionInfo, res: Response): Promise<void> {
+  if (!signsInByCookie(req) || res.headers.has('set-cookie')) return;
+  try {
+    if (await renewWebSession(db, session, nowMs))
+      res.headers.set('set-cookie', sessionCookie(tokenFrom(req)!, ACCOUNT_TTL.webSessionMs / 1000));
+  } catch (err) {
+    console.error('browser session not renewed:', err instanceof Error ? err.message : String(err));
+  }
 }
 
 export async function handleMe(
@@ -690,13 +754,11 @@ export async function handleMe(
     fetchSite !== 'none'
   ) {
     const bearer = req.headers.get('authorization')?.startsWith('Bearer ') || req.headers.has('x-api-key');
-    if (policyOf(path)?.setsSession || (!bearer && hasSessionCookie(req)))
-      return json({ error: 'that request came from another site' }, 403);
+    if (policyOf(path)?.setsSession || (!bearer && hasSessionCookie(req))) return json(ANOTHER_SITE, 403);
   }
 
   const origin = req.headers.get('origin');
-  if (path === '/api/auth/logout' && !fetchSite && origin && origin !== url.origin)
-    return json({ error: 'that request came from another site' }, 403);
+  if (path === '/api/auth/logout' && !fetchSite && origin && origin !== url.origin) return json(ANOTHER_SITE, 403);
 
   const over = limitedPerIp(path) ? await overLimit(env, req, 'ip') : null;
   if (over) return over;
@@ -716,11 +778,17 @@ export async function handleMe(
 
   const own = operation && isOwn(operation) ? operation : null;
   const session = await timed('auth', () =>
-    authenticate(db, req, nowMs, ctx, {
-      withProfile: own?.readsProfile,
-      dayOf: own?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
-      copiesFor: env,
-    }),
+    whoAsks(
+      env,
+      db,
+      nowMs,
+      authenticate(db, req, nowMs, ctx, {
+        withProfile: own?.readsProfile,
+        withDevices: own?.countsDevices,
+        dayOf: own?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
+        copiesFor: env,
+      }),
+    ),
   );
   if (session) await loadCalendar(env, nowMs);
 
@@ -731,12 +799,14 @@ export async function handleMe(
 
   if (await refuses(env.RL_ME, `me:${session.user.id}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
   if (!asked || !own) return json({ error: 'not found' }, 404);
+  if (own.managesSetup && session.watch) return json({ error: 'do this on your iPhone' }, 403);
   if (own.caller === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
   const named = req.headers.get(ACCOUNT_HEADER) ?? (own.followedAsLink ? url.searchParams.get('account') : null);
   const mustName = byCookie && (req.method !== 'GET' || own.followedAsLink === true);
   if (namesAccount(own) && (await isForAnotherAccount(named, mustName, session.user.id))) return json(NOT_THIS_ACCOUNT, 412);
   const handler = OWN_HANDLERS[asked.key as OperationKey<OwnCaller>];
   const res = await handler({ ...open, ctx, deps, session, rest: asked.rest }).catch(refuseTooBig);
+  await keepCookie(open, session, res);
   if (own.saysAccount && byCookie && res.ok) res.headers.set(ACCOUNT_HEADER, named ?? (await accountTag(session.user.id)));
   return res;
 }
