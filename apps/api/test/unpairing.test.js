@@ -156,18 +156,31 @@ test('any device can delete the setup from all of them, one that joined it too',
   }
 });
 
-test('of a device deleting the setup and one just removed from it, only the one still on it decides', async () => {
-  const w = world();
-  const phone = { token: await startOn(w.env) };
-  const mac = { token: await joinWith(w.env, phone, MAC, 'MacBook') };
-  const id = await idOf(w, mac);
-  const got = await overlapping(w, [() => w.ask(`/api/me/devices/${id}`, phone, 'DELETE'), () => w.ask('/api/me', mac, 'DELETE')]);
-  assert.deepEqual(
-    got.map((r) => r.status),
-    [200, 401],
-  );
-  assert.equal(await status(w, phone), 200);
-  assert.deepEqual(w.cleared, []);
+test('a Mac can delete the setup only if its write beats the phone removing it', async () => {
+  for (const removeFirst of [true, false]) {
+    const w = world();
+    const phone = { token: await startOn(w.env) };
+    const mac = { token: await joinWith(w.env, phone, MAC, 'MacBook') };
+    const id = await idOf(w, mac);
+    const [user] = w.users();
+    const remove = () => w.ask(`/api/me/devices/${id}`, phone, 'DELETE');
+    const erase = () => w.ask('/api/me', mac, 'DELETE');
+    const [first, second] = removeFirst ? [remove, erase] : [erase, remove];
+    const { batch } = w.db;
+    let winner;
+    w.db.batch = async (statements) => {
+      w.db.batch = batch;
+      winner = await first();
+      return batch(statements);
+    };
+    const late = await second();
+    assert.equal(winner.status, 200);
+    assert.equal(late.status, 401);
+    assert.equal(await status(w, mac), 401);
+    assert.equal(await status(w, phone), removeFirst ? 200 : 401);
+    assert.deepEqual(w.users(), removeFirst ? [user] : []);
+    assert.deepEqual(w.cleared, removeFirst ? [] : [user]);
+  }
 });
 
 test('a leaving that fails in the database changes nothing', async () => {
