@@ -1112,7 +1112,12 @@ export function components(): Record<string, unknown> {
         required: ['kind', 'devices', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
         properties: {
           kind: { type: 'string', enum: ['web', 'device'] },
-          devices: { type: 'integer', description: 'Devices on the setup, browsers included, Apple Watches not. At most 5.', example: 2 },
+          devices: {
+            type: 'integer',
+            description:
+              'Devices on the setup, browsers included, Apple Watches not. At most 5. At 1 this is the only device, and unpairing it deletes the setup.',
+            example: 2,
+          },
           needsReimport: { type: 'boolean' },
           reimportReason: { type: ['string', 'null'] },
           term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },

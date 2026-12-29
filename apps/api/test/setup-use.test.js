@@ -44,6 +44,39 @@ test('an API key in use writes to its setup once an hour at most', async () => {
   assert.deepEqual([await at(30), await at(61), await at(90), await at(122)], [0, 61, 61, 122]);
 });
 
+test('an API key keeps no setup that nobody can reach any more', async () => {
+  const w = world();
+  const browser = { cookie: await cookieFor(w.env) };
+  const phone = { token: await startOn(w.env) };
+  const { key } = (await w.ask('/api/me/keys', browser, 'POST', { name: 'Script' })).body;
+  const [{ user_id: user }] = w.rows('SELECT user_id FROM api_keys');
+  const held = () => w.rows('SELECT last_seen FROM users WHERE id = ?', user)[0];
+  const use = async (ms) => {
+    w.at(ms);
+    assert.equal((await w.ask('/api/lines?stop=PGP', { headers: { 'x-api-key': key } })).status, 200);
+  };
+  await use(149 * DAY);
+  assert.equal(held().last_seen, FROZEN_NOW + 149 * DAY, 'its browser can still open it');
+  await use(151 * DAY);
+  assert.equal(held().last_seen, FROZEN_NOW + 149 * DAY, 'its browser has expired');
+  await sweptAt(w, 300 * DAY);
+  assert.equal(held(), undefined);
+  assert.equal((await w.ask('/api/lines?stop=PGP', { headers: { 'x-api-key': key } })).status, 401);
+  assert.equal(await status(w, phone), 401);
+});
+
+test('neither a Watch nor a session nobody has used lets an API key keep a setup', async () => {
+  for (const change of ['phone = token_hash', 'unused = 1']) {
+    const w = world();
+    const browser = { cookie: await cookieFor(w.env) };
+    const { key } = (await w.ask('/api/me/keys', browser, 'POST', { name: 'Script' })).body;
+    w.db.exec(`UPDATE sessions SET ${change}`);
+    w.at(DAY);
+    await w.ask('/api/lines?stop=PGP', { headers: { 'x-api-key': key } });
+    assert.equal(seen(w), FROZEN_NOW, change);
+  }
+});
+
 test('a Watch in use does not keep its setup or its phone', async () => {
   const w = world();
   const { phone, watch } = await withWatch(w.env);
