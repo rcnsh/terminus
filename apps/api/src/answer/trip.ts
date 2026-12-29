@@ -3,6 +3,7 @@ import type { StepTarget } from './step.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { sgtDate } from '../timetable/calendar.ts';
+import { HOME_BY_MIN } from '../timetable/profile.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
@@ -240,7 +241,7 @@ export function dayState(day: DayRecord | null): {
   }
   for (const [k, plan] of Object.entries(day?.plans ?? {})) {
     const end = tripEnd(plan);
-    if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + HOME_GRACE_MS);
+    if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + (plan.board ? HOME_GRACE_MS : HOME_BY_MIN * 60_000));
   }
   return { skipped, done, homeBy, away };
 }

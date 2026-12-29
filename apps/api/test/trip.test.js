@@ -8,6 +8,7 @@ import {
   HOME_GRACE_MS,
   TRIP_TIMEOUT_MS,
   clearTrip,
+  dayState,
   endOfDayMs,
   loadDay,
   missOnly,
@@ -531,7 +532,9 @@ test('a miss on the way home with no bus to follow does not read as being home a
   const missed = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(55), arrive: time(75), alightCode: 'UTOWN', rideS: 1200 };
   const key = 'home:540';
   await updateTrip(t.env, userOf(t.env), { plans: { [key]: missOnly(missed) }, basis: { [key]: 0 } }, FROZEN_NOW);
-  t.clock(FROZEN_NOW + 61 * 60_000);
+  const { homeBy } = dayState(await loadDay(t.env, userOf(t.env), Date.now()));
+  assert.equal(homeBy.get(key), FROZEN_NOW + 135 * 60_000, 'an hour after the missed bus would have got there');
+  t.clock(FROZEN_NOW + 100 * 60_000);
   const { arrived, card, label } = await t.next(t.mac);
   assert.notEqual(label, 'You’re home');
   assert.notEqual(arrived, true);
@@ -589,6 +592,16 @@ test('waiting at another stop after a missed change, a request without a locatio
   assert.deepEqual([card.phase, leave.stopCode], ['waiting', 'COM3']);
   const mac = await t.next(t.mac);
   assert.deepEqual([mac.card.phase, mac.leave.stopCode], ['waiting', 'COM3']);
+  t.feed.COM3 = [{ name: 'D1', arrivalTime: '8', nextArrivalTime: '60' }];
+  t.goTo(42);
+  const moved = await t.next(t.mac);
+  assert.deepEqual([moved.card.phase, moved.leave.board, moved.leave.stale], ['waiting', t.time(50), undefined], 'follows its feed');
+  t.goTo(43);
+  assert.equal((await t.next(t.mac)).card.phase, 'waiting', 'and is still known to be there once that is saved');
+  t.feed.COM3 = [{ name: 'D1', arrivalTime: '9', nextArrivalTime: '60' }];
+  t.goTo(54.5);
+  const gone = await t.next(t.mac);
+  assert.deepEqual([gone.card.gone, gone.stop.code], [true, 'COM3'], 'the next way is from there, not from the change');
 });
 
 test('a missed change is remembered through a step to another bus, and once its next bus is out of reach', async () => {

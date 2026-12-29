@@ -380,7 +380,9 @@ function classTiming(
 }
 
 export const planTiming = (dest: Dest, b: Plan, nowMs: number, h12: boolean, profile: Profile): MeAnswer['timing'] =>
-  classTiming(dest, tripEnd(b), !b.estimated, nowMs, h12, profile, (b.change ?? b).alightCode).timing;
+  b.leave && dest.trip
+    ? timingFor(tripEnd(b), dest.trip, 0, nowMs, h12, b.estimated)
+    : classTiming(dest, tripEnd(b), !b.estimated, nowMs, h12, profile, (b.change ?? b).alightCode).timing;
 
 function ridingAnswer(nowMs: number, dest: Dest, b: Plan, places: PlaceChip[], h12: boolean, profile: Profile): MeAnswer {
   const end = tripEnd(b);
@@ -515,7 +517,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   const full: MeAnswer = planMoves !== null ? { ...answer, refreshAt: isoSeconds(planMoves) } : answer;
   const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
   const card = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
-  const fromHere = !trip.seenOn && trip.key !== null && update.plans?.[trip.key]?.located === true;
+  const fromHere = ask.at.lat !== null && !trip.seenOn && trip.key !== null && update.plans?.[trip.key]?.located === true;
   const phaseWake = fromHere ? nowMs : (trip.wakesAt?.at ?? null);
   const wakeAt = phaseWake ?? (trip.key !== null ? planMoves : null);
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
@@ -599,7 +601,9 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
     const stored = day?.plans?.[key];
     const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, lastSeenAt(at, stored), places, h12, stepOf(key));
     const next = planOfLeave(busToCatch(fresh), located, dest.to);
-    const made = stored?.missed ? afterMiss(next, stored.missed) : next;
+    const made = stored?.missed
+      ? afterMiss(next && stored.located && sameBus(stored, next) ? { ...next, located: true } : next, stored.missed)
+      : next;
     const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;
     const atItsStop = located && itsStop !== undefined && haversineM(lat!, lon!, itsStop.lat, itsStop.lon) <= AT_STOP_M;
     const walkToItsStopS = located && itsStop ? footM(lat!, lon!, itsStop) / paceSpeed(profile.walkPace) : null;

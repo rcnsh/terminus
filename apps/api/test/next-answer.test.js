@@ -416,3 +416,15 @@ test('riding counts the bus from its own feed: at a shared shelter, not the olde
   pub.stale = true;
   assert.equal(await nextArrival({}, {}, deps, b, nowMs), null, 'the public feed stale itself: no live time');
 });
+
+test('a saved plan’s lateness counts the walk to the room once', async () => {
+  const { planTiming } = await import('../src/answer/next.ts');
+  const nowMs = Date.parse('2026-08-27T01:00:00Z');
+  const trip = { day: 4, arriveByMin: 600, endMin: 660, to: 'LT13-OPP', label: 'EC1101E @ LT11', venue: 'LT11' };
+  const dest = { to: trip.to, label: trip.label, why: 'class', from: null, trip, fromVenue: null };
+  const arrive = '2026-08-27T01:58:00Z';
+  const plan = { svc: 'D1', stop: 'x', board: '2026-08-27T01:50:00Z', arrive, alightCode: trip.to };
+  const reach = (b) => Date.parse(planTiming(dest, b, nowMs, false, { walkPace: 'normal' }).reachAt);
+  assert.equal(reach({ ...plan, leave: plan.board }), Date.parse(arrive), 'a leave’s arrival is at the room');
+  assert.ok(reach(plan) > Date.parse(arrive), 'a stop-level arrival has the walk still to come');
+});

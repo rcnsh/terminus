@@ -1,6 +1,7 @@
 import type { MeAnswer } from '../types.ts';
 import { type Phase, type Plan, type TripRecord, afterMiss, rideDone, seenOnBus } from './trip.ts';
 import { haversineM } from '../geo.ts';
+import { WALK } from '../config.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { headwayMs } from './departures.ts';
@@ -214,7 +215,8 @@ function remembered(look: Lookups): { now: Lookups; later: Lookups } {
 }
 
 export function lastSeenAt(at: At, plan: Plan | undefined): At {
-  const code = at.lat === null || at.lon === null ? plan?.missed?.stopCode : undefined;
+  const missed = at.lat === null || at.lon === null ? plan?.missed : undefined;
+  const code = missed && (leftAtStop(plan!, missed) ?? missed.stopCode);
   const stop = code ? indexGraph(GRAPH).byCode.get(code) : undefined;
   return stop ? { lat: stop.lat, lon: stop.lon } : at;
 }
@@ -315,7 +317,7 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
 }
 
 const leftAtStop = (bus: Plan | null, missed: Plan): string | undefined =>
-  bus?.stopCode === missed.stopCode || (bus?.located && bus.walkS === 0) ? bus?.stopCode : undefined;
+  bus?.stopCode === missed.stopCode || (bus?.located && (bus.walkS ?? Infinity) <= AT_STOP_M / WALK.speedMs) ? bus?.stopCode : undefined;
 
 function phaseFor(a: MeAnswer, c: Clock, w: Where, lastAt?: string): Phase {
   if (a.arrived) return 'arrived';
