@@ -19,6 +19,7 @@ export const ACCOUNT_TTL = {
   webSessionMs: IDLE_MS,
   webRenewBelowMs: IDLE_MS - 86_400_000,
   pairCodeMs: 10 * 60_000,
+  joiningMs: 10 * 60_000,
   touchMs: 3_600_000,
 } as const;
 
@@ -296,9 +297,15 @@ export async function renewWebSession(db: D1Database, session: SessionInfo, nowM
   const r = await db
     .prepare(
       `UPDATE sessions SET expires = ? WHERE token_hash = ? AND kind = 'web' AND expires IS NOT NULL AND expires < ?
-          AND NOT EXISTS (SELECT 1 FROM sessions r WHERE r.replaces = ?)`,
+          AND NOT EXISTS (SELECT 1 FROM sessions r WHERE r.replaces = ? AND r.created > ?)`,
     )
-    .bind(nowMs + ACCOUNT_TTL.webSessionMs, session.tokenHash, nowMs + ACCOUNT_TTL.webRenewBelowMs, session.tokenHash)
+    .bind(
+      nowMs + ACCOUNT_TTL.webSessionMs,
+      session.tokenHash,
+      nowMs + ACCOUNT_TTL.webRenewBelowMs,
+      session.tokenHash,
+      nowMs - ACCOUNT_TTL.joiningMs,
+    )
     .run();
   return (r.meta.changes ?? 0) > 0;
 }

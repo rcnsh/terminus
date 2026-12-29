@@ -102,8 +102,11 @@ A lost reply must not cost a device its setup. An app stores its new token,
 then unpairs with the old one. A browser cannot do that: the reply that
 sets its new cookie takes the old one. So `POST /api/pair/web` records the
 old session in `sessions.replaces`, and the server ends it at the first
-request to an account route that arrives with the new cookie. Until then
-the old cookie works but is never renewed, so a slow reply cannot put it back.
+request to an account route that arrives with the new cookie. Until then the
+old cookie works. It is not renewed for ten minutes after a pairing, because
+a slow reply would put it back over the new one. A page should still let its
+other requests finish before it pairs. When a browser pairs again after a
+lost reply, the first cookie it uses ends the other sessions made for it.
 
 ### Restoring a phone from a backup
 
@@ -131,7 +134,8 @@ and an origin check for logout.
 
 Accounts, devices and browser sessions all end after 150 days without
 use, because an account has no other way back in. A browser's cookie is
-renewed at most once a day by any request to an account route.
+renewed at most once a day by any request to an account route, save just
+after [a pairing](#leaving).
 Device sessions use bearer tokens. `last_seen` normally changes at most
 once an hour, or at once when the reported client changes. A request with
 an API key counts as use of its account.
