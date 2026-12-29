@@ -53,12 +53,16 @@ import {
   type Lookups,
   type TripIn,
   type TripPlan,
+  type Verdict,
+  afterMiss,
   answerPhase,
+  lastKnown,
+  movedTo,
   phaseOf,
   secondLeavesMs,
   tripPhase,
 } from './phase.ts';
-import { SAME_BUS_MS, choosePlan, planOfLeave, sameBus } from './plan.ts';
+import { SAME_BUS_MS, choosePlan, liveMoved, planOfLeave, sameBus } from './plan.ts';
 import { stepsPastLeave } from './step.ts';
 import { m } from '../i18n.ts';
 import { feedDownSince } from '../ops/monitor.ts';
@@ -448,13 +452,9 @@ export async function secondBus(
   const same = c.estimated
     ? times.filter((t) => t >= planned - SAME_BUS_MS && t <= latest).sort((x, y) => x - y)[0]
     : times.filter((t) => Math.abs(t - planned) <= SAME_BUS_MS).sort((x, y) => Math.abs(x - planned) - Math.abs(y - planned))[0];
-  if (same === undefined) return { change: c, live: false };
-  const shift = same - planned;
-  const { estimated: _guess, ...rest } = c;
-  return {
-    change: { ...rest, board: isoSeconds(same), ...(c.arrive ? { arrive: isoSeconds(Date.parse(c.arrive) + shift) } : {}) },
-    live: true,
-  };
+  const leftAt = c.live && Date.parse(c.live) <= nowMs ? Date.parse(c.live) : null;
+  if (same === undefined || (leftAt !== null && same - leftAt > SAME_BUS_MS)) return { change: lastKnown(c), live: false };
+  return { change: movedTo(c, isoSeconds(same)), live: true };
 }
 
 function thereAnswer(nowMs: number, dest: Dest, trip: TimetableClass, places: PlaceChip[], h12: boolean): MeAnswer {
@@ -583,7 +583,8 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const planning = async (): Promise<TripPlan & { save?: boolean; drop?: boolean }> => {
     const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, stepOf(key));
     const stored = day?.plans?.[key];
-    const made = planOfLeave(busToCatch(fresh), located, dest.to);
+    const next = planOfLeave(busToCatch(fresh), located, dest.to);
+    const made = stored?.missed ? afterMiss(next, stored.missed) : next;
     const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;
     const atItsStop = located && itsStop !== undefined && haversineM(lat!, lon!, itsStop.lat, itsStop.lon) <= AT_STOP_M;
     const walkToItsStopS = located && itsStop ? footM(lat!, lon!, itsStop) / paceSpeed(profile.walkPace) : null;
@@ -596,7 +597,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
       classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
       nowMs,
     });
-    const kept = bus && bus !== made && (bus.leave || atItsStop);
+    const kept = bus && bus !== made && (bus.leave || bus.missed || atItsStop);
     const answer: MeAnswer = kept
       ? {
           ...fresh,
@@ -604,7 +605,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
           steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
         }
       : fresh;
-    return { fresh, answer, bus, save, drop };
+    return { fresh, answer, bus, made, save, drop };
   };
   let plannedOnce: ReturnType<typeof planning> | undefined;
   const planned = () => (plannedOnce ??= planning());
@@ -637,17 +638,23 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
       };
   }
 
-  const { fresh, answer, bus, save, drop } = await planned();
+  const { fresh, answer, bus, made, save, drop } = await planned();
   const warned = (a: MeAnswer) => (home ? { ...a, warning: lastBusWarning(a, nowMs) } : a);
   if (v.kind === 'held') return { answer: warned(answer), trip: { key, phase: 'idle', undo, changesAt, wakesAt } };
   const flags = { ...(save ? { planChanged: true } : {}), ...(drop ? { planDropped: true } : {}) };
-  const seenOn = 'seenNow' in v && v.seenNow ? { seenOn: { ...bus!, seen: true as const } } : {};
   switch (v.kind) {
     case 'missed':
       return {
         answer: warned(fresh),
-        trip: { key, phase: 'missed', undo, ...flags, plan: bus, planChanged: false, ...seenOn, changesAt, wakesAt },
+        trip: { key, phase: 'missed', undo, ...flags, plan: bus, planChanged: false, changesAt, wakesAt },
       };
+    case 'lost': {
+      const plan = afterMiss(made, v.bus);
+      return {
+        answer: warned(fresh),
+        trip: { key, phase: v.phase, undo, plan, ...(plan ? { planChanged: true } : { planDropped: true }), changesAt, wakesAt },
+      };
+    }
     case 'seen':
       return {
         answer: aboard(v.on),
@@ -656,18 +663,25 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
           phase: v.on.phase,
           undo,
           plan: v.on.b,
-          ...seenOn,
+          ...seenPlan(v),
           changesAt,
           wakesAt,
         },
       };
     case 'gone':
-      return { answer: warned(fresh), trip: { key, phase: v.phase, undo, plan: bus, gone: true, ...seenOn, changesAt, wakesAt } };
+      return { answer: warned(fresh), trip: { key, phase: v.phase, undo, plan: bus, gone: true, changesAt, wakesAt } };
   }
   return {
     answer: warned(answer),
     trip: { key, phase: phaseOf(v), undo, ...flags, ...(bus ? { plan: bus } : {}), changesAt, wakesAt },
   };
+}
+
+function seenPlan({ on, seenNow, bus }: Extract<Verdict, { kind: 'seen' }>): Pick<TripView, 'seenOn'> {
+  const live = on.phase === 'waiting' && on.live ? on.b.change!.board : null;
+  const moved = live !== null && liveMoved(bus.change!.live, live);
+  if (!seenNow && !moved) return {};
+  return { seenOn: { ...bus, seen: true, ...(moved ? { change: { ...bus.change!, live } } : {}) } };
 }
 
 function feedLookups(env: Env, ctx: ExecutionContext, deps: MeDeps, nowMs: number): Lookups {

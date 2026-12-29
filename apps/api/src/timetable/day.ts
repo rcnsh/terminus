@@ -132,8 +132,11 @@ export async function dayPlan(
           }
         }),
       );
-    } else if (plan?.board && plan.leave && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) item.leave = leaveOf(plan);
-    else pending.push(planLeave());
+    } else if (plan?.board && plan.leave && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) {
+      item.leave = leaveOf(plan);
+    } else if (plan?.board && plan.missed && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) {
+      item.line = m().svcAtStop(plan.svc, m().approx(clockAt(Date.parse(plan.board), h12)), plan.stop);
+    } else pending.push(planLeave());
     items.push(item);
     prev = c;
 

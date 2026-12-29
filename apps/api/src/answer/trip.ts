@@ -36,6 +36,8 @@ export interface Plan {
   seen?: true;
   change?: Plan;
   crossS?: number;
+  live?: string;
+  missed?: Plan;
 }
 
 export function isHomeKey(key: string): boolean {

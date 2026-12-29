@@ -342,6 +342,23 @@ test('a public second bus is looked for in the public graph, a shuttle one in th
   assert.equal(asked[1], GRAPH);
 });
 
+test('a second bus last seen live and gone is not mistaken for the next one of its service', async () => {
+  const { secondBus } = await import('../src/answer/next.ts');
+  const nowMs = Date.parse('2026-08-27T02:00:00Z');
+  const at = (min) => new Date(nowMs + min * 60_000).toISOString().replace('.000Z', 'Z');
+  const etaS = 2 * 60;
+  const deps = {
+    collectArrivals: async (_e, _c, [code]) =>
+      new Map([[code, { fetchedAt: nowMs, stale: false, available: true, arrivals: [{ svc: 'D2', etaS }] }]]),
+  };
+  const change = { svc: 'D2', stop: 'x', stopCode: 'COM3', board: at(-2), arrive: at(8), estimated: true };
+  const look = (live) => secondBus({}, {}, deps, { svc: 'K', stop: 'y', board: null, arrive: null, change: { ...change, ...live } }, nowMs);
+  assert.deepEqual([(await look({})).change.board, (await look({})).live], [at(2), true]);
+  const gone = await look({ live: at(-1.5) });
+  assert.deepEqual([gone.change.board, gone.change.arrive, gone.live], [at(-1.5), at(8.5), false]);
+  assert.equal((await look({ live: at(1) })).change.board, at(2), 'still due when last read: it is running later');
+});
+
 test('riding counts the bus from its own feed: at a shared shelter, not the older one', async () => {
   const { nextArrival } = await import('../src/answer/next.ts');
   const nowMs = Date.parse('2026-08-27T02:00:00Z');

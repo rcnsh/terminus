@@ -4,7 +4,7 @@ import { haversineM } from '../geo.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { headwayMs } from './departures.ts';
-import { busToCatch } from './format.ts';
+import { busToCatch, isoSeconds } from './format.ts';
 import { HOME_BY_MIN, LATE_GRACE_MIN } from '../timetable/profile.ts';
 
 export const DUE_MS = 5 * 60_000;
@@ -20,6 +20,14 @@ export function secondLeavesMs(c: Plan): number | null {
   if (!c.estimated) return at;
   return at + headwayMs(GRAPH, c.svc, at);
 }
+
+export function movedTo(c: Plan, board: string): Plan {
+  const { estimated: _guess, live: _live, ...rest } = c;
+  const shift = c.board ? Date.parse(board) - Date.parse(c.board) : 0;
+  return { ...rest, board, ...(c.arrive ? { arrive: isoSeconds(Date.parse(c.arrive) + shift) } : {}) };
+}
+
+export const lastKnown = (c: Plan): Plan => (c.live ? movedTo(c, c.live) : c);
 
 export const takenAsGoneMs = (b: Plan & { board: string }): number => Date.parse(b.latest ?? b.board) + ASSUME_MS;
 
@@ -66,6 +74,7 @@ export interface TripPlan {
   fresh: MeAnswer;
   answer: MeAnswer;
   bus: Plan | null;
+  made?: Plan | null;
 }
 
 export interface TripIn {
@@ -82,9 +91,10 @@ export type Verdict =
   | { kind: 'home' }
   | { kind: 'there' }
   | { kind: 'held' }
-  | { kind: 'missed'; seenNow?: boolean }
-  | { kind: 'seen'; on: Aboard; seenNow: boolean }
-  | { kind: 'gone'; phase: Phase; seenNow?: boolean }
+  | { kind: 'missed' }
+  | { kind: 'lost'; phase: 'waiting' | 'missed'; bus: Plan }
+  | { kind: 'seen'; on: Aboard; seenNow: boolean; bus: Plan }
+  | { kind: 'gone'; phase: Phase }
   | { kind: 'plan'; phase: Phase };
 
 export function phaseOf(v: Verdict): Phase {
@@ -99,6 +109,7 @@ export function phaseOf(v: Verdict): Phase {
       return 'missed';
     case 'seen':
       return v.on.phase;
+    case 'lost':
     case 'gone':
     case 'plan':
       return v.phase;
@@ -189,11 +200,13 @@ function remembered(look: Lookups): { now: Lookups; later: Lookups } {
       nextArrival: (b) => keep('next', b, () => look.nextArrival(b)),
     },
     later: {
-      secondBus: (b) => kept('second', b, { change: b.change!, live: false }),
+      secondBus: (b) => kept('second', b, { change: lastKnown(b.change!), live: false }),
       nextArrival: (b) => kept('next', b, null),
     },
   };
 }
+
+export const afterMiss = (made: Plan | null | undefined, missed: Plan): Plan | null => (made ? { ...made, missed } : null);
 
 export async function tripPhase(
   t: TripIn,
@@ -203,13 +216,14 @@ export async function tripPhase(
   const feed = remembered(look);
   let planned: Promise<TripPlan> | undefined;
   const asNow: TripIn = { ...t, planned: () => (planned ??= t.planned()) };
-  let seenNow = false;
+  let was: Verdict | undefined;
   const asLater: TripIn = {
     ...t,
     planned: async () => {
       if (!planned) throw new NotPlanned();
       const p = await planned;
-      return seenNow && p.bus ? { ...p, bus: { ...p.bus, seen: true } } : p;
+      if (was?.kind === 'lost') return { fresh: p.fresh, answer: p.fresh, bus: afterMiss(p.made, was.bus) };
+      return was?.kind === 'seen' && was.seenNow ? { ...p, bus: { ...was.bus, seen: true } } : p;
     },
   };
   let first = true;
@@ -218,9 +232,8 @@ export async function tripPhase(
     async (c) => {
       if (!first) return phaseAt(asLater, here, c, feed.later);
       first = false;
-      const v = await phaseAt(asNow, here, c, feed.now);
-      seenNow = 'seenNow' in v && v.seenNow === true;
-      return v;
+      was = await phaseAt(asNow, here, c, feed.now);
+      return was;
     },
     nowMs,
     (a, b) => shown(a) === shown(b),
@@ -265,6 +278,10 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
   if (fresh.arrived && t.classAtMs != null && !c.reached(t.classAtMs)) return { kind: 'there' };
   if (t.home && !c.reached(t.home.lastEndMs)) return { kind: 'held' };
 
+  if (bus?.missed && bus.board && !answer.arrived && !c.reached(Date.parse(bus.board)) && w.onBus(bus.missed, c.ms)) {
+    const on = await onBus(bus.missed, w, c, look);
+    if (on && 'phase' in on) return { kind: 'seen', on, seenNow: true, bus: bus.missed };
+  }
   if (bus?.board && !answer.arrived && c.reached(Date.parse(bus.board) + ASSUME_MS)) {
     const gone = c.reached(takenAsGoneMs({ ...bus, board: bus.board }));
     if (gone && phaseFor(answer, c, w) === 'waiting') return { kind: 'missed' };
@@ -272,16 +289,16 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
       const on = await onBus(bus, w, c, look);
-      if (on === 'missed')
-        return phaseFor(fresh, c, w) === 'waiting' ? { kind: 'gone', phase: 'waiting', seenNow } : { kind: 'missed', seenNow };
-      if (on) return { kind: 'seen', on, seenNow };
+      if (on && 'missed' in on) return { kind: 'lost', phase: phaseFor(fresh, c, w) === 'waiting' ? 'waiting' : 'missed', bus: on.missed };
+      if (on) return { kind: 'seen', on, seenNow, bus };
     }
     if (gone) {
       const phase = phaseFor(fresh, c, w);
       return { kind: 'gone', phase: phase === 'idle' || phase === 'due' ? 'heading' : phase };
     }
   }
-  return { kind: 'plan', phase: phaseFor(answer, c, w) };
+  const phase = phaseFor(answer, c, w);
+  return { kind: 'plan', phase: phase === 'idle' && bus?.missed ? 'missed' : phase };
 }
 
 function phaseFor(a: MeAnswer, c: Clock, w: Where): Phase {
@@ -296,14 +313,14 @@ function phaseFor(a: MeAnswer, c: Clock, w: Where): Phase {
   return 'idle';
 }
 
-async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<Aboard | 'missed' | null> {
+async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<Aboard | { missed: Plan } | null> {
   const second = b.change;
   if (second) {
     if (!b.arrive || !c.reached(Date.parse(b.arrive))) return { phase: 'riding', b };
     const fed = await look.secondBus(b);
     const gone = secondLeavesMs(fed.change);
     if (gone === null || !c.reached(gone + CHANGE_GRACE_MS)) return { phase: 'waiting', b: { ...b, change: fed.change }, live: fed.live };
-    if (second.stopCode && w.atStop(second.stopCode) && c.reached(gone + ASSUME_MS)) return 'missed';
+    if (second.stopCode && w.atStop(second.stopCode) && c.reached(gone + ASSUME_MS)) return { missed: fed.change };
     return onBus(fed.change, w, c, look);
   }
   if (b.arrive === null || !c.reached(Date.parse(b.arrive))) return { phase: 'riding', b };
@@ -312,11 +329,11 @@ async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<Aboard
 }
 
 const NO_BOARDS: Lookups = {
-  secondBus: async (b) => ({ change: b.change!, live: false }),
+  secondBus: async (b) => ({ change: lastKnown(b.change!), live: false }),
   nextArrival: async () => null,
 };
 
 export async function rideNow(b: Plan, at: At, nowMs: number): Promise<Aboard | null> {
   const on = await onBus(b, whereOf(at), noting(nowMs, new Map()), NO_BOARDS);
-  return on === 'missed' ? null : on;
+  return on && 'phase' in on ? on : null;
 }
