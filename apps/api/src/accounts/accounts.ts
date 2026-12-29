@@ -294,8 +294,11 @@ export async function authenticate(
 export async function renewWebSession(db: D1Database, session: SessionInfo, nowMs: number): Promise<boolean> {
   if (session.kind !== 'web' || session.expires === null || session.expires >= nowMs + ACCOUNT_TTL.webRenewBelowMs) return false;
   const r = await db
-    .prepare("UPDATE sessions SET expires = ? WHERE token_hash = ? AND kind = 'web' AND expires IS NOT NULL AND expires < ?")
-    .bind(nowMs + ACCOUNT_TTL.webSessionMs, session.tokenHash, nowMs + ACCOUNT_TTL.webRenewBelowMs)
+    .prepare(
+      `UPDATE sessions SET expires = ? WHERE token_hash = ? AND kind = 'web' AND expires IS NOT NULL AND expires < ?
+          AND NOT EXISTS (SELECT 1 FROM sessions r WHERE r.replaces = ?)`,
+    )
+    .bind(nowMs + ACCOUNT_TTL.webSessionMs, session.tokenHash, nowMs + ACCOUNT_TTL.webRenewBelowMs, session.tokenHash)
     .run();
   return (r.meta.changes ?? 0) > 0;
 }

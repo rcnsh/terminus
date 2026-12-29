@@ -121,7 +121,8 @@ export async function redeemPairCode(
     ? [`${watchesOf('p.user_id')} < ?`, [...liveAt(nowMs), MAX_WATCHES]]
     : [`${devicesOf('p.user_id')} < ?`, [...liveAt(nowMs), MAX_DEVICES]];
   const usable = [code, nowMs, ...liveAt(nowMs)];
-  const [made] = await db.batch([
+  const [, made] = await db.batch([
+    db.prepare(`DELETE FROM sessions WHERE replaces = ? AND user_id = (SELECT p.user_id FROM ${codeFor(watch)})`).bind(replaces, ...usable),
     db
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, phone, replaces)

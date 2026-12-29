@@ -14,3 +14,4 @@ CREATE INDEX IF NOT EXISTS sessions_phone ON sessions(phone) WHERE phone IS NOT 
 -- sessions.replaces is the session a browser had before it paired, ended once
 -- the browser is seen to hold the new one. NULL from then on.
 ALTER TABLE sessions ADD COLUMN replaces TEXT;
+CREATE INDEX IF NOT EXISTS sessions_replaces ON sessions(replaces) WHERE replaces IS NOT NULL;

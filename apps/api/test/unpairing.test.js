@@ -204,6 +204,27 @@ test('a browser whose pairing reply was lost keeps its own setup and its cookie'
   assert.deepEqual(w.cleared, []);
 });
 
+test('a browser that pairs again after a lost reply takes one place, not two', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  for (const headers of [MAC, ANDROID, IPHONE]) await joinWith(w.env, phone, headers, 'Another');
+  const old = { cookie: await cookieFor(w.env) };
+  assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 200);
+  const again = await redeemInBrowser(w.env, await codeFrom(w.env, phone), old);
+  assert.equal(again.status, 200);
+  assert.equal(await status(w, { cookie: cookieOf(again) }), 200);
+  assert.equal((await w.ask('/api/me', phone)).body.devices, 5);
+});
+
+test('a reply to the old cookie never puts it back once the browser has paired', async () => {
+  const w = world();
+  const { old, joined } = await pairingBrowser(w);
+  w.at(2 * DAY);
+  const late = await w.ask('/api/me/profile', old);
+  assert.deepEqual([late.status, late.cookie], [200, null]);
+  assert.match((await w.ask('/api/me/profile', joined)).cookie, /Max-Age=12960000/);
+});
+
 test('the setup a browser left ends once the browser is seen to hold its new cookie', async () => {
   for (const use of [
     (w, by) => w.ask('/api/me', by),
