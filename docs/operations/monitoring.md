@@ -86,7 +86,7 @@ measures the daily work after reminders.
 
 | Usage | Daily clean-up | Total |
 | --- | --- | --- |
-| 4 | 42 | 46 |
+| 4 | 32 | 36 |
 
 Allow for redirect hops, Analytics Engine writes and uncertainty over
 batch accounting. Keep the separate two-minute trigger limited to the

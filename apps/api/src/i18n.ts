@@ -251,9 +251,6 @@ const en = {
   destIsAt: ((dest: string, stop: string) => `${dest} is at ${stop}`) as Fn<[string, string]>,
   youreAt: ((stop: string) => `You're at ${stop}`) as Fn<[string]>,
 
-  mayBeFull: ((svc: string, stop: string) => `${svc} may be full at ${stop}.`) as Fn<[string, string]>,
-  soOneEarlier: ((svc: string, stop: string) => `One bus earlier because ${svc} is often packed at ${stop}.`) as Fn<[string, string]>,
-
   nusmodsNoAnswer: ((mods: string) => `NUSMods didn't respond for ${mods}. Nothing was changed. Try again in a minute.`) as Fn<[string]>,
   modsNoClasses: ((mods: string, many: boolean, term: string) => `${mods} ${many ? 'have' : 'has'} no classes in ${term}`) as Fn<
     [string, boolean, string]
@@ -567,9 +564,6 @@ const zh: Msgs = {
   destIsAt: (dest, stop) => zs`${dest}在${stop}`,
   youreAt: (stop) => zs`你在${stop}`,
 
-  mayBeFull: (svc, stop) => zs`${svc}到${stop}时可能会满。`,
-  soOneEarlier: (svc, stop) => zs`${svc}在${stop}经常很挤，已提早一班。`,
-
   nusmodsNoAnswer: (mods) => zs`查询${mods}时 NUSMods 没有响应。没有做任何改动，请一分钟后再试。`,
   modsNoClasses: (mods, _many, term) => zs`${mods}在${term}没有课`,
   linkNoClasses: (term) => zs`这个链接里没有在${term}期间开设的课`,
@@ -728,7 +722,6 @@ export const ERRORS_ZH: Record<string, string> = {
   'context is the answer object': 'context 必须是答案对象',
   'context is too large': 'context 太大了',
   'downloads are not configured': '下载未配置',
-  'fullBusMargin must be true or false': 'fullBusMargin 必须是 true 或 false',
   'publicBuses must be true or false': 'publicBuses 必须是 true 或 false',
   'preferBus must be true or false': 'preferBus 必须是 true 或 false',
   'pinnedStops must be up to 8 known stop codes': 'pinnedStops 最多只能有 8 个已知的车站代码',

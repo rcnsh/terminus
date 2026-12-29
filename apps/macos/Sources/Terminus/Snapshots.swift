@@ -406,7 +406,7 @@
                 """
             let campus = try! JSONDecoder().decode(Campus.self, from: Data(campusJSON.utf8))
             let profile: [String: Any] = [
-                "home": ["stops": ["PGP"]], "homeWalkMin": 4, "walkPace": "normal", "fullBusMargin": true,
+                "home": ["stops": ["PGP"]], "homeWalkMin": 4, "walkPace": "normal",
                 "trips": [
                     ["day": 1, "arriveByMin": 600, "endMin": 720, "to": "COM3", "label": "CS2030 @ COM1"],
                     ["day": 3, "arriveByMin": 840, "to": "UTOWN", "label": "GEA1000 @ UTown"],

@@ -20,7 +20,6 @@ final class SettingsProfileTests: XCTestCase {
         var p = doc(#"{"limits":{"places":2,"homeWalkMin":{"min":1,"max":10}}}"#)
         XCTAssertEqual(p.homeWalkMin, 5)
         XCTAssertEqual(p.walkPace, "normal")
-        XCTAssertTrue(p.fullBusMargin)
         XCTAssertTrue(p.preferBus)
         XCTAssertFalse(p.publicBuses)
         XCTAssertEqual(p.gapHours, 2)

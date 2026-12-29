@@ -1471,8 +1471,8 @@ test('a wake reads all it needs of the account in one trip to D1, and of that ac
     reads()
       .slice(1)
       .filter(([table]) => table !== 'sessions'),
-    [['crowd_stats']],
-    'beside the arrivals, once in five minutes; the sessions again to send',
+    [],
+    'only the sessions again, to send',
   );
   await wakeUntil(() => fcm.sent.length > 0);
   assert.deepEqual(

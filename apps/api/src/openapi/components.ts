@@ -217,10 +217,6 @@ export function components(): Record<string, unknown> {
             format: 'date-time',
             description: 'When you get there by leaving at `at`: the venue for a class, otherwise the stop.',
           },
-          note: {
-            type: ['string', 'null'],
-            description: 'Why the time is earlier than it could be, e.g. the bus is often packed then. Display verbatim.',
-          },
           off: {
             type: 'string',
             description:
@@ -978,11 +974,6 @@ export function components(): Record<string, unknown> {
             default: 'normal',
             description: 'How fast you walk: 1.1, 1.3 or 1.5 m/s. Scales every walk except `homeWalkMin`.',
           },
-          fullBusMargin: {
-            type: 'boolean',
-            default: true,
-            description: 'Aim one bus earlier when the bus to wait for is often packed at that stop and time.',
-          },
           publicBuses: {
             type: 'boolean',
             default: false,
@@ -1239,7 +1230,6 @@ export function components(): Record<string, unknown> {
                     description:
                       'Class only: the headline bus, when it is not the one to wait for, and where to get off when that is not the destination stop.',
                   },
-                  note: { type: ['string', 'null'], description: 'Class only: why the leave-by is earlier than it could be.' },
                   estimate: {
                     type: ['string', 'null'],
                     description: 'Class only: label for an estimated leave time when quality does not already say it is estimated.',

@@ -44,7 +44,6 @@ export interface Profile {
   dayEndMin: number;
   homeWalkMin: number;
   walkPace: Pace;
-  fullBusMargin: boolean;
   publicBuses: boolean;
   preferBus: boolean;
   seen: string[];
@@ -70,7 +69,6 @@ export const DEFAULT_PROFILE: Profile = {
   dayEndMin: 18 * 60,
   homeWalkMin: 5,
   walkPace: 'normal',
-  fullBusMargin: true,
   publicBuses: false,
   preferBus: true,
   seen: [],
@@ -172,11 +170,6 @@ export function parseProfile(
     if (typeof raw.walkPace !== 'string' || !PACES.includes(raw.walkPace as Pace))
       return { ok: false, error: 'walkPace must be slow, normal or fast' };
     p.walkPace = raw.walkPace as Pace;
-  }
-
-  if (raw.fullBusMargin !== undefined) {
-    if (typeof raw.fullBusMargin !== 'boolean') return { ok: false, error: 'fullBusMargin must be true or false' };
-    p.fullBusMargin = raw.fullBusMargin;
   }
 
   if (raw.publicBuses !== undefined) {

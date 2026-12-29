@@ -49,7 +49,6 @@ struct NextAnswer: Decodable {
         let arrive: String?
         let late: Bool?
         let goNow: String?
-        let note: String?
         let estimate: String?
         let fromNus: Bool?
         let reasons: [String]?
@@ -74,7 +73,7 @@ struct NextAnswer: Decodable {
         static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
         enum CodingKeys: String, CodingKey {
-            case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, note, estimate, phase, phaseText, glance,
+            case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
             case title, heading, remindAt, journey, ride, gone, step, fromNus, reasons, h12
         }
@@ -92,7 +91,6 @@ struct NextAnswer: Decodable {
             arrive = s(.arrive)
             late = try? c.decodeIfPresent(Bool.self, forKey: .late)
             goNow = s(.goNow)
-            note = s(.note)
             estimate = s(.estimate)
             fromNus = try? c.decodeIfPresent(Bool.self, forKey: .fromNus)
             reasons = try? c.decodeIfPresent([String].self, forKey: .reasons)

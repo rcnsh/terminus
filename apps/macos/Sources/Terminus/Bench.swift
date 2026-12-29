@@ -143,7 +143,7 @@ import SwiftUI
             case ("buses", let svc?): map?.choose(svc)
             case ("settings", nil): open("settings")
             case ("settings", "close"): close("settings")
-            case ("save", nil): if let setup { setup.setFullBusMargin(!setup.fullBusMargin) }
+            case ("save", nil): if let setup { setup.setPreferBus(!setup.preferBus) }
             case ("quit", nil): NSApp.terminate(nil)
             default: FileHandle.standardError.write(Data("bench: don't know \(line)\n".utf8))
             }

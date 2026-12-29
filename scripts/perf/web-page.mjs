@@ -57,7 +57,7 @@ export function installProbe() {
     nearbyAnswer: () => shown('#tab-nearby .nb-updated') ?? shown('#tab-nearby .nb-none'),
     stops: () => saying('#tab-buses .bt-service .bt-out', (said) => /\d/.test(said)),
     settings: () => shown('#tab-settings .settings:not(.skeleton) .set-item'),
-    saved: () => probe.appMeasure('profile_save', Number(sessionStorage.getItem(TAP) ?? Infinity)) !== null && shown('#full-bus'),
+    saved: () => probe.appMeasure('profile_save', Number(sessionStorage.getItem(TAP) ?? Infinity)) !== null && shown('#prefer-bus'),
     routeLines: () => drawn.last >= ROUTE_LINES_INDICES && shown('#tab-map canvas'),
     streets: () => drawn.last >= STREETS_INDICES && shown('#tab-map canvas'),
     buses: () => saying('.map-status', (said) => /^\d+ bus/.test(said)),

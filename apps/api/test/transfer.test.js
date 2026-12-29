@@ -303,7 +303,7 @@ test("a class's leave-by with a change: the latest first bus that makes the late
   }
 });
 
-test('a change leaves one first bus earlier when it is often packed or asked to, and only warns with the margin off', () => {
+test('a change leaves on the last first bus that still makes the second one on time', () => {
   const s = scored(COM3_CG, {
     COM3: [
       { svc: 'D1', etaS: 120 },
@@ -317,26 +317,20 @@ test('a change leaves one first bus earlier when it is often packed or asked to,
     ],
   });
   const options = s.options.filter((o) => o.svc === 'D1' && o.change?.at.code === 'UTOWN');
-  const leaveFor = (over, crowdRisk) =>
-    leaveBy({
-      options,
-      candidates: s.cands,
-      byStop: s.byStop,
-      graph: GRAPH,
-      arriveBy: { atMs: at('2026-08-27T10:15'), venueWalkS: 120, ...over },
-      walkAllS: null,
-      nowMs: NOW,
-      crowdRisk,
-    });
-  const packed = (svc, code) => (svc === 'D1' && code === 'COM3' ? 0.8 : 0);
-  const boards = (l) => [l.board, l.change.board].map((t) => (Date.parse(t) - NOW) / 1000);
-  const plain = leaveFor({});
-  assert.deepEqual([...boards(plain), plain.note], [1500, 2400, null]);
-  const careful = leaveFor({}, packed);
-  assert.deepEqual([...boards(careful), careful.note], [840, 1680, 'One bus earlier because D1 is often packed at COM 3.']);
-  assert.equal(Date.parse(careful.arrive), Date.parse(careful.change.board) + (careful.change.rideS + 120) * 1000);
-  const warned = leaveFor({ fullBusMargin: false }, packed);
-  assert.deepEqual([...boards(warned), warned.note], [1500, 2400, 'D1 may be full at COM 3.']);
+  const last = leaveBy({
+    options,
+    candidates: s.cands,
+    byStop: s.byStop,
+    graph: GRAPH,
+    arriveBy: { atMs: at('2026-08-27T10:15'), venueWalkS: 120 },
+    walkAllS: null,
+    nowMs: NOW,
+  });
+  assert.deepEqual(
+    [last.board, last.change.board].map((t) => (Date.parse(t) - NOW) / 1000),
+    [1500, 2400],
+  );
+  assert.equal(Date.parse(last.arrive), Date.parse(last.change.board) + (last.change.rideS + 120) * 1000);
 });
 
 test('a leave-by with a change and no live times aims a headway early for each bus, as an estimate', () => {

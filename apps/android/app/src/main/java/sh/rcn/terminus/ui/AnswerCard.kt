@@ -414,11 +414,9 @@ internal fun ClassPlan(answer: NextAnswer) {
         )
     }
     answer.catchArrive?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (late) error else muted) }
-    listOfNotNull(answer.leaveNote, answer.card?.estimate)
-        .takeIf { it.isNotEmpty() }
-        ?.let {
-            Text(it.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 4.dp))
-        }
+    answer.card?.estimate?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 4.dp))
+    }
     answer.goNowLine?.let {
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
         Text(it, style = MaterialTheme.typography.bodyMedium, color = muted)

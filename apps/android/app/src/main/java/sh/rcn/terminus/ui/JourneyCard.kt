@@ -66,16 +66,9 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
         }
     Steps(answer, journey, now, KeptCard.standing(answer, now).live(journey), lead)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    listOfNotNull(answer.leaveNote, answer.card?.estimate)
-        .takeIf { it.isNotEmpty() }
-        ?.let {
-            Text(
-                it.joinToString("\n"),
-                style = MaterialTheme.typography.bodySmall,
-                color = muted,
-                modifier = Modifier.nowPart(2).padding(top = 8.dp),
-            )
-        }
+    answer.card?.estimate?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.nowPart(2).padding(top = 8.dp))
+    }
     if (journey.bus != null && !journey.live)
         answer.qualityText?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.nowPart(2).padding(top = 4.dp))

@@ -22,8 +22,7 @@
     "svc": null,
     "stop": null,
     "board": null,
-    "arrive": "2026-08-27T16:34:52Z",
-    "note": null
+    "arrive": "2026-08-27T16:34:52Z"
   },
   "steps": null,
   "mode": "trip",
@@ -62,7 +61,6 @@
     "catchLine": "Walk there · arrive 00:34, ~5 min late",
     "late": true,
     "goNow": null,
-    "note": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "On your way",

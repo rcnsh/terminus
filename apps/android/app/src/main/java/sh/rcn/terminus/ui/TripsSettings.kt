@@ -198,10 +198,6 @@ private fun WalkingGroup(profile: ProfileDoc, account: AccountViewModel) {
             account.edit { it.preferBus = on }
         }
         RowDivider()
-        ToggleFieldRow(stringResource(R.string.packed), profile.fullBusMargin, stringResource(R.string.busy_hint_short)) { on ->
-            account.edit { it.fullBusMargin = on }
-        }
-        RowDivider()
         ToggleFieldRow(stringResource(R.string.public_buses), profile.publicBuses, stringResource(R.string.public_buses_hint)) { on ->
             account.edit { it.publicBuses = on }
         }

@@ -25,7 +25,6 @@ export interface Plan {
   latest?: string;
   located?: boolean;
   arrive: string | null;
-  note?: string;
   estimated?: boolean;
   off?: string;
   walkS?: number;
@@ -90,7 +89,6 @@ export function boardingOf(b: Plan): Boarding {
     stop: b.stop,
     board: b.board,
     arrive: b.arrive,
-    note: b.note ?? null,
     ...(b.off ? { off: b.off } : {}),
     ...(b.stopCode ? { stopCode: b.stopCode } : {}),
     ...(b.alightCode ? { offCode: b.alightCode } : {}),

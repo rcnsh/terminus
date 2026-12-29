@@ -485,7 +485,7 @@ test('cron: the large tables are swept once a Singapore day, the short-lived row
     'trip_outcomes',
     'trip_prefs',
   ];
-  const all = [...often, 'sessions', 'sessions', 'feedback', 'crowd_seen'];
+  const all = [...often, 'sessions', 'sessions', 'feedback'];
   assert.deepEqual(await run(day), all);
   assert.deepEqual(await run(day + 15 * 60_000), often);
   assert.deepEqual(await run(day + 86_400_000), all);
@@ -501,10 +501,6 @@ test('the hot and housekeeping lookups use an index, not a table scan', () => {
       .all()
       .map((r) => r.detail)
       .join('; ');
-  assert.match(
-    plan("SELECT svc, stop, slot, n, packed FROM crowd_stats WHERE daytype = 'term' AND n >= 3 AND stop IN ('COM3', 'UTOWN')"),
-    /USING INDEX crowd_stats_lookup/,
-  );
   assert.match(plan("UPDATE sessions SET push_token = NULL WHERE push_token = 'x'"), /USING INDEX sessions_push/);
   const idle = plan(DELETE_IDLE_SQL.replace('?', '5').replace('?', '500'));
   assert.match(idle, /SEARCH users USING INDEX users_anon_idle/);

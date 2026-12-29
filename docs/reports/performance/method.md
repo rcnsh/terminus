@@ -356,7 +356,7 @@ connection.
 | P5b | tapping a service's pill, streets drawn | "3 buses on D2" |
 | P5c | tapping Map | the first frame drawing over 10,000 indices: the streets (about 65,000) |
 | P5.ahead, P5c.ahead | tapping Map for the first time, 11 s after a launch, the browser saying it is on Wi-Fi (`map.ahead`) | as P5 and P5c |
-| P6 | switching "Allow for packed buses" | the server's answer (until December 2026, the "Saved" toast) |
+| P6 | switching "Prefer the bus" ("Allow for packed buses" in the runs up to December 2026) | the server's answer (until December 2026, the "Saved" toast) |
 | P8 | tapping the KR MRT favourite | its card, from a live answer as in P3b |
 | P10 | opening `/` | its largest paint |
 | P1.nofix | as P1 | as P1 |
@@ -516,7 +516,7 @@ frame showing the content has been drawn.
 | P5 | tapping Map | the first frame that draws more than the background: the route lines |
 | P5b | tapping a service's pill, streets drawn | the first map frame with one of that service's buses in it |
 | P5c | tapping Map | the first whole frame with the street map in its style |
-| P6 | switching "Allow for packed buses" | the server's answer ("Saved" on screen in the builds that said it; 3.12.2 also waited 400 ms for more changes) |
+| P6 | switching "Prefer the bus" ("Allow for packed buses" in the runs up to December 2026) | the server's answer ("Saved" on screen in the builds that said it; 3.12.2 also waited 400 ms for more changes) |
 | P7 | the refresh alarm reaching the app | the widget's new content handed to the home screen |
 | P8 | tapping the KR MRT favourite | its card, asked for since |
 
@@ -806,7 +806,7 @@ the frame is rendered.
 | P5.first, P5c.first | the same, with no map file or cache on disk | the same |
 | P5.ahead, P5c.ahead | the same, the file and style fetched ahead on command (`map ahead`) | the same |
 | P5b | choosing a service's pill | the first frame with one of its buses in it |
-| P6 | switching "Allow for packed buses" | the server's answer ("Saved" at the window's foot in the builds that said it) |
+| P6 | switching "Prefer the bus" ("Allow for packed buses" in the runs up to December 2026) | the server's answer ("Saved" at the window's foot in the builds that said it) |
 | P8 | choosing the KR MRT favourite | its card, kept or fresh |
 | P2 | "Use terminus without an email" | the popover's signed-in screen |
 | P1 | the sum of a first run's waits: process start to the sign-in screen, and that tap | a card |

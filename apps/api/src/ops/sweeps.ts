@@ -1,7 +1,6 @@
 import type { Env } from '../types.ts';
 import { INBOX_MAIL_KEEP_MS, busySince, utcDay } from '../accounts/mailshare.ts';
 import { FEEDBACK_KEEP_DAYS } from './feedback.ts';
-import { KEEP_SEEN_DAYS } from '../answer/crowd.ts';
 import { sgtDate } from '../timetable/calendar.ts';
 import { sizeAfter } from './dbsize.ts';
 import { callsLeft } from '../timing.ts';
@@ -42,7 +41,6 @@ export const DAILY: Sweep[] = [
   sweep('old web sessions', 'sessions', "kind = 'web' AND expires < ?", 1_000, (now) => now),
   sweep('idle devices', 'sessions', "kind = 'device' AND last_seen < ?", 1_000, (now) => now - DEVICE_IDLE_MS),
   sweep('old reports', 'feedback', 'created < ?', 1_000, (now) => now - FEEDBACK_KEEP_DAYS * DAY),
-  sweep('old crowd sightings', 'crowd_seen', 'day < ?', 5_000, (now) => sgtDate(now - KEEP_SEEN_DAYS * DAY)),
 ];
 
 export type Step = (name: string, fn: () => Promise<unknown>) => Promise<unknown>;

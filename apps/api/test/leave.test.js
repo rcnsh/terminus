@@ -150,7 +150,7 @@ test('for a class, a stop further off must buy back more than its walk: walking 
     options: [opt('NEAR', 60, 1200), opt('FAR', 400, 1640)],
     graph: { ...GRAPH, headwayS: { D2: 3600 } },
     byStop: new Map([board('NEAR', 1200), board('FAR', 1640)]),
-    arriveBy: { atMs: NOW + 40 * MIN, venueWalkS: 0, fullBusMargin: false },
+    arriveBy: { atMs: NOW + 40 * MIN, venueWalkS: 0 },
   };
   assert.equal(leaveBy({ ...f, walkWeight: 1 }).stopCode, 'FAR', 'minutes as they are: the later leave');
   assert.equal(leaveBy(f).stopCode, 'NEAR', 'in the heat: 100 s at home is not worth 340 s more walking');
@@ -172,7 +172,7 @@ test('for a class in a room two stops serve, the walk on from each stop counts s
     graph: { ...GRAPH, headwayS: { D1: 3600, D2: 3600 } },
     byStop: new Map([['HOME', { ...arrivals(), code: 'HOME', arrivals: [row('D1', 1600), row('D2', 1610)] }]]),
     endWalk,
-    arriveBy: { atMs: NOW + 40 * MIN, venueWalkS: walkByStopS.COM3, walkByStopS, fullBusMargin: false },
+    arriveBy: { atMs: NOW + 40 * MIN, venueWalkS: walkByStopS.COM3, walkByStopS },
   };
   assert.equal(leaveBy({ ...f, walkWeight: 1 }).toCode, 'CLB', 'minutes as they are: the later leave');
   const cost = (o) => o.totalS + endWalk(o) + (WALK.sunWeight - 1) * footS(o, endWalk(o));

@@ -79,8 +79,7 @@
     "svc": null,
     "stop": null,
     "board": null,
-    "arrive": "2026-08-27T04:48:52Z",
-    "note": null
+    "arrive": "2026-08-27T04:48:52Z"
   },
   "steps": null,
   "mode": "trip",
@@ -120,7 +119,6 @@
     "catchLine": "走过去 · 12:48 到达，约迟到 3 分钟",
     "late": true,
     "goNow": null,
-    "note": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "在路上",

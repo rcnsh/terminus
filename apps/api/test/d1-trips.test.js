@@ -50,10 +50,10 @@ const ROUTES = [
   { method: 'GET', path: '/api/me/notice', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/nearby', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/stops?codes=PGP', trips: 1, statements: 1 },
-  { method: 'GET', path: '/api/me/day', trips: 2, statements: 2, copies: 1 },
-  { method: 'GET', path: '/api/me/next', trips: 2, statements: 2, copies: 1 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'skipped' }, trips: 2, statements: 2 },
-  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 2, statements: 2 },
+  { method: 'GET', path: '/api/me/day', trips: 1, statements: 1, copies: 1 },
+  { method: 'GET', path: '/api/me/next', trips: 1, statements: 1, copies: 1 },
+  { method: 'POST', path: '/api/me/signal', body: { kind: 'skipped' }, trips: 1, statements: 1 },
+  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 1, statements: 1 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },
   { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 6 },
 ];
@@ -66,10 +66,3 @@ for (const { method, path, as = 'device', body, trips, statements, copies = 0 } 
     assert.deepEqual(took, { d1Trips: trips, statements: statements + (ROWS_ON ? copies : 0) });
   });
 }
-
-test('GET /api/me/next again on the same isolate: the crowds are already known', async () => {
-  const { call, device } = await world();
-  await call('GET', '/api/me/next', device);
-  const { d1Trips, statements } = await call('GET', '/api/me/next', device);
-  assert.deepEqual({ d1Trips, statements }, { d1Trips: 1, statements: 1 });
-});

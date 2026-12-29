@@ -394,9 +394,8 @@ sign-in code 验证码, pairing code 配对代码, expired (a code, link or requ
 失效, service 线路 (a drawn route line or walking directions 路线), timetabled
 (a public bus's LTA timetable time) 估计, as for an estimate, home stop
 家附近的车站, shuttle 校园巴士, public bus 公共巴士, fare 车费, account 账户, trip 行程, location (the
-setting) 定位 (where you are 位置), a bus that's often packed 很挤, crowding
-拥挤程度 (low 低, medium 中, high 高; on a board Seats 有座位, Busy 有点挤,
-Packed 很挤), estimate 估计, live 实时, change (buses) 换乘, an email address
+setting) 定位 (where you are 位置), crowding 拥挤程度 (low 低, medium 中,
+high 高; on a board Seats 有座位, Busy 有点挤, Packed 很挤), estimate 估计, live 实时, change (buses) 换乘, an email address
 邮箱 ("添加邮箱"), an email sent 邮件, a crash report 崩溃报告, a loading time
 加载时间.
 

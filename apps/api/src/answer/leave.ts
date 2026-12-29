@@ -6,8 +6,6 @@ import { serviceResumesAt } from './hours.ts';
 import { isPublic, svcName } from './public.ts';
 import { ON_TIME_SLACK_S } from '../timetable/profile.ts';
 import { busChange, isoSeconds, paidOf, shortStop } from './format.ts';
-import { type CrowdRisk, OFTEN_PACKED } from './crowd.ts';
-import { m } from '../i18n.ts';
 
 export interface LeaveInput {
   options: ScoredOption[];
@@ -20,7 +18,6 @@ export interface LeaveInput {
   endWalk?: (o: ScoredOption) => number;
   walkWeight?: number;
   nowMs: number;
-  crowdRisk?: CrowdRisk;
 }
 
 const NOW_S = 60;
@@ -79,7 +76,6 @@ export function leaveBy(f: LeaveInput): Windowed | null {
       stop: null,
       board: null,
       arrive: isoSeconds(from + walkS * 1000),
-      note: null,
     };
   }
 
@@ -96,8 +92,8 @@ export function leaveBy(f: LeaveInput): Windowed | null {
   let late: (Ranked & { reach: number }) | null = null;
   for (const leg of legs) {
     const r = leg.change
-      ? forTransfer(leg, f.byStop.get(leg.stop.code), f.byStop.get(leg.change.stop.code), f.graph, f.arriveBy, f.nowMs, f.crowdRisk)
-      : forLeg(leg, f.byStop.get(leg.stop.code), f.graph, f.arriveBy, f.nowMs, f.crowdRisk);
+      ? forTransfer(leg, f.byStop.get(leg.stop.code), f.byStop.get(leg.change.stop.code), f.graph, f.arriveBy, f.nowMs)
+      : forLeg(leg, f.byStop.get(leg.stop.code), f.graph, f.arriveBy, f.nowMs);
     if (!r) continue;
     const extraFootMs =
       ((f.walkWeight ?? WALK.sunWeight) - 1) * (leg.walkS + (leg.change?.crossS ?? 0) + venueWalkOf(f.arriveBy, leg)) * 1000;
@@ -111,7 +107,6 @@ export function leaveBy(f: LeaveInput): Windowed | null {
       stopCode: leg.stop.code,
       board: isoSeconds(r.board),
       arrive: isoSeconds(r.arrive),
-      note: r.note,
       walkS: leg.walkS,
       rideS: leg.rideS,
       ...offOf(leg),
@@ -142,7 +137,6 @@ function boardingOf(f: LeaveInput, b: ScoredOption): Boarding {
     stopCode: b.stop.code,
     board: isoSeconds(b.fromMs + b.boardS * 1000),
     arrive: isoSeconds(b.fromMs + b.totalS * 1000),
-    note: null,
     walkS: b.walkS,
     rideS: b.rideS,
     ...offOf(b),
@@ -166,20 +160,22 @@ interface LegLeave {
   estimated: boolean;
   stale: boolean;
   late: boolean;
-  note: string | null;
   opens?: true;
   change?: BusChange;
 }
 
 const LOOKBACK_MS = 2 * 86_400_000;
 
-function leavingBy(graph: Graph, sb: ServiceBoard, svc: string, fromMs: number, byMs: number, nowMs: number): Departure[] {
-  const ask = (from: number) => departuresFrom(graph, sb, svc, { now: nowMs, from, until: byMs, around: byMs }).filter((d) => !d.partial);
+function lastLeavingBy(graph: Graph, sb: ServiceBoard, svc: string, fromMs: number, byMs: number, nowMs: number): Departure | undefined {
+  const last = (from: number) =>
+    departuresFrom(graph, sb, svc, { now: nowMs, from, until: byMs, around: byMs })
+      .filter((d) => !d.partial)
+      .at(-1);
   const near = byMs - LOOKBACK_MS;
-  if (near <= fromMs) return ask(fromMs);
-  const fits = ask(near);
+  if (near <= fromMs) return last(fromMs);
+  const found = last(near);
   const begins = serviceResumesAt(graph, svc, near);
-  return fits.length >= 2 && (begins === null || fits[fits.length - 2].earliest >= begins) ? fits : ask(fromMs);
+  return found && (begins === null || found.earliest >= begins) ? found : last(fromMs);
 }
 
 interface Bus {
@@ -198,20 +194,13 @@ const busOf = (d: Departure): Bus => ({
   ...(d.opens ? { opens: true as const } : {}),
 });
 
-function forLeg(
-  leg: Leg,
-  sa: StopArrivals | undefined,
-  graph: Graph,
-  arriveBy: ArriveBy,
-  nowMs: number,
-  risk?: CrowdRisk,
-): LegLeave | null {
+function forLeg(leg: Leg, sa: StopArrivals | undefined, graph: Graph, arriveBy: ArriveBy, nowMs: number): LegLeave | null {
   const walk = walkMs(leg);
   const venueWalkS = venueWalkOf(arriveBy, leg);
   const latestBoard = arriveBy.atMs - (ON_TIME_SLACK_S + venueWalkS + leg.rideS) * 1000;
   const arriveAfter = (boardMs: number) => boardMs + (leg.rideS + venueWalkS) * 1000;
   const earliest = nowMs + readyS(leg) * 1000;
-  const at = (d: Departure, late: boolean, note: string | null): LegLeave => {
+  const at = (d: Departure, late: boolean): LegLeave => {
     const { atStop, latest, estimated, stale, opens } = busOf(d);
     return {
       ms: atStop - walk,
@@ -221,32 +210,20 @@ function forLeg(
       estimated,
       stale,
       late,
-      note,
       ...(late && opens ? { opens } : {}),
     };
   };
 
   const sb = serviceBoard(graph, sa, leg.svc, nowMs);
-  const fits = leavingBy(graph, sb, leg.svc, earliest, latestBoard, nowMs);
-  if (fits.length) {
-    const { bus, note } = busToAimFor(leg, fits, arriveBy, risk);
-    return at(bus, false, note);
-  }
+  const last = lastLeavingBy(graph, sb, leg.svc, earliest, latestBoard, nowMs);
+  if (last) return at(last, false);
   const first = nextDeparture(graph, sb, leg.svc, earliest, nowMs);
-  return first ? at(first, true, null) : null;
+  return first ? at(first, true) : null;
 }
 
 function firstBus(graph: Graph, svc: string, sa: ServiceBoard, fromMs: number, nowMs: number): Bus | null {
   const d = nextDeparture(graph, sa, svc, fromMs, nowMs);
   return d ? busOf(d) : null;
-}
-
-function busToAimFor(leg: Leg, fits: Departure[], arriveBy: ArriveBy, risk?: CrowdRisk): { bus: Departure; note: string | null } {
-  const last = fits[fits.length - 1];
-  const crowd = crowdCheck(leg, last.latest, arriveBy, risk);
-  const earlier = crowd.earlier && fits.length > 1;
-  const note = crowd.earlier && fits.length === 1 ? crowd.warnOnly : crowd.note;
-  return { bus: earlier ? fits[fits.length - 2] : last, note };
 }
 
 const changeOf = (t: NonNullable<Leg['change']>, reachMs: number, b2: Bus): BusChange => ({
@@ -269,7 +246,6 @@ function forTransfer(
   graph: Graph,
   arriveBy: ArriveBy,
   nowMs: number,
-  risk?: CrowdRisk,
 ): LegLeave | null {
   const t = leg.change!;
   const venueWalkS = venueWalkOf(arriveBy, leg);
@@ -278,7 +254,7 @@ function forTransfer(
   const change = (t.crossS + TRANSFER.changeBufferS) * 1000;
   const after = (b2: Bus) => b2.latest + (t.rideS + venueWalkS) * 1000;
 
-  const done = (b1: Bus, b2: Bus, late: boolean, note: string | null = null): LegLeave => ({
+  const done = (b1: Bus, b2: Bus, late: boolean): LegLeave => ({
     ms: b1.atStop - walk,
     board: b1.atStop,
     latest: b1.latest,
@@ -286,7 +262,6 @@ function forTransfer(
     estimated: b1.estimated || b2.estimated,
     stale: b1.stale || b2.stale,
     late,
-    note,
     ...(b1.opens ? { opens: true as const } : {}),
     change: changeOf(t, b1.latest + ride1, b2),
   });
@@ -295,13 +270,12 @@ function forTransfer(
   const sb2 = serviceBoard(graph, sa2, t.svc, nowMs);
   const earliest1 = nowMs + readyS(leg) * 1000;
   const by2 = arriveBy.atMs - (ON_TIME_SLACK_S + venueWalkS + t.rideS) * 1000;
-  const last2 = leavingBy(graph, sb2, t.svc, earliest1 + ride1 + change, by2, nowMs).at(-1);
-  const fits1 = last2 ? leavingBy(graph, sb1, leg.svc, earliest1, last2.earliest - change - ride1, nowMs) : [];
-  if (fits1.length) {
-    const { bus, note } = busToAimFor(leg, fits1, arriveBy, risk);
-    const b1 = busOf(bus);
+  const last2 = lastLeavingBy(graph, sb2, t.svc, earliest1 + ride1 + change, by2, nowMs);
+  const last1 = last2 && lastLeavingBy(graph, sb1, leg.svc, earliest1, last2.earliest - change - ride1, nowMs);
+  if (last1) {
+    const b1 = busOf(last1);
     const b2 = firstBus(graph, t.svc, sb2, b1.latest + ride1 + change, nowMs);
-    if (b2) return done(b1, b2, false, note);
+    if (b2) return done(b1, b2, false);
   }
   const b1 = firstBus(graph, leg.svc, sb1, earliest1, nowMs);
   const b2 = b1 && firstBus(graph, t.svc, sb2, b1.latest + ride1 + change, nowMs);
@@ -372,7 +346,6 @@ export function departures(f: LeaveInput, untilMs: number, anchor?: { svc: strin
         stopCode: leg.stop.code,
         board: isoSeconds(b.atStop),
         arrive: isoSeconds(t && b2 ? b2.latest + (t.rideS + onS) * 1000 : b.latest + (leg.rideS + onS) * 1000),
-        note: null,
         walkS: leg.walkS,
         rideS: leg.rideS,
         ...offOf(leg),
@@ -385,20 +358,6 @@ export function departures(f: LeaveInput, untilMs: number, anchor?: { svc: strin
     }
   }
   return out;
-}
-
-function crowdCheck(
-  leg: Leg,
-  atMs: number,
-  arriveBy: ArriveBy,
-  risk?: CrowdRisk,
-): { earlier: boolean; note: string | null; warnOnly: string | null } {
-  const r = risk?.(leg.svc, leg.stop.code, atMs);
-  if (r == null || r < OFTEN_PACKED) return { earlier: false, note: null, warnOnly: null };
-  const where = shortStop(leg.stop.name);
-  const warnOnly = m().mayBeFull(leg.svc, where);
-  if (arriveBy.fullBusMargin === false) return { earlier: false, note: warnOnly, warnOnly };
-  return { earlier: true, note: m().soOneEarlier(leg.svc, where), warnOnly };
 }
 
 function fallbackLegs(cands: Candidate[], graph: Graph): Leg[] {

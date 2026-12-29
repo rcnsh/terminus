@@ -14,8 +14,8 @@ sign-ins can look successful without printing another code during the
 cooldown. Restarting the stub resets the database.
 
 The test rider lives at PGP and has GEA1000 at UTown in 50 minutes.
-Every bus at PGP usually looks packed. Three buses travel each route,
-moving every 18 seconds. Pair a device with `TEST67`, `TEST78` or `TEST89`.
+Three buses travel each route, moving every 18 seconds. Pair a device
+with `TEST67`, `TEST78` or `TEST89`.
 
 ## Pick a scenario
 

@@ -85,12 +85,6 @@ class ProfileDoc(json: JSONObject) {
             json.put("walkPace", v)
         }
 
-    var fullBusMargin: Boolean
-        get() = json.optBoolean("fullBusMargin", true)
-        set(v) {
-            json.put("fullBusMargin", v)
-        }
-
     var publicBuses: Boolean
         get() = json.optBoolean("publicBuses", false)
         set(v) {
