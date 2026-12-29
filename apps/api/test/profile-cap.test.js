@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
-import { makeD1, makeEmail } from './_d1.mjs';
+import { installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
+import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { DEFAULT_PROFILE, PROFILE_LIMITS } from '../src/timetable/profile.ts';
 
 const CAP = 16_384;
-const ME = 'you@u.nus.edu';
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?CS2030=LAB:B1';
 const LAB = {
   semesterData: [
@@ -55,17 +54,15 @@ function world() {
   installGlobals(async (input, init) =>
     String(input?.url ?? input).startsWith('https://api.nusmods.com/') ? Response.json(LAB) : feed(input, init),
   );
-  const email = makeEmail();
-  const env = { ...makeEnv(), DB: makeD1(), EMAIL: email, EMAIL_FROM: 'terminus@example.test' };
+  const env = { ...makeEnv(), DB: makeD1() };
   const db = env.DB._db;
-  const call = async (method, path, { body, form, ...headers } = {}) => {
+  const call = async (method, path, { body, ...headers } = {}) => {
     const ctx = makeCtx();
-    const type = body ? 'application/json' : 'application/x-www-form-urlencoded';
-    const sent = body ? JSON.stringify(body) : form && new URLSearchParams(form).toString();
+    const sent = body && JSON.stringify(body);
     const res = await worker.fetch(
       new Request(`https://bus.example.test${path}`, {
         method,
-        headers: { ...(sent === undefined ? {} : { 'content-type': type }), ...headers },
+        headers: { ...(sent && { 'content-type': 'application/json' }), ...headers },
         body: sent,
       }),
       env,
@@ -81,7 +78,7 @@ function world() {
   };
   const store = (id, profile) => db.prepare('INSERT OR REPLACE INTO profiles VALUES (?, ?, 1)').run(id, JSON.stringify(profile));
   const stored = (id) => db.prepare('SELECT json, updated FROM profiles WHERE user_id = ?').get(id);
-  return { env, db, email, call, start, store, stored };
+  return { env, db, call, start, store, stored };
 }
 
 async function assertRefused(res) {
@@ -146,75 +143,6 @@ test('POST /api/me/import: a timetable that fits is imported, one that takes the
   assert.equal((await read()).status, 200);
   assert.equal(Buffer.byteLength(w.stored(id).json), CAP);
 });
-
-async function signedInOnTheWeb(w, headers = {}) {
-  await w.call('POST', '/api/auth/login', { body: { email: ME } });
-  const res = await w.call('POST', '/auth/verify', { ...headers, form: { t: w.email.lastToken() } });
-  assert.equal(res.status, 303);
-  return { cookie: res.headers.get('set-cookie').split(';')[0] };
-}
-async function signedInOnTheApp(w, device) {
-  installGlobals(undefined, FROZEN_NOW + 120_000);
-  const { request, poll } = await (
-    await w.call('POST', '/api/auth/app/start', { ...device.as, body: { email: ME, name: 'Pixel' } })
-  ).json();
-  const done = await (await w.call('POST', '/api/auth/app/code', { body: { request, poll, code: w.email.lastCode() } })).json();
-  assert.equal(done.status, 'approved');
-  return done;
-}
-const accountOf = (w) => w.db.prepare('SELECT id FROM users WHERE email = ?').get(ME).id;
-
-for (const [size, fits] of [
-  [CAP, true],
-  [CAP + 1, false],
-]) {
-  test(`keeping the device's setup of ${size} bytes after signing in: ${fits ? 'moved' : 'refused, both accounts as they were'}`, async () => {
-    const w = world();
-    const device = await w.start();
-    w.store(device.id, filledTo(size));
-    await signedInOnTheWeb(w);
-    const account = accountOf(w);
-    w.store(account, { ...DEFAULT_PROFILE, home: { stops: ['COM3'] } });
-    const before = w.stored(account);
-    const { token, outcome } = await signedInOnTheApp(w, device);
-    assert.equal(outcome, 'choose');
-    const as = { authorization: `Bearer ${token}` };
-    const res = await w.call('POST', '/api/auth/app/merge', { ...as, body: { anon: device.token, keep: 'device' } });
-    if (fits) {
-      assert.equal(res.status, 200);
-      assert.equal(Buffer.byteLength(w.stored(account).json), CAP);
-      return;
-    }
-    await assertRefused(res);
-    assert.deepEqual(w.stored(account), before);
-    assert.equal(Buffer.byteLength(w.stored(device.id).json), size);
-  });
-
-  test(`signing in from an app with a setup of ${size} bytes: ${fits ? 'moved to the account' : 'the app asks which to keep, and nothing is lost'}`, async () => {
-    const w = world();
-    await signedInOnTheWeb(w);
-    const account = accountOf(w);
-    const device = await w.start();
-    w.store(device.id, filledTo(size));
-    const done = await signedInOnTheApp(w, device);
-    assert.equal(done.outcome, fits ? 'moved-setup' : 'choose');
-    assert.equal(Boolean(w.stored(account)), fits);
-    assert.equal(Boolean(w.stored(device.id)), !fits);
-  });
-
-  test(`signing in on the website with a setup of ${size} bytes: ${fits ? 'moved to the account' : 'signed in, and nothing is lost'}`, async () => {
-    const w = world();
-    await signedInOnTheWeb(w);
-    const account = accountOf(w);
-    const made = await w.call('POST', '/api/auth/anon/web', { body: {} });
-    const { id } = w.db.prepare('SELECT id FROM users WHERE email IS NULL').get();
-    w.store(id, filledTo(size));
-    installGlobals(undefined, FROZEN_NOW + 120_000);
-    await signedInOnTheWeb(w, { cookie: made.headers.get('set-cookie').split(';')[0] });
-    assert.equal(Boolean(w.stored(account)), fits);
-    assert.equal(Boolean(w.stored(id)), !fits);
-  });
-}
 
 test('a timetable of 100 imported classes, as NUSMods has them, is saved whole', async () => {
   const w = world();

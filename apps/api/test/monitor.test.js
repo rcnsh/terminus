@@ -368,7 +368,7 @@ test('each alert goes once, with KV taking one write a second to a key', async (
 test('cron: a KV failure in one step does not stop the others', async () => {
   const e = env();
   const db = makeD1();
-  db.exec("INSERT INTO magic_links (token_hash, email, created, expires) VALUES ('old', 'a@b.c', 0, 999)");
+  db.exec("INSERT INTO users (id, created, last_seen) VALUES ('u', 0, 0); INSERT INTO pair_codes VALUES ('AAAAAA', 'u', 999)");
   e.KV.put = async () => {
     throw new Error('KV write quota');
   };
@@ -376,7 +376,7 @@ test('cron: a KV failure in one step does not stop the others', async () => {
   console.error = () => {};
   await runCron({ ...e, DB: db }, 1000);
   console.error = orig;
-  assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM magic_links').get().n, 0, 'housekeeping still ran');
+  assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM pair_codes').get().n, 0, 'housekeeping still ran');
 });
 
 test('cron: a failed step is counted with the errors on the dashboard, with why', async () => {
@@ -430,13 +430,10 @@ test('advice names the likely fix per upstream code', () => {
   assert.match(adviceFor('ECONNRESET'), /wrangler tail terminus`/);
 });
 
-test('housekeeping removes expired links, codes, sessions and idle devices only', async () => {
+test('housekeeping removes expired codes, sessions and idle devices only', async () => {
   const db = makeD1();
   const now = 10 * DEVICE_IDLE_MS;
-  db.exec(`INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'a@b.c', 0, 0)`);
-  db.exec(
-    `INSERT INTO magic_links (token_hash, email, created, expires) VALUES ('old', 'a@b.c', 0, ${now - 1}), ('new', 'a@b.c', 0, ${now + 1})`,
-  );
+  db.exec(`INSERT INTO users (id, created, last_seen) VALUES ('u', 0, 0)`);
   db.exec(`INSERT INTO pair_codes VALUES ('AAAAAA', 'u', ${now - 1}), ('BBBBBB', 'u', ${now + 1})`);
   db.exec(`INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires) VALUES
     ('w-old', 'u', 'web', NULL, 0, 0, ${now - 1}),
@@ -449,7 +446,6 @@ test('housekeeping removes expired links, codes, sessions and idle devices only'
       .prepare(`SELECT ${c} AS k FROM ${t} ORDER BY 1`)
       .all()
       .map((r) => r.k);
-  assert.deepEqual(left('magic_links', 'token_hash'), ['new']);
   assert.deepEqual(left('pair_codes', 'code'), ['BBBBBB']);
   assert.deepEqual(left('sessions', 'token_hash'), ['d-used', 'w-new']);
 });
@@ -473,18 +469,7 @@ test('cron: the large tables are swept once a Singapore day, the short-lived row
     return tables;
   };
   const day = Date.UTC(2026, 9, 7, 2);
-  const often = [
-    'magic_links',
-    'login_requests',
-    'pair_codes',
-    'trip_days',
-    'signin_mail',
-    'wrong_codes',
-    'inbox_mail',
-    'form_asks',
-    'trip_outcomes',
-    'trip_prefs',
-  ];
+  const often = ['pair_codes', 'trip_days', 'trip_outcomes', 'trip_prefs'];
   const all = [...often, 'sessions', 'sessions', 'feedback'];
   assert.deepEqual(await run(day), all);
   assert.deepEqual(await run(day + 15 * 60_000), often);
@@ -512,16 +497,6 @@ test('the hot and housekeeping lookups use an index, not a table scan', () => {
         .replace('?', '5'),
     );
   assert.match(sweeping('old trip days', "'2026-10-07'"), /USING COVERING INDEX trip_days_date/);
-  assert.match(sweeping('old wrong-code counts', "'2026-10-07'"), /SEARCH wrong_codes USING COVERING INDEX/);
-  assert.match(sweeping('old inbox counts', '5'), /SEARCH inbox_mail USING COVERING INDEX inbox_mail_at/);
-  for (const [by, since] of [
-    ['inbox', 'inbox_until'],
-    ['address', 'at'],
-  ])
-    assert.match(
-      plan(`SELECT COUNT(*) FROM inbox_mail WHERE ${by} = 'x' AND ${since} > 5`),
-      new RegExp(`SEARCH inbox_mail USING COVERING INDEX inbox_mail_${by}`),
-    );
 });
 
 test("a refused version: the alert gives the one-line KV fix and NUS's whole response", async () => {

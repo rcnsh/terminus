@@ -14,7 +14,7 @@ import {
   withRider,
 } from './_stubs.mjs';
 import { Trip } from '../src/push/tripdo.ts';
-import { makeD1, makeEmail } from './_d1.mjs';
+import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { BASE, cookieFor, naming, send } from './_caller.mjs';
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
@@ -377,7 +377,7 @@ test('an account with publicBuses on gets public buses on /me/next and /me/nearb
     },
   });
   installGlobals(fetch, FROZEN_NOW);
-  const env = { ...key(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
+  const env = { ...key(), DB: makeD1() };
   const cookie = await cookieFor(env);
   const put = async (profile) => send(env, '/api/me/profile', { method: 'PUT', cookie, body: profile });
   const get = (path) => send(env, path, { cookie }).then((r) => r.json());
@@ -453,7 +453,7 @@ test('a ride on a public bus is followed on its own route and feed', async () =>
   const publicStops = { 16189: [{ ServiceNo: '95', buses: [{ etaS: 90, dest: '16009' }] }] };
   const fetch = makeFetch({ byStop: { IT: [{ name: 'A2', arrivalTime: '9', nextArrivalTime: '19' }] }, publicStops });
   installGlobals(fetch, FROZEN_NOW);
-  const env = { ...key(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', TRIPS: makeDurableObjects(Trip) };
+  const env = { ...key(), DB: makeD1(), TRIPS: makeDurableObjects(Trip) };
   const cookie = await cookieFor(env);
   const manual = [{ day: 4, arriveByMin: 560, endMin: 620, to: 'KR-MRT', label: 'Lunch @ KR MRT', venue: '' }];
   const profile = { home: { stops: ['PGP'] }, manual, publicBuses: true };
@@ -484,7 +484,7 @@ test('the way home on a public bus is warned of its last bus, as a shuttle is', 
   const late = FROZEN_NOW + (14 * 60 + 10) * 60_000;
   const fetch = makeFetch({ byStop: {}, publicStops: { 16189: [{ ServiceNo: '95', buses: [{ etaS: 180, dest: '16009' }] }] } });
   installGlobals(fetch, late);
-  const env = { ...key(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
+  const env = { ...key(), DB: makeD1() };
   const call = async (path, init = {}) => {
     const ctx = makeCtx();
     const res = await worker.fetch(new Request(BASE + path, { ...init, headers: await naming(env, init.headers) }), env, ctx);
@@ -492,13 +492,7 @@ test('the way home on a public bus is warned of its last bus, as a shuttle is', 
     return res;
   };
   const json = { 'content-type': 'application/json' };
-  await call('/api/auth/login', { method: 'POST', headers: json, body: JSON.stringify({ email: 'you@u.nus.edu' }) });
-  const verify = await call('/auth/verify', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: `t=${env.EMAIL.lastToken()}`,
-  });
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const cookie = await cookieFor(env);
   const profile = { home: { stops: ['KR-MRT'] }, publicBuses: true };
   assert.equal((await call('/api/me/profile', { method: 'PUT', headers: { cookie, ...json }, body: JSON.stringify(profile) })).status, 200);
   const next = await call(`/api/me/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}`, { headers: { cookie } }).then((r) => r.json());

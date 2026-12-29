@@ -17,7 +17,6 @@ export function robotsTxt(env: Env): string {
     'Allow: /api/openapi.json',
     'Allow: /api/status.json',
     'Disallow: /api/',
-    'Disallow: /auth/',
     'Disallow: /admin',
     'Disallow: /pair',
     'Disallow: /download/',

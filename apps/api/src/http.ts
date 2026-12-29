@@ -151,7 +151,7 @@ export function withSecurityHeaders(res: Response, path: string): Response {
   const h = out.headers;
   h.set('x-content-type-options', 'nosniff');
   h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
-  const carriesSecret = path.startsWith('/auth/') || path.startsWith('/pair') || h.get('referrer-policy') === 'no-referrer';
+  const carriesSecret = path.startsWith('/pair') || h.get('referrer-policy') === 'no-referrer';
   h.set('referrer-policy', carriesSecret ? 'no-referrer' : 'strict-origin-when-cross-origin');
   if ((h.get('content-type') ?? '').includes('text/html')) {
     h.set('content-security-policy', cspFor(path));

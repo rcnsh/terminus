@@ -1,13 +1,21 @@
 import { makeCtx } from './_stubs.mjs';
 import worker from '../src/index.ts';
-import { ACCOUNT_HEADER, accountTag, hashToken, tokenFrom } from '../src/accounts/accounts.ts';
+import { ACCOUNT_HEADER, accountTag, hashToken, openSession, tokenFrom } from '../src/accounts/accounts.ts';
 
 export const BASE = 'https://bus.example.test';
 
-export async function accountOf(env, cookie) {
+export const WATCH = { 'x-terminus-client': 'ios-watch/3.13.0' };
+
+export const cookieOf = (res) => res.headers.get('set-cookie')?.split(';')[0] ?? null;
+
+export async function userOf(env, cookie) {
   const token = tokenFrom(new Request(BASE, { headers: { cookie } }));
-  const row = token && (await env.DB._db.prepare('SELECT user_id AS id FROM sessions WHERE token_hash = ?').get(await hashToken(token)));
-  return row ? accountTag(row.id) : null;
+  return (token && env.DB._db.prepare('SELECT user_id AS id FROM sessions WHERE token_hash = ?').get(await hashToken(token))?.id) || null;
+}
+
+export async function accountOf(env, cookie) {
+  const id = await userOf(env, cookie);
+  return id ? accountTag(id) : null;
 }
 
 export async function naming(env, headers = {}) {
@@ -45,12 +53,14 @@ export async function send(env, path, { method = 'GET', body, form, token, cooki
 }
 
 export async function cookieFor(env) {
-  await send(env, '/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
-  const verify = await send(env, '/auth/verify', { method: 'POST', form: { t: env.EMAIL.lastToken() } });
-  return verify.headers.get('set-cookie').split(';')[0];
+  return cookieOf(await send(env, '/api/auth/anon/web', { method: 'POST', body: {} }));
 }
 
-export async function pairPhone(env, cookie, name) {
-  const { code } = await (await send(env, '/api/me/pair-code', { method: 'POST', cookie })).json();
-  return (await (await send(env, '/api/pair', { method: 'POST', body: { code, name } })).json()).token;
+export async function phoneOn(env, cookie, name = 'Phone', client) {
+  return openSession(env.DB, await userOf(env, cookie), 'device', name, Date.now(), client);
+}
+
+export async function pairWatch(env, by, name = 'Apple Watch') {
+  const { code } = await (await send(env, '/api/me/pair-code', { method: 'POST', ...by })).json();
+  return (await (await send(env, '/api/pair', { method: 'POST', body: { code, name }, headers: WATCH })).json()).token;
 }

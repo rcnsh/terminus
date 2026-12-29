@@ -5,7 +5,6 @@ import { sessionOk } from '../accounts/passkey.ts';
 import { aeSql, aeTime } from './analytics.ts';
 import { COL } from '../analytics-rows.ts';
 import { collectState } from './collect.ts';
-import { type MailDay, mailOn, utcDay } from '../accounts/mailshare.ts';
 import { json, timingSafeEqual } from '../http.ts';
 import { DB_ALERT_BYTES, DB_MAX_BYTES, sizeAfter } from './dbsize.ts';
 
@@ -85,16 +84,15 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       )
       .bind(d7, d30, nowMs - 90 * DAY),
     db.prepare(
-      `SELECT f.id, f.created, f.kind, f.reason, f.note, f.platform, f.app_version AS appVersion, f.context, u.email
-         FROM feedback f JOIN users u ON u.id = f.user_id ORDER BY f.created DESC LIMIT 25`,
+      `SELECT id, created, kind, reason, note, platform, app_version AS appVersion, context
+         FROM feedback ORDER BY created DESC LIMIT 25`,
     ),
     db.prepare(
       `SELECT id, name, hint, created, last_used AS lastUsed
          FROM api_keys ORDER BY last_used IS NULL, last_used DESC LIMIT ${KEYS_LISTED}`,
     ),
-    mailOn(db, utcDay(nowMs)),
   ]);
-  const [u, s, k, f, dev, cli, fb, kl, sm] = counted;
+  const [u, s, k, f, dev, cli, fb, kl] = counted;
   const row = (r: D1Result) => (r.results?.[0] ?? {}) as Record<string, number | null>;
   const n = (v: number | null | undefined) => v ?? 0;
   const [users, sessions, apiKeys] = [row(u), row(s), row(k)];
@@ -107,7 +105,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     platform: string;
     appVersion: string | null;
     context: string | null;
-    email: string | null;
   }>;
   const keyList = kl.results as Array<{
     id: string;
@@ -126,14 +123,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       active7d: n(sessions.active7),
       webSessions7d: n(sessions.web7),
     },
-    signInMail: (sm.results as MailDay[]).map(({ share, sent, refused, refused_at, failed, failed_at }) => ({
-      share,
-      sent,
-      refused,
-      lastRefused: refused_at === null ? null : new Date(refused_at).toISOString(),
-      failed,
-      lastFailed: failed_at === null ? null : new Date(failed_at).toISOString(),
-    })),
     devices: dev.results,
     clients: cli.results,
     apiKeys: {

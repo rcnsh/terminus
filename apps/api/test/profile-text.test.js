@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
 import { TRIP, tripWorld } from './_tripworld.mjs';
-import { hashToken } from '../src/accounts/accounts.ts';
 
 const HALF = '\u{1f68b}'[0];
 const HALVES = /\\ud[89a-f]/i;
@@ -15,7 +14,6 @@ const spoiled = (retired) => ({
   share: `https://nusmods.com/${HALF}`,
 });
 
-const SIGN_IN = { email: 'u@u.nus.edu', code: '222222' };
 const ROUTES = [
   ['GET', '/api/me/profile'],
   ['GET', '/api/me/export'],
@@ -27,7 +25,6 @@ const ROUTES = [
   ['GET', '/api/me/export'],
   ['POST', '/api/me/signal', { kind: 'reset', trip: TRIP }],
   ['POST', '/api/me/once', { place: 'gym', atMin: 1200 }],
-  ['POST', '/api/auth/code', SIGN_IN],
 ];
 
 for (const retired of [false, true])
@@ -35,9 +32,6 @@ for (const retired of [false, true])
     const w = await tripWorld({ profile: spoiled(retired) });
     const saved = w.env.DB._db.prepare('SELECT json FROM profiles').get().json;
     assert.match(saved, HALVES);
-    w.env.DB._db
-      .prepare("INSERT INTO magic_links (token_hash, email, code_hash, created, expires) VALUES ('link', ?, ?, ?, ?)")
-      .run(SIGN_IN.email, await hashToken(SIGN_IN.code), FROZEN_NOW, FROZEN_NOW + 60_000);
     for (const [method, path, body] of ROUTES) {
       w.env.DB._db.prepare('UPDATE profiles SET json = ?').run(saved);
       const { res, json } = await w.call(method, path, w.phone, body);
@@ -45,18 +39,6 @@ for (const retired of [false, true])
       assert.doesNotMatch(JSON.stringify(json), HALVES, `${method} ${path}`);
     }
   });
-
-test('a setup with half a character is whole once it is joined to an account', async () => {
-  const w = await tripWorld({ profile: spoiled(false) });
-  const { token: anon } = (await w.call('POST', '/api/auth/anon', {}, { name: 'Mac' })).json;
-  w.env.DB._db
-    .prepare('INSERT OR REPLACE INTO profiles SELECT id, ?, 1 FROM users WHERE email IS NULL')
-    .run(JSON.stringify(spoiled(false)));
-  const { res, json } = await w.call('POST', '/api/auth/app/merge', w.phone, { anon, keep: 'device' });
-  assert.equal(res.status, 200);
-  assert.doesNotMatch(JSON.stringify(json), HALVES);
-  assert.doesNotMatch(w.env.DB._db.prepare('SELECT json FROM profiles').get().json, HALVES);
-});
 
 const TOMORROW = new Date(FROZEN_NOW + 8 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
 const NAMELESS = { 'half a character': HALF, NUL: '\0', 'two halves apart': `\ude8b ${HALF}` };

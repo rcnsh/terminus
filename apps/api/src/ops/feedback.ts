@@ -2,7 +2,7 @@ import type { Env } from '../types.ts';
 import { mailName } from '../site/site.ts';
 import { isBeta, siteOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
-import { mail, sendMail } from '../accounts/accounts.ts';
+import { mail, sendMail } from './mail.ts';
 
 export const FEEDBACK_LIMITS = {
   note: 1000,

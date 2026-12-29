@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import { cookieFor, pairPhone, send } from './_caller.mjs';
+import { cookieFor, phoneOn, send } from './_caller.mjs';
 import {
   HOME_GRACE_MS,
   TRIP_TIMEOUT_MS,
@@ -53,7 +53,7 @@ async function setup(profile = PROFILE, { trips = true, feed = FEED } = {}) {
   const call = (path, options) => send(env, path, options);
   const cookie = await cookieFor(env);
   assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: profile })).status, 200);
-  const pair = (name) => pairPhone(env, cookie, name);
+  const pair = (name) => phoneOn(env, cookie, name);
   const phone = await pair('Pixel');
   const mac = await pair('MacBook');
   const next = async (token, q = '') => (await call(`/api/me/next${q}`, { token })).json();
@@ -61,7 +61,7 @@ async function setup(profile = PROFILE, { trips = true, feed = FEED } = {}) {
   return { env, call, cookie, phone, mac, next, signal, TRIPS, clock, fetchImpl };
 }
 
-const userOf = (env) => env.DB._db.prepare('SELECT id FROM users WHERE email IS NOT NULL').get().id;
+const userOf = (env) => env.DB._db.prepare('SELECT id FROM users').get().id;
 const stopAt = (code) => indexGraph(GRAPH).byCode.get(code);
 const atStop = (code) => {
   const s = stopAt(code);

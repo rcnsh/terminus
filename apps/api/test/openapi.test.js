@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { FROZEN_NOW, installGlobals, makeBucket, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
-import { makeD1, makeEmail } from './_d1.mjs';
+import { makeD1 } from './_d1.mjs';
 import { validate } from './_schema.mjs';
 import { makeAuthenticator } from './_passkey.mjs';
-import { accountOf, naming } from './_caller.mjs';
+import { WATCH, accountOf, cookieFor, naming, pairWatch, phoneOn } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { API_VERSION, openApiSpec } from '../src/openapi.ts';
@@ -131,7 +131,7 @@ const FILES = {
 };
 const downloads = (files = FILES) => makeBucket(async (key) => (key in files ? enc(files[key]) : null));
 
-const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_MAP', 'RL_ANON', 'RL_ANON_IP', 'RL_PAIR', 'RL_MAIL'];
+const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_MAP', 'RL_ANON', 'RL_ANON_IP', 'RL_PAIR'];
 function limiter() {
   return {
     block: false,
@@ -150,10 +150,11 @@ const PROFILE = {
 const CLASS_KEY = '4:600:UTOWN';
 const DORM = 'lat=1.2915&lon=103.7828';
 
-async function send(w, path, { method = 'GET', body, form, auth, headers = {} } = {}) {
+async function send(w, path, { method = 'GET', body, auth, headers = {} } = {}) {
   const h = { ...headers };
   if (auth === 'cookie') h.cookie = w.cookie;
   if (auth === 'device') h.authorization = `Bearer ${w.device}`;
+  if (auth === 'watch') h.authorization = `Bearer ${w.watch}`;
   if (auth === 'anon') h.authorization = `Bearer ${w.anon}`;
   if (auth === 'key') h['x-api-key'] = w.key;
   if (auth === 'operator') h['x-health-token'] = 'op-token';
@@ -161,10 +162,6 @@ async function send(w, path, { method = 'GET', body, form, auth, headers = {} } 
   if (body !== undefined) {
     h['content-type'] = 'application/json';
     payload = JSON.stringify(body);
-  }
-  if (form) {
-    h['content-type'] = 'application/x-www-form-urlencoded';
-    payload = new URLSearchParams(form).toString();
   }
   const ctx = makeCtx();
   const res = await worker.fetch(
@@ -188,12 +185,9 @@ async function world() {
     return feed(input, init);
   });
   w.limit = Object.fromEntries(LIMITERS.map((k) => [k, limiter()]));
-  w.email = makeEmail();
   w.env = {
     ...makeEnv(makeKV()),
     DB: makeD1(),
-    EMAIL: w.email,
-    EMAIL_FROM: 'terminus@example.test',
     HEALTH_TOKEN: 'op-token',
     TRIPS: makeDurableObjects(Trip),
     VAPID_PRIVATE_KEY: VAPID,
@@ -203,38 +197,21 @@ async function world() {
   const call = (path, opts) => send(w, path, opts);
   w.call = call;
 
-  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
-  const verified = await call('/auth/verify', { method: 'POST', form: { t: w.email.lastToken() } });
-  w.cookie = verified.headers.get('set-cookie').split(';')[0];
+  w.cookie = await cookieFor(w.env);
+  w.env.DB._db.exec("UPDATE users SET email = 'you@u.nus.edu'");
   assert.equal((await call('/api/me/profile', { method: 'PUT', auth: 'cookie', body: PROFILE })).status, 200);
   const key = await (await call('/api/me/keys', { method: 'POST', auth: 'cookie', body: { name: 'script' } })).json();
   w.key = key.key;
   w.keyId = key.id;
-  const { code } = await (await call('/api/me/pair-code', { method: 'POST', auth: 'cookie' })).json();
-  w.device = (await (await call('/api/pair', { method: 'POST', body: { code, name: 'Pixel 8' } })).json()).token;
+  w.device = await phoneOn(w.env, w.cookie, 'Pixel 8');
+  w.watch = await pairWatch(w.env, { cookie: w.cookie });
   w.anon = (await (await call('/api/auth/anon', { method: 'POST', body: { name: 'Phone', platform: 'android' } })).json()).token;
-  assert.ok(w.cookie && w.key && w.device && w.anon, 'the world has its callers');
+  assert.ok(w.cookie && w.key && w.device && w.watch && w.anon, 'the world has its callers');
   return w;
 }
 
-async function startApp(w, address = 'app@u.nus.edu') {
-  w.started = await (await w.call('/api/auth/app/start', { method: 'POST', body: { email: address, name: 'MacBook' } })).json();
-  w.appCode = /code is ([2-9A-Z]{6})/.exec(w.email.sent.at(-1).text)[1];
-  w.approveLink = /\/auth\/approve\?r=([A-Za-z0-9_-]+)/.exec(w.email.sent.at(-1).text)[1];
-}
-
-const emailed = async (w) => {
-  await w.call('/api/auth/login', { method: 'POST', body: { email: 'new@u.nus.edu' } });
-  w.code = w.email.lastCode();
-  w.t = w.email.lastToken();
-};
 const pairing = async (w) => {
   w.code = (await (await w.call('/api/me/pair-code', { method: 'POST', auth: 'cookie' })).json()).code;
-};
-const mailFails = (w) => {
-  w.email.send = async () => {
-    throw new Error('send failed');
-  };
 };
 const accountsFail = (w) => {
   w.env.DB.prepare = () => {
@@ -398,24 +375,6 @@ const CASES = [
   ['POST /api/admin/passkey/signin', 404, { before: (w) => delete w.env.HEALTH_TOKEN, body: {} }],
   ['POST /api/admin/passkey/signin', 429, { block: ['RL_PUBLIC'], body: {} }],
 
-  ['POST /api/auth/login', 200, { body: { email: 'new@u.nus.edu' } }],
-  ['POST /api/auth/login', 400, { body: { email: 'not an email' } }],
-  ['POST /api/auth/login', 429, { block: ['RL_AUTH'], body: { email: 'new@u.nus.edu' } }],
-  ['POST /api/auth/login', 200, { block: ['RL_MAIL'], body: { email: 'new@u.nus.edu' }, why: 'too many emails for everyone' }],
-  ['POST /api/auth/login', 403, { headers: cross, body: { email: 'new@u.nus.edu' } }],
-  ['POST /api/auth/login', 502, { before: mailFails, body: { email: 'new@u.nus.edu' } }],
-  ['POST /api/auth/login', 502, { before: accountsFail, body: { email: 'new@u.nus.edu' }, why: 'the account database is down' }],
-  ['POST /api/auth/code', 200, { before: emailed, body: (w) => ({ email: 'new@u.nus.edu', code: w.code }) }],
-  ['POST /api/auth/code', 400, { body: { email: 'new@u.nus.edu', code: 'ABCDEF' } }],
-  ['POST /api/auth/code', 403, { headers: cross, body: { email: 'new@u.nus.edu', code: 'ABCDEF' } }],
-  ['POST /api/auth/code', 429, { block: ['RL_AUTH'], body: { email: 'new@u.nus.edu', code: 'ABCDEF' } }],
-  ['GET /auth/verify', 200, { before: emailed, path: (w) => `/auth/verify?t=${w.t}` }],
-  ['GET /auth/verify', 400, { path: '/auth/verify?t=nope' }],
-  ['GET /auth/verify', 429, { block: ['RL_PUBLIC'], path: '/auth/verify?t=nope' }],
-  ['POST /auth/verify', 303, { before: emailed, form: (w) => ({ t: w.t }) }],
-  ['POST /auth/verify', 400, { form: { t: 'nope' } }],
-  ['POST /auth/verify', 403, { headers: cross, form: { t: 'nope' } }],
-  ['POST /auth/verify', 429, { block: ['RL_PUBLIC'], form: { t: 'nope' } }],
   ['POST /api/auth/anon', 201, { body: { name: 'Pixel 8', platform: 'android' } }],
   ['POST /api/auth/anon', 429, { block: ['RL_ANON_IP'], body: {} }],
   ['POST /api/auth/anon', 429, { block: ['RL_ANON'], body: {}, why: 'too many for everyone' }],
@@ -423,63 +382,26 @@ const CASES = [
   ['POST /api/auth/anon/web', 403, { headers: cross, body: {} }],
   ['POST /api/auth/anon/web', 429, { block: ['RL_ANON_IP'], body: {} }],
   ['POST /api/auth/anon/web', 503, { before: accountsFail, body: {} }],
-  ['POST /api/auth/app/start', 201, { body: { email: 'app@u.nus.edu', name: 'MacBook Air' } }],
-  ['POST /api/auth/app/start', 201, { auth: 'anon', body: { email: 'app@u.nus.edu' }, why: 'keeping the app’s setup' }],
-  ['POST /api/auth/app/start', 400, { body: { email: 'nope' } }],
-  [
-    'POST /api/auth/app/start',
-    403,
-    {
-      before: async (w) => {
-        await startApp(w, 'held@u.nus.edu');
-        await w.call('/auth/approve', { method: 'POST', form: { r: w.approveLink, n: 'none' } });
-      },
-      body: { email: 'held@u.nus.edu' },
-      why: 'turned down with “This wasn’t me”',
-    },
-  ],
-  ['POST /api/auth/app/start', 409, { auth: 'device', body: { email: 'app@u.nus.edu' } }],
-  ['POST /api/auth/app/start', 429, { block: ['RL_AUTH'], body: { email: 'app@u.nus.edu' } }],
-  ['POST /api/auth/app/start', 429, { before: (w) => startApp(w), body: { email: 'app@u.nus.edu' }, why: 'an email a moment ago' }],
-  ['POST /api/auth/app/start', 502, { before: mailFails, body: { email: 'app@u.nus.edu' } }],
-  ['POST /api/auth/app/poll', 200, { before: (w) => startApp(w), body: (w) => ({ request: w.started.request, poll: w.started.poll }) }],
-  ['POST /api/auth/app/poll', 400, { body: {} }],
-  ['POST /api/auth/app/poll', 429, { block: ['RL_PUBLIC'], body: {} }],
-  [
-    'POST /api/auth/app/code',
-    200,
-    { before: (w) => startApp(w), body: (w) => ({ request: w.started.request, poll: w.started.poll, code: w.appCode }) },
-  ],
-  [
-    'POST /api/auth/app/code',
-    400,
-    { before: (w) => startApp(w), body: (w) => ({ request: w.started.request, poll: w.started.poll, code: 'ZZZZZZ' }) },
-  ],
-  ['POST /api/auth/app/code', 429, { block: ['RL_AUTH'], body: {} }],
-  ['POST /api/auth/app/merge', 200, { auth: 'device', body: (w) => ({ anon: w.anon, keep: 'account' }) }],
-  ['POST /api/auth/app/merge', 400, { auth: 'device', body: { anon: 'nope', keep: 'account' } }],
-  ['POST /api/auth/app/merge', 401, { body: { anon: 'nope', keep: 'account' } }],
-  ['POST /api/auth/app/merge', 401, { auth: 'cookie', body: (w) => ({ anon: w.anon, keep: 'account' }), why: 'signed in by the cookie' }],
-  ['GET /auth/approve', 200, { before: (w) => startApp(w), path: (w) => `/auth/approve?r=${w.approveLink}` }],
-  ['GET /auth/approve', 400, { path: '/auth/approve?r=nope' }],
-  ['GET /auth/approve', 429, { block: ['RL_PUBLIC'], path: '/auth/approve?r=nope' }],
-  ['POST /auth/approve', 200, { before: (w) => startApp(w), form: (w) => ({ r: w.approveLink, n: String(w.started.match) }) }],
-  ['POST /auth/approve', 200, { before: (w) => startApp(w), form: (w) => ({ r: w.approveLink, n: 'none' }), why: '“This wasn’t me”' }],
-  [
-    'POST /auth/approve',
-    400,
-    { before: (w) => startApp(w), form: (w) => ({ r: w.approveLink, n: String(w.started.match === 1 ? 2 : 1) }), why: 'the wrong number' },
-  ],
-  ['POST /auth/approve', 403, { headers: cross, form: { r: 'nope', n: '1' } }],
-  ['POST /auth/approve', 429, { block: ['RL_AUTH'], form: { r: 'nope', n: '1' } }],
   ['POST /api/auth/logout', 200, { auth: 'cookie' }],
   ['POST /api/auth/logout', 200, { why: 'signed out already' }],
   ['POST /api/auth/logout', 403, { auth: 'cookie', headers: cross }],
-  ['POST /api/pair', 200, { before: pairing, body: (w) => ({ code: w.code, name: 'Tablet' }) }],
-  ['POST /api/pair', 400, { body: { code: 'ZZZZZZ' } }],
+  ['POST /api/pair', 200, { before: pairing, headers: WATCH, body: (w) => ({ code: w.code, name: 'Apple Watch' }) }],
+  ['POST /api/pair', 400, { headers: WATCH, body: { code: 'ZZZZZZ' } }],
+  [
+    'POST /api/pair',
+    409,
+    {
+      before: async (w) => {
+        for (let i = 0; i < 4; i++) await pairWatch(w.env, { cookie: w.cookie });
+        await pairing(w);
+      },
+      headers: WATCH,
+      body: (w) => ({ code: w.code, name: 'Sixth' }),
+    },
+  ],
   ['POST /api/pair', 429, { block: ['RL_AUTH'], body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
-  ['POST /api/pair/check', 200, { before: pairing, body: (w) => ({ code: w.code }) }],
+  ['POST /api/pair/check', 200, { before: pairing, headers: WATCH, body: (w) => ({ code: w.code }) }],
   ['POST /api/pair/check', 400, { body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair/check', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
 
@@ -492,7 +414,8 @@ const CASES = [
   ['GET /api/me', 429, { headers: { authorization: 'Bearer nope' }, block: ['RL_AUTH'], why: 'guessing tokens' }],
   ['DELETE /api/me', 200, { auth: 'cookie' }],
   ['DELETE /api/me', 200, { auth: 'anon' }],
-  ['DELETE /api/me', 403, { auth: 'device' }],
+  ['DELETE /api/me', 200, { auth: 'device' }],
+  ['DELETE /api/me', 403, { auth: 'watch' }],
   ['DELETE /api/me', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' } }],
   ['GET /api/me/next', 200, { auth: 'cookie' }],
   ['GET /api/me/next', 200, { auth: 'device', path: `/api/me/next?place=mrt&${DORM}&h12=1&lang=zh` }],
@@ -713,7 +636,6 @@ for (const [key, status, opts] of CASES) {
       method: op.method,
       auth: opts.auth,
       body: at(w, opts.body),
-      form: at(w, opts.form),
       headers: at(w, opts.headers),
     });
     assert.equal(res.status, status, `the case itself: ${await res.clone().text()}`);

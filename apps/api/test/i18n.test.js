@@ -23,7 +23,7 @@ test('?lang= wins over the header; the profile wins over both', () => {
   assert.equal(langOfRequest(req), 'en');
   assert.equal(langOfRequest(new Request('https://x.test/api/me/next', { headers: { 'accept-language': 'zh-CN' } })), 'zh');
   assert.equal(
-    langOfRequest(new Request('https://x.test/auth/verify', { headers: { 'accept-language': 'en', cookie: 'a=1; terminus-lang=zh' } })),
+    langOfRequest(new Request('https://x.test/pair/', { headers: { 'accept-language': 'en', cookie: 'a=1; terminus-lang=zh' } })),
     'zh',
   );
   withLang('en', () => {
@@ -118,7 +118,6 @@ test('Chinese spacing: Latin text keeps its space, two Chinese words touch', () 
   const zh = withLang('zh', m);
   assert.equal(zh.startsAt('CS2030 @ COM1', '09:41'), 'CS2030 @ COM1 09:41 开始', 'two values side by side stay apart');
   assert.equal(zh.offAt('Kent Ridge Ter (Clementi Rd)'), '在 Kent Ridge Ter (Clementi Rd) 下车', 'a bracket counts as Latin');
-  assert.match(zh.codeTypeApp('<strong>Pixel 8</strong>'), /^请在 <strong>Pixel 8<\/strong> 上的/, 'so does a tag');
   assert.equal(zh.catchBus('约 09:42', 'R2', 'PGP', null), '在 PGP 搭约 09:42 的 R2');
 });
 

@@ -77,13 +77,13 @@ test('each site answers on its own address alone', () => {
   assert.deepEqual(BETA.domains, ['beta.terminus.run'], detached);
 });
 
-test('sign-in email comes from an address the email binding may send from', () => {
+test('mail to the operator comes from an address the email binding may send from', () => {
   for (const w of [STABLE, BETA]) {
     assert.equal(w.env.EMAIL_FROM.value, 'login@terminus.run');
     assert.deepEqual(
       w.env.EMAIL.allowedSenderAddresses,
       [w.env.EMAIL_FROM.value],
-      'outside the allowed senders every send fails, and nobody can sign in by email',
+      'outside the allowed senders every send fails, and no alert or report arrives',
     );
   }
 });
@@ -476,7 +476,6 @@ test('every rate limiter is bound on both sites: with one missing, its limit hol
       RL_AUTH: 10,
       RL_ANON: 300,
       RL_ANON_IP: 60,
-      RL_MAIL: 30,
       RL_PUBLIC: 60,
       RL_PAIR: 60,
       RL_ME: 120,

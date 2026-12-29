@@ -1,6 +1,6 @@
 import { Children, createElement, type ReactElement, type ReactNode } from 'react';
 import htm from 'htm';
-import { Body, Button, Container, Head, Heading, Hr, Html, Img, Link, Preview, Section, Text, render } from 'react-email';
+import { Body, Button, Container, Head, Heading, Html, Img, Link, Preview, Section, Text, render } from 'react-email';
 
 import { lang, m } from '../i18n.ts';
 
@@ -56,20 +56,6 @@ const s = {
     color: C.ink,
   },
   p: { fontSize: '15px', lineHeight: '23px', margin: '0 0 16px', color: C.ink },
-  code: {
-    fontFamily: MONO,
-    fontSize: '34px',
-    lineHeight: '40px',
-    fontWeight: 700,
-    letterSpacing: '8px',
-    textAlign: 'center' as const,
-    color: C.ink,
-    backgroundColor: C.accentSoft,
-    border: `1px solid #fcd9bd`,
-    borderRadius: '12px',
-    padding: '18px 8px 18px 16px',
-    margin: '0 0 20px',
-  },
   button: {
     backgroundColor: C.accent,
     color: '#ffffff',
@@ -133,42 +119,6 @@ function Layout({ origin, beta, preview, children }: Frame): ReactElement {
 
 const cta = (href: string, label: string) =>
   html`<${Section} style=${{ margin: '0 0 16px' }}><${Button} href=${href} style=${s.button}>${label}<//><//>`;
-
-const paragraphs = (text: string) => text.split(/\n{2,}/).map((p, i) => html`<${Text} key=${i} style=${s.p}>${p}<//>`);
-
-export interface SignIn {
-  origin: string;
-  beta: boolean;
-  code: string;
-  link: string;
-  device?: string;
-  why: string;
-}
-
-export function signInHtml(p: SignIn): Promise<string> {
-  const t = m();
-  const app = p.device !== undefined;
-  return render(html`<${Layout} origin=${p.origin} beta=${p.beta} preview=${app ? t.codeTypeApp(p.device!) : t.codeTypeWeb}>
-    <${Heading} as="h1" style=${s.h1}>${t.codeHeading}<//>
-    <${Text} style=${s.code}>${p.code}<//>
-    <${Text} style=${s.p}>${app ? t.codeTypeApp(p.device!) : t.codeTypeWeb}<//>
-    ${app ? html`<${Text} style=${s.p}>${t.codeOtherDevice(p.device!)}<//>` : html`<${Text} style=${s.p}>${t.codeOrLinkText}<//>`}
-    ${cta(p.link, app ? t.codeOtherDeviceButton : t.codeLinkButton)}
-    <${Hr} style=${s.hr} />
-    <${Text} style=${s.small}>${p.why}<//>
-  <//>`);
-}
-
-export function deviceAddedHtml(p: { origin: string; beta: boolean; device: string; when: string; site: string }): Promise<string> {
-  const t = m();
-  const subject = t.deviceAddedSubject(p.device);
-  const text = t.deviceAddedText(p.device, p.when, p.site);
-  return render(html`<${Layout} origin=${p.origin} beta=${p.beta} preview=${text.split('\n')[0]}>
-    <${Heading} as="h1" style=${s.h1}>${subject}<//>
-    ${paragraphs(text)}
-    ${cta(`${p.site}/account`, t.deviceAddedButton)}
-  <//>`);
-}
 
 const dedent = (text: string) => {
   const lines = text.split('\n');

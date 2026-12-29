@@ -263,74 +263,12 @@ const en = {
   noteTooLong: ((n: number) => `keep the note under ${n} characters`) as Fn<[number]>,
   tooManyOnce: ((n: number) => `up to ${n} one-off trips at a time`) as Fn<[number]>,
   tooManyKeys: ((n: number) => `you can have ${n} keys; revoke one first`) as Fn<[number]>,
-  tooManyWatches: ((n: number) =>
-    `this account already has ${n} watches; sign out on one you no longer use, or add an email and pair them all again`) as Fn<[number]>,
+  tooManyWatches: ((n: number) => `this account already has ${n} watches; sign out on one you no longer use`) as Fn<[number]>,
   needsKey: ((site: string) => `this needs an API key: create one at ${site}/account and send it as x-api-key`) as Fn<[string]>,
   signalKinds: ((kinds: string) => `kind is one of ${kinds}`) as Fn<[string]>,
 
-  checkEmail: 'Check your email for a sign-in code.',
-  codeSubject: ((code: string) => `Your terminus code: ${code}`) as Fn<[string]>,
-  codeIs: ((code: string) => `Your terminus sign-in code is ${code}`) as Fn<[string]>,
-  codeHeading: 'Your sign-in code',
-  codeTypeWeb: 'Type it on the terminus page where you asked to sign in. It works once and expires in 15 minutes. Never give it to anyone.',
-  codeOrLinkText: 'Or sign in with this link instead:',
-  codeLinkButton: 'Sign in with this link',
-  codeWhyWeb: ((site: string) =>
-    `You're getting this because someone entered this address at ${site}, the NUS shuttle bus times app. If that wasn't you, you can ignore this email. Nothing happens unless you use the code or the link.`) as Fn<
-    [string]
-  >,
-  codeTypeApp: ((device: string) =>
-    `Type it in terminus on ${device}. It works once and expires in 15 minutes. Never give it to anyone.`) as Fn<[string]>,
-  codeOtherDeviceText: ((device: string) =>
-    `Reading this on another device? Open this link instead and type the number ${device} is showing:`) as Fn<[string]>,
-  codeOtherDevice: ((device: string) =>
-    `Reading this on another device? Open this link instead and type the number ${device} is showing.`) as Fn<[string]>,
-  codeOtherDeviceButton: 'Open the link',
-  codeWhyApp: ((site: string, device: string) =>
-    `You're getting this because someone entered this address in the terminus app (${site}, NUS shuttle bus times) on ${device}. If that wasn't you, you can ignore this email. Nothing happens unless you use the code or the link.`) as Fn<
-    [string, string]
-  >,
-  aDevice: 'a device',
   accountWithoutEmail: 'an account without an email',
-  singaporeTime: ((when: string) => `${when} Singapore time`) as Fn<[string]>,
-  deviceAddedSubject: ((device: string) => `terminus was added to ${device}`) as Fn<[string]>,
-  deviceAddedButton: 'Check your devices',
   mailFooter: 'terminus, NUS shuttle bus times. An independent student project, not affiliated with NUS.',
-  deviceAddedText: ((device: string, when: string, site: string) =>
-    `terminus was added to ${device} on your account, ${when}.\n\nIf that wasn't you, remove it on the account page (${site}/account) or from any of your devices, and sign out everywhere.`) as Fn<
-    [string, string, string]
-  >,
-
-  pageLinkExpired: 'Link expired',
-  linkExpiredHtml:
-    '<h1>That link has expired</h1><p class="hint">Sign-in links work once, for 15 minutes.</p><a class="btn accent" href="/account">Get a new link</a>',
-  pageSignIn: 'Sign in',
-  signInTitle: 'Sign in to terminus',
-  continueAs: ((who: string) =>
-    `Continue as <strong>${who}</strong> on this device. If that isn't your address, or someone sent you this link, close this page. Continuing would sign you in to their account, and anything you add would be theirs.`) as Fn<
-    [string]
-  >,
-  signInButton: 'Sign in',
-  pageRequestExpired: 'Request expired',
-  approveExpiredHtml:
-    '<h1>This request has expired</h1><p class="hint">Sign-in requests work once, for 15 minutes. Start again on your device.</p>',
-  pageApprove: 'Approve sign-in',
-  approveTitle: ((device: string) => `Sign in to terminus on ${device}?`) as Fn<[string]>,
-  approveWhen: ((when: string) => `Requested ${when}.`) as Fn<[string]>,
-  approveNumber: ((device: string) => `The number on ${device}`) as Fn<[string]>,
-  approveRule: 'Type the number your device shows. A wrong one cancels the request.',
-  approveButton: 'Approve',
-  notYou: 'Not you?',
-  notMe: "This wasn't me",
-  notMeHint: 'That cancels it, and stops apps asking to sign in to your address for a few hours.',
-  pageApproved: 'Approved',
-  approvedHtml:
-    '<h1>Approved</h1><p class="hint">Return to your device. It will be signed in within a few seconds. You can close this page.</p>',
-  pageCancelled: 'Cancelled',
-  cancelledHtml: ((picked: boolean) =>
-    `<h1>Cancelled</h1><p class="hint">${picked ? "That number didn't match the one on your device, so the request was cancelled. If you were trying to sign in, start again on your device." : 'The request was cancelled, and nothing was signed in. For the next few hours, no app can ask to sign in to your address.'}</p>`) as Fn<
-    [boolean]
-  >,
 };
 
 export type Msgs = typeof en;
@@ -574,58 +512,12 @@ const zh: Msgs = {
   noteTooLong: (n) => `说明请少于 ${n} 个字符`,
   tooManyOnce: (n) => `一次最多 ${n} 个单次行程`,
   tooManyKeys: (n) => `最多只能有 ${n} 个密钥，请先停用一个`,
-  tooManyWatches: (n) => `这个账户已经有 ${n} 块手表；请在不再使用的手表上退出登录，或添加邮箱后重新配对所有手表`,
+  tooManyWatches: (n) => `这个账户已经有 ${n} 块手表；请在不再使用的手表上退出登录`,
   needsKey: (site) => `这需要 API 密钥：在 ${site}/account 创建，并以 x-api-key 发送`,
   signalKinds: (kinds) => `kind 必须是以下之一：${kinds}`,
 
-  checkEmail: '请查看邮箱里的登录验证码。',
-  codeSubject: (code) => `你的 terminus 验证码：${code}`,
-  codeIs: (code) => `你的 terminus 登录验证码是 ${code}`,
-  codeHeading: '你的登录验证码',
-  codeTypeWeb: '请在你发起登录的 terminus 页面输入它。验证码只能用一次，15 分钟后失效。不要告诉任何人。',
-  codeOrLinkText: '也可以用这个链接登录：',
-  codeLinkButton: '用这个链接登录',
-  codeWhyWeb: (site) =>
-    `你收到这封邮件，是因为有人在 ${site}（NUS 校园巴士时间应用）输入了这个邮箱。如果不是你，可以忽略这封邮件。不使用验证码或链接，就不会发生任何事。`,
-  codeTypeApp: (device) => zs`请在${device}上的 terminus 输入它。验证码只能用一次，15 分钟后失效。不要告诉任何人。`,
-  codeOtherDeviceText: (device) => zs`在另一台设备上看这封邮件？打开这个链接，然后输入${device}上显示的数字：`,
-  codeOtherDevice: (device) => zs`在另一台设备上看这封邮件？请打开这个链接，然后输入${device}上显示的数字。`,
-  codeOtherDeviceButton: '打开链接',
-  codeWhyApp: (site, device) =>
-    zs`你收到这封邮件，是因为有人在${device}上的 terminus 应用（${site}，NUS 校园巴士时间）输入了这个邮箱。如果不是你，可以忽略这封邮件。不使用验证码或链接，就不会发生任何事。`,
-  aDevice: '一台设备',
   accountWithoutEmail: '一个没有邮箱的账户',
-  singaporeTime: (when) => `新加坡时间 ${when}`,
-  deviceAddedSubject: (device) => zs`terminus 已添加到${device}`,
-  deviceAddedButton: '查看你的设备',
   mailFooter: 'terminus，NUS 校园巴士时间。独立的学生项目，与 NUS 无关。',
-  deviceAddedText: (device, when, site) =>
-    zs`${when}，你的账户在${device}上添加了 terminus。\n\n如果不是你，请在账户页面（${site}/account）或你的任一设备上移除它，并在所有设备上退出登录。`,
-
-  pageLinkExpired: '链接已失效',
-  linkExpiredHtml:
-    '<h1>这个链接已失效</h1><p class="hint">登录链接只能用一次，有效 15 分钟。</p><a class="btn accent" href="/account">获取新链接</a>',
-  pageSignIn: '登录',
-  signInTitle: '登录 terminus',
-  continueAs: (who) =>
-    `在这台设备上以 <strong>${who}</strong> 继续。如果这不是你的地址，或者这个链接是别人发给你的，请关闭此页面。继续会让你登录到对方的账户，你添加的任何内容都会归对方所有。`,
-  signInButton: '登录',
-  pageRequestExpired: '请求已失效',
-  approveExpiredHtml: '<h1>这个请求已失效</h1><p class="hint">登录请求只能用一次，有效 15 分钟。请在你的设备上重新开始。</p>',
-  pageApprove: '批准登录',
-  approveTitle: (device) => zs`在${device}上登录 terminus？`,
-  approveWhen: (when) => zs`请求时间：${when}。`,
-  approveNumber: (device) => zs`${device}上显示的数字`,
-  approveRule: '请输入设备上显示的数字，输错会取消这个请求。',
-  approveButton: '批准',
-  notYou: '不是你发起的？',
-  notMe: '不是我',
-  notMeHint: '这会取消请求，并在几小时内不让应用再用你的邮箱请求登录。',
-  pageApproved: '已批准',
-  approvedHtml: '<h1>已批准</h1><p class="hint">请回到你的设备，几秒内就会登录。你可以关闭此页面。</p>',
-  pageCancelled: '已取消',
-  cancelledHtml: (picked) =>
-    `<h1>已取消</h1><p class="hint">${picked ? '这个数字与设备上显示的不一致，因此请求已取消。如果你是在登录，请在你的设备上重新开始。' : '请求已取消，没有登录任何设备。接下来几小时内，任何应用都不能请求用你的邮箱登录。'}</p>`,
 };
 
 const MSGS: Record<Lang, Msgs> = { en, zh };
@@ -657,7 +549,6 @@ export const ERRORS_ZH: Record<string, string> = {
   'fingerprint must be a crash report fingerprint': 'fingerprint 必须是崩溃报告的 fingerprint',
   'id must be a report id': 'id 必须是一条反馈的 id',
   'something went wrong on our side': '我们这边出了问题',
-  'delete the account from the account page': '请在账户页面删除账户',
   'nothing was changed, because this page is not for the account this browser is signed in to. Reload the page, then try again':
     '没有更改任何内容，因为这个页面显示的不是浏览器当前登录的账户。请刷新页面，然后再试',
   'only the device that started this account can do that': '只有创建这个账户的设备才能这样做',
@@ -686,36 +577,14 @@ export const ERRORS_ZH: Record<string, string> = {
   "that's a lot of reports for one day; thanks, try again tomorrow": '今天的反馈已经很多了，谢谢！请明天再试',
   'accounts are not configured': '账户功能未配置',
   'too many attempts, try again in a minute': '尝试次数太多，请一分钟后再试',
-  'enter a valid email address': '请输入有效的邮箱',
-  'emails for new sign-ins are used up until 08:00; pair this device with a code from one that is signed in, or start without an email and add it later':
-    '新登录的邮件已用完，08:00 恢复；请用已登录设备上的配对代码配对这台设备，或先不用邮箱开始使用，以后再添加邮箱',
-  'emails for new sign-ins are used up until 08:00; your settings are kept, so add the email after that':
-    '新登录的邮件已用完，08:00 恢复；你的设置会保留，请在那之后再添加邮箱',
-  'sign-in is busy, try again in a minute': '登录繁忙，请一分钟后再试',
-  'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead':
-    '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；请改为在网站上配对这台设备',
-  'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; your settings are kept, so add the email later':
-    '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；你的设置会保留，请稍后再添加邮箱',
   'pairing is busy, try again in a minute': '配对繁忙，请一分钟后再试',
-  'could not send the email, try again later': '邮件发送失败，请稍后再试',
-  'enter the 6-character code from the email': '请输入邮件里的 6 位验证码',
   'that code is wrong or has expired': '配对代码不对或已失效',
   'terminus is busy, try again in a minute': 'terminus 正忙，请一分钟后再试',
-  'this device is already signed in': '这台设备已经登录了',
-  'an email was sent to that address a moment ago; wait a minute and try again': '刚刚已经向这个邮箱发了邮件，请等一分钟再试',
-  'too many emails to that address in the last hour; try again later': '过去一小时向这个邮箱发送的邮件太多了，请稍后再试',
-  'send request and poll': '请发送 request 和 poll',
   'enter the 6-character code from the account page': '请输入账户页面上的 6 位配对代码',
-  "send anon (the device's old token) and keep: 'account' or 'device'": "请发送 anon（设备的旧令牌）和 keep：'account' 或 'device'",
-  'that token is not an anonymous account': '这个令牌不是匿名账户',
   'sign in first': '请先登录',
   'Update terminus to keep using it.': '请更新 terminus 以继续使用。',
   'sign in to send feedback': '请先登录再发送反馈',
   'do this from the account page': '请在账户页面进行',
-  'too many wrong codes; start again': '验证码错误次数太多，请重新开始',
-  'that code did not work: check it, or use the link in the email': '验证码无效，请检查后再试，或使用邮件里的链接',
-  'that request was cancelled; start again': '这个请求已取消，请重新开始',
-  'that request expired; start again': '这个请求已失效，请重新开始',
   'turn on location, or add a home stop in Settings': '打开定位，或在设置里添加家附近的车站',
   'profile must be an object': '资料必须是一个对象',
   "platform is 'android', 'mac', 'ios' or 'web'": "platform 必须是 'android'、'mac'、'ios' 或 'web'",

@@ -5,21 +5,9 @@ export type Exposure = 'phases' | 'total' | 'none';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-export type Limit =
-  | 'ip'
-  | 'login'
-  | 'code'
-  | 'anon'
-  | 'everyAnon'
-  | 'appStart'
-  | 'appPoll'
-  | 'appCode'
-  | 'approve'
-  | 'pair'
-  | 'everyPair'
-  | 'badToken';
+export type Limit = 'ip' | 'anon' | 'everyAnon' | 'pair' | 'everyPair' | 'badToken';
 
-export type OpenCaller = 'anyone' | 'anyoneOrApp';
+export type OpenCaller = 'anyone';
 export type OwnCaller = 'session' | 'web';
 
 interface OpenOperation {
@@ -29,7 +17,7 @@ interface OpenOperation {
 }
 
 interface SessionEndingOperation {
-  caller: 'anyoneOrSession' | 'app';
+  caller: 'anyoneOrSession';
   namesAccount: boolean;
 }
 
@@ -99,28 +87,9 @@ const ROUTES = {
   '/api/me/devices/{id}': { timing: 'total', DELETE: { caller: 'session' } },
   '/api/me/sessions': { timing: 'total', DELETE: { caller: 'web' } },
 
-  '/api/auth/login': { timing: 'none', setsSession: true, POST: { caller: 'anyone', namesAccount: false, limits: ['login'] } },
-  '/api/auth/code': { timing: 'none', setsSession: true, POST: { caller: 'anyone', namesAccount: true, limits: ['code'] } },
   '/api/auth/anon': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['anon', 'everyAnon'] } },
   '/api/auth/anon/web': { timing: 'none', setsSession: true, POST: { caller: 'anyone', namesAccount: true, limits: ['anon'] } },
-  '/api/auth/app/start': { timing: 'none', POST: { caller: 'anyoneOrApp', namesAccount: false, limits: ['appStart'] } },
-  '/api/auth/app/poll': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['appPoll'] } },
-  '/api/auth/app/code': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['appPoll', 'appCode'] } },
-  '/api/auth/app/merge': { timing: 'none', POST: { caller: 'app', namesAccount: false } },
   '/api/auth/logout': { timing: 'none', setsSession: true, POST: { caller: 'anyoneOrSession', namesAccount: true } },
-  '/auth/verify': {
-    timing: 'none',
-    perIp: true,
-    setsSession: true,
-    GET: { caller: 'anyone', namesAccount: false, limits: [] },
-    POST: { caller: 'anyone', namesAccount: false, limits: [] },
-  },
-  '/auth/approve': {
-    timing: 'none',
-    setsSession: true,
-    GET: { caller: 'anyone', namesAccount: false, limits: ['ip'] },
-    POST: { caller: 'anyone', namesAccount: false, limits: ['approve'] },
-  },
   '/api/pair': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['pair', 'everyPair'] } },
   '/api/pair/check': { timing: 'none', POST: { caller: 'anyone', namesAccount: false, limits: ['pair', 'everyPair'] } },
 
@@ -180,8 +149,7 @@ export function operationAt(method: string, path: string): { key: string; operat
 
 export const isOwn = (operation: Operation): operation is OwnOperation => operation.caller === 'session' || operation.caller === 'web';
 
-export const isOpen = (operation: Operation): operation is OpenOperation =>
-  operation.caller === 'anyone' || operation.caller === 'anyoneOrApp';
+export const isOpen = (operation: Operation): operation is OpenOperation => operation.caller === 'anyone';
 
 export const namesAccount = (operation: Operation): boolean => (isOwn(operation) ? !operation.asksWho : operation.namesAccount);
 

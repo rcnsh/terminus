@@ -334,7 +334,6 @@ const WRAPS: { [K in keyof Env]?: (binding: NonNullable<Env[K]>) => NonNullable<
   RL_PUBLIC: timedLimit,
   RL_ME: timedLimit,
   RL_MAP: timedLimit,
-  RL_MAIL: timedLimit,
   RL_ANON: timedLimit,
   RL_ANON_IP: timedLimit,
   RL_PAIR: timedLimit,

@@ -25,7 +25,7 @@ function site(mode: string | undefined) {
 			kv: "1f88f570f6e04f78aa2888ee7aa78e6a",
 			bucket: "terminus",
 			dataset: "terminus",
-			rl: { auth: "1001", public: "1002", me: "1003", mail: "1004", anon: "1005", map: "1006", pair: "1007", anonIp: "1008" },
+			rl: { auth: "1001", public: "1002", me: "1003", anon: "1005", map: "1006", pair: "1007", anonIp: "1008" },
 			env: {
 				TIMELAPSE_ENABLED: bindings.text("on"),
 				TRIP_ROWS: bindings.text("off"),
@@ -43,7 +43,7 @@ function site(mode: string | undefined) {
 		kv: BETA.kv,
 		bucket: "terminus-beta",
 		dataset: "terminus_beta",
-		rl: { auth: "2001", public: "2002", me: "2003", mail: "2004", anon: "2005", map: "2006", pair: "2007", anonIp: "2008" },
+		rl: { auth: "2001", public: "2002", me: "2003", anon: "2005", map: "2006", pair: "2007", anonIp: "2008" },
 		env: {
 			PUBLIC_ORIGIN: bindings.text("https://beta.terminus.run"),
 			AE_DATASET: bindings.text("terminus_beta"),
@@ -147,13 +147,6 @@ export default defineConfig(({ mode }) => {
 					namespace: s.rl.public,
 					simple: {
 						limit: 60,
-						period: 60,
-					},
-				}),
-				RL_MAIL: bindings.rateLimit({
-					namespace: s.rl.mail,
-					simple: {
-						limit: 30,
 						period: 60,
 					},
 				}),

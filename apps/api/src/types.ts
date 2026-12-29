@@ -29,7 +29,6 @@ export interface Env {
   WEB_ANALYTICS_TOKEN?: string;
   HEARTBEAT_URL?: string;
   CF_ACCOUNT_ID?: string;
-  RL_MAIL?: RateLimit;
   TRIPS?: DurableObjectNamespace;
   TRIP_ROWS?: string;
   KV_COPIES?: string;

@@ -61,11 +61,11 @@ test('with a Web Analytics token, each page carries the script once, as the last
   assert.equal(occurrences(await lost.text()), 1, 'the page for an address the site does not have');
 });
 
-test('the dashboard, and pages whose address carries a sign-in or pairing code, never carry the script', async () => {
+test('the dashboard, and pages whose address carries a pairing code, never carry the script', async () => {
   const get = site({ WEB_ANALYTICS_TOKEN: TOKEN });
-  for (const path of ['/admin/', '/pair/', '/pair/?code=ABC234', '/admin/nothing', '/auth/nothing'])
+  for (const path of ['/admin/', '/pair/', '/pair/?code=ABC234', '/admin/nothing'])
     assert.equal(occurrences(await (await get(path)).text()), 0, path);
-  for (const path of ['/auth/verify', '/auth/approve', '/pair']) assert.equal(visitCounter({ WEB_ANALYTICS_TOKEN: TOKEN }, path), '', path);
+  assert.equal(visitCounter({ WEB_ANALYTICS_TOKEN: TOKEN }, '/pair'), '');
 });
 
 const asCloudflare = {
@@ -110,8 +110,6 @@ test('the 404 page sends no referrer when the address has a query, so the next p
     for (const [path, policy] of [
       ['/PAIR/?code=ABC234', 'no-referrer'],
       ['/PAIR?code=ABC234', 'no-referrer'],
-      ['/Auth/verify?t=made-up', 'no-referrer'],
-      ['//auth/verify?t=made-up', 'no-referrer'],
       ['/nope?x=1', 'no-referrer'],
       ['/nope', 'strict-origin-when-cross-origin'],
     ]) {
@@ -194,8 +192,6 @@ test('a page with no ETag of its own is never answered 304', async () => {
       for (const [path, status] of [
         ['/nope', 404],
         ['/docs', 200],
-        ['/auth/verify?t=made-up', 400],
-        ['/auth/approve?r=made-up', 400],
       ]) {
         const res = await site({ WEB_ANALYTICS_TOKEN: token, DB: makeD1() })(path, { 'if-none-match': ifNoneMatch });
         assert.equal(res.status, status, path);

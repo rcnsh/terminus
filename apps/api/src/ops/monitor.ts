@@ -8,8 +8,8 @@ import { KV_APP_VERSION, UpstreamRejected, appVersion } from '../feeds/auth.ts';
 import { autoUpdateVersion, type AutoResult } from '../feeds/appversion.ts';
 import { calendarThrough, semesterSoon, termFrom, termName } from '../timetable/calendar.ts';
 import { CALENDAR_DATA_KEY, loadCalendar, refreshCalendar } from '../timetable/calendarsync.ts';
-import { ACCOUNT_TTL, KV_MIN_CLIENT, LATEST_SEND_MS, mail } from '../accounts/accounts.ts';
-import { type MailDay, type MailShare, mailOn, mailsPerDay, utcDay } from '../accounts/mailshare.ts';
+import { ACCOUNT_TTL, KV_MIN_CLIENT } from '../accounts/accounts.ts';
+import { mail } from './mail.ts';
 import { copyFromKv } from '../kvcopies.ts';
 import { type Notice, pushEnabled, remindUser } from '../push/push.ts';
 import { m, withLang } from '../i18n.ts';
@@ -350,93 +350,14 @@ export async function checkDatabaseSize(env: Env, bytes: number | null, nowMs: n
     env,
     `terminus: the database is at ${gigabytes(bytes)} of ${gigabytes(DB_MAX_BYTES)}`,
     [
-      `The database holds ${gigabytes(bytes)}. D1 allows ${gigabytes(DB_MAX_BYTES)} and that limit can't be raised. A full database takes no new accounts, sign-ins or saved changes.`,
-      `Look at the sign-ups and at "Without an email" on the dashboard, under Accounts: ${siteOrigin(env)}/admin/#/accounts`,
-      `If accounts without an email are pouring in, it is a flood. New accounts alone, ${ACCOUNTS_PER_MINUTE} a minute and each as full as it can be, would fill the rest in ${newAccountsFill(bytes)}. Accounts already made can fill it faster, and so can a flood through more than one Cloudflare location.`,
+      `The database holds ${gigabytes(bytes)}. D1 allows ${gigabytes(DB_MAX_BYTES)} and that limit can't be raised. A full database takes no new accounts, paired devices or saved changes.`,
+      `Look at how many accounts there are on the dashboard, under Accounts: ${siteOrigin(env)}/admin/#/accounts`,
+      `If new ones are pouring in, it is a flood. New accounts alone, ${ACCOUNTS_PER_MINUTE} a minute and each as full as it can be, would fill the rest in ${newAccountsFill(bytes)}. Accounts already made can fill it faster, and so can a flood through more than one Cloudflare location.`,
       'From apps/api, lower the limits on new accounts (RL_ANON and RL_ANON_IP in cloudflare.config.ts) and deploy. That does not slow accounts already made. The cron deletes accounts unused for 60 days by itself; newer ones have to be deleted by hand.',
       'If not, terminus has grown: move what takes the most room out of the database before it is full.',
     ].join('\n\n'),
   );
   if (told) await env.KV.put(DB_SIZE_KEY, String(nowMs));
-  return told;
-}
-
-export const SIGNIN_FLOOD = 20;
-const SIGNIN_ALERTED_KEY = 'monitor:signin-mail';
-
-export async function checkSignInMail(env: Env, db: D1Database, nowMs: number): Promise<boolean> {
-  let told = false;
-  for (const day of new Set([nowMs - CHECK_EVERY_MS, nowMs].map(utcDay))) if (await checkMailDay(env, db, day, nowMs)) told = true;
-  return told;
-}
-
-async function checkMailDay(env: Env, db: D1Database, day: string, nowMs: number): Promise<boolean> {
-  const { results } = await mailOn(db, day).all<MailDay>();
-  const refused = results.reduce((n, r) => n + r.refused, 0);
-  const failed = results.reduce((n, r) => n + r.failed, 0);
-  const late = results.reduce((n, r) => n + r.late, 0);
-  const turnedDown = failed - late;
-  const lastRefused = Math.max(0, ...results.map((r) => r.refused_at ?? 0));
-  const lastFailed = Math.max(0, ...results.map((r) => r.failed_at ?? 0));
-  const now = results.filter((r) => nowMs - Math.max(r.refused_at ?? 0, r.failed_at ?? 0) < CHECK_EVERY_MS);
-  if (refused + failed < SIGNIN_FLOOD || !now.length) return false;
-  const [toldDay, ...toldOf] = (await env.KV.get(SIGNIN_ALERTED_KEY))?.split(' ') ?? [];
-  const before = toldDay === day ? toldOf : null;
-  const over = now.filter((r) => r.refused + r.failed >= SIGNIN_FLOOD).map((r) => r.share);
-  if (before && over.every((share) => before.includes(share))) return false;
-  const who: Record<MailShare, [string, string]> = {
-    known: [
-      'The website, people with an account',
-      'People with an account cannot always sign in by email on the website. An app paired with a code still works.',
-    ],
-    new: ['The website, new people', 'New people cannot always sign in by email on the website. Starting without an email still works.'],
-    app: [
-      'The apps, new people',
-      'New people cannot always sign in by email in an app. Starting without an email and pairing with a code still work.',
-    ],
-    'app-known': [
-      'The apps, people with an account',
-      'People with an account cannot always sign in by email in an app. Pairing with a code still works.',
-    ],
-  };
-  const lines = results.map((r) => {
-    const cap = mailsPerDay(env, r.share);
-    return `${who[r.share][0]}: ${r.sent} sent${cap < Number.MAX_SAFE_INTEGER ? ` of ${cap}` : ''}, ${r.refused} or more refused${r.failed ? `, ${r.failed} could not be sent` : ''}.`;
-  });
-  const at = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)} UTC`;
-  const told = await tellOperator(
-    env,
-    failed > refused ? 'terminus: sign-in emails could not be sent' : 'terminus: sign-in emails are being refused',
-    [
-      refused
-        ? `At least ${refused} sign-in emails were refused on ${day} (UTC), the last at ${at(lastRefused)}. Either many people are signing in at once, or a script is asking for codes.`
-        : '',
-      failed
-        ? [
-            `${failed} sign-in emails could not be sent on ${day} (UTC), the last at ${at(lastFailed)}.`,
-            late
-              ? `The database or the rate limiter took over ${LATEST_SEND_MS / 1000} seconds for ${turnedDown ? late : 'each'} of them, so they were not sent; the Worker’s log has how long on the lines “sign-in email not sent, its claim took”.`
-              : '',
-            turnedDown
-              ? `Cloudflare refused ${late ? `${turnedDown} of them` : 'them'} or did not answer; the Worker’s log has its reason on the lines “sign-in email failed”. If its daily limit is used up, nobody can sign in by email until it allows more: cf email-sending limits get`
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' ')
-        : '',
-      lines.join('\n'),
-      results
-        .filter((r) => r.refused > 0 || r.failed > 0)
-        .map((r) => who[r.share][1])
-        .join(' '),
-      refused
-        ? 'If it is a script and it goes on, bring back the human check: docs/adr/0034-the-website-has-no-human-check.md has the steps. The shares are in docs/adr/0038-sign-in-emails-in-shares.md.'
-        : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
-  );
-  if (told) await env.KV.put(SIGNIN_ALERTED_KEY, [...new Set([day, ...(before ?? []), ...over])].join(' '), { expirationTtl: 2 * 86_400 });
   return told;
 }
 
@@ -712,7 +633,6 @@ async function runChecks(env: Env, nowMs: number): Promise<void> {
     }
   });
   if (env.DB) {
-    await step('sign-in emails', () => checkSignInMail(env, env.DB!, nowMs));
     const { bytes } = await clearOld(env.DB, EVERY_RUN, nowMs, until, cleanUp);
     await step('database size', async () => checkDatabaseSize(env, bytes ?? (await readSize(env.DB!)), nowMs));
   }

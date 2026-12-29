@@ -8,7 +8,6 @@ import { quietly } from './_quiet.mjs';
 import { runCron } from '../src/ops/monitor.ts';
 import { DAILY, EVERY_RUN, SLICES, clearOld } from '../src/ops/sweeps.ts';
 import { sgtDate } from '../src/answer/trip.ts';
-import { utcDay } from '../src/accounts/mailshare.ts';
 
 const NOW = FROZEN_NOW;
 const DAY = 86_400_000;
@@ -34,16 +33,6 @@ async function runsUntil(env, done, { most = 96, from = NOW } = {}) {
 }
 
 const ROWS = {
-  'old sign-in links': {
-    table: 'magic_links',
-    add: (i, old) => `(token_hash, email, created, expires) ${upTo(i)} SELECT '${old}' || i, 'a@b.c', 0, ${NOW} ${old ? '- 1' : ''} FROM k`,
-  },
-  'old app sign-ins': {
-    table: 'login_requests',
-    add: (i, old) =>
-      `(id, email, poll_hash, link_hash, code_hash, match, device_name, status, created, expires) ${upTo(i)}
-       SELECT '${old}' || i, 'a@b.c', 'p', '${old}' || i, 'c', 10, 'x', 'pending', 0, ${NOW} ${old ? '- 1' : ''} FROM k`,
-  },
   'old pairing codes': {
     table: 'pair_codes',
     add: (i, old) => `(code, user_id, expires) ${upTo(i)} SELECT '${old}' || i, 'u' || i, ${NOW} ${old ? '- 1' : ''} FROM k`,
@@ -52,23 +41,6 @@ const ROWS = {
     table: 'trip_days',
     add: (i, old) =>
       `(user_id, date, rev, day) ${upTo(i)} SELECT ${old ? "'u'" : "'v'"} || i, '${sgtDate(old ? NOW - DAY : NOW)}', 1, '{}' FROM k`,
-  },
-  'old sign-in email counts': {
-    table: 'signin_mail',
-    add: (i, old) => `(day, share, sent) ${upTo(i)} SELECT '${utcDay(NOW - (old ? 2 : 1) * DAY)}', 'x' || i, 1 FROM k`,
-  },
-  'old wrong-code counts': {
-    table: 'wrong_codes',
-    add: (i, old) => `(day, address, n) ${upTo(i)} SELECT '${utcDay(NOW - (old ? DAY : 0))}', 'x' || i, 1 FROM k`,
-  },
-  'old inbox counts': {
-    table: 'inbox_mail',
-    add: (i, old) =>
-      `(id, address, inbox, inbox_until, at, again) ${upTo(i)} SELECT '${old}' || i, 'x' || i, 'x' || i, 0, ${NOW - 3_600_000} ${old ? '' : '+ 1'}, 0 FROM k`,
-  },
-  'old form counts': {
-    table: 'form_asks',
-    add: (i, old) => `(minute, n) ${upTo(i)} SELECT ${NOW / 60_000 - 5} ${old ? '-' : '- 1 +'} i, 1 FROM k`,
   },
   'old web sessions': {
     table: 'sessions',
@@ -167,14 +139,14 @@ test('accounts that each said "not going" to 32 trips in a day: never refused, a
 
 test('a statement that fails is counted as its own step, stops no other, and only it runs again at the next run', async () => {
   let down = true;
-  const { env, db, seen } = world({ fails: (sql) => down && /trip_outcomes|magic_links/.test(sql) });
+  const { env, db, seen } = world({ fails: (sql) => down && /trip_outcomes|pair_codes/.test(sql) });
   accounts(db, 'u', 5, { seen: NOW });
   for (const { table, add } of Object.values(ROWS)) db.exec(`INSERT INTO ${table} ${add(5, 'old')}`);
   await quietly(() => runCron(env, NOW));
   const failed = env.AE.events.map(named).filter((r) => r.kind === 'error' && r.route.startsWith('cron clean-up'));
-  assert.deepEqual(failed.map((r) => r.route).sort(), ['cron clean-up: old sign-in links', 'cron clean-up: trip history']);
+  assert.deepEqual(failed.map((r) => r.route).sort(), ['cron clean-up: old pairing codes', 'cron clean-up: trip history']);
   const left = () => Object.values(ROWS).flatMap(({ table }) => (count(db, table) ? [table] : []));
-  assert.deepEqual(left(), ['magic_links', 'trip_outcomes']);
+  assert.deepEqual(left(), ['pair_codes', 'trip_outcomes']);
   down = false;
   const before = seen.deletes.length;
   await quietly(() => runCron(env, NOW + RUN));
@@ -215,5 +187,5 @@ test('KV failing: the daily parts run again rather than never', async () => {
   db.exec(`INSERT INTO feedback ${ROWS['old reports'].add(5, 'old')}`);
   await quietly(() => runCron(env, NOW));
   assert.equal(count(db, 'feedback'), 0);
-  assert.ok(seen.deletes.length >= 9);
+  assert.ok(seen.deletes.length >= EVERY_RUN.length + DAILY.length);
 });

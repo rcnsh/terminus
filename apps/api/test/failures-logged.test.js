@@ -3,30 +3,13 @@ import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
 import { logged as loggedBy } from './_quiet.mjs';
-import { exportAccount, sendFailure } from '../src/accounts/accounts.ts';
-import { takeShare } from '../src/accounts/mailshare.ts';
+import { exportAccount } from '../src/accounts/accounts.ts';
 import { loadDay } from '../src/answer/trip.ts';
+import { sendFailure } from '../src/ops/mail.ts';
 
 const NOW = Date.parse('2026-08-27T01:00:00Z');
 
 const logged = (fn) => loggedBy(fn, ['error']);
-
-test('sign-in emails at their overall limit are logged, the sign of a flood no other limit holds', async () => {
-  const keys = [];
-  const RL_MAIL = {
-    limit: async ({ key }) => {
-      keys.push(key);
-      return { success: key !== 'mail:global' };
-    },
-  };
-  const web = await logged(() => takeShare({ RL_MAIL }, 'known', 0));
-  assert.equal(web.value, 'full');
-  assert.deepEqual(web.lines, ['sign-in emails are at their overall limit: mail:global']);
-  const app = await logged(() => takeShare({ RL_MAIL }, 'app', 0));
-  assert.equal(app.value, 'taken');
-  assert.deepEqual(app.lines, []);
-  assert.deepEqual(keys, ['mail:global', 'mail:app']);
-});
 
 test('a failed send is named by its error and Cloudflare’s code, never by its message', () => {
   assert.equal(sendFailure(Object.assign(new Error('to a@u.nus.edu'), { code: 'E_DAILY_LIMIT_EXCEEDED' })), 'Error E_DAILY_LIMIT_EXCEEDED');
@@ -45,14 +28,14 @@ test('a failed send is named by its error and Cloudflare’s code, never by its 
 
 test('the export shows a web push address it cannot parse as it is, rather than failing', async () => {
   const db = makeD1();
-  db._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('u1', 'a@u.nus.edu', 0, 0)").run();
+  db._db.prepare("INSERT INTO users (id, created, last_seen) VALUES ('u1', 0, 0)").run();
   const insert = db._db.prepare(
     "INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, push_token) VALUES (?, 'u1', 'device', ?, 0, 0, ?)",
   );
   insert.run('h1', 'Broken', 'web:{"endpoint":');
   insert.run('h2', 'Browser', 'web:{"endpoint":"https://push.example.test/x"}');
   insert.run('h3', 'Pixel', 'fcm-token');
-  const out = await exportAccount(db, { id: 'u1', email: 'a@u.nus.edu' });
+  const out = await exportAccount(db, 'u1');
   const byName = Object.fromEntries(out.sessions.map((d) => [d.name, d.push]));
   assert.deepEqual(byName.Broken, { service: 'web', address: '{"endpoint":' });
   assert.deepEqual(byName.Browser, { service: 'web', address: { endpoint: 'https://push.example.test/x' } });
