@@ -180,13 +180,13 @@ export async function seedAdmin({ db, kv, nowMs }) {
     keys.run(id, user, `demo-hash-${i}`, name, `x${i}k${i}`, nowMs - (20 + i * 9) * DAY, used ? nowMs - (i + 1) * 4 * 60_000 : null),
   );
   const feedback = db._db.prepare(
-    'INSERT INTO feedback (id, user_id, created, kind, note, platform, app_version, context, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO feedback (id, user_id, created, kind, note, platform, app_version, context, reason, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const answer = (label, stop, quality) => JSON.stringify({ label, stop: { code: stop, name: stop }, quality });
   const reports = [
     ['wrong', 'Waited 10 minutes at COM3, D2 never showed up.', 'android', '3.5.0', answer('D2 in 3 min', 'COM3', 'live'), 'never-came'],
     ['wrong', '', 'web', null, answer('A1 in 6 min', 'Kent Ridge MRT', 'scheduled'), 'times-off'],
-    ['other', 'Love the widget! Could it show two buses?', 'android', '3.4.3', null, null],
+    ['other', 'Love the widget! Could it show two buses?', 'android', '3.4.3', null, null, '@widgetfan on Telegram'],
     ['wrong', 'From E4 I always walk to Kent Vale, not Opp. YIH.', 'mac', '3.5.0', answer('D2 in 5 min', 'Opp YIH', 'live'), 'wrong-stop'],
     [
       'wrong',
@@ -198,7 +198,7 @@ export async function seedAdmin({ db, kv, nowMs }) {
     ],
     ['wrong', 'My CS2103 tutorial moved to Friday.', 'android', '3.5.0', answer('Leave in 12 min', 'PGP', 'live'), 'wrong-class'],
   ];
-  reports.forEach(([kind, note, platform, version, context, reason], i) =>
-    feedback.run(`fb-${i}`, `demo-${i * 7}`, nowMs - i * 0.7 * DAY - 3_600_000, kind, note, platform, version, context, reason),
+  reports.forEach(([kind, note, platform, version, context, reason, contact = null], i) =>
+    feedback.run(`fb-${i}`, `demo-${i * 7}`, nowMs - i * 0.7 * DAY - 3_600_000, kind, note, platform, version, context, reason, contact),
   );
 }
