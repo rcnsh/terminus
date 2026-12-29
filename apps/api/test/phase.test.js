@@ -190,7 +190,7 @@ test('three minutes after the second bus left, a phone still at the change has m
   const kindAt = async (at, ms) => (await tripPhase({ ...onTwo(plan), at }, ms, fixtureFeed().look)).verdict.kind;
   assert.equal(await kindAt(kv, missedAt - 1), 'seen');
   assert.equal((await tripPhase({ ...onTwo(plan), at: kv }, missedAt - 1, fixtureFeed().look)).changesAt.at, missedAt);
-  assert.equal(await kindAt(kv, missedAt), 'missed');
+  assert.equal(await kindAt(kv, missedAt), 'lost');
   assert.equal(await kindAt(nowhere, missedAt), 'seen');
 });
 

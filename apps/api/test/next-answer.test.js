@@ -342,6 +342,51 @@ test('a public second bus is looked for in the public graph, a shuttle one in th
   assert.equal(asked[1], GRAPH);
 });
 
+test('a second bus last seen live and gone is not mistaken for the next one of its service', async () => {
+  const { secondBus } = await import('../src/answer/next.ts');
+  const nowMs = Date.parse('2026-08-27T02:00:00Z');
+  const at = (min) => new Date(nowMs + min * 60_000).toISOString().replace('.000Z', 'Z');
+  const etaS = 2 * 60;
+  const deps = {
+    collectArrivals: async (_e, _c, [code]) =>
+      new Map([[code, { fetchedAt: nowMs, stale: false, available: true, arrivals: [{ svc: 'D2', etaS }] }]]),
+  };
+  const change = { svc: 'D2', stop: 'x', stopCode: 'COM3', board: at(-2), arrive: at(8), estimated: true };
+  const look = (live) => secondBus({}, {}, deps, { svc: 'K', stop: 'y', board: null, arrive: null, change: { ...change, ...live } }, nowMs);
+  assert.deepEqual([(await look({})).change.board, (await look({})).live], [at(2), true]);
+  const gone = await look({ live: at(-1.5) });
+  assert.deepEqual([gone.change.board, gone.change.arrive, gone.live], [at(-1.5), at(8.5), false]);
+  assert.equal((await look({ live: at(1) })).change.board, at(2), 'still due when last read: it is running later');
+});
+
+test('a second bus is one the rider can reach, and is followed as it slips further than its plan', async () => {
+  const { secondBus } = await import('../src/answer/next.ts');
+  const nowMs = Date.parse('2026-08-27T02:00:00Z');
+  const at = (min) => new Date(nowMs + min * 60_000).toISOString().replace('.000Z', 'Z');
+  const look = (mins, first, change) =>
+    secondBus(
+      {},
+      {},
+      {
+        collectArrivals: async (_e, _c, [code]) =>
+          new Map([
+            [
+              code,
+              { fetchedAt: nowMs, stale: false, available: true, arrivals: mins.map((m) => ({ svc: change.svc ?? 'D2', etaS: m * 60 })) },
+            ],
+          ]),
+      },
+      { svc: 'K', stop: 'y', board: null, arrive: first, change: { svc: 'D2', stop: 'x', stopCode: 'COM3', arrive: at(20), ...change } },
+      nowMs,
+    );
+  const crossing = await look([0.5, 4], at(0), { board: at(2), crossS: 120 });
+  assert.equal(crossing.change.board, at(4), 'not the one that leaves while the rider crosses the road');
+  const slipped = await look([4], at(-3), { board: at(0), live: at(2.75) });
+  assert.deepEqual([slipped.change.board, slipped.change.arrive, slipped.live], [at(4), at(24), true]);
+  const next = await look([8], at(-3), { svc: 'P', board: at(-2), estimated: true, live: at(-2) });
+  assert.deepEqual([next.change.board, next.live], [at(-2), false], 'however rarely it runs, minutes later is the next one');
+});
+
 test('riding counts the bus from its own feed: at a shared shelter, not the older one', async () => {
   const { nextArrival } = await import('../src/answer/next.ts');
   const nowMs = Date.parse('2026-08-27T02:00:00Z');
@@ -370,4 +415,16 @@ test('riding counts the bus from its own feed: at a shared shelter, not the olde
   assert.equal(await nextArrival({}, {}, deps, b, nowMs), want);
   pub.stale = true;
   assert.equal(await nextArrival({}, {}, deps, b, nowMs), null, 'the public feed stale itself: no live time');
+});
+
+test('a saved plan’s lateness counts the walk to the room once', async () => {
+  const { planTiming } = await import('../src/answer/next.ts');
+  const nowMs = Date.parse('2026-08-27T01:00:00Z');
+  const trip = { day: 4, arriveByMin: 600, endMin: 660, to: 'LT13-OPP', label: 'EC1101E @ LT11', venue: 'LT11' };
+  const dest = { to: trip.to, label: trip.label, why: 'class', from: null, trip, fromVenue: null };
+  const arrive = '2026-08-27T01:58:00Z';
+  const plan = { svc: 'D1', stop: 'x', board: '2026-08-27T01:50:00Z', arrive, alightCode: trip.to };
+  const reach = (b) => Date.parse(planTiming(dest, b, nowMs, false, { walkPace: 'normal' }).reachAt);
+  assert.equal(reach({ ...plan, leave: plan.board }), Date.parse(arrive), 'a leave’s arrival is at the room');
+  assert.ok(reach(plan) > Date.parse(arrive), 'a stop-level arrival has the walk still to come');
 });

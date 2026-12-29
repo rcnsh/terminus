@@ -62,6 +62,9 @@ export function choosePlan({ stored, made, located, atItsStop = false, walkToIts
   const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Infinity);
   const ahead = stored?.board ? at(stored.board) > nowMs : false;
 
+  if (stored?.missed && ahead && made?.board && at(made.board) > nowMs && sameBus(stored, made))
+    return { bus: made, save: made.board !== stored.board };
+
   const guessed = located && !atItsStop && stored !== undefined && !stored.located && ahead;
   const frozen = !guessed && stored?.board && nowMs >= Math.min(at(stored.board), at(stored.leave)) ? stored : null;
   if (frozen) return { bus: frozen, save: false };

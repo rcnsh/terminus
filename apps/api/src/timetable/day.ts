@@ -18,11 +18,11 @@ import { TTL, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { tripAnswer } from '../answer/next.ts';
+import { type Dest, planTiming, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
-import { ASSUME_MS, rideNow, takenAsGoneMs } from '../answer/phase.ts';
+import { ASSUME_MS, lastSeenAt, rideNow, takenAsGoneMs } from '../answer/phase.ts';
 import { m } from '../i18n.ts';
 
 export type DayStatus = 'done' | 'now' | 'next' | 'later';
@@ -119,6 +119,7 @@ export async function dayPlan(
       venue: c.venue || undefined,
       removable: status === 'next' || status === 'later',
     };
+    const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue };
     const plan = status === 'next' ? day?.plans?.[key] : undefined;
     if (plan?.board && plan.seen && nowMs >= Date.parse(plan.board) + ASSUME_MS) {
       pending.push(
@@ -132,21 +133,23 @@ export async function dayPlan(
           }
         }),
       );
-    } else if (plan?.board && plan.leave && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) item.leave = leaveOf(plan);
-    else pending.push(planLeave());
+    } else if (plan?.board && plan.leave && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) {
+      item.leave = leaveOf(plan);
+      if (plan.missed) item.timing = planTiming(dest, plan, nowMs, h12, profile);
+    } else pending.push(planLeave());
     items.push(item);
     prev = c;
 
     async function planLeave(): Promise<void> {
-      if (!((status === 'next' || status === 'later') && (from || (status === 'next' && here.lat !== null)))) return;
-      const [setOff, ask] = status === 'next' ? [here, quiet] : [{ lat: null, lon: null }, quietLater];
+      if (!((status === 'next' || status === 'later') && (from || (status === 'next' && lastSeenAt(here, plan).lat !== null)))) return;
+      const [setOff, ask] = status === 'next' ? [lastSeenAt(here, plan), quiet] : [{ lat: null, lon: null }, quietLater];
       await tripAnswer(
         env,
         ctx,
         nowMs,
         ask,
         profile,
-        { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue },
+        dest,
         setOff,
         places,
         h12,
