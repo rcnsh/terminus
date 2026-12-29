@@ -107,8 +107,6 @@ test('pairing: a code from the browser becomes a device token that can be revoke
 
   const me = await (await call(env, '/api/me', { token })).json();
   assert.deepEqual(me, {
-    email: null,
-    anonymous: true,
     kind: 'device',
     devices: 2,
     needsReimport: false,

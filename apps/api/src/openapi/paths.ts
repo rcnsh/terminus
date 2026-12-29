@@ -52,8 +52,6 @@ const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', exam
     {
       ...example,
       me: {
-        email: null,
-        anonymous: true,
         kind,
         devices: 1,
         ...(kind === 'web' && { sessionTag: 'b3f7c51be7d1a41301234567', accountTag: '5d0c3e1f9a2b47c801234567' }),
