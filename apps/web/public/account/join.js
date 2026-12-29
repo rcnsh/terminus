@@ -99,7 +99,7 @@ export function PairWithCode({ code: given = '', who = () => null, hasTimetable 
     if (maker) heading.current?.focus();
     else if (!busy) {
       box.current?.focus();
-      box.current?.select();
+      if (error) box.current?.select();
     }
   }, [maker, busy]);
 

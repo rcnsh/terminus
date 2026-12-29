@@ -616,6 +616,24 @@ test('a wrong code stays on the page, with the box ready for another', async () 
   assert.equal(checks(s).length, 2);
 });
 
+test('letters typed as soon as the box opens are not selected, so the next one does not replace them', async () => {
+  const s = await openFree();
+  ghost(s).click();
+  await settle();
+  const box = s.$('#pair-code');
+  let selected = 0;
+  box.select = () => selected++;
+  await typeInto(s, 'AB');
+  await drawn();
+  await pass(300);
+  assert.equal(document.activeElement, box);
+  assert.equal(selected, 0);
+  await typeInto(s, CODE);
+  await checks(s)[0].answer(WRONG, 400);
+  await drawn();
+  assert.equal(selected, 1, 'a wrong code is, to be typed over');
+});
+
 test('a timetable that is full says so, and the browser keeps what it had', async () => {
   const s = await atConfirm();
   pairButton(s).click();
