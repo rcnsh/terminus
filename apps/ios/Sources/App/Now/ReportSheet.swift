@@ -11,6 +11,7 @@ struct ReportSheet: View {
     @State private var fromNus = false
     @State private var fits: [String]?
     @FocusState private var noteFocused: Bool
+    @FocusState private var contactFocused: Bool
     @Environment(\.windowWidth) private var width
     @Environment(\.accessibilityReduceMotion) private var still
     @ScaledMetric(relativeTo: .body) private var threeLines: CGFloat = 66
@@ -68,7 +69,7 @@ struct ReportSheet: View {
                         .opacity(app.reportSent ? 0 : 1)
                         .disabled(app.reportSent)
                         .accessibilityHidden(app.reportSent)
-                    SheetScroll { page }.scrollDismissesKeyboard(.interactively)
+                    ScrollView { page }.scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
                 }
                 .background(Color.page)
             }
@@ -148,15 +149,14 @@ struct ReportSheet: View {
                 .padding(.top, 12)
                 .onChange(of: note) { _, n in if n.utf16.count > 1000 { note = clippedUTF16(n, 1000) } }
                 .accessibilityIdentifier("report.note")
-            ContactField(contact: $contact)
-                .padding(12)
+            ContactField(contact: $contact, inset: EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12), focused: $contactFocused)
                 .background(Color.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 12)
             if let failure = app.reportResult {
                 Text(failure).font(.footnote).foregroundStyle(Color.bad).padding(.top, 8).announced(failure)
             }
             Button(app.reportSending ? L("Sending…") : aboutNus ? L("Send anyway") : L("Send")) {
-                noteFocused = false
+                (noteFocused, contactFocused) = (false, false)
                 app.report(reason: reason, note: note, contact: contact, answer: raw)
             }
             .buttonStyle(.primary)
@@ -283,6 +283,8 @@ private struct ReportSent: View {
 
 struct ContactField: View {
     @Binding var contact: String
+    let inset: EdgeInsets
+    @FocusState.Binding var focused: Bool
 
     static let limit = 100
 
@@ -294,10 +296,14 @@ struct ContactField: View {
         TextField(text: $contact, prompt: Text(L("How can we reach you? (optional)"))) { Text(L("How can we reach you? (optional)")) }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .focused($focused)
             .onChange(of: contact) { _, now in
                 let kept = Self.clipped(now)
                 if kept != now { contact = kept }
             }
             .accessibilityIdentifier("feedback.contact")
+            .padding(inset)
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
     }
 }

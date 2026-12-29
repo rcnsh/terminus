@@ -16,10 +16,11 @@ final class NowUITests: XCTestCase {
         stubPost("/__stub/reset")
     }
 
-    private func launch(lang: String = "en", theme: String = "light", sky: String? = nil) -> XCUIApplication {
+    private func launch(lang: String = "en", theme: String = "light", sky: String? = nil, classIn: Int = 50) -> XCUIApplication {
         var extra: [String: String] = [:]
         if let sky { extra["TERMINUS_SKY"] = sky }
         let app = XCUIApplication.terminus(signedIn: true, lang: lang, theme: theme, extra: extra)
+        stubPost("/__stub/class?in=\(classIn)")
         app.launch()
         let came = app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15)
         if !came { shot("failed-no-card-\(name)", app) }
@@ -31,8 +32,9 @@ final class NowUITests: XCTestCase {
         let came = e.waitForExistence(timeout: 15)
         if !came { shot("failed-reveal-\(name)", app) }
         XCTAssertTrue(came, "\(e) never came")
-        let bar = app.tabBars.firstMatch.frame
-        for _ in 0..<8 where !(e.isHittable && e.frame.maxY < bar.minY) {
+        let bar = app.tabBars.firstMatch
+        let bottom = bar.exists ? bar.frame.minY : app.frame.maxY
+        for _ in 0..<8 where !(e.isHittable && e.frame.maxY < bottom) {
             app.swipeUp(velocity: .slow)
         }
     }
@@ -220,7 +222,7 @@ final class NowUITests: XCTestCase {
     func testReportSaysLiveTimesAreNUSs() {
         stubPost("/__stub/freeze")
         stubPost("/__stub/at?t=2026-10-09T01:26:00Z")
-        let app = launch(sky: "day")
+        let app = launch(sky: "day", classIn: 34)
         reveal(app.buttons["report"], in: app)
         app.buttons["report"].tap()
         let reason = app.buttons["reason.never-came"]

@@ -328,6 +328,7 @@ struct SettingsFeedbackPane: View {
     @State private var sent = false
     @State private var left = ""
     @FocusState private var focused: Bool
+    @FocusState private var contactFocused: Bool
 
     static let limit = 1000
     static let near = 900
@@ -374,9 +375,7 @@ struct SettingsFeedbackPane: View {
                         .accessibilityIdentifier("settings.feedbackNote")
                 }
                 GroupDivider(inset: 0)
-                ContactField(contact: $contact)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 48)
+                ContactField(contact: $contact, inset: EdgeInsets(top: 13, leading: 16, bottom: 13, trailing: 16), focused: $contactFocused)
                 GroupDivider(inset: 0)
                 HStack {
                     Text(verbatim: "\(n) / \(Self.limit)")
@@ -387,7 +386,7 @@ struct SettingsFeedbackPane: View {
                     Button(sending ? L("Sending…") : L("Send")) {
                         sending = true
                         result = nil
-                        focused = false
+                        (focused, contactFocused) = (false, false)
                         Task {
                             result = await Self.send($note, contact: contact, with: model)
                             sent = result == nil
