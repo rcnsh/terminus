@@ -330,10 +330,7 @@ class Server {
 }
 
 fun close(vm: ViewModel) {
-    val m =
-        generateSequence(vm.javaClass as Class<*>) { it.superclass }
-            .flatMap { it.declaredMethods.asSequence() }
-            .first { it.name.startsWith("clear") && it.parameterCount == 0 }
+    val m = ViewModel::class.java.declaredMethods.first { it.name.startsWith("clear") && it.parameterCount == 0 }
     m.isAccessible = true
     m.invoke(vm)
 }

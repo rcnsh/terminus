@@ -189,6 +189,7 @@ class OrderTest {
         p.noLists()
         assertEquals("the server has it", KEYS, p.srv.keys())
         assertEquals("on screen", KEYS, p.screen)
+        close(p.vm)
     }
 
     @Test
@@ -219,6 +220,7 @@ class OrderTest {
         assertEquals("the server has it", KEYS, p.srv.keys())
         assertEquals("the newest list is kept and has it", KEYS, p.landedKeys)
         assertEquals("on screen", KEYS, p.screen)
+        close(p.vm)
     }
 
     @Test
@@ -233,6 +235,7 @@ class OrderTest {
         p.press(p.vm.state.value.nextAnswer!!.card!!.actions.first { it.id == "reset" })
         p.answerSignal(p.signals()[0], Fate.Lost)
         assertEquals("no failure for a class just undone", false, p.vm.state.value.removed?.failed == true)
+        close(p.vm)
     }
 
     private fun RealPhone.answers(kind: String, fate: Fate = Fate.Taken) = answerSignal(sig(kind), fate)
