@@ -334,16 +334,24 @@ The first-run steps that fill in a new profile.
 _Avoid_: onboarding
 
 **Device**:
-An app signed in to an account.
+An app or a browser on an account. An account has at most five. An Apple Watch belongs to the iPhone that paired it and is not one of them.
 _Avoid_: client, install, phone
 
 **Pairing**:
-Adding a device to an account from one already signed in, with a pairing code.
+Adding a device to an account with a pairing code made on one of its devices.
 _Avoid_: linking, pair (for stops)
 
+**Unpairing**:
+A device leaving its account. The last one to leave deletes it.
+_Avoid_: signing out, removing (that's done to another device)
+
 **Pairing code**:
-The short-lived code a signed-in device shows to let another join.
+The short-lived code a device shows to let another join its account.
 _Avoid_: sign-in code, login code
+
+**Restore ticket**:
+The secret a phone keeps in its backup, so that a phone restored from it can rejoin the account as a new device.
+_Avoid_: recovery code, backup key
 
 **API key**:
 A long-lived key an account makes to call the API from its own scripts.
@@ -377,7 +385,7 @@ Chinese. Place and service names (KR MRT, COM3, D2) stay English.
 
 leave 出发, board/catch 搭, get off 下车, stop 车站, bus 巴士, walk 步行,
 timetable 课表, class 课, favourite 收藏, Today 今天, Nearby 附近, widget
-小组件, Settings 设置, sign in 登录, sign out 退出登录, device 设备, pair 配对,
+小组件, Settings 设置, sign in 登录, sign out 退出登录, device 设备, pair 配对, unpair 取消配对,
 pairing code 配对代码, expired (a code) 失效, service 线路 (a drawn route line or walking directions 路线), timetabled
 (a public bus's LTA timetable time) 估计, as for an estimate, home stop
 家附近的车站, shuttle 校园巴士, public bus 公共巴士, fare 车费, account 账户, trip 行程, location (the

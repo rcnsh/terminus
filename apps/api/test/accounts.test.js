@@ -13,7 +13,7 @@ import { WALK } from '../src/config.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import residencesJson from '../data/residences.json' with { type: 'json' };
-import { BASE, IPHONE, WATCH, cookieFor, joinWith, naming, pairWatch, phoneOn, send } from './_caller.mjs';
+import { BASE, IPHONE, cookieFor, joinWith, naming, pairWatch, phoneOn, send } from './_caller.mjs';
 
 function setup() {
   installGlobals(makeFetch());
@@ -1283,7 +1283,7 @@ test('feedback: the iPhone app sends both kinds as platform ios; an unknown plat
 });
 
 test('feedback: validated, and capped at ten a day per account', async () => {
-  const { env, db } = setup();
+  const { env } = setup();
   const cookie = await signIn(env);
   const post = (body) => call(env, '/api/me/feedback', { method: 'POST', cookie, body });
   assert.equal((await post({ platform: 'web' })).status, 400, 'a wrong answer needs a note');
@@ -1302,7 +1302,7 @@ test('feedback: validated, and capped at ten a day per account', async () => {
 });
 
 test('/api/admin/stats: operator only; counts accounts, devices by platform and reports', async () => {
-  const { env, db } = setup();
+  const { env } = setup();
   env.HEALTH_TOKEN = 'operator-secret';
   const cookie = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] } } });
