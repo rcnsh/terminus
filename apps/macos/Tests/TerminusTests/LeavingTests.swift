@@ -25,7 +25,7 @@ extension TokenStoreTests {
 
     @MainActor private func isCleared(_ app: AppModel) -> Bool {
         !app.paired && TokenStore.read() == nil && app.plan == nil && app.day == nil && app.added.isEmpty && app.leaveError == nil
-            && !app.deleting && !app.needsSetup
+            && !app.leaving && !app.needsSetup
     }
 
     @MainActor @Test func theOnlyDeviceCanOnlyDelete() async throws {
@@ -33,8 +33,11 @@ extension TokenStoreTests {
         defer { quit(app) }
         #expect(!settings.sharesTimetable)
         await settings.askToLeave(deleting: true)
+        #expect(FakeServer.queries("/api/me").last == "")
         #expect(settings.leaving?.way == .delete(others: false))
-        #expect(settings.leaving?.message == "This deletes your timetable, favourites and settings. This cannot be undone.")
+        #expect(
+            settings.leaving?.message
+                == "This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone.")
     }
 
     @MainActor @Test func aDeviceAmongOthersCanUnpairOrDeleteEverywhere() async throws {
@@ -51,7 +54,8 @@ extension TokenStoreTests {
         #expect(settings.leaving?.way == .delete(others: true))
         #expect(
             settings.leaving?.message
-                == "This deletes your timetable, favourites and settings on all your devices. This cannot be undone.")
+                == "This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone."
+        )
     }
 
     @MainActor @Test func theLastDeviceLeftIsNotToldItsTimetableStays() async throws {
@@ -87,33 +91,59 @@ extension TokenStoreTests {
         await settings.askToLeave(deleting: deleting)
         #expect(FakeServer.senders("GET /api/me").count == served + 1)
         #expect(settings.leaving?.way == (deleting ? .delete(others: true) : nil) && (settings.message == nil) == deleting)
+        if deleting { #expect(settings.leaving?.message.contains("Any API keys will stop working.") == true) }
     }
 
     @MainActor @Test func unpairingEndsThisMacAlone() async {
         let app = await startedAsA()
         defer { quit(app) }
         app.addPlace(code: "COM3", label: "PLACE OF A")
+        FakeServer.hold(logout)
         app.unpair(askedIn: app.session)
-        #expect(isCleared(app) && app.signedOutReason == nil, "it was asked for")
-        await until(within: 5) { FakeServer.senders(logout) == [tokenA] && TokenStore.ended.isEmpty }
-        #expect(deletes.isEmpty)
+        await until(within: 5) { FakeServer.waiting(logout) == 1 }
+        #expect(app.paired && TokenStore.read() == tokenA && app.plan?.label == "CARD OF A")
+        app.unpair()
+        FakeServer.release(logout)
+        await until(within: 5) { !app.paired }
+        #expect(isCleared(app) && app.signedOutReason == nil)
+        #expect(FakeServer.senders("POST " + logout) == [tokenA] && FakeServer.queries(logout) == [""])
+        #expect(deletes.isEmpty && TokenStore.ended.isEmpty)
     }
 
-    @MainActor @Test func unpairingOfflineIsFinishedAtTheNextLaunch() async {
+    @MainActor @Test(arguments: [401, 409, 503, NSURLErrorNotConnectedToInternet]) func aFailedUnpairKeepsTheSetupEvenAtRelaunch(
+        _ status: Int
+    ) async {
         let app = await startedAsA()
         defer { quit(app) }
-        app.giveBackAfterS = [0]
-        FakeServer.answer(logout, status: 503)
+        FakeServer.answer(logout, status: status)
         app.unpair()
-        await until(within: 5) { FakeServer.senders(logout) == [tokenA] }
-        #expect(!app.paired && TokenStore.ended == [tokenA])
+        await until(within: 5) { !app.leaving }
+        #expect(app.paired && app.leaveError != nil && TokenStore.read() == tokenA)
+        if status == 409 { #expect(app.leaveError == "This Mac is your only device. Pair another device first.") }
+        #expect(TokenStore.ended.isEmpty && FakeServer.queries(logout) == [""])
+        let again = AppModel(snapshot: true)
+        again.endLeftSessions()
+        again.showKept()
+        #expect(again.plan?.label == "CARD OF A" && again.needsSetup)
         FakeServer.answer(logout, status: 200)
-        AppModel(snapshot: true).endLeftSessions()
-        await until(within: 5) { TokenStore.ended.isEmpty }
-        #expect(FakeServer.senders(logout) == [tokenA, tokenA])
+        app.unpair()
+        await until(within: 5) { !app.paired }
+        #expect(isCleared(app) && FakeServer.queries(logout) == ["", ""])
     }
 
-    @MainActor @Test(arguments: [503, 200]) func anUnpairedMacWhoseFileIsLockedStaysUnpairedAtTheNextLaunch(_ first: Int) async throws {
+    @MainActor @Test func unpairingLeavesAnAccountThatArrivedDuringLogout() async throws {
+        let app = await startedAsA()
+        defer { quit(app) }
+        FakeServer.hold(logout)
+        app.unpair()
+        await until(within: 5) { FakeServer.waiting(logout) == 1 }
+        try replaceOnDisk(with: tokenA + "-b")
+        FakeServer.release(logout)
+        await until(within: 5) { app.plan?.label == "CARD OF B" }
+        #expect(app.paired && TokenStore.read() == tokenA + "-b" && FakeServer.senders(logout) == [tokenA])
+    }
+
+    @MainActor @Test func anUnpairedMacWhoseFileIsLockedStaysUnpairedAtTheNextLaunch() async throws {
         let app = await startedAsA()
         let (fm, file) = (FileManager.default, TokenStore.fileURL.path)
         defer {
@@ -121,42 +151,13 @@ extension TokenStoreTests {
             quit(app)
         }
         try fm.setAttributes([.immutable: true], ofItemAtPath: file)
-        app.giveBackAfterS = [0]
-        FakeServer.answer(logout, status: first)
-        app.unpair(askedIn: app.session)
-        await until(within: 5) { FakeServer.senders(logout) == [tokenA] }
-        try? await Task.sleep(for: .milliseconds(100))
-        #expect(TokenStore.exists && TokenStore.read() == nil, "a launch finds no token to use")
-        FakeServer.answer(logout, status: 200)
-        AppModel(snapshot: true).endLeftSessions()
-        await until(within: 5) { FakeServer.senders(logout) == [tokenA, tokenA] }
-        try? await Task.sleep(for: .milliseconds(100))
-        #expect(TokenStore.read() == nil, "still in the way")
+        app.unpair()
+        await until(within: 5) { !app.paired }
+        #expect(TokenStore.exists && TokenStore.read() == nil)
         try fm.setAttributes([.immutable: false], ofItemAtPath: file)
         AppModel(snapshot: true).endLeftSessions()
         await until(within: 5) { TokenStore.ended.isEmpty }
-        #expect(!TokenStore.exists)
-    }
-
-    @MainActor @Test func aLogoutThatCannotBeSavedIsTriedAndSavedOnceItCanBe() async throws {
-        let app = await startedAsA()
-        let locked = { (on: Bool) in try FileManager.default.setAttributes([.immutable: on], ofItemAtPath: self.dir.path) }
-        defer {
-            try? locked(false)
-            quit(app)
-        }
-        try locked(true)
-        app.giveBackAfterS = [0, 0.3, 0.6]
-        FakeServer.answer(logout, status: 503)
-        app.unpair(askedIn: app.session)
-        await until(within: 5) { FakeServer.senders(logout) == [tokenA] }
-        #expect(!app.paired && TokenStore.ended.isEmpty)
-        try locked(false)
-        await until(within: 5) { FakeServer.senders(logout) == [tokenA, tokenA] }
-        #expect(TokenStore.ended == [tokenA] && TokenStore.read() == nil)
-        FakeServer.answer(logout, status: 200)
-        await until(within: 5) { TokenStore.ended.isEmpty }
-        #expect(FakeServer.senders(logout) == [tokenA, tokenA, tokenA] && !TokenStore.exists)
+        #expect(!TokenStore.exists && FakeServer.queries(logout).allSatisfy { $0.isEmpty })
     }
 
     @MainActor @Test(arguments: [true, false], [true, false]) func unpairingWithAFileInTheWayStillEndsIt(_ readable: Bool, _ locked: Bool)
@@ -171,8 +172,8 @@ extension TokenStoreTests {
         try fm.setAttributes([.posixPermissions: readable ? 0o600 : 0o000], ofItemAtPath: file)
         try fm.setAttributes([.immutable: locked], ofItemAtPath: file)
         app.unpair(askedIn: app.session)
-        await until(within: 5) { FakeServer.senders(logout) == [tokenA] }
-        #expect(!app.paired && TokenStore.exists == locked)
+        await until(within: 5) { !app.paired }
+        #expect(FakeServer.senders(logout) == [tokenA] && TokenStore.exists == locked)
     }
 
     @MainActor @Test func deletingClearsTheMacOnceItIsDone() async {
@@ -181,7 +182,7 @@ extension TokenStoreTests {
         app.addPlace(code: "COM3", label: "PLACE OF A")
         FakeServer.answer("/api/me", status: 403)
         app.deleteData(askedIn: app.session)
-        await until(within: 5) { !app.deleting }
+        await until(within: 5) { !app.leaving }
         #expect(app.leaveError != nil && app.paired && TokenStore.read() == tokenA)
         FakeServer.answer("/api/me", status: 200)
         app.deleteData(askedIn: app.session)
@@ -193,7 +194,7 @@ extension TokenStoreTests {
     @MainActor private func whoseDeleteWasLost(_ app: AppModel, landed: Bool) async {
         FakeServer.answer("/api/me", status: 502)
         app.deleteData(askedIn: app.session)
-        await until(within: 5) { !app.deleting }
+        await until(within: 5) { !app.leaving }
         #expect(app.paired && app.leaveError != nil)
         FakeServer.answer("/api/me", status: 200)
         if landed { FakeServer.end(tokenA) }
@@ -204,7 +205,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         await whoseDeleteWasLost(app, landed: true)
         if then == "delete" { app.deleteData(askedIn: app.session) } else { await app.refresh(waiting: false) }
-        await until(within: 5) { !app.paired && !app.deleting }
+        await until(within: 5) { !app.paired && !app.leaving }
         #expect(isCleared(app) && app.signedOutReason == nil)
     }
 
@@ -300,7 +301,7 @@ extension TokenStoreTests {
         FakeServer.answer("GET /api/me", status: 426)
         defer { Outdated.mark(until: .distantPast) }
         app.deleteData(askedIn: app.session)
-        await until(within: 5) { !app.deleting }
+        await until(within: 5) { !app.leaving }
         #expect(isCleared(app) && deletes == [tokenA, tokenA])
     }
 
@@ -358,7 +359,7 @@ extension TokenStoreTests {
     }
 }
 
-@Test func theContactLineStaysOneLineOfAHundred() {
+@MainActor @Test func theContactLineStaysOneLineOfAHundred() {
     #expect(ContactField.clipped("a\nb") == "a b")
     #expect(ContactField.clipped(String(repeating: "x", count: 120)).count == 100)
     #expect(ContactField.clipped(String(repeating: "🚌", count: 60)).utf16.count <= 100)

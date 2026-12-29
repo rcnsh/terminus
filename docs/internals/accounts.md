@@ -41,8 +41,7 @@ before expiry cannot hold a code open by sending its body slowly. See
 
 [afterwards.ts](../../apps/api/src/afterwards.ts) keeps work alive
 across a client disconnect. An account deletion already requested
-finishes, with its Trip object cleared, and so does the unpairing of a
-last device. See
+finishes, with its Trip object cleared, and so does retiring a replaced setup. See
 [abandoned requests](../../apps/api/test/abandoned.test.js).
 
 ## Back from setup to the welcome screen
@@ -83,10 +82,20 @@ gets 409. An expired session takes no place and is not listed.
 
 A session made by a code or a ticket is `unused` until its first request,
 because the reply that carried its key may have been lost. It holds a place
-among the five, so that a race for the last one has one winner. It is not
-listed or counted for the rider, does not keep the account when the last
-device in use leaves, and is swept a day later. The first request waits for
-the mark to be cleared, and is refused if the session has gone.
+among the five, so that a race for the last one has one winner. On a full
+setup, a new pairing or restore can reclaim the oldest unused place after
+a minute. Unused sessions do not appear in Devices or keep the setup alive.
+The daily sweep removes any more than a day old. Before switching setups,
+an app checks that `/api/pair` returned `activate: true`, saves the new
+token separately and calls `GET /api/me?activate=1`.
+This changes `unused` from 1 to 2. Its place cannot be reclaimed, even
+if the app quits before its next request. It appears in Devices at the
+first ordinary request or after one minute, so it can still be removed.
+The first regular request changes the value to 0. Only then can the last
+other device unpair. If the switch fails the app keeps its original token
+and releases the new one with `POST /api/auth/logout?discard=1`. This
+can clear the last abandoned installation only before its first ordinary
+request. A plain logout always protects the last installed device.
 
 A watch is a companion of the iPhone that paired it. Only a watch client
 (`ios-watch/<version>`) redeems as one, and only a code an iPhone made.
@@ -99,14 +108,19 @@ expiring. An account can have five watches as well. See
 
 ### Leaving
 
-`POST /api/auth/logout` unpairs the device that asks. The last device to
-leave deletes the account in the same batch, and its Trip object after.
+`POST /api/auth/logout` unpairs the device that asks. If no other active
+device remains, it returns 409 and keeps the session. Deletion requires
+`DELETE /api/me` or an explicit replacement.
 A device cannot remove itself from the list, so nothing is deleted by an
 action that sounds smaller. See
 [leaving](../../apps/api/test/unpairing.test.js) tests.
 
-A lost reply must not cost a device its setup. An app stores its new token,
-makes a request with it, then unpairs with the old one. A browser cannot do that: the reply that
+A lost reply must not cost a device its setup. An app confirms its new
+token works and saves it before retiring the old token with
+`POST /api/auth/logout?replaced=1`. That deletes the old setup if no
+other device uses it. The website serialises Start, pairing, unpairing
+and deletion across tabs. Pairing holds the lock through the first request
+with the new cookie and needs Web Locks support. The reply that
 sets its new cookie takes the old one. So `POST /api/pair/web` records the
 old session in `sessions.replaces`, and the server ends it at the first
 request to an account route that arrives with the new cookie. Until then the
@@ -122,7 +136,10 @@ A phone asks for a restore ticket and keeps it where its backup reaches,
 unlike its session token. A phone restored from that backup trades the
 ticket at `POST /api/restore` for a session and a ticket of its own. The old
 phone keeps working. The ticket is stored as a hash on the session it was
-given to, and works until that session ends or asks for another.
+given to. The restored phone’s first authenticated request consumes it
+in the same batch that activates the new session. The original phone can
+request a fresh ticket when `hasRestoreTicket` is false. Removing the
+original session or replacing the ticket also cancels a pending restore.
 
 Trading a ticket again removes a session made from it that was never used,
 because its reply was lost. A client must therefore use its new token before
@@ -142,8 +159,12 @@ and an origin check for logout.
 
 Accounts, devices and browser sessions all end after 150 days without
 use, because an account has no other way back in. A browser's cookie is
-renewed at most once a day by any request to an account route, save just
-after [a pairing](#leaving).
+renewed at most once a day by `GET /api/me` with `x-terminus-renew: 1`.
+The browser requests renewal only while holding a shared Web Lock.
+Without Web Locks, the website refuses Start and pairing and warns
+existing riders to pair another device before the cookie expires.
+[Pairing](#leaving) takes the same lock exclusively, so a delayed renewal
+cannot overwrite the new cookie.
 Device sessions use bearer tokens. `last_seen` normally changes at most
 once an hour, or at once when the reported client changes. A request with
 an API key counts as use of its account only while a device is still on it.
@@ -212,7 +233,8 @@ adding a table. Expired rows can wait for the next
 `sessions.paired` stay in the schema and nothing writes them.
 A feedback note can itself contain user-entered details. A report can also
 carry a contact line, kept in `feedback.reply_to`. It is shown on the
-dashboard and in the export, never in the alert email, analytics or logs.
+dashboard and in exports from the session that sent the report, never in
+the alert email, analytics or logs. Removing the session clears the link.
 
 [Idle cleanup](../../apps/api/src/ops/monitor.ts) removes anonymous
 accounts unused for 150 days. At most nine slices of 500 run per

@@ -292,8 +292,12 @@ struct SettingsAccountPane: View {
     static func message(_ way: SettingsModel.Leaving) -> String {
         switch way {
         case .unpair: L("Your timetable stays on your other devices. Pair again with a code from one of them.")
-        case .delete(others: true): L("This deletes your timetable, favourites and settings on all your devices. This cannot be undone.")
-        case .delete: L("This deletes your timetable, favourites and settings. This cannot be undone.")
+        case .delete(others: true):
+            L(
+                "This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone."
+            )
+        case .delete:
+            L("This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone.")
         }
     }
 }

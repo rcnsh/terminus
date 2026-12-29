@@ -115,11 +115,11 @@ final class OnboardingModel {
                 guard AppModel.shared.starting === self else { return false }
                 let made = try await Api(token: nil).anon(name: deviceName())
                 guard AppModel.shared.starting === self else {
-                    AppModel.shared.giveUp(made.token)
+                    AppModel.shared.giveUp(made.token, discardingSetup: true)
                     return false
                 }
                 guard AppModel.shared.signedIn(token: made.token, needsSetup: true, devices: 1, bySetup: true) else {
-                    AppModel.shared.giveUp(made.token)
+                    AppModel.shared.giveUp(made.token, discardingSetup: true)
                     Timings.drop(.accountReady)
                     accountFailure = AccountFailure(text: AppModel.notKept, outdated: false)
                     return false

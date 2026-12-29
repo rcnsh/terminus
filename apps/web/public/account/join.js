@@ -1,5 +1,17 @@
 import { html, useEffect, useRef, useState } from '../assets/ui.js';
-import { api, apiTagged, arriveSoon, isSameAccount, setClockPref, showAccountOf, t, unreachable, whenQuiet } from './dom.js';
+import {
+  accountNamed,
+  api,
+  apiTagged,
+  arriveSoon,
+  changeSession,
+  isSameAccount,
+  setClockPref,
+  showAccountOf,
+  t,
+  unreachable,
+  whenQuiet,
+} from './dom.js';
 
 const CODE_LENGTH = 6;
 export const codeIn = (text) =>
@@ -37,10 +49,20 @@ const asUnsure = (err) => Object.assign(err, { isUnsure: true });
 const unfinished = () => Object.assign(new Error(t('Pairing didn’t finish. Get a new code and try again.')), { isSpent: true });
 
 let pairing = null;
-export const pairWith = (code, was) => (pairing ??= join(code, was).finally(() => (pairing = null)));
+export const pairWith = (code, was) => (pairing ??= pairInTurn(code, was).finally(() => (pairing = null)));
+
+async function pairInTurn(code, was) {
+  await whenQuiet();
+  return changeSession(() => join(code, was), { pairing: true });
+}
 
 async function join(code, was) {
-  await whenQuiet();
+  const now = await whoIsHere();
+  const same = was && now ? isSameAccount(was, now) && was.sessionTag === now.sessionTag : was === now;
+  if (!same || accountNamed() !== (was?.accountTag ?? null)) {
+    location.reload();
+    throw unreachable();
+  }
   const lost = await api('/api/pair/web', { method: 'POST', body: { code } }).then(
     () => null,
     (err) => {
@@ -99,15 +121,16 @@ export function PairWithCode({ code: given = '', identify, hasTimetable, onBack 
 
   const check = (typed) =>
     during(async () => {
-      if (await arrivedAfterAll(await identify())) return true;
-      setMaker(await api('/api/pair/check', { method: 'POST', body: { code: typed } }));
+      const was = await identify();
+      if (await arrivedAfterAll(was)) return true;
+      const device = await api('/api/pair/check', { method: 'POST', body: { code: typed } });
+      setMaker({ ...device, was });
     });
 
   const pair = () =>
     during(async () => {
-      const was = await identify();
-      if (await arrivedAfterAll(was)) return true;
-      await openPaired(await pairWith(code, was));
+      if (await arrivedAfterAll(maker.was)) return true;
+      await openPaired(await pairWith(code, maker.was));
       return true;
     });
 

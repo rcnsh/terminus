@@ -56,6 +56,7 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.RestoreTicket
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
+import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Step
 import sh.rcn.terminus.StepTarget
@@ -388,12 +389,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true, pendingPair = null) }
         viewModelScope.launch {
-            var previous: String? = null
-            pairingStep {
-                val token = store.tokenRoom.before { Api(null).pair(code, deviceName()) }
-                previous = withContext(Dispatchers.IO) { store.pairWith(token) }
-            } ?: return@launch
-            previous?.let { Session.giveBack(getApplication(), it) }
+            val previous = store.token
+            val server = Servers.base
+            val installed =
+                pairingStep {
+                    val token = store.tokenRoom.before { Api(null).pair(code, deviceName(), server, replacing = previous != null) }
+                    val pending = previous?.let { withContext(Dispatchers.IO) { store.stageLogout(token, server) } }
+                    try {
+                        if (previous != null) Api(token).activatePairing(server)
+                        withContext(Dispatchers.IO) {
+                            Servers.base == server && store.pairWith(token, replacing = previous, pending = pending)
+                        }
+                    } finally {
+                        if (pending != null) Session.giveBack(getApplication(), pending)
+                    }
+                } ?: return@launch
+            if (!installed) return@launch _state.update { it.copy(pairing = false) }
             nowPaired()
         }
     }
@@ -406,6 +417,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: TokenNotKept) {
                 e.said()
+            } catch (e: ParseError) {
+                L.s(R.string.unexpected_answer).takeIf { !leftPairing }
             } catch (e: ApiError) {
                 e.message.takeIf { !leftPairing }
             } catch (e: Exception) {
@@ -444,7 +457,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val restored = store.tokenRoom.before { Api(null).restore(ticket, deviceName()) }
                     if (withContext(Dispatchers.IO) { store.restoreWith(restored) }) nowPaired()
-                    else Session.giveBack(getApplication(), restored.token)
+                    else withContext(Dispatchers.IO) { Session.giveBack(getApplication(), store.stageLogout(restored.token, Servers.base)) }
                     return@launch leaveRestore()
                 } catch (e: CancellationException) {
                     throw e
@@ -570,13 +583,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Waits.left()
         endAccount()
         Session.clearLocal(getApplication())
-        _state.value = UiState(paired = false)
-    }
-
-    fun unpair() {
-        Waits.left()
-        endAccount()
-        Session.signOut(getApplication())
         _state.value = UiState(paired = false)
     }
 

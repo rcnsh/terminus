@@ -8,6 +8,13 @@ final class AppModel {
 
     private(set) var paired: Bool
     var devices: Int? { didSet { Shared.defaults.set(devices, forKey: "devices") } }
+    @ObservationIgnored private(set) var deviceRevision = 0
+
+    func lastDevice() {
+        deviceRevision += 1
+        devices = 1
+    }
+
     var sharesTimetable: Bool { (devices ?? 1) > 1 }
     var needsSetup: Bool { didSet { Shared.defaults.set(needsSetup, forKey: "needsSetup") } }
     private var setupUnknown: Bool { didSet { Shared.defaults.set(setupUnknown, forKey: "setupUnknown") } }
@@ -21,6 +28,7 @@ final class AppModel {
     private(set) var restoring: Restoring?
     @ObservationIgnored private var tradingTicket = false
     @ObservationIgnored private var ticketDue = true
+    @ObservationIgnored private var checkKeptTicket = true
     private(set) var session = 0
     private(set) var visit = 0
     private(set) var starting: OnboardingModel?
@@ -230,6 +238,7 @@ final class AppModel {
                 Task { await SignOuts.resume() }
                 self?.checkToken()
                 self?.ticketDue = true
+                self?.checkKeptTicket = true
                 self?.dropEarlierDays()
                 self?.askOnReturn()
             }
@@ -331,24 +340,29 @@ final class AppModel {
         return true
     }
 
-    private func keepUntried(_ token: String, replacing old: String? = nil) -> Bool {
-        let oldIsUntried = old.map(Owner.untried.names) ?? false
+    private func keepUntried(_ token: String) -> Bool {
         Owner.untried.set(token)
-        if let old { TokenStore.keepEnded(old) }
         if TokenStore.save(token) { return true }
-        if let old { TokenStore.dropEnded(old) }
-        if oldIsUntried, let old { Owner.untried.set(old) } else { Owner.untried.forget() }
+        Owner.untried.forget()
         return false
     }
 
-    func pairedWith(_ token: String) -> Bool {
+    func pairedWith(_ token: String, account: Me?) -> Bool {
         let old = tokenHeld == token ? nil : tokenHeld
-        guard keepUntried(token, replacing: old) else { return false }
-        takeUpAnother(token, needsSetup: nil)
+        guard old == nil || account != nil else { return false }
+        if let old, !SignOuts.stage(old, replaced: true) { return false }
+        let saved = TokenStore.save(token)
+        if let old { finishStaging(old, retiring: saved) }
+        guard saved else { return false }
+        takeUpAnother(token, needsSetup: account.map { $0.onboarding != nil }, devices: account?.devices, checked: account != nil)
         tab = .now
         WatchLink.shared.accountChanged(token: token)
-        if let old { giveUp(old) }
         return true
+    }
+
+    func finishStaging(_ token: String, retiring: Bool) {
+        SignOuts.finishStaging(token, retiring: retiring)
+        if retiring { Background.schedule() }
     }
 
     func restore() async {
@@ -396,13 +410,13 @@ final class AppModel {
         openAccount(TokenStore.read())
     }
 
-    private func takeUpAnother(_ token: String, needsSetup: Bool?, devices: Int? = nil) {
+    private func takeUpAnother(_ token: String, needsSetup: Bool?, devices: Int? = nil, checked: Bool = false) {
         setAdded([])
         destinations = []
-        takeUp(token, needsSetup: needsSetup, devices: devices)
+        takeUp(token, needsSetup: needsSetup, devices: devices, checked: checked)
     }
 
-    func takeUp(_ token: String, needsSetup: Bool? = false, devices: Int? = nil, bySetup: Bool = false) {
+    func takeUp(_ token: String, needsSetup: Bool? = false, devices: Int? = nil, bySetup: Bool = false, checked: Bool = false) {
         if paired, let tokenHeld, tokenHeld != token { TripSync.signedOut(tokenHeld) }
         hold(token)
         if !bySetup { (setupID, visit) = (setupID + 1, visit + 1) }
@@ -419,7 +433,7 @@ final class AppModel {
         if self.needsSetup { return }
         Task { await MapModel.shared.loadProfile() }
         Task { await load(restart: true) }
-        Task { await refreshMe() }
+        if !checked { Task { await refreshMe() } }
     }
 
     func checkToken() {
@@ -442,6 +456,7 @@ final class AppModel {
         note = nil
         signalling = false
         askingMe = false
+        checkKeptTicket = false
         todayState.forgetAccount()
         KeptDay.forgetAccount()
         openBuses = nil
@@ -486,9 +501,9 @@ final class AppModel {
         if let token { giveUp(token) }
     }
 
-    func giveUp(_ token: String) {
+    func giveUp(_ token: String, discardingSetup: Bool = false) {
         guard token != TokenStore.read() else { return }
-        SignOuts.send(token)
+        SignOuts.send(token, replaced: discardingSetup)
         Background.schedule()
     }
 
@@ -522,12 +537,13 @@ final class AppModel {
     func refreshMe() async {
         guard let token, !askingMe else { return }
         askingMe = true
-        defer { askingMe = false }
         let gen = session
+        let revision = deviceRevision
+        defer { if gen == session { askingMe = false } }
         do {
-            let me = try await Api(token: token).me()
+            let me = try await RestoreTicket.checkAccount(token)
             guard gen == session else { return }
-            devices = me.devices
+            if revision == deviceRevision { devices = me.devices }
             if me.onboarding != nil, !needsSetup { Timings.dropAll() }
             needsSetup = me.onboarding != nil
             setupUnknown = false
@@ -702,9 +718,19 @@ final class AppModel {
             error = nil
             updateRequired = false
             Task { await SettingsModel.shared.prepare() }
-            if ticketDue {
+            if ticketDue || RestoreTicket.replacingFor == token {
                 ticketDue = false
-                RestoreTicket.ask(for: token)
+                if checkKeptTicket, !setupUnknown, RestoreTicket.isMine {
+                    Task {
+                        do {
+                            _ = try await RestoreTicket.checkAccount(token)
+                        } catch {
+                            if gen == session { ticketDue = true }
+                        }
+                    }
+                } else {
+                    RestoreTicket.ask(for: token)
+                }
             }
         } catch let e as ApiError where e.status == 401 && !e.updateRequired {
             if gen == session { rejected(token) }

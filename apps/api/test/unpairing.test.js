@@ -12,7 +12,6 @@ import {
   cookieOf,
   joinInBrowser,
   joinWith,
-  naming,
   pairWatch,
   redeem,
   redeemInBrowser,
@@ -36,7 +35,9 @@ test('unpairing one of several devices ends that one and leaves the setup to the
   assert.deepEqual([w.users().length, w.cleared], [1, []]);
 });
 
-test('the last device to leave takes the setup with it, its trip and any Watch', async () => {
+const replace = (w, by) => w.ask('/api/auth/logout?replaced=1', by, 'POST');
+
+test('only an explicit replacement can retire the last device, its trip and any Watch', async () => {
   for (const start of [async (w) => ({ token: await startOn(w.env) }), async (w) => ({ cookie: await cookieFor(w.env) })]) {
     const w = world();
     const first = await start(w);
@@ -47,7 +48,9 @@ test('the last device to leave takes the setup with it, its trip and any Watch',
     await unpair(w, first);
     assert.deepEqual(w.users(), [user], 'one device is left');
     assert.equal(await status(w, watch), 200);
-    await unpair(w, phone);
+    assert.equal((await unpair(w, phone)).status, 409);
+    assert.equal(await status(w, watch), 200);
+    await replace(w, phone);
     assert.deepEqual(w.everything(), [[], [], [], []]);
     assert.deepEqual(w.cleared, [user]);
     assert.equal(await status(w, watch), 401, 'a Watch never keeps a setup');
@@ -61,18 +64,22 @@ test('an expired device does not keep a setup', async () => {
   await joinInBrowser(w.env, phone);
   w.db._db.prepare("UPDATE sessions SET last_seen = last_seen - ? WHERE name = 'MacBook'").run(151 * DAY);
   w.db.exec("UPDATE sessions SET expires = 1 WHERE kind = 'web'");
-  await unpair(w, phone);
+  assert.equal((await unpair(w, phone)).status, 409);
+  assert.equal(await status(w, phone), 200);
+  await replace(w, phone);
   assert.deepEqual(w.users(), []);
 });
 
-test('two devices leaving at once leave no setup behind', async () => {
+test('two ordinary unpairs at once leave one working device', async () => {
   const w = world();
   const phone = { token: await startOn(w.env) };
   const [user] = w.users();
   const mac = { token: await joinWith(w.env, phone, MAC, 'MacBook') };
-  await overlapping(w, [() => unpair(w, phone), () => unpair(w, mac)]);
-  assert.deepEqual(w.everything(), [[], [], [], []]);
-  assert.deepEqual(w.cleared, [user]);
+  const got = await overlapping(w, [() => unpair(w, phone), () => unpair(w, mac)]);
+  assert.deepEqual(got.map((r) => r.status).toSorted(), [200, 409]);
+  assert.deepEqual([await status(w, phone), await status(w, mac)].toSorted(), [200, 401]);
+  assert.deepEqual(w.users(), [user]);
+  assert.deepEqual(w.cleared, []);
 });
 
 test('a Watch that leaves goes alone', async () => {
@@ -149,18 +156,31 @@ test('any device can delete the setup from all of them, one that joined it too',
   }
 });
 
-test('of a device deleting the setup and one just removed from it, only the one still on it decides', async () => {
-  const w = world();
-  const phone = { token: await startOn(w.env) };
-  const mac = { token: await joinWith(w.env, phone, MAC, 'MacBook') };
-  const id = await idOf(w, mac);
-  const got = await overlapping(w, [() => w.ask(`/api/me/devices/${id}`, phone, 'DELETE'), () => w.ask('/api/me', mac, 'DELETE')]);
-  assert.deepEqual(
-    got.map((r) => r.status),
-    [200, 401],
-  );
-  assert.equal(await status(w, phone), 200);
-  assert.deepEqual(w.cleared, []);
+test('a Mac can delete the setup only if its write beats the phone removing it', async () => {
+  for (const removeFirst of [true, false]) {
+    const w = world();
+    const phone = { token: await startOn(w.env) };
+    const mac = { token: await joinWith(w.env, phone, MAC, 'MacBook') };
+    const id = await idOf(w, mac);
+    const [user] = w.users();
+    const remove = () => w.ask(`/api/me/devices/${id}`, phone, 'DELETE');
+    const erase = () => w.ask('/api/me', mac, 'DELETE');
+    const [first, second] = removeFirst ? [remove, erase] : [erase, remove];
+    const { batch } = w.db;
+    let winner;
+    w.db.batch = async (statements) => {
+      w.db.batch = batch;
+      winner = await first();
+      return batch(statements);
+    };
+    const late = await second();
+    assert.equal(winner.status, 200);
+    assert.equal(late.status, 401);
+    assert.equal(await status(w, mac), 401);
+    assert.equal(await status(w, phone), removeFirst ? 200 : 401);
+    assert.deepEqual(w.users(), removeFirst ? [user] : []);
+    assert.deepEqual(w.cleared, removeFirst ? [] : [user]);
+  }
 });
 
 test('a leaving that fails in the database changes nothing', async () => {
@@ -170,7 +190,7 @@ test('a leaving that fails in the database changes nothing', async () => {
   w.db.exec("CREATE TRIGGER broken BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'no'); END");
   const { error } = console;
   console.error = () => {};
-  const { status: said } = await unpair(w, phone).finally(() => (console.error = error));
+  const { status: said } = await replace(w, phone).finally(() => (console.error = error));
   assert.equal(said, 500);
   assert.deepEqual([w.everything(), w.cleared], [before, []]);
 });
@@ -182,7 +202,7 @@ test('an app that paired elsewhere ends its old setup with its old token, and no
   const mac = { token: await startOn(w.env, MAC, 'MacBook') };
   const joined = { token: await joinWith(w.env, mac, IPHONE, 'iPhone') };
   assert.equal(await status(w, old), 200, 'until it says so');
-  await unpair(w, old);
+  await replace(w, old);
   assert.equal(await status(w, joined), 200);
   assert.ok(!w.users().includes(left));
   assert.deepEqual(w.cleared, [left]);
@@ -287,7 +307,7 @@ test('a browser whose pairing reply was lost goes on renewing its old cookie', a
   const w = world();
   const { old } = await pairingBrowser(w);
   w.at(2 * DAY);
-  assert.match((await w.ask('/api/me/profile', old)).cookie, /Max-Age=12960000/);
+  assert.match((await w.ask('/api/me', { ...old, headers: { 'x-terminus-renew': '1' } })).cookie, /Max-Age=12960000/);
 });
 
 test('a slow reply does not put the old cookie back just after the browser has paired', async () => {
@@ -296,7 +316,7 @@ test('a slow reply does not put the old cookie back just after the browser has p
   const old = { cookie: await cookieFor(w.env) };
   w.at(2 * DAY);
   assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 200);
-  const late = await w.ask('/api/me/profile', old);
+  const late = await w.ask('/api/me', { ...old, headers: { 'x-terminus-renew': '1' } });
   assert.deepEqual([late.status, late.cookie], [200, null]);
 });
 
@@ -345,9 +365,9 @@ test('a browser that pairs into the setup it is on is listed once and keeps it',
 });
 
 test('a setup’s trip is cleared after its rows, and though nobody waits for the reply', async () => {
-  for (const leave of [(by) => ['POST', '/api/auth/logout', by], (by) => ['DELETE', '/api/me', by]]) {
+  for (const leave of [() => ['POST', '/api/auth/logout?replaced=1'], () => ['DELETE', '/api/me']]) {
     const w = world();
-    const cookie = await cookieFor(w.env);
+    const token = await startOn(w.env);
     const [user] = w.users();
     const reached = Promise.withResolvers();
     const go = Promise.withResolvers();
@@ -360,7 +380,7 @@ test('a setup’s trip is cleared after its rows, and though nobody waits for th
     };
     const [method, path] = leave();
     const ctx = makeCtx();
-    const reply = worker.fetch(new Request(BASE + path, { method, headers: await naming(w.env, { cookie }) }), w.env, ctx);
+    const reply = worker.fetch(new Request(BASE + path, { method, headers: { authorization: `Bearer ${token}` } }), w.env, ctx);
     await reached.promise;
     assert.deepEqual([w.users(), w.cleared], [[user], []], 'its rows first');
     let over = false;
@@ -371,5 +391,38 @@ test('a setup’s trip is cleared after its rows, and though nobody waits for th
     await rest;
     assert.deepEqual([w.users(), w.cleared], [[], [user]], path);
     await reply;
+  }
+});
+
+test('a last browser keeps its cookie, even on a replacement request', async () => {
+  const w = world();
+  const browser = { cookie: await cookieFor(w.env), headers: { 'accept-language': 'zh-CN' } };
+  for (const send of [unpair, replace]) {
+    const got = await send(w, browser);
+    assert.deepEqual([got.status, got.cookie], [409, null]);
+    assert.match(got.body.error, /课表/);
+    assert.equal(await status(w, browser), 200);
+  }
+});
+
+test('a cookie never requests app replacement even if it contains a device token', async () => {
+  const w = world();
+  const token = await startOn(w.env);
+  const response = await replace(w, { cookie: `__Host-tm_s=${token}` });
+  assert.equal(response.status, 409);
+  assert.equal(await status(w, { token }), 200);
+});
+
+test('a delayed read outside the browser lock cannot overwrite the cookie after pairing', async () => {
+  for (const path of ['/api/me/profile', '/api/me', '/api/me/next']) {
+    const w = world();
+    const phone = { token: await startOn(w.env) };
+    const old = { cookie: await cookieFor(w.env) };
+    w.at(2 * DAY);
+    const late = await w.ask(path, old);
+    const joined = { cookie: cookieOf(await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)) };
+    assert.equal(await status(w, joined), 200);
+    assert.equal(late.cookie, null, path);
+    assert.equal(await status(w, old), 401);
   }
 });

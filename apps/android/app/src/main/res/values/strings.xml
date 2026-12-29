@@ -584,6 +584,8 @@
     <string name="unpair_phone">Unpair this phone</string>
     <string name="unpair_phone_title">Unpair this phone?</string>
     <string name="unpair_text">Your timetable stays on your other devices. Pair again with a code from one of them.</string>
+    <string name="unpair_last_device">This is your only device. Pair another device first to keep your timetable.</string>
+    <string name="delete_api_keys">Any API keys you created will stop working.</string>
     <string name="delete_data">Delete my data</string>
     <string name="delete_data_title">Delete my data?</string>
     <string name="delete_data_text">This deletes your timetable, favourites and settings. This cannot be undone.</string>

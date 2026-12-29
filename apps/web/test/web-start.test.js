@@ -5,6 +5,7 @@ import NEW_PROFILE from '../../../fixtures/setup/profile.json' with { type: 'jso
 import { CAMPUS } from './_campus.mjs';
 import { CARD, drawn, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
+import { web } from './_web.mjs';
 import { settle } from './_dom.mjs';
 
 const MADE = {
@@ -1556,3 +1557,48 @@ test('a setting is not carried over to the account the browser has moved to', as
   assert.match(document.body.textContent, /Not saved\. Nothing was changed/);
   assert.equal(s.reloads(), 1);
 });
+
+test('Start in a signed-out tab waits for another tab to verify its pairing cookie', async () => {
+  let paired = false;
+  const s = await openAccount({ me: async () => (paired ? Response.json(SET_UP) : Response.json({}, { status: 401 })) });
+  const other = await web('account/join.js');
+  const pairing = other.pairWith('ABC234', null);
+  await drawn();
+  const [request] = s.of('/api/pair/web');
+  assert.ok(request);
+  await s.tapStart();
+  assert.equal(s.accounts().length, 0);
+  paired = true;
+  await request.answer({ ok: true });
+  assert.equal((await pairing).accountTag, SET_UP.accountTag);
+  await settle(20);
+  assert.equal(s.accounts().length, 1);
+  await s.accounts()[0].answer({ otherAccount: true }, 412);
+  assert.equal(s.reloads(), 1);
+});
+
+for (const locks of [
+  undefined,
+  {
+    request: async () => {
+      throw new DOMException('blocked', 'SecurityError');
+    },
+  },
+]) {
+  test(`Start refuses to create a setup with ${locks ? 'blocked' : 'missing'} Web Locks`, async () => {
+    const s = await openAccount();
+    Object.defineProperty(navigator, 'locks', { value: locks });
+    await s.tapStart();
+    assert.equal(s.accounts().length, 0);
+    assert.match(s.$('.welcome .form-error').textContent, /Try another browser/);
+  });
+
+  test(`an existing session warns about expiry with ${locks ? 'blocked' : 'missing'} Web Locks`, async () => {
+    const s = await openAccount({ me: SET_UP, search: '' });
+    Object.defineProperty(navigator, 'locks', { value: locks });
+    const dom = await s.load('account/dom.js');
+    assert.equal((await dom.api('/api/me')).accountTag, SET_UP.accountTag);
+    const { toastText } = await s.load('account/profile.js');
+    assert.match(toastText.get()?.text ?? '', /Pair another device/);
+  });
+}

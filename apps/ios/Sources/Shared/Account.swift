@@ -2,9 +2,10 @@ import Foundation
 
 struct Me: Decodable, Sendable {
     let devices: Int?
+    let hasRestoreTicket: Bool?
     let onboarding: String?
-    let needsReimport: Bool?
-    let term: String?
+    var needsReimport: Bool?
+    var term: String?
 }
 
 struct PairMaker: Decodable, Sendable {
@@ -18,6 +19,7 @@ struct Device: Decodable, Identifiable, Hashable, Sendable {
     let platform: String?
     let watch: Bool?
     var phone: String? = nil
+    var installing: Bool? = nil
     let lastSeen: Double?
     let current: Bool?
 }

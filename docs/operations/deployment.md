@@ -18,6 +18,7 @@ website for that site. Installed apps have a [separate release](releases.md).
 
 ## Deploy and verify
 
+Before deploying migration 0033, follow the [reset procedure](#removal-of-email-sign-in).
 Run the command for **one** site from `apps/api`. Use `pnpm run deploy`
 because `pnpm deploy` is pnpm's own command.
 
@@ -57,7 +58,8 @@ edit applied SQL. Try each step on beta first, with a separate deploy per step.
    old shape, drop it in a later migration with a `-- contract:` line.
    Check foreign-key cascades before rebuilding a table.
 
-If applying by hand, run `pnpm exec cf d1 migrations apply <db-id>` first.
+Only apply migrations by hand **after** the [first deploy with migration 0033](#removal-of-email-sign-in).
+Use `pnpm exec cf d1 migrations apply <db-id>`.
 Once applied to **either** database, from `apps/api/migrations` append
 `shasum -a 256 <file> >> ../test/fixtures/migrations.sha256`.
 [Deploy tests](../../apps/api/test/deploy.test.js) check the sequence,
@@ -117,17 +119,81 @@ again at step 1 on the next rollout.
 
 ### Removal of email sign-in
 
-Migration 0028 drops the tables behind
-[email sign-in](../adr/0041-no-email-addresses.md) before the new Worker
-is live. Until the deploy finishes, the old Worker fails email sign-in,
-account deletion, the data export, signing out everywhere, the dashboard
-and parts of the cron. If the deploy fails, fix it and deploy again rather
-than leaving the old Worker running.
+[Decision 0041](../adr/0041-no-email-addresses.md) requires an empty
+start **once per site**, beta first. This includes a site already on 0031.
+Dropping sign-in tables leaves addresses in `users.email` and keeps old
+sessions valid. The reset invalidates all sessions, Watch pairings, API
+keys and restore tickets. Riders must set up again. Get approval for the
+site and outage before deleting anything.
+Rehearse with `node --test apps/api/test/deploy.test.js` from the root.
 
-Before rolling back past 0028, recreate the seven tables it drops, empty,
-as [the earlier migrations](../../apps/api/migrations/) leave them. Before
-rolling back to a build that requires Turnstile, also restore its secret and
-check the [site requirements](../adr/0034-the-website-has-no-human-check.md).
+1. From `apps/api`, match the live Worker's D1 and KV bindings to
+   [the site](configuration.md#choose-the-site) and [the config](../../apps/api/cloudflare.config.ts).
+   Run `pnpm exec cf d1 get <db-id>` and check the UUID and name
+   (`terminus-beta-2` on beta, `terminus` on stable). Check the latest
+   migration and counts without printing personal data.
+
+   ```sh
+   pnpm exec cf d1 query <db-id> --sql "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1"
+   pnpm exec cf d1 query <db-id> --sql "SELECT count(*) AS riders, count(email) AS emails, (SELECT count(*) FROM sessions) AS sessions FROM users"
+   ```
+
+   If 0033 is applied, **skip the reset**. Check `SELECT count(*) FROM clean_start`
+   and follow the recovery advice below if it is zero.
+2. Set the site's [minimum client versions](configuration.md#oldest-app-still-served)
+   for `android`, `mac` and `ios` to **4.0.0-beta.3 on beta** and **4.0.0
+   on stable**. A release minimum blocks its own betas. Watch sends
+   `ios-watch/<version>` and uses the `ios` minimum. Allow for propagation.
+   The minimum alone cannot stop writes.
+3. Block requests at the edge for that site, including old aliases and
+   preview routes. Allow only the deploy machine for verification and
+   stop any clients on it. Verify the block from outside. Pause that
+   Worker's cron triggers, allow up to 15 minutes to propagate and drain
+   requests, background work and in-flight pushes. Check for ongoing
+   writes before continuing. A dormant Trip object can keep its day
+   until its Singapore midnight alarm. After reset, old IDs have no
+   sessions, push audience or parent row for new trip writes. Check
+   for failed expiry alarms after midnight.
+4. Recheck the database ID. Run this **manual**, destructive step once.
+   D1 cascades the deletion to all rider tables, including Watch sessions,
+   reports and trips. Repeat the count query and require three zeroes.
+
+   ```sh
+   pnpm exec cf d1 query <db-id> --sql "$(cat scripts/deploy/reset-riders.sql)"
+   ```
+
+   In that site's KV remove old rider cursors and retries (`trips:armed`,
+   `trips:retry`, `term:reminded`, `term:retry`) and any remaining sign-in
+   keys with prefixes `code:`, `held:`, `mail:`, `mailhour:`, `wrongcodes:`.
+   Keep operator passkeys, settings, calendars and unrelated data.
+5. [Deploy and verify](#deploy-and-verify) with traffic still blocked.
+   Never run raw migrations across this boundary. Migration 0028 drops
+   the sign-in tables before 0033 checks the remaining rider tables.
+   [The deploy script](../../apps/api/scripts/deploy/deploy.mjs) checks
+   users **before** migrations and verifies the empty start around Worker
+   publication. Require `SELECT deployed FROM clean_start` to return
+   one row with `1`. Beta smoke can now create a fresh setup. Verify the
+   deployed commit, restored triggers, rejected old sessions and HTTP 426
+   for an old identified client on a protected route with a valid new
+   session. Check a supported build works. Allow propagation time for
+   both Worker and trigger changes. Keep traffic blocked until the old
+   Worker has stopped serving requests.
+
+On failure keep traffic blocked. An empty marker table means publication is
+unconfirmed. Check the serving commit and counts. If empty, fix and retry
+the guarded deploy. If rows appeared, stop and identify their origin before
+any further deletion. The reset SQL refuses to delete once 0033 exists.
+With `deployed = 1`, retry verification or deploy normally and keep all
+new setups. Fix forward. Never restore a pre-reset database into service
+or roll back to a Worker from before this reset.
+
+The retired `terminus-beta` D1 database is a separate copy. Confirm it
+has no bindings, check its ID against the old config and get separate
+approval to delete it. Verify removal. The active reset cannot erase that
+copy, old email, logs, analytics or Cloudflare recovery history. D1 Time
+Travel and Durable Object recovery data can survive until their retention
+windows expire. Record what remains and verify expiry before claiming
+erasure.
 
 ### Visit counter
 

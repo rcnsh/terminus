@@ -19,7 +19,10 @@ class QuietWork(
         return none()
     }
 
-    override fun enqueueUniqueWork(name: String, policy: ExistingWorkPolicy, requests: List<OneTimeWorkRequest>): Operation = none()
+    override fun enqueueUniqueWork(name: String, policy: ExistingWorkPolicy, requests: List<OneTimeWorkRequest>): Operation {
+        if (name.startsWith(sh.rcn.terminus.Store.KEY_LOGOUT)) queued += requests
+        return none()
+    }
 
     override fun enqueueUniquePeriodicWork(name: String, policy: ExistingPeriodicWorkPolicy, request: PeriodicWorkRequest): Operation =
         none()
@@ -29,14 +32,14 @@ class QuietWork(
     companion object {
         val queued = java.util.Collections.synchronizedList(mutableListOf<WorkRequest>())
 
-        fun params(input: Data): WorkerParameters {
+        fun params(input: Data, attempts: Int = 0): WorkerParameters {
             val direct = java.util.concurrent.Executor { it.run() }
             return WorkerParameters(
                 java.util.UUID.randomUUID(),
                 input,
                 emptyList(),
                 WorkerParameters.RuntimeExtras(),
-                0,
+                attempts,
                 0,
                 direct,
                 kotlin.coroutines.EmptyCoroutineContext,

@@ -714,12 +714,14 @@ private fun YourData(state: AccountState, account: AccountViewModel, main: MainV
         }
     }
     Group(null) {
-        for (way in Leave.offered(state.deviceCount)) {
-            if (way == Leave.Unpair) {
-                LinkRow(stringResource(DeviceKind.word(R.string.unpair_phone)), { leaving = way })
-                RowDivider()
-            } else LinkRow(stringResource(R.string.delete_data), { leaving = way }, color = MaterialTheme.colorScheme.error)
-        }
+        if (state.ending) CircularProgressIndicator(Modifier.padding(16.dp))
+        else
+            for (way in Leave.offered(state.deviceCount)) {
+                if (way == Leave.Unpair) {
+                    LinkRow(stringResource(DeviceKind.word(R.string.unpair_phone)), { leaving = way })
+                    RowDivider()
+                } else LinkRow(stringResource(R.string.delete_data), { leaving = way }, color = MaterialTheme.colorScheme.error)
+            }
     }
     when (leaving) {
         Leave.Unpair ->
@@ -730,19 +732,20 @@ private fun YourData(state: AccountState, account: AccountViewModel, main: MainV
                 onDismiss = { leaving = null },
             ) {
                 leaving = null
-                main.unpair()
-                account.reset()
-                onLeft()
+                account.leaveAccount(Leave.Unpair) {
+                    main.signedOut()
+                    onLeft()
+                }
             }
         Leave.Delete ->
             ConfirmDialog(
                 stringResource(R.string.delete_data_title),
-                stringResource(Leave.deletes(state.deviceCount)),
+                stringResource(Leave.deletes(state.deviceCount)) + "\n\n" + stringResource(R.string.delete_api_keys),
                 stringResource(R.string.delete),
                 onDismiss = { leaving = null },
             ) {
                 leaving = null
-                account.deleteAccount {
+                account.leaveAccount(Leave.Delete) {
                     main.signedOut()
                     onLeft()
                 }

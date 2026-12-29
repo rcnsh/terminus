@@ -184,6 +184,7 @@ enum TokenStore {
     private struct Ended: Codable {
         let token: String
         let base: String
+        let replaced: Bool?
     }
 
     private static func endedQuery(_ extra: [CFString: Any]) -> CFDictionary {
@@ -196,24 +197,28 @@ enum TokenStore {
         SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    static func keepEnded(_ token: String) {
-        guard let data = try? JSONEncoder().encode(Ended(token: token, base: home(of: token) ?? Api.base)) else { return }
-        SecItemAdd(
+    @discardableResult
+    static func keepEnded(_ token: String, replaced: Bool = false) -> Bool {
+        let item = Ended(token: token, base: home(of: token) ?? Api.base, replaced: replaced)
+        guard let data = try? JSONEncoder().encode(item) else { return false }
+        return keychain.add(
             endedQuery([
                 kSecAttrAccount: endedName(token), kSecValueData: data,
                 kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            ]), nil)
+            ])) == errSecSuccess
     }
 
-    static var ended: [String] {
+    static var ended: [String] { Array(endedSessions.keys) }
+
+    static var endedSessions: [String: Bool] {
         var out: CFTypeRef?
         guard SecItemCopyMatching(endedQuery([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitAll]), &out) == errSecSuccess else {
-            return []
+            return [:]
         }
-        return (out as? [Data] ?? []).compactMap { data in
-            guard let kept = try? JSONDecoder().decode(Ended.self, from: data) else { return nil }
+        return (out as? [Data] ?? []).reduce(into: [:]) { sessions, data in
+            guard let kept = try? JSONDecoder().decode(Ended.self, from: data) else { return }
             came(kept.token, from: kept.base)
-            return kept.token
+            sessions[kept.token] = kept.replaced == true
         }
     }
 

@@ -569,6 +569,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'only a phone can use a restore ticket': '只有手机可以使用恢复凭证',
   'that restore ticket no longer works': '这个恢复凭证已失效',
   'do this on your iPhone': '请在 iPhone 上操作',
+  'only this device has your timetable now': '现在只有这台设备有你的课表',
   'this is the device you are using: unpair it instead': '这是你正在使用的设备：请改用取消配对',
   'send the profile as JSON': '请以 JSON 发送资料',
   'that is too much to save: remove some classes or favourites, or shorten their names, then try again':

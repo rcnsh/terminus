@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { makeAnalytics } from './_stubs.mjs';
 import { makeEmail } from './_d1.mjs';
-import { cookieFor, send, startOn } from './_caller.mjs';
+import { cookieFor, joinInBrowser, send, startOn } from './_caller.mjs';
 import { withWatch, world } from './_setups.mjs';
 
 const CONTACT = '@kentridge on Telegram';
@@ -74,6 +74,19 @@ test('a report and its contact line go with the setup', async () => {
   const phone = { token: await startOn(w.env) };
   await w.report(phone, { contact: CONTACT });
   assert.equal(w.rows('SELECT reply_to AS contact FROM feedback')[0].contact, CONTACT);
-  await w.ask('/api/auth/logout', phone, 'POST');
+  await w.ask('/api/me', phone, 'DELETE');
   assert.equal(w.rows('SELECT 1 FROM feedback').length, 0);
+});
+
+test('only the reporting session exports its contact even if another device pairs later', async () => {
+  const w = reporting();
+  const phone = { token: await startOn(w.env) };
+  await w.report(phone, { contact: CONTACT });
+  const browser = { cookie: await joinInBrowser(w.env, phone) };
+  const contact = async (by) => (await w.ask('/api/me/export', by)).body.feedback[0].contact;
+  assert.equal(await contact(browser), null);
+  assert.equal(await contact(phone), CONTACT);
+  await w.ask('/api/auth/logout', phone, 'POST');
+  assert.equal(await contact(browser), null);
+  assert.equal(w.rows('SELECT reply_to FROM feedback')[0].reply_to, CONTACT);
 });

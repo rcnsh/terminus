@@ -632,6 +632,8 @@ struct Device: Decodable, Identifiable, Hashable {
     let platform: String?
     var watch: Bool? = nil
     var phone: String? = nil
+    var installing: Bool? = nil
+    var created: Double? = nil
     let lastSeen: Double?
     let current: Bool?
 }
@@ -819,9 +821,13 @@ struct Api {
 
     static let client = "mac/\(version ?? "dev")"
 
-    func pair(code: String, name: String) async throws -> String {
-        struct R: Decodable { let token: String }
+    func pair(code: String, name: String, replacing: Bool) async throws -> String {
+        struct R: Decodable {
+            let token: String
+            let activate: Bool?
+        }
         let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name, "platform": "mac"])
+        guard !replacing || r.activate == true else { throw URLError(.cannotParseResponse) }
         return r.token
     }
 
@@ -903,9 +909,13 @@ struct Api {
         }
     }
 
-    func pairCode() async throws -> String {
-        struct R: Decodable { let code: String }
-        return try JSONDecoder().decode(R.self, from: await send("POST", "/api/me/pair-code", json: Data("{}".utf8))).code
+    struct PairCode: Decodable {
+        let code: String
+        let issuedAt: Double?
+    }
+
+    func pairCode() async throws -> PairCode {
+        try JSONDecoder().decode(PairCode.self, from: await send("POST", "/api/me/pair-code", json: Data("{}".utf8)))
     }
 
     func devices() async throws -> [Device] {
@@ -942,6 +952,11 @@ struct Api {
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         req.httpMethod = "HEAD"
         _ = try? await URLSession.shared.data(for: req)
+    }
+
+    func activatePairing() async throws {
+        let account: Me = try await request("GET", "/api/me", query: [URLQueryItem(name: "activate", value: "1")])
+        guard let devices = account.devices, (1...5).contains(devices) else { throw URLError(.cannotParseResponse) }
     }
 
     func me() async throws -> Me {
@@ -988,9 +1003,9 @@ struct Api {
         return r.version
     }
 
-    func logout() async throws {
-        struct R: Decodable {}
-        let _: R = try await request("POST", "/api/auth/logout", body: [:])
+    func logout(replaced: Bool, discard: Bool = false) async throws {
+        let query = replaced || discard ? [URLQueryItem(name: replaced ? "replaced" : "discard", value: "1")] : []
+        _ = try await send("POST", "/api/auth/logout", query: query, json: Data("{}".utf8))
     }
 
     static func coords(_ lat: Double?, _ lon: Double?, _ acc: Double? = nil) -> [URLQueryItem] {

@@ -51,6 +51,90 @@ private let (made, other) = ("restored-token", "other-token")
         XCTAssertEqual(FakeServer.asked(FakeServer.ticket).map(\.token), [other])
     }
 
+    func testOnlyAnExplicitlySpentTicketIsReplaced() async {
+        app.signedIn(token: other)
+        await FakeServer.quiet()
+        FakeServer.forget()
+        FakeServer.reply(FakeServer.me, .init(body: #"{"hasRestoreTicket":true}"#))
+        await settings.refresh()
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(FakeServer.ticket), [])
+        FakeServer.reply(FakeServer.me, .init(body: #"{"hasRestoreTicket":false}"#))
+        FakeServer.reply(FakeServer.ticket, .init(body: #"{"ticket":"renewed"}"#))
+        await settings.refresh()
+        await FakeServer.until("renewed") { RestoreTicket.read() == "renewed" }
+        XCTAssertEqual(FakeServer.asked(FakeServer.ticket).map(\.token), [other])
+    }
+
+    func testAnOldAccountReplyCannotReplaceTheFreshTicket() async {
+        app.signedIn(token: other)
+        await FakeServer.quiet()
+        FakeServer.forget()
+        FakeServer.hold(FakeServer.me)
+        FakeServer.reply(FakeServer.me, .init(body: #"{"hasRestoreTicket":false}"#))
+        let earlier = Task { await settings.refresh() }
+        await FakeServer.until("first") { FakeServer.waiting(FakeServer.me) == 1 }
+        let later = Task { await app.refreshMe() }
+        await FakeServer.until("both") { FakeServer.waiting(FakeServer.me) == 2 }
+        FakeServer.release(FakeServer.me, nth: 1)
+        await later.value
+        await FakeServer.quiet()
+        FakeServer.release(FakeServer.me)
+        await earlier.value
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(FakeServer.ticket).count, 1)
+    }
+
+    func testNowRechecksTheKeptTicketOnReturnWithoutOpeningSettings() async {
+        app.signedIn(token: other)
+        await FakeServer.quiet()
+        FakeServer.forget()
+        FakeServer.reply(FakeServer.me, .init(body: #"{"devices":2,"hasRestoreTicket":false}"#))
+        FakeServer.reply(FakeServer.ticket, .init(body: #"{"ticket":"renewed"}"#))
+        let launched = AppModel()
+        await launched.load()
+        await FakeServer.until("renewed") { RestoreTicket.read() == "renewed" }
+        FakeServer.reply(FakeServer.me, .init(body: #"{"devices":2,"hasRestoreTicket":true}"#))
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await launched.load(restart: true)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).map(\.token), [other, other])
+        XCTAssertEqual(FakeServer.asked(FakeServer.ticket).map(\.token), [other])
+    }
+
+    func testNowRetriesAFailedTicketCheckAndNoticesALaterRestore() async {
+        app.signedIn(token: other)
+        await FakeServer.quiet()
+        FakeServer.forget()
+        for reply in [
+            FakeServer.Reply(status: 503), .init(body: #"{"hasRestoreTicket":true}"#), .init(body: #"{"hasRestoreTicket":false}"#),
+        ] {
+            FakeServer.reply(FakeServer.me, reply)
+            NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+            await app.load(restart: true)
+            await FakeServer.quiet()
+        }
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).map(\.token), [other, other, other])
+        XCTAssertEqual(FakeServer.asked(FakeServer.ticket).map(\.token), [other])
+    }
+
+    func testNowRetriesAFailedReplacementAfterTheTicketWasSpent() async {
+        app.signedIn(token: other)
+        await FakeServer.quiet()
+        FakeServer.forget()
+        FakeServer.reply(FakeServer.me, .init(body: #"{"hasRestoreTicket":false}"#))
+        FakeServer.reply(FakeServer.ticket, .init(status: 503))
+        let launched = AppModel()
+        await launched.load()
+        await FakeServer.quiet()
+        XCTAssertNil(RestoreTicket.read())
+        FakeServer.reply(FakeServer.ticket, .init(body: #"{"ticket":"renewed"}"#))
+        await launched.load(restart: true)
+        await FakeServer.quiet()
+        XCTAssertEqual(RestoreTicket.read(), "renewed")
+        XCTAssertEqual(FakeServer.asked(FakeServer.ticket).map(\.token), [other, other])
+    }
+
     func testALaunchAsksForATicketOnlyAfterTheFirstAnswer() async {
         FakeServer.reply(FakeServer.ticket, .init(status: 503))
         app.signedIn(token: other)
@@ -102,6 +186,7 @@ private let (made, other) = ("restored-token", "other-token")
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(FakeServer.ticket), [], "the new ticket came with the token")
         XCTAssertEqual(FakeServer.asked(restoring).count, 1)
+        XCTAssertTrue(FakeServer.asked(FakeServer.me).allSatisfy { $0.query == nil })
         XCTAssertEqual(FakeServer.asked(logout), [])
     }
 
@@ -131,7 +216,7 @@ private let (made, other) = ("restored-token", "other-token")
 
     private func pairFromALink() async {
         FakeServer.reply(checking, .init(body: #"{"name":"Safari on Mac","platform":"web","paired":false}"#))
-        FakeServer.reply(pairing, .init(body: #"{"token":"\#(other)"}"#))
+        FakeServer.reply(pairing, .init(body: #"{"activate":true,"token":"\#(other)"}"#))
         welcome.check("ABC234")
         await FakeServer.until("the question") { welcome.question != nil }
         welcome.pair(welcome.question!)
@@ -270,7 +355,7 @@ private let (made, other) = ("restored-token", "other-token")
         FakeServer.reply(pairCode, .init(body: #"{"code":"ABC234"}"#))
         let link = WatchLink.shared
         link.saw(paired: true, installed: true, watch: .init(signedIn: false, out: .server))
-        XCTAssertTrue(app.pairedWith(other))
+        await pairFromALink()
         await FakeServer.until("the watch gets a code") { FakeServer.asked(pairCode).map(\.token) == [other] }
         await FakeServer.until("sent") { !link.sending }
         app.clearLocal()
@@ -391,8 +476,12 @@ private let (made, other) = ("restored-token", "other-token")
         app.signedIn(token: other)
         await FakeServer.until("kept") { RestoreTicket.read() == "ticket-new" }
         FakeServer.reply(FakeServer.ticket, .init(body: #"{"ticket":"ticket-3"}"#))
-        XCTAssertTrue(app.pairedWith(made))
+        FakeServer.hold(FakeServer.ticket)
+        FakeServer.reply(pairing, .init(body: #"{"activate":true,"token":"\#(made)"}"#))
+        welcome.pair(.init(code: "ABC234", name: "iPhone", visit: app.visit))
+        await FakeServer.until("paired") { app.token == made }
         XCTAssertNil(RestoreTicket.read(), "the old timetable's")
+        FakeServer.release(FakeServer.ticket)
         await FakeServer.until("its own") { RestoreTicket.read() == "ticket-3" }
     }
 

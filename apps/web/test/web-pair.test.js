@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { drawn, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
-import { read } from './_web.mjs';
+import { read, web } from './_web.mjs';
 
 const BODY = /<main[\s\S]*<\/main>/.exec(read('pair/index.html'))[0];
 const HERE = { kind: 'web', devices: 1, onboarding: null, accountTag: 'here' };
@@ -14,6 +14,7 @@ const FAILS = 'fails';
 const kept = (me) => ({ kept: me });
 async function meReply(s) {
   s.meAsks++;
+  if (s.verify) await s.verify;
   if (s.me === FAILS) throw new TypeError('offline');
   if (s.me?.kept) return Response.json(s.me.kept, { headers: { 'x-terminus-cached': '1' } });
   return s.me ? Response.json(s.me) : Response.json({ error: 'sign in' }, { status: 401 });
@@ -23,10 +24,13 @@ async function open(query = '?code=ABC234', me = null, mark = me?.accountTag ?? 
   const { load } = visit(`https://terminus.run/pair/${query}`, BODY);
   if (mark) localStorage.setItem('terminus.account', mark);
   const asked = [];
-  const s = { me, asked, meAsks: 0, left: null, reloads: 0 };
+  const s = { me, asked, renew: [], meAsks: 0, left: null, reloads: 0 };
   globalThis.fetch = (path, init = {}) => {
     const url = new URL(path, 'https://terminus.run');
-    if (url.pathname === '/api/me') return meReply(s);
+    if (url.pathname === '/api/me') {
+      s.renew.push(init.headers?.['x-terminus-renew']);
+      return meReply(s);
+    }
     return new Promise((ok, fail) => {
       const one = { path: url.pathname, body: init.body && JSON.parse(init.body), account: init.headers?.['x-terminus-account'] };
       one.answer = async (data, status = 200) => {
@@ -109,6 +113,70 @@ test('a browser with a timetable is told it will be replaced, and is not logged 
   assert.equal(s.left, '/app/');
   assert.equal(s.of('/api/auth/logout').length, 0);
 });
+
+test('a second tab waits through verification and cannot replace the new session with its earlier confirmation', async () => {
+  const s = await atConfirm(HERE);
+  const other = await web('account/join.js');
+  (await web('account/dom.js')).showAccountOf(HERE);
+  await s.press('Replace and pair');
+  const before = s.meAsks;
+  const second = assert.rejects(other.pairWith('DEF456', HERE));
+  await drawn();
+  assert.equal(s.meAsks, before);
+  assert.equal(s.of('/api/pair/web').length, 1);
+  const verified = Promise.withResolvers();
+  s.verify = verified.promise;
+  await s.of('/api/pair/web')[0].answer({ ok: true });
+  assert.equal(s.meAsks, before + 1, 'only the first tab can check the new cookie');
+  s.me = THERE;
+  verified.resolve();
+  await second;
+  await drawn();
+  assert.equal(s.meAsks, before + 2, 'the next tab checks the cookie again under the lock');
+  assert.equal(s.of('/api/pair/web').length, 1);
+  await s.of('/api/me/profile')[0].answer({ version: 1, clock: 'auto' });
+  assert.equal(s.left, '/app/');
+});
+
+for (const [name, was, now] of [
+  ['an account appeared', null, THERE],
+  ['the account changed', HERE, THERE],
+  ['the session ended', HERE, null],
+  ['the browser rejoined the same account', { ...HERE, sessionTag: 'before' }, { ...HERE, sessionTag: 'after' }],
+])
+  test(`Pair with an old confirmation after ${name} reloads without spending the code`, async () => {
+    const s = await atConfirm(was);
+    s.me = now;
+    await s.press(was ? 'Replace and pair' : 'Pair');
+    assert.equal(s.of('/api/pair/web').length, 0);
+    assert.equal(s.reloads, 1);
+  });
+
+test('pairing cannot use a kept identity to replace a session', async () => {
+  const s = await atConfirm(HERE);
+  s.me = kept(HERE);
+  await s.press('Replace and pair');
+  await pass(60_000);
+  assert.equal(s.of('/api/pair/web').length, 0);
+  assert.match(s.$('.form-error').textContent, /Check your connection/);
+});
+
+for (const locks of [
+  undefined,
+  {
+    request: async () => {
+      throw new DOMException('denied', 'SecurityError');
+    },
+  },
+])
+  test(`a browser with ${locks ? 'blocked' : 'no'} Web Locks keeps its account and pairing code`, async () => {
+    const s = await atConfirm(HERE);
+    Object.defineProperty(navigator, 'locks', { value: locks });
+    await s.press('Replace and pair');
+    assert.equal(s.of('/api/pair/web').length, 0);
+    assert.match(s.$('.form-error').textContent, /Try another browser/);
+    assert.equal(localStorage.getItem('terminus.account'), 'here');
+  });
 
 test('Cancel goes back to the code box, then Back to the code, and the browser keeps its timetable', async () => {
   const s = await atConfirm(HERE);
@@ -276,4 +344,27 @@ test('a removed browser that opens this page keeps the mark the start page reads
   assert.equal(s.of('/api/pair/check')[0].account, undefined);
   dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'there' }));
   assert.equal(s.reloads, 1, 'and still hears of a timetable another tab gets');
+});
+
+test('another tab’s renewal finishes before pairing, and pairing itself never renews the old cookie', async () => {
+  const s = await atConfirm(HERE);
+  const other = await web('account/dom.js');
+  const held = Promise.withResolvers();
+  s.verify = held.promise;
+  const reading = other.api('/api/me');
+  await drawn();
+  assert.equal(s.renew.at(-1), '1');
+  const before = s.meAsks;
+  await s.press('Replace and pair');
+  assert.equal(s.meAsks, before);
+  assert.equal(s.of('/api/pair/web').length, 0);
+  held.resolve();
+  await reading;
+  await drawn();
+  assert.equal(s.renew.at(-1), undefined);
+  s.me = THERE;
+  await s.of('/api/pair/web')[0].answer({ ok: true });
+  assert.equal(s.renew.at(-1), undefined);
+  await s.of('/api/me/profile')[0].answer({ version: 1, clock: 'auto' });
+  assert.equal(s.left, '/app/');
 });

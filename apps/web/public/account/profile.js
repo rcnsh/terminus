@@ -1,5 +1,17 @@
 import { html, store, useStore } from '../assets/ui.js';
-import { api, apiTagged, dropTiming, endTiming, serverNow, setClockPref, sgtDate, startTiming, t, unreadable } from './dom.js';
+import {
+  api,
+  apiTagged,
+  dropTiming,
+  endTiming,
+  onRenewalBlocked,
+  serverNow,
+  setClockPref,
+  sgtDate,
+  startTiming,
+  t,
+  unreadable,
+} from './dom.js';
 import { accountNow, applyLate, isAccountNow, isUnsure, movedOn, onAccountDropped, untilSure } from './active-account.js';
 
 export const profile = store(null);
@@ -10,6 +22,8 @@ export const walkSpeed = store(1.3);
 export const saves = store(0);
 export const lists = store(0);
 export const toastText = store(null);
+
+onRenewalBlocked.run = () => toast(t('This browser cannot renew your session. Pair another device before it expires.'), { error: true });
 
 const TOAST_MS = 4_000;
 const SAVING_SHOWS_MS = 1_000;

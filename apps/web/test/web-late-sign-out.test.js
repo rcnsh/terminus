@@ -170,10 +170,12 @@ test('deleting the new account waits for its own reply, whatever comes of the ea
   await s.becomesB();
   await page.draw(B);
   await presses.Delete[1](page);
+  assert.equal(s.asked(DELETE), first);
+  await first.fails();
+  await drawn();
   const second = s.asked(DELETE);
   assert.notEqual(second, first);
   assert.equal(second.account, `of ${B}`);
-  await first.fails();
   assert.match(page.root.textContent, /Deleting/);
   s.W.who = null;
   await second.reply({ ok: true });
@@ -236,7 +238,7 @@ for (const [name, [request, start]] of Object.entries(presses))
     assert.deepEqual(s.W.left, ['/account/?next=/app/']);
   });
 
-test('Unpair is refused, with nothing sent, once every other device has left, since it would delete the timetable', async () => {
+test('Unpair asks for another device first, with nothing sent, once every other device has left', async () => {
   const s = await signedIn();
   const page = await drawsAccount(s.W);
   await page.press('Unpair this browser');
@@ -244,8 +246,22 @@ test('Unpair is refused, with nothing sent, once every other device has left, si
   for (const x of s.W.waiting('/api/me/devices')) await x.reply({ devices: TWO.devices.slice(0, 1) });
   await drawn();
   assert.equal(s.asked(OUT), undefined);
-  assert.match(page.root.textContent, /This is now your only device, so unpairing it would delete your timetable\./);
+  assert.match(page.root.textContent, /This is your only device\. Pair another device first\./);
   assert.equal(placesKept(), PLACES);
+});
+
+test('the last other device leaves during Unpair: the server warning is shown and the browser stays paired offline too', async () => {
+  const s = await signedIn();
+  const page = await drawsAccount(s.W);
+  await presses.Unpair[1](page);
+  await s.asked(OUT).reply(Response.json({ error: 'only this device has your timetable now' }, { status: 409 }));
+  await drawn();
+  assert.match(page.root.textContent, /Only this device has your timetable now\./);
+  assert.equal(placesKept(), PLACES);
+  assert.equal(localStorage.getItem('terminus.account'), `of ${A}`);
+  assert.deepEqual(s.seen, { unsubscribed: 0, reloads: 0, went: [] });
+  assert.ok(await s.W.kept('/api/me/day'));
+  assert.equal(s.asked(DELETE), undefined);
 });
 
 test('Unpair pressed on one account is not sent for the one the page moves to while the devices are looked up', async () => {
@@ -365,3 +381,19 @@ for (const answer of ['told', 'refused', 'offline'])
     await pass(2_000);
     assert.deepEqual([W.left, reloads > 0], [[], true]);
   });
+
+test('a queued deletion is cancelled if a different account arrives before the lock opens', async () => {
+  const s = await signedIn();
+  const page = await drawsAccount(s.W);
+  const held = gate();
+  const busy = s.W.page.dom.changeSession(() => held.opened);
+  await presses.Delete[1](page);
+  assert.equal(s.asked(DELETE), undefined);
+  await s.becomesB();
+  await page.draw(B);
+  held.open();
+  await busy;
+  await drawn();
+  assert.equal(s.asked(DELETE), undefined);
+  isUntouched(s);
+});

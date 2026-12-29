@@ -1,5 +1,5 @@
 import { m } from '../i18n.ts';
-import { ACCOUNT_TTL, type Client, type SessionInfo, devicesOf, hashToken, inUse, live, liveAt, newToken } from './accounts.ts';
+import { ACCOUNT_TTL, INSTALLING, type Client, type SessionInfo, devicesOf, hashToken, inUse, live, liveAt, newToken } from './accounts.ts';
 import { ANY_BROWSER } from './browser.ts';
 
 export const MAX_DEVICES = 5;
@@ -27,18 +27,40 @@ export function normalizePairCode(raw: unknown): string | null {
 const watchesOf = (user: string) => `(SELECT COUNT(*) FROM sessions w WHERE w.user_id = ${user} AND w.phone IS NOT NULL AND ${live('w')})`;
 const MANAGES = 'EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = ? AND phone IS NULL)';
 
-const leaving = (db: D1Database, tokenHash: string, nowMs: number): D1PreparedStatement[] => [
-  db
+function deleteIfLast(db: D1Database, tokenHash: string, nowMs: number, replacing: boolean) {
+  const eligible = replacing ? `unused IN (0, ${INSTALLING})` : `unused = ${INSTALLING}`;
+  return db
     .prepare(
-      `DELETE FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND phone IS NULL)
-          AND NOT EXISTS (SELECT 1 FROM sessions d WHERE d.user_id = users.id AND d.token_hash != ? AND ${inUse('d')})
+      `DELETE FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND phone IS NULL AND ${eligible})
+          AND NOT EXISTS (SELECT 1 FROM sessions d WHERE d.user_id = users.id AND d.token_hash != ?
+            AND d.phone IS NULL AND d.unused IN (0, ${INSTALLING}) AND ${live('d')})
         RETURNING id`,
     )
-    .bind(tokenHash, tokenHash, ...liveAt(nowMs)),
+    .bind(tokenHash, tokenHash, ...liveAt(nowMs));
+}
+
+const leaving = (db: D1Database, tokenHash: string, nowMs: number): D1PreparedStatement[] => [
+  deleteIfLast(db, tokenHash, nowMs, true),
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash),
 ];
 
 const deletedUser = ({ results }: D1Result): string | null => (results as { id: string }[])[0]?.id ?? null;
+
+export async function unpair(db: D1Database, tokenHash: string, nowMs: number, discard: boolean) {
+  const results = await db.batch([
+    ...(discard ? [deleteIfLast(db, tokenHash, nowMs, false)] : []),
+    db
+      .prepare(
+        `DELETE FROM sessions WHERE token_hash = ?
+         AND (${discard ? 'unused != 0' : 'unused = 1'} OR phone IS NOT NULL OR EXISTS (
+           SELECT 1 FROM sessions d WHERE d.user_id = sessions.user_id AND d.token_hash != sessions.token_hash AND ${inUse('d')}
+         ))`,
+      )
+      .bind(tokenHash, ...liveAt(nowMs)),
+    db.prepare('SELECT 1 FROM sessions WHERE token_hash = ?').bind(tokenHash),
+  ]);
+  return { refused: results.at(-1)!.results.length !== 0, deleted: discard ? deletedUser(results[0]) : null };
+}
 
 export async function leave(db: D1Database, tokenHash: string, nowMs: number): Promise<string | null> {
   const [gone] = await db.batch(leaving(db, tokenHash, nowMs));
@@ -110,6 +132,29 @@ export async function codeMaker(db: D1Database, code: string, client: Client, no
 
 const UNCLAIMED = `EXISTS (SELECT 1 FROM sessions u WHERE u.user_id = p.user_id AND u.replaces = ? AND ${live('u')})`;
 
+const CLAIM_MS = 60_000;
+
+function reclaimPlace(
+  db: D1Database,
+  nowMs: number,
+  fullSetup: string,
+  params: (string | number | null)[],
+  watch = false,
+): D1PreparedStatement {
+  const phone = watch ? 'IS NOT NULL' : 'IS NULL';
+  return db
+    .prepare(
+      `DELETE FROM sessions WHERE unused = 1 AND phone ${phone} AND (user_id, COALESCE(replaces, token_hash)) IN (
+       SELECT d.user_id, COALESCE(d.replaces, d.token_hash) FROM sessions d
+        WHERE d.user_id = (${fullSetup}) AND d.phone ${phone} AND ${live('d')}
+        GROUP BY d.user_id, COALESCE(d.replaces, d.token_hash)
+       HAVING MIN(d.unused) = 1 AND MAX(d.last_seen) <= ?
+        ORDER BY MAX(d.last_seen) LIMIT 1
+     )`,
+    )
+    .bind(...params, ...liveAt(nowMs), nowMs - CLAIM_MS);
+}
+
 export interface Joining {
   kind: 'web' | 'device';
   name: string;
@@ -130,7 +175,8 @@ export async function redeemPairCode(
     ? [`${watchesOf('p.user_id')} < ?`, [...liveAt(nowMs), MAX_WATCHES]]
     : [`${devicesOf('p.user_id')} - ${UNCLAIMED} < ?`, [...liveAt(nowMs), replaces, ...liveAt(nowMs), MAX_DEVICES]];
   const usable = [code, nowMs, ...liveAt(nowMs)];
-  const [made] = await db.batch([
+  const [, joined] = await db.batch([
+    reclaimPlace(db, nowMs, `SELECT p.user_id FROM ${codeFor(watch)} AND NOT (${room})`, [...usable, ...most], watch),
     db
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, phone, replaces, unused)
@@ -151,7 +197,7 @@ export async function redeemPairCode(
       ),
     db.prepare('DELETE FROM pair_codes WHERE code = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)').bind(code, tokenHash),
   ]);
-  if (made.results.length) return { token };
+  if (joined.results.length) return { token };
   const unspent = await db
     .prepare(`SELECT 1 FROM ${codeFor(watch)}`)
     .bind(...usable)
@@ -179,12 +225,17 @@ export async function redeemRestoreTicket(
 ): Promise<{ token: string; ticket: string } | 'full' | null> {
   const made = { token: newToken(), ticket: newToken() };
   const given = await hashToken(ticket);
-  const issuer = `sessions t WHERE t.restore_hash = ? AND ${live('t')}`;
+  const issuer = `sessions t WHERE t.restore_hash = ? AND t.unused = 0 AND ${live('t')}`;
   const usable = [given, ...liveAt(nowMs)];
-  const [, joined] = await db.batch([
+  const [, , joined] = await db.batch([
     db
       .prepare(`DELETE FROM sessions WHERE user_id = (SELECT t.user_id FROM ${issuer}) AND restored_with = ? AND unused = 1`)
       .bind(...usable, given),
+    reclaimPlace(db, nowMs, `SELECT t.user_id FROM ${issuer} AND ${devicesOf('t.user_id')} >= ?`, [
+      ...usable,
+      ...liveAt(nowMs),
+      MAX_DEVICES,
+    ]),
     db
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, platform, client, restore_hash, restored_with, unused)
@@ -232,6 +283,7 @@ function deviceLabel({ kind, name, platform }: Named, watch = false): string {
 }
 
 export interface DeviceRow {
+  installing?: true;
   id: string;
   name: string;
   platform: string | null;
@@ -246,12 +298,12 @@ export async function listDevices(db: D1Database, userId: string, currentHash: s
   const { results } = await db
     .prepare(
       `SELECT substr(s.token_hash, 1, 16) AS id, substr(s.phone, 1, 16) AS phone, s.kind, s.name, s.platform, s.created,
-              s.last_seen AS lastSeen
+              s.last_seen AS lastSeen, s.unused
          FROM sessions s LEFT JOIN sessions k ON k.token_hash = s.phone
-        WHERE s.user_id = ? AND s.unused = 0 AND ${live('s')} AND (s.phone IS NULL OR ${live('k')}) ORDER BY s.created, s.rowid`,
+        WHERE s.user_id = ? AND (s.unused = 0 OR (s.unused = ${INSTALLING} AND s.last_seen <= ?)) AND ${live('s')} AND (s.phone IS NULL OR ${live('k')}) ORDER BY s.created, s.rowid`,
     )
-    .bind(userId, ...liveAt(nowMs), ...liveAt(nowMs))
-    .all<Named & { id: string; phone: string | null; created: number; lastSeen: number }>();
+    .bind(userId, nowMs - CLAIM_MS, ...liveAt(nowMs), ...liveAt(nowMs))
+    .all<Named & { id: string; phone: string | null; created: number; lastSeen: number; unused: number }>();
   return results.map((d) => ({
     id: d.id,
     name: deviceLabel(d, d.phone !== null),
@@ -261,6 +313,7 @@ export async function listDevices(db: D1Database, userId: string, currentHash: s
     created: d.created,
     lastSeen: d.lastSeen,
     current: currentHash.startsWith(d.id),
+    ...(d.unused === INSTALLING ? { installing: true as const } : {}),
   }));
 }
 

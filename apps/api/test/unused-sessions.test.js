@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
-import { ANDROID, IPHONE, MAC, codeFrom, cookieFor, cookieOf, joinWith, redeem, redeemInBrowser, startOn } from './_caller.mjs';
+import { ANDROID, IPHONE, MAC, WATCH, codeFrom, cookieFor, cookieOf, joinWith, redeem, redeemInBrowser, startOn } from './_caller.mjs';
 import { DAY, devicesOf, fullSetup, status, world } from './_setups.mjs';
 import { quietly } from './_quiet.mjs';
 import { DAILY, clearOld } from '../src/ops/sweeps.ts';
@@ -35,7 +35,8 @@ for (const [who, lost] of Object.entries(LOST)) {
     const unused = await lost(w, phone);
     await w.ask('/api/auth/logout', mac, 'POST');
     assert.ok(w.users().includes(user), 'a device in use is left');
-    await w.ask('/api/auth/logout', phone, 'POST');
+    assert.equal((await w.ask('/api/auth/logout', phone, 'POST')).status, 409);
+    await w.ask('/api/auth/logout?replaced=1', phone, 'POST');
     assert.ok(!w.users().includes(user));
     assert.deepEqual(w.rows('SELECT 1 FROM profiles'), []);
     assert.deepEqual(w.cleared, [user]);
@@ -102,7 +103,7 @@ test('of a last device leaving and a new one’s first request at once, the new 
   w.db.batch = async (statements) => {
     if (!left && statements[0].sql.startsWith('UPDATE sessions')) {
       left = true;
-      await w.ask('/api/auth/logout', phone, 'POST');
+      await w.ask('/api/auth/logout?replaced=1', phone, 'POST');
     }
     return batch(statements);
   };
@@ -117,4 +118,162 @@ test('an answer route’s request is use as well', async () => {
   const joined = await LOST['an app'](w, phone);
   assert.equal((await w.ask('/api/lines?stop=PGP', joined)).status, 200);
   assert.equal(await devices(w, phone), 2);
+});
+
+test('a fresh code or restore can reclaim a lost reply’s place without removing an active device', async () => {
+  for (const lost of Object.values(LOST)) {
+    for (const useTicket of [true, false]) {
+      const w = world();
+      const [phone, , , last] = await fullSetup(w.env);
+      await w.ask('/api/auth/logout', last, 'POST');
+      const pending = await lost(w, phone);
+      w.at(60_001);
+      assert.equal((await redeem(w.env, 'ABC234')).status, 400);
+      assert.equal(w.rows('SELECT 1 FROM sessions WHERE unused = 1').length, 1);
+      const next = useTicket ? await restore(w, phone) : { body: await (await redeem(w.env, await codeFrom(w.env, phone))).json() };
+      assert.equal(await status(w, next.body), 200);
+      assert.equal(await status(w, pending), 401);
+      assert.equal(await devices(w, phone), 5);
+    }
+  }
+});
+
+test('a full set of Watches can reclaim an unused place after a minute without affecting other devices', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const watch = { token: await joinWith(w.env, phone, WATCH, 'Watch') };
+  const app = await LOST['an app'](w, phone);
+  for (let i = 0; i < 4; i++) assert.equal((await redeem(w.env, await codeFrom(w.env, phone), WATCH)).status, 200);
+  const code = await codeFrom(w.env, phone);
+  assert.equal((await redeem(w.env, code, WATCH)).status, 409);
+  w.at(60_001);
+  assert.equal((await redeem(w.env, code, WATCH)).status, 200);
+  assert.equal(w.rows('SELECT 1 FROM sessions WHERE phone IS NOT NULL').length, 5);
+  assert.equal(await status(w, watch), 200);
+  assert.equal(await status(w, app), 200);
+});
+
+test('the server identifies codes by issue time and advertises activation only to independent devices', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  for (const headers of [ANDROID, WATCH]) {
+    const { code, issuedAt } = (await w.ask('/api/me/pair-code', phone, 'POST')).body;
+    assert.equal(issuedAt, FROZEN_NOW);
+    const result = await (await redeem(w.env, code, headers)).json();
+    assert.equal(result.activate, headers !== WATCH);
+  }
+});
+
+test('checking a pairing candidate never lets its issuer leave before the key is installed', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const candidate = await LOST['an app'](w, phone);
+  const check = await w.ask('/api/me?activate=1', candidate);
+  assert.equal(check.status, 200);
+  assert.equal(check.body.devices, 2);
+  assert.equal(await devices(w, phone), 1);
+  assert.equal((await w.ask('/api/auth/logout', phone, 'POST')).status, 409);
+  assert.equal((await w.ask('/api/auth/logout', candidate, 'POST')).status, 200);
+  assert.equal(await status(w, phone), 200);
+  const next = await LOST['an app'](w, phone);
+  assert.equal((await w.ask('/api/me?activate=1', next)).status, 200);
+  assert.equal(await status(w, next), 200);
+  assert.equal(await devices(w, phone), 2);
+  assert.equal((await w.ask('/api/auth/logout', phone, 'POST')).status, 200);
+});
+
+test('a request to activate a pairing from an unused restore cannot bypass ticket validation', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const pending = (await restore(w, phone)).body;
+  assert.equal((await w.ask('/api/me?activate=1', pending)).status, 401);
+  assert.equal((await w.ask('/api/me', phone)).body.hasRestoreTicket, true);
+  await w.ask('/api/me/restore-ticket', phone, 'POST');
+  assert.equal((await w.ask('/api/me?activate=1', pending)).status, 401);
+});
+
+test('a pairing activated from durable storage survives a competing pairing and the unused-session sweep', async () => {
+  const w = world();
+  const [phone, , , last] = await fullSetup(w.env);
+  await w.ask('/api/auth/logout', last, 'POST');
+  const candidate = await LOST['an app'](w, phone);
+  w.at(60_001);
+  assert.equal((await w.ask('/api/me?activate=1', candidate)).body.devices, 5);
+  w.at(120_002);
+  const code = await codeFrom(w.env, phone);
+  assert.equal((await redeem(w.env, code)).status, 409);
+  assert.equal((await restore(w, phone)).status, 409);
+  await sweep(w, FROZEN_NOW + DAY + 1);
+  assert.equal((await w.ask('/api/me?activate=1', candidate)).body.devices, 5);
+  assert.equal(await status(w, candidate), 200);
+  assert.equal(await devices(w, phone), 5);
+});
+
+test('an activated device remains reachable if the issuer replaces its own setup before the app reopens', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const candidate = await LOST['an app'](w, phone);
+  assert.equal((await w.ask('/api/me?activate=1', candidate)).status, 200);
+  assert.equal((await devicesOf(w, phone)).length, 1);
+  assert.equal((await w.ask('/api/auth/logout?replaced=1', phone, 'POST')).status, 200);
+  assert.equal(await status(w, candidate), 200);
+  assert.equal(await devices(w, candidate), 1);
+});
+
+test('two explicit replacements in a row do not leave a setup without devices', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const candidate = await LOST['an app'](w, phone);
+  assert.equal((await w.ask('/api/me?activate=1', candidate)).status, 200);
+  await w.ask('/api/auth/logout?replaced=1', phone, 'POST');
+  await w.ask('/api/auth/logout?replaced=1', candidate, 'POST');
+  assert.deepEqual(w.users(), []);
+});
+
+test('a crash before adoption clears an abandoned installation after its issuer explicitly leaves', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const [id] = w.users();
+  const candidate = await LOST['an app'](w, phone);
+  await w.ask('/api/me?activate=1', candidate);
+  await w.ask('/api/auth/logout?replaced=1', phone, 'POST');
+  assert.equal((await w.ask('/api/auth/logout?discard=1', candidate, 'POST')).status, 200);
+  assert.deepEqual(w.users(), []);
+  assert.deepEqual(w.cleared, [id]);
+});
+
+test('the earlier verification request cannot let the last installed device unpair', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const candidate = await LOST['an app'](w, phone);
+  assert.equal((await w.ask('/api/me?verify=1', candidate)).status, 426);
+  assert.equal((await w.ask('/api/auth/logout', phone, 'POST')).status, 409);
+  assert.equal((await w.ask('/api/auth/logout', candidate, 'POST')).status, 200);
+  assert.equal(await status(w, phone), 200);
+});
+
+test('a pairing is hidden during installation and can still be removed if the app never reopens', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const candidate = await LOST['an app'](w, phone);
+  await w.ask('/api/me?activate=1', candidate);
+  assert.equal((await devicesOf(w, phone)).length, 1);
+  w.at(60_001);
+  await w.ask('/api/me?activate=1', candidate);
+  const other = (await devicesOf(w, phone)).find((d) => !d.current);
+  assert.equal(other?.installing, true);
+  assert.equal((await w.ask('/api/me/devices/' + other.id, phone, 'DELETE')).status, 200);
+  assert.equal(await status(w, candidate), 401);
+});
+
+test('only explicit candidate cleanup can discard the last activation, and only until it is in use', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const candidate = await LOST['an app'](w, phone);
+  await w.ask('/api/me?activate=1', candidate);
+  await w.ask('/api/auth/logout?replaced=1', phone, 'POST');
+  assert.equal((await w.ask('/api/auth/logout', candidate, 'POST')).status, 409);
+  assert.equal(await status(w, candidate), 200);
+  assert.equal((await w.ask('/api/auth/logout?discard=1', candidate, 'POST')).status, 409);
+  assert.equal(await status(w, candidate), 200);
 });

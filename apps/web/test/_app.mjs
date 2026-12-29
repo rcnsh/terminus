@@ -64,6 +64,24 @@ export let moves = [];
 export function visit(url, html = '') {
   leavePage();
   const w = page({ url, html });
+  const locks = new Map();
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request(name, options, work) {
+        const held = locks.get(name);
+        if (options.ifAvailable && held) return Promise.resolve(work(null));
+        const result = (held ?? Promise.resolve()).then(() => work({ name }));
+        const done = result
+          .catch(() => {})
+          .finally(() => {
+            if (locks.get(name) === done) locks.delete(name);
+          });
+        locks.set(name, done);
+        return result;
+      },
+    },
+  });
   frames = [];
   intervals.length = 0;
   dropTimers();

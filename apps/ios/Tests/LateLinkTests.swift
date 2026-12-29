@@ -20,7 +20,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         welcome.pairError = nil
         var all = FakeServer.account
         all[checking] = .init(body: #"{"name":"Phone of B","platform":"ios","paired":false}"#)
-        all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
+        all[pairing] = .init(body: #"{"activate":true,"token":"\#(second)"}"#)
         FakeServer.start(all)
         Locator.shared = Locator(manager: FakeManager())
     }

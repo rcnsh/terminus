@@ -21,6 +21,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         await until { app.plan != nil && FakeServer.asked.contains("/api/me/day") }
         app.unpair()
+        await until { !app.paired }
         FakeServer.releaseFirst("/api/me/day", saying: #"{"date":"2000-01-01","items":[]}"#)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(app.day == nil)

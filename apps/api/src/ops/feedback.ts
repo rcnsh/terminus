@@ -70,12 +70,18 @@ export function parseFeedback(body: unknown): { ok: true; value: FeedbackInput }
   return { ok: true, value: { kind, reason, note, contact, platform, appVersion, context } };
 }
 
-export async function saveFeedback(db: D1Database, userId: string, f: FeedbackInput, nowMs: number): Promise<string | null> {
+export async function saveFeedback(
+  db: D1Database,
+  userId: string,
+  tokenHash: string,
+  f: FeedbackInput,
+  nowMs: number,
+): Promise<string | null> {
   const id = crypto.randomUUID();
   const saved = await db
     .prepare(
-      `INSERT INTO feedback (id, user_id, created, kind, reason, note, reply_to, platform, app_version, context)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feedback WHERE user_id = ? AND created > ?) < ? RETURNING id`,
+      `INSERT INTO feedback (id, user_id, created, kind, reason, note, reply_to, contact_session, platform, app_version, context)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feedback WHERE user_id = ? AND created > ?) < ? RETURNING id`,
     )
     .bind(
       id,
@@ -85,6 +91,7 @@ export async function saveFeedback(db: D1Database, userId: string, f: FeedbackIn
       f.reason,
       f.note,
       f.contact,
+      f.contact ? tokenHash : null,
       f.platform,
       f.appVersion,
       f.context,

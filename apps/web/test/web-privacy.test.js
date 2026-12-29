@@ -215,10 +215,12 @@ test('pairing says who can join, what a backup carries and what it never does', 
   const en = between(POLICY.en, 's2', 's3');
   assert.match(en, /A code works once, for 10 minutes\. Whoever types it is shown the name of the device that made it and can join/);
   assert.match(en, /restore ticket where its iCloud or Google backup/);
+  assert.match(en, /Each ticket works for one restore/);
   assert.match(en, /The key itself is never in the backup\./);
   const zh = between(POLICY.zh, 's2', 's3');
   assert.match(zh, /代码只能用一次，有效 10 分钟。输入代码的人会看到生成它的设备的名称/);
   assert.match(zh, /密钥本身绝不会进入备份。/);
+  assert.match(zh, /每张凭证只能恢复一次/);
   assert.match(POLICY.en, /<li>Pairing codes expire after 10 minutes\.<\/li>/);
   assert.match(POLICY.zh, /<li>配对代码 10 分钟后失效。<\/li>/);
 });
@@ -240,17 +242,17 @@ test('reports are kept as long as the sweep keeps them, and emailed without the 
   for (const { en, zh } of [SUMMARY, POLICY]) {
     assert.match(entry(en, 'Reports you send'), new RegExp(`for ${FEEDBACK_KEEP_DAYS} days.*without your note`));
     assert.match(entry(zh, '你发送的报告'), new RegExp(`${FEEDBACK_KEEP_DAYS} 天.*不包含你的说明`));
+    assert.match(entry(en, 'Reports you send'), /Only the person who runs terminus can see your contact details on the dashboard\./);
     assert.match(
       entry(en, 'Reports you send'),
-      /How to reach you is shown only in the download of your data, .* and on the dashboard of the person who runs terminus\./,
-    );
-    assert.match(
-      entry(en, 'Reports you send'),
-      /the download of your data, which any device or browser paired with your timetable can get,/,
+      /the same device or browser session that sent the report\. Other paired devices can download the report without those details/,
     );
     assert.match(entry(en, 'Reports you send'), /without your note(,| or) how to reach you/);
-    assert.match(entry(zh, '你发送的报告'), /联系方式只显示在你的数据下载文件里（.*），以及运营 terminus 的人的后台。/);
-    assert.match(entry(zh, '你发送的报告'), /数据下载文件里（任何与你的课表配对的设备或浏览器都可以下载）/);
+    assert.match(entry(zh, '你发送的报告'), /只有运营 terminus 的人能在后台看到你的联系方式。/);
+    assert.match(
+      entry(zh, '你发送的报告'),
+      /发送报告时的设备或浏览器会话下载包含联系方式的数据。其他已配对的设备能下载报告，但看不到联系方式。/,
+    );
     assert.match(entry(zh, '你发送的报告'), /不包含你的说明[和、]联系方式/);
   }
   assert.ok(POLICY.en.includes(`<li>Reports are deleted after ${FEEDBACK_KEEP_DAYS} days, with how to reach you.</li>`));

@@ -10,8 +10,8 @@
     "test": "ulimit -t 300; NODE_COMPILE_CACHE=\"$PWD/node_modules/.cache/node-compile\" node --max-old-space-size=2048 --test --test-concurrency=${TEST_JOBS:-8} --test-timeout=120000 test/*.test.js test/worker.smoke.js",
     "typecheck": "tsc --noEmit",
     "dev": "cf dev",
-    "deploy": "node scripts/deploy/predeploy.mjs && cf d1 migrations apply 27067356-8691-458f-bc69-fa5ca5bbc374 && cf deploy --message \"$(git rev-parse --short HEAD)\"",
-    "deploy:beta": "node scripts/deploy/predeploy.mjs && cf d1 migrations apply df0a17d7-3857-49b4-9338-28a97271c372 && cf deploy --mode beta --message \"$(git rev-parse --short HEAD)\" && node scripts/deploy/smoke.mjs https://beta.terminus.run --account",
+    "deploy": "node scripts/deploy/predeploy.mjs && node scripts/deploy/deploy.mjs 27067356-8691-458f-bc69-fa5ca5bbc374 production \"$(git rev-parse --short HEAD)\"",
+    "deploy:beta": "node scripts/deploy/predeploy.mjs && node scripts/deploy/deploy.mjs df0a17d7-3857-49b4-9338-28a97271c372 beta \"$(git rev-parse --short HEAD)\" && node scripts/deploy/smoke.mjs https://beta.terminus.run --account",
     "scrape": "python3 scripts/data/scrape_stops.py",
     "check": "pnpm test && pnpm typecheck"
   },

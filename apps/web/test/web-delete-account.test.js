@@ -78,8 +78,12 @@ test('the link to download the data names the account in its address', async () 
 });
 
 for (const [devices, unpairs, warning] of [
-  [1, false, 'This deletes your timetable, favourites and settings. This cannot be undone.'],
-  [2, true, 'This deletes your timetable, favourites and settings on all your devices. This cannot be undone.'],
+  [1, false, 'This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone.'],
+  [
+    2,
+    true,
+    'This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone.',
+  ],
 ])
   test(`on ${devices === 1 ? 'the only device, Delete my data is the one way to leave' : 'one of two devices, Unpair is offered too, and Delete my data says it covers them all'}`, async () => {
     render(html`<${Account} me=${{ accountTag: 'shown' }} devices=${devices} />`, root);
@@ -88,6 +92,20 @@ for (const [devices, unpairs, warning] of [
     assert.deepEqual([rows.includes('Unpair this browser'), rows.includes('Delete my data')], [unpairs, true]);
     await press('Delete my data');
     assert.equal(root.querySelector('#confirm-text').textContent, warning);
+    render(null, root);
+  });
+
+for (const devices of [1, 2])
+  test(`deleting with API keys warns that the keys will stop working (devices: ${devices})`, async (t) => {
+    t.mock.method(globalThis, 'fetch', async () =>
+      Response.json({ keys: [{ id: 'active', created: 1, name: 'script', hint: 'hint' }], devices: [] }),
+    );
+    render(html`<${Account} me=${{ accountTag: 'shown' }} devices=${devices} />`, root);
+    await settle();
+    await press('Delete my data');
+    const warning = root.querySelector('#confirm-text').textContent;
+    assert.match(warning, /API keys will stop working/);
+    assert.equal(warning.includes('on all your devices'), devices > 1);
     render(null, root);
   });
 
@@ -117,5 +135,28 @@ test('a pairing code and an API key are asked for on the account the page shows'
     ['/api/me/pair-code', 'shown'],
     ['/api/me/keys', 'shown'],
   ]);
+  render(null, root);
+});
+
+test('a key created while Delete is open is covered by the confirmation', async (t) => {
+  let keys = [];
+  const creation = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async (path, { method }) => {
+    if (path === '/api/me/devices') return Response.json({ devices: [] });
+    if (method === 'POST') {
+      await creation.promise;
+      keys = [{ id: 'id', name: 'script', created: 1, hint: 'hint' }];
+      return Response.json({ key: 'test' });
+    }
+    return Response.json({ keys });
+  });
+  render(html`<${Account} me=${{ accountTag: 'shown' }} devices=${1} />`, root);
+  await settle();
+  root.querySelector('.keys-name').form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await press('Delete my data');
+  creation.resolve();
+  await settle(20);
+  assert.match(root.textContent, /Revoke/);
+  assert.match(root.querySelector('#confirm-text').textContent, /API keys will stop working/);
   render(null, root);
 });

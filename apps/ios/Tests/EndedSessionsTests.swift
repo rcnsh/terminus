@@ -20,7 +20,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         SignOuts.waitsS = [0, 0.1, 0.2, 0.2, 0.2]
         await CampusStore.shared.readKept()
         var all = FakeServer.account.merging(FakeServer.newAccount(first)) { $1 }
-        all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
+        all[pairing] = .init(body: #"{"activate":true,"token":"\#(second)"}"#)
         all[logout] = .init(body: #"{"ok":true}"#)
         FakeServer.start(all)
         Locator.shared = Locator(manager: FakeManager())
@@ -109,6 +109,39 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         await FakeServer.quiet()
         XCTAssertEqual([ended(second), ended(third)], [1, 1], "\(FakeServer.asked)")
         XCTAssertEqual(ended(first), 0)
+    }
+
+    func testOnlyAnExplicitReplacementCanDeleteTheLastSetupOnRetry() async {
+        TokenStore.keepEnded(second)
+        TokenStore.keepEnded(third, replaced: true)
+        await SignOuts.resume()
+        let sent = FakeServer.asked(logout)
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(sent.first { $0.token == second }?.query, "discard=1")
+        XCTAssertEqual(sent.first { $0.token == third }?.query, "replaced=1")
+        XCTAssertTrue(TokenStore.ended.isEmpty)
+    }
+
+    func testACrashBeforeSavingTheNewTokenOnlyUnpairsTheCandidate() async {
+        app.signedIn(token: first)
+        TokenStore.keepEnded(first, replaced: true)
+        TokenStore.keepEnded(second)
+        await SignOuts.resume()
+        XCTAssertTrue(TokenStore.ended.isEmpty)
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
+        XCTAssertEqual(FakeServer.asked(logout).first?.query, "discard=1")
+        XCTAssertEqual(TokenStore.read(), first)
+    }
+
+    func testACrashAfterSavingTheNewTokenRetiresOnlyTheOldOneOnRelaunch() async {
+        TokenStore.keepEnded(first, replaced: true)
+        TokenStore.keepEnded(second)
+        app.signedIn(token: second)
+        await SignOuts.resume()
+        XCTAssertTrue(TokenStore.ended.isEmpty)
+        XCTAssertEqual(ended(first), 1)
+        XCTAssertEqual(ended(second), 0)
+        XCTAssertEqual(TokenStore.read(), second)
     }
 
     func testATokenTheServerNoLongerKnowsIsForgotten() async {

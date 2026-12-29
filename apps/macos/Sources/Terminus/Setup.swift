@@ -99,6 +99,7 @@ final class SetupModel {
     private var leavingAsked = 0
     private(set) var pairCode: String?
     private var pairCodeAt = Date()
+    private var issuedAt: Double = 0
     private var devicesBeforeCode: Set<String>?
     static let pairCodeS: TimeInterval = 10 * 60
     private(set) var busy = false
@@ -919,10 +920,11 @@ final class SetupModel {
         defer { busy = false }
         guard let before = await loadDevices(), current(s) else { return }
         do {
-            let code = try await api.pairCode()
+            let made = try await api.pairCode()
             guard current(s) else { return }
             devicesBeforeCode = Set(before.map(\.id))
-            pairCode = code
+            issuedAt = made.issuedAt ?? 0
+            pairCode = made.code
             pairCodeAt = Date()
             message = nil
         } catch {
@@ -983,12 +985,12 @@ final class SetupModel {
             guard !Task.isCancelled, pairCode == code else { continue }
             guard let (api, _) = mine() else { return }
             guard let now = try? await api.devices() else { continue }
-            guard current(s) else { return }
+            guard current(s), pairCode == code, !Task.isCancelled else { return }
             guard let before = known else {
                 known = Set(now.map(\.id))
                 continue
             }
-            if let added = now.first(where: { !before.contains($0.id) }) {
+            if let added = now.first(where: { $0.installing != true && ($0.created ?? 0) >= issuedAt && !before.contains($0.id) }) {
                 self.added = added.name ?? settingsPlatformName(added) ?? L("A device")
                 try? await Task.sleep(for: .seconds(1.2))
                 guard current(s) else { return }

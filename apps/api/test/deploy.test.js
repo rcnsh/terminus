@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import defineSite from '../cloudflare.config.ts';
 import { MAX_KIB, bundleKib, verdict } from '../scripts/deploy/bundle-size.mjs';
+import { deploy } from '../scripts/deploy/deploy.mjs';
 import { conflictMarkers, problems } from '../scripts/deploy/predeploy.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -100,12 +102,18 @@ test('the beta knows it is the beta, and writes its analytics to its own dataset
 test('each deploy checks the tree, then applies its own D1 migrations, then deploys its own mode', () => {
   assert.equal(
     pkg.scripts.deploy,
-    `node scripts/deploy/predeploy.mjs && cf d1 migrations apply ${STABLE.env.DB.id} && cf deploy --message "$(git rev-parse --short HEAD)"`,
+    `node scripts/deploy/predeploy.mjs && node scripts/deploy/deploy.mjs ${STABLE.env.DB.id} production "$(git rev-parse --short HEAD)"`,
   );
   assert.equal(
     pkg.scripts['deploy:beta'],
-    `node scripts/deploy/predeploy.mjs && cf d1 migrations apply ${BETA.env.DB.id} && cf deploy --mode beta --message "$(git rev-parse --short HEAD)" && node scripts/deploy/smoke.mjs https://beta.terminus.run --account`,
+    `node scripts/deploy/predeploy.mjs && node scripts/deploy/deploy.mjs ${BETA.env.DB.id} beta "$(git rev-parse --short HEAD)" && node scripts/deploy/smoke.mjs https://beta.terminus.run --account`,
   );
+});
+
+test('the beta release uses the guarded deploy before uploading', () => {
+  const beta = readFileSync(new URL('../../../scripts/release/release-beta.sh', import.meta.url), 'utf8');
+  assert.match(beta, /\(cd apps\/api && pnpm run deploy:beta\)[\s\S]*\nupload_all/);
+  assert.doesNotMatch(beta, /cf (deploy|d1 migrations apply)/);
 });
 
 function bucketsIn(script) {
@@ -482,4 +490,112 @@ test('every rate limiter is bound on both sites: with one missing, its limit hol
       RL_MAP: 300,
     }))
       assert.deepEqual(w.env[name]?.simple, { limit, period: 60 }, name);
+});
+
+const reset = () => readFileSync(new URL('../scripts/deploy/reset-riders.sql', import.meta.url), 'utf8');
+
+function rehearsal(through) {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  const files = migrationFiles();
+  let applied = 0;
+  const migrate = (end = files.length) => {
+    while (applied < end) {
+      db.exec(readFileSync(new URL(files[applied], MIGRATIONS), 'utf8'));
+      applied++;
+    }
+  };
+  migrate(through);
+  const scalar = (sql) => Object.values(db.prepare(sql).get())[0];
+  const commands = [];
+  const cf = (args) => {
+    if (args[1] === 'raw') {
+      const [{ sql }] = JSON.parse(args.at(-1));
+      const rows = db.prepare(sql).all().map(Object.values);
+      return JSON.stringify([{ success: true, results: { rows } }]);
+    }
+    commands.push(args);
+    if (args[1] === 'migrations') migrate();
+  };
+  return { db, migrate, scalar, commands, cf };
+}
+
+test('migration 0033 itself refuses an old user, including one with no email', () => {
+  const { db, migrate } = rehearsal(32);
+  db.exec("INSERT INTO users(id, created, last_seen) VALUES ('old', 1, 1)");
+  assert.throws(() => migrate(), /CHECK constraint failed/);
+});
+
+test('reset once per site, before the first deploy, and keep later setups', () => {
+  for (const [mode, worker, through] of [
+    ['production', STABLE, 19],
+    ['beta', BETA, 27],
+    ['beta', BETA, 31],
+  ]) {
+    const { db, commands, scalar, cf } = rehearsal(through);
+    const id = worker.env.DB.id;
+    const run = () => deploy(id, mode, 'commit', cf);
+    db.exec(`INSERT INTO users(id, email, created, last_seen) VALUES ('u', 'rider@example.test', 1, 1);
+      INSERT INTO sessions(token_hash, user_id, kind, created, last_seen, client)
+        VALUES ('p','u','device',1,1,'ios/3.12.2'), ('w','u','device',1,1,'ios-watch/3.12.2');
+      INSERT INTO profiles VALUES ('u','{}',1);
+      INSERT INTO feedback(id,user_id,created,kind,note,platform,reply_to) VALUES ('f','u',1,'other','','ios','rider@example.test');
+      INSERT INTO crowd_stats VALUES ('A1','A','sat',1,1,0)`);
+    if (through >= 29) db.exec("UPDATE sessions SET phone='p' WHERE token_hash='w'");
+    if (through >= 21) db.exec("INSERT INTO kv_copies VALUES ('config:minClient','{}',1)");
+    if (through < 28) db.exec("INSERT INTO magic_links(token_hash,email,created,expires) VALUES ('m','rider@example.test',1,2)");
+    assert.throws(run, /reset/i);
+    assert.deepEqual(commands, []);
+    assert.equal(scalar('SELECT count(*) FROM users'), 1);
+    db.exec(reset());
+    run();
+    const expected = [
+      ['d1', 'migrations', 'apply', id],
+      ['deploy', ...(mode === 'beta' ? ['--mode', 'beta'] : []), '--message', 'commit'],
+    ];
+    assert.deepEqual(commands, expected);
+    for (const table of ['users', 'sessions', 'profiles', 'feedback']) assert.equal(scalar(`SELECT count(*) FROM ${table}`), 0);
+    assert.equal(scalar("SELECT count(*) FROM sqlite_schema WHERE name='magic_links'"), 0);
+    assert.equal(scalar('SELECT count(*) FROM crowd_stats'), 1);
+    if (through >= 21) assert.equal(scalar('SELECT count(*) FROM kv_copies'), 1);
+    db.exec("INSERT INTO users(id,created,last_seen) VALUES ('new',1,1)");
+    db.exec(reset());
+    run();
+    assert.deepEqual(commands, [...expected, ...expected]);
+    assert.equal(scalar('SELECT id FROM users'), 'new');
+  }
+});
+
+test('an aborted migration, a failed deploy or a late old-Worker write cannot certify a cutover', () => {
+  const { db, cf, scalar } = rehearsal(27);
+  const run = (execute) => deploy(STABLE.env.DB.id, 'production', 'commit', execute);
+  assert.throws(() => run(() => '[]'));
+  assert.throws(() => run((args) => (args[1] === 'migrations' ? undefined : cf(args))));
+  assert.throws(
+    () =>
+      run((args) => {
+        if (args[0] === 'deploy') throw Error('failed deploy');
+        return cf(args);
+      }),
+    /failed deploy/,
+  );
+  const write = () => db.exec("INSERT INTO users(id,created,last_seen) VALUES ('late',1,1)");
+  assert.throws(() =>
+    run((args) => {
+      if (args[0] === 'deploy') write();
+      return cf(args);
+    }),
+  );
+  assert.equal(scalar('SELECT count(*) FROM clean_start'), 0);
+  assert.throws(() => run(cf), /reset/i);
+});
+
+test('a mismatched site or unrecognised marker cannot bypass the reset', () => {
+  const { db, cf, commands } = rehearsal(31);
+  assert.throws(() => deploy(BETA.env.DB.id, 'production', 'commit', cf), /D1 id/);
+  db.exec(`CREATE TABLE clean_start (deployed INTEGER);
+    INSERT INTO clean_start VALUES (0);
+    INSERT INTO users(id,created,last_seen) VALUES ('old',1,1)`);
+  assert.throws(() => deploy(BETA.env.DB.id, 'beta', 'commit', cf), /reset/i);
+  assert.deepEqual(commands, []);
 });

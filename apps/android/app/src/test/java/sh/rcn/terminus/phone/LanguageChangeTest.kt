@@ -27,7 +27,7 @@ class LanguageChangeTest {
     @Test
     fun aFailedPairingIsForgottenWhenTheLanguageChanges() {
         val p = RealPhone()
-        p.vm.unpair()
+        p.vm.signedOut()
         p.vm.pair("ABC234")
         Net.settle()
         Net.open().single { it.path == "/api/pair" }.reply.complete(Reply(400, """{"error":"配对代码不对或已失效"}"""))

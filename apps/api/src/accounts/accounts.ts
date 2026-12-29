@@ -37,6 +37,7 @@ export interface SessionInfo {
   replaces: string | null;
   expires: number | null;
   devices?: number;
+  hasRestoreTicket?: boolean;
   profile?: SavedProfile | null;
   day?: DayRecord | null;
 }
@@ -205,6 +206,8 @@ export function hasSessionCookie(req: Request): boolean {
 export const live = (s: string) => `(${s}.expires IS NULL OR ${s}.expires >= ?) AND (${s}.kind = 'web' OR ${s}.last_seen >= ?)`;
 export const liveAt = (nowMs: number): [number, number] => [nowMs, nowMs - IDLE_MS];
 
+export const INSTALLING = 2;
+
 export const inUse = (s: string) => `${s}.phone IS NULL AND ${s}.unused = 0 AND ${live(s)}`;
 
 export const devicesOf = (user: string) =>
@@ -227,9 +230,11 @@ export async function authenticate(
   {
     withProfile = false,
     withDevices = false,
+    ending = false,
+    activating = false,
     dayOf = null,
     copiesFor,
-  }: { withProfile?: boolean; withDevices?: boolean; dayOf?: string | null; copiesFor?: Env } = {},
+  }: { withProfile?: boolean; withDevices?: boolean; ending?: boolean; activating?: boolean; dayOf?: string | null; copiesFor?: Env } = {},
 ): Promise<SessionInfo | null> {
   const token = tokenFrom(req);
   if (!token) return null;
@@ -238,7 +243,12 @@ export async function authenticate(
   const lookUp = (columns: string) =>
     db
       .prepare(
-        `SELECT s.kind, s.last_seen, s.expires, s.client, u.id, s.phone, s.replaces, s.unused${withDevices ? `, (s.unused AND s.phone IS NULL) + ${devicesInUse('u.id')} AS devices` : ''}${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}${columns}
+        `SELECT s.kind, s.last_seen, s.expires, s.client, u.id, s.phone, s.replaces, s.unused, s.restored_with${
+          withDevices
+            ? `, (s.unused AND s.phone IS NULL) + ${devicesInUse('u.id')} AS devices,
+              s.restore_hash IS NOT NULL AS hasRestoreTicket`
+            : ''
+        }${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}${columns}
          FROM sessions s JOIN users u ON u.id = s.user_id
          ${withProfile ? 'LEFT JOIN profiles p ON p.user_id = u.id' : ''}
          ${dayOf ? 'LEFT JOIN trip_days t ON t.user_id = u.id AND t.date = ?' : ''}
@@ -254,6 +264,8 @@ export async function authenticate(
         phone: string | null;
         replaces: string | null;
         unused: number;
+        restored_with: string | null;
+        hasRestoreTicket?: number;
         devices?: number;
         profile?: string | null;
         updated?: number | null;
@@ -268,15 +280,50 @@ export async function authenticate(
 
   const client = row.kind === 'device' ? clientFrom(req) : NO_CLIENT;
   const moved = client.client !== null && client.client !== row.client;
-  if (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || moved || row.unused) {
+  if (activating && row.kind === 'device' && row.unused) {
+    if (row.restored_with !== null || row.phone !== null) return null;
+    const [held] = await db.batch([
+      db
+        .prepare(
+          'UPDATE sessions SET last_seen = CASE WHEN unused = 1 THEN ? ELSE last_seen END, unused = CASE WHEN unused = 1 THEN ? ELSE unused END WHERE token_hash = ?',
+        )
+        .bind(nowMs, INSTALLING, hash),
+      db
+        .prepare(`UPDATE users SET last_seen = MAX(users.last_seen, s.last_seen) FROM sessions s
+          WHERE users.id = s.user_id AND s.token_hash = ? AND s.unused = ?`)
+        .bind(hash, INSTALLING),
+    ]);
+    if (!held.meta.changes) return null;
+  } else if (!(ending && row.kind === 'device') && (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || moved || row.unused)) {
+    const restoring = row.unused && row.restored_with;
+    const issuer = `EXISTS (SELECT 1 FROM sessions t WHERE t.restore_hash = ? AND t.unused = 0 AND ${live('t')})`;
     const touchBoth = () =>
       db.batch([
         db
           .prepare(
-            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END, client = COALESCE(?, client), unused = 0 WHERE token_hash = ?',
+            `UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END,
+                    client = COALESCE(?, client), unused = 0, restored_with = NULL
+              WHERE token_hash = ?${restoring ? ` AND (unused = 0 OR ${issuer})` : ''}`,
           )
-          .bind(nowMs, client.client, client.platform, client.client, hash),
-        ...(row.phone === null ? [db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id)] : []),
+          .bind(nowMs, client.client, client.platform, client.client, hash, ...(restoring ? [restoring, ...liveAt(nowMs)] : [])),
+        ...(restoring
+          ? [
+              db
+                .prepare(
+                  'UPDATE sessions SET restore_hash = NULL WHERE restore_hash = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND unused = 0)',
+                )
+                .bind(restoring, hash),
+            ]
+          : []),
+        ...(row.phone === null
+          ? [
+              db
+                .prepare(
+                  `UPDATE users SET last_seen = ? WHERE id = ?${row.unused ? ' AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND unused = 0)' : ''}`,
+                )
+                .bind(nowMs, row.id, ...(row.unused ? [hash] : [])),
+            ]
+          : []),
       ]);
     if (row.unused) {
       const [marked] = await touchBoth();
@@ -296,7 +343,10 @@ export async function authenticate(
     replaces: row.replaces,
     expires: row.expires,
   };
-  if (withDevices) session.devices = row.devices;
+  if (withDevices) {
+    session.devices = row.devices;
+    session.hasRestoreTicket = Boolean(row.hasRestoreTicket);
+  }
   if (dayOf) session.day = dayFromRow(row.day);
   if (withProfile) session.profile = row.profile ? { json: fromStored(row.profile), updated: row.updated! } : null;
   return session;
@@ -387,7 +437,12 @@ function pushOf(token: string | null): { service: 'firebase' | 'web' | 'apple'; 
 
 const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString() : null);
 
-export async function exportAccount(db: D1Database, userId: string, today: unknown = null): Promise<Record<string, unknown>> {
+export async function exportAccount(
+  db: D1Database,
+  userId: string,
+  today: unknown = null,
+  tokenHash: string | null = null,
+): Promise<Record<string, unknown>> {
   const row = await db
     .prepare('SELECT created, last_seen AS lastSeen, via FROM users WHERE id = ?')
     .bind(userId)
@@ -419,9 +474,9 @@ export async function exportAccount(db: D1Database, userId: string, today: unkno
     .all<{ name: string; hint: string; created: number; lastUsed: number | null }>();
   const { results: feedback } = await db
     .prepare(
-      'SELECT created, kind, reason, note, reply_to AS contact, platform, app_version AS appVersion, context FROM feedback WHERE user_id = ? ORDER BY created',
+      'SELECT created, kind, reason, note, CASE WHEN contact_session = ? THEN reply_to END AS contact, platform, app_version AS appVersion, context FROM feedback WHERE user_id = ? ORDER BY created',
     )
-    .bind(userId)
+    .bind(tokenHash, userId)
     .all<{
       created: number;
       kind: string;

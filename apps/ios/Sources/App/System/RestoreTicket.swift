@@ -10,6 +10,8 @@ import Foundation
     static var write = toDisk
 
     private static var asking: String?
+    private static var revision = 0
+    private(set) static var replacingFor: String?
 
     private static var kept: [String: String] {
         get { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:] }
@@ -26,9 +28,11 @@ import Foundation
     static func read() -> String? { kept[TokenStore.account(for: Api.base)] }
 
     static func keep(_ ticket: String, for token: String) {
+        revision += 1
         kept[TokenStore.account(for: Api.base)] = ticket
         guard read() == ticket else { return Owner.ticket.forget() }
         Owner.ticket.set(token)
+        replacingFor = nil
     }
 
     #if DEBUG
@@ -36,11 +40,24 @@ import Foundation
     #endif
 
     static func forget() {
+        revision += 1
+        replacingFor = nil
         kept[TokenStore.account(for: Api.base)] = nil
         Owner.ticket.forget()
     }
 
-    private static var isMine: Bool { read() != nil && Owner.ticket.isNamed && Owner.ticket.isHere }
+    static var isMine: Bool { read() != nil && Owner.ticket.isNamed && Owner.ticket.isHere }
+
+    static func checkAccount(_ token: String) async throws -> Me {
+        let before = revision
+        let me = try await Api(token: token).me()
+        if me.hasRestoreTicket == false, before == revision, asking != token, TokenStore.read() == token {
+            forget()
+            replacingFor = token
+            ask(for: token)
+        }
+        return me
+    }
 
     static func ask(for token: String) {
         guard !isMine, asking != token else { return }

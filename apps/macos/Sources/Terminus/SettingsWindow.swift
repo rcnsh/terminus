@@ -271,7 +271,7 @@ struct SettingsPaneView: View {
             }
             Button(L("Delete my data"), role: .destructive) { Task { await setup.askToLeave(deleting: true) } }
         }
-        .disabled(setup.busy || app.deleting)
+        .disabled(setup.busy || app.leaving || app.pairing)
         .confirmationDialog(
             setup.leaving?.title ?? "", isPresented: Binding(get: { setup.leaving != nil }, set: { if !$0 { setup.leaving = nil } }),
             presenting: setup.leaving
@@ -293,11 +293,14 @@ extension SetupModel.Leaving {
     var title: String { way == .unpair ? L("Unpair this Mac?") : L("Delete my data?") }
 
     var message: String {
-        switch way {
-        case .unpair: L("Your timetable stays on your other devices. Pair again with a code from one of them.")
-        case .delete(others: true): L("This deletes your timetable, favourites and settings on all your devices. This cannot be undone.")
-        case .delete: L("This deletes your timetable, favourites and settings. This cannot be undone.")
+        guard case .delete(let others) = way else {
+            return L("Your timetable stays on your other devices. Pair again with a code from one of them.")
         }
+        return others
+            ? L(
+                "This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone."
+            )
+            : L("This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone.")
     }
 }
 

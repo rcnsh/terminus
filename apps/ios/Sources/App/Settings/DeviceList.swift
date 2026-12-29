@@ -1,4 +1,4 @@
-func settingsCounted(_ devices: [Device]) -> Int { devices.filter { $0.watch != true }.count }
+func settingsCounted(_ devices: [Device]) -> Int { devices.filter { $0.watch != true && $0.installing != true }.count }
 
 func settingsInOrder(_ devices: [Device]) -> [Device] {
     let phones = devices.filter { $0.watch != true }

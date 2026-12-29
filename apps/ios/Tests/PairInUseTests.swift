@@ -17,7 +17,7 @@ private let (first, second) = ("first-token", "second-token")
         forget()
         var all = FakeServer.account
         all[checking] = .init(body: #"{"name":"Safari on Mac","platform":"web","paired":false}"#)
-        all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
+        all[pairing] = .init(body: #"{"activate":true,"token":"\#(second)"}"#)
         await FakeServer.signIn(all)
         app.signedIn(token: first, devices: 1)
         await FakeServer.quiet()
@@ -26,7 +26,8 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     override func tearDown() async throws {
-        for line in [checking, pairing] { FakeServer.release(line) }
+        TokenStore.keychain = .init()
+        for line in [checking, pairing, FakeServer.me] { FakeServer.release(line) }
         forget()
         await FakeServer.signOut()
         SignOuts.waitsS = waits
@@ -53,6 +54,17 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), first)
     }
 
+    func testAServerWithoutActivationNeverReceivesTheNewToken() async {
+        await ask()
+        FakeServer.reply(pairing, .init(body: #"{"token":"\#(second)"}"#))
+        welcome.pair(welcome.question!)
+        await FakeServer.until("finished") { !welcome.pairing }
+        await FakeServer.quiet()
+        XCTAssertEqual(TokenStore.read(), first)
+        XCTAssertFalse(FakeServer.asked(FakeServer.me).contains { $0.token == second })
+        XCTAssertEqual(FakeServer.asked(logout), [])
+    }
+
     func testAYesReplacesTheTimetableAndThenLeavesTheOldOne() async {
         app.tab = .settings
         await ask()
@@ -68,50 +80,75 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(app.tab, .now)
     }
 
-    private func failEveryAnswer() {
-        let answers = [FakeServer.next, FakeServer.day, FakeServer.me, FakeServer.profile, FakeServer.devices, FakeServer.ticket]
-        for line in answers + [FakeServer.stops, FakeServer.push] { FakeServer.reply(line, .init(status: 503)) }
+    func testARefusedOrUnreadableNewAccountLeavesTheOldSetupUsable() async {
+        for reply in [
+            FakeServer.Reply(status: 401), .init(status: 503), .init(body: "broken"), .init(body: "{}"), .init(body: #"{"devices":0}"#),
+            .init(body: #"{"devices":-1}"#), .init(body: #"{"devices":6}"#),
+        ] {
+            await ask()
+            FakeServer.reply(FakeServer.me, reply)
+            welcome.pair(welcome.question!)
+            await FakeServer.until("it says why") { !welcome.pairing && welcome.told != nil }
+            await FakeServer.quiet()
+            XCTAssertEqual(app.token, first)
+            XCTAssertEqual(TokenStore.read(), first)
+            XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
+            XCTAssertEqual(FakeServer.asked(logout).first?.query, "discard=1")
+            XCTAssertTrue(TokenStore.ended.isEmpty)
+            FakeServer.forget()
+        }
     }
 
-    func testTheOldTimetableIsLeftOnlyOnceTheNewTokenHasWorked() async {
-        SignOuts.waitsS = [0, 0.1, 0.1, 0.1]
+    func testARefusedCandidateCanNeverDeleteTheOtherTimetable() async {
         await ask()
-        failEveryAnswer()
+        FakeServer.reply(FakeServer.me, .init(status: 503))
+        FakeServer.reply(logout, .init(status: 409))
         welcome.pair(welcome.question!)
-        await FakeServer.until("the new token is tried") { FakeServer.asked(FakeServer.me).contains { $0.token == second } }
-        await FakeServer.quiet(for: 0.6)
-        XCTAssertEqual(TokenStore.read(), second)
-        XCTAssertEqual(FakeServer.asked(logout), [], "the new token has not worked yet")
-        XCTAssertEqual(TokenStore.ended, [first], "still to be ended")
-        await SignOuts.resume()
-        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await FakeServer.until("refused") { !welcome.pairing && !FakeServer.asked(logout).isEmpty }
         await FakeServer.quiet()
-        XCTAssertEqual(FakeServer.asked(logout), [], "nor does coming back end it")
-        FakeServer.reply(FakeServer.me, .init(body: #"{"devices":2}"#))
-        await app.refreshMe()
-        await FakeServer.until("the old one is left") { TokenStore.ended.isEmpty }
-        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [first])
+        await SignOuts.resume()
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
+        XCTAssertEqual(FakeServer.asked(logout).first?.query, "discard=1")
+        XCTAssertEqual(app.token, first)
+        XCTAssertTrue(TokenStore.ended.isEmpty)
     }
 
-    func testTheNewTokenIsKeptBeforeItIsUsed() async {
+    func testTheNewTokenIsKeptSeparatelyUntilItWorks() async {
         await ask()
         FakeServer.hold(FakeServer.me)
-        defer { FakeServer.release(FakeServer.me) }
         welcome.pair(welcome.question!)
-        await FakeServer.until("the new token is used") { FakeServer.asked(FakeServer.me).contains { $0.token == second } }
-        XCTAssertEqual(TokenStore.read(), second)
+        await FakeServer.until("the new token is used") { FakeServer.waiting(FakeServer.me) == 1 }
+        await SignOuts.resume()
+        XCTAssertEqual(TokenStore.read(), first)
+        XCTAssertEqual(TokenStore.ended, [second])
+        XCTAssertEqual(FakeServer.asked(with: second), [FakeServer.me])
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).first?.query, "activate=1")
+        XCTAssertEqual(FakeServer.asked(logout), [])
+        let update = TokenStore.keychain.update
+        TokenStore.keychain.update = { query, changes in
+            XCTAssertEqual(TokenStore.endedSessions, [first: true, second: false])
+            return update(query, changes)
+        }
+        FakeServer.release(FakeServer.me)
+        await FakeServer.until("paired") { app.token == second && !welcome.pairing }
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [first])
+        XCTAssertEqual(FakeServer.asked(logout).first?.query, "replaced=1")
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).map(\.token), [second])
+        XCTAssertTrue(TokenStore.ended.isEmpty)
     }
 
-    func testUnpairingBeforeTheNewTokenHasWorkedEndsBoth() async {
+    func testAReplacementOvertakenDuringVerificationDiscardsOnlyTheNewToken() async {
         await ask()
-        failEveryAnswer()
+        FakeServer.holdOnly(tokensStarting: second)
+        FakeServer.hold(FakeServer.me)
         welcome.pair(welcome.question!)
-        await FakeServer.until("the new token is kept") { TokenStore.read() == second }
+        await FakeServer.until("checking") { FakeServer.waiting(FakeServer.me) == 1 }
+        app.signedIn(token: "third-token")
+        FakeServer.release(FakeServer.me)
         await FakeServer.quiet()
-        app.signOut()
-        await SignOuts.resume()
-        await FakeServer.until("both are left") { TokenStore.ended.isEmpty }
-        XCTAssertEqual(Set(FakeServer.asked(logout).map(\.token)), [first, second])
+        XCTAssertEqual(app.token, "third-token")
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
     }
 
     func testTheTimetableItAlreadyHasIsLeftAlone() async {

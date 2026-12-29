@@ -42,6 +42,7 @@ import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.ProfileSaver
 import sh.rcn.terminus.ProfileServer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.RestoreTicket
 import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.SaveNotes
 import sh.rcn.terminus.SavedProfile
@@ -60,6 +61,7 @@ import sh.rcn.terminus.readAccount
 
 data class AccountState(
     val deviceCount: Int? = null,
+    val ending: Boolean = false,
     val profile: ProfileDoc? = null,
     val campus: Campus? = null,
     val devices: List<Device>? = null,
@@ -285,6 +287,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private inner class Reading(private val token: String) : AccountPhone {
         private val askedAt = saver.revision
         private val ask = order.asked()
+        private val ticketAt = RestoreTicket.revision
 
         override val current
             get() = store.token == token
@@ -295,7 +298,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun show(me: Me) {
             settle(me)
-            _state.update { it.copy(deviceCount = me.devices ?: it.deviceCount) }
+            if (me.devices != null && order.askTakes(Kept.Devices, ask)) _state.update { it.copy(deviceCount = me.devices) }
+            if (me.hasRestoreTicket == false) viewModelScope.launch { RestoreTicket.keep(getApplication(), token, ticketAt) }
             showTerm(me, ask)
         }
 
@@ -339,12 +343,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         if (!store.setupUnknown || settleJob?.isActive == true) return
         settleJob =
-            viewModelScope.launch(account) {
-                try {
-                    settle(Api(token).me())
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {}
+            attempt(quiet = true) {
+                val reading = Reading(token)
+                val me = reading.me()
+                if (reading.current) reading.show(me)
             }
     }
 
@@ -577,7 +579,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private enum class Kept {
-        Term
+        Term,
+        Devices,
     }
 
     private val order = AnswerOrder<Kept>()
@@ -613,9 +616,13 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun loadDevices() = askDevices(quiet = false)
 
     private fun askDevices(quiet: Boolean) {
+        val ask = order.asked()
         attempt(quiet = quiet) {
             val d = api().devices()
-            _state.update { it.copy(devices = d, deviceCount = d.count { one -> !one.watch }) }
+            val count = order.askTakes(Kept.Devices, ask)
+            _state.update {
+                it.copy(devices = d, deviceCount = if (count) d.count { one -> !one.watch && !one.installing } else it.deviceCount)
+            }
         }
     }
 
@@ -642,11 +649,29 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteAccount(onDone: () -> Unit) {
-        attempt {
-            api().deleteAccount()
-            reset()
-            onDone()
+    internal fun leaveAccount(way: Leave, onDone: () -> Unit) {
+        val token = store.token ?: return
+        if (state.value.ending) return
+        _state.update { it.copy(ending = true, message = null) }
+        attempt({ it.copy(ending = false) }) {
+            try {
+                when (way) {
+                    Leave.Unpair -> Api(token).logout()
+                    Leave.Delete -> Api(token).deleteAccount()
+                }
+            } catch (e: ApiError) {
+                if (way != Leave.Unpair || e.status != 409) throw e
+                if (store.token != token) return@attempt
+                order.askTakes(Kept.Devices, order.asked())
+                _state.update { it.copy(ending = false, deviceCount = 1, message = L.s(R.string.unpair_last_device)) }
+                countDevices()
+                return@attempt
+            }
+            synchronized(Store) {
+                if (store.token != token) return@attempt
+                reset()
+                onDone()
+            }
         }
     }
 

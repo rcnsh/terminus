@@ -79,7 +79,7 @@ stopped() {
   [ "$1" -ne 0 ] || return 0
   case $STAGE in
     build) echo "== stopped before deploying: nothing is live" ;;
-    deploy) echo "== stopped deploying the beta Worker: nothing is uploaded. Fix it and run again (its migrations are additive, so ones already applied are fine)" ;;
+    deploy) echo "== stopped deploying the beta Worker: nothing is uploaded. Check the Worker and D1 before retrying. Follow docs/operations/deployment.md#removal-of-email-sign-in for the first deploy" ;;
     upload)
       echo "== stopped uploading: the beta Worker is deployed and some of $VERSION's files may be on R2, but latest.json isn't."
       echo "Upload them all again (each overwrites), in this order:"

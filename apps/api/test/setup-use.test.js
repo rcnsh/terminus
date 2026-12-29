@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
-import { ANDROID, cookieFor, joinInBrowser, joinWith, startOn } from './_caller.mjs';
+import { ANDROID, codeFrom, cookieFor, joinInBrowser, joinWith, redeem, startOn } from './_caller.mjs';
 import { DAY, status, withWatch, world } from './_setups.mjs';
 import { deleteIdleAccounts } from '../src/ops/monitor.ts';
 import { quietly } from './_quiet.mjs';
@@ -14,6 +14,17 @@ async function sweptAt(w, ms) {
   await quietly(() => deleteIdleAccounts(w.env, FROZEN_NOW + ms));
   return w.users().length;
 }
+
+test('a setup lasts as long as an activated device when the issuer has left', async () => {
+  const w = world();
+  const issuer = { token: await startOn(w.env) };
+  const { token } = await (await redeem(w.env, await codeFrom(w.env, issuer))).json();
+  w.at(60_001);
+  assert.equal((await w.ask('/api/me?activate=1', { token })).status, 200);
+  assert.equal((await w.ask('/api/auth/logout?replaced=1', issuer, 'POST')).status, 200);
+  assert.equal(await sweptAt(w, 150 * DAY + 1), 1);
+  assert.equal(await status(w, { token }), 200);
+});
 
 test('a setup goes 150 days after its last use, by an app, a browser or an API key', async () => {
   for (const use of [
@@ -88,13 +99,14 @@ test('a Watch in use does not keep its setup or its phone', async () => {
 });
 
 test('a browser session lasts 150 days from its last use, and its cookie as long, whichever page used it', async () => {
-  for (const path of ['/api/me', '/api/me/next', '/api/me/profile']) {
+  for (const path of ['/api/me/next', '/api/me/profile']) {
     const w = world();
     const phone = { token: await startOn(w.env) };
     const browser = { cookie: await joinInBrowser(w.env, phone) };
     const cookieAt = async (ms) => {
       w.at(ms);
-      const { status: said, cookie } = await w.ask(path, browser);
+      assert.equal((await w.ask(path, browser)).cookie, null);
+      const { status: said, cookie } = await w.ask('/api/me', { ...browser, headers: { 'x-terminus-renew': '1' } });
       return [said, cookie && /Max-Age=(\d+)/.exec(cookie)[1]];
     };
     assert.deepEqual(await cookieAt(DAY / 2), [200, null], path);

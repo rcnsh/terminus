@@ -103,14 +103,25 @@ final class WelcomeModel {
         Task {
             defer { joining = false }
             do {
-                let token = try await Api(token: nil).pair(code: q.code, name: deviceName())
+                let (token, activate) = try await Api(token: nil).pair(code: q.code, name: deviceName())
                 guard q.visit == app.visit else { return overtaken(token) }
-                guard app.pairedWith(token) else {
+                if !activate {
+                    guard !app.paired, TokenStore.gone else { throw URLError(.cannotParseResponse) }
+                    if !app.pairedWith(token, account: nil) { say(AppModel.notKept) }
+                    return
+                }
+                guard SignOuts.stage(token, replaced: false) else {
                     app.giveUp(token)
                     return say(AppModel.notKept)
                 }
+                var adopted = false
+                defer { app.finishStaging(token, retiring: !adopted) }
+                let account = try await Api(token: token).activatePairing()
+                guard q.visit == app.visit else { return }
+                adopted = app.pairedWith(token, account: account)
+                if !adopted { say(AppModel.notKept) }
             } catch {
-                if !leftPage { say(failureMessage(error)) }
+                if !leftPage, q.visit == app.visit { say(failureMessage(error)) }
             }
         }
     }

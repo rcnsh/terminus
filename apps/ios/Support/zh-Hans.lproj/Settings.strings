@@ -172,7 +172,6 @@
 "Your devices" = "你的设备";
 "Your favourites" = "你的收藏";
 "Your stops: %@." = "你的车站：%@。";
-"This deletes your timetable, favourites and settings on all your devices. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，无法恢复。";
 "Your trips" = "你的行程";
 "Delete my data" = "删除我的数据";
 "Delete my data?" = "删除我的数据？";
@@ -182,7 +181,6 @@
 "Only this iPad has your timetable now." = "现在只有这台 iPad 上有你的课表。";
 "Only this phone has your timetable now." = "现在只有这部手机上有你的课表。";
 "Shows your timetable on your Apple Watch, even without your phone nearby." = "在 Apple Watch 上显示你的课表，手机不在身边也能用。";
-"This deletes your timetable, favourites and settings. This cannot be undone." = "你的课表、收藏和设置都会删除，无法恢复。";
 "Unpair" = "取消配对";
 "Unpair this iPad" = "取消配对这台 iPad";
 "Unpair this iPad?" = "取消配对这台 iPad？";
@@ -190,3 +188,5 @@
 "Unpair this phone?" = "取消配对这部手机？";
 "Your timetable stays on your other devices. Pair again with a code from one of them." = "你的课表会保留在其他设备上。要重新配对，请使用其中一台设备上的代码。";
 "Which server this app talks to. Only terminus's own are here. Switching to or from the dev stub keeps each one's timetable apart." = "这个应用连接的服务器。这里只有 terminus 自己的。切换到开发用的模拟服务器或从它切回时，两边的课表各自保留。";
+"This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";
+"This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone." = "你的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";

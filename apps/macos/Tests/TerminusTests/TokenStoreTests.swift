@@ -97,8 +97,8 @@ import Testing
     @Test func aTokenBeingLeftIsNotReadUntilAnotherReplacesIt() throws {
         defer { cleanUp() }
         #expect(TokenStore.write("a-token") && TokenStore.keepEnded("a-token") && TokenStore.read() == "a-token")
-        #expect(TokenStore.keepEnded("a-token", leaving: true) && TokenStore.read() == nil && TokenStore.exists)
-        #expect(TokenStore.keepEnded("a-token") && TokenStore.kept == [.init(token: "a-token", leaving: true)])
+        #expect(TokenStore.keepEnded("a-token", reason: .leaving) && TokenStore.read() == nil && TokenStore.exists)
+        #expect(TokenStore.keepEnded("a-token") && TokenStore.kept == [.init(token: "a-token", reason: .leaving)])
         #expect(TokenStore.write("b-token") && TokenStore.read() == "b-token")
         TokenStore.dropEnded("a-token")
         #expect(TokenStore.kept == [] && TokenStore.read() == "b-token")
@@ -111,7 +111,7 @@ import Testing
         }
         #expect(TokenStore.keepEnded("one"))
         try lock(dir, true)
-        #expect(!TokenStore.keepEnded("two", leaving: true) && TokenStore.ended == ["one"])
+        #expect(!TokenStore.keepEnded("two", reason: .leaving) && TokenStore.ended == ["one"])
         #expect(TokenStore.keepEnded("one"), "kept already")
     }
 

@@ -1109,15 +1109,16 @@ export function components(): Record<string, unknown> {
       },
       Me: {
         type: 'object',
-        required: ['kind', 'devices', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
+        required: ['kind', 'devices', 'hasRestoreTicket', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
         properties: {
           kind: { type: 'string', enum: ['web', 'device'] },
           devices: {
             type: 'integer',
             description:
-              'Devices on the setup, browsers included, Apple Watches not. At most 5. At 1 this is the only device, and unpairing it deletes the setup.',
+              'This device and other fully installed devices, including browsers and excluding Apple Watches. At most 5. At 1 this device cannot unpair.',
             example: 2,
           },
+          hasRestoreTicket: { type: 'boolean', example: false, description: 'This session has an outstanding phone backup ticket.' },
           needsReimport: { type: 'boolean' },
           reimportReason: { type: ['string', 'null'] },
           term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },

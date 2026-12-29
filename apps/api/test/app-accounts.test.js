@@ -119,7 +119,11 @@ test('an app older than config:minClient is told to update; everyone else is ser
   assert.equal((await call(strict, '/api/me/profile', as(null))).status, 200, 'no header: the web app and API users');
   assert.equal((await call(strict, '/api/me/profile', as('mac/1.0.0'))).status, 200, 'a platform with no minimum');
   assert.equal((await call(strict, '/api/me/push', { ...as('android/2.5.9'), method: 'DELETE' })).status, 200);
-  assert.equal((await call(strict, '/api/auth/logout', { ...as('android/2.5.9'), method: 'POST' })).status, 200);
+  assert.equal(
+    (await call(strict, '/api/auth/logout', { ...as('android/2.5.9'), method: 'POST' })).status,
+    409,
+    'last device, even on an older app',
+  );
   const other = await anon(env);
   assert.equal(
     (await call(strict, '/api/me', { token: other, headers: { 'x-terminus-client': 'android/2.5.9' }, method: 'DELETE' })).status,

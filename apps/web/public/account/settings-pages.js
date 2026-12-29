@@ -940,7 +940,7 @@ const MOST_DEVICES = 5;
 
 async function loadDevices() {
   const { devices } = await api('/api/me/devices');
-  deviceCount.set(devices.filter((d) => !d.watch).length);
+  deviceCount.set(devices.filter((d) => !d.watch && !d.installing).length);
   return devices;
 }
 
@@ -1094,7 +1094,7 @@ function Pairing({ had, reload, onAgain }) {
       };
       const paired = async () => {
         if (done || gone || document.hidden) return;
-        const joined = (await reload().catch(() => [])).find((d) => !before.has(d.id));
+        const joined = (await reload().catch(() => [])).find((d) => !d.installing && d.created >= made.issuedAt && !before.has(d.id));
         if (joined && !done && !gone) {
           end(t('Paired'), t('{0} now has your timetable.', joined.name));
           lists.set((n) => n + 1);
@@ -1288,8 +1288,8 @@ export function Account({ me, devices }) {
   };
   const leave = () =>
     during(t('Unpairing…'), async (isStillHere) => {
-      const others = (await loadDevices()).filter((d) => !d.watch && !d.current);
-      if (!others.length) return t('This is now your only device, so unpairing it would delete your timetable.');
+      const others = (await loadDevices()).filter((d) => !d.watch && !d.current && !d.installing);
+      if (!others.length) return t('This is your only device. Pair another device first.');
       if (isStillHere()) await unpair(isStillHere);
     });
   const remove = () =>
@@ -1307,7 +1307,7 @@ export function Account({ me, devices }) {
           <${ErrorReports} />
         </div>
       </section>
-      <${Keys} />
+      <${Keys} key=${me.accountTag} />
       <section class="trips-group">
         <div class="card settings-list">
           ${isShared && html`<button type="button" class="settings-row" aria-haspopup="dialog" onClick=${() => ask('unpair')}><span class="row-text"><span class="row-title">${t('Unpair this browser')}</span></span>${chev}</button>`}
@@ -1331,8 +1331,10 @@ export function Account({ me, devices }) {
           title=${t('Delete my data?')}
           text=${
             isShared
-              ? t('This deletes your timetable, favourites and settings on all your devices. This cannot be undone.')
-              : t('This deletes your timetable, favourites and settings. This cannot be undone.')
+              ? t(
+                  'This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone.',
+                )
+              : t('This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone.')
           }
           action=${t('Delete')}
           onConfirm=${remove}
@@ -1348,12 +1350,20 @@ function Keys() {
   const [made, setMade] = useState(null);
   const [name, setName] = useState('');
   const [msg, setMsg] = useState('');
-  const load = () =>
-    api('/api/me/keys')
-      .then((r) => setKeys(r.keys))
-      .catch(() => setMsg(t("Couldn't load your API keys. Check your connection.")));
+  const latest = useRef(0);
+  const load = async () => {
+    const request = ++latest.current;
+    try {
+      const { keys } = await api('/api/me/keys');
+      if (request !== latest.current) return;
+      setKeys(keys);
+    } catch {
+      setMsg(t("Couldn't load your API keys. Check your connection."));
+    }
+  };
   useEffect(() => {
     load();
+    return () => void latest.current++;
   }, []);
   return html`
     <section class="trips-group">

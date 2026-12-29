@@ -148,7 +148,7 @@ extension TokenStoreTests {
         await until { app.plan != nil && app.day != nil }
         #expect(names(dir) == ["day.json", "device-token", "next.json"])
         app.unpair()
-        #expect(names(dir) == ["ended-tokens"])
+        await until { !app.paired }
         #expect(app.shown == nil && app.day == nil && app.updated == nil && !app.paired)
         await until { names(dir) == [] }
         #expect(FakeServer.asked.contains("/api/auth/logout") && names(dir) == [])
@@ -181,6 +181,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         await until { FakeServer.asked.contains("/api/me/next") && FakeServer.asked.contains("/api/me/day") }
         app.unpair()
+        await until { !app.paired }
         FakeServer.release("/api/me/next")
         FakeServer.release("/api/me/day")
         await until { FakeServer.asked.contains("/api/auth/logout") }

@@ -256,8 +256,6 @@ window.TERMINUS_ZH = {
   "This browser can't get reminders. Try another browser.": '这个浏览器无法接收提醒，请换一个浏览器。',
   'This browser cannot share its location.': '这个浏览器无法分享位置。',
   'This code works once, for 10 minutes.': '这个代码只能用一次，有效 10 分钟。',
-  'This deletes your timetable, favourites and settings on all your devices. This cannot be undone.':
-    '你所有设备上的课表、收藏和设置都会删除，无法恢复。',
   'Thu': '周四',
   'Thursday': '星期四',
   'Timetable': '课表',
@@ -644,6 +642,9 @@ window.TERMINUS_ZH = {
   'Pair': '配对',
   'Replace and pair': '替换并配对',
   'Pairing…': '正在配对…',
+  'This browser cannot keep your timetable. Try another browser.': '这个浏览器无法保留你的课表，请换一个浏览器。',
+  'This browser cannot renew your session. Pair another device before it expires.': '这个浏览器无法续期，请在会话过期前配对另一台设备。',
+  'This browser cannot pair safely. Try another browser.': '这个浏览器无法安全配对，请换一个浏览器。',
   'Pairing didn’t finish. Get a new code and try again.': '配对没有完成。请获取新的代码，再试一次。',
   'Already paired': '已经配对',
   'This browser already shares a timetable with {0}.': '这个浏览器已经和 {0} 共用一份课表。',
@@ -670,10 +671,13 @@ window.TERMINUS_ZH = {
   'Unpair this browser?': '取消配对这个浏览器？',
   'Your timetable stays on your other devices. Pair again with a code from one of them.':
     '你的课表会保留在其他设备上。用其中一台设备上的代码即可重新配对。',
-  'This is now your only device, so unpairing it would delete your timetable.': '现在只剩这一台设备，取消配对会删除你的课表。',
+  'This is your only device. Pair another device first.': '这是你唯一的设备。请先配对另一台设备。',
   'Delete my data': '删除我的数据',
+  'This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone.':
+    '你所有设备上的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。',
+  'This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone.':
+    '你的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。',
   'Delete my data?': '删除我的数据？',
-  'This deletes your timetable, favourites and settings. This cannot be undone.': '你的课表、收藏和设置都会删除，无法恢复。',
   'Download or delete it': '下载或删除',
   'Open it from your Home Screen and pair it with a code from Settings, Devices here.':
     '从主屏幕打开它，再用这里“设置”中“设备”里的代码配对。',
