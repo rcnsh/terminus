@@ -644,7 +644,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   switch (v.kind) {
     case 'missed':
       return {
-        answer: fresh,
+        answer: warned(fresh),
         trip: { key, phase: 'missed', undo, ...flags, plan: bus, planChanged: false, changesAt, wakesAt },
       };
     case 'seen':

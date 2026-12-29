@@ -371,6 +371,23 @@ test('/api/me/day: on a trip that changes buses, the row is about the bus the ca
   assert.ok(row.line);
 });
 
+test('on the way home, missing the bus or the change still warns that the last bus is near', async () => {
+  const profile = { home: { stops: ['UTOWN'] }, manual: [cls(1260, 'PGP', 'GEA1000 @ PGP')] };
+  const start = FROZEN_NOW + (22 * 60 + 35 - 9 * 60) * 60_000;
+  const time = (min) => new Date(start + min * 60_000).toISOString();
+  const single = { svc: 'D2', stop: 'PGP', stopCode: 'PGP', board: time(4), arrive: time(14), alightCode: 'UTOWN', leave: time(2) };
+  const change = { svc: 'D2', stop: 'PGP', stopCode: 'PGP', board: time(4), arrive: time(14), alightCode: 'UTOWN', rideS: 600 };
+  const two = { svc: 'K', stop: 'Kent Vale', stopCode: 'KV', board: time(-15), arrive: time(-2), alightCode: 'PGP', change, seen: true };
+  for (const plan of [single, two]) {
+    const t = await setup(profile);
+    await updateTrip(t.env, userOf(t.env), { plans: { 'home:1320': plan }, basis: { 'home:1320': 0 } }, start);
+    t.clock(start + 4 * 60_000 + ASSUME_MS);
+    const { card } = await t.next(t.phone, atStop('PGP'));
+    assert.equal(card.phase, 'missed');
+    assert.match(card.warning ?? '', /^Last D2 from PGP in \d+ min$/);
+  }
+});
+
 test('once a bus known only by its headway is due, no device makes a leave-by of it, and a miss still says what is next', async () => {
   const t = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
   await saveArrived(t);
