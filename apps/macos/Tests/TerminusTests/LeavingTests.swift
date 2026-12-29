@@ -8,7 +8,7 @@ import Testing
 private var tokenA: String { FakeServer.token }
 private let logout = "/api/auth/logout"
 private var deletes: [String] { FakeServer.senders("DELETE /api/me") }
-private let removed = "This Mac was unpaired from another device, or not used for 150 days."
+private let removed = "This Mac is no longer paired. It was removed on another device, or not used for 150 days."
 
 extension TokenStoreTests {
     private func counts(_ n: Int) { FakeServer.answer("/api/me", to: tokenA, with: #"{"devices":\#(n)}"#) }

@@ -22,7 +22,7 @@ final class AppModel {
         didSet { AppData.settings.set(wasRemoved, forKey: "wasRemoved") }
     }
     var signedOutReason: String? {
-        wasRemoved ? L("This Mac was unpaired from another device, or not used for 150 days.") : nil
+        wasRemoved ? L("This Mac is no longer paired. It was removed on another device, or not used for 150 days.") : nil
     }
     var needsSetup = AppData.settings.bool(forKey: "needsSetup") {
         didSet { AppData.settings.set(needsSetup, forKey: "needsSetup") }

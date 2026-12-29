@@ -382,7 +382,7 @@
 "Which server this app talks to. Only terminus's own are here. terminus starts again to switch, and the dev stub keeps its own timetable." = "这个应用连接的服务器。这里只有 terminus 自己的。切换时 terminus 会重新启动，开发用的模拟服务器有自己的课表。";
 "Diagnostics exclude your timetable and location." = "诊断信息不包含你的课表和位置。";
 "How can we reach you? (optional)" = "怎么联系你？（可选）";
-"This Mac was unpaired from another device, or not used for 150 days." = "这台 Mac 已在另一台设备上被取消配对，或已有 150 天未使用。";
+"This Mac is no longer paired. It was removed on another device, or not used for 150 days." = "这台 Mac 已不再配对。它在另一台设备上被移除，或 150 天没有使用。";
 "Couldn't save on this Mac. Check that there's enough disk space, then try again." = "无法在这台 Mac 上保存。请确认磁盘空间充足，然后重试。";
 "Couldn't save on this Mac, because an old file is in the way. In Finder, delete %@, then try again." = "无法在这台 Mac 上保存，因为有个旧文件无法替换。请在访达中删除 %@，然后重试。";
 "Start" = "开始";
