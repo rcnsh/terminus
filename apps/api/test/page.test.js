@@ -173,9 +173,9 @@ test('one file under other security headers is another page, with a token or non
   };
   for (const token of [TOKEN, '']) {
     const get = site({ WEB_ANALYTICS_TOKEN: token, ASSETS: one });
-    const etags = await Promise.all(['/admin/', '/pair/', '/status/'].map(async (p) => (await get(p)).headers.get('etag')));
-    assert.equal(new Set(etags).size, 3, 'the dashboard’s CSP, no referrer, and neither');
-    for (const etag of etags.slice(0, 2)) assert.equal((await get('/status/', { 'if-none-match': etag })).status, 200);
+    const etags = await Promise.all(['/pair/', '/status/'].map(async (p) => (await get(p)).headers.get('etag')));
+    assert.equal(new Set(etags).size, 2, 'no referrer, and the usual headers');
+    assert.equal((await get('/status/', { 'if-none-match': etags[0] })).status, 200);
   }
 });
 

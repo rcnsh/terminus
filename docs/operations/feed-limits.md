@@ -65,7 +65,13 @@ the row would have made one. See [ADR 0035](../adr/0035-later-classes-from-a-kep
 ## The timelapse recorder, the one poller
 
 `src/map/timelapse.ts`, `src/map/timelapsedo.ts`. The only code that
-polls the NUS feed on a schedule rather than on request. Its limits:
+polls the NUS feed on a schedule rather than on request. It is off except
+on the days named to [measure headways](../internals/map.md#record-a-representative-day).
+Its limits:
+- **Days:** only a service date listed in KV `config:timelapse`, and only
+  where the `TIMELAPSE_ENABLED` var is `on`: the stable site, never the
+  beta. No value records every day. Name a few representative days, not a
+  run of them.
 - **Rate:** each service's live buses once per `TIMELAPSE.pollMs` (30 s),
   spread across that time, never below `MIN_POLL_MS` (15 s, enforced in
   code). Arrivals are never polled.
@@ -74,13 +80,13 @@ polls the NUS feed on a schedule rather than on request. Its limits:
 - **Hours:** `TIMELAPSE.hours` (06:30 to 00:30 Singapore time), and only
   services inside their own operating hours. It stops early when no bus
   is out.
-- **Kill switch:** KV `config:timelapse` = `off` stops it within a round,
-  without a deploy. Otherwise the `TIMELAPSE_ENABLED` var applies: on for
-  the stable site, off for the beta, off when unset.
+- **Kill switch:** KV `config:timelapse` = `off`, or without the date,
+  stops it within a round, without a deploy. KV failing to answer reads
+  as off.
 - **Back-off:** after a round in which no service answered, the next
   waits 2, 4, then 8 times as long.
 
-At most 17,280 polls a day (`TIMELAPSE.maxPollsPerDay`, enforced in
+At most 17,280 polls on a recorded day (`TIMELAPSE.maxPollsPerDay`, enforced in
 code: more routes in `stops.json` lengthen the interval), and every
 request counted on the dashboard (a retry inside a poll too). Don't add another poller, don't widen this one's
 hours or rate, don't point it at arrivals or LTA, and don't reuse its

@@ -133,8 +133,6 @@ const ROUTES = {
   '/api/admin/passkey/challenge': { timing: 'none' },
   '/api/admin/passkey/register': { timing: 'none' },
   '/api/admin/passkey/signin': { timing: 'none' },
-  '/api/timelapse/days': { timing: 'none' },
-  '/api/timelapse/days/{date}': { timing: 'none' },
 } as const satisfies Record<`/${string}`, RoutePolicy>;
 
 type Routes = typeof ROUTES;
@@ -193,7 +191,7 @@ const ACCOUNT_PATHS: ReadonlySet<string> = new Set(ACCOUNT_OPERATIONS.map(({ pat
 
 export const isAccountPath = (path: string): boolean => ACCOUNT_PATHS.has(path) || path.startsWith('/api/auth/') || isMePath(path);
 
-const PER_IP_UNDER = ['/api/admin/passkey/', '/api/timelapse/', '/download/'];
+const PER_IP_UNDER = ['/api/admin/passkey/', '/download/'];
 
 export const limitedPerIp = (path: string): boolean =>
   policyOf(path)?.perIp === true || PER_IP_UNDER.some((prefix) => path.startsWith(prefix));

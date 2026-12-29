@@ -35,13 +35,6 @@ export function lastDays(days, nowMs = Date.now()) {
   return out;
 }
 
-export const late = (s) => {
-  if (s == null) return '—';
-  const a = Math.abs(s);
-  const text = a < 60 ? `${a} s` : `${Math.floor(a / 60)} min${a % 60 ? ` ${a % 60} s` : ''}`;
-  return s === 0 ? '0 s' : `${s > 0 ? '+' : '−'}${text}`;
-};
-
 export const PLATFORMS = {
   android: 'Android',
   mac: 'Mac',

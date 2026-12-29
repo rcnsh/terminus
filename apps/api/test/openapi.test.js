@@ -128,7 +128,6 @@ const FILES = {
   'appcast.xml': '<rss/>',
   [LATEST.android.file]: 'apk',
   [LATEST.mac.file]: 'dmg',
-  'timelapse/2026-08-26.json.gz': 'gz',
 };
 const downloads = (files = FILES) => makeBucket(async (key) => (key in files ? enc(files[key]) : null));
 
@@ -398,11 +397,6 @@ const CASES = [
   ],
   ['POST /api/admin/passkey/signin', 404, { before: (w) => delete w.env.HEALTH_TOKEN, body: {} }],
   ['POST /api/admin/passkey/signin', 429, { block: ['RL_PUBLIC'], body: {} }],
-  ['GET /api/timelapse/days', 200, { auth: 'operator' }],
-  ['GET /api/timelapse/days', 404, {}],
-  ['GET /api/timelapse/days', 429, { auth: 'operator', block: ['RL_PUBLIC'] }],
-  ['GET /api/timelapse/days/{date}', 200, { auth: 'operator', path: '/api/timelapse/days/2026-08-26' }],
-  ['GET /api/timelapse/days/{date}', 404, { auth: 'operator', path: '/api/timelapse/days/2026-08-01' }],
 
   ['POST /api/auth/login', 200, { body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 400, { body: { email: 'not an email' } }],

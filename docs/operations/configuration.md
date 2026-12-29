@@ -19,7 +19,7 @@ website directory. Check the deployed commit before assuming a setting is live.
 | D1 | `terminus` | `terminus-beta-2` |
 | Analytics Engine | `terminus` | `terminus_beta` |
 | Domain | terminus.run | beta.terminus.run |
-| Recorder | Enabled | Disabled |
+| Recorder | On chosen days | Never |
 | Trip copies in D1 | Off | On |
 | KV copies in D1 | On | On |
 
@@ -55,7 +55,7 @@ first deploy, because predeploy runs the tests and refuses a mismatch.
 | Where | Change |
 | --- | --- |
 | [origin.ts](../../apps/api/src/origin.ts) | `STABLE_ORIGIN`. A site with any other origin counts as the beta: hidden from search engines, with a beta tag and without operator alerts. |
-| [admin.ts](../../apps/api/src/ops/admin.ts), [eta.ts](../../apps/api/src/ops/eta.ts) | The dataset queried without `AE_DATASET`, which is the stable one |
+| [admin.ts](../../apps/api/src/ops/admin.ts) | The dataset queried without `AE_DATASET`, which is the stable one |
 | [package.json](../../apps/api/package.json) | The address `deploy:beta` smoke-tests |
 | [release.sh](../../scripts/release/release.sh), [release-beta.sh](../../scripts/release/release-beta.sh) | `SITE` and `BUCKET` |
 | [map-tiles.sh](../../scripts/map-tiles.sh) | `BUCKETS` for each channel |
@@ -85,7 +85,6 @@ runtime bindings and `/api/health` reports missing setup.
 | --- | --- |
 | `LTA_ACCOUNT_KEY` | DataMall public buses |
 | `ANALYTICS_TOKEN` | Dashboard queries with `CF_ACCOUNT_ID` and `AE_DATASET` |
-| `TIMELAPSE_TOKEN` | Access restricted to timelapse routes |
 | `SCRAPE_TOKEN` | Weekly scrape reads `/api/admin/appversion` with repository secret `TERMINUS_SCRAPE_TOKEN` |
 | `HEARTBEAT_URL` | Healthchecks.io ping after the main cron. Set on stable only. |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` | [iPhone push](../internals/notifications.md) with the site's `APNS_TOPIC` |
@@ -100,7 +99,7 @@ runtime bindings and `/api/health` reports missing setup.
 | Worker config | `TRIP_ROWS` and `KV_COPIES` require [rollout steps](deployment.md#rollouts-and-rollback). |
 | Worker config | `WEB_ANALYTICS_TOKEN` is a public site ID. Follow the [visit counter checklist](../adr/0037-visit-counter-in-our-own-pages.md). |
 | KV | `config:appVersion` overrides the uNivUS version. See [monitoring](monitoring.md). |
-| KV | `config:timelapse` overrides `TIMELAPSE_ENABLED`. Set to `off` to stop the recorder within a round. |
+| KV | `config:timelapse` names the [days to record](../internals/map.md#record-a-representative-day), on stable only. Set to `off` to stop the recorder within a round. |
 | Dashboard | [Collection switches](analytics.md#the-operators-switches) write `config:collect:*`. They default to off. |
 
 ### Oldest app still served

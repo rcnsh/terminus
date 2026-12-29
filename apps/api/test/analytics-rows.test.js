@@ -11,7 +11,6 @@ import {
   logAnswer,
   logAppError,
   logClientTiming,
-  logBoard,
   logCronError,
   logError,
   logKeyUse,
@@ -25,7 +24,6 @@ import {
 } from '../src/ops/analytics.ts';
 import { noteFailure } from '../src/feeds/fms.ts';
 import { adminStats } from '../src/ops/admin.ts';
-import { predictionsFor } from '../src/ops/eta.ts';
 
 const best = {
   svc: 'D2',
@@ -50,15 +48,8 @@ const answer = {
 
 async function written() {
   const ae = makeAnalytics();
-  const kv = makeKV();
-  await kv.put('config:collect:eta', 'on');
-  const env = makeEnv(kv, ae);
+  const env = makeEnv(makeKV(), ae);
   logAnswer(env, { answer, best, dest: 'UTOWN', hadCoords: true, walkAllS: 1200 });
-  await logBoard(env, {
-    code: 'COM3',
-    fetchedAt: Date.now() + 60_000,
-    arrivals: [{ svc: 'D2', etaS: 240, plate: 'PA1234A', crowd: 'low', berth: 'COM3-N' }],
-  });
   logNextTook(env, 412.6);
   logError(env, '/api/me/devices/abc123?lat=1');
   logCronError(env, 'upstream');
@@ -123,7 +114,6 @@ const RAW = [
     doubles: [60, -1, -1, -1, -1, -1, 0.9, 0, 1, -1],
     indexes: ['COM3'],
   },
-  { blobs: ['board', 'COM3', 'D2', '', 'live', 'PA1234A', 'low', '', 'COM3-N'], doubles: [240], indexes: ['COM3'] },
   { blobs: ['next'], doubles: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 413], indexes: ['next'] },
   { blobs: ['error', '/api/me/devices'], doubles: [], indexes: ['error'] },
   { blobs: ['error', 'cron upstream'], doubles: [], indexes: ['error'] },
@@ -203,13 +193,12 @@ test('the queries reading the rows are the same, byte for byte', async () => {
   };
   const now = Date.parse('2026-10-20T04:00:00Z');
   await adminStats({ KV: makeKV(), ANALYTICS_TOKEN: 't', CF_ACCOUNT_ID: 'a' }, now, fetchImpl);
-  await predictionsFor({ ANALYTICS_TOKEN: 't', CF_ACCOUNT_ID: 'a' }, '2026-10-19', now, fetchImpl);
   assert.deepEqual(asked, JSON.parse(readFileSync(new URL('fixtures/ae-sql.json', import.meta.url), 'utf8')));
 });
 
-test('the dev stub answers every query the dashboard makes, but the last, the ETA job’s, which it answers from R2', () => {
+test('the dev stub answers every query the dashboard makes', () => {
   const now = Date.parse('2026-10-20T04:00:00Z');
-  for (const q of JSON.parse(readFileSync(new URL('fixtures/ae-sql.json', import.meta.url), 'utf8')).slice(0, -1)) {
+  for (const q of JSON.parse(readFileSync(new URL('fixtures/ae-sql.json', import.meta.url), 'utf8'))) {
     assert.ok(fakeAeRows(q, now)?.length, q);
   }
 });

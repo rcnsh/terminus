@@ -24,7 +24,6 @@ export interface Env {
   RL_ME?: RateLimit;
   RL_MAP?: RateLimit;
   HEALTH_TOKEN?: string;
-  TIMELAPSE_TOKEN?: string;
   SCRAPE_TOKEN?: string;
   ANALYTICS_TOKEN?: string;
   WEB_ANALYTICS_TOKEN?: string;

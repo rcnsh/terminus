@@ -57,7 +57,6 @@ export function Chart({
   height = 220,
   fmt = num,
   yfmt = compact,
-  max: fixedMax,
   picked = null,
   onPick,
   note,
@@ -79,7 +78,7 @@ export function Chart({
   const shown = series.map((s) => !legend || !hidden.has(s.name));
   const vals = (r) => r.values.map((v, i) => (shown[i] ? (v ?? 0) : 0));
   const tops = rows.map((r) => (stacked ? vals(r).reduce((a, b) => a + b, 0) : Math.max(0, ...vals(r))));
-  const ys = ticks(fixedMax ?? Math.max(0, ...tops), 4, whole);
+  const ys = ticks(Math.max(0, ...tops), 4, whole);
   const top = ys.at(-1) || 1;
   const M = { l: Math.max(28, 9 * Math.max(...ys.map((t) => yfmt(t).length)) + 4), r: 6, t: 10, b: 24 };
   const iw = Math.max(20, w - M.l - M.r);
@@ -237,14 +236,6 @@ export function Spark({ values, color = 'var(--accent-bright)' }) {
 
 export const Meter = ({ n, max, color }) =>
   html`<span class="meter" aria-hidden="true"><i style=${{ width: `${max > 0 ? Math.max(1.5, (n / max) * 100) : 0}%`, background: color }}></i></span>`;
-
-export const Diverge = ({ n, max }) => {
-  const share = max > 0 && n != null ? Math.min(1, Math.abs(n) / max) * 50 : 0;
-  return html`<span class="diverge" aria-hidden="true"><i class=${n > 0 ? 'late' : 'early'} style=${{
-    width: `${share}%`,
-    left: n > 0 ? '50%' : `${50 - share}%`,
-  }}></i></span>`;
-};
 
 export function Stack({ parts }) {
   const total = parts.reduce((t, p) => t + p.n, 0) || 1;

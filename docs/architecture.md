@@ -49,15 +49,15 @@ streets from `/map/*`. A moving marker isn't the source of an arrival time.
 | D1 | Accounts, sessions, sign-in code hashes, profiles, reports and [optional copies](operations/deployment.md) of settings and trip state. |
 | KV | Guest credentials, runtime switches, calendar refresh, operator passkeys and feed health. Updates take time to propagate. |
 | Edge cache | Short-lived answers shared within a data centre. The [feed gate](operations/feed-limits.md) enforces limits across centres. |
-| Durable Objects | One rider's Trip, a day's timelapse recorder and a gate per feed key. |
-| R2 | Downloads, street map, timelapse days and arrival-time scores. |
+| Durable Objects | One rider's Trip, a chosen day's timelapse recorder and a gate per feed key. |
+| R2 | Downloads, street map and timelapse days. |
 | Analytics Engine | [Operational measurements](operations/analytics.md). |
 
 ## What runs without a request
 
 The [monitor](operations/monitoring.md) handles health checks and housekeeping.
-A Trip can wake for its next change. The timelapse recorder is the only
-scheduled feed poller. Read the [limits](operations/feed-limits.md) before
+A Trip can wake for its next change. The timelapse recorder, off except
+on chosen days, is the only scheduled feed poller. Read the [limits](operations/feed-limits.md) before
 changing any of these paths.
 
 Stable and beta have separate [resources](operations/configuration.md).

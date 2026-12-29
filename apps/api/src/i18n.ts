@@ -657,8 +657,8 @@ export const ERRORS_ZH: Record<string, string> = {
   'not found': '找不到',
   'method not allowed': '不支持这个请求方法',
   'a report needs platform, version and type': '报告需要 platform、version 和 type',
-  'name must be active, eta, errors, settings, keys or timing, and on true or false':
-    'name 必须是 active、eta、errors、settings、keys 或 timing，on 必须是 true 或 false',
+  'name must be active, errors, settings, keys or timing, and on true or false':
+    'name 必须是 active、errors、settings、keys 或 timing，on 必须是 true 或 false',
   'timings need client, version and 1 to 20 samples, each with metric, ms and start as documented':
     '计时需要 client、version 和 1 到 20 个 samples，每个都要有文档所列的 metric、ms 和 start',
   'fingerprint must be a crash report fingerprint': 'fingerprint 必须是崩溃报告的 fingerprint',
@@ -748,8 +748,6 @@ export const ERRORS_ZH: Record<string, string> = {
   'share must be a NUSMods link': 'share 必须是 NUSMods 链接',
   'term must be {acadYear: "2026/2027", semester: 1-4}': 'term 必须是 {acadYear: "2026/2027", semester: 1-4}',
   'the day must start before it ends': '一天的开始时间必须早于结束时间',
-  'no timelapse for that day': '那天没有延时回放',
-  'timelapse storage is not configured': '延时回放存储未配置',
   'the NUS feed is not configured': 'NUS 数据源未配置',
   'expected id, key, alg, clientData and authData': '需要 id、key、alg、clientData 和 authData',
   'expected id, clientData, authData and signature': '需要 id、clientData、authData 和 signature',

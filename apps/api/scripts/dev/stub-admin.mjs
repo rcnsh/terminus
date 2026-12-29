@@ -24,7 +24,6 @@ const KEYS = [
 ];
 const KEY_ROUTES = ['/api/arrivals', '/api/buses', '/api/line'];
 
-const SERVICES = ['A1', 'A2', 'D1', 'D2', 'BTC', 'E', 'K', 'L'];
 const VERSIONS = ['android/3.5.0', 'android/3.4.3', 'android/3.4.2', 'mac/3.5.0', 'mac/3.4.3', 'android/3.5.1-beta.1'];
 
 export function fakeAeRows(q, nowMs) {
@@ -55,14 +54,15 @@ export function fakeAeRows(q, nowMs) {
       { route: '/api/me/next', n: 81 },
       { route: '/api/buses', n: 34 },
       { route: '/api/arrivals', n: 22 },
-      { route: 'cron eta', n: 6 },
+      { route: 'cron usage', n: 6 },
       { route: '/api/campus', n: 3 },
     ];
     const cron = !q.includes(`NOT startsWith(${COL.error.route}, 'cron ')`);
     return rows.filter((r) => r.route.startsWith('cron ') === cron);
   }
   if (is('timelapse')) {
-    return days(nowMs, 14).flatMap((day) => {
+    const recorded = days(nowMs, 14).filter((day) => [3, 6].includes(weekday(day)));
+    return recorded.flatMap((day) => {
       const polls = Math.round(15_000 + rand(`t${day}`) * 2000);
       const err = Math.round(polls * rand(`te${day}`) * 0.01);
       return [
@@ -182,28 +182,7 @@ export function fakeAeRows(q, nowMs) {
   return null;
 }
 
-function etaDay(date) {
-  const rows = [];
-  for (let i = 0; i < 400; i++) {
-    const s = Math.floor(rand(`${date}s${i}`) * SERVICES.length);
-    const etaS = 30 + Math.floor(rand(`${date}h${i}`) ** 1.6 * 1700);
-    const spread = 25 + etaS / 9;
-    const errS = Math.round((rand(`${date}e${i}`) - 0.38) * spread * 2.2);
-    const hour = 7 + Math.floor(rand(`${date}o${i}`) * 17);
-    rows.push([s, etaS, errS, hour % 24]);
-  }
-  return {
-    v: 1,
-    date,
-    predictions: 5200 + Math.round(rand(date) * 900),
-    matched: 4300 + Math.round(rand(`m${date}`) * 500),
-    services: SERVICES,
-    rows,
-  };
-}
-
-export async function seedAdmin({ db, kv, files, nowMs }) {
-  for (const date of days(nowMs - DAY, 14)) await files.put(`eta/${date}.json`, JSON.stringify(etaDay(date)));
+export async function seedAdmin({ db, kv, nowMs }) {
   await kv.put(
     'monitor:upstream',
     JSON.stringify({ up: true, since: nowMs - 2.3 * DAY, reason: null, checkedAt: nowMs - 6 * 60_000, failures: 0, oks: 40 }),

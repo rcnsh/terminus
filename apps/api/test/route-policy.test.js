@@ -276,8 +276,6 @@ const PER_IP = [
   '/api/admin/reports/delete',
   '/api/admin/passkey/challenge',
   '/api/admin/passkey/nothing',
-  '/api/timelapse/days',
-  '/api/timelapse/nothing',
   '/api/errors',
   '/download/latest.json',
   '/download/nothing',

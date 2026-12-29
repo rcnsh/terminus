@@ -93,8 +93,8 @@ test('the beta knows it is the beta, and writes its analytics to its own dataset
   assert.equal(BETA.env.PUBLIC_ORIGIN.value, `https://${BETA.domains[0]}`, 'origin.ts isBeta reads PUBLIC_ORIGIN');
   assert.equal(STABLE.env.AE.name, 'terminus', 'admin.ts falls back to "terminus" without AE_DATASET');
   assert.equal(BETA.env.AE_DATASET.value, BETA.env.AE.name, 'admin.ts queries AE_DATASET');
-  assert.equal(STABLE.env.TIMELAPSE_ENABLED.value, 'on');
-  assert.equal(BETA.env.TIMELAPSE_ENABLED.value, 'off', 'only one site polls NUS for the timelapse');
+  assert.equal(STABLE.env.TIMELAPSE_ENABLED.value, 'on', 'allowed to record, on the days KV names');
+  assert.equal(BETA.env.TIMELAPSE_ENABLED.value, 'off', 'only one site may poll NUS for the recorder');
 });
 
 test('each deploy checks the tree, then applies its own D1 migrations, then deploys its own mode', () => {

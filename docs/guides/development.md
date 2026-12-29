@@ -63,7 +63,7 @@ cached answers and feed gates.
 | POST | `freeze`, `thaw`, `skip?min=N` | Hold, resume or advance time |
 | POST | `at?t=<ISO>`, `hours?real=1`, `reset` | Set time, use real hours, or restore startup clock and hours |
 | POST | `class?in=N` | Move the test class |
-| POST | `timelapse?minutes=N` | Advance and record fake buses. Replay at `/admin/#/timelapse`. |
+| POST | `timelapse?minutes=N` | Name the stub's service date for the recorder, then advance and record fake buses. Count its calls with `feeds`. |
 | POST | `session` | Create a test session for a debug client. Keep its token private. |
 
 ## Run a client

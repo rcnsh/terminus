@@ -183,7 +183,6 @@ test('each address gets its way of fetching, and the live ones are left alone', 
     ['/api/me/nearby', null],
     ['/api/line?svc=D1', null],
     ['/account/app.js', null],
-    ['/vendor/mediabunny@1.61.3/mediabunny.min.mjs', null],
     ['https://elsewhere.example/app/app.js', null],
   ];
   for (const [path, expected] of cases) assert.deepEqual(way(path), expected, path);
@@ -980,20 +979,6 @@ test('signing in or out empties the kept replies, and a reply on its way then is
     const kept = await (await w.caches.open(w.get('DATA'))).keys();
     assert.deepEqual(kept, [], `${method} ${path}: nothing kept`);
   }
-});
-
-test("the timelapse's video encoder is never kept, nor answered by the worker", async () => {
-  let fetched = 0;
-  const w = worker({
-    fetch: () => {
-      fetched++;
-      return Promise.resolve(new Response('x'));
-    },
-  });
-  const { responded } = w.dispatch('/vendor/mediabunny@1.61.3/mediabunny.min.mjs');
-  assert.equal(responded, null);
-  assert.equal(fetched, 0);
-  assert.deepEqual(await w.caches.keys(), []);
 });
 
 const HTML = { 'content-type': 'text/html' };
