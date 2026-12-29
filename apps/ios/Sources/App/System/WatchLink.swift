@@ -49,12 +49,19 @@ final class WatchLink: NSObject, WCSessionDelegate {
         setUp(token: token)
     }
 
+    func restored(token: String) {
+        guard watch?.out == .server else { return }
+        accountChanged(token: token)
+    }
+
     func closed() { result = nil }
 
     private func update(_ s: WCSession) {
-        paired = s.isPaired
-        installed = s.isWatchAppInstalled
-        watch = WatchHandoff.state(in: s.receivedApplicationContext)
+        saw(paired: s.isPaired, installed: s.isWatchAppInstalled, watch: WatchHandoff.state(in: s.receivedApplicationContext))
+    }
+
+    func saw(paired: Bool, installed: Bool, watch: WatchHandoff.State?) {
+        (self.paired, self.installed, self.watch) = (paired, installed, watch)
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

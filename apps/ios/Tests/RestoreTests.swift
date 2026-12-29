@@ -6,6 +6,7 @@ private let restoring = "POST /api/restore"
 private let logout = "POST /api/auth/logout"
 private let checking = "POST /api/pair/check"
 private let pairing = "POST /api/pair"
+private let pairCode = "POST /api/me/pair-code"
 private let full = "That timetable is already on 5 devices, the most there can be; remove one in Devices first."
 private let (made, other) = ("restored-token", "other-token")
 
@@ -30,6 +31,7 @@ private let (made, other) = ("restored-token", "other-token")
         FakeServer.fail(restoring, nil)
         for line in [restoring, pairing, FakeServer.me, FakeServer.ticket] { FakeServer.release(line) }
         welcome.pairError = nil
+        WatchLink.shared.saw(paired: false, installed: false, watch: nil)
         await FakeServer.signOut()
         RestoreTicket.forget()
     }
@@ -261,6 +263,30 @@ private let (made, other) = ("restored-token", "other-token")
         XCTAssertEqual(FakeServer.asked(restoring).count, 1)
         FakeServer.release(restoring)
         await FakeServer.until("restored") { phone.restoring != .asking }
+    }
+
+    func testAWatchRemovedWithItsPhoneComesBackWithIt() async {
+        FakeServer.reply(pairCode, .init(body: #"{"code":"ABC234"}"#))
+        let link = WatchLink.shared
+        link.saw(paired: true, installed: true, watch: .init(signedIn: false, out: .server))
+        XCTAssertTrue(app.pairedWith(other))
+        await FakeServer.until("the watch gets a code") { FakeServer.asked(pairCode).map(\.token) == [other] }
+        await FakeServer.until("sent") { !link.sending }
+        app.clearLocal()
+        FakeServer.forget()
+        backedUp()
+        await app.restore()
+        await FakeServer.until("and after a restore") { FakeServer.asked(pairCode).map(\.token) == [made] }
+        await FakeServer.until("sent") { !link.sending }
+    }
+
+    func testAWatchThatIsStillPairedIsLeftAloneByARestore() async {
+        WatchLink.shared.saw(paired: true, installed: true, watch: .init(signedIn: true))
+        backedUp()
+        await app.restore()
+        await FakeServer.quiet()
+        XCTAssertTrue(app.paired)
+        XCTAssertEqual(FakeServer.asked(pairCode), [])
     }
 
     func testATicketOutlivesABadConnectionAndCanBeTriedAgain() async {

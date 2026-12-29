@@ -346,10 +346,8 @@ final class AppModel {
         guard keepUntried(token, replacing: old) else { return false }
         takeUpAnother(token, needsSetup: nil)
         tab = .now
-        if let old {
-            WatchLink.shared.accountChanged(token: token)
-            giveUp(old)
-        }
+        WatchLink.shared.accountChanged(token: token)
+        if let old { giveUp(old) }
         return true
     }
 
@@ -372,6 +370,7 @@ final class AppModel {
             let me = try? await Api(token: made.token).me()
             guard !overtaken else { return dropRestored(made.token) }
             takeUp(made.token, needsSetup: me.map { $0.onboarding != nil }, devices: me?.devices)
+            WatchLink.shared.restored(token: made.token)
         } catch {
             guard !overtaken else {
                 restoring = nil
