@@ -82,11 +82,11 @@ const whole = (DB) => {
   assert.deepEqual(DB._db.prepare('PRAGMA foreign_key_check').all(), []);
 };
 
-test('a flood of unused accounts goes a bounded number a run, oldest first, until none is left; one used 59 days ago stays', async () => {
+test('a flood of unused accounts goes a bounded number a run, oldest first, until none is left; one used 149 days ago stays', async () => {
   const { env, DB, slices, cleared, busy } = world();
   const idle = 2 * PER_RUN + IDLE_SWEEP.slice + 7;
-  fill(DB, 'idle', idle, { seen: NOW - 60 * DAY });
-  fill(DB, 'used', 40, { seen: NOW - 59 * DAY });
+  fill(DB, 'idle', idle, { seen: NOW - 150 * DAY });
+  fill(DB, 'used', 40, { seen: NOW - 149 * DAY });
   fill(DB, 'mail', 40, { seen: NOW - 400 * DAY, email: true });
 
   const left = [];
@@ -97,7 +97,7 @@ test('a flood of unused accounts goes a bounded number a run, oldest first, unti
     left.push(count(DB, 'users', "id LIKE 'idle-%'"));
     perRun.push(slices.slice(before));
     whole(DB);
-    if (run === 0) assert.equal(count(DB, 'users', `last_seen < ${NOW - 60 * DAY - (idle - PER_RUN)}`), 40, 'the oldest went first');
+    if (run === 0) assert.equal(count(DB, 'users', `last_seen < ${NOW - 150 * DAY - (idle - PER_RUN)}`), 40, 'the oldest went first');
   }
   const full = Array(IDLE_SWEEP.slices).fill(IDLE_SWEEP.slice);
   assert.deepEqual(perRun, [full, full, [IDLE_SWEEP.slice, 7], [0]]);
@@ -116,7 +116,7 @@ test('a run keeps up with accounts made at the overall limit, 300 a minute', () 
 
 test('a run cut short at a slice leaves whole accounts only, is counted as a failed step, and the next run carries on', async () => {
   const { env, DB, slices } = world();
-  fill(DB, 'idle', 3 * IDLE_SWEEP.slice, { seen: NOW - 60 * DAY });
+  fill(DB, 'idle', 3 * IDLE_SWEEP.slice, { seen: NOW - 150 * DAY });
   const { prepare } = DB;
   let asked = 0;
   DB.prepare = (sql) => {
@@ -146,7 +146,7 @@ test('a run cut short at a slice leaves whole accounts only, is counted as a fai
 
 test('trip state that will not clear does not stop the accounts going, and a slow run starts no new slice past its time', async () => {
   const broken = world({ clear: async () => new Response('no', { status: 500 }) });
-  fill(broken.DB, 'idle', IDLE_SWEEP.slice + 1, { seen: NOW - 60 * DAY });
+  fill(broken.DB, 'idle', IDLE_SWEEP.slice + 1, { seen: NOW - 150 * DAY });
   await quietly(() => deleteIdleAccounts(broken.env, NOW));
   assert.equal(count(broken.DB, 'users'), 0);
 
@@ -158,7 +158,7 @@ test('trip state that will not clear does not stop the accounts going, and a slo
     },
   });
   Date.now = () => clock;
-  fill(slow.DB, 'idle', 5 * IDLE_SWEEP.slice, { seen: NOW - 60 * DAY });
+  fill(slow.DB, 'idle', 5 * IDLE_SWEEP.slice, { seen: NOW - 150 * DAY });
   assert.equal(await deleteIdleAccounts(slow.env, NOW), 2 * IDLE_SWEEP.slice);
   whole(slow.DB);
 });

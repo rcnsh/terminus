@@ -22,7 +22,7 @@ import {
   runCron,
 } from '../src/ops/monitor.ts';
 import { clearAll } from './_sweeps.mjs';
-import { DEVICE_IDLE_MS, EVERY_RUN } from '../src/ops/sweeps.ts';
+import { EVERY_RUN, IDLE_MS } from '../src/ops/sweeps.ts';
 import { UpstreamRejected } from '../src/feeds/auth.ts';
 import { cardFor } from '../src/answer/card.ts';
 import { withLang } from '../src/i18n.ts';
@@ -368,7 +368,9 @@ test('each alert goes once, with KV taking one write a second to a key', async (
 test('cron: a KV failure in one step does not stop the others', async () => {
   const e = env();
   const db = makeD1();
-  db.exec("INSERT INTO users (id, created, last_seen) VALUES ('u', 0, 0); INSERT INTO pair_codes VALUES ('AAAAAA', 'u', 999)");
+  db.exec(
+    "INSERT INTO users (id, created, last_seen) VALUES ('u', 0, 0); INSERT INTO pair_codes (code, user_id, expires) VALUES ('AAAAAA', 'u', 999)",
+  );
   e.KV.put = async () => {
     throw new Error('KV write quota');
   };
@@ -432,13 +434,13 @@ test('advice names the likely fix per upstream code', () => {
 
 test('housekeeping removes expired codes, sessions and idle devices only', async () => {
   const db = makeD1();
-  const now = 10 * DEVICE_IDLE_MS;
+  const now = 10 * IDLE_MS;
   db.exec(`INSERT INTO users (id, created, last_seen) VALUES ('u', 0, 0)`);
-  db.exec(`INSERT INTO pair_codes VALUES ('AAAAAA', 'u', ${now - 1}), ('BBBBBB', 'u', ${now + 1})`);
+  db.exec(`INSERT INTO pair_codes (code, user_id, expires) VALUES ('AAAAAA', 'u', ${now - 1}), ('BBBBBB', 'u', ${now + 1})`);
   db.exec(`INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires) VALUES
     ('w-old', 'u', 'web', NULL, 0, 0, ${now - 1}),
     ('w-new', 'u', 'web', NULL, 0, 0, ${now + 1}),
-    ('d-idle', 'u', 'device', 'x', 0, ${now - DEVICE_IDLE_MS - 1}, NULL),
+    ('d-idle', 'u', 'device', 'x', 0, ${now - IDLE_MS - 1}, NULL),
     ('d-used', 'u', 'device', 'y', 0, ${now - 1000}, NULL)`);
   await clearAll(db, now);
   const left = (t, c) =>
