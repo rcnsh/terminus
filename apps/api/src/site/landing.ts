@@ -43,7 +43,7 @@ export function fillLanding(html: string, opts: { version: string | null; signed
     out = out.replace('<span id="dl-version"></span>', `<span id="dl-version">${v}</span>`);
   }
   if (opts.signedIn) {
-    out = out.replace('id="account-link">Sign in</a>', 'id="account-link">Account</a>');
+    out = out.replace('id="account-link">Start</a>', 'id="account-link">Your timetable</a>');
     out = out.replaceAll(WEB_APP_LINK, 'href="/app/"');
   }
   return out;

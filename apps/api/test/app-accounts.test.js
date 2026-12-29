@@ -56,8 +56,7 @@ test('an app starts with an anonymous account that works like any device', async
   const { env, db } = setup();
   const token = await anon(env);
   const me = await (await call(env, '/api/me', { token })).json();
-  assert.equal(me.email, null);
-  assert.equal(me.anonymous, true);
+  assert.equal('email' in me || 'anonymous' in me, false);
   assert.equal(me.onboarding, 'full');
 
   assert.equal((await call(env, '/api/me/profile', { method: 'PUT', token, body: HOME })).status, 200);

@@ -12,8 +12,8 @@ stays phone-sized. See [ADR 0015](../adr/0015-window-sizes.md).
 | 800 and up | Wide | Two panes on Now, Stops and Settings |
 
 Text, controls and touch targets keep their sizes. From 600, centre
-sheets and dialogs at up to 560 wide. Welcome, setup, pairing and sign-in
-use that column at every width. The map sheet has its own threshold.
+sheets and dialogs at up to 560 wide. Welcome, setup and pairing use that
+column at every width. The map sheet has its own threshold.
 
 ## Navigation and rotation
 
@@ -54,9 +54,8 @@ the detail pane with their own Back action.
 
 ### Settings
 
-Use the same split as Stops. Open Your trips by default so the first
-screen doesn't lead with Sign out. Put each row's value under its name.
-Keep deeper pages in the detail pane.
+Use the same split as Stops. Open Your trips by default. Put each row's
+value under its name. Keep deeper pages in the detail pane.
 
 In both lists, mark the open row or pinned card as selected for screen
 readers. Give it rounded corners and about 12% accent fill alone.

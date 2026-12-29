@@ -35,7 +35,7 @@ transitions.
   check the Singapore date and freshness before showing a countdown.
   Offline, use the saved day plan and the cases in
   [offline-day.json](../../fixtures/offline-day.json).
-- Test replies out of order, including a sign-out or account switch during
+- Test replies out of order, including an unpairing or account switch during
   a request. A late reply must neither overwrite a newer answer nor put
   another person's data back on disk. A write whose reply was lost may
   already have succeeded. See [accounts](../internals/accounts.md).

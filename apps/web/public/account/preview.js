@@ -1,4 +1,4 @@
-import { Fill, MARK, announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
+import { announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
 import { toast } from './profile.js';
@@ -392,12 +392,16 @@ export const REPORT_REASONS = [
 
 const NUS_REASONS = new Set(['never-came', 'times-off']);
 
+export const CONTACT_MAX = 100;
+export const contactIn = (typed) => (typed.trim() ? { contact: typed.trim() } : {});
+
 export const reasonsFor = (card) => (card ? REPORT_REASONS.filter(([key]) => card.reasons.includes(key)) : REPORT_REASONS);
 
-export function Report({ answer, anonymous = false, email = null, onAddEmail = () => location.assign('/account/?add=1&next=/app/') }) {
+export function Report({ answer }) {
   const [open, setOpen] = useState(false);
   const [picked, setReason] = useState(null);
   const [note, setNote] = useState('');
+  const [contact, setContact] = useState('');
   const [msg, setMsg] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -422,7 +426,14 @@ export function Report({ answer, anonymous = false, email = null, onAddEmail = (
     try {
       await api('/api/me/feedback', {
         method: 'POST',
-        body: { kind: 'wrong', reason: reason ?? undefined, note: note.trim(), platform: 'web', context: reported ?? undefined },
+        body: {
+          kind: 'wrong',
+          reason: reason ?? undefined,
+          note: note.trim(),
+          ...contactIn(contact),
+          platform: 'web',
+          context: reported ?? undefined,
+        },
       });
       setSent(true);
       setReason(null);
@@ -440,14 +451,9 @@ export function Report({ answer, anonymous = false, email = null, onAddEmail = (
     ? html`<div class="report-sent">
         <div class="report-tick" aria-hidden="true">✓</div>
         <h2 tabindex="-1" id="report-title">${t('Thanks, it’s sent')}</h2>
-        ${email && html`<p class="hint"><${Fill} text=${t('We’ll reply to {0} if needed.', MARK)} parts=${[html`<strong>${email}</strong>`]} /></p>`}
         <button type="button" class="btn report-send" onClick=${close}>${t('Done')}</button>
       </div>`
-    : anonymous
-      ? html`<h2 id="report-title">${t('What was wrong?')}</h2>
-          <p class="hint">${t('Add an email to report a wrong answer, so we can reply to you.')}</p>
-          <button type="button" class="btn accent report-send" onClick=${onAddEmail}>${t('Add an email')}</button>`
-      : html`<form onSubmit=${send}>
+    : html`<form onSubmit=${send}>
           <h2 id="report-title">${t('What was wrong?')}</h2>
           ${line && html`<div class="report-quote"><span class="report-quote-line">${line}</span></div>`}
           <div class="report-chips" role="group" aria-labelledby="report-title">
@@ -477,7 +483,8 @@ export function Report({ answer, anonymous = false, email = null, onAddEmail = (
             value=${note}
             onInput=${(e) => setNote(e.currentTarget.value)}
           ></textarea>
-          ${email && html`<p class="hint report-who"><${Fill} text=${t('We’ll reply to {0}', MARK)} parts=${[html`<strong>${email}</strong>`]} /></p>`}
+          <label class="report-contact-label" for="report-contact">${t('How can we reach you? (optional)')}</label>
+          <input id="report-contact" class="report-contact" maxlength=${CONTACT_MAX} autocomplete="off" value=${contact} onInput=${(e) => setContact(e.currentTarget.value)} />
           <button type="submit" class="btn accent report-send" disabled=${!ready}>${sending ? t('Sending…') : aboutNus ? t('Send anyway') : t('Send')}</button>
           <p class="hint report-error" role="status">${msg}</p>
         </form>`;

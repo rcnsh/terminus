@@ -46,14 +46,14 @@ test('every part of the app switches to two panes at the same width', () => {
   assert.match(account, /@media \(min-width: 800px\) \{\n {2}\.settings \{ display: grid;/);
 });
 
-test('dialogs are centred from 600 wide and at most 560 wide; sign-in and setup stay in the 560 column', () => {
+test('dialogs are centred from 600 wide and at most 560 wide; the start page and setup stay in the 560 column', () => {
   const account = read('account/account.css');
   assert.match(account, /@media \(min-width: 600px\) \{\n {2}\.report-sheet \{ inset: 0; margin: auto;/);
   const max = Number(/\.report-sheet \{[^}]*max-width: (\d+)px/.exec(account)[1]);
   assert.ok(max <= 560, `report sheet ${max} wide`);
-  assert.match(account, /\.signin-step \{ max-width: 528px;/);
+  assert.match(account, /\.welcome-step \{ max-width: 528px;/);
   assert.match(account, /\.onboard \{ max-width: 528px;/);
-  assert.doesNotMatch(account, /\.signin-step \{[^}]*grid-template-columns/);
+  assert.doesNotMatch(account, /\.welcome-step \{[^}]*grid-template-columns/);
   assert.match(read('pair/index.html'), /main \{ padding-top: 12px; max-width: 560px; \}/);
 });
 
@@ -241,7 +241,7 @@ test("wide Settings keeps the phone's grouped cards and chevrons, and Now's foot
   assert.equal(wideRule(account, '.set-group'), null);
   assert.equal(wideRule(account, '.set-item .chev'), null);
   assert.match(wideRule(account, '.set-item .row-text'), /display: grid;/);
-  assert.match(account, /\n\.set-item\[data-page="feedback"\] \.row-sum \{ display: none; \}/);
+  assert.match(account, /\n\.set-item:is\(\[data-page="feedback"\], \[data-page="account"\]\) \.row-sum \{ display: none; \}/);
   assert.match(wideRule(read('app/app.css'), '.app-main.split .app-card > .card-foot'), /left: calc\(50% \+ 24px\);/);
 });
 

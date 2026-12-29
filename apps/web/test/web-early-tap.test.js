@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import NEW_PROFILE from '../../../fixtures/setup/profile.json' with { type: 'json' };
-import { $, CARD, DAY, PROFILE, cardText, drawn, fakePlace, fixAt, openApp, passWait } from './_app.mjs';
+import { $, CARD, DAY, ME, PROFILE, cardText, drawn, fakePlace, fixAt, openApp, passWait } from './_app.mjs';
 import { pass } from './_clock.mjs';
 
-const ME = { email: 'a@u.nus.edu', onboarding: null };
 const SIGN_IN = '/account/?next=/app/';
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?CS2030S=LAB:14';
 const STOP = { stop: { code: 'COM3', name: 'COM3' }, walkS: 60, available: true, board: [] };
@@ -136,7 +135,7 @@ test('Stops tapped early still keeps how many stops are pinned, for the next ope
   const app = await openHeld({ profile: { ...PROFILE, pinnedStops: ['COM3', 'YIH'] } });
   await app.go('buses');
   await meOf(app).answer(ME);
-  assert.deepEqual(JSON.parse(localStorage.getItem('pinned-count')), { account: ME.email, n: 2 });
+  assert.deepEqual(JSON.parse(localStorage.getItem('pinned-count')), { account: ME.accountTag, n: 2 });
 });
 
 test('/api/me answering long after the card: the map is still fetched ahead, ten seconds later', async () => {

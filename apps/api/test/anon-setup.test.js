@@ -49,7 +49,11 @@ for (const { path, kind, before, sessionOf } of ROUTES) {
       assert.deepEqual(reply.me, await me.json());
       assert.deepEqual(reply.profile, await profile.json());
       assert.equal(reply.profileVersion, profile.headers.get('etag'));
-      assert.deepEqual([reply.me.kind, reply.me.anonymous, reply.me.onboarding], [kind, true, 'full']);
+      assert.deepEqual([reply.me.kind, reply.me.onboarding], [kind, 'full']);
+      assert.deepEqual(
+        ['email', 'anonymous'].filter((field) => field in reply.me),
+        [],
+      );
     });
   }
 

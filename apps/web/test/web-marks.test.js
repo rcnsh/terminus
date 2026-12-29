@@ -233,6 +233,11 @@ test('the first script notes a page that was ever out of sight', () => {
 
 let located = null;
 
+function forA(res) {
+  res.headers.set('x-terminus-account', 'A');
+  return res;
+}
+
 async function openApp({
   hash = '',
   kept = null,
@@ -254,12 +259,12 @@ async function openApp({
   };
   globalThis.fetch = (path) => {
     asked.push(path);
-    if (String(path).startsWith('/api/me/next')) return new Promise((answer) => answers.push(answer));
-    if (String(path).startsWith('/api/me/day')) return Promise.resolve(plan);
+    if (String(path).startsWith('/api/me/next')) return new Promise((answer) => answers.push(answer)).then(forA);
+    if (String(path).startsWith('/api/me/day')) return Promise.resolve(plan).then(forA);
     if (String(path).startsWith('/api/me/profile')) return Promise.resolve(Response.json(PROFILE));
     if (nearby && String(path).startsWith('/api/me/nearby')) return Promise.resolve(Response.json(nearby));
     if (signal && String(path).startsWith('/api/me/step')) return Promise.resolve(Response.json(signal));
-    if (path === '/api/me') return Promise.resolve(Response.json({ email: 'a@u.nus.edu' }));
+    if (path === '/api/me') return Promise.resolve(Response.json({ accountTag: 'A' }));
     return Promise.reject(new TypeError('offline'));
   };
   const { load } = visit(`https://terminus.run/app/${hash}`, '<div id="rail"></div><div id="root"></div>');
@@ -633,7 +638,7 @@ async function openWithPush({ key = 'AAAA', madeWith = null, answer = null } = {
     if (String(path).startsWith('/api/me/next')) return Response.json(LIVE, of);
     if (path === '/api/me/profile') return Response.json(PROFILE);
     if (path === '/api/campus') return Response.json(CAMPUS);
-    return Response.json({ items: [], choices: [], keys: [], devices: [], email: 'a@u.nus.edu', accountTag: 'A' }, of);
+    return Response.json({ items: [], choices: [], keys: [], devices: [], accountTag: 'A' }, of);
   };
   await load('app/app.js');
   await settle(30);
@@ -758,13 +763,13 @@ async function openTagged({
     }
     if (url === '/api/me') {
       const { who } = browser;
-      return at('me', () => Response.json({ email: `${who}@u.nus.edu`, accountTag: who }));
+      return at('me', () => Response.json({ accountTag: who }));
     }
     if (url === '/api/me/push/key') return at('key', () => Response.json({ key: 'AAAA' }));
     if (url === '/api/me/next') return Response.json(LIVE);
     if (url === '/api/me/profile') return Response.json(PROFILE);
     if (url === '/api/campus') return Response.json(CAMPUS);
-    return Response.json({ items: [], choices: [], keys: [], devices: [], email: `${browser.who}@u.nus.edu`, accountTag: browser.who });
+    return Response.json({ items: [], choices: [], keys: [], devices: [], accountTag: browser.who });
   };
   await load('app/app.js');
   const shown = async () => {
@@ -799,9 +804,9 @@ async function openTagged({
     },
     becomes: async (next) => {
       browser.who = next;
-      window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `${next}+` }));
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `${next}` }));
       await shown();
-      assert.equal(localStorage.getItem('terminus.account'), `${next}+`);
+      assert.equal(localStorage.getItem('terminus.account'), `${next}`);
     },
     close: () => {
       delete globalThis.PushManager;
@@ -1024,7 +1029,7 @@ test('two accounts turning reminders on at once leave them with the one the serv
 test('reminders stay as they were when the page loses its account for a moment, and are off for another one', async () => {
   const W = await openTagged({ isOn: true });
   W.failsToSayWho();
-  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'B+' }));
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'B' }));
   await W.shown();
   assert.equal(W.failuresLeft(), 0);
   assert.equal(reminders().checked, true);
@@ -1072,15 +1077,15 @@ test('an account another tab names while the page is still checking is asked for
   const W = await openTagged();
   const says = async (who) => {
     W.browser.who = who;
-    localStorage.setItem('terminus.account', `${who}+`);
-    window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `${who}+` }));
+    localStorage.setItem('terminus.account', `${who}`);
+    window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `${who}` }));
     await W.shown();
   };
   W.hold('me');
   await says('B');
   await says('C');
   await W.release('me');
-  assert.equal(localStorage.getItem('terminus.account'), 'C+');
+  assert.equal(localStorage.getItem('terminus.account'), 'C');
   W.close();
 });
 
