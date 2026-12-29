@@ -47,7 +47,7 @@ export const missOnly = (missed: Plan): Plan => ({
   stop: missed.stop,
   ...(missed.stopCode ? { stopCode: missed.stopCode } : {}),
   board: null,
-  arrive: null,
+  arrive: missed.arrive,
   missed,
 });
 

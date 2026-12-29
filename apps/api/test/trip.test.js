@@ -504,6 +504,55 @@ test('a missed change that makes the rider late says so on the card and in Today
   }
 });
 
+test('the next bus after a missed change follows the feed until it leaves, the same on the card and in Today', async () => {
+  const t = await atChange({ classAt: 592 });
+  const r1At = (min) => (t.feed.KV = [{ name: 'R1', _etas: [{ eta_s: min * 60 }, { eta_s: 60 * 60 }] }]);
+  r1At(7);
+  t.goTo(38);
+  await t.next(t.phone, atStop('KV'));
+  assert.equal((await t.saved()).board, t.time(45));
+  for (const [min, eta, token, q] of [
+    [39, 8, t.phone, atStop('KV')],
+    [40, 4.5, t.phone, atStop('KV')],
+    [41, 6, t.mac, ''],
+  ]) {
+    r1At(eta);
+    t.goTo(min);
+    const { leave, timing } = await t.next(token, q);
+    const row = await t.row(q);
+    assert.equal(leave.board, t.time(min + eta));
+    assert.deepEqual([row.leave.board, row.timing.status, row.timing.text], [leave.board, timing.status, timing.text]);
+  }
+});
+
+test('a miss on the way home with no bus to follow does not read as being home already', async () => {
+  const t = await setup({ home: { stops: ['UTOWN'] }, manual: [cls(480, 'PGP', 'GEA1000 @ PGP')] }, { feed: {} });
+  const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString();
+  const missed = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(55), arrive: time(75), alightCode: 'UTOWN', rideS: 1200 };
+  const key = 'home:540';
+  await updateTrip(t.env, userOf(t.env), { plans: { [key]: missOnly(missed) }, basis: { [key]: 0 } }, FROZEN_NOW);
+  t.clock(FROZEN_NOW + 61 * 60_000);
+  const { arrived, card, label } = await t.next(t.mac);
+  assert.notEqual(label, 'You’re home');
+  assert.notEqual(arrived, true);
+  assert.notEqual(card.phase, 'arrived');
+  assert.notEqual(card.kind, 'rest');
+});
+
+test('on the second bus, the next one of its service in the feed is not one to wait for', async () => {
+  const t = await atChange();
+  t.pIn(1, 11);
+  t.goTo(34);
+  await t.next(t.phone, atStop('KV'));
+  t.pIn(8);
+  t.goTo(37);
+  for (const [token, q] of [
+    [t.phone, onRideQuery('P', 'KV', 'UTOWN', rideLength('P', 'KV', 'UTOWN') * 0.4)],
+    [t.mac, ''],
+  ])
+    assert.equal((await t.next(token, q)).card.phase, 'riding');
+});
+
 test('a rider told of a miss, then seen along its road before the next bus is due, was on it after all', async () => {
   const t = await atChange();
   t.goTo(38);

@@ -22,7 +22,7 @@ import {
 import { type TimetableClass, venueAt, venueLabel, venueStops, venueToStop } from '../timetable/nusmods.ts';
 import { indexGraph, nearStopWalks } from './resolve.ts';
 import { serviceEndsAt } from './hours.ts';
-import { feedFor, headwayMs } from './departures.ts';
+import { feedFor } from './departures.ts';
 import { GRAPH } from './graph.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
@@ -462,8 +462,7 @@ export async function secondBus(
   const latest = secondLeavesMs(c)!;
   const isPlanned = (t: number) => (c.estimated ? t >= planned - SAME_BUS_MS && t <= latest : Math.abs(t - planned) <= SAME_BUS_MS);
   const live = c.live ? Date.parse(c.live) : null;
-  const slipMs = Math.max(SAME_BUS_MS, live === null ? 0 : headwayMs(GRAPH, c.svc, live) / 2);
-  const isIt = (t: number) => (live !== null && Math.abs(t - live) <= slipMs) || ((live === null || live > nowMs) && isPlanned(t));
+  const isIt = (t: number) => (live !== null && Math.abs(t - live) <= SAME_BUS_MS) || ((live === null || live > nowMs) && isPlanned(t));
   const near = live ?? (c.estimated ? 0 : planned);
   const same = times.filter(isIt).sort((x, y) => Math.abs(x - near) - Math.abs(y - near))[0];
   if (same === undefined) return { change: lastKnown(c), live: false };

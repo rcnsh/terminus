@@ -383,8 +383,8 @@ test('a second bus is one the rider can reach, and is followed as it slips furth
   assert.equal(crossing.change.board, at(4), 'not the one that leaves while the rider crosses the road');
   const slipped = await look([4], at(-3), { board: at(0), live: at(2.75) });
   assert.deepEqual([slipped.change.board, slipped.change.arrive, slipped.live], [at(4), at(24), true]);
-  const late = await look([3.3], at(-3), { svc: 'P', board: at(-1), estimated: true, live: at(-0.2) });
-  assert.equal(late.change.board, at(3.3), 'nearer the time last read than half a headway: the same bus, late');
+  const next = await look([8], at(-3), { svc: 'P', board: at(-2), estimated: true, live: at(-2) });
+  assert.deepEqual([next.change.board, next.live], [at(-2), false], 'however rarely it runs, minutes later is the next one');
 });
 
 test('riding counts the bus from its own feed: at a shared shelter, not the older one', async () => {
