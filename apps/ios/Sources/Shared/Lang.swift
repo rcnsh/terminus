@@ -79,8 +79,8 @@ var signedOutHere: String {
 
 private var signedOutPhone: String {
     onIPad
-        ? L("This iPad was unpaired from another device, or not used for 150 days.")
-        : L("This phone was unpaired from another device, or not used for 150 days.")
+        ? L("This iPad is no longer paired. It was removed on another device, or not used for 150 days.")
+        : L("This phone is no longer paired. It was removed on another device, or not used for 150 days.")
 }
 
 func spokenTimes(_ s: String) -> String {

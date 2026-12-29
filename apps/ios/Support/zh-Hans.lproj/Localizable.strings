@@ -92,6 +92,6 @@
 "~%@" = "约 %@";
 "~%@ min" = "约 %@ 分钟";
 "Open terminus to start" = "打开 terminus 开始使用";
-"This iPad was unpaired from another device, or not used for 150 days." = "这台 iPad 已在另一台设备上被取消配对，或已有 150 天未使用。";
-"This phone was unpaired from another device, or not used for 150 days." = "这部手机已在另一台设备上被取消配对，或已有 150 天未使用。";
+"This iPad is no longer paired. It was removed on another device, or not used for 150 days." = "这台 iPad 已不再配对。它在另一台设备上被移除，或 150 天没有使用。";
+"This phone is no longer paired. It was removed on another device, or not used for 150 days." = "这部手机已不再配对。它在另一台设备上被移除，或 150 天没有使用。";
 "This watch is no longer paired with your iPhone." = "这块手表已不再与你的 iPhone 配对。";
