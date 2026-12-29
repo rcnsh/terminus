@@ -38,27 +38,36 @@ const leaving = (db: D1Database, tokenHash: string, nowMs: number): D1PreparedSt
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash),
 ];
 
-const deletedUser = (r: D1Result): string | null => (r.results?.[0] as { id: string } | undefined)?.id ?? null;
+const deletedUsers = (...r: D1Result[]): string[] => r.flatMap(({ results }) => (results as { id: string }[]).map(({ id }) => id));
 
-export async function leave(db: D1Database, tokenHash: string, nowMs: number): Promise<string | null> {
+export async function leave(db: D1Database, tokenHash: string, nowMs: number): Promise<string[]> {
   const [gone] = await db.batch(leaving(db, tokenHash, nowMs));
-  return deletedUser(gone);
+  return deletedUsers(gone);
 }
 
-export async function endReplaced(db: D1Database, { tokenHash, replaces }: SessionInfo, nowMs: number): Promise<string | null> {
-  if (replaces === null) return null;
-  const [gone] = await db.batch([
+export async function endReplaced(db: D1Database, { tokenHash, replaces }: SessionInfo, nowMs: number): Promise<string[]> {
+  if (replaces === null) return [];
+  const [left, , unclaimed] = await db.batch([
     ...leaving(db, replaces, nowMs),
+    db
+      .prepare(
+        `DELETE FROM users WHERE id IN (SELECT user_id FROM sessions WHERE replaces = ? AND token_hash != ?)
+            AND NOT EXISTS (SELECT 1 FROM sessions d WHERE d.user_id = users.id AND (d.replaces IS NOT ? OR d.token_hash = ?)
+              AND d.phone IS NULL AND ${live('d')})
+          RETURNING id`,
+      )
+      .bind(replaces, tokenHash, replaces, tokenHash, ...liveAt(nowMs)),
+    db.prepare('DELETE FROM sessions WHERE replaces = ? AND token_hash != ?').bind(replaces, tokenHash),
     db.prepare('UPDATE sessions SET replaces = NULL WHERE token_hash = ?').bind(tokenHash),
   ]);
-  return deletedUser(gone);
+  return deletedUsers(left, unclaimed);
 }
 
-export async function deleteAccount(db: D1Database, { user, tokenHash }: SessionInfo): Promise<string | null> {
+export async function deleteAccount(db: D1Database, { user, tokenHash }: SessionInfo): Promise<string[]> {
   const [gone] = await db.batch([
     db.prepare(`DELETE FROM users WHERE id = ? AND ${MANAGES} RETURNING id`).bind(user.id, tokenHash, user.id),
   ]);
-  return deletedUser(gone);
+  return deletedUsers(gone);
 }
 
 export async function createPairCode(
@@ -101,6 +110,8 @@ export async function codeMaker(db: D1Database, code: string, client: Client, no
   return row && { userId: row.userId, name: deviceLabel(row), platform: platformOf(row) };
 }
 
+const UNCLAIMED = `(SELECT COUNT(*) FROM sessions u WHERE u.user_id = p.user_id AND u.replaces = ? AND ${live('u')})`;
+
 export interface Joining {
   kind: 'web' | 'device';
   name: string;
@@ -119,10 +130,9 @@ export async function redeemPairCode(
   const tokenHash = await hashToken(token);
   const [room, most] = watch
     ? [`${watchesOf('p.user_id')} < ?`, [...liveAt(nowMs), MAX_WATCHES]]
-    : [`${devicesOf('p.user_id')} < ?`, [...liveAt(nowMs), MAX_DEVICES]];
+    : [`${devicesOf('p.user_id')} - ${UNCLAIMED} < ?`, [...liveAt(nowMs), replaces, ...liveAt(nowMs), MAX_DEVICES]];
   const usable = [code, nowMs, ...liveAt(nowMs)];
-  const [, made] = await db.batch([
-    db.prepare(`DELETE FROM sessions WHERE replaces = ? AND user_id = (SELECT p.user_id FROM ${codeFor(watch)})`).bind(replaces, ...usable),
+  const [made] = await db.batch([
     db
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, phone, replaces)

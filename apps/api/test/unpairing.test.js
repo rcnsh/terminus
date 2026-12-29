@@ -214,15 +214,42 @@ test('a browser that pairs again after a lost reply takes one place, not two', a
   assert.equal(again.status, 200);
   assert.equal(await status(w, { cookie: cookieOf(again) }), 200);
   assert.equal((await w.ask('/api/me', phone)).body.devices, 5);
+  assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 409, 'the place is taken');
 });
 
-test('a reply to the old cookie never puts it back once the browser has paired', async () => {
+test('whichever pairing cookie a browser is left with works, and the others end wherever they are', async () => {
+  for (const kept of [0, 1]) {
+    const w = world();
+    const setups = [{ token: await startOn(w.env) }, { token: await startOn(w.env, MAC, 'MacBook') }];
+    const old = { cookie: await cookieFor(w.env) };
+    const left = await userOf(w.env, old.cookie);
+    const joined = [];
+    for (const by of setups) joined.push({ cookie: cookieOf(await redeemInBrowser(w.env, await codeFrom(w.env, by), old)) });
+    const other = await userOf(w.env, joined[1 - kept].cookie);
+    await w.ask('/api/auth/logout', setups[1 - kept], 'POST');
+    assert.ok(w.users().includes(other), 'held by the cookie nobody has used yet');
+    assert.equal(await status(w, joined[kept]), 200);
+    assert.equal(await status(w, joined[1 - kept]), 401);
+    assert.deepEqual(w.cleared.toSorted(), [left, other].toSorted());
+    assert.equal((await w.ask('/api/me', setups[kept])).body.devices, 2);
+  }
+});
+
+test('a browser whose pairing reply was lost goes on renewing its old cookie', async () => {
   const w = world();
-  const { old, joined } = await pairingBrowser(w);
+  const { old } = await pairingBrowser(w);
   w.at(2 * DAY);
+  assert.match((await w.ask('/api/me/profile', old)).cookie, /Max-Age=12960000/);
+});
+
+test('a slow reply does not put the old cookie back just after the browser has paired', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const old = { cookie: await cookieFor(w.env) };
+  w.at(2 * DAY);
+  assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 200);
   const late = await w.ask('/api/me/profile', old);
   assert.deepEqual([late.status, late.cookie], [200, null]);
-  assert.match((await w.ask('/api/me/profile', joined)).cookie, /Max-Age=12960000/);
 });
 
 test('the setup a browser left ends once the browser is seen to hold its new cookie', async () => {
