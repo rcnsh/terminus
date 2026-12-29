@@ -600,7 +600,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Pair an app',
         description:
           'Exchanges a 6-character code from `/api/me/pair-code` for a device token on the setup the code is from. Send the token as ' +
-          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. A code works once, for 10 minutes. ' +
+          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. Use it at once: until its first request the device is not listed and does not keep the setup, and a token never used stops working after a day. A code works once, for 10 minutes. ' +
           'Nothing is merged: the app stores the new token, then ends its old one with `/api/auth/logout`, which deletes the setup it leaves if no other device is on it. ' +
           'A setup holds 5 devices, browsers included. ' +
           'From the watch app (`x-terminus-client: ios-watch/<version>`) a code works only if an iPhone made it. The watch then belongs to that iPhone: it ends when the iPhone is removed or unpaired, and is not one of the 5.',
@@ -635,7 +635,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Pair a browser',
         description:
           'Exchanges a code for a web session cookie on the setup the code is from, as `/api/pair` does for an app. The browser is listed by a coarse name read from `User-Agent`. ' +
-          'A session the browser already had is ended by its first request with the new cookie, so a lost reply leaves the old one working. If no other device was on that setup, it is deleted then. Takes a JSON body only.',
+          'A session the browser already had is ended by its first request with the new cookie, so a lost reply leaves the old one working. If no other device was on that setup, it is deleted then. Make a request with the new cookie at once, as `/api/pair` says of a token. Takes a JSON body only.',
         operationId: 'pairWeb',
         requestBody: jsonBody({ type: 'object', required: ['code'], properties: { code: { type: 'string' } } }, { code: 'K7QX4M' }),
         responses: {
@@ -680,7 +680,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Rejoin after a restore from a backup',
         description:
           'A phone restored from a backup trades the ticket in it (from `/api/me/restore-ticket`) for a token of its own on the same setup, as one more of its 5 devices, and a ticket of its own to keep instead. The phone the ticket is from keeps working. ' +
-          'Use the token at once: until its first request, asking again with the same ticket replaces it, so that a lost reply leaves no device behind. Send one request at a time. The ticket works for as long as the phone it is from stays paired.',
+          'Use the token at once. Until its first request the phone is not listed and does not keep the setup, asking again with the same ticket replaces it, and a token never used stops working after a day, so that a lost reply leaves no device behind. Send one request at a time. The ticket works for as long as the phone it is from stays paired.',
         operationId: 'restore',
         requestBody: jsonBody(
           {
@@ -703,9 +703,10 @@ export function paths(): Record<string, unknown> {
             { type: 'object', required: ['token', 'ticket'], properties: { token: { type: 'string' }, ticket: { type: 'string' } } },
             { token: 'k3Jx…', ticket: 'w2Fd…' },
           ),
-          '400': errorResponse('No ticket, or one whose phone is no longer paired. Start again.', {
-            error: 'that restore ticket no longer works',
-          }),
+          '400': errorResponse(
+            'No ticket, or one whose phone is no longer paired (start again), or not from an iPhone or Android app: `only a phone can use a restore ticket`.',
+            { error: 'that restore ticket no longer works' },
+          ),
           '409': SETUP_FULL,
           '429': PAIRING_429,
         },
@@ -1564,7 +1565,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Your devices',
         description:
-          'The apps and browsers on the setup, oldest first, and their Apple Watches. One unused for 150 days is gone from the list. `current` is the device asking.',
+          'The apps and browsers on the setup, oldest first, and their Apple Watches. One that has just joined is listed from its first request on. One unused for 150 days is gone from the list. `current` is the device asking.',
         operationId: 'listDevices',
         responses: {
           '200': ok(

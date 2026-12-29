@@ -38,6 +38,7 @@ import {
   deleteAccount,
   endReplaced,
   giveRestoreTicket,
+  isPhone,
   isWatch,
   leave,
   listDevices,
@@ -268,8 +269,8 @@ async function isForAnotherAccount(named: string | null, mustName: boolean, user
   return named === null ? mustName : named !== (await accountTag(userId));
 }
 
-const forget = (env: Env, leaving: Promise<string[]>): Promise<string[]> =>
-  evenIfAbandoned(leaving.then(async (gone) => (await Promise.all(gone.map((id) => clearTrip(env, id))), gone)));
+const forget = (env: Env, leaving: Promise<string | null>): Promise<string | null> =>
+  evenIfAbandoned(leaving.then(async (gone) => (gone && (await clearTrip(env, gone)), gone)));
 
 async function whoAsks(env: Env, db: D1Database, nowMs: number, asking: Promise<SessionInfo | null>): Promise<SessionInfo | null> {
   const session = await asking;
@@ -330,7 +331,7 @@ const onceReadable = (env: Env, userId: string, changed: Promise<unknown>, nowMs
 
 const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   'DELETE /api/me': async ({ env, db, session }) => {
-    if (!(await forget(env, deleteAccount(db, session))).length) return json(SIGN_IN_FIRST, 401);
+    if (!(await forget(env, deleteAccount(db, session)))) return json(SIGN_IN_FIRST, 401);
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
   },
   'GET /api/me/export': async ({ env, db, session, nowMs }) => {
@@ -687,7 +688,8 @@ const OPEN_HANDLERS: Record<OperationKey<OpenCaller>, OpenHandler> = {
   'POST /api/restore': async ({ req, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const client = clientWith(req, body);
-    const ticket = typeof body?.ticket === 'string' && !isWatch(client) ? body.ticket : null;
+    if (!isPhone(client)) return json({ error: 'only a phone can use a restore ticket' }, 400);
+    const ticket = typeof body?.ticket === 'string' ? body.ticket : null;
     const restored = ticket && (await redeemRestoreTicket(db, ticket, { name: deviceName(body), client }, nowMs));
     if (!restored) return json({ error: 'that restore ticket no longer works' }, 400);
     return restored === 'full' ? tooManyDevices() : json(restored);
