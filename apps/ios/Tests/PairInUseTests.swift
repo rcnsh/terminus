@@ -64,7 +64,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("paired") { TokenStore.read() == second }
         await FakeServer.until("the old one is left") { !FakeServer.asked(logout).isEmpty }
         XCTAssertEqual(FakeServer.asked(logout).map(\.token), [first])
-        XCTAssertEqual(app.devices, 2)
+        await FakeServer.until("the device count") { app.devices == 2 }
         XCTAssertEqual(app.tab, .now)
     }
 
