@@ -119,7 +119,7 @@ final class OldAnswerTests: XCTestCase {
 
     func testComingBackTheNextDayDropsYesterdaysCard() async {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: nil), as: UTF8.self)))
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("the card") { shared.plan != nil }
         ServerClock.assume(skew: 24 * 3600)
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -129,7 +129,7 @@ final class OldAnswerTests: XCTestCase {
 
     func testAnOldFavouriteSaysWhenItIsFrom() async throws {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: 600), as: UTF8.self)))
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("the card") { shared.plan != nil }
         await FakeServer.quiet()
         shared.select(.place(key: "home"))
@@ -149,7 +149,7 @@ final class OldAnswerTests: XCTestCase {
 
     func testYesterdaysFavouriteIsNotShown() async {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: nil), as: UTF8.self)))
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         shared.select(.place(key: "home"))
         await FakeServer.until("the favourite's card") { shared.answer != nil }
         ServerClock.assume(skew: 24 * 3600)
@@ -163,7 +163,7 @@ final class OldAnswerTests: XCTestCase {
     func testAFailedRefreshKeepsTheOldCardOrTodaysPlan() async {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: -1), as: UTF8.self)))
         FakeServer.reply(FakeServer.day, .init(status: 503))
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("the card") { shared.plan != nil }
         await FakeServer.quiet()
         XCTAssertEqual(shows(shared), "old card")
@@ -182,7 +182,7 @@ final class OldAnswerTests: XCTestCase {
 
     func testNothingOfTheFirstAccountIsLeft() async {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: 600), as: UTF8.self)))
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("the card") { shared.plan != nil }
         await FakeServer.quiet()
         XCTAssertNotNil(Shared.lastAnswer)
@@ -198,7 +198,7 @@ final class OldAnswerTests: XCTestCase {
         XCTAssertNil(Shared.lastDay)
         XCTAssertNil(Shared.defaults.object(forKey: "clock.skew"))
         FakeServer.hold(FakeServer.next)
-        shared.signedIn(token: "other-token", anonymous: false, email: "b@u.nus.edu")
+        shared.signedIn(token: "other-token")
         XCTAssertNil(shared.plan)
         XCTAssertEqual(shows(AppModel()), "skeleton")
     }

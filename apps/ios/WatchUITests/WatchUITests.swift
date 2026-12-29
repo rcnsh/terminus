@@ -49,7 +49,7 @@ final class WatchUITests: XCTestCase {
         shot("setup", app)
     }
 
-    func testNowNearbyAndSignOut() {
+    func testNowNearbyAndUnpair() {
         let app = app(signedIn: true)
         app.launch()
         let trip = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'GEA1000'")).firstMatch
@@ -67,14 +67,15 @@ final class WatchUITests: XCTestCase {
 
         app.buttons["targets"].firstMatch.tap()
         XCTAssertTrue(app.buttons["target.Next"].waitForExistence(timeout: 10))
-        let signOut = app.buttons["signOut"]
-        for _ in 0..<6 where !(signOut.exists && signOut.isHittable) { app.swipeUp() }
-        XCTAssertTrue(signOut.waitForExistence(timeout: 5))
-        signOut.tap()
-        let confirm = app.buttons["Sign out"].firstMatch
+        let unpair = app.buttons["unpair"]
+        for _ in 0..<6 where !(unpair.exists && unpair.isHittable) { app.swipeUp() }
+        XCTAssertTrue(unpair.waitForExistence(timeout: 5))
+        unpair.tap()
+        shot("unpair-question", app)
+        let confirm = app.buttons["Unpair"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
         XCTAssertTrue(app.staticTexts["setup.title"].waitForExistence(timeout: 15))
-        shot("signed-out", app)
+        shot("unpaired", app)
     }
 }

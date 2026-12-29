@@ -248,20 +248,26 @@ final class NowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["report.send"].label, "Send")
     }
 
-    func testReportWithoutAnEmailAsksForOne() {
-        let app = XCUIApplication.terminus(signedIn: false, extra: ["TERMINUS_TOKEN": stubAnonToken(), "TERMINUS_SKY": "day"])
-        app.launch()
-        let report = app.buttons["report"]
-        reveal(report, in: app)
-        report.tap()
-        let add = app.buttons["report.addEmail"]
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
-        shot("now-report-no-email", app)
-        add.tap()
-        XCTAssertTrue(app.textFields["signIn.email"].waitForExistence(timeout: 10))
-        shot("now-report-sign-in", app)
-        app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(app.tabBars.buttons["Now"].isSelected)
+    func testAReportTakesAWayToReachYou() {
+        for (lang, theme) in [("en", "light"), ("zh", "dark")] {
+            let extra = ["TERMINUS_TOKEN": stubSession(devices: "one"), "TERMINUS_SKY": "day"]
+            let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: extra)
+            app.launch()
+            let report = app.buttons["report"]
+            reveal(report, in: app)
+            report.tap()
+            let reason = app.buttons["reason.never-came"]
+            XCTAssertTrue(reason.waitForExistence(timeout: 5))
+            reason.tap()
+            let contact = app.textFields["feedback.contact"]
+            for _ in 0..<4 where !(contact.exists && contact.isHittable) { app.swipeUp() }
+            contact.tap()
+            contact.typeText("@bus_rider")
+            shot("report-contact-\(lang)-\(theme)", app)
+            app.buttons["report.send"].tap()
+            XCTAssertTrue(app.buttons["report.done"].waitForExistence(timeout: 10))
+            app.terminate()
+        }
     }
 
     func testTheCardIsReadAsSentences() {

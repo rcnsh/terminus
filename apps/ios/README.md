@@ -69,8 +69,8 @@ Balance the two parts by [suite times](scripts/test-times.py).
 For a delayed save, retry or location timeout, pass the timer's duration
 to `quiet(for:)`. A bare call can finish before the timer fires. Move
 `AppModel.noteClock` with a `HeldClock` and `pass` as
-`testTheyStayLongEnoughToRead` does in
-[TwoSignInsTests](Tests/TwoSignInsTests.swift).
+`testANoteStaysTheTimeItIsGiven` does in
+[NoteTests](Tests/NoteTests.swift).
 
 The host app runs its own screens beside the tests. Keep a replaceable
 shared object such as `Locator.shared` in view `@State` so a test swap
@@ -100,9 +100,8 @@ own simulator set. CI omits this suite. A full run takes about 35 minutes.
 Inspect `build/shots` and `build/ui-tests.xcresult` after the run. The next
 run clears both.
 
-The script starts its own stub on `PORT` (default 8799), passes
-`build/stub.log` to sign-in tests through `TERMINUS_STUB_LOG` and stops
-that PID on exit. Set the time and hours in each suite with
+The script starts its own stub on `PORT` (default 8799) and stops that PID
+on exit. Set the time and hours in each suite with
 [UITestSupport](UITests/UITestSupport.swift) using `/__stub/reset`,
 `/__stub/at`, `/__stub/freeze` and `/__stub/class?in=N`.
 
@@ -131,7 +130,7 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
   replaces another. An opening plays once per install.
   Later launches and language changes stay still. Delay setup’s
   background until the welcome stripes have left.
-- Let the system push sign-in and pairing. The compact tab bar fades in.
+- Let the system push the pairing page. The compact tab bar fades in.
   Leave the regular-width bar visible because hiding it shifts the page.
 
 ## Shared code and extensions
@@ -217,4 +216,4 @@ then Settings → Devices → Set up your watch on the phone.
 [WatchLink](Sources/App/System/WatchLink.swift) sends context and a
 message because simulators drop `transferUserInfo`. Ignore already tried
 codes and codes older than ten minutes. Queue a replacement received
-during redemption and respect a concurrent sign-out.
+during redemption and respect a concurrent unpairing.

@@ -12,7 +12,7 @@ import XCTest
         await CampusStore.shared.readKept()
         FakeServer.start(FakeServer.account)
         Locator.shared = Locator(manager: FakeManager())
-        await FakeServer.untilNowIsUp { app.signedIn(token: "first-token", anonymous: true) }
+        await FakeServer.untilNowIsUp { app.signedIn(token: "first-token") }
         await FakeServer.quiet()
     }
 
@@ -54,7 +54,7 @@ import XCTest
 
     func testNoAccountSeesTheCardOfTheOneBefore() async {
         chooseAPlaceToCome()
-        app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: "second-token")
         XCTAssertNil(app.fadingCard)
         FakeServer.release(FakeServer.next)
         await FakeServer.until("the next account's card") { app.answer != nil }

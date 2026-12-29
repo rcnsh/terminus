@@ -57,7 +57,7 @@ private final class HostSpy: URLProtocol, @unchecked Sendable {
     }
 
     func testAnotherServerGetsNothingWithTheFirstsToken() async {
-        app.signedIn(token: "token-of-stub", anonymous: false, email: "a@u.nus.edu")
+        app.signedIn(token: "token-of-stub")
         Shared.defaults.set(["sent"], forKey: "push.sent")
         try? await Task.sleep(for: .milliseconds(300))
         moveToTheOther()

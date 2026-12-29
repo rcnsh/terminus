@@ -125,8 +125,8 @@ final class SystemUITests: XCTestCase {
     }
 
     func testLiveActivity() throws {
-        let (token, email) = stubSession()
-        let extra = ["TERMINUS_ALERTS": "1", "TERMINUS_LIVE": "1", "TERMINUS_TOKEN": token, "TERMINUS_EMAIL": email]
+        let token = stubSession()
+        let extra = ["TERMINUS_ALERTS": "1", "TERMINUS_LIVE": "1", "TERMINUS_TOKEN": token]
         let app = XCUIApplication.terminus(signedIn: false, lang: lang, extra: extra)
         app.launch()
         let allow = springboard.alerts.buttons["Allow"]

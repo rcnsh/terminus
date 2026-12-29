@@ -115,12 +115,13 @@ struct WelcomeView: View {
                 .padding(.top, 14)
                 .opens(FirstLaunch.Beats.badges)
                 .accessibilityHidden(true)
-                Spacer(minLength: 24)
-                actions
             }
-            .animation(still ? nil : Motion.out(200), value: message)
             .departs(to: CGSize(width: -48, height: 0), ms: 200)
+            Spacer(minLength: 24).layoutPriority(-1)
+            actions
+                .departs(to: CGSize(width: -48, height: 0), ms: 200)
         }
+        .animation(still ? nil : Motion.out(200), value: message)
     }
 
     private var message: String? { (model.question == nil && !pairPageOpen ? model.pairError : nil) ?? app.signedOutReason }

@@ -126,10 +126,3 @@ private func response(date: String) -> HTTPURLResponse {
     #expect(Api.apsEnvironment(profile: profile(nil)) == nil)
     #expect(Api.apsEnvironment(profile: Data("nothing".utf8)) == nil)
 }
-
-@Test func aRefusedPollStopsButAWaitDoesNot() {
-    #expect(SignInModel.givesUp(400))
-    #expect(SignInModel.givesUp(426))
-    #expect(!SignInModel.givesUp(429))
-    #expect(!SignInModel.givesUp(503))
-}

@@ -67,14 +67,14 @@ private let now = Date(timeIntervalSince1970: 1_792_300_000)
 @Test func theReportCarriesTheStateAndTheRequests() {
     let facts = Diagnostics.Facts(
         version: "3.6.0", build: "66", channel: "stable", debug: false, ios: "iOS 26.5", device: "iPhone17,1", language: "en",
-        server: "https://terminus.run", skewS: 0, signedIn: true, anonymous: true, notifications: nil, leaveAlerts: true,
+        server: "https://terminus.run", skewS: 0, signedIn: true, notifications: nil, leaveAlerts: true,
         liveActivity: false, backgroundRefresh: true, pushToken: true, pushSentAt: nil, pushHeardAt: now.addingTimeInterval(-90),
         nextRefresh: nil, nextReminder: nil, answerAt: now.addingTimeInterval(-30), quality: "live", staleAt: nil, remindAt: nil,
         lastError: nil)
     let req = RequestLog.Entry(at: now, method: "GET", path: "/api/me/next", host: "terminus.run", status: 200, tookMs: 143)
     let text = Diagnostics.report(facts, requests: [req], now: now)
     #expect(text.hasPrefix("terminus: 3.6.0 (66) stable\n"))
-    #expect(text.contains("signed in: anonymous\n"))
+    #expect(text.contains("signed in: yes\n"))
     #expect(text.contains("notifications: -\n"))
     #expect(text.contains("push heard: 1 min ago\n"))
     #expect(text.contains("answer: 30 s ago\n"))

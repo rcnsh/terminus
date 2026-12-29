@@ -58,13 +58,13 @@ ALSO
 • Today: your classes, when to leave for each, and the trip home.
 • On Apple Watch: when to leave for your next class, the buses near you, and complications for your watch face.
 • In English and Simplified Chinese (简体中文).
-• Works with the terminus menu bar app for Mac and the website. Add an email and they all show the same trip.
+• Works with the terminus menu bar app for Mac and the website. Pair them with a code and they all show the same trip.
 
 YOUR PRIVACY
-• No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device, send feedback or report a wrong answer.
+• No sign-up, no email, no password. To use terminus on another device, pair it with a code.
 • Your location is used to find the stops near you and show where you are on the map, and read only while you use the app. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
-• Download what terminus keeps with your account from Settings. Delete your account and everything with it from Settings (with an email added, from the account page).
+• Download everything terminus keeps about you, or delete it, from Settings.
 
 terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed, and public bus times from LTA DataMall.
 ```
@@ -123,13 +123,13 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 今天：你的课、每节课什么时候出发，以及回家的行程。
 • Apple Watch 上：下一节课什么时候出发、附近的巴士，以及表盘上的复杂功能。
 • 支持英文和简体中文。
-• 可以配合 terminus 的 Mac 菜单栏应用和网站使用。添加邮箱后，它们都显示同一段行程。
+• 可以配合 terminus 的 Mac 菜单栏应用和网站使用。用配对码配对后，它们都显示同一段行程。
 
 你的隐私
-• 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。
+• 不用注册，不用邮箱，也不用密码。想在其他设备上使用 terminus，用配对码配对就行。
 • 只有在你使用应用时才会读取位置，用来找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
-• 可以在设置里下载 terminus 随你的账户保存的数据。可以在设置里删除你的账户和所有数据（添加邮箱后在账户页面删除）。
+• 可以在设置里下载或删除 terminus 保存的所有与你有关的数据。
 
 terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。校园巴士时间来自 NUS 公开的校园巴士数据，公共巴士时间来自 LTA DataMall。
 ```
@@ -152,11 +152,11 @@ terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制�
 Sign-in required: off. Notes:
 
 ```
-No sign-in needed: a fresh install makes its own account. Setup asks where you live and for a NUSMods timetable link; any public NUSMods share link works, or tap "I'll do this later" (or "Skip setup").
+There are no accounts and no sign-in. Tap "Start". Setup asks where you live and for a NUSMods timetable link; any public NUSMods share link works, or tap "I'll do this later" (or "Skip setup").
 
 terminus shows live arrival times for the NUS campus shuttle buses in Singapore, in Singapore time. Outside Singapore, Nearby shows the closest campus stop (and the one across the road, if there is one) with a very long walk. To see buses at any stop, search for it in the Stops tab (for example "COM3" or "UTown"). The shuttles run about 7:00 to 23:00 Singapore time (UTC+8) Monday to Saturday, and from about 9:00 on Sundays and public holidays, with fewer services at weekends; outside those hours the app says no buses are running.
 
-Location is optional and only read while the app is open. "Add your email" is optional. On the phone it only unlocks sending feedback and reporting a wrong answer, so that we can reply.
+Location is optional and only read while the app is open. "Pair with a code" is only for using the same timetable on a second device: the code comes from Settings > Devices > Add a device on the first one. Feedback and wrong-answer reports have an optional line for how to reach the sender.
 
 terminus is an independent student project, not affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed. Public buses are off until turned on in Settings, and their times come from LTA DataMall.
 ```
@@ -166,7 +166,7 @@ terminus is an independent student project, not affiliated with the National Uni
 - Privacy policy: https://terminus.run/privacy/policy/
 - Privacy choices: https://terminus.run/account/
 - Collected, none for tracking, and for App Functionality unless said:
-  - Linked to the user: email address, customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (what happened on today's trip, deleted at midnight; also Analytics, for the daily counts of active accounts).
+  - Linked to the user: other user contact info (the optional line on feedback and reports), customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (what happened on today's trip, deleted at midnight; also Analytics, for the daily counts of active users).
   - Not linked: crash data; performance data (Analytics only).
 - Location isn't declared: coordinates are rounded, used for one answer and dropped, and no statistic about an answer names a stop. (Play's form, which asks differently, lists location as ephemeral.)
 
@@ -184,7 +184,7 @@ They're the Play set's five, with its words and its look: each capture from `cap
 
 The product page's header, `header.png` (3840×1646, under Header on the version page), and `search-results.png` (3840×2560, under Search Results), one each for both languages, as they have no words: the same landscape from golden hour to night, larger, without phones or words, since the App Store crops it to each screen and sets the app's name beside it. The search results' picture is the same strip with more sky. Where the slides ease from one hour to the next across each join, these spread their hours evenly across the picture, so no part of it changes faster than the rest. `node apps/ios/store/frame.mjs header` draws both.
 
-How the captures are taken: `apps/ios/store/capture.sh` (on a Mac, with the iPhone 17 Pro Max simulator booted) starts a dev stub of its own on port 8791 and runs `StoreShotsUITests`, one test a scene, in both languages, setting the status bar's time for each. The stub's clock is held at 09:26 on a Friday with GEA1000 at UTown at 10:00, and the phone a short walk north of PGP (1.2927, 103.7803), signed in as the stub's test account, light, with the sky's hour set (`TERMINUS_SKY`). On the bus is stepped through the R2's departure: at PGP until it leaves, then along its route past Opp HSSML and Opp NUSS, so the app takes it the user is on it.
+How the captures are taken: `apps/ios/store/capture.sh` (on a Mac, with the iPhone 17 Pro Max simulator booted) starts a dev stub of its own on port 8791 and runs `StoreShotsUITests`, one test a scene, in both languages, setting the status bar's time for each. The stub's clock is held at 09:26 on a Friday with GEA1000 at UTown at 10:00, and the phone a short walk north of PGP (1.2927, 103.7803), with the stub's test timetable, light, with the sky's hour set (`TERMINUS_SKY`). On the bus is stepped through the R2's departure: at PGP until it leaves, then along its route past Opp HSSML and Opp NUSS, so the app takes it the user is on it.
 
 - **The widgets** draw their sky and "Now" from the phone's own clock, which a simulator can't move, so their scene runs at the real time with the class 34 minutes off. Take it on a weekday between 08:20 and 18:30 Singapore time, with the Mac on Singapore time: the stub runs every service at any hour, but the real R2 runs only from 08:20 to 19:30. It runs last, since it moves the stub's clock. The test refreshes the widgets until "Now" shows the current minute, so it and the status bar agree. If Next bus shows an estimate, take the scene again a few minutes later. The time it showed is kept in `captures/*/2-widget.time` for the redrawn status bar.
 - **The map** needs the street map, fonts and icons in `dev/map/` (see the Play listing).

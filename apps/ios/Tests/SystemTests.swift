@@ -160,7 +160,7 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
 @Test func signedOutTheWidgetSaysSo() {
     let f = WidgetFace.of(paired: false, mode: .timetable, answer: nil, error: nil, offline: nil, now: Date())
     #expect(f.headline == "terminus")
-    #expect(f.sub == "Open terminus to sign in")
+    #expect(f.sub == "Open terminus to start")
 }
 
 @Test func aClassTripLeadsWithWhenToLeave() throws {

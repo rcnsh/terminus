@@ -27,7 +27,7 @@ import XCTest
         let line = "POST /api/me/import"
         let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
         func me(_ due: Bool, _ term: String) -> FakeServer.Reply {
-            .init(body: #"{"email":"you@u.nus.edu","anonymous":false,"needsReimport":\#(due),"term":"\#(term)"}"#)
+            .init(body: #"{"devices":1,"needsReimport":\#(due),"term":"\#(term)"}"#)
         }
         func importing(_ extra: String) async {
             FakeServer.reply(line, .init(body: #"{"profile":{"trips":[]},"term":"Semester 1"\#(extra)}"#, headers: ["etag": "\"p2\""]))
@@ -50,7 +50,7 @@ import XCTest
     func testAnAccountReadFromBeforeAnImportDoesNotBringItsTermBack() async {
         let model = SettingsModel.shared
         let me = { (due: Bool, term: String) in
-            FakeServer.Reply(body: #"{"email":"you@u.nus.edu","anonymous":false,"needsReimport":\#(due),"term":"\#(term)"}"#)
+            FakeServer.Reply(body: #"{"devices":1,"needsReimport":\#(due),"term":"\#(term)"}"#)
         }
         FakeServer.reply(
             "POST /api/me/import",

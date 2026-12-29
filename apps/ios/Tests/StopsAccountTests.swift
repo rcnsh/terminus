@@ -22,7 +22,7 @@ private let (first, second) = ("first-token", "second-token")
         all[FakeServer.stops] = pinned("Stop of A")
         FakeServer.start(all)
         post(UIApplication.didBecomeActiveNotification)
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu") }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.until("the first card") { app.plan != nil && map.profile != nil && !app.loading }
         await FakeServer.quiet()
         FakeServer.forget()
@@ -54,7 +54,7 @@ private let (first, second) = ("first-token", "second-token")
     private func beB(needsSetup: Bool = false) {
         FakeServer.reply(FakeServer.stops, pinned("Stop of B"))
         FakeServer.reply(FakeServer.profile, profile(pins: [], "b1"))
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: needsSetup)
+        app.signedIn(token: second, needsSetup: needsSetup)
     }
 
     private func holdPins() async {
@@ -272,7 +272,7 @@ private let (first, second) = ("first-token", "second-token")
     func testStopsPinsDroppedThereAndBack() async {
         await holdPins()
         beB(needsSetup: true)
-        app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu", needsSetup: true)
+        app.signedIn(token: first, needsSetup: true)
         FakeServer.release(FakeServer.stops)
         await FakeServer.quiet()
         XCTAssertNil(stops.pinned["COM3"])

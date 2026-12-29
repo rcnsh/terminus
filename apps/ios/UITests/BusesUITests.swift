@@ -357,7 +357,7 @@ extension XCUIElement {
 }
 
 func resetProfile() {
-    let (token, _) = stubSession()
+    let token = stubSession()
     var p = apiJSON("GET", "/api/me/profile", token: token) ?? [:]
     p["pinnedStops"] = []
     p["publicBuses"] = false
@@ -365,7 +365,7 @@ func resetProfile() {
 }
 
 func setProfile(_ change: (inout [String: Any]) -> Void) {
-    let (token, _) = stubSession()
+    let token = stubSession()
     var p = apiJSON("GET", "/api/me/profile", token: token) ?? [:]
     change(&p)
     _ = apiJSON("PUT", "/api/me/profile", token: token, body: p)

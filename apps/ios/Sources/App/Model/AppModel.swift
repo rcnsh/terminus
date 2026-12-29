@@ -19,6 +19,7 @@ final class AppModel {
         case failed(String)
     }
     private(set) var restoring: Restoring?
+    @ObservationIgnored private var ticketDue = true
     private(set) var session = 0
     private(set) var visit = 0
     private(set) var starting: OnboardingModel?
@@ -207,7 +208,6 @@ final class AppModel {
             restoring = .asking
             Task { await restore() }
         }
-        if let token { RestoreTicket.ask(for: token) }
         if paired {
             KeptClock.open()
             let now = ServerClock.now
@@ -228,7 +228,7 @@ final class AppModel {
             MainActor.assumeIsolated {
                 Task { await SignOuts.resume() }
                 self?.checkToken()
-                if let token = self?.token { RestoreTicket.ask(for: token) }
+                self?.ticketDue = true
                 self?.dropEarlierDays()
                 self?.askOnReturn()
             }
@@ -682,6 +682,10 @@ final class AppModel {
             error = nil
             updateRequired = false
             Task { await SettingsModel.shared.prepare() }
+            if ticketDue {
+                ticketDue = false
+                RestoreTicket.ask(for: token)
+            }
         } catch let e as ApiError where e.status == 401 && !e.updateRequired {
             if gen == session { rejected(token) }
         } catch {

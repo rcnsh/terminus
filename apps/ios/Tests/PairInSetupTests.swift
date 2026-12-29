@@ -4,7 +4,7 @@ import XCTest
 
 private let anon = "POST /api/auth/anon"
 private let save = "PUT /api/me/profile"
-private let merge = "POST /api/auth/app/merge"
+private let logout = "POST /api/auth/logout"
 private let checking = "POST /api/pair/check"
 private let pairing = "POST /api/pair"
 private let unregister = "DELETE /api/me/push"
@@ -21,9 +21,9 @@ private let (first, second) = ("first-token", "second-token")
         await CampusStore.shared.readKept()
         var all = FakeServer.account.merging(FakeServer.newAccount(first)) { $1 }
         all[FakeServer.next] = .init(body: #"{"label":"Home of B","mode":"trip","places":[{"key":"home","label":"Home of B"}]}"#)
-        all[checking] = .init(body: #"{"account":"b•••@u.nus.edu","anonymous":false}"#)
+        all[checking] = .init(body: #"{"name":"Phone of B","platform":"ios","paired":false}"#)
         all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
-        all[FakeServer.me] = .init(body: #"{"email":"b@u.nus.edu","anonymous":false}"#)
+        all[FakeServer.me] = .init(body: #"{"devices":2}"#)
         FakeServer.start(all)
         Locator.shared = Locator(manager: FakeManager())
     }
@@ -38,8 +38,9 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     private func forgetQuestion() {
-        welcome.pendingPair = nil
+        welcome.question = nil
         welcome.pairError = nil
+        welcome.told = nil
     }
 
     private func setupWithItsAccount() async -> OnboardingModel {
@@ -53,23 +54,23 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     private func openLink(_ code: String = "ABC234") async {
-        welcome.checkPairLink(code)
-        await FakeServer.until("the question") { welcome.pendingPair != nil }
+        welcome.check(code)
+        await FakeServer.until("the question") { welcome.question != nil }
     }
 
     private func sayYes() async {
-        guard let question = welcome.pendingPair else { return XCTFail("no question to say yes to") }
-        welcome.pair(question.code, confirmed: true)
+        guard let question = welcome.question else { return XCTFail("no question to say yes to") }
+        welcome.pair(question)
         await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing }
     }
 
-    func testALinkAsksWhoseAccountItIsAndChangesNothing() async {
+    func testALinkNamesTheDeviceThatMadeTheCodeAndChangesNothing() async {
         let setup = await setupWithItsAccount()
         setup.next()
         await openLink()
-        XCTAssertEqual(welcome.pendingPair?.account, "b•••@u.nus.edu")
+        XCTAssertEqual(welcome.question?.name, "Phone of B")
         XCTAssertEqual(FakeServer.asked(pairing).count, 0, "nothing is paired without a yes")
-        welcome.pendingPair = nil
+        welcome.question = nil
         XCTAssertTrue(app.inSetup)
         XCTAssertEqual(setup.step, 1)
         XCTAssertEqual(TokenStore.read(), first)
@@ -78,54 +79,51 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
     }
 
-    func testPairingFromWelcomeNeedsConsentBeforeReplacingAnswers() async throws {
+    func testPairingFromWelcomeSaysItReplacesTheAnswers() async {
         let setup = await setupWithItsAccount()
+        setup.back()
+        XCTAssertFalse(welcome.replaces, "nothing has been answered")
+        welcome.start()
         setup.link = "unfinished"
         setup.back()
-        welcome.pair("ABC234")
-        XCTAssertEqual(welcome.pendingPair?.code, "ABC234")
-        XCTAssertTrue(FakeServer.asked(pairing).isEmpty)
-        welcome.pendingPair = nil
+        await openLink()
+        XCTAssertTrue(welcome.replaces)
+        welcome.question = nil
         XCTAssertEqual(app.token, first)
         XCTAssertTrue(app.setupPaused)
         await openLink()
-        XCTAssertEqual(welcome.pendingPair?.account, "b•••@u.nus.edu")
         await sayYes()
-        await FakeServer.until("discarded") { !FakeServer.asked(merge).isEmpty }
-        let request = try XCTUnwrap(FakeServer.asked(merge).first)
-        XCTAssertEqual(request.token, second)
-        let body = try JSONDecoder().decode([String: String].self, from: Data((request.body ?? "").utf8))
-        XCTAssertEqual(body, ["anon": first, "keep": "account"])
+        await FakeServer.until("its own is left") { !FakeServer.asked(logout).isEmpty }
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [first])
         XCTAssertFalse(AppModel().setupPaused)
     }
 
-    func testAnAccountMadeAfterPairingFromWelcomeIsMergedAway() async {
+    func testAnAccountMadeAfterPairingFromWelcomeIsLeft() async {
         FakeServer.hold(anon)
         welcome.start()
         let setup = app.starting!
         setup.setHomeStops(["PGP"])
         setup.back()
         await FakeServer.until("asked") { FakeServer.waiting(anon) == 1 }
-        welcome.pair("ABC234")
-        XCTAssertNotNil(welcome.pendingPair)
+        await openLink()
+        XCTAssertTrue(welcome.replaces)
         await sayYes()
         FakeServer.release(anon)
-        await FakeServer.until("merged") { !FakeServer.asked(merge).isEmpty }
-        XCTAssertEqual(FakeServer.asked(merge).map(\.token), [second])
+        await FakeServer.until("left") { !FakeServer.asked(logout).isEmpty }
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [first])
         XCTAssertEqual(TokenStore.read(), second)
         XCTAssertFalse(app.inSetup)
         XCTAssertFalse(app.setupPaused)
         XCTAssertTrue(FakeServer.asked(save).isEmpty)
     }
 
-    func testAYesSignsInToTheOtherAccount() async {
+    func testAYesJoinsTheOtherTimetable() async {
         _ = await setupWithItsAccount()
         await openLink()
         await sayYes()
         XCTAssertFalse(app.inSetup)
-        XCTAssertFalse(app.anonymous)
-        XCTAssertEqual(app.email, "b@u.nus.edu")
-        XCTAssertNil(welcome.pendingPair)
+        XCTAssertEqual(app.devices, 2)
+        XCTAssertNil(welcome.question)
         XCTAssertNil(welcome.pairError)
         await FakeServer.until("its card") { app.plan?.label == "Home of B" }
     }
@@ -134,7 +132,7 @@ private let (first, second) = ("first-token", "second-token")
         let setup = await setupWithItsAccount()
         await openLink()
         FakeServer.hold(FakeServer.me)
-        welcome.pair("ABC234")
+        welcome.pair(welcome.question!)
         await FakeServer.until("the new account is asked about") { !FakeServer.asked(FakeServer.me).isEmpty }
         setup.edit { $0.walkPace = "fast" }
         FakeServer.release(FakeServer.me)
@@ -175,7 +173,7 @@ private let (first, second) = ("first-token", "second-token")
         let reopened = AppModel()
         XCTAssertNil(reopened.plan)
         XCTAssertFalse(reopened.inSetup)
-        XCTAssertEqual(reopened.email, "b@u.nus.edu")
+        XCTAssertEqual(reopened.devices, 2)
     }
 
     func testThePairedAccountsOwnSetupStartsFromItsOwnProfile() async {
@@ -183,7 +181,7 @@ private let (first, second) = ("first-token", "second-token")
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.quiet(for: 0.6)
         let shown = app.setupID
-        FakeServer.reply(FakeServer.me, .init(body: #"{"email":"b@u.nus.edu","anonymous":false,"onboarding":"full"}"#))
+        FakeServer.reply(FakeServer.me, .init(body: #"{"devices":2,"onboarding":"full"}"#))
         FakeServer.reply(FakeServer.profile, .init(body: #"{"lang":"en","walkPace":"slow"}"#, headers: ["etag": "\"b1\""]))
         await openLink()
         await sayYes()
@@ -198,42 +196,43 @@ private let (first, second) = ("first-token", "second-token")
     func testALinkOpenedTwiceAsksOnce() async {
         _ = await setupWithItsAccount()
         FakeServer.hold(checking)
-        welcome.checkPairLink("ABC234")
-        welcome.checkPairLink("ABC234")
+        welcome.check("ABC234")
+        welcome.check("ABC234")
         await FakeServer.until("asked") { !FakeServer.asked(checking).isEmpty }
         FakeServer.release(checking)
-        await FakeServer.until("the question") { welcome.pendingPair != nil }
-        welcome.checkPairLink("ABC234")
-        XCTAssertNotNil(welcome.pendingPair, "the question stays up")
+        await FakeServer.until("the question") { welcome.question != nil }
+        welcome.check("ABC234")
+        XCTAssertNotNil(welcome.question, "the question stays up")
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(checking).count, 1)
         await sayYes()
-        welcome.checkPairLink("ABC234")
-        await FakeServer.quiet()
-        XCTAssertEqual(FakeServer.asked(checking).count, 1, "already in that account")
-        XCTAssertNil(welcome.pendingPair)
+        FakeServer.reply(checking, .init(body: #"{"name":"Phone of B","platform":"ios","paired":true}"#))
+        welcome.check("ABC234")
+        await FakeServer.until("it says so") { welcome.told != nil }
+        XCTAssertEqual(welcome.told, WelcomeModel.alreadyPaired)
+        XCTAssertNil(welcome.question)
         XCTAssertNil(welcome.pairError)
     }
 
     func testAnotherLinksQuestionTakesTheFirstsPlace() async {
         _ = await setupWithItsAccount()
         await openLink("ABC234")
-        FakeServer.reply(checking, .init(body: #"{"account":"c•••@u.nus.edu"}"#))
-        welcome.checkPairLink("DEF567")
-        XCTAssertNil(welcome.pendingPair, "the first question is not left up to be answered for the second")
-        await FakeServer.until("the second question") { welcome.pendingPair != nil }
-        XCTAssertEqual(welcome.pendingPair?.code, "DEF567")
-        XCTAssertEqual(welcome.pendingPair?.account, "c•••@u.nus.edu")
+        FakeServer.reply(checking, .init(body: #"{"name":"Mac of C","platform":"mac","paired":false}"#))
+        welcome.check("DEF567")
+        XCTAssertNil(welcome.question, "the first question is not left up to be answered for the second")
+        await FakeServer.until("the second question") { welcome.question != nil }
+        XCTAssertEqual(welcome.question?.code, "DEF567")
+        XCTAssertEqual(welcome.question?.name, "Mac of C")
     }
 
     func testAFailedTrySaysWhyAndTheLinkCanBeOpenedAgain() async {
         let setup = await setupWithItsAccount()
         FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
         await openLink()
-        welcome.pair("ABC234")
+        welcome.pair(welcome.question!)
         await FakeServer.until("it says why") { welcome.pairError != nil }
         XCTAssertFalse(welcome.pairing)
-        XCTAssertNil(welcome.pendingPair)
+        XCTAssertNil(welcome.question)
         XCTAssertTrue(app.inSetup)
         XCTAssertEqual(TokenStore.read(), first)
         setup.edit { $0.walkPace = "fast" }
@@ -252,7 +251,8 @@ private let (first, second) = ("first-token", "second-token")
         defer { Prefs.shared.lang = before }
         Prefs.shared.lang = "zh"
         FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"配对代码不对或已失效"}"#))
-        welcome.pair("ABC234")
+        await openLink()
+        welcome.pair(welcome.question!)
         await FakeServer.until("it says why") { welcome.pairError != nil }
         Prefs.shared.lang = "en"
         XCTAssertNil(welcome.pairError)
@@ -260,7 +260,8 @@ private let (first, second) = ("first-token", "second-token")
 
     func testAFailedTryIsForgottenOnTheWayBackToWelcome() async {
         FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
-        welcome.pair("ABC234")
+        await openLink()
+        welcome.pair(welcome.question!)
         await FakeServer.until("it says why") { welcome.pairError != nil }
         welcome.leavePairing()
         XCTAssertNil(welcome.pairError)
@@ -269,20 +270,23 @@ private let (first, second) = ("first-token", "second-token")
     func testARefusalThatComesAfterLeavingIsNotSaidButTheNextOneIs() async {
         FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
         FakeServer.hold(pairing)
-        welcome.pair("ABC234")
+        await openLink()
+        welcome.pair(welcome.question!)
         await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
         welcome.leavePairing()
         FakeServer.release(pairing)
         await FakeServer.until("the refusal") { !welcome.pairing }
         XCTAssertNil(welcome.pairError)
-        welcome.pair("DEF567")
+        await openLink("DEF567")
+        welcome.pair(welcome.question!)
         await FakeServer.until("it says why") { welcome.pairError != nil }
     }
 
     func testARefusalIsSaidWhenPairingWasOpenedAgainBeforeItCame() async {
         FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
         FakeServer.hold(pairing)
-        welcome.pair("ABC234")
+        await openLink()
+        welcome.pair(welcome.question!)
         await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
         welcome.leavePairing()
         welcome.openPairing()
@@ -293,9 +297,9 @@ private let (first, second) = ("first-token", "second-token")
     func testALinkThatHasExpiredSaysSoUntilTheNextStep() async {
         let setup = await setupWithItsAccount()
         FakeServer.reply(checking, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
-        welcome.checkPairLink("ABC234")
+        welcome.check("ABC234")
         await FakeServer.until("it says why") { welcome.pairError != nil }
-        XCTAssertNil(welcome.pendingPair)
+        XCTAssertNil(welcome.question)
         XCTAssertTrue(app.inSetup)
         setup.next()
         XCTAssertNil(welcome.pairError)
@@ -305,18 +309,16 @@ private let (first, second) = ("first-token", "second-token")
         let setup = await setupWithItsAccount()
         await openLink()
         TokenStore.keychain.update = { _, _ in errSecNotAvailable }
-        welcome.pair("ABC234")
+        welcome.pair(welcome.question!)
         await FakeServer.until("it says so") { welcome.pairError != nil }
-        XCTAssertTrue(FakeServer.asked(merge).isEmpty)
         XCTAssertEqual(welcome.pairError, L("Couldn't save. Try again."))
         XCTAssertTrue(app.inSetup)
         XCTAssertEqual(app.token, first)
-        XCTAssertTrue(app.anonymous)
         TokenStore.keychain = .init()
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("setup goes on") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
-        XCTAssertEqual(FakeServer.asked(with: second), [FakeServer.me, "POST /api/auth/logout"], "and it is ended")
+        XCTAssertEqual(FakeServer.asked(with: second), [FakeServer.me, logout], "and it is ended")
     }
 
     func testALinkOpenedWhileTheAccountIsBeingMadeAsksToo() async {
@@ -331,33 +333,20 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), second, "the account that comes late is dropped")
         XCTAssertFalse(app.inSetup)
         XCTAssertEqual(FakeServer.asked(save).count, 0)
-        XCTAssertEqual(FakeServer.asked(merge).map(\.token), [second])
-        XCTAssertTrue(FakeServer.asked(merge).first?.body?.contains(first) == true)
+        XCTAssertEqual(FakeServer.asked(logout).map(\.token), [first])
     }
 
-    func testAnAccountWithAnEmailStillBeingSetUpSaysItCannotBePaired() async {
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
-        welcome.checkPairLink("ABC234")
-        XCTAssertEqual(
-            welcome.pairError,
-            onIPad
-                ? L("This iPad is already being set up, so that link can't pair it.")
-                : L("This phone is already being set up, so that link can't pair it."))
-        await FakeServer.quiet()
-        XCTAssertEqual(FakeServer.asked(checking).count, 0)
-    }
-
-    func testAPairingThatFailsAfterSetupEndsSaysWhyOnNow() async {
+    func testAPairingThatFailsAfterSetupEndsSaysWhyOverNow() async {
         let setup = await setupWithItsAccount()
         await openLink()
         FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
         FakeServer.hold(pairing)
-        welcome.pair("ABC234")
+        welcome.pair(welcome.question!)
         await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
         setup.finish()
         await FakeServer.until("Now") { !app.inSetup }
         FakeServer.release(pairing)
-        await FakeServer.until("Now says why") { app.note != nil }
+        await FakeServer.until("it says why") { welcome.told != nil }
         XCTAssertNil(welcome.pairError, "nothing is left for the welcome screen to say later")
     }
 
@@ -365,7 +354,7 @@ private let (first, second) = ("first-token", "second-token")
         let setup = await setupWithItsAccount()
         await openLink()
         FakeServer.hold(pairing)
-        welcome.pair("ABC234")
+        welcome.pair(welcome.question!)
         await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
         FakeServer.hold(save)
         setup.edit { $0.walkPace = "fast" }
@@ -382,7 +371,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.release(pairing)
         await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing }
         XCTAssertFalse(app.inSetup)
-        XCTAssertEqual(app.email, "b@u.nus.edu")
+        XCTAssertEqual(app.devices, 2)
         XCTAssertTrue(app.added.isEmpty)
         XCTAssertEqual(app.target, .plan)
         XCTAssertNil(app.day)
@@ -395,7 +384,8 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the paired account's card") { app.plan?.label == "Home of B" }
         await FakeServer.quiet(for: 0.8)
         XCTAssertEqual(Set(FakeServer.asked(save).map(\.token)), [first])
-        XCTAssertEqual(Set(FakeServer.asked(with: second).filter { !$0.hasPrefix("GET ") }).subtracting([FakeServer.push]), [])
+        XCTAssertEqual(
+            Set(FakeServer.asked(with: second).filter { !$0.hasPrefix("GET ") }).subtracting([FakeServer.push, FakeServer.ticket]), [])
         XCTAssertEqual(FakeServer.asked(unregister).map(\.token), [first])
     }
 
@@ -410,7 +400,7 @@ private let (first, second) = ("first-token", "second-token")
         setup.finish()
         let other = Task {
             while TokenStore.read() != first { await Task.yield() }
-            app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+            app.signedIn(token: second, needsSetup: true)
         }
         FakeServer.release(anon)
         await other.value
@@ -418,14 +408,5 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), second)
         XCTAssertTrue(app.inSetup)
         XCTAssertEqual(FakeServer.asked(save).filter { $0.token == second && $0.body?.contains("onboarding") == true }, [])
-    }
-
-    func testAPhoneThatIsSetUpIgnoresTheLink() async {
-        app.signedIn(token: first, anonymous: true)
-        await FakeServer.quiet()
-        welcome.checkPairLink("ABC234")
-        await FakeServer.quiet()
-        XCTAssertEqual(FakeServer.asked(checking).count, 0)
-        XCTAssertNil(welcome.pendingPair)
     }
 }

@@ -23,7 +23,7 @@ push notifications, so:
 Now, Nearby, Stops, the map, the widgets and Settings work as usual.
 
 **It needs renewing every 7 days.** Apps signed with a free Apple ID stop
-opening after 7 days. Renewing (below) keeps your account and settings.
+opening after 7 days. Renewing (below) keeps your timetable and settings.
 
 There are two ways to install it. Pick one.
 
@@ -85,4 +85,4 @@ they show what it last saw.
 - It only installs on iPhones you have plugged in (or that AltStore runs on).
 
 Only download a terminus `.ipa` from someone you trust. Anyone can build
-one, and it signs in to your terminus account.
+one, and it can read your timetable.

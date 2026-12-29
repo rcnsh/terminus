@@ -179,12 +179,14 @@ extension FakeServer {
     static let stops = "GET /api/me/stops"
     static let campus = "GET /api/campus"
     static let push = "POST /api/me/push"
+    static let ticket = "POST /api/me/restore-ticket"
 
     @MainActor static var account: [String: Reply] {
         [
             next: Reply(body: #"{"label":"D2","mode":"trip","places":[]}"#),
             day: Reply(body: #"{"date":"2026-10-07","items":[]}"#),
-            me: Reply(body: #"{"email":"you@u.nus.edu","anonymous":false}"#),
+            me: Reply(body: #"{"devices":1}"#),
+            ticket: Reply(body: #"{"ticket":"ticket"}"#),
             profile: Reply(
                 body: #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","pinnedStops":[]}"#, headers: ["etag": "\"p1\""]),
             devices: Reply(body: #"{"devices":[]}"#),
@@ -202,7 +204,7 @@ extension FakeServer {
             "POST /api/auth/anon": Reply(
                 status: 201,
                 body:
-                    #"{"token":"\#(token)","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
+                    #"{"token":"\#(token)","me":{"devices":1,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
             ),
             "PUT /api/me/profile": Reply(body: profile, headers: ["etag": "\"1\""]),
         ]
@@ -210,7 +212,7 @@ extension FakeServer {
 
     @MainActor static func signIn(_ replies: [String: Reply]? = nil) async {
         start(replies ?? account)
-        await untilNowIsUp { AppModel.shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu") }
+        await untilNowIsUp { AppModel.shared.signedIn(token: "test-token") }
         await quiet()
         forget()
     }

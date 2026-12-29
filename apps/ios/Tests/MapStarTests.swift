@@ -16,7 +16,7 @@ private let (first, second) = ("first-token", "second-token")
         var replies = FakeServer.account
         replies[FakeServer.profile] = profile([], "p1")
         FakeServer.start(replies)
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu") }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.until("the map's profile") { map.profile != nil }
         await FakeServer.quiet()
         FakeServer.forget()
@@ -244,7 +244,7 @@ private let (first, second) = ("first-token", "second-token")
 
     func testBeforeTheNewAccountsProfileIsReadATapDoesNothing() async {
         FakeServer.hold(FakeServer.profile)
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         tap()
         XCTAssertFalse(filled)
         await FakeServer.whileHeld()
@@ -259,7 +259,7 @@ private let (first, second) = ("first-token", "second-token")
         tap()
         await FakeServer.until("sent") { FakeServer.asked(save).count == 1 }
         FakeServer.reply(FakeServer.profile, profile(["UTOWN"], "b1"))
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         XCTAssertNil(map.profile)
         FakeServer.release(save)
         await FakeServer.until("the second's profile") { map.profile != nil }
@@ -279,7 +279,7 @@ private let (first, second) = ("first-token", "second-token")
         await answered(2)
         let undo = try XCTUnwrap(map.noticeUndo)
         FakeServer.reply(FakeServer.profile, profile([], "b1"))
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         XCTAssertNil(map.noticeUndo)
         await FakeServer.until("the second's profile") { map.profile != nil }
         FakeServer.forget()

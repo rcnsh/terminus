@@ -66,9 +66,9 @@ private let save = "PUT /api/me/profile"
         XCTAssertFalse(app.setupPaused)
         XCTAssertEqual(FakeServer.asked(anon).count, 1)
         setup.back()
-        app.signedIn(token: "other", anonymous: false, email: "b@u.nus.edu", needsSetup: true)
-        XCTAssertFalse(AppModel().setupPaused)
-        XCTAssertFalse(OnboardingModel().canGoBack)
+        app.signedIn(token: "other", needsSetup: true)
+        XCTAssertEqual(AppModel().savedStep, 0)
+        XCTAssertNil(app.starting)
     }
 
     func testAChoiceRefusedWhileWelcomeShowsIsKeptAndSentOnResume() async {
@@ -184,7 +184,7 @@ private let save = "PUT /api/me/profile"
         setup.finish(by: .skip)
         await FakeServer.until("Now") { !app.inSetup }
         XCTAssertEqual(app.savedStep, 0)
-        app.signedIn(token: "new-token", anonymous: true, needsSetup: true)
+        app.signedIn(token: "new-token", needsSetup: true)
         XCTAssertEqual(AppModel().savedStep, 0)
     }
 
@@ -216,11 +216,12 @@ private let save = "PUT /api/me/profile"
         XCTAssertEqual(AppModel().savedStep, 1)
     }
 
-    func testAnEmailAccountReopensInSetup() async {
-        app.signedIn(token: "other", anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+    func testAPairedPhoneStillInSetupReopensOnWelcomeToResume() async {
+        app.signedIn(token: "other", needsSetup: true)
         let reopened = AppModel()
         XCTAssertTrue(reopened.inSetup)
-        XCTAssertFalse(reopened.setupPaused)
+        XCTAssertTrue(reopened.setupPaused)
+        XCTAssertTrue(reopened.resumesSetup)
         XCTAssertEqual(reopened.savedStep, 0)
     }
 
@@ -253,7 +254,7 @@ private let save = "PUT /api/me/profile"
         setup.setHomeStops(["PGP"])
         setup.back()
         await FakeServer.until("asked") { FakeServer.waiting(anon) == 1 }
-        app.signedIn(token: "other", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: "other")
         FakeServer.release(anon)
         await FakeServer.until("ended") { !FakeServer.asked(with: "new-token").isEmpty }
         XCTAssertEqual(FakeServer.asked(with: "new-token"), ["POST /api/auth/logout"])
@@ -497,14 +498,14 @@ private let save = "PUT /api/me/profile"
 
     func testAPairingLinkWorksAfterTheAccountFailed() async {
         FakeServer.reply(anon, .init(status: 503, body: "{}"))
-        FakeServer.reply("POST /api/pair/check", .init(body: #"{"account":"b@u.nus.edu"}"#))
+        FakeServer.reply("POST /api/pair/check", .init(body: #"{"name":"Phone of B","platform":"ios","paired":false}"#))
         FakeServer.reply("POST /api/pair", .init(body: #"{"token":"paired-token"}"#))
         let setup = start()
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("it failed") { setup.accountFailure != nil }
-        WelcomeModel.shared.checkPairLink("ABC234")
-        await FakeServer.until("the question") { WelcomeModel.shared.pendingPair != nil }
-        WelcomeModel.shared.pair("ABC234")
+        WelcomeModel.shared.check("ABC234")
+        await FakeServer.until("the question") { WelcomeModel.shared.question != nil }
+        WelcomeModel.shared.pair(WelcomeModel.shared.question!)
         await FakeServer.until("paired") { TokenStore.read() == "paired-token" }
         await FakeServer.quiet(for: 0.6)
         XCTAssertNil(app.starting)
@@ -516,7 +517,7 @@ private let save = "PUT /api/me/profile"
         FakeServer.reply("POST /api/pair/check", .init(status: 404, body: #"{"error":"no such code"}"#))
         let setup = start()
         await FakeServer.until("it failed") { setup.accountFailure != nil }
-        WelcomeModel.shared.checkPairLink("ABC234")
+        WelcomeModel.shared.check("ABC234")
         await FakeServer.until("it says why") { WelcomeModel.shared.pairError != nil }
         WelcomeModel.shared.pairError = nil
     }

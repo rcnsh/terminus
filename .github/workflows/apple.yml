@@ -112,8 +112,8 @@ jobs:
         id: unit
         env:
           PART: ${{ matrix.part }}
-          ONE: LateListTests EndedSignInsTests CardWaitTests MapStarTests
-          TWO: TwoSignInsTests PairInSetupTests OpeningTests AccountSwitchTests ReturnToTabsTests
+          ONE: LateListTests EndedSessionsTests CardWaitTests MapStarTests
+          TWO: PairInUseTests PairInSetupTests OpeningTests AccountSwitchTests ReturnToTabsTests
         run: |
           case "$PART" in
             one) PICK=-only-testing NAMES=$ONE ;;
