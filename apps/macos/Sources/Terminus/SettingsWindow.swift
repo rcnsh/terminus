@@ -555,10 +555,6 @@ struct TripsPane: View {
             isOn: Binding(get: { setup.preferBus }, set: { setup.setPreferBus($0) }))
         Divider()
         switchRow(
-            L("Allow for packed buses"), hint: L("Aim one bus earlier when yours is often packed."),
-            isOn: Binding(get: { setup.fullBusMargin }, set: { setup.setFullBusMargin($0) }))
-        Divider()
-        switchRow(
             L("Public buses"), hint: L("Fares apply. Suggested only when clearly faster."),
             isOn: Binding(get: { setup.publicBuses }, set: { setup.setPublicBuses($0) }))
     }

@@ -158,7 +158,6 @@ export interface Leave {
   stop: string | null;
   board: string | null;
   arrive: string | null;
-  note?: string | null;
   off?: string;
   stopCode?: string;
   offCode?: string;
@@ -178,7 +177,6 @@ export interface ArriveBy {
   atMs: number;
   venueWalkS: number;
   walkByStopS?: Record<string, number>;
-  fullBusMargin?: boolean;
 }
 
 export interface Stop {

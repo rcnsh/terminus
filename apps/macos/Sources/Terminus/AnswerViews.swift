@@ -34,7 +34,6 @@ struct AnswerDetail: View {
                     if let arrive = a.card?.arrive {
                         Row(icon: "flag.checkered", text: arrive).foregroundStyle(a.leaveLate ? Color.bad : Color.secondary)
                     }
-                    if let note = a.card?.note { Row(icon: "person.3.fill", text: note).foregroundStyle(.secondary) }
                     if let e = a.card?.estimate { Row(icon: "info.circle", text: e).foregroundStyle(.secondary) }
                     if let g = a.card?.goNow { Row(icon: "bus", text: g).foregroundStyle(.secondary) }
                 } else if a.card?.upcoming != nil {

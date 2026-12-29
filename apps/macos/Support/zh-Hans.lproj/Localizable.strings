@@ -18,7 +18,6 @@
 "Add an email to your account first. Devices can only be added to an account with an email." = "请先为账户添加邮箱。只有绑定了邮箱的账户才能添加设备。";
 "Add where you live and your timetable" = "添加你的住处和课表";
 "Allow" = "允许";
-"Allow for packed buses" = "考虑巴士很挤的情况";
 "Prefer the bus" = "优先搭巴士";
 "Wait a few minutes more for a bus rather than walk." = "宁可多等几分钟巴士，也不想步行。";
 "Public buses" = "公共巴士";
@@ -218,7 +217,6 @@
 "%@ hours" = "%@ 小时";
 "Walking" = "步行";
 "Walking pace" = "步速";
-"Aim one bus earlier when yours is often packed." = "你要搭的巴士经常很挤时，提早一班。";
 "Day starts" = "一天开始";
 "Day ends" = "一天结束";
 

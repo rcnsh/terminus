@@ -184,11 +184,6 @@ const profile = {
 db.exec(`INSERT INTO users (id, email, created, last_seen, via) VALUES ('test-user', 'you@u.nus.edu', 0, 0, 'web')`);
 db._db.prepare('INSERT INTO profiles VALUES (?, ?, 1)').run('test-user', JSON.stringify(profile));
 for (const code of ['TEST67', 'TEST78', 'TEST89']) db.exec(`INSERT INTO pair_codes VALUES ('${code}', 'test-user', 9999999999999)`);
-for (const svc of servingStop.get('PGP') ?? []) {
-  for (const daytype of ['term', 'exam', 'break', 'sat', 'sun']) {
-    for (let slot = 0; slot < 48; slot++) db.exec(`INSERT INTO crowd_stats VALUES ('${svc}', 'PGP', '${daytype}', ${slot}, 20, 15)`);
-  }
-}
 
 const WEB = new URL('../../../web/public/', import.meta.url).pathname;
 const TYPES = {

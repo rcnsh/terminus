@@ -120,7 +120,6 @@ export interface Card {
   catchLine: string | null;
   late: boolean;
   goNow: string | null;
-  note: string | null;
   estimate: string | null;
   fromNus?: true;
   reasons: ReportReason[];
@@ -477,7 +476,6 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
     catchLine: null,
     late: false,
     goNow: null,
-    note: null,
     estimate: null,
   };
   if (kind !== 'class' || !l || !a.timing) return card;
@@ -510,7 +508,6 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
       a.timing.reachAt ? approx(roughly(a), at(a.timing.reachAt)) : null,
     );
   }
-  card.note = l.note ?? null;
   card.estimate = l.estimated && a.quality !== 'scheduled' ? m().estimateNote : null;
   return card;
 }

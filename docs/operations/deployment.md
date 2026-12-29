@@ -73,6 +73,16 @@ Confirm the target can run on the current schema and has the secrets it
 expects. Run **that commit's deploy script** for the site and repeat the
 [verification steps](#deploy-and-verify). Keep D1 intact.
 
+When deploying the removal of packed-bus predictions, wait until the old
+Worker has stopped serving requests. Then clear the old bus plates and
+counts once on that site's database. A pre-deploy migration would let the
+old Worker write more rows after the cleanup.
+
+```sh
+pnpm exec cf d1 query <db-id> --sql "DELETE FROM crowd_seen"
+pnpm exec cf d1 query <db-id> --sql "DELETE FROM crowd_stats"
+```
+
 ### Settings copies and the two-minute trigger
 
 **Never use a dashboard or version rollback across this trigger.** It

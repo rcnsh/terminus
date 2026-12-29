@@ -30,7 +30,6 @@ test('a leave-by becomes a plan; a walk is none', () => {
     stop: 'PGP',
     board: iso(NOW + 2 * min),
     arrive: iso(NOW + 12 * min),
-    note: 'packed',
     stopCode: 'PGP',
   };
   assert.deepEqual(planOfLeave(l, true, 'UTOWN'), {
@@ -40,7 +39,6 @@ test('a leave-by becomes a plan; a walk is none', () => {
     leave: l.at,
     located: true,
     arrive: l.arrive,
-    note: 'packed',
     estimated: true,
     stopCode: 'PGP',
     alightCode: 'UTOWN',

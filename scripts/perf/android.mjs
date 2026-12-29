@@ -334,8 +334,8 @@ async function app(phone) {
     await one('P4.stops', 'Stops', tab('Buses'));
     await one('P4.settings', 'Settings', tab('Settings'));
     await phone.press('Your trips');
-    await agent('wait', 'text', 'Allow for packed buses');
-    phone.keep('P6', temp, (await phone.tap('Allow for packed buses', { wait: 'profile_save' }))[0]);
+    await agent('wait', 'text', 'Prefer the bus');
+    phone.keep('P6', temp, (await phone.tap('Prefer the bus', { wait: 'profile_save' }))[0]);
     await phone.press('Back');
     await backToNow(phone, temp, '');
     await one('P8', 'KR MRT', { wait: 'place_card' });

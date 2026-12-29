@@ -240,7 +240,7 @@ async function app(v) {
   await v.take('P4.settings', () => v.tap(TAB('settings'), ['settings'], 'tab_switch'));
   await v.take('P6', async () => {
     await v.page.locator('.set-item[data-page="trips"]').click();
-    return v.tap('#full-bus', ['saved'], 'profile_save');
+    return v.tap('#prefer-bus', ['saved'], 'profile_save');
   });
   await v.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
   await v.take('P8', () => v.tap('.app-chips button:text-is("KR MRT")', ['placeCard']));

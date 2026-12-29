@@ -225,8 +225,7 @@ struct ClassPlan: View {
                     Text(how).font(.body.weight(.semibold)).foregroundStyle(late ? inks.late : inks.ink).padding(.top, 4)
                 }
                 if let arrive = a.card?.arrive { Text(arrive).font(.subheadline).foregroundStyle(late ? inks.late : inks.muted) }
-                let small = [a.leaveNote, a.card?.estimate].compactMap { $0 }
-                if !small.isEmpty { Text(small.joined(separator: "\n")).font(.footnote).foregroundStyle(inks.muted).padding(.top, 4) }
+                if let e = a.card?.estimate { Text(e).font(.footnote).foregroundStyle(inks.muted).padding(.top, 4) }
                 if let goNow = a.card?.goNow {
                     Rectangle().fill(inks.line).frame(height: 1).padding(.vertical, 8)
                     Text(goNow).font(.subheadline).foregroundStyle(inks.muted)

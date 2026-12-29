@@ -8,11 +8,9 @@ import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pick
 import { logAnswer } from '../ops/analytics.ts';
 import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, publicLeave, splitWindow } from './leave.ts';
 import { stepFrom } from './step.ts';
-import { loadCrowdRisk, recordCrowds } from './crowd.ts';
 import { planTransfers } from './transfer.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { m } from '../i18n.ts';
-import { inBackground } from '../timing.ts';
 import { haversineM } from '../geo.ts';
 
 export interface MeDeps {
@@ -102,14 +100,7 @@ export async function answerFor(
   if (!cands.length) return blankAnswer(nowMs, m().noStartPoint, m().noStartPointHint);
 
   const transfers = planTransfers(graph, input, cands);
-  const crowdLoad =
-    input.arriveBy && env.DB
-      ? loadCrowdRisk(env.DB, [...cands.map((c) => c.stop.code), ...transfers.routes.map((r) => r.origin.code)], nowMs)
-      : undefined;
   const byStop = await collect(env, ctx, [...cands.map((c) => c.stop.code), ...transfers.fetch], nowMs, graph, input.arrivalsFreshMs);
-
-  if (env.DB) ctx.waitUntil(inBackground(() => recordCrowds(env.DB!, byStop, nowMs)));
-  const crowdRisk = await crowdLoad;
 
   const endWalk = (o: ScoredOption) => endWalkFromS(input, o.to?.code);
   const walkWeight = input.walkWeight ?? WALK.sunWeight;
@@ -155,7 +146,6 @@ export async function answerFor(
     endWalk,
     walkWeight,
     nowMs,
-    crowdRisk,
   };
   answer.leave = leaveBy(leaveInput);
   const boarding = answer.leave ? null : boardingNow(leaveInput);

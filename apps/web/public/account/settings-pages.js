@@ -367,7 +367,6 @@ export function Trips() {
           <${Pills} name="pace" value=${pace.value} options=${PACES().map((x) => [x.value, x.label])} onChange=${(v) => edit((y) => (y.walkPace = v))} labelledBy="pace-label" />
         </div>
         <${Switch} id="prefer-bus" label=${t('Prefer the bus')} sub=${t('Wait a few minutes more for a bus rather than walk.')} checked=${p.preferBus !== false} onChange=${(on) => edit((x) => (x.preferBus = on))} />
-        <${Switch} id="full-bus" label=${t('Allow for packed buses')} sub=${t('Aim one bus earlier when yours is often packed.')} checked=${p.fullBusMargin !== false} onChange=${(on) => edit((x) => (x.fullBusMargin = on))} />
         <${Switch} id="public-buses" label=${t('Public buses')} sub=${t('Fares apply. Suggested only when clearly faster.')} checked=${p.publicBuses === true} onChange=${(on) => edit((x) => (x.publicBuses = on))} />
       <//>
     </div>

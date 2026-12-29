@@ -106,7 +106,7 @@ function ClassPlan({ a }) {
     <${LeaveBy} a=${a} late=${late} />
     <div class=${`catch${late}`}>${c.catch}</div>
     ${c.arrive && html`<div class=${`arrive${late}`}>${c.arrive}</div>`}
-    ${(c.note || c.estimate) && html`<div class="small-print">${[c.estimate, c.note].filter(Boolean).join(' · ')}</div>`}
+    ${c.estimate && html`<div class="small-print">${c.estimate}</div>`}
     ${c.goNow && html`<div class="go-now">${c.goNow}</div>`}
   `;
 }
@@ -331,7 +331,7 @@ const OldCard = ({ a, sky, failed, children }) => html`
       <h2 class="big">${a.card?.title ?? a.label}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
-    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} sky=${sky} print=${Boolean(a.leave?.note || a.card?.estimate)} steps=${!a.card?.journey} />`}
+    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} sky=${sky} print=${Boolean(a.card?.estimate)} steps=${!a.card?.journey} />`}
     ${children}
   </div>
 `;

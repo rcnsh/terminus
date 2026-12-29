@@ -25,7 +25,6 @@ struct NextAnswer: Decodable, Sendable {
         let stop: String?
         let board: String?
         let arrive: String?
-        let note: String?
         let off: String?
         let toStop: String?
         let paid: Bool?
@@ -97,7 +96,6 @@ struct NextAnswer: Decodable, Sendable {
     var phase: String { card?.phase ?? "idle" }
     var leaveLate: Bool { card?.late ?? false }
     var qualityText: String? { card?.quality }
-    var leaveNote: String? { leave?.note }
 
     func leaveHeadline(now: Date) -> String? {
         if phase == "waiting" { return card?.leaveBy }

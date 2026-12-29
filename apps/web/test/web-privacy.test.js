@@ -91,16 +91,9 @@ test('the iPhone’s start token, reminder and clock settings are listed', () =>
 
 const between = (html, from, to) => html.slice(html.indexOf(`id="${from}"`), html.indexOf(`id="${to}"`));
 
-test('saved settings name the bus preference and the allowance for packed buses', () => {
-  assert.match(entry(POLICY.en, 'Your settings'), /whether to prefer the bus over walking, whether to allow for packed buses/);
-  assert.match(entry(POLICY.zh, '你的设置'), /是否优先搭巴士、是否考虑巴士很挤的情况/);
-});
-
-test('the crowd count is of packed buses', () => {
-  const count = entry(POLICY.en, 'How full buses are');
-  assert.match(count, /how often that service is packed at that stop/);
-  assert.doesNotMatch(count, /busy/);
-  assert.match(entry(POLICY.zh, '巴士有多挤'), /很挤/);
+test('saved settings name the bus preference', () => {
+  assert.match(entry(POLICY.en, 'Your settings'), /whether to prefer the bus over walking/);
+  assert.match(entry(POLICY.zh, '你的设置'), /是否优先搭巴士/);
 });
 
 test('the browser list covers every storage name the scripts spell out, and what signing out leaves', () => {
@@ -227,11 +220,7 @@ test('reports are kept as long as the sweep keeps them, and emailed without the 
   assert.ok(POLICY.zh.includes(`<li>报告在 ${FEEDBACK_KEEP_DAYS} 天后删除。</li>`));
 });
 
-test('the store listings say packed, and the account deletion link opens the section it names', () => {
-  for (const app of ['ios', 'android']) {
-    assert.match(listing(app), /often packed at that stop and time/);
-    assert.doesNotMatch(listing(app), /often busy/);
-  }
+test('the account deletion link in the Play listing opens the section it names', () => {
   const [, id, section] = listing('android').match(
     /Account deletion URL:\*\* https:\/\/terminus\.run\/privacy\/policy\/#(\w+) \(section "([^"]+)"\)/,
   );

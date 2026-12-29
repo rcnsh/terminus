@@ -280,8 +280,7 @@ private struct Small: View {
     let quality: Bool
 
     var body: some View {
-        let small = [answer.leaveNote, answer.card?.estimate].compactMap { $0 }
-        if !small.isEmpty { Text(small.joined(separator: " ")).font(.caption2).foregroundStyle(Color.muted) }
+        if let e = answer.card?.estimate { Text(e).font(.caption2).foregroundStyle(Color.muted) }
         if quality, let q = answer.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
     }
 }

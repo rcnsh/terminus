@@ -42,7 +42,6 @@ ONE ANSWER, ON YOUR HOME SCREEN
 • The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there.
 • A heads-up five minutes before you need to set off.
 • If you're late, it says so and offers the quickest way there.
-• If the bus you'd catch is often packed at that stop and time, it aims for one bus earlier.
 • If a bus passes close to where you're going, it drops you there to walk the rest. If a further stop's bus gets you there sooner, it sends you to that stop.
 
 IT FOLLOWS YOUR TRIP
@@ -100,7 +99,6 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 整段行程一眼看完，画得像巴士的路线图：走路、用颜色标出的巴士，还有几点到达。
 • 会在你需要出发前 5 分钟提醒你。
 • 要迟到时，它会告诉你，并给出最快的走法。
-• 如果你要搭的那班车在那个站、那个时间经常很挤，它会建议早一班。
 • 如果有巴士经过你要去的地方附近，它会让你在那里下车，步行过去。如果更远的车站能让你更早到，它会带你去那个车站。
 
 它会跟着你的行程

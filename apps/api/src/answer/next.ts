@@ -291,7 +291,6 @@ export async function tripAnswer(
             atMs: classStartMs(dest.trip, nowMs),
             venueWalkS,
             ...(walks.walkByStopS ? { walkByStopS: walks.walkByStopS } : {}),
-            fullBusMargin: profile.fullBusMargin,
           }
         : null,
     endWalkS,
@@ -716,7 +715,7 @@ function feedLookups(env: Env, ctx: ExecutionContext, deps: MeDeps, nowMs: numbe
 function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial<MeAnswer> {
   const leave = leaveOf(b);
   if (leave) return { leave: { ...leave, stale: true } };
-  const { note: _note, offCode: _offCode, ...bus } = boardingOf(b);
+  const { offCode: _offCode, ...bus } = boardingOf(b);
   const end = tripEnd(b);
   const code = b.stopCode ?? '';
   const wait = etaText(Math.max(0, (Date.parse(b.board!) - nowMs) / 1000), 'scheduled');

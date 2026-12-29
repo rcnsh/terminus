@@ -6,7 +6,7 @@ import Testing
 private enum Loss { case reply, request, read, half, halfAndMissing }
 
 private actor Account {
-    var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false]
+    var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5, "preferBus": false]
     var version = 1
     var puts: [String?] = []
     var gets = 0
@@ -107,7 +107,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
 ) throws -> SetupModel {
     let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
     return SetupModel(
-        profile: ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false], campus: campus, session: session, announces: announces,
+        profile: ["walkPace": "normal", "homeWalkMin": 5, "preferBus": false], campus: campus, session: session, announces: announces,
         version: version,
         server: { .init(read: { try await account.read() }, save: { try await account.save($0, $1) }) })
 }
@@ -163,7 +163,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account)
         setup.setPace("fast")
         try await Task.sleep(for: .milliseconds(50))
-        setup.setFullBusMargin(true)
+        setup.setPreferBus(true)
         try await Task.sleep(for: .milliseconds(50))
         #expect(await account.puts.count == 1)
         #expect(setup.saveState == nil)
@@ -171,7 +171,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         await setup.flush()
         #expect(await account.puts == ["\"1\"", "\"2\""])
         #expect(await account.value("walkPace") == "fast")
-        #expect(await account.value("fullBusMargin") == "1")
+        #expect(await account.value("preferBus") == "1")
         #expect(setup.saveState == nil)
     }
 
@@ -180,14 +180,14 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account)
         setup.setPace("fast")
         try await Task.sleep(for: .milliseconds(50))
-        setup.setFullBusMargin(true)
+        setup.setPreferBus(true)
         await account.release()
         await until { setup.saveState?.failed == true }
         #expect(setup.saveState == .failed("Broken."))
         #expect(setup.saveState?.text == "Not saved. Broken.")
-        #expect(setup.walkPace == "normal" && setup.fullBusMargin)
+        #expect(setup.walkPace == "normal" && setup.preferBus)
         await setup.flush()
-        #expect(await account.value("fullBusMargin") == "1")
+        #expect(await account.value("preferBus") == "1")
         #expect(await account.value("walkPace") == "normal")
     }
 
@@ -196,14 +196,14 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account)
         setup.setPace("fast")
         try await Task.sleep(for: .milliseconds(50))
-        setup.setFullBusMargin(true)
+        setup.setPreferBus(true)
         await account.releaseFirst()
         await until { setup.saveState?.failed == true }
         if slowly { try await Task.sleep(for: .milliseconds(1_200)) }
         #expect(setup.saveState == .failed("Broken."))
         await account.release()
         await setup.flush()
-        #expect(await account.value("fullBusMargin") == "1")
+        #expect(await account.value("preferBus") == "1")
         #expect(setup.saveState == .failed("Broken."))
         setup.setPace("fast")
         await setup.flush()
@@ -642,10 +642,10 @@ extension TokenStoreTests {
         let setup = try settings(account, announces: false)
         setup.setPace("fast")
         try await Task.sleep(for: .milliseconds(50))
-        setup.setFullBusMargin(true)
+        setup.setPreferBus(true)
         let said = Task { await finished(setup) }
         await account.release()
         #expect(await said.value == "Not saved. Broken.")
-        #expect(setup.walkPace == "normal" && setup.fullBusMargin)
+        #expect(setup.walkPace == "normal" && setup.preferBus)
     }
 }

@@ -59,8 +59,7 @@ struct JourneyGround: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 14)
             }
-            let small = [a.leaveNote, a.card?.estimate].compactMap { $0 }
-            if !small.isEmpty { Text(small.joined(separator: "\n")).font(.footnote).foregroundStyle(Color.muted).padding(.top, 8) }
+            if let e = a.card?.estimate { Text(e).font(.footnote).foregroundStyle(Color.muted).padding(.top, 8) }
             if j.bus != nil && !j.live, let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(Color.muted).padding(.top, 4) }
         }
         .accessibilityHidden(true)

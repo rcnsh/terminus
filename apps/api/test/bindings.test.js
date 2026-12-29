@@ -96,7 +96,7 @@ test('the card of an account with a class counts every binding call, on a new is
   assert.equal(cold.res.status, 200);
   assert.deepEqual(cold.calls, cold.tally, 'what the bindings themselves saw');
   assert.deepEqual(cold.calls, { kv: 9, kvput: 2, trip: 1, gatedo: 2, cache: 5, cacheput: 3, feed: 2, limit: 1 });
-  assert.equal(cold.statements, 2);
+  assert.equal(cold.statements, 1);
   const warm = await call('/api/me/next');
   assert.deepEqual(warm.calls, warm.tally);
   assert.deepEqual(warm.calls, { trip: 1, cache: 1, limit: 1 });

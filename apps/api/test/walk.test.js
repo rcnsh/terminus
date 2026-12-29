@@ -31,16 +31,23 @@ test('stop to stop uses the routed distance when there is one', () => {
   assert.ok(routed >= haversineM(a.lat, a.lon, b.lat, b.lon));
 });
 
-test('profile: walkPace, fullBusMargin and seen', () => {
+test('profile: walkPace, preferBus and seen', () => {
   const ok = () => true;
   const d = parseProfile({}, ok).profile;
-  assert.deepEqual([d.walkPace, d.fullBusMargin, d.seen], ['normal', true, []]);
+  assert.deepEqual([d.walkPace, d.seen], ['normal', []]);
   assert.equal(DEFAULT_PROFILE.walkPace, 'normal');
-  const p = parseProfile({ walkPace: 'fast', fullBusMargin: false, seen: ['onboarding', 'pace', 'pace'] }, ok).profile;
-  assert.deepEqual([p.walkPace, p.fullBusMargin, p.seen], ['fast', false, ['onboarding', 'pace']]);
+  const p = parseProfile({ walkPace: 'fast', seen: ['onboarding', 'pace', 'pace'] }, ok).profile;
+  assert.deepEqual([p.walkPace, p.seen], ['fast', ['onboarding', 'pace']]);
   assert.equal(d.preferBus, true, 'a minute in the heat counts for more by default');
   assert.equal(parseProfile({ preferBus: false }, ok).profile.preferBus, false);
-  for (const bad of [{ walkPace: 'jog' }, { fullBusMargin: 'yes' }, { preferBus: 1 }, { seen: 'pace' }, { seen: ['Not OK'] }]) {
+  for (const bad of [{ walkPace: 'jog' }, { preferBus: 1 }, { seen: 'pace' }, { seen: ['Not OK'] }]) {
     assert.equal(parseProfile(bad, ok).ok, false, JSON.stringify(bad));
   }
+});
+
+test('profile: an app that still sends the packed-bus setting is saved without it', () => {
+  const r = parseProfile({ walkPace: 'fast', fullBusMargin: false }, () => true);
+  assert.equal(r.ok, true);
+  assert.equal(r.profile.walkPace, 'fast');
+  assert.equal('fullBusMargin' in r.profile, false);
 });

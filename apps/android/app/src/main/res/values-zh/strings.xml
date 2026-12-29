@@ -292,7 +292,6 @@
     <string name="pace_slow">慢</string>
     <string name="pace_slow_hint">400 米约 6 分钟</string>
     <string name="pace_summary">步速：%1$s</string>
-    <string name="packed">考虑巴士很挤的情况</string>
     <string name="prefer_bus">优先搭巴士</string>
     <string name="prefer_bus_hint">宁可多等几分钟巴士，也不想步行。</string>
     <string name="public_buses">公共巴士</string>
@@ -426,7 +425,6 @@
     <string name="day_hint_short">在这段时间以外，显示的是你的下一节课；如果你还在校园里，则显示回家的行程。</string>
     <string name="heading_walking">步行</string>
     <string name="walking_pace">步速</string>
-    <string name="busy_hint_short">你要搭的巴士经常很挤时，提早一班。</string>
     <string name="about">关于</string>
     <string name="send_feedback">发送反馈</string>
     <string name="about_what">terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。</string>

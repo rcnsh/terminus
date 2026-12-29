@@ -295,7 +295,6 @@
     <string name="pace_slow">Slow</string>
     <string name="pace_slow_hint">400 m in about 6 min</string>
     <string name="pace_summary">%1$s pace</string>
-    <string name="packed">Allow for packed buses</string>
     <string name="prefer_bus">Prefer the bus</string>
     <string name="prefer_bus_hint">Wait a few minutes more for a bus rather than walk.</string>
     <string name="public_buses">Public buses</string>
@@ -429,7 +428,6 @@
     <string name="day_hint_short">Outside these hours, you see your next class, or the way home if you\'re still on campus.</string>
     <string name="heading_walking">Walking</string>
     <string name="walking_pace">Walking pace</string>
-    <string name="busy_hint_short">Aim one bus earlier when yours is often packed.</string>
     <string name="about">About</string>
     <string name="send_feedback">Send feedback</string>
     <string name="about_what">terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable.</string>

@@ -51,7 +51,6 @@ export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnab
     gapHours: typeof p.gapHours === 'number' ? p.gapHours : DEFAULT_PROFILE.gapHours,
     homeWalkMin: typeof p.homeWalkMin === 'number' ? p.homeWalkMin : DEFAULT_PROFILE.homeWalkMin,
     walkPace: p.walkPace ?? DEFAULT_PROFILE.walkPace,
-    fullBusMargin: p.fullBusMargin ?? DEFAULT_PROFILE.fullBusMargin,
     publicBuses: p.publicBuses === true,
     preferBus: p.preferBus !== false,
     ...(hours ? { dayStartMin: p.dayStartMin, dayEndMin: p.dayEndMin } : {}),

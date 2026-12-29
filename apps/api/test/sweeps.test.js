@@ -94,10 +94,6 @@ const ROWS = {
     add: (i, old) =>
       `(id, user_id, created, kind, note, platform) ${upTo(i)} SELECT '${old}' || i, 'u' || i, ${NOW - 30 * DAY} ${old ? '- 1' : ''}, 'other', 'x', 'web' FROM k`,
   },
-  'old crowd sightings': {
-    table: 'crowd_seen',
-    add: (i, old) => `(plate, stop, day, slot) ${upTo(i)} SELECT 'P' || i, 'COM3', '${sgtDate(NOW - (old ? 2 : 1) * DAY)}', 1 FROM k`,
-  },
 };
 
 test('every delete the cron runs is a bounded slice of its own, and takes the old rows only', async () => {
@@ -142,11 +138,11 @@ test('a day of browser accounts made at the limit, their sessions all expired: n
     [0, 0, 0],
     'the backlog holds up nothing beside it',
   );
-  assert.equal(await mark(env), `${sgtDate(NOW)} idle devices,old reports,old crowd sightings`);
+  assert.equal(await mark(env), `${sgtDate(NOW)} idle devices,old reports`);
 
   const before = seen.deletes.length;
   await quietly(() => runCron(env, NOW + RUN));
-  const again = seen.deletes.slice(before).filter((sql) => /feedback|crowd_seen|'device'/.test(sql));
+  const again = seen.deletes.slice(before).filter((sql) => /feedback|'device'/.test(sql));
   assert.deepEqual(again, [], 'what is done for the day is not read again');
 
   const runs = await runsUntil(env, () => count(db, 'sessions') === 0, { from: NOW + 2 * RUN });
@@ -183,7 +179,7 @@ test('a statement that fails is counted as its own step, stops no other, and onl
   const before = seen.deletes.length;
   await quietly(() => runCron(env, NOW + RUN));
   assert.deepEqual(left(), []);
-  assert.equal(seen.deletes.slice(before).filter((sql) => /feedback|sessions|crowd_seen/.test(sql)).length, 0);
+  assert.equal(seen.deletes.slice(before).filter((sql) => /feedback|sessions/.test(sql)).length, 0);
   assert.equal(await mark(env), sgtDate(NOW));
 });
 
@@ -198,8 +194,7 @@ test('two backlogs of different lengths: each part is done for the day once, whi
     marks.push((await mark(env)).split(/[ ,](?=old|idle)/).sort());
   }
   const today = sgtDate(NOW);
-  const others = ['old crowd sightings', 'old reports'];
-  assert.deepEqual(marks, [[today, ...others], [today, 'idle devices', ...others], [today]]);
+  assert.deepEqual(marks, [[today, 'old reports'], [today, 'idle devices', 'old reports'], [today]]);
 });
 
 test('no slice starts past the time a run has, and what is left waits for the next', async () => {
@@ -216,8 +211,9 @@ test('KV failing: the daily parts run again rather than never', async () => {
   env.KV.get = async () => {
     throw new Error('KV is down');
   };
-  db.exec(`INSERT INTO crowd_seen ${ROWS['old crowd sightings'].add(5, 'old')}`);
+  accounts(db, 'u', 5, { seen: NOW });
+  db.exec(`INSERT INTO feedback ${ROWS['old reports'].add(5, 'old')}`);
   await quietly(() => runCron(env, NOW));
-  assert.equal(count(db, 'crowd_seen'), 0);
+  assert.equal(count(db, 'feedback'), 0);
   assert.ok(seen.deletes.length >= 9);
 });

@@ -233,7 +233,6 @@ final class SetupModel {
     var homeWalkMin: Int { profile?["homeWalkMin"] as? Int ?? 5 }
     var walkPace: String { profile?["walkPace"] as? String ?? "normal" }
     var clock: String { profile?["clock"] as? String ?? "auto" }
-    var fullBusMargin: Bool { profile?["fullBusMargin"] as? Bool ?? true }
     var publicBuses: Bool { profile?["publicBuses"] as? Bool ?? false }
     var preferBus: Bool { profile?["preferBus"] as? Bool ?? true }
     var dayStartMin: Int { profile?["dayStartMin"] as? Int ?? 360 }
@@ -403,7 +402,6 @@ final class SetupModel {
 
     func setHomeWalk(_ min: Int) { edit(.run) { $0["homeWalkMin"] = min } }
     func setPace(_ pace: String) { edit { $0["walkPace"] = pace } }
-    func setFullBusMargin(_ on: Bool) { edit { $0["fullBusMargin"] = on } }
     func setPublicBuses(_ on: Bool) { edit { $0["publicBuses"] = on } }
     func setPreferBus(_ on: Bool) { edit { $0["preferBus"] = on } }
     func setDayStart(_ min: Int) { if min < dayEndMin { edit(.run) { $0["dayStartMin"] = min } } }

@@ -87,11 +87,6 @@ struct ProfileDoc: @unchecked Sendable {
         set { json["preferBus"] = newValue }
     }
 
-    var fullBusMargin: Bool {
-        get { json["fullBusMargin"] as? Bool ?? true }
-        set { json["fullBusMargin"] = newValue }
-    }
-
     var publicBuses: Bool {
         get { json["publicBuses"] as? Bool ?? false }
         set { json["publicBuses"] = newValue }
