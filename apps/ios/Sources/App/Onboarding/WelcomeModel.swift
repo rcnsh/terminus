@@ -121,7 +121,9 @@ final class WelcomeModel {
     }
 
     private func say(_ text: String) {
-        if inUse, !(pageOpen && AppModel.shared.tab == .settings) { told = text } else { pairError = text }
+        let app = AppModel.shared
+        let noPage = app.restoring != nil || (inUse && !(pageOpen && app.tab == .settings))
+        if noPage { told = text } else { pairError = text }
     }
 
     private func alertClosed() async {

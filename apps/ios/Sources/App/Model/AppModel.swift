@@ -19,6 +19,7 @@ final class AppModel {
         case failed(String)
     }
     private(set) var restoring: Restoring?
+    @ObservationIgnored private var tradingTicket = false
     @ObservationIgnored private var ticketDue = true
     private(set) var session = 0
     private(set) var visit = 0
@@ -353,33 +354,41 @@ final class AppModel {
     }
 
     func restore() async {
+        guard !tradingTicket else { return }
         guard !paired, let ticket = RestoreTicket.read() else { return leaveRestoring() }
+        tradingTicket = true
+        defer { tradingTicket = false }
         restoring = .asking
         let visit = visit
+        var overtaken: Bool { paired || visit != self.visit }
         do {
             let made = try await Api(token: nil).restore(ticket: ticket, name: deviceName())
-            guard visit == self.visit else { return giveUp(made.token) }
+            guard !overtaken else { return dropRestored(made.token) }
             guard keepUntried(made.token) else {
                 restoring = .failed(Self.notKept)
-                return
+                return giveUp(made.token)
             }
             RestoreTicket.keep(made.ticket, for: made.token)
             let me = try? await Api(token: made.token).me()
-            guard visit == self.visit else { return giveUp(made.token) }
+            guard !overtaken else { return dropRestored(made.token) }
             takeUp(made.token, needsSetup: me.map { $0.onboarding != nil }, devices: me?.devices)
-            restoring = nil
         } catch {
-            guard visit == self.visit else { return }
-            guard let e = error as? ApiError, Self.refusesTicket(e.status) else {
+            guard !overtaken else {
+                restoring = nil
+                return
+            }
+            guard (error as? ApiError)?.status == 400 else {
                 restoring = .failed(failureMessage(error))
                 return
             }
             leaveRestoring()
-            if e.status == 409 { WelcomeModel.shared.pairError = e.message }
         }
     }
 
-    nonisolated static func refusesTicket(_ status: Int) -> Bool { (400..<500).contains(status) && ![408, 426, 429].contains(status) }
+    private func dropRestored(_ token: String) {
+        restoring = nil
+        giveUp(token)
+    }
 
     func leaveRestoring() {
         guard !paired else { return }
@@ -400,6 +409,7 @@ final class AppModel {
         if !bySetup { (setupID, visit) = (setupID + 1, visit + 1) }
         forgetAccount(keepingSetup: bySetup)
         paired = true
+        restoring = nil
         self.devices = devices
         self.needsSetup = needsSetup ?? false
         setupUnknown = needsSetup == nil

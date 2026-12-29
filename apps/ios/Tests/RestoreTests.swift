@@ -4,6 +4,9 @@ import XCTest
 
 private let restoring = "POST /api/restore"
 private let logout = "POST /api/auth/logout"
+private let checking = "POST /api/pair/check"
+private let pairing = "POST /api/pair"
+private let full = "That timetable is already on 5 devices, the most there can be; remove one in Devices first."
 private let (made, other) = ("restored-token", "other-token")
 
 @MainActor final class RestoreTests: XCTestCase {
@@ -25,7 +28,7 @@ private let (made, other) = ("restored-token", "other-token")
     override func tearDown() async throws {
         TokenStore.keychain = .init()
         FakeServer.fail(restoring, nil)
-        for line in [restoring, FakeServer.ticket] { FakeServer.release(line) }
+        for line in [restoring, pairing, FakeServer.me, FakeServer.ticket] { FakeServer.release(line) }
         welcome.pairError = nil
         await FakeServer.signOut()
         RestoreTicket.forget()
@@ -117,18 +120,147 @@ private let (made, other) = ("restored-token", "other-token")
         XCTAssertEqual(FakeServer.asked("POST /api/auth/logout").map(\.token), [other])
     }
 
+    private func failToRestore(_ status: Int, _ error: String) async {
+        backedUp()
+        FakeServer.reply(restoring, .init(status: status, body: #"{"error":"\#(error)"}"#))
+        await app.restore()
+    }
+
+    private func pairFromALink() async {
+        FakeServer.reply(checking, .init(body: #"{"name":"Safari on Mac","platform":"web","paired":false}"#))
+        FakeServer.reply(pairing, .init(body: #"{"token":"\#(other)"}"#))
+        welcome.check("ABC234")
+        await FakeServer.until("the question") { welcome.question != nil }
+        welcome.pair(welcome.question!)
+        await FakeServer.until("paired") { TokenStore.read() == other && !welcome.pairing }
+    }
+
     func testARefusedTicketIsForgottenAndTheRestIsWiped() async {
-        for (status, body) in [(400, "that restore ticket no longer works"), (409, "that timetable is already on 5 devices")] {
+        backedUp()
+        Shared.defaults.set("someone", forKey: Owner.account.key)
+        FakeServer.reply(restoring, .init(status: 400, body: #"{"error":"that restore ticket no longer works"}"#))
+        let phone = AppModel()
+        await FakeServer.until("given up") { phone.restoring == nil }
+        XCTAssertFalse(phone.paired)
+        XCTAssertNil(RestoreTicket.read())
+        XCTAssertFalse(Owner.account.isNamed)
+        XCTAssertNil(welcome.pairError)
+    }
+
+    func testAFullTimetableSaysWhyAndCanBeTriedAgain() async {
+        await failToRestore(409, "that timetable is already on 5 devices, the most there can be; remove one in Devices first")
+        XCTAssertEqual(app.restoring, .failed(full))
+        XCTAssertEqual(RestoreTicket.read(), "ticket-1")
+        XCTAssertNil(welcome.pairError)
+        FakeServer.reply(restoring, .init(body: #"{"token":"\#(made)","ticket":"ticket-2"}"#))
+        await app.restore()
+        XCTAssertNil(app.restoring)
+        XCTAssertEqual(TokenStore.read(), made)
+    }
+
+    func testPairingAfterARestoreFailedOpensTheNewTimetable() async {
+        await failToRestore(409, "that timetable is already on 5 devices, the most there can be; remove one in Devices first")
+        XCTAssertNotNil(app.restoring)
+        await pairFromALink()
+        XCTAssertTrue(app.paired)
+        XCTAssertNil(app.restoring)
+        await FakeServer.until("its own ticket") { RestoreTicket.read() == "ticket-new" }
+    }
+
+    func testACodeThatFailsAfterARestoreFailedSaysWhy() async {
+        await failToRestore(503, "no")
+        FakeServer.reply(checking, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
+        welcome.check("ABC234")
+        await FakeServer.until("it says why") { welcome.told != nil || welcome.pairError != nil }
+        XCTAssertEqual(welcome.told, "That code is wrong or has expired.")
+        XCTAssertNil(welcome.pairError)
+        welcome.told = nil
+    }
+
+    func testPairingWhileARestoreIsAskedForOpensTheNewTimetable() async {
+        backedUp()
+        FakeServer.hold(restoring)
+        let asked = Task { await app.restore() }
+        await FakeServer.until("asked") { FakeServer.waiting(restoring) == 1 }
+        await pairFromALink()
+        XCTAssertNil(app.restoring)
+        FakeServer.release(restoring)
+        await asked.value
+        XCTAssertNil(app.restoring)
+        XCTAssertEqual(TokenStore.read(), other)
+        await FakeServer.until("the restored one is ended") { FakeServer.asked(logout).map(\.token) == [made] }
+    }
+
+    func testPairingWhileARestoredTokenIsTriedOpensTheNewTimetable() async {
+        backedUp()
+        FakeServer.holdOnly(tokensStarting: made)
+        FakeServer.hold(FakeServer.me)
+        let asked = Task { await app.restore() }
+        await FakeServer.until("tried") { FakeServer.waiting(FakeServer.me) == 1 }
+        await pairFromALink()
+        FakeServer.release(FakeServer.me)
+        await asked.value
+        XCTAssertNil(app.restoring)
+        XCTAssertEqual(TokenStore.read(), other)
+        await FakeServer.until("the restored one is ended") { FakeServer.asked(logout).map(\.token) == [made] }
+    }
+
+    func testARestoreOvertakenBySetupLeavesTheScreen() async {
+        for status in [200, 503] {
+            app.clearLocal()
             backedUp()
-            Shared.defaults.set("someone", forKey: Owner.account.key)
-            FakeServer.reply(restoring, .init(status: status, body: #"{"error":"\#(body)"}"#))
-            let phone = AppModel()
-            await FakeServer.until("given up") { phone.restoring == nil }
-            XCTAssertFalse(phone.paired)
-            XCTAssertNil(RestoreTicket.read())
-            XCTAssertFalse(Owner.account.isNamed)
-            XCTAssertEqual(welcome.pairError, status == 409 ? "That timetable is already on 5 devices." : nil)
+            FakeServer.reply(restoring, .init(status: status, body: #"{"token":"\#(made)","ticket":"ticket-2"}"#))
+            FakeServer.hold(restoring)
+            let asked = Task { await app.restore() }
+            await FakeServer.until("asked") { FakeServer.waiting(restoring) == 1 }
+            app.startSetup()
+            FakeServer.release(restoring)
+            await asked.value
+            XCTAssertNil(app.restoring, "\(status)")
+            XCTAssertFalse(app.paired)
         }
+    }
+
+    func testARestoreThatEndsAfterSetupMadeATimetableLeavesItAlone() async {
+        backedUp()
+        app.startSetup()
+        FakeServer.hold(restoring)
+        let asked = Task { await app.restore() }
+        await FakeServer.until("asked") { FakeServer.waiting(restoring) == 1 }
+        app.signedIn(token: other, needsSetup: true, bySetup: true)
+        XCTAssertNil(app.restoring)
+        FakeServer.release(restoring)
+        await asked.value
+        XCTAssertEqual(TokenStore.read(), other)
+        await FakeServer.until("the restored one is ended") { FakeServer.asked(logout).map(\.token) == [made] }
+    }
+
+    func testOneRestoreRunsAtATime() async {
+        backedUp()
+        FakeServer.hold(restoring)
+        let asked = (0..<2).map { _ in Task { await app.restore() } }
+        await FakeServer.until("asked") { FakeServer.waiting(restoring) > 0 }
+        await FakeServer.whileHeld()
+        XCTAssertEqual(FakeServer.asked(restoring).count, 1)
+        FakeServer.release(restoring)
+        for ask in asked { await ask.value }
+        XCTAssertTrue(app.paired)
+        XCTAssertEqual(FakeServer.asked(restoring).count, 1)
+    }
+
+    func testAPhoneUnlockedTwiceRestoresOnce() async {
+        let phone = AppModel()
+        await failToRestore(503, "no")
+        FakeServer.forget()
+        FakeServer.hold(restoring)
+        for _ in 0..<2 {
+            NotificationCenter.default.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+        }
+        await FakeServer.until("asked") { FakeServer.waiting(restoring) > 0 }
+        await FakeServer.whileHeld()
+        XCTAssertEqual(FakeServer.asked(restoring).count, 1)
+        FakeServer.release(restoring)
+        await FakeServer.until("restored") { phone.restoring != .asking }
     }
 
     func testATicketOutlivesABadConnectionAndCanBeTriedAgain() async {
@@ -151,6 +283,7 @@ private let (made, other) = ("restored-token", "other-token")
         await FakeServer.until("it says why") { phone.restoring == .failed(AppModel.notKept) }
         XCTAssertEqual(RestoreTicket.read(), "ticket-1")
         XCTAssertFalse(phone.paired)
+        await FakeServer.until("the session it could not keep is ended") { FakeServer.asked(logout).map(\.token) == [made] }
     }
 
     func testStartingWithoutTheTimetableForgetsTheTicket() async {
@@ -163,9 +296,14 @@ private let (made, other) = ("restored-token", "other-token")
         XCTAssertNil(RestoreTicket.read())
     }
 
-    func testOnlyAnAnswerAboutTheTicketRefusesIt() {
-        XCTAssertEqual([400, 404, 409].map(AppModel.refusesTicket), [true, true, true])
-        XCTAssertEqual([408, 426, 429, 500, 503].map(AppModel.refusesTicket), [false, false, false, false, false])
+    func testOnlyARefusedTicketIsForgotten() async {
+        for status in [401, 403, 404, 405, 408, 409, 426, 429, 500, 503] {
+            await failToRestore(status, "no")
+            XCTAssertEqual(RestoreTicket.read(), "ticket-1", "\(status)")
+            if case .failed = app.restoring {} else { XCTFail("\(status) offers no other try") }
+            Outdated.served()
+            Shared.defaults.removeObject(forKey: "quiet.signIn")
+        }
     }
 
     func testUnpairingAndDeletingForgetTheTicket() async {

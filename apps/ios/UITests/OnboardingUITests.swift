@@ -342,6 +342,26 @@ final class OnboardingUITests: XCTestCase {
         }
     }
 
+    func testABackupOfAFullTimetableCanBeTriedAgainOrPairedPast() {
+        for (lang, theme) in looks {
+            let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: ["TERMINUS_TICKET": restoreTicket(devices: "full")])
+            app.launch()
+            let why = app.staticTexts["restore.failed"]
+            XCTAssertTrue(why.waitForExistence(timeout: 30))
+            shot("restore-full-\(lang)-\(theme)", app)
+            app.buttons["restore.again"].tap()
+            XCTAssertTrue(why.waitForExistence(timeout: 30))
+            XCTAssertTrue(why.label.contains("5"))
+            openPairLink(stubPairCode(), app)
+            let yes = app.alerts.buttons.element(boundBy: 1)
+            XCTAssertTrue(yes.waitForExistence(timeout: 10))
+            yes.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
+            XCTAssertFalse(why.exists)
+            app.terminate()
+        }
+    }
+
     func testARefusedBackupStartsAtTheWelcomeScreen() {
         let app = XCUIApplication.terminus(extra: ["TERMINUS_TICKET": "refused"])
         app.launch()

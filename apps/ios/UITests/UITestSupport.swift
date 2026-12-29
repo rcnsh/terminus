@@ -64,7 +64,9 @@ func stubSession(devices: String? = nil) -> String {
     stubMade("/__stub/session" + (devices.map { "?platform=ios&devices=\($0)" } ?? ""), "token")
 }
 
-func restoreTicket() -> String { stubMade("/__stub/restore-ticket?platform=ios&devices=several", "ticket") }
+func restoreTicket(devices: String = "several") -> String {
+    stubMade("/__stub/restore-ticket?platform=ios&devices=\(devices)", "ticket")
+}
 
 func stubPairCode() -> String { stubMade("/__stub/pair-code?platform=web&devices=several", "code") }
 
