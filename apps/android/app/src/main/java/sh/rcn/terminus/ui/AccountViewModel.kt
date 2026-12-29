@@ -151,7 +151,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         return fail(e)
     }
 
-    private fun attempt(failed: (AccountState) -> AccountState = { it }, block: suspend () -> Unit): Job {
+    private fun attempt(failed: (AccountState) -> AccountState = { it }, quiet: Boolean = false, block: suspend () -> Unit): Job {
         val sent = store.token
         return viewModelScope.launch(account) {
             try {
@@ -159,7 +159,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val message = failure(e, sent)
+                val message = failure(e, sent).takeUnless { quiet }
                 _state.update { failed(it).copy(message = message ?: it.message) }
             }
         }
@@ -608,8 +608,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadDevices() {
-        attempt {
+    fun countDevices() = askDevices(quiet = true)
+
+    fun loadDevices() = askDevices(quiet = false)
+
+    private fun askDevices(quiet: Boolean) {
+        attempt(quiet = quiet) {
             val d = api().devices()
             _state.update { it.copy(devices = d, deviceCount = d.count { one -> !one.watch }) }
         }

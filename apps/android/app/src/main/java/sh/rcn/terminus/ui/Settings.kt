@@ -143,14 +143,14 @@ internal fun SettingsScreen(
     onPair: () -> Unit,
     onLeft: () -> Unit,
 ) {
+    var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     LifecycleResumeEffect(Unit) {
         account.refresh()
-        account.loadDevices()
+        if (open != SettingsPage.Devices) account.countDevices()
         onPauseOrDispose {}
     }
     LaunchedEffect(Unit) { account.loadCampus() }
 
-    var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var over by rememberSaveable { mutableStateOf(emptyList<SettingsPage>()) }
     var licence by rememberSaveable { mutableStateOf("") }
     val licenceList = rememberLazyListState()
@@ -778,6 +778,10 @@ internal fun deviceIcon(d: Device): Int =
 
 @Composable
 private fun Devices(state: AccountState, account: AccountViewModel, onPair: () -> Unit) {
+    LifecycleResumeEffect(Unit) {
+        account.loadDevices()
+        onPauseOrDispose {}
+    }
     var removing by remember { mutableStateOf<Device?>(null) }
     val devices = remember(state.devices) { state.devices?.underPhones() }
     if (devices == null) {

@@ -3,6 +3,7 @@ package sh.rcn.terminus.phone
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,6 +67,27 @@ class RemovedDeviceTest {
         assertEquals("DELETE", answer("/api/me/devices/a", 200, """{"ok":true}""").requestMethod)
         answer("/api/me/devices", 200, """{"devices":[${device("c", current = true)}]}""")
         assertEquals(1, account.state.value.deviceCount)
+    }
+
+    @Test
+    fun openingSettingsWithNoConnectionKeepsTheLastCountAndSaysNothing() {
+        account.countDevices()
+        Net.settle()
+        answer("/api/me/devices", 200, """{"devices":[${device("a")},${device("c", current = true)}]}""")
+        account.countDevices()
+        Net.settle()
+        answer("/api/me/devices", 0, "")
+        assertNull(account.state.value.message)
+        assertEquals(2, account.state.value.deviceCount)
+        account.loadDevices()
+        Net.settle()
+        answer("/api/me/devices", 0, "")
+        assertNotNull("the Devices page says so", account.state.value.message)
+        assertEquals(2, account.state.value.deviceCount)
+        account.countDevices()
+        Net.settle()
+        answer("/api/me/devices", 401, """{"error":"sign in first"}""")
+        assertNull("a removed phone is still told", store.token)
     }
 
     @Test
