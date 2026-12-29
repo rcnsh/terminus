@@ -3,9 +3,11 @@ import { mailName } from '../site/site.ts';
 import { isBeta, siteOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { mail, sendMail } from './mail.ts';
+import { wholeText } from '../text.ts';
 
 export const FEEDBACK_LIMITS = {
   note: 1000,
+  contact: 100,
   contextBytes: 16_000,
   appVersion: 20,
   perDay: 10,
@@ -30,10 +32,16 @@ export interface FeedbackInput {
   kind: 'wrong' | 'other';
   reason: Reason | null;
   note: string;
+  contact: string | null;
   platform: Platform;
   appVersion: string | null;
   context: string | null;
 }
+
+const oneLine = (text: string): string =>
+  wholeText(text)
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim();
 
 export function parseFeedback(body: unknown): { ok: true; value: FeedbackInput } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -41,6 +49,8 @@ export function parseFeedback(body: unknown): { ok: true; value: FeedbackInput }
   if (!kind) return { ok: false, error: "kind is 'wrong' or 'other'" };
   const note = typeof b.note === 'string' ? b.note.trim() : '';
   if (note.length > FEEDBACK_LIMITS.note) return { ok: false, error: m().noteTooLong(FEEDBACK_LIMITS.note) };
+  const contact = typeof b.contact === 'string' ? oneLine(b.contact) || null : null;
+  if (contact && contact.length > FEEDBACK_LIMITS.contact) return { ok: false, error: m().contactTooLong(FEEDBACK_LIMITS.contact) };
   const platform = PLATFORMS.find((p) => p === b.platform);
   const appVersion = typeof b.appVersion === 'string' ? b.appVersion.trim().slice(0, FEEDBACK_LIMITS.appVersion) || null : null;
   let reason: Reason | null = null;
@@ -57,15 +67,15 @@ export function parseFeedback(body: unknown): { ok: true; value: FeedbackInput }
     context = JSON.stringify(b.context);
     if (new TextEncoder().encode(context).length > FEEDBACK_LIMITS.contextBytes) return { ok: false, error: 'context is too large' };
   }
-  return { ok: true, value: { kind, reason, note, platform, appVersion, context } };
+  return { ok: true, value: { kind, reason, note, contact, platform, appVersion, context } };
 }
 
 export async function saveFeedback(db: D1Database, userId: string, f: FeedbackInput, nowMs: number): Promise<string | null> {
   const id = crypto.randomUUID();
   const saved = await db
     .prepare(
-      `INSERT INTO feedback (id, user_id, created, kind, reason, note, platform, app_version, context)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feedback WHERE user_id = ? AND created > ?) < ? RETURNING id`,
+      `INSERT INTO feedback (id, user_id, created, kind, reason, note, reply_to, platform, app_version, context)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feedback WHERE user_id = ? AND created > ?) < ? RETURNING id`,
     )
     .bind(
       id,
@@ -74,6 +84,7 @@ export async function saveFeedback(db: D1Database, userId: string, f: FeedbackIn
       f.kind,
       f.reason,
       f.note,
+      f.contact,
       f.platform,
       f.appVersion,
       f.context,
@@ -106,8 +117,8 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
   if (sent >= OPERATOR_MAILS_PER_DAY) return;
   await env.KV.put(sentKey, String(sent + 1), { expirationTtl: 2 * 86_400 }).catch(() => {});
   const what = f.kind === 'wrong' ? 'A wrong answer' : 'Feedback';
-  const details = ['Who sent it', ...(f.note ? ['their note'] : []), ...(f.context ? ['the answer they saw'] : [])];
-  const onDashboard = `${details.length > 1 ? `${details.slice(0, -1).join(', ')} and ${details.at(-1)} are` : `${details[0]} is`} on the dashboard`;
+  const details = [...(f.note ? ['Their note'] : []), ...(f.context ? [f.note ? 'the answer they saw' : 'The answer they saw'] : [])];
+  const onDashboard = `${details.length > 1 ? `${details.join(' and ')} are` : `${details[0] ?? 'It'} is`} on the dashboard`;
   const text = [
     `${what} on ${f.platform}${f.appVersion ? ` ${f.appVersion}` : ''}, ${new Date(nowMs).toISOString()}.`,
     '',
