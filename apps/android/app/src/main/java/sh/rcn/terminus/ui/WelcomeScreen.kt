@@ -288,7 +288,7 @@ internal fun RestoringScreen(restore: Restore, onAgain: () -> Unit, onLeave: () 
                 Button(onClick = onAgain, modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(stringResource(R.string.try_again))
                 }
-                TextButton(onClick = onLeave, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.not_now)) }
+                TextButton(onClick = onLeave, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.start_without_it)) }
             }
         }
     }

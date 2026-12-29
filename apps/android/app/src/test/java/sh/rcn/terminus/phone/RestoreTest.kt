@@ -89,6 +89,7 @@ class RestoreTest {
         assertEquals(Restore.Asking, state.restore)
         val sent = answer("/api/restore", 200, """{"token":"B","ticket":"NEW"}""")
         assertEquals("OLD", sent.body.getString("ticket"))
+        assertTrue("the server trades a ticket for a phone only", sent.props["x-terminus-client"]!!.startsWith("android/"))
         assertNull(sent.props["authorization"])
         assertEquals("B", store.token)
         assertEquals("NEW", kept())

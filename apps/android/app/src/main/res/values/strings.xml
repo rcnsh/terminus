@@ -579,7 +579,7 @@
     <string name="already_paired_text">This phone already shares a timetable with %1$s.</string>
     <string name="restoring">Getting your timetable back…</string>
     <string name="not_restored">Your timetable isn\'t back yet</string>
-    <string name="not_now">Not now</string>
+    <string name="start_without_it">Start without it</string>
     <string name="unpair">Unpair</string>
     <string name="unpair_phone">Unpair this phone</string>
     <string name="unpair_phone_title">Unpair this phone?</string>

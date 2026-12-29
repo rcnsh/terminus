@@ -574,7 +574,7 @@
     <string name="already_paired_text">这部手机已经和 %1$s 共用一份课表。</string>
     <string name="restoring">正在找回你的课表…</string>
     <string name="not_restored">还没找回你的课表</string>
-    <string name="not_now">暂时不用</string>
+    <string name="start_without_it">不恢复，直接开始</string>
     <string name="unpair">取消配对</string>
     <string name="unpair_phone">取消配对这部手机</string>
     <string name="unpair_phone_title">取消配对这部手机？</string>
