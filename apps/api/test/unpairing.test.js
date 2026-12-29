@@ -14,6 +14,7 @@ import {
   joinWith,
   naming,
   pairWatch,
+  redeem,
   redeemInBrowser,
   startOn,
   userOf,
@@ -212,10 +213,57 @@ test('a browser that pairs again after a lost reply takes one place, not two', a
   assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 200);
   const again = await redeemInBrowser(w.env, await codeFrom(w.env, phone), old);
   assert.equal(again.status, 200);
-  assert.equal(w.rows('SELECT 1 FROM sessions WHERE unused = 1').length, 1, 'before the new cookie is used');
+  assert.equal((await redeem(w.env, await codeFrom(w.env, phone))).status, 409, 'it holds the fifth before the new cookie is used');
   assert.equal(await status(w, { cookie: cookieOf(again) }), 200);
   assert.equal((await w.ask('/api/me', phone)).body.devices, 5);
   assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 409, 'the place is taken');
+});
+
+async function pairedTwice(w, phone) {
+  const old = { cookie: await cookieFor(w.env) };
+  const left = await userOf(w.env, old.cookie);
+  const joined = [];
+  for (let i = 0; i < 2; i++) joined.push({ cookie: cookieOf(await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)) });
+  return { old, left, joined };
+}
+
+test('of two pairings of a browser into one setup, whichever reply arrives last leaves it a working cookie', async () => {
+  for (const kept of [0, 1]) {
+    const w = world();
+    const phone = { token: await startOn(w.env) };
+    const { old, left, joined } = await pairedTwice(w, phone);
+    assert.equal(await status(w, joined[kept]), 200);
+    assert.equal(await status(w, joined[1 - kept]), 401);
+    assert.equal(await status(w, old), 401);
+    assert.deepEqual(w.cleared, [left]);
+    assert.equal((await w.ask('/api/me', phone)).body.devices, 2);
+    assert.equal((await devicesOf(w, phone)).length, 2);
+    assert.equal(w.rows('SELECT 1 FROM sessions').length, 2);
+    assert.equal(await status(w, joined[kept]), 200);
+  }
+});
+
+test('two unused pairings of one browser leave the fifth place to another device', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  for (const headers of [MAC, ANDROID]) await joinWith(w.env, phone, headers, 'Another');
+  const { joined } = await pairedTwice(w, phone);
+  assert.equal((await redeem(w.env, await codeFrom(w.env, phone))).status, 200);
+  assert.equal((await redeem(w.env, await codeFrom(w.env, phone))).status, 409);
+  assert.equal(await status(w, joined[0]), 200);
+  assert.equal(w.rows('SELECT 1 FROM sessions').length, 5);
+});
+
+test('two pairings of one browser first used at once leave it one place', async () => {
+  const w = world();
+  const phone = { token: await startOn(w.env) };
+  const { joined } = await pairedTwice(w, phone);
+  await overlapping(
+    w,
+    joined.map((by) => () => w.ask('/api/me', by)),
+  );
+  assert.deepEqual([await status(w, joined[0]), await status(w, joined[1])].toSorted(), [200, 401]);
+  assert.equal((await devicesOf(w, phone)).length, 2);
 });
 
 test('whichever pairing cookie a browser is left with works, and the others end wherever they are', async () => {

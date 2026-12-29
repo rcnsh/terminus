@@ -208,7 +208,7 @@ export const liveAt = (nowMs: number): [number, number] => [nowMs, nowMs - IDLE_
 export const inUse = (s: string) => `${s}.phone IS NULL AND ${s}.unused = 0 AND ${live(s)}`;
 
 export const devicesOf = (user: string) =>
-  `(SELECT COUNT(*) FROM sessions d WHERE d.user_id = ${user} AND d.phone IS NULL AND ${live('d')})`;
+  `(SELECT COUNT(DISTINCT COALESCE(d.replaces, d.token_hash)) FROM sessions d WHERE d.user_id = ${user} AND d.phone IS NULL AND ${live('d')})`;
 
 const devicesInUse = (user: string) => `(SELECT COUNT(*) FROM sessions d WHERE d.user_id = ${user} AND ${inUse('d')})`;
 

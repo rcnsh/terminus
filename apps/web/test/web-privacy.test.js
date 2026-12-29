@@ -240,9 +240,17 @@ test('reports are kept as long as the sweep keeps them, and emailed without the 
   for (const { en, zh } of [SUMMARY, POLICY]) {
     assert.match(entry(en, 'Reports you send'), new RegExp(`for ${FEEDBACK_KEEP_DAYS} days.*without your note`));
     assert.match(entry(zh, '你发送的报告'), new RegExp(`${FEEDBACK_KEEP_DAYS} 天.*不包含你的说明`));
-    assert.match(entry(en, 'Reports you send'), /[Hh]ow to reach you is shown only on the dashboard of the person who runs terminus/);
+    assert.match(
+      entry(en, 'Reports you send'),
+      /How to reach you is shown only in the download of your data, .* and on the dashboard of the person who runs terminus\./,
+    );
+    assert.match(
+      entry(en, 'Reports you send'),
+      /the download of your data, which any device or browser paired with your timetable can get,/,
+    );
     assert.match(entry(en, 'Reports you send'), /without your note(,| or) how to reach you/);
-    assert.match(entry(zh, '你发送的报告'), /联系方式只显示在运营 terminus 的人的后台/);
+    assert.match(entry(zh, '你发送的报告'), /联系方式只显示在你的数据下载文件里（.*），以及运营 terminus 的人的后台。/);
+    assert.match(entry(zh, '你发送的报告'), /数据下载文件里（任何与你的课表配对的设备或浏览器都可以下载）/);
     assert.match(entry(zh, '你发送的报告'), /不包含你的说明[和、]联系方式/);
   }
   assert.ok(POLICY.en.includes(`<li>Reports are deleted after ${FEEDBACK_KEEP_DAYS} days, with how to reach you.</li>`));
