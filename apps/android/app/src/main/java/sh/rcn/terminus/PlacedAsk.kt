@@ -94,6 +94,10 @@ internal class PlacedAsk(
         dropSecond()
     }
 
+    suspend fun settledAtPlace() {
+        second?.join()
+    }
+
     suspend fun answered() {
         while (true) {
             val job = first ?: return

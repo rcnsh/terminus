@@ -104,6 +104,28 @@ class RestoreTest {
     }
 
     @Test
+    fun aLateRefusalCannotEraseTheTicketRestoredInAnotherWindow() {
+        backedUp()
+        opens()
+        val first = asked("/api/restore")
+        val other = MainViewModel(app)
+        try {
+            Net.settle()
+            val second = Net.open().single { it.path == "/api/restore" && it !== first }
+            first.reply.complete(Reply(200, """{"token":"B","ticket":"NEW"}"""))
+            Net.settle()
+            assertTrue(store.keepsTicket)
+            second.reply.complete(Reply(400, """{"error":"that restore ticket no longer works"}"""))
+            Net.settle()
+            assertTrue(store.keepsTicket)
+            assertEquals("NEW", kept())
+            assertNull(other.state.value.restore)
+        } finally {
+            close(other)
+        }
+    }
+
+    @Test
     fun aRefusedTicketIsForgottenAndTheWelcomeScreenShown() {
         backedUp()
         opens()
@@ -251,7 +273,7 @@ class RestoreTest {
                 "unpair" to
                     {
                         val account = AccountViewModel(app)
-                        account.leaveAccount(Leave.Unpair, vm!!::signedOut)
+                        account.leaveAccount(Leave.Unpair, account.state.value.generation, vm!!::signedOut)
                         Net.settle()
                         answer("/api/auth/logout", 200, "{}")
                         close(account)

@@ -223,7 +223,7 @@ class PairingTest {
         store.pairWith("C")
         answer("/api/me", 200, """{"devices":2}""")
         assertEquals("C", store.token)
-        assertFalse(state.justPaired)
+        assertTrue("the window shows the one that arrived", state.justPaired)
         assertFalse(state.pairing)
         assertEquals(listOf("B"), unpaired)
         assertFalse(logouts.single().replaced)

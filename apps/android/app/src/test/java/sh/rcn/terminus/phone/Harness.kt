@@ -249,6 +249,9 @@ fun forgetStatics() {
         .getDeclaredField(name)
         .apply { isAccessible = true }
         .set(null, value)
+    val sessions = Store::class.java.getDeclaredField("sessions").apply { isAccessible = true }.get(null)
+    @Suppress("UNCHECKED_CAST")
+    (sessions as kotlinx.coroutines.flow.MutableStateFlow<SessionState>).value = SessionState.SignedOut(0)
 }
 
 private val rawDay = JSONObject(File("../../../fixtures/answers/day.json").readText())

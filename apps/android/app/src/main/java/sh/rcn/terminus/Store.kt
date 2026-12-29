@@ -12,6 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -235,9 +236,26 @@ class Store(context: Context) {
                             }
                         }
                     loaded = true
+                    if (cached != null) publishAccount() else publishSignedOut(prefs.getString(KEY_SIGNED_OUT, null))
                 }
                 cached
             }
+
+    val session: StateFlow<SessionState>
+        get() {
+            token
+            return sessions
+        }
+
+    private fun publishAccount(generation: Int = sessions.value.generation + 1) {
+        sessions.value = if (needsSetup) SessionState.SettingUp(generation) else SessionState.Paired(generation)
+    }
+
+    private fun publishSignedOut(reason: String? = null) {
+        val now = sessions.value
+        if (now is SessionState.SignedOut && (reason == null || reason == now.reason)) return
+        sessions.value = SessionState.SignedOut(now.generation + 1, reason)
+    }
 
     val paired: Boolean
         get() = token != null
@@ -258,7 +276,7 @@ class Store(context: Context) {
             if (unfinishedSetup)
                 prefs.edit {
                     putBoolean(KEY_PAUSED, paused)
-                    putBoolean(KEY_ANSWERS, answers)
+                    putBoolean(KEY_ANSWERS, answers || setupAnswers)
                 }
         }
 
@@ -340,6 +358,11 @@ class Store(context: Context) {
             if (token == givenTo && ticketFile.keep(Servers.base, ticket)) prefs.edit { putString(KEY_TICKET_OF, Push.tag(givenTo)) }
         }
 
+    fun forgetRefusedTicket(ticket: String) =
+        synchronized(Store) {
+            if (ticketToTrade == ticket) forgetTicket()
+        }
+
     fun forgetTicket() =
         synchronized(Store) {
             ticketFile.forget()
@@ -380,7 +403,8 @@ class Store(context: Context) {
         dayAt = null
         cached = value
         loaded = true
-        tokenChanges.value++
+        runCatching { Shortcuts.update(app, emptyList()) }
+        publishAccount()
     }
 
     fun saveAnswer(json: JSONObject, fetchedAtMs: Long, sentWith: String, askedAtMs: Long = fetchedAtMs): NextAnswer? {
@@ -508,7 +532,18 @@ class Store(context: Context) {
 
     var needsSetup: Boolean
         get() = prefs.getBoolean(KEY_NEEDS_SETUP, false)
-        set(value) = prefs.edit { putBoolean(KEY_NEEDS_SETUP, value) }
+        set(value) =
+            synchronized(Store) {
+                prefs.edit { putBoolean(KEY_NEEDS_SETUP, value) }
+                if (paired) publishAccount(sessions.value.generation)
+            }
+
+    fun finishSetup(saving: Job?) =
+        synchronized(Store) {
+            val setup = sessions.value as? SessionState.SettingUp ?: return@synchronized
+            prefs.edit { putBoolean(KEY_NEEDS_SETUP, false) }
+            sessions.value = SessionState.Paired(setup.generation, setup.edits.filter { it.isActive } + listOfNotNull(saving))
+        }
 
     var setupUnknown: Boolean
         get() = prefs.getBoolean(KEY_SETUP_UNKNOWN, false)
@@ -529,12 +564,6 @@ class Store(context: Context) {
         val old = listOf("email", "anonymous").filter(prefs::contains)
         if (old.isNotEmpty()) prefs.edit { old.forEach { remove(it) } }
     }
-
-    fun forgetAnswers() =
-        synchronized(Store) {
-            prefs.edit(commit = true) { ANSWER_KEYS.forEach { remove(it) } }
-            runCatching { Shortcuts.update(app, emptyList()) }
-        }
 
     var leaveNotifiedFor: Long
         get() = prefs.getLong(KEY_LEAVE_NOTIFIED, 0)
@@ -593,18 +622,17 @@ class Store(context: Context) {
     fun signOutIf(rejected: String): Boolean =
         synchronized(Store) {
             if (token != rejected) return@synchronized false
-            clear()
             forgetTicket()
-            prefs.edit(commit = true) { putString(KEY_SIGNED_OUT, SIGNED_OUT_REMOVED) }
+            clear(SIGNED_OUT_REMOVED)
             true
         }
 
-    fun clear() =
+    fun clear(reason: String? = null) =
         synchronized(Store) {
-            prefs.forgetSession()
+            prefs.forgetSession { if (reason != null) putString(KEY_SIGNED_OUT, reason) }
             cached = null
             loaded = true
-            tokenChanges.value++
+            publishSignedOut(reason)
             runCatching { Shortcuts.update(app, emptyList()) }
         }
 
@@ -613,7 +641,8 @@ class Store(context: Context) {
             if (!prefs.sessionFor(server, BuildConfig.SITE)) return@synchronized false
             cached = null
             loaded = false
-            tokenChanges.value++
+            publishSignedOut()
+            token
             runCatching { Shortcuts.update(app, emptyList()) }
             true
         }
@@ -658,9 +687,7 @@ class Store(context: Context) {
         internal var dayAt: Fix? = null
             private set
 
-        private val tokenChanges = MutableStateFlow(0)
-
-        val accountChanges: StateFlow<Int> = tokenChanges
+        private val sessions = MutableStateFlow<SessionState>(SessionState.SignedOut(0))
 
         private val changes = MutableStateFlow(0)
 

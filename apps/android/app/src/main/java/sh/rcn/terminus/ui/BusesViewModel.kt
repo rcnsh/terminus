@@ -8,8 +8,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -163,7 +165,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
     private val campusLoad = LanguageLoad(viewModelScope, shown = { _state.value.campus != null })
 
     init {
-        viewModelScope.launch { Store.accountChanges.drop(1).collect { forgetAccount() } }
+        viewModelScope.launch { store.session.map { it.generation }.distinctUntilChanged().drop(1).collect { forgetAccount() } }
         viewModelScope.launch {
             MapFiles.onCampusChange({ _state.value.campus != null }, { CampusMap.parse(it).first }) { c, lang ->
                 campusLoad.took(lang)

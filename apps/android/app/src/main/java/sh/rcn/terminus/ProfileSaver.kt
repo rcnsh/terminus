@@ -66,7 +66,7 @@ internal class ProfileSaver(
     fun takes(token: String, askedAt: Int) = !owns(token) || (!saving && revision == askedAt)
 
     fun accountMade(token: String) {
-        if (owner == null) owner = token
+        owner = token
     }
 
     fun adopt(doc: ProfileDoc, version: String?, token: String): ProfileDoc {
@@ -85,7 +85,7 @@ internal class ProfileSaver(
     }
 
     suspend fun settled() {
-        while (true) (sending ?: return).join()
+        while (true) (sending ?: timer ?: return).join()
     }
 
     fun clear() {

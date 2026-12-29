@@ -290,8 +290,8 @@ class LaunchRequestsTest {
     fun theAppIsWiredAsThisPhoneIs() {
         val screen = source("ui/MainScreen").substringAfter("repeatOnLifecycle(").substringBefore("\n    }\n")
         assertTrue(screen, "whileCardShows(vm.launch.takeAskedAhead(), load = " in screen)
-        val load = source("ui/MainViewModel").substringAfter("fun load(restart").substringBefore("cards.start(")
-        assertTrue(load, "if (store.needsSetup || savesFirst) return" in load && "if (!cards.takes(restart, waiting)) return" in load)
+        val load = source("ui/MainViewModel").substringAfter("fun load(restart").substringBefore("private suspend fun loadFrom")
+        assertTrue(load, "paired.saving.joinAll()" in load && "if (!cards.takes(restart, waiting)) return" in load)
         val activity = source("ui/MainActivity")
         val create = activity.substringAfter("fun onCreate(").substringBefore("\n    }\n")
         assertTrue(create, create.indexOf("handle(intent)") in 0 until create.indexOf("vm.launch.launched("))

@@ -18,6 +18,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.Api
@@ -58,6 +60,7 @@ import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Session
+import sh.rcn.terminus.SessionState
 import sh.rcn.terminus.Step
 import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Store
@@ -72,10 +75,12 @@ import sh.rcn.terminus.hour12
 import sh.rcn.terminus.isNewer
 import sh.rcn.terminus.onceTaken
 import sh.rcn.terminus.widget.Refresher
+import sh.rcn.terminus.widget.forgetWidgets
 import sh.rcn.terminus.widget.redrawWidgets
 
 data class UiState(
     val paired: Boolean = false,
+    val generation: Int = 0,
     val target: Target = Target.Plan,
     val answers: Map<Target, NextAnswer> = emptyMap(),
     val leavingCard: NextAnswer? = null,
@@ -212,11 +217,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val account = SupervisorJob(viewModelScope.coroutineContext[Job])
     private val _state: MutableStateFlow<UiState>
+    private var shown = store.session.value
 
     init {
         store.forgetEmail()
         val signedOut = Session.message(store.takeSignedOut())
-        val paired = store.paired
+        val paired = shown !is SessionState.SignedOut
         if (!paired && store.hasLeftovers()) Session.clearLeftovers(app)
         val last = if (paired) store.lastAnswer() else null
         val now = ServerClock.now()
@@ -225,6 +231,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             MutableStateFlow(
                 UiState(
                         paired = paired,
+                        generation = shown.generation,
                         places = last?.first?.places.orEmpty(),
                         added = store.addedPlaces,
                         leaveAlerts = store.leaveAlerts && LeaveAlerts.canNotify(app, LeaveAlerts.CHANNEL),
@@ -240,11 +247,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         KeptCard.toShow(last?.first, now)?.let { s.copy(answers = mapOf(Target.Plan to it), fetchedAt = last?.second) } ?: s
                     }
             )
-        viewModelScope.launch {
-            Session.signedOut.collect {
+        viewModelScope.launch(Dispatchers.Main) { store.session.collect { follow(it) } }
+    }
+
+    private fun follow(now: SessionState = store.session.value) {
+        val before = shown
+        if (now == before) return
+        shown = now
+        if (now.generation == before.generation) {
+            if (now is SessionState.Paired) _state.update { it.copy(pendingPair = it.pendingPair?.copy(replaces = true)) }
+            return
+        }
+        endAccount()
+        val setupStarted = now is SessionState.SettingUp && before is SessionState.SignedOut
+        if (!setupStarted && checking?.isActive == true) {
+            checking?.cancel()
+            _state.update { it.copy(pairing = false) }
+        }
+        when (now) {
+            is SessionState.SignedOut -> {
                 Waits.left()
-                endAccount()
-                _state.value = UiState(paired = false, signedOut = Session.message(store.takeSignedOut()))
+                store.takeSignedOut()
+                _state.value = UiState(paired = false, signedOut = Session.message(now.reason))
+            }
+            is SessionState.SettingUp ->
+                _state.update {
+                    it.copy(
+                            paired = true,
+                            generation = now.generation,
+                            restore = null,
+                            signedOut = null,
+                            pendingPair = it.pendingPair?.takeIf { setupStarted }?.copy(replaces = true),
+                        )
+                        .withoutAccount()
+                }
+            is SessionState.Paired -> {
+                _state.update {
+                    it.copy(
+                            paired = true,
+                            generation = now.generation,
+                            pendingPair = null,
+                            justPaired = true,
+                            restore = null,
+                            signedOut = null,
+                        )
+                        .withoutAccount()
+                }
             }
         }
     }
@@ -370,26 +418,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         forgetFailedPair()
     }
 
+    private var checking: Job? = null
+
     fun checkPair(code: String, answers: Boolean) {
+        follow()
         if (_state.value.pairing) return
         leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true) }
         viewModelScope.launch {
             restoring?.join()
+            follow()
+            checking = coroutineContext.job
             val asker = store.token
             val maker = pairingStep { Api(asker).pairCheck(code) } ?: return@launch
             if (leftPairing) return@launch _state.update { it.copy(pairing = false) }
-            val replaces = answers || (asker != null && !store.needsSetup)
+            val current = store.token
+            if (current != asker && (asker != null || !store.needsSetup)) return@launch _state.update { it.copy(pairing = false) }
+            val replaces = answers || store.setupAnswers || (current != null && (current != asker || !store.needsSetup))
             _state.update { it.copy(pairing = false, pendingPair = PendingPair(code, maker.name, maker.paired, replaces)) }
         }
     }
 
-    fun pair(code: String) {
-        if (_state.value.pairing) return
+    fun pair(confirmation: PendingPair) = pair(confirmation.code, confirmation)
+
+    internal fun pair(code: String, confirmation: PendingPair? = null) {
+        val previous =
+            synchronized(Store) {
+                follow()
+                if (_state.value.pairing || (confirmation != null && _state.value.pendingPair !== confirmation)) return
+                if (confirmation != null && !confirmation.replaces && store.setupAnswers) {
+                    _state.update { it.copy(pendingPair = confirmation.copy(replaces = true)) }
+                    return
+                }
+                store.token
+            }
         leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true, pendingPair = null) }
         viewModelScope.launch {
-            val previous = store.token
             val server = Servers.base
             val installed =
                 pairingStep {
@@ -398,18 +463,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     try {
                         if (previous != null) Api(token).activatePairing(server)
                         withContext(Dispatchers.IO) {
-                            Servers.base == server && store.pairWith(token, replacing = previous, pending = pending)
+                            token.takeIf { Servers.base == server && store.pairWith(token, replacing = previous, pending = pending) }
                         }
                     } finally {
                         if (pending != null) Session.giveBack(getApplication(), pending)
                     }
-                } ?: return@launch
-            if (!installed) return@launch _state.update { it.copy(pairing = false) }
-            nowPaired()
+                } ?: return@launch _state.update { it.copy(pairing = false) }
+            nowPaired(installed)
         }
     }
 
-    private suspend fun <T : Any> pairingStep(ask: suspend () -> T): T? {
+    private suspend fun <T : Any> pairingStep(ask: suspend () -> T?): T? {
         val failure =
             try {
                 return ask()
@@ -428,17 +492,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
-    private suspend fun nowPaired() {
-        endAccount()
-        Session.signedIn(getApplication())
-        _state.update {
-            it.copy(paired = true, pairing = false, pendingPair = null, justPaired = true, restore = null, signedOut = null)
-                .withoutAccount()
-        }
-        Session.nowPaired()
+    private suspend fun nowPaired(token: String) {
+        follow()
+        _state.update { it.copy(pairing = false) }
+        if (store.token != token) return
+        load(ahead = true)
+        runCatching { forgetWidgets(getApplication(), shown.generation) }
+        if (store.token != token) return
         Refresher.schedule(getApplication())
         runCatching { Push.sync(getApplication()) }
-        load()
         keepRestoreTicket()
     }
 
@@ -456,7 +518,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val failure =
                 try {
                     val restored = store.tokenRoom.before { Api(null).restore(ticket, deviceName()) }
-                    if (withContext(Dispatchers.IO) { store.restoreWith(restored) }) nowPaired()
+                    if (withContext(Dispatchers.IO) { store.restoreWith(restored) }) nowPaired(restored.token)
                     else withContext(Dispatchers.IO) { Session.giveBack(getApplication(), store.stageLogout(restored.token, Servers.base)) }
                     return@launch leaveRestore()
                 } catch (e: CancellationException) {
@@ -465,14 +527,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     e.said()
                 } catch (e: ApiError) {
                     if (e.status == 400) {
-                        withContext(Dispatchers.IO) { store.forgetTicket() }
+                        withContext(Dispatchers.IO) { store.forgetRefusedTicket(ticket) }
                         return@launch leaveRestore()
                     }
                     e.message
                 } catch (e: Exception) {
                     L.s(R.string.cant_reach)
                 }
-            _state.update { it.copy(restore = Restore.Failed(failure.orEmpty())) }
+            if (!store.paired) _state.update { it.copy(restore = Restore.Failed(failure.orEmpty())) }
         }
     }
 
@@ -544,21 +606,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissPairLink() = _state.update { it.copy(pendingPair = null) }
 
     fun accountMade() {
-        _state.update { it.copy(paired = true).withoutAccount() }
-        Push.sync(getApplication())
+        follow()
+        val generation = shown.generation
+        viewModelScope.launch { runCatching { forgetWidgets(getApplication(), generation) } }
+        runCatching { Push.sync(getApplication()) }
         keepRestoreTicket()
     }
 
-    private var savesFirst = false
-
-    fun afterSetup(saves: (suspend () -> Unit)?) {
+    fun afterSetup() {
+        follow()
         Refresher.schedule(getApplication())
-        savesFirst = saves != null
-        viewModelScope.launch(account) {
-            saves?.invoke()
-            savesFirst = false
-            load(restart = true)
-        }
+        load(ahead = true)
     }
 
     fun recheckNotifications() {
@@ -580,16 +638,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signedOut() {
-        Waits.left()
-        endAccount()
         Session.clearLocal(getApplication())
-        _state.value = UiState(paired = false)
+        follow()
     }
 
     private fun endAccount() {
         account.cancelChildren()
         launch.left()
-        savesFirst = false
+        firstScreen = true
         doubted.clear()
         dropSecondAsks()
         _state.update { it.copy(loading = false, nearbyLoading = false, signalling = false, reportSending = false) }
@@ -974,19 +1030,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun load(restart: Boolean = false, waiting: Boolean = true) {
+    private var firstScreen = true
+
+    fun load(restart: Boolean = false, waiting: Boolean = true, ahead: Boolean = false) {
         val token = store.token
         if (token == null) {
             Waits.left()
-            if (_state.value.paired) _state.value = UiState(paired = false, signedOut = Session.message(store.takeSignedOut()))
+            return follow()
+        }
+        val paired = store.session.value as? SessionState.Paired ?: return
+        val opening = firstScreen && !restart && waiting && _state.value.target == Target.Plan
+        if (!ahead) firstScreen = false
+        if (!cards.takes(restart, waiting)) return
+        if (!restart && joining?.isActive == true) return
+        joining?.cancel()
+        _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
+        val first = paired.firstCard
+        if (opening && first != null && (first.isActive || paired.firstDay?.isActive == true || hasFreshPlan())) {
+            joining = asks.launch {
+                first.join()
+                val (kept, raw) =
+                    synchronized(Store) {
+                        if (store.token != token) return@launch
+                        store.lastAnswer() to store.answerKept()?.first
+                    }
+                if (kept == null) {
+                    load(restart = true)
+                    return@launch
+                }
+                val (answer, at) = kept
+                answeredAt[Target.Plan] = at
+                _state.update {
+                    it.copy(
+                        answers = mapOf(Target.Plan to answer),
+                        rawAnswers = if (raw == null) emptyMap() else mapOf(Target.Plan to raw),
+                        places = answer.places,
+                        fetchedAt = at,
+                        askedAt = SystemClock.uptimeMillis(),
+                        loading = false,
+                        error = null,
+                    )
+                }
+                paired.firstDay?.join()
+                showKept(token)
+                if (_state.value.day == null) noDay()
+            }
             return
         }
-        if (store.needsSetup || savesFirst) return
-        if (!cards.takes(restart, waiting)) return
         dropSecondAsks()
-        _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
-        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place, again -> loadFrom(token, place, again, waiting) }
+        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place, again ->
+            paired.saving.joinAll()
+            loadFrom(token, place, again, waiting)
+        }
+        if (opening && first == null) {
+            paired.firstCard = asks.launch {
+                cards.answered()
+                paired.firstDay = asks.launch {
+                    cards.settledAtPlace()
+                    dayJob?.join()
+                }
+            }
+        }
     }
+
+    private fun hasFreshPlan() = store.answerKept()?.second?.let { System.currentTimeMillis() - it in 0 until POLL_MS } == true
+
+    private var joining: Job? = null
 
     private suspend fun loadFrom(token: String, place: Fix?, again: Boolean, waiting: Boolean): Boolean {
         val ctx = getApplication<Application>()

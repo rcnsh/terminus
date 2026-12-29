@@ -183,7 +183,7 @@ internal fun MainScreen(
         WhenDrawn(Seen(Wait.CardSettled, askedAt = state.settledAt))
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(state.generation) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             whileCardShows(vm.launch.takeAskedAhead(), load = { waiting -> vm.load(waiting = waiting) }) {
                 maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs())
