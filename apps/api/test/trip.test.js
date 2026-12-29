@@ -204,6 +204,11 @@ test('on the bus to a room a walk from its stop, the time is when to get off, an
   const [row] = (await (await t.call('/api/me/day', { token: t.phone })).json()).items;
   assert.equal(row.onBus.arrive, riding.card.ride.arrive);
   assert.equal(offAt, Date.parse(leave.board) + leave.rideS * 1000);
+  t.clock(offAt + 60_000);
+  const walking = await t.next(t.phone);
+  assert.deepEqual([walking.card.phase, walking.detail, walking.timing], ['riding', 'Off at UTown', null], 'not the next bus’s time');
+  t.clock(roomAt + RIDE_GRACE_MS - 1000);
+  assert.equal((await t.next(t.phone)).card.gone, false, 'the grace starts once the walk is done');
 });
 
 test('on a trip that changes buses to a room a walk on, the walk counts once, at the change and on the second bus', async () => {
@@ -223,6 +228,7 @@ test('on a trip that changes buses to a room a walk on, the walk counts once, at
     t.clock(FROZEN_NOW + min * 60_000);
     const { card, arriveAt, timing } = await t.next(t.phone);
     assert.deepEqual([card.phase, arriveAt], [phase, time(50)]);
+    if (phase === 'waiting') assert.ok(card.line.endsWith(timing.text.replace('Arrive', 'arrive')), `${card.line} / ${timing.text}`);
     reached.push(Date.parse(timing.reachAt) - Date.parse(arriveAt));
   }
   assert.ok(reached[0] > 0 && reached[0] < 300_000);

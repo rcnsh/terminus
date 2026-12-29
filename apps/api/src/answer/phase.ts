@@ -303,7 +303,7 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
     const onSecond = (b: Plan) => Boolean(b.change?.board && c.reached(Date.parse(b.change.board)) && w.onBus(b.change, c.ms));
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
-      const on = await onBus(toLastStop(bus), w, c, look);
+      const on = await onBus(toLastStop(bus), w, c, look, bus.walkOnS);
       if (on && 'missed' in on) return { kind: 'lost', phase: phaseFor(fresh, c, w) === 'waiting' ? 'waiting' : 'missed', bus: on.missed };
       if (on) return { kind: 'seen', on, seenNow, bus };
     }
@@ -332,7 +332,7 @@ function phaseFor(a: MeAnswer, c: Clock, w: Where, lastAt?: string): Phase {
   return 'idle';
 }
 
-async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<Aboard | { missed: Plan } | null> {
+async function onBus(b: Plan, w: Where, c: Clock, look: Lookups, walkOnS = 0): Promise<Aboard | { missed: Plan } | null> {
   const second = b.change;
   if (second) {
     if (!b.arrive || !c.reached(Date.parse(b.arrive))) return { phase: 'riding', b };
@@ -340,10 +340,12 @@ async function onBus(b: Plan, w: Where, c: Clock, look: Lookups): Promise<Aboard
     const gone = secondLeavesMs(fed.change);
     if (gone === null || !c.reached(gone + CHANGE_GRACE_MS)) return { phase: 'waiting', b: { ...b, change: fed.change }, live: fed.live };
     if (second.stopCode && w.atStop(second.stopCode) && c.reached(gone + ASSUME_MS)) return { missed: fed.change };
-    return onBus(fed.change, w, c, look);
+    return onBus(fed.change, w, c, look, walkOnS);
   }
   if (b.arrive === null || !c.reached(Date.parse(b.arrive))) return { phase: 'riding', b };
-  if (c.reached(Date.parse(b.arrive) + RIDE_GRACE_MS)) return null;
+  const roomMs = Date.parse(b.arrive) + walkOnS * 1000;
+  if (!c.reached(roomMs)) return { phase: 'riding', b: { ...b, arrive: null } };
+  if (c.reached(roomMs + RIDE_GRACE_MS)) return null;
   return { phase: 'riding', b: { ...b, arrive: await look.nextArrival(b) } };
 }
 
@@ -353,6 +355,6 @@ const NO_BOARDS: Lookups = {
 };
 
 export async function rideNow(b: Plan, at: At, nowMs: number): Promise<Aboard | null> {
-  const on = await onBus(toLastStop(b), whereOf(at), noting(nowMs, new Map()), NO_BOARDS);
+  const on = await onBus(toLastStop(b), whereOf(at), noting(nowMs, new Map()), NO_BOARDS, b.walkOnS);
   return on && 'phase' in on ? on : null;
 }

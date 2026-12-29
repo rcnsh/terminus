@@ -425,6 +425,7 @@ function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
   const parts = [m().changeCap(offStop(b) ?? c.stop)];
   if (end) parts.push(m().arriveAt(roughClock(Date.parse(end), live && !c.estimated, h12)));
   const { timing, words } = classTiming(dest, end, live, nowMs, h12, profile, c.alightCode);
+  const walkS = timing?.reachAt && end ? (Date.parse(timing.reachAt) - Date.parse(end)) / 1000 : 0;
   if (words) parts.push(words);
   const stop = indexGraph(GRAPH).byCode.get(c.stopCode ?? '');
   return {
@@ -433,7 +434,8 @@ function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
     quality: live ? 'live' : 'scheduled',
     departsAt: c.board,
     arriveAt: end ?? undefined,
-    leave: changeLeave(c, boardMs, live),
+    leave: { ...changeLeave(c, boardMs, live), arrive: timing?.reachAt ?? end },
+    ...(walkS > 0 ? { endWalk: { s: walkS, inLeave: true } } : {}),
     mode: 'trip',
     dest: destOf(dest),
     timing,
