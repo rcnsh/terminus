@@ -385,15 +385,17 @@ final class SettingsModel {
                 let count = try await Api(token: token).me().devices
                 guard app.session == session else { return }
                 app.devices = count
-                if deleting {
-                    leaving = .delete(others: app.sharesTimetable)
-                } else if app.sharesTimetable {
-                    leaving = .unpair
-                } else {
-                    say(onIPad ? L("Only this iPad has your timetable now.") : L("Only this phone has your timetable now."))
-                }
+            } catch let e as ApiError where deleting && e.updateRequired {
+                guard app.session == session else { return }
             } catch {
-                failed(error, token)
+                return failed(error, token)
+            }
+            if deleting {
+                leaving = .delete(others: app.devices != 1)
+            } else if app.sharesTimetable {
+                leaving = .unpair
+            } else {
+                say(onIPad ? L("Only this iPad has your timetable now.") : L("Only this phone has your timetable now."))
             }
         }
     }

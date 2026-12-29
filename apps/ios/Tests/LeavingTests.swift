@@ -88,6 +88,28 @@ private let token = "first-token"
         XCTAssertEqual(TokenStore.read(), token)
     }
 
+    func testAnOutdatedAppCanStillDeleteItsData() async {
+        devices(2)
+        await settings.refresh()
+        FakeServer.reply(FakeServer.me, .init(status: 426, body: "{}"))
+        defer { Outdated.served() }
+        let unpair = await asked(deleting: false)
+        XCTAssertNil(unpair)
+        let way = await asked(deleting: true)
+        XCTAssertEqual(way, .delete(others: true))
+        FakeServer.reply(delete, .init(body: #"{"ok":true}"#))
+        settings.deleteAccount()
+        await FakeServer.until("deleted") { !app.paired }
+        XCTAssertEqual(FakeServer.asked(delete).count, 1)
+    }
+
+    func testAnOutdatedAppThatKnowsOfNoOtherDeviceDeletesItsOwn() async {
+        FakeServer.reply(FakeServer.me, .init(status: 426, body: "{}"))
+        defer { Outdated.served() }
+        let way = await asked(deleting: true)
+        XCTAssertEqual(way, .delete(others: false))
+    }
+
     func testUnpairingEndsThisDeviceAlone() async {
         settings.unpair()
         XCTAssertFalse(app.paired)
