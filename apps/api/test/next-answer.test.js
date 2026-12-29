@@ -369,7 +369,12 @@ test('a second bus is one the rider can reach, and is followed as it slips furth
       {},
       {
         collectArrivals: async (_e, _c, [code]) =>
-          new Map([[code, { fetchedAt: nowMs, stale: false, available: true, arrivals: mins.map((m) => ({ svc: 'D2', etaS: m * 60 })) }]]),
+          new Map([
+            [
+              code,
+              { fetchedAt: nowMs, stale: false, available: true, arrivals: mins.map((m) => ({ svc: change.svc ?? 'D2', etaS: m * 60 })) },
+            ],
+          ]),
       },
       { svc: 'K', stop: 'y', board: null, arrive: first, change: { svc: 'D2', stop: 'x', stopCode: 'COM3', arrive: at(20), ...change } },
       nowMs,
@@ -378,6 +383,8 @@ test('a second bus is one the rider can reach, and is followed as it slips furth
   assert.equal(crossing.change.board, at(4), 'not the one that leaves while the rider crosses the road');
   const slipped = await look([4], at(-3), { board: at(0), live: at(2.75) });
   assert.deepEqual([slipped.change.board, slipped.change.arrive, slipped.live], [at(4), at(24), true]);
+  const late = await look([3.3], at(-3), { svc: 'P', board: at(-1), estimated: true, live: at(-0.2) });
+  assert.equal(late.change.board, at(3.3), 'nearer the time last read than half a headway: the same bus, late');
 });
 
 test('riding counts the bus from its own feed: at a shared shelter, not the older one', async () => {

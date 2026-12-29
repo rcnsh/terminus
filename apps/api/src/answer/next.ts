@@ -22,7 +22,7 @@ import {
 import { type TimetableClass, venueAt, venueLabel, venueStops, venueToStop } from '../timetable/nusmods.ts';
 import { indexGraph, nearStopWalks } from './resolve.ts';
 import { serviceEndsAt } from './hours.ts';
-import { feedFor } from './departures.ts';
+import { feedFor, headwayMs } from './departures.ts';
 import { GRAPH } from './graph.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
@@ -36,12 +36,14 @@ import {
   type Plan,
   type DayRecord,
   type TripUpdate,
+  afterMiss,
   boardingOf,
   busGraph,
   dayState,
   endOfDayMs,
   isHomeKey,
   leaveOf,
+  missOnly,
   needsWatch,
   offStop,
   tripEnd,
@@ -54,11 +56,9 @@ import {
   type TripIn,
   type TripPlan,
   type Verdict,
-  afterMiss,
   answerPhase,
   lastKnown,
   lastSeenAt,
-  missOnly,
   movedTo,
   phaseOf,
   secondLeavesMs,
@@ -462,7 +462,8 @@ export async function secondBus(
   const latest = secondLeavesMs(c)!;
   const isPlanned = (t: number) => (c.estimated ? t >= planned - SAME_BUS_MS && t <= latest : Math.abs(t - planned) <= SAME_BUS_MS);
   const live = c.live ? Date.parse(c.live) : null;
-  const isIt = (t: number) => (live !== null && Math.abs(t - live) <= SAME_BUS_MS) || ((live === null || live > nowMs) && isPlanned(t));
+  const slipMs = Math.max(SAME_BUS_MS, live === null ? 0 : headwayMs(GRAPH, c.svc, live) / 2);
+  const isIt = (t: number) => (live !== null && Math.abs(t - live) <= slipMs) || ((live === null || live > nowMs) && isPlanned(t));
   const near = live ?? (c.estimated ? 0 : planned);
   const same = times.filter(isIt).sort((x, y) => Math.abs(x - near) - Math.abs(y - near))[0];
   if (same === undefined) return { change: lastKnown(c), live: false };
@@ -505,7 +506,10 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   }
   const plan = trip.seenOn ?? (trip.planChanged ? trip.plan : null);
   if (plan && trip.key && (trip.phase !== 'idle' || plan.located)) update.plans = { [trip.key]: plan };
-  else if (trip.planDropped && trip.key) update.plans = { [trip.key]: null };
+  else if (trip.planDropped && trip.key) {
+    const missed = day?.plans?.[trip.key]?.missed;
+    update.plans = { [trip.key]: missed ? missOnly(missed) : null };
+  }
   if (update.plans && trip.key) update.basis = { [trip.key]: tripRev(day, trip.key) };
   const isPlan = !ask.place && !ask.to;
   const planMoves = isPlan ? planChangesAt(profile, nowMs) : null;
@@ -618,7 +622,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
           steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
         }
       : fresh;
-    return { fresh, answer, bus, made, save, drop };
+    return { fresh, answer, bus, made, missed: stored?.missed, save, drop };
   };
   let plannedOnce: ReturnType<typeof planning> | undefined;
   const planned = () => (plannedOnce ??= planning());
