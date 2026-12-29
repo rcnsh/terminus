@@ -41,7 +41,7 @@ func nextGoldens() -> [String] {
     }.sorted()
 }
 
-@Suite(.serialized) struct WatchGlanceTests {
+@Suite(.serialized) struct WatchTests {
     init() { Lang.pref = "en" }
 
     @Test func theGoldensAreFound() {
@@ -311,14 +311,16 @@ func nextGoldens() -> [String] {
     #expect(Api.client == "ios-watch/\(Api.version)")
 }
 
-@Test func theWatchFollowsTheAccountsLanguage() {
-    let before = Lang.pref
-    defer { Lang.pref = before }
-    Lang.pref = "en"
-    #expect(WatchPlan.follow("zh-Hans"))
-    #expect(Lang.pref == "zh")
-    #expect(!WatchPlan.follow("zh-Hans"))
-    #expect(WatchPlan.follow("en"))
-    #expect(Lang.pref == "en")
-    #expect(!WatchPlan.follow(nil))
+extension WatchTests {
+    @Test func theWatchFollowsTheAccountsLanguage() {
+        let before = Lang.pref
+        defer { Lang.pref = before }
+        Lang.pref = "en"
+        #expect(WatchPlan.follow("zh-Hans"))
+        #expect(Lang.pref == "zh")
+        #expect(!WatchPlan.follow("zh-Hans"))
+        #expect(WatchPlan.follow("en"))
+        #expect(Lang.pref == "en")
+        #expect(!WatchPlan.follow(nil))
+    }
 }

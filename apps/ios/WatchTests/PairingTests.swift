@@ -84,7 +84,7 @@ private enum PairServer {
     }
 }
 
-@MainActor @Suite(.serialized) struct WatchPairingTests {
+@MainActor extension WatchTests {
     @Test func noTestCanReachTheRealServer() {
         #expect(Servers.isLocal(Api.base))
     }
@@ -110,6 +110,7 @@ private enum PairServer {
         }
         try #require(TokenStore.save("old-token"))
         try await run(WatchModel())
+        #expect(await until { !SignOuts.waiting })
     }
 
     @Test func signingOutWhileTheWatchIsBeingPairedHolds() async throws {
@@ -373,7 +374,7 @@ private enum PairServer {
         }
     }
 
-    private let home = WatchModel.View.place(key: "home", label: "Home")
+    private var home: WatchModel.View { .place(key: "home", label: "Home") }
 
     @Test func aFavouriteThatLoadsLateLeavesNextsErrorAlone() async throws {
         try await signedInWatch { model in
@@ -487,7 +488,13 @@ private enum PairServer {
                 model.step(try later(), to: nil)
                 #expect(await until { PairServer.waiting == 1 })
                 #expect(model.signalling)
-                if signsOut { model.signOut() } else { PairServer.refuse(step) }
+                if signsOut {
+                    model.signOut()
+                    PairServer.arrive(step)
+                    #expect(await until { PairServer.asked(logout) == ["old-token"] })
+                } else {
+                    PairServer.refuse(step)
+                }
                 #expect(await until { !model.paired })
                 #expect(!model.signalling)
             }
@@ -503,8 +510,10 @@ private enum PairServer {
             #expect(await until { PairServer.waiting == 2 })
             PairServer.answerPairing(200, #"{"token":"new-token"}"#)
             await paired.value
+            PairServer.arrive(step)
             #expect(model.paired)
             #expect(!model.signalling)
+            #expect(await until { PairServer.asked(logout) == ["old-token"] })
         }
     }
 
