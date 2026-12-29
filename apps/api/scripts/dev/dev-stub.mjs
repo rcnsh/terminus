@@ -206,7 +206,7 @@ const ASSETS = {
     if (!file.startsWith(WEB)) return new Response('not found', { status: 404 });
     try {
       if ((await stat(file)).isDirectory()) {
-        if (!p.endsWith('/')) return Response.redirect(new URL(p + '/', req.url), 307);
+        if (!p.endsWith('/')) return Response.redirect(new URL(p + '/' + new URL(req.url).search, req.url), 307);
         file = path.join(file, 'index.html');
       }
       const body = await readFile(file);
