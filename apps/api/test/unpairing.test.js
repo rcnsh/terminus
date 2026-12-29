@@ -212,6 +212,7 @@ test('a browser that pairs again after a lost reply takes one place, not two', a
   assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 200);
   const again = await redeemInBrowser(w.env, await codeFrom(w.env, phone), old);
   assert.equal(again.status, 200);
+  assert.equal((await devicesOf(w, phone)).length, 5, 'before the new cookie is used');
   assert.equal(await status(w, { cookie: cookieOf(again) }), 200);
   assert.equal((await w.ask('/api/me', phone)).body.devices, 5);
   assert.equal((await redeemInBrowser(w.env, await codeFrom(w.env, phone), old)).status, 409, 'the place is taken');

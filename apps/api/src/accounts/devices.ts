@@ -152,6 +152,11 @@ export async function redeemPairCode(
         ...most,
       ),
     db.prepare('DELETE FROM pair_codes WHERE code = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)').bind(code, tokenHash),
+    db
+      .prepare(
+        `DELETE FROM sessions WHERE replaces = ? AND token_hash != ? AND user_id = (SELECT user_id FROM sessions WHERE token_hash = ?)`,
+      )
+      .bind(replaces, tokenHash, tokenHash),
   ]);
   if (made.results.length) return { token };
   const unspent = await db
