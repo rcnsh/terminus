@@ -13,7 +13,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, clockIn, forgetAccountHere, holdAccount, locale, locationError, serverNow, t, unpair } from './dom.js';
+import { api, clockIn, endHere, forgetAccountHere, holdAccount, locale, locationError, serverNow, t, unpair } from './dom.js';
 import { CONTACT_MAX, contactIn } from './preview.js';
 import {
   campus,
@@ -1294,7 +1294,7 @@ export function Account({ me, devices }) {
     });
   const remove = () =>
     during(t('Deleting…'), async (isStillHere) => {
-      await api('/api/me', { method: 'DELETE' });
+      await endHere('/api/me', 'DELETE', isStillHere);
       await forgetAccountHere(true, isStillHere);
       if (isStillHere()) location.href = '/';
     });

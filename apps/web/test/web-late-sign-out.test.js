@@ -205,6 +205,37 @@ test('an unpairing that is lost says so and keeps the page, since the browser ma
   assert.equal(localStorage.getItem('terminus.account'), `of ${A}`);
 });
 
+for (const [name, [request, start]] of Object.entries(presses))
+  test(`${name}: a lost reply, but the server no longer knows this browser: it leaves as if the reply had come`, async () => {
+    const s = await signedIn();
+    const page = await drawsAccount(s.W);
+    await start(page);
+    s.W.who = null;
+    await s.asked(request).fails();
+    await drawn();
+    isForgotten(s);
+    assert.equal(localStorage.getItem('terminus.account'), '', 'so the start page does not say another device did it');
+  });
+
+for (const [name, [request, start]] of Object.entries(presses))
+  test(`${name}: a lost reply that nothing could check at the time is still this browser’s own doing once the session is found ended`, async () => {
+    const s = await signedIn();
+    const page = await drawsAccount(s.W);
+    await start(page);
+    s.W.offline = true;
+    await s.asked(request).fails();
+    await drawn();
+    assert.match(page.root.textContent, /Couldn't reach terminus/);
+    assert.equal(localStorage.getItem('terminus.account'), `of ${A}`);
+    s.W.offline = false;
+    s.W.who = null;
+    const one = await asks(s, reads['an arrival board']);
+    await one.reply(NOBODY());
+    await drawn();
+    assert.equal(localStorage.getItem('terminus.account'), '');
+    assert.deepEqual(s.W.left, ['/account/?next=/app/']);
+  });
+
 test('Unpair is refused, with nothing sent, once every other device has left, since it would delete the timetable', async () => {
   const s = await signedIn();
   const page = await drawsAccount(s.W);
