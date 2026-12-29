@@ -55,6 +55,7 @@ const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', exam
         email: null,
         anonymous: true,
         kind,
+        devices: 1,
         ...(kind === 'web' && { sessionTag: 'b3f7c51be7d1a41301234567', accountTag: '5d0c3e1f9a2b47c801234567' }),
         needsReimport: false,
         reimportReason: null,
@@ -65,6 +66,21 @@ const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', exam
       profileVersion: '"0"',
     },
   );
+
+const WRONG_CODE = errorResponse('Wrong, spent or expired code.', { error: 'that code is wrong or has expired' });
+const SETUP_FULL = errorResponse('The setup already has 5 devices (or, from a watch, 5 watches). The code or ticket is not spent.', {
+  error: 'that timetable is already on 5 devices, the most there can be; remove one in Devices first',
+});
+const PAIRING_429 = {
+  ...errorResponse('Too many attempts from this IP, or too many pairing attempts for everyone this minute.'),
+  headers: RETRY_AFTER,
+};
+const ON_THE_IPHONE = errorResponse('From an Apple Watch, which cannot manage the setup.', { error: 'do this on your iPhone' });
+const DEVICE_PLATFORM = {
+  type: ['string', 'null'],
+  enum: ['android', 'ios', 'mac', 'web', null],
+  description: '`web` for a browser. Null for an app that has not said.',
+};
 
 const nearbyStop = (): Record<string, unknown> => ({
   type: 'object',
@@ -543,8 +559,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Start without an account',
         description:
           "An app's first launch: creates an account and returns a device token for it, so the app can use `/api/me` " +
-          'straight away. Making or revoking API keys and signing out everywhere are done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
-          'Deleted after 60 days unused.',
+          'straight away. Making or revoking API keys is done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
+          'Deleted after 150 days unused.',
         operationId: 'anon',
         requestBody: jsonBody(
           {
@@ -564,7 +580,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Start without an account, in a browser',
         description:
-          'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Takes a JSON body only, which may be empty.',
+          'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. The browser is listed as a device, by a coarse name read from `User-Agent` ("Safari on Mac"). Takes a JSON body only, which may be empty.',
         operationId: 'anonWeb',
         requestBody: jsonBody({ type: 'object' }, {}),
         responses: {
@@ -581,10 +597,13 @@ export function paths(): Record<string, unknown> {
     '/api/pair': {
       post: {
         tags: ['Account'],
-        summary: 'Pair a device',
+        summary: 'Pair an app',
         description:
-          'Exchanges the 6-character code shown on the account page for a device token. Send the token as ' +
-          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until it is revoked on the account page, or until it goes 90 days unused. Codes work once, for 10 minutes. A code is taken only from the watch app (`x-terminus-client: ios-watch/<version>`); from anything else it is a wrong code, so a code sent as a link can’t pair someone’s phone to a stranger’s account.',
+          'Exchanges a 6-character code from `/api/me/pair-code` for a device token on the setup the code is from. Send the token as ' +
+          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. A code works once, for 10 minutes. ' +
+          'Nothing is merged: the app stores the new token, then ends its old one with `/api/auth/logout`, which deletes the setup it leaves if no other device is on it. ' +
+          'A setup holds 5 devices, browsers included. ' +
+          'From the watch app (`x-terminus-client: ios-watch/<version>`) a code works only if an iPhone made it. The watch then belongs to that iPhone: it ends when the iPhone is removed or unpaired, and is not one of the 5.',
         operationId: 'pair',
         requestBody: jsonBody(
           {
@@ -600,43 +619,95 @@ export function paths(): Record<string, unknown> {
               },
             },
           },
-          { code: 'K7QX4M', name: 'Apple Watch', platform: 'ios' },
+          { code: 'K7QX4M', name: 'Pixel 8', platform: 'android' },
         ),
         responses: {
-          '200': ok({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
-          '400': errorResponse('Wrong or expired code.'),
-          '409': errorResponse('The account already has 5 watches. Signing one out makes room.', {
-            error: 'this account already has 5 watches; sign out on one you no longer use',
-          }),
-          '429': {
-            ...errorResponse('Too many attempts from this IP, or too many pairing attempts for everyone this minute.'),
-            headers: RETRY_AFTER,
-          },
+          '200': ok({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }, { token: 'k3Jx…' }),
+          '400': WRONG_CODE,
+          '409': SETUP_FULL,
+          '429': PAIRING_429,
+        },
+      },
+    },
+    '/api/pair/web': {
+      post: {
+        tags: ['Account'],
+        summary: 'Pair a browser',
+        description:
+          'Exchanges a code for a web session cookie on the setup the code is from, as `/api/pair` does for an app. The browser is listed by a coarse name read from `User-Agent`. ' +
+          'A session the browser already had is ended by its first request with the new cookie, so a lost reply leaves the old one working. If no other device was on that setup, it is deleted then. Takes a JSON body only.',
+        operationId: 'pairWeb',
+        requestBody: jsonBody({ type: 'object', required: ['code'], properties: { code: { type: 'string' } } }, { code: 'K7QX4M' }),
+        responses: {
+          '200': ok({ type: 'object', required: ['ok'], properties: { ok: { type: 'boolean' } } }, { ok: true }),
+          '400': WRONG_CODE,
+          '403': errorResponse('The request came from another site.'),
+          '409': SETUP_FULL,
+          '429': PAIRING_429,
         },
       },
     },
     '/api/pair/check': {
       post: {
         tags: ['Account'],
-        summary: 'Whether a code works',
+        summary: 'Whose code it is',
         description:
-          'Checks a pairing code without spending it. No account has an address to show: `account` is "an account without an email", in the language asked for, and `anonymous` is true. Only the watch app (`x-terminus-client: ios-watch/<version>`) can pair with a code, so to anything else it is a wrong code.',
+          'Checks a pairing code without spending it, and names the device that made it, to confirm before pairing. Send the token or cookie you have, if any: `paired` is then true when you are already on the setup the code is from. ' +
+          'To the watch app, a code an iPhone did not make is a wrong code.',
         operationId: 'pairCheck',
         requestBody: jsonBody({ type: 'object', required: ['code'], properties: { code: { type: 'string' } } }, { code: 'K7QX4M' }),
         responses: {
-          '200': ok({
-            type: 'object',
-            required: ['account', 'anonymous'],
-            properties: {
-              account: { type: 'string', description: 'Words to show for the account.', example: 'an account without an email' },
-              anonymous: { type: 'boolean', description: 'Always true.', example: true },
+          '200': ok(
+            {
+              type: 'object',
+              required: ['name', 'platform', 'paired'],
+              properties: {
+                name: { type: 'string', description: 'The device that made the code, as the device list names it.' },
+                platform: DEVICE_PLATFORM,
+                paired: { type: 'boolean', description: 'You are already on the setup this code is from.' },
+              },
             },
-          }),
-          '400': errorResponse('Wrong or expired code.'),
-          '429': {
-            ...errorResponse('Too many attempts from this IP, or too many pairing attempts for everyone this minute.'),
-            headers: RETRY_AFTER,
+            { name: 'Pixel 8', platform: 'android', paired: false },
+          ),
+          '400': WRONG_CODE,
+          '429': PAIRING_429,
+        },
+      },
+    },
+    '/api/restore': {
+      post: {
+        tags: ['Account'],
+        summary: 'Rejoin after a restore from a backup',
+        description:
+          'A phone restored from a backup trades the ticket in it (from `/api/me/restore-ticket`) for a token of its own on the same setup, as one more of its 5 devices, and a ticket of its own to keep instead. The phone the ticket is from keeps working. ' +
+          'Use the token at once: until its first request, asking again with the same ticket replaces it, so that a lost reply leaves no device behind. Send one request at a time. The ticket works for as long as the phone it is from stays paired.',
+        operationId: 'restore',
+        requestBody: jsonBody(
+          {
+            type: 'object',
+            required: ['ticket'],
+            properties: {
+              ticket: { type: 'string' },
+              name: { type: 'string', maxLength: 40, description: 'Shown in the device list.' },
+              platform: {
+                type: 'string',
+                enum: ['android', 'ios'],
+                description: 'The app’s platform, used when the request has no `x-terminus-client` header.',
+              },
+            },
           },
+          { ticket: 'r8Qm…', name: 'Pixel 9', platform: 'android' },
+        ),
+        responses: {
+          '200': ok(
+            { type: 'object', required: ['token', 'ticket'], properties: { token: { type: 'string' }, ticket: { type: 'string' } } },
+            { token: 'k3Jx…', ticket: 'w2Fd…' },
+          ),
+          '400': errorResponse('No ticket, or one whose phone is no longer paired. Start again.', {
+            error: 'that restore ticket no longer works',
+          }),
+          '409': SETUP_FULL,
+          '429': PAIRING_429,
         },
       },
     },
@@ -1043,7 +1114,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Report a wrong answer',
         description:
-          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. Only for an account with an email, which no account can be given, so every new account gets 403. Kept with your account for 30 days (in the export, deleted with it); the operator is emailed the reason, the app and its version, never your note or the answer. Up to ten a day.',
+          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. `contact` is an optional line saying how to reach you. Kept with your account for 30 days (in the export, deleted with it). The operator is emailed the reason, the app and its version, never your note, the answer or the contact line. Up to ten a day.',
         operationId: 'sendFeedback',
         requestBody: jsonBody(
           {
@@ -1067,6 +1138,12 @@ export function paths(): Record<string, unknown> {
                 maxLength: 1000,
                 description: 'What was wrong, or what you would like. Required unless there is a reason.',
               },
+              contact: {
+                type: ['string', 'null'],
+                maxLength: 100,
+                description:
+                  'How to reach you: a Telegram handle, an email, anything. One line: a line break becomes a space. Not checked.',
+              },
               platform: {
                 type: 'string',
                 enum: ['android', 'mac', 'ios', 'web'],
@@ -1076,15 +1153,24 @@ export function paths(): Record<string, unknown> {
               context: { type: 'object', description: 'The answer as shown (a /me/next response), up to 16,000 bytes of JSON.' },
             },
           },
-          { kind: 'wrong', reason: 'never-came', note: 'Waited 20 min at COM3', platform: 'web', context: { label: 'D2 · 4 min' } },
+          {
+            kind: 'wrong',
+            reason: 'never-came',
+            note: 'Waited 20 min at COM3',
+            contact: '@kentridge',
+            platform: 'web',
+            context: { label: 'D2 · 4 min' },
+          },
         ),
         responses: {
           '201': created({ type: 'object', properties: { ok: { type: 'boolean' }, id: { type: 'string' } } }),
           '400': errorResponse('Missing or invalid field (no reason and an empty note, too); the message names it.'),
           '401': errorResponse('No valid session.'),
-          '403': errorResponse('The account has no email.'),
           '409': errorResponse('Ten reports already today.', { error: "that's a lot of reports for one day; thanks, try again tomorrow" }),
-          '429': { ...errorResponse('Too many requests from this account.'), headers: RETRY_AFTER },
+          '429': {
+            ...errorResponse('Too many requests from this account, or over 10 reports a minute from this IP.'),
+            headers: RETRY_AFTER,
+          },
         },
       },
     },
@@ -1303,7 +1389,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Who you are signed in as',
         description:
           'The first thing every page and app asks. `kind` is how this request signed in: a browser (`web`) or an app (`device`). `needsReimport` (with `reimportReason`) says the timetable is from an old term or semester. ' +
-          '`onboarding` is the first-time setup step to show, or null. In a browser this keeps the session going and returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`.',
+          '`onboarding` is the first-time setup step to show, or null. In a browser this keeps the session going and returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`. `devices` counts the devices on the setup, browsers included and Apple Watches not: at 1, this is the only one, and leaving deletes the setup.',
         operationId: 'me',
         responses: {
           '200': ok({ $ref: '#/components/schemas/Me' }),
@@ -1312,13 +1398,14 @@ export function paths(): Record<string, unknown> {
       },
       delete: {
         tags: ['Account'],
-        summary: 'Delete the account',
-        description: 'Deletes the account and everything kept for it, today’s trip included, and signs out every device.',
+        summary: 'Delete everything',
+        description:
+          'Deletes the setup and everything kept for it, today’s trip included, on every device. Any device but an Apple Watch can.',
         operationId: 'deleteMe',
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '401': errorResponse('No valid session.'),
-          '403': errorResponse('A paired device: only the device that started the account can delete it.'),
+          '403': ON_THE_IPHONE,
         },
       },
     },
@@ -1407,6 +1494,7 @@ export function paths(): Record<string, unknown> {
                     kind: { type: 'string' },
                     reason: { type: ['string', 'null'], description: 'What was wrong, from the list in POST /api/me/feedback.' },
                     note: { type: 'string' },
+                    contact: { type: ['string', 'null'], description: 'The contact line sent with it.' },
                     platform: { type: 'string' },
                     appVersion: { type: ['string', 'null'] },
                     answer: { type: ['object', 'null'], description: 'The answer sent with the report.' },
@@ -1419,42 +1507,38 @@ export function paths(): Record<string, unknown> {
         },
       },
     },
-    '/api/me/sessions': {
-      delete: {
-        tags: ['Account'],
-        summary: 'Sign out everywhere',
-        description: 'Ends every browser session and removes every device, this browser included. From the account page only.',
-        operationId: 'endSessions',
-        responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              ok: { type: 'boolean' },
-              ended: { type: 'integer', description: 'How many sessions and devices were signed out.' },
-            },
-          }),
-          '401': errorResponse('No valid session.'),
-          '403': errorResponse('Not from the account page.'),
-        },
-      },
-    },
     '/api/me/pair-code': {
       post: {
         tags: ['Account'],
         summary: 'Make a pairing code',
         description:
-          'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). It works once, for 10 minutes, and a new code replaces the one before. Only the device that started the account makes codes, and only the watch app can redeem them.',
+          'A 6-character code for `/api/pair` and `/api/pair/web`, to show with a QR code of `/pair?code=<code>`, or to hand to an Apple Watch. It works once, for 10 minutes, and ends when the device that made it is removed or unpaired. A new code from any device of the setup replaces the one before. Any device but an Apple Watch can make one.',
         operationId: 'pairCode',
         responses: {
           '200': ok({
             type: 'object',
+            required: ['code', 'expires'],
             properties: {
               code: { type: 'string', example: 'K7QX4M' },
               expires: { type: 'integer', description: 'Epoch milliseconds.', example: 1_791_000_600_000 },
             },
           }),
           '401': errorResponse('No valid session.'),
-          '403': errorResponse('A paired device: only the device that started the account makes codes.'),
+          '403': ON_THE_IPHONE,
+        },
+      },
+    },
+    '/api/me/restore-ticket': {
+      post: {
+        tags: ['Account'],
+        summary: 'Get a ticket for a restored phone',
+        description:
+          'A secret for this phone to keep where its backup reaches, so that a phone restored from the backup can rejoin the setup with `/api/restore`. The token itself must stay out of backups. The ticket works until this phone is removed or unpaired, or goes 150 days unused. Each request replaces the ticket before it, so ask once and keep it. iPhone and Android apps only.',
+        operationId: 'restoreTicket',
+        responses: {
+          '200': ok({ type: 'object', required: ['ticket'], properties: { ticket: { type: 'string' } } }, { ticket: 'r8Qm…' }),
+          '401': errorResponse('No valid session.'),
+          '403': errorResponse('Not a phone: a Mac, a browser or an Apple Watch.', { error: 'only a phone can keep a restore ticket' }),
         },
       },
     },
@@ -1480,29 +1564,75 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Your devices',
         description:
-          'The apps signed in to the account. `current` is the device asking. `watch` marks an Apple Watch, told by the app it runs (`x-terminus-client: ios-watch/…`); its `platform` stays `ios`, so an app that doesn’t know `watch` shows it as an iPhone.',
+          'The apps and browsers on the setup, oldest first, and their Apple Watches. One unused for 150 days is gone from the list. `current` is the device asking.',
         operationId: 'listDevices',
         responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              devices: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    id: { type: 'string' },
-                    name: { type: ['string', 'null'] },
-                    platform: { type: ['string', 'null'], example: 'android' },
-                    watch: { type: 'boolean', description: 'An Apple Watch (its `platform` is `ios`).', example: false },
-                    created: { type: 'integer' },
-                    lastSeen: { type: 'integer' },
-                    current: { type: 'boolean' },
+          '200': ok(
+            {
+              type: 'object',
+              required: ['devices'],
+              properties: {
+                devices: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: ['id', 'name', 'platform', 'watch', 'phone', 'created', 'lastSeen', 'current'],
+                    properties: {
+                      id: { type: 'string' },
+                      name: {
+                        type: 'string',
+                        description:
+                          'The name the app gave, or for a browser what `User-Agent` said, in the language of the request ("Safari on Mac"). A plain word for its kind when there is none.',
+                      },
+                      platform: DEVICE_PLATFORM,
+                      watch: { type: 'boolean', description: 'An Apple Watch (its `platform` is `ios`). Not one of the 5 devices.' },
+                      phone: {
+                        type: ['string', 'null'],
+                        description: 'For a watch, the `id` of the iPhone it belongs to. Null otherwise.',
+                      },
+                      created: { type: 'integer', description: 'Epoch milliseconds.' },
+                      lastSeen: { type: 'integer', description: 'Epoch milliseconds, to about an hour.' },
+                      current: { type: 'boolean' },
+                    },
                   },
                 },
               },
             },
-          }),
+            {
+              devices: [
+                {
+                  id: '5d0c3e1f9a2b47c8',
+                  name: 'iPhone 17',
+                  platform: 'ios',
+                  watch: false,
+                  phone: null,
+                  created: 1_791_000_000_000,
+                  lastSeen: 1_791_400_000_000,
+                  current: true,
+                },
+                {
+                  id: 'b3f7c51be7d1a413',
+                  name: 'Apple Watch',
+                  platform: 'ios',
+                  watch: true,
+                  phone: '5d0c3e1f9a2b47c8',
+                  created: 1_791_000_060_000,
+                  lastSeen: 1_791_400_000_000,
+                  current: false,
+                },
+                {
+                  id: '9be0d4a1c3773f9a',
+                  name: 'Safari on Mac',
+                  platform: 'web',
+                  watch: false,
+                  phone: null,
+                  created: 1_791_100_000_000,
+                  lastSeen: 1_791_300_000_000,
+                  current: false,
+                },
+              ],
+            },
+          ),
           '401': errorResponse('No valid session.'),
         },
       },
@@ -1510,16 +1640,17 @@ export function paths(): Record<string, unknown> {
     '/api/me/devices/{id}': {
       delete: {
         tags: ['Account'],
-        summary: 'Remove a device',
+        summary: 'Remove another device',
         description:
-          'Signs the device out. Only the device that started the account can, so a paired watch can’t cut off the phone and keep the account; the watch signs itself out with `/api/auth/logout`.',
+          'Ends another device’s session, and with an iPhone its watches. Any device but an Apple Watch can. The device asking leaves with `/api/auth/logout` instead.',
         operationId: 'removeDevice',
         parameters: [
           { name: 'id', in: 'path', required: true, description: 'The `id` from `GET /api/me/devices`.', schema: { type: 'string' } },
         ],
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
-          '403': errorResponse('A paired device: only the device that started the account can remove devices.'),
+          '400': errorResponse('The device asking.', { error: 'this is the device you are using: unpair it instead' }),
+          '403': ON_THE_IPHONE,
           '404': errorResponse('No such device.'),
         },
       },
@@ -1527,8 +1658,9 @@ export function paths(): Record<string, unknown> {
     '/api/auth/logout': {
       post: {
         tags: ['Account'],
-        summary: 'Sign out',
-        description: 'Ends this session (a browser’s, or a device token) and clears the cookie.',
+        summary: 'Unpair this device',
+        description:
+          'Ends this session (a browser’s, or a device token) and clears the cookie. An iPhone’s watches end with it. When it is the last device on the setup, not counting Apple Watches, the setup is deleted with everything kept for it. An app that has just paired elsewhere calls it with its old token. Answers 200 when the session had already ended.',
         operationId: 'logout',
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
@@ -1661,7 +1793,7 @@ export function paths(): Record<string, unknown> {
               clients: {
                 type: 'array',
                 description:
-                  'App versions, from the version each device last sent: devices used in the last 7 days (`n`), 30 and 90. A device unused for 90 days is signed out.',
+                  'App versions, from the version each device last sent: devices used in the last 7 days (`n`), 30 and 90. A device is signed out after 150 days unused.',
                 items: {
                   type: 'object',
                   properties: {
@@ -1694,7 +1826,10 @@ export function paths(): Record<string, unknown> {
                   },
                 },
               },
-              feedback: { type: 'object', description: 'Reports in the last week, and the latest 25 with their notes and answers.' },
+              feedback: {
+                type: 'object',
+                description: 'Reports in the last week, and the latest 25 with their notes, contact lines and answers.',
+              },
               collect: {
                 type: 'object',
                 description: 'Which of the extra statistics are being collected: set with POST /api/admin/collect.',
