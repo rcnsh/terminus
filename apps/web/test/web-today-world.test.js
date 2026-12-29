@@ -295,35 +295,29 @@ test('a removal that failed: the words go with the day', async () => {
   assert.equal(toastText(), '');
 });
 
-test('the same person adds or signs in with their email elsewhere: a removal stands and is kept again', async () => {
-  for (const [before, after] of [
-    ['', 'A@u.nus.edu'],
-    ['A@u.nus.edu', 'A@u.nus.edu'],
-  ]) {
-    const W = await opened({ who: before });
-    await remove(CS);
-    await W.changesAccount(after);
-    assert.deepEqual(rows(), [GEA, GAP, HOME]);
-    await W.lands(none);
-    assert.deepEqual(rows(), [GEA, GAP, HOME], 'and a list asked for while it is sent');
-    assert.equal((await W.pressedFiles()).length, 1);
-    await W.signals()[0].fails();
-    assert.match(said(), /Couldn't remove that/, 'its failure is still said');
-  }
+test('the browser pairs again with the timetable it has: a removal stands and is kept again', async () => {
+  const W = await opened();
+  await remove(CS);
+  await W.changesAccount('A');
+  assert.deepEqual(rows(), [GEA, GAP, HOME]);
+  await W.lands(none);
+  assert.deepEqual(rows(), [GEA, GAP, HOME], 'and a list asked for while it is sent');
+  assert.equal((await W.pressedFiles()).length, 1);
+  await W.signals()[0].fails();
+  assert.match(said(), /Couldn't remove that/, 'its failure is still said');
 });
 
-for (const [what, before, after] of [
-  ['another email', 'A@u.nus.edu', 'B@u.nus.edu'],
-  ['a new account without an email', 'A@u.nus.edu', ''],
-  ['one account without an email after another', '', ''],
+for (const [what, path] of [
+  ['pairs with another timetable', '/api/pair/web'],
+  ['starts a new timetable', '/api/auth/anon/web'],
 ])
-  test(`${what} signs in elsewhere: the earlier list and card go at once and the page asks again`, async () => {
-    const W = await opened({ who: before });
+  test(`the browser ${what} elsewhere: the earlier list and card go at once and the page asks again`, async () => {
+    const W = await opened();
     await remove(CS);
     await W.signals()[0].reply(cardOf(csOff));
     await remove(HOME);
     const asked = W.waiting('/api/me/day').length;
-    await W.changesAccount(after);
+    await W.changesAccount('B', path);
     assert.doesNotMatch(nowText(), /GEA1000|CS2030|Home|KR MRT/);
     assert.equal(W.waiting('/api/me/day').length, asked + 1);
     await W.signals()[1].fails();
@@ -333,7 +327,7 @@ for (const [what, before, after] of [
     assert.deepEqual(rows(), KEYS, 'what is shown is the new account’s own list');
   });
 
-test('signed out elsewhere: the list and the card go at once and the page leaves', async () => {
+test('unpaired elsewhere: the list and the card go at once and the page leaves', async () => {
   const W = await opened();
   await remove(CS);
   await W.changesAccount(null, '/api/auth/logout');
@@ -341,7 +335,7 @@ test('signed out elsewhere: the list and the card go at once and the page leaves
   assert.deepEqual(W.left, ['/account/?next=/app/']);
 });
 
-test('a page that is itself signing out is not sent elsewhere', async () => {
+test('a page that is itself unpairing is not sent elsewhere', async () => {
   const W = await opened();
   W.page.dom.forgetAccountHere();
   await W.changesAccount(null, '/api/auth/logout');
@@ -351,18 +345,9 @@ test('a page that is itself signing out is not sent elsewhere', async () => {
 test('when the page cannot find out who is signed in, it shows nothing of the earlier account', async () => {
   const W = await opened();
   W.holdsMe = true;
-  await W.changesAccount('B@u.nus.edu');
+  await W.changesAccount('B');
   assert.deepEqual(rows(), KEYS, 'still asking');
   await W.waiting('/api/me')[0].fails();
-  assert.doesNotMatch(nowText(), /GEA1000|CS2030|Home/);
-});
-
-test('an email after two changes at once is not taken for the same person', async () => {
-  const W = await opened({ who: '' });
-  W.holdsMe = true;
-  await W.changesAccount(null, '/api/auth/logout');
-  await W.changesAccount('B@u.nus.edu');
-  for (const x of W.waiting('/api/me')) await x.reply({ email: 'B@u.nus.edu', onboarding: null });
   assert.doesNotMatch(nowText(), /GEA1000|CS2030|Home/);
 });
 
@@ -508,7 +493,7 @@ test('a press answered with the clock put back since the card was asked for: its
 
 test('an answer to a press that lands after the account changed is not kept', async () => {
   const W = await backOnCampus();
-  await W.changesAccount('B@u.nus.edu');
+  await W.changesAccount('B');
   await W.signals()[1].reply({ ...cardOf(none), label: 'of A' });
   assert.equal(await W.kept('/api/me/next'), undefined);
   assert.doesNotMatch(nowText(), /of A/);
@@ -549,7 +534,7 @@ test('a trip planned for later while the place is still being found is not sent 
   document.querySelector('.go-later-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await drawn();
   assert.deepEqual([place.asked.length, W.waiting('/api/me/once').length], [1, 0], 'the place is being found');
-  await W.changesAccount('B@u.nus.edu');
+  await W.changesAccount('B');
   await pass(200);
   await drawn();
   assert.deepEqual(W.waiting('/api/me/once'), []);
@@ -761,30 +746,22 @@ test('two answers for one path landing together: the one kept is the one asked f
 });
 
 const FORGETS = [
-  ['signing out', 'POST', '/api/auth/logout', () => new Response('{}')],
-  ['signing out with no connection', 'POST', '/api/auth/logout', null],
-  ['signing in with a code', 'POST', '/api/auth/code', () => new Response('{}')],
-  ['a wrong code', 'POST', '/api/auth/code', () => new Response('{}', { status: 400 })],
-  ['starting without an email', 'POST', '/api/auth/anon/web', () => new Response('{}', { status: 201 })],
-  [
-    'the emailed link',
-    'POST',
-    '/auth/verify',
-    () => Object.defineProperties(new Response('{}'), { type: { value: 'opaqueredirect' }, ok: { value: false } }),
-  ],
-  ['signing out everywhere', 'DELETE', '/api/me/sessions', () => new Response('{}')],
-  ['deleting the account', 'DELETE', '/api/me', () => new Response('{}')],
+  ['unpairing', 'POST', '/api/auth/logout', () => new Response('{}')],
+  ['unpairing with no connection', 'POST', '/api/auth/logout', null],
+  ['pairing with a code', 'POST', '/api/pair/web', () => new Response('{}')],
+  ['a wrong code', 'POST', '/api/pair/web', () => new Response('{}', { status: 400 })],
+  ['starting a timetable', 'POST', '/api/auth/anon/web', () => new Response('{}', { status: 201 })],
+  ['deleting the timetable', 'DELETE', '/api/me', () => new Response('{}')],
 ];
 const REFUSED = () => new Response('{"otherAccount":true}', { status: 412 });
 for (const [what, named, answer, isKept] of [
   ['refused from a page the browser has left', 'of someone else', REFUSED, true],
   ['taken from a page that names another account than the one kept here', 'of someone else', () => new Response('{}'), false],
-  ['refused from a page of the account kept here', 'of A@u.nus.edu', REFUSED, false],
+  ['refused from a page of the account kept here', 'of A', REFUSED, false],
 ])
-  test(`signing out, ${what}: what is kept ${isKept ? 'stays' : 'goes'}`, async () => {
+  test(`unpairing, ${what}: what is kept ${isKept ? 'stays' : 'goes'}`, async () => {
     setNow(NINE);
     const W = world();
-    W.isTagged = true;
     await W.open();
     await W.lands(off());
     await remove(CS);
@@ -800,10 +777,9 @@ for (const [what, named, answer, isKept] of [
     assert.equal(Boolean(await W.kept('/api/me/day')), isKept);
   });
 
-test('while a sign-out that names another account than the one kept here is on its way, nothing kept answers a read', async () => {
+test('while an unpairing that names another account than the one kept here is on its way, nothing kept answers a read', async () => {
   setNow(NINE);
   const W = world();
-  W.isTagged = true;
   await W.open();
   await W.lands(off());
   W.holdsMe = true;

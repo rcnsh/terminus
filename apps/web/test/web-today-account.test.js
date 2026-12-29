@@ -9,8 +9,8 @@ import { KEYS, ORIGIN, cardOf, listOf, nowText, off, opened, refreshed, remove, 
 
 const [GEA, GAP, CS, HOME] = KEYS;
 const none = off();
-const A = 'A@u.nus.edu';
-const B = 'B@u.nus.edu';
+const A = 'A';
+const B = 'B';
 test.afterEach(() => setNow(NINE));
 
 const answerAll = async (W, state = none) => {
@@ -46,7 +46,7 @@ test('a refresh while the page works out a second change: a press of the account
   await whoFails(W);
   await answerAll(W);
   await remove(CS);
-  await W.changesAccount('C@u.nus.edu');
+  await W.changesAccount('C');
   await refreshed();
   await W.waiting('/api/me').at(-1).reply(W.me());
   for (const x of W.waiting('/api/me')) await x.reply(W.me());
@@ -64,13 +64,12 @@ test('Settings opened while the page works out a second change: it is the last a
   await W.changesAccount(B);
   await whoFails(W);
   await answerAll(W);
-  await W.changesAccount('C@u.nus.edu');
+  await W.changesAccount('C');
   W.profile = profileOf('Pool of C');
   await W.opensSettings(CAMPUS);
   await W.waiting('/api/me').at(-1).reply(W.me());
   await settle(40);
   assert.match(settingsText(), /Pool of C/);
-  assert.match(settingsText(), /C@u\.nus\.edu/);
 });
 
 test('a press made before the page knows who is signed in is kept once it does', async () => {
@@ -96,7 +95,7 @@ test('the account changes and changes back before the page knows: a press made b
   await W.changesAccount(B);
   await remove(CS);
   await W.changesAccount(A);
-  for (const x of W.waiting('/api/me')) await x.reply({ email: A, onboarding: null });
+  for (const x of W.waiting('/api/me')) await x.reply(W.me());
   assert.deepEqual(rows(), [GEA, GAP, CS]);
   assert.deepEqual(
     (await W.pressedFiles()).map((x) => x.keys),
@@ -106,7 +105,7 @@ test('the account changes and changes back before the page knows: a press made b
 
 test('a page that never heard of the change keeps no press for the new account, and looks again', async () => {
   const W = await opened();
-  await W.changesAccount(B, '/api/auth/code', { isHeard: false });
+  await W.changesAccount(B, '/api/pair/web', { isHeard: false });
   assert.deepEqual(rows(), KEYS);
   await remove(CS);
   await drawn();
@@ -116,33 +115,19 @@ test('a page that never heard of the change keeps no press for the new account, 
   assert.deepEqual(rows(), KEYS);
 });
 
-test('a page of an account without an email that missed the change does not take an email for the same person', async () => {
-  const W = await opened({ who: '' });
-  await W.changesAccount(B, '/api/auth/code', { isHeard: false });
+test('the server names someone else and no change was seen: nothing kept is used', async () => {
+  const W = await opened();
   await remove(CS);
-  await drawn();
+  W.close();
+  W.who = B;
+  await W.open();
   assert.deepEqual(await W.pressedFiles(), []);
+  await W.listsFail();
   assert.doesNotMatch(nowText(), /GEA1000|CS2030|Home/);
+  await refreshed();
+  await W.lands(none);
+  assert.deepEqual(rows(), KEYS);
 });
-
-for (const [before, after] of [
-  [A, B],
-  ['', B],
-  [A, ''],
-])
-  test(`the server names someone else and no change was seen (${before || 'no email'}, then ${after || 'no email'}): nothing kept is used`, async () => {
-    const W = await opened({ who: before });
-    await remove(CS);
-    W.close();
-    W.who = after;
-    await W.open();
-    assert.deepEqual(await W.pressedFiles(), []);
-    await W.listsFail();
-    assert.doesNotMatch(nowText(), /GEA1000|CS2030|Home/);
-    await refreshed();
-    await W.lands(none);
-    assert.deepEqual(rows(), KEYS);
-  });
 
 test('answers and presses kept under another account’s mark are not read when the page opens', async () => {
   const W = await opened();
@@ -159,7 +144,7 @@ test('answers and presses kept under another account’s mark are not read when 
 const A_CLASS = /GEA1000|CS2030|Home/;
 for (const [what, path, who] of [
   ['signed out', '/api/auth/logout', null],
-  ['another account signed in', '/api/auth/code', B],
+  ['another account signed in', '/api/pair/web', B],
 ])
   test(`storage is full and ${what}: the app opened again shows nothing of the earlier account`, async () => {
     const W = await opened();
@@ -255,18 +240,17 @@ const withSettings = async () => {
   await W.lands(none);
   await W.opensSettings(CAMPUS);
   assert.match(settingsText(), /Gym of A/);
-  assert.match(settingsText(), /A@u\.nus\.edu/);
   return W;
 };
 const settingsText = () => document.getElementById('tab-settings').textContent;
-test('another account signs in elsewhere with Settings open: the earlier one’s timetable and favourites go, also when its profile fails', async () => {
+test('the browser pairs with another timetable elsewhere with Settings open: the earlier one’s timetable and favourites go, also when its profile fails', async () => {
   const W = await withSettings();
   W.holdsProfile = true;
   await W.changesAccount(B);
-  assert.doesNotMatch(settingsText(), /Gym of A|A@u\.nus\.edu/);
+  assert.doesNotMatch(settingsText(), /Gym of A/);
   for (const x of W.waiting('/api/me/profile')) await x.fails();
   await settle(40);
-  assert.doesNotMatch(settingsText(), /Gym of A|A@u\.nus\.edu/);
+  assert.doesNotMatch(settingsText(), /Gym of A/);
   assert.match(settingsText(), /Settings need a connection/);
 });
 
@@ -276,10 +260,10 @@ test('an account that cannot be told with Settings open: nothing of the earlier 
   await W.changesAccount(B);
   await whoFails(W);
   await settle(40);
-  assert.doesNotMatch(settingsText(), /Gym of A|A@u\.nus\.edu/);
+  assert.doesNotMatch(settingsText(), /Gym of A/);
 });
 
-test('another account signs in elsewhere with Settings open: its own favourites are shown, and a late answer about the earlier one is not', async () => {
+test('the browser pairs with another timetable elsewhere with Settings open: its own favourites are shown, and a late answer about the earlier one is not', async () => {
   const W = await withSettings();
   W.holdsProfile = true;
   document.dispatchEvent(new Event('visibilitychange'));
@@ -291,8 +275,7 @@ test('another account signs in elsewhere with Settings open: its own favourites 
   await late.reply(profileOf('Gym of A'));
   await settle(20);
   assert.match(settingsText(), /Pool of B/);
-  assert.match(settingsText(), /B@u\.nus\.edu/);
-  assert.doesNotMatch(settingsText(), /Gym of A|A@u\.nus\.edu/);
+  assert.doesNotMatch(settingsText(), /Gym of A/);
 });
 
 const saves = (W) => W.net.filter((x) => x.path === '/api/me/profile' && x.method === 'PUT');
@@ -365,7 +348,6 @@ const REFUSED = new Response(JSON.stringify({ error: 'nothing was changed', othe
 const openedTagged = async () => {
   setNow(NINE);
   const W = world();
-  W.isTagged = true;
   await W.open();
   await W.lands(off());
   return W;
@@ -387,19 +369,19 @@ test('a press on a page the browser has left without it hearing: refused, and th
 
 test('another tab shows the browser on another account: the page asks who is signed in and becomes that account', async () => {
   const W = await openedTagged();
-  assert.equal(localStorage.getItem('terminus.account'), `of ${A}+`);
+  assert.equal(localStorage.getItem('terminus.account'), `of ${A}`);
   const asks = () => W.net.filter((x) => x.path === '/api/me/next').length;
   const before = asks();
-  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${A}+` }));
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${A}` }));
   await drawn();
   assert.equal(asks(), before, 'the same account asks nothing');
   W.who = B;
-  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}+` }));
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}` }));
   await drawn();
   await answerAll(W);
   await remove(GEA);
   assert.equal(W.signals().at(-1).account, `of ${B}`);
-  assert.equal(localStorage.getItem('terminus.account'), `of ${B}+`);
+  assert.equal(localStorage.getItem('terminus.account'), `of ${B}`);
 });
 
 test('a press on the kept card before the page has heard who is signed in goes at once, in the name of the account the card was kept for', async () => {
@@ -414,12 +396,11 @@ test('a press on the kept card before the page has heard who is signed in goes a
   );
 });
 
-const isAs = (W, accountTag, email = null) =>
-  (W.me = () => ({ email, anonymous: email === null, onboarding: null, ...(accountTag && { accountTag }) }));
-const openedAs = async (tag, email) => {
+const isAs = (W, accountTag) => (W.me = () => ({ onboarding: null, accountTag }));
+const openedAs = async (tag) => {
   setNow(NINE);
   const W = world();
-  isAs(W, tag, email);
+  isAs(W, tag);
   await W.open();
   await W.lands(none);
   return W;
@@ -446,27 +427,23 @@ const withoutOwner = ({ headers, body }) => {
   return body;
 };
 
-for (const [name, email] of [
-  ['two accounts without an email', null],
-  ['two accounts that had the same email', A],
-])
-  test(`${name}, changed while the page was away and no word of it: nothing of the first is shown or sent as the second`, async () => {
-    const W = await openedAs('A', email);
-    W.close();
-    isAs(W, 'B', email);
-    await W.open();
-    await refusesReads(W);
-    assert.deepEqual(rows(), []);
-    assert.doesNotMatch(nowText(), A_CLASS);
-    await W.lands(off([GEA, 'skipped']));
-    assert.deepEqual(rows(), [GAP, CS, HOME]);
-    await remove(CS);
-    assert.deepEqual(
-      W.signals().map((x) => x.account),
-      ['B'],
-    );
-    assert.equal(announced(), email ? 'B+' : 'B');
-  });
+test('the account changed while the page was away and no word of it: nothing of the first is shown or sent as the second', async () => {
+  const W = await openedAs('A');
+  W.close();
+  isAs(W, 'B');
+  await W.open();
+  await refusesReads(W);
+  assert.deepEqual(rows(), []);
+  assert.doesNotMatch(nowText(), A_CLASS);
+  await W.lands(off([GEA, 'skipped']));
+  assert.deepEqual(rows(), [GAP, CS, HOME]);
+  await remove(CS);
+  assert.deepEqual(
+    W.signals().map((x) => x.account),
+    ['B'],
+  );
+  assert.equal(announced(), 'B');
+});
 
 test('the kept account is refused before the server has said who is signed in: a press meanwhile is the kept account’s, and its rows go once it has', async () => {
   const W = await openedAs('A');
@@ -489,13 +466,13 @@ test('the kept account is refused before the server has said who is signed in: a
 test('opened offline on a kept account: its rows are shown at once, and what a live page said is left as it was', async () => {
   const W = await openedAs('A');
   W.close();
-  W.storage['terminus.account'] = 'liveB+';
+  W.storage['terminus.account'] = 'liveB';
   W.offline = true;
   await W.open();
   assert.deepEqual(rows(), KEYS);
-  assert.equal(announced(), 'liveB+');
+  assert.equal(announced(), 'liveB');
   await refreshed();
-  assert.equal(announced(), 'liveB+');
+  assert.equal(announced(), 'liveB');
   W.offline = false;
   await refreshed();
   assert.equal(announced(), 'A', 'said once the server has');
@@ -506,17 +483,17 @@ test('opened offline on a kept account: its rows are shown at once, and what a l
 test('a kept answer about who is signed in, given because the network is slow, is not said as live until the server answers', async () => {
   const W = await openedAs('A');
   W.close();
-  W.storage['terminus.account'] = 'liveB+';
+  W.storage['terminus.account'] = 'liveB';
   W.holdsMe = true;
   await W.open();
   await pass(4_000);
   await drawn();
-  assert.equal(announced(), 'liveB+');
+  assert.equal(announced(), 'liveB');
   assert.deepEqual(rows(), KEYS);
   W.holdsMe = false;
-  isAs(W, 'liveB', B);
+  isAs(W, 'liveB');
   await refreshed();
-  assert.equal(announced(), 'liveB+');
+  assert.equal(announced(), 'liveB');
   assert.deepEqual(rows(), []);
   await W.lands(none);
   await remove(CS);
@@ -544,18 +521,13 @@ for (const [name, change] of [
     assert.equal(W.signals().at(-1).account, 'B');
   });
 
-test('copies an earlier version kept: with an email they are shown, and without one, when they could be another’s, they are not', async () => {
-  for (const [email, shown] of [
-    [A, KEYS],
-    [null, []],
-  ]) {
-    const W = await openedAs('A', email);
-    await rewritesCopies(W, withoutOwner);
-    W.close();
-    W.offline = true;
-    await W.open();
-    assert.deepEqual(rows(), shown);
-  }
+test('copies that do not say whose they are, with nobody else known: they are shown', async () => {
+  const W = await openedAs('A');
+  await rewritesCopies(W, withoutOwner);
+  W.close();
+  W.offline = true;
+  await W.open();
+  assert.deepEqual(rows(), KEYS);
 });
 
 test('an answer without a name, landing after the account is known, is kept as that account’s', async () => {

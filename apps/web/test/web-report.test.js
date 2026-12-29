@@ -37,7 +37,7 @@ test('with no card, every reason is offered', () => {
 test('a reason picked on an earlier opening is not sent once the answer no longer offers it', async () => {
   const root = document.getElementById('root');
   const draw = async (a) => {
-    render(html`<${P.Report} answer=${a} email="you@u.nus.edu" />`, root);
+    render(html`<${P.Report} answer=${a} />`, root);
     await settle();
   };
   const click = async (sel, text) => {

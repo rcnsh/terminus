@@ -119,12 +119,15 @@ export function fakePlace({ state = 'granted', kept = null } = {}) {
   return place;
 }
 
+export const ME = { kind: 'web', devices: 1, accountTag: 'tag-a', onboarding: null };
+const ACCOUNT_HEADER = 'x-terminus-account';
 export const WHOSE = 'the first account';
 const kept = (data, at, fastMs) =>
   data &&
   Response.json(data, {
     headers: {
       'x-terminus-whose': WHOSE,
+      [ACCOUNT_HEADER]: ME.accountTag,
       'x-terminus-cached': String(at),
       'x-terminus-asked': String(at),
       date: new Date(at - fastMs).toUTCString(),
@@ -155,7 +158,7 @@ export async function openApp({
   controlled = false,
   lang = 'en',
   clock = '24',
-  me = { email: 'a@u.nus.edu', onboarding: null },
+  me = ME,
   connection,
   keptMapAt = null,
   keptAfterMs = 0,
@@ -200,7 +203,8 @@ export async function openApp({
         f(x);
         await drawn();
       };
-      one.answer = (body, more) => finish(ok, Response.json(body, more));
+      const says = me.accountTag && one.method === 'GET' && /^\/api\/me\/(next|day)$/.test(one.path) && { [ACCOUNT_HEADER]: me.accountTag };
+      one.answer = (body, more) => finish(ok, Response.json(body, { ...more, headers: { ...says, ...more?.headers } }));
       one.garbled = () => finish(ok, new Response('{"card":', { headers: { 'content-type': 'application/json' } }));
       one.fails = () => finish(fail, new TypeError('offline'));
       asked.push(one);

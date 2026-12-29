@@ -424,8 +424,8 @@ for (const [path, init] of Object.entries(asA))
       }
       const asked = old.dispatch(path, init);
       await new Promise((ok) => setTimeout(ok, 5));
-      await now.dispatch('/api/auth/code', { method: 'POST' }).responded;
-      late.release(json({ email: 'a@u.nus.edu', label: 'of A' }));
+      await now.dispatch('/api/pair/web', { method: 'POST' }).responded;
+      late.release(json({ accountTag: 'A', label: 'of A' }));
       assert.equal((await (await within(asked.responded)).json()).label, 'of A');
       await Promise.all(asked.waits);
       const data = await now.caches.open(now.get('DATA'));
@@ -439,7 +439,7 @@ test('“Not going” on a notification, the account changed through an updated 
   const now = worker({ stores, fetch: async () => json({}) });
   const tapped = (await tapsNotGoing(old))();
   await new Promise((ok) => setTimeout(ok, 5));
-  await now.dispatch('/api/auth/code', { method: 'POST' }).responded;
+  await now.dispatch('/api/pair/web', { method: 'POST' }).responded;
   late.release(json({}));
   await tapped;
   assert.deepEqual(await (await now.caches.open(now.get('DATA'))).keys(), []);
@@ -448,11 +448,11 @@ test('“Not going” on a notification, the account changed through an updated 
 const CARD_OF_A = { label: 'GEA1000', card: { glance: 'Leave in 8 min', actions: [{ id: 'skipped', trip: 'gea', label: 'Not going' }] } };
 for (const [when, between, isSent] of [
   ['the same account', async () => {}, true],
-  ['another account since', (w) => w.dispatch('/api/auth/code', { method: 'POST' }).responded, false],
+  ['another account since', (w) => w.dispatch('/api/pair/web', { method: 'POST' }).responded, false],
   ['no account since', (w) => w.dispatch('/api/auth/logout', { method: 'POST' }).responded, false],
   ['shown by an earlier version', (w) => delete w.shown[0].data.whose, false],
   ['shown before notifications kept their day', (w) => delete w.shown[0].data.date, false],
-  ['storage full since, and another account', (w) => refuses(w, FULL) && w.dispatch('/api/auth/code', { method: 'POST' }).responded, false],
+  ['storage full since, and another account', (w) => refuses(w, FULL) && w.dispatch('/api/pair/web', { method: 'POST' }).responded, false],
 ])
   test(`“Not going” on a notification, ${when}: ${isSent ? 'sent' : 'nothing is sent or kept, and the app opens'}`, async () => {
     const sent = [];
@@ -609,9 +609,8 @@ const isKept = async (w, path) => {
 
 for (const [method, path] of [
   ['POST', '/api/auth/logout'],
-  ['POST', '/api/auth/code'],
+  ['POST', '/api/pair/web'],
   ['POST', '/api/auth/anon/web'],
-  ['DELETE', '/api/me/sessions'],
   ['DELETE', '/api/me'],
 ])
   for (const [how, cannot] of [
@@ -663,24 +662,11 @@ test('storage is full and /api/campus gives a 401 behind the kept copy: the page
   assert.equal(w.stores.has(w.get('DATA')), false);
 });
 
-for (const isFull of [false, true])
-  test(`/api/me names someone else${isFull ? ' with storage full' : ''}: that answer is passed on${isFull ? '' : ' and kept'}, and nothing of the earlier account is`, async () => {
-    const told = [];
-    const replies = { '/api/me': { email: 'a@u.nus.edu' } };
-    const w = await holdsA({ replies, told });
-    if (isFull) refuses(w, FULL);
-    replies['/api/me'] = { email: 'b@u.nus.edu' };
-    assert.equal((await (await w.dispatch('/api/me').responded).json()).email, 'b@u.nus.edu');
-    assert.deepEqual(told, [{ kind: 'account', isHeard: false }]);
-    assert.equal(await isKept(w, '/api/me/day'), false);
-    assert.equal(await isKept(w, '/api/me'), !isFull);
-  });
-
-const TAGGED = (accountTag, email = null) => ({ '/api/me': { email, accountTag } });
+const TAGGED = (accountTag) => ({ '/api/me': { accountTag } });
 const as = (accountTag) => ({ headers: { 'x-terminus-account': accountTag } });
 const REFUSED = json({ otherAccount: true }, { status: 412 });
-const ownedBy = async (tag, { email = null, told = [] } = {}) => {
-  const replies = TAGGED(tag, email);
+const ownedBy = async (tag, { told = [] } = {}) => {
+  const replies = TAGGED(tag);
   const w = worker({
     fetch: async (req) => {
       const reply = replies[new URL(req.url).pathname] ?? { of: tag };
@@ -693,17 +679,15 @@ const ownedBy = async (tag, { email = null, told = [] } = {}) => {
   return { w, replies, told };
 };
 
-for (const [name, email] of [
-  ['without an email', null],
-  ['with the same email', 'a@u.nus.edu'],
-])
-  test(`/api/me names another account ${name}: nothing of the earlier one is kept`, async () => {
-    const { w, replies, told } = await ownedBy('A', { email });
-    Object.assign(replies, TAGGED('B', email));
-    await w.dispatch('/api/me').responded;
+for (const isFull of [false, true])
+  test(`/api/me names another account${isFull ? ' with storage full' : ''}: that answer is passed on${isFull ? '' : ' and kept'}, and nothing of the earlier account is`, async () => {
+    const { w, replies, told } = await ownedBy('A');
+    if (isFull) refuses(w, FULL);
+    Object.assign(replies, TAGGED('B'));
+    assert.equal((await (await w.dispatch('/api/me').responded).json()).accountTag, 'B');
     assert.deepEqual(told, [{ kind: 'account', isHeard: false }]);
     assert.equal(await isKept(w, '/api/me/day'), false);
-    assert.equal((await (await w.dispatch('/api/me').responded).json()).accountTag, 'B');
+    assert.equal(await isKept(w, '/api/me'), !isFull);
   });
 
 test('a network’s sign-in page in place of /api/me is passed on, and everything stays kept', async () => {
@@ -724,10 +708,10 @@ test('two tabs find another account at once: the pages are told once, and what i
   assert.equal(await isKept(w, '/api/me/day'), false);
 });
 
-test('/api/me names the same account with an email added: everything stays kept', async () => {
+test('/api/me names the same account with something else changed: everything stays kept', async () => {
   const { w, replies, told } = await ownedBy('A');
   const before = await mark(w);
-  Object.assign(replies, TAGGED('A', 'a@u.nus.edu'));
+  replies['/api/me'] = { accountTag: 'A', devices: 2 };
   await w.dispatch('/api/me').responded;
   assert.deepEqual([told, await mark(w)], [[], before]);
   assert.equal(await isKept(w, '/api/me/day'), true);
@@ -764,14 +748,14 @@ const keptOf = async (w) =>
   );
 
 test('a list that says whose it is, asked for by a page that names nobody, is kept as theirs however long before /api/me', async () => {
-  const w = worker({ fetch: async (req) => (req.url.endsWith('/day') ? of('A') : json({ email: null, accountTag: 'A' })) });
+  const w = worker({ fetch: async (req) => (req.url.endsWith('/day') ? of('A') : json({ accountTag: 'A' })) });
   await asks(w, '/api/me/day', 1_000);
   await asks(w, '/api/me', 900_000);
   assert.deepEqual(await keptOf(w), { '/api/me/day': 'A', '/api/me': 'A' });
 });
 
 test('a list that does not say whose it is goes once /api/me names an account, even one asked for in the same moment', async () => {
-  const w = worker({ fetch: async (req) => json(req.url.endsWith('/day') ? { list: 1 } : { email: null, accountTag: 'A' }) });
+  const w = worker({ fetch: async (req) => json(req.url.endsWith('/day') ? { list: 1 } : { accountTag: 'A' }) });
   await asks(w, '/api/me/day', 1_000);
   await asks(w, '/api/me', 1_001);
   assert.deepEqual(await keptOf(w), { '/api/me': 'A' });
@@ -792,7 +776,7 @@ for (const [name, order] of [
     });
     const answers = { '/api/me/day': asks(w, '/api/me/day', 1_000), '/api/me': asks(w, '/api/me', 1_001) };
     for (const path of order) {
-      late[path].release(path === '/api/me' ? json({ email: null, accountTag: 'B' }) : of('A'));
+      late[path].release(path === '/api/me' ? json({ accountTag: 'B' }) : of('A'));
       await answers[path];
     }
     assert.deepEqual(await keptOf(w), { '/api/me': 'B' });
@@ -809,7 +793,7 @@ test('a list of B asked for by a page that names nobody replaces everything kept
 
 test('a 401 asked for before the account was confirmed leaves what is kept of it', async () => {
   const late = held();
-  const w = worker({ fetch: async (req) => (req.url.endsWith('/day') ? late.promise : json({ email: null, accountTag: 'B' })) });
+  const w = worker({ fetch: async (req) => (req.url.endsWith('/day') ? late.promise : json({ accountTag: 'B' })) });
   const day = asks(w, '/api/me/day', 1_000);
   await asks(w, '/api/me', 1_001);
   late.release(json({}, { status: 401 }));
@@ -875,12 +859,10 @@ test('a quick × and Undo are sent in the order they were pressed', async () => 
   assert.deepEqual(sent, ['skipped', 'reset']);
 });
 
-test('open pages are told when the account changes, by the emailed link too, and not when that fails', async () => {
-  const opaque = () => Object.defineProperties(json({}), { type: { value: 'opaqueredirect' }, ok: { value: false } });
+test('open pages are told when the account changes, and not when that fails', async () => {
   for (const [path, answer, kinds] of [
     ['/api/auth/logout', () => json({}), ['account']],
-    ['/auth/verify', opaque, ['account']],
-    ['/api/auth/code', () => json({}, { status: 400 }), []],
+    ['/api/pair/web', () => json({}, { status: 400 }), []],
   ]) {
     const told = [];
     const windows = [{ id: 'a', url: `${ORIGIN}/app/`, postMessage: (x) => told.push(x.kind) }];
@@ -955,13 +937,11 @@ test('/api/me/next: the copies stay apart on a browser whose URLSearchParams has
   await assert.rejects(w.dispatch('/api/me/next?h12=1', en).responded);
 });
 
-test('signing in or out empties the kept replies, and a reply on its way then is not kept', async () => {
+test('pairing or unpairing empties the kept replies, and a reply on its way then is not kept', async () => {
   for (const [method, path] of [
     ['POST', '/api/auth/logout'],
-    ['POST', '/api/auth/code'],
-    ['POST', '/auth/verify'],
+    ['POST', '/api/pair/web'],
     ['POST', '/api/auth/anon/web'],
-    ['DELETE', '/api/me/sessions'],
     ['DELETE', '/api/me'],
   ]) {
     let hang = null;
@@ -1156,7 +1136,7 @@ test('a browser whose storage fails still gets the app, from the network', async
   );
 });
 
-test('signed out, a launch asks the server first, so the app never shows before the sign-in page', async () => {
+test('unpaired, a launch asks the server first, so the app never shows before the start page', async () => {
   const { w, windows, answerWith } = await launched('one');
   await w.dispatch('/api/auth/logout', { method: 'POST' }).responded;
   const redirect = Object.defineProperty(new Response(null, { status: 200 }), 'type', { value: 'opaqueredirect' });
@@ -1168,13 +1148,13 @@ test('signed out, a launch asks the server first, so the app never shows before 
   answerWith(null);
   await w.dispatch('/api/auth/anon/web', { method: 'POST' }).responded;
   answerWith(NEVER);
-  assert.equal(await (await open(w, 'c', windows)).text(), 'one /app/', 'signed in again');
+  assert.equal(await (await open(w, 'c', windows)).text(), 'one /app/', 'paired again');
 });
 
-test('a failed sign-in leaves the launch asking first; an answer for an account ends that', async () => {
+test('a failed pairing leaves the launch asking first; an answer for an account ends that', async () => {
   const { w, stores, answerWith } = await launched('one');
   answerWith(() => json({ error: 'wrong code' }, { status: 401 }));
-  await w.dispatch('/api/auth/code', { method: 'POST' }).responded;
+  await w.dispatch('/api/pair/web', { method: 'POST' }).responded;
   assert.ok(stores.has('signed-out'));
   answerWith(null);
   await w.dispatch('/api/me/next').responded;
@@ -1347,7 +1327,7 @@ test('/api/campus: a 401 behind the kept copy drops what is kept of the account 
   const { w } = await campusKeptFor(2 * HOUR, (req) =>
     /\/api\/campus/.test(req.url) ? json({ error: 'sign in' }, { status: 401 }) : json({ error: 'x' }, { status: 500 }),
   );
-  await (await w.caches.open(w.get('DATA'))).put(`${ORIGIN}/api/me`, json({ email: 'a@u.nus.edu' }));
+  await (await w.caches.open(w.get('DATA'))).put(`${ORIGIN}/api/me`, json({ accountTag: 'A' }));
   const reloaded = [];
   w.ctx.self.clients.matchAll = async () => [{ postMessage: () => reloaded.push(within(w.dispatch('/api/me').responded)) }];
   const { responded, waits } = w.dispatch('/api/campus');

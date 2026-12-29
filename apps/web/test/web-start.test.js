@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import NEW_PROFILE from '../../../fixtures/setup/profile.json' with { type: 'json' };
 import { CAMPUS } from './_campus.mjs';
@@ -10,11 +9,13 @@ import { settle } from './_dom.mjs';
 
 const MADE = {
   ok: true,
-  me: { email: null, anonymous: true, onboarding: 'full', sessionTag: 'anon' },
+  me: { kind: 'web', devices: 1, onboarding: 'full', sessionTag: 'anon', accountTag: 'anon' },
   profile: { version: 1, ...NEW_PROFILE },
   profileVersion: '"0"',
 };
+const SET_UP = { kind: 'web', devices: 1, onboarding: null, accountTag: 'first' };
 const PARTS = ['settings', 'onboarding', 'settings-pages', 'search-box', 'search'];
+const SETTLED = { ...MADE.profile, seen: ['onboarding'] };
 const parts = { fail: false, held: null };
 const broken = { file: null, asked: new Set() };
 registerHooks({
@@ -119,7 +120,7 @@ async function openAccount({
       for (const f of heard) f({ data: { kind: 'campus', status: 401 } });
       await settle(20);
     },
-    tapStart: () => click($('.signin-alt .link-btn')),
+    tapStart: () => click($('.welcome .btn.accent')),
     next: () => click($('.ob-actions .ob-next')),
     skipLink: () => $('.ob-top .link-btn'),
     heading: () => $('.onboard h1')?.textContent ?? null,
@@ -140,13 +141,13 @@ const walkSeven = async () => {
 };
 const landed = async (s) => s.accounts().at(-1).answer(MADE, 201);
 const saved = (put, version = 1) => put.answer({ ...put.body }, 200, { etag: `"${version}"` });
-const OFFLINE = "Couldn't create your account. Couldn't reach terminus. Check your connection.";
+const OFFLINE = "Couldn't start. Couldn't reach terminus. Check your connection.";
 
 test('setup is on screen at the tap, with the account still being made', async () => {
   const s = await openAccount();
   await s.tapStart();
   assert.equal(s.heading(), 'Where do you live?');
-  assert.equal(s.$('.signin:not([inert])'), null, 'the form is gone at the tap, and only its picture is left to move off');
+  assert.equal(s.$('.welcome:not([inert])'), null, 'the form is gone at the tap, and only its picture is left to move off');
   assert.equal(s.accounts().length, 1);
   assert.deepEqual(s.pages(), ['/api/me', '/api/auth/anon/web'], 'and nothing else asked for');
   await landed(s);
@@ -154,7 +155,7 @@ test('setup is on screen at the tap, with the account still being made', async (
   assert.equal(s.campus().length, 1);
   assert.equal(s.puts().length, 0);
   await pass(444);
-  assert.equal(s.$('.signin'), null);
+  assert.equal(s.$('.welcome'), null);
   assert.deepEqual(s.registered, ['/sw.js']);
 });
 
@@ -261,7 +262,7 @@ test('the second tap of a double tap on the start link is not taken by what come
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
   await s.click(s.$('.ob-back'));
-  s.$('.signin-alt .link-btn').click();
+  s.$('.welcome .btn.accent').click();
   await settle(20);
   const hall = s.$('.ob-common .ob-tile');
   hall.click();
@@ -293,7 +294,7 @@ test('Skip setup on the first step, with the account still being made, saves onc
 });
 
 test('someone already set up, passing through on the way to the app, is not told Now comes after setup', async () => {
-  const s = await openAccount({ me: EMAIL });
+  const s = await openAccount({ me: SET_UP });
   await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
   await s.campus()[0].answer(CAMPUS);
   await settle(20);
@@ -301,16 +302,9 @@ test('someone already set up, passing through on the way to the app, is not told
   assert.equal(s.arriving(), null);
 });
 
-test('the sign-in form is styled by class alone, since its picture carries no ids', async () => {
-  const s = await openAccount();
-  const ids = [...document.querySelectorAll('.signin [id]')].map((el) => el.id);
-  assert.ok(ids.includes('sent-step'));
-  const css = readFileSync(new URL('../public/account/account.css', import.meta.url), 'utf8');
-  assert.deepEqual(
-    ids.filter((id) => css.includes(`#${id} `) || css.includes(`#${id}:`) || css.includes(`#${id},`) || css.includes(`#${id}.`)),
-    [],
-  );
-  assert.ok(s.$('.signin .sent-step'));
+test('the start page carries no ids, since the picture that moves off is a copy of it', async () => {
+  await openAccount();
+  assert.equal(document.querySelectorAll('.welcome [id]').length, 0);
 });
 
 test('with reduced motion asked for, the form and a step change at once and leave no picture', async () => {
@@ -320,10 +314,10 @@ test('with reduced motion asked for, the form and a step change at once and leav
     addEventListener() {},
     removeEventListener() {},
   });
-  s.$('.signin-alt .link-btn').click();
+  s.$('.welcome .btn.accent').click();
   await settle(20);
   assert.equal(s.heading(), 'Where do you live?');
-  assert.equal(s.$('.signin'), null);
+  assert.equal(s.$('.welcome'), null);
   await pass(300);
   s.$('.ob-actions .ob-next').click();
   await settle(20);
@@ -333,7 +327,7 @@ test('with reduced motion asked for, the form and a step change at once and leav
 
 for (const [name, fail, reason] of [
   ['offline', (x) => x.fails(), OFFLINE],
-  ['a server error', (x) => x.answer({ error: 'something broke' }, 500), "Couldn't create your account. Something broke."],
+  ['a server error', (x) => x.answer({ error: 'something broke' }, 500), "Couldn't start. Something broke."],
 ])
   test(`${name}: the step and the choices stay, and Try again makes one more call`, async () => {
     const s = await openAccount();
@@ -357,10 +351,10 @@ test('too many attempts: the same, and for the next minute Try again asks the se
   const s = await openAccount();
   await s.tapStart();
   await s.accounts()[0].answer({ error: 'too many attempts, try again in a minute' }, 429, { 'retry-after': '60' });
-  assert.equal(s.trouble(), "Couldn't create your account. Too many attempts, try again in a minute.Try again");
+  assert.equal(s.trouble(), "Couldn't start. Too many attempts, try again in a minute.Try again");
   await s.again();
   assert.equal(s.accounts().length, 1);
-  assert.equal(s.trouble(), "Couldn't create your account. terminus is busy. Try again in a minute.Try again");
+  assert.equal(s.trouble(), "Couldn't start. terminus is busy. Try again in a minute.Try again");
 });
 
 test('the list of halls says what it waits for after 3 s, until the step is left', async () => {
@@ -368,7 +362,7 @@ test('the list of halls says what it waits for after 3 s, until the step is left
   await s.tapStart();
   await drawn();
   await pass(3_000);
-  assert.equal(waitLine(s), 'Still making your account…');
+  assert.equal(waitLine(s), 'Still starting…');
   await s.next();
   await drawn();
   assert.equal(waitLine(s), '');
@@ -442,7 +436,7 @@ for (const [name, reach, button, saves] of [
     await pass(2_750);
     assert.equal(waitLine(s), '');
     await pass(100);
-    assert.equal(waitLine(s), 'Still making your account…');
+    assert.equal(waitLine(s), 'Still starting…');
     await pass(17_000);
     assert.equal(s.heading(), step);
     assert.equal(s.accounts().length, 1);
@@ -463,165 +457,247 @@ for (const [name, reach, button, saves] of [
     );
   });
 
-test('an email goes at the tap, and a refusal is said on the form with the address kept', async () => {
-  const s = await openAccount();
-  const box = s.$('#login-email');
-  box.value = 'a@u.nus.edu';
-  box.dispatchEvent(new Event('input', { bubbles: true }));
-  await settle();
-  const send = async () => {
-    box.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await settle(20);
-  };
-  await send();
-  const emails = () => s.of('/api/auth/login');
-  assert.deepEqual(
-    emails().map(({ body }) => body),
-    [{ email: 'a@u.nus.edu', next: '/app/' }],
-  );
-  assert.equal(s.$('.signin-form .btn').textContent, 'Sending…');
-  await emails()[0].answer({ error: 'something broke' }, 500);
-  assert.equal(s.$('#login-error').textContent, 'Something broke.');
-  assert.equal(box.value, 'a@u.nus.edu');
-  await send();
-  await emails()[1].answer({ ok: true });
-  assert.equal(s.$('#sent-step').hidden, false);
-});
-
-async function codeAsked(s, reply) {
-  const email = s.$('#login-email');
-  email.value = 'a@u.nus.edu';
-  email.dispatchEvent(new Event('input', { bubbles: true }));
-  await settle();
-  email.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await settle(20);
-  await s.of('/api/auth/login')[0].answer(reply);
-}
-
-test('while sign-in emails are turned away, the page says a code may not come and how else to get in', async () => {
-  const s = await openAccount();
-  await codeAsked(s, { ok: true, busy: true });
-  assert.match(s.$('#sent-hint').textContent, /^Sign-in emails are busy, so a code may not reach a@u\.nus\.edu\./);
-  assert.match(s.$('.signin-other').textContent, /Pair with a code instead/);
-  await s.click(s.$('.signin-other .link-btn'));
-  assert.equal(s.heading(), 'Where do you live?');
-  assert.equal(s.accounts().length, 1);
-});
-
-test('a start that failed on the code page is not said again on the email form', async () => {
-  parts.fail = true;
-  try {
-    const s = await openAccount();
-    await codeAsked(s, { ok: true, busy: true });
-    await s.click(s.$('.signin-other .link-btn'));
-    assert.match(s.$('.signin-other .form-error').textContent, /Couldn't reach terminus/);
-    await s.click(s.$('#sent-step .btn.ghost'));
-    assert.equal(s.$('#sent-step').hidden, true);
-    assert.equal(s.$('#login-error').textContent, '');
-  } finally {
-    parts.fail = false;
-  }
-});
-
-test('a start that fails after the code page was left is not said on the email form', async () => {
-  parts.fail = true;
-  try {
-    const s = await openAccount();
-    await codeAsked(s, { ok: true, busy: true });
-    s.$('.signin-other .link-btn').click();
-    s.$('#sent-step .btn.ghost').click();
-    await settle(20);
-    await pass(300);
-    assert.equal(s.$('#sent-step').hidden, true);
-    assert.equal(s.$('#login-error').textContent, '');
-    await s.tapStart();
-    assert.match(s.$('#login-error').textContent, /Couldn't reach terminus/);
-  } finally {
-    parts.fail = false;
-  }
-});
-
-const SIGNED_IN = { email: 'a@u.nus.edu', anonymous: false, onboarding: null, sessionTag: 'a' };
-
-test('parts from another version load the page again, once, and not while the sign-in form is only getting ready', async () => {
+test('parts from another version load the page again, once, and not while the start page is only getting ready', async () => {
   parts.fail = 'another version';
   try {
     const s = await openAccount();
     assert.equal(s.reloads(), 0, 'nothing was asked for yet');
     await s.tapStart();
-    assert.deepEqual([s.reloads(), s.$('#login-error').textContent, s.accounts().length], [1, '', 0]);
+    assert.deepEqual([s.reloads(), s.$('.welcome .form-error').textContent, s.accounts().length], [1, '', 0]);
     const again = await openAccount({ isReloaded: true });
     await again.tapStart();
     assert.equal(again.reloads(), 0, 'it did not help the first time');
-    assert.match(again.$('#login-error').textContent, /Couldn't reach terminus/);
+    assert.match(again.$('.welcome .form-error').textContent, /Couldn't reach terminus/);
   } finally {
     parts.fail = false;
   }
 });
 
-test('signed in, parts from another version load the page again, and one that opens may do so at the next deploy', async () => {
+test('with a timetable, parts from another version load the page again, and one that opens may do so at the next deploy', async () => {
   parts.fail = 'another version';
   try {
-    const s = await openAccount({ search: '', me: SIGNED_IN });
+    const s = await openAccount({ search: '', me: { ...SET_UP, sessionTag: 'a' } });
     for (const one of s.asked) await one.answer?.(one.path === '/api/campus' ? CAMPUS : { version: 1, ...NEW_PROFILE });
     assert.equal(s.reloads(), 1);
   } finally {
     parts.fail = false;
   }
-  const s = await openAccount({ search: '', me: SIGNED_IN, isReloaded: true });
+  const s = await openAccount({ search: '', me: { ...SET_UP, sessionTag: 'a' }, isReloaded: true });
   await settle(20);
   assert.deepEqual([s.reloads(), history.state.isReloaded], [0, false]);
 });
 
-for (const busy of [false, undefined])
-  test(`at other times it says the code was sent, and nothing of other ways (busy: ${busy})`, async () => {
-    const s = await openAccount();
-    await codeAsked(s, { ok: true, busy });
-    assert.match(s.$('#sent-hint').textContent, /^We sent a code to a@u\.nus\.edu\./);
-    assert.equal(s.$('.signin-other'), null);
-  });
-
-async function codeTyped(s, reply, status = 200) {
-  await codeAsked(s, { ok: true, busy: false });
-  s.asked.length = 0;
-  const code = s.$('#code-input');
-  code.value = '472958';
-  code.dispatchEvent(new Event('input', { bubbles: true }));
+const CODE = 'ABC234';
+const PHONE = { name: 'Sam’s phone', platform: 'ios', paired: false };
+const WRONG = { error: 'that code is wrong or has expired' };
+const FULL = { error: 'that timetable is already on 5 devices, the most there can be; remove one in Devices first' };
+const checks = (s) => s.of('/api/pair/check');
+const pairings = (s) => s.of('/api/pair/web');
+const ghost = (s) => s.$('.welcome .btn.ghost');
+const joinHeading = (s) => s.$('.join h1').textContent;
+const joinError = (s) => s.$('.join .form-error').textContent;
+const pairButton = (s) => s.$('.join .btn.accent');
+const typeInto = async (s, text) => {
+  const box = s.$('#pair-code');
+  box.value = text;
+  box.dispatchEvent(new Event('input', { bubbles: true }));
   await settle(20);
-  await s.of('/api/auth/code')[0].answer(reply, status);
-  await pass(1_000);
+};
+const typeCode = async (s, text = CODE) => {
+  await s.click(ghost(s));
+  await typeInto(s, text);
+};
+const answersAs = (s, me) => (s.now.me = me);
+
+async function openFree({ me = null, ...options } = {}) {
+  const now = { me };
+  const reply = async () => (now.me ? Response.json(now.me) : Response.json({ error: 'Sign in' }, { status: 401 }));
+  return Object.assign(await openAccount({ ...options, me: reply }), { now });
 }
-const HELD = { ok: true, me: { email: 'a@u.nus.edu', onboarding: null }, profile: { version: 1, clock: '12' }, profileVersion: '"5"' };
+async function atConfirm(options) {
+  const s = await openFree(options);
+  await typeCode(s);
+  await checks(s)[0].answer(PHONE);
+  s.asked.length = 0;
+  return s;
+}
 
-for (const search of ['?next=/app/', '?add=1&next=/app/'])
-  test(`the sixth digit goes straight to the app, with one request from this page (${search})`, async () => {
-    const s = await openAccount({ search });
-    localStorage.setItem('terminus.clock', '24');
-    await codeTyped(s, HELD);
-    assert.deepEqual(s.pages(), ['/api/auth/code']);
-    assert.equal(s.left(), '/app/');
-    assert.ok(s.arriving(), 'and Now is told it comes after a sign-in');
-    assert.equal(s.reloads(), 0);
-    assert.equal(localStorage.getItem('terminus.clock'), '12', 'the first card is in the account’s clock');
-  });
+test('the start page has two ways in and says what neither asks for', async () => {
+  const s = await openAccount();
+  assert.deepEqual(
+    [...document.querySelectorAll('.welcome button')].map((x) => x.textContent),
+    ['Start', 'Pair with a code'],
+  );
+  assert.match(s.$('.welcome').textContent, /No account, no email\./);
+  assert.equal(document.querySelector('input'), null);
+});
 
-for (const [who, search, reply] of [
-  ['someone new, who has setup to do', '?next=/app/', { ...HELD, me: { ...HELD.me, onboarding: 'full' } }],
-  ['someone signing in to Settings', '', HELD],
-  ['a reply from a server before this', '?next=/app/', { ok: true }],
-])
-  test(`${who}: the page loads again, as it did, and asks nothing first`, async () => {
-    const s = await openAccount({ search });
-    await codeTyped(s, reply);
-    assert.deepEqual([s.pages(), s.reloads(), s.left()], [['/api/auth/code'], 1, null]);
-  });
+test('a browser removed from its timetable forgets what it kept, says what happened, and says it once', async () => {
+  const s = await openFree({ said: 'first' });
+  localStorage.setItem('pinned-count', '2');
+  assert.match(s.$('.welcome [role="status"]').textContent, /^This browser is no longer paired\./);
+  assert.doesNotMatch(s.$('.welcome').textContent, /No account, no email/);
+  assert.equal(localStorage.getItem('terminus.account'), '');
+  const again = await openAccount({ said: localStorage.getItem('terminus.account') });
+  assert.equal(again.$('.welcome [role="status"]'), null);
+});
+
+test('a code is checked at its sixth letter and nothing changes until Pair is tapped; then the browser opens on that timetable', async () => {
+  const s = await openFree();
+  localStorage.setItem('terminus.clock', '24');
+  await typeCode(s, 'abc-23');
+  assert.equal(checks(s).length, 0);
+  await typeInto(s, 'abc-234');
+  assert.deepEqual(
+    checks(s).map((x) => x.body),
+    [{ code: CODE }],
+  );
+  await checks(s)[0].answer(PHONE);
+  assert.equal(joinHeading(s), 'Pair with Sam’s phone?');
+  assert.doesNotMatch(s.$('.join').textContent, /Pairing replaces/, 'nothing here to replace');
+  await pass(60_000);
+  assert.equal(pairings(s).length, 0);
+  pairButton(s).click();
+  await settle(20);
+  assert.deepEqual(
+    pairings(s).map((x) => x.body),
+    [{ code: CODE }],
+  );
+  answersAs(s, SET_UP);
+  await pairings(s)[0].answer({ ok: true });
+  await s.reads()[0].answer({ ...SETTLED, clock: '12' });
+  assert.equal(s.left(), '/app/');
+  assert.ok(s.arriving());
+  assert.equal(localStorage.getItem('terminus.account'), 'first');
+  assert.equal(localStorage.getItem('terminus.clock'), '12', 'the first card is in that timetable’s clock');
+  assert.equal(s.of('/api/auth/logout').length, 0);
+});
+
+test('a timetable not set up yet opens its setup', async () => {
+  const s = await atConfirm();
+  pairButton(s).click();
+  await settle(20);
+  answersAs(s, { ...SET_UP, onboarding: 'full' });
+  await pairings(s)[0].answer({ ok: true });
+  await s.reads()[0].answer(MADE.profile);
+  assert.equal(s.left(), '/account/?next=/app/');
+});
+
+test('pairing over a setup begun here says it will be replaced', async () => {
+  const s = await openFree();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.pickHome();
+  await atHistory(() => history.back());
+  for (const put of s.puts()) await saved(put);
+  await typeCode(s);
+  await checks(s)[0].answer(PHONE);
+  assert.match(s.$('.join').textContent, /Pairing replaces the timetable in this browser/);
+});
+
+test('a code from a device this browser already shares with goes no further', async () => {
+  const s = await openFree();
+  await typeCode(s);
+  await checks(s)[0].answer({ ...PHONE, paired: true });
+  assert.equal(joinHeading(s), 'Already paired');
+  assert.equal(document.querySelector('.join button'), null);
+  assert.equal(s.$('.join a').getAttribute('href'), '/app/');
+  assert.equal(pairings(s).length, 0);
+});
 
 test('a wrong code stays on the page, with the box ready for another', async () => {
-  const s = await openAccount();
-  await codeTyped(s, { error: 'that code did not work: check it, or use the link in the email' }, 400);
-  assert.deepEqual([s.reloads(), s.left()], [0, null]);
-  assert.equal(s.$('#code-error').textContent, 'That code did not work: check it, or use the link in the email.');
-  assert.equal(s.$('#sent-step .btn.accent').disabled, false);
+  const s = await openFree();
+  await typeCode(s);
+  await checks(s)[0].answer(WRONG, 400);
+  assert.equal(joinError(s), 'That code is wrong or has expired.');
+  assert.equal(document.activeElement, s.$('#pair-code'));
+  await typeInto(s, 'ABC235');
+  assert.equal(checks(s).length, 2);
+});
+
+test('a timetable that is full says so, and the browser keeps what it had', async () => {
+  const s = await atConfirm();
+  pairButton(s).click();
+  await settle(20);
+  await pairings(s)[0].answer(FULL, 409);
+  assert.match(joinError(s), /^That timetable is already on 5 devices/);
+  assert.equal(joinHeading(s), 'Pair with Sam’s phone?', 'still there to try once one is removed');
+  assert.equal(pairButton(s).disabled, false);
+  assert.equal(s.left(), null);
+});
+
+test('a code that runs out before Pair is tapped goes back to the box', async () => {
+  const s = await atConfirm();
+  pairButton(s).click();
+  await settle(20);
+  await pairings(s)[0].answer(WRONG, 400);
+  assert.equal(joinHeading(s), 'Pair with a code');
+  assert.equal(joinError(s), 'That code is wrong or has expired.');
+});
+
+test('two taps on Pair, or a Cancel while it waits, make one pairing', async () => {
+  const s = await atConfirm();
+  const [pair, cancel] = [pairButton(s), ghost(s)];
+  pair.click();
+  pair.click();
+  await settle(20);
+  assert.deepEqual([pair.disabled, cancel.disabled], [true, true]);
+  pair.click();
+  cancel.click();
+  await settle(20);
+  await pass(30_000);
+  assert.equal(pairings(s).length, 1);
+  assert.equal(s.$('.join h1').textContent, 'Pair with Sam’s phone?');
+});
+
+test('a pairing whose reply is lost, though the browser did move, opens the new timetable', async () => {
+  const s = await atConfirm();
+  pairButton(s).click();
+  await settle(20);
+  answersAs(s, SET_UP);
+  await pairings(s)[0].fails();
+  await s.reads()[0].answer(SETTLED);
+  assert.equal(s.left(), '/app/');
+  assert.equal(pairings(s).length, 1, 'the spent code is not sent again');
+});
+
+test('a pairing that never reached the server says so, and Pair tries again', async () => {
+  const s = await atConfirm();
+  pairButton(s).click();
+  await settle(20);
+  await pairings(s)[0].fails();
+  assert.equal(joinError(s), "Couldn't reach terminus. Check your connection.");
+  assert.equal(s.left(), null);
+  pairButton(s).click();
+  await settle(20);
+  assert.equal(pairings(s).length, 2);
+});
+
+test('a lost reply that nothing could check at the time is settled at the next tap, not paired again', async () => {
+  const s = await atConfirm();
+  pairButton(s).click();
+  await settle(20);
+  await pairings(s)[0].fails();
+  assert.ok(joinError(s));
+  answersAs(s, SET_UP);
+  pairButton(s).click();
+  await settle(20);
+  await s.reads()[0].answer(SETTLED);
+  assert.equal(s.left(), '/app/');
+  assert.equal(pairings(s).length, 1);
+});
+
+test('a late reply still opens the new timetable, once', async () => {
+  const s = await atConfirm();
+  pairButton(s).click();
+  await settle(20);
+  await pass(15_000);
+  assert.equal(pairButton(s).textContent, 'Pairing…');
+  answersAs(s, SET_UP);
+  await pairings(s)[0].answer({ ok: true });
+  await s.reads()[0].answer(SETTLED);
+  assert.deepEqual([s.left(), pairings(s).length], ['/app/', 1]);
 });
 
 test('Skip setup held, then failed: the steps are back as they were, with the choices made before', async () => {
@@ -696,7 +772,7 @@ test('an import waiting for the account says so, and does not move a step that w
   assert.equal(stepsInert(s), false);
   await drawn();
   await pass(3_000);
-  assert.equal(waitLine(s), 'Still making your account…');
+  assert.equal(waitLine(s), 'Still starting…');
   assert.equal(fieldButton(s).textContent, 'Importing…');
   assert.equal(s.imports().length, 0);
   await s.click(s.$('.ob-back'));
@@ -866,7 +942,7 @@ test('setup that has not loaded at the tap leaves the form, and says why', async
   parts.fail = true;
   const s = await openAccount();
   await s.tapStart();
-  assert.equal(s.$('#login-error').textContent, "Couldn't reach terminus. Check your connection.");
+  assert.equal(s.$('.welcome .form-error').textContent, "Couldn't reach terminus. Check your connection.");
   assert.equal(s.accounts().length, 0);
   parts.fail = false;
   await s.tapStart();
@@ -900,7 +976,6 @@ test('the marks: the first step ends its wait before the account, which has its 
   assert.deepEqual(marks(), ['start_tap_next_screen', 'start_account_ready']);
 });
 
-const EMAIL = { email: 'a@u.nus.edu', anonymous: false, onboarding: null };
 const A_HOME = { ...MADE.profile, version: 4, home: { stops: ['PGPR', 'PGP'], residence: 'PGP' }, walkPace: 'fast' };
 const chosenHome = () => document.querySelectorAll('.ob-tile[aria-checked="true"]').length;
 const previewText = () => document.querySelector('.side-preview')?.textContent ?? '';
@@ -937,9 +1012,9 @@ for (const [name, open] of [
     },
   ],
   [
-    'signed in by email',
+    'set up already',
     async () => {
-      const s = await openAccount({ search: '', me: EMAIL });
+      const s = await openAccount({ search: '', me: SET_UP });
       await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
       await s.campus()[0].answer(CAMPUS);
       await drawn();
@@ -976,7 +1051,7 @@ test('word that a session ended leaves the form and setup alone while this page 
 const ENDED = 'terminus.ended';
 const inTab = () => (sessionStorage.getItem(ENDED) ? { [ENDED]: sessionStorage.getItem(ENDED) } : {});
 const openSettings = async (options) => {
-  const s = await openAccount({ search: '', me: EMAIL, ...options });
+  const s = await openAccount({ search: '', me: SET_UP, ...options });
   await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
@@ -995,18 +1070,18 @@ test('an account that still answers after its session ended reloads the page onc
   await drawn();
   assert.equal(second.reloads(), 0);
   assert.equal(second.$('#app'), null, 'nothing of the account stays on screen');
-  assert.equal(second.$('.signin'), null, 'and no other account can be made on top of it');
-  assert.match(second.$('#root').textContent, /^You’re signed out\. Sign in again$/);
+  assert.equal(second.$('.welcome'), null, 'and no other account can be made on top of it');
+  assert.match(second.$('#root').textContent, /^This browser is no longer paired\. Start again$/);
 });
 
 test('word that the session ended, while the page still loads the account, is not covered by what loads', async () => {
-  const s = await openAccount({ search: '', me: EMAIL, tab: { [ENDED]: '1' } });
+  const s = await openAccount({ search: '', me: SET_UP, tab: { [ENDED]: '1' } });
   await s.endedElsewhere();
   await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
   assert.equal(s.$('#app'), null);
-  assert.match(s.$('#root').textContent, /You’re signed out/);
+  assert.match(s.$('#root').textContent, /This browser is no longer paired/);
 });
 
 test('once the form has been shown, the next account made in the tab can end the same way', async () => {
@@ -1025,7 +1100,7 @@ test('with storage blocked nothing can count the reloads, so there are none', as
   await s.endedElsewhere();
   await drawn();
   assert.equal(s.reloads(), 0);
-  assert.match(s.$('#root').textContent, /You’re signed out/);
+  assert.match(s.$('#root').textContent, /This browser is no longer paired/);
 });
 
 const atHistory = async (move) => {
@@ -1053,10 +1128,10 @@ test('the browser’s Back goes to the step before, and Forward stays so no choi
   assert.equal(s.left(), null);
 });
 
-test('a page opened on a step an earlier setup left goes back over the steps before sign-in shows', async () => {
+test('a page opened on a step an earlier setup left goes back over the steps before the start page shows', async () => {
   const s = await openAccount({ steps: 2 });
   await atHistory(() => {});
-  assert.ok(s.$('.signin'));
+  assert.ok(s.$('.welcome'));
   assert.equal(inHistory(), 0);
   await s.tapStart();
   assert.equal(s.heading(), 'Where do you live?');
@@ -1120,13 +1195,13 @@ test('Back on the first question and a second start share the unfinished account
   await s.tapStart();
   assert.ok(s.$('.ob-back'));
   await s.click(s.$('.ob-back'));
-  assert.ok(s.$('#login-email'));
+  assert.ok(s.$('.welcome .btn.ghost'));
   assert.equal(s.heading(), null);
   await s.tapStart();
   assert.equal(s.accounts().length, 1);
   await atHistory(() => history.back());
   await landed(s);
-  assert.ok(s.$('#login-email'), 'the late reply does not take us back into setup');
+  assert.ok(s.$('.welcome .btn.ghost'), 'the late reply does not take us back into setup');
   await atHistory(() => history.forward());
   assert.equal(s.heading(), null);
   await s.tapStart();
@@ -1135,7 +1210,7 @@ test('Back on the first question and a second start share the unfinished account
   assert.equal(s.puts().length, 0);
 });
 
-test('returning to the form keeps choices and an unsubmitted timetable link through a wrong code', async () => {
+test('returning to the start page keeps choices and an unsubmitted timetable link through a wrong code', async () => {
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
@@ -1145,75 +1220,59 @@ test('returning to the form keeps choices and an unsubmitted timetable link thro
   await saved(s.puts()[0]);
   await typeLink(s);
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
-  assert.equal(s.$('.signin-alt button')?.textContent, 'Resume setup');
-  await codeTyped(s, { error: 'wrong code' }, 400);
-  await s.click(s.$('#sent-step .btn.ghost'));
+  assert.equal(s.$('.welcome .btn.accent').textContent, 'Resume setup');
+  await typeCode(s);
+  await checks(s)[0].answer(WRONG, 400);
+  await s.click(ghost(s));
   await s.tapStart();
   assert.equal(chosenHome(), 1);
   await s.next();
   assert.equal(s.$('#ob-share').value, LINK);
-  assert.equal(s.accounts().length, 0, 'no new account after entering a code');
+  assert.equal(s.accounts().length, 1, 'no new timetable after entering a code');
 });
 
-test('an anonymous creation limit still lets someone request a sign-in email after Back', async () => {
+test('a limit on new timetables still lets someone pair after Back', async () => {
   const s = await openAccount();
   await s.tapStart();
   await s.accounts()[0].answer({ error: 'too many attempts' }, 429, { 'retry-after': '60' });
   await atHistory(() => history.back());
-  assert.ok(s.$('#login-email'));
-  await codeAsked(s, { ok: true });
-  assert.equal(s.$('#sent-step').hidden, false);
+  await typeCode(s);
+  await checks(s)[0].answer(PHONE);
+  assert.equal(joinHeading(s), 'Pair with Sam’s phone?');
   assert.equal(s.accounts().length, 1);
 });
 
-test('a backed-out setup waits for creation and saves before sending a sign-in link', async () => {
+test('a backed-out setup waits for creation and saves before it checks a code', async () => {
   const s = await openAccount();
   await s.tapStart();
   await walkSeven();
   await s.next();
   await atHistory(() => history.back());
   await atHistory(() => history.back());
-  const input = s.$('#login-email');
-  assert.ok(input);
-  input.value = 'a@u.nus.edu';
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await settle();
-  input.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await settle(20);
-  const requests = () => s.of('/api/auth/login').length;
-  assert.equal(requests(), 0);
+  await typeCode(s);
+  assert.equal(checks(s).length, 0);
   await landed(s);
-  assert.equal(requests(), 0);
+  assert.equal(checks(s).length, 0);
   await saved(s.puts()[0]);
-  assert.equal(requests(), 1);
+  assert.equal(checks(s).length, 1);
 });
 
-const submitEmail = async (s) => {
-  const input = s.$('#login-email');
-  input.value = 'a@u.nus.edu';
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await settle();
-  input.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await settle(20);
-};
-const logins = (s) => s.of('/api/auth/login').length;
-
-test('a sign-in link from a backed-out setup waits for an import tapped before the account was made', async () => {
+test('a code typed after a backed-out setup waits for an import tapped before the timetable was made', async () => {
   const s = await openAccount();
   await s.tapStart();
   await s.next();
   await typeLink(s);
   await s.click(fieldButton(s));
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
-  await submitEmail(s);
+  await typeCode(s);
   await landed(s);
   for (const put of s.puts()) await saved(put);
   assert.equal(s.imports().length, 1);
-  assert.equal(logins(s), 0);
+  assert.equal(checks(s).length, 0);
   await s.imports()[0].answer({ error: 'that link has no classes' }, 400);
   await settle(20);
-  assert.equal(logins(s), 1, 'a failed import does not stop the email');
-  assert.equal(s.$('#login-error').textContent, '');
+  assert.equal(checks(s).length, 1, 'a failed import does not stop the pairing');
+  assert.equal(joinError(s), '');
 });
 
 const setupTab = () => ({ 'terminus.setup': sessionStorage.getItem('terminus.setup') });
@@ -1246,7 +1305,7 @@ test('a different web session ignores both active and paused setup in the same t
   await atHistory(() => history.back());
   const paused = setupTab();
   for (const tab of [active, paused]) {
-    for (const account of [EMAIL, MADE.me]) {
+    for (const account of [SET_UP, MADE.me]) {
       const me = { ...account, onboarding: null, sessionTag: 'another' };
       const again = await openAccount({ me, tab });
       await again.reads()[0].answer(A_HOME, 200, { etag: '"4"' });
@@ -1258,29 +1317,6 @@ test('a different web session ignores both active and paused setup in the same t
   }
 });
 
-test('a new email added to a backed-out setup carries on with setup, with no Back to the form', async () => {
-  for (const search of ['?next=/app/', '']) {
-    const s = await openAccount({ search });
-    await s.tapStart();
-    await landed(s);
-    await s.campus()[0].answer(CAMPUS);
-    await s.pickHome();
-    await s.next();
-    for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
-    for (let i = 0; i < 2; i++) await atHistory(() => history.back());
-    const home = s.puts().at(-1).body;
-    const me = { ...EMAIL, sessionTag: 'signed' };
-    await codeTyped(s, { ok: true, me, profile: home, profileVersion: '"3"' });
-    assert.deepEqual([s.left(), s.reloads()], [null, 1]);
-    const again = await openAccount({ search, me, tab: setupTab() });
-    await again.reads()[0].answer(home, 200, { etag: '"3"' });
-    await again.campus()[0].answer(CAMPUS);
-    await drawn();
-    assert.equal(again.heading(), 'Where do you live?');
-    assert.equal(again.$('.ob-back'), null);
-  }
-});
-
 test('a home chosen and left without Continue is saved on the way back to the form', async () => {
   const s = await openAccount();
   await s.tapStart();
@@ -1289,7 +1325,7 @@ test('a home chosen and left without Continue is saved on the way back to the fo
   await s.pickHome();
   assert.equal(s.puts().length, 0);
   await atHistory(() => history.back());
-  assert.ok(s.$('#login-email'));
+  assert.ok(s.$('.welcome .btn.ghost'));
   assert.equal(s.puts().length, 1);
   assert.ok(s.puts()[0].body.home.stops.length > 0);
   await saved(s.puts()[0]);
@@ -1308,26 +1344,26 @@ test('a walk time alone is not setup to resume, before a reload or after', async
   await s.next();
   await saved(s.puts()[0]);
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
-  assert.equal(s.$('.signin-alt .link-btn').textContent, 'Use terminus in this browser only');
+  assert.equal(s.$('.welcome .btn.accent').textContent, 'Start');
 
   const again = await openAccount({ me: { ...MADE.me, onboarding: null }, tab: setupTab() });
   await again.reads()[0].answer(s.puts()[0].body, 200, { etag: '"1"' });
   await again.campus()[0].answer(CAMPUS);
   await drawn();
-  assert.equal(again.$('.signin-alt .link-btn').textContent, 'Use terminus in this browser only');
+  assert.equal(again.$('.welcome .btn.accent').textContent, 'Start');
   await again.tapStart();
   assert.equal(walkBox().value, '7');
   assert.equal(again.accounts().length, 0);
 });
 
-test('first email setup has no Back to sign-in and survives a reload after saving home', async () => {
-  const me = { ...EMAIL, sessionTag: 'signed' };
+test('setup met on opening the page can go Back to the start page, and survives a reload after saving home', async () => {
+  const me = { ...SET_UP, sessionTag: 'here' };
   const s = await openAccount({ me: { ...me, onboarding: 'full' } });
   await s.reads()[0].answer(MADE.profile, 200, { etag: '"0"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
   assert.equal(s.heading(), 'Where do you live?');
-  assert.equal(s.$('.ob-back'), null);
+  assert.ok(s.$('.ob-back'));
   await s.pickHome();
   await s.next();
   await saved(s.puts()[0]);
@@ -1336,52 +1372,50 @@ test('first email setup has no Back to sign-in and survives a reload after savin
   await again.campus()[0].answer(CAMPUS);
   await drawn();
   assert.equal(again.heading(), 'Where do you live?');
-  assert.equal(again.$('.ob-back'), null);
+  assert.ok(again.$('.ob-back'));
 });
 
 const otherTabShows = async (account) => {
   window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: account }));
   await settle(20);
 };
-const SETTLED = { ...MADE.profile, seen: ['onboarding'] };
-
 test('the account page reloads when another tab shows the browser on another account, and only then', async () => {
-  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const me = { ...SET_UP };
   const s = await openAccount({ search: '', me });
   await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
-  assert.equal(localStorage.getItem('terminus.account'), 'first+');
+  assert.equal(localStorage.getItem('terminus.account'), 'first');
   document.dispatchEvent(new Event('visibilitychange'));
   window.dispatchEvent(new Event('focus'));
-  await otherTabShows('first+');
-  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'added-places', newValue: 'second+' }));
+  await otherTabShows('first');
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'added-places', newValue: 'second' }));
   await settle(20);
   assert.deepEqual(
     [s.of('/api/me').length, s.reloads()],
     [2, 0],
     'coming back to this tab asks once, and the same account in another tab asks nothing',
   );
-  await otherTabShows('second+');
+  await otherTabShows('second');
   assert.equal(s.reloads(), 1);
-  await otherTabShows('third+');
+  await otherTabShows('third');
   assert.equal(s.reloads(), 1, 'not over and over while it still shows the same account');
 });
 
 for (const [name, live, reloads, words] of [
-  ['the same account', 'first', 0, 'first+'],
-  ['another account', 'second', 1, 'live+'],
+  ['the same account', 'first', 0, 'first'],
+  ['another account', 'second', 1, 'live'],
 ])
   test(`the account page opened on a kept answer says nothing to the other tabs, and once live finds ${name}`, async () => {
-    const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+    const me = { ...SET_UP };
     const meHeaders = { 'x-terminus-cached': '1' };
-    const s = await openAccount({ search: '', me, meHeaders, said: 'live+' });
+    const s = await openAccount({ search: '', me, meHeaders, said: 'live' });
     assert.equal(s.reads()[0].account, 'first');
     await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
     await s.campus()[0].answer(CAMPUS);
     await drawn();
-    assert.ok(s.$('#logout'), 'the page is shown');
-    assert.equal(localStorage.getItem('terminus.account'), 'live+');
+    assert.ok(s.$('#app'), 'the page is shown');
+    assert.equal(localStorage.getItem('terminus.account'), 'live');
     const before = s.of('/api/me').length;
     await pass(120_000);
     assert.equal(s.of('/api/me').length, before, 'asks nothing on a timer');
@@ -1393,7 +1427,7 @@ for (const [name, live, reloads, words] of [
   });
 
 test('on the account page the newest answer about the account counts, though a later request fails or an older one comes after', async () => {
-  const kept = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const kept = SET_UP;
   const waiting = [];
   let isOpen = false;
   const me = async () => {
@@ -1401,7 +1435,7 @@ test('on the account page the newest answer about the account counts, though a l
     isOpen = true;
     return Response.json(kept, { headers: { 'x-terminus-cached': '1' } });
   };
-  const s = await openAccount({ search: '', me, said: 'live+' });
+  const s = await openAccount({ search: '', me, said: 'live' });
   await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
@@ -1410,88 +1444,40 @@ test('on the account page the newest answer about the account counts, though a l
     await settle(20);
     return waiting.at(-1);
   };
-  const answer = async (one, email) => {
-    one.ok(Response.json({ ...kept, email }));
+  const answer = async (one, devices) => {
+    one.ok(Response.json({ ...kept, devices }));
     await settle(20);
-    return localStorage.getItem('terminus.account');
+    return s.$('[data-page="devices"] .row-sum').textContent;
   };
   const good = await ask();
   const lost = await ask();
   lost.fail(new TypeError('offline'));
   await settle(20);
-  assert.equal(await answer(good, 'a@u.nus.edu'), 'first+', 'the later one failed');
+  assert.equal(await answer(good, 2), '2 devices', 'the later one failed');
   const [older, newer] = [await ask(), await ask()];
-  assert.equal(await answer(older, null), 'first');
-  assert.equal(await answer(newer, 'a@u.nus.edu'), 'first+', 'both in turn');
+  assert.equal(await answer(older, 3), '3 devices');
+  assert.equal(await answer(newer, 2), '2 devices', 'both in turn');
   const [late, first] = [await ask(), await ask()];
-  await answer(first, 'a@u.nus.edu');
-  assert.equal(await answer(late, null), 'first+', 'the older one came last');
+  await answer(first, 4);
+  assert.equal(await answer(late, 3), '4 devices', 'the older one came last');
 });
 
-test('an email added in another tab reloads an account page that shows none, also while its own form is open', async () => {
-  const me = { ...EMAIL, email: null, anonymous: true, onboarding: null, accountTag: 'first' };
-  const s = await openAccount({ search: '', me });
-  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
-  await s.campus()[0].answer(CAMPUS);
-  await drawn();
-  assert.equal(localStorage.getItem('terminus.account'), 'first');
-  s.$('#add-email').click();
-  await settle(20);
-  assert.ok(s.$('#login-email'));
-  await otherTabShows('first+');
-  assert.equal(s.reloads(), 1);
-});
-
-test('the sign-in page names nobody, and reloads when another tab signs in', async () => {
+test('the start page names nobody, and reloads when another tab gets a timetable', async () => {
   const s = await openAccount({ search: '' });
   assert.equal(localStorage.getItem('terminus.account') ?? '', '');
-  const email = s.$('#login-email');
-  email.value = 'you@u.nus.edu';
-  email.dispatchEvent(new Event('input', { bubbles: true }));
-  email.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await settle(20);
+  await typeCode(s);
   assert.deepEqual(
-    s.of('/api/auth/login').map((x) => x.account),
+    checks(s).map((x) => x.account),
     [undefined],
   );
   await otherTabShows('');
   assert.equal(s.reloads(), 0);
-  await otherTabShows('first+');
+  await otherTabShows('first');
   assert.equal(s.reloads(), 1);
-});
-
-test('Sign out on a page the browser has left signs nobody out and forgets nothing here', async () => {
-  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
-  const s = await openAccount({ search: '', me });
-  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
-  await s.campus()[0].answer(CAMPUS);
-  await drawn();
-  localStorage.setItem('pinned-count', '2');
-  s.$('#logout').click();
-  await settle(20);
-  const [out] = s.of('/api/auth/logout');
-  assert.equal(out.account, 'first');
-  await out.answer({ error: 'nothing was changed', otherAccount: true }, 412);
-  assert.equal(s.reloads(), 1);
-  assert.equal(localStorage.getItem('pinned-count'), '2');
-});
-
-test('Sign out that does not reach the server leaves here, but does not tell the other tabs that nobody is signed in', async () => {
-  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
-  const s = await openAccount({ search: '', me });
-  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
-  await s.campus()[0].answer(CAMPUS);
-  await drawn();
-  s.$('#logout').click();
-  await settle(20);
-  await s.of('/api/auth/logout')[0].fails();
-  await pass(2500);
-  assert.equal(s.reloads(), 1);
-  assert.equal(localStorage.getItem('terminus.account'), 'first+');
 });
 
 test('a session ended elsewhere shows on the account page at its next request, not as a save that failed', async () => {
-  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const me = { ...SET_UP };
   const s = await openAccount({ search: '', me });
   await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);
@@ -1503,11 +1489,11 @@ test('a session ended elsewhere shows on the account page at its next request, n
   await s.puts().at(-1).answer({ error: 'sign in' }, 401);
   await pass(2500);
   assert.equal(s.reloads(), 1);
-  assert.equal(localStorage.getItem('terminus.account'), '');
+  assert.equal(localStorage.getItem('terminus.account'), 'first', 'so the page that loads can say what happened');
 });
 
 test('a setting is not carried over to the account the browser has moved to', async () => {
-  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const me = { ...SET_UP };
   const s = await openAccount({ search: '', me });
   await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);

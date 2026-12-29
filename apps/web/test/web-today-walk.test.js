@@ -258,7 +258,7 @@ async function walk(seed, { clocks, days, accounts }) {
     hasRows = false;
     answeredWith = 0;
     seen.clear();
-    await W.changesAccount(W.who === 'A@u.nus.edu' ? 'B@u.nus.edu' : 'A@u.nus.edu');
+    await W.changesAccount(W.who === 'A' ? 'B' : 'A');
     assert.deepEqual(await W.pressedFiles(), [], `walk ${seed}: presses kept after the account changed\n${log.join('\n')}`);
     check('account');
   };

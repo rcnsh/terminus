@@ -5,7 +5,7 @@ import { pass } from './_clock.mjs';
 
 const HERE = 1.29;
 const FAR = 1.292;
-const sent = (app) => app.asked.map(({ path, query, headers }) => ({ path, query, headers }));
+const sent = (app) => app.asked.map(({ path, query, headers: { 'x-terminus-account': _named, ...headers } }) => ({ path, query, headers }));
 
 for (const [name, open, early = 2] of [
   ['with a place known', () => ({ place: fakePlace({ kept: fixAt(HERE, { ageMs: 30_000 }) }) })],

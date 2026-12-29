@@ -65,14 +65,8 @@ const HASH = new Map([...SHELL_FILES, ZH].map((path, i) => [path, hashes[i]]));
 const ME = '/api/me';
 const DATA_PATHS = new Set(['/api/me', '/api/me/next', '/api/me/day']);
 const PRESS_PATHS = new Set(['/api/me/signal', '/api/me/step', '/api/me/once']);
-const SIGN_IN = ['/api/auth/code', '/api/auth/anon/web'];
-const NEW_ACCOUNT = [
-  ...SIGN_IN.map((path) => ['POST', path]),
-  ['POST', '/api/auth/logout'],
-  ['POST', '/auth/verify'],
-  ['DELETE', '/api/me/sessions'],
-  ['DELETE', '/api/me'],
-];
+const WAYS_IN = ['/api/auth/anon/web', '/api/pair/web'];
+const NEW_ACCOUNT = [...WAYS_IN.map((path) => ['POST', path]), ['POST', '/api/auth/logout'], ['DELETE', '/api/me']];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(installShell().then(() => self.skipWaiting()));
@@ -417,8 +411,7 @@ async function whoKept(cache, mark) {
 async function accountOf(cache, mark) {
   const owner = await ownerOf(mark);
   if (owner) return owner;
-  const who = await whoKept(cache, mark);
-  return (who?.email && who.accountTag) || null;
+  return (await whoKept(cache, mark))?.accountTag ?? null;
 }
 
 async function keptAccount() {
@@ -463,8 +456,8 @@ async function changedAccount(req, path) {
     throw err;
   });
   if (!isLeft || res.status !== 412) await forget();
-  if (res.ok && SIGN_IN.includes(path)) await endSignedOut();
-  if (res.ok || res.type === 'opaqueredirect') await tellPages({ kind: 'account' }).catch(() => {});
+  if (res.ok && WAYS_IN.includes(path)) await endSignedOut();
+  if (res.ok) await tellPages({ kind: 'account' }).catch(() => {});
   return res;
 }
 
@@ -555,18 +548,13 @@ async function unkept(req) {
 
 const yesIf = (is, otherwise) => (is ? 'yes' : otherwise);
 
-function isSamePerson(was, who) {
-  if (was.accountTag && who.accountTag && was.accountTag !== who.accountTag) return false;
-  return (was.email ?? null) === (who.email ?? null) && Boolean(who.email || !(was.accountTag || who.accountTag));
-}
-
 async function belongs(who, isMe, { cache, mark }) {
   const tag = who.accountTag;
   const owner = await ownerOf(mark);
   if (owner && tag) return yesIf(owner === tag, 'no');
   const was = await whoKept(cache, mark);
   if (!isMe && !tag) return yesIf(!owner && !was?.accountTag, 'unsure');
-  const isTheirs = was && isMe ? isSamePerson(was, who) : !owner && (!tag || (await isEmpty(cache)));
+  const isTheirs = was && isMe ? was.accountTag === tag : !owner && (!tag || (await isEmpty(cache)));
   if (isTheirs && tag) await keepOwner(mark, tag);
   return yesIf(isTheirs, isMe ? 'no' : 'unsure');
 }
