@@ -140,6 +140,7 @@ internal fun SettingsScreen(
     main: MainViewModel,
     insets: PaddingValues,
     toList: Flow<Unit>,
+    onPair: () -> Unit,
     onLeft: () -> Unit,
 ) {
     LifecycleResumeEffect(Unit) {
@@ -199,7 +200,7 @@ internal fun SettingsScreen(
                                 over = listOf(SettingsPage.Licences, SettingsPage.Licence)
                             }
                         }
-                    else -> SettingsPageContent(page, state, account, main, onLeft)
+                    else -> SettingsPageContent(page, state, account, main, onPair, onLeft)
                 }
             }
         }
@@ -482,6 +483,7 @@ private fun SettingsPageContent(
     state: AccountState,
     account: AccountViewModel,
     main: MainViewModel,
+    onPair: () -> Unit,
     onLeft: () -> Unit,
 ) {
     val profile = state.profile
@@ -516,7 +518,7 @@ private fun SettingsPageContent(
             }
         SettingsPage.Favourites -> if (profile != null) Groups { Favourites(profile, state.campus, account) }
         SettingsPage.Notifications -> Groups { NotificationSettings(main) }
-        SettingsPage.Devices -> Groups { Devices(state, account) }
+        SettingsPage.Devices -> Groups { Devices(state, account, onPair) }
         SettingsPage.Language ->
             Groups {
                 LanguagePicker(account)
@@ -775,7 +777,7 @@ internal fun deviceIcon(d: Device): Int =
     }
 
 @Composable
-private fun Devices(state: AccountState, account: AccountViewModel) {
+private fun Devices(state: AccountState, account: AccountViewModel, onPair: () -> Unit) {
     var removing by remember { mutableStateOf<Device?>(null) }
     val devices = remember(state.devices) { state.devices?.underPhones() }
     if (devices == null) {
@@ -824,7 +826,10 @@ private fun Devices(state: AccountState, account: AccountViewModel) {
             }
         }
     }
-    InkButton(stringResource(R.string.add_device), account::newPairCode, Modifier.fillMaxWidth())
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        InkButton(stringResource(R.string.add_device), account::newPairCode, Modifier.fillMaxWidth())
+        LineButton(onPair, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pair_with_code)) }
+    }
 
     removing?.let { d ->
         ConfirmDialog(

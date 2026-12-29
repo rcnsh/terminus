@@ -95,6 +95,7 @@ data class UiState(
     val askedAt: Long? = null,
     val pairing: Boolean = false,
     val pairError: String? = null,
+    val justPaired: Boolean = false,
     @StringRes val signedOut: Int? = null,
     val destinations: List<Destination> = emptyList(),
     val pendingPair: PendingPair? = null,
@@ -360,6 +361,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         leftPairing = false
     }
 
+    fun pairingShown() = _state.update { it.copy(justPaired = false) }
+
     fun leavePairing() {
         leftPairing = true
         forgetFailedPair()
@@ -414,7 +417,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun nowPaired() {
         endAccount()
         Session.signedIn(getApplication())
-        _state.update { it.copy(paired = true, pairing = false, pendingPair = null, restore = null, signedOut = null).withoutAccount() }
+        _state.update {
+            it.copy(paired = true, pairing = false, pendingPair = null, justPaired = true, restore = null, signedOut = null)
+                .withoutAccount()
+        }
         Session.nowPaired()
         Refresher.schedule(getApplication())
         runCatching { Push.sync(getApplication()) }

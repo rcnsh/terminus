@@ -361,6 +361,10 @@ private fun App(
         vm.leftTab()
         screen = to
     }
+    val openPair = {
+        vm.openPairing()
+        show(Screen.Pair)
+    }
     LaunchedEffect(linkTab) {
         if (linkTab != null) {
             follow(TabTrail(linkTab))
@@ -383,8 +387,16 @@ private fun App(
         screen = Screen.Main
         trail = TabTrail()
     }
-    LaunchedEffect(showing) { if (showing == Showing.Welcome) trail = TabTrail() }
-    LaunchedEffect(state.paired, acct.setupDone) {
+    val kept = rememberSaveableStateHolder()
+    LaunchedEffect(showing) {
+        if (showing == Showing.Welcome) trail = TabTrail()
+        if (showing != Showing.Tabs && showing != Showing.Pair) kept.removeState(Showing.Tabs)
+    }
+    LaunchedEffect(state.justPaired, state.paired, acct.setupDone) {
+        if (state.justPaired) {
+            if (screen == Screen.Pair || tab == Tab.Settings) trail = TabTrail()
+            vm.pairingShown()
+        }
         if (state.paired && !store.needsSetup && screen == Screen.Pair) {
             setup = store.needsSetup
             screen = Screen.Main
@@ -426,18 +438,21 @@ private fun App(
                     CompositionLocalProvider(LocalLeaves provides leaves) {
                         when (on) {
                             Showing.Tabs ->
-                                Tabs(
-                                    tab,
-                                    go,
-                                    previousTab = trail.previous,
-                                    onBack = goBack,
-                                    vm,
-                                    account,
-                                    map,
-                                    buses,
-                                    acct,
-                                    onLeft = left,
-                                )
+                                kept.SaveableStateProvider(on) {
+                                    Tabs(
+                                        tab,
+                                        go,
+                                        previousTab = trail.previous,
+                                        onBack = goBack,
+                                        vm,
+                                        account,
+                                        map,
+                                        buses,
+                                        acct,
+                                        onPair = openPair,
+                                        onLeft = left,
+                                    )
+                                }
                             Showing.Welcome ->
                                 WelcomeScreen(
                                     resume = lastWhile(!leaves, acct.resumesSetup),
@@ -448,10 +463,7 @@ private fun App(
                                         vm.forgetPairError()
                                         account.start(onStarted = { setup = true }, onMade = vm::accountMade)
                                     },
-                                    onPair = {
-                                        vm.openPairing()
-                                        show(Screen.Pair)
-                                    },
+                                    onPair = openPair,
                                     onLang = { pref ->
                                         Lang.set(ctx, pref)
                                         vm.forgetFailedPair()
@@ -542,6 +554,7 @@ private fun Tabs(
     map: MapViewModel,
     buses: BusesViewModel,
     acct: AccountState,
+    onPair: () -> Unit,
     onLeft: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -737,6 +750,7 @@ private fun Tabs(
                                                 vm,
                                                 inner,
                                                 toList = settingsAgain,
+                                                onPair = onPair,
                                                 onLeft = onLeft,
                                             )
                                         }

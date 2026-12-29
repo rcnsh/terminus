@@ -235,4 +235,21 @@ class PairingTest {
         assertFalse("anonymous" in p.prefs.values)
         assertEquals(token, p.prefs.values["token"])
     }
+
+    @Test
+    fun aPairedPhoneThatPairsAgainLeavesThePairScreenOnlyOnceItHasTheNewTimetable() {
+        p.vm.openPairing()
+        checks()
+        answer("/api/pair/check", 200, """{"name":"Pixel 9","paired":false}""")
+        pairs()
+        assertFalse(state.justPaired)
+        answer("/api/pair", 409, full)
+        assertFalse("still on the pair screen with the reason", state.justPaired)
+        assertNotNull(state.pairError)
+        pairs()
+        answer("/api/pair", 200, """{"token":"B"}""")
+        assertTrue(state.justPaired)
+        p.vm.pairingShown()
+        assertFalse(state.justPaired)
+    }
 }
