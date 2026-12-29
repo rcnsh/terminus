@@ -187,11 +187,11 @@ test('the routes that say only a total, or nothing, are the ones they were', () 
     '/api/me/sessions',
   ]);
   assert.deepEqual(
-    saying('none').filter((r) => !r.startsWith('/api/admin/') && !r.startsWith('/api/timelapse/')),
+    saying('none').filter((r) => !r.startsWith('/api/admin/')),
     SECRET_ROUTES.filter((r) => !r.startsWith('/api/admin/')).concat('/api/health'),
   );
   assert.ok(
-    [...API_ROUTES].every(([r, e]) => e === 'none' || !(r.startsWith('/api/admin/') || r.startsWith('/api/timelapse/'))),
+    [...API_ROUTES].every(([r, e]) => e === 'none' || !r.startsWith('/api/admin/')),
     'the operator’s say nothing',
   );
   const took = new RequestTiming();
@@ -208,7 +208,6 @@ test('every API route in the spec has decided what its header says', () => {
 
 test('a route label never holds an id or a query', () => {
   assert.equal(routeLabel('/api/me/devices/0b9f3c2e'), '/api/me/devices/{id}');
-  assert.equal(routeLabel('/api/timelapse/days/2026-08-26'), '/api/timelapse/days/{date}');
   assert.equal(routeLabel('/api/you@u.nus.edu'), 'other');
   assert.equal(exposureOf('other', 200), 'none');
 });

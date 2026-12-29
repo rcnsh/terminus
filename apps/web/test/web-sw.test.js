@@ -87,7 +87,7 @@ test('neither half of Settings imports the other, so each can be asked for again
 });
 
 test('only app/map-files.js names the versions of the map libraries', () => {
-  for (const f of ['app/map.js', 'admin/timelapse/timelapse.js']) assert.doesNotMatch(read(f), /maplibre-gl%40\d|pmtiles%40\d/, f);
+  assert.doesNotMatch(read('app/map.js'), /maplibre-gl%40\d|pmtiles%40\d/);
 });
 
 test('the Now tab looks for the kept card and day where sw.js keeps them', () => {

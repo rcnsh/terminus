@@ -205,13 +205,6 @@ test('the forged session these tests send is refused, whatever the real one ends
   }
 });
 
-test('the timelapse days open with a session too', async () => {
-  const { call } = setup();
-  const { session } = await newSession(TOKEN, Date.now());
-  assert.notEqual((await call('/api/timelapse/days', { token: session })).status, 404);
-  assert.equal((await call('/api/timelapse/days', { token: 'op1.9999999999999.AAAA' })).status, 404);
-});
-
 test('DER signatures come out as r and s, padded and trimmed', () => {
   const r = new Uint8Array(32).fill(1);
   const s = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 0x80 : i));

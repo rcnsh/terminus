@@ -172,7 +172,7 @@ test('KV keeps its nearby copy longer for what seldom changes, and never for the
   const get = kv.get.bind(kv);
   kv.get = (key, options) => ((asked[key] = options?.cacheTtl ?? 60), get(key, options));
   await call('/api/me/next', 0);
-  const { 'config:collect:eta': _eta, 'config:collect:timing': _timing, ...waitedFor } = asked;
+  const { 'config:collect:timing': _timing, ...waitedFor } = asked;
   assert.deepEqual(waitedFor, {
     'calendar:data': 3_600,
     'config:minClient': 300,

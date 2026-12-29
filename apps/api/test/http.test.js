@@ -89,7 +89,7 @@ test('security headers: every response; CSP on HTML only; /docs may load unpkg',
   assert.equal(withSecurityHeaders(new Response(''), '/auth/verify').headers.get('referrer-policy'), 'no-referrer');
 });
 
-test('the CSP: blob: workers only on the dashboard, whose Timelapse section’s video encoder starts them', async () => {
+test('the CSP: workers only from our own files, on every page', async () => {
   const workers = (path) => {
     const page = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), path);
     return page.headers
@@ -97,18 +97,9 @@ test('the CSP: blob: workers only on the dashboard, whose Timelapse section’s 
       .split('; ')
       .find((d) => d.startsWith('worker-src '));
   };
-  for (const path of ['/', '/app/', '/account/', '/docs', '/status/', '/administrator', '/admin/nothing']) {
+  for (const path of ['/', '/app/', '/account/', '/docs', '/status/', '/admin/']) {
     assert.equal(workers(path), "worker-src 'self'", path);
   }
-  assert.equal(workers('/admin/'), "worker-src 'self' blob:");
-  const site = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), '/app/');
-  const tl = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), '/admin/');
-  const others = (h) =>
-    h
-      .get('content-security-policy')
-      .split('; ')
-      .filter((d) => !d.startsWith('worker-src '));
-  assert.deepEqual(others(tl.headers), others(site.headers));
 
   const pub = new URL('../../web/public/', import.meta.url);
   const files = await readFile(new URL('app/map-files.js', pub), 'utf8');
@@ -118,11 +109,6 @@ test('the CSP: blob: workers only on the dashboard, whose Timelapse section’s 
   assert.match(ml, /\.origin!==\w+\.origin/, 'MapLibre checks whether its worker is on another origin');
   assert.match(ml, /new Worker\(\w+,\{type:`module`\}\)/, 'and starts a same-origin one from its file');
   assert.doesNotMatch(await readFile(new URL('app/map.js', pub), 'utf8'), /workerUrl|WORKER_URL/, 'the map leaves the worker where it is');
-  const tlJs = await readFile(new URL('admin/timelapse/timelapse.js', pub), 'utf8');
-  const mbFile = /'\/(vendor\/mediabunny%40[^']+)'/.exec(tlJs)?.[1];
-  assert.ok(mbFile);
-  const mb = await readFile(new URL(decodeURIComponent(mbFile), pub), 'utf8');
-  assert.match(mb, /URL\.createObjectURL\(new Blob\(/, 'Mediabunny makes its workers from blob: URLs');
 });
 
 test('the CSP allows the CDNs only for the files the site loads from them, not whole hosts', async () => {

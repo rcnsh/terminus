@@ -17,10 +17,10 @@ import {
   lineKeys,
   mapSnapshot,
   pollInterval,
-  timelapseEnabled,
+  recordingOn,
   windowOf,
 } from './timelapse.ts';
-import type { DayFile, RecorderStatus, Row } from './timelapse.ts';
+import type { DayFile, Row } from './timelapse.ts';
 
 type State = 'polling' | 'resting' | 'off' | 'done';
 
@@ -38,7 +38,6 @@ interface Meta {
   asked?: Record<string, number>;
   failing?: number;
   lines: Record<string, string>;
-  samples?: number;
 }
 
 export const backoffOf = (failing: number): number => 2 ** Math.min(Math.max(0, failing), 3);
@@ -96,21 +95,9 @@ export class TimelapseRecorder {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const date = url.searchParams.get('date') ?? '';
-    const meta = this.read<Meta>('meta');
 
     if (req.method === 'POST' && url.pathname === '/start') {
       return this.state.blockConcurrencyWhile(() => this.start(date));
-    }
-    if (req.method === 'GET' && url.pathname === '/status') {
-      const status: RecorderStatus = {
-        samples: meta ? (meta.samples ?? this.count()) : 0,
-        state: meta?.state ?? 'idle',
-      };
-      return Response.json(status);
-    }
-    if (req.method === 'GET' && url.pathname === '/day') {
-      if (!meta || meta.date !== date) return new Response('not found', { status: 404 });
-      return new Response(await gzip(JSON.stringify(this.dayFile(meta))), { headers: { 'content-type': 'application/gzip' } });
     }
     return new Response('not found', { status: 404 });
   }
@@ -135,12 +122,11 @@ export class TimelapseRecorder {
         pollMs: pollInterval(),
         asked: {},
         lines: lineKeys(map),
-        samples: 0,
       };
       this.write('map', map);
       this.write('meta', meta);
       await this.storage.setAlarm(Math.max(now, open));
-    } else if (meta.state === 'off' && (await timelapseEnabled(this.env))) {
+    } else if (meta.state === 'off' && (await recordingOn(this.env, meta.date))) {
       meta.state = 'polling';
       meta.round = null;
       this.write('meta', meta);
@@ -163,7 +149,7 @@ export class TimelapseRecorder {
     let round = meta.round;
     if (!round || round.i >= round.list.length) {
       if (round && (await this.idleAfter(meta, round, now))) return;
-      if (!(await timelapseEnabled(this.env))) {
+      if (!(await recordingOn(this.env, meta.date))) {
         meta.state = 'off';
         meta.round = null;
         this.write('meta', meta);
@@ -267,8 +253,7 @@ export class TimelapseRecorder {
         buses.push(...encodeBus({ lat: b.lat, lon: b.lon, along: along.get(b.plate) ?? null }, p));
       }
       const dt = live.fetchedAt - meta.lastT;
-      const samples = meta.samples === undefined ? this.count() + 1 : meta.samples + 1;
-      const next: Meta = { ...meta, lastT: live.fetchedAt, last: { ...meta.last, [svc]: live.fetchedAt }, samples };
+      const next: Meta = { ...meta, lastT: live.fetchedAt, last: { ...meta.last, [svc]: live.fetchedAt } };
       this.storage.transactionSync(() => {
         this.schema().exec('INSERT INTO samples (dt, svc, buses) VALUES (?, ?, ?)', dt, svc, JSON.stringify(buses));
         this.write('meta', next);
@@ -276,7 +261,6 @@ export class TimelapseRecorder {
       });
       meta.lastT = next.lastT;
       meta.last = next.last;
-      meta.samples = samples;
       return live.buses.length;
     } finally {
       await Promise.allSettled(pending);

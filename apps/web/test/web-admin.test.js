@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
-const { Accounts, Answers, Arrivals, Crashes, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
+const { Accounts, Answers, Crashes, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
 const { Table } = await web('admin/parts.js');
@@ -181,93 +181,6 @@ test('the dashboard: a failed first load can be tried again, and Lock wins over 
   assert.equal(sessionStorage.getItem('terminus-operator-token'), null);
 });
 
-test('the timelapse token opens the Timelapse alone: no stats asked for, no other section', async (t) => {
-  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="admin"></div>' });
-  globalThis.Image = w.Image;
-  globalThis.sessionStorage = memoryStorage();
-  const calls = [];
-  let days = 404;
-  globalThis.fetch = async (url, init) => {
-    calls.push([String(url), init?.headers?.['x-health-token']]);
-    if (String(url) === '/api/timelapse/days') return Response.json({ days: [], recording: null }, { status: days });
-    return Response.json({}, { status: 404 });
-  };
-  await web('admin/admin.js?timelapse');
-  const root = document.getElementById('admin');
-  t.after(() => render(null, root));
-  await settle();
-  const box = () => root.querySelector('#timelapse-token');
-  assert.equal(Boolean(box()), true, "the timelapse token's form, on the timelapse's address");
-  assert.equal(Boolean(box().closest('details')?.open), true, 'and open there');
-  const submit = async (token) => {
-    box().value = token;
-    box()
-      .closest('form')
-      .dispatchEvent(new Event('submit', { cancelable: true }));
-    await settle(10);
-  };
-
-  await submit('wrong');
-  assert.match(root.querySelector('.gate-msg')?.textContent ?? '', /timelapse token was not accepted/);
-  assert.equal(sessionStorage.getItem('terminus-operator-token'), null);
-
-  days = 200;
-  await submit('tl-token');
-  for (let i = 0; i < 100 && !/No days recorded yet/.test(root.textContent); i++) await settle();
-  assert.match(root.textContent.slice(-200), /No days recorded yet/);
-  assert.deepEqual(
-    calls.map(([url, token]) => `${url} ${token}`),
-    ['/api/timelapse/days wrong', '/api/timelapse/days tl-token', '/api/timelapse/days tl-token'],
-  );
-  assert.deepEqual(
-    [...root.querySelectorAll('.side nav a')].map((a) => a.textContent.trim()),
-    ['Timelapse'],
-  );
-  assert.equal(sessionStorage.getItem('terminus-timelapse-only'), '1');
-
-  location.hash = '#/reports';
-  await settle(10);
-  assert.equal(root.querySelector('.dash-h h1')?.textContent, 'Timelapse');
-  assert.equal(calls.length, 3, 'no stats asked for');
-
-  root.querySelector('.side-foot button')?.click();
-  await settle();
-  assert.equal(Boolean(root.querySelector('.side')), false, 'locked');
-  assert.equal(sessionStorage.getItem('terminus-timelapse-only'), null);
-});
-
-test('the operator reaches the Timelapse when the stats fail: it needs none of them', async (t) => {
-  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="admin"></div>' });
-  globalThis.Image = w.Image;
-  globalThis.sessionStorage = memoryStorage({ 'terminus-operator-token': 'op' });
-  globalThis.fetch = async (url) =>
-    String(url) === '/api/timelapse/days' ? Response.json({ days: [], recording: null }) : Response.json({}, { status: 500 });
-  await web('admin/admin.js?stats-down');
-  const root = document.getElementById('admin');
-  t.after(() => render(null, root));
-  for (let i = 0; i < 100 && !/No days recorded yet/.test(root.textContent); i++) await settle();
-  assert.match(root.textContent.slice(-200), /No days recorded yet/);
-  location.hash = '#/reports';
-  await settle(10);
-  assert.match(root.textContent, /The stats answered 500\./);
-});
-
-test('a refused timelapse token leaves the address as it was', async (t) => {
-  page({ url: 'https://terminus.run/admin/#/reports', html: '<div id="admin"></div>' });
-  globalThis.sessionStorage = memoryStorage();
-  globalThis.fetch = async () => Response.json({}, { status: 404 });
-  await web('admin/admin.js?refused');
-  const root = document.getElementById('admin');
-  t.after(() => render(null, root));
-  await settle();
-  const box = root.querySelector('#timelapse-token');
-  box.value = 'wrong';
-  box.closest('form').dispatchEvent(new Event('submit', { cancelable: true }));
-  await settle(10);
-  assert.match(root.querySelector('.gate-msg')?.textContent ?? '', /timelapse token was not accepted/);
-  assert.equal(location.hash, '#/reports');
-});
-
 test('the Overview warns of sign-in emails refused today, and says nothing when none were', () => {
   const d = derive({ now: '2026-10-23T22:00:00Z', accounts: { total: 0 } });
   const said = (signInMail) => attention({ signInMail, collect: {} }, d).filter(([, text]) => /sign-in email/.test(text));
@@ -371,66 +284,6 @@ test('sorting a table keeps the rows with no value last, upwards and downwards',
   assert.deepEqual(column(0), ['22 Oct', '20 Oct', '24 Oct', '21 Oct', '23 Oct'], 'and in the order they came in');
 });
 
-test('the Timelapse: a day that fails to load after another was picked, or after Lock, says nothing', async (t) => {
-  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
-  globalThis.Image = w.Image;
-  const [NEWEST, OLDER] = ['2026-11-06', '2026-11-05'];
-  const asked = [];
-  globalThis.fetch = async (url) => {
-    if (String(url) === '/api/timelapse/days')
-      return Response.json({ days: [NEWEST, OLDER].map((date) => ({ date, closed: true, bytes: 1_000 })), recording: null });
-    return new Promise((_, fail) => asked.push({ date: String(url).split('/').at(-1), fail: () => fail(new Error('offline')) }));
-  };
-  const { Timelapse, connect, forget } = await web('admin/timelapse/timelapse.js?stale');
-  connect({ token: () => 'token', signedOut() {} });
-  const root = document.getElementById('root');
-  t.after(() => render(null, root));
-  render(html`<${Timelapse} />`, root);
-  const day = () => root.querySelector('select[aria-label="Day"]');
-  for (let i = 0; i < 100 && !(day() && asked.length); i++) await settle();
-  const pick = async (date) => {
-    day().value = date;
-    day().dispatchEvent(new Event('change', { bubbles: true }));
-    await settle();
-  };
-  const shown = () => ({
-    loading: /Loading the day…/.test(root.textContent),
-    said: root.querySelector('.timelapse > p.bad')?.textContent ?? null,
-  });
-  assert.deepEqual(shown(), { loading: true, said: null }, 'the newest day loads first');
-
-  await pick(OLDER);
-  assert.deepEqual(
-    asked.map((a) => a.date),
-    [NEWEST, OLDER],
-    'the day picked is asked for while the first still loads',
-  );
-  asked[0].fail();
-  await settle();
-  assert.deepEqual(shown(), { loading: true, said: null }, 'the day picked is still loading');
-
-  await pick(NEWEST);
-  asked[1].fail();
-  await settle();
-  assert.deepEqual(shown(), { loading: true, said: null }, 'and so is the newest, picked again');
-
-  await pick(OLDER);
-  await pick(NEWEST);
-  asked[2].fail();
-  await settle();
-  assert.deepEqual(shown(), { loading: true, said: null }, 'an earlier try at the same day is not this one');
-  asked[4].fail();
-  await settle();
-  assert.deepEqual(shown(), { loading: false, said: `Couldn't load ${NEWEST}: Couldn't reach terminus.` });
-
-  await pick(OLDER);
-  assert.deepEqual(shown(), { loading: true, said: null });
-  forget();
-  asked[5].fail();
-  await settle();
-  assert.equal(root.querySelector('.timelapse > p.bad'), null, 'locked: nothing of the day is left');
-});
-
 test('the Collection switch, Dismiss and Delete each send one signed POST, and say when it was not sent or was refused', async (t) => {
   page({ url: 'https://terminus.run/admin/#/collection', html: '<div id="admin"></div>' });
   globalThis.sessionStorage = memoryStorage({ 'terminus-operator-token': 'op' });
@@ -496,7 +349,7 @@ test('the Collection switch, Dismiss and Delete each send one signed POST, and s
   await press(active, status(200, { active: true }));
   sent('/api/admin/collect', { name: 'active', on: true });
   assert.equal(active().getAttribute('aria-checked'), 'true');
-  assert.equal(said(), 'The cron counts and scores once a day, after midnight.');
+  assert.equal(said(), 'The cron counts once a day, after midnight.');
   await press(active, status(200, { active: false }));
   sent('/api/admin/collect', { name: 'active', on: false });
   assert.equal(active().getAttribute('aria-checked'), 'false');
@@ -587,27 +440,26 @@ test('a series hidden in a legend does not hide the one shown after the view cha
   page({ html: '<div id="root"></div>' });
   const root = document.getElementById('root');
   t.after(() => render(null, root));
-  const hour = { hour: 8, n: 40, medianS: 20, within1: 0.6, late2: 0.2, early1: 0.1 };
-  const eta = {
-    overall: hour,
-    days: [{ date: '2026-10-22', matched: 40, predictions: 50, n: 40 }],
-    horizons: [],
-    services: [],
-    hours: [hour, { ...hour, hour: 9 }],
+  const named = (...names) => names.map((name) => ({ name, color: 'red' }));
+  const show = async (line, series) => {
+    const rows = ['8', '9'].map((label) => ({ label, short: label, values: series.map(() => 1) }));
+    render(html`<${Chart} line=${line} rows=${rows} series=${series} />`, root);
+    await settle();
   };
-  render(html`<${Arrivals} s=${{ eta, collect: { eta: true } }} />`, root);
   const button = (text) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === text);
   const press = async (text) => {
     button(text).click();
     await settle();
   };
+  const shares = named('Within 1 min', 'Over 2 min late', 'Over 1 min early');
+  await show(true, shares);
   const lines = () => root.querySelectorAll('.chart .lines .stroke').length;
   assert.equal(lines(), 3);
   await press('Within 1 min');
   assert.equal(lines(), 2);
-  await press('Scored');
+  await show(false, named('Scored'));
   assert.equal(root.querySelector('.chart').querySelectorAll('.bars .col').length, 2, 'the hours scored are drawn');
-  await press('Shares');
+  await show(true, shares);
   assert.equal(lines(), 2, 'and the choice made in the legend is kept');
   await press('Over 2 min late');
   await press('Over 1 min early');
@@ -643,20 +495,6 @@ test('cancelling a new passkey says none was added and keeps the token form open
   await settle(10);
   assert.equal(said(), 'No passkey was added. Enter the operator token to try again.');
   assert.equal(Boolean(box().closest('details').open), true);
-});
-
-test('a resting recorder is not said to be waiting for the first bus, which may have run hours ago', async (t) => {
-  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
-  globalThis.Image = w.Image;
-  globalThis.fetch = async () =>
-    Response.json({ days: [], recording: { date: '2026-11-06', enabled: true, state: 'resting', samples: 1520 } });
-  const { Timelapse, connect } = await web('admin/timelapse/timelapse.js?resting');
-  connect({ token: () => 'token', signedOut() {} });
-  const root = document.getElementById('root');
-  t.after(() => render(null, root));
-  render(html`<${Timelapse} />`, root);
-  for (let i = 0; i < 100 && !root.querySelector('.rec'); i++) await settle();
-  assert.equal(root.querySelector('.rec').textContent, 'Today: resting, no buses just now · 1,520 readings so far');
 });
 
 const NOW = '2026-10-23T22:00:00Z';

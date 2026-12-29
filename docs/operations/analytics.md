@@ -46,8 +46,7 @@ don't count as new requests for an answer. `index1` is the stop.
 | `double10–11` | Walk the whole way and wait at a transfer, in seconds |
 
 On arrival rows the journey durations are -1 and berth ambiguity is 0.
-Board rows reuse the arrival labels, omit the destination and keep only
-the ETA. Join by plate, checking berth and time as well as stop.
+Join by plate, checking berth and time as well as stop.
 
 ## Is the direction algorithm right?
 
@@ -140,7 +139,8 @@ is answering instead.
 ## What the timelapse recorder costs NUS (`timelapse`)
 
 The recorder (`src/map/timelapse.ts`) is the only code that polls the feed's
-live buses on a schedule (the 15-minute health check reads one stop's
+live buses on a schedule, on the [days chosen to record](../internals/map.md#recording-one-service-day)
+(the 15-minute health check reads one stop's
 arrivals), so every poll writes a `timelapse` row: `blob2` says what it cost
 (`upstream` a real request to NUS that was answered, `error` one that
 failed, `hit` an answer the edge cache already had, `stale` and `failed`
@@ -156,7 +156,7 @@ FROM terminus WHERE blob1 = 'timelapse'
 GROUP BY day, outcome ORDER BY day
 ```
 
-`upstream` plus `error` plus `retry` per day is the recorder's real extra
+On a recorded day `upstream` plus `error` plus `retry` is the recorder's real extra
 load. The polls themselves are at most 17,280 a day at the defaults (8
 services, one poll each per 30 s, 18 hours), and fewer on the days the
 services keep shorter hours.
@@ -372,7 +372,7 @@ GROUP BY route, region, colo ORDER BY n DESC
 
 ## The operator's switches
 
-Six more kinds of statistics are collected only once switched on, on the
+Five more kinds of statistics are collected only once switched on, on the
 dashboard (`POST /api/admin/collect`, KV `config:collect:<name>`, `src/ops/collect.ts`).
 All start off, and KV failing to answer reads as off.
 
@@ -389,58 +389,6 @@ three windows.
 SELECT blob4 AS day, blob3 AS app, max(double1) AS daily, max(double2) AS weekly
 FROM terminus WHERE blob1 = 'active' AND blob2 = 'app'
 GROUP BY day, app ORDER BY day
-```
-
-### Arrival-time accuracy (`eta`)
-
-The cron joins a closed day's predictions (what the feed said, with the
-plate: the `board` rows below, and before the first of them the `arrival`
-rows, never both for the same time) with the timelapse recording of the same day
-(where each plate was along its line every 30 s), and keeps the result in
-R2 as `eta/YYYY-MM-DD.json` (`src/ops/eta.ts`): per prediction, the service,
-how far ahead it was, how much later than said the bus came, and the hour.
-A time for a bus leaving a route's first stop (`blob9`, the berth, ending
-`-S`) isn't scored: its arrival there says nothing about when it leaves.
-It needs the recorder on, the R2 bucket, `ANALYTICS_TOKEN` and
-`CF_ACCOUNT_ID`; it
-calls nobody but Analytics Engine. A bus counts as arrived 25 m before its
-stop's mark on the line, interpolated between readings; the answer is good
-to about 15 s.
-
-`passingsOf` drops a reading more than 500 m behind the last good one (GPS
-error and A1 and A2 reversing out of KRB stay inside that; further back is the
-far side of a road the line takes both ways) or faster than 20 m/s, until
-three such readings in a row agree. Two are enough when there is no good
-reading from the last 2 minutes. A loop's end leads to its start only within
-1,200 m of the two ends together, and readings over 2 minutes apart count for
-nothing.
-
-A prediction is matched with that plate's first arrival from the moment of
-asking (a minute before, when it said 2 minutes or less) to 30 minutes after
-the time said. A bus the recorder never saw at the stop is matched with its
-next lap, so a few very late scores are the recording's error.
-
-Each run scores one recorded day of the last 28, oldest first. Raise `ETA_V`
-when the scoring changes and it scores those days again.
-
-### Shuttle boards (`board`)
-
-While `eta` is on, each board the Worker fetches from NUS (not a cached
-copy read again) writes a row per bus with a plate and a live time, at
-most 16: the arrival-time job's questions, at every stop anyone asks
-about rather than only the stops answers chose. It keeps the columns of
-an `arrival` row, so one query reads both: `blob2` the stop, `blob3` the
-service, `blob6` the plate, `blob7` the crowd, `blob9` the berth,
-`double1` the seconds to arrival from when the row is written (so the
-fetch and the switch's read don't make the bus look late); `blob4`
-is `''` and `blob5` `live`. No destination, request or location. Sixteen
-a board keeps eight boards (`/api/me/stops` at most) and an answer's rows
-under Analytics Engine's 250 writes per invocation.
-
-```sql
-SELECT blob2 AS stop, blob3 AS svc, count() AS n, avg(double1) AS eta_s
-FROM terminus WHERE blob1 = 'board' AND timestamp > NOW() - INTERVAL '1' DAY
-GROUP BY stop, svc ORDER BY n DESC
 ```
 
 ### Crash reports (switch `errors`, rows `apperror`)
@@ -582,5 +530,4 @@ An `apperror` row holds no account, session, device or install id, and the
 address it came from is used only for the rate limit; its message and stack
 are scrubbed of URL queries, email addresses, IP addresses, home folder names,
 coordinates, long numbers and token-like strings (`scrub()`). Each app has a
-switch to stop sending them. No ETA file holds a plate or anything about a
-rider: `eta/<date>.json` holds only service, lead time, error and hour.
+switch to stop sending them.

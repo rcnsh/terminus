@@ -1,5 +1,5 @@
 import { html, useEffect, useMemo, useRef, useState } from '/assets/ui.js';
-import { Chart, Diverge, Legend, Stack, compact } from '/admin/charts.js';
+import { Chart, Legend, Stack, compact } from '/admin/charts.js';
 import {
   Card,
   Chips,
@@ -18,7 +18,6 @@ import {
   dur,
   fmt,
   lastDays,
-  late,
   pct,
   platform,
   share,
@@ -94,7 +93,6 @@ export const SECTIONS = [
   ['accounts', 'Accounts', 'Who uses terminus: sign-ups, setup, and active accounts by app and version.'],
   ['devices', 'Devices', 'Paired apps, the versions they run, API keys and web sessions.'],
   ['answers', 'Answers', 'Answers given per day, how sure they were, how long they took, and the errors.'],
-  ['arrivals', 'Arrival times', 'How close the feed’s “in 4 min” came to when the bus arrived.'],
   ['feed', 'Feed & recorder', 'The NUS feed’s health, its outages, and what the timelapse recorder asked of it.'],
   ['crashes', 'Crash reports', 'Crashes and errors from the apps and the website this week, the same error grouped.'],
   ['reports', 'Reports', '“This was wrong” reports and feedback, newest first.'],
@@ -150,7 +148,6 @@ export function attention(s, d) {
   if (d.crashFatal) out.push(['warn', `${plural(d.crashFatal, 'crash', 'crashes')} closed an app this week.`, '#/crashes']);
   else if (d.crashReports) out.push(['info', `${plural(d.crashReports, 'error report')} from the apps this week.`, '#/crashes']);
   if (s.feedback?.last7d) out.push(['info', `${plural(s.feedback.last7d, 'report')} from users this week.`, '#/reports']);
-  if (s.eta?.error) out.push(['bad', `Arrival times: ${s.eta.error}`, '#/arrivals']);
   const lower = (t) => t.replace(/\S+/g, (w) => (w === w.toUpperCase() ? w : w.toLowerCase()));
   const off = SWITCHES.filter(([k]) => !s.collect?.[k]).map(([, t]) => lower(t));
   if (off.length)
@@ -165,7 +162,6 @@ export function attention(s, d) {
 export function Overview({ s, d }) {
   const a = s.accounts ?? {};
   const items = attention(s, d);
-  const eta = s.eta && !s.eta.error && s.eta.days?.length ? s.eta.overall : null;
   return html`
     <${Tiles}>
       <${Tile} k="Accounts" n=${a.total} sub=${`+${fmt(a.new7d)} this week`} spark=${d.accountsRun} href="#/accounts" />
@@ -195,13 +191,6 @@ export function Overview({ s, d }) {
         tone=${s.feed ? (s.feed.up ? 'good' : 'bad') : ''}
         sub=${s.feed ? `for ${dur(d.nowMs - Date.parse(s.feed.since))} · checked ${ago(s.feed.checkedAt, d.nowMs)}` : 'No checks recorded yet'}
         href="#/feed"
-      />
-      <${Tile}
-        k="Arrival times within 1 min"
-        n=${eta?.within1 ?? null}
-        show=${(x) => pct(x)}
-        sub=${eta ? `typically ${late(eta.medianS)}` : 'None scored yet'}
-        href="#/arrivals"
       />
       <${Tile}
         k="Crash reports this week"
@@ -809,119 +798,6 @@ export function Answers({ s, d }) {
   `;
 }
 
-const statCols = (first, max) => [
-  first,
-  { key: 'n', label: 'Scored', num: true, meter: true },
-  {
-    key: 'medianS',
-    label: 'Typical',
-    num: true,
-    cell: (r) => html`<span class="with-meter"><span>${late(r.medianS)}</span><${Diverge} n=${r.medianS} max=${max} /></span>`,
-  },
-  { key: 'within1', label: 'Within 1 min', num: true, fmt: (v) => pct(v) },
-  { key: 'late2', label: 'Over 2 min late', num: true, fmt: (v) => pct(v) },
-  { key: 'early1', label: 'Over 1 min early', num: true, fmt: (v) => pct(v) },
-];
-
-export function Arrivals({ s }) {
-  const eta = s.eta;
-  const [hourShow, setHourShow] = useState('shares');
-  if (!eta) return html`<${Empty}>Needs the R2 bucket, where the recorder keeps its days.<//>`;
-  if (eta.error) return html`<${Empty}><span class="bad">${eta.error}</span><//>`;
-  if (!eta.days.length)
-    return html`<${Empty}>No days scored yet. Turn on <a href="#/collection">Arrival-time accuracy</a>; it needs the timelapse recorder on and ANALYTICS_TOKEN. A day is scored the night after.<//>`;
-  const o = eta.overall;
-  const matched = sum(eta.days.map((x) => x.matched));
-  const predictions = sum(eta.days.map((x) => x.predictions));
-  const all = [...eta.horizons, ...eta.services, ...eta.hours];
-  const max = Math.max(60, ...all.map((r) => Math.abs(r.medianS ?? 0)));
-  const days = [...eta.days]
-    .sort((x, y) => x.date.localeCompare(y.date))
-    .map((x) => ({ ...x, key: x.date, share: share(x.matched, x.predictions) }));
-  const hours = eta.hours.map((r) => ({ ...r, key: r.hour, label: `${String(r.hour).padStart(2, '0')}:00` }));
-  return html`
-    <${Tiles}>
-      <${Tile} k="Within a minute" n=${o.within1} show=${(x) => pct(x)} sub="of what the feed said" />
-      <${Tile} k="Typical error" n=${late(o.medianS)} sub="+ is later than said" />
-      <${Tile} k="Over 2 minutes late" n=${o.late2} show=${(x) => pct(x)} />
-      <${Tile} k="Over a minute early" n=${o.early1} show=${(x) => pct(x)} />
-      <${Tile} k="Predictions matched" n=${share(matched, predictions)} show=${(x) => pct(x)} sub=${`≈${compact(matched)} of ≈${compact(predictions)}`} />
-      <${Tile} k="Predictions scored" n=${o.n} sub="busy days sampled · good to about 15 s" />
-    <//>
-    ${!s.collect?.eta && html`<p class="notice">Not collecting: turn on <a href="#/collection">Arrival-time accuracy</a> to score new days.${STALE}</p>`}
-    <${Card} title="By how far ahead it said" sub="Further ahead is less sure.">
-      <${Table} cols=${statCols({ key: 'label', label: 'Said', fmt: (v) => v }, max)} rows=${eta.horizons.map((h) => ({ ...h, key: h.label }))} />
-    <//>
-    <${Card}
-      title="By hour of the day"
-      tools=${html`<${Segmented}
-        label="Show"
-        value=${hourShow}
-        onChange=${setHourShow}
-        options=${[
-          ['shares', 'Shares'],
-          ['scored', 'Scored'],
-        ]}
-      />`}
-    >
-      <${Chart}
-        line=${hourShow === 'shares'}
-        whole=${hourShow !== 'shares'}
-        max=${hourShow === 'shares' ? 1 : undefined}
-        rows=${hours.map((r) => ({
-          label: `${r.label} to ${String((r.hour + 1) % 24).padStart(2, '0')}:00`,
-          short: r.label,
-          values: hourShow === 'shares' ? [r.within1, r.late2, r.early1] : [r.n],
-          note: `Typically ${late(r.medianS)} · ${fmt(r.n)} scored`,
-        }))}
-        series=${
-          hourShow === 'shares'
-            ? [
-                { name: 'Within 1 min', color: 'var(--s1)' },
-                { name: 'Over 2 min late', color: 'var(--s2)' },
-                { name: 'Over 1 min early', color: 'var(--s3)' },
-              ]
-            : [{ name: 'Scored', color: 'var(--s1)' }]
-        }
-        fmt=${hourShow === 'shares' ? (x) => pct(x) : fmt}
-        yfmt=${hourShow === 'shares' ? (x) => pct(x) : compact}
-      />
-      <details class="more-table">
-        <summary>Every hour as a table</summary>
-        <${Table} cols=${statCols({ key: 'label', label: 'Hour', sort: (r) => r.hour }, max)} rows=${hours} sort=${{ key: 'label', dir: 'asc' }} />
-      </details>
-    <//>
-    <${Card} title="By service">
-      <${Table} cols=${statCols({ key: 'svc', label: 'Service' }, max)} rows=${eta.services.map((r) => ({ ...r, key: r.svc }))} sort=${{ key: 'svc', dir: 'asc' }} />
-    <//>
-    <${Card} title="Per day" sub=${`${eta.days.length} of the last 14 days scored. Predictions that found their bus, of all the feed made.`}>
-      <${Chart}
-        height=${200}
-        rows=${days.map((x) => ({ label: dayLong(x.date), short: dayShort(x.date), values: [x.matched, x.predictions - x.matched], note: `${pct(x.share)} matched` }))}
-        series=${[
-          { name: 'Matched', color: 'var(--s1)' },
-          { name: 'Not matched', color: 'var(--s4)' },
-        ]}
-        stacked
-        fmt=${(v) => `≈${fmt(v)}`}
-      />
-      <details class="more-table">
-        <summary>Every day as a table</summary>
-        <${Table}
-          cols=${[
-            { key: 'date', label: 'Day', fmt: (v) => dayLong(v), sort: (r) => r.date },
-            { key: 'predictions', label: 'Predictions', num: true, fmt: (v) => `≈${fmt(v)}` },
-            { key: 'matched', label: 'Matched', num: true, meter: true, fmt: (v) => `≈${fmt(v)}` },
-            { key: 'share', label: 'Share', num: true, fmt: (v) => pct(v) },
-          ]}
-          rows=${days}
-          sort=${{ key: 'date', dir: 'desc' }}
-        />
-      </details>
-    <//>
-  `;
-}
-
 const OUTCOMES = [
   ['Asked NUS', ['upstream'], 'A request that got an answer.'],
   ['Failed or retried', ['error', 'retry'], 'A request that failed, or one more inside a poll (a fresh token, a second call).'],
@@ -944,7 +820,6 @@ function Recorder({ s, d }) {
   );
   const total = (outcome) => sum(d.d14.map((dd) => n(dd, outcome)));
   const requests = total('upstream') + total('error') + total('retry');
-  const polls = total('upstream') + total('error') + total('hit') + total('stale') + total('failed') + total('skipped');
   const table = d.d14.map((dd) => ({
     key: dd,
     day: dd,
@@ -954,10 +829,12 @@ function Recorder({ s, d }) {
     hit: n(dd, 'hit'),
     notAsked: n(dd, 'stale') + n(dd, 'failed'),
     skipped: n(dd, 'skipped'),
+    polls: sum(['upstream', 'error', 'hit', 'stale', 'failed', 'skipped'].map((o) => n(dd, o))),
   }));
+  const polls = sum(table.map((r) => r.polls));
   return html`
     <${Tiles}>
-      <${Tile} k="Requests to NUS, 14 days" n=${requests} sub=${`${fmt(Math.round(requests / 14))} a day`} spark=${table.map((r) => r.requests)} />
+      <${Tile} k="Requests to NUS, 14 days" n=${requests} sub=${`${plural(table.filter((r) => r.polls).length, 'day')} recorded`} spark=${table.map((r) => r.requests)} />
       <${Tile} k="Failed" n=${total('error')} tone=${total('error') ? 'bad' : ''} sub=${`${pct(share(total('error'), requests), 1)} of requests`} />
       <${Tile} k="Retries" n=${total('retry')} />
       <${Tile} k="From the cache" n=${total('hit')} sub=${`${pct(share(total('hit'), polls))} of polls`} />
@@ -966,7 +843,7 @@ function Recorder({ s, d }) {
     <//>
     <${Card}
       title="What each poll did, last 14 days"
-      sub="The only scheduled reads of the live buses: every 30 s per service, 06:30 to 00:30, at most 17,280 polls a day."
+      sub="The only scheduled reads of the live buses, on the days chosen to record: every 30 s per service, 06:30 to 00:30, at most 17,280 polls a day."
       tools=${html`<${Segmented}
           label="Show"
           value=${only}
@@ -975,7 +852,7 @@ function Recorder({ s, d }) {
             ['all', 'Every poll'],
             ['bad', 'Only failures'],
           ]}
-        /><a class="btn small ghost" href="#/timelapse">Replay a day</a>`}
+        />`}
     >
       <${Chart}
         key=${only}
@@ -1306,11 +1183,6 @@ export const SWITCHES = [
     'How many accounts used terminus each day, by app and version. Counted from the sessions already kept; only the totals are stored.',
   ],
   [
-    'eta',
-    'Arrival-time accuracy',
-    'The feed’s “in 4 min” against when the timelapse recorder saw the bus arrive. No user data. Needs the recorder on.',
-  ],
-  [
     'errors',
     'Crash reports',
     'Crashes and errors from the apps and the website, with no account, device or address. Each app has a switch to stop sending them.',
@@ -1357,7 +1229,7 @@ export function Collection({ s, flip }) {
           </li>`;
         })}
       </ul>
-      <p class="hint" role="status">${msg || 'The cron counts and scores once a day, after midnight.'}</p>
+      <p class="hint" role="status">${msg || 'The cron counts once a day, after midnight.'}</p>
     <//>
   `;
 }

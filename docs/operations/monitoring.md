@@ -84,9 +84,9 @@ waits for the next run. A slice of idle accounts needs 501 calls including
 clearing Trip objects. The [budget test](../../apps/api/test/cron-calls.test.js)
 measures the daily work after reminders.
 
-| Usage | Settings | Arrival scoring | Daily clean-up | Total |
-| --- | --- | --- | --- | --- |
-| 4 | 4 | 60 | 42 | 110 |
+| Usage | Settings | Daily clean-up | Total |
+| --- | --- | --- | --- |
+| 4 | 4 | 42 | 50 |
 
 Allow for redirect hops, Analytics Engine writes and uncertainty over
 batch accounting. Keep the separate two-minute trigger limited to the

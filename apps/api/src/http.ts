@@ -134,20 +134,15 @@ const DOCS_EXTRA: Record<string, string> = {
   'img-src': 'https:',
   'font-src': `data: ${ELEMENTS}/`,
 };
-const TIMELAPSE_EXTRA: Record<string, string> = {
-  'worker-src': 'blob:',
-};
 const widen = (extra: Record<string, string>): string =>
   CSP_BASE.map((d) => {
     const more = extra[d.split(' ')[0]];
     return more ? `${d} ${more}` : d;
   }).join('; ');
 const CSP_DOCS = widen(DOCS_EXTRA);
-const CSP_TIMELAPSE = widen(TIMELAPSE_EXTRA);
 
 export function cspFor(path: string): string {
   if (path === '/docs') return CSP_DOCS;
-  if (path === '/admin/') return CSP_TIMELAPSE;
   return CSP_SITE;
 }
 

@@ -1,7 +1,5 @@
 import type { Env } from '../types.ts';
 import { MIN_POLL_MS, SGT_MS, TIMELAPSE } from '../config.ts';
-import { canReadTimelapse } from '../ops/admin.ts';
-import { json } from '../http.ts';
 import { buildCampusMap } from './campus.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { sgtDate, sgtMidnight as midnightOf } from '../timetable/calendar.ts';
@@ -53,15 +51,13 @@ export function nextOpen(ms: number, hours: Hours = TIMELAPSE.hours): number {
   return windowOf(next, hours).open;
 }
 
-export async function timelapseEnabled(env: Env): Promise<boolean> {
-  let kv: string | null;
+export async function recordingOn(env: Env, date: string): Promise<boolean> {
+  if (env.TIMELAPSE_ENABLED !== 'on') return false;
   try {
-    kv = await env.KV.get('config:timelapse');
+    return ((await env.KV.get('config:timelapse')) ?? '').split(/[\s,]+/).includes(date);
   } catch {
     return false;
   }
-  const v = (kv ?? env.TIMELAPSE_ENABLED ?? '').trim().toLowerCase();
-  return v === 'on' || v === 'true' || v === '1';
 }
 
 export const Q = 100_000;
@@ -161,96 +157,25 @@ const CRON_MS = 15 * 60_000;
 
 const RECORDER_WAIT_MS = 10_000;
 
-function askRecorder(stub: DurableObjectStub, path: string, init?: RequestInit): Promise<Response> {
+function startRecorder(stub: DurableObjectStub, date: string): Promise<Response> {
   return within(
     RECORDER_WAIT_MS,
-    stub.fetch(`https://timelapse.internal${path}`, init),
+    stub.fetch(`https://timelapse.internal/start?date=${date}`, { method: 'POST' }),
     () => new Error('the timelapse recorder did not answer'),
   );
 }
 
-export function recorderFor(env: Env, date: string): DurableObjectStub | null {
-  if (!env.TIMELAPSE) return null;
-  return env.TIMELAPSE.get(env.TIMELAPSE.idFromName(date), { locationHint: 'apac' });
+function recorderFor(ns: DurableObjectNamespace, date: string): DurableObjectStub {
+  return ns.get(ns.idFromName(date), { locationHint: 'apac' });
 }
 
 export async function ensureRecorder(env: Env, nowMs: number): Promise<void> {
   if (!env.TIMELAPSE || !inWindow(nowMs)) return;
   const date = serviceDate(nowMs);
-  const start = (d: string) => askRecorder(recorderFor(env, d)!, `/start?date=${d}`, { method: 'POST' });
+  const start = (d: string) => startRecorder(recorderFor(env.TIMELAPSE!, d), d);
   if (nowMs - windowOf(date).open < CRON_MS) {
     await Promise.allSettled(Array.from({ length: HELD_DAYS + 1 }, (_, i) => start(serviceDate(nowMs - (i + 1) * DAY_MS))));
   }
-  if (!(await timelapseEnabled(env))) return;
+  if (!(await recordingOn(env, date))) return;
   await start(date);
-}
-
-const DAY_PATH = /^\/api\/timelapse\/days\/(\d{4}-\d{2}-\d{2})$/;
-
-export interface RecorderStatus {
-  samples: number;
-  state: string;
-}
-
-export async function handleTimelapse(req: Request, url: URL, env: Env, nowMs: number): Promise<Response | null> {
-  if (!url.pathname.startsWith('/api/timelapse/')) return null;
-  if (req.method !== 'GET' || !(await canReadTimelapse(env, req, nowMs))) return json({ error: 'not found' }, 404);
-  if (!env.FILES) return json({ error: 'timelapse storage is not configured' }, 503);
-
-  if (url.pathname === '/api/timelapse/days') {
-    const days: { date: string; closed: boolean; bytes: number | null; samples: number | null }[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await env.FILES.list({ prefix: 'timelapse/', cursor });
-      for (const o of page.objects) {
-        const date = /^timelapse\/(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(o.key)?.[1];
-        if (date) days.push({ date, closed: true, bytes: o.size, samples: null });
-      }
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor);
-    const today = serviceDate(nowMs);
-    const status = await recorderStatus(env, today);
-    if (status && status.samples > 0 && !days.some((d) => d.date === today))
-      days.push({ date: today, closed: false, bytes: null, samples: status.samples });
-    const held = await Promise.all(
-      Array.from({ length: HELD_DAYS }, (_, i) => serviceDate(nowMs - (i + 1) * DAY_MS))
-        .filter((date) => !days.some((d) => d.date === date))
-        .map(async (date) => ({ date, status: await recorderStatus(env, date) })),
-    );
-    for (const { date, status: s } of held) if (s && s.samples > 0) days.push({ date, closed: false, bytes: null, samples: s.samples });
-    days.sort((a, b) => b.date.localeCompare(a.date));
-    return json({
-      days,
-      recording: { date: today, enabled: await timelapseEnabled(env), state: status?.state ?? 'idle', samples: status?.samples ?? 0 },
-    });
-  }
-
-  const date = DAY_PATH.exec(url.pathname)?.[1];
-  if (!date) return json({ error: 'not found' }, 404);
-  const stored = await env.FILES.get(dayKey(date));
-  if (stored) {
-    return new Response(stored.body, {
-      headers: { 'content-type': 'application/gzip', 'cache-control': 'private, max-age=31536000, immutable', etag: stored.httpEtag },
-    });
-  }
-  const open = recorderFor(env, date);
-  let res: Response | null = null;
-  try {
-    res = open ? await askRecorder(open, `/day?date=${date}`) : null;
-  } catch {
-    return json({ error: 'terminus is busy, try again in a minute' }, 503, { 'retry-after': '60' });
-  }
-  if (!res || !res.ok) return json({ error: 'no timelapse for that day' }, 404);
-  return new Response(res.body, { headers: { 'content-type': 'application/gzip', 'cache-control': 'no-store' } });
-}
-
-async function recorderStatus(env: Env, date: string): Promise<RecorderStatus | null> {
-  const stub = recorderFor(env, date);
-  if (!stub) return null;
-  try {
-    const res = await askRecorder(stub, `/status?date=${date}`);
-    return res.ok ? ((await res.json()) as RecorderStatus) : null;
-  } catch {
-    return null;
-  }
 }

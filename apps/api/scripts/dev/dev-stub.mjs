@@ -7,7 +7,7 @@ import { installGlobals, makeBucket, makeDurableObjects, makeEnv, makeCtx, shutt
 import { Trip } from '../../src/push/tripdo.ts';
 import { TimelapseRecorder } from '../../src/map/timelapsedo.ts';
 import { FeedGate } from '../../src/feeds/feedgate.ts';
-import { ensureRecorder, inWindow, nextOpen } from '../../src/map/timelapse.ts';
+import { ensureRecorder, inWindow, nextOpen, serviceDate } from '../../src/map/timelapse.ts';
 import { SESSION_COOKIE as DEV_COOKIE, openSession } from '../../src/accounts/accounts.ts';
 import { API_VERSION } from '../../src/openapi.ts';
 import { makeD1, makeEmail } from '../../test/_d1.mjs';
@@ -262,7 +262,7 @@ env = {
   ...(FCM ? { FCM_SERVICE_ACCOUNT: FCM } : {}),
   ...(DEMO_ADMIN ? { ANALYTICS_TOKEN: 'dev', CF_ACCOUNT_ID: 'dev' } : {}),
 };
-if (DEMO_ADMIN) await seedAdmin({ db, kv: env.KV, files: FILES, nowMs: stubNow() });
+if (DEMO_ADMIN) await seedAdmin({ db, kv: env.KV, nowMs: stubNow() });
 console.log(FCM ? 'push: on (Firebase project from .private/)' : 'push: off (no .private/fcm-service-account.json)');
 setInterval(() => {
   const due = [...TRIPS.alarms.values()].filter((at) => at <= stubNow()).length;
@@ -276,6 +276,7 @@ startTimelapse();
 
 async function fastForward(minutes) {
   if (!inWindow(stubNow())) skipMs += nextOpen(stubNow()) - stubNow();
+  await env.KV.put('config:timelapse', serviceDate(stubNow()));
   await ensureRecorder(env, stubNow());
   const until = stubNow() + minutes * 60_000;
   let polls = 0;

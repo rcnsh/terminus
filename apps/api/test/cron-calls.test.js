@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gzipSync } from 'node:zlib';
 
 import { installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
@@ -9,8 +8,6 @@ import { quietly } from './_quiet.mjs';
 import { CALLS_KEPT, IDLE_SWEEP, runCron } from '../src/ops/monitor.ts';
 import { recordActive } from '../src/ops/usage.ts';
 import { recordSettings } from '../src/ops/settings.ts';
-import { recordEta } from '../src/ops/eta.ts';
-import { dayKey } from '../src/map/timelapse.ts';
 import { DAILY, EVERY_RUN, SLICES, clearDaily, clearOld } from '../src/ops/sweeps.ts';
 import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../src/timing.ts';
 
@@ -216,17 +213,9 @@ test('a sweep with no calls left waits for the next run, and is not counted as f
 });
 
 test('the steps after the reminders fit in what the reminders keep for them, at their most', async () => {
-  const day = '2026-08-04';
   installGlobals(makeFetch(), NOW);
   const KV = makeKV();
-  for (const collector of ['active', 'settings', 'eta']) await KV.put(`config:collect:${collector}`, 'on');
-  const recorded = gzipSync(JSON.stringify({ v: 1, date: day, services: [], routes: {}, samples: [], pollMs: 30_000 }));
-  const files = new Map([[dayKey(day), { body: recorded }]]);
-  const read = async (key) => {
-    const file = files.get(key);
-    return file ? { ...file, arrayBuffer: async () => new Uint8Array(file.body).buffer, json: async () => JSON.parse(file.body) } : null;
-  };
-  const FILES = { get: read, head: read, put: async (key, body, options) => void files.set(key, { body, ...options }) };
+  for (const collector of ['active', 'settings']) await KV.put(`config:collect:${collector}`, 'on');
   const DB = makeD1();
   const endsOnTheLast = (n = 0) => ({ bind: () => endsOnTheLast(), run: async () => ({ meta: { changes: ++n < SLICES ? 5_000 : 0 } }) });
   const { prepare } = DB;
@@ -234,16 +223,11 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
   const env = withTimedBindings({
     ...makeEnv(KV, makeAnalytics()),
     DB,
-    FILES,
-    ANALYTICS_TOKEN: 't',
-    CF_ACCOUNT_ID: 'c',
   });
-  const noRows = async () => Response.json({ data: [] });
   const calls = {};
   for (const [name, step] of [
     ['usage', () => recordActive(env, NOW)],
     ['settings', () => recordSettings(env, NOW)],
-    ['eta', () => recordEta(env, NOW, noRows)],
     ['daily clean-up', () => clearDaily(env, NOW, Infinity, (_name, fn) => fn())],
   ]) {
     const timing = new RequestTiming();
@@ -251,10 +235,6 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
     calls[name] = timing.sent;
   }
   const total = Object.values(calls).reduce((a, b) => a + b);
-  assert.deepEqual(
-    [calls, total],
-    [{ usage: 4, settings: 4, eta: 60, 'daily clean-up': 42 }, 110],
-    'as docs/operations/monitoring.md says',
-  );
+  assert.deepEqual([calls, total], [{ usage: 4, settings: 4, 'daily clean-up': 42 }, 50], 'as docs/operations/monitoring.md says');
   assert.ok(total <= CALLS_KEPT.afterReminders - CALLS_KEPT.heartbeat);
 });

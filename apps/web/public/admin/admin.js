@@ -1,54 +1,39 @@
 import { html, render, store, useEffect, useInterval, useMemo, useRef, useState, useStore } from '/assets/ui.js';
 import { addPasskey, passkeysWork, signIn } from '/admin/passkey.js';
 import { ago, motion, when } from '/admin/parts.js';
-import { Accounts, Answers, Arrivals, Collection, Crashes, Devices, Feed, Overview, Reports, SECTIONS, derive } from '/admin/views.js';
+import { Accounts, Answers, Collection, Crashes, Devices, Feed, Overview, Reports, SECTIONS, derive } from '/admin/views.js';
 import { local, perTab } from '/assets/storage.js';
 
 const KEY = 'terminus-operator-token';
-const ONLY = 'terminus-timelapse-only';
 const AUTO = 'terminus-admin-auto';
 const SIDE = 'terminus-admin-side';
 const EVERY_MS = 60_000;
 
-const view = store({ locked: false, msg: '', stats: null, note: '', loading: false, at: 0, only: false });
+const view = store({ locked: false, msg: '', stats: null, note: '', loading: false, at: 0 });
 
 function token() {
   return perTab.get(KEY);
 }
 
-function timelapseOnly() {
-  if (memory) return onlyMemory;
-  return perTab.get(ONLY) === '1';
-}
-
-function remember(t, only = false) {
+function remember(t) {
   if (t) perTab.set(KEY, t);
   else perTab.remove(KEY);
-  if (t && only) perTab.set(ONLY, '1');
-  else perTab.remove(ONLY);
 }
 
 let memory = null;
-let onlyMemory = false;
 let session = 0;
 
 function forget() {
   remember(null);
   memory = null;
-  onlyMemory = false;
   session++;
-  timelapse?.then((m) => m.forget()).catch(() => {});
 }
 
-const signedOut = (msg = '') => view.set({ locked: true, msg, stats: null, note: '', loading: false, at: 0, only: false });
+const signedOut = (msg = '') => view.set({ locked: true, msg, stats: null, note: '', loading: false, at: 0 });
 
 async function load() {
   const t = memory ?? token();
   if (!t) return signedOut();
-  if (timelapseOnly()) {
-    if (!view.get().only) view.set({ locked: false, msg: '', stats: null, note: '', loading: false, at: 0, only: true });
-    return undefined;
-  }
   if (view.get().loading) return undefined;
   view.set((v) => ({ ...v, loading: true }));
   const asked = session;
@@ -67,7 +52,7 @@ async function load() {
   try {
     const stats = await res.json();
     if (asked !== session) return undefined;
-    view.set({ locked: false, msg: '', stats: withoutDeleted(stats), note: '', loading: false, at: Date.now(), only: false });
+    view.set({ locked: false, msg: '', stats: withoutDeleted(stats), note: '', loading: false, at: Date.now() });
   } catch (err) {
     view.set((v) => ({ ...v, loading: false, note: `Couldn't show the stats: ${err.message}` }));
   }
@@ -139,56 +124,20 @@ function lock() {
   signedOut();
 }
 
-async function unlockWith(get, setBusy, only = false) {
+async function unlockWith(get, setBusy) {
   setBusy(true);
   view.set((v) => ({ ...v, msg: '' }));
   try {
     const t = await get();
     forget();
     memory = t;
-    onlyMemory = only;
-    remember(t, only);
+    remember(t);
     await load();
   } catch (err) {
     view.set((v) => ({ ...v, msg: err.message }));
   } finally {
     setBusy(false);
   }
-}
-
-async function checkTimelapseToken(t) {
-  const res = await fetch('/api/timelapse/days', { headers: { 'x-health-token': t }, cache: 'no-store' }).catch(() => null);
-  if (!res) throw new Error("Couldn't reach terminus.");
-  if (res.status === 404) throw new Error('The timelapse token was not accepted.');
-  if (!res.ok) throw new Error(`The server answered ${res.status}.`);
-  return t;
-}
-
-let timelapse = null;
-
-const timelapseSignedOut = () => {
-  forget();
-  signedOut('Signed out, or the token was not accepted. Sign in again.');
-};
-
-function TimelapsePage() {
-  const [Page, setPage] = useState(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    timelapse ??= import('/admin/timelapse/timelapse.js').then((m) => {
-      m.connect({ token: () => memory ?? token(), signedOut: timelapseSignedOut });
-      return m;
-    });
-    timelapse.then(
-      (m) => setPage(() => m.Timelapse),
-      (e) => {
-        timelapse = null;
-        setErr(e.message);
-      },
-    );
-  }, []);
-  if (err) return html`<p class="bad">${`Couldn't load the timelapse: ${err}`}</p>`;
-  return Page ? html`<${Page} />` : html`<p class="hint">Loading…</p>`;
 }
 
 const KEY_ICON = html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" /></svg>`;
@@ -208,43 +157,12 @@ function GateCard({ sub, children }) {
 
 function Unlock({ msg }) {
   const box = useRef(null);
-  const tlBox = useRef(null);
   const [busy, setBusy] = useState(false);
   const passkeys = passkeysWork();
-  const forTimelapse = !passkeys || parseHash().id === 'timelapse' || /timelapse/i.test(msg);
-  const timelapseForm = html`
-    <details class="add" open=${forTimelapse}>
-      <summary>Only making videos? Use the timelapse token</summary>
-      <form
-        onSubmit=${(e) => {
-          e.preventDefault();
-          const token = tlBox.current.value.trim();
-          tlBox.current.value = '';
-          unlockWith(
-            () =>
-              checkTimelapseToken(token).then((t) => {
-                if (!location.hash.startsWith('#/timelapse')) location.hash = '#/timelapse';
-                return t;
-              }),
-            setBusy,
-            true,
-          );
-        }}
-      >
-        <label for="timelapse-token">Timelapse token</label>
-        <div class="row">
-          <input id="timelapse-token" ref=${tlBox} type="password" autocomplete="off" required />
-          <button type="submit" class="btn" disabled=${busy}>Open the timelapse</button>
-        </div>
-        <p class="hint">The <code>TIMELAPSE_TOKEN</code> secret. It opens the timelapse and nothing else, until you lock this tab.</p>
-      </form>
-    </details>
-  `;
   if (!passkeys)
     return html`<${GateCard} sub="This browser can’t use passkeys. Open the dashboard in a current Chrome, Safari or Firefox.">
       <div class="unlock">
         <p class="gate-msg" role="status">${msg}</p>
-        ${timelapseForm}
       </div>
     <//>`;
   return html`
@@ -272,17 +190,14 @@ function Unlock({ msg }) {
             <p class="hint">The <code>HEALTH_TOKEN</code> secret, once per device. It isn’t kept.</p>
           </form>
         </details>
-        ${timelapseForm}
       </div>
     <//>
   `;
 }
 
-const TIMELAPSE = ['timelapse', 'Timelapse', 'Replay a recorded day of shuttles on the map, and export it as a video.'];
-
 function parseHash() {
   const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
-  const id = SECTIONS.some(([s]) => s === path) || path === TIMELAPSE[0] ? path : 'overview';
+  const id = SECTIONS.some(([s]) => s === path) ? path : 'overview';
   return { id, query: Object.fromEntries(new URLSearchParams(qs ?? '')) };
 }
 
@@ -335,12 +250,10 @@ const ICONS = {
   accounts: html`<circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0" /><path d="M16 4.2a4 4 0 0 1 0 7.6M22 21a7 7 0 0 0-4-6.3" />`,
   devices: html`<rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M11 18h2" />`,
   answers: html`<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z" /><path d="m8.5 12 2.5 2.5 4.5-5" />`,
-  arrivals: html`<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />`,
   feed: html`<circle cx="12" cy="12" r="2" /><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5" />`,
   crashes: html`<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" />`,
   reports: html`<path d="M4 22V4M4 4h13l-2.5 4.5L17 13H4" />`,
   collection: html`<rect x="2" y="7" width="20" height="10" rx="5" /><circle cx="16" cy="12" r="3" />`,
-  timelapse: html`<circle cx="12" cy="12" r="9" /><path d="m10 8.5 5.5 3.5-5.5 3.5z" />`,
 };
 const REFRESH_ICON = icon(html`<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8" /><path d="M21 3v5h-5" />`, 18);
 const LOCK_ICON = icon(html`<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />`, 18);
@@ -376,25 +289,20 @@ const PAGES = {
   accounts: Accounts,
   devices: Devices,
   answers: Answers,
-  arrivals: Arrivals,
   feed: Feed,
   crashes: Crashes,
   reports: Reports,
   collection: Collection,
-  timelapse: TimelapsePage,
 };
 
-function Dashboard({ v, asked }) {
+function Dashboard({ v, route }) {
   const s = v.stats;
-  const only = v.only || timelapseOnly();
-  const route = only ? { id: 'timelapse', query: {} } : asked;
   const [auto, setAuto] = useAuto();
   const [narrow, setNarrow] = useSideNarrow();
   const now = useNow();
   const d = useMemo(() => s && derive(s), [s]);
-  const [, title, what] = [...SECTIONS, TIMELAPSE].find(([id]) => id === route.id);
+  const [, title, what] = SECTIONS.find(([id]) => id === route.id);
   const Page = PAGES[route.id];
-  const tl = route.id === 'timelapse';
   const [opening, setOpening] = useState(true);
   const opened = useRef(route.id);
   useEffect(() => {
@@ -416,10 +324,9 @@ function Dashboard({ v, asked }) {
         if (e.key === 'Escape') document.activeElement.blur();
         return;
       }
-      const n = e.key === '0' ? 10 : Number(e.key);
-      const all = !view.get().only;
-      if (all && n >= 1 && n <= SECTIONS.length) location.hash = `#/${SECTIONS[n - 1][0]}`;
-      else if (all && e.key === 'r') load();
+      const n = Number(e.key);
+      if (n >= 1 && n <= SECTIONS.length) location.hash = `#/${SECTIONS[n - 1][0]}`;
+      else if (e.key === 'r') load();
       else if (e.key === '[') setNarrow((n) => !n);
       else if (e.key === '/') {
         const box = document.querySelector('[data-search]');
@@ -433,7 +340,7 @@ function Dashboard({ v, asked }) {
   }, []);
 
   return html`
-    <div class=${`dash ${v.loading && !tl ? 'loading' : ''} ${narrow ? 'side-rail' : ''} ${intro ? 'intro' : ''}`}>
+    <div class=${`dash ${v.loading ? 'loading' : ''} ${narrow ? 'side-rail' : ''} ${intro ? 'intro' : ''}`}>
       <div class="progress" aria-hidden="true"></div>
       <aside class="side" id="side" onPointerOver=${placeTip} onfocusin=${placeTip}>
         <div class="side-top">
@@ -452,10 +359,8 @@ function Dashboard({ v, asked }) {
           </button>
         </div>
         <nav aria-label="Sections">
-          ${
-            !only &&
-            SECTIONS.map(
-              ([id, name], i) => html`<a
+          ${SECTIONS.map(
+            ([id, name], i) => html`<a
               href=${`#/${id}`}
               class=${route.id === id ? 'on' : ''}
               aria-current=${route.id === id ? 'page' : null}
@@ -463,38 +368,24 @@ function Dashboard({ v, asked }) {
             >
               <span class="ic">${icon(ICONS[id])}${id !== 'collection' && html`<span class="pip" aria-hidden="true">${badge(id, s, d)}</span>`}</span
               ><span class="name">${name}</span>${badge(id, s, d)}<kbd
-                >${(i + 1) % 10}</kbd
+                >${i + 1}</kbd
               >
             </a>`,
-            )
-          }
-          <a
-            href="#/timelapse"
-            class=${`${only ? '' : 'apart'} ${tl ? 'on' : ''}`}
-            aria-current=${tl ? 'page' : null}
-            data-tip="Timelapse"
-            ><span class="ic">${icon(ICONS.timelapse)}</span><span class="name">Timelapse</span></a
-          >
+          )}
         </nav>
         <div class="side-foot">
-          ${
-            !only &&
-            html`<label class="auto" data-tip="Refresh every minute">
+          <label class="auto" data-tip="Refresh every minute">
             <input type="checkbox" checked=${auto} onChange=${(e) => setAuto(e.currentTarget.checked)} />
             <span>Refresh every minute</span>
-          </label>`
-          }
+          </label>
           <div class="row">
-            ${
-              !only &&
-              html`<button type="button" class="btn small ghost" onClick=${load} disabled=${v.loading} data-tip="Refresh ( r )">
+            <button type="button" class="btn small ghost" onClick=${load} disabled=${v.loading} data-tip="Refresh ( r )">
               ${REFRESH_ICON}<span class="t">${v.loading ? 'Refreshing…' : 'Refresh'}</span>
-            </button>`
-            }
+            </button>
             <button type="button" class="btn small ghost" onClick=${lock} data-tip="Lock">${LOCK_ICON}<span class="t">Lock</span></button>
           </div>
           <p class="hint keys">
-            ${!only && html`<span><kbd>1</kbd>–<kbd>0</kbd> section</span><span><kbd>r</kbd> refresh</span><span><kbd>/</kbd> search</span>`}<span
+            <span><kbd>1</kbd>–<kbd>${SECTIONS.length}</kbd> section</span><span><kbd>r</kbd> refresh</span><span><kbd>/</kbd> search</span><span
               ><kbd>[</kbd> sidebar</span
             >
           </p>
@@ -506,13 +397,10 @@ function Dashboard({ v, asked }) {
             <h1>${title}</h1>
             <p class="hint">${what}</p>
           </div>
-          ${
-            !tl &&
-            html`<p class="hint asof" role="status">
+          <p class="hint asof" role="status">
             ${v.note ? html`<span class="bad">${v.note}</span>` : html`<span>${`As of ${when(s.now)} Singapore time`}</span>`}
             <span>${` · updated ${ago(new Date(v.at).toISOString(), now)}`}</span>
-          </p>`
-          }
+          </p>
         </header>
         <div class="page" key=${route.id}>
           <${Page} s=${s} d=${d} query=${route.query} flip=${flip} dismiss=${dismiss} remove=${remove} />
@@ -525,17 +413,16 @@ function Dashboard({ v, asked }) {
 function Admin() {
   const v = useStore(view);
   const route = useRoute();
-  const tlAlone = !v.locked && route.id === 'timelapse' && Boolean(memory ?? token());
-  const on = !v.locked && Boolean(v.stats || v.only || tlAlone);
+  const on = !v.locked && Boolean(v.stats);
   useEffect(() => {
     document.body.classList.toggle('dash-on', on);
   }, [on]);
   if (v.locked) return html`<${Unlock} msg=${v.msg} />`;
-  if (!v.stats && !v.only && !tlAlone)
+  if (!v.stats)
     return html`<${GateCard} sub=${v.note || 'Loading…'}>
       ${v.note && html`<button type="button" class="btn" onClick=${load} disabled=${v.loading}>Try again</button>`}
     <//>`;
-  return html`<${Dashboard} v=${v} asked=${route} />`;
+  return html`<${Dashboard} v=${v} route=${route} />`;
 }
 
 render(html`<${Admin} />`, document.getElementById('admin'));

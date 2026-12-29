@@ -368,7 +368,7 @@ The person running terminus.
 _Avoid_: admin, owner
 
 **Timelapse**:
-A recording of every shuttle's positions over one service day, replayed on the map.
+A recording of every shuttle's positions over one chosen service day, for measuring how often buses run.
 
 **Feedback report**:
 A user's "This was wrong" report about an answer, sent to the operator.

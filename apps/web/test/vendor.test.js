@@ -57,7 +57,7 @@ test('every vendored library carries its licence', () => {
     .readdirSync(VENDOR, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name);
-  assert.ok(dirs.length >= 4);
+  assert.ok(dirs.length >= 3);
   for (const d of dirs) {
     const licences = fs.readdirSync(new URL(`${d}/`, VENDOR)).filter((f) => /^LICEN[CS]E/.test(f));
     assert.ok(licences.length > 0, `${d} has no licence`);
@@ -66,7 +66,7 @@ test('every vendored library carries its licence', () => {
 });
 
 test('each vendor script pins its versions with their npm integrity and records what it writes', () => {
-  for (const name of ['vendor-preact.sh', 'vendor-map.sh', 'vendor-mediabunny.sh']) {
+  for (const name of ['vendor-preact.sh', 'vendor-map.sh']) {
     const src = fs.readFileSync(new URL(`../../../scripts/vendor/${name}`, import.meta.url), 'utf8');
     assert.match(src, /^\. scripts\/vendor\/vendor-lib\.sh$/m, name);
     assert.match(src, /integrity \S+ "\$\w+" [0-9.]+ 'sha512-[A-Za-z0-9+/]{86}==' \w+_INTEGRITY\)/, `${name} pins an integrity`);

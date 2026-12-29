@@ -30,12 +30,11 @@ report reasons and sky hours aligned with their sources.
 | [Pair](public/pair) | Open the app from a QR code or show its code |
 | [Privacy](public/privacy) | Summary and [full policy](public/privacy/policy), each with a Chinese copy |
 | [Status](public/status) | Feed availability and recent outages |
-| [Admin](public/admin) | Reports, errors, usage and Timelapse replay and export at `#/timelapse` |
+| [Admin](public/admin) | Reports, errors, usage and what the recorder asked NUS |
 | [Not found](public/not-found) | Browser error page served with HTTP 404 |
 
 Admin uses a passkey. Adding one needs `HEALTH_TOKEN` (`dev` locally).
-`TIMELAPSE_TOKEN` grants Timelapse alone. See
-[monitoring](../../docs/operations/monitoring.md).
+See [monitoring](../../docs/operations/monitoring.md).
 
 ## App navigation
 
@@ -125,10 +124,9 @@ make a screen reader repeat the whole answer.
    Check [web-sw.test.js](test/web-sw.test.js) and
    [web-sw-worker.test.js](test/web-sw-worker.test.js).
 3. Vendor dependencies only through the pinned [vendor scripts](../../scripts/vendor)
-   for Preact and htm, MapLibre and PMTiles, or Mediabunny. Check
+   for Preact and htm, or MapLibre and PMTiles. Check
    [SHA256SUMS](public/vendor/SHA256SUMS). Keep map library versions in
-   [map-files.js](public/app/map-files.js). The [CSP](../api/src/http.ts)
-   permits blob workers only on Admin for video export.
+   [map-files.js](public/app/map-files.js).
 
 ### The first card
 

@@ -2028,11 +2028,6 @@ export function paths(): Record<string, unknown> {
                 description: 'Which of the extra statistics are being collected: set with POST /api/admin/collect.',
                 properties: collectSwitches,
               },
-              eta: {
-                type: ['object', 'null'],
-                description:
-                  'How close the feed’s arrival times came to when the buses did come, over whichever of the last 14 days were scored: overall, by how far ahead, by service and by hour. null without storage.',
-              },
             },
           }),
           '404': errorResponse('No operator token, or the wrong one.'),
@@ -2044,7 +2039,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Turn one of the operator’s statistics on or off',
         description:
-          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `eta` (the feed’s arrival times against when the timelapse recorder saw each bus arrive), `errors` (crash and error reports from the apps and the website, POST /api/errors), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
+          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `errors` (crash and error reports from the apps and the website, POST /api/errors), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
         operationId: 'adminCollect',
         security: [{ operator: [] }],
         requestBody: jsonBody({
@@ -2257,92 +2252,6 @@ export function paths(): Record<string, unknown> {
           '400': errorResponse('Something missing.'),
           '403': errorResponse('Not a passkey kept for this site, or the challenge ran out, or the signature does not check.'),
           '404': errorResponse('The operator token is not configured.'),
-        },
-      },
-    },
-    '/api/timelapse/days': {
-      get: {
-        tags: ['Service'],
-        summary: 'Recorded days of shuttles, for the timelapse',
-        description:
-          'The days the timelapse recorder has kept, newest first: closed days from storage, today’s while it records, and any of the few days before whose recorder has not yet managed to write it to storage (also `closed: false`). `recording` says whether the recorder is switched on and what it is doing today. Needs the operator token, or the timelapse token (which opens these two routes and nothing else), in `x-health-token`: answers 404 without one.',
-        operationId: 'timelapseDays',
-        security: [{ operator: [] }],
-        responses: {
-          '200': ok(
-            {
-              type: 'object',
-              required: ['days', 'recording'],
-              properties: {
-                days: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    required: ['date', 'closed'],
-                    properties: {
-                      date: { type: 'string', format: 'date', description: 'The Singapore date the day’s window opened on.' },
-                      closed: {
-                        type: 'boolean',
-                        description:
-                          'true once the window closed and the day was written to storage; false for today, still recording, and for an earlier day not yet written.',
-                      },
-                      bytes: { type: ['integer', 'null'], description: 'The stored file’s size; null while recording.' },
-                      samples: { type: ['integer', 'null'], description: 'Readings so far, while recording; null once closed.' },
-                    },
-                  },
-                },
-                recording: {
-                  type: 'object',
-                  required: ['date', 'enabled', 'state', 'samples'],
-                  properties: {
-                    date: { type: 'string', format: 'date' },
-                    enabled: { type: 'boolean', description: 'The kill switch: KV config:timelapse, else the TIMELAPSE_ENABLED var.' },
-                    state: { type: 'string', enum: ['idle', 'polling', 'resting', 'off', 'done'] },
-                    samples: { type: 'integer' },
-                  },
-                },
-              },
-            },
-            {
-              days: [
-                { date: '2026-10-07', closed: false, bytes: null, samples: 1520 },
-                { date: '2026-10-06', closed: true, bytes: 412_903, samples: null },
-              ],
-              recording: { date: '2026-10-07', enabled: true, state: 'polling', samples: 1520 },
-            },
-          ),
-          '404': errorResponse('No operator token, or the wrong one.'),
-          '503': errorResponse('Timelapse storage is not set up on this server.', { error: 'timelapse storage is not configured' }),
-        },
-      },
-    },
-    '/api/timelapse/days/{date}': {
-      get: {
-        tags: ['Service'],
-        summary: 'One recorded day of shuttles',
-        description:
-          'The day’s readings as one gzipped JSON file: every service’s buses about every 30 s, as service, number plate, position (whole steps of 1/q degree from `origin`) and metres along the route line, with the route lines and stops they were measured on. Each sample starts with the milliseconds since the sample before it (the first since `t0`), which can be negative. A closed day never changes and is cached for a year; today’s is built from what the recorder holds so far and is not cached. The dashboard’s Timelapse (/admin/#/timelapse) reads it. Needs the operator token or the timelapse token.',
-        operationId: 'timelapseDay',
-        security: [{ operator: [] }],
-        parameters: [
-          {
-            name: 'date',
-            in: 'path',
-            required: true,
-            description: 'A Singapore date, YYYY-MM-DD.',
-            example: '2026-10-06',
-            schema: { type: 'string', format: 'date' },
-          },
-        ],
-        responses: {
-          '200': { description: 'The day file, gzipped JSON.', content: { 'application/gzip': {} } },
-          '404': errorResponse('No operator token, or no recording for that day.'),
-          '503': {
-            ...errorResponse(
-              'The recorder holding the day did not answer within 10 s (wait for `Retry-After`), or timelapse storage is not set up on this server.',
-            ),
-            headers: RETRY_AFTER,
-          },
         },
       },
     },

@@ -13,7 +13,7 @@ label therefore need different fixes.
 | A bus jumps to the opposite side of the road | [Tracking](../../apps/api/src/map/buses.ts) and the [recorded trace](../../apps/api/test/fixtures/bus-trace.jsonl) |
 | The route is right but a building's walk is wrong | [Room and path data](timetable.md) |
 | Labels disappear or tiles fail offline | [Street map responses](../../apps/api/src/map/map.ts) and [range tests](../../apps/api/test/map-r2.test.js) |
-| A bus disappears in a video | [Recorder](../../apps/api/src/map/timelapsedo.ts) and [replay](../../apps/web/public/admin/timelapse/replay.js) |
+| A recorded day misses a bus | [Recorder](../../apps/api/src/map/timelapsedo.ts) and [passings](../../apps/api/src/map/passings.ts) |
 
 ## Where the lines come from
 
@@ -210,15 +210,15 @@ only scheduled bus-position poller. Do not extend its hours or rate,
 reuse its alarm for other requests, poll arrivals or add LTA.
 The [operational limits](../operations/feed-limits.md) and
 [limit tests](../../apps/api/test/timelapse-limits.test.js) apply
-even when nobody is watching a replay.
+on every recorded day.
 
-The 15-minute cron starts one Durable Object per Singapore service
-date. The object uses its own alarm from 06:30 to 00:30. A reading
+On a day named in KV, the 15-minute cron starts one Durable Object for
+that Singapore service date. The object uses its own alarm from 06:30 to 00:30. A reading
 at 00:10 still belongs to the previous day's file. KV
-`config:timelapse` takes precedence over `TIMELAPSE_ENABLED`. Stable
-normally records and beta does not. If both settings are absent or the KV
-read fails, recording stays off. The object checks the switch at round boundaries.
-After re-enabling, the cron can restart it.
+`config:timelapse` lists the dates to record. `TIMELAPSE_ENABLED` allows
+recording on stable and never on beta. If no date matches or the KV
+read fails, recording stays off. The object checks both at round boundaries.
+After its date is named again, the cron can restart it.
 
 - Spread eligible services over 30 seconds. Eight services give one
   slot every 3.75 seconds. Recheck operating hours and each service's
@@ -256,10 +256,9 @@ The recorder keeps its own per-service tracks across alarms. Using
 the displayed midpoint would lose movement, and independent placements
 would sometimes jump to the far side. It saves the stops and lines
 with the day. If a deploy changes a line's fingerprint, later samples
-of that service keep GPS but lose `along` so replay cannot place them
-on the wrong road. These records also supply the
-[headway measurements](answers.md#where-the-gaps-come-from) and
-[arrival scores](../operations/analytics.md#arrival-time-accuracy-eta).
+of that service keep GPS but lose `along` so no headway is measured
+on the wrong road. These records supply the
+[headway measurements](answers.md#where-the-gaps-come-from).
 
 At close, write a non-empty recording to R2 as
 `timelapse/YYYY-MM-DD.json.gz`, then clear the alarm and storage.
@@ -269,28 +268,40 @@ if needed, covering a lost alarm through the final retry day.
 An unrecorded date need not allocate storage. See
 [timelapse tests](../../apps/api/test/timelapse.test.js).
 
-## Replay and export
+### Record a representative day
 
-The dashboard's Timelapse section accepts operator access or a scoped
-`TIMELAPSE_TOKEN`. Use the latter for the manual
-[renderer](../../apps/api/scripts/dev/render-timelapse.mjs).
-Recordings are outside public release downloads. A missing or invalid
-token can look like a 404. Nothing schedules the renderer.
+Recording is off unless a date is named. Choose days that stand for a
+period and day kind the [headways](answers.md#where-the-gaps-come-from)
+lack or that have changed, such as one teaching weekday and one Saturday.
+From `apps/api`:
 
-[replay.js](../../apps/web/public/admin/timelapse/replay.js) interpolates
-along the saved road, including forward over the end of a loop.
-It discards a far-side excursion that returns within the next two
-readings. On 27 October 2026 between 10:31 and 10:35, D1's PD804L
-appeared outbound while returning and PD539C appeared at the end of
-the loop as it left the terminal. A backward jump over 150 m also
-counts as an excursion. A move that persists is allowed.
+1. Before 06:30 on the first day, name the dates in stable's KV. This
+   replaces the whole value. A date added later in the day records from
+   the next cron run.
 
-Fade across impossible jumps or gaps over two minutes. An impossible
-jump can keep the bus in the service count while the icon fades.
-After the last fix, hold for one poll before fading. The exporter
-sets the clock for each frame, waits for the map, draws the overlay
-and credit, then waits for the encoder. Thus a slower computer needn't
-change the speed on screen. The output is H.264 MP4 when available,
-otherwise VP9 WebM. Even `--clean` keeps the credit. Mediabunny needs
-blob workers on the dashboard page. Keep that CSP exception confined
-to the dashboard.
+   ```sh
+   pnpm exec cf kv keys put config:timelapse --namespace-id <kv-id> --body '2027-01-20 2027-01-23'
+   ```
+
+2. Watch the requests under Feed & recorder on the dashboard. To stop
+   early, put `off`. Each named day ends by itself at 00:30.
+3. Download each day after it closes, outside the repository.
+
+   ```sh
+   pnpm exec wrangler r2 object get terminus/timelapse/2027-01-20.json.gz --file <folder>/2027-01-20.json.gz --remote
+   ```
+
+4. Measure from every kept day that still applies, not only the new ones.
+   The script replaces the whole headways file and a median needs 20 gaps.
+   Review the diff before committing it.
+
+   ```sh
+   node scripts/data/measure_headways.mjs <folder>/*.json.gz
+   ```
+
+`passingsOf` finds when each bus passed each stop, 25 m before the stop's
+mark. It drops a reading more than 500 m behind the last good one or
+faster than 20 m/s until three in a row agree, or two when there is no
+good reading from the last two minutes. A loop's end leads to its start
+only within 1,200 m of the two ends together. Readings over two minutes
+apart count for nothing.

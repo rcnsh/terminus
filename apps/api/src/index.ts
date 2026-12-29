@@ -32,7 +32,6 @@ import { ACCOUNTS_DOWN, callerOrDown, d1Unavailable, recentCallerFor } from './a
 import { fcmEnabled } from './push/push.ts';
 import { webPushEnabled } from './push/webpush.ts';
 import { apnsEnabled } from './push/apns.ts';
-import { handleTimelapse } from './map/timelapse.ts';
 import { scopeCache } from './feeds/edgecache.ts';
 
 import { GRAPH, GRAPH_PUBLIC, oppositeOf } from './answer/graph.ts';
@@ -360,8 +359,6 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (url.pathname.startsWith('/api/')) await loadCalendar(env, nowMs);
     const dl = await handleDownload(req, url, env);
     if (dl) return dl;
-    const timelapse = await handleTimelapse(req, url, env, nowMs);
-    if (timelapse) return timelapse;
     if (url.pathname.startsWith('/api/admin/passkey/')) return await handlePasskey(req, url, env, nowMs, holdsHealthToken(env, req));
     const map = await handleMap(req, url, env, ctx);
     if (map) return map;

@@ -181,7 +181,6 @@ self.addEventListener('fetch', (event) => {
     if (req.mode === 'navigate') event.respondWith(orNetwork(req, appPage(req, event)));
   } else if (HASH.has(url.pathname)) event.respondWith(orNetwork(req, shellFile(req, url.pathname, event)));
   else if (url.pathname === TILES) event.respondWith(tiles(req, event));
-  else if (url.pathname.startsWith('/vendor/mediabunny')) return;
   else if (url.pathname.startsWith('/vendor/') || url.pathname.startsWith('/map/fonts/') || url.pathname.startsWith('/map/sprites/'))
     event.respondWith(cacheFirst(req));
   else if (url.pathname === '/api/campus') event.respondWith(campusKept(req, event));

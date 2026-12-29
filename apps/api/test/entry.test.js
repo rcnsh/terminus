@@ -101,16 +101,15 @@ test('/api/admin/appversion: the version the cron keeps, for SCRAPE_TOKEN alone 
   installGlobals(makeFetch());
   const kv = makeKV();
   await kv.put('config:appVersion', 'univus_android_2.60.3_144');
-  const env = { ...makeEnv(kv), HEALTH_TOKEN: 'op-secret', SCRAPE_TOKEN: 'scrape-only', TIMELAPSE_TOKEN: 'render-only' };
+  const env = { ...makeEnv(kv), HEALTH_TOKEN: 'op-secret', SCRAPE_TOKEN: 'scrape-only' };
   const read = (token) => call(env, '/api/admin/appversion', token ? { 'x-health-token': token } : {});
   const ok = await read('scrape-only');
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await ok.json(), { version: 'univus_android_2.60.3_144' }, 'KV over the secret');
   assert.equal((await read('op-secret')).status, 200, 'the operator still can');
-  for (const token of ['render-only', 'scrape-onl', '']) assert.equal((await read(token)).status, 404, `not with ${JSON.stringify(token)}`);
+  for (const token of ['scrape-onl', '']) assert.equal((await read(token)).status, 404, `not with ${JSON.stringify(token)}`);
   assert.equal((await call(env, '/api/admin/stats', { 'x-health-token': 'scrape-only' })).status, 404, 'not the dashboard');
-  assert.equal((await call(env, '/api/timelapse/days', { 'x-health-token': 'scrape-only' })).status, 404, 'nor the timelapse');
   const probe = await (await call(env, '/api/health?probe=1&versions=1', { 'x-health-token': 'scrape-only' })).json();
   assert.equal(probe.auth, undefined, 'nor the auth probe');
   assert.equal(probe.versions, undefined, 'nor the version lookup, which asks Google Play');

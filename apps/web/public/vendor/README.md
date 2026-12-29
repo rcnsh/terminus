@@ -1,6 +1,5 @@
-Third-party code, copied from npm by `scripts/vendor/vendor-preact.sh`,
-`scripts/vendor/vendor-map.sh` and `scripts/vendor/vendor-mediabunny.sh`; never edited
-by hand.
+Third-party code, copied from npm by `scripts/vendor/vendor-preact.sh`
+and `scripts/vendor/vendor-map.sh`; never edited by hand.
 
 Each script pins its versions with their npm integrity (sha512) and
 checks the tarball against it before unpacking. `SHA256SUMS` lists the
@@ -19,7 +18,3 @@ match it, is missing, or isn't listed.
   one line added at the end to export it as a module. The npm package has
   no licence file, so LICENSE comes from the repository at the commit 4.5.0
   was published from (3b10e67).
-- `mediabunny@1.61.3/`: Mediabunny by Vanilagy, MPL-2.0 (LICENSE), the
-  video encoder of the dashboard's Timelapse (admin/timelapse/). Its minified
-  browser build, one self-contained module, unchanged; the source is at
-  https://github.com/Vanilagy/mediabunny.

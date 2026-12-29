@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { passingsOf } from '../../src/ops/eta.ts';
+import { passingsOf } from '../../src/map/passings.ts';
 import { median } from '../../src/median.ts';
 import { dayKindOf } from '../../src/answer/hours.ts';
 import { termDay } from '../../src/timetable/calendar.ts';
@@ -93,7 +93,7 @@ function main(args) {
       'and SGT hour. headwayFor (hours.ts) reads it.',
     ],
     generated: new Date().toISOString(),
-    source: 'timelapse recorder days (R2 timelapse/), eta.ts passingsOf',
+    source: 'timelapse recorder days (R2 timelapse/), passings.ts passingsOf',
     days: { count: dates.length, from: dates[0], to: dates.at(-1) },
     usualS,
     byTime,

@@ -1,6 +1,8 @@
 # Keep one scheduled feed poller
 
-A recording needs positions even when nobody has the map open.
+Measuring how often buses run needs positions even when nobody has the
+map open. A few representative days are enough, so recording is off
+except on days the operator names.
 The [timelapse recorder](../internals/map.md) is the sole exception for
 scheduled polling (9abc5663, 3f77f09e). It shares the map’s cache and
 breaker and reads only live shuttle positions. The health checks and

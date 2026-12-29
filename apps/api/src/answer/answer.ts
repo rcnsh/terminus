@@ -5,7 +5,7 @@ import { getPublicArrivals } from '../feeds/lta.ts';
 import { publicCodeOf, shuttleCalls, svcName } from './public.ts';
 import { blankAnswer, buildAnswer, shortStop } from './format.ts';
 import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pickAlt, scoreOptions, wholeWalk } from './resolve.ts';
-import { logAnswer, logBoard } from '../ops/analytics.ts';
+import { logAnswer } from '../ops/analytics.ts';
 import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, publicLeave, splitWindow } from './leave.ts';
 import { stepFrom } from './step.ts';
 import { loadCrowdRisk, recordCrowds } from './crowd.ts';
@@ -45,9 +45,7 @@ export async function collectArrivals(
       const pub = publicCodeOf(stop);
       const shuttle = shuttleCalls(stop);
       const [s, p] = await Promise.all([
-        shuttle
-          ? getArrivals(env, ctx, code, nowMs, (sa) => ctx.waitUntil(inBackground(() => logBoard(env, sa))), freshMs).catch(() => null)
-          : undefined,
+        shuttle ? getArrivals(env, ctx, code, nowMs, freshMs).catch(() => null) : undefined,
         pub ? getPublicArrivals(env, ctx, graph, code, pub, nowMs, freshMs).catch(() => null) : undefined,
       ]);
       if (s === undefined) return p ?? unreached(code, nowMs);

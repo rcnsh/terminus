@@ -2,12 +2,11 @@ import type { Env } from '../types.ts';
 import { answering, answeringSince, readIncidents, readUpstream } from './monitor.ts';
 import { REASONS, summarize } from './feedback.ts';
 import { sessionOk } from '../accounts/passkey.ts';
-import { aeSql } from './analytics.ts';
+import { aeSql, aeTime } from './analytics.ts';
 import { COL } from '../analytics-rows.ts';
 import { collectState } from './collect.ts';
 import { type MailDay, mailOn, utcDay } from '../accounts/mailshare.ts';
 import { json, timingSafeEqual } from '../http.ts';
-import { aeTime, etaSummary } from './eta.ts';
 import { DB_ALERT_BYTES, DB_MAX_BYTES, sizeAfter } from './dbsize.ts';
 import { sgtDate } from '../timetable/calendar.ts';
 
@@ -23,10 +22,6 @@ export function holdsHealthToken(env: Env, req: Request): boolean {
   return sentToken(req, env.HEALTH_TOKEN);
 }
 
-export async function canReadTimelapse(env: Env, req: Request, nowMs = Date.now()): Promise<boolean> {
-  return sentToken(req, env.TIMELAPSE_TOKEN) || (await isOperator(env, req, nowMs));
-}
-
 export async function canReadAppVersion(env: Env, req: Request, nowMs = Date.now()): Promise<boolean> {
   return sentToken(req, env.SCRAPE_TOKEN) || (await isOperator(env, req, nowMs));
 }
@@ -40,12 +35,11 @@ const enc = new TextEncoder();
 
 export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetch = fetch): Promise<Record<string, unknown>> {
   const db = env.DB;
-  const [upstream, incidents, analytics, collect, eta] = await Promise.all([
+  const [upstream, incidents, analytics, collect] = await Promise.all([
     readUpstream(env),
     readIncidents(env),
     analyticsStats(env, nowMs, fetchImpl),
     collectState(env),
-    etaSummary(env, nowMs).catch((err) => ({ error: err instanceof Error ? err.message : String(err) })),
   ]);
   const out: Record<string, unknown> = {
     now: new Date(nowMs).toISOString(),
@@ -61,7 +55,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       .map((i) => ({ start: new Date(i.start).toISOString(), end: i.end ? new Date(i.end).toISOString() : null, cause: i.cause })),
     analytics,
     collect,
-    eta,
   };
   if (!db) return out;
 

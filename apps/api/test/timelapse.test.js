@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeBucket, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
-import worker from '../src/index.ts';
 import { TimelapseRecorder, backoffOf } from '../src/map/timelapsedo.ts';
 import { MIN_POLL_MS, TIMELAPSE } from '../src/config.ts';
 import {
@@ -13,8 +12,8 @@ import {
   mapSnapshot,
   nextOpen,
   pollInterval,
+  recordingOn,
   serviceDate,
-  timelapseEnabled,
   windowLength,
   windowOf,
 } from '../src/map/timelapse.ts';
@@ -25,35 +24,25 @@ import { inService } from '../src/answer/hours.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { BUNDLED, useCalendar } from '../src/timetable/calendar.ts';
 import { CALENDAR_DATA_KEY } from '../src/timetable/calendarsync.ts';
-import {
-  busesAt,
-  busesOut,
-  countBySvc,
-  decodeDay,
-  FADE_MS,
-  GAP_MS,
-  haversineM,
-  placeAt,
-  pointAt,
-  timeOn,
-} from '../../web/public/admin/timelapse/replay.js';
-import { DATE, RUNNING, busOn, runUntil, sgt, start } from './_timelapse.mjs';
+import { passingsOf } from '../src/map/passings.ts';
+import { haversineM } from '../src/geo.ts';
+import { DATE, RUNNING, busOn, dayFile, readingsOf, recorded, runUntil, sgt, start } from './_timelapse.mjs';
 
 const BREAKER = 'https://terminus.internal/breaker';
 
-function harness({ enabled = 'on', buses = {}, kv = makeKV() } = {}) {
+function harness({ enabled = 'on', days = DATE, buses = {}, kv = makeKV() } = {}) {
+  kv._map.set('config:timelapse', days);
   const fetchImpl = makeFetch({ buses });
   const cache = installGlobals(fetchImpl, FROZEN_NOW);
   const ae = makeAnalytics();
   const bucket = makeBucket(async () => null);
   let env;
   const ns = makeDurableObjects(TimelapseRecorder, () => env);
-  env = { ...makeEnv(kv, ae), TIMELAPSE: ns, TIMELAPSE_ENABLED: enabled, FILES: bucket, HEALTH_TOKEN: 'op' };
+  env = { ...makeEnv(kv, ae), TIMELAPSE: ns, TIMELAPSE_ENABLED: enabled, FILES: bucket };
   const busCalls = () => fetchImpl.requests.filter((r) => r.url.endsWith('/active-bus'));
   return { env, ns, fetchImpl, cache, ae, bucket, busCalls, buses };
 }
 
-const status = async (h, date = DATE) => (await h.ns.get(date).fetch(`https://timelapse.internal/status?date=${date}`)).json();
 const gunzip = async (body) => new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 
 test('the poll interval never goes below its floor', () => {
@@ -137,24 +126,28 @@ test('the window is 06:30 to 00:30 Singapore time, across midnight, and the day 
   assert.equal(nextOpen(sgt('2026-10-07', '23:30'), day), sgt('2026-10-08', '07:00'));
 });
 
-test('the kill switch: off unless turned on, and KV turns it off without a deploy', async () => {
-  const env = (vars, kv = makeKV()) => ({ ...makeEnv(kv), ...vars });
-  assert.equal(await timelapseEnabled(env({})), false, 'unset is off');
-  assert.equal(await timelapseEnabled(env({ TIMELAPSE_ENABLED: 'off' })), false);
-  assert.equal(await timelapseEnabled(env({ TIMELAPSE_ENABLED: 'on' })), true);
-  const kv = makeKV();
-  await kv.put('config:timelapse', 'off');
-  assert.equal(await timelapseEnabled(env({ TIMELAPSE_ENABLED: 'on' }, kv)), false, 'KV wins over the var');
-  await kv.put('config:timelapse', 'on');
-  assert.equal(await timelapseEnabled(env({ TIMELAPSE_ENABLED: 'off' }, kv)), true);
+test('nothing is recorded but the days named in KV, and only on the site allowed to', async () => {
+  const on = (value, vars = { TIMELAPSE_ENABLED: 'on' }, date = DATE) => {
+    const kv = makeKV();
+    if (value !== null) kv._map.set('config:timelapse', value);
+    return recordingOn({ ...makeEnv(kv), ...vars }, date);
+  };
+  assert.equal(await on(null), false, 'no day named: off');
+  for (const value of ['', 'off', 'on', 'true', '1', '2026-08-26', DATE.slice(0, 7)]) assert.equal(await on(value), false, value);
+  assert.equal(await on(DATE), true);
+  assert.equal(await on(`2026-08-22, ${DATE}\n2026-08-30`), true, 'several days, however they are separated');
+  assert.equal(await on(DATE, undefined, '2026-08-28'), false, 'a day named ends by itself');
+  assert.equal(await on(DATE, { TIMELAPSE_ENABLED: 'off' }), false, 'the beta records nothing, whatever its KV says');
+  assert.equal(await on(DATE, {}), false, 'nor a site with nothing set');
   const down = { ...makeKV(), get: async () => Promise.reject(new Error('KV unavailable')) };
-  assert.equal(await timelapseEnabled(env({ TIMELAPSE_ENABLED: 'on' }, down)), false, 'KV not answering may be hiding an off');
+  assert.equal(await recordingOn({ ...makeEnv(down), TIMELAPSE_ENABLED: 'on' }, DATE), false, 'KV not answering may be hiding an off');
 });
 
-test('the cron starts the day only inside the window with the switch on', async () => {
-  const off = harness({ enabled: 'off' });
-  await ensureRecorder(off.env, FROZEN_NOW);
-  assert.equal(off.ns.instances.size, 0, 'switched off: no recorder at all');
+test('the cron starts only a day named in KV, inside the window', async () => {
+  for (const off of [harness({ enabled: 'off' }), harness({ days: '' }), harness({ days: 'on' }), harness({ days: '2026-08-28' })]) {
+    await ensureRecorder(off.env, FROZEN_NOW);
+    assert.equal(off.ns.instances.size, 0, 'no recorder at all');
+  }
 
   const on = harness();
   await ensureRecorder(on.env, sgt('2026-08-28', '03:00'));
@@ -165,6 +158,8 @@ test('the cron starts the day only inside the window with the switch on', async 
   await ensureRecorder(on.env, FROZEN_NOW + 900_000);
   assert.equal(on.ns.instances.size, 1, 'the next cron run starts nothing new');
   assert.equal(on.busCalls().length, 0, 'starting it asks NUS nothing by itself');
+  await ensureRecorder(on.env, sgt('2026-08-28', '12:00'));
+  assert.equal(on.ns.instances.size, 1, 'and the next day is not recorded');
 });
 
 test('each round asks each running service at most once, spread across the interval', async () => {
@@ -255,7 +250,7 @@ test('with the cache warm (the map just asked), a round costs NUS nothing', asyn
     rows.every((r) => r.outcome === 'hit'),
     rows.map((r) => r.outcome).join(),
   );
-  assert.equal((await status(h)).samples, RUNNING.length, 'and still recorded');
+  assert.equal(recorded(h).samples, RUNNING.length, 'and still recorded');
 });
 
 test('with the breaker open, a poll is skipped, not retried harder', async () => {
@@ -267,7 +262,7 @@ test('with the breaker open, a poll is skipped, not retried harder', async () =>
   const [row] = h.ae.named('timelapse');
   assert.deepEqual([row.outcome, row.svc], ['skipped', RUNNING[0]]);
   assert.equal(h.ns.alarms.get(DATE), FROZEN_NOW + 30_000 / RUNNING.length, 'the next poll is the next slot, no sooner');
-  assert.equal((await status(h)).samples, 0);
+  assert.equal(recorded(h).samples, 0);
 });
 
 test('a failed poll records nothing, but a request that reached NUS still counts as one', async () => {
@@ -280,7 +275,7 @@ test('a failed poll records nothing, but a request that reached NUS still counts
     ['retry', 'error'],
     'the cold token mint and the failed request both count as requests',
   );
-  assert.equal((await status(h)).samples, 0);
+  assert.equal(recorded(h).samples, 0);
   const inst = h.ns.instances.get(DATE);
   const meta = inst.read('meta');
   inst.write('meta', { ...meta, round: { ...meta.round, i: 0 }, asked: {} });
@@ -312,8 +307,8 @@ test('a poll that throws after asking is a failed poll: the round goes on, and t
   await runUntil(h, FROZEN_NOW + 3 * 30_000 - 1);
   const asked = h.busCalls().map((r) => r.body.route_code);
   for (const svc of RUNNING) assert.equal(asked.filter((s) => s === svc).length, 3, `${svc}: once a round`);
-  assert.equal((await status(h)).state, 'polling');
-  assert.ok((await status(h)).samples >= 3 * (RUNNING.length - 1));
+  assert.equal(recorded(h).state, 'polling');
+  assert.ok(recorded(h).samples >= 3 * (RUNNING.length - 1));
   assert.equal(inst.read('meta').failing, 0, 'the others answered: not a failing feed');
 });
 
@@ -344,7 +339,7 @@ test('a feed failing round after round is asked less and less often, and as usua
   const roundAt = (n) => FROZEN_NOW + 30_000 * Array.from({ length: n }, (_, i) => backoffOf(i + 1)).reduce((a, b) => a + b, 0);
   await runUntil(h, roundAt(TIMELAPSE.idleRounds + 1) - 1);
   assert.equal(down.counts.shuttle, TIMELAPSE.idleRounds + 1, 'then a round every 240 s, past idleRounds rounds with no answer');
-  assert.equal((await status(h)).state, 'polling', 'an outage still is not an idle day');
+  assert.equal(recorded(h).state, 'polling', 'an outage still is not an idle day');
   const up = makeFetch({ buses: { D2: [busOn('D2', 400)] } });
   globalThis.fetch = up;
   const next = h.ns.alarms.get(DATE);
@@ -392,15 +387,14 @@ test('a deploy that changes a line mid-day keeps positions but not metres along'
   const meta = inst.read('meta');
   inst.write('meta', { ...meta, lines: { ...meta.lines, D2: 'an older line' } });
   await runUntil(h, FROZEN_NOW + 30_000 - 1);
-  const res = await h.ns.get(DATE).fetch(`https://timelapse.internal/day?date=${DATE}`);
-  const file = await gunzip(new Uint8Array(await res.arrayBuffer()));
+  const file = dayFile(h);
   const d2 = file.samples.find((s) => file.services[s[1]] === 'D2');
   assert.equal(d2.length, 2 + 4, 'the bus is kept');
   assert.equal(d2[5], -1, 'without metres along');
-  assert.equal(decodeDay(file).tracks.length, 0, 'and the replay leaves it out');
+  assert.deepEqual(passingsOf(file), [], 'and no headway is measured from it');
 });
 
-test('the switch turned off mid-day stops polling within a round; on again, the cron resumes it', async () => {
+test('the day taken out of KV stops polling within a round; named again, the cron resumes it', async () => {
   const kv = makeKV();
   const h = harness({ kv, buses: { D2: [busOn('D2', 400)] } });
   await start(h);
@@ -408,15 +402,15 @@ test('the switch turned off mid-day stops polling within a round; on again, the 
   const asked = h.busCalls().length;
   await kv.put('config:timelapse', 'off');
   await runUntil(h, FROZEN_NOW + 30_000);
-  assert.equal((await status(h)).state, 'off');
+  assert.equal(recorded(h).state, 'off');
   assert.equal(h.ns.alarms.get(DATE), windowOf(DATE).close, 'asleep until the close, to write what it has');
   await runUntil(h, FROZEN_NOW + 600_000);
   assert.equal(h.busCalls().length, asked, 'nothing asked while off');
 
-  await kv.put('config:timelapse', 'on');
+  await kv.put('config:timelapse', DATE);
   Date.now = () => FROZEN_NOW + 900_000;
   await ensureRecorder(h.env, FROZEN_NOW + 900_000);
-  assert.equal((await status(h)).state, 'polling');
+  assert.equal(recorded(h).state, 'polling');
   assert.equal(h.ns.alarms.get(DATE), FROZEN_NOW + 900_000);
 });
 
@@ -424,7 +418,7 @@ test('no buses for idleRounds rounds: before any bus it rests, after service it 
   const quiet = harness();
   await start(quiet);
   await runUntil(quiet, FROZEN_NOW + TIMELAPSE.idleRounds * 30_000);
-  assert.equal((await status(quiet)).state, 'resting');
+  assert.equal(recorded(quiet).state, 'resting');
   assert.equal(quiet.ns.alarms.get(DATE), FROZEN_NOW + TIMELAPSE.idleRounds * 30_000 + TIMELAPSE.idleSleepMs);
 
   const late = sgt(DATE, '22:58');
@@ -436,9 +430,9 @@ test('no buses for idleRounds rounds: before any bus it rests, after service it 
   assert.ok(h.busCalls().length > 0, 'K was asked while it ran');
   delete buses.K;
   await runUntil(h, sgt(DATE, '23:00') + TIMELAPSE.idleRounds * 30_000);
-  assert.equal((await status(h)).state, 'resting');
+  assert.equal(recorded(h).state, 'resting');
   await runUntil(h, sgt(DATE, '23:00') + TIMELAPSE.idleSleepMs + (2 * TIMELAPSE.idleRounds + 1) * 30_000);
-  assert.equal((await status(h)).state, 'done');
+  assert.equal(recorded(h).state, 'done');
   assert.equal(h.ns.alarms.get(DATE), windowOf(DATE).close);
 });
 
@@ -449,7 +443,7 @@ test('no buses for a few minutes while services are in their hours is a gap: it 
   await runUntil(h, FROZEN_NOW + 30_000 - 1);
   delete buses.D2;
   await runUntil(h, FROZEN_NOW + (TIMELAPSE.idleRounds + 1) * 30_000);
-  assert.equal((await status(h)).state, 'resting', 'not done: D2 is still inside its hours');
+  assert.equal(recorded(h).state, 'resting', 'not done: D2 is still inside its hours');
   const wake = h.ns.alarms.get(DATE);
   assert.ok(
     wake > FROZEN_NOW + TIMELAPSE.idleRounds * 30_000 && wake <= FROZEN_NOW + (TIMELAPSE.idleRounds + 1) * 30_000 + TIMELAPSE.idleSleepMs,
@@ -461,7 +455,7 @@ test('no buses for a few minutes while services are in their hours is a gap: it 
 
   buses.D2 = [busOn('D2', 900)];
   await runUntil(h, wake + 30_000);
-  assert.equal((await status(h)).state, 'polling', 'the buses are back: it records again');
+  assert.equal(recorded(h).state, 'polling', 'the buses are back: it records again');
   assert.ok(h.busCalls().length > asked);
 });
 
@@ -484,21 +478,19 @@ test('only empty rounds in a row stop it: one that could not confirm starts the 
     globalThis.fetch = real;
   }
   await runUntil(h, FROZEN_NOW + (TIMELAPSE.idleRounds + 3) * 30_000 - 1);
-  assert.equal((await status(h)).state, 'polling', 'two empty rounds since the outage, not six');
+  assert.equal(recorded(h).state, 'polling', 'two empty rounds since the outage, not six');
   await runUntil(h, FROZEN_NOW + (2 * TIMELAPSE.idleRounds + 1) * 30_000);
-  assert.equal((await status(h)).state, 'resting', 'stopped: resting, since services are still in their hours');
+  assert.equal(recorded(h).state, 'resting', 'stopped: resting, since services are still in their hours');
 });
 
 test("a reading keeps each bus's plate, position and metres along its line, as buses.ts placed it", async () => {
   const h = harness({ buses: { D2: [busOn('D2', 400, 'PD111A'), busOn('D2', 1500, 'PD222B')] } });
   await start(h);
   await runUntil(h, FROZEN_NOW + 30_000 - 1);
-  const res = await h.ns.get(DATE).fetch(`https://timelapse.internal/day?date=${DATE}`);
-  const file = await gunzip(new Uint8Array(await res.arrayBuffer()));
+  const file = dayFile(h);
   assert.equal(file.date, DATE);
   assert.deepEqual(file.services, RUNNING);
-  const day = decodeDay(file);
-  const tracks = Object.fromEntries(day.tracks.map((t) => [t.plate, t.pts[0]]));
+  const tracks = Object.fromEntries(readingsOf(file).map((b) => [b.plate, b]));
   assert.ok(Math.abs(tracks.PD111A.along - 400) < 25, `along ${tracks.PD111A.along}`);
   assert.ok(Math.abs(tracks.PD222B.along - 1500) < 25, `along ${tracks.PD222B.along}`);
   assert.ok(
@@ -528,8 +520,7 @@ test('the recorder keeps its own tracks: a bus stays on its side of a road its l
     for (const k of h.cache._store.keys()) if (k.includes('/bus-tracks/')) h.cache._store.delete(k);
   };
   await runUntil(h, FROZEN_NOW + 60_000 - 1, forget);
-  const res = await h.ns.get(DATE).fetch(`https://timelapse.internal/day?date=${DATE}`);
-  const pts = decodeDay(await gunzip(new Uint8Array(await res.arrayBuffer()))).tracks.find((t) => t.plate === 'PXD21').pts;
+  const pts = readingsOf(dayFile(h)).filter((b) => b.plate === 'PXD21');
   assert.equal(pts.length, 2);
   assert.ok(
     Math.abs(pts[1].along - mine) < 30,
@@ -549,12 +540,12 @@ test('a reading and the times that date it are saved together, or neither is', a
   };
   await h.ns.fireDue(FROZEN_NOW);
   inst.write = write;
-  assert.equal((await status(h)).samples, 0, 'the row went with it');
+  assert.equal(recorded(h).samples, 0, 'the row went with it');
   const meta = inst.read('meta');
   assert.equal(meta.lastT, before.lastT);
   assert.deepEqual(meta.last, {});
   await runUntil(h, FROZEN_NOW + 30_000 - 1);
-  assert.equal((await status(h)).samples, RUNNING.length - 1, 'the next reading counts from the last one kept');
+  assert.equal(recorded(h).samples, RUNNING.length - 1, 'the next reading counts from the last one kept');
 });
 
 test('encoding round trip: quantised positions, delta times (even out of order), plates and services', () => {
@@ -575,26 +566,19 @@ test('encoding round trip: quantised positions, delta times (even out of order),
   const file = JSON.parse(JSON.stringify(buildDayFile({ date: DATE, t0, pollMs: 30_000, plates, rows, map: mapSnapshot() })));
   assert.equal(file.samples.length, 3);
   assert.ok(file.samples.flat().every(Number.isInteger), 'whole numbers only');
-  const day = decodeDay(file);
-  assert.equal(day.start, t0 + 800);
-  assert.equal(day.end, t0 + 31_000);
-  assert.deepEqual(
-    day.tracks.map((t) => t.key),
-    ['D2 PA1'],
-    'PB2 was off its line: kept in the file, not drawn',
-  );
-  const [p] = day.tracks[0].pts;
-  assert.equal(p.t, t0 + 1_000);
-  assert.equal(p.along, 812);
+  const [p, off, ...none] = readingsOf(file);
+  assert.deepEqual(none, [], 'a reading with no buses holds none');
+  assert.deepEqual([p.svc, p.plate, p.t, p.along], ['D2', 'PA1', t0 + 1_000, 812]);
+  assert.deepEqual([off.svc, off.plate, off.t, off.along], ['A1', 'PB2', t0 + 800, -1], 'off its line: kept, with no metres along');
   assert.ok(Math.abs(p.lat - 1.296_12) < 1e-9 && Math.abs(p.lon - 103.776_54) < 1e-9, `${p.lat}, ${p.lon}`);
-  assert.deepEqual(day.routes.D2.line, mapSnapshot().routes.D2.line, 'the file keeps the lines the alongs were measured on');
+  assert.deepEqual(file.routes.D2.line, mapSnapshot().routes.D2.line, 'the file keeps the lines the alongs were measured on');
 });
 
 test('at the close the day goes to R2 and the recorder is emptied', async () => {
   const h = harness({ buses: { D2: [busOn('D2', 400)] } });
   await start(h);
   await runUntil(h, FROZEN_NOW + 60_000 - 1);
-  const samples = (await status(h)).samples;
+  const samples = recorded(h).samples;
   assert.equal(samples, RUNNING.length * 2);
   const { close } = windowOf(DATE);
   h.ns.alarms.set(DATE, close);
@@ -607,16 +591,15 @@ test('at the close the day goes to R2 and the recorder is emptied', async () => 
   assert.equal(file.samples.length, samples);
   assert.equal(file.date, DATE);
   assert.equal(h.ns.alarms.has(DATE), false, 'no alarm left');
-  assert.deepEqual(await status(h), { samples: 0, state: 'idle' }, 'storage cleared');
+  assert.deepEqual(recorded(h), { samples: 0, state: 'idle' }, 'storage cleared');
+  await h.env.KV.put('config:timelapse', `${DATE} 2026-08-28`);
   await ensureRecorder(h.env, sgt('2026-08-28', '06:30'));
-  assert.deepEqual([...h.ns.alarms.keys()], ['2026-08-28'], "the next morning's cron starts the next day, not this one");
+  assert.deepEqual([...h.ns.alarms.keys()], ['2026-08-28'], "the next morning's cron starts the next day named, not this one");
 });
 
-test('asking about a day nobody recorded leaves no storage behind', async () => {
+test('starting a past day nobody recorded leaves no storage behind', async () => {
   const h = harness();
   const date = '2026-08-20';
-  assert.deepEqual(await status(h, date), { samples: 0, state: 'idle' });
-  assert.equal((await h.ns.get(date).fetch(`https://timelapse.internal/day?date=${date}`)).status, 404);
   assert.equal((await (await start(h, date)).json()).state, 'closed', "a past day's start has nothing to begin");
   const tables = h.ns.instances.get(date).storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray();
   assert.deepEqual(tables, [], 'no tables created');
@@ -649,10 +632,10 @@ test('a close that fails anywhere keeps the day and tries again, for a week; the
   };
   g.ns.alarms.set(DATE, close);
   await runUntil(g, close + 6 * 86_400_000);
-  assert.equal((await status(g)).samples, RUNNING.length, 'still held after six days');
+  assert.equal(recorded(g).samples, RUNNING.length, 'still held after six days');
   await runUntil(g, close + 8 * 86_400_000);
   assert.equal(g.ns.alarms.has(DATE), false);
-  assert.deepEqual(await status(g), { samples: 0, state: 'idle' }, 'storage deleted');
+  assert.deepEqual(recorded(g), { samples: 0, state: 'idle' }, 'storage deleted');
 });
 
 test("a past day whose alarm is gone is woken by the next morning's cron and written", async () => {
@@ -696,10 +679,10 @@ test("a day still retrying a week after its close is cleaned up by the next morn
   assert.equal(h.ns.alarms.get(DATE), morning, 'the morning after the give-up deadline still asks this day');
   await h.ns.fireDue(morning);
   assert.equal(h.ns.alarms.has(DATE), false);
-  assert.deepEqual(await status(h), { samples: 0, state: 'idle' }, 'storage deleted');
+  assert.deepEqual(recorded(h), { samples: 0, state: 'idle' }, 'storage deleted');
 });
 
-test('the tables are made once, /status counts nothing, and the close drops them for good', async () => {
+test('the tables are made once, and the close drops them for good', async () => {
   const h = harness({ buses: { D2: [busOn('D2', 400)] } });
   await start(h);
   const sql = h.ns.instances.get(DATE).storage.sql;
@@ -707,333 +690,50 @@ test('the tables are made once, /status counts nothing, and the close drops them
   const exec = sql.exec.bind(sql);
   sql.exec = (q, ...args) => (queries.push(q), exec(q, ...args));
   await runUntil(h, FROZEN_NOW + 60_000 - 1);
-  const samples = (await status(h)).samples;
-  assert.equal(samples, RUNNING.length * 2, 'kept in meta as rows were added');
+  const samples = recorded(h).samples;
+  assert.equal(samples, RUNNING.length * 2);
   assert.equal(queries.filter((q) => /CREATE TABLE/.test(q)).length, 0, 'made once, when the day started');
-  assert.equal(queries.filter((q) => /COUNT\(\*\) AS n FROM samples/.test(q)).length, 0);
 
   const { close } = windowOf(DATE);
   h.ns.alarms.set(DATE, close);
   Date.now = () => close;
   await h.ns.fireDue(close);
   assert.ok(h.bucket._written.has(`timelapse/${DATE}.json.gz`));
-  assert.deepEqual(await status(h), { samples: 0, state: 'idle' });
+  assert.deepEqual(recorded(h), { samples: 0, state: 'idle' });
   assert.deepEqual(
     exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray(),
     [],
-    'the close drops the tables and a status does not bring them back',
+    'the close drops the tables and a read does not bring them back',
   );
 });
 
-test('/api/timelapse/days: operator only, today while recording, closed days from R2 cached for a year', async () => {
-  const h = harness({ buses: { D2: [busOn('D2', 400)] } });
-  await start(h);
-  await runUntil(h, FROZEN_NOW + 30_000 - 1);
-  const call = async (path, token = 'op') => {
-    const ctx = { waitUntil() {}, passThroughOnException() {} };
-    return worker.fetch(new Request(`https://bus.example.test${path}`, { headers: token ? { 'x-health-token': token } : {} }), h.env, ctx);
-  };
-  assert.equal((await call('/api/timelapse/days', null)).status, 404);
-  assert.equal((await call('/api/timelapse/days', 'wrong')).status, 404);
-  assert.equal((await call(`/api/timelapse/days/${DATE}`, null)).status, 404);
-
-  const list = await (await call('/api/timelapse/days')).json();
-  assert.deepEqual(list.days, [{ date: DATE, closed: false, bytes: null, samples: RUNNING.length }]);
-  assert.deepEqual(list.recording, { date: DATE, enabled: true, state: 'polling', samples: RUNNING.length });
-
-  const open = await call(`/api/timelapse/days/${DATE}`);
-  assert.equal(open.status, 200);
-  assert.equal(open.headers.get('cache-control'), 'no-store', 'still changing');
-  assert.equal((await gunzip(new Uint8Array(await open.arrayBuffer()))).samples.length, RUNNING.length);
-
-  await h.bucket.put('timelapse/2026-08-26.json.gz', new Uint8Array([31, 139, 8, 0]));
-  const closed = await call('/api/timelapse/days/2026-08-26');
-  assert.equal(closed.status, 200);
-  assert.equal(closed.headers.get('content-type'), 'application/gzip');
-  assert.match(closed.headers.get('cache-control'), /max-age=31536000, immutable/);
-  assert.equal((await call('/api/timelapse/days/2026-08-25')).status, 404);
-  assert.equal((await call('/api/timelapse/days/nonsense')).status, 404);
-  const both = await (await call('/api/timelapse/days')).json();
-  assert.deepEqual(
-    both.days.map((d) => [d.date, d.closed]),
-    [
-      [DATE, false],
-      ['2026-08-26', true],
-    ],
-  );
-});
-
-function oneBus(readings, svc = 'D2') {
-  const plates = ['PD1'];
-  const shape = shapeFor(svc, GRAPH.routes[svc]);
-  let last = FROZEN_NOW;
-  const rows = readings.map(([t, along]) => {
-    const p = pointAlong(shape, along);
-    const row = { dt: FROZEN_NOW + t - last, svc, buses: encodeBus({ plate: 'PD1', lat: p.lat, lon: p.lon, along }, 0) };
-    last = FROZEN_NOW + t;
-    return row;
-  });
-  return decodeDay(buildDayFile({ date: DATE, t0: FROZEN_NOW, pollMs: 30_000, plates, rows, map: mapSnapshot() }));
-}
-
-test('between readings a bus moves along the road, not in a straight line', () => {
-  const path = oneBus([]).routes.D2.path;
-  let a = 0;
-  while (a + 300 < path.total) {
-    const [p, q] = [pointAt(path, a), pointAt(path, a + 300)];
-    if (haversineM(p.lat, p.lon, q.lat, q.lon) < 220) break;
-    a += 10;
-  }
-  assert.ok(a + 300 < path.total, 'D2 bends somewhere');
-  const day = oneBus([
-    [0, a],
-    [30_000, a + 300],
-  ]);
-  const [mid] = busesAt(day, FROZEN_NOW + 15_000);
-  const onRoad = pointAt(path, a + 150);
-  assert.ok(haversineM(mid.lat, mid.lon, onRoad.lat, onRoad.lon) < 0.5, 'halfway along the road');
-  const [p, q] = [pointAt(path, a), pointAt(path, a + 300)];
-  assert.ok(haversineM(mid.lat, mid.lon, (p.lat + q.lat) / 2, (p.lon + q.lon) / 2) > 20, 'well off the straight line between the readings');
-  assert.equal(mid.alpha, 1);
-  assert.equal(mid.color, '#8e44c9');
-  assert.deepEqual(countBySvc(busesAt(day, FROZEN_NOW + 15_000)), { D2: 1 });
-});
-
-test('round a loop, a bus passing the start carries on forward', () => {
-  const path = oneBus([]).routes.D2.path;
-  assert.ok(path.loop);
-  const day = oneBus([
-    [0, Math.floor(path.total) - 100],
-    [30_000, 100],
-  ]);
-  const { along } = placeAt(day.tracks[0], path, FROZEN_NOW + 15_000);
-  const atStart = pointAt(path, along);
-  const start = pointAt(path, 0);
-  assert.ok(
-    haversineM(atStart.lat, atStart.lon, start.lat, start.lon) < 5,
-    `at the start of the loop, not back round it: ${along} of ${path.total}`,
-  );
-});
-
-test('across a gap of more than two minutes a bus fades out and in, not across', () => {
-  const day = oneBus([
-    [0, 500],
-    [30_000, 700],
-    [30_000 + 5 * 60_000, 2_000],
-  ]);
-  const track = day.tracks[0];
-  const path = day.routes.D2.path;
-  const t1 = FROZEN_NOW + 30_000;
-  const t2 = t1 + 5 * 60_000;
-  assert.ok(t2 - t1 > GAP_MS);
-  assert.deepEqual(placeAt(track, path, t1), { along: 700, alpha: 1 });
-  const fading = placeAt(track, path, t1 + FADE_MS / 3);
-  assert.equal(fading.along, 700, 'held where it was last seen');
-  assert.ok(Math.abs(fading.alpha - 2 / 3) < 1e-9);
-  assert.equal(placeAt(track, path, t1 + 2 * 60_000), null, 'gone in the middle of the gap');
-  const back = placeAt(track, path, t2 - FADE_MS / 3);
-  assert.equal(back.along, 2_000, 'back where it is next seen');
-  assert.ok(Math.abs(back.alpha - 2 / 3) < 1e-9);
-  assert.equal(placeAt(track, path, FROZEN_NOW - FADE_MS - 1), null);
-  assert.ok(placeAt(track, path, FROZEN_NOW - FADE_MS / 2).alpha > 0);
-  assert.equal(placeAt(track, path, t2 + FADE_MS + 1), null, 'faded out after its last reading');
-  assert.deepEqual(placeAt(track, path, t2 + 29_000, 30_000), { along: 2_000, alpha: 1 });
-  assert.ok(Math.abs(placeAt(track, path, t2 + 30_000 + FADE_MS / 2, 30_000).alpha - 0.5) < 1e-9);
-  assert.equal(placeAt(track, path, t2 + 30_000 + FADE_MS + 1, 30_000), null);
-  assert.equal(busesAt(day, t2 + 29_000).length, 1, "busesAt holds for the day file's poll interval");
-  const short = oneBus([
-    [0, 500],
-    [60_000, 900],
-  ]);
-  assert.deepEqual(placeAt(short.tracks[0], path, FROZEN_NOW + 30_000), { along: 700, alpha: 1 }, 'a missed poll is driven across');
-});
-
-test('a reading further on than a bus can drive is a jump: out at one place, in at the other', () => {
-  const day = oneBus([
-    [0, 100],
-    [30_000, 3_000],
-  ]);
-  const track = day.tracks[0];
-  const path = day.routes.D2.path;
-  const early = placeAt(track, path, FROZEN_NOW + 7_500);
-  assert.equal(early.along, 100);
-  assert.ok(Math.abs(early.alpha - 0.5) < 1e-9);
-  const late = placeAt(track, path, FROZEN_NOW + 22_500);
-  assert.equal(late.along, 3_000);
-  assert.ok(Math.abs(late.alpha - 0.5) < 1e-9);
-  for (const t of [7_500, 14_000, 15_000, 16_000, 22_500])
-    assert.deepEqual(countBySvc(busesAt(day, FROZEN_NOW + t)), { D2: 1 }, `at +${t} ms`);
-  const gap = oneBus([
-    [0, 500],
-    [5 * 60_000, 700],
-  ]);
-  assert.deepEqual(countBySvc(busesAt(gap, FROZEN_NOW + 2.5 * 60_000)), {}, 'a gap is a real absence');
-});
-
-test('a reading on the far side of a two-way road, that the bus is back from, is left out (two D1 buses recorded 2026-10-27)', () => {
-  const pd804l = oneBus(
-    [
-      [0, 3_725],
-      [34, 3_907],
-      [59, 3_907],
-      [94, 719],
-      [119, 4_257],
-      [154, 4_477],
-    ].map(([s, m]) => [s * 1000, m]),
-    'D1',
-  );
-  assert.deepEqual(
-    pd804l.tracks[0].pts.map((p) => p.along),
-    [3_725, 3_907, 3_907, 4_257, 4_477],
-  );
-  const pd539c = oneBus(
-    [
-      [0, 0],
-      [25, 0],
-      [60, 189],
-      [85, 4_603],
-      [120, 4_603],
-      [145, 393],
-      [180, 647],
-    ].map(([s, m]) => [s * 1000, m]),
-    'D1',
-  );
-  assert.deepEqual(
-    pd539c.tracks[0].pts.map((p) => p.along),
-    [0, 0, 189, 393, 647],
-  );
-  for (const day of [pd804l, pd539c]) {
-    const { start, end } = day;
-    for (let t = start; t <= end; t += 1_000) assert.equal(busesAt(day, t)[0]?.alpha, 1, `at +${(t - start) / 1000} s`);
-  }
-});
-
-test('a bus that stays where it jumped to has gone there: it fades across once, forward or back', () => {
-  for (const [from, to] of [
-    [100, 3_000],
-    [800, 400],
-  ]) {
-    const day = oneBus([
-      [0, from],
-      [30_000, to],
-      [60_000, to],
-      [90_000, to],
-    ]);
-    assert.deepEqual(
-      day.tracks[0].pts.map((p) => p.along),
-      [from, to, to, to],
-    );
-    const mid = busesAt(day, FROZEN_NOW + 7_500)[0];
-    assert.ok(mid.jumping && Math.abs(mid.alpha - 0.5) < 1e-9, `${from} to ${to}: fading out, not sliding`);
-    assert.equal(placeAt(day.tracks[0], day.routes.D2.path, FROZEN_NOW + 7_500).along, from);
-  }
-});
-
-test('round a loop, a step back across its start is a step back, not a lap', () => {
-  const path = oneBus([], 'D1').routes.D1.path;
-  const day = oneBus(
-    [
-      [0, 60],
-      [26_000, Math.floor(path.total) - 40],
-      [60_000, 159],
-    ],
-    'D1',
-  );
-  assert.equal(day.tracks[0].pts.length, 3);
-  const mid = placeAt(day.tracks[0], path, FROZEN_NOW + 13_000);
-  assert.equal(mid.alpha, 1);
-  assert.ok(mid.along > 0 && mid.along < 60, `between the readings, the short way: ${mid.along}`);
-});
-
-test("the timeline's chart counts each bus once per slice it was seen in", () => {
-  const day = oneBus([
-    [0, 100],
-    [30_000, 300],
-    [70_000, 600],
-    [250_000, 900],
-  ]);
-  assert.deepEqual(busesOut(day, FROZEN_NOW, FROZEN_NOW + 240_000, 4), [1, 1, 0, 0], 'two readings in one slice are one bus');
-  assert.deepEqual(
-    busesOut(day, FROZEN_NOW + 30_000, FROZEN_NOW + 250_000, 2),
-    [1, 0],
-    'readings at the end or before the start are outside the span',
-  );
-  assert.deepEqual(busesOut(day, FROZEN_NOW, FROZEN_NOW, 3), [0, 0, 0]);
-});
-
-test("start and end times on the day's timeline: after midnight is the next morning", () => {
-  assert.equal(timeOn('2026-10-07', '08:00'), sgt('2026-10-07', '08:00'));
-  assert.equal(timeOn('2026-10-07', '00:15'), sgt('2026-10-08', '00:15'));
-  assert.equal(timeOn('2026-10-07', '06:30'), sgt('2026-10-07', '06:30'));
-});
-
-test('an earlier day stays in the list while its write to R2 is being retried', async () => {
-  const h = harness({ buses: { D2: [busOn('D2', 400)] } });
-  await start(h);
-  await runUntil(h, FROZEN_NOW + 30_000 - 1);
-  const next = sgt('2026-08-30', '09:00');
-  Date.now = () => next;
-  const ctx = { waitUntil() {}, passThroughOnException() {} };
-  const res = await worker.fetch(
-    new Request('https://bus.example.test/api/timelapse/days', { headers: { 'x-health-token': 'op' } }),
-    h.env,
-    ctx,
-  );
-  const { days } = await res.json();
-  assert.deepEqual(
-    days.map((d) => [d.date, d.closed, d.samples]),
-    [[DATE, false, RUNNING.length]],
-    'three mornings later, still listed from its recorder',
-  );
-});
-
-test('a recorder that never answers holds up neither the cron nor the routes for long', async (t) => {
+test('a recorder that never answers does not hold up the cron for long', async (t) => {
   const h = harness();
   const stuck = { idFromName: (name) => name, get: () => ({ fetch: () => new Promise(() => {}) }) };
-  const env = { ...h.env, TIMELAPSE: stuck };
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const settled = async (p) => {
-    let result = null;
-    p.then(
-      (value) => (result = { value }),
-      (error) => (result = { error }),
-    );
-    for (let i = 0; i < 50 && !result; i++) {
-      await new Promise(setImmediate);
-      t.mock.timers.tick(1_000);
-    }
-    assert.ok(result, 'answered within the wait');
-    if (result.error) throw result.error;
-    return result.value;
-  };
-  const ctx = { waitUntil() {}, passThroughOnException() {} };
-  const get = (path) => worker.fetch(new Request(`https://bus.example.test${path}`, { headers: { 'x-health-token': 'op' } }), env, ctx);
-  const day = await settled(get(`/api/timelapse/days/${DATE}`));
-  assert.equal(day.status, 503);
-  assert.equal(day.headers.get('retry-after'), '60');
-  const list = await settled(get('/api/timelapse/days'));
-  assert.equal(list.status, 200);
-  assert.deepEqual((await list.json()).days, []);
-  await assert.rejects(settled(ensureRecorder(env, FROZEN_NOW)), /did not answer/);
+  let failed = null;
+  ensureRecorder({ ...h.env, TIMELAPSE: stuck }, FROZEN_NOW).catch((err) => (failed = err));
+  for (let i = 0; i < 50 && !failed; i++) {
+    await new Promise(setImmediate);
+    t.mock.timers.tick(1_000);
+  }
+  assert.match(String(failed), /did not answer/);
 });
 
-test('TIMELAPSE_TOKEN opens the timelapse routes and nothing else', async () => {
-  const h = harness();
-  const env = { ...h.env, TIMELAPSE_TOKEN: 'render-only' };
-  const call = async (path, token) => {
-    const ctx = { waitUntil() {}, passThroughOnException() {} };
-    return worker.fetch(new Request(`https://bus.example.test${path}`, { headers: { 'x-health-token': token } }), env, ctx);
-  };
-  assert.equal((await call('/api/timelapse/days', 'render-only')).status, 200);
-  assert.equal((await call('/api/timelapse/days', 'op')).status, 200, 'the operator still can');
-  assert.equal((await call('/api/admin/stats', 'render-only')).status, 404, 'not the dashboard');
-  assert.equal((await (await call('/api/health?probe=1', 'render-only')).json()).auth, undefined, 'nor the auth probe');
-  const none = { ...h.env, TIMELAPSE_TOKEN: undefined };
-  const ctx = { waitUntil() {}, passThroughOnException() {} };
-  assert.equal(
-    (await worker.fetch(new Request('https://bus.example.test/api/timelapse/days', { headers: { 'x-health-token': '' } }), none, ctx))
-      .status,
-    404,
-    'unset, it opens nothing',
+test('a chosen day holds what the headways are measured from: each bus passing its stops', async () => {
+  const buses = {};
+  const h = harness({ buses });
+  await start(h);
+  await runUntil(h, FROZEN_NOW + 10 * 60_000, async (t) => {
+    buses.D2 = [busOn('D2', 400 + (8 * (t - FROZEN_NOW)) / 1000)];
+  });
+  const { stops, at } = shapeFor('D2', GRAPH.routes.D2);
+  const passed = stops.filter((_, i) => at[i] > 500 && at[i] < 4_500);
+  assert.ok(passed.length > 3);
+  assert.deepEqual(
+    passingsOf(dayFile(h))
+      .map((p) => p.stop)
+      .slice(0, passed.length),
+    passed,
   );
 });

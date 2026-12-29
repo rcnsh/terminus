@@ -12,8 +12,6 @@ interface RowSpec {
   optional?: readonly string[];
 }
 
-const ARRIVAL_BLOBS = ['stop', 'svc', 'dest', 'quality', 'plate', 'crowd', null, 'berth'] as const;
-
 export const ROWS = {
   answer: {
     index: 'stop',
@@ -22,10 +20,9 @@ export const ROWS = {
   },
   arrival: {
     index: 'stop',
-    blobs: ARRIVAL_BLOBS,
+    blobs: ['stop', 'svc', 'dest', 'quality', 'plate', 'crowd', null, 'berth'],
     doubles: ['etaS', 'boardS', 'rideS', 'totalS', 'hops', 'walkS', 'confidence', 'ambiguousBerth', 'hadCoords', 'walkAllS'],
   },
-  board: { index: 'stop', blobs: ARRIVAL_BLOBS, doubles: ['etaS'] },
   next: { index: 'kind', blobs: [], doubles: [null, null, null, null, null, null, null, null, null, null, null, 'tookMs'] },
   error: { index: 'kind', blobs: ['route', 'reason'], doubles: [], optional: ['reason'] },
   timelapse: { index: 'kind', blobs: ['outcome', 'svc'], doubles: ['buses'] },
@@ -99,8 +96,6 @@ export type RowFields<K extends RowKind> = { [F in Exclude<BlobField<K>, Optiona
 
 export type Columns<K extends RowKind> = { readonly [F in BlobField<K> | DoubleField<K> | 'kind']: string };
 
-type ColumnsOf<K> = K extends RowKind ? Columns<K> : never;
-
 function columnsOf(spec: RowSpec): Record<string, string> {
   const out: Record<string, string> = { kind: 'blob1' };
   spec.blobs.forEach((f, i) => f && (out[f] = `blob${i + 2}`));
@@ -111,18 +106,6 @@ function columnsOf(spec: RowSpec): Record<string, string> {
 export const COL = Object.fromEntries(Object.entries(ROWS).map(([k, spec]) => [k, columnsOf(spec)])) as unknown as {
   readonly [K in RowKind]: Columns<K>;
 };
-
-export function sharedColumns<K extends RowKind>(...kinds: K[]): { readonly [F in keyof ColumnsOf<K>]: string } {
-  const [first, ...rest] = kinds.map((k) => COL[k] as Record<string, string>);
-  const out: Record<string, string> = {};
-  for (const [f, c] of Object.entries(first)) {
-    if (!rest.every((r) => f in r)) continue;
-    const other = rest.find((r) => r[f] !== c);
-    if (other) throw new Error(`${kinds.join(' and ')} keep ${f} in different columns`);
-    out[f] = c;
-  }
-  return out as unknown as { readonly [F in keyof ColumnsOf<K>]: string };
-}
 
 function layout(names: readonly (string | null)[], fields: Record<string, unknown>, empty: string | number): (string | number)[] {
   let last = -1;

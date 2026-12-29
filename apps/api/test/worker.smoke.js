@@ -301,8 +301,6 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
       '/api/admin/passkey/challenge',
       '/docs',
       '/api/openapi.json',
-      '/api/timelapse/days',
-      '/api/timelapse/days/*',
     ].map((p) => `GET ${p}`),
     ...[
       '/api/admin/passkey/register',
@@ -1459,8 +1457,7 @@ test('search engines get robots.txt and a sitemap of real pages; the beta asks n
     return hits.length === 0 || hits[0].allow;
   };
   for (const p of keyed) assert.ok(!open(p), `robots.txt disallows ${p}`);
-  for (const p of ['/api/timelapse/days', '/api/me/next', '/api/auth/login', '/auth/verify', '/pair'])
-    assert.ok(!open(p), `robots.txt disallows ${p}`);
+  for (const p of ['/api/me/next', '/api/auth/login', '/auth/verify', '/pair']) assert.ok(!open(p), `robots.txt disallows ${p}`);
   for (const p of ['/', '/docs', '/api/openapi.json', '/llms.txt', '/status/', '/api/status.json'])
     assert.ok(open(p), `${p} stays open to search`);
   const { res } = await call('/sitemap.xml');

@@ -429,7 +429,6 @@ export async function getArrivals(
   ctx: ExecutionContext,
   code: string,
   nowMs: number = Date.now(),
-  onFetched?: (sa: StopArrivals) => void,
   freshMs: number = TTL.arrivalsMs,
 ): Promise<StopArrivals> {
   return cachedFetch<StopArrivals>({
@@ -438,14 +437,7 @@ export async function getArrivals(
     nowMs,
     key: `${cacheBase()}/arrivals/${encodeURIComponent(code)}`,
     failKey: `${cacheBase()}/failed/${encodeURIComponent(code)}`,
-    fetch: () =>
-      throughGate(env, ctx, `arrivals/${code}`, TTL.arrivalsMs, async () => {
-        const sa = await fetchArrivals(env, code, nowMs);
-        try {
-          onFetched?.(sa);
-        } catch {}
-        return sa;
-      }),
+    fetch: () => throughGate(env, ctx, `arrivals/${code}`, TTL.arrivalsMs, () => fetchArrivals(env, code, nowMs)),
     freshMs,
     staleMaxS: TTL.staleMaxS,
     failMemoS: TTL.failMemoS,

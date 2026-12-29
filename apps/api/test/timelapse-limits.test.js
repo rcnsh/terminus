@@ -24,9 +24,11 @@ function harness({ fetchImpl = makeFetch() } = {}) {
   const feed = logged(fetchImpl);
   const cache = installGlobals(feed, FROZEN_NOW);
   const ae = makeAnalytics();
+  const kv = makeKV();
+  kv._map.set('config:timelapse', DATE);
   let env;
   const ns = makeDurableObjects(TimelapseRecorder, () => env);
-  env = { ...makeEnv(makeKV(), ae), TIMELAPSE: ns, TIMELAPSE_ENABLED: 'on', FILES: makeBucket(async () => null), HEALTH_TOKEN: 'op' };
+  env = { ...makeEnv(kv, ae), TIMELAPSE: ns, TIMELAPSE_ENABLED: 'on', FILES: makeBucket(async () => null) };
   return { env, ns, feed, cache, ae };
 }
 

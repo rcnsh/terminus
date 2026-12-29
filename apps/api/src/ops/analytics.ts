@@ -1,5 +1,4 @@
-import type { Answer, Env, ScoredOption, StopArrivals } from '../types.ts';
-import { collectingMemo } from './collect.ts';
+import type { Answer, Env, ScoredOption } from '../types.ts';
 import { analyticsEnabled, writeRow } from '../analytics-rows.ts';
 import type { RowFields } from '../analytics-rows.ts';
 import { CALLS, called, timed } from '../timing.ts';
@@ -64,28 +63,6 @@ export function logAnswer(env: Env, input: LogInput): void {
       ambiguousBerth: 0,
       hadCoords,
       walkAllS: -1,
-    });
-  }
-}
-
-const MAX_BOARD_ROWS = 16;
-
-export async function logBoard(env: Env, sa: StopArrivals): Promise<void> {
-  if (!analyticsEnabled(env) || !(await collectingMemo(env, 'eta'))) return;
-  const lagS = Math.max(0, (Date.now() - sa.fetchedAt) / 1000);
-  let n = 0;
-  for (const a of sa.arrivals) {
-    if (a.etaS == null || !a.plate || a.scheduled) continue;
-    if (++n > MAX_BOARD_ROWS) break;
-    writeRow(env, 'board', {
-      stop: sa.code,
-      svc: a.svc,
-      dest: '',
-      quality: 'live',
-      plate: a.plate,
-      crowd: a.crowd ?? '',
-      berth: a.berth ?? '',
-      etaS: Math.max(0, a.etaS - lagS),
     });
   }
 }
@@ -236,4 +213,9 @@ export async function aeSql(env: Env, q: string, fetchImpl: typeof fetch = fetch
   );
   if (!res.ok) throw new Error(`Analytics Engine answered ${res.status}`);
   return ((await timed('other', () => res.json())) as { data: Record<string, unknown>[] }).data;
+}
+
+export function aeTime(s: unknown): number {
+  const text = String(s);
+  return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text.replace(' ', 'T')}Z`);
 }
