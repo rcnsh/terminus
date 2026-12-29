@@ -362,7 +362,8 @@ test('/api/me/day: on a trip that changes buses, the row is about the bus the ca
   const still = atStop('KV');
   t.clock(FROZEN_NOW + 39 * 60_000);
   const missed = await t.next(t.phone, still);
-  assert.deepEqual([missed.card.phase, missed.card.gone, missed.card.ride], ['heading', true, null]);
+  assert.deepEqual([missed.card.phase, missed.card.gone, missed.card.ride], ['missed', false, null]);
+  assert.match(missed.card.line, /^Missed it · next \S+ ~?\d\d:\d\d/, 'the change, not the first bus it caught');
   const [row] = (await (await t.call(`/api/me/day${still}`, { token: t.phone })).json()).items;
   assert.equal(row.onBus, undefined);
   assert.ok(missed.leave.at);
