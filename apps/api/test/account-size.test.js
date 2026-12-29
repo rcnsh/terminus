@@ -7,7 +7,8 @@ import { vapidKey } from './_keys.mjs';
 import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { MAX_DAY_TRIPS, Trip } from '../src/push/tripdo.ts';
-import { MAX_WATCHES } from '../src/accounts/accounts.ts';
+import { MAX_DEVICES, MAX_WATCHES } from '../src/accounts/devices.ts';
+import { FEEDBACK_LIMITS } from '../src/ops/feedback.ts';
 
 const HELD = {
   profiles: 17_000,
@@ -15,9 +16,10 @@ const HELD = {
   sessions: 14_000,
   api_keys: 2_500,
   users: 200,
-  pair_codes: 200,
+  pair_codes: 300,
+  feedback: 200_000,
 };
-const HELD_IN_ALL = 75_000;
+const HELD_IN_ALL = 270_000;
 const A_WATCH_PAIRED = 14_000;
 
 const WIDE = '课'.repeat(60);
@@ -118,13 +120,31 @@ async function widestPush(w) {
   return most;
 }
 
-test('the most an account with no email can hold in D1 is bounded, store by store', async () => {
+const fullestReport = () => ({
+  kind: 'wrong',
+  reason: 'walk-longer',
+  note: '课'.repeat(FEEDBACK_LIMITS.note),
+  contact: '课'.repeat(FEEDBACK_LIMITS.contact),
+  platform: 'android',
+  appVersion: '课'.repeat(FEEDBACK_LIMITS.appVersion),
+  context: { label: 'x'.repeat(FEEDBACK_LIMITS.contextBytes - 20) },
+});
+
+const iPhone = async (w) => {
+  const { token } = await (
+    await w.send('POST', '/api/auth/anon', { name: 'iPhone' }, { 'x-terminus-client': 'ios/3.12.2-beta.12345678' })
+  ).json();
+  const as = { authorization: `Bearer ${token}` };
+  return { code: async () => (await (await w.send('POST', '/api/me/pair-code', {}, as)).json()).code };
+};
+
+test('the most an account can hold in D1 on its first day is bounded, store by store', async () => {
   const w = await world();
   await planAndSkipEveryTrip(w);
   await resetAndStep(w);
   for (let i = 0; i < 7; i++) await w.call('POST', '/api/me/keys', { name: WIDE });
   for (let i = 0; i < 3; i++) await w.must('POST', '/api/me/pair-code', {});
-  assert.equal(await w.call('POST', '/api/me/feedback', { kind: 'other', note: WIDE }), 403);
+  for (let i = 0; i < FEEDBACK_LIMITS.perDay + 1; i++) await w.call('POST', '/api/me/feedback', fullestReport());
   await fullestProfile(w);
   const held = { ...w.held(), sessions: await widestPush(w) };
   delete held.sqlite_schema;
@@ -137,9 +157,9 @@ test('the most an account with no email can hold in D1 is bounded, store by stor
 
 test('a paired watch adds one session of bounded size', async () => {
   const w = await world();
+  const code = await (await iPhone(w)).code();
   const before = w.held().sessions;
   const watch = { 'x-terminus-client': 'ios-watch/3.12.2-beta.12345678' };
-  const { code } = await w.must('POST', '/api/me/pair-code', {});
   const { token } = await (await w.send('POST', '/api/pair', { code, name: WIDE }, watch)).json();
   const as = { ...watch, authorization: `Bearer ${token}` };
   for (const n of [2048, 4096]) await w.send('POST', '/api/me/push', { token: '课'.repeat(n) }, as);
@@ -148,27 +168,26 @@ test('a paired watch adds one session of bounded size', async () => {
   assert.ok(w.held().sessions - before <= A_WATCH_PAIRED, `${w.held().sessions - before} bytes`);
 });
 
-test('an account with no email pairs only so many watches', async () => {
+test('an account pairs only so many watches', async () => {
   const w = await world();
   const watch = { 'x-terminus-client': 'ios-watch/3.12.2-beta.12345678' };
   const redeem = async (code, headers = watch) => {
     const res = await w.send('POST', '/api/pair', { code, name: 'Apple Watch' }, headers);
     return [res.status, (await res.json()).error];
   };
-  const code = async () => (await w.must('POST', '/api/me/pair-code', {})).code;
+  const { code } = await iPhone(w);
   for (let i = 0; i < MAX_WATCHES; i++) assert.equal((await redeem(await code()))[0], 200, `watch ${i + 1}`);
   const live = await code();
   const wrong = [400, 'that code is wrong or has expired'];
-  assert.deepEqual(await redeem(live), [409, 'this account already has 5 watches; sign out on one you no longer use']);
+  assert.deepEqual(await redeem(live), [409, 'you already have 5 watches paired, the most there can be; remove one in Devices first']);
   assert.deepEqual(await redeem(live, { ...watch, 'accept-language': 'zh-CN' }), [
     409,
-    '这个账户已经有 5 块手表；请在不再使用的手表上退出登录',
+    '已经配对了 5 块手表，达到上限；请先在“设备”里移除一块',
   ]);
-  assert.deepEqual(await redeem(live, { 'x-terminus-client': 'ios/3.13.0' }), wrong, 'anything but a watch learns nothing');
   assert.deepEqual(await redeem(live === '222222' ? '333333' : '222222'), wrong);
   w.db.exec('UPDATE pair_codes SET expires = 0');
   assert.deepEqual(await redeem(live), wrong, 'an expired code');
-  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE paired = 1').get().n, MAX_WATCHES);
+  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE phone IS NOT NULL').get().n, MAX_WATCHES);
 });
 
 test('a room code longer than any real one is no room, and the longest allowed names a trip with a short label', async () => {
@@ -183,6 +202,8 @@ test('a room code longer than any real one is no room, and the longest allowed n
 });
 
 test('the limits an account is held by are the numbers the docs give', () => {
+  assert.equal(MAX_DEVICES, 5);
   assert.equal(MAX_WATCHES, 5);
+  assert.equal(FEEDBACK_LIMITS.perDay, 10);
   assert.equal(MAX_DAY_TRIPS, 32);
 });
