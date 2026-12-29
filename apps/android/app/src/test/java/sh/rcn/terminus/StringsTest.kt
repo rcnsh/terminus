@@ -86,6 +86,12 @@ class StringsTest {
     }
 
     @Test
+    fun theDeleteConfirmationAsksWhatItsButtonSaid() {
+        assertEquals("Delete my data?", en["delete_data_title"])
+        for (words in listOf(en, zh)) assertEquals(words["delete_data"], words["delete_data_title"]?.dropLast(1))
+    }
+
+    @Test
     fun aPairCodeIsForAnyDevice() {
         for (strings in listOf(en, zh)) assertFalse("Mac" in strings.getValue("on_new_device_enter"))
     }

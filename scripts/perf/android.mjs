@@ -423,7 +423,7 @@ async function firstRun(phone, suffix) {
   await phone.press('Settings');
   await phone.press('Your data');
   await phone.press('Delete my data');
-  await agent('wait', 'text', 'Delete your data?');
+  await agent('wait', 'text', 'Delete my data?');
   await phone.press('Delete');
   await agent('wait', 'text', 'Pair with a code');
   const [again] = await phone.launchWarm();

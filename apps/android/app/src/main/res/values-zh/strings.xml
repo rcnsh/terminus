@@ -580,7 +580,7 @@
     <string name="unpair_phone_title">取消配对这部手机？</string>
     <string name="unpair_text">你的课表会保留在其他设备上。用其中一台设备上的代码即可重新配对。</string>
     <string name="delete_data">删除我的数据</string>
-    <string name="delete_data_title">删除你的数据？</string>
+    <string name="delete_data_title">删除我的数据？</string>
     <string name="delete_data_text">你的课表、收藏和设置都会删除，无法恢复。</string>
     <string name="delete_data_everywhere">你所有设备上的课表、收藏和设置都会删除，无法恢复。</string>
     <string name="contact_line">怎么联系你？（可不填）</string>
