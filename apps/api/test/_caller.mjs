@@ -82,11 +82,15 @@ export const redeemInBrowser = (env, code, { cookie, headers = SAFARI } = {}) =>
   send(env, '/api/pair/web', { method: 'POST', body: { code }, cookie, headers });
 
 export async function joinWith(env, by, headers, name) {
-  return (await (await redeem(env, await codeFrom(env, by), headers, name)).json()).token;
+  const { token } = await (await redeem(env, await codeFrom(env, by), headers, name)).json();
+  await send(env, '/api/me', { token });
+  return token;
 }
 
 export async function joinInBrowser(env, by, options) {
-  return cookieOf(await redeemInBrowser(env, await codeFrom(env, by), options));
+  const cookie = cookieOf(await redeemInBrowser(env, await codeFrom(env, by), options));
+  await send(env, '/api/me', { cookie });
+  return cookie;
 }
 
 export const pairWatch = (env, phone, name = 'Apple Watch') => joinWith(env, phone, WATCH, name);

@@ -205,8 +205,12 @@ export function hasSessionCookie(req: Request): boolean {
 export const live = (s: string) => `(${s}.expires IS NULL OR ${s}.expires >= ?) AND (${s}.kind = 'web' OR ${s}.last_seen >= ?)`;
 export const liveAt = (nowMs: number): [number, number] => [nowMs, nowMs - IDLE_MS];
 
+export const inUse = (s: string) => `${s}.phone IS NULL AND ${s}.unused = 0 AND ${live(s)}`;
+
 export const devicesOf = (user: string) =>
   `(SELECT COUNT(*) FROM sessions d WHERE d.user_id = ${user} AND d.phone IS NULL AND ${live('d')})`;
+
+const devicesInUse = (user: string) => `(SELECT COUNT(*) FROM sessions d WHERE d.user_id = ${user} AND ${inUse('d')})`;
 
 function withoutCopies<T>(err: unknown, lookUp: () => Promise<T>): Promise<T> {
   const reason = err instanceof Error ? err.message : String(err);
@@ -234,7 +238,7 @@ export async function authenticate(
   const lookUp = (columns: string) =>
     db
       .prepare(
-        `SELECT s.kind, s.last_seen, s.expires, s.client, u.id, s.phone, s.replaces, s.restored_with${withDevices ? `, ${devicesOf('u.id')} AS devices` : ''}${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}${columns}
+        `SELECT s.kind, s.last_seen, s.expires, s.client, u.id, s.phone, s.replaces, s.unused${withDevices ? `, (s.unused AND s.phone IS NULL) + ${devicesInUse('u.id')} AS devices` : ''}${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}${columns}
          FROM sessions s JOIN users u ON u.id = s.user_id
          ${withProfile ? 'LEFT JOIN profiles p ON p.user_id = u.id' : ''}
          ${dayOf ? 'LEFT JOIN trip_days t ON t.user_id = u.id AND t.date = ?' : ''}
@@ -249,7 +253,7 @@ export async function authenticate(
         id: string;
         phone: string | null;
         replaces: string | null;
-        restored_with: string | null;
+        unused: number;
         devices?: number;
         profile?: string | null;
         updated?: number | null;
@@ -264,19 +268,25 @@ export async function authenticate(
 
   const client = row.kind === 'device' ? clientFrom(req) : NO_CLIENT;
   const moved = client.client !== null && client.client !== row.client;
-  if (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || moved || row.restored_with !== null) {
+  if (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || moved || row.unused) {
     const touchBoth = () =>
       db.batch([
         db
           .prepare(
-            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END, client = COALESCE(?, client), restored_with = NULL WHERE token_hash = ?',
+            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END, client = COALESCE(?, client), unused = 0 WHERE token_hash = ?',
           )
           .bind(nowMs, client.client, client.platform, client.client, hash),
         ...(row.phone === null ? [db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id)] : []),
       ]);
-    const touch = ctx ? inBackground(touchBoth) : touchBoth();
-    if (ctx) ctx.waitUntil(touch.catch((err) => console.error('last_seen not updated:', err instanceof Error ? err.message : String(err))));
-    else await touch;
+    if (row.unused) {
+      const [marked] = await touchBoth();
+      if (!marked.meta.changes) return null;
+    } else {
+      const touch = ctx ? inBackground(touchBoth) : touchBoth();
+      if (ctx)
+        ctx.waitUntil(touch.catch((err) => console.error('last_seen not updated:', err instanceof Error ? err.message : String(err))));
+      else await touch;
+    }
   }
   const session: SessionInfo = {
     user: { id: row.id },
