@@ -34,6 +34,7 @@ export const EVERY_RUN: Sweep[] = [
 export const DAILY: Sweep[] = [
   sweep('old web sessions', 'sessions', "kind = 'web' AND expires < ?", 1_000, (now) => now),
   sweep('idle devices', 'sessions', "kind = 'device' AND last_seen < ?", 1_000, (now) => now - IDLE_MS),
+  sweep('unused sessions', 'sessions', 'unused = 1 AND created < ?', 1_000, (now) => now - DAY),
   sweep('old reports', 'feedback', 'created < ?', 1_000, (now) => now - FEEDBACK_KEEP_DAYS * DAY),
 ];
 

@@ -81,6 +81,13 @@ An account has at most five devices, browsers included, all with equal
 powers: make a code, remove any other device, delete everything. A sixth
 gets 409. An expired session takes no place and is not listed.
 
+A session made by a code or a ticket is `unused` until its first request,
+because the reply that carried its key may have been lost. It holds a place
+among the five, so that a race for the last one has one winner. It is not
+listed or counted for the rider, does not keep the account when the last
+device in use leaves, and is swept a day later. The first request waits for
+the mark to be cleared, and is refused if the session has gone.
+
 A watch is a companion of the iPhone that paired it. Only a watch client
 (`ios-watch/<version>`) redeems as one, and only a code an iPhone made.
 Any other code is told to it as wrong or expired. `sessions.phone` holds the
@@ -139,7 +146,8 @@ renewed at most once a day by any request to an account route, save just
 after [a pairing](#leaving).
 Device sessions use bearer tokens. `last_seen` normally changes at most
 once an hour, or at once when the reported client changes. A request with
-an API key counts as use of its account.
+an API key counts as use of its account only while a device is still on it.
+Otherwise nobody could reach the account to revoke the key.
 
 A browser is listed by its make and system only, such as "Safari on Mac",
 read from its User-Agent when its session is made.
