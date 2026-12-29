@@ -270,7 +270,7 @@ struct RestoringView: View {
         let failure: String? = if case .failed(let why) = app.restoring { why } else { nil }
         VStack(spacing: 0) {
             TerminusMark().frame(width: WelcomeMark.side, height: WelcomeMark.side)
-            Text(L("Getting your timetable back"))
+            Text(failure == nil ? L("Getting your timetable back") : L("Your timetable isn't back yet"))
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)

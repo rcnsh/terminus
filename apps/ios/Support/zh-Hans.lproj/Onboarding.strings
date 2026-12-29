@@ -77,6 +77,7 @@
 "Already paired" = "已经配对";
 "Couldn't start. %@" = "没能开始。%@";
 "Getting your timetable back" = "正在恢复你的课表";
+"Your timetable isn't back yet" = "还没恢复你的课表";
 "Pair with a code" = "用代码配对";
 "Pairing replaces the timetable on this iPad." = "配对后，这台 iPad 上的课表会被替换。";
 "Pairing replaces the timetable on this phone." = "配对后，这部手机上的课表会被替换。";
