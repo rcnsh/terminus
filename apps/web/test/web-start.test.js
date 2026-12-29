@@ -1576,3 +1576,29 @@ test('Start in a signed-out tab waits for another tab to verify its pairing cook
   await s.accounts()[0].answer({ otherAccount: true }, 412);
   assert.equal(s.reloads(), 1);
 });
+
+for (const locks of [
+  undefined,
+  {
+    request: async () => {
+      throw new DOMException('blocked', 'SecurityError');
+    },
+  },
+]) {
+  test(`Start refuses to create a setup with ${locks ? 'blocked' : 'missing'} Web Locks`, async () => {
+    const s = await openAccount();
+    Object.defineProperty(navigator, 'locks', { value: locks });
+    await s.tapStart();
+    assert.equal(s.accounts().length, 0);
+    assert.match(s.$('.welcome .form-error').textContent, /Try another browser/);
+  });
+
+  test(`an existing session warns about expiry with ${locks ? 'blocked' : 'missing'} Web Locks`, async () => {
+    const s = await openAccount({ me: SET_UP, search: '' });
+    Object.defineProperty(navigator, 'locks', { value: locks });
+    const dom = await s.load('account/dom.js');
+    assert.equal((await dom.api('/api/me')).accountTag, SET_UP.accountTag);
+    const { toastText } = await s.load('account/profile.js');
+    assert.match(toastText.get()?.text ?? '', /Pair another device/);
+  });
+}

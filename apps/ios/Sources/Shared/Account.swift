@@ -19,6 +19,7 @@ struct Device: Decodable, Identifiable, Hashable, Sendable {
     let platform: String?
     let watch: Bool?
     var phone: String? = nil
+    var installing: Bool? = nil
     let lastSeen: Double?
     let current: Bool?
 }

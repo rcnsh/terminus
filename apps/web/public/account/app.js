@@ -148,7 +148,7 @@ async function createAccount() {
   account.set({ status: 'making' });
   startTiming('start_account_ready');
   try {
-    const made = await changeSession(() => api('/api/auth/anon/web', { method: 'POST', body: {} }));
+    const made = await changeSession(() => api('/api/auth/anon/web', { method: 'POST', body: {} }), { starting: true });
     endTiming('start_account_ready');
     hasHeldAccount = true;
     isMeKept = false;
@@ -209,6 +209,14 @@ function Welcome({ isRemoved }) {
     startTiming('start_tap_next_screen');
     setError('');
     setBusy(true);
+    try {
+      if (!draft) await changeSession(() => {}, { starting: true });
+    } catch (err) {
+      dropTiming('start_tap_next_screen');
+      if (isHere.current) setError(err.message);
+      setBusy(false);
+      return;
+    }
     try {
       await needParts();
     } catch {

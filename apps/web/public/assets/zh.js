@@ -642,6 +642,8 @@ window.TERMINUS_ZH = {
   'Pair': '配对',
   'Replace and pair': '替换并配对',
   'Pairing…': '正在配对…',
+  'This browser cannot keep your timetable. Try another browser.': '这个浏览器无法保留你的课表，请换一个浏览器。',
+  'This browser cannot renew your session. Pair another device before it expires.': '这个浏览器无法续期，请在会话过期前配对另一台设备。',
   'This browser cannot pair safely. Try another browser.': '这个浏览器无法安全配对，请换一个浏览器。',
   'Pairing didn’t finish. Get a new code and try again.': '配对没有完成。请获取新的代码，再试一次。',
   'Already paired': '已经配对',

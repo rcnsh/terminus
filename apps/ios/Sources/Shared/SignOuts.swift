@@ -60,7 +60,7 @@ enum SignOuts {
         if current == .locked { return false }
         if current != .found(token) {
             do {
-                try await Api(token: token).logout(replaced: replaced)
+                try await Api(token: token).logout(replaced: replaced, discard: !replaced)
             } catch let e as ApiError where e.status == 401 || (!replaced && e.status == 409) {
             } catch {
                 return false

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
-import { ANDROID, cookieFor, joinInBrowser, joinWith, startOn } from './_caller.mjs';
+import { ANDROID, codeFrom, cookieFor, joinInBrowser, joinWith, redeem, startOn } from './_caller.mjs';
 import { DAY, status, withWatch, world } from './_setups.mjs';
 import { deleteIdleAccounts } from '../src/ops/monitor.ts';
 import { quietly } from './_quiet.mjs';
@@ -14,6 +14,17 @@ async function sweptAt(w, ms) {
   await quietly(() => deleteIdleAccounts(w.env, FROZEN_NOW + ms));
   return w.users().length;
 }
+
+test('a setup lasts as long as an activated device when the issuer has left', async () => {
+  const w = world();
+  const issuer = { token: await startOn(w.env) };
+  const { token } = await (await redeem(w.env, await codeFrom(w.env, issuer))).json();
+  w.at(60_001);
+  assert.equal((await w.ask('/api/me?activate=1', { token })).status, 200);
+  assert.equal((await w.ask('/api/auth/logout?replaced=1', issuer, 'POST')).status, 200);
+  assert.equal(await sweptAt(w, 150 * DAY + 1), 1);
+  assert.equal(await status(w, { token }), 200);
+});
 
 test('a setup goes 150 days after its last use, by an app, a browser or an API key', async () => {
   for (const use of [

@@ -32,7 +32,7 @@ globalThis.fetch = async (path, init = {}) => {
   if (refusal && method !== 'GET') return refusal.clone();
   if (method === 'DELETE') held = held.filter((d) => !url.endsWith(`/${d.id}`));
   if (url === '/api/me/devices') return Response.json({ devices: held });
-  return Response.json(url === '/api/me/pair-code' ? { code: 'ABC234', expires: Date.now() + 600_000 } : { ok: true });
+  return Response.json(url === '/api/me/pair-code' ? { code: 'ABC234', issuedAt: DAY, expires: Date.now() + 600_000 } : { ok: true });
 };
 const { html, render } = await web('assets/ui.js');
 const { showAccountOf } = await web('account/dom.js');
@@ -106,6 +106,15 @@ test('Add a device shows a code from a browser, and says who took it', async () 
   await settle(20);
   assert.deepEqual(sent, [['POST', '/api/me/pair-code', undefined]]);
   assert.equal(root.querySelector('.flaps').getAttribute('aria-label'), 'ABC 234');
+  held = [HERE, { ...PHONE, created: DAY - 30_000 }];
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle(20);
+  assert.ok(root.querySelector('.flaps'), 'a late installation from an earlier code does not count');
+  held = [HERE, { ...LAPTOP, installing: true }];
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle(20);
+  assert.ok(root.querySelector('.flaps'));
+  assert.doesNotMatch(root.querySelector('.pairing').textContent, /now has your timetable/);
   held = [HERE, LAPTOP];
   document.dispatchEvent(new Event('visibilitychange'));
   await settle(20);

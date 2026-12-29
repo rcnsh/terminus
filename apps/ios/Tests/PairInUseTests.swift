@@ -17,7 +17,7 @@ private let (first, second) = ("first-token", "second-token")
         forget()
         var all = FakeServer.account
         all[checking] = .init(body: #"{"name":"Safari on Mac","platform":"web","paired":false}"#)
-        all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
+        all[pairing] = .init(body: #"{"activate":true,"token":"\#(second)"}"#)
         await FakeServer.signIn(all)
         app.signedIn(token: first, devices: 1)
         await FakeServer.quiet()
@@ -54,6 +54,17 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), first)
     }
 
+    func testAServerWithoutActivationNeverReceivesTheNewToken() async {
+        await ask()
+        FakeServer.reply(pairing, .init(body: #"{"token":"\#(second)"}"#))
+        welcome.pair(welcome.question!)
+        await FakeServer.until("finished") { !welcome.pairing }
+        await FakeServer.quiet()
+        XCTAssertEqual(TokenStore.read(), first)
+        XCTAssertFalse(FakeServer.asked(FakeServer.me).contains { $0.token == second })
+        XCTAssertEqual(FakeServer.asked(logout), [])
+    }
+
     func testAYesReplacesTheTimetableAndThenLeavesTheOldOne() async {
         app.tab = .settings
         await ask()
@@ -82,7 +93,7 @@ private let (first, second) = ("first-token", "second-token")
             XCTAssertEqual(app.token, first)
             XCTAssertEqual(TokenStore.read(), first)
             XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
-            XCTAssertNil(FakeServer.asked(logout).first?.query)
+            XCTAssertEqual(FakeServer.asked(logout).first?.query, "discard=1")
             XCTAssertTrue(TokenStore.ended.isEmpty)
             FakeServer.forget()
         }
@@ -97,7 +108,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet()
         await SignOuts.resume()
         XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
-        XCTAssertNil(FakeServer.asked(logout).first?.query)
+        XCTAssertEqual(FakeServer.asked(logout).first?.query, "discard=1")
         XCTAssertEqual(app.token, first)
         XCTAssertTrue(TokenStore.ended.isEmpty)
     }
@@ -111,7 +122,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), first)
         XCTAssertEqual(TokenStore.ended, [second])
         XCTAssertEqual(FakeServer.asked(with: second), [FakeServer.me])
-        XCTAssertEqual(FakeServer.asked(FakeServer.me).first?.query, "verify=1")
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).first?.query, "activate=1")
         XCTAssertEqual(FakeServer.asked(logout), [])
         let update = TokenStore.keychain.update
         TokenStore.keychain.update = { query, changes in

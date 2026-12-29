@@ -1,5 +1,5 @@
 import { m } from '../i18n.ts';
-import { ACCOUNT_TTL, type Client, type SessionInfo, devicesOf, hashToken, inUse, live, liveAt, newToken } from './accounts.ts';
+import { ACCOUNT_TTL, INSTALLING, type Client, type SessionInfo, devicesOf, hashToken, inUse, live, liveAt, newToken } from './accounts.ts';
 import { ANY_BROWSER } from './browser.ts';
 
 export const MAX_DEVICES = 5;
@@ -27,32 +27,39 @@ export function normalizePairCode(raw: unknown): string | null {
 const watchesOf = (user: string) => `(SELECT COUNT(*) FROM sessions w WHERE w.user_id = ${user} AND w.phone IS NOT NULL AND ${live('w')})`;
 const MANAGES = 'EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = ? AND phone IS NULL)';
 
-const leaving = (db: D1Database, tokenHash: string, nowMs: number): D1PreparedStatement[] => [
-  db
+function deleteIfLast(db: D1Database, tokenHash: string, nowMs: number, replacing: boolean) {
+  const eligible = replacing ? `unused IN (0, ${INSTALLING})` : `unused = ${INSTALLING}`;
+  return db
     .prepare(
-      `DELETE FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND phone IS NULL AND unused = 0)
-          AND NOT EXISTS (SELECT 1 FROM sessions d WHERE d.user_id = users.id AND d.token_hash != ? AND ${inUse('d')})
+      `DELETE FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND phone IS NULL AND ${eligible})
+          AND NOT EXISTS (SELECT 1 FROM sessions d WHERE d.user_id = users.id AND d.token_hash != ?
+            AND d.phone IS NULL AND d.unused IN (0, ${INSTALLING}) AND ${live('d')})
         RETURNING id`,
     )
-    .bind(tokenHash, tokenHash, ...liveAt(nowMs)),
+    .bind(tokenHash, tokenHash, ...liveAt(nowMs));
+}
+
+const leaving = (db: D1Database, tokenHash: string, nowMs: number): D1PreparedStatement[] => [
+  deleteIfLast(db, tokenHash, nowMs, true),
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash),
 ];
 
 const deletedUser = ({ results }: D1Result): string | null => (results as { id: string }[])[0]?.id ?? null;
 
-export async function unpair(db: D1Database, tokenHash: string, nowMs: number): Promise<boolean> {
-  const [, still] = await db.batch([
+export async function unpair(db: D1Database, tokenHash: string, nowMs: number, discard: boolean) {
+  const results = await db.batch([
+    ...(discard ? [deleteIfLast(db, tokenHash, nowMs, false)] : []),
     db
       .prepare(
         `DELETE FROM sessions WHERE token_hash = ?
-         AND (unused = 1 OR phone IS NOT NULL OR EXISTS (
+         AND (${discard ? 'unused != 0' : 'unused = 1'} OR phone IS NOT NULL OR EXISTS (
            SELECT 1 FROM sessions d WHERE d.user_id = sessions.user_id AND d.token_hash != sessions.token_hash AND ${inUse('d')}
          ))`,
       )
       .bind(tokenHash, ...liveAt(nowMs)),
     db.prepare('SELECT 1 FROM sessions WHERE token_hash = ?').bind(tokenHash),
   ]);
-  return still.results.length === 0;
+  return { refused: results.at(-1)!.results.length !== 0, deleted: discard ? deletedUser(results[0]) : null };
 }
 
 export async function leave(db: D1Database, tokenHash: string, nowMs: number): Promise<string | null> {
@@ -276,6 +283,7 @@ function deviceLabel({ kind, name, platform }: Named, watch = false): string {
 }
 
 export interface DeviceRow {
+  installing?: true;
   id: string;
   name: string;
   platform: string | null;
@@ -290,12 +298,12 @@ export async function listDevices(db: D1Database, userId: string, currentHash: s
   const { results } = await db
     .prepare(
       `SELECT substr(s.token_hash, 1, 16) AS id, substr(s.phone, 1, 16) AS phone, s.kind, s.name, s.platform, s.created,
-              s.last_seen AS lastSeen
+              s.last_seen AS lastSeen, s.unused
          FROM sessions s LEFT JOIN sessions k ON k.token_hash = s.phone
-        WHERE s.user_id = ? AND s.unused = 0 AND ${live('s')} AND (s.phone IS NULL OR ${live('k')}) ORDER BY s.created, s.rowid`,
+        WHERE s.user_id = ? AND (s.unused = 0 OR (s.unused = ${INSTALLING} AND s.last_seen <= ?)) AND ${live('s')} AND (s.phone IS NULL OR ${live('k')}) ORDER BY s.created, s.rowid`,
     )
-    .bind(userId, ...liveAt(nowMs), ...liveAt(nowMs))
-    .all<Named & { id: string; phone: string | null; created: number; lastSeen: number }>();
+    .bind(userId, nowMs - CLAIM_MS, ...liveAt(nowMs), ...liveAt(nowMs))
+    .all<Named & { id: string; phone: string | null; created: number; lastSeen: number; unused: number }>();
   return results.map((d) => ({
     id: d.id,
     name: deviceLabel(d, d.phone !== null),
@@ -305,6 +313,7 @@ export async function listDevices(db: D1Database, userId: string, currentHash: s
     created: d.created,
     lastSeen: d.lastSeen,
     current: currentHash.startsWith(d.id),
+    ...(d.unused === INSTALLING ? { installing: true as const } : {}),
   }));
 }
 

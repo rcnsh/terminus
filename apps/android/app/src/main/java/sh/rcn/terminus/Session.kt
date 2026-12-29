@@ -96,7 +96,8 @@ class LogoutWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             val session =
                 if (id != null) store.logout(id)
                 else inputData.getString(TOKEN)?.let { Logout(it, inputData.getString(SERVER) ?: BuildConfig.SITE, replaced = false) }
-            if (session != null && Servers.ofSession(session.server) != null) Api(session.token).logout(session.server, session.replaced)
+            if (session != null && Servers.ofSession(session.server) != null)
+                Api(session.token).logout(session.server, session.replaced, discard = id != null && !session.replaced)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

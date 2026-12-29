@@ -212,9 +212,9 @@ private let token = "first-token"
             from: Data(
                 #"""
                 [{"id":"w2","watch":true,"phone":"gone"},{"id":"w1","watch":true,"phone":"p2"},
-                 {"id":"p1","watch":false,"phone":null},{"id":"p2","watch":false},{"id":"b1","platform":"web","watch":false}]
+                 {"id":"p1","watch":false,"phone":null},{"id":"p2","watch":false},{"id":"b1","platform":"web","watch":false},{"id":"new","installing":true}]
                 """#.utf8))
-        XCTAssertEqual(settingsInOrder(list).map(\.id), ["p1", "p2", "w1", "b1", "w2"])
+        XCTAssertEqual(settingsInOrder(list).map(\.id), ["p1", "p2", "w1", "b1", "new", "w2"])
         XCTAssertEqual(settingsCounted(list), 3)
     }
 

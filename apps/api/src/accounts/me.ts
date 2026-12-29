@@ -466,7 +466,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   },
   'POST /api/me/pair-code': async ({ nowMs, db, session }) => {
     const made = await createPairCode(db, session, nowMs);
-    return made ? json(made) : json(SIGN_IN_FIRST, 401);
+    return made ? json({ ...made, issuedAt: nowMs }) : json(SIGN_IN_FIRST, 401);
   },
   'POST /api/me/restore-ticket': async ({ db, session }) => {
     const ticket = await giveRestoreTicket(db, session.tokenHash);
@@ -675,8 +675,9 @@ const OPEN_HANDLERS: Record<OperationKey<OpenCaller>, OpenHandler> = {
   },
   'POST /api/pair': async ({ req, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
-    const paired = await joinByCode(db, body, { kind: 'device', name: deviceName(body), client: clientWith(req, body) }, nowMs);
-    return paired instanceof Response ? paired : json({ token: paired.token });
+    const client = clientWith(req, body);
+    const paired = await joinByCode(db, body, { kind: 'device', name: deviceName(body), client }, nowMs);
+    return paired instanceof Response ? paired : json({ token: paired.token, activate: !isWatch(client) });
   },
   'POST /api/pair/web': async (c) => {
     const { req, db } = c;
@@ -722,9 +723,18 @@ async function endThisSession({ req, url, env, db, nowMs }: OpenContext, session
   if (session && signsInByCookie(req) && (await isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, session.user.id)))
     return json(NOT_THIS_ACCOUNT, 412);
   if (session) {
-    const replaced = session.kind === 'device' && !signsInByCookie(req) && url.searchParams.get('replaced') === '1';
+    const app = session.kind === 'device' && !signsInByCookie(req);
+    const replaced = app && url.searchParams.get('replaced') === '1';
     if (replaced) await forget(env, leave(db, session.tokenHash, nowMs));
-    else if (!(await unpair(db, session.tokenHash, nowMs))) return json({ error: 'only this device has your timetable now' }, 409);
+    else {
+      const blocked = await evenIfAbandoned(
+        unpair(db, session.tokenHash, nowMs, app && url.searchParams.get('discard') === '1').then(async ({ refused, deleted }) => {
+          if (deleted) await clearTrip(env, deleted);
+          return refused;
+        }),
+      );
+      if (blocked) return json({ error: 'only this device has your timetable now' }, 409);
+    }
   } else {
     const guessing = tokenFrom(req) && (await overLimit(env, req, 'badToken'));
     if (guessing) return guessing;
@@ -785,6 +795,7 @@ export async function handleMe(
   }
 
   const byCookie = signsInByCookie(req);
+  if (asked?.key === 'GET /api/me' && !byCookie && url.searchParams.get('verify') === '1') return json(UPDATE_REQUIRED, 426);
 
   const own = operation && isOwn(operation) ? operation : null;
   const session = await timed('auth', () =>
@@ -796,7 +807,7 @@ export async function handleMe(
         withProfile: own?.readsProfile,
         withDevices: own?.countsDevices,
         ending: operation?.caller === 'anyoneOrSession',
-        verifying: asked?.key === 'GET /api/me' && url.searchParams.get('verify') === '1' && !byCookie,
+        activating: asked?.key === 'GET /api/me' && !byCookie && url.searchParams.get('activate') === '1',
         dayOf: own?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
         copiesFor: env,
       }),

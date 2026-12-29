@@ -13,7 +13,7 @@ extension TokenStoreTests {
         for asker in ["", tokenA] {
             FakeServer.answer(check, to: asker, with: #"{"name":"Safari on Mac","platform":"web","paired":\#(paired)}"#)
         }
-        FakeServer.answer(pairing, to: "", with: #"{"token":"\#(tokenB)"}"#)
+        FakeServer.answer(pairing, to: "", with: #"{"activate":true,"token":"\#(tokenB)"}"#)
     }
 
     @MainActor private func atWelcome() -> AppModel {
@@ -67,6 +67,17 @@ extension TokenStoreTests {
         #expect(logouts.isEmpty && TokenStore.ended.isEmpty)
     }
 
+    @MainActor @Test func aServerWithoutActivationNeverReceivesTheNewToken() async {
+        let app = await onA()
+        defer { quit(app) }
+        await asked(app)
+        FakeServer.answer(pairing, to: "", with: #"{"token":"\#(tokenB)"}"#)
+        app.pair("ABC234")
+        await until(within: 5) { !app.pairing }
+        #expect(TokenStore.read() == tokenA && logouts.isEmpty)
+        #expect(!FakeServer.senders("/api/me").contains(tokenB))
+    }
+
     @MainActor @Test func aYesReplacesTheTimetableAndThenLeavesTheOldOne() async {
         let app = await onA()
         defer { quit(app) }
@@ -80,7 +91,7 @@ extension TokenStoreTests {
         FakeServer.release(pairing)
         await until(within: 5) { FakeServer.waiting("/api/me") == 1 }
         #expect(FakeServer.senders("GET /api/me") == [tokenB])
-        #expect(FakeServer.queries("/api/me") == ["verify=1"])
+        #expect(FakeServer.queries("/api/me") == ["activate=1"])
         #expect(TokenStore.read() == tokenA && TokenStore.ended == [tokenB] && logouts.isEmpty && app.added.count == 1)
         FakeServer.release("/api/me")
         await until(within: 5) { logouts == [tokenA] && TokenStore.ended.isEmpty }
@@ -115,7 +126,7 @@ extension TokenStoreTests {
         #expect(again.plan?.label == "CARD OF A" && again.day?.note == "A")
         #expect(again.needsSetup && again.added == app.added && again.added.count == 1)
         await until(within: 5) { TokenStore.ended.isEmpty }
-        #expect(logouts == [tokenB] && FakeServer.queries(logout) == [""])
+        #expect(logouts == [tokenB] && FakeServer.queries(logout) == ["discard=1"])
     }
 
     @MainActor @Test(arguments: [true, false]) func relaunchDuringASwitchOnlyDiscardsTheInactiveToken(_ switched: Bool) async {
@@ -131,7 +142,7 @@ extension TokenStoreTests {
         again.showKept()
         await until(within: 5) { TokenStore.ended.isEmpty }
         #expect(TokenStore.read() == (switched ? tokenB : tokenA))
-        #expect(logouts == [switched ? tokenA : tokenB] && FakeServer.queries(logout) == [switched ? "replaced=1" : ""])
+        #expect(logouts == [switched ? tokenA : tokenB] && FakeServer.queries(logout) == [switched ? "replaced=1" : "discard=1"])
         if !switched { #expect(again.plan?.label == "CARD OF A" && again.needsSetup) }
     }
 

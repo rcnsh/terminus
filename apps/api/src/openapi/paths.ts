@@ -599,8 +599,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Pair an app',
         description:
           'Exchanges a 6-character code from `/api/me/pair-code` for a device token on the setup the code is from. Send the token as ' +
-          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. Use it at once: until its first regular request the device is not listed and does not keep the setup, and an unused place can be reclaimed after a minute on a full setup, or swept after a day. A code works once, for 10 minutes. ' +
-          'Nothing is merged: the app checks the new token with `GET /api/me?verify=1`, saves it, starts using it and ends its old one with `/api/auth/logout?replaced=1`, which deletes the setup it leaves if no other device is on it. ' +
+          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. Use it at once: until activation or its first ordinary request the device is not listed and does not keep the setup, and an unused place can be reclaimed after a minute on a full setup, or swept after a day. A code works once, for 10 minutes. ' +
+          'Before replacing a setup, require `activate: true` in this reply. The app saves the new token separately, activates it with `GET /api/me?activate=1`, switches to it and ends its old one with `/api/auth/logout?replaced=1`, which deletes the setup it leaves if no other device is on it. ' +
           'A setup holds 5 devices, browsers included. ' +
           'From the watch app (`x-terminus-client: ios-watch/<version>`) a code works only if an iPhone made it. The watch then belongs to that iPhone: it ends when the iPhone is removed or unpaired, and is not one of the 5.',
         operationId: 'pair',
@@ -621,7 +621,17 @@ export function paths(): Record<string, unknown> {
           { code: 'K7QX4M', name: 'Pixel 8', platform: 'android' },
         ),
         responses: {
-          '200': ok({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }, { token: 'k3Jx…' }),
+          '200': ok(
+            {
+              type: 'object',
+              required: ['token', 'activate'],
+              properties: {
+                token: { type: 'string' },
+                activate: { type: 'boolean', description: 'The server supports activation for this device. False for an Apple Watch.' },
+              },
+            },
+            { token: 'k3Jx…', activate: true },
+          ),
           '400': WRONG_CODE,
           '409': SETUP_FULL,
           '429': PAIRING_429,
@@ -1389,16 +1399,16 @@ export function paths(): Record<string, unknown> {
         summary: 'Who you are signed in as',
         description:
           'The first thing every page and app asks. `kind` is how this request signed in: a browser (`web`) or an app (`device`). `needsReimport` (with `reimportReason`) says the timetable is from an old term or semester. ' +
-          '`onboarding` is the first-time setup step to show, or null. In a browser this returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`. `devices` counts the devices on the setup, browsers included and Apple Watches not: at 1, unpairing is refused. Warn that deletion revokes any API keys. A phone without a ticket (`hasRestoreTicket` is false) can ask for a new one.',
+          '`onboarding` is the first-time setup step to show, or null. In a browser this returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`. `devices` counts this device and other fully installed devices, including browsers and excluding Apple Watches. At 1, unpairing is refused. Warn that deletion revokes any API keys. A phone without a ticket (`hasRestoreTicket` is false) can ask for a new one.',
         operationId: 'me',
         parameters: [
           {
-            name: 'verify',
+            name: 'activate',
             in: 'query',
             schema: { type: 'string', enum: ['1'] },
             example: '1',
             description:
-              'Check an app pairing token before saving it. The count includes this device, but it cannot keep the setup until a regular request activates it.',
+              'Activate a saved app pairing token before switching to it. Its place cannot be reclaimed. Until its first ordinary request it cannot let the last installed device unpair.',
           },
           {
             name: 'x-terminus-renew',
@@ -1538,9 +1548,14 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({
             type: 'object',
-            required: ['code', 'expires'],
+            required: ['code', 'issuedAt', 'expires'],
             properties: {
               code: { type: 'string', example: 'K7QX4M' },
+              issuedAt: {
+                type: 'integer',
+                description: 'Epoch milliseconds. Devices created earlier joined with another code.',
+                example: 1_791_000_000_000,
+              },
               expires: { type: 'integer', description: 'Epoch milliseconds.', example: 1_791_000_600_000 },
             },
           }),
@@ -1585,7 +1600,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Your devices',
         description:
-          'The apps and browsers on the setup, oldest first, and their Apple Watches. One that has just joined is listed from its first regular request on. One unused for 150 days is gone from the list. `current` is the device asking.',
+          'The apps and browsers on the setup, oldest first, and their Apple Watches. A new device appears at its first ordinary request, or one minute after activation if installation stalls. One unused for 150 days is gone from the list. `current` is the device asking.',
         operationId: 'listDevices',
         responses: {
           '200': ok(
@@ -1606,6 +1621,12 @@ export function paths(): Record<string, unknown> {
                           'The name the app gave, or for a browser what `User-Agent` said, in the language of the request ("Safari on Mac"). A plain word for its kind when there is none.',
                       },
                       platform: DEVICE_PLATFORM,
+                      installing: {
+                        type: 'boolean',
+                        example: true,
+                        description:
+                          'The app activated its token but has not finished pairing. It can be removed and does not count towards unpairing.',
+                      },
                       watch: { type: 'boolean', description: 'An Apple Watch (its `platform` is `ios`). Not one of the 5 devices.' },
                       phone: {
                         type: ['string', 'null'],
@@ -1643,8 +1664,9 @@ export function paths(): Record<string, unknown> {
                 },
                 {
                   id: '9be0d4a1c3773f9a',
-                  name: 'Safari on Mac',
-                  platform: 'web',
+                  name: 'MacBook',
+                  platform: 'mac',
+                  installing: true,
                   watch: false,
                   phone: null,
                   created: 1_791_100_000_000,
@@ -1684,6 +1706,13 @@ export function paths(): Record<string, unknown> {
           'Ends this session (a browser’s, or a device token) and clears the cookie. An iPhone’s watches end with it. The last device, excluding Watches, cannot unpair. Use DELETE /api/me for deliberate deletion. After confirming a replacement, an app retires its previous token with `replaced=1`, deleting that setup if it was the last device. Answers 200 when the session had already ended.',
         operationId: 'logout',
         parameters: [
+          {
+            name: 'discard',
+            in: 'query',
+            schema: { type: 'string', enum: ['1'] },
+            example: '1',
+            description: 'App bearer token only. Release an abandoned installation. A fully installed last device remains protected.',
+          },
           {
             name: 'replaced',
             in: 'query',

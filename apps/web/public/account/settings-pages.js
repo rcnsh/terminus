@@ -940,7 +940,7 @@ const MOST_DEVICES = 5;
 
 async function loadDevices() {
   const { devices } = await api('/api/me/devices');
-  deviceCount.set(devices.filter((d) => !d.watch).length);
+  deviceCount.set(devices.filter((d) => !d.watch && !d.installing).length);
   return devices;
 }
 
@@ -1094,7 +1094,7 @@ function Pairing({ had, reload, onAgain }) {
       };
       const paired = async () => {
         if (done || gone || document.hidden) return;
-        const joined = (await reload().catch(() => [])).find((d) => !before.has(d.id));
+        const joined = (await reload().catch(() => [])).find((d) => !d.installing && d.created >= made.issuedAt && !before.has(d.id));
         if (joined && !done && !gone) {
           end(t('Paired'), t('{0} now has your timetable.', joined.name));
           lists.set((n) => n + 1);
@@ -1288,7 +1288,7 @@ export function Account({ me, devices }) {
   };
   const leave = () =>
     during(t('Unpairing…'), async (isStillHere) => {
-      const others = (await loadDevices()).filter((d) => !d.watch && !d.current);
+      const others = (await loadDevices()).filter((d) => !d.watch && !d.current && !d.installing);
       if (!others.length) return t('This is your only device. Pair another device first.');
       if (isStillHere()) await unpair(isStillHere);
     });

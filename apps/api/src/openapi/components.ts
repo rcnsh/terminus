@@ -1115,7 +1115,7 @@ export function components(): Record<string, unknown> {
           devices: {
             type: 'integer',
             description:
-              'Devices on the setup, browsers included, Apple Watches not. At most 5. At 1 this is the only device and cannot unpair.',
+              'This device and other fully installed devices, including browsers and excluding Apple Watches. At most 5. At 1 this device cannot unpair.',
             example: 2,
           },
           hasRestoreTicket: { type: 'boolean', example: false, description: 'This session has an outstanding phone backup ticket.' },

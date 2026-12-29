@@ -85,10 +85,17 @@ because the reply that carried its key may have been lost. It holds a place
 among the five, so that a race for the last one has one winner. On a full
 setup, a new pairing or restore can reclaim the oldest unused place after
 a minute. Unused sessions do not appear in Devices or keep the setup alive.
-The daily sweep removes any more than a day old. An app can check a pairing
-token with `GET /api/me?verify=1` before saving it. That reserves its place
-for another minute without letting the last installed device leave. The
-first regular request clears the mark or fails if the session has gone.
+The daily sweep removes any more than a day old. Before switching setups,
+an app checks that `/api/pair` returned `activate: true`, saves the new
+token separately and calls `GET /api/me?activate=1`.
+This changes `unused` from 1 to 2. Its place cannot be reclaimed, even
+if the app quits before its next request. It appears in Devices at the
+first ordinary request or after one minute, so it can still be removed.
+The first regular request changes the value to 0. Only then can the last
+other device unpair. If the switch fails the app keeps its original token
+and releases the new one with `POST /api/auth/logout?discard=1`. This
+can clear the last abandoned installation only before its first ordinary
+request. A plain logout always protects the last installed device.
 
 A watch is a companion of the iPhone that paired it. Only a watch client
 (`ios-watch/<version>`) redeems as one, and only a code an iPhone made.
@@ -154,6 +161,8 @@ Accounts, devices and browser sessions all end after 150 days without
 use, because an account has no other way back in. A browser's cookie is
 renewed at most once a day by `GET /api/me` with `x-terminus-renew: 1`.
 The browser requests renewal only while holding a shared Web Lock.
+Without Web Locks, the website refuses Start and pairing and warns
+existing riders to pair another device before the cookie expires.
 [Pairing](#leaving) takes the same lock exclusively, so a delayed renewal
 cannot overwrite the new cookie.
 Device sessions use bearer tokens. `last_seen` normally changes at most

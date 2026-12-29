@@ -27,7 +27,7 @@ private let (first, second) = ("first-token", "second-token")
                 #"{"date":"\#(today)","items":[{"kind":"class","key":"trip-of-a","label":"A","title":"A","status":"later","startsAt":"\#(today)T23:00:00+08:00"}]}"#
         )
         all["GET /api/me"] = .init(body: #"{"devices":1}"#)
-        all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
+        all[pairing] = .init(body: #"{"activate":true,"token":"\#(second)"}"#)
         FakeServer.start(all)
         let gps = FakeManager()
         gps.held = fix()
@@ -99,7 +99,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNil(TokenStore.read())
         XCTAssertEqual(FakeServer.asked(pairing).count, 1)
         XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
-        XCTAssertNil(FakeServer.asked(logout).first?.query)
+        XCTAssertEqual(FakeServer.asked(logout).first?.query, "discard=1")
     }
 
     func testPairingAPhoneInUseSaysSoAndItsOwnTimetableStaysWhole() async {

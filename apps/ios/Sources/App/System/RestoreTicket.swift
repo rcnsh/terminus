@@ -11,6 +11,7 @@ import Foundation
 
     private static var asking: String?
     private static var revision = 0
+    private(set) static var replacingFor: String?
 
     private static var kept: [String: String] {
         get { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:] }
@@ -31,6 +32,7 @@ import Foundation
         kept[TokenStore.account(for: Api.base)] = ticket
         guard read() == ticket else { return Owner.ticket.forget() }
         Owner.ticket.set(token)
+        replacingFor = nil
     }
 
     #if DEBUG
@@ -39,6 +41,7 @@ import Foundation
 
     static func forget() {
         revision += 1
+        replacingFor = nil
         kept[TokenStore.account(for: Api.base)] = nil
         Owner.ticket.forget()
     }
@@ -50,6 +53,7 @@ import Foundation
         let me = try await Api(token: token).me()
         if me.hasRestoreTicket == false, before == revision, asking != token, TokenStore.read() == token {
             forget()
+            replacingFor = token
             ask(for: token)
         }
         return me

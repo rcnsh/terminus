@@ -31,7 +31,7 @@ extension TokenStoreTests {
     }
 
     @MainActor private func pairWithB(_ app: AppModel) async {
-        FakeServer.answer("/api/pair", to: "", with: #"{"token":"\#(tokenB)"}"#)
+        FakeServer.answer("/api/pair", to: "", with: #"{"activate":true,"token":"\#(tokenB)"}"#)
         FakeServer.hold("/api/me/next", "/api/me/day")
         let before = app.session
         app.pair("TEST67")
@@ -212,7 +212,7 @@ extension TokenStoreTests {
         #expect(!next.paired && next.needsSetup && next.added.count == 1)
         switch how {
         case "pair":
-            FakeServer.answer("/api/pair", to: "", with: #"{"token":"\#(tokenB)"}"#)
+            FakeServer.answer("/api/pair", to: "", with: #"{"activate":true,"token":"\#(tokenB)"}"#)
             next.pair("TEST67")
         default: next.startSetup()
         }

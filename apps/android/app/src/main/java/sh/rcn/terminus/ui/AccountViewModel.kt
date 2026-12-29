@@ -620,7 +620,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         attempt(quiet = quiet) {
             val d = api().devices()
             val count = order.askTakes(Kept.Devices, ask)
-            _state.update { it.copy(devices = d, deviceCount = if (count) d.count { one -> !one.watch } else it.deviceCount) }
+            _state.update {
+                it.copy(devices = d, deviceCount = if (count) d.count { one -> !one.watch && !one.installing } else it.deviceCount)
+            }
         }
     }
 

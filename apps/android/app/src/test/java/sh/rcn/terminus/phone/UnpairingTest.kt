@@ -111,7 +111,7 @@ class UnpairingTest {
             val queued = QuietWork.queued.single().workSpec.input
             assertEquals(LogoutWorker.input(pending), queued)
             assertTrue(Servers.choose(app, BuildConfig.SITE))
-            assertEquals(Result.success() to listOf("$stub/api/auth/logout Bearer UNCONFIRMED"), sent(queued, Reply(401, "{}")))
+            assertEquals(Result.success() to listOf("$stub/api/auth/logout?discard=1 Bearer UNCONFIRMED"), sent(queued, Reply(401, "{}")))
             assertNull(Store(app).logout(pending))
         } finally {
             Servers.choose(app, BuildConfig.SITE)
@@ -154,7 +154,10 @@ class UnpairingTest {
             stale.reply.complete(Reply(200, """{"devices":[{"id":"a"},{"id":"b"}]}"""))
             Net.settle()
             assertEquals(1, account.state.value.deviceCount)
-            Net.open().single { it.path == "/api/me/devices" }.reply.complete(Reply(200, """{"devices":[{"id":"a"},{"id":"c"}]}"""))
+            Net.open()
+                .single { it.path == "/api/me/devices" }
+                .reply
+                .complete(Reply(200, """{"devices":[{"id":"a"},{"id":"c"},{"id":"d","installing":true}]}"""))
             Net.settle()
             assertEquals(2, account.state.value.deviceCount)
             unpair().reply.complete(Reply(200, "{}"))

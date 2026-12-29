@@ -81,7 +81,7 @@ class PairingTest {
         assertNull(store.token)
         pairs()
         assertNull(state.pendingPair)
-        answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
         assertEquals("B", store.token)
         assertTrue(state.paired)
         assertEquals("there is no earlier timetable to leave", emptyList<String>(), unpaired)
@@ -96,12 +96,12 @@ class PairingTest {
         pairs()
         assertEquals("A", store.token)
         assertEquals(emptyList<String>(), unpaired)
-        answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
         assertEquals("A", store.token)
         assertEquals(emptyList<String>(), unpaired)
         val confirmed = answer("/api/me", 200, """{"devices":5}""")
         assertEquals("GET", confirmed.requestMethod)
-        assertEquals("verify=1", confirmed.url.query)
+        assertEquals("activate=1", confirmed.url.query)
         assertEquals("Bearer B", confirmed.props["authorization"])
         assertEquals("B", store.token)
         assertEquals(listOf("A"), unpaired)
@@ -161,6 +161,16 @@ class PairingTest {
     }
 
     @Test
+    fun aServerWithoutActivationNeverReceivesTheNewToken() {
+        pairs()
+        answer("/api/pair", 200, """{"token":"B"}""")
+        assertTrue(Net.open().none { it.path == "/api/me" })
+        assertNotNull(state.pairError)
+        assertEquals("A", store.token)
+        assertEquals(emptyList<String>(), unpaired)
+    }
+
+    @Test
     fun aLostReplyKeepsTheKeyThePhoneHas() {
         pairs()
         asked("/api/pair").reply.complete(Reply(0, "", lost = true))
@@ -193,7 +203,7 @@ class PairingTest {
                 Reply(0, "", lost = true),
             )) {
             pairs()
-            answer("/api/pair", 200, """{"token":"B"}""")
+            answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
             asked("/api/me").reply.complete(failure)
             Net.settle()
             assertNotNull(failure.text, state.pairError)
@@ -209,7 +219,7 @@ class PairingTest {
     @Test
     fun confirmationCannotReplaceAnotherAccountThatArrivedFirst() {
         pairs()
-        answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
         store.pairWith("C")
         answer("/api/me", 200, """{"devices":2}""")
         assertEquals("C", store.token)
@@ -223,7 +233,7 @@ class PairingTest {
     fun killingTheAppDuringConfirmationReopensTheOldTimetable() {
         store.keepTicket("OLD", givenTo = "A")
         pairs()
-        answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
         asked("/api/me")
         assertEquals("B", store.logout(store.pendingLogouts().single())!!.token)
         p.reopen(killed = true)
@@ -254,7 +264,7 @@ class PairingTest {
         store.rememberSetup(paused = true, answers = true)
         store.keepTicket("OLD", givenTo = "A")
         pairs()
-        answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
         answer("/api/me", 200, """{"devices":1}""")
         assertFalse(store.setupPaused)
         assertFalse(store.needsSetup)
@@ -338,7 +348,7 @@ class PairingTest {
         assertFalse("still on the pair screen with the reason", state.justPaired)
         assertNotNull(state.pairError)
         pairs()
-        answer("/api/pair", 200, """{"token":"B"}""")
+        answer("/api/pair", 200, """{"activate":true,"token":"B"}""")
         answer("/api/me", 200, """{"devices":2}""")
         assertTrue(state.justPaired)
         p.vm.pairingShown()

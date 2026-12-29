@@ -80,8 +80,14 @@ struct Api: Sendable {
     }
 
     func pair(code: String, name: String) async throws -> String {
-        struct R: Decodable { let token: String }
+        struct R: Decodable {
+            let token: String
+            let activate: Bool?
+        }
         let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name, "platform": "ios"])
+        #if !os(watchOS)
+            guard r.activate == true else { throw URLError(.cannotParseResponse) }
+        #endif
         return issued(r.token)
     }
 
@@ -104,8 +110,8 @@ struct Api: Sendable {
         return (issued(r.token), r.ticket)
     }
 
-    func logout(replaced: Bool = false) async throws {
-        let query = replaced ? [URLQueryItem(name: "replaced", value: "1")] : []
+    func logout(replaced: Bool = false, discard: Bool = false) async throws {
+        let query = replaced || discard ? [URLQueryItem(name: replaced ? "replaced" : "discard", value: "1")] : []
         _ = try await send("POST", "/api/auth/logout", query: query, json: Data("{}".utf8))
     }
 
@@ -208,8 +214,8 @@ struct Api: Sendable {
         }
     }
 
-    func verifyPairing() async throws -> Me {
-        let account: Me = try await request("GET", "/api/me", query: [URLQueryItem(name: "verify", value: "1")])
+    func activatePairing() async throws -> Me {
+        let account: Me = try await request("GET", "/api/me", query: [URLQueryItem(name: "activate", value: "1")])
         guard let devices = account.devices, (1...5).contains(devices) else { throw URLError(.cannotParseResponse) }
         return account
     }

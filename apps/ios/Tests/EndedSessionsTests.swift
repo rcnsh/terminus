@@ -20,7 +20,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         SignOuts.waitsS = [0, 0.1, 0.2, 0.2, 0.2]
         await CampusStore.shared.readKept()
         var all = FakeServer.account.merging(FakeServer.newAccount(first)) { $1 }
-        all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
+        all[pairing] = .init(body: #"{"activate":true,"token":"\#(second)"}"#)
         all[logout] = .init(body: #"{"ok":true}"#)
         FakeServer.start(all)
         Locator.shared = Locator(manager: FakeManager())
@@ -117,7 +117,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         await SignOuts.resume()
         let sent = FakeServer.asked(logout)
         XCTAssertEqual(sent.count, 2)
-        XCTAssertNil(sent.first { $0.token == second }?.query)
+        XCTAssertEqual(sent.first { $0.token == second }?.query, "discard=1")
         XCTAssertEqual(sent.first { $0.token == third }?.query, "replaced=1")
         XCTAssertTrue(TokenStore.ended.isEmpty)
     }
@@ -129,7 +129,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         await SignOuts.resume()
         XCTAssertTrue(TokenStore.ended.isEmpty)
         XCTAssertEqual(FakeServer.asked(logout).map(\.token), [second])
-        XCTAssertNil(FakeServer.asked(logout).first?.query)
+        XCTAssertEqual(FakeServer.asked(logout).first?.query, "discard=1")
         XCTAssertEqual(TokenStore.read(), first)
     }
 

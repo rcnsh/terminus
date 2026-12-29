@@ -111,7 +111,7 @@ final class WelcomeModel {
                 }
                 var adopted = false
                 defer { app.finishStaging(token, retiring: !adopted) }
-                let account = try await Api(token: token).verifyPairing()
+                let account = try await Api(token: token).activatePairing()
                 guard q.visit == app.visit else { return }
                 adopted = app.pairedWith(token, account: account)
                 if !adopted { say(AppModel.notKept) }

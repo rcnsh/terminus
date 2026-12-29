@@ -238,6 +238,7 @@ final class AppModel {
                 Task { await SignOuts.resume() }
                 self?.checkToken()
                 self?.ticketDue = true
+                self?.checkKeptTicket = true
                 self?.dropEarlierDays()
                 self?.askOnReturn()
             }
@@ -716,14 +717,19 @@ final class AppModel {
             error = nil
             updateRequired = false
             Task { await SettingsModel.shared.prepare() }
-            if ticketDue {
+            if ticketDue || RestoreTicket.replacingFor == token {
                 ticketDue = false
                 if checkKeptTicket, !setupUnknown, RestoreTicket.isMine {
-                    Task { _ = try? await RestoreTicket.checkAccount(token) }
+                    Task {
+                        do {
+                            _ = try await RestoreTicket.checkAccount(token)
+                        } catch {
+                            if gen == session { ticketDue = true }
+                        }
+                    }
                 } else {
                     RestoreTicket.ask(for: token)
                 }
-                checkKeptTicket = false
             }
         } catch let e as ApiError where e.status == 401 && !e.updateRequired {
             if gen == session { rejected(token) }

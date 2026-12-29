@@ -632,6 +632,8 @@ struct Device: Decodable, Identifiable, Hashable {
     let platform: String?
     var watch: Bool? = nil
     var phone: String? = nil
+    var installing: Bool? = nil
+    var created: Double? = nil
     let lastSeen: Double?
     let current: Bool?
 }
@@ -820,8 +822,12 @@ struct Api {
     static let client = "mac/\(version ?? "dev")"
 
     func pair(code: String, name: String) async throws -> String {
-        struct R: Decodable { let token: String }
+        struct R: Decodable {
+            let token: String
+            let activate: Bool
+        }
         let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name, "platform": "mac"])
+        guard r.activate else { throw URLError(.cannotParseResponse) }
         return r.token
     }
 
@@ -903,9 +909,13 @@ struct Api {
         }
     }
 
-    func pairCode() async throws -> String {
-        struct R: Decodable { let code: String }
-        return try JSONDecoder().decode(R.self, from: await send("POST", "/api/me/pair-code", json: Data("{}".utf8))).code
+    struct PairCode: Decodable {
+        let code: String
+        let issuedAt: Double
+    }
+
+    func pairCode() async throws -> PairCode {
+        try JSONDecoder().decode(PairCode.self, from: await send("POST", "/api/me/pair-code", json: Data("{}".utf8)))
     }
 
     func devices() async throws -> [Device] {
@@ -944,8 +954,8 @@ struct Api {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    func verifyPairing() async throws {
-        let account: Me = try await request("GET", "/api/me", query: [URLQueryItem(name: "verify", value: "1")])
+    func activatePairing() async throws {
+        let account: Me = try await request("GET", "/api/me", query: [URLQueryItem(name: "activate", value: "1")])
         guard let devices = account.devices, (1...5).contains(devices) else { throw URLError(.cannotParseResponse) }
     }
 
@@ -993,8 +1003,8 @@ struct Api {
         return r.version
     }
 
-    func logout(replaced: Bool) async throws {
-        let query = replaced ? [URLQueryItem(name: "replaced", value: "1")] : []
+    func logout(replaced: Bool, discard: Bool = false) async throws {
+        let query = replaced || discard ? [URLQueryItem(name: replaced ? "replaced" : "discard", value: "1")] : []
         _ = try await send("POST", "/api/auth/logout", query: query, json: Data("{}".utf8))
     }
 

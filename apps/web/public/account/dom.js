@@ -166,6 +166,7 @@ let isTold = false;
 let asking = null;
 let drops = 0;
 export const onOtherAccount = { run: () => {} };
+export const onRenewalBlocked = { run: () => {} };
 export const onSessionEnded = { run: () => {} };
 
 function heardWho() {
@@ -340,7 +341,7 @@ const isUnknownHere = () =>
     (err) => err.status === 401,
   );
 
-export async function changeSession(work, { pairing = false, renewing = false } = {}) {
+export async function changeSession(work, { pairing = false, renewing = false, starting = false } = {}) {
   let started = false;
   try {
     const options = renewing ? { mode: 'shared', ifAvailable: true } : {};
@@ -350,8 +351,11 @@ export async function changeSession(work, { pairing = false, renewing = false } 
     });
   } catch (err) {
     if (started) throw err;
+    if (starting) throw new Error(t('This browser cannot keep your timetable. Try another browser.'));
     if (pairing) throw new Error(t('This browser cannot pair safely. Try another browser.'));
-    return work();
+    const result = await work();
+    if (renewing && result.ok) onRenewalBlocked.run();
+    return result;
   }
 }
 

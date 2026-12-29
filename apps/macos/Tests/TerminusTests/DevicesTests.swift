@@ -35,14 +35,14 @@ private func device(_ json: String) -> Device {
 
 private let thisMac = #"{"id":"mac","name":"This Mac","platform":"mac","current":true}"#
 private let aPhone = #"{"id":"pixel","name":"Pixel 9","platform":"android"}"#
-private let aTablet = #"{"id":"tab","name":"Tab S9","platform":"android"}"#
+private let aTablet = #"{"id":"tab","created":51000,"name":"Tab S9","platform":"android"}"#
 
 extension TokenStoreTests {
     @MainActor private func devicesScreen(showing code: String? = nil) throws -> SetupModel {
         #expect(TokenStore.write(FakeServer.token))
         FakeServer.start()
         FakeServer.answer("/api/me/devices", to: FakeServer.token, with: #"{"devices":[\#(thisMac)]}"#)
-        FakeServer.answer("/api/me/pair-code", to: FakeServer.token, with: #"{"code":"K7QX4M"}"#)
+        FakeServer.answer("/api/me/pair-code", to: FakeServer.token, with: #"{"code":"K7QX4M","issuedAt":50000}"#)
         let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
         return SetupModel(profile: ["walkPace": "normal"], campus: campus, pairCode: code)
     }
@@ -63,6 +63,10 @@ extension TokenStoreTests {
         await until { setup.added != nil || listsAsked() >= 2 }
         #expect(setup.added == nil)
         #expect(setup.pairCode == "K7QX4M")
+        let before = listsAsked()
+        FakeServer.answer("/api/me/devices", to: FakeServer.token, with: #"{"devices":[\#(thisMac),{"id":"pixel","installing":true}]}"#)
+        await until { setup.added != nil || listsAsked() >= before + 2 }
+        #expect(setup.added == nil)
         FakeServer.answer("/api/me/devices", to: FakeServer.token, with: #"{"devices":[\#(thisMac),\#(aPhone)]}"#)
         await until { setup.added != nil }
         #expect(setup.added == "Pixel 9")
@@ -97,6 +101,8 @@ extension TokenStoreTests {
         let waiting = Task { await setup.waitForNewDevice(every: .milliseconds(20)) }
         defer { waiting.cancel() }
         let before = listsAsked()
+        FakeServer.answer(
+            "/api/me/devices", to: FakeServer.token, with: #"{"devices":[\#(thisMac),\#(aPhone),{"id":"late","created":20000}]}"#)
         await until { setup.added != nil || listsAsked() >= before + 4 }
         #expect(setup.added == nil, "the phone was on the account before the code was asked for")
         #expect(setup.pairCode == "K7QX4M")

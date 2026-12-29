@@ -206,6 +206,8 @@ export function hasSessionCookie(req: Request): boolean {
 export const live = (s: string) => `(${s}.expires IS NULL OR ${s}.expires >= ?) AND (${s}.kind = 'web' OR ${s}.last_seen >= ?)`;
 export const liveAt = (nowMs: number): [number, number] => [nowMs, nowMs - IDLE_MS];
 
+export const INSTALLING = 2;
+
 export const inUse = (s: string) => `${s}.phone IS NULL AND ${s}.unused = 0 AND ${live(s)}`;
 
 export const devicesOf = (user: string) =>
@@ -229,10 +231,10 @@ export async function authenticate(
     withProfile = false,
     withDevices = false,
     ending = false,
-    verifying = false,
+    activating = false,
     dayOf = null,
     copiesFor,
-  }: { withProfile?: boolean; withDevices?: boolean; ending?: boolean; verifying?: boolean; dayOf?: string | null; copiesFor?: Env } = {},
+  }: { withProfile?: boolean; withDevices?: boolean; ending?: boolean; activating?: boolean; dayOf?: string | null; copiesFor?: Env } = {},
 ): Promise<SessionInfo | null> {
   const token = tokenFrom(req);
   if (!token) return null;
@@ -278,9 +280,19 @@ export async function authenticate(
 
   const client = row.kind === 'device' ? clientFrom(req) : NO_CLIENT;
   const moved = client.client !== null && client.client !== row.client;
-  if (verifying && row.kind === 'device' && row.unused) {
+  if (activating && row.kind === 'device' && row.unused) {
     if (row.restored_with !== null || row.phone !== null) return null;
-    const held = await db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').bind(nowMs, hash).run();
+    const [held] = await db.batch([
+      db
+        .prepare(
+          'UPDATE sessions SET last_seen = CASE WHEN unused = 1 THEN ? ELSE last_seen END, unused = CASE WHEN unused = 1 THEN ? ELSE unused END WHERE token_hash = ?',
+        )
+        .bind(nowMs, INSTALLING, hash),
+      db
+        .prepare(`UPDATE users SET last_seen = MAX(users.last_seen, s.last_seen) FROM sessions s
+          WHERE users.id = s.user_id AND s.token_hash = ? AND s.unused = ?`)
+        .bind(hash, INSTALLING),
+    ]);
     if (!held.meta.changes) return null;
   } else if (!(ending && row.kind === 'device') && (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || moved || row.unused)) {
     const restoring = row.unused && row.restored_with;

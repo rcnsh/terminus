@@ -649,7 +649,9 @@ class Api(
 
     suspend fun pair(code: String, name: String, server: String): String {
         val body = JSONObject().put("code", code).put("name", name)
-        return parsing { request("POST", "/api/pair", body, server = server).getString("token") }
+        val paired = request("POST", "/api/pair", body, server = server)
+        if (paired.opt("activate") != true) throw ParseError("pairing activation unavailable")
+        return parsing { paired.getString("token") }
     }
 
     suspend fun anon(name: String): MadeAccount = parsing {
@@ -670,8 +672,8 @@ class Api(
         }
     }
 
-    suspend fun verifyPairing(server: String) {
-        val me = request("GET", "/api/me?verify=1", server = server)
+    suspend fun activatePairing(server: String) {
+        val me = request("GET", "/api/me?activate=1", server = server)
         val count = (me.opt("devices") as? Number)?.toDouble()
         if (count == null || count !in 1.0..5.0 || count % 1.0 != 0.0) throw ParseError("invalid device count")
     }
@@ -740,6 +742,7 @@ class Api(
                     d.optBoolean("current", false),
                     d.optBoolean("watch", false),
                     d.optStringOrNull("phone"),
+                    d.optBoolean("installing", false),
                 )
             }
         }
@@ -860,8 +863,13 @@ class Api(
 
     suspend fun export(): JSONObject = request("GET", "/api/me/export")
 
-    suspend fun logout(server: String = Servers.base, replaced: Boolean = false) {
-        val path = if (replaced) "/api/auth/logout?replaced=1" else "/api/auth/logout"
+    suspend fun logout(server: String = Servers.base, replaced: Boolean = false, discard: Boolean = false) {
+        val path =
+            when {
+                replaced -> "/api/auth/logout?replaced=1"
+                discard -> "/api/auth/logout?discard=1"
+                else -> "/api/auth/logout"
+            }
         request("POST", path, JSONObject(), server = server)
     }
 
@@ -1129,6 +1137,7 @@ data class Device(
     val current: Boolean,
     val watch: Boolean = false,
     val phone: String? = null,
+    val installing: Boolean = false,
 ) {
     val platformName: String?
         get() =

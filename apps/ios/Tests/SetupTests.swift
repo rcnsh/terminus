@@ -499,7 +499,7 @@ private let save = "PUT /api/me/profile"
     func testAPairingLinkWorksAfterTheAccountFailed() async {
         FakeServer.reply(anon, .init(status: 503, body: "{}"))
         FakeServer.reply("POST /api/pair/check", .init(body: #"{"name":"Phone of B","platform":"ios","paired":false}"#))
-        FakeServer.reply("POST /api/pair", .init(body: #"{"token":"paired-token"}"#))
+        FakeServer.reply("POST /api/pair", .init(body: #"{"activate":true,"token":"paired-token"}"#))
         let setup = start()
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("it failed") { setup.accountFailure != nil }

@@ -502,7 +502,7 @@ final class AppModel {
                         pairError = Self.notKept
                         return
                     }
-                    try await Api(token: token).verifyPairing()
+                    try await Api(token: token).activatePairing()
                     guard gen == session, sameToken() == previous else {
                         if gen == session, pairPage { pairError = Self.notKept }
                         return
@@ -892,7 +892,7 @@ final class AppModel {
         if reason != .leaving, current == nil, TokenStore.exists { return false }
         if reason == .leaving || current != token {
             do {
-                try await Api(token: token).logout(replaced: reason == .replaced)
+                try await Api(token: token).logout(replaced: reason == .replaced, discard: reason == .discarded)
             } catch let e as ApiError where e.status == 401 || (reason != .replaced && e.status == 409) {
             } catch {
                 return false
