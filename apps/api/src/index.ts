@@ -37,7 +37,6 @@ import { scopeCache } from './feeds/edgecache.ts';
 import { GRAPH, GRAPH_PUBLIC, oppositeOf } from './answer/graph.ts';
 import { appSiteAssociation, markBeta, preloadChinese } from './site/site.ts';
 import { isBeta, siteOrigin } from './origin.ts';
-import { noteKeyUse } from './ops/keyuse.ts';
 import { type MeDeps, answerFor, arrivedAnswer, collectArrivals } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
 import { duringRequest, outliveRequest } from './afterwards.ts';
@@ -341,7 +340,6 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
             ? { rl: env.RL_ME, key: `acct:${caller.userId}` }
             : { rl: env.RL_PUBLIC, key: `pub:${clientKey(req)}` };
       const limited = Boolean(bucket.rl && !(await bucket.rl.limit({ key: bucket.key })).success);
-      if (caller?.kind === 'key') noteKeyUse(env, ctx, caller.keyId, url.pathname, limited ? 'limited' : 'ok');
       if (limited) {
         return json(
           { error: caller?.kind === 'key' ? 'too many requests for this key, slow down' : 'too many requests, slow down' },

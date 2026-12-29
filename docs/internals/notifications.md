@@ -95,8 +95,8 @@ an error so it gets another wake.
 
 A mixed result can therefore leave one phone behind. Don't resend to
 the whole account to repair one device. Activity starts have a separate
-retry path. For diagnostics, compare [wake analytics](../operations/analytics.md)
-with [delivery failures](../../apps/api/test/push-failures.test.js)
+retry path. Its behaviour is covered by
+[delivery failures](../../apps/api/test/push-failures.test.js)
 and [row-enabled tests](../../apps/api/test/push-rows-on.test.js).
 
 ## Which message goes where?

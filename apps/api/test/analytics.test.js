@@ -29,6 +29,8 @@ async function setup() {
   return { env, ae, call, cookie };
 }
 
+const kinds = (ae) => [...new Set(ae.events.map((e) => e.blobs[0]))].sort();
+
 test('/api/me/day plans every class without logging each as an answer', async () => {
   const { ae, call, cookie } = await setup();
   const day = await (await call('/api/me/day', { cookie })).json();
@@ -37,13 +39,37 @@ test('/api/me/day plans every class without logging each as an answer', async ()
     'the leave-bys were worked out',
   );
   assert.equal(ae.rows('answer').length, 0);
-  assert.equal(ae.rows('arrival').length, 0);
 });
 
 test('/api/me/next, which someone asked for, is still logged', async () => {
   const { ae, call, cookie } = await setup();
   assert.equal((await call('/api/me/next', { cookie })).status, 200);
   assert.ok(ae.rows('answer').length >= 1);
+});
+
+test('an answer is counted by its quality alone, wherever it was asked from', async () => {
+  const { ae, call, cookie } = await setup();
+  const { quality } = await (await call('/api/me/next?to=UTOWN&lat=1.2918&lon=103.7804', { cookie })).json();
+  assert.deepEqual(ae.rows('answer'), [{ blobs: ['answer', '', '', '', quality], doubles: [], indexes: ['answer'] }]);
+  assert.deepEqual(kinds(ae), ['answer', 'next', 'request']);
+});
+
+test('a signal and a step leave no row of what was pressed', async () => {
+  const { ae, call, cookie } = await setup();
+  const { card } = await (await call('/api/me/next', { cookie })).json();
+  for (const [path, body] of [
+    ['/api/me/step', { trip: card.step.trip, to: card.step.later, dir: 'later' }],
+    ['/api/me/signal', { kind: 'skipped' }],
+    ['/api/me/signal', { kind: 'away' }],
+  ]) {
+    ae.events.length = 0;
+    assert.equal((await call(path, { method: 'POST', cookie, body })).status, 200, path);
+    const seen = kinds(ae);
+    assert.ok(
+      seen.every((k) => k === 'answer' || k === 'request'),
+      `${path}: ${seen}`,
+    );
+  }
 });
 
 test('a signal logs one answer, the one it answers with, not the one it plans from first', async () => {

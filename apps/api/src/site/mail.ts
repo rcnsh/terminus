@@ -200,8 +200,7 @@ export interface Report {
   from: string;
   at: number;
   reason: string | null;
-  note: string;
-  withAnswer: boolean;
+  onDashboard: string;
 }
 
 const chip = {
@@ -215,15 +214,6 @@ const chip = {
   padding: '4px 12px',
   margin: '0 0 16px',
 };
-const quote = {
-  fontSize: '16px',
-  lineHeight: '24px',
-  color: C.ink,
-  borderLeft: `3px solid ${C.accentBright}`,
-  padding: '2px 0 2px 14px',
-  margin: '0 0 20px',
-  whiteSpace: 'pre-wrap' as const,
-};
 
 const sgTime = (ms: number) => {
   const d = new Date(ms + 8 * 3_600_000);
@@ -233,12 +223,11 @@ const sgTime = (ms: number) => {
 
 export function feedbackHtml(r: Report): Promise<string> {
   const when = `${r.from} · ${sgTime(r.at)}`;
-  return render(html`<${Layout} origin=${r.origin} beta=${r.beta} preview=${r.note || r.reason || r.what}>
+  return render(html`<${Layout} origin=${r.origin} beta=${r.beta} preview=${r.reason || r.what}>
     <${Heading} as="h1" style=${{ ...s.h1, margin: '0 0 6px' }}>${r.what}<//>
     <${Text} style=${{ ...s.small, margin: '0 0 20px' }}>${when}<//>
     ${r.reason ? html`<span style=${chip}>${r.reason}</span>` : null}
-    ${r.note ? html`<${Text} style=${quote}>${r.note}<//>` : null}
     ${cta(`${r.origin}/admin`, 'Open the dashboard')}
-    <${Text} style=${s.small}>${`Report ${r.id}. ${r.withAnswer ? 'Who sent it and the answer they saw are' : 'Who sent it is'} on the dashboard, not in this email.`}<//>
+    <${Text} style=${s.small}>${`Report ${r.id}. ${r.onDashboard}, not in this email.`}<//>
   <//>`);
 }

@@ -453,7 +453,7 @@ private enum PairServer {
             PairServer.hold(next)
             let plan = Task { await model.load() }
             #expect(await until { PairServer.waiting == 1 })
-            model.step(try later(), to: nil, dir: "later")
+            model.step(try later(), to: nil)
             #expect(await until { !model.signalling })
             #expect(model.plan?.label == "New bus")
             PairServer.arrive(next)
@@ -471,7 +471,7 @@ private enum PairServer {
             model.choose(home)
             let place = Task { await model.load() }
             #expect(await until { PairServer.waiting == 1 })
-            model.step(try later(), to: nil, dir: "later")
+            model.step(try later(), to: nil)
             #expect(await until { !model.signalling })
             #expect(model.answer?.label == "New bus")
             PairServer.arrive(favourite)
@@ -484,7 +484,7 @@ private enum PairServer {
         for signsOut in [true, false] {
             try await signedInWatch { model in
                 PairServer.hold(step)
-                model.step(try later(), to: nil, dir: "later")
+                model.step(try later(), to: nil)
                 #expect(await until { PairServer.waiting == 1 })
                 #expect(model.signalling)
                 if signsOut { model.signOut() } else { PairServer.refuse(step) }
@@ -497,7 +497,7 @@ private enum PairServer {
     @Test func theButtonsWorkAgainAfterAPairingDuringAStep() async throws {
         try await signedInWatch { model in
             PairServer.hold(step)
-            model.step(try later(), to: nil, dir: "later")
+            model.step(try later(), to: nil)
             #expect(await until { PairServer.waiting == 1 })
             let paired = Task { await model.redeem(code("ABC234")) }
             #expect(await until { PairServer.waiting == 2 })
@@ -551,7 +551,7 @@ private enum PairServer {
             let anHourAgo = Date(timeIntervalSinceNow: -3_600)
             WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: anHourAgo, savedAt: anHourAgo)
             defer { WidgetStore.forgetLocation() }
-            model.step(try later(), to: nil, dir: "later")
+            model.step(try later(), to: nil)
             #expect(await until { !model.signalling })
             let body = try #require(PairServer.stepBody)
             let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -564,7 +564,7 @@ private enum PairServer {
             let pressed = try later()
             PairServer.hold(step)
             model.choose(home)
-            model.step(pressed, to: nil, dir: "later")
+            model.step(pressed, to: nil)
             #expect(await until { PairServer.waiting == 1 })
             PairServer.lose(step)
             #expect(await until { !model.signalling })
@@ -577,7 +577,7 @@ private enum PairServer {
             let pressed = try later()
             PairServer.hold(step)
             model.choose(home)
-            model.step(pressed, to: nil, dir: "later")
+            model.step(pressed, to: nil)
             #expect(await until { PairServer.waiting == 1 })
             model.choose(.plan)
             PairServer.lose(step)

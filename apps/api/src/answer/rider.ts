@@ -136,7 +136,6 @@ export function reword(env: Env, ctx: ExecutionContext, deps: MeDeps, rider: Rid
 export interface WakeCard extends Answered {
   key: string | null;
   wakeAt: number | null;
-  leaveAt: number | null;
 }
 
 export interface WakeRows {
@@ -158,7 +157,7 @@ export async function answerWake(
   rows: WakeRows,
   day: DayRecord | null,
   nowMs: number,
-  opts: { savePlan: (key: string, plan: Plan) => Promise<void>; h12?: boolean; rewordDeps?: MeDeps },
+  opts: { savePlan: (key: string, plan: Plan) => Promise<void>; h12?: boolean },
 ): Promise<WakeCard | null> {
   const [saved] = rows.profile.results as ProfileRow[];
   const profile = await getProfile(env.DB!, rows.userId, GRAPH, saved ? fromStored(saved.json) : null);
@@ -171,9 +170,8 @@ export async function answerWake(
     answer: body,
     tripOver: trip.key === null,
     clockChosen: profile.clock !== 'auto',
-    answerIn: reword(env, ctx, opts.rewordDeps ?? deps, rider, ask, nowMs),
+    answerIn: reword(env, ctx, deps, rider, ask, nowMs),
     key: trip.key,
     wakeAt,
-    leaveAt: body.leave?.at ? Date.parse(body.leave.at) : null,
   };
 }

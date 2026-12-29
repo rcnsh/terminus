@@ -28,7 +28,7 @@ or beta.terminus.run. A dashboard session lasts 12 hours in that tab and cannot 
 | Sign-in emails refused | Check which [share](../adr/0038-sign-in-emails-in-shares.md) is full. For sustained abuse see the [human check recovery steps](../adr/0034-the-website-has-no-human-check.md). |
 | Classes appear during recess | Check `cron calendar` and coverage of the academic year. The calendar refreshes weekly. Beyond its coverage, imported classes for unlisted terms repeat every week. |
 | Slow card | Compare the `next` and `request` rows in [analytics](analytics.md), then check [phase timings](#where-a-requests-time-goes). |
-| Late push | Inspect `tripwake` for alarm lag and arrival age before changing [wake behaviour](../internals/notifications.md). |
+| Late push | Look for `trip wake failed` in the Worker's logs before changing [wake behaviour](../internals/notifications.md). |
 
 ## Feed status
 
@@ -84,9 +84,9 @@ waits for the next run. A slice of idle accounts needs 501 calls including
 clearing Trip objects. The [budget test](../../apps/api/test/cron-calls.test.js)
 measures the daily work after reminders.
 
-| Usage | Settings | Daily clean-up | Total |
-| --- | --- | --- | --- |
-| 4 | 4 | 42 | 50 |
+| Usage | Daily clean-up | Total |
+| --- | --- | --- |
+| 4 | 42 | 46 |
 
 Allow for redirect hops, Analytics Engine writes and uncertainty over
 batch accounting. Keep the separate two-minute trigger limited to the

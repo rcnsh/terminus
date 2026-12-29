@@ -8,7 +8,7 @@ Without a time bound it reads the retention window of about three months.
 
 | Question | Rows |
 | --- | --- |
-| Did we pick the right stop and bus? | [Direction](#is-the-direction-algorithm-right) · [Transfers](#changing-buses) · [Crowding](#crowding) |
+| How sure were the answers? | [Answers](#answers-answer) |
 | What did a request wait for? | [Worker phases](#where-each-routes-time-goes-request) · [Client timings](#app-and-website-timings-switch-timing-rows-clienttiming) |
 | Is data missing? | [Collection switches](#the-operators-switches) · [Errors](#errors-error) |
 | What information is kept? | [Privacy](#what-the-rows-hold-about-people) |
@@ -26,110 +26,19 @@ Use an empty slot across **all** kinds read by the same query.
 each kind. Fields are required unless listed as optional. A failed write
 doesn't fail the rider's request.
 
-## Answers and their buses (`answer`, `arrival`)
+## Answers (`answer`)
 
 A rider's card request (`/api/me/next`, `/api/me/signal`,
 `/api/me/step`, `/api/me/once`) that has to work out a way there, or
-the buses nearby, logs one answer and up to eight timed
-arrivals. One that doesn't logs neither: already there, at home, resting,
-nothing planned, or no starting point. Trip wakes and Today's leave-bys
-don't count as new requests for an answer. `index1` is the stop.
-
-| Columns | Meaning |
-| --- | --- |
-| `blob2–5` | Stop (`none` if absent), service, destination and quality |
-| `blob6–9` | Plate on arrivals, crowd, reserved slot and raw berth |
-| `blob10–11` | Change stop and second service on a transfer |
-| `double1` | Arrival ETA in seconds, zero on an answer |
-| `double2–6` | Boarding, riding, total seconds, hop count and walk to boarding |
-| `double7–9` | Stop confidence, ambiguous berth flag and location supplied flag |
-| `double10–11` | Walk the whole way and wait at a transfer, in seconds |
-
-On arrival rows the journey durations are -1 and berth ambiguity is 0.
-Join by plate, checking berth and time as well as stop.
-
-## Is the direction algorithm right?
-
-Look for a trip whose boarding stop flips between opposite sides of the road.
-These counts flag candidates for review. They cannot prove the choice was right.
+the buses nearby, writes one row: `blob5` is the answer's quality. It
+holds nothing about the stop, bus, trip or rider. Requests that need no
+way there (already there, at home, resting, nothing planned, or no
+starting point), Trip wakes and Today's leave-bys write none.
 
 ```sql
-SELECT blob4 AS dest, blob2 AS stop, blob3 AS svc,
-       count() AS n, avg(double7) AS confidence
-FROM terminus
-WHERE blob1 = 'answer' AND blob4 != ''
-GROUP BY dest, stop, svc
-ORDER BY dest, n DESC
-```
-
-Answers where the direction could not be resolved:
-
-```sql
-SELECT blob2 AS stop, blob3 AS svc, count() AS n
-FROM terminus WHERE blob1 = 'answer' AND double8 = 1
-GROUP BY stop, svc ORDER BY n DESC
-```
-
-## Is `RIDE.secondsPerHop` any good?
-
-It is 95, a guess, and the least the ranking allows for any shuttle hop.
-The walk comparison fires more often than
-expected on the real graph, which is either correct (this campus is walkable)
-or a sign the constant is too high.
-
-Segment times come from `arrival` rows: one vehicle, seen at two stops, at two
-times. `blob6` is the plate and it is the join key.
-
-```sql
-SELECT blob6 AS plate, blob2 AS stop, blob3 AS svc,
-       double1 AS eta_s, timestamp
-FROM terminus
-WHERE blob1 = 'arrival' AND blob6 != ''
-ORDER BY plate, timestamp
-```
-
-For a plate seen at stop A then stop B, the travel time A→B is roughly
-`(timestamp_B + eta_B) - (timestamp_A + eta_A)`: each row predicts an absolute
-arrival instant, and the difference between two of them is a segment time.
-Bucket by hour of day and you have a table to check `RIDE.secondsPerHop`
-against. Nothing in the Worker reads it.
-
-## Changing buses
-
-Answers that change buses (`TRANSFER` in `src/config.ts`): where, to
-which bus, how sure, and how long the wait at the change stop was
-reckoned. A wait that is often long says the change is in the wrong
-place; quality mostly `scheduled` says the second bus is usually past
-what the feed lists.
-
-```sql
-SELECT blob2 AS stop, blob3 AS svc, blob10 AS via, blob11 AS svc2, blob5 AS quality,
-       count() AS n, avg(double11) AS waitS
-FROM terminus
-WHERE blob1 = 'answer' AND blob10 != ''
-GROUP BY stop, svc, via, svc2, quality
-ORDER BY n DESC
-```
-
-## Crowding
-
-`blob7` is low/medium/high, derived from a headcount against 88-seat
-buses. At peak, what matters is whether you get on.
-
-```sql
-SELECT formatDateTime(timestamp, '%H', 'Asia/Singapore') AS hr, blob3 AS svc,
-       countIf(blob7 = 'high') / count() AS pct_packed
-FROM terminus WHERE blob1 = 'arrival' AND blob7 != ''
-GROUP BY hr, svc ORDER BY hr
-```
-
-## Degradation in the wild
-
-How often does the ladder degrade?
-
-```sql
-SELECT blob5 AS quality, count() AS n
-FROM terminus WHERE blob1 = 'answer' GROUP BY quality ORDER BY n DESC
+SELECT formatDateTime(timestamp, '%Y-%m-%d', 'Asia/Singapore') AS day,
+  blob5 AS quality, SUM(_sample_interval) AS n
+FROM terminus WHERE blob1 = 'answer' GROUP BY day, quality ORDER BY day, n DESC
 ```
 
 A lot of `unknown` means upstream is flaky or auth is failing. A lot of
@@ -187,49 +96,6 @@ FROM terminus WHERE blob1 = 'error' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY route, reason ORDER BY n DESC
 ```
 
-## Trip signals (`signal`)
-
-Each trip signal (`/api/me/signal`: not going, not on campus, back on
-campus and undo) writes a `signal` row: `blob2` is the kind, `double1` is 1 and `index1` is `signal`. Nothing else, so it counts
-how often each is used, never by whom or where.
-
-```sql
-SELECT blob2 AS signal, SUM(_sample_interval) AS n
-FROM terminus WHERE blob1 = 'signal' GROUP BY signal ORDER BY n DESC
-```
-
-## Steps between buses (`step`)
-
-Each "Earlier bus", "Later bus" or "Best bus" (`/api/me/step`) writes a
-`step` row: `blob2` is `earlier`, `later` or `best`, `blob3` the kind of
-trip (`class`, `home` or `place`), `double1` 1 and `index1` `step`. Never
-the account, the class or the bus. Many "later" on trips home say classes
-end later than `ENDS_EARLY_MIN` assumes (ADR 0013).
-
-```sql
-SELECT blob3 AS trip, blob2 AS step, SUM(_sample_interval) AS n
-FROM terminus WHERE blob1 = 'step' GROUP BY trip, step ORDER BY n DESC
-```
-
-## How fresh the pushed cards are (`tripwake`)
-
-Each wake of a Trip object (`src/push/tripdo.ts`) that works out a card writes a
-`tripwake` row (`logTripWake` in `src/ops/analytics.ts`): `blob2` `pushed` or
-`same`, `blob3` the phase, `blob4` the answer's quality, `blob5` `first`
-(its first wake today) or `again`; `double1` seconds since its last wake,
-`double2` the age of the oldest arrivals reading it used (-1: none),
-`double3` how far the leave-by moved since the last wake, `double4` how late
-the alarm ran. It shows how much of a card's staleness is the wake schedule
-(big gaps with big leave-by moves) and how much is the cache (`double2`). It
-was added to measure that, and goes once the wake schedule is settled.
-
-```sql
-SELECT blob3 AS phase, count() AS wakes, avg(double1) AS gap_s, avg(double2) AS feed_age_s,
-  avg(abs(double3)) AS leave_moved_s, max(abs(double3)) AS max_moved_s
-FROM terminus WHERE blob1 = 'tripwake' AND blob5 = 'again' AND timestamp > NOW() - INTERVAL '1' DAY
-GROUP BY phase
-```
-
 ## How long a card takes (`next`)
 
 Each `/api/me/next` writes a `next` row (`logNextTook` in
@@ -261,7 +127,7 @@ website's files.
   `/`, `/map/*`, `/download/*` or `/page/*` outside `/api`; never the path
   as sent.
 - `blob3` `method` (`other` for one the API doesn't use), `blob4` `status`,
-  its class (`2xx`, `4xx`).
+  `429` for rate limits and otherwise its class (`2xx`, `4xx`).
 - `double1` `totalMs`, `double2` `authMs`, `double3` `d1Ms`, `double4`
   `gateMs`, `double5` `computeMs`, `double6` `statements`, the D1 statements
   the request had sent when it answered, those in the background too.
@@ -372,7 +238,7 @@ GROUP BY route, region, colo ORDER BY n DESC
 
 ## The operator's switches
 
-Five more kinds of statistics are collected only once switched on, on the
+Three more kinds of statistics are collected only once switched on, on the
 dashboard (`POST /api/admin/collect`, KV `config:collect:<name>`, `src/ops/collect.ts`).
 All start off, and KV failing to answer reads as off.
 
@@ -416,37 +282,6 @@ The dashboard's days are Singapore's (`formatDateTime(timestamp, '%Y-%m-%d',
 SELECT blob4 AS fingerprint, blob5 AS type, blob3 AS version, SUM(_sample_interval) AS n
 FROM terminus WHERE blob1 = 'apperror' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY fingerprint, type, version ORDER BY n DESC
-```
-
-### Settings (`settings`)
-
-Once a Singapore day, with the active counts, the cron reads the profiles
-of the accounts used in the last 30 days and counts each setting's values
-(`src/ops/settings.ts`): `blob2` the setting, `blob3` the value (`on`/`off`, a
-pace, a language, `some`/`none` for lists such as favourites), `blob4` the
-day, `double1` the accounts with it, `double2` the accounts counted. One
-more setting, `notifications`, counts devices instead: Android phones,
-iPhones and web apps used in the 30 days (`double2`) and those with a push address
-(`double1`), by app (`blob3`). Leave alerts aren't counted.
-
-```sql
-SELECT blob2 AS setting, blob3 AS value, max(double1) AS n, max(double2) AS of
-FROM terminus WHERE blob1 = 'settings' AND blob4 = '2026-10-22'
-GROUP BY setting, value ORDER BY setting, n DESC
-```
-
-### Requests with an API key (switch `keys`, rows `apikey`)
-
-Each request made with an API key (`src/ops/keyuse.ts`) writes one row:
-`blob2` the key's id (`api_keys.id`), `blob3` the route with no query,
-`blob4` `ok` or `limited` (turned away by the key's rate limit), `double1`
-1, and `index1` the key's id, so a busy key never thins out a quiet one's
-counts. The dashboard joins the id to its owner while the key exists.
-
-```sql
-SELECT blob2 AS keyId, blob3 AS route, blob4 AS outcome, SUM(_sample_interval) AS n
-FROM terminus WHERE blob1 = 'apikey' AND timestamp > NOW() - INTERVAL '7' DAY
-GROUP BY keyId, route, outcome ORDER BY n DESC
 ```
 
 ### App and website timings (switch `timing`, rows `clienttiming`)
@@ -506,23 +341,15 @@ with none in 90 days is one no paired device still runs.
 
 ## What the rows hold about people
 
-No row holds an account id, email, IP address or coordinates. `apikey` rows
-are indexed by the key's id, and a key belongs to one account, which the
-operator's dashboard shows while the key exists; no other row is indexed by
-anything about a person. An `answer` or `arrival` row's stop is where to
-board, usually near the caller when the app sent a location, and
-`blob4` is the destination (a class's venue, a place). On an `answer` row
-`double6` is the walk to the stop and `double10` the walk the whole way to
-the destination, both measured from the caller when the app sent a
-location; `arrival` rows carry neither (-1). Together with the time, that
-is a rough idea of where someone was and where they were going. The
-privacy policy says so; don't add anything finer.
+No row holds an account id, email, IP address, coordinates or API key, and
+none is indexed by anything about a person. An `answer` row is a quality
+and the time it was written. Don't add anything finer.
 
 A `next` row is a time and nothing else, and a `request` row is a route's
-name, its method and status class, times and counts, and the data centres
+name, its method and status category, times and counts, and the data centres
 the request came in at and D1 answered from (`SIN`): a city at the finest,
-with nothing beside it to say whose request it was. `active` and `settings` rows are totals only; nothing in them names or
-follows an account, and no setting's value is a stop, place or class.
+with nothing beside it to say whose request it was. `active` rows are
+totals only; nothing in them names or follows an account.
 A `clienttiming` row holds only what its section above lists: no account,
 session, device or install id, no place, and no address (used for the rate
 limit alone).

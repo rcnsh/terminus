@@ -103,7 +103,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.reply(line, .init(body: #"{"label":"D2","mode":"trip","places":[]}"#))
         let s = try JSONDecoder().decode(
             Step.self, from: Data(#"{"trip":"a","moved":false,"earlierLabel":"","laterLabel":"","bestLabel":""}"#.utf8))
-        app.step(s, to: nil, dir: "later")
+        app.step(s, to: nil)
         await FakeServer.until("the step is sent") { FakeServer.asked(line).count == 1 }
         await FakeServer.quiet()
         let body = try XCTUnwrap(FakeServer.asked(line).first?.body)

@@ -657,8 +657,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'not found': '找不到',
   'method not allowed': '不支持这个请求方法',
   'a report needs platform, version and type': '报告需要 platform、version 和 type',
-  'name must be active, errors, settings, keys or timing, and on true or false':
-    'name 必须是 active、errors、settings、keys 或 timing，on 必须是 true 或 false',
+  'name must be active, errors or timing, and on true or false': 'name 必须是 active、errors 或 timing，on 必须是 true 或 false',
   'timings need client, version and 1 to 20 samples, each with metric, ms and start as documented':
     '计时需要 client、version 和 1 到 20 个 samples，每个都要有文档所列的 metric、ms 和 start',
   'fingerprint must be a crash report fingerprint': 'fingerprint 必须是崩溃报告的 fingerprint',

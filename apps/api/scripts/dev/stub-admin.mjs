@@ -16,13 +16,12 @@ const weekday = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
 const busy = (d) => ([0, 6].includes(weekday(d)) ? 0.45 : 1);
 
 const KEYS = [
-  ['demo-key-0', 'demo-0', 'Home Assistant', 420],
-  ['demo-key-1', 'demo-3', 'Telegram bot', 1900],
-  ['demo-key-2', 'demo-3', 'Laptop script', 35],
-  ['demo-key-3', 'demo-8', 'Shortcut', 60],
-  ['demo-key-4', 'demo-11', 'Old test', 0],
+  ['demo-key-0', 'demo-0', 'Home Assistant', true],
+  ['demo-key-1', 'demo-3', 'Telegram bot', true],
+  ['demo-key-2', 'demo-3', 'Laptop script', true],
+  ['demo-key-3', 'demo-8', 'Shortcut', true],
+  ['demo-key-4', 'demo-11', 'Old test', false],
 ];
-const KEY_ROUTES = ['/api/arrivals', '/api/buses', '/api/line'];
 
 const VERSIONS = ['android/3.5.0', 'android/3.4.3', 'android/3.4.2', 'mac/3.5.0', 'mac/3.4.3', 'android/3.5.1-beta.1'];
 
@@ -143,42 +142,6 @@ export function fakeAeRows(q, nowMs) {
       { fingerprint: 'c9d0', version: '3.4.3', os: 'macOS 26.1', n: 2 },
     ];
   }
-  if (is('apikey')) {
-    const used = [...KEYS.filter(([, , , n]) => n), ['demo-key-gone', '', '', 80]];
-    if (q.includes(`${COL.apikey.route} AS route`)) {
-      return used.flatMap(([keyId, , , perDay]) => KEY_ROUTES.map((route, r) => ({ keyId, route, n: Math.round((perDay * 6) / (r + 1)) })));
-    }
-    return days(nowMs, 9).flatMap((day) =>
-      used.flatMap(([keyId, , , perDay]) => [
-        { keyId, day, outcome: 'ok', n: Math.round(perDay * busy(day) * (0.6 + rand(`${keyId}${day}`) * 0.8)) },
-        ...(keyId === 'demo-key-1' && rand(`l${day}`) > 0.6 ? [{ keyId, day, outcome: 'limited', n: 40 }] : []),
-      ]),
-    );
-  }
-  if (is('settings')) {
-    const of = 31;
-    const counts = {
-      publicBuses: { on: 4, off: 27 },
-      fullBusMargin: { on: 28, off: 3 },
-      preferBus: { on: 30, off: 1 },
-      walkPace: { slow: 5, normal: 20, fast: 6 },
-      lang: { auto: 22, en: 5, zh: 4 },
-      clock: { auto: 25, 12: 2, 24: 4 },
-      gapHours: { 2: 26, 3: 5 },
-      home: { some: 27, none: 4 },
-      timetable: { some: 24, none: 7 },
-      manualClasses: { some: 6, none: 25 },
-      favourites: { some: 11, none: 20 },
-      usualTimes: { some: 3, none: 28 },
-      pinnedStops: { some: 9, none: 22 },
-    };
-    return days(nowMs, 3).flatMap((day) => [
-      ...Object.entries(counts).flatMap(([setting, vs]) => Object.entries(vs).map(([value, n]) => ({ day, setting, value, n, of }))),
-      { day, setting: 'notifications', value: 'android', n: 14, of: 18 },
-      { day, setting: 'notifications', value: 'web', n: 3, of: 9 },
-      { day, setting: 'notifications', value: 'ios', n: 5, of: 6 },
-    ]);
-  }
   return null;
 }
 
@@ -195,18 +158,17 @@ export async function seedAdmin({ db, kv, nowMs }) {
       { start: nowMs - 12 * DAY, end: nowMs - 11.9 * DAY, cause: 'feed' },
     ]),
   );
-  const users = db._db.prepare('INSERT INTO users (id, email, created, last_seen, via, email_added) VALUES (?, ?, ?, ?, ?, ?)');
+  const users = db._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, ?, ?, ?)');
   const sessions = db._db.prepare(
     'INSERT INTO sessions (token_hash, user_id, kind, created, last_seen, platform, client) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
-  const profiles = db._db.prepare('INSERT INTO profiles VALUES (?, ?, 1)');
   const platforms = ['android', 'android', 'android', 'mac', 'web', 'android', 'ios'];
   for (let i = 0; i < 240; i++) {
     const id = `demo-${i}`;
     const created = nowMs - Math.floor(rand(`c${i}`) ** 1.4 * 60 * DAY);
     const app = rand(`v${i}`) < 0.7;
     const withEmail = !app || rand(`m${i}`) < 0.35;
-    users.run(id, withEmail ? `demo${i}@u.nus.edu` : null, created, created, app ? 'app' : 'web', withEmail && app ? created + DAY : null);
+    users.run(id, withEmail ? `demo${i}@u.nus.edu` : null, created, created);
     const seen = nowMs - Math.floor(rand(`s${i}`) ** 2 * 20 * DAY);
     const platform = platforms[i % platforms.length];
     if (platform === 'web') sessions.run(`demo-web-${i}`, id, 'web', created, seen, null, null);
@@ -214,16 +176,10 @@ export async function seedAdmin({ db, kv, nowMs }) {
       const client = platform === 'ios' ? null : (VERSIONS.filter((v) => v.startsWith(platform))[i % 2] ?? null);
       sessions.run(`demo-dev-${i}`, id, 'device', created, seen, platform, client);
     }
-    const profile = {
-      trips: rand(`t${i}`) < 0.55 ? [{}] : [],
-      home: { stops: rand(`h${i}`) < 0.7 ? ['PGP'] : [] },
-      seen: rand(`o${i}`) < 0.8 ? ['onboarding'] : [],
-    };
-    profiles.run(id, JSON.stringify(profile));
   }
   const keys = db._db.prepare('INSERT INTO api_keys (id, user_id, key_hash, name, hint, created, last_used) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  KEYS.forEach(([id, user, name, perDay], i) =>
-    keys.run(id, user, `demo-hash-${i}`, name, `x${i}k${i}`, nowMs - (20 + i * 9) * DAY, perDay ? nowMs - (i + 1) * 4 * 60_000 : null),
+  KEYS.forEach(([id, user, name, used], i) =>
+    keys.run(id, user, `demo-hash-${i}`, name, `x${i}k${i}`, nowMs - (20 + i * 9) * DAY, used ? nowMs - (i + 1) * 4 * 60_000 : null),
   );
   const feedback = db._db.prepare(
     'INSERT INTO feedback (id, user_id, created, kind, note, platform, app_version, context, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',

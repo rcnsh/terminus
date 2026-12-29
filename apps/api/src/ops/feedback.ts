@@ -11,7 +11,7 @@ export const FEEDBACK_LIMITS = {
   perDay: 10,
 };
 
-export const FEEDBACK_KEEP_DAYS = 365;
+export const FEEDBACK_KEEP_DAYS = 30;
 
 const PLATFORMS = ['android', 'mac', 'ios', 'web'] as const;
 type Platform = (typeof PLATFORMS)[number];
@@ -106,17 +106,15 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
   if (sent >= OPERATOR_MAILS_PER_DAY) return;
   await env.KV.put(sentKey, String(sent + 1), { expirationTtl: 2 * 86_400 }).catch(() => {});
   const what = f.kind === 'wrong' ? 'A wrong answer' : 'Feedback';
+  const details = ['Who sent it', ...(f.note ? ['their note'] : []), ...(f.context ? ['the answer they saw'] : [])];
+  const onDashboard = `${details.length > 1 ? `${details.slice(0, -1).join(', ')} and ${details.at(-1)} are` : `${details[0]} is`} on the dashboard`;
   const text = [
     `${what} on ${f.platform}${f.appVersion ? ` ${f.appVersion}` : ''}, ${new Date(nowMs).toISOString()}.`,
     '',
-    ...(f.reason ? [`What was wrong: ${REASONS[f.reason]}`] : []),
-    ...(f.note ? [`They said: ${f.note}`] : []),
-    '',
-    `Report ${id}. Who sent it${f.context ? ' and the answer they saw' : ''}: the dashboard at ${siteOrigin(env)}/admin.`,
+    ...(f.reason ? [`What was wrong: ${REASONS[f.reason]}`, ''] : []),
+    `Report ${id}. ${onDashboard}: ${siteOrigin(env)}/admin`,
   ].join('\n');
-  const subject = oneLine(
-    `terminus ${f.kind === 'wrong' ? 'wrong answer' : 'feedback'}: ${(f.note || (f.reason ? REASONS[f.reason] : '')).slice(0, 60)}`,
-  );
+  const subject = `terminus ${f.kind === 'wrong' ? 'wrong answer' : 'feedback'}${f.reason ? `: ${REASONS[f.reason]}` : ''}`;
   await sendMail(env, {
     from: { email: env.EMAIL_FROM, name: mailName(env) },
     to: env.ALERT_EMAIL,
@@ -132,11 +130,7 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
       from: `${PLATFORM_NAMES[f.platform]}${f.appVersion ? ` ${f.appVersion}` : ''}`,
       at: nowMs,
       reason: f.reason ? REASONS[f.reason] : null,
-      note: f.note,
-      withAnswer: !!f.context,
+      onDashboard,
     }),
   });
 }
-
-// oxlint-disable-next-line no-control-regex
-const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f]+/g, ' ');

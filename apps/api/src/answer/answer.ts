@@ -163,14 +163,7 @@ export async function answerFor(
   if (input.step) Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
   Object.assign(answer, splitWindow(answer.leave));
 
-  if (input.log !== false)
-    logAnswer(env, {
-      answer,
-      best: options[0] ?? null,
-      dest: input.to,
-      hadCoords: input.lat != null,
-      walkAllS,
-    });
+  if (input.log !== false) logAnswer(env, answer.quality);
 
   return answer;
 }

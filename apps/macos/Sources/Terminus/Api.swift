@@ -732,10 +732,6 @@ struct StepTarget: Decodable, Hashable {
     let board: String
 }
 
-enum StepDirection: String {
-    case earlier, later
-}
-
 struct SignInRequest: Decodable, Equatable {
     let request: String
     let poll: String
@@ -866,9 +862,8 @@ struct Api {
         return try await answer("POST", "/api/me/signal", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body))
     }
 
-    func step(trip: String, to: StepTarget?, dir: StepDirection?) async throws -> NextAnswer {
-        var body: [String: Any] = ["trip": trip, "to": to.map { ["svc": $0.svc, "stop": $0.stop, "board": $0.board] } ?? NSNull()]
-        if let dir { body["dir"] = dir.rawValue }
+    func step(trip: String, to: StepTarget?) async throws -> NextAnswer {
+        let body: [String: Any] = ["trip": trip, "to": to.map { ["svc": $0.svc, "stop": $0.stop, "board": $0.board] } ?? NSNull()]
         return try await answer("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body))
     }
 

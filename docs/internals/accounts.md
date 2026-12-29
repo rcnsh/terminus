@@ -311,7 +311,7 @@ for the next [sweep](../../apps/api/src/ops/sweeps.ts).
 | `inbox_mail` | Inbox and address hashes | One hour |
 | `wrong_codes` | Address hash | Until midnight UTC |
 | KV `held:` | Inbox hash | Six hours after a denial |
-| `feedback.reply_to` | Legacy address, written briefly in October 2026 | One year with the report |
+| `feedback.reply_to` | Legacy address, written briefly in October 2026 | 30 days with the report |
 | `blocklist` | Address or inbox | Until removed manually, survives account deletion |
 
 Inbox-wide deletion applies to the inbox counts and hold. Other aliases

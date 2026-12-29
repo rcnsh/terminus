@@ -7,7 +7,7 @@ struct AnswerDetail: View {
     var undoShownFor: String? = nil
     var old = false
     var onAction: (CardAction) -> Void = { _ in }
-    var onStep: (NextAnswer.Step, StepTarget?, StepDirection?) -> Void = { _, _, _ in }
+    var onStep: (NextAnswer.Step, StepTarget?) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -112,12 +112,12 @@ struct AnswerDetail: View {
 
     struct StepButtons: View {
         let step: NextAnswer.Step
-        let onStep: (NextAnswer.Step, StepTarget?, StepDirection?) -> Void
+        let onStep: (NextAnswer.Step, StepTarget?) -> Void
 
         var body: some View {
             HStack(spacing: 6) {
                 Button {
-                    onStep(step, step.earlier, .earlier)
+                    onStep(step, step.earlier)
                 } label: {
                     Text("\(Image(systemName: "chevron.left")) \(step.earlierLabel)")
                         .frame(maxWidth: .infinity)
@@ -126,13 +126,13 @@ struct AnswerDetail: View {
                 .accessibilityLabel(step.earlierLabel)
                 if step.moved {
                     Button {
-                        onStep(step, nil, nil)
+                        onStep(step, nil)
                     } label: {
                         Text(step.bestLabel).frame(maxWidth: .infinity)
                     }
                 }
                 Button {
-                    onStep(step, step.later, .later)
+                    onStep(step, step.later)
                 } label: {
                     Text("\(step.laterLabel) \(Image(systemName: "chevron.right"))")
                         .frame(maxWidth: .infinity)

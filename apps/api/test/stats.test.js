@@ -7,7 +7,6 @@ import { countActive, recordActive } from '../src/ops/usage.ts';
 import { fingerprintOf, scrub, scrubStack } from '../src/ops/apperrors.ts';
 import { collecting } from '../src/ops/collect.ts';
 import { adminStats, undismissed } from '../src/ops/admin.ts';
-import { countSettings, readSettings, recordSettings, settingsOf } from '../src/ops/settings.ts';
 import { API_VERSION } from '../src/openapi.ts';
 import { hashToken } from '../src/accounts/accounts.ts';
 import { send } from './_caller.mjs';
@@ -16,8 +15,7 @@ const DAY = 86_400_000;
 
 test('every collector is off until the operator turns it on, and only the operator can', async () => {
   const env = { ...makeEnv(), HEALTH_TOKEN: 'op' };
-  for (const name of ['active', 'errors', 'settings', 'keys', 'timing'])
-    assert.equal(await collecting(env, name), false, `${name} starts off`);
+  for (const name of ['active', 'errors', 'timing']) assert.equal(await collecting(env, name), false, `${name} starts off`);
   assert.equal(
     (await send(env, '/api/admin/collect', { method: 'POST', body: { name: 'errors', on: true } })).status,
     404,
@@ -33,8 +31,6 @@ test('every collector is off until the operator turns it on, and only the operat
   assert.deepEqual(await res.json(), {
     active: false,
     errors: true,
-    settings: false,
-    keys: false,
     timing: false,
   });
   assert.equal(await collecting(env, 'errors'), true);
@@ -297,131 +293,45 @@ test('the counts are written once a Singapore day, and not at all while switched
   assert.equal(await recordActive(env, now + DAY), true, 'the next day counts again');
 });
 
-test("requests made with an API key are counted against it only while switched on, and the dashboard names the key's owner", async () => {
+test('a request made with an API key marks when the key was last used, and leaves no row naming the key', async () => {
   const ae = makeAnalytics();
   const db = makeD1();
-  const env = { ...makeEnv(makeKV(), ae), DB: db, HEALTH_TOKEN: 'op' };
+  const env = { ...makeEnv(makeKV({ 'config:collect:keys': 'on' }), ae), DB: db, HEALTH_TOKEN: 'op' };
   const now = Date.now();
   db._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, ?, ?, ?)').run('u1', 'dev@u.nus.edu', now, now);
-  db._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, ?, ?, ?)').run('u2', null, now, now);
   const insert = db._db.prepare(
     'INSERT INTO api_keys (id, user_id, key_hash, name, hint, created, last_used) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
-  insert.run('k1', 'u1', await hashToken('tk_one'), 'Bot', '_one', now - DAY, null);
-  insert.run('k2', 'u2', await hashToken('tk_two'), 'Script', '_two', now - 2 * DAY, null);
+  insert.run('key-one', 'u1', await hashToken('tk_one'), 'Bot', '_one', now - DAY, null);
+  insert.run('key-two', 'u1', await hashToken('tk_two'), 'Script', '_two', now - 2 * DAY, now - DAY);
   const ask = (key) => send(env, '/api/campus', { headers: { 'x-api-key': key } });
 
   assert.equal((await ask('tk_one')).status, 200);
-  assert.equal(ae.rows('apikey').length, 0, 'off');
-  await send(env, '/api/admin/collect', { method: 'POST', body: { name: 'keys', on: true }, headers: { 'x-health-token': 'op' } });
-  assert.equal((await ask('tk_one')).status, 200);
-  assert.equal((await send(env, '/api/campus?x=1')).status, 401, 'no key: nothing counted');
-  env.RL_PUBLIC = { limit: async () => ({ success: false }) };
+  const limitedBy = [];
+  env.RL_PUBLIC = { limit: async ({ key }) => (limitedBy.push(key), { success: false }) };
   assert.equal((await ask('tk_two')).status, 429);
-  assert.deepEqual(ae.named('apikey'), [
-    { kind: 'apikey', keyId: 'k1', route: '/api/campus', outcome: 'ok', n: 1 },
-    { kind: 'apikey', keyId: 'k2', route: '/api/campus', outcome: 'limited', n: 1 },
-  ]);
+  assert.deepEqual(limitedBy, ['key:key-two'], 'each key still has its own limit');
   assert.deepEqual(
-    ae.rows('apikey').map((r) => r.indexes),
-    [['k1'], ['k2']],
-    'sampled per key',
-  );
-
-  db._db.prepare('UPDATE api_keys SET last_used = ? WHERE id = ?').run(now - 60_000, 'k1');
-  db._db.prepare('UPDATE api_keys SET last_used = ? WHERE id = ?').run(now - 1000, 'k2');
-  const s = await adminStats({ ...env, DB: db }, now + 1000);
-  assert.deepEqual(
-    s.apiKeys.list.map((k) => [k.id, k.name, k.hint, k.email, k.userId, k.lastUsed !== null]),
+    ae.named('request').map((r) => [r.route, r.status]),
     [
-      ['k2', 'Script', '_two', null, 'u2', true],
-      ['k1', 'Bot', '_one', 'dev@u.nus.edu', 'u1', true],
+      ['/api/campus', '2xx'],
+      ['/api/campus', '429'],
     ],
-    'every key, most lately used first, with its owner',
+    'the refusal is counted by route',
   );
-  assert.equal(s.collect.keys, true);
-});
+  assert.deepEqual([...new Set(ae.events.map((e) => e.blobs[0]))], ['request']);
+  assert.doesNotMatch(JSON.stringify(ae.events), /key-one|key-two|u1|_one|_two/);
 
-test('the settings: each value counted over the accounts, an older profile at the defaults', () => {
-  assert.deepEqual(Object.fromEntries(settingsOf({})), {
-    publicBuses: 'off',
-    fullBusMargin: 'on',
-    preferBus: 'on',
-    walkPace: 'normal',
-    lang: 'auto',
-    clock: 'auto',
-    gapHours: '2',
-    home: 'none',
-    timetable: 'none',
-    manualClasses: 'none',
-    favourites: 'none',
-    usualTimes: 'none',
-    pinnedStops: 'none',
-  });
-  const rows = countSettings([
-    { publicBuses: true, walkPace: 'fast', trips: [{}], places: [{ key: 'gym' }] },
-    { publicBuses: false, walkPace: 'fast' },
-    { walkPace: '<b>', lang: 'zh' },
-  ]);
-  const of = (setting, value) => rows.find((r) => r.setting === setting && r.value === value)?.n ?? 0;
-  assert.equal(of('publicBuses', 'on'), 1);
-  assert.equal(of('publicBuses', 'off'), 2);
-  assert.equal(of('walkPace', 'fast'), 2);
-  assert.equal(of('walkPace', 'normal'), 1, 'a value that isn\u2019t one is the default');
-  assert.equal(of('timetable', 'some'), 1);
-  assert.equal(of('lang', 'zh'), 1);
-  assert.ok(
-    rows.every((r) => r.of === 3 && Object.keys(r).join() === 'setting,value,n,of'),
-    'totals only',
+  const { apiKeys } = await adminStats(env, now + 1000);
+  assert.equal(apiKeys.total, 2);
+  assert.deepEqual(
+    apiKeys.list
+      .toSorted((a, b) => a.id.localeCompare(b.id))
+      .map((k) => [k.id, k.name, k.hint, k.lastUsed !== null, Object.keys(k).join()]),
+    [
+      ['key-one', 'Bot', '_one', true, 'id,name,hint,created,lastUsed'],
+      ['key-two', 'Script', '_two', true, 'id,name,hint,created,lastUsed'],
+    ],
+    'without whose each is',
   );
-  assert.ok(
-    rows.every((r) => !JSON.stringify(r).includes('gym')),
-    "a place's name, a stop or a class never becomes a value",
-  );
-});
-
-test('the settings are read from the accounts used this month, written once a Singapore day while switched on', async () => {
-  const now = Date.UTC(2026, 9, 11, 16, 5);
-  const ae = makeAnalytics();
-  const env = { ...makeEnv(makeKV(), ae), DB: makeD1() };
-  const db = env.DB;
-  const user = (id, seen) =>
-    db
-      .prepare('INSERT INTO users (id, email, created, last_seen, via) VALUES (?, NULL, ?, ?, ?)')
-      .bind(id, now - 90 * DAY, now - seen, 'app')
-      .run();
-  const profile = (id, json) =>
-    db.prepare('INSERT INTO profiles (user_id, json, updated) VALUES (?, ?, ?)').bind(id, JSON.stringify(json), now).run();
-  await user('u1', DAY);
-  await user('u2', 40 * DAY);
-  await profile('u1', { publicBuses: true });
-  await profile('u2', { publicBuses: true });
-  await db
-    .prepare(
-      'INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, push_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    )
-    .bind('s1', 'u1', 'device', null, now - 9 * DAY, now - DAY, null, 'android', 'android/3.6.0', 'fcm')
-    .run();
-  for (const [hash, push] of [
-    ['s2', 'apns:abcd'],
-    ['s3', null],
-  ])
-    await db
-      .prepare(
-        'INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, push_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .bind(hash, 'u1', 'device', null, now - 9 * DAY, now - DAY, null, 'ios', 'ios/3.6.1', push)
-      .run();
-  const rows = await readSettings(db, now);
-  const find = (setting, value) => rows.find((r) => r.setting === setting && r.value === value);
-  assert.deepEqual(find('publicBuses', 'on'), { setting: 'publicBuses', value: 'on', n: 1, of: 1 }, 'only the account used this month');
-  assert.deepEqual(find('notifications', 'android'), { setting: 'notifications', value: 'android', n: 1, of: 1 });
-  assert.deepEqual(find('notifications', 'ios'), { setting: 'notifications', value: 'ios', n: 1, of: 2 }, 'iPhones, through APNs');
-  assert.equal(await recordSettings(env, now), false, 'off');
-  await env.KV.put('config:collect:settings', 'on');
-  assert.equal(await recordSettings(env, now), true);
-  assert.ok(ae.named('settings').every((r) => r.day === '2026-10-11'));
-  const pb = ae.named('settings').find((r) => r.setting === 'publicBuses');
-  assert.deepEqual([pb.n, pb.of], [1, 1]);
-  assert.equal(await recordSettings(env, now + 15 * 60_000), false, 'once a day');
 });

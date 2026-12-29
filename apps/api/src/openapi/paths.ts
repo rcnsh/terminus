@@ -1094,7 +1094,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Takes the bus `card.step` offered for a trip in place of the best one, until the trip ends: `to` is `card.step.earlier` or `card.step.later` as it is, or null for the best bus again. ' +
           'Kept for the day on every device; the leave reminder, widgets and Live Activity follow it. When the feed no longer lists that bus, the next of the same service from the same stop. ' +
-          '`dir` (`earlier` or `later`) only counts the step for the operator, by kind of trip, with no account on it. Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` (with `acc`) when given; the location is not kept.',
+          'Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` (with `acc`) when given; the location is not kept.',
         operationId: 'meStep',
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
@@ -1104,7 +1104,6 @@ export function paths(): Record<string, unknown> {
             properties: {
               trip: { type: 'string', maxLength: 80 },
               to: { oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }] },
-              dir: { type: 'string', enum: ['earlier', 'later'] },
               lat: { type: 'number' },
               lon: { type: 'number' },
               acc: {
@@ -1114,7 +1113,7 @@ export function paths(): Record<string, unknown> {
               },
             },
           },
-          { trip: '4:600:UTOWN', to: { svc: 'D2', stop: 'COM3', board: '2026-10-07T01:52:00Z' }, dir: 'later' },
+          { trip: '4:600:UTOWN', to: { svc: 'D2', stop: 'COM3', board: '2026-10-07T01:52:00Z' } },
         ),
         responses: {
           '200': ok({ $ref: '#/components/schemas/MeAnswer' }),
@@ -1250,7 +1249,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Report a wrong answer',
         description:
-          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. Only for an account with an email (signed in), so the operator can reply. Kept with your account for a year (in the export, deleted with it); the operator is emailed the reason, the note, the app and its version, never your address or the answer. Up to ten a day.',
+          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. Only for an account with an email (signed in), so the operator can reply. Kept with your account for 30 days (in the export, deleted with it); the operator is emailed the reason, the app and its version, never your note, your address or the answer. Up to ten a day.',
         operationId: 'sendFeedback',
         requestBody: jsonBody(
           {
@@ -1918,7 +1917,7 @@ export function paths(): Record<string, unknown> {
               analytics: {
                 type: ['object', 'null'],
                 description:
-                  'Answers and errors per day, the requests made with each API key per day and outcome (`keys`) and by route (`keyRoutes`), from Analytics Engine; null when it is not configured.',
+                  'Answers and errors per day, answers by quality, and the other totals from Analytics Engine; null when it is not configured.',
                 properties: {
                   error: { type: 'string', description: 'Why Analytics Engine could not be read; sent alone.' },
                   crashTextsFailed: {
@@ -1975,7 +1974,6 @@ export function paths(): Record<string, unknown> {
                   },
                 },
               },
-              apps: { type: 'object', additionalProperties: { type: 'integer' } },
               devices: {
                 type: 'array',
                 items: {
@@ -1997,11 +1995,10 @@ export function paths(): Record<string, unknown> {
                   },
                 },
               },
-              signups: { type: 'array', items: { type: 'object', properties: { day: { type: 'string' }, n: { type: 'integer' } } } },
               apiKeys: {
                 type: 'object',
                 description:
-                  'How many API keys there are (`total`), how many were used in the last 7 days (`used7d`), and the 500 most lately used keys, most lately used first, with whose each is (`email`, null for an account without one). Requests made with each key are in `analytics.keys`.',
+                  'How many API keys there are (`total`), how many were used in the last 7 days (`used7d`), and the 500 most lately used keys, most lately used first.',
                 properties: {
                   total: { type: 'integer' },
                   used7d: { type: 'integer' },
@@ -2015,8 +2012,6 @@ export function paths(): Record<string, unknown> {
                         hint: { type: 'string', description: 'The key’s last four characters.' },
                         created: { type: 'string', format: 'date-time' },
                         lastUsed: { type: ['string', 'null'], format: 'date-time' },
-                        userId: { type: 'string' },
-                        email: { type: ['string', 'null'] },
                       },
                     },
                   },
@@ -2039,7 +2034,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Turn one of the operator’s statistics on or off',
         description:
-          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `errors` (crash and error reports from the apps and the website, POST /api/errors), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
+          'The switches for the optional statistics: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `errors` (crash and error reports from the apps and the website, POST /api/errors), and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
         operationId: 'adminCollect',
         security: [{ operator: [] }],
         requestBody: jsonBody({

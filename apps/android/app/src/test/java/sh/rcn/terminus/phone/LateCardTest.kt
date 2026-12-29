@@ -144,7 +144,7 @@ class LateCardTest {
         Net.settle()
         p.cards().single().says(card("first"))
         val old = asksForACard()
-        p.vm.step(Step("gym", null, null, false, "Earlier", "Later", "Best"), null, null)
+        p.vm.step(Step("gym", null, null, false, "Earlier", "Later", "Best"), null)
         Net.settle()
         Net.open().single { it.path == "/api/me/step" }.says(card("stepped"))
         old.says(card("old"))

@@ -155,7 +155,7 @@ final class WatchModel {
         }
     }
 
-    func step(_ s: Step, to: StepTarget?, dir: String?) {
+    func step(_ s: Step, to: StepTarget?) {
         guard let token = TokenStore.read(), !signalling else { return }
         signalling = true
         error = nil
@@ -165,7 +165,7 @@ final class WatchModel {
             defer { if gen == session { signalling = false } }
             let loc = WidgetStore.location
             do {
-                let a = try await Api(token: token).step(trip: s.trip, to: to, dir: dir, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
+                let a = try await Api(token: token).step(trip: s.trip, to: to, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
                 if case .place(let key, _) = v, s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") {
                     placeSteps[key, default: 0] += 1

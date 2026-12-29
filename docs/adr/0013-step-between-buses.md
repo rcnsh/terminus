@@ -8,6 +8,3 @@ in the room gives them time to choose.
 The server calculates “Earlier bus” and “Later bus” and keeps the choice
 [for the trip that day](../internals/trips.md). Later can mean up to
 20 minutes late for class or an hour after the best bus for other trips.
-
-[Count steps](../operations/analytics.md) by direction and trip kind
-without an account to judge the 30-minute choice.

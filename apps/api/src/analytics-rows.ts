@@ -13,30 +13,16 @@ interface RowSpec {
 }
 
 export const ROWS = {
-  answer: {
-    index: 'stop',
-    blobs: ['stop', 'svc', 'dest', 'quality', null, 'crowd', null, 'berth', 'via', 'svc2'],
-    doubles: [null, 'boardS', 'rideS', 'totalS', 'hops', 'walkS', 'confidence', 'ambiguousBerth', 'hadCoords', 'walkAllS', 'changeWaitS'],
-  },
-  arrival: {
-    index: 'stop',
-    blobs: ['stop', 'svc', 'dest', 'quality', 'plate', 'crowd', null, 'berth'],
-    doubles: ['etaS', 'boardS', 'rideS', 'totalS', 'hops', 'walkS', 'confidence', 'ambiguousBerth', 'hadCoords', 'walkAllS'],
-  },
+  answer: { index: 'kind', blobs: [null, null, null, 'quality'], doubles: [] },
   next: { index: 'kind', blobs: [], doubles: [null, null, null, null, null, null, null, null, null, null, null, 'tookMs'] },
   error: { index: 'kind', blobs: ['route', 'reason'], doubles: [], optional: ['reason'] },
   timelapse: { index: 'kind', blobs: ['outcome', 'svc'], doubles: ['buses'] },
-  tripwake: { index: 'kind', blobs: ['changed', 'phase', 'quality', 'first'], doubles: ['gapS', 'feedAgeS', 'leaveShiftS', 'lateS'] },
   active: { index: 'kind', blobs: ['scope', 'name', 'day'], doubles: ['d1', 'd7', 'd30'] },
-  settings: { index: 'kind', blobs: ['setting', 'value', 'day'], doubles: ['n', 'of'] },
-  apikey: { index: 'keyId', blobs: ['keyId', 'route', 'outcome'], doubles: ['n'] },
   apperror: {
     index: 'kind',
     blobs: ['platform', 'version', 'fingerprint', 'type', 'message', 'stack', 'os'],
     doubles: ['n', 'fatal'],
   },
-  signal: { index: 'kind', blobs: ['signal'], doubles: ['n'] },
-  step: { index: 'kind', blobs: ['dir', 'trip'], doubles: ['n'] },
   clienttiming: { index: 'metric', blobs: ['metric', 'client', 'version', 'start', 'connection', 'protocol'], doubles: ['ms'] },
   request: {
     index: 'route',

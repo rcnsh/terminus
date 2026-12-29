@@ -8,11 +8,9 @@ import { collectState } from './collect.ts';
 import { type MailDay, mailOn, utcDay } from '../accounts/mailshare.ts';
 import { json, timingSafeEqual } from '../http.ts';
 import { DB_ALERT_BYTES, DB_MAX_BYTES, sizeAfter } from './dbsize.ts';
-import { sgtDate } from '../timetable/calendar.ts';
 
 const DAY = 86_400_000;
 const KEYS_LISTED = 500;
-const KEY_ROWS = 10_000;
 
 export async function isOperator(env: Env, req: Request, nowMs = Date.now()): Promise<boolean> {
   return holdsHealthToken(env, req) || (await sessionOk(env.HEALTH_TOKEN, req.headers.get('x-health-token'), nowMs));
@@ -38,7 +36,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
   const [upstream, incidents, analytics, collect] = await Promise.all([
     readUpstream(env),
     readIncidents(env),
-    analyticsStats(env, nowMs, fetchImpl),
+    analyticsStats(env, fetchImpl),
     collectState(env),
   ]);
   const out: Record<string, unknown> = {
@@ -62,20 +60,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
   const d7 = nowMs - 7 * DAY;
   const d30 = nowMs - 30 * DAY;
   const counted = await db.batch([
-    db
-      .prepare(
-        `SELECT COUNT(*) AS total, SUM(created > ?1) AS new7, SUM(created > ?2) AS new30,
-                SUM(email IS NULL) AS anonymous, SUM(email_added IS NOT NULL) AS upgraded,
-                SUM(via = 'app' AND created > ?2 AND email_added IS NOT NULL) AS upgraded30,
-                SUM(via = 'app' AND created > ?2) AS installs30
-           FROM users`,
-      )
-      .bind(d7, d30),
-    db.prepare(
-      `SELECT SUM(json_array_length(json, '$.trips') > 0) AS withTimetable,
-              SUM(json_array_length(json, '$.home.stops') > 0) AS withHome
-         FROM profiles`,
-    ),
+    db.prepare('SELECT COUNT(*) AS total FROM users'),
     db
       .prepare(
         `SELECT COUNT(DISTINCT CASE WHEN last_seen > ?1 THEN user_id END) AS active1,
@@ -86,12 +71,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       .bind(d1, d7),
     db.prepare('SELECT COUNT(*) AS total, SUM(last_used > ?) AS used7 FROM api_keys').bind(d7),
     db.prepare('SELECT COUNT(*) AS n FROM feedback WHERE created > ?').bind(d7),
-    db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM users u JOIN profiles p ON p.user_id = u.id
-          WHERE u.via = 'app' AND u.created > ? AND EXISTS (SELECT 1 FROM json_each(p.json, '$.seen') WHERE value = 'onboarding')`,
-      )
-      .bind(d30),
     db
       .prepare(
         `SELECT COALESCE(platform, 'unknown') AS platform, COUNT(*) AS total,
@@ -105,26 +84,20 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
           WHERE kind = 'device' AND client IS NOT NULL AND last_seen > ?3 GROUP BY 1 ORDER BY d90 DESC, n DESC LIMIT 40`,
       )
       .bind(d7, d30, nowMs - 90 * DAY),
-    db
-      .prepare(
-        `SELECT date((created + 8 * 3600000) / 1000, 'unixepoch') AS day, COUNT(*) AS n
-           FROM users WHERE created > ? GROUP BY 1 ORDER BY 1`,
-      )
-      .bind(d30),
     db.prepare(
       `SELECT f.id, f.created, f.kind, f.reason, f.note, f.platform, f.app_version AS appVersion, f.context, u.email
          FROM feedback f JOIN users u ON u.id = f.user_id ORDER BY f.created DESC LIMIT 25`,
     ),
     db.prepare(
-      `SELECT k.id, k.name, k.hint, k.created, k.last_used AS lastUsed, k.user_id AS userId, u.email
-         FROM api_keys k JOIN users u ON u.id = k.user_id ORDER BY k.last_used IS NULL, k.last_used DESC LIMIT ${KEYS_LISTED}`,
+      `SELECT id, name, hint, created, last_used AS lastUsed
+         FROM api_keys ORDER BY last_used IS NULL, last_used DESC LIMIT ${KEYS_LISTED}`,
     ),
     mailOn(db, utcDay(nowMs)),
   ]);
-  const [u, p, s, k, f, o, dev, cli, sign, fb, kl, sm] = counted;
+  const [u, s, k, f, dev, cli, fb, kl, sm] = counted;
   const row = (r: D1Result) => (r.results?.[0] ?? {}) as Record<string, number | null>;
   const n = (v: number | null | undefined) => v ?? 0;
-  const [users, profiles, sessions, apiKeys] = [row(u), row(p), row(s), row(k)];
+  const [users, sessions, apiKeys] = [row(u), row(s), row(k)];
   const feedback = fb.results as Array<{
     id: string;
     created: number;
@@ -142,8 +115,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     hint: string;
     created: number;
     lastUsed: number | null;
-    userId: string;
-    email: string | null;
   }>;
 
   return {
@@ -151,14 +122,9 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     database: { bytes: sizeAfter(counted), alertBytes: DB_ALERT_BYTES, maxBytes: DB_MAX_BYTES },
     accounts: {
       total: n(users.total),
-      new7d: n(users.new7),
-      new30d: n(users.new30),
-      withTimetable: n(profiles.withTimetable),
-      withHome: n(profiles.withHome),
       active1d: n(sessions.active1),
       active7d: n(sessions.active7),
       webSessions7d: n(sessions.web7),
-      anonymous: n(users.anonymous),
     },
     signInMail: (sm.results as MailDay[]).map(({ share, sent, refused, refused_at, failed, failed_at }) => ({
       share,
@@ -168,15 +134,8 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       failed,
       lastFailed: failed_at === null ? null : new Date(failed_at).toISOString(),
     })),
-    apps: {
-      installs30d: n(users.installs30),
-      onboarded30d: n(row(o).n),
-      addedEmail: n(users.upgraded),
-      addedEmail30d: n(users.upgraded30),
-    },
     devices: dev.results,
     clients: cli.results,
-    signups: sign.results,
     apiKeys: {
       total: n(apiKeys.total),
       used7d: n(apiKeys.used7),
@@ -205,56 +164,45 @@ const CRASHES_SHOWN = 25;
 const CRASH_ROWS = 10_000;
 const FINGERPRINT = /^[0-9a-f]{1,32}$/;
 
-async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
+async function analyticsStats(env: Env, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
   if (!env.ANALYTICS_TOKEN || !env.CF_ACCOUNT_ID) return null;
   const sql = (q: string) => aeSql(env, q, fetchImpl);
   const dataset = env.AE_DATASET || 'terminus';
-  const keysFrom = sgtDate(nowMs - 7 * DAY);
-  const { answer, error, timelapse: poll, active: act, apperror: crash, settings: set, next, apikey: key } = COL;
+  const { answer, error, timelapse: poll, active: act, apperror: crash, next } = COL;
   try {
-    const [
-      dismissed,
-      [daily, quality, routeErrors, timelapse, active, appErrorVersions, appErrorTotals, settings, nextMs, keyUse, keyRoutes, cronErrors],
-    ] = await Promise.all([
-      dismissedCrashes(env),
-      Promise.all([
-        sql(`SELECT ${SG_DAY} AS day,
+    const [dismissed, [daily, quality, routeErrors, timelapse, active, appErrorVersions, appErrorTotals, nextMs, cronErrors]] =
+      await Promise.all([
+        dismissedCrashes(env),
+        Promise.all([
+          sql(`SELECT ${SG_DAY} AS day,
                   if(${error.kind} = 'error' AND NOT startsWith(${error.route}, '/'), 'background', ${answer.kind}) AS kind,
                   SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '15' DAY AND ${answer.kind} IN ('answer', 'error')
            GROUP BY day, kind ORDER BY day`),
-        sql(`SELECT ${answer.quality} AS quality, SUM(_sample_interval) AS n FROM ${dataset}
+          sql(`SELECT ${answer.quality} AS quality, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${answer.kind} = 'answer' GROUP BY quality ORDER BY n DESC`),
-        sql(`SELECT ${error.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
+          sql(`SELECT ${error.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${error.kind} = 'error' AND NOT startsWith(${error.route}, 'cron ')
            GROUP BY route ORDER BY n DESC LIMIT 10`),
-        sql(`SELECT ${SG_DAY} AS day, ${poll.outcome} AS outcome, SUM(_sample_interval) AS n FROM ${dataset}
+          sql(`SELECT ${SG_DAY} AS day, ${poll.outcome} AS outcome, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '14' DAY AND ${poll.kind} = 'timelapse' GROUP BY day, outcome ORDER BY day`),
-        sql(`SELECT ${act.day} AS day, ${act.scope} AS scope, ${act.name} AS name, max(${act.d1}) AS d1, max(${act.d7}) AS d7, max(${act.d30}) AS d30 FROM ${dataset}
+          sql(`SELECT ${act.day} AS day, ${act.scope} AS scope, ${act.name} AS name, max(${act.d1}) AS d1, max(${act.d7}) AS d7, max(${act.d30}) AS d30 FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${act.kind} = 'active' GROUP BY day, scope, name ORDER BY day`),
-        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.version} AS version, ${crash.os} AS os, SUM(_sample_interval) AS n FROM ${dataset}
+          sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.version} AS version, ${crash.os} AS os, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
            GROUP BY fingerprint, version, os ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
-        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform, ${crash.type} AS type,
+          sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform, ${crash.type} AS type,
                   SUM(_sample_interval) AS n, SUM(_sample_interval * ${crash.fatal}) AS fatal, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
            GROUP BY fingerprint, platform, type ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
-        sql(`SELECT ${set.day} AS day, ${set.setting} AS setting, ${set.value} AS value, max(${set.n}) AS n, max(${set.of}) AS of FROM ${dataset}
-           WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${set.kind} = 'settings' GROUP BY day, setting, value ORDER BY day`),
-        sql(`SELECT quantileExactWeighted(0.5)(${next.tookMs}, _sample_interval) AS p50,
+          sql(`SELECT quantileExactWeighted(0.5)(${next.tookMs}, _sample_interval) AS p50,
                   quantileExactWeighted(0.95)(${next.tookMs}, _sample_interval) AS p95, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '1' DAY AND ${next.kind} = 'next'`),
-        sql(`SELECT ${key.keyId} AS keyId, ${SG_DAY} AS day, ${key.outcome} AS outcome, SUM(_sample_interval) AS n FROM ${dataset}
-           WHERE timestamp > NOW() - INTERVAL '9' DAY AND ${key.kind} = 'apikey' AND ${SG_DAY} >= '${keysFrom}'
-           GROUP BY keyId, day, outcome ORDER BY day DESC LIMIT ${KEY_ROWS}`),
-        sql(`SELECT ${key.keyId} AS keyId, ${key.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
-           WHERE timestamp > NOW() - INTERVAL '9' DAY AND ${key.kind} = 'apikey' AND ${SG_DAY} >= '${keysFrom}'
-           GROUP BY keyId, route ORDER BY n DESC LIMIT ${KEY_ROWS}`),
-        sql(`SELECT ${error.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
+          sql(`SELECT ${error.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${error.kind} = 'error' AND startsWith(${error.route}, 'cron ')
            GROUP BY route`),
-      ]),
-    ]);
+        ]),
+      ]);
     const crashes = undismissed(appErrorTotals, dismissed);
     const listed = crashes.slice(0, CRASHES_SHOWN);
     const prints = listed.map((e) => String(e.fingerprint)).filter((f) => FINGERPRINT.test(f));
@@ -277,11 +225,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       appErrors: listed.map((e) => crashDetails(e, texts, appErrorVersions)),
       crashTextsFailed,
       appErrorsUnlisted: crashesByPlatform(crashes.slice(CRASHES_SHOWN)),
-      settings,
       next: nextTook(nextMs),
-      keys: keyUse,
-      keyRoutes,
-      keysCut: keyUse.length >= KEY_ROWS || keyRoutes.length >= KEY_ROWS,
     };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };

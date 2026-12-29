@@ -880,7 +880,7 @@ private let whole = [morning, gapHome, afternoon, home]
             case "a skipped day": await self.press(away, on: app)
             case "an earlier bus":
                 line = step
-                app.step(later, to: nil, dir: nil)
+                app.step(later, to: nil)
             default:
                 line = once
                 app.target = .place(key: "home")

@@ -7,7 +7,6 @@ import { upTo } from './_sweeps.mjs';
 import { quietly } from './_quiet.mjs';
 import { CALLS_KEPT, IDLE_SWEEP, runCron } from '../src/ops/monitor.ts';
 import { recordActive } from '../src/ops/usage.ts';
-import { recordSettings } from '../src/ops/settings.ts';
 import { DAILY, EVERY_RUN, SLICES, clearDaily, clearOld } from '../src/ops/sweeps.ts';
 import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../src/timing.ts';
 
@@ -215,7 +214,7 @@ test('a sweep with no calls left waits for the next run, and is not counted as f
 test('the steps after the reminders fit in what the reminders keep for them, at their most', async () => {
   installGlobals(makeFetch(), NOW);
   const KV = makeKV();
-  for (const collector of ['active', 'settings']) await KV.put(`config:collect:${collector}`, 'on');
+  await KV.put('config:collect:active', 'on');
   const DB = makeD1();
   const endsOnTheLast = (n = 0) => ({ bind: () => endsOnTheLast(), run: async () => ({ meta: { changes: ++n < SLICES ? 5_000 : 0 } }) });
   const { prepare } = DB;
@@ -227,7 +226,6 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
   const calls = {};
   for (const [name, step] of [
     ['usage', () => recordActive(env, NOW)],
-    ['settings', () => recordSettings(env, NOW)],
     ['daily clean-up', () => clearDaily(env, NOW, Infinity, (_name, fn) => fn())],
   ]) {
     const timing = new RequestTiming();
@@ -235,6 +233,6 @@ test('the steps after the reminders fit in what the reminders keep for them, at 
     calls[name] = timing.sent;
   }
   const total = Object.values(calls).reduce((a, b) => a + b);
-  assert.deepEqual([calls, total], [{ usage: 4, settings: 4, 'daily clean-up': 42 }, 50], 'as docs/operations/monitoring.md says');
+  assert.deepEqual([calls, total], [{ usage: 4, 'daily clean-up': 42 }, 46], 'as docs/operations/monitoring.md says');
   assert.ok(total <= CALLS_KEPT.afterReminders - CALLS_KEPT.heartbeat);
 });

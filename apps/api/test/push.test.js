@@ -371,10 +371,9 @@ test('a signal made while the Trip object wakes is kept: the wake does not save 
   assert.equal(day.plans?.[key], undefined, 'and the plan worked out before it is not saved');
 });
 
-test('a wake made stale is logged as pushing nothing, and keeps the leave-by the wake before it saw', async () => {
-  const ae = makeAnalytics();
+test('a wake made stale pushes nothing, and still holds the next one off for 30 s', async () => {
   const feed = heldFeed();
-  const { call, phone, next, TRIPS, clock } = await setup({ wrap: feed.wrap, ae });
+  const { call, phone, next, fcm, TRIPS, clock, alarm } = await setup({ wrap: feed.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
   const key = first.card.step?.trip;
@@ -384,9 +383,8 @@ test('a wake made stale is logged as pushing nothing, and keeps the leave-by the
   clock(Date.parse(first.leave.at) - 4 * 60_000);
   stored(TRIPS).set('wakeAt', Date.now());
   await TRIPS.fireAlarms();
-  const seen = stored(TRIPS).get('lastWake');
-  assert.ok(seen.leaveAt, 'the wake saw a leave-by');
-  assert.equal(ae.rows('tripwake').length, 1);
+  assert.deepEqual(stored(TRIPS).get('lastWake'), { at: Date.now() }, 'only when it woke is kept');
+  const pushed = fcm.sent.length;
 
   clock(Date.now() + 40_000);
   stored(TRIPS).set('wakeAt', Date.now());
@@ -397,14 +395,19 @@ test('a wake made stale is logged as pushing nothing, and keeps the leave-by the
   feed.release();
   await woke;
 
-  assert.deepEqual(stored(TRIPS).get('lastWake'), { at: Date.now(), leaveAt: seen.leaveAt }, 'the leave-by last seen stays');
-  const rows = ae.rows('tripwake');
-  assert.equal(rows.length, 2, 'the stale wake is logged');
-  assert.equal(rows[1].blobs[1], 'same', 'as pushing nothing');
-  assert.deepEqual(rows[1].blobs.slice(4), ['again']);
-  const [gapS, , leaveShiftS] = rows[1].doubles;
-  assert.equal(gapS, 40, 'the gap since the wake before');
-  assert.equal(leaveShiftS, 0);
+  assert.deepEqual(stored(TRIPS).get('lastWake'), { at: Date.now() });
+  assert.equal(fcm.sent.length, pushed);
+  assert.equal(alarm(), Date.now() + 30_000);
+});
+
+test('a wake that pushes leaves no analytics row', async () => {
+  const ae = makeAnalytics();
+  const { call, phone, next, fcm, wakeUntil } = await setup({ ae });
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
+  await next(phone);
+  ae.events.length = 0;
+  await wakeUntil(() => fcm.sent.length > 0);
+  assert.deepEqual(ae.events, []);
 });
 
 test('a step made while the Trip object wakes, with its plan already saved, stops the wake pushing the old bus', async () => {
@@ -919,33 +922,6 @@ test('a Live Activity whose end could not be sent is ended at a later wake', asy
   await wakeUntil(() => apple.some((p) => p.type === 'liveactivity'), 10);
   assert.equal(apple.find((p) => p.type === 'liveactivity').body.aps.event, 'end');
   assert.equal(stored(TRIPS).get('pushed').live, undefined, 'back up, the pause over: the end goes');
-});
-
-test('each wake logs how fresh its card was: the gap since the last, the feed age, the leave-by moving', async () => {
-  const ae = makeAnalytics();
-  const { call, phone, next, fcm, TRIPS, wakeUntil } = await setup({ ae });
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  await next(phone);
-  await wakeUntil(() => ae.rows('tripwake').length >= 2 && fcm.sent.length > 0);
-  const rows = ae.rows('tripwake');
-  const [first, second] = ae.named('tripwake');
-  assert.equal(first.first, 'first');
-  assert.equal(first.gapS, 0, 'no gap before the first');
-  assert.equal(second.first, 'again');
-  assert.ok(second.gapS >= 30, 'the gap since the last wake');
-  for (const { changed, phase, quality, gapS, feedAgeS, leaveShiftS, lateS } of ae.named('tripwake')) {
-    assert.ok(['pushed', 'same'].includes(changed));
-    assert.ok(phase && quality);
-    assert.ok([gapS, feedAgeS, leaveShiftS, lateS].every(Number.isFinite));
-    assert.ok(feedAgeS >= 0, 'the card read the feed');
-    assert.ok(lateS >= 0);
-  }
-  assert.equal(ae.named('tripwake').filter((r) => r.changed === 'pushed').length, fcm.sent.length, 'pushed rows are the pushes');
-  assert.ok(
-    rows.every((r) => r.blobs.length === 5 && !r.blobs.some((b) => /@|fcm|COM|UTOWN|KR/.test(b))),
-    'nothing about who or where',
-  );
-  assert.equal(stored(TRIPS).get('lastWake').at, Date.now());
 });
 
 test('nothing is pushed to ask about the bus, and nothing says you are on it unless seen', async () => {
