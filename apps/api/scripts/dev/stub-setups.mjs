@@ -9,6 +9,7 @@ const NAMES = { ios: 'iPhone', android: 'Pixel 9', mac: 'MacBook Air', web: 'Saf
 const SEVERAL = ['ios', 'android', 'web'];
 const SPARE = [device('mac', 'MacBook Pro'), device('web', 'Chrome on Windows'), device('android', 'Galaxy S25')];
 
+export const RIDER = 'test-user';
 export const SETUPS = ['one', 'watch', 'several', 'full'];
 export const CALLERS = Object.keys(NAMES);
 
@@ -27,6 +28,12 @@ export function setupAsked(params) {
   if (!CALLERS.includes(platform)) return { error: `platform must be ${CALLERS.join(', ')}\n` };
   if (devices === 'watch' && platform !== 'ios') return { error: 'only an iPhone has a watch\n' };
   return { devices, platform };
+}
+
+export function riderProfile(db, first) {
+  db._db.prepare("INSERT OR IGNORE INTO users (id, created, last_seen, via) VALUES (?, 0, 0, 'web')").run(RIDER);
+  db._db.prepare('INSERT OR IGNORE INTO profiles (user_id, json, updated) VALUES (?, ?, 1)').run(RIDER, JSON.stringify(first));
+  return JSON.parse(db._db.prepare('SELECT json FROM profiles WHERE user_id = ?').get(RIDER).json);
 }
 
 function roster(devices, platform) {
@@ -72,5 +79,6 @@ export async function makeTicket(db, asked, profile, nowMs) {
 }
 
 export async function seedCodes(db, profile, nowMs) {
-  for (const { code, ...asked } of FIXED_CODES) await makeCode(db, asked, profile, nowMs, code);
+  const isThere = db._db.prepare('SELECT 1 FROM pair_codes WHERE code = ?');
+  for (const { code, ...asked } of FIXED_CODES) if (!isThere.get(code)) await makeCode(db, asked, profile, nowMs, code);
 }

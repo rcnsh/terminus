@@ -62,7 +62,7 @@ cached answers and feed gates.
 | GET | `feeds` | Cumulative arrivals and LTA calls per stop, buses per service including recorder calls. [Compare client changes](../operations/feed-limits.md). |
 | GET | `trips`, `push` | Trip storage and alarms, or sessions with push tokens masked |
 | POST | `freeze`, `thaw`, `skip?min=N` | Hold, resume or advance time |
-| POST | `at?t=<ISO>`, `hours?real=1`, `reset` | Set time, use real hours, or restore startup clock and hours |
+| POST | `at?t=<ISO>`, `hours?real=1`, `reset` | Set time, use real hours, or restore startup clock and hours and any `TEST…` code that was used |
 | POST | `class?in=N` | Move the test class |
 | POST | `timelapse?minutes=N` | Name the stub's service date for the recorder, then advance and record fake buses. Count its calls with `feeds`. |
 | GET | `session` | Sign the browser in as the test rider and open the app |
