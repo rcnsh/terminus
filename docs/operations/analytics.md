@@ -336,8 +336,8 @@ GROUP BY version, protocol, metric, start, connection ORDER BY metric, start, co
 
 The dashboard's app versions (Devices) are read from D1 on each load, not
 from these rows: each device's last version by when it was last used, over
-7, 30 and 90 days. A device unused for 90 days is signed out, so a version
-with none in 90 days is one no paired device still runs.
+7, 30 and 90 days. A device stays paired until it goes 150 days
+unused, so a version with none in 90 days can still be on a paired device.
 
 ## What the rows hold about people
 
