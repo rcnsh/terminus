@@ -106,7 +106,7 @@ action that sounds smaller. See
 [leaving](../../apps/api/test/unpairing.test.js) tests.
 
 A lost reply must not cost a device its setup. An app stores its new token,
-then unpairs with the old one. A browser cannot do that: the reply that
+makes a request with it, then unpairs with the old one. A browser cannot do that: the reply that
 sets its new cookie takes the old one. So `POST /api/pair/web` records the
 old session in `sessions.replaces`, and the server ends it at the first
 request to an account route that arrives with the new cookie. Until then the

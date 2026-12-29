@@ -600,8 +600,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Pair an app',
         description:
           'Exchanges a 6-character code from `/api/me/pair-code` for a device token on the setup the code is from. Send the token as ' +
-          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. Use it at once: until its first request the device is not listed and does not keep the setup, and a token never used stops working after a day. A code works once, for 10 minutes. ' +
-          'Nothing is merged: the app stores the new token, then ends its old one with `/api/auth/logout`, which deletes the setup it leaves if no other device is on it. ' +
+          '`Authorization: Bearer <token>` on `/api/me` routes. It lasts until the device is removed or unpaired, or goes 150 days unused. Use it at once: until its first request the device is not listed and does not keep the setup, and a token never used can stop working after a day. A code works once, for 10 minutes. ' +
+          'Nothing is merged: the app stores the new token, makes a request with it, then ends its old one with `/api/auth/logout`, which deletes the setup it leaves if no other device is on it. ' +
           'A setup holds 5 devices, browsers included. ' +
           'From the watch app (`x-terminus-client: ios-watch/<version>`) a code works only if an iPhone made it. The watch then belongs to that iPhone: it ends when the iPhone is removed or unpaired, and is not one of the 5.',
         operationId: 'pair',
@@ -680,7 +680,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Rejoin after a restore from a backup',
         description:
           'A phone restored from a backup trades the ticket in it (from `/api/me/restore-ticket`) for a token of its own on the same setup, as one more of its 5 devices, and a ticket of its own to keep instead. The phone the ticket is from keeps working. ' +
-          'Use the token at once. Until its first request the phone is not listed and does not keep the setup, asking again with the same ticket replaces it, and a token never used stops working after a day, so that a lost reply leaves no device behind. Send one request at a time. The ticket works for as long as the phone it is from stays paired.',
+          'Use the token at once. Until its first request the phone is not listed and does not keep the setup, asking again with the same ticket replaces it, and a token never used can stop working after a day, so that a lost reply leaves no device behind. Send one request at a time. The ticket works for as long as the phone it is from stays paired.',
         operationId: 'restore',
         requestBody: jsonBody(
           {
