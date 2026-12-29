@@ -505,6 +505,30 @@ test('a missed change that makes the rider late says so on the card and in Today
   }
 });
 
+test('a second bus that slips by seconds is kept at its latest time, for the card and Today', async () => {
+  const t = await atChange();
+  t.pIn(3.25);
+  t.goTo(34);
+  await t.next(t.phone, atStop('KV'));
+  const first = t.fetchImpl.requests.length;
+  t.feed.KV = [{ name: 'P', _etas: [{ eta_s: 164 }] }];
+  t.goTo(35);
+  const revised = await t.next(t.phone, atStop('KV'));
+  const left = FROZEN_NOW + (37 * 60 + 44) * 1000;
+  assert.equal(Date.parse(revised.departsAt), left);
+  assert.ok(t.fetchImpl.requests.length > first);
+  assert.equal(Date.parse((await t.saved()).change.live), left);
+  t.feed.KV = [];
+  t.goTo(38);
+  assert.equal((await t.next(t.mac)).card.phase, 'waiting');
+  assert.equal((await t.row()).line, 'P ~09:37 at Kent Vale');
+  t.goTo(40.25);
+  assert.equal((await t.next(t.phone, atStop('KV'))).card.phase, 'riding');
+  assert.equal((await t.row(atStop('KV'))).onBus.svc, 'P');
+  t.goTo(40.75);
+  assert.equal((await t.next(t.phone, atStop('KV'))).card.phase, 'missed');
+});
+
 test('the next bus after a missed change follows the feed until it leaves, the same on the card and in Today', async () => {
   const t = await atChange({ classAt: 592 });
   const r1At = (min) => (t.feed.KV = [{ name: 'R1', _etas: [{ eta_s: min * 60 }, { eta_s: 60 * 60 }] }]);

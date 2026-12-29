@@ -4,13 +4,6 @@ import { type Plan, secondBusOf, tripEnd } from './trip.ts';
 import { WAIT_EARLY_MS } from './phase.ts';
 
 export const SAME_BUS_MS = 3 * 60_000;
-export const LIVE_MOVED_MS = 30_000;
-
-export function liveMoved(was: string | undefined, now: string): boolean {
-  if (!was) return true;
-  const [a, b] = [Date.parse(was), Date.parse(now)];
-  return Math.abs(a - b) >= LIVE_MOVED_MS || Math.floor(a / 60_000) !== Math.floor(b / 60_000);
-}
 
 export function planOfLeave(l: (Boarding & { at?: string }) | null | undefined, located: boolean, alightCode: string): Plan | null {
   if (!l?.svc || !l.board) return null;
@@ -70,7 +63,7 @@ export function choosePlan({ stored, made, located, atItsStop = false, walkToIts
   const ahead = stored?.board ? at(stored.board) > nowMs : false;
 
   if (stored?.missed && ahead && made?.board && at(made.board) > nowMs && sameBus(stored, made))
-    return { bus: made, save: liveMoved(stored.board ?? undefined, made.board) };
+    return { bus: made, save: made.board !== stored.board };
 
   const guessed = located && !atItsStop && stored !== undefined && !stored.located && ahead;
   const frozen = !guessed && stored?.board && nowMs >= Math.min(at(stored.board), at(stored.leave)) ? stored : null;

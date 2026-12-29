@@ -64,7 +64,7 @@ import {
   secondLeavesMs,
   tripPhase,
 } from './phase.ts';
-import { SAME_BUS_MS, choosePlan, liveMoved, planOfLeave, sameBus } from './plan.ts';
+import { SAME_BUS_MS, choosePlan, planOfLeave, sameBus } from './plan.ts';
 import { stepsPastLeave } from './step.ts';
 import { m } from '../i18n.ts';
 import { feedDownSince } from '../ops/monitor.ts';
@@ -517,7 +517,9 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   const full: MeAnswer = planMoves !== null ? { ...answer, refreshAt: isoSeconds(planMoves) } : answer;
   const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
   const card = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
-  const fromHere = ask.at.lat !== null && !trip.seenOn && trip.key !== null && update.plans?.[trip.key]?.located === true;
+  const stored = trip.key ? day?.plans?.[trip.key] : undefined;
+  const isRetimed = stored?.missed !== undefined && sameBus(stored, plan);
+  const fromHere = ask.at.lat !== null && !isRetimed && !trip.seenOn && trip.key !== null && update.plans?.[trip.key]?.located === true;
   const phaseWake = fromHere ? nowMs : (trip.wakesAt?.at ?? null);
   const wakeAt = phaseWake ?? (trip.key !== null ? planMoves : null);
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
@@ -696,7 +698,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
 
 function seenPlan({ on, seenNow, bus }: Extract<Verdict, { kind: 'seen' }>): Pick<TripView, 'seenOn'> {
   const live = on.phase === 'waiting' && on.live ? on.b.change!.board : null;
-  const moved = live !== null && liveMoved(bus.change!.live, live);
+  const moved = live !== null && live !== bus.change!.live;
   if (!seenNow && !moved) return {};
   return { seenOn: { ...bus, seen: true, ...(moved ? { change: { ...bus.change!, live } } : {}) } };
 }
