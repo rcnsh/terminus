@@ -29,6 +29,8 @@ function PairCard() {
   const button = useRef(null);
   const wasHere = useRef(false);
   useEffect(() => {
+    document.getElementById('type-code').textContent =
+      code && !isHere ? t('Type the code above') : t('Type the code from your other device');
     if (wasHere.current && !isHere) button.current?.focus();
     wasHere.current = isHere;
   }, [isHere]);
@@ -44,6 +46,5 @@ function PairCard() {
   `;
 }
 
-if (code) document.getElementById('type-code').textContent = t('Type the code above');
 render(html`<${Livery} />`, document.getElementById('livery'));
 render(html`<${PairCard} />`, document.getElementById('pair'));

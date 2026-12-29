@@ -39,6 +39,7 @@ async function open(query = '?code=ABC234', me = null, isMeKept = false) {
   Object.defineProperty(location, 'reload', { value: () => s.reloads++, configurable: true });
   await load('pair/pair.js');
   await settle(20);
+  await drawn();
   const $ = (q) => document.querySelector(q);
   return Object.assign(s, {
     $,
@@ -82,6 +83,7 @@ test('a browser with no timetable pairs after the confirmation', async () => {
   assert.match(s.$('#pair').textContent, /Only use a code you made yourself\./);
   assert.doesNotMatch(s.$('#pair').textContent, /Pairing replaces/);
   assert.equal(s.of('/api/pair/web').length, 0);
+  assert.equal(s.$('#type-code').textContent, 'Type the code from your other device', 'no code is shown above it now');
   await s.press('Pair');
   s.me = THERE;
   await s.of('/api/pair/web')[0].answer({ ok: true });
