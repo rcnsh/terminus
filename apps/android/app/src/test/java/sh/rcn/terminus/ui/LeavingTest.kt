@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
+import sh.rcn.terminus.Target
 
 class LeavingTest {
     private val day = DayPlan.parse(JSONObject(File("../../../fixtures/answers/day.json").readText()))
@@ -104,4 +105,8 @@ class LeavingTest {
     }
 
     @Test fun anotherAccountHasNothingLeaving() = assertEquals(emptyList<Press>(), open.press(rows).first.withoutAccount().presses)
+
+    @Test
+    fun anotherAccountOpensOnThePlanNotTheLastFavourite() =
+        assertEquals(Target.Plan, open.copy(target = Target.SavedPlace("gym")).withoutAccount().target)
 }
