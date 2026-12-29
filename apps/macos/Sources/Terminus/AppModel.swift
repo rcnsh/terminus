@@ -848,11 +848,15 @@ final class AppModel {
 
     private func giveBack(_ token: String?, leaving: Bool = false) {
         guard let token else { return }
-        TokenStore.keepEnded(token)
+        var saved = TokenStore.keepEnded(token, leaving: leaving)
         let waits = giveBackAfterS
         Task {
             for wait in waits {
                 try? await Task.sleep(for: .seconds(max(wait, Quiet.until(.signIn).timeIntervalSinceNow, 0)))
+                if !saved {
+                    saved = TokenStore.keepEnded(token, leaving: leaving)
+                    if !saved { log.error("couldn't save an unfinished logout; only this run can finish it") }
+                }
                 if await end(token, leaving: leaving) { return }
             }
         }
@@ -872,7 +876,7 @@ final class AppModel {
     }
 
     func endLeftSessions() {
-        for token in TokenStore.ended { giveBack(token) }
+        for ended in TokenStore.kept { giveBack(ended.token, leaving: ended.leaving) }
     }
 
     func unpair(askedIn asked: Int? = nil) {

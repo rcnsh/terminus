@@ -42,33 +42,61 @@ enum TokenStore {
     }
 
     static func read() -> String? {
-        if case .found(let t) = lookup() { return t }
+        if case .found(let t) = lookup(), !kept.contains(Ended(token: t, leaving: true)) { return t }
         return nil
     }
 
     private static var endedURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("ended-tokens") }
 
-    private(set) static var ended: [String] {
-        get {
-            let kind = try? FileManager.default.attributesOfItem(atPath: endedURL.path)[.type] as? FileAttributeType
-            guard kind == .typeRegular else { return [] }
-            return (try? String(contentsOf: endedURL, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
+    struct Ended: Equatable {
+        let token: String
+        let leaving: Bool
+
+        private static let mark = " leaving"
+
+        init(token: String, leaving: Bool) {
+            self.token = token
+            self.leaving = leaving
         }
-        set {
-            if newValue.isEmpty {
-                try? FileManager.default.removeItem(at: endedURL)
-            } else {
-                writePrivately(Data(newValue.joined(separator: "\n").utf8), to: endedURL)
-            }
+
+        init(line: Substring) {
+            leaving = line.hasSuffix(Self.mark)
+            token = String(leaving ? line.dropLast(Self.mark.count) : line)
         }
+
+        var line: String { leaving ? token + Self.mark : token }
     }
 
-    static func keepEnded(_ token: String) {
-        if !ended.contains(token) { ended.append(token) }
+    static var kept: [Ended] {
+        let kind = try? FileManager.default.attributesOfItem(atPath: endedURL.path)[.type] as? FileAttributeType
+        guard kind == .typeRegular else { return [] }
+        return (try? String(contentsOf: endedURL, encoding: .utf8))?.split(separator: "\n").map(Ended.init(line:)) ?? []
+    }
+
+    static var ended: [String] { kept.map(\.token) }
+
+    private static func keep(_ all: [Ended]) -> Bool {
+        guard all.isEmpty else { return writePrivately(Data(all.map(\.line).joined(separator: "\n").utf8), to: endedURL) }
+        try? FileManager.default.removeItem(at: endedURL)
+        return true
+    }
+
+    @discardableResult
+    static func keepEnded(_ token: String, leaving: Bool = false) -> Bool {
+        let all = kept
+        let had = all.first { $0.token == token }
+        if let had, had.leaving || !leaving { return true }
+        return keep(all.filter { $0.token != token } + [Ended(token: token, leaving: leaving)])
     }
 
     static func dropEnded(_ token: String) {
-        if ended.contains(token) { ended.removeAll { $0 == token } }
+        let all = kept
+        guard let had = all.first(where: { $0.token == token }) else { return }
+        if had.leaving, case .found(token) = lookup() {
+            write(nil)
+            if case .found(token) = lookup() { return }
+        }
+        _ = keep(all.filter { $0.token != token })
     }
 
     static var inTheWay: Bool {

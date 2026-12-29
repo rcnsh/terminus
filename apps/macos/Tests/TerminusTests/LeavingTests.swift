@@ -113,6 +113,52 @@ extension TokenStoreTests {
         #expect(FakeServer.senders(logout) == [tokenA, tokenA])
     }
 
+    @MainActor @Test(arguments: [503, 200]) func anUnpairedMacWhoseFileIsLockedStaysUnpairedAtTheNextLaunch(_ first: Int) async throws {
+        let app = await startedAsA()
+        let (fm, file) = (FileManager.default, TokenStore.fileURL.path)
+        defer {
+            try? fm.setAttributes([.immutable: false], ofItemAtPath: file)
+            quit(app)
+        }
+        try fm.setAttributes([.immutable: true], ofItemAtPath: file)
+        app.giveBackAfterS = [0]
+        FakeServer.answer(logout, status: first)
+        app.unpair(askedIn: app.session)
+        await until(within: 5) { FakeServer.senders(logout) == [tokenA] }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(TokenStore.exists && TokenStore.read() == nil, "a launch finds no token to use")
+        FakeServer.answer(logout, status: 200)
+        AppModel(snapshot: true).endLeftSessions()
+        await until(within: 5) { FakeServer.senders(logout) == [tokenA, tokenA] }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(TokenStore.read() == nil, "still in the way")
+        try fm.setAttributes([.immutable: false], ofItemAtPath: file)
+        AppModel(snapshot: true).endLeftSessions()
+        await until(within: 5) { TokenStore.ended.isEmpty }
+        #expect(!TokenStore.exists)
+    }
+
+    @MainActor @Test func aLogoutThatCannotBeSavedIsTriedAndSavedOnceItCanBe() async throws {
+        let app = await startedAsA()
+        let locked = { (on: Bool) in try FileManager.default.setAttributes([.immutable: on], ofItemAtPath: self.dir.path) }
+        defer {
+            try? locked(false)
+            quit(app)
+        }
+        try locked(true)
+        app.giveBackAfterS = [0, 0.3, 0.6]
+        FakeServer.answer(logout, status: 503)
+        app.unpair(askedIn: app.session)
+        await until(within: 5) { FakeServer.senders(logout) == [tokenA] }
+        #expect(!app.paired && TokenStore.ended.isEmpty)
+        try locked(false)
+        await until(within: 5) { FakeServer.senders(logout) == [tokenA, tokenA] }
+        #expect(TokenStore.ended == [tokenA] && TokenStore.read() == nil)
+        FakeServer.answer(logout, status: 200)
+        await until(within: 5) { TokenStore.ended.isEmpty }
+        #expect(FakeServer.senders(logout) == [tokenA, tokenA, tokenA] && !TokenStore.exists)
+    }
+
     @MainActor @Test(arguments: [true, false], [true, false]) func unpairingWithAFileInTheWayStillEndsIt(_ readable: Bool, _ locked: Bool)
         async throws
     {
