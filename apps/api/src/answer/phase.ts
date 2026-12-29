@@ -1,5 +1,5 @@
 import type { MeAnswer } from '../types.ts';
-import { type Phase, type Plan, type TripRecord, afterMiss, rideDone, seenOnBus, toLastStop } from './trip.ts';
+import { type Phase, type Plan, type TripRecord, afterMiss, rideDone, seenOnBus, toLastStop, withWalkOn } from './trip.ts';
 import { haversineM } from '../geo.ts';
 import { WALK } from '../config.ts';
 import { GRAPH } from './graph.ts';
@@ -294,7 +294,7 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
   if (missed && !answer.arrived && !(bus?.board && c.reached(Date.parse(bus.board)))) {
     const at = w.caughtAt(missed, c.ms);
     const caught = at && movedTo(missed, at);
-    const on = caught && (await onBus(caught, w, c, look));
+    const on = caught && (await onBus(toLastStop(caught), w, c, look, caught.walkOnS));
     if (on && 'phase' in on) return { kind: 'seen', on, seenNow: true, bus: caught };
   }
   if (bus?.board && !answer.arrived && c.reached(Date.parse(bus.board) + ASSUME_MS)) {
@@ -304,7 +304,8 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
       const on = await onBus(toLastStop(bus), w, c, look, bus.walkOnS);
-      if (on && 'missed' in on) return { kind: 'lost', phase: phaseFor(fresh, c, w) === 'waiting' ? 'waiting' : 'missed', bus: on.missed };
+      if (on && 'missed' in on)
+        return { kind: 'lost', phase: phaseFor(fresh, c, w) === 'waiting' ? 'waiting' : 'missed', bus: withWalkOn(on.missed, bus.walkOnS) };
       if (on) return { kind: 'seen', on, seenNow, bus };
     }
     if (gone) {

@@ -137,9 +137,10 @@ checks that a supplied key is current or belongs to a known trip today.
 ## From boarding to getting off
 
 Only a location puts the rider on the bus. The arrival is the plan's own,
-so mark it as an estimate. When its time passes, try the next arrival of
-that service as an estimate or show just where to get off. Don't leave a
-past arrival time on screen. A ride has ten minutes' grace after arrival.
+less any walk on to the room (`walkOnS`), so mark it as an estimate. When
+its time passes, show just where to get off while the walk lasts. After
+that, try the next arrival of that service as an estimate. Don't leave a
+past arrival time on screen. A ride has ten minutes' grace after the walk.
 
 For a change the plan nests a second bus in `change`. The first ride
 ends at the change stop. Then show `waiting` with the second bus. Match

@@ -235,6 +235,29 @@ test('on a trip that changes buses to a room a walk on, the walk counts once, at
   assert.equal(reached[0], reached[1]);
 });
 
+test('a second bus told as missed and then caught keeps the walk to the room', async () => {
+  const profile = { home: { stops: ['PGP'] }, manual: [{ ...cls(615, 'UTOWN', 'GEA1000 @ ERC'), venue: 'ERC-SR10' }] };
+  const feed = {};
+  const t = await setup(profile, { feed });
+  const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString().replace('.000Z', 'Z');
+  const change = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(35), arrive: time(54), alightCode: 'UTOWN', rideS: 900 };
+  const first = { svc: 'K', stop: 'PGP', stopCode: 'PGP', leave: time(28), board: time(30), arrive: time(33), alightCode: 'KV' };
+  const key = `${THU}:615:UTOWN`;
+  const plans = { [key]: { ...first, change, seen: true, walkOnS: 240 } };
+  await updateTrip(t.env, userOf(t.env), { plans, basis: { [key]: 0 } }, FROZEN_NOW);
+  t.clock(FROZEN_NOW + 38 * 60_000);
+  assert.equal((await t.next(t.phone, atStop('KV'))).card.phase, 'missed');
+  t.clock(FROZEN_NOW + 43 * 60_000);
+  const { card, arriveAt } = await t.next(t.phone, onRideQuery('P', 'KV', 'BG-MRT', rideLength('P', 'KV', 'BG-MRT') - 100));
+  assert.equal(card.phase, 'riding');
+  assert.ok(arriveAt >= time(50) && arriveAt <= time(55), arriveAt);
+  feed.UTOWN = [{ name: 'P', arrivalTime: '8' }];
+  t.clock(Date.parse(arriveAt) + 60_000);
+  const walking = await t.next(t.phone);
+  assert.deepEqual([walking.card.phase, walking.detail], ['riding', 'Off at UTown']);
+  assert.equal((await (await t.call('/api/me/day', { token: t.phone })).json()).items[0].onBus.arrive, null);
+});
+
 test('/api/me/signal: needs the Durable Object, a known kind, and a trip', async () => {
   const noTrips = await setup(PROFILE, { trips: false });
   assert.equal((await noTrips.signal(noTrips.phone, { kind: 'skipped' })).status, 503);

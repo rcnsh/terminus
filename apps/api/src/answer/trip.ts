@@ -116,6 +116,11 @@ export function toLastStop({ walkOnS, ...b }: Plan): Plan {
   return b.change ? { ...b, change: { ...b.change, arrive: off(b.change.arrive) } } : { ...b, arrive: off(b.arrive) };
 }
 
+export function withWalkOn(b: Plan, walkOnS = 0): Plan {
+  if (!walkOnS || !b.arrive) return b;
+  return { ...b, arrive: isoSeconds(Date.parse(b.arrive) + walkOnS * 1000), walkOnS };
+}
+
 export const tripEnd = (b: Plan): string | null => (b.change ? b.change.arrive : b.arrive);
 
 export function secondBusOf(l: Pick<Leave, 'change' | 'arrive' | 'off' | 'offCode' | 'toCode'>, alightCode: string): Plan | undefined {
