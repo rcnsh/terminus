@@ -11,8 +11,8 @@ The website says it on every request, so a new route or button is
 covered without doing anything. App tokens and API keys belong to one
 account and say nothing.
 
-Reads and the emailed sign-in forms may go unnamed: a page asks for
-them before it knows who is signed in, or there is no page at all.
+Reads may go unnamed: a page asks for them before it knows who is
+signed in.
 The data export is the exception among reads: it must name its account.
 It is followed as a link, so it can do so in the address (`?account=`)
 instead of the header.

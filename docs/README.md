@@ -1,7 +1,7 @@
 # Maintaining terminus
 
-**New here?** [Run the local site](guides/development.md) and sign in as
-`you@u.nus.edu`. Look at the trip to UTown, then [follow its path through
+**New here?** [Run the local site](guides/development.md) as its test
+rider. Look at the trip to UTown, then [follow its path through
 the Worker](architecture.md). You can do both without a feed key.
 
 ## Change something

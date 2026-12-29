@@ -1,5 +1,7 @@
 # Remove the web sign-in challenge
 
+[Decision 0041](0041-no-email-addresses.md) removes the email form this check guarded.
+
 Turnstile could leave a user unable to sign in without explaining why.
 On the same phone a managed challenge took about 25 seconds. Verification
 also brought a third party onto the page and added a network trip. The

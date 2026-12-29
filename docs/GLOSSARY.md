@@ -322,7 +322,7 @@ Everything terminus keeps for one person: their profile, devices and today's tri
 _Avoid_: user (in copy), person
 
 **Anonymous account**:
-An account with no email, made when someone chooses to start without one, in an app or a browser.
+An account with no name or email behind it, made when someone starts, in an app or a browser. Every new account is one.
 _Avoid_: guest, anon user
 
 **Profile**:
@@ -337,25 +337,13 @@ _Avoid_: onboarding
 An app signed in to an account.
 _Avoid_: client, install, phone
 
-**Sign-in code**:
-The short code in a sign-in email, typed to sign in.
-_Avoid_: OTP, verification code, magic code
-
-**Sign-in link**:
-The link in a sign-in email. It opens a page whose Sign in button signs that browser in.
-_Avoid_: magic link
-
-**App sign-in**:
-An app's sign-in that the user approves from the email by typing the number the app shows.
-_Avoid_: device login, login request
-
 **Pairing**:
 Adding a device to an account from one already signed in, with a pairing code.
 _Avoid_: linking, pair (for stops)
 
 **Pairing code**:
 The short-lived code a signed-in device shows to let another join.
-_Avoid_: sign-in code
+_Avoid_: sign-in code, login code
 
 **API key**:
 A long-lived key an account makes to call the API from its own scripts.
@@ -390,8 +378,7 @@ Chinese. Place and service names (KR MRT, COM3, D2) stay English.
 leave 出发, board/catch 搭, get off 下车, stop 车站, bus 巴士, walk 步行,
 timetable 课表, class 课, favourite 收藏, Today 今天, Nearby 附近, widget
 小组件, Settings 设置, sign in 登录, sign out 退出登录, device 设备, pair 配对,
-sign-in code 验证码, pairing code 配对代码, expired (a code, link or request)
-失效, service 线路 (a drawn route line or walking directions 路线), timetabled
+pairing code 配对代码, expired (a code) 失效, service 线路 (a drawn route line or walking directions 路线), timetabled
 (a public bus's LTA timetable time) 估计, as for an estimate, home stop
 家附近的车站, shuttle 校园巴士, public bus 公共巴士, fare 车费, account 账户, trip 行程, location (the
 setting) 定位 (where you are 位置), crowding 拥挤程度 (low 低, medium 中,

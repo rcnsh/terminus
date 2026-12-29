@@ -32,6 +32,7 @@ that implements it. Add it to the relevant group here.
 - [0034 · Remove the web sign-in challenge](0034-the-website-has-no-human-check.md)
 - [0038 · Separate sign-in email allowances](0038-sign-in-emails-in-shares.md)
 - [0040 · Make browser requests name their account](0040-browser-requests-name-their-account.md)
+- [0041 · Hold no email addresses](0041-no-email-addresses.md)
 
 ## Screens and navigation
 

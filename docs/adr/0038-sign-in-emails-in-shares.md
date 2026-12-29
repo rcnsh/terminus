@@ -1,5 +1,7 @@
 # Reserve sign-in emails for existing accounts
 
+[Decision 0041](0041-no-email-addresses.md) supersedes this: no sign-in emails are sent.
+
 A single allowance let requests for new addresses stop everyone signing in.
 Separate the website and app budgets, then reserve room in each for people
 who already have accounts. The trade-off is that an app can reveal account
@@ -40,7 +42,7 @@ limits are checked in D1 in the same operation that stores the request.
 
 ## What counts against an inbox
 
-[Mail accounting](../../apps/api/src/accounts/mailshare.ts) tracks the
+Mail accounting tracks the
 typed address separately from the inbox so a refused alias cannot spend
 the inbox's whole allowance. Count time immediately before claiming,
 after reading the request body. Concurrent requests must share one claim.
@@ -61,8 +63,8 @@ The typed address still keeps its limit.
 
 ## Accepted limitations
 
-[Account disclosure tests](../../apps/api/test/account-told.test.js)
-document cases where replies can distinguish account status. These include
+Account disclosure tests document
+cases where replies can distinguish account status. These include
 a full share, different cooldowns between web and app and the boundary
 where `busy` changes. Timing at the boundary is also a risk. Keep that
 trade-off explicit when changing [request limits](../../apps/api/src/accounts/accounts.ts).
@@ -80,4 +82,4 @@ anonymous account first adds work without proving address ownership.
 Requiring every new user to start without email changes onboarding and
 leaves the same constraint when adding an address later.
 
-[Rollout and rollback](../operations/deployment.md#sign-in-emails)
+[Rollout and rollback](../operations/deployment.md#removal-of-email-sign-in)
