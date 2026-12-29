@@ -602,7 +602,8 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const planning = async (): Promise<TripPlan & { save?: boolean; drop?: boolean }> => {
     const stored = day?.plans?.[key];
     const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, lastSeenAt(at, stored), places, h12, stepOf(key));
-    const next = planOfLeave(busToCatch(fresh), located, dest.to);
+    const aimed = planOfLeave(busToCatch(fresh), located, dest.to);
+    const next = aimed?.leave && fresh.endWalk?.inLeave ? { ...aimed, walkOnS: fresh.endWalk.s } : aimed;
     const made = stored?.missed
       ? afterMiss(next && stored.located && sameBus(stored, next) ? { ...next, located: true } : next, stored.missed)
       : next;

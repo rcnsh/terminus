@@ -193,6 +193,42 @@ test('sitting in the lecture theatre counts as there, though its stop is 90 m aw
   assert.equal((await next(phone, `?to=LT11&${IN_LT11_88M_FROM_VENTUS}`)).arrived, true, 'the same place asked for by code');
 });
 
+test('on the bus to a room a walk from its stop, the time is when to get off, and the walk counts once', async () => {
+  const profile = { home: { stops: ['PGP'] }, manual: [{ ...cls(600, 'UTOWN', 'GEA1000 @ ERC'), venue: 'ERC-SR10' }] };
+  const t = await setup(profile);
+  const { leave, riding } = await seenRiding(t);
+  const roomAt = Date.parse(leave.arrive);
+  const offAt = Date.parse(riding.card.ride.arrive);
+  assert.ok(roomAt - offAt >= 60_000, 'the room is a walk on from the stop');
+  assert.equal(Date.parse(riding.timing.reachAt), roomAt, 'at the room when the leave-by said');
+  const [row] = (await (await t.call('/api/me/day', { token: t.phone })).json()).items;
+  assert.equal(row.onBus.arrive, riding.card.ride.arrive);
+  assert.equal(offAt, Date.parse(leave.board) + leave.rideS * 1000);
+});
+
+test('on a trip that changes buses to a room a walk on, the walk counts once, at the change and on the second bus', async () => {
+  const profile = { home: { stops: ['PGP'] }, manual: [{ ...cls(615, 'UTOWN', 'GEA1000 @ ERC'), venue: 'ERC-SR10' }] };
+  const t = await setup(profile, { feed: {} });
+  const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString().replace('.000Z', 'Z');
+  const change = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(35), arrive: time(54), alightCode: 'UTOWN', rideS: 900 };
+  const first = { svc: 'K', stop: 'PGP', stopCode: 'PGP', leave: time(28), board: time(30), arrive: time(33), alightCode: 'KV' };
+  const key = `${THU}:615:UTOWN`;
+  const plans = { [key]: { ...first, change, seen: true, walkOnS: 240 } };
+  await updateTrip(t.env, userOf(t.env), { plans, basis: { [key]: 0 } }, FROZEN_NOW);
+  const reached = [];
+  for (const [min, phase] of [
+    [34, 'waiting'],
+    [40, 'riding'],
+  ]) {
+    t.clock(FROZEN_NOW + min * 60_000);
+    const { card, arriveAt, timing } = await t.next(t.phone);
+    assert.deepEqual([card.phase, arriveAt], [phase, time(50)]);
+    reached.push(Date.parse(timing.reachAt) - Date.parse(arriveAt));
+  }
+  assert.ok(reached[0] > 0 && reached[0] < 300_000);
+  assert.equal(reached[0], reached[1]);
+});
+
 test('/api/me/signal: needs the Durable Object, a known kind, and a trip', async () => {
   const noTrips = await setup(PROFILE, { trips: false });
   assert.equal((await noTrips.signal(noTrips.phone, { kind: 'skipped' })).status, 503);

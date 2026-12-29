@@ -8,7 +8,7 @@ import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
 import { alongNear } from '../map/buses.ts';
-import { shortStop } from './format.ts';
+import { isoSeconds, shortStop } from './format.ts';
 import { inBackground, timed } from '../timing.ts';
 import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, SEED_REV, distrustDayRow, readsDayRows, writeDayRow } from './triprow.ts';
@@ -39,6 +39,7 @@ export interface Plan {
   crossS?: number;
   live?: string;
   missed?: Plan;
+  walkOnS?: number;
 }
 
 export const afterMiss = (made: Plan | null | undefined, missed: Plan): Plan | null => (made ? { ...made, missed } : null);
@@ -107,6 +108,12 @@ export function offStop(b: Plan): string | null {
   if (b.off) return b.off;
   const s = b.alightCode ? indexGraph(busGraph(b)).byCode.get(b.alightCode) : undefined;
   return s ? shortStop(s.name) : null;
+}
+
+export function toLastStop({ walkOnS, ...b }: Plan): Plan {
+  if (!walkOnS) return b;
+  const off = (iso: string | null) => (iso ? isoSeconds(Date.parse(iso) - walkOnS * 1000) : null);
+  return b.change ? { ...b, change: { ...b.change, arrive: off(b.change.arrive) } } : { ...b, arrive: off(b.arrive) };
 }
 
 export const tripEnd = (b: Plan): string | null => (b.change ? b.change.arrive : b.arrive);

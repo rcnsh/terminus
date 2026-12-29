@@ -1,5 +1,5 @@
 import type { MeAnswer } from '../types.ts';
-import { type Phase, type Plan, type TripRecord, afterMiss, rideDone, seenOnBus } from './trip.ts';
+import { type Phase, type Plan, type TripRecord, afterMiss, rideDone, seenOnBus, toLastStop } from './trip.ts';
 import { haversineM } from '../geo.ts';
 import { WALK } from '../config.ts';
 import { GRAPH } from './graph.ts';
@@ -303,7 +303,7 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
     const onSecond = (b: Plan) => Boolean(b.change?.board && c.reached(Date.parse(b.change.board)) && w.onBus(b.change, c.ms));
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
-      const on = await onBus(bus, w, c, look);
+      const on = await onBus(toLastStop(bus), w, c, look);
       if (on && 'missed' in on) return { kind: 'lost', phase: phaseFor(fresh, c, w) === 'waiting' ? 'waiting' : 'missed', bus: on.missed };
       if (on) return { kind: 'seen', on, seenNow, bus };
     }
@@ -353,6 +353,6 @@ const NO_BOARDS: Lookups = {
 };
 
 export async function rideNow(b: Plan, at: At, nowMs: number): Promise<Aboard | null> {
-  const on = await onBus(b, whereOf(at), noting(nowMs, new Map()), NO_BOARDS);
+  const on = await onBus(toLastStop(b), whereOf(at), noting(nowMs, new Map()), NO_BOARDS);
   return on && 'phase' in on ? on : null;
 }
