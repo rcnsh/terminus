@@ -67,7 +67,7 @@ cached answers and feed gates.
 | POST | `timelapse?minutes=N` | Name the stub's service date for the recorder, then advance and record fake buses. Count its calls with `feeds`. |
 | GET | `session` | Sign the browser in as the test rider and open the app |
 | POST | `session` | Create a test session for a debug client. Keep its token private. |
-| GET | `session?devices=…` | Sign the browser in on a new setup of that kind |
+| GET | `session?devices=…` | Sign the browser in on a new setup of that kind, except `watch` |
 | POST | `session?devices=…&platform=…` | Create that setup and reply with the token of one of its devices |
 | POST | `pair-code?devices=…&platform=…` | Create that setup and reply with a fresh code made by that device |
 | POST | `restore-ticket?devices=…&platform=…` | Create that setup and reply with a restore ticket of that phone |
