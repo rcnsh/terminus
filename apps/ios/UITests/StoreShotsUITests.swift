@@ -22,7 +22,7 @@ final class StoreShotsUITests: XCTestCase {
 
     func launch(sky: String = "dawn", token: String? = nil, extra: [String: String] = [:]) -> XCUIApplication {
         if extra["at"] == nil { place(1.2927, 103.7803) }
-        let fixed = ["TERMINUS_SKY": sky, "TERMINUS_TOKEN": token ?? stubSession().0, "TERMINUS_EMAIL": "you@u.nus.edu"]
+        let fixed = ["TERMINUS_SKY": sky, "TERMINUS_TOKEN": token ?? stubSession()]
         let app = XCUIApplication.terminus(lang: lang, theme: "light", extra: fixed.merging(extra.filter { $0.key != "at" }) { $1 })
         app.launch()
         XCTAssertTrue(tab(app, 0).waitForExistence(timeout: 15))
@@ -137,7 +137,7 @@ final class StoreShotsUITests: XCTestCase {
     }
 
     func test5OnTheBus() {
-        let token = stubSession().0
+        let token = stubSession()
         place(1.291765, 103.780419)
         stubPost("/__stub/at?t=2026-10-09T01:42:00Z")
         let app = launch(token: token, extra: ["at": "PGP"])

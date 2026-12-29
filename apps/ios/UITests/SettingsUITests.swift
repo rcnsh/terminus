@@ -6,8 +6,8 @@ final class SettingsUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        stubPost("/__stub/reset")
-        let (t, _) = stubSession()
+        stubFreshDay()
+        let t = stubSession()
         saved = apiJSON("GET", "/api/me/profile", token: t)
         token = t
     }
@@ -25,10 +25,9 @@ final class SettingsUITests: XCTestCase {
         let app = XCUIApplication.terminus(signedIn: signedIn, lang: lang, theme: theme, extra: extra)
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
-        let tab = app.tabBars.buttons.element(boundBy: 4)
-        XCTAssertTrue(tab.waitForExistence(timeout: 15))
-        tab.tap()
-        XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15))
+        app.settingsTab.tap()
+        XCTAssertTrue(app.buttons["settings.tile.account"].waitForExistence(timeout: 10))
         return app
     }
 
@@ -39,8 +38,8 @@ final class SettingsUITests: XCTestCase {
     }
 
     private func back(_ app: XCUIApplication) {
-        app.buttons["settings.back"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 5))
+        if app.buttons["settings.back"].exists { app.buttons["settings.back"].firstMatch.tap() }
+        XCTAssertTrue(app.buttons["settings.tile.account"].waitForExistence(timeout: 5))
     }
 
     private func walk(lang: String, theme: String) {
@@ -59,8 +58,8 @@ final class SettingsUITests: XCTestCase {
             }
             back(app)
         }
-        app.buttons["settings.account"].tap()
-        XCTAssertTrue(app.buttons["settings.signOut"].waitForExistence(timeout: 5))
+        tile(app, "account").tap()
+        XCTAssertTrue(app.buttons["settings.delete"].waitForExistence(timeout: 5))
         shot("settings-\(tag)-09-account", app)
         back(app)
         app.swipeUp()
@@ -209,6 +208,10 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         note.tap()
         note.typeText("The map could show the bus number bigger.")
+        let contact = app.textFields["feedback.contact"]
+        for _ in 0..<4 where !contact.isHittable { app.swipeUp() }
+        contact.tap()
+        contact.typeText("@bus_rider")
         shot("settings-feedback-typed", app)
         app.buttons["settings.feedbackSend"].tap()
         let thanks = app.staticTexts["Thanks. Your feedback was sent."]
@@ -268,29 +271,70 @@ final class SettingsUITests: XCTestCase {
         shot("settings-about-requests", app)
     }
 
-    func testSignOut() throws {
-        let app = open()
-        app.buttons["settings.account"].tap()
-        app.buttons["settings.signOut"].tap()
-        shot("settings-account-signout", app)
-        app.alerts.buttons["Sign out"].tap()
-        XCTAssertFalse(app.tabBars.firstMatch.waitForExistence(timeout: 3))
+    func testLeavingInEveryLook() throws {
+        for (lang, theme) in [("en", "light"), ("en", "dark"), ("zh", "light"), ("zh", "dark")] {
+            for devices in ["one", "several"] {
+                let tag = "\(devices)-\(lang)-\(theme)"
+                let app = open(lang: lang, theme: theme, signedIn: false, extra: ["TERMINUS_TOKEN": stubSession(devices: devices)])
+                shot("settings-\(tag)", app)
+                tile(app, "devices").tap()
+                XCTAssertTrue(app.buttons["settings.addDevice"].waitForExistence(timeout: 8))
+                sleep(1)
+                shot("devices-\(tag)", app)
+                back(app)
+                tile(app, "account").tap()
+                let delete = app.buttons["settings.delete"]
+                let unpair = app.buttons["settings.unpair"]
+                XCTAssertTrue(delete.waitForExistence(timeout: 5))
+                XCTAssertEqual(unpair.exists, devices == "several")
+                shot("leaving-\(tag)", app)
+                delete.tap()
+                XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+                sleep(1)
+                shot("leaving-delete-\(tag)", app)
+                app.alerts.buttons[lang == "zh" ? "取消" : "Cancel"].tap()
+                guard devices == "several" else {
+                    app.terminate()
+                    continue
+                }
+                unpair.tap()
+                let yes = app.alerts.buttons[lang == "zh" ? "取消配对" : "Unpair"]
+                XCTAssertTrue(yes.waitForExistence(timeout: 5))
+                sleep(1)
+                shot("leaving-unpair-\(tag)", app)
+                yes.tap()
+                XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 10))
+                shot("left-\(tag)", app)
+                app.terminate()
+            }
+        }
     }
 
-    func testAnonymous() throws {
-        let app = open(theme: nil, signedIn: false, extra: ["TERMINUS_TOKEN": stubAnonToken()])
-        shot("settings-anon-list", app)
-        app.buttons["settings.account"].tap()
-        XCTAssertTrue(app.buttons["settings.addEmail"].waitForExistence(timeout: 5))
-        shot("settings-anon-account", app)
-        app.buttons["settings.delete"].tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
-        shot("settings-anon-delete", app)
-        app.alerts.buttons["Cancel"].tap()
-        back(app)
-        tile(app, "devices").tap()
-        XCTAssertTrue(app.buttons["settings.addEmail"].waitForExistence(timeout: 5))
-        shot("settings-anon-devices", app)
+    func testPairingAgainReplacesTheTimetable() throws {
+        for (lang, theme) in [("en", "light"), ("zh", "dark")] {
+            let mine = stubSession(devices: "one")
+            let app = open(lang: lang, theme: theme, signedIn: false, extra: ["TERMINUS_TOKEN": mine])
+            tile(app, "devices").tap()
+            let pair = app.buttons["settings.pair"]
+            XCTAssertTrue(pair.waitForExistence(timeout: 8))
+            pair.tap()
+            let field = app.textFields["pair.code"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.typeText(pairCode(from: mine))
+            XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), "its own code says nothing")
+            sleep(1)
+            shot("pair-already-\(lang)-\(theme)", app)
+            app.alerts.buttons.firstMatch.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
+            field.typeText(stubPairCode())
+            let yes = app.alerts.buttons[lang == "zh" ? "替换并配对" : "Replace and pair"]
+            XCTAssertTrue(yes.waitForExistence(timeout: 10))
+            sleep(1)
+            shot("pair-replaces-\(lang)-\(theme)", app)
+            yes.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
+            app.terminate()
+        }
     }
 
     private var token: String?

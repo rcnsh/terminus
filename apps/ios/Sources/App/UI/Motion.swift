@@ -232,7 +232,7 @@ struct Drift: Transition {
 }
 
 struct Leaves: Transition {
-    enum Screen { case welcome, setup, tabs }
+    enum Screen { case welcome, setup, tabs, restoring }
 
     let screen: Screen
     var deep = false
@@ -256,7 +256,7 @@ struct Leaves: Transition {
                 .modifier(Away(on: gone, by: CGSize(width: 0, height: 16)))
                 .animation(Motion.out(200), value: phase)
                 .allowsHitTesting(!gone)
-        case .tabs:
+        case .tabs, .restoring:
             content
                 .opacity(gone ? 0 : 1)
                 .animation(Motion.calm, value: phase)
@@ -276,7 +276,7 @@ struct StepTaps {
 
 @MainActor
 final class ScreenTrail {
-    enum Screen { case welcome, setup, tabs }
+    enum Screen { case welcome, setup, tabs, restoring }
 
     static let fresh: TimeInterval = 2
     private var on: Screen?

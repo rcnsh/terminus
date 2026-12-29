@@ -15,7 +15,7 @@ private let (first, second) = ("first-token", "second-token")
         app.clearLocal()
         FakeServer.start(replies("A"))
         locate(at: fix(ago: 5))
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu") }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.until("the first card") { app.plan != nil && app.day != nil && !app.loading }
         await FakeServer.quiet()
         FakeServer.forget()
@@ -331,8 +331,8 @@ private let (first, second) = ("first-token", "second-token")
 
     func testAnEarlyReplyIsDroppedAfterThereAndBack() async {
         await openWithListHeld()
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
-        app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu", needsSetup: true)
+        app.signedIn(token: second, needsSetup: true)
+        app.signedIn(token: first, needsSetup: true)
         await land()
         XCTAssertNil(app.plan, "the session number, not only the token")
         XCTAssertNil(Shared.lastAnswer)
@@ -341,7 +341,7 @@ private let (first, second) = ("first-token", "second-token")
     func testALateRefusalOfTheFirstDoesNotSignTheSecondOut() async {
         await openHeld()
         FakeServer.reply(FakeServer.next, .init(status: 401, body: #"{"error":"unauthorized"}"#))
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        app.signedIn(token: second, needsSetup: true)
         FakeServer.release(FakeServer.next)
         await FakeServer.quiet()
         XCTAssertTrue(app.paired)
@@ -374,7 +374,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the first account's card asked for") { cards.count == 1 }
         await FakeServer.quiet()
         answerAs("B")
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         becomeActive()
         await FakeServer.until("the second account's card shown") { app.plan?.label == "B" }
         await FakeServer.quiet()
@@ -386,7 +386,7 @@ private let (first, second) = ("first-token", "second-token")
     func testANewAccountWaitingForSetupGetsItsCardAfterIt() async {
         comeBack()
         await FakeServer.quiet()
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        app.signedIn(token: second, needsSetup: true)
         answerAs("B")
         FakeServer.forget()
         app.setupDone(saves: nil)

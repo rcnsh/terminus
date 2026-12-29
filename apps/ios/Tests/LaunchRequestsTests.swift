@@ -14,7 +14,6 @@ import XCTest
         FakeServer.start(FakeServer.account)
         FakeServer.reply(FakeServer.day, .init(body: #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#))
         FakeServer.hold(FakeServer.next)
-        Shared.defaults.set("you@u.nus.edu", forKey: "email")
         Shared.defaults.set(false, forKey: "needsSetup")
         TokenStore.save("test-token")
         NotificationCenter.default.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)

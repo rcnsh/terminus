@@ -9,60 +9,70 @@ struct PairView: View {
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var still
 
+    private static let error = "error"
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text((onIPad ? L("Pair this iPad") : L("Pair this phone")))
-                    .font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Text(L("Type the code from a phone or computer that's already signed in."))
-                    .font(.body)
-                    .foregroundStyle(Color.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
-                tiles.padding(.top, 28).animation(nil, value: model.pairError)
-                if let e = model.pairError {
-                    Text(e)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.bad)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text((onIPad ? L("Pair this iPad") : L("Pair this phone")))
+                        .font(.largeTitle.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text(L("Type the code from a device that already has your timetable."))
+                        .font(.body)
+                        .foregroundStyle(Color.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 12)
-                        .accessibilityIdentifier("pair.error")
-                        .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
-                }
-                HStack(alignment: .top, spacing: 10) {
-                    WhereCard(icon: "iphone", title: L("On a phone"), how: L("Settings, then Add a device"))
-                    if let url = URL(string: Api.linkBase + "/account") {
-                        Link(destination: url) {
-                            WhereCard(
-                                icon: "safari", title: L("On the web"), how: L("%@/account, then Add a device", Api.siteHost), opens: true)
+                        .padding(.top, 6)
+                    tiles.padding(.top, 28).animation(nil, value: model.pairError)
+                    if let e = model.pairError {
+                        Text(e)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.bad)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 12)
+                            .accessibilityIdentifier("pair.error")
+                            .id(Self.error)
+                            .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
+                    }
+                    HStack(alignment: .top, spacing: 10) {
+                        WhereCard(icon: "iphone", title: L("On a phone"), how: L("Settings, Devices, then Add a device"))
+                        if let url = URL(string: Api.linkBase + "/account") {
+                            Link(destination: url) {
+                                WhereCard(
+                                    icon: "safari", title: L("On the web"), how: L("%@/account, then Add a device", Api.siteHost),
+                                    opens: true)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 24)
+                    if Scanner.hasCamera {
+                        Button {
+                            focused = false
+                            scanning = true
+                        } label: {
+                            Label(L("Scan the QR code"), systemImage: "qrcode.viewfinder")
+                        }
+                        .buttonStyle(.secondary)
+                        .padding(.top, 14)
+                        .accessibilityIdentifier("pair.scan")
                     }
                 }
-                .padding(.top, 24)
-                if Scanner.hasCamera {
-                    Button {
-                        focused = false
-                        scanning = true
-                    } label: {
-                        Label(L("Scan the QR code"), systemImage: "qrcode.viewfinder")
-                    }
-                    .buttonStyle(.secondary)
-                    .padding(.top, 14)
-                    .accessibilityIdentifier("pair.scan")
-                }
+                .column(gutter: 20)
+                .padding(.bottom, 16)
+                .animation(still ? nil : Motion.out(200), value: model.pairError)
             }
-            .column(gutter: 20)
-            .padding(.bottom, 16)
-            .animation(still ? nil : Motion.out(200), value: model.pairError)
+            .announced(model.pairError)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: model.pairError) { _, error in
+                guard error != nil else { return }
+                withAnimation(still ? nil : Motion.out(200)) { reader.scrollTo(Self.error, anchor: .bottom) }
+            }
         }
-        .announced(model.pairError)
-        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            Button(model.pairing ? L("Pairing…") : L("Pair")) { model.pair(code) }
+            Button(model.joining ? L("Pairing…") : L("Pair")) { model.check(code) }
                 .buttonStyle(.primary)
-                .disabled(code.count < SignInCode.length || model.pairing)
+                .disabled(code.count < PairCode.length || model.pairing)
                 .column(gutter: 20)
                 .padding(.vertical, 10)
                 .background(Color.page)
@@ -74,12 +84,13 @@ struct PairView: View {
             model.openPairing()
             focused = true
         }
+        .onDisappear { model.leavePairing() }
         .sheet(
             isPresented: $scanning,
             onDismiss: {
                 guard scanned else { return }
                 scanned = false
-                model.pair(code)
+                model.check(code)
             }
         ) {
             ScanSheet { found in
@@ -96,18 +107,18 @@ struct PairView: View {
                 text: Binding(
                     get: { code },
                     set: { new in
-                        let clean = SignInCode.edit(old: code, new: new)
-                        let full = clean.count == SignInCode.length && code.count < SignInCode.length
+                        let clean = PairCode.edit(old: code, new: new)
+                        let full = clean.count == PairCode.length && code.count < PairCode.length
                         code = clean
                         if model.pairError != nil { model.pairError = nil }
-                        if full { model.pair(clean) }
+                        if full { model.check(clean) }
                     })
             )
             .keyboardType(.asciiCapable)
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()
             .submitLabel(.go)
-            .onSubmit { model.pair(code) }
+            .onSubmit { model.check(code) }
             .focused($focused)
             .foregroundStyle(.clear)
             .tint(.clear)
@@ -116,7 +127,7 @@ struct PairView: View {
             .accessibilityIdentifier("pair.code")
             HStack(spacing: 7) {
                 let chars = Array(code)
-                ForEach(0..<SignInCode.length, id: \.self) { i in
+                ForEach(0..<PairCode.length, id: \.self) { i in
                     Flap(char: i < chars.count ? chars[i] : nil, current: focused && i == chars.count)
                         .frame(maxWidth: 56)
                 }
@@ -205,7 +216,7 @@ private struct ScanSheet: View {
                 switch access {
                 case .allowed:
                     Scanner { text in
-                        if let code = SignInCode.pairCode(scanned: text) {
+                        if let code = PairCode.scanned(text) {
                             found(code)
                         } else {
                             notOurs = true

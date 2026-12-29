@@ -33,9 +33,9 @@ struct OnboardingFlow: View {
             .padding(.top, 12)
             .padding(.bottom, 4)
             if model.stillMakingAccount {
-                SetupStatus(text: L("Still making your account…")).accessibilityIdentifier("setup.stillMaking")
+                SetupStatus(text: L("Still starting…")).accessibilityIdentifier("setup.stillMaking")
             }
-            if welcome.signingIn {
+            if welcome.joining {
                 SetupStatus(text: L("Pairing…")).accessibilityIdentifier("setup.pairing")
             } else if let why = welcome.pairError {
                 SetupStatus(text: why, color: .bad).accessibilityIdentifier("setup.pairError")

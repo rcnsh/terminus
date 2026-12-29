@@ -20,7 +20,7 @@ private let (first, second) = ("first-token", "second-token")
         replies[nearbyLine] = .init(body: #"{"stops":[{"stop":{"code":"PGP","name":"PGP"},"walkS":60,"board":[]}]}"#)
         FakeServer.start(replies)
         post(UIApplication.didBecomeActiveNotification)
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu") }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.quiet()
     }
 

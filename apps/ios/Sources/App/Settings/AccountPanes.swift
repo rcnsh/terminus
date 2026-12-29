@@ -2,24 +2,6 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
-@MainActor func settingsAddEmail() {
-    NotificationCenter.default.post(name: .settingsSignIn, object: nil)
-}
-
-private struct SettingsAddEmailGroup: View {
-    var title = L("Not signed in")
-    var hint = L("Add an email to back up your settings and use other devices.")
-
-    var body: some View {
-        SettingsGroup(title: title, hint: hint) {
-            Button(L("Add your email"), action: settingsAddEmail)
-                .buttonStyle(SettingsInkButtonStyle(full: true))
-                .padding(16)
-                .accessibilityIdentifier("settings.addEmail")
-        }
-    }
-}
-
 struct SettingsDevicesPane: View {
     let model: SettingsModel
     @Environment(AppModel.self) private var app
@@ -31,10 +13,7 @@ struct SettingsDevicesPane: View {
             .onChange(of: WatchLink.shared.watch) { _, _ in Task { await model.loadDevices() } }
     }
 
-    static func canRemove(_ d: Device, email: String?) -> Bool { email != nil || d.current != true }
-
     @ViewBuilder private var devices: some View {
-        if app.email == nil { SettingsAddEmailGroup() }
         list
             .alert(
                 removing.map { L("Remove %@?", $0.name ?? settingsPlatformName($0) ?? L("this device")) } ?? "",
@@ -44,11 +23,10 @@ struct SettingsDevicesPane: View {
                 Button(L("Cancel"), role: .cancel) {}
             } message: { d in
                 Text(
-                    d.current == true
-                        ? (onIPad ? L("This iPad will be signed out.") : L("This phone will be signed out."))
-                        : L("It will be signed out."))
+                    model.devices?.contains { $0.phone == d.id } == true
+                        ? L("It and its Apple Watch will stop showing your timetable.") : L("It will stop showing your timetable."))
             }
-        if app.email != nil {
+        VStack(spacing: 10) {
             Button(L("Add a device")) { model.newPairCode() }
                 .buttonStyle(SettingsInkButtonStyle(full: true))
                 .disabled(model.busy)
@@ -56,11 +34,14 @@ struct SettingsDevicesPane: View {
                 .sheet(isPresented: Binding(get: { model.pairCode != nil }, set: { if !$0 { model.closePairCode() } })) {
                     if let code = model.pairCode { SettingsPairCodeSheet(code: code) { model.closePairCode() }.centredSheet() }
                 }
+            Button(L("Pair with a code")) { model.path.append(.pair) }
+                .buttonStyle(SecondaryButtonStyle(full: true))
+                .accessibilityIdentifier("settings.pair")
         }
     }
 
     @ViewBuilder private var list: some View {
-        if let devices = model.devices {
+        if let devices = model.devices.map(settingsInOrder) {
             if !devices.isEmpty {
                 SettingsGroup(title: L("Your devices")) {
                     ForEach(Array(devices.enumerated()), id: \.element.id) { i, d in
@@ -114,9 +95,9 @@ struct SettingsDevicesPane: View {
                 SettingsHint([settingsPlatformName(d), used(d)].compactMap { $0 }.joined(separator: " · "))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if Self.canRemove(d, email: app.email) { QuietRemove(says: L("Remove %@", name)) { removing = d } }
+            if d.current != true { QuietRemove(says: L("Remove %@", name)) { removing = d } }
         }
-        .padding(.leading, 16)
+        .padding(.leading, d.watch == true ? 44 : 16)
         .padding(.trailing, 8)
         .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
@@ -149,7 +130,7 @@ struct SettingsWatchGroup: View {
                 title: L("Apple Watch"),
                 hint: !link.installed
                     ? L("Install terminus on your watch first, from the Watch app on this phone.")
-                    : link.result ?? L("Signs in terminus on your Apple Watch to this account. It works without your phone after that.")
+                    : link.result ?? L("Shows your timetable on your Apple Watch, even without your phone nearby.")
             ) {
                 Button {
                     if let t = app.token { link.setUp(token: t) }
@@ -262,33 +243,12 @@ func pairingQR(_ text: String) -> UIImage? {
 struct SettingsAccountPane: View {
     let model: SettingsModel
     @Environment(AppModel.self) private var app
-    @State private var confirmSignOut = false
-    @State private var confirmDelete = false
     @State private var exporting = false
     @State private var export: SettingsExportDocument?
     @AppStorage(CrashReporter.key) private var sendCrashReports = true
 
     var body: some View {
-        if let email = app.email {
-            SettingsGroup(title: L("Signed in")) {
-                HStack(spacing: 12) {
-                    AccountInitial(email: email, size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(email).fontWeight(.medium).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
-                        if let d = model.devices { SettingsHint(settingsDeviceCount(d.count)) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(L("Sign out")) { confirmSignOut = true }
-                        .buttonStyle(ChipButtonStyle())
-                        .accessibilityIdentifier("settings.signOut")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-            }
-        } else {
-            SettingsAddEmailGroup()
-        }
-        SettingsGroup(title: L("Your data")) {
+        SettingsGroup {
             SettingLink(title: exporting ? L("Preparing your data…") : L("Download my data"), id: "settings.export") {
                 guard !exporting else { return }
                 exporting = true
@@ -297,43 +257,33 @@ struct SettingsAccountPane: View {
                     exporting = false
                 }
             }
-            if app.email != nil {
-                GroupDivider()
-                SettingLink(title: L("Manage account"), away: true) {
-                    openInSafari("\(Api.linkBase)/account")
-                }
-            }
             GroupDivider()
             SettingSwitch(
                 label: L("Send crash and performance reports"), sub: L("Excludes your identity and location."), isOn: $sendCrashReports,
                 id: "settings.crashReports")
         }
         SettingsGroup {
-            if app.email == nil {
-                SettingLink(title: L("Delete account"), color: .bad, id: "settings.delete") { confirmDelete = true }
-            } else {
-                SettingLink(title: L("Delete account"), away: true, color: .bad, id: "settings.delete") {
-                    openInSafari("\(Api.linkBase)/account/#account")
+            if app.sharesTimetable {
+                SettingLink(title: onIPad ? L("Unpair this iPad") : L("Unpair this phone"), color: .bad, id: "settings.unpair") {
+                    model.askToLeave(deleting: false)
                 }
+                GroupDivider()
             }
+            SettingLink(title: L("Delete my data"), color: .bad, id: "settings.delete") { model.askToLeave(deleting: true) }
         }
-        .alert((onIPad ? L("Sign out of this iPad?") : L("Sign out of this phone?")), isPresented: $confirmSignOut) {
-            Button(L("Sign out"), role: .destructive) { model.signOut() }
+        .disabled(model.busy)
+        .alert(
+            model.leaving.map(Self.title) ?? "",
+            isPresented: Binding(get: { model.leaving != nil }, set: { if !$0 { model.leaving = nil } }), presenting: model.leaving
+        ) { way in
+            if way == .unpair {
+                Button(L("Unpair"), role: .destructive) { model.unpair() }
+            } else {
+                Button(L("Delete"), role: .destructive) { model.deleteAccount() }
+            }
             Button(L("Cancel"), role: .cancel) {}
-        } message: {
-            Text(
-                L(
-                    "The app and widget will stop showing your timetable. Your account and settings are kept; sign in again with %@.",
-                    app.email ?? ""))
-        }
-        .alert(L("Delete your account?"), isPresented: $confirmDelete) {
-            Button(L("Delete"), role: .destructive) { model.deleteAccount() }
-            Button(L("Cancel"), role: .cancel) {}
-        } message: {
-            Text(
-                L(
-                    "This deletes your timetable, favourites and settings on all your devices. This cannot be undone."
-                ))
+        } message: { way in
+            Text(Self.message(way))
         }
         .fileExporter(
             isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }), document: export, contentType: .json,
@@ -341,6 +291,21 @@ struct SettingsAccountPane: View {
         ) { result in
             if case .success = result { model.say(L("Your data was saved.")) }
             export = nil
+        }
+    }
+
+    static func title(_ way: SettingsModel.Leaving) -> String {
+        switch way {
+        case .unpair: onIPad ? L("Unpair this iPad?") : L("Unpair this phone?")
+        case .delete: L("Delete my data?")
+        }
+    }
+
+    static func message(_ way: SettingsModel.Leaving) -> String {
+        switch way {
+        case .unpair: L("Your timetable stays on your other devices. Pair again with a code from one of them.")
+        case .delete(others: true): L("This deletes your timetable, favourites and settings on all your devices. This cannot be undone.")
+        case .delete: L("This deletes your timetable, favourites and settings. This cannot be undone.")
         }
     }
 }
@@ -357,20 +322,22 @@ struct SettingsFeedbackPane: View {
     let model: SettingsModel
     @Environment(AppModel.self) private var app
     @State private var note = ""
+    @State private var contact = ""
     @State private var sending = false
     @State private var result: String?
     @State private var sent = false
     @State private var left = ""
     @FocusState private var focused: Bool
+    @FocusState private var contactFocused: Bool
 
     static let limit = 1000
     static let near = 900
     static func length(_ s: String) -> Int { s.utf16.count }
     static func clipped(_ s: String) -> String { clippedUTF16(s, limit) }
 
-    static func send(_ note: Binding<String>, with model: SettingsModel) async -> String? {
+    static func send(_ note: Binding<String>, contact: String = "", with model: SettingsModel) async -> String? {
         let sent = note.wrappedValue
-        let failure = await model.sendFeedback(sent)
+        let failure = await model.sendFeedback(sent, contact: contact)
         if failure == nil { note.wrappedValue = left(note.wrappedValue, after: sent) }
         return failure
     }
@@ -381,26 +348,10 @@ struct SettingsFeedbackPane: View {
     }
 
     var body: some View {
-        if let email = app.email {
-            compose(email)
-        } else {
-            SettingsAddEmailGroup(title: L("Add your email to send feedback"), hint: L("So we can reply."))
-        }
-    }
-
-    private func compose(_ email: String) -> some View {
         let n = Self.length(note)
         let canSend = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending
         return VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    Text(L("From")).foregroundStyle(Color.muted)
-                    Text(email).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: 48)
-                GroupDivider(inset: 0)
                 ZStack(alignment: .topLeading) {
                     if note.isEmpty {
                         Text(L("Ideas or problems"))
@@ -424,6 +375,8 @@ struct SettingsFeedbackPane: View {
                         .accessibilityIdentifier("settings.feedbackNote")
                 }
                 GroupDivider(inset: 0)
+                ContactField(contact: $contact, inset: EdgeInsets(top: 13, leading: 16, bottom: 13, trailing: 16), focused: $contactFocused)
+                GroupDivider(inset: 0)
                 HStack {
                     Text(verbatim: "\(n) / \(Self.limit)")
                         .font(.footnote.monospacedDigit())
@@ -433,9 +386,9 @@ struct SettingsFeedbackPane: View {
                     Button(sending ? L("Sending…") : L("Send")) {
                         sending = true
                         result = nil
-                        focused = false
+                        (focused, contactFocused) = (false, false)
                         Task {
-                            result = await Self.send($note, with: model)
+                            result = await Self.send($note, contact: contact, with: model)
                             sent = result == nil
                             if sent { left = note }
                             sending = false

@@ -92,7 +92,7 @@ calls. Check `curl -fsS http://127.0.0.1:8787/` on the host first.
 | iPhone debug variables | Scenario |
 | --- | --- |
 | `TERMINUS_API_BASE`, `TERMINUS_RESET=1` | Local server URL and a fresh install |
-| `TERMINUS_TOKEN`, `TERMINUS_EMAIL` | Start signed in with a stub session |
+| `TERMINUS_TOKEN`, `TERMINUS_TICKET` | Start with a stub session, or with a restore ticket a backup brought |
 | `TERMINUS_LANG`, `TERMINUS_THEME`, `TERMINUS_SKY` | `en/zh/auto`, `light/dark`, `night/dawn/day/golden/dusk` |
 | `TERMINUS_NEW_TO_NUS`, `TERMINUS_ALERTS`, `TERMINUS_LIVE` | New student, leave alerts or Live Activity |
 | `TERMINUS_SLOW=5` | Make [setup's moves](motion.md) five times as long to record and read frame by frame |

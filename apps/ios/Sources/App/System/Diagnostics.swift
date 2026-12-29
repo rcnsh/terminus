@@ -14,7 +14,6 @@ enum Diagnostics {
         var server: String
         var skewS: TimeInterval
         var signedIn: Bool
-        var anonymous: Bool
         var notifications: Bool?
         var leaveAlerts: Bool
         var liveActivity: Bool
@@ -58,7 +57,6 @@ enum Diagnostics {
             server: Api.base,
             skewS: ServerClock.skew,
             signedIn: app.paired,
-            anonymous: app.anonymous,
             notifications: notifications,
             leaveAlerts: TripPrefs.leaveAlerts,
             liveActivity: TripPrefs.liveActivity && LiveTrip.allowed,
@@ -87,7 +85,7 @@ enum Diagnostics {
         line("at", stamp(now))
         line("server", f.server)
         line("clock", skew(f.skewS))
-        line("signed in", !f.signedIn ? "no" : f.anonymous ? "anonymous" : "yes")
+        line("signed in", yes(f.signedIn))
         line("notifications", yes(f.notifications))
         line("leave alerts", yes(f.leaveAlerts))
         line("live activity", yes(f.liveActivity))

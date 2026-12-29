@@ -9,7 +9,7 @@ import XCTest
         app.clearLocal()
         FakeServer.start(FakeServer.account)
         FakeServer.hold(FakeServer.next)
-        app.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        app.signedIn(token: "test-token")
         await FakeServer.until("the card is asked for") { FakeServer.asked.contains(FakeServer.next) }
     }
 
@@ -37,7 +37,7 @@ import XCTest
 
     func testTwoLoadsAtOnceAskForTheDayOnce() async {
         await FakeServer.until("the day") { self.app.day != nil }
-        app.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        app.signedIn(token: "test-token")
         FakeServer.forget()
         for _ in 0..<3 { Task { await app.load(restart: true) } }
         await FakeServer.until("the day") { self.app.day != nil }

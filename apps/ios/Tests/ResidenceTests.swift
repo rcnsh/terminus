@@ -131,14 +131,14 @@ final class ResidenceInProfileTests: XCTestCase {
         XCTAssertNil(setup.locating)
         await whileLooking(gps, setup.pickNearest) {}
         XCTAssertEqual(setup.homeStops, [near])
-        _ = await setup.prepareSignIn()
+        _ = await setup.haveAccount()
         await FakeServer.quiet()
     }
 
     func testANearestStopFoundDuringAnImportIsNotSaidToBePicked() async {
         let line = "POST /api/me/import"
         let setup = start()
-        _ = await setup.prepareSignIn()
+        _ = await setup.haveAccount()
         let before = setup.homeStops
         FakeServer.hold(line)
         setup.link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"

@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 enum SettingsPage: Hashable {
-    case trips, timetable, favourites, notifications, language, appearance, devices, account, feedback, about, sources, licences
+    case trips, timetable, favourites, notifications, language, appearance, devices, pair, account, feedback, about, sources, licences
     case licence(Licence)
 
     var title: String {
@@ -14,7 +14,8 @@ enum SettingsPage: Hashable {
         case .language: L("Language and time")
         case .appearance: L("Appearance")
         case .devices: L("Devices")
-        case .account: L("Account")
+        case .pair: L("Pair with a code")
+        case .account: L("Your data")
         case .feedback: L("Send feedback")
         case .about: L("About")
         case .sources: L("Data sources")
@@ -67,6 +68,12 @@ final class SettingsModel {
 
     var pairCode: String?
 
+    enum Leaving: Equatable {
+        case unpair
+        case delete(others: Bool)
+    }
+    var leaving: Leaving?
+
     let nearestStop = NearestStop()
 
     private var app: AppModel { AppModel.shared }
@@ -79,7 +86,7 @@ final class SettingsModel {
         s.onRejected = { [weak self] token in
             guard let self, token == self.app.token else { return }
             self.reset()
-            self.app.rejected(token, reason: signedOutHere)
+            self.app.rejected(token)
         }
         s.onSaved = { [weak self] saved, before in
             guard let self else { return }
@@ -132,8 +139,7 @@ final class SettingsModel {
             let m = try await Api(token: token).me()
             guard token == app.token else { return }
             if mine > meShown { (me, meShown) = (m, mine) }
-            app.email = m.email
-            app.anonymous = m.anonymous == true || m.email == nil
+            app.devices = m.devices
         } catch {
             _ = rejected(error, token)
         }
@@ -181,6 +187,7 @@ final class SettingsModel {
             let d = try await Api(token: token).devices()
             guard app.session == session else { return }
             devices = d
+            app.devices = settingsCounted(d)
         } catch {
             failed(error, token)
         }
@@ -198,6 +205,7 @@ final class SettingsModel {
         sharedLink = nil
         unplaced = []
         pairCode = nil
+        leaving = nil
         nearestStop.cancel()
         message = nil
         undo = nil
@@ -296,8 +304,7 @@ final class SettingsModel {
                 meShown = meAsked
                 if let m = me {
                     me = Me(
-                        email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: r.needsReimport,
-                        term: r.term)
+                        devices: m.devices, onboarding: m.onboarding, needsReimport: r.needsReimport, term: r.term)
                 } else {
                     Task { await loadMe() }
                 }
@@ -361,18 +368,39 @@ final class SettingsModel {
             do {
                 try await Api(token: token).removeDevice(d.id)
                 guard app.session == session else { return }
-                if d.current == true {
-                    signedOut()
-                } else {
-                    await loadDevices()
-                }
+                await loadDevices()
             } catch {
                 failed(error, token)
             }
         }
     }
 
-    func signOut() {
+    func askToLeave(deleting: Bool) {
+        guard let token = app.token, !busy else { return }
+        busy = true
+        let session = app.session
+        Task {
+            defer { if app.session == session { busy = false } }
+            do {
+                let count = try await Api(token: token).me().devices
+                guard app.session == session else { return }
+                app.devices = count
+            } catch let e as ApiError where deleting && e.updateRequired {
+                guard app.session == session else { return }
+            } catch {
+                return failed(error, token)
+            }
+            if deleting {
+                leaving = .delete(others: app.devices != 1)
+            } else if app.sharesTimetable {
+                leaving = .unpair
+            } else {
+                say(onIPad ? L("Only this iPad has your timetable now.") : L("Only this phone has your timetable now."))
+            }
+        }
+    }
+
+    func unpair() {
         reset()
         app.signOut()
     }
@@ -406,10 +434,12 @@ final class SettingsModel {
         }
     }
 
-    func sendFeedback(_ note: String) async -> String? {
+    func sendFeedback(_ note: String, contact: String = "") async -> String? {
         guard let token = app.token else { return nil }
         do {
-            try await Api(token: token).feedback(note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+            try await Api(token: token).feedback(
+                note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+                contact: contact.trimmingCharacters(in: .whitespacesAndNewlines))
             return nil
         } catch {
             if rejected(error, token) { return nil }
@@ -458,7 +488,7 @@ final class SettingsModel {
         guard let e = error as? ApiError, e.status == 401 else { return false }
         guard token == app.token else { return true }
         reset()
-        app.rejected(token, reason: signedOutHere)
+        app.rejected(token)
         return true
     }
 }

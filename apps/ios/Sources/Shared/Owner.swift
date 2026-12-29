@@ -4,6 +4,8 @@ import Foundation
 struct Owner {
     static let files = Owner(key: "kept.for")
     static let account = Owner(key: "account.for")
+    static let ticket = Owner(key: "ticket.for")
+    static let untried = Owner(key: "untried.for")
 
     let key: String
 
@@ -15,6 +17,8 @@ struct Owner {
         guard let marked else { return true }
         return TokenStore.read().map(Self.name) == marked
     }
+
+    func names(_ token: String) -> Bool { marked == Self.name(token) }
 
     func set(_ token: String) { Shared.defaults.set(Self.name(token), forKey: key) }
 

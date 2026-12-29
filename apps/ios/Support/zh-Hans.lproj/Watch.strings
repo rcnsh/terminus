@@ -2,6 +2,7 @@
 "In Settings, Devices, tap Set up your watch." = "在“设置”的“设备”里，轻点“设置你的手表”。";
 "Open terminus on your iPhone" = "在 iPhone 上打开 terminus";
 "Open terminus on your iPhone to set up your watch" = "在 iPhone 上打开 terminus 来设置你的手表";
-"Sign out of this watch?" = "在这块手表上退出登录？";
-"Signing in…" = "正在登录…";
-"Signs out this watch only." = "只在这块手表上退出登录。";
+"Setting up…" = "正在设置…";
+"Unpair this watch" = "取消配对这块手表";
+"Unpair this watch?" = "取消配对这块手表？";
+"Your timetable stays on your iPhone." = "你的课表会保留在 iPhone 上。";

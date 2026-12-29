@@ -3,7 +3,7 @@ import SwiftUI
 struct TargetsList: View {
     @Environment(WatchModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var confirmSignOut = false
+    @State private var confirmUnpair = false
 
     var body: some View {
         List {
@@ -13,14 +13,14 @@ struct TargetsList: View {
                 ForEach(model.places, id: \.key) { p in row(.place(key: p.key, label: p.label)) }
             }
             Section {
-                Button(L("Sign out"), role: .destructive) { confirmSignOut = true }
-                    .accessibilityIdentifier("signOut")
+                Button(L("Unpair this watch"), role: .destructive) { confirmUnpair = true }
+                    .accessibilityIdentifier("unpair")
             } footer: {
-                Text(L("Signs out this watch only.")).font(.footnote)
+                Text(L("Your timetable stays on your iPhone.")).font(.footnote)
             }
         }
-        .confirmationDialog(L("Sign out of this watch?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button(L("Sign out"), role: .destructive) {
+        .confirmationDialog(L("Unpair this watch?"), isPresented: $confirmUnpair, titleVisibility: .visible) {
+            Button(L("Unpair"), role: .destructive) {
                 model.signOut()
                 dismiss()
             }

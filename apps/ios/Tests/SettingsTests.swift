@@ -636,7 +636,7 @@ private actor SaveGate {
         FakeServer.fail(save, nil)
         FakeServer.reply(FakeServer.profile, account(in: was))
         FakeServer.forget()
-        AppModel.shared.signedIn(token: "next-token", anonymous: false, email: "b@u.nus.edu")
+        AppModel.shared.signedIn(token: "next-token")
         await model.refresh()
         await FakeServer.quiet()
         XCTAssertEqual(Prefs.shared.lang, was)

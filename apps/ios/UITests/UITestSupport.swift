@@ -14,12 +14,17 @@ extension XCUIApplication {
         if let theme { app.launchEnvironment["TERMINUS_THEME"] = theme }
         if signedIn {
             stubPost("/__stub/class?in=50")
-            let (token, email) = stubSession()
-            app.launchEnvironment["TERMINUS_TOKEN"] = token
-            app.launchEnvironment["TERMINUS_EMAIL"] = email
+            app.launchEnvironment["TERMINUS_TOKEN"] = stubSession()
         }
         for (k, v) in extra { app.launchEnvironment[k] = v }
+        if ProcessInfo.processInfo.environment["TERMINUS_TURN"] == "1" { XCUIDevice.shared.orientation = .landscapeLeft }
         return app
+    }
+
+    var settingsTab: XCUIElement {
+        let bar = tabBars.firstMatch
+        if bar.exists { return bar.buttons.element(boundBy: 4) }
+        return buttons.matching(NSPredicate(format: "label IN {'Settings', '设置'}")).firstMatch
     }
 }
 
@@ -46,21 +51,44 @@ func stubFetch(_ req: URLRequest) -> Data {
     return box.data
 }
 
-func stubSession() -> (String, String) {
-    struct R: Decodable {
-        let token: String
-        let email: String
-    }
-    var req = URLRequest(url: URL(string: stub + "/__stub/session")!)
+private func stubMade(_ path: String, _ key: String) -> String {
+    var req = URLRequest(url: URL(string: stub + path)!)
     req.httpMethod = "POST"
-    guard let out = try? JSONDecoder().decode(R.self, from: stubFetch(req)) else { fatalError("the dev stub isn't answering at \(stub)") }
-    return (out.token, out.email)
+    guard let out = try? JSONSerialization.jsonObject(with: stubFetch(req)) as? [String: Any], let made = out[key] as? String else {
+        fatalError("the dev stub isn't answering at \(stub)")
+    }
+    return made
 }
 
-func stubAnonToken() -> String {
-    let t = apiJSON("POST", "/api/auth/anon", token: nil, body: ["name": "iPhone", "platform": "ios"])?["token"] as? String ?? ""
-    apiJSON("PUT", "/api/me/profile", token: t, body: ["home": ["stops": ["PGP"]], "seen": ["onboarding"]])
-    return t
+func stubSession(devices: String? = nil) -> String {
+    stubMade("/__stub/session" + (devices.map { "?platform=ios&devices=\($0)" } ?? ""), "token")
+}
+
+func restoreTicket(devices: String = "several") -> String {
+    stubMade("/__stub/restore-ticket?platform=ios&devices=\(devices)", "ticket")
+}
+
+func stubPairCode() -> String { stubMade("/__stub/pair-code?platform=web&devices=several", "code") }
+
+func pairCode(from token: String) -> String {
+    apiJSON("POST", "/api/me/pair-code", token: token, body: [:])?["code"] as? String ?? ""
+}
+
+func pairedDevice(with token: String) -> String {
+    let body = ["code": pairCode(from: token), "name": "Pixel 9", "platform": "android"]
+    return apiJSON("POST", "/api/pair", token: nil, body: body)?["token"] as? String ?? ""
+}
+
+func removeEveryOtherDevice(than token: String) {
+    let list = apiJSON("GET", "/api/me/devices", token: token)?["devices"] as? [[String: Any]] ?? []
+    for d in list where d["current"] as? Bool != true {
+        if let id = d["id"] as? String { apiJSON("DELETE", "/api/me/devices/\(id)", token: token) }
+    }
+}
+
+func stubFreshDay() {
+    stubPost("/__stub/reset")
+    stubPost("/__stub/class?in=50")
 }
 
 func stubPost(_ path: String) {
@@ -71,7 +99,8 @@ func stubPost(_ path: String) {
 
 extension XCTestCase {
     @MainActor func shot(_ name: String, _ app: XCUIApplication) {
-        let s = app.screenshot()
+        let turned = XCUIDevice.shared.orientation.isLandscape
+        let s = turned ? XCUIScreen.main.screenshot() : app.screenshot()
         let a = XCTAttachment(screenshot: s)
         a.name = name
         a.lifetime = .keepAlways

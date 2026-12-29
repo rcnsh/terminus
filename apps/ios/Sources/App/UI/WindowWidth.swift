@@ -190,19 +190,3 @@ private struct FitsContent: PresentationSizing {
         return ProposedViewSize(width: columnWidth, height: size.height)
     }
 }
-
-struct SheetScroll<Content: View>: View {
-    @ViewBuilder var content: Content
-    @Environment(\.windowWidth) private var width
-
-    var body: some View {
-        if width == .narrow {
-            ScrollView { content }
-        } else {
-            ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
-            }
-        }
-    }
-}

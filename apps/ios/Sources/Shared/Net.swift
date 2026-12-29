@@ -106,7 +106,8 @@ enum Quiet {
 
     static func scope(_ path: String) -> Scope {
         if path == "/api/auth/anon" { return .anon }
-        return path.hasPrefix("/api/pair") || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/") ? .signIn : .app
+        return path.hasPrefix("/api/pair") || path == "/api/restore" || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/")
+            ? .signIn : .app
     }
 
     static func until(_ scope: Scope) -> Date {

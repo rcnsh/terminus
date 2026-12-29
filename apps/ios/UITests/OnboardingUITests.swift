@@ -4,7 +4,7 @@ import XCTest
 final class OnboardingUITests: XCTestCase {
     nonisolated override func setUp() {
         continueAfterFailure = false
-        stubPost("/__stub/reset")
+        stubFreshDay()
     }
 
     nonisolated override func tearDown() {
@@ -24,11 +24,11 @@ final class OnboardingUITests: XCTestCase {
     func testLanguageSwitchRedrawsInChinese() {
         let app = XCUIApplication.terminus(lang: "en")
         app.launch()
-        XCTAssertTrue(app.buttons["Get started"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
         app.buttons["welcome.lang.zh"].tap()
         XCTAssertTrue(app.buttons["开始"].waitForExistence(timeout: 5))
         app.buttons["welcome.lang.en"].tap()
-        XCTAssertTrue(app.buttons["Get started"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 5))
     }
 
     func testATapSkipsTheFirstLaunchAndTheNextOpeningIsStill() {
@@ -57,8 +57,8 @@ final class OnboardingUITests: XCTestCase {
             let back = app.buttons["setup.back"]
             XCTAssertTrue(back.waitForExistence(timeout: 10))
             back.tap()
-            XCTAssertTrue(app.buttons["welcome.signIn"].waitForExistence(timeout: 5))
-            XCTAssertEqual(app.buttons["welcome.start"].label, lang == "en" ? "Get started" : "开始")
+            XCTAssertTrue(app.buttons["welcome.pair"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.buttons["welcome.start"].label, lang == "en" ? "Start" : "开始")
             start(app)
             XCTAssertTrue(app.buttons["home.PGP"].waitForExistence(timeout: 10))
             app.buttons["home.PGP"].tap()
@@ -94,7 +94,7 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(app.steppers["home.walk"].waitForExistence(timeout: 5))
     }
 
-    func testGetStartedThroughSetup() {
+    func testStartThroughSetup() {
         let app = XCUIApplication.terminus(lang: "en", theme: "light")
         app.launch()
         start(app)
@@ -199,69 +199,6 @@ final class OnboardingUITests: XCTestCase {
         shot("setup-2-classes-error-back", app)
     }
 
-    func testSignInWithTheCode() {
-        let app = XCUIApplication.terminus(lang: "en", theme: "light")
-        app.launch()
-        XCTAssertTrue(app.buttons["welcome.signIn"].waitForExistence(timeout: 10))
-        app.buttons["welcome.signIn"].tap()
-        let email = app.textFields["signIn.email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["signIn.action"].isEnabled)
-        email.typeText("you@u")
-        XCTAssertFalse(app.buttons["signIn.action"].isEnabled, "not an address yet")
-        email.typeText(".nus.edu")
-        shot("signin-1-email", app)
-        let before = logLines()
-        app.buttons["signIn.action"].tap()
-        let field = app.textFields["signIn.code"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        let (code, _) = signInEmail(after: before)
-        shot("signin-2-waiting", app)
-        field.typeText(code == "222222" ? "333333" : "222222")
-        XCTAssertTrue(app.staticTexts["signIn.message"].waitForExistence(timeout: 10))
-        shot("signin-3-wrong-code", app)
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
-        field.typeText(code)
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
-    }
-
-    func testSignInApprovedFromTheEmail() {
-        let app = XCUIApplication.terminus(lang: "zh", theme: "dark")
-        app.launch()
-        XCTAssertTrue(app.buttons["welcome.signIn"].waitForExistence(timeout: 10))
-        app.buttons["welcome.signIn"].tap()
-        let email = app.textFields["signIn.email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 5))
-        email.typeText("new\(Int.random(in: 10_000...99_999))@u.nus.edu")
-        let before = logLines()
-        app.buttons["signIn.action"].tap()
-        let match = app.descendants(matching: .any).matching(identifier: "signIn.match").firstMatch
-        XCTAssertTrue(match.waitForExistence(timeout: 10))
-        dismissKeyboard(app)
-        shot("signin-zh-dark-waiting", app)
-        let (_, link) = signInEmail(after: before)
-        let number = match.label.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
-        approve(link: link, number: number)
-        XCTAssertTrue(app.descendants(matching: .any)["setup.progress"].waitForExistence(timeout: 15))
-        shot("signin-zh-dark-then-setup", app)
-    }
-
-    func testDifferentEmailAndBack() {
-        let app = XCUIApplication.terminus(lang: "en")
-        app.launch()
-        XCTAssertTrue(app.buttons["welcome.signIn"].waitForExistence(timeout: 10))
-        app.buttons["welcome.signIn"].tap()
-        let email = app.textFields["signIn.email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 5))
-        email.typeText("other\(Int.random(in: 10_000...99_999))@u.nus.edu")
-        app.buttons["signIn.action"].tap()
-        XCTAssertTrue(app.buttons["Use a different email"].waitForExistence(timeout: 10))
-        app.buttons["Use a different email"].tap()
-        XCTAssertTrue(app.textFields["signIn.email"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 5))
-    }
-
     func testPairWithACode() {
         let app = XCUIApplication.terminus(lang: "en", theme: "light")
         app.launch()
@@ -283,10 +220,17 @@ final class OnboardingUITests: XCTestCase {
         field.typeText("zz-zz zz")
         XCTAssertTrue(app.staticTexts["pair.error"].waitForExistence(timeout: 10))
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
-        let code = freshPairCode()
+        let code = stubPairCode()
         field.typeText(String(code.prefix(3)))
         shot("pair-3-typing", app)
         field.typeText(String(code.dropFirst(3)))
+        let yes = app.alerts.buttons["Pair"]
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "no question")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertFalse(app.tabBars.firstMatch.waitForExistence(timeout: 1), "paired without a yes")
+        app.buttons["pair.pair"].tap()
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "not asked again")
+        yes.tap()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
     }
 
@@ -313,7 +257,7 @@ final class OnboardingUITests: XCTestCase {
         let why = app.staticTexts["setup.pairError"]
         XCTAssertTrue(why.waitForExistence(timeout: 10), "a wrong code says nothing")
         shot(name("1-wrong"), app)
-        let first = freshPairCode()
+        let first = stubPairCode()
         openPairLink(first, app)
         XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "no question")
         XCTAssertFalse(why.exists)
@@ -324,7 +268,7 @@ final class OnboardingUITests: XCTestCase {
         shot(name("3-cancelled"), app)
         openPairLink(first, app)
         XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "not asked a second time")
-        let second = freshPairCode()
+        let second = stubPairCode()
         openPairLink(second, app)
         sleep(3)
         XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "the second link's question")
@@ -342,19 +286,113 @@ final class OnboardingUITests: XCTestCase {
         if open.waitForExistence(timeout: 5) { open.tap() }
     }
 
-    func testPairAndSignInLooks() {
-        let app = XCUIApplication.terminus(lang: "zh", theme: "dark")
+    func testPairingInEveryLook() {
+        for (lang, theme) in looks {
+            let app = XCUIApplication.terminus(lang: lang, theme: theme)
+            app.launch()
+            XCTAssertTrue(app.buttons["welcome.pair"].waitForExistence(timeout: 10))
+            app.buttons["welcome.pair"].tap()
+            let field = app.textFields["pair.code"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            shot("pair-empty-\(lang)-\(theme)", app)
+            field.typeText("ZZZZZZ")
+            XCTAssertTrue(app.staticTexts["pair.error"].waitForExistence(timeout: 10))
+            shot("pair-wrong-\(lang)-\(theme)", app)
+            retype("TEST55", field)
+            let yes = app.alerts.buttons.element(boundBy: 1)
+            XCTAssertTrue(yes.waitForExistence(timeout: 10))
+            yes.tap()
+            XCTAssertTrue(app.staticTexts["pair.error"].waitForExistence(timeout: 10), "a full timetable says nothing")
+            sleep(1)
+            XCTAssertLessThanOrEqual(app.staticTexts["pair.error"].frame.maxY, app.buttons["pair.pair"].frame.minY, "hidden by the button")
+            shot("pair-full-\(lang)-\(theme)", app)
+            retype(stubPairCode(), field)
+            XCTAssertTrue(yes.waitForExistence(timeout: 10))
+            sleep(1)
+            shot("pair-question-\(lang)-\(theme)", app)
+            yes.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
+            shot("pair-done-\(lang)-\(theme)", app)
+            app.terminate()
+        }
+    }
+
+    func testABackupBringsTheTimetableBack() {
+        for (lang, theme) in looks {
+            let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: ["TERMINUS_TICKET": restoreTicket()])
+            app.launch()
+            XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
+            shot("restore-done-\(lang)-\(theme)", app)
+            app.terminate()
+        }
+    }
+
+    func testABackupWithNoConnectionCanBeTriedAgainOrLeft() {
+        for (lang, theme) in looks {
+            let app = XCUIApplication.terminus(
+                lang: lang, theme: theme, extra: ["TERMINUS_TICKET": "kept", "TERMINUS_API_BASE": "http://127.0.0.1:9"])
+            app.launch()
+            XCTAssertTrue(app.staticTexts["restore.failed"].waitForExistence(timeout: 30))
+            shot("restore-failed-\(lang)-\(theme)", app)
+            app.buttons["restore.again"].tap()
+            XCTAssertTrue(app.staticTexts["restore.failed"].waitForExistence(timeout: 30))
+            app.buttons["restore.leave"].tap()
+            XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 5))
+            app.terminate()
+        }
+    }
+
+    func testABackupOfAFullTimetableCanBeTriedAgainOrPairedPast() {
+        for (lang, theme) in looks {
+            let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: ["TERMINUS_TICKET": restoreTicket(devices: "full")])
+            app.launch()
+            let why = app.staticTexts["restore.failed"]
+            XCTAssertTrue(why.waitForExistence(timeout: 30))
+            shot("restore-full-\(lang)-\(theme)", app)
+            app.buttons["restore.again"].tap()
+            XCTAssertTrue(why.waitForExistence(timeout: 30))
+            XCTAssertTrue(why.label.contains("5"))
+            openPairLink(stubPairCode(), app)
+            let yes = app.alerts.buttons.element(boundBy: 1)
+            XCTAssertTrue(yes.waitForExistence(timeout: 10))
+            yes.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
+            XCTAssertFalse(why.exists)
+            app.terminate()
+        }
+    }
+
+    func testARefusedBackupStartsAtTheWelcomeScreen() {
+        let app = XCUIApplication.terminus(extra: ["TERMINUS_TICKET": "refused"])
         app.launch()
-        XCTAssertTrue(app.buttons["welcome.pair"].waitForExistence(timeout: 10))
-        app.buttons["welcome.pair"].tap()
-        let field = app.textFields["pair.code"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText("TES")
-        shot("pair-zh-dark", app)
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["welcome.signIn"].tap()
-        XCTAssertTrue(app.textFields["signIn.email"].waitForExistence(timeout: 5))
-        shot("signin-zh-dark-email", app)
+        XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 15))
+        shot("restore-refused-en", app)
+        start(app)
+        XCTAssertTrue(app.buttons["home.PGP"].waitForExistence(timeout: 10))
+    }
+
+    func testARemovedPhoneSaysSoOnTheWelcomeScreen() {
+        for (lang, theme) in looks {
+            let token = stubSession(devices: "several")
+            let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: ["TERMINUS_TOKEN": token])
+            app.launch()
+            XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 20))
+            removeEveryOtherDevice(than: pairedDevice(with: token))
+            app.settingsTab.tap()
+            let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '150'")).firstMatch
+            XCTAssertTrue(said.waitForExistence(timeout: 15), "nothing says why")
+            XCTAssertTrue(app.buttons["welcome.start"].exists)
+            sleep(1)
+            shot("removed-\(lang)-\(theme)", app)
+            app.terminate()
+        }
+    }
+
+    private let looks = [("en", "light"), ("en", "dark"), ("zh", "light"), ("zh", "dark")]
+
+    private func retype(_ code: String, _ field: XCUIElement) {
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
+        field.typeText(code)
     }
 
     private func start(_ app: XCUIApplication) {
@@ -379,59 +417,5 @@ final class OnboardingUITests: XCTestCase {
                 return
             }
         }
-    }
-
-    private var logPath: String { ProcessInfo.processInfo.environment["TERMINUS_STUB_LOG"] ?? "/tmp/stub-onboarding.log" }
-
-    private func logLines() -> Int {
-        ((try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "").components(separatedBy: "\n").count
-    }
-
-    private func signInEmail(after: Int) -> (String, String) {
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline {
-            let lines = ((try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "").components(separatedBy: "\n")
-            if let line = lines.dropFirst(max(0, after - 1)).last(where: { $0.hasPrefix("sign-in code:") }) {
-                let parts = line.split(separator: " ").map(String.init)
-                if let i = parts.firstIndex(of: "code:"), let l = parts.firstIndex(of: "link:"), i + 1 < parts.count, l + 1 < parts.count {
-                    return (parts[i + 1], parts[l + 1])
-                }
-            }
-            Thread.sleep(forTimeInterval: 0.3)
-        }
-        XCTFail("no sign-in email in \(logPath)")
-        return ("", "")
-    }
-
-    private func approve(link: String, number: String) {
-        guard let url = URL(string: link),
-            let r = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "r" })?.value
-        else {
-            return XCTFail("bad link \(link)")
-        }
-        var req = URLRequest(url: URL(string: stub + "/auth/approve")!)
-        req.httpMethod = "POST"
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "content-type")
-        req.httpBody = Data("r=\(r)&n=\(number)".utf8)
-        XCTAssertEqual(send(req), 200)
-    }
-
-    private func freshPairCode() -> String {
-        let (token, _) = stubSession()
-        let code = apiJSON("POST", "/api/me/pair-code", token: token, body: [:])?["code"] as? String ?? ""
-        XCTAssertEqual(code.count, 6)
-        return code
-    }
-
-    private func send(_ req: URLRequest) -> Int {
-        final class Box: @unchecked Sendable { var status = 0 }
-        let box = Box()
-        let done = DispatchSemaphore(value: 0)
-        URLSession.shared.dataTask(with: req) { _, resp, _ in
-            box.status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            done.signal()
-        }.resume()
-        done.wait()
-        return box.status
     }
 }

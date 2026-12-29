@@ -15,7 +15,7 @@ private let arrivals = "GET /api/arrivals"
         var replies = FakeServer.account
         replies[arrivals] = .init(body: #"{"stop":{"code":"COM3"},"board":[{"svc":"D2","etaS":120}]}"#)
         FakeServer.start(replies)
-        await FakeServer.untilNowIsUp { app.signedIn(token: "first-token", anonymous: false, email: "a@u.nus.edu") }
+        await FakeServer.untilNowIsUp { app.signedIn(token: "first-token") }
         await FakeServer.until("the map's profile") { map.profile != nil }
         await FakeServer.quiet()
         map.open(stop: "COM3")

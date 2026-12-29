@@ -12,6 +12,20 @@ import XCTest
         await FakeServer.until("it goes") { app.note == nil }
     }
 
+    func testANoteStaysTheTimeItIsGiven() async {
+        let app = AppModel.shared
+        let (clock, real) = (HeldClock(), app.noteClock)
+        app.noteClock = clock
+        defer { app.noteClock = real }
+        app.say("Couldn't save. Try again.", for: 10)
+        await FakeServer.until("its time begins") { clock.waiting == 1 }
+        clock.pass(.seconds(5))
+        await FakeServer.quiet()
+        XCTAssertEqual(app.note, "Couldn't save. Try again.", "still there after a note's usual four seconds")
+        clock.pass(.seconds(5))
+        await FakeServer.until("it goes") { app.note == nil }
+    }
+
     func testALaterNoteOutlastsAnEarlierOne() async {
         let app = AppModel.shared
         app.say("Couldn't save. Try again.", for: 0.2)

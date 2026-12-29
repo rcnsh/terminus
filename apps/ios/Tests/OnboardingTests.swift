@@ -3,51 +3,33 @@ import XCTest
 
 @testable import Terminus
 
-final class SignInCodeTests: XCTestCase {
+final class PairCodeTests: XCTestCase {
     func testTypingFillsFromTheLeft() {
-        XCTAssertEqual(SignInCode.edit(old: "", new: "a"), "A")
-        XCTAssertEqual(SignInCode.edit(old: "A", new: "Ab"), "AB")
-        XCTAssertEqual(SignInCode.edit(old: "AB", new: "AB-"), "AB")
-        XCTAssertEqual(SignInCode.edit(old: "ABCDEF", new: "ABCDEFG"), "ABCDEF")
-        XCTAssertEqual(SignInCode.edit(old: "ABC", new: "AB"), "AB")
+        XCTAssertEqual(PairCode.edit(old: "", new: "a"), "A")
+        XCTAssertEqual(PairCode.edit(old: "A", new: "Ab"), "AB")
+        XCTAssertEqual(PairCode.edit(old: "AB", new: "AB-"), "AB")
+        XCTAssertEqual(PairCode.edit(old: "ABCDEF", new: "ABCDEFG"), "ABCDEF")
+        XCTAssertEqual(PairCode.edit(old: "ABC", new: "AB"), "AB")
     }
 
     func testAPasteFindsTheCode() {
-        XCTAssertEqual(SignInCode.edit(old: "", new: "Your code is 7KQ2XM"), "7KQ2XM")
-        XCTAssertEqual(SignInCode.edit(old: "AB", new: "AB7KQ2XM"), "7KQ2XM")
-        XCTAssertEqual(SignInCode.edit(old: "", new: "7KQ 2XM"), "7KQ2XM")
-        XCTAssertEqual(SignInCode.edit(old: "", new: "7kq-2xm"), "7KQ2XM")
-        XCTAssertEqual(SignInCode.edit(old: "", new: "7KQ2XM works within"), "7KQ2XM")
-    }
-
-    func testAnEmailCodeTakesOnlyDigits() {
-        let d = SignInCode.digits
-        XCTAssertEqual(SignInCode.edit(old: "47", new: "47k", alphabet: d), "47")
-        XCTAssertEqual(SignInCode.edit(old: "", new: "472958", alphabet: d), "472958")
-        XCTAssertEqual(SignInCode.edit(old: "", new: "Your sign-in code is 472958. It works for 15 minutes.", alphabet: d), "472958")
-        XCTAssertEqual(SignInCode.edit(old: "", new: "你的登录验证码是472958。", alphabet: d), "472958")
-        XCTAssertEqual(SignInCode.edit(old: "", new: "472 958", alphabet: d), "472958")
-    }
-
-    func testEmails() {
-        XCTAssertTrue(SignInCode.looksLikeEmail("you@u.nus.edu"))
-        XCTAssertTrue(SignInCode.looksLikeEmail("  you@u.nus.edu "))
-        XCTAssertFalse(SignInCode.looksLikeEmail("you@u"))
-        XCTAssertFalse(SignInCode.looksLikeEmail("you@nus"))
-        XCTAssertFalse(SignInCode.looksLikeEmail("you u@nus.edu"))
-        XCTAssertFalse(SignInCode.looksLikeEmail(""))
+        XCTAssertEqual(PairCode.edit(old: "", new: "Your code is 7KQ2XM"), "7KQ2XM")
+        XCTAssertEqual(PairCode.edit(old: "AB", new: "AB7KQ2XM"), "7KQ2XM")
+        XCTAssertEqual(PairCode.edit(old: "", new: "7KQ 2XM"), "7KQ2XM")
+        XCTAssertEqual(PairCode.edit(old: "", new: "7kq-2xm"), "7KQ2XM")
+        XCTAssertEqual(PairCode.edit(old: "", new: "7KQ2XM works within"), "7KQ2XM")
     }
 
     func testScannedPairingCodes() {
         let hosts: Set<String> = ["terminus.run", "old.example"]
-        XCTAssertEqual(SignInCode.pairCode(scanned: "https://terminus.run/pair?code=n2nfwd", hosts: hosts), "N2NFWD")
-        XCTAssertEqual(SignInCode.pairCode(scanned: "https://old.example/pair/?code=TEST67", hosts: hosts), "TEST67")
-        XCTAssertEqual(SignInCode.pairCode(scanned: "TEST78", hosts: hosts), "TEST78")
-        XCTAssertNil(SignInCode.pairCode(scanned: "https://example.com/pair?code=TEST67", hosts: hosts))
-        XCTAssertNil(SignInCode.pairCode(scanned: "https://terminus.run/account?code=TEST67", hosts: hosts))
-        XCTAssertNil(SignInCode.pairCode(scanned: "https://terminus.run/pair", hosts: hosts))
-        XCTAssertNil(SignInCode.pairCode(scanned: "TEST0O", hosts: hosts))
-        XCTAssertNil(SignInCode.pairCode(scanned: "hello", hosts: hosts))
+        XCTAssertEqual(PairCode.scanned("https://terminus.run/pair?code=n2nfwd", hosts: hosts), "N2NFWD")
+        XCTAssertEqual(PairCode.scanned("https://old.example/pair/?code=TEST67", hosts: hosts), "TEST67")
+        XCTAssertEqual(PairCode.scanned("TEST78", hosts: hosts), "TEST78")
+        XCTAssertNil(PairCode.scanned("https://example.com/pair?code=TEST67", hosts: hosts))
+        XCTAssertNil(PairCode.scanned("https://terminus.run/account?code=TEST67", hosts: hosts))
+        XCTAssertNil(PairCode.scanned("https://terminus.run/pair", hosts: hosts))
+        XCTAssertNil(PairCode.scanned("TEST0O", hosts: hosts))
+        XCTAssertNil(PairCode.scanned("hello", hosts: hosts))
     }
 }
 
@@ -87,13 +69,4 @@ final class OnboardingTests: XCTestCase {
             OnboardingModel.nearest(campus.stops, to: CLLocationCoordinate2D(latitude: 1.304, longitude: 103.774))?.code, "UTOWN")
     }
 
-    func testSignInTitles() async {
-        await MainActor.run {
-            let was = Lang.pref
-            Lang.pref = "en"
-            defer { Lang.pref = was }
-            XCTAssertEqual(SignInModel().title, "Sign in")
-            XCTAssertEqual(SignInModel(adding: true).title, "Add your email")
-        }
-    }
 }

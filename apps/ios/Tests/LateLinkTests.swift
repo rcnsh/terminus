@@ -15,10 +15,11 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
 
     override func setUp() async throws {
         app.clearLocal()
-        welcome.pendingPair = nil
+        welcome.question = nil
+        welcome.told = nil
         welcome.pairError = nil
         var all = FakeServer.account
-        all[checking] = .init(body: #"{"account":"b•••@u.nus.edu","anonymous":false}"#)
+        all[checking] = .init(body: #"{"name":"Phone of B","platform":"ios","paired":false}"#)
         all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
         FakeServer.start(all)
         Locator.shared = Locator(manager: FakeManager())
@@ -26,7 +27,8 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
 
     override func tearDown() async throws {
         for line in [checking, pairing, save, FakeServer.me] { FakeServer.release(line) }
-        welcome.pendingPair = nil
+        welcome.question = nil
+        welcome.told = nil
         welcome.pairError = nil
         Locator.shared = real
         await FakeServer.signOut()
@@ -35,7 +37,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
     private func openLink(_ code: String = "ABC234") async {
         FakeServer.hold(checking)
         let before = FakeServer.waiting(checking)
-        welcome.checkPairLink(code)
+        welcome.check(code)
         await FakeServer.until("checking") { FakeServer.waiting(checking) == before + 1 }
     }
 
@@ -45,81 +47,62 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         await FakeServer.quiet()
     }
 
-    private func signInByEmail(needsSetup: Bool = false) {
-        app.signedIn(token: third, anonymous: false, email: "mine@u.nus.edu", needsSetup: needsSetup)
+    private func takeUpAnother(needsSetup: Bool = false) {
+        app.signedIn(token: third, needsSetup: needsSetup)
     }
 
     private func assertNothingAskedOrSaid(line: UInt = #line) {
-        XCTAssertNil(welcome.pendingPair, line: line)
+        XCTAssertNil(welcome.question, line: line)
         XCTAssertNil(welcome.pairError, line: line)
-        XCTAssertNil(app.note, line: line)
+        XCTAssertNil(welcome.told, line: line)
         XCTAssertEqual(FakeServer.asked(pairing).count, 0, line: line)
     }
 
-    func testAnEmailSignInWhileALinkIsCheckedLeavesNoQuestion() async {
+    func testAnotherTimetableWhileALinkIsCheckedLeavesNoQuestion() async {
         await openLink()
-        signInByEmail()
+        takeUpAnother()
         await checked()
         assertNothingAskedOrSaid()
         XCTAssertEqual(TokenStore.read(), third)
     }
 
-    func testSetupFinishedWhileALinkIsCheckedLeavesNoQuestion() async {
-        app.signedIn(token: first, anonymous: true, needsSetup: true)
-        await openLink()
-        app.setupDone(saves: nil)
-        await checked()
-        assertNothingAskedOrSaid()
-        XCTAssertEqual(TokenStore.read(), first)
-    }
-
-    func testALinkThatFailsItsCheckSaysNothingOnAPhoneInUse() async {
+    func testALinkThatFailsItsCheckSaysNothingOnceTheTimetableIsAnother() async {
         FakeServer.reply(checking, .init(status: 400, body: #"{"error":"\#(wrong)"}"#))
         await openLink()
-        signInByEmail()
+        takeUpAnother()
         await checked()
         assertNothingAskedOrSaid()
     }
 
-    func testAnEmailAccountStillToBeSetUpSaysTheLinkCannotPairIt() async {
+    func testAQuestionOnScreenGoesOnceTheTimetableIsAnother() async {
+        app.signedIn(token: first, needsSetup: true)
         await openLink()
-        signInByEmail(needsSetup: true)
         await checked()
-        XCTAssertNil(welcome.pendingPair)
-        XCTAssertEqual(welcome.pairError, WelcomeModel.cannotPair)
-    }
-
-    func testAQuestionOnScreenGoesOnceThePhoneIsInUse() async {
-        for finish in [{ self.signInByEmail() }, { self.app.setupDone(saves: nil) }] {
-            app.signedIn(token: first, anonymous: true, needsSetup: true)
-            await openLink()
-            await checked()
-            XCTAssertNotNil(welcome.pendingPair)
-            finish()
-            XCTAssertNil(welcome.pendingPair)
-            welcome.pair("ABC234")
-            await FakeServer.quiet()
-            XCTAssertEqual(FakeServer.asked(pairing).count, 0, "a Yes pressed as it goes")
-            app.clearLocal()
-            XCTAssertNil(welcome.pendingPair, "it does not wait for the next person")
-            await FakeServer.quiet()
-        }
+        let asked = welcome.question
+        XCTAssertNotNil(asked)
+        takeUpAnother()
+        XCTAssertNil(welcome.question)
+        if let asked { welcome.pair(asked) }
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(pairing).count, 0, "a Yes pressed as it goes")
+        app.clearLocal()
+        XCTAssertNil(welcome.question, "it does not wait for the next person")
     }
 
     func testAQuestionDoesNotComeBackAfterSigningOut() async {
         await openLink()
-        signInByEmail()
+        takeUpAnother()
         app.clearLocal()
         await checked()
         assertNothingAskedOrSaid()
     }
 
     func testAYesInSetupStandsWhenSetupEndsMeanwhile() async {
-        app.signedIn(token: first, anonymous: true, needsSetup: true)
+        app.signedIn(token: first, needsSetup: true)
         await openLink()
         await checked()
         FakeServer.hold(pairing)
-        welcome.pair("ABC234")
+        welcome.pair(welcome.question!)
         await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
         app.setupDone(saves: nil)
         FakeServer.release(pairing)
@@ -131,20 +114,20 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         await openLink("ABC234")
         await openLink("DEF567")
         await checked()
-        XCTAssertEqual(welcome.pendingPair?.code, "DEF567")
+        XCTAssertEqual(welcome.question?.code, "DEF567")
         XCTAssertEqual(FakeServer.asked(checking).count, 2)
     }
 
     func testTheFirstLinksAnswerComingLastChangesNothing() async {
         await openLink("ABC234")
         await openLink("DEF567")
-        FakeServer.reply(checking, .init(body: #"{"account":"c•••@u.nus.edu"}"#))
+        FakeServer.reply(checking, .init(body: #"{"name":"Mac of C","platform":"mac","paired":false}"#))
         FakeServer.release(checking, nth: 1)
-        await FakeServer.until("the second's question") { welcome.pendingPair != nil }
+        await FakeServer.until("the second's question") { welcome.question != nil }
         FakeServer.reply(checking, .init(status: 400, body: #"{"error":"\#(wrong)"}"#))
         await checked()
-        XCTAssertEqual(welcome.pendingPair?.code, "DEF567")
-        XCTAssertEqual(welcome.pendingPair?.account, "c•••@u.nus.edu")
+        XCTAssertEqual(welcome.question?.code, "DEF567")
+        XCTAssertEqual(welcome.question?.name, "Mac of C")
         XCTAssertNil(welcome.pairError)
     }
 }

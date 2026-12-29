@@ -20,7 +20,7 @@ private let (first, second) = ("first-token", "second-token")
         await CampusStore.shared.readKept()
         FakeServer.start(FakeServer.account)
         Locator.shared = Locator(manager: FakeManager())
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.quiet()
     }
 
@@ -35,7 +35,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.hold(line)
         press()
         await FakeServer.until("sent") { FakeServer.waiting(line) == 1 }
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         await FakeServer.until("the next account's card") { app.plan != nil && !app.loading }
         FakeServer.release(line)
         await FakeServer.quiet()
@@ -56,7 +56,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.release(FakeServer.next)
         untilKept("Late card")
         XCTAssertEqual(WidgetStore.plan()?.0.label, "Late card")
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         let used = await refresh.value
         XCTAssertFalse(used)
     }
@@ -77,17 +77,13 @@ private let (first, second) = ("first-token", "second-token")
         await failsForTheNextAccount(device) { settings.removeDevice(d) }
     }
 
-    func testAnAccountWithoutAnEmailListsItsWatchAndCanRemoveIt() async throws {
-        FakeServer.reply(FakeServer.me, .init(body: #"{"email":null,"anonymous":true}"#))
+    func testAnyDeviceCanRemoveAnother() async throws {
         FakeServer.reply(
             FakeServer.devices,
             .init(body: #"{"devices":[{"id":"d0","name":"iPhone","current":true},{"id":"d1","name":"Watch","current":false}]}"#))
         await settings.refresh()
-        XCTAssertNil(app.email)
         let devices = try XCTUnwrap(settings.devices)
         XCTAssertEqual(devices.map(\.id), ["d0", "d1"])
-        XCTAssertEqual(devices.map { SettingsDevicesPane.canRemove($0, email: nil) }, [false, true])
-        XCTAssertEqual(devices.map { SettingsDevicesPane.canRemove($0, email: "a@u.nus.edu") }, [true, true])
         settings.removeDevice(devices[1])
         await FakeServer.until("it is removed") { !FakeServer.asked(device).isEmpty }
     }
@@ -100,7 +96,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.hold(pairCode)
         settings.newPairCode()
         await FakeServer.until("sent") { FakeServer.waiting(pairCode) == 1 }
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         await FakeServer.whileHeld()
         settings.newPairCode()
         await FakeServer.until("the next one's") { FakeServer.waiting(pairCode) == 2 }
@@ -114,7 +110,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.hold(export)
         let asked = Task { await settings.export() }
         await FakeServer.until("sent") { FakeServer.waiting(export) == 1 }
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: second)
         FakeServer.release(export)
         let data = await asked.value
         XCTAssertNil(data)

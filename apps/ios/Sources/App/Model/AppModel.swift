@@ -7,13 +7,20 @@ final class AppModel {
     static let shared = AppModel()
 
     private(set) var paired: Bool
-    var anonymous: Bool { didSet { Shared.defaults.set(anonymous, forKey: "anonymous") } }
-    var email: String? { didSet { Shared.defaults.set(email, forKey: "email") } }
+    var devices: Int? { didSet { Shared.defaults.set(devices, forKey: "devices") } }
+    var sharesTimetable: Bool { (devices ?? 1) > 1 }
     var needsSetup: Bool { didSet { Shared.defaults.set(needsSetup, forKey: "needsSetup") } }
     private var setupUnknown: Bool { didSet { Shared.defaults.set(setupUnknown, forKey: "setupUnknown") } }
     private var askingMe = false
-    private var signedOutWhy: (() -> String)?
-    var signedOutReason: String? { signedOutWhy?() }
+    private var wasRemoved = Shared.defaults.bool(forKey: "removed") { didSet { Shared.defaults.set(wasRemoved, forKey: "removed") } }
+    var signedOutReason: String? { wasRemoved ? signedOutHere : nil }
+    enum Restoring: Equatable {
+        case asking
+        case failed(String)
+    }
+    private(set) var restoring: Restoring?
+    @ObservationIgnored private var tradingTicket = false
+    @ObservationIgnored private var ticketDue = true
     private(set) var session = 0
     private(set) var visit = 0
     private(set) var starting: OnboardingModel?
@@ -23,9 +30,8 @@ final class AppModel {
     private static let stepKey = "setup.step"
     private(set) var savedStep = 0
     var resumesSetup: Bool { hasSetupAnswers || savedStep > 0 }
-    var anonymousSetup: Bool { inSetup && (!paired || anonymous) }
     var hasSetupAnswers: Bool {
-        guard anonymousSetup else { return false }
+        guard inSetup else { return false }
         guard let starting, starting.profile != nil else { return savedAnswers }
         return starting.hasAnswers
     }
@@ -41,17 +47,17 @@ final class AppModel {
     }
 
     func trackSetup(_ model: OnboardingModel) {
-        if anonymousSetup, starting == nil { starting = model }
+        if inSetup, starting == nil { starting = model }
     }
 
     func pauseSetup(_ model: OnboardingModel) {
-        guard anonymousSetup, starting === model else { return }
+        guard inSetup, starting === model else { return }
         setupPaused = true
         rememberSetup()
     }
 
     func rememberSetup() {
-        guard anonymousSetup, tokenHeld != nil else { return }
+        guard inSetup, tokenHeld != nil else { return }
         Shared.defaults.set(hasSetupAnswers, forKey: Self.answersKey)
         guard let starting else { return }
         savedStep = starting.step
@@ -59,9 +65,9 @@ final class AppModel {
     }
 
     private func reopenOnWelcome() {
-        setupPaused = paired && anonymous && needsSetup
-        savedAnswers = anonymousSetup && (Shared.defaults.object(forKey: Self.answersKey) as? Bool ?? true)
-        savedStep = anonymousSetup ? Shared.defaults.integer(forKey: Self.stepKey) : 0
+        setupPaused = paired && needsSetup
+        savedAnswers = inSetup && (Shared.defaults.object(forKey: Self.answersKey) as? Bool ?? true)
+        savedStep = inSetup ? Shared.defaults.integer(forKey: Self.stepKey) : 0
     }
 
     private func endSetup() {
@@ -153,7 +159,6 @@ final class AppModel {
     }
     var undoing: Set<String> { todayState.undoing }
     private(set) var signalling = false
-    @ObservationIgnored var signInsOut = 0
     private(set) var updateRequired = Outdated.required
     private var answeredAt: [String: Date] = [:]
 
@@ -194,12 +199,16 @@ final class AppModel {
         let token = TokenStore.read()
         paired = token != nil
         tokenHeld = token
-        anonymous = Shared.defaults.bool(forKey: "anonymous")
-        email = Shared.defaults.string(forKey: "email")
+        devices = Shared.defaults.object(forKey: "devices") as? Int
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
-        openAccount(token)
+        let restores = token == nil && TokenStore.gone && RestoreTicket.read() != nil
+        if !restores { openAccount(token) }
         reopenOnWelcome()
+        if restores {
+            restoring = .asking
+            Task { await restore() }
+        }
         if paired {
             KeptClock.open()
             let now = ServerClock.now
@@ -220,6 +229,7 @@ final class AppModel {
             MainActor.assumeIsolated {
                 Task { await SignOuts.resume() }
                 self?.checkToken()
+                self?.ticketDue = true
                 self?.dropEarlierDays()
                 self?.askOnReturn()
             }
@@ -276,11 +286,10 @@ final class AppModel {
         }
         TripSync.startOver()
         setAdded([])
-        email = nil
+        devices = nil
         needsSetup = false
         Shared.defaults.removeObject(forKey: Self.answersKey)
         Shared.defaults.removeObject(forKey: Self.stepKey)
-        anonymous = token != nil
         setupUnknown = token != nil
         hold(token)
     }
@@ -297,13 +306,16 @@ final class AppModel {
     }
 
     private func keychainOpened() {
-        guard !paired, let token = TokenStore.read() else { return }
+        guard !paired, restoring == nil else { return }
+        guard let token = TokenStore.read() else {
+            if TokenStore.gone, RestoreTicket.read() != nil { Task { await restore() } }
+            return
+        }
         session += 1
         visit += 1
         paired = true
         tokenHeld = token
-        anonymous = Shared.defaults.bool(forKey: "anonymous")
-        email = Shared.defaults.string(forKey: "email")
+        devices = Shared.defaults.object(forKey: "devices") as? Int
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
         openAccount(token)
@@ -313,54 +325,97 @@ final class AppModel {
     static var notKept: String { L("Couldn't save. Try again.") }
 
     @discardableResult
-    func signedIn(token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) -> Bool {
+    func signedIn(token: String, needsSetup: Bool? = false, devices: Int? = nil, bySetup: Bool = false) -> Bool {
         guard TokenStore.save(token) else { return false }
-        takeUp(token, anonymous: anonymous, email: email, needsSetup: needsSetup, bySetup: bySetup)
+        takeUp(token, needsSetup: needsSetup, devices: devices, bySetup: bySetup)
         return true
     }
 
-    func pairedWith(_ token: String, email: String?, needsSetup: Bool?) -> Bool {
-        let old = tokenHeld
-        let discard = anonymousSetup
-        guard TokenStore.save(token) else { return false }
-        takeUpAnother(token, anonymous: false, email: email, needsSetup: needsSetup)
-        if let old, old != token {
-            if discard { discardSetup(old, pairedWith: token) } else { giveUp(old) }
-        }
+    private func keepUntried(_ token: String, replacing old: String? = nil) -> Bool {
+        let oldIsUntried = old.map(Owner.untried.names) ?? false
+        Owner.untried.set(token)
+        if let old { TokenStore.keepEnded(old) }
+        if TokenStore.save(token) { return true }
+        if let old { TokenStore.dropEnded(old) }
+        if oldIsUntried, let old { Owner.untried.set(old) } else { Owner.untried.forget() }
+        return false
+    }
+
+    func pairedWith(_ token: String) -> Bool {
+        let old = tokenHeld == token ? nil : tokenHeld
+        guard keepUntried(token, replacing: old) else { return false }
+        takeUpAnother(token, needsSetup: nil)
+        tab = .now
+        WatchLink.shared.accountChanged(token: token)
+        if let old { giveUp(old) }
         return true
     }
 
-    func discardSetup(_ old: String, pairedWith token: String) {
-        Task {
-            do {
-                try await Api(token: token).merge(anon: old, keepDevice: false)
-            } catch {
-                giveUp(old)
+    func restore() async {
+        guard !tradingTicket else { return }
+        guard !paired, let ticket = RestoreTicket.read() else { return leaveRestoring() }
+        tradingTicket = true
+        defer { tradingTicket = false }
+        restoring = .asking
+        let visit = visit
+        var overtaken: Bool { paired || visit != self.visit }
+        do {
+            let made = try await Api(token: nil).restore(ticket: ticket, name: deviceName())
+            guard !overtaken else { return dropRestored(made.token) }
+            guard keepUntried(made.token) else {
+                restoring = .failed(Self.notKept)
+                return giveUp(made.token)
             }
+            RestoreTicket.keep(made.ticket, for: made.token)
+            let me = try? await Api(token: made.token).me()
+            guard !overtaken else { return dropRestored(made.token) }
+            takeUp(made.token, needsSetup: me.map { $0.onboarding != nil }, devices: me?.devices)
+            WatchLink.shared.restored(token: made.token)
+        } catch {
+            guard !overtaken else {
+                restoring = nil
+                return
+            }
+            guard (error as? ApiError)?.status == 400 else {
+                restoring = .failed(failureMessage(error))
+                return
+            }
+            leaveRestoring()
         }
     }
 
-    private func takeUpAnother(_ token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool?) {
+    private func dropRestored(_ token: String) {
+        restoring = nil
+        giveUp(token)
+    }
+
+    func leaveRestoring() {
+        guard !paired else { return }
+        RestoreTicket.forget()
+        restoring = nil
+        openAccount(TokenStore.read())
+    }
+
+    private func takeUpAnother(_ token: String, needsSetup: Bool?, devices: Int? = nil) {
         setAdded([])
         destinations = []
-        takeUp(token, anonymous: anonymous, email: email, needsSetup: needsSetup)
+        takeUp(token, needsSetup: needsSetup, devices: devices)
     }
 
-    func takeUp(_ token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) {
-        let addedEmail = paired && self.anonymous && !anonymous
+    func takeUp(_ token: String, needsSetup: Bool? = false, devices: Int? = nil, bySetup: Bool = false) {
         if paired, let tokenHeld, tokenHeld != token { TripSync.signedOut(tokenHeld) }
         hold(token)
         if !bySetup { (setupID, visit) = (setupID + 1, visit + 1) }
         forgetAccount(keepingSetup: bySetup)
         paired = true
-        self.anonymous = anonymous
-        self.email = email
+        restoring = nil
+        self.devices = devices
         self.needsSetup = needsSetup ?? false
         setupUnknown = needsSetup == nil
         if bySetup { rememberSetup() }
-        signedOutWhy = nil
+        wasRemoved = false
+        RestoreTicket.takenUp(by: token)
         TripSync.signedIn()
-        if addedEmail { WatchLink.shared.accountChanged(token: token) }
         if self.needsSetup { return }
         Task { await MapModel.shared.loadProfile() }
         Task { await load(restart: true) }
@@ -371,7 +426,7 @@ final class AppModel {
         guard paired else { return }
         if TokenStore.gone { return clearLocal() }
         guard let token = TokenStore.read(), let tokenHeld, token != tokenHeld else { return }
-        takeUpAnother(token, anonymous: true, needsSetup: nil)
+        takeUpAnother(token, needsSetup: nil)
     }
 
     private func forgetAccount(keepingSetup: Bool = false) {
@@ -414,7 +469,6 @@ final class AppModel {
         needsSetup = false
     }
 
-    static let longNoteS: TimeInterval = 10
     @ObservationIgnored var noteClock: any Swift.Clock<Duration> = ContinuousClock()
 
     func say(_ text: String, for s: TimeInterval = 4) {
@@ -429,12 +483,7 @@ final class AppModel {
     func signOut() {
         let token = TokenStore.read() ?? tokenHeld
         clearLocal()
-        SignInModel.signedOut()
         if let token { giveUp(token) }
-    }
-
-    func tell(_ text: String, for s: TimeInterval = 4) {
-        if paired, !inSetup { say(text, for: s) } else { WelcomeModel.shared.pairError = text }
     }
 
     func giveUp(_ token: String) {
@@ -443,17 +492,10 @@ final class AppModel {
         Background.schedule()
     }
 
-    func rejected(_ token: String, reason: @autoclosure @escaping () -> String) {
-        guard signInsOut == 0, TokenStore.read() == token else { return }
-        let wasAnonymous = anonymous
+    func rejected(_ token: String) {
+        guard TokenStore.read() == token else { return }
         clearLocal()
-        signedOutWhy =
-            wasAnonymous
-            ? {
-                onIPad
-                    ? L("This iPad's setup was removed after a long time unused. Start again or sign in.")
-                    : L("This phone's setup was removed after a long time unused. Start again or sign in.")
-            } : reason
+        wasRemoved = true
     }
 
     func clearLocal() {
@@ -461,12 +503,15 @@ final class AppModel {
         Timings.dropAll()
         TripSync.signedOut(tokenHeld)
         TokenStore.clear()
+        Owner.untried.forget()
+        RestoreTicket.forget()
         hold(nil)
         visit += 1
         forgetAccount()
         paired = false
-        anonymous = false
-        email = nil
+        restoring = nil
+        wasRemoved = false
+        devices = nil
         needsSetup = false
         setupUnknown = false
         tab = .now
@@ -482,13 +527,12 @@ final class AppModel {
         do {
             let me = try await Api(token: token).me()
             guard gen == session else { return }
-            email = me.email
-            anonymous = me.anonymous == true || me.email == nil
+            devices = me.devices
             if me.onboarding != nil, !needsSetup { Timings.dropAll() }
             needsSetup = me.onboarding != nil
             setupUnknown = false
         } catch let e as ApiError where e.status == 401 {
-            rejected(token, reason: signedOutHere)
+            rejected(token)
         } catch {}
     }
 
@@ -658,8 +702,12 @@ final class AppModel {
             error = nil
             updateRequired = false
             Task { await SettingsModel.shared.prepare() }
+            if ticketDue {
+                ticketDue = false
+                RestoreTicket.ask(for: token)
+            }
         } catch let e as ApiError where e.status == 401 && !e.updateRequired {
-            if gen == session { rejected(token, reason: signedOutHere) }
+            if gen == session { rejected(token) }
         } catch {
             guard isNews(), !isSecond else { return }
             switch error {
@@ -798,7 +846,7 @@ final class AppModel {
             } catch {
                 guard gen == session else { return }
                 switch error {
-                case let e as ApiError where e.status == 401: rejected(token, reason: signedOutHere)
+                case let e as ApiError where e.status == 401: rejected(token)
                 case let e as ApiError: self.error = e.message
                 default: self.error = L("Offline")
                 }
@@ -833,7 +881,7 @@ final class AppModel {
             } catch {
                 guard gen == session else { return }
                 switch error {
-                case let e as ApiError where e.status == 401: rejected(token, reason: signedOutHere)
+                case let e as ApiError where e.status == 401: rejected(token)
                 case let e as ApiError: self.error = e.message
                 default: self.error = L("Offline")
                 }
@@ -993,14 +1041,15 @@ final class AppModel {
         (destinations, destinationsZh) = (c.destinations, Lang.zh)
     }
 
-    func report(reason: String?, note: String, answer: Data?) {
+    func report(reason: String?, note: String, contact: String, answer: Data?) {
         guard let token else { return }
         reportSending = true
         reportResult = nil
         Task {
             do {
                 try await Api(token: token).report(
-                    reason: reason, note: note.trimmingCharacters(in: .whitespacesAndNewlines), answer: answer)
+                    reason: reason, note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+                    contact: contact.trimmingCharacters(in: .whitespacesAndNewlines), answer: answer)
                 reportSent = true
             } catch {
                 reportResult = failureMessage(error, otherwise: L("Couldn't send. Try again."))

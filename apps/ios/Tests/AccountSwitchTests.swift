@@ -43,13 +43,13 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     private func signInAsFirst() async {
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.until("the first account is on screen") { app.plan != nil && app.day != nil && !app.loading }
         await FakeServer.quiet()
     }
 
     private func signInAsSecond(needsSetup: Bool = false) {
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: needsSetup)
+        app.signedIn(token: second, needsSetup: needsSetup)
     }
 
     private func assertNothingSentAsFirstOrFromIt(_ why: String, line: UInt = #line) {
@@ -117,7 +117,7 @@ private let (first, second) = ("first-token", "second-token")
         let poll = Task { await app.load(waiting: false) }
         await FakeServer.until("looking") { gps.asked == 1 }
         FakeServer.forget()
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        app.signedIn(token: second, needsSetup: true)
         gps.arrive(fix())
         await poll.value
         await FakeServer.quiet()
@@ -128,12 +128,12 @@ private let (first, second) = ("first-token", "second-token")
     func testASecondRequestWaitingForAFixSendsNothingAsTheFirst() async {
         gps.held = nil
         Locator.shared = Locator(manager: gps, grace: .milliseconds(400), longest: .seconds(30))
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.until("looking") { app.finding && app.plan != nil }
         await FakeServer.quiet(for: 0.3)
         XCTAssertTrue(app.finding)
         FakeServer.forget()
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        app.signedIn(token: second, needsSetup: true)
         XCTAssertFalse(app.finding)
         gps.arrive(fix())
         await FakeServer.quiet()
@@ -147,7 +147,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.hold(FakeServer.next)
         let late = Task { await app.load() }
         await FakeServer.until("asked") { FakeServer.asked(FakeServer.next).count == 2 }
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        app.signedIn(token: second, needsSetup: true)
         FakeServer.release(FakeServer.next)
         await late.value
         await FakeServer.quiet()
@@ -194,7 +194,8 @@ private let (first, second) = ("first-token", "second-token")
         let setup = app.starting!
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("asked") { FakeServer.asked(anon).count == 1 }
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        FakeServer.reply(FakeServer.me, .init(body: #"{"devices":2}"#))
+        app.signedIn(token: second)
         XCTAssertFalse(app.inSetup)
         FakeServer.release(anon)
         setup.finish()
@@ -202,7 +203,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), second)
         XCTAssertEqual(FakeServer.asked(save).count, 0)
         XCTAssertEqual(FakeServer.asked(anon).count, 1)
-        XCTAssertFalse(app.anonymous)
+        XCTAssertEqual(app.devices, 2, "the count is the first account's")
     }
 
     func testTheSetupItselfIsKeptWhenItsAccountArrives() async {
@@ -279,7 +280,7 @@ private let (first, second) = ("first-token", "second-token")
         let before = Prefs.shared.lang
         defer { Prefs.shared.lang = before }
         Prefs.shared.lang = "zh"
-        app.rejected(first, reason: signedOutHere)
+        app.rejected(first)
         let chinese = app.signedOutReason
         XCTAssertEqual(chinese, signedOutHere)
         Prefs.shared.lang = "en"
@@ -311,7 +312,7 @@ private let (first, second) = ("first-token", "second-token")
         let reopened = AppModel()
         XCTAssertNil(reopened.plan)
         XCTAssertNil(reopened.day)
-        XCTAssertNil(reopened.email)
+        XCTAssertNil(reopened.devices)
         XCTAssertTrue(reopened.places.isEmpty)
     }
 
@@ -320,6 +321,7 @@ private let (first, second) = ("first-token", "second-token")
         let files = ["next.json", "day.json"].map { Shared.folder.appendingPathComponent($0).path }
         XCTAssertTrue(files.allSatisfy(FileManager.default.fileExists))
         TokenStore.clear()
+        RestoreTicket.forget()
         XCTAssertFalse(AppModel().paired)
         XCTAssertFalse(files.contains(where: FileManager.default.fileExists))
     }
@@ -396,7 +398,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNil(WidgetStore.day())
         XCTAssertTrue(WidgetStore.added.isEmpty)
         let reopened = AppModel()
-        XCTAssertNil(reopened.email)
+        XCTAssertNil(reopened.devices)
         XCTAssertTrue(reopened.added.isEmpty)
     }
 

@@ -264,9 +264,11 @@ test('the account deletion link in the Play listing opens the section it names',
   assert.ok(POLICY.en.includes(`<h2 id="${id}">${section}</h2>`));
 });
 
-test('the Play listing promises only the data and deletion the policy gives', () => {
+test('the store listings promise only the data and deletion the policy gives', () => {
   assert.match(listing('android'), /Download or delete everything terminus keeps for you, from Settings\./);
   assert.match(listing('android'), /可以在设置里下载或删除 terminus 为你保存的所有数据。/);
+  assert.match(listing('ios'), /Download everything terminus keeps about you, or delete it, from Settings\./);
+  assert.match(listing('ios'), /可以在设置里下载或删除 terminus 保存的所有与你有关的数据。/);
 });
 
 test('the store listings say whose times public buses use, and that they are off at first', () => {
@@ -283,10 +285,12 @@ test('the store listings stay within the stores’ character limits', () => {
   }
 });
 
-test('the Play listing asks for no account or email', () => {
-  assert.match(listing('android'), /No account, no email\. Your timetable is kept under a random ID/);
-  assert.match(listing('android'), /不用账户，也不用邮箱。你的课表保存在一个随机编号下/);
-  assert.doesNotMatch(listing('android'), /add (an|your) email|sign-up|添加邮箱|anonym|匿名/i);
+test('the store listings ask for no account or email', () => {
+  for (const app of ['ios', 'android']) {
+    assert.match(listing(app), /No account, no email\. Your timetable is kept under a random ID/);
+    assert.match(listing(app), /不用账户，也不用邮箱。你的课表保存在一个随机编号下/);
+    assert.doesNotMatch(listing(app), /add(ing)? (an|your) email|sign-up|添加邮箱|anonym|匿名/i);
+  }
 });
 
 test('the store listings show the ride only when the location puts you on the bus', () => {

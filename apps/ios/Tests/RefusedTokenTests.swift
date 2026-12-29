@@ -9,7 +9,7 @@ private let unregister = "DELETE /api/me/push"
 private let logout = "POST /api/auth/logout"
 private let (first, second) = ("first-token", "second-token")
 
-@MainActor final class RefusedSignInTests: XCTestCase {
+@MainActor final class RefusedTokenTests: XCTestCase {
     private let app = AppModel.shared
     private let real = Locator.shared
     private var said: String { L("Couldn't save. Try again.") }
@@ -26,11 +26,8 @@ private let (first, second) = ("first-token", "second-token")
             body:
                 #"{"date":"\#(today)","items":[{"kind":"class","key":"trip-of-a","label":"A","title":"A","status":"later","startsAt":"\#(today)T23:00:00+08:00"}]}"#
         )
-        all["GET /api/me"] = .init(body: #"{"email":null,"anonymous":true}"#)
+        all["GET /api/me"] = .init(body: #"{"devices":1}"#)
         all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
-        all["POST /api/auth/app/start"] = .init(body: #"{"request":"r","poll":"p","match":12}"#)
-        all["POST /api/auth/app/poll"] = .init(body: #"{"status":"pending"}"#)
-        all["POST /api/auth/app/code"] = .init(body: #"{"status":"approved","token":"\#(second)","email":"b@u.nus.edu"}"#)
         FakeServer.start(all)
         let gps = FakeManager()
         gps.held = fix()
@@ -91,7 +88,7 @@ private let (first, second) = ("first-token", "second-token")
 
     func testPairingSaysSo() async {
         refuseWrites()
-        WelcomeModel.shared.pair("ABC234")
+        WelcomeModel.shared.pair(.init(code: "ABC234", name: "iPhone", visit: app.visit))
         await FakeServer.until("it says so") { WelcomeModel.shared.pairError != nil }
         XCTAssertEqual(WelcomeModel.shared.pairError, said)
         XCTAssertFalse(app.paired)
@@ -102,28 +99,21 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(FakeServer.asked(pairing).count, 1)
     }
 
-    func testAddingAnEmailSaysSoAndTheFirstAccountStaysWhole() async {
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
-        await FakeServer.until("the first account is on screen") { app.plan != nil && app.day != nil && !app.loading }
+    func testPairingAPhoneInUseSaysSoAndItsOwnTimetableStaysWhole() async {
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
+        await FakeServer.until("the first is on screen") { app.plan != nil && app.day != nil && !app.loading }
         await FakeServer.quiet()
         Shared.defaults.set(["sent"], forKey: "push.sent")
         defer { Shared.defaults.removeObject(forKey: "push.sent") }
         let session = app.session
-        let sheet = SignInModel(adding: true)
-        var closed = false
-        sheet.send("b@u.nus.edu") { closed = true }
-        await FakeServer.until("the email is sent") { sheet.step != .email && !sheet.busy }
+        let welcome = WelcomeModel.shared
         TokenStore.keychain.update = { _, _ in errSecNotAvailable }
-        sheet.enter("234567") { closed = true }
-        await FakeServer.until("it says so") { sheet.message != nil }
-        XCTAssertEqual(sheet.message, said)
-        XCTAssertEqual(sheet.step, .email)
-        XCTAssertFalse(sheet.busy)
-        XCTAssertFalse(closed)
+        welcome.pair(.init(code: "ABC234", name: "iPhone", visit: app.visit))
+        await FakeServer.until("it says so") { welcome.told != nil }
+        XCTAssertEqual(welcome.told, said)
+        welcome.told = nil
         XCTAssertEqual(app.session, session)
         XCTAssertEqual(app.token, first)
-        XCTAssertTrue(app.anonymous)
-        XCTAssertNil(app.email)
         XCTAssertEqual(app.plan?.label, "Home of A")
         XCTAssertNotNil(app.day)
         XCTAssertEqual(WidgetStore.plan()?.0.label, "Home of A")
@@ -152,7 +142,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(FakeServer.asked(with: first), [logout], "it is only ended")
         keepWrites()
         FakeServer.forget()
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        app.signedIn(token: second, needsSetup: true)
         setup.edit { $0.walkPace = "slow" }
         setup.finish()
         await FakeServer.quiet(for: 0.8)
@@ -167,7 +157,7 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     func testATokenAlreadyInTheKeychainNeedsNoWrite() async {
-        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
+        await FakeServer.untilNowIsUp { app.signedIn(token: first) }
         await FakeServer.quiet()
         TokenStore.save(second)
         TokenStore.keychain.update = { _, _ in errSecNotAvailable }

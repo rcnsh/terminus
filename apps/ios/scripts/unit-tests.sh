@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-FIRST=(LateListTests EndedSignInsTests PairInSetupTests CardWaitTests)
+FIRST=(LateListTests EndedSessionsTests PairInSetupTests CardWaitTests)
 SET=${SIMLOCK_IOS_DEVICE_SET:-$HOME/.simlock/devices/ios}
 SIMS=${1:-booted}
 if [ $# -gt 0 ]; then shift; fi

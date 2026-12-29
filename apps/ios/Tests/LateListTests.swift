@@ -241,7 +241,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheNextAccountsListIsWhole() async throws {
         let app = try await today()
         try await remove(afternoon, from: app)
-        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken)
         await askForAList(app)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
         await assertShown(app, whole)
@@ -383,7 +383,7 @@ private let whole = [morning, gapHome, afternoon, home]
         let other = try await today()
         try await remove(afternoon, from: other)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        other.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
+        other.signedIn(token: Self.secondToken)
         KeptClock.keep()
         Shared.lastDay = try list()
         await assertKept(whole, "the next account's")
@@ -399,7 +399,7 @@ private let whole = [morning, gapHome, afternoon, home]
 
         _ = try await today()
         let shared = AppModel.shared
-        shared.signedIn(token: Self.token, anonymous: true)
+        shared.signedIn(token: Self.token)
         await askForAList(shared)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
         await assertShown(shared, whole)
@@ -634,7 +634,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheNextAccountsDayIsNotSkipped() async throws {
         let app = try await today()
         try await skipTheDay(app)
-        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken)
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -645,7 +645,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheLastAccountsSkipThatComesLateSkipsNothing() async throws {
         let other = try await today()
         await press(away, on: other)
-        other.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
+        other.signedIn(token: Self.secondToken)
         KeptClock.keep()
         await askForAList(other)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -845,7 +845,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(signal, 0, say: reply(try answer("class-walk")))
         await out(FakeServer.day, 1)
         await undo(on: app)
-        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken)
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -900,7 +900,7 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
             let app = AppModel.shared
-            app.signedIn(token: Self.token, anonymous: true)
+            app.signedIn(token: Self.token)
             KeptClock.keep()
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -926,7 +926,7 @@ private let whole = [morning, gapHome, afternoon, home]
             let app = AppModel.shared
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
-            app.signedIn(token: Self.token, anonymous: true)
+            app.signedIn(token: Self.token)
             KeptClock.keep()
             await askForAList(app)
             let lists = FakeServer.waiting(FakeServer.day)
@@ -963,7 +963,7 @@ private let whole = [morning, gapHome, afternoon, home]
         _ = try await today(kept: false)
         let app = AppModel.shared
         ServerClock.assume(skew: parseISODate("2026-08-26T14:00:00Z")!.timeIntervalSinceNow)
-        app.signedIn(token: Self.token, anonymous: true)
+        app.signedIn(token: Self.token)
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list(date: "2026-08-26")))
@@ -998,7 +998,7 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
             let app = AppModel.shared
-            app.signedIn(token: Self.token, anonymous: true)
+            app.signedIn(token: Self.token)
             KeptClock.keep()
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -1033,7 +1033,7 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.fail(FakeServer.next, nil)
             FakeServer.reply(FakeServer.next, card("BEFORE"))
             let app = AppModel.shared
-            app.signedIn(token: Self.token, anonymous: true)
+            app.signedIn(token: Self.token)
             KeptClock.keep()
             await assertWidget("BEFORE")
             await askForAList(app)
@@ -1073,7 +1073,7 @@ private let whole = [morning, gapHome, afternoon, home]
         FakeServer.hold(FakeServer.next)
         defer { FakeServer.release(FakeServer.next) }
         let app = AppModel.shared
-        app.signedIn(token: Self.token, anonymous: true)
+        app.signedIn(token: Self.token)
         await FakeServer.until("Now asks") { FakeServer.waiting(FakeServer.next) >= 1 }
         let skip = Task { await TripSync.skip(trip: afternoon, shownAt: Date()) }
         await out(signal, 1)
@@ -1298,7 +1298,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testNotGoingOnAnAlertPressedBeforeAnUndoLeavesTheClassIn() async throws {
         _ = try await today()
         let app = AppModel.shared
-        app.signedIn(token: Self.token, anonymous: true)
+        app.signedIn(token: Self.token)
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))

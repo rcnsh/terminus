@@ -270,7 +270,7 @@ struct TodayAgeTests {
     func testAnOpenScreenTurnsWhenItsCardDoes() async {
         give(card: 120)
         give(list: ["a"])
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("both") { shared.plan != nil && shared.day != nil }
         XCTAssertFalse(isOld(shared))
         let staleAt = shared.plan!.staleAt!
@@ -288,7 +288,7 @@ struct TodayAgeTests {
             let card = answer(at: midnight.addingTimeInterval(-600), staleAt: staleAt)
             FakeServer.reply(FakeServer.next, .init(body: String(decoding: card, as: UTF8.self)))
             FakeServer.reply(FakeServer.day, .init(body: String(decoding: list(["thursday"], on: now), as: UTF8.self)))
-            shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+            shared.signedIn(token: "test-token")
             await FakeServer.until("both") { shared.plan != nil && shared.day != nil }
             await FakeServer.quiet()
             XCTAssertFalse(isOld(shared))
@@ -323,7 +323,7 @@ struct TodayAgeTests {
         let card = answer(at: midnight.addingTimeInterval(-20 * 60), staleAt: midnight.addingTimeInterval(-15 * 60))
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: card, as: UTF8.self)))
         FakeServer.reply(FakeServer.day, .init(body: String(decoding: list(["thursday"], on: now), as: UTF8.self)))
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("both") { shared.plan != nil && shared.day != nil }
         await FakeServer.quiet()
         XCTAssertFalse(isOld(shared), "answered after its card went old")
@@ -392,7 +392,7 @@ struct TodayAgeTests {
     func testAnotherChipsCardSaysNothingAboutToday() async {
         give(card: -1)
         give(list: ["a"])
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("both") { shared.plan != nil && shared.day != nil }
         await FakeServer.quiet()
         shared.select(.place(key: "home"))
@@ -432,14 +432,14 @@ struct TodayAgeTests {
 
     func testTheNextAccountHasNoneOfIt() async {
         give(list: ["a"])
-        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.signedIn(token: "test-token")
         await FakeServer.until("the list") { shared.day != nil }
         await FakeServer.quiet()
         XCTAssertNotNil(Shared.lastDayAt)
         shared.clearLocal()
         XCTAssertNil(Shared.lastDayAt)
         FakeServer.hold(FakeServer.day)
-        shared.signedIn(token: "other-token", anonymous: false, email: "b@u.nus.edu")
+        shared.signedIn(token: "other-token")
         XCTAssertNil(shared.day)
         XCTAssertNil(shared.dayAt)
         XCTAssertNil(Shared.lastDayAt)

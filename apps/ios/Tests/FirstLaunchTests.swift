@@ -97,7 +97,7 @@ struct FirstLaunchTests {
         #expect(row(Beats.badges) == [1_360, 400])
         #expect(row(Beats.start) == [1_410, 400])
         #expect(row(Beats.language) == [1_410, 300])
-        #expect(row(Beats.signIn) == [1_450, 400])
+        #expect(row(Beats.pair) == [1_450, 400])
         #expect(row(Beats.links) == [1_490, 400])
         #expect(Beats.links.ends == FirstLaunch.wholeMs)
         #expect(Beats.start.at(FirstLaunch.buttonsWorkMs) > 0.5, "buttons work once they can be seen")
