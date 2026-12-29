@@ -149,7 +149,8 @@ Without a better reading, allow that full headway.
 
 Allow 30 seconds after the second departure before showing the second
 ride. A rider still at the change stop three minutes after departure
-has missed it. See [phase tests](../../apps/api/test/phase.test.js).
+waits for the next bus there if one is due soon, and otherwise has missed
+it. See [phase tests](../../apps/api/test/phase.test.js).
 
 ## When does the answer change by itself?
 

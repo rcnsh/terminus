@@ -371,6 +371,21 @@ test('/api/me/day: on a trip that changes buses, the row is about the bus the ca
   assert.ok(row.line);
 });
 
+test('a miss at the change that first shows the rider caught the first bus is remembered, so it stays a miss', async () => {
+  const t = await setup({ ...PROFILE, manual: [cls(615, 'UTOWN', 'GEA1000 @ UTown')] }, { feed: {} });
+  const time = (min) => new Date(FROZEN_NOW + min * 60_000).toISOString();
+  const change = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(35), arrive: time(50), alightCode: 'UTOWN', rideS: 900 };
+  const plan = { svc: 'K', stop: 'PGP', stopCode: 'PGP', board: time(30), arrive: time(33), alightCode: 'KV', change };
+  const key = `${THU}:615:UTOWN`;
+  await updateTrip(t.env, userOf(t.env), { plans: { [key]: plan }, basis: { [key]: 0 } }, FROZEN_NOW);
+  t.clock(FROZEN_NOW + 38 * 60_000);
+  assert.equal((await t.next(t.phone, atStop('KV'))).card.phase, 'missed');
+  assert.equal((await loadDay(t.env, userOf(t.env), Date.now())).plans[key].seen, true);
+  t.clock(FROZEN_NOW + 45 * 60_000);
+  const later = await t.next(t.phone, atStop('KV'));
+  assert.deepEqual([later.card.phase, later.card.gone], ['missed', false]);
+});
+
 test('on the way home, a missed bus or change still warns that the last bus is near', async () => {
   const profile = { home: { stops: ['UTOWN'] }, manual: [cls(1260, 'PGP', 'GEA1000 @ PGP')] };
   const start = FROZEN_NOW + (22 * 60 + 35 - 9 * 60) * 60_000;

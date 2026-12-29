@@ -82,9 +82,9 @@ export type Verdict =
   | { kind: 'home' }
   | { kind: 'there' }
   | { kind: 'held' }
-  | { kind: 'missed' }
+  | { kind: 'missed'; seenNow?: boolean }
   | { kind: 'seen'; on: Aboard; seenNow: boolean }
-  | { kind: 'gone'; phase: Phase }
+  | { kind: 'gone'; phase: Phase; seenNow?: boolean }
   | { kind: 'plan'; phase: Phase };
 
 export function phaseOf(v: Verdict): Phase {
@@ -219,7 +219,7 @@ export async function tripPhase(
       if (!first) return phaseAt(asLater, here, c, feed.later);
       first = false;
       const v = await phaseAt(asNow, here, c, feed.now);
-      seenNow = v.kind === 'seen' && v.seenNow;
+      seenNow = 'seenNow' in v && v.seenNow === true;
       return v;
     },
     nowMs,
@@ -272,7 +272,8 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
     const seenNow = !bus.seen && w.located && (w.onBus(bus, c.ms) || onSecond(bus));
     if (bus.seen || seenNow) {
       const on = await onBus(bus, w, c, look);
-      if (on === 'missed') return phaseFor(fresh, c, w) === 'waiting' ? { kind: 'gone', phase: 'waiting' } : { kind: 'missed' };
+      if (on === 'missed')
+        return phaseFor(fresh, c, w) === 'waiting' ? { kind: 'gone', phase: 'waiting', seenNow } : { kind: 'missed', seenNow };
       if (on) return { kind: 'seen', on, seenNow };
     }
     if (gone) {
