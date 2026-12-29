@@ -39,7 +39,7 @@ object Session {
         val store = Store(app)
         if (!withContext(Dispatchers.IO) { store.signOutIf(token) }) return false
         Refresher.cancel(app)
-        store.lastError = widgetMessage(store)
+        store.lastError = L.s(R.string.device_removed)
         runCatching { forgetWidgets(app) }
         ended.tryEmit(Unit)
         return true
@@ -52,6 +52,11 @@ object Session {
     }
 
     fun clearLocal(ctx: Context) {
+        Store(ctx).forgetTicket()
+        clearLeftovers(ctx)
+    }
+
+    fun clearLeftovers(ctx: Context) {
         val app = ctx.applicationContext
         Store(app).clear()
         Refresher.cancel(app)
@@ -81,13 +86,9 @@ object Session {
     fun message(reason: String?): Int? =
         when (reason) {
             Store.SIGNED_OUT_REMOVED -> DeviceKind.word(R.string.signed_out_removed)
-            Store.SIGNED_OUT_UNUSED -> DeviceKind.word(R.string.signed_out_unused)
             Store.SIGNED_OUT_KEY_LOST -> DeviceKind.word(R.string.signed_out_key_lost)
             else -> null
         }
-
-    private fun widgetMessage(store: Store): String =
-        L.s(if (store.signedOutReason == Store.SIGNED_OUT_UNUSED) R.string.device_removed_unused else R.string.device_removed)
 }
 
 class LogoutWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {

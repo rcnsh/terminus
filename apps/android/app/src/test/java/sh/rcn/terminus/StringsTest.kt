@@ -79,6 +79,13 @@ class StringsTest {
     }
 
     @Test
+    fun nothingIsSaidOfAnAccountOrSigningIn() {
+        val words = Regex("""\baccounts?\b|\bsign(ed|ing)?[ -](in|out)\b|\be?mail\b""", RegexOption.IGNORE_CASE)
+        for ((k, v) in en) assertFalse("$k: $v", k != "email_copied" && words.containsMatchIn(v.replace("%1\$s/account", "")))
+        for ((k, v) in zh) assertFalse("$k: $v", k != "email_copied" && listOf("账户", "登录", "邮箱", "邮件").any { it in v })
+    }
+
+    @Test
     fun aPairCodeIsForAnyDevice() {
         for (strings in listOf(en, zh)) assertFalse("Mac" in strings.getValue("on_new_device_enter"))
     }

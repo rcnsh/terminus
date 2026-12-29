@@ -67,8 +67,7 @@ class DiagnosticsTest {
                 language = "en",
                 server = "https://terminus.run",
                 skewMs = 0,
-                signedIn = true,
-                anonymous = true,
+                paired = true,
                 notifications = true,
                 leaveAlerts = true,
                 liveUpdates = false,
@@ -88,7 +87,7 @@ class DiagnosticsTest {
         val req = RequestLog.Entry(now, "GET", "/api/me/next", "terminus.run", 200, 143)
         val text = Diagnostics.report(facts, listOf(req), now)
         assertTrue(text.startsWith("terminus: 3.6.0 (100) stable\n"))
-        assertTrue("signed in: anonymous\n" in text)
+        assertTrue("paired: yes\n" in text)
         assertTrue("exact alarms: no\n" in text)
         assertTrue("battery unrestricted: -\n" in text)
         assertTrue("push: not active\n" in text)

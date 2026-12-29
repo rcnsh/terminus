@@ -23,12 +23,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -143,6 +145,28 @@ internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> 
             Text(if (state.pairing) stringResource(R.string.pairing) else stringResource(R.string.pair))
         }
     }
+}
+
+@Composable
+internal fun PairDialog(pending: PendingPair, onDismiss: () -> Unit, onPair: () -> Unit) {
+    if (pending.already) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.already_paired)) },
+            text = { Text(stringResource(DeviceKind.word(R.string.already_paired_text), pending.from)) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
+        )
+        return
+    }
+    val details = stringResource(DeviceKind.word(R.string.pair_phone_text), pending.from)
+    val replaces = stringResource(DeviceKind.word(R.string.pair_replaces)).takeIf { pending.replaces }
+    ConfirmDialog(
+        stringResource(DeviceKind.word(R.string.pair_phone_title)),
+        listOfNotNull(replaces, details).joinToString("\n\n"),
+        stringResource(if (pending.replaces) R.string.pair_replaces_confirm else R.string.pair),
+        onDismiss,
+        onPair,
+    )
 }
 
 @Composable

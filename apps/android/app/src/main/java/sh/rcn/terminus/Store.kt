@@ -214,8 +214,10 @@ internal fun SharedPreferences.sessionFor(server: String, site: String): Boolean
 class Store(context: Context) {
     private val app = context.applicationContext
     private val prefs = terminusPrefs(context)
+    private val ticketFile
+        get() = TicketFile.of(app)
 
-    var token: String?
+    val token: String?
         get() =
             synchronized(Store) {
                 if (!loaded) {
@@ -236,36 +238,24 @@ class Store(context: Context) {
                 }
                 cached
             }
-        set(value) =
-            synchronized(Store) {
-                prefs.edit(commit = true) {
-                    if (value == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, encrypt(value))
-                    if (value != cached) (ANSWER_KEYS + KEY_PUSH + KEY_PAUSED + KEY_ANSWERS + KEY_STEP).forEach { remove(it) }
-                }
-                val changed = value != cached
-                if (changed) dayAt = null
-                cached = value
-                loaded = true
-                if (changed) tokenChanges.value++
-            }
 
     val paired: Boolean
         get() = token != null
 
     val tokenRoom = TokenRoom(freeBytes = { app.dataDir.usableSpace }, makeKey = { key() })
 
-    val anonymousSetup: Boolean
-        get() = paired && anonymous && needsSetup
+    val unfinishedSetup: Boolean
+        get() = paired && needsSetup
 
     val setupPaused: Boolean
-        get() = anonymousSetup && prefs.getBoolean(KEY_PAUSED, false)
+        get() = unfinishedSetup && prefs.getBoolean(KEY_PAUSED, false)
 
     val setupAnswers: Boolean
-        get() = anonymousSetup && prefs.getBoolean(KEY_ANSWERS, true)
+        get() = unfinishedSetup && prefs.getBoolean(KEY_ANSWERS, true)
 
     fun rememberSetup(paused: Boolean, answers: Boolean) =
         synchronized(Store) {
-            if (anonymousSetup)
+            if (unfinishedSetup)
                 prefs.edit {
                     putBoolean(KEY_PAUSED, paused)
                     putBoolean(KEY_ANSWERS, answers)
@@ -273,40 +263,75 @@ class Store(context: Context) {
         }
 
     val setupStep: Int
-        get() = if (anonymousSetup) prefs.getInt(KEY_STEP, 0) else 0
+        get() = if (unfinishedSetup) prefs.getInt(KEY_STEP, 0) else 0
 
     fun rememberStep(step: Int) =
         synchronized(Store) {
-            if (anonymousSetup) prefs.edit { putInt(KEY_STEP, step) }
+            if (unfinishedSetup) prefs.edit { putInt(KEY_STEP, step) }
         }
 
     fun startWith(made: String, setup: () -> Pair<Boolean, Boolean> = { false to false }): Boolean =
         synchronized(Store) {
             if (token != null) return@synchronized false
             val (paused, answers) = setup()
-            install(made, anonymous = true, paused, answers)
+            install(made, unfinished = true, paused = paused, answers = answers)
             true
         }
 
     fun pairWith(paired: String): String? =
         synchronized(Store) {
-            val previous = token?.takeIf { anonymousSetup }
-            install(paired, anonymous = false)
+            val previous = token
+            install(paired, unfinished = false)
             previous
         }
 
-    private fun install(value: String, anonymous: Boolean, paused: Boolean = false, answers: Boolean = false) {
-        val undo = prefs.edit().putString(KEY_TOKEN, prefs.getString(KEY_TOKEN, null)).putString(KEY_EMAIL, email)
-        for (key in listOf(KEY_ANON, KEY_NEEDS_SETUP, KEY_SETUP_UNKNOWN, KEY_PAUSED, KEY_ANSWERS)) {
+    fun restoreWith(restored: Restored): Boolean =
+        synchronized(Store) {
+            if (token != null) return@synchronized false
+            install(restored.token, unfinished = false, unknown = true)
+            prefs.edit { remove(KEY_SIGNED_OUT) }
+            keepTicket(restored.ticket, givenTo = restored.token)
+            true
+        }
+
+    val ticketToTrade: String?
+        get() = synchronized(Store) { if (token == null) ticketFile.read(Servers.base) else null }
+
+    val keepsTicket: Boolean
+        get() =
+            synchronized(Store) {
+                val mine = token?.let(Push::tag) ?: return@synchronized false
+                prefs.getString(KEY_TICKET_OF, null) == mine && ticketFile.read(Servers.base) != null
+            }
+
+    fun keepTicket(ticket: String, givenTo: String) =
+        synchronized(Store) {
+            if (token == givenTo && ticketFile.keep(Servers.base, ticket)) prefs.edit { putString(KEY_TICKET_OF, Push.tag(givenTo)) }
+        }
+
+    fun forgetTicket() =
+        synchronized(Store) {
+            ticketFile.forget()
+            prefs.edit { remove(KEY_TICKET_OF) }
+        }
+
+    private fun install(
+        value: String,
+        unfinished: Boolean,
+        unknown: Boolean = false,
+        paused: Boolean = false,
+        answers: Boolean = false,
+    ) {
+        val undo = prefs.edit().putString(KEY_TOKEN, prefs.getString(KEY_TOKEN, null))
+        for (key in listOf(KEY_NEEDS_SETUP, KEY_SETUP_UNKNOWN, KEY_PAUSED, KEY_ANSWERS)) {
             if (prefs.contains(key)) undo.putBoolean(key, prefs.getBoolean(key, false)) else undo.remove(key)
         }
         if (prefs.contains(KEY_STEP)) undo.putInt(KEY_STEP, prefs.getInt(KEY_STEP, 0)) else undo.remove(KEY_STEP)
         val edit =
             prefs.edit().putString(KEY_TOKEN, encrypt(value)).apply {
-                (ANSWER_KEYS + KEY_PUSH + KEY_EMAIL + KEY_STEP).forEach { remove(it) }
-                putBoolean(KEY_ANON, anonymous)
-                putBoolean(KEY_NEEDS_SETUP, anonymous)
-                putBoolean(KEY_SETUP_UNKNOWN, false)
+                (ANSWER_KEYS + KEY_PUSH + KEY_STEP).forEach { remove(it) }
+                putBoolean(KEY_NEEDS_SETUP, unfinished)
+                putBoolean(KEY_SETUP_UNKNOWN, unknown)
                 putBoolean(KEY_PAUSED, paused)
                 putBoolean(KEY_ANSWERS, answers)
             }
@@ -314,6 +339,7 @@ class Store(context: Context) {
             undo.commit()
             throw TokenNotKept(full = true)
         }
+        forgetTicket()
         dayAt = null
         cached = value
         loaded = true
@@ -451,17 +477,6 @@ class Store(context: Context) {
         get() = prefs.getBoolean(KEY_SETUP_UNKNOWN, false)
         set(value) = prefs.edit { putBoolean(KEY_SETUP_UNKNOWN, value) }
 
-    var email: String?
-        get() = prefs.getString(KEY_EMAIL, null)
-        set(value) = prefs.edit { putString(KEY_EMAIL, value) }
-
-    var anonymous: Boolean
-        get() = if (prefs.contains(KEY_ANON)) prefs.getBoolean(KEY_ANON, false) else email == null
-        set(value) = prefs.edit { putBoolean(KEY_ANON, value) }
-
-    val signedOutReason: String?
-        get() = prefs.getString(KEY_SIGNED_OUT, null)
-
     fun takeSignedOut(): String? =
         synchronized(Store) {
             token
@@ -471,7 +486,7 @@ class Store(context: Context) {
     fun hasLeftovers(): Boolean =
         !paired &&
             !prefs.contains(KEY_TOKEN) &&
-            listOf(KEY_ANSWER, KEY_DAY, KEY_NEARBY, KEY_EMAIL, KEY_ADDED, KEY_DEST_USE, KEY_PUSH, KEY_ANON).any(prefs::contains)
+            listOf(KEY_ANSWER, KEY_DAY, KEY_NEARBY, KEY_ADDED, KEY_DEST_USE, KEY_PUSH).any(prefs::contains)
 
     fun forgetAnswers() =
         synchronized(Store) {
@@ -536,9 +551,9 @@ class Store(context: Context) {
     fun signOutIf(rejected: String): Boolean =
         synchronized(Store) {
             if (token != rejected) return@synchronized false
-            val why = if (anonymous) SIGNED_OUT_UNUSED else SIGNED_OUT_REMOVED
             clear()
-            prefs.edit(commit = true) { putString(KEY_SIGNED_OUT, why) }
+            forgetTicket()
+            prefs.edit(commit = true) { putString(KEY_SIGNED_OUT, SIGNED_OUT_REMOVED) }
             true
         }
 
@@ -611,7 +626,6 @@ class Store(context: Context) {
 
         const val EVERY_TRIP = "*"
         const val SIGNED_OUT_REMOVED = "removed"
-        const val SIGNED_OUT_UNUSED = "unused"
         const val SIGNED_OUT_KEY_LOST = "key-lost"
         @Volatile private var cached: String? = null
         @Volatile private var loaded = false
@@ -649,7 +663,6 @@ class Store(context: Context) {
         private const val KEY_STEP = "setup-step"
         private const val KEY_NEEDS_SETUP = "needs-setup"
         private const val KEY_SETUP_UNKNOWN = "setup-unknown"
-        private const val KEY_EMAIL = "email"
         private const val KEY_PUSH = "push-token"
         private const val KEY_PUSH_AT = "push-sent-at"
         private const val KEY_PUSH_FOR = "push-for"
@@ -659,8 +672,8 @@ class Store(context: Context) {
         private const val KEY_REFRESH_ALARM = "refresh-alarm-at"
         private const val KEY_ASKED = "answer-asked"
         private const val KEY_ALERTED = "leave-alerted"
-        private const val KEY_ANON = "anonymous"
         private const val KEY_SIGNED_OUT = "signed-out"
+        private const val KEY_TICKET_OF = "restore-ticket-of"
 
         internal val OUTLASTS_SESSION =
             listOf(

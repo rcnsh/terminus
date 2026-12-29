@@ -40,7 +40,7 @@ class ImportErrorTest {
         }
 
     private fun meSays(needsReimport: Boolean) {
-        val me = """{"email":null,"anonymous":true,"needsReimport":$needsReimport,"term":"Semester 1"}"""
+        val me = """{"devices":1,"needsReimport":$needsReimport,"term":"Semester 1"}"""
         Net.open().single { it.path == "/api/me" }.reply.complete(Reply(200, me))
         Net.settle()
     }

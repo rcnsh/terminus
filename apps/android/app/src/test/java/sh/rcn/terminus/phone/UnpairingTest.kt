@@ -19,7 +19,7 @@ import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 
-class SignOutTest {
+class UnpairingTest {
     private val app = App()
     private val stub = "http://localhost:8787"
 
@@ -47,7 +47,7 @@ class SignOutTest {
     private val lost = Reply(0, "", lost = true)
 
     @Test
-    fun aSignOutThatFailsIsAskedOnceAndStaysQueued() {
+    fun anUnpairingThatFailsIsAskedOnceAndStaysQueued() {
         val once = listOf("${BuildConfig.SITE}/api/auth/logout Bearer T")
         val input = LogoutWorker.input("T", BuildConfig.SITE)
         assertEquals(Result.retry() to once, sent(input, lost))
@@ -57,7 +57,7 @@ class SignOutTest {
     }
 
     @Test
-    fun aSignOutQueuedBy3122GoesToTheSite() {
+    fun anUnpairingQueuedBy3122GoesToTheSite() {
         val old = workDataOf("token" to "T")
         assertEquals(Result.success() to listOf("${BuildConfig.SITE}/api/auth/logout Bearer T"), sent(old, Reply(200, "{}")))
     }
@@ -68,7 +68,7 @@ class SignOutTest {
     }
 
     @Test
-    fun choosingAnotherServerInTheMenuSwitchesAccountAndASignOutGoesToTheOneChosen() {
+    fun choosingAnotherServerInTheMenuSwitchesTimetableAndAnUnpairingGoesToTheOneChosen() {
         app.prefs.values["crash-reports"] = false
         Store(app).startWith("SITE")
         try {
@@ -86,7 +86,7 @@ class SignOutTest {
     }
 
     @Test
-    fun aPhoneUpdatedFrom3122StaysSignedIn() {
+    fun aPhoneUpdatedFrom3122StaysPaired() {
         Store(app).startWith("SITE")
         app.prefs.values -= "token-of"
         app.prefs.values["server"] = "https://old.example"

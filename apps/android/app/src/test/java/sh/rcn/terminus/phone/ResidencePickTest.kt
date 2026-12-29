@@ -61,7 +61,7 @@ class ResidencePickTest {
             while (true) {
                 check(n++ < 20) { "requests without end" }
                 val c = Net.open().firstOrNull { it.path != "/api/me/profile" } ?: return
-                if (c.path == "/api/me") answer(c, 200, """{"email":null,"anonymous":true}""") else answer(c, 404, "{}")
+                if (c.path == "/api/me") answer(c, 200, """{"devices":1}""") else answer(c, 404, "{}")
             }
         }
 

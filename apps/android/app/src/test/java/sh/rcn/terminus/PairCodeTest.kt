@@ -3,7 +3,7 @@ package sh.rcn.terminus
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class SignInCodeTest {
+class PairCodeTest {
     private fun type(s: String, start: String = "") = s.fold(start) { code, c -> codeEdit(code, code + c) }
 
     @Test
@@ -34,9 +34,9 @@ class SignInCodeTest {
     @Test
     fun aPastedCodeKeepsOnlyTheCodeFromAroundIt() {
         assertEquals("7KQ2XM", codeEdit("", "Your terminus code: 7KQ2XM"))
-        assertEquals("7KQ2XM", codeEdit("", "Your sign-in code is 7KQ2XM. It works for 15 minutes."))
-        assertEquals("7KQ2XM", codeEdit("", "Your code is 7KQ2XM within 15 minutes"))
-        assertEquals("7KQ2XM", codeEdit("", "你的登录验证码是 7KQ2XM。"))
+        assertEquals("7KQ2XM", codeEdit("", "Pair terminus with code 7KQ2XM. It works for 10 minutes."))
+        assertEquals("7KQ2XM", codeEdit("", "Your code is 7KQ2XM within 10 minutes"))
+        assertEquals("7KQ2XM", codeEdit("", "你的配对代码是 7KQ2XM。"))
     }
 
     @Test
@@ -51,14 +51,5 @@ class SignInCodeTest {
     fun aPasteOverWhatWasTypedReplacesIt() {
         assertEquals("7KQ2XM", codeEdit("AB", "AB7KQ2XM"))
         assertEquals("7KQ2XM", codeEdit("ABCDEF", "ABCDEF7KQ2XM"))
-    }
-
-    @Test
-    fun anEmailCodeTakesOnlyDigits() {
-        assertEquals("47", codeEdit("47", "47k", DIGITS))
-        assertEquals("472958", codeEdit("", "472958", DIGITS))
-        assertEquals("472958", codeEdit("", "Your sign-in code is 472958. It works for 15 minutes.", DIGITS))
-        assertEquals("472958", codeEdit("", "你的登录验证码是472958。", DIGITS))
-        assertEquals("472958", codeEdit("", "472 958", DIGITS))
     }
 }
