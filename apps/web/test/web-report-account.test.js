@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { NINE, drawn, setNow } from './_app.mjs';
 import { off, world } from './_world.mjs';
 
-const A = 'A@u.nus.edu';
-const B = 'B@u.nus.edu';
+const A = 'A';
+const B = 'B';
 const NOTE = 'The bus left early';
 test.afterEach(() => setNow(NINE));
 
@@ -29,7 +29,6 @@ const isPicked = () => find('.report-chip[aria-pressed="true"]') !== null;
 async function drafted() {
   setNow(NINE);
   const W = world();
-  W.isTagged = true;
   await W.open();
   await W.lands(off());
   await click('.report-open');

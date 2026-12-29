@@ -4,15 +4,20 @@ import { NINE, drawn, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { ORIGIN, off, world } from './_world.mjs';
 
-const A = 'A@u.nus.edu';
-const B = 'B@u.nus.edu';
+const A = 'A';
+const B = 'B';
 const PLACES = JSON.stringify([{ to: 'COM3', label: 'COM3' }]);
 const placesKept = () => {
   const kept = JSON.parse(localStorage.getItem('added-places'));
   return JSON.stringify(kept?.list ?? kept);
 };
 const OUT = ['POST', '/api/auth/logout'];
-const EVERYWHERE = ['DELETE', '/api/me/sessions'];
+const TWO = {
+  devices: [
+    { id: 'here', name: 'Safari on Mac', platform: 'web', watch: false, current: true },
+    { id: 'phone', name: 'iPhone', platform: 'ios', watch: false, current: false },
+  ],
+};
 const DELETE = ['DELETE', '/api/me'];
 
 function gate() {
@@ -24,7 +29,6 @@ function gate() {
 async function signedIn() {
   setNow(NINE);
   const W = world();
-  W.isTagged = true;
   await W.open();
   await W.lands(off());
   const seen = { unsubscribed: 0, reloads: 0, went: [] };
@@ -55,7 +59,7 @@ async function signedIn() {
   };
   const becomesB = async () => {
     W.who = B;
-    tells(`of ${B}+`);
+    tells(`of ${B}`);
     await drawn();
     localStorage.setItem('added-places', PLACES);
   };
@@ -68,30 +72,34 @@ async function drawsAccount(W) {
   const { Account } = await W.page.load('account/settings-pages.js');
   const root = document.body.appendChild(document.createElement('div'));
   const draw = async (who) => {
-    render(html`<${Account} me=${{ email: who, anonymous: false, accountTag: `of ${who}` }} onSignOut=${W.page.dom.signOut} />`, root);
+    render(html`<${Account} me=${{ accountTag: `of ${who}` }} devices=${2} />`, root);
     await drawn();
   };
   const press = async (text) => {
     [...root.querySelectorAll('button')].find((b) => b.textContent === text).click();
     await drawn();
   };
+  const listsDevices = async () => {
+    for (const x of W.waiting('/api/me/devices')) await x.reply(TWO);
+    await drawn();
+  };
   await draw(A);
-  return { root, draw, press };
+  return { root, draw, press, listsDevices };
 }
 
 const presses = {
-  'Sign out': [OUT, (page) => page.press('Sign out')],
-  'Sign out everywhere': [
-    EVERYWHERE,
-    (page) => {
-      globalThis.confirm = () => true;
-      return page.press('Sign out everywhere');
+  Unpair: [
+    OUT,
+    async (page) => {
+      await page.press('Unpair this browser');
+      await page.press('Unpair');
+      await page.listsDevices();
     },
   ],
-  'Delete account': [
+  Delete: [
     DELETE,
     async (page) => {
-      await page.press('Delete account');
+      await page.press('Delete my data');
       await page.press('Delete');
     },
   ],
@@ -103,7 +111,7 @@ const endings = {
 
 const isUntouched = ({ W, seen }) => {
   assert.equal(placesKept(), PLACES);
-  assert.equal(localStorage.getItem('terminus.account'), `of ${B}+`);
+  assert.equal(localStorage.getItem('terminus.account'), `of ${B}`);
   assert.deepEqual(seen, { unsubscribed: 0, reloads: 0, went: [] });
   assert.equal(W.page.dom.isLeaving(), false);
 };
@@ -125,14 +133,14 @@ for (const [name, [request, start]] of Object.entries(presses))
       await end(one);
       await drawn();
       isUntouched(s);
-      assert.doesNotMatch(document.body.textContent, /Deleting|reach terminus/);
+      assert.doesNotMatch(document.body.textContent, /Deleting|Unpairing|reach terminus/);
     });
 
-test('a sign-out that is lost before this page has heard of the new account leaves that account alone', async () => {
+test('an unpairing that is lost before this page has heard of the new account leaves that account alone', async () => {
   const s = await signedIn();
-  s.W.page.dom.signOut();
+  s.W.page.dom.unpair().catch(() => {});
   await drawn();
-  localStorage.setItem('terminus.account', `of ${B}+`);
+  localStorage.setItem('terminus.account', `of ${B}`);
   await s.asked(OUT).fails();
   await drawn();
   isUntouched(s);
@@ -157,11 +165,11 @@ for (const step of ['registration', 'subscription'])
 test('deleting the new account waits for its own reply, whatever comes of the earlier one', async () => {
   const s = await signedIn();
   const page = await drawsAccount(s.W);
-  await presses['Delete account'][1](page);
+  await presses.Delete[1](page);
   const first = s.asked(DELETE);
   await s.becomesB();
   await page.draw(B);
-  await presses['Delete account'][1](page);
+  await presses.Delete[1](page);
   const second = s.asked(DELETE);
   assert.notEqual(second, first);
   assert.equal(second.account, `of ${B}`);
@@ -174,14 +182,10 @@ test('deleting the new account waits for its own reply, whatever comes of the ea
 });
 
 for (const [name, [request, start]] of Object.entries(presses))
-  test(`${name}: the account still here is forgotten, also when it has added an email since`, async () => {
+  test(`${name}: the account still here is forgotten`, async () => {
     const s = await signedIn();
-    s.tells(`of ${A}`);
-    await drawn();
     const page = await drawsAccount(s.W);
     await start(page);
-    s.tells(`of ${A}+`);
-    await drawn();
     s.W.who = null;
     await s.asked(request).reply({ ok: true });
     await drawn();
@@ -189,14 +193,40 @@ for (const [name, [request, start]] of Object.entries(presses))
     assert.equal(localStorage.getItem('terminus.account'), '');
   });
 
-test('a sign-out that is lost still forgets the account here, and does not say that nobody is signed in', async () => {
+test('an unpairing that is lost says so and keeps the page, since the browser may still be paired', async () => {
   const s = await signedIn();
-  s.W.page.dom.signOut();
-  await drawn();
+  const page = await drawsAccount(s.W);
+  await presses.Unpair[1](page);
   await s.asked(OUT).fails();
   await drawn();
-  isForgotten(s);
-  assert.equal(localStorage.getItem('terminus.account'), `of ${A}+`);
+  assert.match(page.root.textContent, /Couldn't reach terminus/);
+  assert.equal(placesKept(), PLACES);
+  assert.deepEqual(s.seen, { unsubscribed: 0, reloads: 0, went: [] });
+  assert.equal(localStorage.getItem('terminus.account'), `of ${A}`);
+});
+
+test('Unpair is refused, with nothing sent, once every other device has left, since it would delete the timetable', async () => {
+  const s = await signedIn();
+  const page = await drawsAccount(s.W);
+  await page.press('Unpair this browser');
+  await page.press('Unpair');
+  for (const x of s.W.waiting('/api/me/devices')) await x.reply({ devices: TWO.devices.slice(0, 1) });
+  await drawn();
+  assert.equal(s.asked(OUT), undefined);
+  assert.match(page.root.textContent, /This is now your only device, so unpairing it would delete your timetable\./);
+  assert.equal(placesKept(), PLACES);
+});
+
+test('Unpair pressed on one account is not sent for the one the page moves to while the devices are looked up', async () => {
+  const s = await signedIn();
+  const page = await drawsAccount(s.W);
+  await page.press('Unpair this browser');
+  await page.press('Unpair');
+  await s.becomesB();
+  await page.draw(B);
+  await page.listsDevices();
+  assert.equal(s.asked(OUT), undefined);
+  isUntouched(s);
 });
 
 const NOBODY = () => Response.json({ error: 'sign in' }, { status: 401 });
@@ -224,14 +254,14 @@ for (const [name, what] of Object.entries(reads)) {
     assert.deepEqual(s.W.left, []);
   });
 
-  test(`${name} answered 401 for the account still here signs it out`, async () => {
+  test(`${name} answered 401 for the account still here leaves for the start page, which can then say why`, async () => {
     const s = await signedIn();
     const one = await asks(s, what);
     s.W.who = null;
     await one.reply(NOBODY());
     await drawn();
     assert.equal(localStorage.getItem('added-places'), null);
-    assert.equal(localStorage.getItem('terminus.account'), '');
+    assert.equal(localStorage.getItem('terminus.account'), `of ${A}`);
     assert.equal(s.seen.unsubscribed, 1);
     assert.deepEqual(s.W.left, ['/account/?next=/app/']);
   });
@@ -276,7 +306,7 @@ for (const [isStale, isFull] of [
     }
     await look.reply(new Response('{}', { status: 401 }));
     await drawn();
-    assert.equal(localStorage.getItem('terminus.account'), isStale ? `of ${B}+` : '');
+    assert.equal(localStorage.getItem('terminus.account'), `of ${isStale ? B : A}`);
     assert.equal(seen.unsubscribed, isStale ? 0 : 1);
     assert.deepEqual(W.left, isStale ? [] : ['/account/?next=/app/']);
     if (!isFull) assert.equal(Boolean(await W.kept('/api/me')), isStale);
@@ -286,7 +316,6 @@ for (const answer of ['told', 'refused', 'offline'])
   test(`a launch that finds nobody signed in starts again when another tab signs in before it has left: ${answer} who it is`, async () => {
     setNow(NINE);
     const W = world();
-    W.isTagged = true;
     W.holdsMe = true;
     await W.open();
     const lookup = gate();
@@ -297,8 +326,8 @@ for (const answer of ['told', 'refused', 'offline'])
     await drawn();
     W.holdsMe = answer !== 'told';
     W.who = B;
-    localStorage.setItem('terminus.account', `of ${B}+`);
-    dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}+` }));
+    localStorage.setItem('terminus.account', `of ${B}`);
+    dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}` }));
     await drawn();
     for (const x of W.waiting('/api/me')) await (answer === 'refused' ? x.reply(new Response('{}', { status: 503 })) : x.fails());
     lookup.open();

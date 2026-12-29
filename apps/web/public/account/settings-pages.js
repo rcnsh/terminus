@@ -13,7 +13,8 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, clockIn, forgetAccountHere, holdAccount, leaveAccount, locale, locationError, serverNow, t } from './dom.js';
+import { api, clockIn, forgetAccountHere, holdAccount, locale, locationError, serverNow, t, unpair } from './dom.js';
+import { CONTACT_MAX, contactIn } from './preview.js';
 import {
   campus,
   edit,
@@ -925,6 +926,7 @@ function loadQr() {
 const DEVICE_ICONS = {
   phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
   mac: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/>',
+  web: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18M6 6.8h.01M8.5 6.8h.01"/>',
   watch: '<rect x="6.5" y="6.5" width="11" height="11" rx="3"/><path d="M9 6.5 9.5 3h5l.5 3.5M9 17.5l.5 3.5h5l.5-3.5"/>',
 };
 const APPS = [
@@ -934,10 +936,22 @@ const APPS = [
 const DOWNLOAD = '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>';
 export const deviceIcon = (d) => DEVICE_ICONS[d.watch ? 'watch' : d.platform] ?? DEVICE_ICONS.phone;
 
+const MOST_DEVICES = 5;
+
+async function loadDevices() {
+  const { devices } = await api('/api/me/devices');
+  deviceCount.set(devices.filter((d) => !d.watch).length);
+  return devices;
+}
+
+export const withWatches = (devices) =>
+  devices.filter((d) => !d.watch).flatMap((d) => [d, ...devices.filter((w) => w.watch && w.phone === d.id)]);
+
 export function Devices({ me }) {
   const version = useStore(lists);
   const [devices, setDevices] = useState(null);
   const [pairing, setPairing] = useState(null);
+  const [removing, setRemoving] = useState(null);
   const pairCard = useRef(null);
   const isPairing = pairing !== null;
   useEffect(() => {
@@ -945,19 +959,33 @@ export function Devices({ me }) {
     pairCard.current?.scrollIntoView({ block: 'nearest' });
     pairCard.current?.querySelector('h3').focus();
   }, [pairing]);
+  useEffect(() => {
+    deviceCount.set(null);
+    setDevices(null);
+    setPairing(null);
+    setRemoving(null);
+  }, [me.accountTag]);
   const newCode = () => setPairing((n) => (n ?? 0) + 1);
   const load = async () => {
-    const { devices: list } = await api('/api/me/devices');
-    setDevices(list);
-    deviceCount.set(list.length);
-    return list.length;
+    const isStillHere = holdAccount();
+    const list = await loadDevices();
+    if (isStillHere()) setDevices(list);
+    return list;
   };
   useEffect(() => {
     load().catch(() => {});
-  }, [version]);
-  const anonymous = me.anonymous === true;
-  if (anonymous)
-    return html`<div class="card"><p class="hint">${t('Add an email to back up your settings and use other devices.')}</p></div>`;
+  }, [version, me.accountTag]);
+  const remove = async ({ id, refocus }) => {
+    try {
+      await api(`/api/me/devices/${id}`, { method: 'DELETE' });
+    } catch (err) {
+      if (err.status !== 404) return toast(err.message, { error: true });
+    }
+    await load().catch(() => {});
+    refocus(() => document.querySelector('.add-device, .pair-head h3'));
+  };
+  const list = withWatches(devices ?? []);
+  const isFull = list.filter((d) => !d.watch).length >= MOST_DEVICES;
   return html`
     <div class="trips">
       ${
@@ -974,38 +1002,38 @@ export function Devices({ me }) {
             }}
           >${t('Done')}</button>
         </div>
-        <div class="card"><${Pairing} key=${pairing} count=${devices?.length ?? 0} reload=${load} onAgain=${newCode} /></div>
+        <div class="card"><${Pairing} key=${pairing} had=${devices ?? []} reload=${load} onAgain=${newCode} /></div>
       </section>`
       }
       ${
-        devices?.length > 0 &&
+        list.length > 0 &&
         html`<${Group} title=${t('Your devices')}>
         <ul class="list group-body">
-          ${devices.map(
-            (d) => html`<li key=${d.id} class="device">
+          ${list.map(
+            (d) => html`<li key=${d.id} class=${d.watch ? 'device of-phone' : 'device'}>
               <${Icon} class="dev-ico" paths=${deviceIcon(d)} />
-              <span><strong>${d.name ?? t('Device')}</strong><div class="meta">${t('Added {0} · used {1}', shortDate(d.created), shortDate(d.lastSeen))}</div></span>
-              <button
+              <span><strong>${d.name}</strong><div class="meta">${t('Added {0} · used {1}', shortDate(d.created), shortDate(d.lastSeen))}</div></span>
+              ${
+                d.current
+                  ? html`<span class="this-device">${t('This browser')}</span>`
+                  : html`<button
                 type="button"
                 class="remove"
-                aria-label=${t('Remove {0}', d.name ?? t('Device'))}
-                onClick=${async (e) => {
-                  const refocus = noteRow(e.currentTarget);
-                  try {
-                    await api(`/api/me/devices/${d.id}`, { method: 'DELETE' });
-                  } catch (err) {
-                    return toast(err.message, { error: true });
-                  }
-                  await load().catch(() => {});
-                  refocus(() => document.querySelector('.add-device, .pair-head h3'));
-                }}
-              >${t('Remove')}</button>
+                aria-haspopup="dialog"
+                aria-label=${t('Remove {0}', d.name)}
+                onClick=${(e) => setRemoving({ id: d.id, name: d.name, refocus: noteRow(e.currentTarget) })}
+              >${t('Remove')}</button>`
+              }
             </li>`,
           )}
         </ul>
       <//>`
       }
-      ${!isPairing && html`<button type="button" class="btn accent wide add-device" onClick=${newCode}>${t('Add a device')}</button>`}
+      ${!isPairing && !isFull && html`<button type="button" class="btn accent wide add-device" onClick=${newCode}>${t('Add a device')}</button>`}
+      ${!isPairing && isFull && html`<p class="hint group-hint">${t('{0} devices is the most there can be. Remove one to add another.', MOST_DEVICES)}</p>`}
+      <${Group} title=${t('Use another timetable here')}>
+        <a class="settings-row" href="/pair/"><span class="row-text"><span class="row-title">${t('Pair with a code')}</span></span><${Icon} class="chev" paths='<path d="m9 6 6 6-6 6"/>' /></a>
+      <//>
       <${Group} title=${t('Get the app')}>
         ${APPS.map(
           ([name, href, icon]) => html`<a class="settings-row get-app" key=${name} href=${href}>
@@ -1015,11 +1043,21 @@ export function Devices({ me }) {
           </a>`,
         )}
       <//>
+      ${
+        removing &&
+        html`<${ConfirmDialog}
+          title=${t('Remove {0}?', removing.name)}
+          text=${t('It will need a new code to pair again.')}
+          action=${t('Remove')}
+          onConfirm=${() => remove(removing)}
+          onClose=${() => setRemoving(null)}
+        />`
+      }
     </div>
   `;
 }
 
-function Pairing({ count, reload, onAgain }) {
+function Pairing({ had, reload, onAgain }) {
   const [state, setState] = useState({ text: '', hint: '' });
   const [hasQr, setHasQr] = useState(true);
   const qr = useRef(null);
@@ -1045,7 +1083,7 @@ function Pairing({ count, reload, onAgain }) {
         q.make();
         qr.current.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       } else setHasQr(false);
-      const before = await reload().catch(() => count);
+      const before = new Set((await reload().catch(() => had)).map((d) => d.id));
       let done = false;
       const end = (text, hint, isOver = false) => {
         done = true;
@@ -1056,8 +1094,9 @@ function Pairing({ count, reload, onAgain }) {
       };
       const paired = async () => {
         if (done || gone || document.hidden) return;
-        if ((await reload().catch(() => before)) > before && !done && !gone) {
-          end(t('Paired'), t('That device is now signed in.'));
+        const joined = (await reload().catch(() => [])).find((d) => !before.has(d.id));
+        if (joined && !done && !gone) {
+          end(t('Paired'), t('{0} now has your timetable.', joined.name));
           lists.set((n) => n + 1);
         }
       };
@@ -1090,11 +1129,11 @@ function Pairing({ count, reload, onAgain }) {
         !state.isPaired &&
         hasQr &&
         html`<p class="pair-how">${t("Scan with the other device's camera")}</p>
-      <div class="qr" ref=${qr} role="img" aria-label=${t('QR code to pair a phone')}></div>`
+      <div class="qr" ref=${qr} role="img" aria-label=${t('QR code to add a device')}></div>`
       }
       ${
         state.code
-          ? html`<p class="pair-or">${hasQr ? t('or type this code in the app') : t('Type this code in the app')}</p>
+          ? html`<p class="pair-or">${hasQr ? t('or type this code in the app, or at {0}', `${location.host}/pair`) : t('Type this code in the app, or at {0}', `${location.host}/pair`)}</p>
       <p class="flaps" role="img" aria-label=${state.text}>${[...state.code].map((c, i) => html`<span class="flap" key=${i}>${c}</span>`)}</p>`
           : state.text && html`<p class="pair-end">${state.text}</p>`
       }
@@ -1184,11 +1223,6 @@ export function Appearance() {
   `;
 }
 
-const breakAfterAt = (email) => {
-  const at = email.indexOf('@');
-  return at < 0 ? email : html`${email.slice(0, at + 1)}<wbr />${email.slice(at + 1)}`;
-};
-
 function ConfirmDialog({ title, text, action, onConfirm, onClose }) {
   const dialog = useRef(null);
   const close = () => dialog.current?.close();
@@ -1222,81 +1256,87 @@ function ConfirmDialog({ title, text, action, onConfirm, onClose }) {
   `;
 }
 
-export function Account({ me, inApp, onAddEmail, onSignOut }) {
+export function Account({ me, devices }) {
   const [msg, setMsg] = useState('');
-  const [asking, setAsking] = useState(false);
-  const deleting = useRef(false);
+  const [asking, setAsking] = useState(null);
+  const isLeaving = useRef(false);
+  const isShared = devices > 1;
   useEffect(() => {
-    setAsking(false);
+    setAsking(null);
     setMsg('');
-    deleting.current = false;
+    isLeaving.current = false;
   }, [me.accountTag]);
-  const everywhere = async () => {
-    if (!confirm(t('Sign out of every browser and device, including this one?'))) return;
-    const isStillHere = holdAccount();
-    try {
-      await api('/api/me/sessions', { method: 'DELETE' });
-    } catch (err) {
-      return isStillHere() && toast(err.message, { error: true });
-    }
-    await leaveAccount(true, isStillHere);
+  const ask = (what) => {
+    setMsg('');
+    setAsking(what);
+    loadDevices().catch(() => {});
   };
-  const remove = async () => {
-    if (deleting.current) return;
-    deleting.current = true;
-    setMsg(t('Deleting…'));
+  const during = async (doing, work) => {
+    if (isLeaving.current) return;
+    isLeaving.current = true;
+    setMsg(doing);
     const isStillHere = holdAccount();
     try {
+      const refusal = await work(isStillHere);
+      if (!refusal || !isStillHere()) return;
+      setMsg(refusal);
+    } catch (err) {
+      if (!isStillHere()) return;
+      setMsg(err.message);
+    }
+    isLeaving.current = false;
+  };
+  const leave = () =>
+    during(t('Unpairing…'), async (isStillHere) => {
+      const others = (await loadDevices()).filter((d) => !d.watch && !d.current);
+      if (!others.length) return t('This is now your only device, so unpairing it would delete your timetable.');
+      if (isStillHere()) await unpair(isStillHere);
+    });
+  const remove = () =>
+    during(t('Deleting…'), async (isStillHere) => {
       await api('/api/me', { method: 'DELETE' });
       await forgetAccountHere(true, isStillHere);
       if (isStillHere()) location.href = '/';
-    } catch (err) {
-      if (!isStillHere()) return;
-      deleting.current = false;
-      setMsg(err.message);
-    }
-  };
+    });
   const chev = html`<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>`;
   return html`
     <div class="trips">
-      ${
-        me.anonymous === true &&
-        html`<div class="card add-email">
-        <h3>${t('Add an email')}</h3>
-        <p class="hint">${t('Add an email to back up your settings and use other devices.')}</p>
-        <button type="button" class="btn accent wide" onClick=${onAddEmail}>${t('Add an email')}</button>
-      </div>`
-      }
-      ${
-        me.anonymous !== true &&
-        html`<div class=${inApp ? '' : 'narrow-only'}><${Group} title=${t('Signed in')}>
-        <div class="field account-who">
-          <span class="avatar" aria-hidden="true">${(me.email ?? '?').slice(0, 1).toUpperCase()}</span>
-          <span class="field-email">${me.email ? breakAfterAt(me.email) : t('No email')}</span>
-          <button type="button" class="btn small ghost" onClick=${onSignOut}>${t('Sign out')}</button>
+      <section class="trips-group">
+        <div class="card settings-list">
+          <a class="settings-row" href=${`/api/me/export?account=${me.accountTag ?? ''}`} download><span class="row-text"><span class="row-title">${t('Download my data')}</span></span>${chev}</a>
+          <${ErrorReports} />
         </div>
-      <//></div>`
-      }
-      <${Group} title=${t('Your data')}>
-        <a class="settings-row" href=${`/api/me/export?account=${me.accountTag ?? ''}`} download><span class="row-text"><span class="row-title">${t('Download my data')}</span></span>${chev}</a>
-        ${me.anonymous !== true && html`<button type="button" class="settings-row" onClick=${everywhere}><span class="row-text"><span class="row-title">${t('Sign out everywhere')}</span></span>${chev}</button>`}
-        <${ErrorReports} />
-      <//>
+      </section>
       <${Keys} />
       <section class="trips-group">
         <div class="card settings-list">
-          <button type="button" class="settings-row danger-row" aria-haspopup="dialog" onClick=${() => setAsking(true)}><span class="row-text"><span class="row-title">${t('Delete account')}</span></span>${chev}</button>
+          ${isShared && html`<button type="button" class="settings-row" aria-haspopup="dialog" onClick=${() => ask('unpair')}><span class="row-text"><span class="row-title">${t('Unpair this browser')}</span></span>${chev}</button>`}
+          <button type="button" class="settings-row danger-row" aria-haspopup="dialog" onClick=${() => ask('delete')}><span class="row-text"><span class="row-title">${t('Delete my data')}</span></span>${chev}</button>
         </div>
         <p class="hint group-hint" role="status">${msg}</p>
       </section>
       ${
-        asking &&
+        asking === 'unpair' &&
         html`<${ConfirmDialog}
-          title=${t('Delete your account?')}
-          text=${t('This deletes your timetable, favourites and settings on all your devices. This cannot be undone.')}
+          title=${t('Unpair this browser?')}
+          text=${t('Your timetable stays on your other devices. Pair again with a code from one of them.')}
+          action=${t('Unpair')}
+          onConfirm=${leave}
+          onClose=${() => setAsking(null)}
+        />`
+      }
+      ${
+        asking === 'delete' &&
+        html`<${ConfirmDialog}
+          title=${t('Delete my data?')}
+          text=${
+            isShared
+              ? t('This deletes your timetable, favourites and settings on all your devices. This cannot be undone.')
+              : t('This deletes your timetable, favourites and settings. This cannot be undone.')
+          }
           action=${t('Delete')}
           onConfirm=${remove}
-          onClose=${() => setAsking(false)}
+          onClose=${() => setAsking(null)}
         />`
       }
     </div>
@@ -1482,8 +1522,9 @@ export function Sources() {
 export const NOTE_MAX = 1000;
 const NOTE_WARN = 900;
 
-export function Feedback({ me, onAddEmail }) {
+export function Feedback() {
   const [note, setNote] = useState('');
+  const [contact, setContact] = useState('');
   const [msg, setMsg] = useState('');
   const [sending, setSending] = useState(false);
   const send = async (e) => {
@@ -1491,7 +1532,7 @@ export function Feedback({ me, onAddEmail }) {
     if (!note.trim()) return;
     setSending(true);
     try {
-      await api('/api/me/feedback', { method: 'POST', body: { kind: 'other', note: note.trim(), platform: 'web' } });
+      await api('/api/me/feedback', { method: 'POST', body: { kind: 'other', note: note.trim(), ...contactIn(contact), platform: 'web' } });
       setNote('');
       setMsg(t('Thanks. Your feedback was sent.'));
     } catch (err) {
@@ -1500,22 +1541,9 @@ export function Feedback({ me, onAddEmail }) {
       setSending(false);
     }
   };
-  if (!me.email) {
-    return html`
-      <div class="card add-email">
-        <h3>${t('Add an email to send feedback')}</h3>
-        <p class="hint">${t('So we can reply.')}</p>
-        <button type="button" class="btn accent wide" onClick=${onAddEmail}>${t('Add an email')}</button>
-      </div>
-    `;
-  }
   return html`
     <form class="feedback" onSubmit=${send}>
       <div class="card compose">
-        <div class="compose-from">
-          <span class="compose-key">${t('From')}</span>
-          <span class="compose-who">${me.email}</span>
-        </div>
         <textarea
           id="feedback-note"
           rows="6"
@@ -1525,6 +1553,10 @@ export function Feedback({ me, onAddEmail }) {
           value=${note}
           onInput=${(e) => setNote(e.currentTarget.value)}
         ></textarea>
+        <div class="compose-contact">
+          <label for="feedback-contact">${t('How can we reach you? (optional)')}</label>
+          <input id="feedback-contact" maxlength=${CONTACT_MAX} autocomplete="off" value=${contact} onInput=${(e) => setContact(e.currentTarget.value)} />
+        </div>
         <div class="compose-foot">
           <span class=${`compose-count${note.length >= NOTE_WARN ? ' near' : ''}`} aria-live=${note.length >= NOTE_WARN ? 'polite' : 'off'}>
             ${`${note.length} / ${NOTE_MAX}`}

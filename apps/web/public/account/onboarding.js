@@ -82,12 +82,12 @@ function setupArrives(section) {
   move(page.querySelector('.ob-actions'), arriving(0, 24), { lasts: 380, starts: 320 });
 }
 
-export function signInLeaves() {
-  const shown = document.querySelector('.signin');
+export function welcomeLeaves() {
+  const shown = document.querySelector('.welcome');
   if (!shown?.animate) return;
   const box = shown.getBoundingClientRect();
   const ghost = ghostOf(shown);
-  ghost.classList.add('signin-ghost');
+  ghost.classList.add('welcome-ghost');
   Object.assign(ghost.style, { top: `${box.top + window.scrollY}px`, left: `${box.left + window.scrollX}px`, width: `${box.width}px` });
   document.body.append(ghost);
   const [accent, ...stripes] = ghost.querySelectorAll('.livery path');
@@ -97,7 +97,7 @@ export function signInLeaves() {
       { transform: ['none', 'translate(-420px, 105px)'] },
       { lasts: 360, gap: 12, curve: IN_OUT, keeps: 'both' },
     ),
-    move(ghost.querySelector('.signin-step:not([hidden])'), leaving(-48), { lasts: 200, keeps: 'both' }),
+    move(ghost.querySelector('.welcome-step'), leaving(-48), { lasts: 200, keeps: 'both' }),
   ];
   if (played.some(Boolean)) whenStill(played).then(() => ghost.remove());
   else ghost.remove();
@@ -156,7 +156,7 @@ export function Onboarding({
   onBack,
   account = { status: 'ready' },
   ready = async () => {},
-  arriving: fromSignIn = false,
+  arriving: fromWelcome = false,
 }) {
   const [step, setStep] = useState({ n: 0, dir: 1 });
   const [leaving, setLeaving] = useState(false);
@@ -170,7 +170,7 @@ export function Onboarding({
   const section = useRef(null);
   const stepped = useRef(null);
   const justStepped = useRef(false);
-  const justArrived = useRef(fromSignIn);
+  const justArrived = useRef(fromWelcome);
   const holding = useRef(null);
   const said = useRef(null);
   const [plans] = useState(() => (draft ? (draft.plan ??= store(planSaved())) : store(planSaved())));
@@ -293,12 +293,12 @@ export function Onboarding({
     saysStarting: isSlow && startedBy === 'last',
     trouble:
       account.status === 'failed' &&
-      html`<div class="ob-trouble" role="alert"><p class="form-error">${t("Couldn't create your account. {0}", account.reason)}</p><button type="button" class="btn small ghost" onClick=${() => quietly(waitForAccount())}>${t('Try again')}</button></div>`,
+      html`<div class="ob-trouble" role="alert"><p class="form-error">${t("Couldn't start. {0}", account.reason)}</p><button type="button" class="btn small ghost" onClick=${() => quietly(waitForAccount())}>${t('Try again')}</button></div>`,
   };
 
   useLayoutEffect(() => {
     if (onBack) history.pushState({ ...history.state, setupFirst: true, setupStep: 0 }, '');
-    if (fromSignIn) setupArrives(section.current);
+    if (fromWelcome) setupArrives(section.current);
     setTimeout(() => (justArrived.current = false), DOUBLE_TAP_MS);
   }, []);
 
@@ -352,7 +352,7 @@ export function Onboarding({
         <${StepLine} n=${n} />
         <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${isSlow && startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
       </div>
-      <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? t('Still making your account…') : ''}</p>
+      <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? t('Still starting…') : ''}</p>
       <div class="ob-page" ref=${page} inert=${Boolean(startedBy)}>
         <${Step} key=${n} nav=${nav} />
       </div>

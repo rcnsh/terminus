@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARD, DAY, fakePlace, minutes, openApp, passWait } from './_app.mjs';
+import { CARD, DAY, ME, fakePlace, minutes, openApp, passWait } from './_app.mjs';
 import { settle } from './_dom.mjs';
 
 const WIFI = { type: 'wifi', saveData: false };
@@ -40,7 +40,7 @@ for (const [name, options] of [
   ['a connection of no known type', { connection: { type: 'unknown' } }],
   ['Data Saver', { connection: { type: 'wifi', saveData: true } }],
   ['no service worker in control', { controlled: false }],
-  ['setup not finished', { me: { email: null, onboarding: 'full' } }],
+  ['setup not finished', { me: { ...ME, onboarding: 'full' } }],
   ['a map file checked this week', { keptMapAt: Date.now() - minutes(60 * 24 * 6) }],
 ])
   test(`${name}: nothing is fetched ahead`, async () => {

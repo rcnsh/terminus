@@ -433,7 +433,7 @@ for (const [name, answer, words] of [
 
 test('a change made while the page asks who is signed in waits: sent for the same person, never for another', () =>
   withServer(async (s) => {
-    const [first, second] = ['first', 'second'].map((accountTag) => ({ accountTag, email: null }));
+    const [first, second] = ['first', 'second'].map((accountTag) => ({ accountTag }));
     A.confirmAccount(first);
     const check = () => A.startCheck({ isHeard: true, stamp: () => 1 });
     const same = check();

@@ -278,3 +278,12 @@ label { display: block; font-size: 0.875rem; color: var(--muted); margin: 12px 0
 .horizon .coming.guess .roof { stroke-width: 0.8; }
 .horizon .coming.guess .win { fill: none; stroke: var(--svc); stroke-width: 0.6; }
 .horizon .coming.guess :is(.band, .lamp, .tail) { display: none; }
+
+.form-error { color: var(--bad); font-size: 0.9rem; margin-top: 10px; min-height: 1.4em; }
+:is(.welcome, .join) .form-error:empty { min-height: 0; margin-top: 0; }
+.code-input { font: 700 1.3rem/1.2 ui-monospace, "SF Mono", monospace; letter-spacing: 0.16em; text-transform: uppercase; text-align: center; }
+.careful { padding: 12px 14px; border-radius: 14px; text-align: left; font-size: 0.88rem; color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.join h1:focus { outline: none; }
+.join .careful { margin-top: 16px; }
+.join .btn { margin-top: 12px; }
+.join .btn.accent { margin-top: 20px; }

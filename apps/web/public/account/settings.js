@@ -11,11 +11,15 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { signOut, t } from './dom.js';
+import { t } from './dom.js';
 import { edit, lists, profile, reloadProfile, stopName } from './profile.js';
 import { Band } from './sky.js';
 
-const GROUPS = [['trips', 'timetable', 'favourites', 'notifications'], ['language', 'appearance', 'devices'], ['feedback']];
+const GROUPS = [
+  ['trips', 'timetable', 'favourites', 'notifications'],
+  ['language', 'appearance', 'devices'],
+  ['feedback', 'account'],
+];
 const ICONS = {
   trips: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   timetable: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
@@ -26,6 +30,8 @@ const ICONS = {
   appearance: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor"/>',
   devices: '<rect x="3" y="5" width="12.5" height="10" rx="1.5"/><path d="M6 19h6.5"/><rect x="17.5" y="9" width="4" height="10" rx="1"/>',
   feedback: '<path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/>',
+  account:
+    '<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v11c0 1.7 3.1 3 7 3s7-1.3 7-3v-11"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
 };
 const CHEVRON = '<path d="m9 6 6 6-6 6" />';
 const FOOT = ['about'];
@@ -38,17 +44,15 @@ const TITLES = {
   devices: t('Devices'),
   language: t('Language and time'),
   appearance: t('Appearance'),
-  account: t('Account'),
+  account: t('Your data'),
   about: t('About'),
   sources: t('Data sources'),
   feedback: t('Send feedback'),
 };
 
-const addEmailFromApp = () => location.assign('/account/?add=1&next=/app/');
-
 const paceName = (p) => ({ slow: t('Slow'), normal: t('Normal'), fast: t('Fast') })[p.walkPace ?? 'normal'] ?? t('Normal');
 
-function summaries({ p, needsReimport, me, notifyOn, devices, look }) {
+function summaries({ p, needsReimport, notifyOn, devices, look }) {
   const pace = paceName(p);
   const home = p.home?.stops?.[0];
   const classes = p.trips.length + p.manual.length;
@@ -63,41 +67,23 @@ function summaries({ p, needsReimport, me, notifyOn, devices, look }) {
           : t('{0} classes', classes),
     favourites: p.places.map((x) => x.label).join(', ') || t('None yet'),
     notifications: notifyOn ? t('On for this device') : t('Off'),
-    devices: me.anonymous
-      ? t('Add an email to use other devices')
-      : devices === null
-        ? ''
-        : devices === 1
-          ? t('1 device')
-          : t('{0} devices', devices),
+    devices: devices === 1 ? t('1 device') : t('{0} devices', devices),
     language: [
       { en: 'English', zh: '中文' }[window.i18n?.pref()] ?? t('Follow this browser'),
       { 12: t('12-hour'), 24: t('24-hour') }[p.clock],
     ]
       .filter(Boolean)
       .join(' · '),
-    account: me.email ?? t('No email'),
+    account: t('Download or delete it'),
     feedback: t("Tell us what's wrong, or what you'd like"),
     appearance: { auto: t('Auto'), light: t('Light'), dark: t('Dark') }[look] ?? t('Auto'),
   };
 }
 
-export function Settings({
-  me,
-  pages,
-  onImported,
-  inApp = false,
-  Notify = null,
-  notifyOn = false,
-  side = null,
-  Peek = null,
-  sky = false,
-  onAddEmail = addEmailFromApp,
-  onSignOut = signOut,
-}) {
+export function Settings({ me, pages, onImported, inApp = false, Notify = null, notifyOn = false, side = null, Peek = null, sky = false }) {
   const { About, Account, Appearance, Devices, Feedback, Favourites, Language, Page, Sources, Timetable, Trips } = pages;
   const p = useStore(profile);
-  const devices = useStore(pages.deviceCount);
+  const devices = useStore(pages.deviceCount) ?? me.devices;
   const { needsReimport } = pages.useTerm(me);
   const offer = useStore(pages.importOffer);
   const look = useStore(pages.theme);
@@ -108,7 +94,7 @@ export function Settings({
   const listHash = inApp ? '#settings' : '';
   const pageHash = inApp ? '#settings/' : '#';
   const groups = GROUPS.map((g) => g.filter((x) => x !== 'notifications' || Notify));
-  const ids = ['account', ...groups.flat(), ...FOOT, ...Object.keys(PARENT)];
+  const ids = [...groups.flat(), ...FOOT, ...Object.keys(PARENT)];
 
   useEffect(() => {
     const mine = window.i18n?.followAccount(profile.get().lang ?? 'auto');
@@ -272,7 +258,7 @@ export function Settings({
     document.body.classList.toggle('set-sky', sky);
     return () => document.body.classList.remove('set-sky');
   }, [sky]);
-  const sum = summaries({ p, needsReimport, me, notifyOn, devices, look });
+  const sum = summaries({ p, needsReimport, notifyOn, devices, look });
   const todo = {
     trips: !p.home?.stops?.length,
     timetable: needsReimport || p.trips.length + p.manual.length === 0,
@@ -281,20 +267,6 @@ export function Settings({
     <${Page} id=${id} title=${TITLES[id]} nodes=${nodes} onBack=${closePage} shown=${shown === id} leaving=${leaving?.node === id ? leaving : null} sky=${sky}>${body}<//>
   `;
   const onSide = leaving?.node === 'side';
-  const account = html`
-    <button
-      type="button"
-      class="settings-row set-account"
-      data-page="account"
-      ref=${(n) => (rows.account = n)}
-      aria-current=${shown === 'account' ? 'page' : undefined}
-      onClick=${() => (shown === 'account' ? null : openPage('account'))}
-    >
-      ${me.email ? html`<span class="avatar" aria-hidden="true">${me.email.slice(0, 1).toUpperCase()}</span>` : html`<img class="avatar" src="/assets/mark.svg" alt="" />`}
-      <span class="row-text"><span class="row-title">${sum.account}</span><span class=${me.anonymous ? 'row-sum add' : 'row-sum'}>${sum.devices}</span></span>
-      <${Icon} paths=${CHEVRON} class="chev" />
-    </button>
-  `;
 
   return html`
     <div class=${['settings', shown !== null && 'page-open', rail && 'has-rail'].filter(Boolean).join(' ')} ref=${root}>
@@ -304,7 +276,6 @@ export function Settings({
           sky ? html`<${Band}><h1 class="settings-title">${t('Settings')}</h1><//>` : html`<h1 class="settings-title">${t('Settings')}</h1>`
         }
         <nav class="settings-groups" aria-label=${t('Settings')}>
-          ${account}
           ${groups.map(
             (g, i) => html`<div class="set-group" key=${i}>
               ${g.map(
@@ -353,10 +324,10 @@ export function Settings({
         ${page('devices', html`<${Devices} me=${me} />`)}
         ${page('language', html`<${Language} />`)}
         ${page('appearance', html`<${Appearance} />`)}
-        ${page('account', html`<${Account} me=${me} inApp=${inApp} onAddEmail=${onAddEmail} onSignOut=${onSignOut} />`)}
+        ${page('account', html`<${Account} me=${me} devices=${devices} />`)}
         ${page('about', html`<${About} sourcesHref=${`${pageHash}sources`} onSources=${() => openPage('sources')} />`)}
         ${page('sources', html`<${Sources} />`)}
-        ${page('feedback', html`<${Feedback} me=${me} onAddEmail=${onAddEmail} />`)}
+        ${page('feedback', html`<${Feedback} />`)}
       </div>
       ${rail && html`<aside class="settings-rail">${side}</aside>`}
       ${Peek && !wide && shown && html`<${Peek} key=${shown} />`}

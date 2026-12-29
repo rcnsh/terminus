@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { visit } from './_app.mjs';
 
-const A = { accountTag: 'a', email: 'a@u.nus.edu' };
-const B = { accountTag: 'b', email: 'b@u.nus.edu' };
-const NO_EMAIL = { accountTag: 'a', email: null };
-const UNTAGGED = { email: null };
+const A = { accountTag: 'a' };
+const B = { accountTag: 'b' };
+const UNTAGGED = {};
 
 async function opened() {
   const { load } = visit('https://terminus.run/app/');
@@ -53,11 +52,10 @@ test('A, then B, then A again: what either of the first two asked for is a stran
 });
 
 for (const [name, was, who, isStranger] of [
-  ['an account that adds an email', NO_EMAIL, A, false],
-  ['an email known without a tag', { email: A.email }, A, false],
-  ['another account with the same email', A, { ...A, accountTag: 'c' }, true],
-  ['an untagged account without an email, then one with', UNTAGGED, A, true],
-  ['two untagged accounts without an email', UNTAGGED, UNTAGGED, true],
+  ['the same account with one more device', A, { ...A, devices: 2 }, false],
+  ['another account', A, B, true],
+  ['an untagged account, then a tagged one', UNTAGGED, A, true],
+  ['two untagged accounts', UNTAGGED, UNTAGGED, true],
 ])
   test(`${name} is ${isStranger ? 'a stranger' : 'the same person'}`, async () => {
     const { O, becomes } = await opened();
@@ -66,19 +64,6 @@ for (const [name, was, who, isStranger] of [
     becomes(who);
     assert.equal(O.isStranger(before), isStranger);
   });
-
-test('an untagged account may gain an email only when that is the one change the page heard of', async () => {
-  for (const [isHeard, isKept] of [
-    [true, true],
-    [false, false],
-  ]) {
-    const { O, check } = await opened();
-    O.confirmAccount(UNTAGGED);
-    const before = O.accountNow();
-    O.endCheck(check(isHeard), A);
-    assert.equal(O.isAccountNow(before), isKept, `heard: ${isHeard}`);
-  }
-});
 
 test('only the last of two checks settles who it is, and it reaches back to the first', async () => {
   const { O, check } = await opened();
@@ -145,11 +130,11 @@ for (const [name, who, retracted] of [
 
 test('offline, a kept account is shown without being confirmed, and a live answer decides whether it stays', async () => {
   const { D, O } = await opened();
-  D.nameKeptAccount(NO_EMAIL);
+  D.nameKeptAccount(A);
   O.noteDrawn(A.accountTag);
   assert.deepEqual([O.shownWho(), O.isConfirmed()], [{ accountTag: 'a' }, false]);
   assert.deepEqual([A, B].map(O.isDrawnForAnother), [false, true]);
-  O.noteAccount(NO_EMAIL);
+  O.noteAccount(A);
   assert.deepEqual([O.isConfirmed(), O.isDrawnForAnother(A), O.isDrawnForAnother(B)], [false, false, true]);
 });
 

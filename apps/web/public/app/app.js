@@ -151,7 +151,7 @@ const keepPins = () => {
   if (p && account) keepPinCount(account, (p.pinnedStops ?? []).length);
 };
 me.subscribe((m) => {
-  pinAccount.set(m?.accountTag ?? m?.email ?? null);
+  pinAccount.set(m?.accountTag ?? null);
   keepPins();
 });
 profile.subscribe(keepPins);
@@ -217,18 +217,15 @@ const added = store([]);
 let unsavedAdded = null;
 function addedOwner() {
   const who = shownWho();
-  return who?.accountTag ? { tag: who.accountTag, isAnonymous: who.email === null } : null;
+  return who?.accountTag ? { tag: who.accountTag } : null;
 }
-function isAddedByShown(owner) {
-  const who = shownWho();
-  return Boolean(who?.accountTag) && (owner?.tag === who.accountTag || (owner?.isAnonymous === true && Boolean(who.email)));
-}
+const isAddedByShown = (owner) => Boolean(owner) && owner.tag === shownWho()?.accountTag;
 function keptAdded() {
   const kept = local.json(ADDED_PLACES_KEY);
   if (Array.isArray(kept)) return { mine: { list: kept }, other: null };
   const all = [kept, kept?.other].filter((x) => x?.owner);
-  const mine = all.find((x) => x.owner.tag === shownWho()?.accountTag) ?? all.find((x) => isAddedByShown(x.owner));
-  const other = all.find((x) => x !== mine && !isAddedByShown(x.owner));
+  const mine = all.find((x) => isAddedByShown(x.owner));
+  const other = all.find((x) => x !== mine);
   return { mine, other: other && { owner: other.owner, list: other.list } };
 }
 function readAdded() {
@@ -256,7 +253,7 @@ function claimAdded() {
   const owner = addedOwner();
   const was = keptAdded().mine?.owner;
   const list = readAdded();
-  if (owner && list.length && (was?.tag !== owner.tag || was.isAnonymous !== owner.isAnonymous)) keepAdded(list);
+  if (owner && list.length && was?.tag !== owner.tag) keepAdded(list);
 }
 const favouriteNamed = (label) => places.get().find((p) => p.label.toLowerCase() === label.toLowerCase());
 function addPlace(to, label) {
@@ -707,8 +704,7 @@ async function kept(path, query = '', options = undefined) {
   }
 }
 const keptCard = async (to) => (to.kind === 'stop' ? null : kept('/api/me/next', keptQuery(to.kind === 'place' ? to.key : null)));
-const isTheirs = (copy) =>
-  copy?.owner ? copy.owner === (accountNamed() ?? copy.owner) : Boolean(copy) && (accountNamed() === null || Boolean(me.get()?.email));
+const isTheirs = (copy) => (copy?.owner ? copy.owner === (accountNamed() ?? copy.owner) : Boolean(copy) && accountNamed() === null);
 const usableCard = (to, copy) => (copy && !isRemoved(to, copy) ? copy.data : null);
 
 function drawKeptDay(copy) {
@@ -724,14 +720,13 @@ async function drawKept() {
   await beginPressed(() => accountChanged({ isHeard: false }));
   const [who, ...copies] = await Promise.all([kept('/api/me', '', { ignoreSearch: true }), keptCard(to), kept('/api/me/day', keptQuery())]);
   if (!isAccountNow(account) || isUnsure() || isConfirmed()) return;
-  const isUnclear = isWho(who?.data) && who.data.accountTag && !who.data.email && !who.owner;
   if (isWho(who?.data)) nowGuessed(who.data);
   else {
     nameKeptAccount({ accountTag: copies.find((copy) => copy?.owner)?.owner });
     drawAdded();
   }
   const [known, list] = copies.map((copy) => (isTheirs(copy) ? copy : null));
-  if (!isUnclear) await readPressed([known, list]);
+  await readPressed([known, list]);
   if (!isAccountNow(account)) return;
   drawKnown(to, usableCard(to, known), known);
   drawKeptDay(list);
@@ -929,7 +924,7 @@ async function whoNow() {
   return { isSignedOut: res?.status === 401, found: isWho(who) && !isCopy(res) ? { who, mark } : null };
 }
 
-const isWho = (who) => who?.email !== undefined;
+const isWho = (who) => typeof who?.accountTag === 'string';
 
 function nowGuessed(who) {
   noteAccount(who);
@@ -1444,7 +1439,7 @@ function InstallHint() {
           />
         </li>
         <li><${Rich} text=${t('Choose <strong>Add to Home Screen</strong>.')} /></li>
-        <li>${t('Open terminus from your Home Screen and sign in there once.')}</li>
+        <li>${t('Open it from your Home Screen and pair it with a code from Settings, Devices here.')}</li>
       </ol>
       <button
         type="button"
@@ -1696,11 +1691,10 @@ function CardFoot() {
   const to = useStore(target);
   const when = useStore(updated);
   const looking = useStore(finding);
-  const who = useStore(me);
   return html`
     <div class="card-foot">
       <div class="updated hint">${looking && when === t('Updating…') ? '' : when}${looking && html`<${Finding} after=${when !== '' && when !== t('Updating…')} />`}</div>
-      <${Report} key=${`${accountNow()} ${JSON.stringify(to)}`} answer=${c.a ?? null} anonymous=${who?.anonymous === true} email=${who?.email ?? null} />
+      <${Report} key=${`${accountNow()} ${JSON.stringify(to)}`} answer=${c.a ?? null} />
     </div>
   `;
 }
@@ -1975,10 +1969,9 @@ function SettingsSkeleton() {
       <div class="settings-side">
         <${Band}><h1 class="settings-title">${t('Settings')}</h1><//>
         <div class="settings-groups" aria-hidden="true">
-          <div class="settings-row set-account"><span class="avatar skel"></span><span class="row-text"><span class="row-title skel-line"></span><span class="row-sum skel-line short"></span></span></div>
           <${SkeletonRows} n=${4} />
           <${SkeletonRows} n=${3} />
-          <${SkeletonRows} n=${1} />
+          <${SkeletonRows} n=${2} />
         </div>
       </div>
       ${

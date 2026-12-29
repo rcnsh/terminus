@@ -20,10 +20,8 @@ export const isUnsure = () => unsure !== null;
 export const untilSure = () => unsure?.settled;
 export const shownWho = () => me.get() ?? (accountNamed() && { accountTag: accountNamed() });
 
-const isGrown = (was, who, isOnlyChange) => Boolean(who.email) && (was.email ? was.email === who.email : isOnlyChange);
-const isSameOrGrown = (was, who, isOnlyChange) =>
-  Boolean(was && who) && (was.accountTag && who.accountTag ? was.accountTag === who.accountTag : isGrown(was, who, isOnlyChange));
-const isSamePerson = (account) => [...people].every(([at, who]) => at <= account || isSameOrGrown(people.get(account), who, false));
+const isSame = (was, who) => Boolean(was && who) && isSameAccount(was, who);
+const isSamePerson = (account) => [...people].every(([at, who]) => at <= account || isSame(people.get(account), who));
 export const isStranger = (account) => !isAccountNow(account) && !isSamePerson(account);
 
 export const movedOn = (details = {}) => Object.assign(new Error('the account changed'), details);
@@ -43,7 +41,7 @@ export function applyLate(account, apply) {
   if (!isStranger(account)) provisional = { account, retract: apply() };
 }
 
-export const noteDrawn = (owner) => void (isUnvouched ||= !owner && !isLive && !me.get()?.email);
+export const noteDrawn = (owner) => void (isUnvouched ||= !owner && !isLive);
 export const isDrawnForAnother = (who) => (shownWho() ? !isSameAccount(shownWho(), who) : isUnvouched && Boolean(who.accountTag));
 
 export function noteAccount(who) {
@@ -80,11 +78,11 @@ export function startCheck({ isHeard, stamp }) {
 
 export function endCheck({ number, isOnlyChange }, who) {
   if (number !== checks) return null;
-  const isSame = isSameOrGrown(shownWho(), who, isOnlyChange);
+  const isStillTheirs = isSame(shownWho(), who);
   const { since, settle } = unsure;
   checked = number;
   unsure = null;
   settle();
-  if (!isSame) dropAccount();
-  return { unseenSince: isSame && !isOnlyChange ? since : null };
+  if (!isStillTheirs) dropAccount();
+  return { unseenSince: isStillTheirs && !isOnlyChange ? since : null };
 }

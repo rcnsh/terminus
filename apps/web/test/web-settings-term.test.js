@@ -7,7 +7,7 @@ import { $, CARD, DAY, drawn, fakePlace, openApp, visit } from './_app.mjs';
 const LESSON = { day: 1, arriveByMin: 600, endMin: 720, label: 'CS2030 @ COM3', to: 'COM3', venue: 'COM3' };
 const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
 const PROFILE = { version: 1, ...SETUP, lang: 'en', places: [], trips: [LESSON], share: LINK };
-const OLD = { email: 'a@u.nus.edu', accountTag: 'A', onboarding: null, term: 'Sem 1', needsReimport: true };
+const OLD = { accountTag: 'A', onboarding: null, term: 'Sem 1', needsReimport: true };
 const NEW = { ...OLD, term: 'Sem 2', needsReimport: false };
 const ME = '/api/me';
 const OF_A = { headers: { 'x-terminus-account': 'A' } };
