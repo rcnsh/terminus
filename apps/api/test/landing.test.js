@@ -23,7 +23,7 @@ const downloads = (latest) =>
   makeBucket(async (key) => (key === 'latest.json' && latest ? new TextEncoder().encode(JSON.stringify(latest)) : null));
 
 test('landing: index.html still has the markup the Worker fills', () => {
-  for (const mark of ['<span id="version"></span>', '<span id="dl-version"></span>', 'id="account-link">Sign in</a>']) {
+  for (const mark of ['<span id="version"></span>', '<span id="dl-version"></span>', 'id="account-link">Start</a>']) {
     assert.ok(INDEX.includes(mark), mark);
   }
   assert.equal(INDEX.split(APK_BUTTON).length - 1, 2, 'the Android button, at the top and the end');
@@ -48,7 +48,7 @@ test('landing: the version and Account are in the page as sent', () => {
   const out = fillLanding(INDEX, { version: '2.4.2', signedIn: true });
   assert.ok(out.includes(`<span id="version"> <span data-t="Version {0}." data-t-args='["2.4.2"]'>Version 2.4.2.</span></span>`));
   assert.ok(out.includes('<span id="dl-version"> <span data-t'));
-  assert.ok(out.includes('id="account-link">Account</a>'));
+  assert.ok(out.includes('id="account-link">Your timetable</a>'));
   assert.equal(out.split('class="tile" href="/app/"').length - 1, 2, 'signed in, the Web button opens the app');
   assert.ok(!out.includes(WEB_APP_LINK));
   assert.equal(fillLanding(INDEX, { version: null, signedIn: false }), INDEX, 'nothing known: the page as written');
@@ -76,12 +76,12 @@ test("landing: signed in by a live session only, never the file's own 304, priva
   assert.equal(signedIn.headers.get('cache-control'), 'private, no-cache');
   assert.match(signedIn.headers.get('etag'), /^W\/"[0-9a-f]{24}"$/, "the page's own ETag, not the file's");
   const html = await signedIn.text();
-  assert.ok(html.includes('id="account-link">Account</a>'));
+  assert.ok(html.includes('id="account-link">Your timetable</a>'));
   assert.ok(html.includes('>Version 2.4.2.</span>'));
 
   const out = await (await get(`${SESSION_COOKIE}=not-a-session`)).text();
-  assert.ok(out.includes('id="account-link">Sign in</a>'), 'an unknown cookie is signed out');
-  assert.ok((await (await get(null)).text()).includes('id="account-link">Sign in</a>'));
+  assert.ok(out.includes('id="account-link">Start</a>'), 'an unknown cookie is signed out');
+  assert.ok((await (await get(null)).text()).includes('id="account-link">Start</a>'));
 });
 
 test('landing: no release yet leaves the version to the page', async () => {
@@ -110,7 +110,7 @@ test('landing: a copy that is still what would be sent gets a 304; a change to a
 
   const out = await get({ 'if-none-match': etag });
   assert.equal(out.status, 200);
-  assert.ok((await out.text()).includes('id="account-link">Sign in</a>'));
+  assert.ok((await out.text()).includes('id="account-link">Start</a>'));
   assert.notEqual(out.headers.get('etag'), etag);
   assert.equal((await get({ cookie, 'if-none-match': etag }, { ...env, FILES: downloads({ version: '2.5.0' }) })).status, 200);
   assert.equal((await get({ cookie, 'if-none-match': etag }, { ...env, PUBLIC_ORIGIN: 'https://beta.example.test' })).status, 200);

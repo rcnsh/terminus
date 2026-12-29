@@ -300,8 +300,6 @@ async function meReply(
   web?: { token: string; userId: string } | null,
 ) {
   return {
-    email: null,
-    anonymous: true,
     kind,
     devices,
     ...reimportState(profile, nowMs),
