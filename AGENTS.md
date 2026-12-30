@@ -78,6 +78,12 @@ several agents often share one machine.
 Before committing run `pnpm format` and, for Kotlin, `pnpm format:kotlin`.
 See [testing](docs/guides/testing.md) for CI, goldens and app commands.
 
+- Before reporting a behaviour change complete, use
+  [verify-terminus](.agents/skills/verify-terminus/SKILL.md) to exercise
+  the affected features and capture evidence.
+- When changing code covered by
+  [verify-terminus-ordering](.agents/skills/verify-terminus-ordering/SKILL.md),
+  run the relevant checks and investigate any counterexamples.
 - Add tests for API changes. Check each new test fails without the fix.
   Prefer real fixtures. Review every changed golden and the client assertions.
 - Use erasable TypeScript, `import type`, ES modules, `.ts` specifiers,
