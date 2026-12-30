@@ -131,9 +131,12 @@ make a screen reader repeat the whole answer.
 
 Before a service worker controls the page, [early.js](public/app/early.js)
 can start the launch requests before the module graph arrives. Consume
-them once in `takeEarly`. [app.js](public/app/app.js) schedules Now every
-30 seconds while visible and Today at most every two minutes in ordinary
-polling, using the helpers in [timing.js](public/app/timing.js). Check changes with [web-timing.test.js](test/web-timing.test.js).
+them once in `takeEarly`. [now.js](public/app/now.js) keeps the card and
+Today current together: [app.js](public/app/app.js) tells it what happened
+and draws what it publishes. It asks for Now every 30 seconds while visible
+and Today at most every two minutes in ordinary polling, using the helpers
+in [timing.js](public/app/timing.js). Check changes with
+[web-now.test.js](test/web-now.test.js) and [web-timing.test.js](test/web-timing.test.js).
 [pressed.js](public/app/pressed.js) keeps a pending removal or Undo ahead
 of lists requested before the change. Test a late reply as well as a
 failed write.
