@@ -17,7 +17,7 @@ Choose relevant commands. The Node runner appends a test in memory to each named
 
 ## What each check covers
 
-Last matched to e54003604225235d7385a1ed48f0d96f8d51350f. Compare the relevant paths against that commit and inspect uncommitted edits before relying on these bounds.
+Last matched to 2a8825f4f19eebeaf66616ee545f8d25fb690b60. Compare the relevant paths against that commit and inspect uncommitted edits before relying on these bounds.
 
 - **web** uses apps/web/test/web-now.test.js and apps/web/public/app/now.js (keepNow, drawDay, kept). A saved copy must never replace a live card or list. Check all six orders of live card, live list and cache, on narrow and wide screens with a card hit or miss. The list copy is always present. Excludes new destinations and account switches.
 - **gate** uses apps/api/test/feedgate.test.js and apps/api/src/feeds/feedgate.ts (FeedGate.fetch). Only the latest claim can publish. Three successive claims at window boundaries on one key, all six completion orders, eight success or failure combinations, two window lengths. Check the retained result one millisecond before expiry. This stresses delayed writes, including synthetic delays beyond upstream timeout. Excludes cache, transport, outages and production scheduling.
