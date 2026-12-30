@@ -255,8 +255,9 @@ test('through a long gap, with no device asking, the Trip object alone wakes for
     woke.some((t) => t >= at(14, 0)),
     'awake once the trip is the next class',
   );
-  const after = fcm.sent.filter((_, i) => i > 0).map((m) => m.data.phase);
-  assert.ok(after.includes('due'), `time to go for CS2030 (pushed: ${fcm.sent.map((m) => m.data.phase).join(' ')})`);
+  const after = fcm.sent.map((m) => m.data.phase);
+  assert.equal(after[0], 'due');
+  assert.equal(after.filter((p) => p === 'due').length, 1);
 });
 
 test('an account deleted in a run cut short before its trip state went: nothing more is sent or written, and midnight empties the state', async () => {
@@ -1968,4 +1969,205 @@ test('a Trip object that stopped waking is asked again by the next request', asy
   await next(phone);
   assert.equal(sent.filter((u) => u.watch).length, 1);
   assert.ok(alarm() < endOfDayMs(Date.now()), 'waking before midnight');
+});
+
+test('asking for the way home and stepping back to Best bus leaves other devices on their class plan', async () => {
+  const { call, phone, mac, fcm, clock, alarm } = await setup();
+  await call('/api/me/push', { method: 'POST', token: mac, body: { token: 'fcm-mac' } });
+  clock(at(11, 0));
+  const home = await (await call('/api/me/next?place=_home', { token: phone })).json();
+  assert.equal(home.card.step.trip, 'place:_home');
+  const best = await call('/api/me/step', { method: 'POST', token: phone, body: { trip: home.card.step.trip, to: null } });
+  assert.equal(best.status, 200);
+  assert.equal((await best.json()).dest.why, 'home');
+  assert.deepEqual(
+    fcm.sent.map((m) => m.data.phase),
+    [],
+  );
+  assert.equal(alarm(), endOfDayMs(Date.now()));
+});
+
+test('a scheduled Home on a free day pushes due from the located stop with no device checking again', async () => {
+  const { a, fcm, clock, alarm, TRIPS, wakeUntil } = await freeDayHome();
+  assert.equal(a.leave.stopCode, 'UTOWN');
+  assert.equal(a.leave.svc, 'D2');
+  assert.equal(Date.parse(a.card.remindAt), at(11, 41));
+  clock(alarm());
+  await TRIPS.fireAlarms();
+  assert.deepEqual(
+    fcm.sent.map((m) => m.data.phase),
+    [],
+  );
+  assert.equal(alarm(), Date.parse(a.card.remindAt));
+  await wakeUntil(() => fcm.sent.length > 0);
+  assert.ok(Date.now() < at(12, 0));
+  assert.deepEqual(
+    fcm.sent.map((m) => [m.token, m.data.phase, m.android.priority]),
+    [['fcm-mac', 'due', 'HIGH']],
+  );
+});
+
+async function fireBefore({ clock, alarm, TRIPS }, until) {
+  for (let i = 0; i < 12 && alarm() < until; i++) {
+    clock(Math.max(Date.now(), alarm()));
+    await TRIPS.fireAlarms();
+  }
+  assert.ok(alarm() >= until);
+}
+
+async function afternoonClass() {
+  const t = await setup();
+  await t.call('/api/me/profile', {
+    method: 'PUT',
+    cookie: t.cookie,
+    body: { ...PROFILE, manual: [...PROFILE.manual, { ...PROFILE.manual[0], arriveByMin: 960, endMin: 1020, label: 'Tutorial' }] },
+  });
+  await t.call('/api/me/push', { method: 'POST', token: t.mac, body: { token: 'fcm-mac' } });
+  return t;
+}
+
+for (const [there, home] of [
+  [at(11, 15), at(14, 10)],
+  [at(14, 32), at(15, 5)],
+]) {
+  test(`a long gap at the same stop still pushes due after the rider leaves for home at ${new Date(home).toISOString()}`, async () => {
+    const t = await afternoonClass();
+    const { call, phone, fcm, clock } = t;
+    const stop = indexGraph(GRAPH).byCode.get('UTOWN');
+    clock(there);
+    await call(`/api/me/next?lat=${stop.lat}&lon=${stop.lon}`, { token: phone });
+    clock(home);
+    await call('/api/me/next?lat=1.2915&lon=103.7828', { token: phone });
+    await fireBefore(t, at(16, 0));
+    assert.deepEqual(
+      fcm.sent.filter((m) => m.data.phase === 'due').map((m) => m.token),
+      ['fcm-mac'],
+    );
+    assert.ok(fcm.sent.every((m) => m.data.phase !== 'arrived'));
+  });
+}
+
+async function freeDayHome(origin = 'lat=1.303876&lon=103.774621') {
+  const t = await setup();
+  await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { home: PROFILE.home } });
+  await t.call('/api/me/push', { method: 'POST', token: t.mac, body: { token: 'fcm-mac' } });
+  t.clock(at(11, 15));
+  const a = await (
+    await t.call('/api/me/once?' + origin + '&acc=5', { method: 'POST', token: t.phone, body: { place: '_home', atMin: 720 } })
+  ).json();
+  return { ...t, a };
+}
+
+test('an early arrival at the afternoon class cancels a saved departure until the rider leaves', async () => {
+  const t = await afternoonClass();
+  t.clock(at(13, 0));
+  await t.call('/api/me/next?lat=1.2915&lon=103.7828', { token: t.phone });
+  t.clock(at(13, 30));
+  await t.call('/api/me/next?lat=1.303876&lon=103.774621', { token: t.phone });
+  assert.equal((await t.next(t.mac)).card.remindAt, null);
+  await fireBefore(t, at(16, 0));
+  assert.ok(t.fcm.sent.every((m) => m.data.phase !== 'due'));
+});
+
+test('reaching Home by shortcut also cancels the scheduled departure on Today and the Trip alarm', async () => {
+  const t = await freeDayHome();
+  t.clock(at(11, 20));
+  await t.call('/api/me/next?place=_home&lat=1.2915&lon=103.7828', { token: t.phone });
+  assert.equal((await t.next(t.mac)).card.remindAt, null);
+  const day = await (await t.call('/api/me/day', { token: t.mac })).json();
+  assert.ok(!day.items[0].leave);
+  await fireBefore(t, at(12, 0));
+  assert.ok(t.fcm.sent.every((m) => m.data.phase !== 'due'));
+});
+
+test('a live bus replaces the estimate without losing the walk to the stop on the Mac', async () => {
+  const t = await freeDayHome('lat=1.3065&lon=103.7735');
+  t.clock(at(11, 26));
+  const mac = await t.next(t.mac);
+  assert.equal(Date.parse(mac.leave.board), at(11, 44));
+  assert.equal(Date.parse(mac.leave.at), at(11, 38) + 31_000);
+  assert.equal(Date.parse(mac.card.remindAt), at(11, 33) + 31_000);
+});
+
+test('stepping to an earlier bus on the Mac keeps the located origin of a scheduled return', async () => {
+  const t = await freeDayHome();
+  t.clock(at(11, 16));
+  const { trip, earlier } = t.a.card.step;
+  assert.ok(earlier);
+  const stepped = await (await t.call('/api/me/step', { method: 'POST', token: t.mac, body: { trip, to: earlier } })).json();
+  assert.equal(stepped.leave?.stopCode, 'UTOWN');
+  assert.equal(stepped.leave.board, earlier.board);
+  assert.ok(stepped.card.remindAt);
+  await fireBefore(t, at(12, 0));
+  assert.equal(t.fcm.sent.filter((m) => m.data.phase === 'due').length, 1);
+});
+
+test('a live bus update at the stop does not add a walk to the Home reminder', async () => {
+  const t = await freeDayHome();
+  t.clock(at(11, 26));
+  const mac = await t.next(t.mac);
+  assert.equal(Date.parse(mac.leave.board), at(11, 44));
+  assert.equal(mac.leave.at, mac.leave.board);
+  assert.equal(Date.parse(mac.card.remindAt), at(11, 39));
+});
+
+test('returning to the class after an intervening commitment replaces the provisional arrival once', async () => {
+  const t = await afternoonClass();
+  t.clock(at(11, 15));
+  await t.call('/api/me/next?lat=1.303876&lon=103.774621', { token: t.phone });
+  t.clock(at(11, 20));
+  await t.call('/api/me/once', { method: 'POST', token: t.mac, body: { to: 'COM3', atMin: 840 } });
+  t.clock(at(14, 32));
+  await t.call('/api/me/next?lat=1.303876&lon=103.774621', { token: t.phone });
+  assert.equal((await t.next(t.mac)).arrived, true);
+  await fireBefore(t, at(16, 0));
+  assert.ok(t.fcm.sent.every((m) => m.data.phase !== 'due'));
+});
+
+for (const location of ['PGP', 'COM3']) {
+  test(`using Home at ${location} after leaving an early arrival restores only the class alarm`, async () => {
+    const t = await afternoonClass();
+    t.clock(at(14, 32));
+    await t.call('/api/me/next?lat=1.303876&lon=103.774621', { token: t.phone });
+    t.clock(at(15, 5));
+    const stop = indexGraph(GRAPH).byCode.get('COM3');
+    const query = location === 'PGP' ? 'lat=1.2915&lon=103.7828' : `lat=${stop.lat}&lon=${stop.lon}`;
+    const home = await (await t.call('/api/me/next?place=_home&' + query, { token: t.phone })).json();
+    assert.equal(home.card.remindAt, null);
+    await fireBefore(t, at(16, 0));
+    assert.equal(t.fcm.sent.filter((m) => m.data.phase === 'due').length, 1);
+  });
+}
+
+test('a GPS arrival wins over a location-free bus saved while the request is in flight', async () => {
+  const t = await setup();
+  await t.call('/api/me/profile', {
+    method: 'PUT',
+    cookie: t.cookie,
+    body: { home: PROFILE.home, manual: [{ ...PROFILE.manual[0], arriveByMin: 960, endMin: 1020 }] },
+  });
+  await t.call('/api/me/push', { method: 'POST', token: t.mac, body: { token: 'fcm-mac' } });
+  t.clock(at(15, 28));
+  const get = t.TRIPS.get.bind(t.TRIPS);
+  let crossed = false;
+  t.TRIPS.get = (...args) => {
+    const stub = get(...args);
+    return {
+      ...stub,
+      fetch: async (url, init) => {
+        if (!crossed && String(url).endsWith('/update') && JSON.parse(init.body).items?.some((i) => i.key === '4:960:UTOWN' && i.rec)) {
+          crossed = true;
+          await t.next(t.mac);
+          assert.ok(stored(t.TRIPS).get('day').plans['4:960:UTOWN']);
+        }
+        return stub.fetch(url, init);
+      },
+    };
+  };
+  await t.call('/api/me/next?lat=1.303876&lon=103.774621', { token: t.phone });
+  assert.ok(crossed);
+  assert.equal((await t.next(t.mac)).arrived, true);
+  assert.ok(!stored(t.TRIPS).get('day').plans?.['4:960:UTOWN']);
+  await fireBefore(t, at(16, 0));
+  assert.ok(t.fcm.sent.every((m) => m.data.phase !== 'heading'));
 });

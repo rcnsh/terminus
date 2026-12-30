@@ -296,7 +296,7 @@ const CASES = {
   ],
   'home-headway': [
     { home: { stops: ['PGP'] }, manual: [cls(480, 'UTOWN', 'GEA1000 @ UTown')], places },
-    `/api/me/next?${AT_UTOWN}`,
+    `/api/me/next?place=_home&${AT_UTOWN}`,
     { trips: true, at: sgtAt(THU_DATE, '09:01'), feed: {} },
   ],
   'once-in-building': [
@@ -444,7 +444,7 @@ const SAYS = {
   'room': 'a room searched for by its code: the bus to its stop, then the walk on to the room',
   'free': 'a day with no classes is said plainly, with the next one, and no bus headline',
   'class-started': 'a class that started 10 minutes ago is still where you are going',
-  'home-reached': 'an hour after the last class, with no location, you are home',
+  'home-reached': 'after the last class without a location, no return is assumed',
   'evening-home': 'outside your day, on campus and not at home: the way home, not a moon',
   'setup': 'a class but no home stop and no location: nowhere to start from',
   'no-timetable': 'a new account with nothing in it: no timetable yet, said plainly',
@@ -454,7 +454,7 @@ const SAYS = {
   'change-at-stop': 'off the R2 at Kent Vale a minute after it got there: at the stop for the P',
   'change-riding-second': 'once the P has left: on it to College Green',
   'scheduled': 'the feed answers with no buses: every time is an estimate, marked ~',
-  'day': 'the day the apps keep for offline: a class, a long gap home, a class, the way home',
+  'day': 'the day the apps keep for offline: two classes separated by a long gap',
   'missed': 'the R2 planned for 09:44 is kept, and at 09:48 the phone still at its stop has missed it: the next way there',
   'assumed-riding': 'three minutes after the planned D2 left, the phone on its road past a walk: the Mac takes you to be on it too',
   'bus-gone': 'the planned D2 has left and no location since: not known to be on it, the next way there',

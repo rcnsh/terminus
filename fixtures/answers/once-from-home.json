@@ -133,6 +133,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },

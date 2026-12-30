@@ -104,12 +104,6 @@ test('the heading above the card says why you are going', async () => {
   assert.equal(headingOf(await load('class-bus')), 'Next class · GEA1000 @ UTown');
   assert.equal(headingOf(await load('place')), 'Going to KR MRT');
   assert.equal(headingOf(await load('evening-home')), 'Heading home');
-  const gap = { ...(await load('evening-home')), dest: { to: 'PGP', label: 'Home', why: 'gap-home' } };
-  assert.equal(headingOf(gap), 'Long gap · Home');
-  assert.equal(
-    zh(() => headingOf({ ...gap, dest: { ...gap.dest, label: '家' } })),
-    '空档较长 · 回家',
-  );
   assert.equal(headingOf({ ...(await load('class-bus')), arrived: true }), 'GEA1000 @ UTown', 'in the class, it is not the next one');
   assert.equal(headingOf(await load('arrived')), 'COM 3');
   assert.equal(headingOf(await load('home')), 'Home');
@@ -217,8 +211,10 @@ test('the Today golden has its rows worded, and a finished one says nothing', as
   const first = day.items[0];
   assert.equal(first.title, 'GEA1000 @ UTown');
   assert.match(first.line, /^Leave by ~?\d{2}:\d{2} · R2 from PGP$/);
-  const home = day.items.find((x) => x.kind === 'home');
-  assert.equal(home.title, 'Home, from UTown');
+  assert.deepEqual(
+    day.items.map((it) => it.kind),
+    ['class', 'class'],
+  );
   for (const it of day.items) if (it.status === 'done') assert.equal(it.line, null);
 });
 

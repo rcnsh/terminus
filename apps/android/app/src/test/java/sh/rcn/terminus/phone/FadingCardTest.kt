@@ -15,6 +15,27 @@ class FadingCardTest {
     private val open = UiState(paired = true, answers = mapOf(Target.Plan to card))
 
     @Test
+    fun tappingEvenTheSameDestinationIsANewSelectionButRefreshingIsNot() {
+        val p = RealPhone()
+        val vm = p.vm
+        assertEquals(false, vm.state.value.revealTarget)
+        vm.select(utown)
+        assertEquals(true, vm.state.value.revealTarget)
+        vm.revealed(utown)
+        Net.settle()
+        p.answerCard(p.cards().single(), Fate.Taken)
+        assertEquals(false, vm.state.value.revealTarget)
+        vm.select(utown)
+        assertEquals(true, vm.state.value.revealTarget)
+        vm.select(home)
+        vm.revealed(utown)
+        assertEquals(true, vm.state.value.revealTarget)
+        vm.revealed(home)
+        assertEquals(false, vm.state.value.revealTarget)
+        close(vm)
+    }
+
+    @Test
     fun theOldCardFadesOnlyUntilThereIsANewOne() {
         val chosen = open.choosing(utown)
         assertEquals(listOf(null, card), listOf(chosen.answer, chosen.fadingCard))

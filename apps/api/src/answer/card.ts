@@ -243,7 +243,6 @@ export function headingOf(a: MeAnswer): string | null {
   if (!d) return null;
   if (a.arrived && !a.beforeClass) return d.label;
   if (d.why === 'class') return d.place ? m().headPlace(d.label) : m().headClass(d.label);
-  if (d.why === 'gap-home') return m().headGap(d.label);
   if (d.why === 'home') return m().headHome;
   return m().headPlace(d.label);
 }
@@ -604,7 +603,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     glance = from ? m().fromGlance(compact(from)) : m().doneToday;
   }
   if (card.kind === 'free') glance = a.label === m().noTimetableYet ? m().setUp : m().noClasses;
-  if (card.kind === 'setup') glance = m().setUp;
+  if (card.kind === 'setup') glance = a.label === m().locate ? m().locateGlance : m().setUp;
   if (card.kind === 'arrived' || phase === 'arrived') glance = a.dest?.why === 'home' ? m().home : m().youreThere;
   if (trip.key && l) {
     const next = marked ? `${marked}${l.board ? ` ${est(l.board)}` : ''}` : m().walk;

@@ -950,7 +950,8 @@ export function components(): Record<string, unknown> {
             minimum: 0.5,
             maximum: 12,
             default: 2,
-            description: 'A gap between classes longer than this means going home in between.',
+            deprecated: true,
+            description: 'Kept for compatibility with older clients. Has no effect on planning.',
           },
           dayStartMin: {
             type: 'integer',
@@ -1176,7 +1177,7 @@ export function components(): Record<string, unknown> {
                     type: ['string', 'null'],
                     example: 'Next class · CS2030 @ COM1',
                     description:
-                      'The small line above the card, from `dest.why`: "Next class · X", "Long gap · Home", "Heading home" or "Going to X" (Chinese "下一节课 · X", "空档较长 · 回家", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. Null with no destination (`rest`, `free`).',
+                      'The small line above the card, from `dest.why`: "Next class · X", "Heading home" or "Going to X" (Chinese "下一节课 · X", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. Null with no destination (`rest`, `free`).',
                   },
                   remindAt: {
                     type: ['string', 'null'],
@@ -1580,14 +1581,19 @@ export function components(): Record<string, unknown> {
                 properties: {
                   to: { type: 'string' },
                   label: { type: 'string' },
-                  why: { type: 'string', enum: ['class', 'home', 'gap-home', 'place'] },
+                  why: { type: 'string', enum: ['class', 'home', 'place'] },
                   place: {
                     type: 'boolean',
                     description: 'With `why: class`: a one-off trip or a favourite at its usual time, planned like a class but not one.',
                   },
                 },
               },
-              places: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, label: { type: 'string' } } } },
+              places: {
+                type: 'array',
+                description: 'Home when configured, followed by your favourites. Pass the key as `place`.',
+                example: [{ key: '_home', label: 'Home' }],
+                items: { type: 'object', properties: { key: { type: 'string' }, label: { type: 'string' } } },
+              },
               refreshAt: {
                 type: 'string',
                 format: 'date-time',

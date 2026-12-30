@@ -3,7 +3,6 @@ import type { StepTarget } from './step.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { sgtDate } from '../timetable/calendar.ts';
-import { HOME_BY_MIN } from '../timetable/profile.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
@@ -24,6 +23,7 @@ export interface Plan {
   leave?: string;
   latest?: string;
   located?: boolean;
+  originMin?: number;
   alternatives?: 'bestAtStop' | { busLeadsS: number[]; walkCostS: number | null };
   arrive: string | null;
   estimated?: boolean;
@@ -40,6 +40,20 @@ export interface Plan {
   live?: string;
   missed?: Plan;
   walkOnS?: number;
+}
+
+export function originOnly(b: Plan): Plan {
+  return {
+    located: true,
+    stopCode: b.stopCode,
+    stop: b.stop,
+    walkS: b.walkS,
+    originMin: b.originMin,
+    svc: '',
+    board: null,
+    arrive: tripEnd(b),
+    alightCode: (b.change ?? b).alightCode,
+  };
 }
 
 export const afterMiss = (made: Plan | null | undefined, missed: Plan): Plan | null => (made ? { ...made, missed } : null);
@@ -191,6 +205,7 @@ export interface TripRecord {
   kind: 'skipped' | 'arrived';
   at: number;
   away?: boolean;
+  provisional?: true;
   label?: string;
 }
 
@@ -215,6 +230,7 @@ export interface TripUpdate {
   items?: Array<{ key: string; rec: TripRecord | null }>;
   plans?: Record<string, Plan | null>;
   steps?: Record<string, StepTarget | null>;
+  keepOrigin?: string;
   basis?: Record<string, number>;
   watch?: { userId: string; at: number };
   pushed?: { key: string | null; phase: string; gone?: boolean; at: number };
@@ -233,28 +249,21 @@ export function endOfDayMs(nowMs: number): number {
   return nowMs - (sgt(nowMs).minutes * 60_000 + (nowMs % 60_000)) + 86_400_000;
 }
 
-export const HOME_GRACE_MS = 10 * 60_000;
-
 export function dayState(day: DayRecord | null): {
   skipped: Set<string>;
   done: Set<string>;
-  homeBy: Map<string, number>;
+  plans?: DayRecord['plans'];
   away: boolean;
 } {
   const skipped = new Set<string>();
   const done = new Set<string>();
-  const homeBy = new Map<string, number>();
   let away = false;
   for (const [k, r] of Object.entries(day?.trips ?? {})) {
     if (r.kind === 'skipped') skipped.add(k);
     if (r.kind === 'arrived') done.add(k);
     if (r.away) away = true;
   }
-  for (const [k, plan] of Object.entries(day?.plans ?? {})) {
-    const end = tripEnd(plan);
-    if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + (plan.board ? HOME_GRACE_MS : HOME_BY_MIN * 60_000));
-  }
-  return { skipped, done, homeBy, away };
+  return { skipped, done, away, plans: day?.plans };
 }
 
 function stub(env: Env, userId: string): DurableObjectStub | null {

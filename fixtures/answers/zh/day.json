@@ -38,29 +38,14 @@
       }
     },
     {
-      "kind": "home",
-      "key": "gap-home:UTOWN",
-      "label": "家",
-      "title": "回家，从 UTown 出发",
-      "line": null,
-      "status": "later",
-      "from": "UTOWN",
-      "fromName": "UTown",
-      "to": "PGP",
-      "toName": "PGP",
-      "startsAt": "2026-08-27T03:00:00Z",
-      "endsAt": "2026-08-27T05:00:00Z",
-      "removable": true
-    },
-    {
       "kind": "class",
       "key": "4:840:COM3",
       "label": "CS2030 @ COM4",
       "title": "CS2030 @ COM4",
-      "line": "13:41 前出发 · 步行",
+      "line": "约 13:40 前出发 · 在 UTown 搭 D1",
       "status": "later",
-      "from": "PGP",
-      "fromName": "PGP",
+      "from": "UTOWN",
+      "fromName": "UTown",
       "to": "COM3",
       "toName": "COM 3",
       "startsAt": "2026-08-27T06:00:00Z",
@@ -68,34 +53,24 @@
       "venue": "COM4",
       "removable": true,
       "leave": {
-        "at": "2026-08-27T05:41:05Z",
-        "estimated": false,
-        "svc": null,
-        "stop": null,
-        "board": null,
-        "arrive": "2026-08-27T05:57:00Z"
+        "at": "2026-08-27T05:40:40Z",
+        "estimated": true,
+        "svc": "D1",
+        "stop": "UTown",
+        "stopCode": "UTOWN",
+        "board": "2026-08-27T05:41:00Z",
+        "arrive": "2026-08-27T05:51:33Z",
+        "walkS": 0,
+        "rideS": 570,
+        "toStop": "COM 3",
+        "toCode": "COM3"
       },
       "timing": {
         "status": "on-time",
-        "text": "13:57 到达 · 早到 3 分钟",
+        "text": "约 13:51 到达 · 早到 8 分钟",
         "classAt": "2026-08-27T06:00:00Z",
-        "reachAt": "2026-08-27T05:57:00Z"
+        "reachAt": "2026-08-27T05:51:33Z"
       }
-    },
-    {
-      "kind": "home",
-      "key": "home:900",
-      "label": "家",
-      "title": "回家，从 COM 3 出发",
-      "line": null,
-      "status": "later",
-      "from": "COM3",
-      "fromName": "COM 3",
-      "to": "PGP",
-      "toName": "PGP",
-      "startsAt": "2026-08-27T07:00:00Z",
-      "endsAt": null,
-      "removable": true
     }
   ],
   "note": null

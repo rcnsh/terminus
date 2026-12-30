@@ -123,6 +123,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -190,7 +194,7 @@
       },
       "why": null,
       "change": null,
-      "title": "To Home",
+      "title": "Heading home",
       "place": "Home",
       "byText": "by 09:03",
       "walkText": "5 min walk",

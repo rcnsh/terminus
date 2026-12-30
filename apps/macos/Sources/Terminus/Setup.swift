@@ -196,7 +196,6 @@ final class SetupModel {
     var preferBus: Bool { doc.preferBus }
     var dayStartMin: Int { doc.dayStartMin }
     var dayEndMin: Int { doc.dayEndMin }
-    var gapHours: Double { doc.gapHours }
     var share: String? { profile?["share"] as? String }
     var importedClasses: Int { doc.trips.count }
     var residence: Campus.Residence? { campus.flatMap { doc.residence(in: $0) } }
@@ -280,7 +279,6 @@ final class SetupModel {
     func setPreferBus(_ on: Bool) { edit { $0.preferBus = on } }
     func setDayStart(_ min: Int) { if min < dayEndMin { edit(as: .partOfRun) { $0.dayStartMin = min } } }
     func setDayEnd(_ min: Int) { if min > dayStartMin { edit(as: .partOfRun) { $0.dayEndMin = min } } }
-    func setGapHours(_ h: Double) { edit(as: .partOfRun) { $0.gapHours = h } }
     func setClock(_ pref: String) {
         Clock.pref = pref
         edit { $0.clock = pref }

@@ -4,6 +4,36 @@ import kotlin.math.pow
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val HOME_PLACE = "_home"
+
+internal data class SavedMatch(val place: Place, val destinations: List<Destination>)
+
+internal fun elsewhereResults(
+    places: List<Place>,
+    profile: ProfileDoc?,
+    campus: List<Destination>,
+    query: String,
+): Pair<List<SavedMatch>, List<Destination>> {
+    val saved = profile?.places.orEmpty().associate { it.key to it.to }
+    val matches = places.map { place ->
+        val codes = if (place.key == HOME_PLACE) profile?.homeStops.orEmpty() else listOfNotNull(saved[place.key])
+        SavedMatch(
+            place,
+            codes.mapNotNull { code -> campus.firstOrNull { it.code == code && (it.kind == "stop" || it.kind == "landmark") } },
+        )
+    }
+    val shortcuts =
+        SearchRank.rank(matches, query) { match ->
+            val aliases = match.destinations.flatMap { listOf(it.code, it.label) + it.aliases }
+            SearchRank.Key("place", match.place.label, match.place.label, aliases)
+        }
+    val results =
+        rankDestinations(campus, query).filterNot { d ->
+            shortcuts.any { it.place.key != HOME_PLACE && it.place.label.equals(d.label, ignoreCase = true) && d in it.destinations }
+        }
+    return shortcuts to SearchRank.grouped(results) { it.kind }
+}
+
 object Destinations {
     private const val HALF_LIFE_DAYS = 14.0
     private const val MAX_KEPT = 30

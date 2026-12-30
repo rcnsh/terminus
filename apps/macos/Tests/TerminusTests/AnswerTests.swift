@@ -571,8 +571,9 @@ extension TokenStoreTests {
 @Test func todaysLinesComeFromTheServer() throws {
     let day = try JSONDecoder().decode(DayPlan.self, from: Data(contentsOf: dir.appendingPathComponent("day.json")))
     #expect(day.items[0].line == "Leave by ~09:36 · R2 from PGP")
-    #expect(day.items[1].title == "Home, from UTown")
-    #expect(day.items[1].line == nil)
+    #expect(day.items.count == 2)
+    #expect(day.items[1].title == "CS2030 @ COM4")
+    #expect(day.items[1].line == "Leave by ~13:40 · D1 from UTown")
 }
 
 @Test func theSearchFollowsTheSharedCases() throws {

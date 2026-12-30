@@ -105,7 +105,7 @@ internal class Phone(list: DayPlan = whole) {
     }
 
     companion object {
-        private val raw = JSONObject(File("../../../fixtures/answers/day.json").readText())
+        private val raw = JSONObject(File("../../../fixtures/kept-3.12/day.json").readText())
         val whole = DayPlan.parse(raw)
 
         fun keys(items: List<DayItem>) = items.map { it.key }

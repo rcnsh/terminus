@@ -79,6 +79,7 @@ internal fun WherePicker(
     picked: Destination?,
     pinned: List<Destination> = emptyList(),
     enabled: Boolean = true,
+    supportingText: (@Composable () -> Unit)? = null,
     timetableRow: (@Composable (Destination) -> Unit)? = null,
     folds: Boolean = false,
     onPick: (Destination?) -> Unit,
@@ -96,6 +97,7 @@ internal fun WherePicker(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+    supportingText?.invoke()
     if (picked != null) return
     val (top, rest) = whereResults(destinations, pinned, query)
     if (top.isEmpty() && rest.isEmpty() && query.isBlank()) return

@@ -1,7 +1,8 @@
 import { type TimetableClass, type Unresolved, venueToStop } from './nusmods.ts';
 import { sgt } from '../config.ts';
 import { cutText, wholeText } from '../text.ts';
-import type { Timing, Why } from '../types.ts';
+import type { Timing } from '../types.ts';
+import type { DayRecord } from '../answer/trip.ts';
 import type { Upcoming } from '../answer/card.ts';
 import { isoSeconds } from '../answer/format.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
@@ -396,20 +397,26 @@ export function needsReimport(profile: Profile, nowMs: number): boolean {
   return reimportReason(profile, nowMs) !== null;
 }
 
-export type NextTripWhy = Exclude<Why, 'place'>;
+export const HOME_PLACE = '_home';
+
+export const HOME_TRIP = `place:${HOME_PLACE}`;
+
+export function shortcuts(profile: Profile): Place[] {
+  const to = profile.home?.stops[0];
+  return to ? [{ key: HOME_PLACE, label: m().home, to }, ...profile.places] : profile.places;
+}
 
 export interface NextTrip {
   to: string;
   label: string;
-  why: NextTripWhy;
+  why: 'class';
   from: string | null;
-  trip: TimetableClass | null;
+  trip: TimetableClass;
   fromVenue: string | null;
-  lastEndMin?: number;
+  fromWalkS?: number;
 }
 
 export const LATE_GRACE_MIN = 15;
-export const HOME_BY_MIN = 60;
 
 export function classKey(t: TimetableClass): string {
   return `${t.day}:${t.arriveByMin}:${t.to}`;
@@ -418,18 +425,19 @@ export function classKey(t: TimetableClass): string {
 export interface DayState {
   skipped: ReadonlySet<string>;
   done: ReadonlySet<string>;
-  homeBy?: ReadonlyMap<string, number>;
+  plans?: DayRecord['plans'];
 }
 
-export function homeAfter(prev: TimetableClass, state: DayState, nowMs: number): string | null {
-  for (const key of [`home:${endOf(prev)}`, `gap-home:${prev.to}`])
-    if (state.done.has(key) || (state.homeBy?.get(key) ?? Infinity) <= nowMs) return key;
-  return null;
+export function homeKeys(prev: TimetableClass | undefined): string[] {
+  return prev ? [`home:${endOf(prev)}`, `gap-home:${prev.to}`] : ['home:direct'];
+}
+
+export function homeAfter(prev: TimetableClass | undefined, state: DayState): boolean {
+  return homeKeys(prev).some((key) => state.done.has(key));
 }
 
 export const NO_DAY_STATE: DayState = { skipped: new Set(), done: new Set() };
 
-export const GAP_RETURN_MIN = 60;
 const DEFAULT_CLASS_MIN = 60;
 export const ENDS_EARLY_MIN = 30;
 
@@ -438,47 +446,36 @@ export const endOf = (t: TimetableClass) => {
   return t.nusmods ? Math.max(t.arriveByMin + 15, end - ENDS_EARLY_MIN) : end;
 };
 
+export function previousTrip(profile: Profile, nowMs: number, state: DayState): TimetableClass | undefined {
+  const nowMin = sgt(nowMs).minutes;
+  return classesOn(profile, nowMs)
+    .reverse()
+    .find((x) => {
+      const key = classKey(x);
+      if (state.skipped.has(key)) return false;
+      if (x.place && profile.home?.stops.includes(x.to)) return false;
+      return state.done.has(key) || x.arriveByMin + LATE_GRACE_MIN <= nowMin;
+    });
+}
+
+export function classOrigin(homeStop: string | null, prev: TimetableClass | undefined, state: DayState, trip: TimetableClass) {
+  const fromRoom = prev && !(homeStop && homeAfter(prev, state));
+  const from = fromRoom ? prev.to : homeStop;
+  const plan = state.plans?.[classKey(trip)];
+  const goingHome = trip.place && trip.to === homeStop;
+  if ((goingHome || trip.to === from) && plan?.located && plan.stopCode)
+    return { from: plan.stopCode, fromVenue: null, fromWalkS: plan.walkS };
+  if (goingHome && from === homeStop) return { from: null, fromVenue: null };
+  return { from, fromVenue: fromRoom ? prev.venue || null : null };
+}
+
 export function nextTripFor(profile: Profile, nowMs: number, state: DayState = NO_DAY_STATE): NextTrip | null {
-  const t = sgt(nowMs);
-  const nowMin = t.minutes;
+  const nowMin = sgt(nowMs).minutes;
   const today = classesOn(profile, nowMs).filter((x) => !state.skipped.has(classKey(x)));
-  if (!today.length) return null;
-
-  const homeStop = profile.home?.stops[0] ?? null;
-  const next = today.find((x) => !state.done.has(classKey(x)) && x.arriveByMin + LATE_GRACE_MIN > nowMin) ?? null;
-  const prev = [...today].reverse().find((x) => x !== next && (x.arriveByMin <= nowMin || state.done.has(classKey(x)))) ?? null;
-
-  if (!next) {
-    if (!homeStop || !prev || state.skipped.has(`home:${endOf(prev)}`)) return null;
-    return {
-      to: homeStop,
-      label: m().home,
-      why: 'home',
-      from: prev.to,
-      trip: null,
-      fromVenue: prev.venue || null,
-      lastEndMin: endOf(prev),
-    };
-  }
-  if (!prev) {
-    return { to: next.to, label: next.label, why: 'class', from: homeStop, trip: next, fromVenue: null };
-  }
-
-  const gapMin = next.arriveByMin - endOf(prev);
-  const returnAt = next.arriveByMin - GAP_RETURN_MIN;
-  const goesHome = homeStop && homeStop !== next.to && gapMin > profile.gapHours * 60 && !state.skipped.has(`gap-home:${prev.to}`);
-  if (goesHome && nowMin < returnAt) {
-    return { to: homeStop, label: m().home, why: 'gap-home', from: prev.to, trip: null, fromVenue: prev.venue || null };
-  }
-  const wentHome = (goesHome && nowMin >= endOf(prev)) || homeAfter(prev, state, nowMs) !== null;
-  return {
-    to: next.to,
-    label: next.label,
-    why: 'class',
-    from: wentHome ? homeStop : prev.to,
-    trip: next,
-    fromVenue: wentHome ? null : prev.venue || null,
-  };
+  const i = today.findIndex((x) => !state.done.has(classKey(x)) && x.arriveByMin + LATE_GRACE_MIN > nowMin);
+  if (i < 0) return null;
+  const trip = today[i];
+  return { to: trip.to, label: trip.label, why: 'class', trip, ...classOrigin(profile.home?.stops[0] ?? null, today[i - 1], state, trip) };
 }
 
 export function reachedEarly(profile: Profile, nowMs: number, done: ReadonlySet<string>): TimetableClass | null {
@@ -501,13 +498,6 @@ function dayEndMin(profile: Profile, nowMs: number): number {
   return Math.max(profile.dayEndMin, ...classesOn(profile, nowMs).map((x) => endOf(x) + EVENING_GRACE_MIN));
 }
 
-export function restsAtMs(profile: Profile, nowMs: number): number | null {
-  const end = dayEndMin(profile, nowMs);
-  if (end >= 1440) return null;
-  const t = sgt(nowMs);
-  return nowMs - (t.minutes * 60_000 + (nowMs % 60_000)) + end * 60_000;
-}
-
 export function restSide(profile: Profile, nowMs: number): { side: 'before' | 'after'; startMin: number } | null {
   const t = sgt(nowMs);
   const today = classesOn(profile, nowMs);
@@ -524,17 +514,7 @@ export function planChangesAt(profile: Profile, nowMs: number): number {
   const today = classesOn(profile, nowMs);
   const start = Math.max(0, Math.min(profile.dayStartMin, ...today.map((x) => x.arriveByMin - MORNING_LEAD_MIN)));
   const end = dayEndMin(profile, nowMs);
-  const marks = [
-    start,
-    end,
-    ...today.flatMap((x) => [
-      x.arriveByMin,
-      x.arriveByMin + LATE_GRACE_MIN,
-      endOf(x),
-      endOf(x) + HOME_BY_MIN,
-      x.arriveByMin - GAP_RETURN_MIN,
-    ]),
-  ];
+  const marks = [start, end, ...today.flatMap((x) => [x.arriveByMin, x.arriveByMin + LATE_GRACE_MIN])];
   const next = marks.filter((m) => m > t.minutes && m < 1440).sort((a, b) => a - b)[0];
   return midnight + (next ?? 1440) * 60_000;
 }

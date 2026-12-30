@@ -513,12 +513,6 @@ struct TripsPane: View {
                 .labelsHidden()
             }
         }
-        Divider()
-        LabeledContent(L("Go home in gaps longer than")) {
-            let h = setup.gapHours
-            let shown = h == 1 ? L("1 hour") : L("%@ hours", h.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(h))" : "\(h)")
-            Stepper(shown, value: Binding(get: { setup.gapHours }, set: { setup.setGapHours($0) }), in: 0.5...12, step: 0.5)
-        }
     }
 
     @ViewBuilder private var walking: some View {

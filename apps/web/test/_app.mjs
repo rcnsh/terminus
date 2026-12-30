@@ -1,7 +1,7 @@
 import { registerHooks } from 'node:module';
 import vm from 'node:vm';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
-import dayPlan from '../../../fixtures/answers/day.json' with { type: 'json' };
+import dayPlan from '../../../fixtures/kept-3.12/day.json' with { type: 'json' };
 import { dropTimers, elapsed, pass, runTimers, turns as settle } from './_clock.mjs';
 import { page } from './_dom.mjs';
 import { memoryStorage, read, useLang, web } from './_web.mjs';

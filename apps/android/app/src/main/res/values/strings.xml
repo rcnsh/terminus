@@ -102,6 +102,10 @@
     <string name="add">Add</string>
     <string name="add_by_hand">Add a class or commitment by hand</string>
     <string name="add_device">Add a device</string>
+    <string name="group_saved_places">Saved places</string>
+    <string name="favourite">Favourite</string>
+    <string name="favourites_count">%1$d of %2$d favourites</string>
+    <string name="favourites_limit">%1$d of %2$d favourites · Unstar one to add another.</string>
     <string name="add_favourite">Add a favourite</string>
     <string name="added_by_hand">added by hand</string>
     <string name="allow_exact">Allow alarms &amp; reminders</string>
@@ -152,7 +156,6 @@
     <string name="follow_device">Follow this phone</string>
     <string name="friday">Friday</string>
     <string name="friday_short">Fri</string>
-    <string name="gap_home">Go home in gaps longer than</string>
     <string name="resume_setup">Resume setup</string>
     <string name="getting_off_at">Getting off at %1$s</string>
     <string name="go_later">Go later today at…</string>
@@ -186,8 +189,6 @@
     <string name="clock_12">12-hour</string>
     <string name="clock_24">24-hour</string>
     <string name="all_off">All off</string>
-    <string name="gap_longer">Half an hour longer</string>
-    <string name="gap_shorter">Half an hour shorter</string>
     <string name="heading_appearance">Appearance</string>
     <string name="heading_your_trips">Your trips</string>
     <string name="just_now">just now</string>
@@ -209,7 +210,6 @@
     <string name="more_options">More options</string>
     <string name="n_classes">%1$d classes</string>
     <string name="n_devices">%1$d devices</string>
-    <string name="n_hours">%1$s hours</string>
     <string name="n_imported">%1$d classes imported.</string>
     <string name="n_min">%1$d min</string>
     <string name="name_eg_gym">Name, e.g. Gym</string>
@@ -249,7 +249,6 @@
     <string name="on_the_map">%1$s on the map</string>
     <string name="one_class">1 class</string>
     <string name="one_device">1 device</string>
-    <string name="one_hour">1 hour</string>
     <string name="one_imported">1 class imported.</string>
     <string name="open_nusmods">Open NUSMods</string>
     <string name="open_settings">Open Settings</string>

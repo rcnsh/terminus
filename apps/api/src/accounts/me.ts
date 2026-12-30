@@ -53,6 +53,9 @@ import {
   type Profile,
   profileReply,
   classKey,
+  shortcuts,
+  HOME_PLACE,
+  HOME_TRIP,
   carryPlaced,
   classesOn,
   nameOr,
@@ -110,7 +113,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_PUSH_TOKEN = 2_048;
 
 function stepTrip(profile: Profile, key: string, nowMs: number): boolean {
-  if (key.startsWith('place:')) return profile.places.some((p) => `place:${p.key}` === key);
+  if (key.startsWith('place:')) return shortcuts(profile).some((p) => `place:${p.key}` === key);
   if (key.startsWith('to:')) return /^to:[A-Za-z0-9_-]{1,24}$/.test(key);
   return todaysTrip(profile, key, nowMs);
 }
@@ -383,7 +386,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   'POST /api/me/once': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     const body = await readJson(req);
     const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
-      const saved = typeof body?.place === 'string' ? profile.places.find((p) => p.key === body.place) : undefined;
+      const saved = typeof body?.place === 'string' ? shortcuts(profile).find((p) => p.key === body.place) : undefined;
       const dest = saved ? { to: saved.to, label: saved.label } : typeof body?.to === 'string' ? resolveTo(body.to) : null;
       if (!dest) return json({ error: "send place (a favourite's key) or to (a stop, place or room code)" }, 400);
       const atMin = body?.atMin;
@@ -534,8 +537,11 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       const items: { key: string; rec: TripRecord | null }[] =
         kind === 'away'
           ? classesOn(profile, nowMs)
+              .filter((c) => {
+                const key = classKey(c);
+                return !skipped.has(key) && (!done.has(key) || (day?.trips[key]?.provisional && c.arriveByMin > sgt(nowMs).minutes));
+              })
               .map((c) => ({ key: classKey(c), rec: { kind: 'skipped' as const, at: nowMs, label: c.label, away: true } }))
-              .filter(({ key }) => !skipped.has(key) && !done.has(key))
           : Object.entries(day?.trips ?? {})
               .filter(([, r]) => r.away)
               .map(([key]) => ({ key, rec: null }));
@@ -576,10 +582,14 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       : trip.startsWith('to:')
         ? { ...query, at, place: null, to: trip.slice(3) }
         : { ...query, at };
-    const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
+    const steps = trip === HOME_TRIP || trip === 'home:evening' ? { [HOME_TRIP]: to, 'home:evening': null } : { [trip]: to };
+    const home =
+      trip === HOME_TRIP || classesOn(profile, nowMs).some((c) => c.place && c.to === profile.home?.stops[0] && classKey(c) === trip);
+    const changed = updateTrip(env, session.user.id, { steps, ...(home ? { keepOrigin: trip } : {}) }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
-    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
+    const notifyFrom = asked.place === HOME_PLACE || isWayHome(trip) ? undefined : session.tokenHash;
+    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, notifyFrom, readable)));
   },
   'POST /api/me/push': async ({ req, env, db, session }) => {
     const body = await readJson(req);

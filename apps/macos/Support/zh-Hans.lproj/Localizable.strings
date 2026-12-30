@@ -191,9 +191,6 @@
 "Outside these hours, you see your next class, or the way home if you're still on campus." = "在这段时间以外，显示的是你的下一节课；如果你还在校园里，则显示回家的路线。";
 "Show buses between" = "在这段时间显示巴士";
 "and" = "到";
-"Go home in gaps longer than" = "空档超过这个时长就回家";
-"1 hour" = "1 小时";
-"%@ hours" = "%@ 小时";
 "Walking" = "步行";
 "Walking pace" = "步速";
 "Day starts" = "一天开始";

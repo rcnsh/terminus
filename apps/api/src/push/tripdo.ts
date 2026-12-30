@@ -1,6 +1,6 @@
 import { loadCalendar } from '../timetable/calendarsync.ts';
 import type { Env } from '../types.ts';
-import { type Plan, type DayRecord, type TripUpdate, endOfDayMs, missOnly, sgtDate, tripRev } from '../answer/trip.ts';
+import { type Plan, type DayRecord, type TripUpdate, endOfDayMs, missOnly, originOnly, sgtDate, tripRev } from '../answer/trip.ts';
 import type { MeDeps } from '../answer/answer.ts';
 import { answerWake, loadWake, nudgeOf } from '../answer/rider.ts';
 import { type Delivered, nudgeUser, pushEnabled, retryLiveStart, updateLive } from './push.ts';
@@ -130,6 +130,11 @@ export class Trip {
     const fresh = (key: string) => typeof u.basis?.[key] === 'number' && tripRev(next, key) === u.basis[key];
     const plansIn = Object.entries(u.plans ?? {}).filter(([key]) => fresh(key));
     for (const { key, rec } of u.items ?? []) {
+      if (u.basis?.[key] !== undefined && !fresh(key)) {
+        const plan = next.plans?.[key];
+        if (rec?.kind !== 'arrived' || next.trips[key] || !plan || plan.located) continue;
+        delete next.plans![key];
+      }
       if (rec && !(key in next.trips) && Object.keys(next.trips).length >= MAX_DAY_TRIPS) continue;
       if (rec) next.trips[key] = rec;
       else delete next.trips[key];
@@ -155,6 +160,7 @@ export class Trip {
       if (next.plans?.[key]) {
         const { [key]: old, ...plans } = next.plans;
         next.plans = old.missed ? { ...plans, [key]: missOnly(old.missed) } : plans;
+        if (u.keepOrigin === key && old.located && old.stopCode && !old.missed) next.plans[key] = originOnly(old);
       }
       bump(next, key);
       changed = true;

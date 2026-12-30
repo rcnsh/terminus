@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   DEFAULT_PROFILE,
-  GAP_RETURN_MIN,
+  previousTrip,
+  NO_DAY_STATE,
   MAX_VENUE_WALK_S,
   PROFILE_LIMITS,
   isResting,
@@ -86,19 +87,17 @@ test('home since the last class: the next trip starts from home, however short t
   const none = { skipped: new Set(), done: new Set() };
   const seen = nextTripFor(profile(tt), thu(12, 40), { ...none, done: new Set(['home:720']) });
   assert.deepEqual([seen.to, seen.from, seen.fromVenue], ['LT27', 'PGP', null]);
-  const homeBy = new Map([['home:720', thu(12, 30)]]);
-  assert.equal(nextTripFor(profile(tt), thu(12, 20), { ...none, homeBy }).from, 'COM3', 'still on the way');
-  assert.equal(nextTripFor(profile(tt), thu(12, 30), { ...none, homeBy }).from, 'PGP');
   assert.equal(nextTripFor(profile(tt), thu(12, 40), none).from, 'COM3');
 });
 
-test('a gap longer than gapHours sends you home, then back', () => {
+test('a long gap keeps the next class and the previous room for every saved threshold', () => {
   const tt = [cls(10, 12, 'COM3'), cls(16, 18, 'UTOWN')];
-  const during = nextTripFor(profile(tt), thu(12, 5));
-  assert.deepEqual([during.to, during.why, during.from], ['PGP', 'gap-home', 'COM3']);
-
-  const back = nextTripFor(profile(tt), thu(16) - GAP_RETURN_MIN * 60_000);
-  assert.deepEqual([back.to, back.why, back.from], ['UTOWN', 'class', 'PGP']);
+  for (const gapHours of [0.5, 2, 12]) {
+    for (const now of [thu(12, 5), thu(15)]) {
+      const p = nextTripFor(profile(tt, { gapHours }), now);
+      assert.deepEqual([p.to, p.why, p.from], ['UTOWN', 'class', 'COM3']);
+    }
+  }
 });
 
 test('a class at the home stop after a long gap is planned from the last class, not from home to home', () => {
@@ -109,21 +108,8 @@ test('a class at the home stop after a long gap is planned from the last class, 
   }
 });
 
-test('a gap at or under gapHours does not', () => {
-  const p = nextTripFor(profile([cls(10, 12, 'COM3'), cls(14, 15, 'UTOWN')]), thu(12, 5));
-  assert.equal(p.why, 'class');
-  assert.equal(p.to, 'UTOWN');
-});
-
-test('gapHours is per user', () => {
-  const tt = [cls(10, 12, 'COM3'), cls(15, 16, 'UTOWN')];
-  assert.equal(nextTripFor(profile(tt), thu(12, 5)).why, 'gap-home');
-  assert.equal(nextTripFor(profile(tt, { gapHours: 4 }), thu(12, 5)).why, 'class');
-});
-
-test('after the last class: home', () => {
-  const p = nextTripFor(profile([cls(10, 12, 'COM3')]), thu(12, 30));
-  assert.deepEqual([p.to, p.why, p.from], ['PGP', 'home', 'COM3']);
+test('after the last class there is no scheduled destination', () => {
+  assert.equal(nextTripFor(profile([cls(10, 12, 'COM3')]), thu(12, 30)), null);
 });
 
 test('no classes today: no plan', () => {
@@ -329,7 +315,7 @@ test('between classes the plan names the room you leave from; from home it does 
   ];
   assert.equal(nextTripFor(profile(tt), thu(12, 10)).fromVenue, 'COM1-0212');
   assert.equal(nextTripFor(profile(tt), thu(8)).fromVenue, null);
-  assert.equal(nextTripFor(profile(tt), thu(14, 30)).fromVenue, 'LT27');
+  assert.equal(previousTrip(profile(tt), thu(14, 30), NO_DAY_STATE).venue, 'LT27');
 });
 
 test("clock and card text: campus time in the client's 12- or 24-hour style", async () => {

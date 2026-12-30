@@ -82,6 +82,7 @@ data class UiState(
     val paired: Boolean = false,
     val generation: Int = 0,
     val target: Target = Target.Plan,
+    val revealTarget: Boolean = false,
     val answers: Map<Target, NextAnswer> = emptyMap(),
     val leavingCard: NextAnswer? = null,
     val rawAnswers: Map<Target, String> = emptyMap(),
@@ -170,13 +171,20 @@ data class UiState(
 
     fun refreshFailed(kept: NextAnswer) = if (answers[Target.Plan]?.copy(refreshFailed = true) == kept) refreshFailed(Target.Plan) else this
 
-    fun choosing(next: Target) = copy(target = next, error = null, leavingCard = if (answers[next] == null) answer ?: leavingCard else null)
+    fun choosing(next: Target) =
+        copy(
+            target = next,
+            revealTarget = true,
+            error = null,
+            leavingCard = if (answers[next] == null) answer ?: leavingCard else null,
+        )
 
     fun withoutPairError() = copy(pairError = null, signedOut = null)
 
     fun withoutAccount() =
         copy(
             target = Target.Plan,
+            revealTarget = false,
             answers = emptyMap(),
             leavingCard = null,
             rawAnswers = emptyMap(),
@@ -1019,6 +1027,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(leavingCard = null) }
         }
         load(restart = true)
+    }
+
+    fun revealed(target: Target) {
+        _state.update { if (it.target == target && it.revealTarget) it.copy(revealTarget = false) else it }
     }
 
     fun removeAdded(dest: Destinations.Dest) {

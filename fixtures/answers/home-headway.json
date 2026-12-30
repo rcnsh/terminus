@@ -36,7 +36,7 @@
   },
   "leave": null,
   "steps": {
-    "trip": "home:540",
+    "trip": "place:_home",
     "earlier": null,
     "later": {
       "svc": "R1",
@@ -54,6 +54,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -63,7 +67,6 @@
     }
   ],
   "warning": null,
-  "refreshAt": "2026-08-27T02:00:00Z",
   "walkSpeedMs": 1.3,
   "card": {
     "kind": "trip",
@@ -117,7 +120,7 @@
       },
       "why": null,
       "change": null,
-      "title": "To Home",
+      "title": "Heading home",
       "place": "Home",
       "byText": null,
       "walkText": null,

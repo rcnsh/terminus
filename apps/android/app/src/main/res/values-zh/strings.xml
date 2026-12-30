@@ -101,6 +101,10 @@
     <string name="add">添加</string>
     <string name="add_by_hand">手动添加课或其他安排</string>
     <string name="add_device">添加设备</string>
+    <string name="group_saved_places">已保存的地点</string>
+    <string name="favourite">收藏地点</string>
+    <string name="favourites_count">已收藏 %1$d 个地点，上限 %2$d 个</string>
+    <string name="favourites_limit">已收藏 %1$d 个地点，上限 %2$d 个。取消一个收藏后即可添加新地点。</string>
     <string name="add_favourite">添加收藏</string>
     <string name="added_by_hand">手动添加</string>
     <string name="allow_exact">允许闹钟和提醒</string>
@@ -149,7 +153,6 @@
     <string name="follow_device">跟随手机设置</string>
     <string name="friday">星期五</string>
     <string name="friday_short">周五</string>
-    <string name="gap_home">空档超过这个时长就回家</string>
     <string name="resume_setup">继续设置</string>
     <string name="getting_off_at">在 %1$s 下车</string>
     <string name="go_later">今天晚些时候出发…</string>
@@ -183,8 +186,6 @@
     <string name="clock_12">12 小时制</string>
     <string name="clock_24">24 小时制</string>
     <string name="all_off">全部关闭</string>
-    <string name="gap_longer">延长半小时</string>
-    <string name="gap_shorter">缩短半小时</string>
     <string name="heading_appearance">外观</string>
     <string name="heading_your_trips">你的行程</string>
     <string name="just_now">刚刚</string>
@@ -206,7 +207,6 @@
     <string name="more_options">更多选项</string>
     <string name="n_classes">%1$d 节课</string>
     <string name="n_devices">%1$d 台设备</string>
-    <string name="n_hours">%1$s 小时</string>
     <string name="n_imported">已导入 %1$d 节课。</string>
     <string name="n_min">%1$d 分钟</string>
     <string name="name_eg_gym">名称，例如“健身房”</string>
@@ -246,7 +246,6 @@
     <string name="on_the_map">在地图上查看 %1$s</string>
     <string name="one_class">1 节课</string>
     <string name="one_device">1 台设备</string>
-    <string name="one_hour">1 小时</string>
     <string name="one_imported">已导入 1 节课。</string>
     <string name="open_nusmods">打开 NUSMods</string>
     <string name="open_settings">打开设置</string>

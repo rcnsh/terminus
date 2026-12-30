@@ -2,17 +2,21 @@ import type { Env, FeedState, Leave, MeAnswer, PlaceChip, ResolveInput, StopArri
 import type { MeDeps } from './answer.ts';
 import {
   MAX_VENUE_WALK_S,
-  type NextTrip,
+  HOME_PLACE,
+  HOME_TRIP,
+  endOf,
+  homeAfter,
+  homeKeys,
   type Profile,
   classKey,
   classStartMs,
   classesOn,
   isResting,
   PROFILE_LIMITS,
-  nextClass,
+  previousTrip,
   nextTripFor,
   planChangesAt,
-  restsAtMs,
+  shortcuts,
   reachedEarly,
   restDetail,
   restLabel,
@@ -24,7 +28,7 @@ import { candidateStops, indexGraph, likelyTripS, nearStopWalks, wholeWalk } fro
 import { serviceEndsAt } from './hours.ts';
 import { feedFor } from './departures.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
-import { DEFAULT_HEADWAY_S, WALK } from '../config.ts';
+import { DEFAULT_HEADWAY_S, MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
@@ -40,15 +44,14 @@ import {
   boardingOf,
   busGraph,
   dayState,
-  endOfDayMs,
-  isHomeKey,
   leaveOf,
   needsWatch,
   offStop,
+  originOnly,
   tripEnd,
   tripRev,
 } from './trip.ts';
-import { type At, type Lookups, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
+import { type At, type Lookups, RIDE_GRACE_MS, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
 import { SAME_BUS_MS, planOfLeave, sameBus } from './plan.ts';
 import { judgeTrip } from './judge.ts';
 import { stepsPastLeave } from './step.ts';
@@ -92,6 +95,7 @@ export interface Dest {
   from: string | null;
   trip?: TimetableClass | null;
   fromVenue?: string | null;
+  fromWalkS?: number;
   venue?: string | null;
 }
 
@@ -101,9 +105,6 @@ const destOf = (d: Dest): NonNullable<MeAnswer['dest']> => ({
   why: d.why,
   ...(d.trip?.place ? { place: true as const } : {}),
 });
-
-const homeKey = (plan: Pick<NextTrip, 'why' | 'lastEndMin' | 'from'>) =>
-  plan.why === 'home' ? `home:${plan.lastEndMin}` : `gap-home:${plan.from}`;
 
 export interface Planned {
   answer: MeAnswer;
@@ -218,7 +219,7 @@ function endWalks(dest: Dest, speed: number) {
   const endWalkS = venueWalkS <= MAX_VENUE_WALK_S ? venueWalkS : 0;
   const lm = venueM ? null : landmark(dest.to);
   const several = room && room.also.length && endWalkS ? room.walkM : lm && Object.keys(lm.stops).length > 1 ? lm.stops : null;
-  const homeTrip = dest.why === 'home' || dest.why === 'gap-home';
+  const homeTrip = dest.why === 'home';
   const near = !room && !lm && !homeTrip ? nearStopWalks(GRAPH, dest.to, speed) : undefined;
   const endWalkByStopS = several
     ? acrossTheRoad(Object.fromEntries(Object.entries(several).map(([code, m]) => [code, Math.round(m / speed)])))
@@ -239,7 +240,7 @@ function tripInput(nowMs: number, profile: Profile, dest: Dest, at: At, step?: R
   const { room, venueM, venueWalkS, endWalkS, endWalkByStopS } = walks;
   const target = room && venueM ? { to: room.to, also: room.also } : targetStops(dest.to);
   const origin = lat === null ? originOf(dest, homeStop, profile.homeWalkMin, speed) : null;
-  const homeTrip = dest.why === 'home' || dest.why === 'gap-home';
+  const homeTrip = dest.why === 'home';
   const input: ResolveInput = {
     lat,
     lon,
@@ -248,7 +249,8 @@ function tripInput(nowMs: number, profile: Profile, dest: Dest, at: At, step?: R
     originCode: origin?.code ?? null,
     ...(origin?.also.length ? { originAlso: origin.also, originWalkByStopS: origin.walkByStopS } : {}),
     preferStops: profile.home?.stops ?? [],
-    originWalkS: origin?.walkS ?? 0,
+    originWalkS: origin ? (dest.fromWalkS ?? origin.walkS) : 0,
+    ...(origin && dest.fromWalkS === 0 ? { originAtStop: true } : {}),
     ...(profile.home ? { homeWalkS: profile.homeWalkMin * 60 } : {}),
     walkSpeedMs: speed,
     ...(profile.preferBus === false ? { walkWeight: 1 } : {}),
@@ -308,8 +310,9 @@ export async function tripAnswer(
   step?: ResolveInput['step'],
 ): Promise<MeAnswer> {
   if (at.lat === null && !dest.from) {
+    const home = dest.why === 'home' || (dest.trip?.place && dest.to === profile.home?.stops[0]);
     return {
-      ...blankAnswer(nowMs, m().addHomeStop, m().addHomeStopHint),
+      ...blankAnswer(nowMs, home ? m().locate : m().addHomeStop, home ? m().locateHome : m().addHomeStopHint),
       mode: 'trip',
       dest: destOf(dest),
       places,
@@ -504,41 +507,38 @@ function thereAnswer(nowMs: number, dest: Dest, trip: TimetableClass, places: Pl
   };
 }
 
-export async function planned(env: Env, ctx: ExecutionContext, deps: MeDeps, rider: Rider, ask: Ask, nowMs: number): Promise<Planned> {
-  const { profile, day } = rider;
-  const p = await plannedTrip(env, ctx, deps, rider, ask, nowMs);
-  const trip: TripView = {
-    ...p.trip,
-    ...reachedOf(ask, nowMs, profile, day, p),
-  };
-  return { answer: p.answer, trip };
-}
-
 export type NextUpdate = Omit<TripUpdate, 'date' | 'deleteAt'>;
 
 export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rider: Rider, ask: Ask, nowMs: number) {
   const { userId, profile, day } = rider;
-  const { answer, trip } = await planned(env, ctx, deps, rider, ask, nowMs);
-  const update: NextUpdate = {};
-  if (trip.reached) {
-    const label = isHomeKey(trip.reached) ? 'Home' : (answer.dest?.label ?? undefined);
-    update.items = [{ key: trip.reached, rec: { kind: 'arrived', at: nowMs, label } }];
-  }
+  const state = stateAt(profile, day, ask.at, nowMs);
+  const { answer, trip } = await planned(env, ctx, deps, rider, ask, nowMs, state);
+  const update = arrivalUpdate(rider, state, ask, answer, trip, nowMs);
   if (trip.remember !== undefined && trip.key) {
-    update.plans = { [trip.key]: trip.remember };
-    update.basis = { [trip.key]: tripRev(day, trip.key) };
+    const save =
+      answer.dest?.why === 'class' && trip.remember?.located && ask.at.lat !== null
+        ? { ...trip.remember, originMin: sgt(nowMs).minutes }
+        : trip.remember;
+    update.plans = { ...update.plans, [trip.key]: save };
+    update.basis = { ...update.basis, [trip.key]: tripRev(day, trip.key) };
   }
   const isPlan = !ask.place && !ask.to;
   const planMoves = isPlan ? planChangesAt(profile, nowMs) : null;
   const full: MeAnswer = planMoves !== null ? { ...answer, refreshAt: isoSeconds(planMoves) } : answer;
   const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
   const card = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
-  const stored = trip.key ? day?.plans?.[trip.key] : undefined;
+  const stored = trip.key ? state.plans?.[trip.key] : undefined;
   const becameLive = stored?.estimated && !trip.remember?.estimated;
   const isRetimed = (stored?.missed || (stored?.located && !becameLive)) && sameBus(stored, trip.remember);
   const fromHere = ask.at.lat !== null && !isRetimed && !trip.remember?.seen && trip.remember?.located === true;
   const phaseWake = fromHere ? nowMs : (trip.wakesAt?.at ?? null);
-  const wakeAt = phaseWake ?? (trip.key !== null ? planMoves : null);
+  const changedClass =
+    ask.place === HOME_PLACE && (state.reopened.length > 0 || Object.keys(update.plans ?? {}).some((key) => key !== HOME_TRIP));
+  const wakeAt = changedClass
+    ? nowMs
+    : isPlan && answer.dest?.why !== 'home'
+      ? (phaseWake ?? (trip.key !== null ? planMoves : null))
+      : null;
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
     update.watch = { userId, at: wakeAt };
   }
@@ -546,19 +546,82 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt };
 }
 
-async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider: Rider, ask: Ask, nowMs: number): Promise<Planned> {
+function homePlan(plan: Plan | undefined, stops: string[], nowMs: number): Plan | undefined {
+  if (!plan) return;
+  const end = tripEnd(plan);
+  if (end && Date.parse(end) + RIDE_GRACE_MS <= nowMs) return;
+  const off = (plan.change ?? plan).alightCode;
+  if (off && !stops.some((s) => s === off || indexGraph(GRAPH).byCode.get(s)?.opposite === off)) return;
+  return plan;
+}
+
+export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: At, nowMs: number) {
+  const state = dayState(day);
+  const reopened: string[] = [];
+  if (!day) return { ...state, reopened };
+  const now = sgt(nowMs).minutes;
+  const near = (p: { lat: number; lon: number } | null | undefined) =>
+    p && lat !== null && lon !== null && haversineM(lat, lon, p.lat, p.lon) <= MAX_FIX_ACC_M + WALK.atVenueM;
+  let previous = -1;
+  for (const c of classesOn(profile, nowMs)) {
+    const key = classKey(c);
+    if (state.skipped.has(key)) continue;
+    const last = previous;
+    previous = c.arriveByMin;
+    const origin = state.plans?.[key]?.originMin;
+    if (state.plans && origin !== undefined && origin < last) {
+      const { [key]: _old, ...plans } = state.plans;
+      state.plans = plans;
+    }
+    if (c.arriveByMin <= now || !state.done.has(key)) continue;
+    const reached = day.trips[key];
+    if (!reached.provisional || sgt(reached.at).minutes >= last) {
+      if (lat === null || lon === null) continue;
+      if (c.place && c.to === profile.home?.stops[0] && atHome(lat, lon, profile.home.stops)) continue;
+      const stops = indexGraph(GRAPH).byCode;
+      const target = targetStops(c.to);
+      if ((c.venue && near(venueAt(c.venue))) || [target.to, ...target.also].some((code) => near(stops.get(code)))) continue;
+    }
+    state.done.delete(key);
+    reopened.push(key);
+  }
+  return { ...state, reopened };
+}
+
+export async function planned(
+  env: Env,
+  ctx: ExecutionContext,
+  deps: MeDeps,
+  rider: Rider,
+  ask: Ask,
+  nowMs: number,
+  state = stateAt(rider.profile, rider.day, ask.at, nowMs),
+): Promise<Planned> {
   const { profile, day } = rider;
   const at = ask.at;
   const { lat, lon } = at;
   const h12 = hour12(ask.h12, profile);
   const homeStop = profile.home?.stops[0] ?? null;
-  const places: PlaceChip[] = profile.places.map(({ key, label }) => ({ key, label }));
+  const places: PlaceChip[] = shortcuts(profile).map(({ key, label }) => ({ key, label }));
   const undo = undoOf(day, nowMs);
   const idle = (answer: MeAnswer): Planned => ({ answer, trip: { key: null, phase: 'idle', undo } });
-  const stepOf = (key: string) => ({ trip: key, target: day?.steps?.[key] ?? null });
+  const stepOf = (key: string) => ({
+    trip: key,
+    target:
+      (key === HOME_TRIP || key === 'home:evening' ? (day?.steps?.[HOME_TRIP] ?? day?.steps?.['home:evening']) : day?.steps?.[key]) ?? null,
+  });
 
   const placeKey = ask.place;
   const toRaw = ask.to;
+  const homeHere = atHome(lat, lon, profile.home?.stops ?? []);
+  if (placeKey === HOME_PLACE && homeStop) {
+    const prev = previousTrip(profile, nowMs, state);
+    if (homeHere || (lat === null && homeAfter(prev, state))) {
+      return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
+    }
+    const dest: Dest = { to: homeStop, label: m().home, why: 'home', from: prev?.to ?? null, fromVenue: prev?.venue || null };
+    return journey(dest, HOME_TRIP);
+  }
   if (placeKey || toRaw) {
     let dest: Dest | null = null;
     if (placeKey) {
@@ -572,7 +635,6 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
     if (dest) return idle(await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, stepOf(stepKey)));
   }
 
-  const homeHere = atHome(lat, lon, profile.home?.stops ?? []);
   if (isResting(profile, nowMs)) {
     if (homeStop && lat !== null && lon !== null && !homeHere && onCampus(lat, lon)) {
       const dest: Dest = { to: homeStop, label: m().home, why: 'home', from: null };
@@ -585,15 +647,9 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
     return idle(restAnswer(profile, nowMs, places, h12));
   }
 
-  const state = dayState(day);
   const plan = nextTripFor(profile, nowMs, state);
-  if (!plan) {
-    const free = freeAnswer(profile, nowMs, places, h12, state.skipped, state.away);
-    return { answer: free, trip: { key: null, phase: 'idle', undo, ...(state.away ? { away: true } : {}) } };
-  }
-
   const early = reachedEarly(profile, nowMs, state.done);
-  if (early) {
+  if (early && (!plan || early.arriveByMin <= plan.trip.arriveByMin)) {
     const k = classKey(early);
     const there: Dest = { to: early.to, label: early.label, why: 'class', from: null, trip: early, fromVenue: null };
     return {
@@ -602,78 +658,84 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
     };
   }
 
-  let dest: Dest = { to: plan.to, label: plan.label, why: plan.why, from: plan.from, trip: plan.trip, fromVenue: plan.fromVenue };
-  let key = plan.trip ? classKey(plan.trip) : homeKey(plan);
-
-  if (plan.why === 'home' || plan.why === 'gap-home') {
-    if (homeHere || state.done.has(key)) {
-      const next = nextClass(profile, nowMs, state.skipped);
-      if (plan.why !== 'gap-home' || next?.daysAhead !== 0) return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
-      dest = { to: next.trip.to, label: next.trip.label, why: 'class', from: homeStop, trip: next.trip, fromVenue: null };
-      key = classKey(next.trip);
-    }
+  if (!plan) {
+    if (homeHere && previousTrip(profile, nowMs, state)) return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
+    const free = freeAnswer(profile, nowMs, places, h12, state.skipped, state.away);
+    return { answer: free, trip: { key: null, phase: 'idle', undo, ...(state.away ? { away: true } : {}) } };
   }
-
-  const home = dest.why === 'home' || dest.why === 'gap-home';
-  const j = await judgeTrip(
-    {
-      at,
-      stored: day?.plans?.[key],
-      to: dest.to,
-      classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
-      home:
-        dest.why === 'home' && plan.lastEndMin !== undefined
-          ? {
-              lastEndMs: endOfDayMs(nowMs) - 86_400_000 + plan.lastEndMin * 60_000,
-              ...(state.homeBy.has(key) ? { homeBy: state.homeBy.get(key)! } : {}),
-              restsMs: restsAtMs(profile, nowMs),
-            }
-          : null,
-      speedMs: paceSpeed(profile.walkPace),
-      boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, stepOf(key)),
-      search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, stepOf(key)),
-    },
-    nowMs,
-    feedLookups(env, ctx, deps, nowMs),
-  );
-  const { changesAt, wakesAt } = j;
-  const remember = j.remember === undefined ? {} : { remember: j.remember };
-
-  switch (j.is) {
-    case 'home':
-      return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
-    case 'there':
-      return {
-        answer: thereAnswer(nowMs, dest, dest.trip!, places, h12),
-        trip: { key, phase: 'arrived', undo, changesAt, wakesAt },
-      };
-    case 'aboard': {
-      const { on } = j;
-      const answer =
-        on.phase === 'waiting'
-          ? changeAnswer(nowMs, dest, on.b, on.live, places, h12, profile)
-          : ridingAnswer(nowMs, dest, on.b, places, h12, profile);
-      return { answer, trip: { key, phase: on.phase, undo, plan: on.b, ...remember, changesAt, wakesAt } };
-    }
+  if (homeHere && plan.trip.place && plan.to === homeStop) {
+    const key = classKey(plan.trip);
+    return { answer: thereAnswer(nowMs, plan, plan.trip, places, h12), trip: { key, phase: 'arrived', undo, reached: key } };
   }
+  return journey(plan, classKey(plan.trip));
 
-  const fresh = await j.fresh();
-  const { bus } = j;
-  const answer: MeAnswer =
-    j.kept && bus
-      ? {
-          ...fresh,
-          ...keptBus(bus, fresh, nowMs, h12),
-          ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
-          steps: sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
-            ? fresh.steps
-            : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
-        }
-      : fresh;
-  return {
-    answer: home ? { ...answer, warning: lastBusWarning(answer, nowMs) } : answer,
-    trip: { key, phase: j.phase, undo, ...(bus ? { plan: bus } : {}), ...(j.gone ? { gone: true } : {}), ...remember, changesAt, wakesAt },
-  };
+  async function journey(dest: Dest, key: string): Promise<Planned> {
+    const home = dest.why === 'home';
+    const saved = state.plans?.[key];
+    const stored = home ? homePlan(saved, profile.home?.stops ?? [], nowMs) : saved;
+    if (home && lat === null && stored?.located && stored.stopCode) {
+      dest = { ...dest, from: stored.stopCode, fromVenue: null, fromWalkS: stored.walkS };
+    }
+    const j = await judgeTrip(
+      {
+        at,
+        stored,
+        to: dest.to,
+        classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
+        speedMs: paceSpeed(profile.walkPace),
+        boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, stepOf(key)),
+        search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, stepOf(key)),
+      },
+      nowMs,
+      feedLookups(env, ctx, deps, nowMs),
+    );
+    const { changesAt, wakesAt } = j;
+    const remember = j.remember === undefined ? {} : { remember: j.remember };
+
+    switch (j.is) {
+      case 'there': {
+        return {
+          answer: thereAnswer(nowMs, dest, dest.trip!, places, h12),
+          trip: { key, phase: 'arrived', undo, changesAt, wakesAt, ...(lat !== null ? { reached: key } : {}) },
+        };
+      }
+      case 'aboard': {
+        const { on } = j;
+        const answer =
+          on.phase === 'waiting'
+            ? changeAnswer(nowMs, dest, on.b, on.live, places, h12, profile)
+            : ridingAnswer(nowMs, dest, on.b, places, h12, profile);
+        return { answer, trip: { key, phase: on.phase, undo, plan: on.b, ...remember, changesAt, wakesAt } };
+      }
+    }
+
+    const fresh = await j.fresh();
+    const { bus } = j;
+    const answer: MeAnswer =
+      j.kept && bus
+        ? {
+            ...fresh,
+            ...keptBus(bus, fresh, nowMs, h12),
+            ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
+            steps: sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
+              ? fresh.steps
+              : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
+          }
+        : fresh;
+    return {
+      answer: home ? { ...answer, warning: lastBusWarning(answer, nowMs) } : answer,
+      trip: {
+        key,
+        phase: j.phase,
+        undo,
+        ...(bus ? { plan: bus } : {}),
+        ...(j.gone ? { gone: true } : {}),
+        ...remember,
+        changesAt,
+        wakesAt,
+      },
+    };
+  }
 }
 
 function feedLookups(env: Env, ctx: ExecutionContext, deps: MeDeps, nowMs: number): Lookups {
@@ -715,16 +777,64 @@ function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial
   };
 }
 
-function reachedOf(ask: Ask, nowMs: number, profile: Profile, day: DayRecord | null, p: Planned): { reached?: string } {
+function arrivalUpdate(
+  { profile, day }: Rider,
+  state: ReturnType<typeof stateAt>,
+  ask: Ask,
+  answer: MeAnswer,
+  trip: TripView,
+  nowMs: number,
+): NextUpdate {
   const { lat, lon } = ask.at;
-  if (lat === null || lon === null) return {};
-  const key = p.trip.key;
-  const state = dayState(day);
-  if (key && p.trip.phase === 'arrived' && p.answer.arrived) return state.done.has(key) || state.skipped.has(key) ? {} : { reached: key };
-  if (ask.place || ask.to || isResting(profile, nowMs)) return {};
-  if (!atHome(lat, lon, profile.home?.stops ?? [])) return {};
-  const plan = nextTripFor(profile, nowMs, state);
-  if (!plan || (plan.why !== 'home' && plan.why !== 'gap-home')) return {};
-  const home = homeKey(plan);
-  return state.done.has(home) ? {} : { reached: home };
+  if (lat === null || lon === null || ask.to || (ask.place && ask.place !== HOME_PLACE)) return {};
+  const update: NextUpdate = {};
+  const clearPlan = (key: string) => {
+    if (!day?.plans?.[key]) return;
+    (update.plans ??= {})[key] = null;
+    (update.basis ??= {})[key] = tripRev(day, key);
+  };
+  const reached = (key: string, label?: string, provisional = false) => {
+    clearPlan(key);
+    if (state.done.has(key)) return;
+    (update.basis ??= {})[key] = tripRev(day, key);
+    const items = (update.items ??= []);
+    const existing = items.find((i) => i.key === key);
+    const rec = { kind: 'arrived' as const, at: nowMs, label, ...(provisional ? { provisional: true as const } : {}) };
+    if (existing) existing.rec = rec;
+    else items.push({ key, rec });
+  };
+  const reopen = (key: string) => {
+    (update.basis ??= {})[key] = tripRev(day, key);
+    (update.items ??= []).push({ key, rec: null });
+  };
+  for (const key of state.reopened) reopen(key);
+  if (trip.reached) reached(trip.reached, answer.dest?.label, true);
+  if (!profile.home) return update;
+  const prev = previousTrip(profile, nowMs, state);
+  const keys = homeKeys(prev);
+  const goingHome = answer.dest?.why === 'home' || (answer.dest?.place && answer.dest.to === profile.home.stops[0]);
+  if (!atHome(lat, lon, profile.home.stops)) {
+    if (goingHome && !answer.arrived) for (const key of keys) if (state.done.has(key)) reopen(key);
+    if (ask.place === HOME_PLACE && trip.plan?.located && trip.plan.stopCode) {
+      const next = nextTripFor(profile, nowMs, state);
+      if (next) {
+        const key = classKey(next.trip);
+        const old = state.plans?.[key];
+        const newOrigin = next.trip.place && next.to === profile.home.stops[0] && old?.stopCode !== trip.plan.stopCode;
+        if (state.reopened.includes(key) || newOrigin) {
+          (update.basis ??= {})[key] = tripRev(day, key);
+          (update.plans ??= {})[key] = { ...originOnly(trip.plan), originMin: sgt(nowMs).minutes };
+        }
+      }
+    }
+    return update;
+  }
+  clearPlan(HOME_TRIP);
+  if (ask.place === HOME_PLACE) {
+    const next = nextTripFor(profile, nowMs, state);
+    if (next?.trip.place && next.to === profile.home.stops[0]) reached(classKey(next.trip), next.label, true);
+  }
+  if ((ask.place === HOME_PLACE || goingHome || (prev && sgt(nowMs).minutes >= endOf(prev))) && !homeAfter(prev, state))
+    reached(keys[0], 'Home');
+  return update;
 }
