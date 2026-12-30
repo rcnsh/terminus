@@ -20,6 +20,7 @@ import sh.rcn.terminus.ui.AccountViewModel
 import sh.rcn.terminus.ui.MainViewModel
 import sh.rcn.terminus.ui.Screen
 import sh.rcn.terminus.ui.Showing
+import sh.rcn.terminus.ui.offersSkip
 import sh.rcn.terminus.ui.stepForShare
 
 private const val MADE = """{"token":"A","me":{"devices":1,"onboarding":"full"},"profile":{},"profileVersion":"v1"}"""
@@ -371,4 +372,13 @@ class SetupPauseTest {
             answer(startSetup(), 200, MADE)
             assertEquals(1, state.deviceCount)
         }
+
+    @Test
+    fun `the last step offers no skip, unless its profile has not loaded or the skip is under way`() {
+        for (step in 0..1) for (loaded in listOf(true, false)) assertTrue(offersSkip(step, loaded, null))
+        assertFalse(offersSkip(2, true, null))
+        assertFalse(offersSkip(2, true, Leaving.LAST_BUTTON))
+        assertTrue(offersSkip(2, false, null))
+        assertTrue(offersSkip(2, true, Leaving.SKIP))
+    }
 }

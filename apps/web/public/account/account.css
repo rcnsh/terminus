@@ -329,6 +329,7 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .onboard.leaving { opacity: 0; transform: translateY(16px); transition: opacity 0.2s var(--out), transform 0.2s var(--out); }
 .ob-top { display: flex; align-items: center; gap: 8px; margin: 4px 0 24px; }
 .ob-top .link-btn, .ob-back { flex: none; font-weight: 600; }
+.ob-top .link-btn.is-spare { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) { .ob-page > *, .ob-actions > * { transition: opacity 0.16s ease-out; } }
 .onboard.starting .ob-page > :not(.ob-actions), .onboard.starting .ob-actions > :not(.is-starting), .onboard.starting .ob-line { opacity: 0.4; }
 .onboard.starting .ob-top .link-btn:disabled { color: var(--muted); cursor: default; }

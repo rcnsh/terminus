@@ -170,7 +170,8 @@ final class OnboardingUITests: XCTestCase {
             XCTAssertTrue(
                 app.buttons["alerts.notify"].waitForExistence(timeout: 5) || app.descendants(matching: .any)["alerts.notify.done"].exists)
             shot("look-\(lang)-\(theme)-3-alerts", app)
-            app.buttons["setup.skipAll"].tap()
+            XCTAssertTrue(app.buttons["setup.skipAll"].waitForNonExistence(timeout: 2))
+            app.buttons["setup.next"].tap()
             XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
             app.terminate()
         }

@@ -9,21 +9,25 @@ struct OnboardingFlow: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 4) {
                 SetupStepLine(step: model.step)
-                Button {
-                    model.finish(by: .skip)
-                } label: {
-                    let busy = model.slowToLeave == .skip
-                    ZStack(alignment: .trailing) {
-                        Text(L("Skip setup")).opacity(busy ? 0 : 1)
-                        Text(L("Starting…")).opacity(busy ? 1 : 0)
+                ZStack {
+                    skipLabel(busy: false).hidden()
+                    if model.offersSkip {
+                        let busy = model.slowToLeave == .skip
+                        Button {
+                            model.finish(by: .skip)
+                        } label: {
+                            skipLabel(busy: busy)
+                        }
+                        .accessibilityLabel(busy ? L("Starting…") : L("Skip setup"))
+                        .disabled(model.slowToLeave != nil)
+                        .accessibilityIdentifier("setup.skipAll")
+                        .transition(.opacity)
                     }
                 }
-                .accessibilityLabel(model.slowToLeave == .skip ? L("Starting…") : L("Skip setup"))
-                .disabled(model.slowToLeave != nil)
+                .animation(Motion.out(170), value: model.offersSkip)
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44)
                 .padding(.top, -8)
-                .accessibilityIdentifier("setup.skipAll")
                 .arrives(lasts: 220, starts: 320)
             }
             .padding(.leading, 8)
@@ -80,6 +84,13 @@ struct OnboardingFlow: View {
         .environment(\.pressShrinks, true)
         .onAppear { AppModel.shared.trackSetup(model) }
         .task { if model.profile == nil { await model.load() } }
+    }
+
+    private func skipLabel(busy: Bool) -> some View {
+        ZStack(alignment: .trailing) {
+            Text(L("Skip setup")).opacity(busy ? 0 : 1)
+            Text(L("Starting…")).opacity(busy ? 1 : 0)
+        }
     }
 
     @ViewBuilder private var loading: some View {

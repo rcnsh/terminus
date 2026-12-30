@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,6 +68,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +111,8 @@ private const val STEPS = 3
 
 internal fun stepForShare(step: Int, link: String?) = if (link != null) 1 else step
 
+internal fun offersSkip(step: Int, loaded: Boolean, leaving: Leaving?) = step < STEPS - 1 || !loaded || leaving == Leaving.SKIP
+
 @Composable
 internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, pairError: String?, canPause: Boolean) {
     val c = MaterialTheme.colorScheme
@@ -148,12 +152,21 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             StepLine(step, Modifier.weight(1f))
             val busy = late == Leaving.SKIP
+            val offered = offersSkip(step, state.profile != null, state.leaving)
+            val shown by animateFloatAsState(if (offered) 1f else 0f, if (still) snap() else tween(170), label = "skip")
             TextButton(
                 onClick = { leave(Leaving.SKIP) },
-                enabled = late == null,
+                enabled = offered && late == null,
                 colors =
-                    if (busy) ButtonDefaults.textButtonColors(disabledContentColor = c.onSurface) else ButtonDefaults.textButtonColors(),
-                modifier = Modifier.moved { move, ms -> if (move is Move.Enter) alpha = SetupMotion.Enter.skip.at(ms) },
+                    when {
+                        busy -> ButtonDefaults.textButtonColors(disabledContentColor = c.onSurface)
+                        !offered -> ButtonDefaults.textButtonColors(disabledContentColor = c.primary)
+                        else -> ButtonDefaults.textButtonColors()
+                    },
+                modifier =
+                    Modifier.graphicsLayer { alpha = shown }
+                        .moved { move, ms -> if (move is Move.Enter) alpha = SetupMotion.Enter.skip.at(ms) }
+                        .then(if (offered) Modifier else Modifier.clearAndSetSemantics {}),
             ) {
                 if (busy) Starting() else Text(stringResource(R.string.skip_setup))
             }

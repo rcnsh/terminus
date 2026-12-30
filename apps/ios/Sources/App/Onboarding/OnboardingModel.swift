@@ -55,6 +55,7 @@ final class OnboardingModel {
     private(set) var leaving: Leave?
     var finishing: Bool { leaving != nil }
     private(set) var slowToLeave: Leave?
+    var offersSkip: Bool { step < Self.steps - 1 || profile == nil || leaving == .skip }
     @ObservationIgnored var leaveShows: Duration = .milliseconds(150)
     private(set) var stillMakingAccount = false
     @ObservationIgnored var slowAccount: Duration = .seconds(3)

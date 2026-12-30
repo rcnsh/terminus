@@ -37,6 +37,19 @@ private let importing = "POST /api/me/import"
         XCTAssertEqual(setup.homeWalkMin, 5)
     }
 
+    func testTheLastStepOffersNoSkipOnceItsProfileHasLoaded() async {
+        let unloaded = OnboardingModel(at: 2)
+        XCTAssertTrue(unloaded.offersSkip)
+        let setup = await setup(on: "{}")
+        XCTAssertTrue(setup.offersSkip)
+        setup.next()
+        XCTAssertTrue(setup.offersSkip)
+        setup.next()
+        XCTAssertFalse(setup.offersSkip)
+        setup.back()
+        XCTAssertTrue(setup.offersSkip)
+    }
+
     func testTheWeekListsImportedAndAddedClassesFromMondayByTime() async {
         let trips = #"""
             [{"day":0,"arriveByMin":600,"to":"COM3","label":"Sun"},{"day":3,"arriveByMin":540,"to":"COM3","label":"Wed"},

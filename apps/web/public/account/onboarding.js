@@ -346,11 +346,12 @@ export function Onboarding({
   }, [isWaiting]);
 
   const Step = STEPS[n];
+  const offersSkip = n + 1 < STEPS.length || startedBy === 'skip';
   return html`
     <section ref=${section} class=${`onboard${leaving ? ' leaving' : ''}${isSlow ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined} onClickCapture=${(e) => justArrived.current && e.stopPropagation()}>
       <div class="ob-top">
         <${StepLine} n=${n} />
-        <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${isSlow && startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
+        <button type="button" class=${`link-btn${startedBy === 'skip' ? ' is-starting' : ''}${offersSkip ? '' : ' is-spare'}`} disabled=${Boolean(startedBy) || !offersSkip} onClick=${() => quietly(finish('skip'))}>${isSlow && startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
       </div>
       <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? t('Still starting…') : ''}</p>
       <div class="ob-page" ref=${page} inert=${Boolean(startedBy)}>

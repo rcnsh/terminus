@@ -172,6 +172,21 @@ test('the line marks the step on screen, from the first one', async () => {
   assert.deepEqual(line(), ['Step 3 of 3', 'Apps']);
 });
 
+test('Skip setup goes on the last step, keeps its place and comes back with Back', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  const spare = () => [s.skipLink().classList.contains('is-spare'), s.skipLink().disabled];
+  assert.deepEqual(spare(), [false, false]);
+  await s.next();
+  assert.deepEqual(spare(), [false, false]);
+  await s.next();
+  assert.equal(s.heading(), 'Get the app');
+  assert.deepEqual(spare(), [true, true]);
+  await s.click(s.$('.ob-back'));
+  assert.equal(s.heading(), 'Your timetable');
+  assert.deepEqual(spare(), [false, false]);
+});
+
 test('nothing makes an account before the tap', async () => {
   const s = await openAccount();
   await pass(60_000);
@@ -1194,7 +1209,7 @@ test('leaving setup goes back over its steps, so Back from the app does not land
   await s.next();
   await s.next();
   assert.equal(inHistory(), 2);
-  await s.click(s.skipLink());
+  await s.next();
   await saved(s.puts()[0]);
   if (s.puts()[1]) await saved(s.puts()[1], 2);
   for (let i = 0; i < 4; i++) await atHistory(() => {});
@@ -1207,7 +1222,7 @@ test('Back while a last save is held is shown once it has failed', async () => {
   await s.tapStart();
   await s.next();
   await s.next();
-  await s.click(s.skipLink());
+  await s.next();
   await atHistory(() => history.back());
   assert.equal(s.heading(), 'Get the app', 'setup is still leaving');
   await s.accounts().at(-1).fails();

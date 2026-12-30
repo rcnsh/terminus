@@ -644,12 +644,15 @@ struct SetupView: View {
         _step = State(initialValue: step)
     }
 
+    private var offersSkip: Bool { step + 1 < steps || setup.profile == nil }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(L("Step %@ of %@", "\(step + 1)", "\(steps)")).font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
-                Button(L("Skip setup")) { finish() }.buttonStyle(.link)
+                let skip = Button(L("Skip setup")) { finish() }.buttonStyle(.link)
+                if offersSkip { skip } else { skip.hidden() }
             }
             ProgressView(value: Double(step + 1), total: Double(steps)).padding(.vertical, 10)
 
