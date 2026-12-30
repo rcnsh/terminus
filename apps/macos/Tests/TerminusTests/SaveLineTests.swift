@@ -91,6 +91,27 @@ private let classChanged = SetupModel.SaveState.failed("A class was changed on a
         #expect(setup.saveState == nil, "nothing was lost, so the next save clears it")
     }
 
+    @Test func removingAQueuedFavouriteFollowsItWhenItsKeyChanges() async throws {
+        let account = ProfileAccount(["places": []], holding: true)
+        let setup = try settings(account)
+        let room = try JSONDecoder().decode(
+            Destination.self, from: Data(#"{"code":"Frontier","label":"Frontier","stopCode":"HSSML-OPP","kind":"room"}"#.utf8))
+        account.beforeTheNextSave {
+            $0["places"] = [["key": "frontier", "label": "Frontier", "to": "FRONTIER-FOOD"]]
+            $0["usual"] = [["place": "frontier", "day": 3, "atMin": 600]]
+        }
+        #expect(setup.addPlace(room) == nil)
+        let removed = try #require(setup.removePlace("frontier"))
+        account.release()
+        await setup.flush()
+        #expect(setup.places.map(\.to) == ["FRONTIER-FOOD"])
+        #expect(setup.usual.map(\.to) == ["FRONTIER-FOOD"])
+        setup.restorePlace(removed)
+        await setup.flush()
+        #expect(Set(setup.places.map(\.to)) == ["FRONTIER-FOOD", "HSSML-OPP"])
+        #expect(setup.usual.map(\.to) == ["FRONTIER-FOOD"])
+    }
+
     @Test func aFavouriteTurnedAwayIsSaidInTheMacsWords() async throws {
         let full = "Favourites are full. Remove one first."
         let favourites = (0..<12).map { ["key": "p\($0)", "label": "P\($0)", "to": "STOP\($0)"] }

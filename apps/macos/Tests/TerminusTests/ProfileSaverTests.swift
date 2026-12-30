@@ -231,6 +231,39 @@ private func favourites(_ n: Int) -> [[String: Any]] {
 }
 
 @MainActor @Suite struct ProfileSaverTests {
+    @Test func aRefusedSaveKeepsTheTimetableImportedWhileItWasSending() async {
+        let account = ProfileAccount(refusing: [1], holding: true)
+        let rider = Rider(account)
+        rider.tap { $0.walkPace = "fast" }
+        await until { account.puts.count == 1 }
+        account.changeElsewhere("trips", [lab()])
+        rider.saver.adopt(ProfileDoc(account.profile), tag: account.tag)
+        account.release()
+        await rider.saver.flush()
+        #expect(rider.failed && rider.doc.trips.count == 1)
+        await rider.saved { $0.walkPace = "slow" }
+        #expect(account.gets == 0 && rider.kept.trips.count == 1)
+    }
+
+    @Test func aRetryKeepsTheProfileItJustReadWhenTheSaveIsRefused() async {
+        let account = ProfileAccount(refusing: [2])
+        let rider = Rider(account)
+        account.changeElsewhere("places", favourites(1))
+        await rider.saved { $0.walkPace = "fast" }
+        #expect(rider.failed && rider.doc.walkPace == "normal")
+        #expect(rider.doc.places == rider.kept.places)
+        await rider.saved { $0.walkPace = "slow" }
+        #expect(account.gets == 1 && rider.kept.walkPace == "slow")
+    }
+
+    @Test func theSameFavouriteAddedElsewhereSurvivesOnce() async {
+        let account = ProfileAccount()
+        let rider = Rider(account)
+        account.changeElsewhere("places", [["key": "food", "label": "Frontier", "to": "FRONTIER-FOOD"]])
+        await rider.saved { $0.addPlace(label: "Frontier", to: "FRONTIER-FOOD") }
+        #expect(rider.kept.places.map(\.key) == ["food"] && rider.heard == saved)
+    }
+
     @Test func aTapIsShownAtOnceAndSentInOneRequest() async {
         let rider = Rider()
         rider.tap { $0.walkPace = "fast" }

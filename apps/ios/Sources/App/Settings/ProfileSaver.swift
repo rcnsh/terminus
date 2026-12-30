@@ -42,50 +42,41 @@ struct ProfileWire: Sendable {
     func land(
         _ changes: [ProfileDoc.Change], on base: Held?, for token: String, while wanted: @MainActor () -> Bool = { true }
     ) async throws -> Landed? {
+        var latest: Held?
         do {
-            return try await attempt(changes, on: base, for: token, while: wanted)
-        } catch let failure as NotLanded {
-            throw failure
+            for attempt in 1...Self.tries {
+                let held: Held
+                if let known = latest ?? base, known.tag != nil {
+                    held = known
+                } else {
+                    held = try await read(token)
+                    guard wanted() else { return nil }
+                    latest = held
+                }
+                let body = held.doc.after(changes)
+                do {
+                    let (data, tag) = try await save(token, body.data, held.tag)
+                    guard wanted() else { return nil }
+                    guard let saved = ProfileDoc(data: data) else { throw URLError(.cannotParseResponse) }
+                    return Landed(held: Held(doc: saved, tag: tag), refused: body.refused)
+                } catch let e as ApiError where e.status == 412 && attempt < Self.tries {
+                    guard wanted() else { return nil }
+                    let fresh = try await read(token)
+                    guard wanted() else { return nil }
+                    if fresh.doc.holds(body) { return Landed(held: fresh, refused: body.refused) }
+                    latest = fresh
+                } catch  where Self.mayHaveSaved(error) {
+                    guard wanted() else { return nil }
+                    guard let now = try? await read(token) else { throw error }
+                    guard wanted() else { return nil }
+                    latest = now
+                    guard now.doc.holds(body) else { throw error }
+                    return Landed(held: now, refused: body.refused)
+                }
+            }
+            return nil
         } catch {
-            throw NotLanded(why: error, held: nil)
-        }
-    }
-
-    @MainActor
-    private func attempt(_ changes: [ProfileDoc.Change], on base: Held?, for token: String, while wanted: @MainActor () -> Bool)
-        async throws
-        -> Landed?
-    {
-        var base = base
-        var tries = 0
-        while true {
-            tries += 1
-            var held: Held
-            if let known = base, known.tag != nil {
-                held = known
-            } else {
-                held = try await read(token)
-                guard wanted() else { return nil }
-            }
-            let body = held.doc.after(changes)
-            do {
-                let (data, tag) = try await save(token, body.data, held.tag)
-                guard wanted() else { return nil }
-                guard let saved = ProfileDoc(data: data) else { throw URLError(.cannotParseResponse) }
-                return Landed(held: Held(doc: saved, tag: tag), refused: body.refused)
-            } catch let e as ApiError where e.status == 412 && tries < Self.tries {
-                guard wanted() else { return nil }
-                held = try await read(token)
-                guard wanted() else { return nil }
-                if held.doc.holds(body) { return Landed(held: held, refused: body.refused) }
-                base = held
-            } catch  where Self.mayHaveSaved(error) {
-                guard wanted() else { return nil }
-                guard let now = try? await read(token) else { throw NotLanded(why: error, held: nil) }
-                guard wanted() else { return nil }
-                guard now.doc.holds(body) else { throw NotLanded(why: error, held: now) }
-                return Landed(held: now, refused: body.refused)
-            }
+            throw NotLanded(why: error, held: latest)
         }
     }
 
@@ -229,6 +220,16 @@ final class ProfileSaver {
             saveTask = nil
             send()
         }
+    }
+
+    func removePlace(_ key: String, by editor: Editor = .user) -> RemovedPlace? {
+        guard let place = doc?.places.first(where: { $0.key == key }) else { return nil }
+        var removed: RemovedPlace?
+        edit(by: editor, as: .whole) { profile in
+            let match = profile.places.first { $0.key == key && $0.to == place.to } ?? profile.place(at: place.to)
+            if let match { removed = profile.removePlace(key: match.key) }
+        }
+        return removed
     }
 
     func resume() {

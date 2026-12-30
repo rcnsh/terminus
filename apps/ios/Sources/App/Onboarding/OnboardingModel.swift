@@ -357,6 +357,11 @@ final class OnboardingModel {
         defer { importing = false }
         guard await waitForAccount() else { return false }
         await saver.flush()
+        saver.held = { true }
+        defer {
+            saver.held = { false }
+            saver.resume()
+        }
         let session = AppModel.shared.session
         do {
             let (r, tag) = try await api.importTimetable(share)

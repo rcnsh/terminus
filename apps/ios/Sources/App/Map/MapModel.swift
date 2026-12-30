@@ -356,15 +356,11 @@ final class MapModel {
 
     func toggleFavourite(_ code: String, name: String) {
         guard isFavourite(code) else {
-            change { if $0.place(at: code) == nil { $0.addPlace(label: name, to: code) } }
+            change { $0.addPlace(label: name, to: code) }
             if isFavourite(code) { announce(L("In your favourites")) }
             return
         }
-        var removed: RemovedPlace?
-        change { doc in
-            if let place = doc.place(at: code) { removed = doc.removePlace(key: place.key) }
-        }
-        guard let removed else { return }
+        guard let place = profile?.place(at: code), let removed = saver.removePlace(place.key, by: .app) else { return }
         let session = app.session
         say(L("%@ removed from favourites", removed.label)) { [weak self] in
             guard let self, app.session == session else { return }

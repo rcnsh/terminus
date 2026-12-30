@@ -186,6 +186,7 @@ struct ProfileDoc: @unchecked Sendable {
     func place(at code: String) -> SavedPlace? { places.first { $0.to == code } }
 
     mutating func addPlace(label: String, to: String) {
+        guard place(at: to) == nil else { return }
         guard list("places").count < limits.places else { return refused.formUnion(.favouritesFull) }
         let name = clippedUTF16(label.trimmingCharacters(in: .whitespaces), limits.placeLabel)
         let p: [String: Any] = ["key": placeKey(name, taken: places.map(\.key)), "label": name, "to": to]
@@ -205,14 +206,16 @@ struct ProfileDoc: @unchecked Sendable {
 
     mutating func restorePlace(_ r: RemovedPlace) {
         let now = places
-        let to = r.place["to"] as? String
-        let key = r.place["key"] as? String
-        if now.contains(where: { $0.to == to || $0.key == key }) { return }
+        guard let to = r.place["to"] as? String, let key = r.place["key"] as? String, place(at: to) == nil else { return }
         guard now.count < limits.places else { return refused.formUnion(.favouritesFull) }
         var all = list("places")
-        all.insert(r.place, at: min(r.index, all.count))
+        var restored = r.place
+        let taken = now.map(\.key)
+        let restoredKey = taken.contains(key) ? placeKey(r.label, taken: taken) : key
+        restored["key"] = restoredKey
+        all.insert(restored, at: min(r.index, all.count))
         json["places"] = all
-        if !r.usual.isEmpty { json["usual"] = list("usual") + r.usual }
+        if !r.usual.isEmpty { json["usual"] = list("usual") + r.usual.map { $0.merging(["place": restoredKey]) { $1 } } }
     }
 
     var usual: [UsualTime] {

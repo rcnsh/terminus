@@ -258,7 +258,7 @@ final class SetupModel {
         if let same = doc.place(at: to) { return L("Already a favourite: %@", same.label) }
         guard places.count < maxPlaces else { return Self.placesFull }
         let label = d.kind == "building" || d.kind == "room" ? d.code : d.label
-        edit { if $0.place(at: to) == nil { $0.addPlace(label: label, to: to) } }
+        edit { $0.addPlace(label: label, to: to) }
         return nil
     }
 
@@ -266,9 +266,7 @@ final class SetupModel {
 
     @discardableResult
     func removePlace(_ key: String) -> RemovedPlace? {
-        var removed: RemovedPlace?
-        edit { removed = $0.removePlace(key: key) }
-        return removed
+        importing ? nil : saver.removePlace(key)
     }
 
     func restorePlace(_ r: RemovedPlace) {

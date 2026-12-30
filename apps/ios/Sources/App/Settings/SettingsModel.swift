@@ -332,9 +332,7 @@ final class SettingsModel {
     func skip(_ u: Unplaced) { unplaced.removeAll { $0 == u } }
 
     func removePlace(_ key: String) {
-        var removed: RemovedPlace?
-        edit { removed = $0.removePlace(key: key) }
-        guard let r = removed else { return }
+        guard let r = saver.removePlace(key) else { return }
         say(L("%@ removed from favourites", r.label)) { [weak self] in
             self?.edit { $0.restorePlace(r) }
         }
