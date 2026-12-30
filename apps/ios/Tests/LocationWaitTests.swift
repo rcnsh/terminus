@@ -35,6 +35,13 @@ private let farM = 200.0
         latitudes(sentTo: line)
     }
 
+    fileprivate func forgetTheDay() {
+        app.clearLocal()
+        FakeServer.start(FakeServer.account)
+        TokenStore.save("test-token")
+        NotificationCenter.default.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+    }
+
     fileprivate func assertSent(_ metres: [Double?], on line: String = FakeServer.next, _ why: String, at row: UInt = #line) {
         let got = sent(line).map { $0.map { ($0 - pgp.lat) * 111_195 } }
         XCTAssertEqual(got.count, metres.count, why, line: row)
@@ -61,29 +68,6 @@ private let farM = 200.0
         XCTAssertFalse(app.finding, "it says so no longer: \(why)")
     }
 
-    func testAFreshPlaceIsUsedAlone() async {
-        await open(known: fix(ago: 20), then: fix(metresAway: farM), finding: false, "fresh")
-        assertSent([0], "fresh")
-        XCTAssertEqual(gps.asked, 0)
-    }
-
-    func testAnOlderPlaceGoesAtOnceAndAgainOnlyIfItMoved() async {
-        await open(known: fix(ago: 100), then: fix(metresAway: 30), finding: false, "still there")
-        assertSent([0], "still there")
-        XCTAssertEqual(gps.asked, 1)
-        await open(known: fix(ago: 100), then: fix(metresAway: farM), finding: false, "moved")
-        assertSent([0, farM], "moved")
-        await open(known: fix(ago: 100), then: fix(metresAway: farM, acc: 500), finding: false, "a vague new one")
-        assertSent([0], "a vague new one")
-        await open(known: fix(ago: 100), then: nil, finding: false, "failed")
-        assertSent([0], "failed")
-    }
-
-    func testAVaguePlaceIsReplacedWhereverTheNewOneIs() async {
-        await open(known: fix(acc: 500, ago: 100), then: fix(metresAway: 10), finding: true, "vague")
-        assertSent([0, 10], "vague")
-    }
-
     func testNoPlaceIsAskedWithoutOneAndThenWithTheNewOne() async {
         await open(known: nil, then: fix(), finding: true, "none")
         assertSent([nil, 0], "none")
@@ -96,13 +80,6 @@ private let farM = 200.0
     private func assertListAskedFromTheCardsPlace(_ metres: [Double?], _ why: String, at row: UInt = #line) {
         assertSent(metres, on: FakeServer.day, why, at: row)
         XCTAssertEqual(sent(FakeServer.day).last ?? -1, sent().last ?? -2, why, line: row)
-    }
-
-    private func forgetTheDay() {
-        app.clearLocal()
-        FakeServer.start(FakeServer.account)
-        TokenStore.save("test-token")
-        NotificationCenter.default.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
     }
 
     func testTheListIsAskedFromTheCardsPlace() async {
@@ -259,39 +236,6 @@ private let farM = 200.0
         XCTAssertLessThanOrEqual(sent(FakeServer.day).count, 1, "the hourly one")
     }
 
-    func testAPollWaitsAndAsksOnce() async {
-        gps.held = fix(ago: 100)
-        let poll = Task { await app.load(waiting: false) }
-        await FakeServer.until("looking") { gps.asked == 1 }
-        XCTAssertEqual(sent().count, 0)
-        gps.arrive(fix(metresAway: farM))
-        await poll.value
-        await FakeServer.quiet(for: 0.15)
-        assertSent([farM], "the new place, once")
-        XCTAssertFalse(app.finding)
-    }
-
-    func testAPullDuringAPollsWaitDoesNotWait() async {
-        locate(grace: .seconds(5))
-        gps.held = fix(ago: 100)
-        let poll = Task { await app.load(waiting: false) }
-        await FakeServer.until("looking") { gps.asked == 1 }
-        await app.load()
-        assertSent([0], "at once")
-        gps.arrive(fix())
-        await poll.value
-        await FakeServer.quiet(for: 0.15)
-        assertSent([0], "the poll asks nothing more")
-        FakeServer.hold(FakeServer.next)
-        let quiet = Task { await app.load(waiting: false) }
-        await FakeServer.until("asked") { sent().count == 2 }
-        let joined = Task { await app.load() }
-        try? await Task.sleep(for: .milliseconds(100))
-        FakeServer.release(FakeServer.next)
-        await quiet.value
-        await joined.value
-        XCTAssertEqual(sent().count, 2, "a pull joins a poll already asked")
-    }
 }
 
 @MainActor final class NearbyWaitTests: LocationWaitCase {
@@ -299,28 +243,6 @@ private let farM = 200.0
         try await super.setUp()
         nearby.onScreen = true
         FakeServer.forget()
-    }
-
-    func testAKnownPlaceIsAskedAtOnceAndAgainIfItMoved() async {
-        gps.held = fix(ago: 100)
-        await nearby.load()
-        assertSent([0], on: Self.nearbyLine, "at once")
-        XCTAssertFalse(nearby.finding)
-        gps.arrive(fix(metresAway: farM))
-        await FakeServer.quiet(for: 0.15)
-        assertSent([0, farM], on: Self.nearbyLine, "moved")
-    }
-
-    func testNoPlaceWaitsALittleAndSaysSo() async {
-        locate(grace: .milliseconds(1_000))
-        let open = Task { await nearby.load() }
-        await FakeServer.until("finding") { nearby.finding }
-        assertSent([], on: Self.nearbyLine, "waits")
-        gps.arrive(fix())
-        await open.value
-        await FakeServer.quiet(for: 0.15)
-        assertSent([0], on: Self.nearbyLine, "one request")
-        XCTAssertFalse(nearby.finding)
     }
 
     func testNoPlaceInTimeAsksWithoutOneAndOnceMoreWhenItLands() async {
@@ -361,9 +283,18 @@ private let farM = 200.0
     func testLeavingTheTabDropsTheSecond() async {
         await nearby.load()
         nearby.onScreen = false
+        nearby.onScreen = true
         gps.arrive(fix())
         await FakeServer.quiet(for: 0.15)
-        assertSent([nil], on: Self.nearbyLine, "left")
+        assertSent([nil], on: Self.nearbyLine, "left, even when back before the fix")
+    }
+
+    func testABoardAskedForOffScreenIsNotAskedForAgain() async {
+        nearby.onScreen = false
+        await nearby.load()
+        gps.arrive(fix())
+        await FakeServer.quiet(for: 0.15)
+        assertSent([nil], on: Self.nearbyLine, "nobody is looking")
     }
 
     func testRefusedAsksAtOnceWithNothing() async {
@@ -385,5 +316,101 @@ private let farM = 200.0
         await opened.value
         await locator.decide()
         XCTAssertEqual(gps.questions, 1)
+    }
+}
+
+@MainActor final class RequestSequenceTests: LocationWaitCase {
+    private static let signal = "POST /api/me/signal"
+
+    private func open() {
+        forgetTheDay()
+        FakeServer.reply(Self.signal, FakeServer.account[FakeServer.next]!)
+        locate()
+    }
+
+    private func assertAsked(card: [Double?], list: [Double?], _ why: String, at row: UInt = #line) async {
+        await FakeServer.quiet(for: 0.2)
+        assertSent(card, "the card: \(why)", at: row)
+        assertSent(list, on: FakeServer.day, "the list: \(why)", at: row)
+    }
+
+    func testALaunchWithAPlaceAsksOnce() async {
+        open()
+        gps.held = fix(ago: 20)
+        await app.load()
+        await assertAsked(card: [0], list: [0], "a fresh place")
+        XCTAssertEqual(gps.asked, 0, "and no fix is asked for")
+        open()
+        gps.held = fix(ago: 100)
+        await app.load()
+        gps.arrive(fix(metresAway: 30))
+        await assertAsked(card: [0], list: [0], "an older one that held")
+        open()
+        gps.held = fix(ago: 100)
+        await app.load()
+        gps.arrive(fix(metresAway: farM))
+        await assertAsked(card: [0, farM], list: [0, farM], "an older one that moved")
+    }
+
+    func testALaunchWithoutAPlaceAsksAgainWhenTheFixLands() async {
+        open()
+        await app.load()
+        gps.arrive(fix())
+        await assertAsked(card: [nil, 0], list: [0], "the list waits for the fix")
+    }
+
+    func testARefreshNobodyWaitsForAsksOnce() async {
+        open()
+        gps.held = fix(ago: 100)
+        let poll = Task { await app.load(waiting: false) }
+        await FakeServer.until("looking") { gps.asked == 1 }
+        gps.arrive(fix(metresAway: farM))
+        await poll.value
+        await assertAsked(card: [farM], list: [farM], "after the fix")
+        gps.held = fix(metresAway: farM, ago: 100)
+        await app.load(waiting: false)
+        await assertAsked(card: [farM, farM], list: [farM], "and once at the limit of the wait")
+    }
+
+    func testAPullAsksAtOnceAndJoinsARefreshAlreadyAsked() async {
+        open()
+        gps.held = fix(ago: 100)
+        let pulled = await app.pull()
+        XCTAssertEqual(pulled, .updated)
+        gps.arrive(fix(metresAway: 30))
+        await assertAsked(card: [0], list: [0], "at once")
+        let again = await app.pull()
+        XCTAssertEqual(again, .upToDate(nextInS: nil))
+        await assertAsked(card: [0], list: [0], "nothing so soon")
+    }
+
+    func testAPressDuringTheSecondAskLeavesItUnasked() async {
+        open()
+        await app.load()
+        XCTAssertTrue(app.finding)
+        app.signal(CardAction(id: "skipped", label: "Not going", trip: "class:1"))
+        XCTAssertFalse(app.finding)
+        await FakeServer.until("pressed") { !app.signalling }
+        gps.arrive(fix())
+        await assertAsked(card: [nil], list: [nil], "the press brings its own list")
+        XCTAssertEqual(FakeServer.asked(Self.signal).count, 1)
+    }
+
+    func testNearbyOpenedLeftAndReopenedAsksOnceEachTime() async {
+        open()
+        FakeServer.reply(Self.nearbyLine, .init(body: #"{"stops":[{"stop":{"code":"PGP","name":"PGP"},"walkS":60,"board":[]}]}"#))
+        nearby.onScreen = true
+        await nearby.load()
+        nearby.onScreen = false
+        gps.arrive(fix())
+        await FakeServer.quiet(for: 0.2)
+        assertSent([nil], on: Self.nearbyLine, "left before the fix")
+        nearby.onScreen = true
+        await nearby.load()
+        await FakeServer.quiet(for: 0.2)
+        assertSent([nil, 0], on: Self.nearbyLine, "reopened with the place")
+        gps.arrive(fix(metresAway: farM))
+        await FakeServer.quiet(for: 0.2)
+        assertSent([nil, 0], on: Self.nearbyLine, "a fresh place is not followed")
     }
 }

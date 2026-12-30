@@ -6,27 +6,20 @@ final class NearbyTabModel {
     static let shared = NearbyTabModel()
 
     private(set) var stops: [NearbyStop]?
-    private var inFlight = 0
-    var loading: Bool { inFlight > 0 }
-    private(set) var finding = false
+    private let placed = PlacedAsk()
+    var loading: Bool { placed.loading }
+    var finding: Bool { placed.finding }
     private(set) var error: String?
     private(set) var fetchedAt: Date?
     private var answeredAt: Date?
     var clock: () -> Date = { Date() }
-    var onScreen = false { didSet { if oldValue, !onScreen { dropSecond() } } }
+    var onScreen = false { didSet { if oldValue, !onScreen { placed.stopFollowing() } } }
 
-    private var loadTask: Task<Void, Never>?
-    private var loadID = 0
-    private var waitingForFix = false
-    private var second: Task<Void, Never>?
     private var asks = 0
     private var newestShown = 0
 
     func reset() {
-        loadTask?.cancel()
-        loadTask = nil
-        loadID += 1
-        dropSecond()
+        placed.drop()
         stops = nil
         error = nil
         fetchedAt = nil
@@ -43,62 +36,10 @@ final class NearbyTabModel {
     func load(restart: Bool = false, waiting: Bool = true) async {
         AppModel.shared.checkToken()
         guard let token = AppModel.shared.token else { return }
-        if loadTask != nil {
-            if !restart, !(waiting && waitingForFix) {
-                await loadTask?.value
-                return
-            }
-            loadTask?.cancel()
+        await placed.load(restart: restart, waiting ? .whenPlaced : .afterTheFix) { [self] place, turn in
+            if turn == .second, !onScreen { return }
+            await ask(from: place, token: token, isSecond: turn == .second)
         }
-        dropSecond()
-        loadID += 1
-        waitingForFix = false
-        let id = loadID
-        let task = Task { await fetch(token: token, waiting: waiting) }
-        loadTask = task
-        await task.value
-        if loadID == id { loadTask = nil }
-    }
-
-    private func fetch(token: String, waiting: Bool) async {
-        inFlight += 1
-        defer { inFlight -= 1 }
-        let mine = loadID
-        var place: CLLocation?
-        var new: Task<CLLocation?, Never>?
-        if waiting {
-            (place, new) = await Locator.shared.now()
-            if place == nil, new != nil {
-                finding = true
-                place = await Locator.shared.graceFix()
-                if mine == loadID { finding = false }
-                if place != nil { new = nil }
-            }
-        } else {
-            waitingForFix = true
-            place = await Locator.shared.soonFix()
-            if mine == loadID { waitingForFix = false }
-        }
-        guard mine == loadID, !Task.isCancelled else { return }
-        if let new { follow(new, after: place, token: token) }
-        await ask(from: place, token: token)
-    }
-
-    private func follow(_ new: Task<CLLocation?, Never>, after place: CLLocation?, token: String) {
-        let sentAt = Date()
-        second = Task {
-            let fix = await new.value
-            guard !Task.isCancelled, onScreen, Locator.refreshAgain(sent: place, new: fix, sentAt: sentAt) else { return }
-            inFlight += 1
-            await ask(from: fix, token: token, isSecond: true)
-            inFlight -= 1
-        }
-    }
-
-    private func dropSecond() {
-        second?.cancel()
-        second = nil
-        finding = false
     }
 
     private func ask(from place: CLLocation?, token: String, isSecond: Bool = false) async {
@@ -145,10 +86,10 @@ final class NearbyTabModel {
         let wait = Self.waitOnOpening(lastOK: answeredAt, now: clock())
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         var waiting = wait == 0
-        var older = loadTask
+        var older = placed.inProgress
         while !Task.isCancelled {
             await load(waiting: waiting)
-            if let asked = older, loadTask == nil || loadTask == asked, error != nil { await load(restart: true) }
+            if let asked = older, placed.nothingNewer(than: asked), error != nil { await load(restart: true) }
             older = nil
             waiting = false
             try? await Task.sleep(for: .seconds(max(AppModel.pollGap, Quiet.wait())))
