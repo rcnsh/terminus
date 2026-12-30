@@ -27,6 +27,7 @@ export interface Plan {
   originMin?: number;
   walkAllS?: number;
   walkByPaceS?: Record<Pace, number>;
+  homeBoard?: { minimumS: Record<Pace, number>; extraS: Record<Pace, number> };
   homeWalkMin?: number;
   alternatives?: 'bestAtStop' | { busLeadsS: number[]; walkCostS: number | null };
   arrive: string | null;
@@ -46,6 +47,31 @@ export interface Plan {
   walkOnS?: number;
 }
 
+interface WalkSettings {
+  walkPace: Pace;
+  homeWalkMin: number;
+}
+
+export function retimeBoarding(plan: Plan, { walkPace, homeWalkMin }: WalkSettings, nowMs: number): Plan {
+  if (
+    plan.walkS === undefined ||
+    plan.seen ||
+    plan.missed ||
+    (plan.board && Date.parse(plan.board) <= nowMs) ||
+    (plan.leave && Date.parse(plan.leave) <= nowMs)
+  )
+    return plan;
+  const walkS = plan.homeBoard
+    ? Math.max(plan.homeBoard.minimumS[walkPace], homeWalkMin * 60 + plan.homeBoard.extraS[walkPace])
+    : plan.walkByPaceS?.[walkPace];
+  if (walkS === undefined || walkS === plan.walkS) return plan;
+  if (plan.board && plan.leave) {
+    const leave = Date.parse(plan.board) - (walkS + WALK.boardBufferS) * 1000;
+    if (leave >= nowMs) return { ...plan, walkS, leave: isoSeconds(leave) };
+  }
+  return { ...originOnly(plan), walkS };
+}
+
 export function originOnly(b: Plan): Plan {
   return {
     located: true,
@@ -53,6 +79,7 @@ export function originOnly(b: Plan): Plan {
     stop: b.stop,
     walkS: b.walkS,
     ...(b.walkS !== undefined && b.walkByPaceS ? { walkByPaceS: b.walkByPaceS } : {}),
+    ...(b.homeBoard ? { homeBoard: b.homeBoard } : {}),
     originMin: b.originMin,
     svc: '',
     board: null,
@@ -236,6 +263,7 @@ export interface TripUpdate {
   plans?: Record<string, Plan | null>;
   steps?: Record<string, StepTarget | null>;
   keepOrigin?: string;
+  retime?: WalkSettings & { at: number };
   basis?: Record<string, number>;
   watch?: { userId: string; at: number };
   pushed?: { key: string | null; phase: string; gone?: boolean; at: number };

@@ -1101,12 +1101,10 @@ test('once the arrival has passed and no bus is due, the card says only where to
   assert.match(later.detail, /^Off at UTown$/);
 });
 
-async function wakeCard(env, TRIPS) {
+async function wakeCard(env, TRIPS, savePlan = async () => {}) {
   const trip = TRIPS.get([...TRIPS.instances.keys()][0]);
   const day = await (await trip.fetch(`https://trip/day?date=${sgtDate(Date.now())}`)).json();
-  return answerWake(env, makeCtx(), { answerFor, collectArrivals }, await loadWake(env, userOf(env)), day, Date.now(), {
-    savePlan: async () => {},
-  });
+  return answerWake(env, makeCtx(), { answerFor, collectArrivals }, await loadWake(env, userOf(env)), day, Date.now(), { savePlan });
 }
 
 test('heading for the bus, the Trip object next wakes when the bus is taken to have gone, not as it leaves', async () => {
@@ -2320,6 +2318,95 @@ for (const step of [true, false])
     assert.equal(mac.card.remindAt, fresh.card.remindAt);
     assert.equal(wake.answer.card.remindAt, fresh.card.remindAt);
     assert.equal(row.leave.at, fresh.leave.at);
+  });
+
+test('changing pace after leaving for a bus keeps the departure and phase without a fix', async () => {
+  const t = await setup({ home: PROFILE.home });
+  const body = { to: 'PGP', label: 'Meet', atMin: 780 };
+  const a = await (await t.call('/api/me/once?lat=1.306876&lon=103.774621', { method: 'POST', token: t.phone, body })).json();
+  const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+  t.clock(Date.parse(a.leave.at) + 1000);
+  assert.ok(Date.now() < Date.parse(a.leave.board));
+  const r = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, walkPace: 'slow' } });
+  assert.equal(r.status, 200);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+  const wake = await wakeCard(t.env, t.TRIPS);
+  const mac = await t.next(t.mac);
+  assert.equal(row.leave.board, a.leave.board);
+  assert.equal(mac.card.phase, 'heading');
+  assert.equal(mac.leave.board, a.leave.board);
+  assert.equal(wake.answer.leave.board, a.leave.board);
+});
+
+for (const [stops, homeWalkMin, walkPace] of [
+  [['UTOWN', 'PGP'], 10, 'normal'],
+  [['PGP', 'UTOWN'], 10, 'slow'],
+  [['UTOWN', 'PGP'], 1, 'fast'],
+])
+  test(`residence boarding walk follows an edit to ${homeWalkMin} min at ${walkPace} pace with ${stops[0]} first`, async () => {
+    const t = await setup({ home: { stops }, homeWalkMin: 6 });
+    const here = '?lat=1.30549&lon=103.77344';
+    const body = { to: 'PGP', label: 'Meet', atMin: 780 };
+    const a = await (await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body })).json();
+    assert.equal(a.leave.stopCode, 'UTOWN');
+    assert.equal(a.leave.walkS, 360);
+    const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+    const r = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, homeWalkMin, walkPace } });
+    assert.equal(r.status, 200);
+    const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+    const wake = await wakeCard(t.env, t.TRIPS);
+    const mac = await t.next(t.mac);
+    const fresh = await t.next(t.phone, here);
+    if (homeWalkMin === 10) assert.equal(fresh.leave.walkS, 600);
+    else assert.ok(fresh.leave.walkS > 60 && fresh.leave.walkS < 360);
+    assert.equal(row.leave.walkS, fresh.leave.walkS);
+    assert.equal(mac.leave.walkS, fresh.leave.walkS);
+    assert.equal(wake.answer.card.remindAt, fresh.card.remindAt);
+    assert.equal(mac.leave.at, fresh.leave.at);
+  });
+
+for (const boundary of ['original', 'revised', 'live'])
+  test(`a shorter residence walk stays in Today across the ${boundary} leave time`, async () => {
+    const t = await setup({ home: { stops: ['UTOWN', 'PGP'] }, homeWalkMin: 6 });
+    const body = { to: 'PGP', label: 'Meet', atMin: 780 };
+    const a = await (await t.call('/api/me/once?lat=1.30549&lon=103.77344', { method: 'POST', token: t.phone, body })).json();
+    const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+    const r = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, homeWalkMin: 1 } });
+    assert.equal(r.status, 200);
+    const today = async () => (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0].leave;
+    const revised = await today();
+    assert.equal(revised.walkS, 220);
+    if (boundary !== 'original') {
+      let board = revised.board;
+      if (boundary === 'live') {
+        t.clock(Date.parse(revised.at) - 30_000);
+        const saved = [];
+        const wake = await wakeCard(t.env, t.TRIPS, async (key, plan) => saved.push([key, plan.board, plan.leave]));
+        const live = await t.next(t.mac);
+        assert.equal(wake.answer.leave.board, live.leave.board);
+        assert.deepEqual(saved, [[a.card.step.trip, live.leave.board, live.leave.at]]);
+        assert.equal(live.card.phase, 'heading');
+        assert.equal(Date.parse(live.leave.at), Date.now());
+        board = live.leave.board;
+        assert.notEqual(board, revised.board);
+        t.clock(Date.now() + 1000);
+      } else t.clock(Date.parse(revised.at));
+      const again = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, homeWalkMin: 10 } });
+      assert.equal(again.status, 200);
+      assert.equal((await today()).board, board);
+      assert.equal((await wakeCard(t.env, t.TRIPS)).answer.leave.board, board);
+      const next = await t.next(t.mac);
+      assert.equal(next.leave.board, board);
+      assert.equal(next.card.phase, 'heading');
+      return;
+    }
+    t.clock(Date.parse(a.leave.at) + 1000);
+    assert.ok(Date.now() < Date.parse(revised.at));
+    assert.equal((await today()).walkS, 220);
+    assert.equal((await wakeCard(t.env, t.TRIPS)).answer.leave.walkS, 220);
+    const mac = await t.next(t.mac);
+    assert.equal(mac.leave.walkS, 220);
+    assert.notEqual(mac.card.phase, 'heading');
   });
 
 test('reordering home stops preserves a scheduled return and its arrival', async () => {

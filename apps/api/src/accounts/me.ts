@@ -67,7 +67,7 @@ import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip, watchTrip } from '../answer/trip.ts';
+import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
 import { pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
@@ -375,15 +375,20 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     if (!r.ok) return json({ error: r.error }, 400);
     r.profile.once = r.profile.once.filter((o) => o.date >= sgtDate(nowMs));
     const scheduledWalk = classesOn(r.profile, nowMs).some((c) => c.place && r.profile.home?.stops.includes(c.to));
-    const previous = scheduledWalk && env.TRIPS && pushEnabled(env) ? await ownProfile(db, session) : null;
+    const previous = scheduledWalk && env.TRIPS ? await ownProfile(db, session) : null;
     const from = ifMatchVersion(req);
     const version =
       from === undefined
         ? await saveProfileJson(db, session.user.id, r.profile, nowMs)
         : await saveProfileIf(db, session.user.id, r.profile, nowMs, from);
     if (version === null) return json({ error: PROFILE_CHANGED }, 412);
-    if (previous && (previous.walkPace !== r.profile.walkPace || previous.homeWalkMin !== r.profile.homeWalkMin))
-      ctx.waitUntil(inBackground(() => watchTrip(env, session.user.id, nowMs, nowMs)));
+    if (previous && (previous.walkPace !== r.profile.walkPace || previous.homeWalkMin !== r.profile.homeWalkMin)) {
+      const { walkPace, homeWalkMin } = r.profile;
+      const watch = pushEnabled(env) ? { userId: session.user.id, at: nowMs } : undefined;
+      await updateTrip(env, session.user.id, { retime: { walkPace, homeWalkMin, at: nowMs }, watch }, nowMs).catch((err: unknown) =>
+        console.error('trip retiming failed', err instanceof Error ? err.message : typeof err),
+      );
+    }
     ctx.waitUntil(inBackground(() => refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang)));
     return json(profileReply(r.profile), 200, { etag: versionTag(version) });
   },

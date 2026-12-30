@@ -49,6 +49,7 @@ import {
   needsWatch,
   offStop,
   originOnly,
+  retimeBoarding,
   tripEnd,
   tripRev,
 } from './trip.ts';
@@ -592,9 +593,9 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
     if (state.plans && (earlierOrigin || changedWalk)) {
       const { [key]: _old, ...plans } = state.plans;
       state.plans = plans;
-    } else if (plan?.walkS !== undefined && !plan.seen && !plan.missed && (!plan.board || Date.parse(plan.board) > nowMs)) {
-      const walkS = plan.walkByPaceS?.[profile.walkPace];
-      if (walkS !== undefined && walkS !== plan.walkS) state.plans = { ...state.plans, [key]: { ...originOnly(plan), walkS } };
+    } else if (plan) {
+      const revised = retimeBoarding(plan, profile, nowMs);
+      if (revised !== plan) state.plans = { ...state.plans, [key]: revised };
     }
     if (c.arriveByMin <= now || !state.done.has(key)) continue;
     const reached = day.trips[key];
@@ -614,24 +615,33 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
   return { ...state, reopened };
 }
 
-function walkTimes(profile: Profile, dest: Dest, at: At, nowMs: number, seconds: number, bus?: Plan) {
-  const duration = (walkPace: Pace) => {
+function byPace(duration: (pace: Pace) => number) {
+  return { slow: duration('slow'), normal: duration('normal'), fast: duration('fast') };
+}
+
+function boardingWalk(profile: Profile, { lat, lon }: At, bus: Plan, stored?: Plan): Pick<Plan, 'walkByPaceS' | 'homeBoard'> {
+  if (lat === null || lon === null) {
+    if (stored?.stopCode !== bus.stopCode) return {};
+    return { walkByPaceS: stored?.walkByPaceS, homeBoard: stored?.homeBoard };
+  }
+  const { byCode } = indexGraph(busGraph(bus));
+  const stop = bus.stopCode && byCode.get(bus.stopCode);
+  if (!stop) return {};
+  const home = profile.home && { stops: profile.home.stops, m: 0 };
+  const nearby = residenceStops(lat, lon, byCode, home) ?? buildingStops(lat, lon, byCode);
+  const near = nearby?.find((c) => c.stop.code === stop.code);
+  const times = (metres: number) => byPace((pace) => Math.round(metres / paceSpeed(pace)));
+  if (near?.homeExtraM !== undefined) return { homeBoard: { minimumS: times(near.footM), extraS: times(near.homeExtraM) } };
+  return { walkByPaceS: times(near?.footM ?? footM(lat, lon, stop)) };
+}
+
+function walkTimes(profile: Profile, dest: Dest, at: At, nowMs: number, seconds: number) {
+  return byPace((walkPace) => {
     if (walkPace === profile.walkPace) return seconds;
-    if (bus && at.lat !== null && at.lon !== null) {
-      const { byCode } = indexGraph(busGraph(bus));
-      const stop = bus.stopCode && byCode.get(bus.stopCode);
-      if (!stop) return seconds;
-      const speed = paceSpeed(walkPace);
-      const home = profile.home && { stops: profile.home.stops, m: profile.homeWalkMin * 60 * speed };
-      const nearby = residenceStops(at.lat, at.lon, byCode, home) ?? buildingStops(at.lat, at.lon, byCode);
-      const metres = nearby?.find((c) => c.stop.code === stop.code)?.footM ?? footM(at.lat, at.lon, stop);
-      return Math.round(metres / speed);
-    }
     const { input } = tripInput(nowMs, { ...profile, walkPace }, dest, at);
     const walk = wholeWalk(input.publicBuses ? GRAPH_PUBLIC : GRAPH, input, null);
     return walk ? walk.s + walk.endS : seconds;
-  };
-  return { slow: duration('slow'), normal: duration('normal'), fast: duration('fast') };
+  });
 }
 
 function changedWalk(profile: Profile, dest: Dest, at: At, nowMs: number, answer: MeAnswer, old?: Plan): Plan | undefined {
@@ -782,14 +792,20 @@ export async function planned(
     const fresh = await j.fresh();
     const { bus } = j;
     const scheduledHomeStop = dest.trip?.place && profile.home?.stops.includes(dest.to);
+    if (
+      scheduledHomeStop &&
+      j.phase === 'heading' &&
+      !j.kept &&
+      !j.gone &&
+      stored?.located &&
+      bus?.leave &&
+      sameBus(stored, bus) &&
+      (bus.leave !== stored.leave || bus.board !== stored.board)
+    ) {
+      remember = { ...bus, located: true, originMin: stored.originMin };
+    }
     if (scheduledHomeStop && remember?.located && remember.walkS && !remember.seen) {
-      const walkByPaceS =
-        lat !== null
-          ? walkTimes(profile, dest, at, nowMs, remember.walkS, remember)
-          : stored?.stopCode === remember.stopCode
-            ? stored?.walkByPaceS
-            : undefined;
-      if (walkByPaceS) remember = { ...remember, walkByPaceS };
+      remember = { ...remember, ...boardingWalk(profile, at, remember, stored) };
     }
     if (lat !== null && scheduledHomeStop && !bus && fresh.foot && fresh.leave && !fresh.leave.svc) {
       remember = changedWalk(profile, dest, at, nowMs, fresh, stored) ?? remember;
@@ -908,7 +924,7 @@ function arrivalUpdate(
         const newOrigin = next.trip.home && (old?.walkAllS !== undefined || old?.stopCode !== trip.plan.stopCode);
         if (state.reopened.includes(key) || newOrigin) {
           origin = originOnly(trip.plan);
-          if (next.trip.home && origin.walkS) origin.walkByPaceS = walkTimes(profile, next, ask.at, nowMs, origin.walkS, trip.plan);
+          if (next.trip.home && origin.walkS) origin = { ...origin, ...boardingWalk(profile, ask.at, trip.plan) };
         }
       } else if (next.trip.home && answer.foot && !answer.departsAt && !answer.arrived) {
         origin = changedWalk(profile, next, ask.at, nowMs, answer, old);

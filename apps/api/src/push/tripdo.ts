@@ -1,6 +1,16 @@
 import { loadCalendar } from '../timetable/calendarsync.ts';
 import type { Env } from '../types.ts';
-import { type Plan, type DayRecord, type TripUpdate, endOfDayMs, missOnly, originOnly, sgtDate, tripRev } from '../answer/trip.ts';
+import {
+  type Plan,
+  type DayRecord,
+  type TripUpdate,
+  endOfDayMs,
+  missOnly,
+  originOnly,
+  retimeBoarding,
+  sgtDate,
+  tripRev,
+} from '../answer/trip.ts';
 import type { MeDeps } from '../answer/answer.ts';
 import { answerWake, loadWake, nudgeOf } from '../answer/rider.ts';
 import { type Delivered, nudgeUser, pushEnabled, retryLiveStart, updateLive } from './push.ts';
@@ -164,6 +174,15 @@ export class Trip {
       }
       bump(next, key);
       changed = true;
+    }
+    if (u.retime && next.plans) {
+      for (const [key, plan] of Object.entries(next.plans)) {
+        const revised = retimeBoarding(plan, u.retime, u.retime.at);
+        if (revised === plan) continue;
+        next.plans[key] = revised;
+        bump(next, key);
+        changed = true;
+      }
     }
     const refused = plansIn.length < Object.keys(u.plans ?? {}).length;
     if (u.watch && !refused) {
