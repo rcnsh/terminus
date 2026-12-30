@@ -4,7 +4,6 @@ import SwiftUI
 struct Main: View {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
-    @State private var query = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var answer: NextAnswer? { model.shown }
@@ -58,7 +57,7 @@ struct Main: View {
                 }
             }
 
-            if model.needsLocation || model.locationDenied {
+            if model.needsLocation || model.locationDenied, !model.startIsChosen {
                 Banner(icon: model.needsLocation ? "location.fill" : "location.slash", tint: .secondary, text: locationNotice) {
                     if model.needsLocation {
                         Button(L("Continue")) { model.askLocation() }
@@ -70,6 +69,8 @@ struct Main: View {
 
             Tabs(model: model)
 
+            if !model.showNearby, let trip = model.target.trip { TripBar(model: model, trip: trip) }
+
             ZStack(alignment: .top) {
                 if model.showNearby {
                     NearbyList(stops: model.nearby).transition(.opacity.combined(with: .offset(y: 6)))
@@ -77,7 +78,8 @@ struct Main: View {
                     OfflineDetail(pick: p).transition(.opacity.combined(with: .offset(y: 6)))
                 } else {
                     AnswerDetail(
-                        answer: answer, busy: model.signalling, failed: model.answerError ?? model.error, undoShownFor: model.removed?.key,
+                        answer: answer, busy: model.signalling, failed: model.searchError ?? model.answerError ?? model.error,
+                        undoShownFor: model.removed?.key,
                         old: model.isOld(answer, at: model.clock),
                         onAction: model.signal, onStep: model.step
                     ).transition(.opacity.combined(with: .offset(y: 6)))
@@ -86,10 +88,6 @@ struct Main: View {
             .frame(maxWidth: .infinity, minHeight: 120, alignment: .top)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.showNearby)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.target)
-
-            if !model.showNearby, model.target != .plan {
-                GoLater(model: model)
-            }
 
             if !model.showNearby, model.target == .plan {
                 switch model.todayShows {
@@ -117,7 +115,7 @@ struct Main: View {
                     .padding(.horizontal, 4)
             }
 
-            Search(model: model, query: $query)
+            Search(model: model)
         }
     }
 }
@@ -136,64 +134,6 @@ private struct Banner<Tint: ShapeStyle, Action: View>: View {
             action.controlSize(.small)
         }
         .card(padding: 10)
-    }
-}
-
-struct GoLater: View {
-    @Bindable var model: AppModel
-    @State private var open = false
-    @State private var at = Date()
-    @State private var message: String?
-    @State private var sending = false
-
-    nonisolated static func soon(now: Date) -> Date? {
-        let cal = Calendar.campus
-        let c = cal.dateComponents([.hour, .minute], from: now)
-        let minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        let m = max(minute + 1, min((minute + 30 + 4) / 5 * 5, 23 * 60 + 55))
-        return m < 24 * 60 ? cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: now) : nil
-    }
-
-    var body: some View {
-        if !open {
-            Ticking(every: 10) { now in
-                if Self.soon(now: now) != nil {
-                    Button(L("Go later today at…")) {
-                        guard let soon = Self.soon(now: ServerClock.now) else { return }
-                        at = soon
-                        message = nil
-                        open = true
-                    }
-                    .buttonStyle(.link)
-                    .font(.callout)
-                    .padding(.horizontal, 4)
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    DatePicker(L("Go later today at…"), selection: $at, displayedComponents: .hourAndMinute)
-                        .environment(\.timeZone, .campus)
-                    Spacer()
-                    Button(L("Cancel")) { open = false }.controlSize(.small).keyboardShortcut(.cancelAction)
-                    Button(L("Plan it")) {
-                        let c = Calendar.campus.dateComponents([.hour, .minute], from: at)
-                        sending = true
-                        Task {
-                            message = await model.goLater(atMin: (c.hour ?? 0) * 60 + (c.minute ?? 0))
-                            sending = false
-                            if message == nil { open = false }
-                        }
-                    }
-                    .controlSize(.small)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(sending)
-                }
-                if let message { Text(message).font(.caption).foregroundStyle(Color.bad).announced(message) }
-            }
-            .card(padding: 10)
-            .onChange(of: model.target) { open = false }
-        }
     }
 }
 

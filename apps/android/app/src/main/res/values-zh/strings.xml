@@ -118,7 +118,6 @@
     <string name="building">建筑</string>
     <string name="bus_stop">车站</string>
     <string name="cancel">取消</string>
-    <string name="cant_add">无法添加。请检查网络连接。</string>
     <string name="cant_put_back">无法恢复。请检查网络连接。</string>
     <string name="cant_reach">无法连接 terminus。请检查网络后再试。</string>
     <string name="cant_remove">无法移除。请检查网络连接。</string>
@@ -152,8 +151,14 @@
     <string name="gap_home">空档超过这个时长就回家</string>
     <string name="resume_setup">继续设置</string>
     <string name="getting_off_at">在 %1$s 下车</string>
-    <string name="go_later">今天晚些时候出发…</string>
-    <string name="go_somewhere_else">去别的地方</string>
+    <string name="trip_to">目的地</string>
+    <string name="trip_from">出发地</string>
+    <string name="from_start">从 %1$s 出发</string>
+    <string name="choose_start">选择出发地</string>
+    <string name="automatic_start">自动</string>
+    <string name="arrive_by_unset">最晚到达…</string>
+    <string name="arrive_by_time">%1$s 前到达</string>
+    <string name="clear_arrive_by">清除到达时间</string>
     <string name="group_buildings">建筑</string>
     <string name="group_places">餐饮和地点</string>
     <string name="group_rooms">教室</string>

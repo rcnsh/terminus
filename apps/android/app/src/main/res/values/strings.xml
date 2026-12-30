@@ -121,7 +121,6 @@
     <string name="building">Building</string>
     <string name="bus_stop">Bus stop</string>
     <string name="cancel">Cancel</string>
-    <string name="cant_add">Couldn\'t add it. Check your connection.</string>
     <string name="cant_put_back">Couldn\'t restore it. Check your connection.</string>
     <string name="cant_reach">Couldn\'t reach terminus. Check your connection and try again.</string>
     <string name="cant_remove">Couldn\'t remove it. Check your connection.</string>
@@ -155,8 +154,14 @@
     <string name="gap_home">Go home in gaps longer than</string>
     <string name="resume_setup">Resume setup</string>
     <string name="getting_off_at">Getting off at %1$s</string>
-    <string name="go_later">Go later today at…</string>
-    <string name="go_somewhere_else">Go somewhere else</string>
+    <string name="trip_to">To</string>
+    <string name="trip_from">From</string>
+    <string name="from_start">From %1$s</string>
+    <string name="choose_start">Choose start</string>
+    <string name="automatic_start">Automatic</string>
+    <string name="arrive_by_unset">Arrive by…</string>
+    <string name="arrive_by_time">Arrive by %1$s</string>
+    <string name="clear_arrive_by">Clear arrival time</string>
     <string name="group_buildings">Buildings</string>
     <string name="group_places">Food &amp; places</string>
     <string name="group_rooms">Rooms</string>

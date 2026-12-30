@@ -903,6 +903,27 @@ test('/api/me/next: one copy per place, stop, clock and language, never one for 
   await assert.rejects(w.dispatch('/api/me/next?h12=1', en).responded);
 });
 
+test('/api/me/next: a search with its own start or deadline is never kept, nor answered from a kept copy', async () => {
+  let online = true;
+  const w = worker({ fetch: async (req) => (online ? json({ url: new URL(req.url).search }) : Promise.reject(new TypeError('offline'))) });
+  const ends = ['from=PGP', 'fromPlace=dorm', 'arriveBy=1788401700000', 'from=PGP&arriveBy=1788401700000'];
+  for (const q of ends) assert.equal((await (await w.dispatch(`/api/me/next?to=COM3&${q}`).responded).json()).url, `?to=COM3&${q}`);
+  assert.deepEqual(await keptCards(w), {});
+  await w.dispatch('/api/me/next?to=COM3').responded;
+  online = false;
+  for (const q of ends) await assert.rejects(w.dispatch(`/api/me/next?to=COM3&${q}`).responded);
+  assert.equal((await (await w.dispatch('/api/me/next?to=COM3').responded).json()).url, '?to=COM3');
+});
+
+test('/api/me/next: a search with its own start for another account forgets the first, and is still not kept', async () => {
+  const { w, replies, told } = await ownedBy('A');
+  replies['/api/me/next'] = of('B');
+  await w.dispatch('/api/me/next?to=COM3&from=PGP').responded;
+  assert.deepEqual(told, [{ kind: 'account', isHeard: false }]);
+  assert.deepEqual(await keptCards(w), {});
+  assert.equal(await isKept(w, '/api/me/day'), false);
+});
+
 test('/api/me/next: a server error gives the kept copy; a 401 empties the kept replies', async () => {
   let status = 200;
   const w = worker({ fetch: () => Promise.resolve(status === 200 ? json({ ok: 1 }) : json({ error: 'x' }, { status })) });

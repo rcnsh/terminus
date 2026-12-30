@@ -140,5 +140,6 @@
     "title": "R1 · ~09:06",
     "heading": "Heading home",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

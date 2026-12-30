@@ -67,5 +67,6 @@
     "title": "You're home",
     "heading": "Home",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

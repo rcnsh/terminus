@@ -36,6 +36,7 @@ data class NextAnswer(
     val card: Card? = null,
     val walkSpeedMs: Double? = null,
     val refreshFailed: Boolean = false,
+    val searchFrom: String? = null,
 ) {
     val isClassPlan: Boolean
         get() = card?.kind == "class"
@@ -112,6 +113,7 @@ data class NextAnswer(
                 timingText = o.optJSONObject("timing")?.optStringOrNull("text"),
                 card = o.optJSONObject("card")?.let { lenient { Card.parse(it) } },
                 walkSpeedMs = o.optDouble("walkSpeedMs").takeIf { it.isFinite() && it > 0 },
+                searchFrom = o.optStringOrNull("searchFrom")?.ifBlank { null },
             )
         }
     }
@@ -596,14 +598,35 @@ fun whereResults(destinations: List<Destination>, pinned: List<Destination>, que
 }
 
 sealed interface Target {
+    val end: End?
+        get() = null
+
+    val from: End?
+        get() = null
+
+    val arriveByMs: Long?
+        get() = null
+
+    fun planned(from: End? = this.from, arriveByMs: Long? = this.arriveByMs): Target {
+        val to = end ?: return this
+        return if (from == null && arriveByMs == null) to else Search(to, from, arriveByMs)
+    }
+
     data object Plan : Target
 
-    data class SavedPlace(val key: String) : Target
+    sealed interface End : Target {
+        override val end: End
+            get() = this
+    }
 
-    data class Code(val code: String, val label: String) : Target
+    data class SavedPlace(val key: String) : End
+
+    data class Code(val code: String, val label: String) : End
+
+    data class Search(override val end: End, override val from: End?, override val arriveByMs: Long?) : Target
 }
 
-open class ApiError(val status: Int, message: String) : IOException(sentence(message))
+open class ApiError(val status: Int, message: String, val missingPlaces: List<String> = emptyList()) : IOException(sentence(message))
 
 class UpdateRequired(message: String) : ApiError(426, message)
 
@@ -631,7 +654,6 @@ private val POSTS_HARMLESS_TWICE =
     setOf(
         "/api/me/signal",
         "/api/me/step",
-        "/api/me/once",
         "/api/me/push",
         "/api/me/pair-code",
         "/api/pair/check",
@@ -758,12 +780,19 @@ class Api(
 
     suspend fun nextJson(target: Target, lat: Double?, lon: Double?, acc: Double? = null): JSONObject {
         val q = buildList {
-            addAll(here(lat, lon, acc))
-            when (target) {
-                Target.Plan -> {}
-                is Target.SavedPlace -> add("place=${enc(target.key)}")
-                is Target.Code -> add("to=${enc(target.code)}")
+            val from = target.from
+            if (from == null) addAll(here(lat, lon, acc))
+            when (val to = target.end) {
+                null -> {}
+                is Target.SavedPlace -> add("place=${enc(to.key)}")
+                is Target.Code -> add("to=${enc(to.code)}")
             }
+            when (from) {
+                null -> {}
+                is Target.SavedPlace -> add("fromPlace=${enc(from.key)}")
+                is Target.Code -> add("from=${enc(from.code)}")
+            }
+            target.arriveByMs?.let { add("arriveBy=$it") }
             if (hour12) add("h12=1")
         }
         return request("GET", "/api/me/next" + query(q))
@@ -797,20 +826,6 @@ class Api(
         at?.let { body.put("lat", coord(it.lat).toDouble()).put("lon", coord(it.lon).toDouble()) }
         at?.accM?.let { body.put("acc", Math.round(it)) }
         return request("POST", "/api/me/step" + if (hour12) "?h12=1" else "", body)
-    }
-
-    suspend fun once(target: Target, atMin: Int, lat: Double? = null, lon: Double? = null, acc: Double? = null): JSONObject {
-        val body = JSONObject().put("atMin", atMin)
-        when (target) {
-            is Target.SavedPlace -> body.put("place", target.key)
-            is Target.Code -> body.put("to", target.code).put("label", target.label)
-            Target.Plan -> {}
-        }
-        val q = buildList {
-            addAll(here(lat, lon, acc))
-            if (hour12) add("h12=1")
-        }
-        return request("POST", "/api/me/once" + query(q), body)
     }
 
     suspend fun registerPush(token: String) {
@@ -965,7 +980,11 @@ class Api(
             Outdated.refused()
             throw UpdateRequired(L.s(R.string.update_required))
         }
-        if (status !in 200..299) throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering))
+        if (status !in 200..299) {
+            val keys = json?.optJSONArray("missingPlaces")
+            val missing = if (keys == null) emptyList() else (0 until keys.length()).mapNotNull { keys.opt(it) as? String }
+            throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering), missing)
+        }
         if (token != null && Outdated.gated(method, path)) Outdated.served()
         return json ?: throw ParseError("not JSON")
     }

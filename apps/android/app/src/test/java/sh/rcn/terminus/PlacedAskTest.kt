@@ -147,6 +147,18 @@ class PlacedAskTest {
         }
 
     @Test
+    fun aTripFromAChosenStartAsksOnceAndLooksForNoPlace() =
+        on(here.aged(5 * 60_000L)) {
+            start(WaitForFix.NotNeeded)
+            rest()
+            fix.complete(far)
+            rest()
+            assertEquals(listOf<Fix?>(null), sent)
+            assertEquals(0, searches)
+            assertTrue(finding.isEmpty())
+        }
+
+    @Test
     fun anOlderPlaceGoesAtOnceAndAFixFarFromItAsksOnceMore() =
         on(here.aged(5 * 60_000L)) {
             start(WaitForFix.Never)

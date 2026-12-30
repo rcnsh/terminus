@@ -226,5 +226,6 @@
     "title": "A1 · 09:09",
     "heading": "Heading home",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

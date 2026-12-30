@@ -250,9 +250,18 @@
 "Website" = "网站";
 "Thanks. Your feedback was sent." = "谢谢，你的反馈已发送。";
 "Ideas or problems" = "想法或问题";
-"Couldn't add it. Check your connection." = "无法添加。请检查网络连接。";
-"Go later today at…" = "今天晚些时候出发…";
-"Plan it" = "安排";
+"From" = "出发地";
+"Where to?" = "去哪里？";
+"Where from?" = "从哪里出发？";
+"Choose start" = "选择出发地";
+"Automatic" = "自动";
+"Favourite" = "收藏";
+"Arrive by…" = "最晚到达…";
+"Arrive by" = "最晚到达";
+"Arrive by %@" = "%@ 前到达";
+"Clear arrival time" = "清除到达时间";
+"Set" = "确定";
+"Choose a later arrival time today." = "请选择今天稍后的到达时间。";
 "Couldn't save your data. %@" = "无法保存你的数据。%@";
 
 /* The map window */

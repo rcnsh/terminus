@@ -66,7 +66,20 @@ final class AppModel {
     }
     private(set) var planKept = false
     private var otherAnswers: [Target: NextAnswer] = [:] { didSet { restartClock() } }
-    var target: Target = .plan { didSet { restartClock() } }
+    var target: Target = .plan {
+        didSet {
+            if target != oldValue {
+                searchError = nil
+                if oldValue.isSearch { otherAnswers[oldValue] = nil }
+            }
+            restartClock()
+        }
+    }
+    var searchError: String?
+
+    enum Picking { case to, from, newFrom }
+    var picking: Picking?
+    var draftFrom: TripEnd?
     var answers: [Target: NextAnswer] {
         get {
             var a = otherAnswers
@@ -837,28 +850,7 @@ final class AppModel {
 
     func removeAdded(_ p: AddedPlace) {
         added.removeAll { $0.code == p.code }
-        if case .code(let c, _) = target, c == p.code { select(.plan) }
-    }
-
-    func goLater(atMin: Int) async -> String? {
-        guard let token = sameToken(), target != .plan else { return nil }
-        let gen = session
-        dropSecond()
-        let here = Here(locator.useKnown())
-        do {
-            let api = Api(token: token)
-            let mine = todayState.press()
-            let a = try await api.once(target, atMin: atMin, lat: here.lat, lon: here.lon, acc: here.acc)
-            guard gen == session else { return nil }
-            if !overtaken(mine) { took(a, from: here, token: token) }
-            updated = ServerClock.now
-            select(.plan)
-            await askDay(api, here).value
-            return nil
-        } catch {
-            guard gen == session, !refused(error, token) else { return nil }
-            return failureMessage(error, otherwise: L("Couldn't add it. Check your connection."))
-        }
+        if case .code(let c, _) = target.trip?.to, c == p.code { select(.plan) }
     }
 
     private static var notKept: String {
@@ -974,6 +966,9 @@ final class AppModel {
         planFrom = nil
         places = []
         if case .place = target { target = .plan }
+        if target.isSearch { target = .plan }
+        picking = nil
+        draftFrom = nil
         planFetched = nil
         planKept = false
         updated = nil
@@ -1083,21 +1078,88 @@ final class AppModel {
         if popoverOpen, showNearby || t != target { Marks.began(.tabSwitch, .cardSettled) }
         target = t
         showNearby = false
+        picking = nil
+        draftFrom = nil
         kick()
     }
 
+    func openSearch() {
+        draftFrom = target.trip?.from
+        picking = .to
+    }
+
     func goSomewhere(code: String, label: String) {
-        if let fav = places.first(where: { $0.label.caseInsensitiveCompare(label) == .orderedSame }) {
-            select(.place(key: fav.key))
-            return
+        picking = nil
+        draftFrom = nil
+        go(to: .code(code, label: label))
+    }
+
+    func go(to end: TripEnd) {
+        var to = end
+        if case .code(let code, let label) = end {
+            if let fav = places.first(where: { $0.label.caseInsensitiveCompare(label) == .orderedSame }) {
+                to = .place(key: fav.key)
+            } else {
+                addPlace(code: code, label: label)
+            }
         }
-        addPlace(code: code, label: label)
-        select(.code(code, label: label))
+        let deadline = picking == .to ? target.trip?.arriveBy : nil
+        select(Target(Trip(to: to, from: draftFrom, arriveBy: deadline)))
+    }
+
+    func setFrom(_ from: TripEnd?) { change { $0.from = from } }
+
+    func setArriveBy(_ at: Date?) { change { $0.arriveBy = at } }
+
+    private func change(_ edit: (inout Trip) -> Void) {
+        picking = nil
+        guard var trip = target.trip else { return }
+        edit(&trip)
+        if Target(trip) != target { select(Target(trip)) }
+    }
+
+    func name(of end: TripEnd) -> String {
+        switch end {
+        case .place(let key): places.first { $0.key == key }?.label ?? key
+        case .code(_, let label): label
+        }
+    }
+
+    var automaticFrom: String? { (target.trip?.from == nil ? shown?.searchFrom : nil) ?? plan?.searchFrom }
+
+    func startName(_ from: TripEnd?) -> String { from.map(name(of:)) ?? automaticFrom ?? L("Choose start") }
+
+    var startIsChosen: Bool { !showNearby && target.trip?.from != nil }
+
+    private func dropPastDeadline() {
+        guard var trip = target.trip, let by = trip.arriveBy, by <= ServerClock.now else { return }
+        trip.arriveBy = nil
+        target = Target(trip)
+    }
+
+    private func dropMissingPlaces(_ keys: [String]? = nil) {
+        func missing(_ end: TripEnd?) -> Bool {
+            guard case .place(let key) = end else { return false }
+            return keys?.contains(key) ?? !places.contains { $0.key == key }
+        }
+        if let keys { places.removeAll { keys.contains($0.key) } }
+        if missing(draftFrom) { draftFrom = nil }
+        guard var trip = target.trip else { return }
+        if missing(trip.to) {
+            target = .plan
+        } else if missing(trip.from) {
+            trip.from = nil
+            target = Target(trip)
+            rerun = true
+        }
     }
 
     func selectNearby() {
         if popoverOpen, !showNearby { Marks.began(.tabSwitch, .cardSettled) }
         showNearby = true
+        picking = nil
+        draftFrom = nil
+        if target.isSearch { target = .plan }
         kick()
     }
 
@@ -1290,6 +1352,7 @@ final class AppModel {
             return .skipped
         }
         dropSecond()
+        dropPastDeadline()
         var mine = Flight(target: target, nearby: showNearby, looped: looped, at: Date())
         flight = mine
         defer { land() }
@@ -1362,7 +1425,7 @@ final class AppModel {
             let onPlan = !first.nearby && first.target == .plan
             let onScreen = popoverOpen || onPlan
             var askedForList = dayFetched.map { $0 >= first.at } ?? false
-            if sent.isMoved(by: new), onScreen, flight == nil {
+            if sent.isMoved(by: new), onScreen, flight == nil, first.nearby || first.target.trip?.from == nil {
                 let second = Flight(target: first.target, nearby: first.nearby, looped: false, at: Date())
                 flight = second
                 defer { land() }
@@ -1417,9 +1480,19 @@ final class AppModel {
                 nearby = n
                 nearbyFromHome = !n.isEmpty && (lat == nil || (acc?.rounded() ?? 0) > Here.roughM)
             } else if mine.target != .plan {
-                let a = try await next(mine.target, api, here, second: second)
-                guard gen == session else { return .skipped }
-                otherAnswers[mine.target] = a
+                do {
+                    let a = try await next(mine.target, api, here, second: second)
+                    guard gen == session else { return .skipped }
+                    if mine.target == target || !mine.target.isSearch { otherAnswers[mine.target] = a }
+                    if mine.target == target { searchError = nil }
+                } catch let e as ApiError where e.status == 400 && mine.target.isSearch {
+                    guard gen == session else { return .skipped }
+                    if mine.target == target {
+                        otherAnswers[mine.target] = nil
+                        searchError = e.message
+                        if !e.missingPlaces.isEmpty { dropMissingPlaces(e.missingPlaces) }
+                    }
+                }
             }
             let holdsDay = second || (here.rough && seeking != nil)
             let asksPlan = onPlan || (!second && planDue(at: ServerClock.now))
@@ -1440,7 +1513,7 @@ final class AppModel {
                 Marks.shown(.launchFreshCard)
                 let newPlaces = p.places ?? []
                 if newPlaces != places { places = newPlaces }
-                if case .place(let key) = target, !places.contains(where: { $0.key == key }) { target = .plan }
+                dropMissingPlaces()
                 if !located && p.mode != "rest" { rerun = rerun ?? false }
             }
             stillAnswers(askedAt: notes)

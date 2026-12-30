@@ -171,12 +171,10 @@ struct ReportSheet: View {
     }
 }
 
-struct GoLaterSheet: View {
+struct ArrivalSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var time = soonOnCampus()
-    @State private var failure: String?
-    @State private var saving = false
+    @State var time: Date
 
     @Environment(\.windowWidth) private var width
 
@@ -189,7 +187,7 @@ struct GoLaterSheet: View {
                         Spacer()
                     }
                     .padding(.horizontal, 20)
-                    .navigationTitle(L("Go later today at…"))
+                    .navigationTitle(L("Arrive by"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
@@ -203,7 +201,7 @@ struct GoLaterSheet: View {
                         Spacer()
                         ok.buttonStyle(ChipButtonStyle(filled: true))
                     }
-                    .overlay { Text(L("Go later today at…")).font(.headline).accessibilityAddTraits(.isHeader) }
+                    .overlay { Text(L("Arrive by")).font(.headline).accessibilityAddTraits(.isHeader) }
                     picker
                 }
                 .padding(16)
@@ -215,30 +213,29 @@ struct GoLaterSheet: View {
     }
 
     @ViewBuilder private var picker: some View {
-        DatePicker(L("Time"), selection: $time, displayedComponents: .hourAndMinute)
-            .datePickerStyle(.wheel)
-            .labelsHidden()
-            .frame(height: width == .narrow ? nil : 216)
-            .environment(\.timeZone, .campus)
-            .environment(
-                \.locale,
-                Clock.hour12
-                    ? Locale(identifier: Lang.zh ? "zh_Hans_SG" : "en_SG") : Locale(identifier: Lang.zh ? "zh_Hans_CN" : "en_GB"))
-        if let failure { Text(failure).font(.footnote).foregroundStyle(Color.bad).padding(.top, 8) }
+        DatePicker(
+            L("Time"), selection: $time, in: ...Calendar.campus.startOfDay(for: ServerClock.now).addingTimeInterval(86_399),
+            displayedComponents: .hourAndMinute
+        )
+        .datePickerStyle(.wheel)
+        .labelsHidden()
+        .frame(height: width == .narrow ? nil : 216)
+        .environment(\.timeZone, .campus)
+        .environment(
+            \.locale,
+            Clock.hour12
+                ? Locale(identifier: Lang.zh ? "zh_Hans_SG" : "en_SG") : Locale(identifier: Lang.zh ? "zh_Hans_CN" : "en_GB"))
+
     }
 
     private var ok: some View {
-        Button(L("OK")) {
-            let atMin = SettingsTime.minutes(time, in: .campus)
-            saving = true
-            Task {
-                failure = await app.goLater(atMin: atMin)
-                saving = false
-                if failure == nil { dismiss() }
-            }
+        let minute = Calendar.campus.dateInterval(of: .minute, for: time)?.start ?? time
+        return Button(L("OK")) {
+            app.select(app.target, search: SearchOptions(origin: app.search.origin, arriveBy: minute))
+            dismiss()
         }
-        .disabled(saving)
-        .accessibilityIdentifier("goLater.ok")
+        .disabled(minute <= ServerClock.now || !Calendar.campus.isDate(minute, inSameDayAs: ServerClock.now))
+        .accessibilityIdentifier("deadline.ok")
     }
 }
 

@@ -106,6 +106,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -116,6 +117,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
+import sh.rcn.terminus.BusTimes
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.Pull
@@ -127,7 +129,9 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.contactLine
 import sh.rcn.terminus.cut
+import sh.rcn.terminus.hour12
 import sh.rcn.terminus.soonOnCampus
+import sh.rcn.terminus.todayOnCampus
 import sh.rcn.terminus.whileCardShows
 import sh.rcn.terminus.widget.clock
 
@@ -220,6 +224,16 @@ internal fun MainScreen(
             }
         }
     }
+    var timing by rememberSaveable(state.generation) { mutableStateOf(false) }
+    if (timing) {
+        TimeDialog(
+            initial = { state.target.arriveByMs?.let(BusTimes::campusMinute) ?: soonOnCampus(ServerClock.now()) ?: 0 },
+            onClose = { timing = false },
+            allows = { todayOnCampus(it, ServerClock.now()) != null },
+        ) { minute ->
+            todayOnCampus(minute, ServerClock.now())?.let(vm::arriveBy)
+        }
+    }
     CompositionLocalProvider(LocalSky provides sky) {
         Box(Modifier.fillMaxSize()) {
             BusPull(
@@ -243,10 +257,19 @@ internal fun MainScreen(
                             if (notices == Notices.AboveChips) noticeCards(Modifier.skyWords(1).padding(bottom = 12.dp))
 
                             val chips = rememberScrollState()
-                            var searching by rememberSaveable { mutableStateOf(false) }
+                            var edit by
+                                rememberSaveable(state.generation, state.target.end, stateSaver = TripEdit.Saver) {
+                                    mutableStateOf(TripEdit())
+                                }
+                            val currentTab = LocalTabCurrent.current
+                            LaunchedEffect(currentTab) { if (!currentTab) edit = edit.closed() }
+                            val select = { target: Target ->
+                                edit = edit.closed()
+                                vm.select(target)
+                            }
                             val elsewhere: @Composable () -> Unit = {
                                 AssistChip(
-                                    onClick = { searching = !searching },
+                                    onClick = { edit = edit.elsewhere(state.target.from) },
                                     label = { Text(stringResource(R.string.elsewhere)) },
                                     leadingIcon = {
                                         Icon(
@@ -272,14 +295,14 @@ internal fun MainScreen(
                                         }
                                     FilterChip(
                                         selected = state.target == Target.Plan,
-                                        onClick = { vm.select(Target.Plan) },
+                                        onClick = { select(Target.Plan) },
                                         label = { Text(stringResource(R.string.chip_next)) },
                                         colors = chosenChip(),
                                     )
                                     for (p in state.places) {
                                         FilterChip(
-                                            selected = state.target == Target.SavedPlace(p.key),
-                                            onClick = { vm.select(Target.SavedPlace(p.key)) },
+                                            selected = state.target.end == Target.SavedPlace(p.key),
+                                            onClick = { select(Target.SavedPlace(p.key)) },
                                             label = { Text(p.label) },
                                             colors = chosenChip(),
                                             modifier = Modifier.fadesIn(leaving),
@@ -289,8 +312,8 @@ internal fun MainScreen(
                                         val code = d.id.removePrefix("stop:")
                                         AddedChip(
                                             label = d.label,
-                                            selected = (state.target as? Target.Code)?.code == code,
-                                            onClick = { vm.select(Target.Code(code, d.label)) },
+                                            selected = (state.target.end as? Target.Code)?.code == code,
+                                            onClick = { select(Target.Code(code, d.label)) },
                                             onRemove = { vm.removeAdded(d) },
                                         )
                                     }
@@ -301,8 +324,20 @@ internal fun MainScreen(
                                     elsewhere()
                                 }
                             }
+                            val searched = state.target != Target.Plan && state.paired
+                            if (searched || (edit.open && edit.choosingTo)) {
+                                TripRow(
+                                    state,
+                                    edit.startShown(state.target.from),
+                                    onFrom = { edit = edit.tapFrom(state.target.from) },
+                                    withTime = searched && !edit.open,
+                                    canArriveBy = soonOnCampus(now) != null,
+                                    onTime = { timing = true },
+                                    onClearTime = { vm.arriveBy(null) },
+                                )
+                            }
                             AnimatedVisibility(
-                                searching,
+                                edit.open,
                                 enter =
                                     expandVertically(tween(SEARCH_IN_MS, easing = SEARCH_EASING), Alignment.Top) +
                                         fadeIn(tween(SEARCH_IN_MS)),
@@ -310,7 +345,7 @@ internal fun MainScreen(
                                     shrinkVertically(tween(SEARCH_OUT_MS, easing = SEARCH_EASING), Alignment.Top) +
                                         fadeOut(tween(SEARCH_OUT_MS)),
                             ) {
-                                Search(state, vm, open = searching) { searching = false }
+                                Search(state, vm, edit) { edit = it }
                             }
                         }
                     }
@@ -340,9 +375,6 @@ internal fun MainScreen(
                             }
                         }
                         CompositionLocalProvider(LocalCardFade provides follows) {
-                            if (state.target != Target.Plan && state.paired) {
-                                GoLater(vm::goLater, Modifier.nowPart(AFTER_CARD).padding(top = 8.dp))
-                            }
                             if (notices == Notices.UnderCard) noticeCards(Modifier.nowPart(AFTER_CARD).padding(top = 12.dp))
                         }
                     }
@@ -764,10 +796,57 @@ private fun chosenChip() =
     }
 
 @Composable
-private fun AddedChip(label: String, selected: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun TripRow(
+    state: UiState,
+    start: Target.End?,
+    onFrom: () -> Unit,
+    withTime: Boolean,
+    canArriveBy: Boolean,
+    onTime: () -> Unit,
+    onClearTime: () -> Unit,
+) {
+    val from = start?.let(state::labelOf) ?: state.automaticStart
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AssistChip(
+            onClick = onFrom,
+            label = {
+                Text(
+                    if (from == null) stringResource(R.string.choose_start) else stringResource(R.string.from_start, from),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingIcon = {
+                Icon(painterResource(R.drawable.ic_pin), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize))
+            },
+        )
+        val by = state.target.arriveByMs
+        when {
+            !withTime -> {}
+            by != null ->
+                AddedChip(
+                    label = stringResource(R.string.arrive_by_time, minuteClock(BusTimes.campusMinute(by), hour12(LocalContext.current))),
+                    selected = false,
+                    onClick = onTime,
+                    onRemove = onClearTime,
+                    remove = stringResource(R.string.clear_arrive_by),
+                )
+            canArriveBy -> AssistChip(onClick = onTime, label = { Text(stringResource(R.string.arrive_by_unset)) })
+        }
+    }
+}
+
+@Composable
+private fun AddedChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    remove: String = stringResource(R.string.remove_tab, label),
+) {
     val reveal = remember { BringIntoViewRequester() }
     LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
-    val remove = stringResource(R.string.remove_tab, label)
     InputChip(
         selected = selected,
         onClick = onClick,
@@ -846,9 +925,3 @@ private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
             )
         }
     }
-
-@Composable
-private fun GoLater(onPick: (Int) -> Unit, modifier: Modifier) {
-    val soon = soonOnCampus(ticking(System::currentTimeMillis)) ?: return
-    TimeButton(stringResource(R.string.go_later), null, onPick, modifier, initial = { soon })
-}

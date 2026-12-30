@@ -64,3 +64,8 @@ enum Target: Hashable, Sendable {
     case place(key: String)
     case code(String, label: String)
 }
+
+struct SearchOptions: Equatable, Sendable {
+    var origin: Target?
+    var arriveBy: Date?
+}

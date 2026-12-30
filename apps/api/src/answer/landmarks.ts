@@ -1,3 +1,4 @@
+import positions from '../../data/src/landmarks.json' with { type: 'json' };
 import landmarksJson from '../../data/landmarks.json' with { type: 'json' };
 
 export interface Landmark {
@@ -11,6 +12,11 @@ const LANDMARKS = (landmarksJson as { landmarks: Record<string, Landmark> }).lan
 
 export function landmark(code: string): Landmark | null {
   return LANDMARKS[code.trim().toUpperCase()] ?? null;
+}
+
+export function landmarkAt(code: string) {
+  const point = positions.landmarks[code as keyof typeof positions.landmarks]?.at;
+  return point ? { lat: point[0], lon: point[1] } : null;
 }
 
 export function allLandmarks(): Array<[string, Landmark]> {

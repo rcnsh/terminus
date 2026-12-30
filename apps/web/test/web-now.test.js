@@ -871,16 +871,114 @@ test('a trip taken off in another window puts the kept card for it away, and ask
   assert.deepEqual([at.title(), at.card().loading, at.next().length], [null, true, 2]);
 });
 
-test('a trip planned for later shows the plan with its answer, and asks', async () => {
+const DORM = { kind: 'place', key: 'dorm', label: 'Dorm' };
+const PGP = { kind: 'stop', to: 'PGP', label: 'PGP' };
+const BY = NINE + minutes(45);
+
+for (const [name, dest, params] of [
+  ['a stop', { ...KR, from: PGP }, { place: 'kr', from: 'PGP' }],
+  ['a favourite', { kind: 'stop', to: 'COM3', label: 'COM 3', from: DORM }, { to: 'COM3', fromPlace: 'dorm' }],
+  ['a stop, with a deadline', { ...KR, from: PGP, arriveBy: BY }, { place: 'kr', from: 'PGP', arriveBy: BY }],
+])
+  test(`a search from ${name} sends no location, and a new fix does not ask again`, async () => {
+    const at = await opened({ known: fix(HERE, { ageMs: minutes(2) }), coming: true });
+    await settled(at);
+    at.now.choose(dest);
+    await turns(20);
+    assert.deepEqual(at.next().at(-1).params, params);
+    assert.equal(at.now.finding.get(), false);
+    const before = at.next().length;
+    await at.arrives(fix(FAR));
+    assert.equal(at.next().length, before);
+  });
+
+test('a deadline alone keeps the location, and an ordinary search says neither', async () => {
   const at = await opened({ known: fix(HERE) });
   await settled(at);
+  at.now.choose({ ...KR, arriveBy: BY });
+  await turns(20);
+  assert.deepEqual([latOf(at.next().at(-1)), at.next().at(-1).params.arriveBy], [HERE, BY]);
   at.now.choose(KR);
   await turns(20);
-  at.now.planned({ data: titled('Planned'), from: 5, owner: OWNER });
-  assert.deepEqual([at.now.to.get(), at.title()], [PLAN, 'Planned']);
+  assert.deepEqual(Object.keys(at.next().at(-1).params).sort(), ['acc', 'lat', 'lon', 'place']);
+});
+
+test('an answer for one start or deadline is never drawn for another, however late it lands', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose({ ...KR, from: PGP });
   await turns(20);
-  assert.deepEqual(at.next().at(-1).params.place, undefined);
-  assert.equal(at.next().length, 3);
+  const manual = at.next().at(-1);
+  at.now.choose(KR);
+  await turns(20);
+  const automatic = at.next().at(-1);
+  await manual.answer(titled('From PGP'));
+  assert.equal(at.title(), null);
+  await automatic.answer(titled('Automatic'));
+  at.now.choose({ ...KR, from: DORM });
+  await turns(20);
+  assert.equal(at.card().loading, true);
+  at.now.choose(KR);
+  await turns(20);
+  assert.equal(at.title(), 'Automatic');
+  at.now.choose(PLAN);
+  await turns(20);
+  assert.equal(at.title(), CARD.card.title);
+});
+
+test('a deadline that has passed is dropped at the next refresh, and the start stays', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose({ ...KR, from: PGP, arriveBy: BY });
+  await turns(20);
+  await at.next().at(-1).answer(CARD);
+  await at.day().at(-1).answer(DAY);
+  setNow(BY);
+  at.now.tick();
+  await turns(20);
+  assert.deepEqual(at.now.to.get(), { ...KR, from: PGP });
+  assert.deepEqual(at.next().at(-1).params, { place: 'kr', from: 'PGP' });
+});
+
+test('a search the server refuses says why, and the plan is untouched', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose({ ...KR, from: PGP });
+  await turns(20);
+  await at
+    .next()
+    .at(-1)
+    .fails(Object.assign(new Error('Choose one starting point.'), { status: 400 }));
+  await at.day().at(-1).answer(DAY);
+  assert.deepEqual([at.card(), at.now.banner.get()], [{ text: 'Choose one starting point.' }, null]);
+  at.now.choose(PLAN);
+  await turns(20);
+  assert.equal(at.title(), CARD.card.title);
+});
+
+test('the automatic start is the answer’s own, else the plan’s, and never from an old answer', async () => {
+  const at = await opened({ known: fix(HERE) });
+  assert.equal(at.now.searchFrom(), null);
+  await at.day()[0].answer(DAY);
+  await at.next()[0].answer({ ...CARD, searchFrom: 'PGP' });
+  assert.equal(at.now.searchFrom(), 'PGP');
+  at.now.choose(KR);
+  await turns(20);
+  assert.equal(at.now.searchFrom(), 'PGP');
+  await at
+    .next()
+    .at(-1)
+    .answer({ ...CARD, searchFrom: 'Current location' });
+  assert.equal(at.now.searchFrom(), 'Current location');
+  at.now.choose({ ...KR, from: DORM });
+  await turns(20);
+  await at
+    .next()
+    .at(-1)
+    .answer({ ...CARD, searchFrom: 'COM 3' });
+  assert.equal(at.now.searchFrom(), 'PGP');
+  setNow(NINE + minutes(24 * 60));
+  assert.equal(at.now.searchFrom(), null);
 });
 
 test('when the account is dropped everything shown goes, and nothing asked for it is drawn afterwards', async () => {
@@ -970,3 +1068,55 @@ test('an early card sent without a place leaves its list to go with the fix, and
   const both = await opened({ coming: true, early: Promise.resolve({ place: null, sentAt: NINE, next: 'early next', day: 'early day' }) });
   assert.deepEqual([both.asks(), both.day()[0].early], [[1, 1], 'early day']);
 });
+
+test('a pull just after the deadline asks again even if the timed answer is fresh', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose({ ...KR, from: PGP, arriveBy: NINE + 5_000 });
+  await turns(20);
+  await at.next().at(-1).answer(CARD);
+  await at.day().at(-1).answer(DAY);
+  setNow(NINE + 6_000);
+  const pulled = at.now.pulled();
+  await turns(20);
+  assert.deepEqual(at.next().at(-1).params, { place: 'kr', from: 'PGP' });
+  await at.next().at(-1).answer(CARD);
+  await at.day().at(-1).answer(DAY);
+  assert.equal(await pulled, 'updated');
+});
+
+test('a fresh search still knows the automatic start after Next goes stale', async () => {
+  const at = await opened();
+  await at.day()[0].answer(DAY);
+  await at.next()[0].answer({ ...CARD, searchFrom: 'COM 3' });
+  setNow(NINE + minutes(12));
+  at.now.choose({ ...KR, from: PGP });
+  await turns(20);
+  const later = {
+    ...CARD,
+    asOf: new Date(Date.now()).toISOString(),
+    card: { ...CARD.card, staleAt: new Date(Date.now() + minutes(5)).toISOString() },
+  };
+  await at
+    .next()
+    .at(-1)
+    .answer({ ...later, searchFrom: 'COM 3' });
+  assert.equal(at.now.searchFrom(), 'COM 3');
+});
+
+for (const missing of ['dorm', 'kr']) {
+  test(`a missing ${missing} favourite removes just the affected search endpoint`, async () => {
+    const at = await opened({ known: fix(HERE) });
+    await settled(at);
+    at.now.choose({ ...KR, from: DORM, arriveBy: BY });
+    await turns(20);
+    await at
+      .next()
+      .at(-1)
+      .fails(Object.assign(new Error('Invalid search'), { status: 400, missingPlaces: [missing] }));
+    await at.day().at(-1).answer(DAY);
+    await turns(20);
+    assert.deepEqual(at.now.to.get(), missing === 'kr' ? PLAN : { ...KR, arriveBy: BY });
+    assert.equal(latOf(at.next().at(-1)), HERE);
+  });
+}

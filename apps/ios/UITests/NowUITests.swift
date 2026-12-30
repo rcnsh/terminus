@@ -121,40 +121,142 @@ final class NowUITests: XCTestCase {
         shot("now-nearby-down-dark", app)
     }
 
-    func testSearchAPlaceAndGoLater() {
-        let app = launch(sky: "day")
+    private func afterClass(lang: String = "en", theme: String = "light") -> XCUIApplication {
+        let token = stubSession(devices: "one")
+        let lesson: [String: Any] = ["day": 3, "arriveByMin": 500, "endMin": 560, "to": "COM3", "label": "Computing", "venue": ""]
+        let profile: [String: Any] = [
+            "home": ["stops": ["PGP"]], "manual": [lesson],
+            "places": [["key": "mrt", "label": "KR MRT", "to": "KR-MRT"]],
+        ]
+        XCTAssertNotNil(apiJSON("PUT", "/api/me/profile", token: token, body: profile))
+        let app = XCUIApplication.terminus(lang: lang, theme: theme, extra: ["TERMINUS_TOKEN": token, "TERMINUS_SKY": "day"])
+        app.resetAuthorizationStatus(for: .location)
+        app.launch()
+        let card = app.descendants(matching: .any)["now.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        XCTAssertTrue(card.label.contains("COM 3"), card.label)
+        return app
+    }
+
+    func testSearchKeyChoosesTheVisibleFavouriteFirst() {
+        let app = afterClass()
         app.buttons["search"].tap()
-        let field = app.textFields.firstMatch
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search.from"].tap()
+        field.typeText("kr\n")
+        XCTAssertTrue(app.buttons["search.from"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["search.from"].label.contains("KR MRT"))
+    }
+
+    func testElsewhereFromFavourite() {
+        let app = afterClass(lang: "zh", theme: "dark")
+        app.buttons["chip.KR MRT"].tap()
+        XCTAssertTrue(app.buttons["journey.from"].waitForExistence(timeout: 5))
+        app.buttons["search"].tap()
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("ut")
+        app.buttons["search.from"].tap()
+        XCTAssertFalse(app.buttons["deadline"].exists)
+        field.typeText("pgp")
+        let pgp = app.buttons["result.stop:PGP"]
+        XCTAssertTrue(pgp.waitForExistence(timeout: 10))
+        shot("zh-from", app)
+        pgp.tap()
+        XCTAssertTrue(app.buttons["search.from"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["search.from"].label.contains("PGP"))
+        XCTAssertEqual(field.value as? String, "ut")
+        field.typeText("own")
+        let town = app.buttons["result.stop:UTOWN"]
+        XCTAssertTrue(town.waitForExistence(timeout: 10))
+        shot("zh-to", app)
+        town.tap()
+        XCTAssertTrue(app.buttons["journey.from"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["journey.from"].label.contains("PGP"))
+    }
+
+    func testChangingStartWithADraftDestinationReturnsToTheDraft() {
+        let app = afterClass()
+        app.buttons["search"].tap()
+        let field = app.textFields["search.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.typeText("com3")
-        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'result.'")).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 10))
-        shot("now-search", app)
-        result.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15))
-        shot("now-place", app)
-        let later = app.buttons["goLater"]
-        reveal(later, in: app)
-        later.tap()
-        shot("now-go-later", app)
-        app.buttons["goLater.ok"].tap()
-        XCTAssertTrue(app.buttons["chip.next"].waitForExistence(timeout: 10))
-        shot("now-after-go-later", app)
+        let com = app.buttons["result.stop:COM3"]
+        XCTAssertTrue(com.waitForExistence(timeout: 10))
+        com.tap()
+        let from = app.buttons["journey.from"]
+        XCTAssertTrue(from.waitForExistence(timeout: 5))
+        from.tap()
+        app.buttons["search.to"].tap()
+        field.typeText("utown")
+        app.buttons["search.from"].tap()
+        field.typeText("pgp")
+        app.buttons["result.stop:PGP"].tap()
+        XCTAssertTrue(app.buttons["search.from"].waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "utown")
+        app.buttons["result.stop:UTOWN"].tap()
+        XCTAssertTrue(from.waitForExistence(timeout: 5))
+        XCTAssertTrue(from.label.contains("PGP"))
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == 'now.card' AND label CONTAINS 'UTown' AND label CONTAINS 'PGP'")
+            ).firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testElsewhereAfterClass() {
+        let app = afterClass()
         let card = app.descendants(matching: .any)["now.card"]
-        for _ in 0..<20 where !card.label.contains("COM 3") { usleep(500_000) }
-        XCTAssertTrue(card.label.contains("COM 3"), "the planned trip is Next")
-        let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'remove.' AND label CONTAINS 'COM 3'")).firstMatch
-        reveal(remove, in: app)
-        remove.tap()
-        let off = { !card.label.isEmpty && !card.label.contains("COM 3") }
-        for _ in 0..<30 where !off() { usleep(500_000) }
-        XCTAssertTrue(off(), "the planned trip was taken off")
+        shot("home-from-com3", app)
+        app.buttons["search"].tap()
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["search.from"].label.contains("COM 3"))
+        field.typeText("utown")
+        let town = app.buttons["result.stop:UTOWN"]
+        XCTAssertTrue(town.waitForExistence(timeout: 10))
+        shot("utown-search", app)
+        town.tap()
+        let from = app.buttons["journey.from"]
+        XCTAssertTrue(from.waitForExistence(timeout: 5))
+        XCTAssertTrue(from.label.contains("COM 3"))
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == 'now.card' AND label CONTAINS 'UTown' AND label CONTAINS 'COM 3'")
+            ).firstMatch.waitForExistence(timeout: 10), card.label)
+        shot("utown-from-com3", app)
+        from.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["deadline"].exists)
+        field.typeText("pgp")
+        let pgp = app.buttons["result.stop:PGP"]
+        XCTAssertTrue(pgp.waitForExistence(timeout: 10))
+        pgp.tap()
+        XCTAssertTrue(from.waitForExistence(timeout: 5))
+        XCTAssertTrue(from.label.contains("PGP"))
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == 'now.card' AND label CONTAINS 'UTown' AND label CONTAINS 'PGP'")
+            ).firstMatch.waitForExistence(timeout: 10), card.label)
+        shot("utown-from-pgp", app)
+        let deadline = app.buttons["deadline"]
+        reveal(deadline, in: app)
+        deadline.tap()
+        shot("arrive-by", app)
+        app.buttons["deadline.ok"].tap()
+        XCTAssertTrue(app.buttons["Go now"].waitForExistence(timeout: 10))
+        shot("arrive-by-result", app)
         app.swipeDown()
-        let chip = app.buttons["chip.KR MRT"]
-        for _ in 0..<6 where !chip.isHittable { app.swipeDown() }
-        chip.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15))
-        shot("now-favourite", app)
+        app.buttons["chip.next"].tap()
+        XCTAssertFalse(from.exists)
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == 'now.card' AND label CONTAINS 'Home' AND label CONTAINS 'COM 3'")
+            ).firstMatch.waitForExistence(timeout: 10), card.label)
+        shot("back-to-home", app)
+        app.buttons["chip.KR MRT"].tap()
+        XCTAssertTrue(from.waitForExistence(timeout: 5))
+        XCTAssertTrue(from.label.contains("COM 3"))
     }
 
     func testRemoveFromTodayAndUndo() {

@@ -58,17 +58,17 @@ private func answer(departsIn: TimeInterval? = nil, changesIn: TimeInterval? = n
     #expect(!isNewer("2.1.0-beta.9", than: "2.1.0-beta.10"))
 }
 
-@Test func goLaterStartsHalfAnHourOnToday() {
+@Test func anArrivalTimeStartsHalfAnHourOnToday() {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = .campus
     let at = { (h: Int, m: Int) in cal.date(from: DateComponents(year: 2026, month: 8, day: 27, hour: h, minute: m))! }
-    #expect(GoLater.soon(now: at(9, 2)) == at(9, 35))
-    #expect(GoLater.soon(now: at(9, 0)) == at(9, 30))
-    #expect(GoLater.soon(now: at(23, 20)) == at(23, 50))
-    #expect(GoLater.soon(now: at(23, 27)) == at(23, 55))
-    #expect(GoLater.soon(now: at(23, 40)) == at(23, 55))
-    #expect(GoLater.soon(now: at(23, 54)) == at(23, 55))
-    #expect(GoLater.soon(now: at(23, 55)) == at(23, 56))
-    #expect(GoLater.soon(now: at(23, 57).addingTimeInterval(40)) == at(23, 58))
-    #expect(GoLater.soon(now: at(23, 59)) == nil)
+    #expect(TripBar.soon(now: at(9, 2)) == at(9, 35))
+    #expect(TripBar.soon(now: at(9, 0)) == at(9, 30))
+    #expect(TripBar.soon(now: at(23, 20)) == at(23, 50))
+    #expect(TripBar.soon(now: at(23, 27)) == at(23, 55))
+    #expect(TripBar.soon(now: at(23, 40)) == at(23, 55))
+    #expect(TripBar.soon(now: at(23, 54)) == at(23, 55))
+    #expect(TripBar.soon(now: at(23, 55)) == at(23, 56))
+    #expect(TripBar.soon(now: at(23, 57).addingTimeInterval(40)) == at(23, 58))
+    #expect(TripBar.soon(now: at(23, 59)) == nil)
 }

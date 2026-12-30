@@ -47,5 +47,6 @@
     "title": "No timetable yet",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": null
 }

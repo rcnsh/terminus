@@ -484,6 +484,8 @@ function keepAnswer(cache, key, res) {
   });
 }
 
+const isUnkept = (params) => ['from', 'fromPlace', 'arriveBy'].some((k) => params.has(k));
+
 function keyOf(req, pathname, params) {
   const keyed = new URLSearchParams();
   for (const k of ['place', 'to', 'h12']) if (params.get(k)) keyed.set(k, params.get(k));
@@ -568,7 +570,7 @@ let confirmed = { mark: null, asked: 0 };
 const isOutdated = ({ mark, asked }) => confirmed.mark === mark && asked < confirmed.asked;
 const confirm = (mark, asked) => void (isOutdated({ mark, asked }) || (confirmed = { mark, asked }));
 
-async function keepLive(res, body, { cache, key, named, isLate, asked, mark }) {
+async function keepLive(res, body, { cache, key, hasCopy, named, isLate, asked, mark }) {
   if (!(await isCurrent(mark))) return;
   const isMe = new URL(key).pathname === ME;
   const who = isMe ? await jsonIn(new Response(body)) : { accountTag: res.headers.get(ACCOUNT_HEADER) ?? named };
@@ -578,19 +580,19 @@ async function keepLive(res, body, { cache, key, named, isLate, asked, mark }) {
   if (isTheirs === 'no') {
     if (isOutdated({ mark, asked })) return;
     const now = await forgetData();
-    if (now !== null) await startFor(who, now, key, copyOf(res, body, { asked, mark: now, owner })).catch(() => {});
+    if (now !== null) await startFor(who, now, hasCopy && key, copyOf(res, body, { asked, mark: now, owner })).catch(() => {});
     if (owner) confirm(now, asked);
     await tellPages({ kind: 'account', isHeard: false }).catch(() => {});
   } else if (isTheirs === 'yes') {
     if (owner) confirm(mark, asked);
-    if (!isLate()) await keepAnswer(cache, key, copyOf(res, body, { asked, mark, owner }));
+    if (hasCopy && !isLate()) await keepAnswer(cache, key, copyOf(res, body, { asked, mark, owner }));
   }
   await endSignedOut();
 }
 
 async function startFor({ accountTag }, mark, key, copy) {
   if (accountTag) await keepOwner(mark, accountTag);
-  await keepAnswer(await caches.open(DATA), key, copy);
+  if (key) await keepAnswer(await caches.open(DATA), key, copy);
 }
 
 async function networkFirst(req, event) {
@@ -600,9 +602,11 @@ async function networkFirst(req, event) {
   newestAsked = Math.max(newestAsked, askedAt);
   const url = new URL(req.url);
   const key = keyOf(req, url.pathname, url.searchParams);
+  const hasCopy = !isUnkept(url.searchParams);
   const pressBefore = lastPressKept.get(key);
   const named = req.headers.get(ACCOUNT_HEADER);
   const copyHere = async () => {
+    if (!hasCopy) return null;
     const copy = await cache.match(key);
     const isOurs = copy?.headers.get(WHOSE) === mark && (!named || (await accountOf(cache, mark)) === named) && (await isCurrent(mark));
     return isOurs && !undecided ? copy : null;
@@ -615,7 +619,7 @@ async function networkFirst(req, event) {
     if (!res.ok) return res;
     const body = await res.clone().arrayBuffer();
     const isLate = () => lastPressKept.get(key) !== pressBefore;
-    await inTurn(WHOSE, () => keepLive(res, body, { cache, key, named, isLate, asked: askedAt, mark }));
+    await inTurn(WHOSE, () => keepLive(res, body, { cache, key, hasCopy, named, isLate, asked: askedAt, mark }));
     return res;
   })();
   return soonest(network, copyHere, event);

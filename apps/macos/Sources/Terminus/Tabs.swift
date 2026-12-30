@@ -16,7 +16,7 @@ struct Tabs: View {
         var out: [(Tab, String, String)] = [(.plan, L("Next"), "clock"), (.nearby, L("Nearby"), "location")]
         out += model.places.map { (.place($0.key), $0.label, "mappin") }
         out += model.added.map { (.code($0.code, $0.label), $0.label, "magnifyingglass") }
-        if case .code(let c, let l) = model.target, !model.added.contains(where: { $0.code == c }) {
+        if case .code(let c, let l) = model.target.trip?.to, !model.added.contains(where: { $0.code == c }) {
             out.append((.code(c, l), l, "magnifyingglass"))
         }
         return out
@@ -24,8 +24,8 @@ struct Tabs: View {
 
     private var current: Tab {
         if model.showNearby { return .nearby }
-        switch model.target {
-        case .plan: return .plan
+        switch model.target.trip?.to {
+        case nil: return .plan
         case .place(let k): return .place(k)
         case .code(let c, let l): return .code(c, l)
         }

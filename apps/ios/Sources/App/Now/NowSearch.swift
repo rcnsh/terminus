@@ -1,43 +1,72 @@
 import SwiftUI
 
 struct NowSearch: View {
+    let choosingTo: Bool
     let close: () -> Void
+    @State var editingFrom: Bool
+    @State var origin: Target?
     @Environment(AppModel.self) private var app
     @Environment(\.inks) private var inks
-    @Environment(\.accessibilityReduceMotion) private var still
     @State private var query = ""
+    @State private var destinationQuery = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
+        let saved = app.places.filter { q.isEmpty || $0.label.localizedCaseInsensitiveContains(q) }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(inks.muted)
-                TextField(text: $query, prompt: Text(L("Stop, building or room")).foregroundStyle(inks.muted)) {
-                    Text(L("Go somewhere else"))
-                }
-                .focused($focused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .onSubmit { if let first = rankDestinations(app.destinations, q).first { pick(first) } }
-                .accessibilityIdentifier("search.field")
-                if !query.isEmpty {
-                    Button {
-                        query = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(inks.muted)
+            VStack(spacing: 0) {
+                if !editingFrom { endpoint(L("From"), name: app.originName(origin)) }
+                HStack(spacing: 8) {
+                    Text(editingFrom ? L("From") : L("To")).font(.subheadline.weight(.semibold)).foregroundStyle(inks.accent)
+                    TextField(text: $query, prompt: Text(L("Stop, building or room")).foregroundStyle(inks.muted)) {
+                        Text(editingFrom ? L("From") : L("To"))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L("Clear"))
+                    .focused($focused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit {
+                        if let first = saved.first, !q.isEmpty {
+                            choose(.place(key: first.key))
+                        } else if let first = rankDestinations(app.destinations, q).first {
+                            pick(first)
+                        }
+                    }
+                    .accessibilityIdentifier("search.field")
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(inks.muted)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L("Clear"))
+                    }
                 }
+                .frame(minHeight: 48)
+                if editingFrom { endpoint(L("To"), name: destinationLabel) }
             }
             .padding(.horizontal, 14)
-            .frame(minHeight: 48)
             .background(inks.pane, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(inks.line))
 
-            if !q.isEmpty { results(q) }
+            if editingFrom, q.isEmpty, origin != nil {
+                Button(L("Automatic · %@", app.originName(nil))) { choose(nil) }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(inks.accent)
+                    .frame(minHeight: 44)
+            }
+            if !saved.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(saved, id: \.key) { place in
+                            NowChip(label: place.label, selected: false) { choose(.place(key: place.key)) }
+                        }
+                    }.padding(.vertical, 6)
+                }
+                .accessibilityLabel(L("Favourites"))
+            }
+            if !q.isEmpty { results(q, hasSaved: !saved.isEmpty) }
         }
         .onAppear {
             app.loadDestinations()
@@ -45,9 +74,41 @@ struct NowSearch: View {
         }
     }
 
-    @ViewBuilder private func results(_ q: String) -> some View {
+    private func endpoint(_ prompt: String, name: String) -> some View {
+        Button {
+            switchEnd()
+        } label: {
+            HStack(spacing: 8) {
+                Text(prompt).foregroundStyle(inks.muted)
+                Text(name).lineLimit(1)
+                Spacer()
+                Image(systemName: "pencil").foregroundStyle(inks.muted)
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(editingFrom ? "search.to" : "search.from")
+        .overlay(alignment: editingFrom ? .top : .bottom) { Rectangle().fill(inks.line).frame(height: 1) }
+    }
+
+    private var destinationLabel: String {
+        if !destinationQuery.isEmpty { return destinationQuery }
+        if !choosingTo, let label = app.endpointName(app.target) { return label }
+        return L("Choose destination")
+    }
+
+    private func switchEnd() {
+        if !editingFrom { destinationQuery = query }
+        query = editingFrom ? destinationQuery : ""
+        editingFrom.toggle()
+        focused = true
+    }
+
+    @ViewBuilder private func results(_ q: String, hasSaved: Bool) -> some View {
         let matches = rankDestinations(app.destinations, q)
-        if matches.isEmpty && !app.destinations.isEmpty {
+        if matches.isEmpty && !app.destinations.isEmpty && !hasSaved {
             Text(L("No stop, building or room by that name")).foregroundStyle(inks.muted).padding(.vertical, 12)
         }
         VStack(alignment: .leading, spacing: 0) {
@@ -74,8 +135,21 @@ struct NowSearch: View {
     }
 
     private func pick(_ d: Destination) {
-        if !still { focused = false }
-        app.select(.code(d.code, label: d.kind == "stop" || d.kind == "landmark" ? d.label : d.code))
+        choose(.code(d.code, label: d.kind == "stop" || d.kind == "landmark" ? d.label : d.code))
+    }
+
+    private func choose(_ endpoint: Target?) {
+        if editingFrom {
+            origin = endpoint
+            if choosingTo || app.target == .plan || !destinationQuery.isEmpty {
+                switchEnd()
+                return
+            }
+            app.select(app.target, search: SearchOptions(origin: origin, arriveBy: app.search.arriveBy))
+        } else if let endpoint {
+            app.select(endpoint, search: SearchOptions(origin: origin, arriveBy: app.search.arriveBy))
+        }
+        focused = false
         close()
     }
 
@@ -109,4 +183,18 @@ struct NowSearch: View {
 
 extension Destination {
     var kindCode: String { "\(kind):\(code)" }
+}
+
+extension AppModel {
+    func endpointName(_ endpoint: Target?) -> String? {
+        switch endpoint {
+        case .code(_, let label): label
+        case .place(let key): places.first { $0.key == key }?.label
+        default: nil
+        }
+    }
+
+    func originName(_ origin: Target?) -> String {
+        endpointName(origin) ?? (search.origin == nil ? answer?.searchFrom : nil) ?? plan?.searchFrom ?? L("Choose start")
+    }
 }

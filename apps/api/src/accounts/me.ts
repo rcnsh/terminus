@@ -60,7 +60,7 @@ import {
   parseProfile,
   reimportReason,
 } from '../timetable/profile.ts';
-import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
+import { askOf, hour12, planned, resolveTo, searchAsk } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
@@ -532,15 +532,10 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   },
   'GET /api/me/next': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     const profile = await ownProfile(db, session);
-    const asked = askOf(url);
-    const body = await answerRequest(
-      env,
-      ctx,
-      deps,
-      await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked }),
-      asked,
-      nowMs,
-    );
+    const asked = searchAsk(url, profile, nowMs);
+    if ('error' in asked) return json(asked, 400);
+    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked });
+    const body = await answerRequest(env, ctx, deps, rider, asked, nowMs);
     logNextTook(env, Date.now() - nowMs);
     return json(forOldApps(req, body));
   },
