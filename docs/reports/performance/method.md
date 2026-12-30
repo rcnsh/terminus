@@ -349,8 +349,7 @@ connection.
 | P3b.old | the same | as P3b |
 | P3b | opening `/app/`, signed in | a card from a live answer: "Updated hh:mm" under it, and no line above it saying that an older update is shown |
 | P4.now | tapping Now, from another tab | the card |
-| P4.nearby | tapping Nearby | "Updated hh:mm" under the stops |
-| P4.stops | tapping Stops | a number of buses out beside a service |
+| P4.nearby | tapping Buses | "Updated hh:mm" under the stops |
 | P4.settings | tapping Settings | the rows, not the skeleton |
 | P5 | tapping Map | the first frame drawing over 1,000 indices: the route lines (the bare background draws 24) |
 | P5b | tapping a service's pill, streets drawn | "3 buses on D2" |
@@ -361,8 +360,8 @@ connection.
 | P10 | opening `/` | its largest paint |
 | P1.nofix | as P1 | as P1 |
 | P3b.nofix | as P3b | as P3b |
-| P4.nearby.nofix | tapping Nearby | "Updated hh:mm" under the stops, or words in their place |
-| P4.now.nofix | tapping Now, from Nearby | the card |
+| P4.nearby.nofix | tapping Buses | "Updated hh:mm" under the stops, or words in their place |
+| P4.now.nofix | tapping Now, from Buses | the card |
 
 - In P1 and P2, warm is someone signed out who has been here before.
 - P6 is a switch, which every client saves at the tap. At 3.12.2 the apps
@@ -427,7 +426,7 @@ and the link on the Mac. The app times itself (`Waits.kt`, `ui/Drawn.kt`)
 and logs a line per wait, which the runner reads:
 
 ```
-perf tab_switch 151 cold Nearby
+perf tab_switch 151 cold Buses
 ```
 
 **The benchmark build** is the stable debug app made like a release: R8 and
@@ -511,7 +510,7 @@ frame showing the content has been drawn.
 | P3b | opening the app, signed in | a card asked for since |
 | `P3.old` | opening the app, its kept card 20 minutes old | the old card (`launch_old_card`), or in a build without that mark the fresh card |
 | `P3b.old` | the same | a card asked for since |
-| P4.nearby, P4.stops, P4.settings, P4.now | tapping the tab | its content, saved or fresh: the stops, a number of buses out, the rows, the card |
+| P4.nearby, P4.settings, P4.now | tapping the tab | its content, saved or fresh: the stops, the rows, the card |
 | `P4.now.fresh`, `P4.nearby.nofix` | tapping the tab | an answer asked for since |
 | P5 | tapping Map | the first frame that draws more than the background: the route lines |
 | P5b | tapping a service's pill, streets drawn | the first map frame with one of that service's buses in it |
@@ -659,8 +658,7 @@ tick after the content was set: a frame that has it has been drawn.
 | P3.old | as P3, the kept card 20 minutes old | the kept card marked old, or the fresh one if that comes first |
 | P3b.old | as P3b, the kept card 20 minutes old | as P3b |
 | P3b.known | as P3b, the last fix 70 s old and no new one to be had | as P3b |
-| P4.nearby | tapping Nearby | the stops |
-| P4.stops | tapping Stops, no stop pinned | a number of buses out beside a service |
+| P4.nearby | tapping Buses | the stops |
 | P4.settings | tapping Settings | the profile's settings; the app reads it behind the launch's card, so it's nearly always there |
 | P4.now | tapping Now | the card |
 | P5 | tapping Map, its files kept | MapLibre's first frame after the style loaded and the routes were added |
@@ -838,7 +836,7 @@ the frame is rendered.
 - The popover fades in over 0.18 s. The paths end on its first frame.
 - P5 and P5c warm reopen the window, which builds a new map.
 - P1 and P2 are cold only: a second first run needs signing out.
-- No Mac equivalent: P4.stops (no Stops tab) and P10. P8 is choosing a
+- No Mac equivalent: P10. P8 is choosing a
   place, as on the web: nothing on the Mac starts a trip.
 - Not measured: signing in by email, which waits for a person; the Dock icon
   and focus a window brings; the click on the menu bar item itself, as the

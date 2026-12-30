@@ -1,4 +1,4 @@
-import { t } from '/account/dom.js';
+import { sgtDate, t } from '/account/dom.js';
 import { haversineM } from '/account/profile.js';
 
 export const REFRESH_MS = 30_000;
@@ -54,3 +54,10 @@ export function refreshAgain(sent, fresh, sentAt = Date.now()) {
   if (!fresh || fresh === sent || (fresh.accuracy || 0) > FIX_MAX_ACC_M) return false;
   return !isUsable(sent, sentAt) || haversineM(sent.lat, sent.lon, fresh.lat, fresh.lon) > FIX_MOVED_M;
 }
+
+export const LAST_MINUTE = 23 * 60 + 59;
+const SOON_MIN = 30;
+export const minuteOf = (ms) => Math.floor(ms / 60_000 + 8 * 60) % 1_440;
+export const suggestedMinute = (now) => Math.min(LAST_MINUTE, Math.ceil((minuteOf(now) + SOON_MIN) / 5) * 5);
+export const hhmmOf = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+export const minuteToday = (min, now) => Date.parse(`${sgtDate(now)}T${hhmmOf(min)}:00+08:00`);

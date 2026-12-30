@@ -248,34 +248,31 @@ struct SetupPage<Content: View>: View {
     @AccessibilityFocusState private var titleFocused: Bool
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.largeTitle.bold())
-                        .foregroundStyle(Color.ink)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(Color.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($titleFocused)
+                    .padding(.bottom, sub == nil ? 20 : 6)
+                    .arrives(0)
+                if let sub {
+                    Text(sub)
+                        .font(.body)
+                        .foregroundStyle(Color.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($titleFocused)
-                        .padding(.bottom, sub == nil ? 20 : 6)
-                        .arrives(0)
-                    if let sub {
-                        Text(sub)
-                            .font(.body)
-                            .foregroundStyle(Color.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, 20)
-                            .arrives(1)
-                    }
-                    content
-                    if let message = model.message { SetupMessage(text: message).accessibilityIdentifier("setup.message") }
-                    if let failure = model.accountFailure { SetupAccountFailed(model: model, failure: failure) }
+                        .padding(.bottom, 20)
+                        .arrives(1)
                 }
-                .column(gutter: 20)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
+                content
+                if let message = model.message { SetupMessage(text: message).accessibilityIdentifier("setup.message") }
+                if let failure = model.accountFailure { SetupAccountFailed(model: model, failure: failure) }
             }
-            .environment(\.setupScroll, proxy)
+            .column(gutter: 20)
+            .padding(.top, 14)
+            .padding(.bottom, 24)
         }
         .opacity(model.slowToLeave != nil ? 0.4 : 1)
         .disabled(model.slowToLeave != nil)
@@ -343,12 +340,20 @@ private struct SetupBar: View {
 
     var body: some View {
         let step = model.step
-        let pending = model.linkPending
+        let pending = step == 1 && model.linkPending
         let last = step == OnboardingModel.steps - 1
-        let later = step == 0 ? model.homeStops.isEmpty : step == 1 && model.classes.isEmpty && !pending
+        let later = step == 0 ? model.homeStops.isEmpty : step == 1 && model.classes.isEmpty && model.share == nil && !pending
         let leaving = model.slowToLeave == .last
-        let label =
-            later ? L("I'll do this later") : !last ? L("Continue") : leaving ? L("Starting…") : L("Start using terminus")
+        let label: String =
+            if later {
+                L("I'll do this later")
+            } else if pending {
+                model.importing ? L("Importing…") : L("Import")
+            } else if last {
+                leaving ? L("Starting…") : L("Start using terminus")
+            } else {
+                L("Continue")
+            }
         HStack(spacing: 8) {
             if model.canGoBack {
                 SetupBack(model: model)
@@ -359,20 +364,20 @@ private struct SetupBar: View {
                 guard model.taps.taken() else { return }
                 if last {
                     model.finish()
-                } else if step == 1, pending {
+                } else if pending {
                     Task { await model.importAndContinue() }
                 } else {
                     model.next()
                 }
             } label: {
                 HStack(spacing: 8) {
-                    if leaving || (step == 1 && pending && model.importing) { ProgressView().tint(Color.onBrand) }
+                    if leaving || (pending && model.importing) { ProgressView().tint(Color.onBrand) }
                     Text(label).contentTransition(.opacity)
                 }
                 .animation(Motion.ease(200), value: label)
             }
             .buttonStyle(SetupNextStyle(quiet: later))
-            .disabled(!later && step == 1 && model.importing)
+            .disabled(step == 1 && model.importing)
             .accessibilityIdentifier(later ? "setup.later" : "setup.next")
         }
         .frame(minHeight: 52)
@@ -480,14 +485,5 @@ struct SetupTwoColumns<Item: Hashable, Cell: View>: View {
                 }
             }
         }
-    }
-}
-
-private struct SetupScrollKey: EnvironmentKey { static var defaultValue: ScrollViewProxy? { nil } }
-
-extension EnvironmentValues {
-    var setupScroll: ScrollViewProxy? {
-        get { self[SetupScrollKey.self] }
-        set { self[SetupScrollKey.self] = newValue }
     }
 }

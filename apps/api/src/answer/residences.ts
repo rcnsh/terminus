@@ -70,6 +70,7 @@ export interface NearStop {
   stop: Stop;
   distM: number;
   footM: number;
+  homeExtraM?: number;
 }
 
 export interface HomeWalk {
@@ -85,16 +86,24 @@ export function residenceStops(lat: number, lon: number, byCode: Map<string, Sto
         .filter(([code]) => home.stops.includes(code))
         .map(([, m]) => m)
     : [];
-  const extraM = home && homeM.length ? home.m - Math.min(...homeM) : 0;
+  const nearestM = homeM.length ? Math.min(...homeM) : undefined;
+  const extraM = home && nearestM !== undefined ? home.m - nearestM : 0;
   const out: NearStop[] = [];
   for (const [code, metres] of Object.entries(r[1].stops)) {
     const stop = byCode.get(code);
     if (!stop) continue;
     const foot = Math.max(metres + extraM, footM(lat, lon, stop));
-    out.push({ stop, distM: haversineM(lat, lon, stop.lat, stop.lon), footM: foot });
+    const homeExtraM = nearestM === undefined ? undefined : metres - nearestM;
+    out.push({ stop, distM: haversineM(lat, lon, stop.lat, stop.lon), footM: foot, homeExtraM });
     const opp = stop.opposite ? byCode.get(stop.opposite) : undefined;
     if (opp && !r[1].stops[opp.code]) {
-      out.push({ stop: opp, distM: haversineM(lat, lon, opp.lat, opp.lon), footM: foot + stopFootM(stop, opp) });
+      const crossing = stopFootM(stop, opp);
+      out.push({
+        stop: opp,
+        distM: haversineM(lat, lon, opp.lat, opp.lon),
+        footM: foot + crossing,
+        homeExtraM: homeExtraM === undefined ? undefined : homeExtraM + crossing,
+      });
     }
   }
   return out.length ? out.sort((a, b) => a.footM - b.footM) : null;

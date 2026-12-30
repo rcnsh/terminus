@@ -114,6 +114,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -742,5 +746,6 @@
     "title": "R2 · 09:06",
     "heading": "去 LT3",
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

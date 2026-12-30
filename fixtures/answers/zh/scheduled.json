@@ -54,6 +54,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -446,5 +450,6 @@
     "title": "A1 · 约 09:11",
     "heading": "去 KR MRT",
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

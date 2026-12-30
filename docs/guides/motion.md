@@ -48,4 +48,7 @@ Try Back mid-transition, double-tap Continue and change the selected stop
 while the sheet closes. Repeat with reduced motion. Setup cuts directly
 on the web and Android and may cross-fade on iPhone. On phones, pressing
 a control should no longer shrink it. Use the [iPhone debug options](development.md#run-a-client)
-to slow down a recording.
+to slow down a recording. `agent-device record` saves to the current
+folder, and its iPhone videos can drop time around a launch, so judge
+timing from logged frame times. On Android halve the emulator's
+resolution before recording.

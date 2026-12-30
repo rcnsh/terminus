@@ -38,7 +38,7 @@ The same answer on your home screen, in your menu bar and on the web, in light o
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/knows-dark.webp">
-  <img alt="Three cards. Follows your timetable: import from NUSMods once a semester; the week before the next one starts, it reminds you. It knows teaching weeks, recess, exams and public holidays, and sends you home in long gaps. Leave at the right time: the latest bus that still gets you there, with walks along campus paths at your pace. The right side of the road: the stop going your way, even when the one across the road is closer. Inside your hall, only the stops you can walk to. Or check any stop with one tap." src="docs/readme/knows-light.webp" width="100%">
+  <img alt="Three cards. Follows your timetable: import from NUSMods once a semester; the week before the next one starts, it reminds you. It knows teaching weeks, recess, exams and public holidays. Tap Home when you’re ready to head back. Leave at the right time: the latest bus that still gets you there, with walks along campus paths at your pace. The right side of the road: the stop going your way, even when the one across the road is closer. Inside your hall, only the stops you can walk to. Or check any stop with one tap." src="docs/readme/knows-light.webp" width="100%">
 </picture>
 
 ### And a map of campus
@@ -62,7 +62,7 @@ On Android, the web and the Mac (in a window of its own): every bus route in its
 
 To use one timetable on several devices, open **Settings**, then **Devices**, choose **Add a device** and type its code on the other one. Up to five devices and browsers can share it.
 
-It updates through the day and goes quiet in the evening. The Android and web apps have five tabs: **Now** (the card and your places), **Nearby** (every bus at the stops around you), **Stops** (your pinned stops, any stop's buses live, and each service's line), **Map** and **Settings**. The Mac's menu bar shows your next trip, Nearby and your places, with Map and Settings in their own windows.
+It updates through the day and goes quiet in the evening. The phone and web apps have four tabs, **Now** (the card and your places), **Buses** (nearby arrivals, pinned stops and a search for any stop or service), **Map** and **Settings**. The Mac's menu bar shows your next trip, Nearby and your places, with Map and Settings in their own windows.
 
 <details>
 <summary><b>Installing outside the app stores</b></summary>

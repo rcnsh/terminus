@@ -30,7 +30,8 @@ private let whole = [morning, gapHome, afternoon, home]
     private func answer(_ name: String) throws -> Data { try Data(contentsOf: fixtures.appendingPathComponent("answers/\(name).json")) }
 
     private func list(without gone: [String] = [], date: String? = nil, retitled: String? = nil) throws -> Data {
-        var day = try XCTUnwrap(JSONSerialization.jsonObject(with: answer("day")) as? [String: Any])
+        var day = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("kept-3.12/day.json"))) as? [String: Any])
         var items = try XCTUnwrap(day["items"] as? [[String: Any]]).filter { !gone.contains($0["key"] as! String) }
         if let retitled { for i in items.indices where items[i]["key"] as? String == retitled { items[i]["title"] = "Newer" } }
         day["items"] = items
@@ -865,24 +866,20 @@ private let whole = [morning, gapHome, afternoon, home]
     }
 
     func testTheCardOfAnEarlierPressDoesNotReplaceALaterOnes() async throws {
-        let (step, once) = ("POST /api/me/step", "POST /api/me/once")
-        for press in ["another removal", "an undo", "a skipped day", "another bus", "a later leaving time"] {
+        let step = "POST /api/me/step"
+        for press in ["another removal", "an undo", "a skipped day", "another bus"] {
             let app = try await today()
-            for line in [step, once, FakeServer.next] { FakeServer.hold(line) }
-            defer { for line in [step, once, FakeServer.next] { FakeServer.release(line) } }
+            for line in [step, FakeServer.next] { FakeServer.hold(line) }
+            defer { for line in [step, FakeServer.next] { FakeServer.release(line) } }
             try await remove(morning, from: app)
             var line = signal
             switch press {
             case "another removal": try await remove(afternoon, from: app)
             case "an undo": await undo(on: app)
             case "a skipped day": await self.press(away, on: app)
-            case "another bus":
+            default:
                 line = step
                 app.choose(nil, trip: gapHome)
-            default:
-                line = once
-                app.target = .place(key: "home")
-                Task { await app.goLater(atMin: 900) }
             }
             await out(line, line == signal ? 2 : 1)
             await release(line, newest(line), say: card("LATER"))
@@ -1228,7 +1225,8 @@ private let whole = [morning, gapHome, afternoon, home]
     }
 
     func testAClassGoesBackBeforeTheOneItClashesWith() throws {
-        var day = try XCTUnwrap(JSONSerialization.jsonObject(with: answer("day")) as? [String: Any])
+        var day = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("kept-3.12/day.json"))) as? [String: Any])
         let first = try XCTUnwrap((day["items"] as? [[String: Any]])?.first { $0["key"] as? String == afternoon })
         var second = first
         second["key"] = "4:840:AS6"

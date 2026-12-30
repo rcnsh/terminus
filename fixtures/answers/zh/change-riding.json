@@ -25,6 +25,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -124,5 +128,6 @@
     "title": "在 R2 上",
     "heading": "下一节课 · GEH1001 @ CG",
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

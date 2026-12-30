@@ -177,17 +177,6 @@ private struct DayGroup: View {
                 }
             }
             .padding(16)
-            GroupDivider()
-            SettingRow(label: L("Go home in gaps longer than")) {
-                let h = profile.gapHours
-                SettingsStepper(
-                    text: h == 1 ? L("1 hour") : L("%@ hours", h.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(h))" : "\(h)"),
-                    less: L("Half an hour shorter"), more: L("Half an hour longer"),
-                    canLess: h > 0.5, canMore: h < 12,
-                    onLess: { model.edit(as: .partOfRun) { $0.gapHours -= 0.5 } },
-                    onMore: { model.edit(as: .partOfRun) { $0.gapHours += 0.5 } }
-                )
-            }
         }
     }
 }

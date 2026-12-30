@@ -130,7 +130,8 @@ async function feed(input, init = {}) {
     const timetable = [
       lesson('Laboratory', 'Monday', '1000', 'COM3-0120'),
       lesson('Tutorial', 'Tuesday', '1400', 'E-Learn_C'),
-      lesson('Lecture', 'Wednesday', '0900', 'DUKENUS'),
+      lesson('Lecture', 'Wednesday', '0900', mod[1].startsWith('GMS') ? 'DUKE-04-18' : 'LT19'),
+      { ...lesson('Seminar-Style Module Class', 'Thursday', '1100', 'E-Hybrid_B'), weeks: [3, 4, 5] },
     ];
     return Response.json({ semesterData: [1, 2, 3, 4].map((semester) => ({ semester, timetable })) });
   }

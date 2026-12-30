@@ -1,9 +1,12 @@
 package sh.rcn.terminus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -26,23 +29,27 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import sh.rcn.terminus.HOME_PLACE
 import sh.rcn.terminus.L
+import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
-import sh.rcn.terminus.SearchRank
 import sh.rcn.terminus.Target
-import sh.rcn.terminus.rankDestinations
+import sh.rcn.terminus.elsewhereResults
 
 @Composable
-internal fun Search(state: UiState, vm: MainViewModel, open: Boolean, onClose: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, edit: TripEdit, onEdit: (TripEdit) -> Unit) {
+    val open = edit.open
+    var to by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    BackHandler(enabled = open && LocalTabCurrent.current, onBack = onClose)
+    BackHandler(enabled = open && LocalTabCurrent.current) { onEdit(edit.back()) }
     val keys = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     var closed by remember { mutableStateOf(false) }
-    LaunchedEffect(open) {
+    LaunchedEffect(open, edit.end) {
         if (open) {
-            if (closed) query = ""
+            if (closed) to = ""
+            if (closed || edit.end == TripEnd.To) from = ""
             closed = false
             vm.loadDestinations()
             focus.requestFocus()
@@ -51,16 +58,32 @@ internal fun Search(state: UiState, vm: MainViewModel, open: Boolean, onClose: (
             if (typing) keys.clearFocus()
         }
     }
+    val field = Modifier.focusRequester(focus).onFocusChanged { typing = it.hasFocus }
     Column(Modifier.outOfReach(!open).padding(top = 12.dp)) {
-        SearchField(
-            state,
-            vm,
-            query,
-            query.trim(),
-            { query = it },
-            Modifier.focusRequester(focus).onFocusChanged { typing = it.hasFocus },
-            onPicked = onClose,
-        )
+        when (edit.end) {
+            TripEnd.To ->
+                SearchField(state, vm, profile, R.string.trip_to, to, { to = it }, field) {
+                    vm.search(it, edit.from)
+                    onEdit(edit.closed())
+                }
+            TripEnd.From -> {
+                val pick = { start: Target.End? ->
+                    if (!edit.choosingTo) vm.startFrom(start)
+                    onEdit(edit.picked(start))
+                }
+                SearchField(
+                    state,
+                    vm,
+                    profile,
+                    R.string.trip_from,
+                    from,
+                    { from = it },
+                    field,
+                    automatic = edit.from?.let { { pick(null) } },
+                    onPick = pick,
+                )
+            }
+        }
     }
 }
 
@@ -68,12 +91,15 @@ internal fun Search(state: UiState, vm: MainViewModel, open: Boolean, onClose: (
 private fun SearchField(
     state: UiState,
     vm: MainViewModel,
+    profile: ProfileDoc?,
+    @StringRes label: Int,
     query: String,
-    q: String,
     setQuery: (String) -> Unit,
     modifier: Modifier,
-    onPicked: () -> Unit,
+    automatic: (() -> Unit)? = null,
+    onPick: (Target.End) -> Unit,
 ) {
+    val q = query.trim()
     val walkSpeed = state.answer?.walkSpeedMs ?: 1.3
     OutlinedTextField(
         value = query,
@@ -81,13 +107,19 @@ private fun SearchField(
             setQuery(it)
             vm.loadDestinations()
         },
-        label = { Text(stringResource(R.string.go_somewhere_else)) },
+        label = { Text(stringResource(label)) },
         placeholder = { Text(stringResource(R.string.search_placeholder)) },
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
     )
-    if (q.isEmpty()) return
-    val matches = remember(state.destinations, q) { SearchRank.grouped(rankDestinations(state.destinations, q)) { it.kind } }
+    if (q.isEmpty()) {
+        if (automatic != null) Result(stringResource(R.string.automatic_start), state.automaticStart, automatic)
+        if (state.places.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
+        for (p in state.places) Result(p.label, null) { onPick(Target.SavedPlace(p.key)) }
+        return
+    }
+    val (saved, matches) =
+        remember(state.places, profile, state.destinations, q) { elsewhereResults(state.places, profile, state.destinations, q) }
     val stopName = { code: String -> state.destinations.firstOrNull { it.kind == "stop" && it.code == code }?.label ?: code }
     val groups =
         mapOf(
@@ -97,7 +129,18 @@ private fun SearchField(
             "room" to stringResource(R.string.group_rooms),
         )
     Column {
-        if (matches.isEmpty() && state.destinations.isNotEmpty()) {
+        if (saved.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
+        for ((place, destinations) in saved) {
+            val names = destinations.joinToString(L.s(R.string.or_list)) { it.label }
+            val detail =
+                when {
+                    names.isEmpty() || names == place.label -> stringResource(R.string.favourite)
+                    place.key == HOME_PLACE || destinations.first().kind == "landmark" -> names
+                    else -> stringResource(R.string.stop_suffix, names)
+                }
+            Result(place.label, detail) { onPick(Target.SavedPlace(place.key)) }
+        }
+        if (saved.isEmpty() && matches.isEmpty() && state.destinations.isNotEmpty()) {
             Text(
                 stringResource(R.string.search_none),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -108,12 +151,7 @@ private fun SearchField(
         for (d in matches) {
             if (d.kind != group) {
                 group = d.kind
-                Text(
-                    groups[d.kind].orEmpty().uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
-                )
+                GroupHeading(groups[d.kind].orEmpty())
             }
             val meta =
                 when (d.kind) {
@@ -128,18 +166,29 @@ private fun SearchField(
                             d.walkM?.let { append(L.s(R.string.min_walk_comma, maxOf(1, Math.round(it / walkSpeed / 60).toInt()))) }
                         }
                 }
-            Column(
-                Modifier.fillMaxWidth()
-                    .clickable(role = Role.Button) {
-                        vm.select(Target.Code(d.code, if (d.kind == "stop" || d.kind == "landmark") d.label else d.code))
-                        onPicked()
-                    }
-                    .padding(vertical = 10.dp)
-            ) {
-                Text(d.label)
-                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            HorizontalDivider()
+            Result(d.label, meta) { onPick(Target.Code(d.code, if (d.kind == "stop" || d.kind == "landmark") d.label else d.code)) }
         }
     }
+}
+
+@Composable
+private fun GroupHeading(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
+    )
+}
+
+@Composable
+private fun Result(label: String, meta: String?, onPick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onPick).heightIn(min = 48.dp).padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(label)
+        if (meta != null) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    HorizontalDivider()
 }

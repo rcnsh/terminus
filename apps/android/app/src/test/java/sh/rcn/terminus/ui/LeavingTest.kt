@@ -11,7 +11,7 @@ import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.Target
 
 class LeavingTest {
-    private val day = DayPlan.parse(JSONObject(File("../../../fixtures/answers/day.json").readText()))
+    private val day = DayPlan.parse(JSONObject(File("../../../fixtures/kept-3.12/day.json").readText()))
     private val rows = day.items
     private val open = UiState(day = day)
 

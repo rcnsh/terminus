@@ -39,6 +39,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -126,5 +130,6 @@
     "title": "P · ~09:42",
     "heading": "Next class · GEH1001 @ CG",
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

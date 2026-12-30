@@ -96,6 +96,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -185,5 +189,6 @@
     "title": "Walk · 3 min",
     "heading": "Next class · CS2030 @ COM1",
     "remindAt": "2026-08-27T01:48:32Z"
-  }
+  },
+  "searchFrom": "Current location"
 }

@@ -79,6 +79,7 @@ internal fun WherePicker(
     picked: Destination?,
     pinned: List<Destination> = emptyList(),
     enabled: Boolean = true,
+    supportingText: (@Composable () -> Unit)? = null,
     timetableRow: (@Composable (Destination) -> Unit)? = null,
     folds: Boolean = false,
     onPick: (Destination?) -> Unit,
@@ -96,6 +97,7 @@ internal fun WherePicker(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+    supportingText?.invoke()
     if (picked != null) return
     val (top, rest) = whereResults(destinations, pinned, query)
     if (top.isEmpty() && rest.isEmpty() && query.isBlank()) return
@@ -149,7 +151,6 @@ internal fun WherePicker(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TimeButton(
     label: String,
@@ -163,34 +164,40 @@ internal fun TimeButton(
     LineButton(onClick = { open = true }, modifier = modifier) {
         Text(if (minutes == null) label else listOf(label, minuteClock(minutes, h12)).filter { it.isNotEmpty() }.joinToString(" "))
     }
-    if (open) {
-        val m = remember { minutes ?: initial() }
-        val state = rememberTimePickerState(initialHour = m / 60, initialMinute = m % 60, is24Hour = !h12)
-        AlertDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        open = false
-                        onPick(state.hour * 60 + state.minute)
-                    }
-                ) {
-                    Text(stringResource(R.string.ok))
-                }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.cancel)) } },
-            text = {
-                TimePicker(
-                    state,
-                    colors =
-                        TimePickerDefaults.colors(
-                            periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                )
-            },
-        )
-    }
+    if (open) TimeDialog({ minutes ?: initial() }, { open = false }, onPick = onPick)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TimeDialog(initial: () -> Int, onClose: () -> Unit, allows: (Int) -> Boolean = { true }, onPick: (Int) -> Unit) {
+    val h12 = hour12(LocalContext.current)
+    val m = remember { initial() }
+    val state = rememberTimePickerState(initialHour = m / 60, initialMinute = m % 60, is24Hour = !h12)
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(
+                enabled = allows(state.hour * 60 + state.minute),
+                onClick = {
+                    onClose()
+                    onPick(state.hour * 60 + state.minute)
+                },
+            ) {
+                Text(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            TimePicker(
+                state,
+                colors =
+                    TimePickerDefaults.colors(
+                        periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+            )
+        },
+    )
 }
 
 internal fun minuteClock(min: Int, h12: Boolean): String = if (h12) hhmm12(min) else hhmm(min)

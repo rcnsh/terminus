@@ -47,9 +47,12 @@ test('saved settings name the hall or college and the pinned stops, and favourit
 test('the check for being at home says what is kept of it', () => {
   assert.match(
     entry(POLICY.en, 'Your location.'),
-    /which residence that check finds is never stored, only that you've arrived when your next trip is home/,
+    /which residence that check finds is never stored, only that you've arrived home after a class or commitment or on a trip home you requested/,
   );
-  assert.match(entry(POLICY.zh, '你的位置。'), /检查得出的是哪个宿舍从不保存，如果下一次行程是回家，只保留你已到达/);
+  assert.match(
+    entry(POLICY.zh, '你的位置。'),
+    /检查得出的是哪个宿舍从不保存，只保留你在课程或活动结束后，或主动查询回家路线时已到家的记录/,
+  );
 });
 
 test('what is kept from a location covers the stop and bus, arriving, being on the bus and the walk to the stop', () => {

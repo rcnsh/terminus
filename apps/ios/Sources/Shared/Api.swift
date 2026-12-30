@@ -113,13 +113,24 @@ struct Api: Sendable {
     }
 
     func next(
-        _ target: Target, lat: Double?, lon: Double?, acc: Double? = nil, seen: ((HTTPURLResponse) -> Void)? = nil
+        _ target: Target, lat: Double?, lon: Double?, acc: Double? = nil, search: SearchOptions = .init(),
+        seen: ((HTTPURLResponse) -> Void)? = nil
     ) async throws -> NextAnswer {
-        var q = Self.coords(lat, lon, acc)
+        var q = target == .plan || search.origin == nil ? Self.coords(lat, lon, acc) : []
         switch target {
         case .plan: break
         case .place(let key): q.append(URLQueryItem(name: "place", value: key))
         case .code(let code, _): q.append(URLQueryItem(name: "to", value: code))
+        }
+        if target != .plan {
+            switch search.origin {
+            case .place(let key): q.append(URLQueryItem(name: "fromPlace", value: key))
+            case .code(let code, _): q.append(URLQueryItem(name: "from", value: code))
+            default: break
+            }
+            if let by = search.arriveBy {
+                q.append(URLQueryItem(name: "arriveBy", value: String(Int64(by.timeIntervalSince1970) / 60 * 60_000)))
+            }
         }
         let asked = Date()
         return try NextAnswer.decode(try await send("GET", "/api/me/next", query: q + Self.h12, seen: seen), asked: asked)
@@ -147,22 +158,6 @@ struct Api: Sendable {
         let asked = Date()
         return try NextAnswer.decode(
             try await send("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
-    }
-
-    func once(_ target: Target, atMin: Int, lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> NextAnswer {
-        var body: [String: Any] = ["atMin": atMin]
-        switch target {
-        case .plan: break
-        case .place(let key): body["place"] = key
-        case .code(let code, let label):
-            body["to"] = code
-            body["label"] = label
-        }
-        let asked = Date()
-        return try NextAnswer.decode(
-            try await send(
-                "POST", "/api/me/once", query: Self.coords(lat, lon, acc) + Self.h12, json: try JSONSerialization.data(withJSONObject: body)
-            ), asked: asked)
     }
 
     func day(lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> (DayPlan, Data, lang: String) {
@@ -389,7 +384,8 @@ struct Api: Sendable {
             throw ApiError(
                 status: status,
                 message: status == 426
-                    ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment.")
+                    ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment."),
+                missingPlaces: o?["missingPlaces"] as? [String] ?? []
             )
         }
         if token != nil, Outdated.gated(method, path) { Outdated.served() }

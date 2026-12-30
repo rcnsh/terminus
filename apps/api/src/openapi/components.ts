@@ -886,19 +886,38 @@ export function components(): Record<string, unknown> {
           },
         },
       },
+      WeekRule: {
+        oneOf: [
+          { type: 'array', maxItems: 20, items: { type: 'integer', minimum: 1, maximum: 20 } },
+          {
+            type: 'object',
+            required: ['start', 'end'],
+            properties: {
+              start: { type: 'string', format: 'date' },
+              end: { type: 'string', format: 'date' },
+              weekInterval: { type: 'integer', minimum: 1, maximum: 10 },
+              weeks: { type: 'array', maxItems: 30, items: { type: 'integer', minimum: 1, maximum: 30 } },
+            },
+          },
+        ],
+      },
       Unresolved: {
         type: 'object',
-        description: 'A class whose venue matched no stop, with its time so it can be placed by hand.',
+        description: 'A class whose venue matched no nearby stop.',
+        required: ['module', 'venue', 'day', 'arriveByMin'],
+        example: { module: 'FE5214', venue: 'E-Hybrid_B', day: 3, arriveByMin: 540, endMin: 600, weeks: [3, 4, 5] },
         properties: {
           module: { type: 'string' },
+          weeks: { $ref: '#/components/schemas/Class/properties/weeks' },
           venue: { type: 'string' },
           day: { type: 'integer', minimum: 0, maximum: 6 },
           arriveByMin: { type: 'integer' },
           endMin: { type: 'integer' },
+          skipped: { type: 'boolean', enum: [true], description: 'In the profile only. The student chose to skip this lesson.' },
           offCampus: {
             type: 'boolean',
             enum: [true],
-            description: 'The room is far from every stop (Duke-NUS, the hospital): no shuttle goes there. Absent otherwise.',
+            description: 'The mapped walk exceeds 1,500 m. Known locations outside the network are excluded before matching.',
           },
         },
       },
@@ -922,20 +941,31 @@ export function components(): Record<string, unknown> {
             description:
               'The NUSMods room, such as `COM1-0212`. Longer is cut to 40 characters (UTF-16 units), leaving out a character the cut would split.',
           },
+          chosenStop: {
+            type: 'boolean',
+            enum: [true],
+            example: true,
+            description:
+              'For imported lessons, send true when the rider picks a stop. The server keeps an explicit choice even if it matches the current or a previous venue default.',
+          },
           weeks: {
             description:
               'From NUSMods: the teaching weeks the class runs in, or the dates it runs between (real dates, `start` not after `end`; every `weekInterval` weeks, or only the `weeks` of the range counted from `start`). ' +
               'Absent: every teaching week of the semester in `term`. A class in `manual`, entered by hand, runs every week whatever this says.',
             oneOf: [
-              { type: 'array', maxItems: 20, items: { type: 'integer', minimum: 1, maximum: 20 } },
+              { $ref: '#/components/schemas/WeekRule' },
               {
                 type: 'object',
-                required: ['start', 'end'],
+                required: ['anyOf'],
+                description:
+                  'The same lesson has several schedules. It runs on any matching schedule. A null entry means every teaching week.',
+                example: { anyOf: [[1, 2], { start: '2026-10-05', end: '2026-10-26' }] },
                 properties: {
-                  start: { type: 'string', format: 'date' },
-                  end: { type: 'string', format: 'date' },
-                  weekInterval: { type: 'integer', minimum: 1, maximum: 10 },
-                  weeks: { type: 'array', maxItems: 30, items: { type: 'integer', minimum: 1, maximum: 30 } },
+                  anyOf: {
+                    type: 'array',
+                    minItems: 1,
+                    items: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/WeekRule' }] },
+                  },
                 },
               },
             ],
@@ -979,7 +1009,8 @@ export function components(): Record<string, unknown> {
             minimum: 0.5,
             maximum: 12,
             default: 2,
-            description: 'A gap between classes longer than this means going home in between.',
+            deprecated: true,
+            description: 'Kept for compatibility with older clients. Has no effect on planning.',
           },
           dayStartMin: {
             type: 'integer',
@@ -1028,7 +1059,7 @@ export function components(): Record<string, unknown> {
             default: [],
             items: { type: 'string' },
             description:
-              'Stops pinned to the Stops tab, in the order to show them: shuttle stop codes, or LTA’s five-digit code for a public stop of its own. Repeats are dropped.',
+              'Stops pinned in Buses, in the order to show them: shuttle stop codes, or LTA’s five-digit code for a public stop of its own. Repeats are dropped.',
           },
           homeWalkMin: {
             type: 'integer',
@@ -1053,6 +1084,13 @@ export function components(): Record<string, unknown> {
               'Clock times in answers and cards, 12-hour ("6:36 PM") or 24-hour ("18:36"). `auto` follows each request (`?h12=1` for 12-hour); `12` or `24` here overrides it, so every device shows the same.',
           },
           trips: { type: 'array', items: { $ref: '#/components/schemas/Class' }, description: 'From the NUSMods import.' },
+          unresolved: {
+            type: 'array',
+            maxItems: 100,
+            items: { $ref: '#/components/schemas/Unresolved' },
+            description:
+              'Lessons without stops, excluded from trips. Keep for later, mark skipped, clear the skip to restore, or move to trips with the chosen stop and original weeks in the same save.',
+          },
           manual: { type: 'array', items: { $ref: '#/components/schemas/Class' }, description: 'Entered by hand. Kept on re-import.' },
           places: {
             type: 'array',
@@ -1093,6 +1131,12 @@ export function components(): Record<string, unknown> {
               type: 'object',
               required: ['date', 'arriveByMin', 'to', 'label'],
               properties: {
+                home: {
+                  type: 'boolean',
+                  const: true,
+                  example: true,
+                  description: 'Set only for a trip to Home. A meeting at the same stop omits this.',
+                },
                 date: { type: 'string', format: 'date' },
                 arriveByMin: { type: 'integer', minimum: 0, maximum: 1439 },
                 to: { type: 'string' },
@@ -1205,7 +1249,7 @@ export function components(): Record<string, unknown> {
                     type: ['string', 'null'],
                     example: 'Next class · CS2030 @ COM1',
                     description:
-                      'The small line above the card, from `dest.why`: "Next class · X", "Long gap · Home", "Heading home" or "Going to X" (Chinese "下一节课 · X", "空档较长 · 回家", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. Null with no destination (`rest`, `free`).',
+                      'The small line above the card, from `dest.why`: "Next class · X", "Heading home" or "Going to X" (Chinese "下一节课 · X", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. Null with no destination (`rest`, `free`).',
                   },
                   remindAt: {
                     type: ['string', 'null'],
@@ -1637,6 +1681,11 @@ export function components(): Record<string, unknown> {
                   },
                 },
               },
+              searchFrom: {
+                type: ['string', 'null'],
+                description: 'Automatic origin label for Elsewhere, before any manual override. Null when a start is needed.',
+                example: 'COM 3',
+              },
               walkSpeedMs: {
                 type: 'number',
                 description:
@@ -1647,14 +1696,20 @@ export function components(): Record<string, unknown> {
                 properties: {
                   to: { type: 'string' },
                   label: { type: 'string' },
-                  why: { type: 'string', enum: ['class', 'home', 'gap-home', 'place'] },
+                  why: { type: 'string', enum: ['class', 'home', 'place'] },
                   place: {
                     type: 'boolean',
-                    description: 'With `why: class`: a one-off trip or a favourite at its usual time, planned like a class but not one.',
+                    description:
+                      'A one-off trip or a favourite at its usual time with `why: class`, or a search with an arrival deadline with `why: place`.',
                   },
                 },
               },
-              places: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, label: { type: 'string' } } } },
+              places: {
+                type: 'array',
+                description: 'Home when configured, followed by your favourites. Pass the key as `place`.',
+                example: [{ key: '_home', label: 'Home' }],
+                items: { type: 'object', properties: { key: { type: 'string' }, label: { type: 'string' } } },
+              },
               refreshAt: {
                 type: 'string',
                 format: 'date-time',
@@ -1761,6 +1816,11 @@ export function components(): Record<string, unknown> {
         required: ['error'],
         properties: {
           error: { type: 'string' },
+          missingPlaces: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'On a refused search, the requested favourite keys that no longer exist.',
+          },
           update: { type: 'boolean', description: 'True with a 426: the app must be updated before it is served again.' },
           otherAccount: {
             type: 'boolean',

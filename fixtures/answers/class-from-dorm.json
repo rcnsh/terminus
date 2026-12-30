@@ -132,6 +132,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -727,5 +731,6 @@
     "title": "D2 · 09:14",
     "heading": "Next class · GEA1000 @ UTown",
     "remindAt": "2026-08-27T01:30:35Z"
-  }
+  },
+  "searchFrom": "Current location"
 }

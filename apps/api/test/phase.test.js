@@ -15,7 +15,7 @@ import {
   tripPhase,
 } from '../src/answer/phase.ts';
 import { planOfLeave } from '../src/answer/plan.ts';
-import { HOME_GRACE_MS, tripEnd } from '../src/answer/trip.ts';
+import { tripEnd } from '../src/answer/trip.ts';
 import { cardFor } from '../src/answer/card.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { FROZEN_NOW } from './_stubs.mjs';
@@ -41,8 +41,8 @@ function fixtureFeed({ second = null, next = null } = {}) {
   };
 }
 
-function tripOf(answer, { bus = null, at = nowhere, home = null, classAtMs = null, fresh = answer } = {}) {
-  return { at, home, classAtMs, planned: async () => ({ fresh, answer, bus }) };
+function tripOf(answer, { bus = null, at = nowhere, classAtMs = null, fresh = answer } = {}) {
+  return { at, classAtMs, planned: async () => ({ fresh, answer, bus }) };
 }
 
 const phaseAt = async (trip, ms, look = fixtureFeed().look) => phaseOf((await tripPhase(trip, ms, look)).verdict);
@@ -83,22 +83,16 @@ test('at the stop before the leave-by, the card changes when the bus goes; the T
 
 test('a rule that throws at a later moment fails the call: it is not taken as a change', async () => {
   const now = FROZEN_NOW;
-  const homeByThrowingAfterFirstRead = () => {
-    let reads = 0;
-    return {
-      lastEndMs: now - 60 * MIN,
-      get homeBy() {
-        if (reads++ > 0) throw new TypeError('a bug');
-        return now + 30 * MIN;
-      },
-    };
-  };
-  await assert.rejects(
-    tripPhase(tripOf(leaveAt(now + 10 * MIN), { home: homeByThrowingAfterFirstRead() }), now, fixtureFeed().look),
-    TypeError,
-  );
-  const located = tripOf(leaveAt(now + 10 * MIN), { home: homeByThrowingAfterFirstRead(), at: { lat: pgp.lat + 0.01, lon: pgp.lon } });
-  await assert.rejects(tripPhase(located, now, fixtureFeed().look), TypeError, "with a location, the object's view from nowhere reads it");
+  let reads = 0;
+  const answer = leaveAt(now + 10 * MIN);
+  const trip = tripOf({
+    ...answer,
+    get arrived() {
+      if (reads++ > 0) throw new TypeError('a bug');
+      return false;
+    },
+  });
+  await assert.rejects(tripPhase(trip, now, fixtureFeed().look), TypeError);
 });
 
 test('a class trip is over LATE_GRACE_MIN after the class starts: the next trip is planned then', async () => {
@@ -256,11 +250,8 @@ const goldenTrips = fs
 const TRIPS = {
   quiet: (plan) => ({ bus: plan }),
   seen: (plan) => ({ bus: { ...plan, seen: true } }),
-  home: (plan, now) => ({
-    bus: plan,
-    home: { lastEndMs: now - 10 * MIN, homeBy: Date.parse(tripEnd(plan) ?? plan.board) + HOME_GRACE_MS },
-  }),
-  homeUnplanned: (plan, now) => ({ bus: plan, home: { lastEndMs: now - 10 * MIN } }),
+  unlocatedEstimate: (plan) => ({ bus: { ...plan, estimated: true, located: false } }),
+  reached: (plan) => ({ bus: plan, fresh: { arrived: true } }),
 };
 
 test('for every golden trip, the phase holds until changesAt and differs at it, with a location and without; and the object’s until wakesAt', async () => {

@@ -131,6 +131,35 @@ struct ProfileDoc: @unchecked Sendable {
     var trips: [ProfileTrip] { list("trips").map(ProfileTrip.init) }
     var manual: [ProfileTrip] { list("manual").map(ProfileTrip.init) }
 
+    var unplaced: [Unplaced] { list("unresolved").compactMap { Unplaced($0) } }
+
+    var skippedClasses: [Unplaced] { list("unresolved").compactMap { Unplaced($0, skipped: true) } }
+
+    mutating func restore(_ u: Unplaced) {
+        var rows = list("unresolved")
+        guard let i = rows.firstIndex(where: { Unplaced($0, skipped: true) == u }) else { return refused.formUnion(.classChanged) }
+        rows[i].removeValue(forKey: "skipped")
+        json["unresolved"] = rows
+    }
+
+    mutating func resolve(_ u: Unplaced, to: String?) {
+        var rows = list("unresolved")
+        guard let index = rows.firstIndex(where: { Unplaced($0) == u }) else { return refused.formUnion(.classChanged) }
+        if let to {
+            let row = rows.remove(at: index)
+            let room =
+                u.venue.uppercased().hasPrefix("E-HYBRID") ? u.venue : u.venue.split(separator: "-").first.map(String.init) ?? u.venue
+            var trip = ProfileTrip(
+                day: u.day, arriveByMin: u.arriveByMin, endMin: u.endMin, to: to, label: "\(u.module) @ \(room)", venue: u.venue
+            ).json
+            trip["weeks"] = row["weeks"]
+            json["trips"] = list("trips") + [trip]
+        } else {
+            rows[index]["skipped"] = true
+        }
+        json["unresolved"] = rows
+    }
+
     var classes: [ClassEntry] {
         let all =
             trips.enumerated().map { ClassEntry(imported: true, index: $0.offset, trip: $0.element) }
@@ -150,6 +179,7 @@ struct ProfileDoc: @unchecked Sendable {
         var l = list(c.list)
         guard let i = Self.find(c, in: l) ?? Self.find(c, in: l, atAnyStop: true) else { return refused.formUnion(.classChanged) }
         l[i]["to"] = to
+        if c.imported { l[i]["chosenStop"] = true }
         json[c.list] = l
     }
 
@@ -169,7 +199,10 @@ struct ProfileDoc: @unchecked Sendable {
     private static func find(_ c: ClassEntry, in l: [[String: Any]], atAnyStop: Bool = false) -> Int? {
         func same(_ o: [String: Any]) -> Bool {
             var t = ProfileTrip(o)
-            if atAnyStop { t.to = c.trip.to }
+            if atAnyStop {
+                t.to = c.trip.to
+                t.chosenStop = c.trip.chosenStop
+            }
             return t == c.trip
         }
         if l.indices.contains(c.index), same(l[c.index]) { return c.index }
@@ -305,11 +338,15 @@ struct ProfileTrip: Hashable, Sendable {
     var label: String
     var venue: String
     var weeks: [Int]?
+    var chosenStop = false
+    var weekRule: Data?
 
     var json: [String: Any] {
         var o: [String: Any] = ["day": day, "arriveByMin": arriveByMin, "to": to, "label": label, "venue": venue]
         if let endMin { o["endMin"] = endMin }
         if let weeks { o["weeks"] = weeks }
+        if let weekRule { o["weeks"] = try? JSONSerialization.jsonObject(with: weekRule) }
+        if chosenStop { o["chosenStop"] = true }
         return o
     }
 
@@ -327,7 +364,37 @@ extension ProfileTrip {
         label = o["label"] as? String ?? ""
         venue = o["venue"] as? String ?? ""
         weeks = o["weeks"] as? [Int]
+        chosenStop = o["chosenStop"] as? Bool ?? false
+        if let rule = o["weeks"] as? [String: Any] {
+            weekRule = try? JSONSerialization.data(withJSONObject: rule, options: .sortedKeys)
+        }
     }
+}
+
+struct Unplaced: Hashable, Identifiable, Sendable {
+    let module: String
+    let venue: String
+    let day: Int
+    let arriveByMin: Int
+    let endMin: Int?
+    let offCampus: Bool
+    var id: Self { self }
+
+    init?(_ row: [String: Any], skipped: Bool = false) {
+        guard (row["skipped"] as? Bool ?? false) == skipped, let module = row["module"] as? String, let venue = row["venue"] as? String,
+            let day = row["day"] as? Int, let start = row["arriveByMin"] as? Int
+        else { return nil }
+        self.module = module
+        self.venue = venue
+        self.day = day
+        arriveByMin = start
+        endMin = row["endMin"] as? Int
+        offCampus = row["offCampus"] as? Bool ?? false
+    }
+}
+
+func unplacedCount(_ n: Int) -> String {
+    n == 1 ? L("1 class needs a stop") : L("%@ classes need a stop", "\(n)")
 }
 
 struct ClassEntry: Identifiable, Hashable, Sendable {

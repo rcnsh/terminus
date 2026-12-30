@@ -133,6 +133,7 @@
             }
             renderNearby(to: dir, answer: answer)
             renderReopening(to: dir)
+            renderPlanner(to: dir)
         }
 
         private static let answers = URL(fileURLWithPath: #filePath)
@@ -248,6 +249,44 @@
                 for (name, m, now) in cases {
                     let view = Popover(model: m, startShown: true).environment(\.fixedNow, now)
                     writeBoth(view, hosted: true, to: dir, as: "reopen-\(name)\(zh ? "-zh" : "")")
+                }
+            }
+        }
+
+        static func renderPlanner(to dir: String) {
+            let now = parseISODate("2026-08-27T01:00:00Z")!
+            inBothLanguages { suffix in
+                let file = answers.appendingPathComponent((suffix.isEmpty ? "" : "zh/") + "place.json")
+                var o = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+                o["searchFrom"] = suffix.isEmpty ? "Current location" : "当前位置"
+                let card = try! JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: o))
+                let to = TripEnd.code("COM3", label: "COM 3")
+                let from = TripEnd.code("PGPR", label: "Prince George's Park Residences")
+                let by = now.addingTimeInterval(5_400)
+                @MainActor func model(_ trip: Trip?, answered: Bool = true, _ change: (AppModel) -> Void = { _ in }) -> AppModel {
+                    let m = showing(card, at: now)
+                    m.places = [Place(key: "mrt", label: "KR MRT"), Place(key: "gym", label: "Gym")]
+                    if let trip {
+                        m.target = Target(trip)
+                        if answered { m.answers[m.target] = card }
+                    }
+                    change(m)
+                    return m
+                }
+                let cases: [(String, AppModel)] = [
+                    ("to", model(nil) { $0.openSearch() }),
+                    ("from", model(nil) { $0.picking = .from }),
+                    ("automatic", model(Trip(to: to))),
+                    ("chosen", model(Trip(to: to, from: from, arriveBy: by))),
+                    ("change-from", model(Trip(to: to, from: .place(key: "mrt"))) { $0.picking = .newFrom }),
+                    (
+                        "refused",
+                        model(Trip(to: to, arriveBy: by), answered: false) { $0.searchError = L("Choose a later arrival time today.") }
+                    ),
+                ]
+                for (name, m) in cases {
+                    let view = Popover(model: m, startShown: true).environment(\.fixedNow, now)
+                    writeBoth(view, hosted: true, to: dir, as: "planner-\(name)\(suffix)")
                 }
             }
         }

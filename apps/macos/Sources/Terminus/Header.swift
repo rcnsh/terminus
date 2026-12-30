@@ -17,7 +17,7 @@ struct Header: View {
             )
             Ticking(every: 1) { now in
                 let l = lines(a, resting: resting, offline: offline, now: now)
-                if a == nil && !model.showNearby && offline == nil && model.answerError == nil {
+                if a == nil && !model.showNearby && offline == nil && model.answerError == nil && model.searchError == nil {
                     VStack(alignment: .leading, spacing: 3) {
                         SkeletonLine(font: .system(size: 12, weight: .medium), points: 120)
                         SkeletonLine(font: .system(size: 20, weight: .bold, design: .rounded), points: 170)
@@ -108,7 +108,7 @@ struct Header: View {
         } else if !resting, let text = status(a) {
             out.status = (dotColor(model.showNearby ? nil : a?.quality, failed: failed), text, text)
         }
-        if model.finding {
+        if model.finding, !model.startIsChosen {
             let finding = L("Finding where you are…")
             let after = { (s: String?) in [s, finding].compactMap { $0 }.joined(separator: " · ") }
             out.status = (out.status?.color ?? .gray, after(out.status?.text), after(out.status?.spoken))
@@ -118,7 +118,9 @@ struct Header: View {
     }
 
     private func big(_ a: NextAnswer?, old: Bool, now: Date) -> String {
-        guard let a else { return L("Checking…") }
+        guard let a else {
+            return model.searchError == nil ? L("Checking…") : model.target.trip.map { model.name(of: $0.to) } ?? L("Checking…")
+        }
         if a.isClassPlan, let leave = old ? a.card?.leaveBy : a.leaveHeadline(now: now) { return leave }
         return a.card?.title ?? a.label
     }

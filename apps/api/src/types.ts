@@ -116,7 +116,7 @@ export interface BusChange {
 }
 
 export type Mode = 'trip' | 'rest' | 'free';
-export type Why = 'class' | 'home' | 'gap-home' | 'place';
+export type Why = 'class' | 'home' | 'place';
 
 export interface Dest {
   to: string;
@@ -145,6 +145,7 @@ export interface MeAnswer extends Answer {
   refreshAt?: string;
   warning?: string | null;
   endWalk?: { s: number; inLeave: boolean };
+  walkTarget?: { name: string; lat: number; lon: number } | null;
   beforeClass?: true;
   walkSpeedMs?: number;
   upcoming?: import('./answer/card.ts').Upcoming | null;
@@ -317,6 +318,7 @@ export interface ResolveInput {
   originCode: string | null;
   preferStops?: string[];
   originWalkS?: number;
+  originAtStop?: boolean;
   originAlso?: string[];
   originWalkByStopS?: Record<string, number>;
   homeWalkS?: number;

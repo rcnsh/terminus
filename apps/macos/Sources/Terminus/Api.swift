@@ -26,6 +26,7 @@ struct NextAnswer: Decodable {
     let leave: Leave?
     let card: Card?
     let walkSpeedMs: Double?
+    let searchFrom: String?
     var raw: Data? = nil
     var refreshFailed = false
 
@@ -216,7 +217,8 @@ struct NextAnswer: Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, card, walkSpeedMs
+        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, card, walkSpeedMs,
+            searchFrom
     }
 
     init(from d: Decoder) throws {
@@ -235,6 +237,7 @@ struct NextAnswer: Decodable {
         leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
         card = try? c.decodeIfPresent(Card.self, forKey: .card)
         walkSpeedMs = try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)
+        searchFrom = (try? c.decodeIfPresent(String.self, forKey: .searchFrom)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var departure: Date? { departsAt.flatMap(parseISODate) }
@@ -493,6 +496,40 @@ enum Target: Hashable {
     case plan
     case place(key: String)
     case code(String, label: String)
+    case search(Trip)
+
+    init(_ trip: Trip) {
+        if trip.from != nil || trip.arriveBy != nil {
+            self = .search(trip)
+        } else {
+            switch trip.to {
+            case .place(let key): self = .place(key: key)
+            case .code(let code, let label): self = .code(code, label: label)
+            }
+        }
+    }
+
+    var trip: Trip? {
+        switch self {
+        case .plan: nil
+        case .place(let key): Trip(to: .place(key: key))
+        case .code(let code, let label): Trip(to: .code(code, label: label))
+        case .search(let trip): trip
+        }
+    }
+
+    var isSearch: Bool { if case .search = self { true } else { false } }
+}
+
+enum TripEnd: Hashable {
+    case place(key: String)
+    case code(String, label: String)
+}
+
+struct Trip: Hashable {
+    var to: TripEnd
+    var from: TripEnd?
+    var arriveBy: Date?
 }
 
 struct Campus: Decodable {
@@ -535,40 +572,36 @@ struct Campus: Decodable {
     }
 }
 
-struct Unplaced: Hashable {
-    let module: String
-    let venue: String
-    let day: Int
-    let arriveByMin: Int
-    let endMin: Int?
-    let offCampus: Bool
-}
-
 struct ImportResult {
     let profile: [String: Any]
     let classes: Int
-    let unplaced: [Unplaced]
+    let dropped: Int
+    let outsideNetwork: Int
     let missing: [String]
     let term: String
 
     init(_ o: [String: Any]) {
-        profile = o["profile"] as? [String: Any] ?? [:]
-        classes = (profile["trips"] as? [Any])?.count ?? 0
-        unplaced = (o["unresolved"] as? [[String: Any]] ?? []).map {
-            Unplaced(
-                module: $0["module"] as? String ?? "", venue: $0["venue"] as? String ?? "", day: $0["day"] as? Int ?? 1,
-                arriveByMin: $0["arriveByMin"] as? Int ?? 0, endMin: $0["endMin"] as? Int, offCampus: $0["offCampus"] as? Bool ?? false)
-        }
+        var doc = o["profile"] as? [String: Any] ?? [:]
+        if doc["unresolved"] == nil { doc["unresolved"] = o["unresolved"] }
+        profile = doc
+        classes = (doc["trips"] as? [Any])?.count ?? 0
+        outsideNetwork = o["outsideNetwork"] as? Int ?? 0
+        dropped = o["dropped"] as? Int ?? 0
         missing = o["missing"] as? [String] ?? []
         term = o["term"] as? String ?? ""
     }
 
     var summary: String {
-        classes == 1 ? L("Imported 1 class for %@.", term) : L("Imported %@ classes for %@.", "\(classes)", term)
+        if classes == 0 { return L("Timetable saved") }
+        return classes == 1 ? L("Imported 1 class for %@.", term) : L("Imported %@ classes for %@.", "\(classes)", term)
     }
 
-    var missingText: String? {
-        missing.isEmpty ? nil : L("NUSMods has no classes this semester for %@.", missing.joined(separator: ", "))
+    var notices: [String] {
+        var lines: [String] = []
+        if !missing.isEmpty { lines.append(L("NUSMods has no classes this semester for %@.", missing.joined(separator: ", "))) }
+        if dropped > 0 { lines.append(L("Some classes did not fit in your timetable.")) }
+        if outsideNetwork > 0 { lines.append(L("Outside the shuttle network: %@.", "\(outsideNetwork)")) }
+        return lines
     }
 }
 
@@ -811,13 +844,25 @@ struct Api {
     }
 
     func next(_ target: Target, lat: Double?, lon: Double?, acc: Double? = nil) async throws -> NextAnswer {
-        var q = Self.coords(lat, lon, acc)
-        switch target {
-        case .plan: break
+        try await answer("GET", "/api/me/next", query: Self.nextQuery(target, lat: lat, lon: lon, acc: acc) + Self.h12)
+    }
+
+    static func nextQuery(_ target: Target, lat: Double?, lon: Double?, acc: Double?) -> [URLQueryItem] {
+        guard let trip = target.trip else { return coords(lat, lon, acc) }
+        var q: [URLQueryItem]
+        switch trip.from {
+        case nil: q = coords(lat, lon, acc)
+        case .place(let key): q = [URLQueryItem(name: "fromPlace", value: key)]
+        case .code(let code, _): q = [URLQueryItem(name: "from", value: code)]
+        }
+        switch trip.to {
         case .place(let key): q.append(URLQueryItem(name: "place", value: key))
         case .code(let code, _): q.append(URLQueryItem(name: "to", value: code))
         }
-        return try await answer("GET", "/api/me/next", query: q + Self.h12)
+        if let by = trip.arriveBy {
+            q.append(URLQueryItem(name: "arriveBy", value: String(Int((by.timeIntervalSince1970 * 1000).rounded()))))
+        }
+        return q
     }
 
     func signal(_ action: CardAction) async throws -> NextAnswer {
@@ -917,19 +962,6 @@ struct Api {
 
     func me() async throws -> Me {
         try JSONDecoder().decode(Me.self, from: await send("GET", "/api/me"))
-    }
-
-    func once(_ target: Target, atMin: Int, lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> NextAnswer {
-        var body: [String: Any] = ["atMin": atMin]
-        switch target {
-        case .plan: break
-        case .place(let key): body["place"] = key
-        case .code(let code, let label):
-            body["to"] = code
-            body["label"] = label
-        }
-        return try await answer(
-            "POST", "/api/me/once", query: Self.coords(lat, lon, acc) + Self.h12, json: try JSONSerialization.data(withJSONObject: body))
     }
 
     func feedback(note: String, contact: String = "") async throws {
@@ -1053,6 +1085,7 @@ struct Api {
                 status: status,
                 message: status == 426
                     ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment."),
+                missingPlaces: o?["missingPlaces"] as? [String] ?? [],
                 retryAfter: retryAfterS(retryAfter)
             )
         }

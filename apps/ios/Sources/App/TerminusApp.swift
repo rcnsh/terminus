@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             if let t = env["TERMINUS_THEME"] { Shared.defaults.set(t, forKey: "theme") }
             if let n = env["TERMINUS_NEW_TO_NUS"] { NewToNus.on = n == "1" }
-            if env["TERMINUS_VIEW"] == "nearby" { AppModel.shared.tab = .nearby }
+            if env["TERMINUS_VIEW"] == "nearby" { AppModel.shared.showInBuses([], section: .nearby) }
             if env["TERMINUS_BENCH"] == "1" { DevBench.listen() }
         }
     }
@@ -99,8 +99,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         private static let signals: [String: @MainActor () -> Void] = [
             "sign-out": { AppModel.shared.signOut() },
             "tab-now": { open(.now) },
-            "tab-nearby": { open(.nearby) },
-            "tab-buses": { open(.buses) },
+            "tab-nearby": { buses(.nearby) },
+            "tab-buses": { buses(.nearby) },
             "tab-settings": { open(.settings) },
             "reload-widgets": {
                 Shared.lastAnswer = nil
@@ -110,6 +110,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 WidgetCenter.shared.reloadAllTimelines()
             },
         ]
+
+        private static func buses(_ section: BusSection) {
+            Timings.tapped(.buses, from: AppModel.shared.tab)
+            AppModel.shared.showInBuses([], section: section)
+        }
 
         private static func open(_ tab: MainTabs.Tab) {
             Timings.tapped(tab, from: AppModel.shared.tab)

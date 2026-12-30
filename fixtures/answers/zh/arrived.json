@@ -21,6 +21,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -63,5 +67,6 @@
     "title": "你已经在这里",
     "heading": "COM 3",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

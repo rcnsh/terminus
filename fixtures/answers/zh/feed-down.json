@@ -70,6 +70,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -373,5 +377,6 @@
     "title": "D2 · 暂无时间",
     "heading": "下一节课 · GEA1000 @ UTown",
     "remindAt": "2026-08-27T01:25:10Z"
-  }
+  },
+  "searchFrom": "PGP"
 }

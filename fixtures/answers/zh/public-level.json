@@ -89,6 +89,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -581,5 +585,6 @@
     "title": "A2 · 09:06",
     "heading": "去 Opp KR MRT",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

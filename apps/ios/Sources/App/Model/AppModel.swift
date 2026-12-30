@@ -105,6 +105,7 @@ final class AppModel {
         didSet { Shared.defaults.set(accountSince, forKey: "account.since") }
     }
 
+    private(set) var search = SearchOptions()
     var target: Target = .plan
     private(set) var answers: [Target: NextAnswer] = [:] {
         didSet {
@@ -136,7 +137,12 @@ final class AppModel {
         didSet {
             if fetchedAt != nil { dayPane.cardAnswered() }
             MapAhead.shared.freshCard(shown: freshCardShown)
-            if setupUnknown, fetchedAt != nil { Task { await refreshMe() } }
+            if setupUnknown, fetchedAt != nil {
+                Task { [session] in
+                    guard self.session == session, setupUnknown else { return }
+                    await refreshMe()
+                }
+            }
         }
     }
     private(set) var places: [Place] = []
@@ -189,7 +195,6 @@ final class AppModel {
         }
     }
 
-    var openBuses: [BusRoute]?
     var tab: MainTabs.Tab = .now {
         didSet {
             guard tab != oldValue else { return }
@@ -448,6 +453,7 @@ final class AppModel {
         opening = nil
         placed.drop()
         target = .plan
+        search = SearchOptions()
         if !keepingSetup { endSetup() }
         setupSaves = nil
         note = nil
@@ -456,7 +462,6 @@ final class AppModel {
         checkKeptTicket = false
         todayState.forgetAccount()
         KeptDay.forgetAccount()
-        openBuses = nil
         answers = [:]
         letCardGo?.cancel()
         leavingCard = nil
@@ -549,7 +554,7 @@ final class AppModel {
         } catch {}
     }
 
-    func select(_ picked: Target) {
+    func select(_ picked: Target, search options: SearchOptions = .init()) {
         var t = picked
         if case .code(_, let label) = picked, let p = places.first(where: { $0.label.caseInsensitiveCompare(label) == .orderedSame }) {
             t = .place(key: p.key)
@@ -559,7 +564,20 @@ final class AppModel {
         {
             setAdded(Array(([Added(code: code, label: label)] + added).prefix(Added.max)))
         }
+        showTarget(t, options)
+    }
+
+    private func showTarget(_ t: Target, _ options: SearchOptions) {
         dropEarlierDays()
+        let nextSearch = t == .plan ? SearchOptions() : options
+        if search != nextSearch || (search != SearchOptions() && t != target) {
+            placed.drop()
+            for changed in [target, t] where changed != .plan {
+                answers[changed] = nil
+                answeredAt[key(changed)] = nil
+            }
+            search = nextSearch
+        }
         holdCard(for: t)
         target = t
         error = nil
@@ -592,9 +610,13 @@ final class AppModel {
         }
     }
 
-    func showInBuses(_ pages: [BusRoute]) {
-        openBuses = pages
-        NotificationCenter.default.post(name: .openTab, object: MainTabs.Tab.buses)
+    func showInBuses(_ pages: [BusRoute], section: BusSection = .pinned) {
+        let buses = BusesModel.shared
+        buses.sync()
+        buses.section = section
+        buses.path = pages
+        buses.homeID += 1
+        tab = .buses
     }
 
     func removeAdded(_ a: Added) {
@@ -626,7 +648,14 @@ final class AppModel {
         checkToken()
         guard let token else { return }
         let load = CardLoad(token: token)
-        await placed.load(restart: restart, waiting ? .atOnce : .afterTheFix) { [self] place, turn in
+        if let by = search.arriveBy, by <= ServerClock.now {
+            placed.drop()
+            search.arriveBy = nil
+            answers[target] = nil
+            answeredAt[key(target)] = nil
+        }
+        await placed.load(restart: restart, search.origin != nil ? .withoutLocation : waiting ? .atOnce : .afterTheFix) {
+            [self] place, turn in
             await ask(load, from: place, turn)
         } settled: { [self] how in
             if how == .stayed(fixWithinGrace: true) { TripSync.keepPlace() }
@@ -653,10 +682,13 @@ final class AppModel {
         let gen = session
         let mine = todayState.askForCard()
         let check = WidgetStore.checking(token)
-        func isNews() -> Bool { gen == session && !Task.isCancelled && todayState.isNews(card: mine, for: t) }
+        let options = search
+        func isNews() -> Bool {
+            gen == session && !Task.isCancelled && (t == .plan || search == options) && todayState.isNews(card: mine, for: t)
+        }
         do {
             let a = try await Api(token: token).next(
-                t, lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: place?.acc)
+                t, lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: place?.acc, search: options)
             if gen == session { checkToken() }
             guard isNews() else { return }
             todayState.took(card: mine, for: t)
@@ -695,6 +727,17 @@ final class AppModel {
             if gen == session { rejected(token) }
         } catch {
             guard isNews(), !isSecond else { return }
+            if let e = error as? ApiError, e.status == 400, t == target, t != .plan, !e.missingPlaces.isEmpty {
+                func missing(_ end: Target?) -> Bool {
+                    if case .place(let key) = end { return e.missingPlaces.contains(key) }
+                    return false
+                }
+                if missing(t) || missing(options.origin) {
+                    places.removeAll { e.missingPlaces.contains($0.key) }
+                    showTarget(missing(t) ? .plan : t, SearchOptions(arriveBy: options.arriveBy))
+                    return
+                }
+            }
             switch error {
             case is CancellationError: return
             case let e as ApiError where e.updateRequired:
@@ -755,7 +798,9 @@ final class AppModel {
     func pull() async -> PullOutcome {
         let k = key(target)
         let start = Date()
-        if !Pull.shouldFetch(lastOK: answeredAt[k], now: start) { return .upToDate(nextInS: nil) }
+        if (search.arriveBy ?? .distantFuture) > ServerClock.now, !Pull.shouldFetch(lastOK: answeredAt[k], now: start) {
+            return .upToDate(nextInS: nil)
+        }
         await load()
         return (answeredAt[k] ?? .distantPast) >= start ? .updated : .failed
     }
@@ -856,6 +901,7 @@ final class AppModel {
                 if t == .plan {
                     applyPlan(a, from: mine)
                 } else {
+                    guard search == SearchOptions() else { return }
                     todayState.replacedCard(for: t)
                     answers[t] = a
                     places = a.places
@@ -978,23 +1024,6 @@ final class AppModel {
         keep(a)
         fetchedAt = Date()
         answeredAt["plan"] = Date()
-    }
-
-    func goLater(atMin: Int) async -> String? {
-        guard let token, target != .plan else { return nil }
-        let (gen, mine) = (session, pressed())
-        let loc = Locator.shared.known
-        do {
-            let a = try await Api(token: token).once(
-                target, atMin: atMin, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
-            guard gen == session else { return nil }
-            applyPlan(a, from: mine)
-            select(.plan)
-            await loadDay()
-            return nil
-        } catch {
-            return failureMessage(error, otherwise: L("Couldn't add it. Try again."))
-        }
     }
 
     func languageChanged() {

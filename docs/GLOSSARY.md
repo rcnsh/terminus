@@ -156,7 +156,7 @@ The card's step-by-step view of a trip: walk, bus, change, arrive.
 _Avoid_: itinerary, route, steps
 
 **Heading**:
-The line above the card saying what it's about ("Next class · COM3", "Long gap · Home").
+The line above the card saying what it's about ("Next class · COM3", "Heading home").
 _Avoid_: title, kicker
 
 **Glance**:
@@ -175,16 +175,16 @@ To get on a bus.
 _Avoid_: board (the verb), take
 
 **Nearby**:
-The boards of the stops closest to where you are, and the app's tab that shows them (ADR 0017). On the Mac it's a chip in the popover.
+The boards of the stops closest to where you are, shown first in Buses. On the Mac it's a chip in the popover.
 _Avoid_: around me, near you
 
 **Pinned stop**:
-A stop whose board the user keeps on the Stops tab, pinned with the pushpin on its board or its Nearby sign.
+A stop whose board the user keeps under Pinned in Buses, pinned with the pushpin on its board or its Nearby sign.
 _Avoid_: saved stop, favourite stop
 
-**Stops tab**:
-The app's tab for any stop: the pinned stops' boards, a search for any stop or service, and every service's line. The stops around you are the Nearby tab's. In code and addresses it keeps the name `buses` (ADR 0014).
-_Avoid_: Buses tab
+**Buses tab**:
+The app's tab for nearby arrivals, pinned stops, search and service lines.
+_Avoid_: Stops tab
 
 ## Your day
 
@@ -226,10 +226,6 @@ _Avoid_: hostel, dorm
 **Day**:
 The hours a user is about, from day start to day end; outside them terminus is at rest.
 
-**Long gap**:
-A gap between two classes long enough that the user is sent home in between.
-_Avoid_: break, gap-home
-
 **Free day**:
 A day with no classes left to get to.
 _Avoid_: rest day, day off
@@ -248,7 +244,7 @@ The bus a trip is about, the same on every device, settled by the leave-by.
 _Avoid_: booking, choice, boarded
 
 **Next trip**:
-The trip the planner picks for right now from the day: the next class, a long gap, or home.
+The next class or commitment the planner picks from the day.
 _Avoid_: plan, next, destination choice
 
 **Rider**:
@@ -383,7 +379,7 @@ Every client and the server word things the same way in Simplified
 Chinese. Place and service names (KR MRT, COM3, D2) stay English.
 
 leave 出发, board/catch 搭, get off 下车, stop 车站, bus 巴士, walk 步行,
-timetable 课表, class 课, favourite 收藏, Today 今天, Nearby 附近, widget
+timetable 课表, class 课, favourite 收藏, Today 今天, Buses 巴士, Nearby 附近, widget
 小组件, Settings 设置, sign in 登录, sign out 退出登录, device 设备, pair 配对, unpair 取消配对,
 pairing code 配对代码, expired (a code) 失效, service 线路 (a drawn route line or walking directions 路线), timetabled
 (a public bus's LTA timetable time) 估计, as for an estimate, home stop

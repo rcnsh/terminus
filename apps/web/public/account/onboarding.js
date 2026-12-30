@@ -1,6 +1,7 @@
 import { IN_OUT, arriving, ghostOf, leaving, move, moveEach, whenStill } from '../assets/motion.js';
 import {
   Skeleton,
+  announce,
   html,
   reducedMotion,
   store,
@@ -17,6 +18,8 @@ import {
   campus,
   homeWithStop,
   importTimetable,
+  pendingText,
+  pendingVenues,
   limit,
   loadCampus,
   profile,
@@ -274,11 +277,12 @@ export function Onboarding({
     pendingHome,
     next: async (work) => {
       if (work) await work();
-      if (ending.current || shownStep.current !== n) return;
+      if (ending.current || !nav.isShown()) return;
       if (n + 1 >= STEPS.length) return finish('last');
       pushStep(n + 1);
       go(n + 1, 1);
     },
+    isShown: () => Boolean(page.current) && shownStep.current === n,
     back: n > 0 || onBack ? goBack : null,
     draft,
     isSecondTap: () => justStepped.current,
@@ -377,7 +381,7 @@ function Heading({ text, sub }) {
   return html`<h1 tabindex="-1">${text}</h1>${sub && html`<p class="ob-sub">${sub}</p>`}`;
 }
 
-function Actions({ nav, next = t('Continue'), isLater = false, onNext }) {
+function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport, isImporting = false }) {
   const [busy, setBusy] = useState(false);
   const label = useRef(null);
   useLayoutEffect(() => {
@@ -391,9 +395,10 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext }) {
       <button
         type="button"
         class=${`btn ob-next ${isLater ? 'ghost' : 'accent'}${nav.isStarting ? ' is-starting' : ''}`}
-        disabled=${busy}
-        onClick=${async () => {
-          if (nav.isSecondTap()) return;
+        disabled=${busy || isImporting}
+        onClick=${async (e) => {
+          if (nav.isSecondTap() || e.detail > 1) return;
+          if (onImport) return onImport();
           setBusy(true);
           try {
             await nav.next(onNext);
@@ -408,23 +413,21 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext }) {
 }
 
 function planSaved() {
-  const { trips = [], share } = profile.get() ?? {};
-  return { share: share ?? '', imported: trips.length ? (share ?? '') : null, isImporting: false, unresolved: [] };
+  const { share } = profile.get() ?? {};
+  return { share: share ?? '', imported: share || null, notes: [], isImporting: false };
 }
 
 function TimetableStep({ nav }) {
   const { trips = [], manual = [] } = useStore(profile);
   const { plan, changePlan, importing } = nav;
-  const { HowToCopy, LinkField, Unplaced } = nav.pages;
-  const { share, imported, isImporting, unresolved } = plan;
+  const { HowToCopy, LinkField, importNotes, importedText } = nav.pages;
+  const { share, imported, isImporting } = plan;
   const [msg, setMsg] = useState(null);
   const box = useRef(null);
-  const status = useRef(null);
   const isHere = useRef(true);
   useEffect(() => () => void (isHere.current = false), []);
   const typed = share.trim();
   const isReady = imported !== null && typed === imported;
-  const classes = [...trips, ...manual];
 
   const change = (text) => {
     changePlan({ share: text });
@@ -432,19 +435,20 @@ function TimetableStep({ nav }) {
   };
   const runImport = async (link) => {
     if (importing.current || isImporting || !link || link === imported) return;
+    if (box.current === document.activeElement) box.current.parentNode.focus();
     importing.current = true;
     changePlan({ isImporting: true });
     setMsg(null);
     try {
       await nav.waitForAccount();
-      const { term, profile: doc, unresolved: left = [] } = await importTimetable(link);
-      const n = doc.trips.length;
-      const text = n === 1 ? t('Imported 1 class for {0}.', term) : t('Imported {0} classes for {1}.', n, term);
-      changePlan({ share: link, imported: link, unresolved: left });
-      if (!isHere.current) return toast(text);
-      const hadFocus = box.current?.parentNode.contains(document.activeElement);
-      setMsg({ text });
-      if (hadFocus) status.current.focus();
+      const r = await importTimetable(link);
+      const notes = importNotes(r);
+      const left = pendingVenues(r.profile).length;
+      const text = [importedText(r), ...notes, left ? pendingText(left) : ''].join(' ').trim();
+      changePlan({ share: link, imported: link, notes });
+      if (!nav.isShown()) return toast(text);
+      await nav.next();
+      announce(text);
     } catch (err) {
       if (err.shown) return;
       if (isHere.current) setMsg({ text: err.message, isError: true });
@@ -458,13 +462,13 @@ function TimetableStep({ nav }) {
     change(link);
     runImport(link);
   };
-  const already = trips.length === 1 ? t('1 class already imported.') : t('{0} classes already imported.', trips.length);
-  const said = msg ?? (isReady ? { text: already } : null);
-  const look = said?.isError ? 'form-error' : isReady && classes.length ? 'import-done' : 'hint';
+  const pending = typed && !isReady && !msg?.isError;
+  const next = isImporting ? t('Importing…') : pending ? t('Import') : isReady ? t('Continue') : t("I'll do this later");
   return html`
     <${Heading} text=${t('Your timetable')} sub=${t('Paste your NUSMods share link.')} />
     <${LinkField}
       id="ob-share"
+      inSetup=${!msg?.isError}
       value=${share}
       box=${box}
       canImport=${typed !== '' && !isReady}
@@ -474,14 +478,29 @@ function TimetableStep({ nav }) {
       onImport=${() => runImport(typed)}
       onSay=${(text) => setMsg({ text })}
     />
-    <p class=${look} role="status" tabindex="-1" ref=${status}>${said?.text ?? ''}</p>
+    <p class=${msg?.isError ? 'form-error' : 'hint'} role="status">${msg?.text ?? ''}</p>
     ${
       isReady
-        ? html`<${Unplaced} list=${unresolved} onDone=${(u) => changePlan({ unresolved: unresolved.filter((x) => x !== u) })} />
-    <${Week} classes=${classes} pages=${nav.pages} />`
+        ? html`<${Saved} plan=${plan} />
+    <${Week} classes=${[...trips, ...manual]} pages=${nav.pages} />`
         : html`<${HowToCopy} />`
     }
-    <${Actions} nav=${nav} next=${isReady ? t('Continue') : t("I'll do this later")} isLater=${!isReady} />
+    <${Actions} nav=${nav} next=${next} isLater=${!isReady && !pending} isImporting=${isImporting} onImport=${pending && (() => runImport(typed))} />
+  `;
+}
+
+function Saved({ plan }) {
+  const left = pendingVenues(useStore(profile)).length;
+  if (plan.imported === null) return null;
+  return html`
+    <div class="ob-saved">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.7 2.7L16 9.5" /></svg>
+      <div>
+        <strong>${t('Timetable saved')}</strong>
+        ${left > 0 && html`<p class="ob-left">${pendingText(left)}</p><p>${t('You can choose stops later in Settings → Timetable.')}</p>`}
+        ${plan.notes.map((note) => html`<p class="ob-note" key=${note}>${note}</p>`)}
+      </div>
+    </div>
   `;
 }
 
@@ -697,6 +716,7 @@ function Apps({ nav }) {
   return html`
     <${Heading} text=${t('Get the app')} />
     <div class="ob-apps">${app('/download/android', 'Android', t('App and home-screen widgets'))}${app('/download/mac', 'Mac', t('Menu bar app, Apple silicon'))}</div>
+    <${Saved} plan=${nav.plan} />
     <${Actions} nav=${nav} next=${t('Start using terminus')} />
   `;
 }

@@ -20,6 +20,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -68,5 +72,6 @@
     "title": "你已到家",
     "heading": "家",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

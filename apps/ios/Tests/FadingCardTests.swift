@@ -24,6 +24,83 @@ import XCTest
         await FakeServer.signOut()
     }
 
+    func testPlannerReplacesOnlyTheSearchAndNextDropsBothOptions() async {
+        let start = Target.code("PGP", label: "PGP")
+        let by = soonOnCampus()
+        let utown = Target.code("UTOWN", label: "UTown")
+        FakeServer.reply(FakeServer.next, .init(body: #"{"label":"To UTown","mode":"trip","places":[],"searchFrom":"COM 3"}"#))
+        app.select(utown)
+        await FakeServer.until("automatic origin") { app.answer?.searchFrom == "COM 3" }
+        FakeServer.forget()
+        FakeServer.hold(FakeServer.next)
+        app.select(utown, search: SearchOptions(origin: start, arriveBy: by))
+        XCTAssertNil(app.answer)
+        await FakeServer.until("PGP request") { FakeServer.waiting(FakeServer.next) == 1 }
+        let query = FakeServer.asked(FakeServer.next).last?.query ?? ""
+        XCTAssertTrue(query.contains("from=PGP"))
+        XCTAssertTrue(query.contains("arriveBy=\(Int64(by.timeIntervalSince1970) * 1000)"))
+        XCTAssertFalse(query.contains("lat="))
+        XCTAssertFalse(FakeServer.asked.contains("POST /api/me/once"))
+        XCTAssertEqual(app.plan?.label, "D2")
+        app.select(.plan)
+        XCTAssertEqual(app.search, SearchOptions())
+        XCTAssertEqual(app.answer?.label, "D2")
+        XCTAssertNil(app.answers[utown])
+        FakeServer.release(FakeServer.next)
+        await FakeServer.quiet()
+        XCTAssertNil(app.answers[utown])
+        let planQuery = FakeServer.asked(FakeServer.next).last?.query ?? ""
+        XCTAssertFalse(planQuery.contains("from="))
+        XCTAssertFalse(planQuery.contains("arriveBy="))
+    }
+
+    func testMissingStartKeepsTheDestinationAndDeadlineWithoutRefreshingNext() async {
+        let town = Target.code("UTOWN", label: "UTown")
+        let by = soonOnCampus()
+        FakeServer.forget()
+        FakeServer.reply(FakeServer.next, .init(status: 400, body: #"{"error":"choose one starting point","missingPlaces":["gym"]}"#))
+        app.select(town, search: SearchOptions(origin: .place(key: "gym"), arriveBy: by))
+        await FakeServer.quiet()
+        XCTAssertEqual(app.target, town)
+        XCTAssertEqual(app.search, SearchOptions(arriveBy: by))
+        let asks = FakeServer.asked(FakeServer.next)
+        XCTAssertEqual(asks.count, 2)
+        XCTAssertTrue(asks.last?.query?.contains("to=UTOWN") == true)
+        XCTAssertFalse(asks.last?.query?.contains("fromPlace=") == true)
+        XCTAssertEqual(app.plan?.label, "D2")
+    }
+
+    func testMissingTimedDestinationRestoresNextAndAnUnrelatedRefusalDoesNot() async {
+        let options = SearchOptions(origin: .place(key: "_home"), arriveBy: soonOnCampus())
+        FakeServer.reply(FakeServer.next, .init(status: 400, body: #"{"error":"choose a later arrival time today"}"#))
+        app.select(utown, search: options)
+        await FakeServer.quiet()
+        XCTAssertEqual(app.search, options)
+        FakeServer.reply(FakeServer.next, .init(status: 400, body: #"{"error":"choose a destination","missingPlaces":["utown"]}"#))
+        await app.load(restart: true)
+        XCTAssertEqual(app.target, .plan)
+        XCTAssertEqual(app.search, SearchOptions())
+        FakeServer.reply(FakeServer.next, .init(body: #"{"label":"Next","mode":"trip","places":[]}"#))
+        await FakeServer.quiet()
+    }
+
+    func testPullAtTheDeadlineWaitsForTheReplacementCard() async {
+        let skew = ServerClock.skew
+        defer { ServerClock.assume(skew: skew) }
+        let start = Target.code("PGP", label: "PGP")
+        let by = ServerClock.now.addingTimeInterval(120)
+        let town = Target.code("UTOWN", label: "UTown")
+        FakeServer.reply(FakeServer.next, .init(body: #"{"label":"Timed","mode":"trip","places":[]}"#))
+        app.select(town, search: SearchOptions(origin: start, arriveBy: by))
+        await FakeServer.until("timed result") { app.answer?.label == "Timed" }
+        FakeServer.reply(FakeServer.next, .init(body: #"{"label":"Now","mode":"trip","places":[]}"#))
+        ServerClock.assume(skew: skew + 121)
+        let result = await app.pull()
+        XCTAssertEqual(result, .updated)
+        XCTAssertEqual(app.search, SearchOptions(origin: start))
+        XCTAssertEqual(app.answer?.label, "Now")
+    }
+
     private func chooseAPlaceToCome() {
         FakeServer.reply(FakeServer.next, .init(body: #"{"label":"To UTown","mode":"trip","places":[]}"#))
         FakeServer.hold(FakeServer.next)

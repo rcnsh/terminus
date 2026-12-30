@@ -97,6 +97,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -181,5 +185,6 @@
     "title": "Walk · 3 min",
     "heading": "Going to COM 3",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

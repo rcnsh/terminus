@@ -115,5 +115,6 @@
     "title": "Walk · 13 min",
     "heading": "Going to KR MRT",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

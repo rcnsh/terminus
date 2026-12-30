@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
+import { $, CARD, DAY, NINE, PROFILE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
+import { CAMPUS } from './_campus.mjs';
 import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 import { MAX_FIX_ACC_M } from '../../api/src/config.ts';
@@ -15,15 +16,162 @@ const CONTINUE = 'Continue';
 const FINDING = 'Finding where you are…';
 const stopNamed = (name) => ({ stops: [{ stop: { code: name, name }, board: [] }] });
 const lats = (app) => app.nearby().map((x) => (x.query.lat ? Number(x.query.lat) : null));
-const signs = () => [...document.querySelectorAll('#tab-nearby .plate-name')].map((n) => n.textContent.trim());
-const text = () => $('#tab-nearby .nb-tab').textContent;
-const continueButton = () => [...document.querySelectorAll('#tab-nearby button')].find((b) => b.textContent === CONTINUE);
-const skeleton = () => Boolean($('#tab-nearby [aria-busy]'));
+const signs = () => [...document.querySelectorAll('#tab-buses .plate-name')].map((n) => n.textContent.trim());
+const text = () => $('#tab-buses .nb-tab').textContent;
+const continueButton = () => [...document.querySelectorAll('#tab-buses button')].find((b) => b.textContent === CONTINUE);
+const skeleton = () => Boolean($('#tab-buses .nb-tab [aria-busy]'));
 const open = async (options) => {
   const place = fakePlace(options);
   const app = await openApp({ place, hash: '#nearby' });
   return { place, app };
 };
+
+test('Buses keeps hidden boards quiet, including across search and legacy links', async () => {
+  const place = fakePlace({ kept: fixAt(HERE) });
+  const app = await openApp({ hash: '#buses', profile: { ...PROFILE, pinnedStops: ['PGP'] }, place });
+  const calls = (path) => app.asked.filter((x) => x.path === path).length;
+  await app.nearby()[0].answer(stopNamed('PGP'));
+  const search = $('.bt-search input');
+  search.focus();
+  await drawn();
+  await everyHalfMinute();
+  search.blur();
+  await drawn();
+  assert.equal(app.nearby().length, 1);
+  assert.equal(calls('/api/me/stops'), 0);
+  assert.equal(calls('/api/lines'), 0);
+  await app.go('buses/pinned');
+  await everyHalfMinute();
+  assert.equal(calls('/api/lines'), 0);
+  assert.equal(app.nearby().length, 1);
+  await app.go('buses/services');
+  await everyHalfMinute();
+  assert.equal(app.nearby().length, 1);
+  await app.go('nearby');
+  assert.ok($('#tab-buses .nb-tab'));
+});
+
+test('removing a focused search without focusout still lets Nearby refresh after Back', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  await app.nearby()[0].answer(stopNamed('PGP'));
+  const search = $('.bt-search input');
+  search.addEventListener('focusout', (e) => e.stopPropagation());
+  search.focus();
+  await drawn();
+  await app.go('buses/stop/PGP');
+  await app.go('buses');
+  await startPolls(app);
+  await everyHalfMinute();
+  await pass(1_500);
+  assert.equal(app.nearby().length, 2);
+});
+
+test('the wide Buses rail keeps Services and its detail without waking Nearby', async () => {
+  const app = await openApp({ hash: '#buses/services', wide: true, place: fakePlace({ kept: fixAt(HERE) }) });
+  const rail = async () => {
+    $('.tabbar [data-tab=buses]').click();
+    await pass(90);
+    await drawn();
+    assert.ok($('.bt-sections label:last-child input').checked);
+    assert.equal(app.nearby().length, 0);
+  };
+  await rail();
+  await app.go('now');
+  await rail();
+  assert.equal(location.hash, '#buses/services');
+  await app.go('buses/line/D2/COM3');
+  await app.go('now');
+  await rail();
+  assert.equal(location.hash, '#buses/line/D2/COM3');
+  await app.go('nearby');
+  assert.ok($('.bt-sections label:first-child input').checked);
+});
+
+test('a phone Buses tap clears the active search and returns to the top', async () => {
+  const app = await openApp({ hash: '#buses', place: fakePlace({ kept: fixAt(HERE) }) });
+  await app.nearby()[0].answer(stopNamed('PGP'));
+  const search = $('.bt-search input');
+  search.focus();
+  search.value = 'PGP';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await drawn();
+  const scrolls = [];
+  window.scrollTo = (x, y) => scrolls.push(y);
+  $('.tabbar [data-tab=buses]').click();
+  await drawn();
+  assert.equal($('.bt-search input').value, '');
+  assert.equal(scrolls.at(-1), 0);
+  assert.equal(app.nearby().length, 1);
+});
+
+test('Services announces one load only until the services are visible', async () => {
+  const app = await openApp({ hash: '#buses/services', held: ['/api/me/profile'] });
+  const checking = () => [...document.querySelectorAll('#tab-buses [role=status]')].filter((p) => p.textContent === 'Checking…');
+  assert.equal(checking().length, 1);
+  await app.asked.find((x) => x.path === '/api/campus').answer(CAMPUS);
+  assert.ok($('.bt-service'));
+  assert.equal(checking().length, 0);
+});
+
+test('leaving search does not ask again after the location question was dismissed', async () => {
+  const { place } = await open({ state: 'prompt' });
+  await place.fails(3);
+  const search = $('.bt-search input');
+  const asked = place.asked.length;
+  search.focus();
+  await drawn();
+  search.blur();
+  await drawn();
+  assert.equal(place.asked.length, asked);
+  assert.ok(continueButton());
+});
+
+test('a service link into a visited Buses tab loads the chosen direction once', async () => {
+  const place = fakePlace({ state: 'denied' });
+  const app = await openApp({ hash: '#buses', place });
+  await app.go('now');
+  await app.go('buses/line/D2/COM3');
+  const lines = app.asked.filter((x) => x.path === '/api/line');
+  assert.equal(lines.length, 1);
+  assert.deepEqual(lines[0].query, { svc: 'D2', stop: 'COM3' });
+  assert.equal(app.nearby().length, 0);
+});
+
+test('accepting a pending location question after search loads Nearby once', async () => {
+  const { place, app } = await open({ state: 'prompt' });
+  const search = $('.bt-search input');
+  search.focus();
+  await drawn();
+  search.blur();
+  await drawn();
+  assert.equal(place.waiting.length, 1);
+  place.state = 'granted';
+  await place.arrives(fixAt(HERE));
+  assert.deepEqual(lats(app), [HERE]);
+});
+
+test('switching sections while Nearby loads abandons the tab timer', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  app.D.startTiming('tab_switch', 'buses');
+  await app.go('buses/services');
+  app.D.endTiming('tab_switch', 'buses');
+  await drawn();
+  assert.ok(!app.D.timings.some((t) => t.metric === 'tab_switch'));
+});
+
+test('returning from Pinned reuses fresh Nearby boards and respects a dismissed prompt', async () => {
+  const allowed = await open({ kept: fixAt(HERE) });
+  await allowed.app.nearby()[0].answer(stopNamed('PGP'));
+  await allowed.app.go('buses/pinned');
+  await allowed.app.go('buses');
+  assert.equal(allowed.app.nearby().length, 1);
+  const { app, place } = await open({ state: 'prompt' });
+  await place.fails(3);
+  await app.go('buses/pinned');
+  await app.go('buses');
+  assert.equal(place.waiting.length, 0);
+  assert.ok(continueButton());
+});
 
 const NO_HOME = 'turn on location, or add a home stop in Settings';
 const answerAll = async (app, answered = 0) => {
@@ -43,7 +191,7 @@ const quietFor = async (app) => {
   for (let i = 0; i < 3; i++) {
     await drawn();
     assert.deepEqual(lats(app), []);
-    assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+    assert.equal($('#tab-buses .nb-none').textContent, ASK);
     assert.deepEqual(signs(), []);
     await everyHalfMinute();
     await pass(30_000);
@@ -95,6 +243,37 @@ test('allowed, and no fix in 1.5 s: asked for with none; a later fix brings one 
     await drawn();
     assert.deepEqual(lats(app), later ? [null, FAR] : [null]);
     assert.doesNotMatch(text(), /Continue/);
+  }
+});
+
+test('Nearby gives a recent but unusable location a chance to improve before loading home stops', async () => {
+  const { app, place } = await open({ kept: fixAt(HERE, { ageMs: 5_000, accuracy: 800 }) });
+  assert.deepEqual(lats(app), []);
+  assert.equal(place.asked.at(-1).maximumAge, 0);
+  assert.equal(place.asked.at(-1).enableHighAccuracy, true);
+  await place.arrives(fixAt(FAR));
+  assert.deepEqual(lats(app), [FAR]);
+  await app.nearby()[0].answer(stopNamed('COM3'));
+  assert.deepEqual(signs(), ['COM3']);
+});
+
+test('a late location replaces home stops after a detour without asking while hidden', async () => {
+  for (const detour of ['stop', 'search', 'back before fix']) {
+    const { app, place } = await open();
+    await pass(1_700);
+    await app.nearby()[0].answer(stopNamed('PGP'));
+    if (detour === 'stop') await app.go('buses/stop/PGP');
+    else $('.bt-search input').focus();
+    await drawn();
+    if (detour !== 'back before fix') await place.arrives(fixAt(FAR));
+    assert.deepEqual(lats(app), [null]);
+    if (detour === 'stop') await app.go('buses');
+    else $('.bt-search input').blur();
+    await drawn();
+    if (detour === 'back before fix') await place.arrives(fixAt(FAR));
+    assert.deepEqual(lats(app), [null, FAR], detour);
+    await app.nearby()[1].answer(stopNamed('COM3'));
+    assert.deepEqual(signs(), ['COM3']);
   }
 });
 
@@ -168,7 +347,7 @@ test('allowed once, and still reported as not decided: polls ask with the last f
   }
   assert.ok(Date.now() - NINE < minutes(6));
   assert.deepEqual(signs(), []);
-  assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+  assert.equal($('#tab-buses .nb-none').textContent, ASK);
   assert.doesNotMatch(text(), /Updated/);
   assert.deepEqual(new Set(lats(app)), new Set([HERE]));
   const accs = app.nearby().map((x) => Number(x.query.acc));
@@ -189,7 +368,7 @@ test('allowed once, and still reported as not decided: polls ask with the last f
   await app.go('now');
   await app.go('nearby');
   await place.fails(1);
-  assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+  assert.equal($('#tab-buses .nb-none').textContent, ASK);
   assert.equal(app.nearby().length, sent + 1);
 });
 
@@ -214,7 +393,7 @@ test('allowed once, and back after the boards are too old to trust: they go at o
   setNow(NINE + minutes(10));
   await comeBack();
   assert.deepEqual(signs(), []);
-  assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+  assert.equal($('#tab-buses .nb-none').textContent, ASK);
   assert.ok(continueButton());
   assert.equal(place.asked.length, asked);
 });

@@ -96,7 +96,8 @@ reads phone and watch result bundles and prints failures with line numbers.
 ## UI tests
 
 Run [ui-tests.sh](scripts/ui-tests.sh) with `[udid] [suite]` on Xcode's
-own simulator set. CI omits this suite. A full run takes about 35 minutes.
+own simulator set. CI omits this suite. It fails on the iPhone Duo,
+where XCUITest sees only the inner screen. A full run takes about 35 minutes.
 Inspect `build/shots` and `build/ui-tests.xcresult` after the run. The next
 run clears both.
 
@@ -115,6 +116,8 @@ changes panels. See [window sizes](../../docs/guides/window-sizes.md).
   After rotation iPadOS can reserve a dismissed keyboard's space again.
 - `listPaneRoot()` ignores a trailing inset meant for the whole window,
   including the Duo status bar and rail.
+- The Duo simulator's location prompt ignores taps while folded. Unfold
+  it to answer.
 - With a side status bar, `MainTabs` defers top-edge system gestures so
   the map pills take taps. Under an iPad tab bar leave 8 points above
   the pills instead of SwiftUI's default 20.
@@ -202,6 +205,10 @@ TEST_RUNNER_TERMINUS_STUB=http://127.0.0.1:$PORT xcodebuild test \
 Screenshots are result attachments. Debug launches accept the phone's
 `TERMINUS_API_BASE`, `TERMINUS_RESET=1`, `TERMINUS_TOKEN` and `TERMINUS_LANG`.
 For a simulator launch via simctl, prefix environment names with `SIMCTL_CHILD_`.
+`agent-device open` drops these variables on the phone too, so make the first
+launch with `simctl launch`. To drive a watch by hand, open Xcode's DeviceHub.
+Set a watch simulator's text size with
+`defaults write -g UIPreferredContentSizeCategoryName`.
 
 | Debug variable | Screen |
 | --- | --- |

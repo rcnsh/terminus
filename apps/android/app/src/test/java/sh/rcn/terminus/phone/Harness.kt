@@ -228,9 +228,11 @@ internal class App : Application() {
         }
 
     @Volatile var fixesAsked = 0
+    @Volatile var preciseFixesAsked = 0
 
     override fun checkSelfPermission(permission: String): Int {
         if (Throwable().stackTrace.any { it.className == Locator::class.java.name && it.methodName == "fresh" }) fixesAsked++
+        if (permission == android.Manifest.permission.ACCESS_FINE_LOCATION) preciseFixesAsked++
         return PackageManager.PERMISSION_GRANTED
     }
 
@@ -254,7 +256,7 @@ fun forgetStatics() {
     (sessions as kotlinx.coroutines.flow.MutableStateFlow<SessionState>).value = SessionState.SignedOut(0)
 }
 
-private val rawDay = JSONObject(File("../../../fixtures/answers/day.json").readText())
+private val rawDay = JSONObject(File("../../../fixtures/kept-3.12/day.json").readText())
 private val rawCard = JSONObject(File("../../../fixtures/answers/class-bus.json").readText())
 val ROWS: List<JSONObject> = rawDay.getJSONArray("items").let { a -> (0 until a.length()).map(a::getJSONObject) }
 val KEYS = ROWS.map { it.getString("key") }

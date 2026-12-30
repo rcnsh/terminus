@@ -133,6 +133,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -428,5 +432,6 @@
     "title": "R2 · 11:55",
     "heading": "Going to COM 3",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

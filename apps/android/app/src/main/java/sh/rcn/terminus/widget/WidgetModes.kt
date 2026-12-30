@@ -355,7 +355,8 @@ object WidgetModes {
             when (target) {
                 is Target.SavedPlace -> Destinations.placeId(target.key)
                 is Target.Code -> Destinations.stopId(target.code)
-                Target.Plan -> return
+                Target.Plan,
+                is Target.Search -> return
             }
         for (widget in chosen(ctx, System.currentTimeMillis())) {
             if (widget.mode.id == dest) applyChoice(ctx, widget.id, widget.mode, token, json)

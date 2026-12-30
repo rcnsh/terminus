@@ -728,12 +728,12 @@ export function paths(): Record<string, unknown> {
         description:
           'The next bus for you, ready to display. With no `place` or `to`, the destination comes from your timetable:\n\n' +
           '- before your first class: that class, from home\n' +
-          '- between classes: the next one, unless the gap is longer than `gapHours`, in which case home until an hour before it\n' +
-          '- after your last class: home\n' +
+          '- between classes: the next one, from the previous room unless a return home was recorded\n' +
           '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
           '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
           'To show other buses for the same trip, use `card.compare`. Looking changes nothing. To choose one, send its `to` to POST /api/me/step. ' +
-          'The response also carries your favourites (`places`), so a widget can show them as buttons. ' +
+          'A search with `to` or `place` starts at the supplied location, a recent class or home, in that order. Override it with `from` or `fromPlace`. A deadline plans this search only and creates no timetable entry or reminder. ' +
+          'Show `places` as buttons. With a home stop, Home comes first. Ask for `place=_home` to head back now from your location or the last class or commitment today. Without either, the card asks for location. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',
         parameters: [
@@ -741,9 +741,9 @@ export function paths(): Record<string, unknown> {
           {
             name: 'place',
             in: 'query',
-            description: 'Key of a favourite (one of `places`).',
+            description: 'Key from `places`, including `_home` for the way home.',
             schema: { type: 'string' },
-            example: 'mrt',
+            example: '_home',
           },
           {
             name: 'to',
@@ -753,11 +753,37 @@ export function paths(): Record<string, unknown> {
             schema: { type: 'string' },
             example: 'COM3',
           },
+          {
+            name: 'from',
+            in: 'query',
+            description: 'Starting stop, landmark or room code for a search. Overrides coordinates. Omit fromPlace.',
+            schema: { type: 'string' },
+            example: 'PGP',
+          },
+          {
+            name: 'fromPlace',
+            in: 'query',
+            description:
+              'Start a search at this favourite key. Use _home for the saved home and its walk. Overrides coordinates. Omit from.',
+            schema: { type: 'string' },
+            example: 'mrt',
+          },
+          {
+            name: 'arriveBy',
+            in: 'query',
+            description: 'Optional deadline for a search, in Unix milliseconds at a whole minute later today in Singapore.',
+            schema: { type: 'integer', format: 'int64', multipleOf: 60_000 },
+            example: 1_788_401_700_000,
+          },
           h12Param,
           langParam,
         ],
         responses: {
           '200': { ...ok({ $ref: '#/components/schemas/MeAnswer' }), headers: ANSWERED_ACCOUNT },
+          '400': errorResponse(
+            'Unknown or conflicting search endpoints, or an invalid arrival deadline. Missing favourites are listed in missingPlaces.',
+            { error: 'choose one starting point', missingPlaces: ['gym'] },
+          ),
           '401': errorResponse('No valid session.'),
         },
       },
@@ -830,10 +856,10 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: "Today's timeline",
         description:
-          "Each of today's classes with where you set off from and its leave-by (an estimate hours ahead), the trips home in long gaps and after the " +
-          'last class, and where each stands: `done`, `next` (the first not done) or `later`, and for a trip home whose time has come, `now`. A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`, `estimated`) ' +
+          'Today’s classes, usual trips and one-offs, with their starting points, leave times and status. ' +
+          'A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`, `estimated`) ' +
           'in place of a leave-by; between two buses of a change it has neither, only the `line`. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
-          'a usual time, a one-off, or a trip home, which then means staying), `reset` puts it back; entries taken off are not listed. ' +
+          'a usual time or a one-off), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
           'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. `note` says why a day has no classes.',
         operationId: 'meDay',
@@ -866,13 +892,13 @@ export function paths(): Record<string, unknown> {
                       'removable',
                     ],
                     properties: {
-                      kind: { type: 'string', enum: ['class', 'home'] },
+                      kind: { type: 'string', enum: ['class'], example: 'class' },
                       key: { type: 'string', example: '4:600:UTOWN', description: 'The trip’s key, for POST /api/me/signal.' },
                       label: { type: 'string' },
                       title: {
                         type: 'string',
-                        example: 'Home, from UTown',
-                        description: 'The row’s first line: the class, or "Home, from X" (Chinese "回家，从 X 出发").',
+                        example: 'GEA1000 @ UTown',
+                        description: 'The class or commitment as shown in Today.',
                       },
                       line: {
                         type: ['string', 'null'],
@@ -882,9 +908,8 @@ export function paths(): Record<string, unknown> {
                       },
                       status: {
                         type: 'string',
-                        enum: ['done', 'now', 'next', 'later'],
-                        description:
-                          '`now` only on a trip home, once the class before it has ended. Entries taken off today are left out rather than listed.',
+                        enum: ['done', 'next', 'later'],
+                        description: '`next` is the first unfinished trip. Entries taken off today are omitted.',
                       },
                       from: { type: ['string', 'null'] },
                       fromName: { type: ['string', 'null'] },
@@ -1296,9 +1321,9 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Add a one-off trip',
         description:
-          '"Science library at 14:00 today": `place` (a favourite\'s key) or `to` (a stop, place or room code), `atMin` (minutes past midnight, Singapore time), and optionally `label` ' +
+          '"Science library at 14:00 today": `place` (a key from `places`, including `_home`) or `to` (a stop, place or room code), `atMin` (minutes past midnight, Singapore time), and optionally `label` ' +
           "and `date` (today by default, up to a week ahead). Kept in the profile's `once` and planned like a class that day, with its leave-by " +
-          'and "Not going". Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
+          'and "Not going". Choosing `place: "_home"` saves `home: true` on that trip. A stop code alone schedules a visit to the stop. Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
           'A save from another device at the same moment is kept: the trip is added to it.',
         operationId: 'meOnce',
         parameters: [...coordParams, h12Param, langParam],
@@ -1331,8 +1356,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Import a NUSMods timetable',
         description:
-          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
-          'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes with a place at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
+          'Replaces `trips` and `profile.unresolved` from a NUSMods share link, retaining stop choices and skips for matching lessons in the same term, and `term` with the semester they were read for. Newly mapped venues respect existing placements and skips. A changed end time keeps unambiguous choices, using teaching weeks to distinguish separate stops. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
+          'An import that would leave out a module NUSMods did not answer for (502), or that finds neither matched nor unresolved classes (422), changes nothing. The new profile’s version comes back as `ETag`.',
         operationId: 'meImport',
         requestBody: jsonBody(
           { type: 'object', required: ['share'], properties: { share: { type: 'string', format: 'uri' } } },
@@ -1342,20 +1367,27 @@ export function paths(): Record<string, unknown> {
           '200': {
             ...ok({
               type: 'object',
-              required: ['profile', 'unresolved', 'missing', 'online', 'term', 'needsReimport', 'reimportReason'],
+              required: ['profile', 'unresolved', 'missing', 'online', 'outsideNetwork', 'term', 'needsReimport', 'reimportReason'],
               properties: {
                 profile: { $ref: '#/components/schemas/Profile' },
                 unresolved: {
                   type: 'array',
                   description:
-                    'Classes whose venue could not be matched to a stop, to place by hand. Those in `manual` already are left out.',
+                    'Classes whose venue could not be matched to a stop, to place by hand. Hybrid placeholders have no reliable location. Excludes lessons already placed in `manual` or skipped in the profile.',
                   items: { $ref: '#/components/schemas/Unresolved' },
+                  example: [{ module: 'FE5214', venue: 'E-Hybrid_B', day: 3, arriveByMin: 540, endMin: 600 }],
                 },
                 missing: {
                   type: 'array',
                   items: { type: 'string' },
                   example: ['CS9999'],
                   description: 'Modules NUSMods has no timetable for in that semester (a typo, or not offered then).',
+                },
+                outsideNetwork: {
+                  type: 'integer',
+                  minimum: 0,
+                  example: 1,
+                  description: 'Duke-NUS lessons excluded from shuttle planning and stop review.',
                 },
                 online: { type: 'integer', minimum: 0, description: 'Online or TBA lessons, which have no stop and are left out.' },
                 term: { type: 'string', example: 'Sem 1 2026/27', description: 'The semester the classes were read for, in words.' },
@@ -1368,7 +1400,7 @@ export function paths(): Record<string, unknown> {
                   type: 'integer',
                   minimum: 1,
                   description:
-                    'Only when the timetable had more classes than a profile keeps (`limits.trips`): how many of the week’s latest were left out.',
+                    'Classes beyond `limits.trips` across matched and unresolved lessons, or unresolved lessons left out to fit the profile size limit. Matched classes take priority.',
                 },
               },
             }),
@@ -1380,7 +1412,7 @@ export function paths(): Record<string, unknown> {
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
           '413': TOO_BIG,
           '422': errorResponse(
-            'Nothing to import: no classes in the link for that semester, or only ones that are online or have no venue yet. `missing` lists the modules NUSMods has none for.',
+            'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network, online or without a venue. `missing` lists the modules NUSMods has none for.',
             {
               error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
               missing: ['CS9999'],

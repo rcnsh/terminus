@@ -79,6 +79,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -430,5 +434,6 @@
     "title": "151 · 约 09:04",
     "heading": "去 College Gr",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

@@ -133,6 +133,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -428,5 +432,6 @@
     "title": "R2 · 11:55",
     "heading": "去 COM 3",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

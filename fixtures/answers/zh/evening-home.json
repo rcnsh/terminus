@@ -123,6 +123,10 @@
   "timing": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -753,5 +757,6 @@
     "title": "A1 · 09:09",
     "heading": "回家",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

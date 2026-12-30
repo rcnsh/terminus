@@ -1,5 +1,8 @@
 package sh.rcn.terminus.ui
 
+internal fun chipOffset(scroll: Int, viewport: Int, fade: Int, left: Int, width: Int): Int =
+    scroll.coerceIn(minOf(left, left + width + fade - viewport), left)
+
 internal enum class Width {
     Narrow,
     Medium,

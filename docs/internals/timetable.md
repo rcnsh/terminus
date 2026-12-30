@@ -27,12 +27,16 @@ academic years into one import.
 | Missing | A 404 or no timetable for that semester. Check the year and module |
 | Failed | A request error, unreadable reply or other unsuccessful HTTP status. Preserve the working timetable |
 | Online | Empty venue, or one starting E-LEARN, ONLINE, TBA or ZOOM. No campus trip |
-| Unresolved | No mapped venue or a mapped walk over 1,500 m. The latter carries `offCampus` |
+| Outside the shuttle network | Duke-NUS at Outram. Count separately and leave out of campus planning and stop review |
+| Unresolved | A hybrid placeholder, no mapped venue or a mapped walk over 1,500 m. The latter carries `offCampus` |
 | Matched | Keep day, start and optional end, venue, stop and any lesson week rules |
 
 The times are `HHMM` strings. Store minutes from Singapore midnight.
 Sort by weekday, start time and destination before applying the
-100-entry imported list limit. `dropped` counts the excess. The whole
+100-entry limit across imported and unresolved lessons. Choosing a stop
+moves a lesson into the imported trips with its week rules. `dropped`
+counts the excess, including unresolved lessons that would leave too
+little room to save a stop choice. The whole
 [profile](accounts.md) also has a byte limit. A module with no matching
 lesson selection can yield no trips even if its timetable downloaded.
 A failed fetch returns 502. If there are neither resolved trips nor
@@ -115,29 +119,30 @@ capped at midnight.
 
 `classKey` joins weekday, arrival minute and destination. Changing the
 label alone doesn't create a different trip. Suppress skipped entries.
-An arrival can mark a trip done early. At 15 minutes after its start
+Arriving early pauses departure reminders. Until the start, Today keeps
+the item next and a fix away from the destination can reopen the trip.
+At 15 minutes after its start
 an unfinished class stops being the next trip.
 
 An imported class can let out early. For planning, subtract 30 minutes
 from its end, keeping at least 15 minutes after the start. A missing
 end defaults to an hour after the start before this adjustment. Manual
-entries keep their stated end. For example, an imported 10:00–12:00
-lecture can give a trip home from 11:30. To stay later the rider can
-choose a later bus.
+entries keep their stated end.
 
 ### Which way now?
 
 - The first class starts from home if known. Between classes, start
-  from the preceding room unless the rider has gone home.
-- A gap strictly longer than `gapHours` can insert a trip home if the
-  next destination differs from home. Switch back to planning for
-  class an hour before it starts. A skipped gap trip cancels that
-  assumption. A recorded return home still counts even in a short gap.
-- After the last class offer the way home if configured and unskipped.
-  A completed return stays in Today. A one-off added afterwards starts
-  at home. Without a location, the ride's arrival plus ten minutes
-  can establish a return. Without a planned bus the fallback is an
-  hour after class ends.
+  from the preceding room unless the rider has been seen at home.
+  A long gap alone never changes the starting point.
+- With a home stop, Home appears beside Next. It uses the current
+  location or the last unskipped class or commitment reached or past
+  its cut-off today. Without either, it asks for location. Only a time
+  the rider chooses with Go later adds a return to Today. A scheduled
+  return uses the located boarding stop and walk across devices when available.
+  Without a known origin, it asks for location. On the stub,
+  opening Next and Today with three classes left read one board each
+  at PGP, UTown and COM3. Home from UTown read one board after the
+  last class and reused the existing board during a gap.
 - The active day extends to cover early or late items. Allow 90 minutes
   before the first and 45 after the last effective end, even if the
   profile's usual hours are shorter. [next.ts](../../apps/api/src/answer/next.ts)
@@ -188,6 +193,7 @@ no usable coordinates. `venueToStop` looks up the full code, in any case, in
 (AS3 for AS3-0307), then that prefix without trailing digits.
 `venueStops` reads the current set every time an account plans a trip.
 A timetable saved before a route correction benefits on the next read.
+A stop chosen by the student takes precedence over the room mapping.
 
 The first stop is the import and search default. Another can qualify
 within 100 m of the shortest walk. Opposites are added separately, so

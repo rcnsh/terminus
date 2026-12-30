@@ -192,9 +192,6 @@
 "Outside these hours, you see your next class, or the way home if you're still on campus." = "在这段时间以外，显示的是你的下一节课；如果你还在校园里，则显示回家的路线。";
 "Show buses between" = "在这段时间显示巴士";
 "and" = "到";
-"Go home in gaps longer than" = "空档超过这个时长就回家";
-"1 hour" = "1 小时";
-"%@ hours" = "%@ 小时";
 "Walking" = "步行";
 "Walking pace" = "步速";
 "Day starts" = "一天开始";
@@ -251,9 +248,18 @@
 "Website" = "网站";
 "Thanks. Your feedback was sent." = "谢谢，你的反馈已发送。";
 "Ideas or problems" = "想法或问题";
-"Couldn't add it. Check your connection." = "无法添加。请检查网络连接。";
-"Go later today at…" = "今天晚些时候出发…";
-"Plan it" = "安排";
+"From" = "出发地";
+"Where to?" = "去哪里？";
+"Where from?" = "从哪里出发？";
+"Choose start" = "选择出发地";
+"Automatic" = "自动";
+"Favourite" = "收藏";
+"Arrive by…" = "最晚到达…";
+"Arrive by" = "最晚到达";
+"Arrive by %@" = "%@ 前到达";
+"Clear arrival time" = "清除到达时间";
+"Set" = "确定";
+"Choose a later arrival time today." = "请选择今天稍后的到达时间。";
 "Couldn't save your data. %@" = "无法保存你的数据。%@";
 
 /* The map window */
@@ -415,3 +421,14 @@
 "Arrive" = "到达";
 "Now" = "现在";
 "Compare buses" = "比较班次";
+"1 class needs a stop" = "有 1 节课需要选择车站";
+"%@ classes need a stop" = "有 %@ 节课需要选择车站";
+"You can choose stops later in Settings → Timetable." = "稍后可在“设置”→“课表”中选择车站。";
+"Some classes did not fit in your timetable." = "课表已满，部分课程未能导入。";
+"I'll do this later" = "稍后设置";
+"Timetable saved" = "课表已保存";
+"Outside the shuttle network: %@." = "不在校园巴士范围内：%@ 节。";
+"Add class" = "添加课程";
+"Change NUSMods link" = "更换 NUSMods 链接";
+"Skipped classes" = "已跳过的课程";
+"Restore" = "恢复";

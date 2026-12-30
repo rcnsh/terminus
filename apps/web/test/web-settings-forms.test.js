@@ -60,6 +60,7 @@ async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more
   await draw(html`<${Timetable} me=${me} />`);
 }
 const button = () => $('.link-field button');
+const change = () => $('.tt-head .link-btn');
 const status = () => $('.from-nusmods [role="status"]').textContent;
 
 test('Paste imports at once when there are no classes to lose', async () => {
@@ -69,7 +70,7 @@ test('Paste imports at once when there are no classes to lose', async () => {
   await click(button());
   assert.equal(imports(), 1);
   assert.equal(status(), 'Imported 1 class for Sem 2.');
-  assert.equal(button().textContent, 'Paste');
+  assert.deepEqual([$('.tt-head h3').textContent, button(), $('.how-to-copy')], ['Sem 2', null, null]);
 });
 
 test('Paste from the keyboard keeps the focus in the field, then moves it to the result', async () => {
@@ -105,6 +106,7 @@ test('a double press of Paste imports once', async () => {
 test('where the browser cannot paste, a saved link can still be imported again', async () => {
   clipboard(undefined);
   await timetable({ trips: [LESSON], share: LINK });
+  await click(change());
   assert.equal(button().textContent, 'Import');
   await click(button());
   assert.equal(imports(), 1);
@@ -113,6 +115,7 @@ test('where the browser cannot paste, a saved link can still be imported again',
 test('Paste over a timetable waits for Import', async () => {
   clipboard(async () => LINK);
   await timetable({ trips: [LESSON], share: LINK });
+  await click(change());
   await click(button());
   assert.equal(imports(), 0);
   assert.equal(status(), 'Press Import to replace your timetable with this one.');
@@ -182,6 +185,7 @@ test('a class placed by hand is not asked about again by the next import', async
 test('Enter on the saved link imports nothing until it is changed', async () => {
   clipboard(async () => LINK);
   await timetable({ trips: [LESSON], share: LINK });
+  await click(change());
   const enter = async () => {
     $('#share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle(10);
@@ -204,6 +208,94 @@ test('a link is taken out of the words and marks around it', () => {
   assert.equal(nusmodsLink('hello'), null);
 });
 
+test('reopening Timetable shows deferred classes, and Skip saves a decision without adding a class', async () => {
+  const doc = { trips: [LESSON], share: LINK, unresolved: [UNPLACED] };
+  await timetable(doc);
+  await draw(html`<${Settings} me=${{}} pages=${settingsPages} />`);
+  assert.equal($('[data-page="timetable"] .row-sum.todo').textContent, '1 class needs a stop');
+  await draw(html`<${Timetable} me=${{}} />`);
+  await click($('.unplaced button'));
+  await settle(30);
+  assert.equal(document.activeElement, $('#tt-classes'), 'the focus is not lost with the row');
+  assert.equal(imports(), 0);
+  assert.deepEqual(profile.get().unresolved, [{ ...UNPLACED, skipped: true }]);
+  assert.deepEqual(profile.get().manual, []);
+  assert.deepEqual(profile.get().trips, [LESSON]);
+  await timetable(profile.get());
+  assert.equal($('.unplaced'), null);
+});
+
+test('Paste waits for confirmation when only skipped lessons remain', async () => {
+  clipboard(async () => LINK);
+  const unresolved = [{ ...UNPLACED, skipped: true }];
+  await timetable({ trips: [], share: LINK, unresolved });
+  await click(change());
+  await click(button());
+  assert.equal(imports(), 0);
+  assert.deepEqual(profile.get().unresolved, unresolved);
+  assert.equal(button().textContent, 'Import');
+  await click(button());
+  assert.equal(imports(), 1);
+});
+
+test('a timetable with only deliberate skips needs no action', async () => {
+  await timetable({ trips: [], share: LINK, unresolved: [{ ...UNPLACED, skipped: true }] });
+  await draw(html`<${Settings} me=${{}} pages=${settingsPages} />`);
+  assert.equal($('[data-page="timetable"] .row-sum').textContent, 'No classes yet');
+  assert.equal($('[data-page="timetable"] .row-sum.todo'), null);
+});
+
+test('a saved timetable keeps its link away until it is to be changed, and Cancel puts it back', async () => {
+  clipboard(async () => LINK);
+  await timetable({ trips: [{ ...LESSON, day: 0 }, LESSON], share: LINK, unresolved: [UNPLACED] });
+  assert.equal($('#share'), null);
+  assert.deepEqual([$('.unplaced').open, $('#tt-classes').textContent], [false, 'Scheduled']);
+  assert.deepEqual(
+    $$('.cls .where').map((el) => el.textContent),
+    ['Monday 10:00–12:00 · COM 3', 'Sunday 10:00–12:00 · COM 3'],
+  );
+  await click(change());
+  assert.equal(change().textContent, 'Cancel');
+  $('#share').value = 'hello';
+  $('#share').dispatchEvent(new Event('input', { bubbles: true }));
+  await settle(3);
+  await click(change());
+  assert.equal($('#share'), null);
+  await click(change());
+  assert.equal($('#share').value, LINK);
+});
+
+test('a link sent to the app opens over a saved timetable and waits', async () => {
+  await timetable({ trips: [LESSON], share: LINK });
+  settingsPages.importOffer.set(`${LINK}&MA1521=LEC:1`);
+  await settle(10);
+  assert.deepEqual([$('#share').value, imports()], [`${LINK}&MA1521=LEC:1`, 0]);
+  await click(button());
+  assert.deepEqual([imports(), $('#share')], [1, null]);
+});
+
+test('a failed change stays open to try again', async () => {
+  clipboard(undefined);
+  await timetable({ trips: [LESSON], share: LINK });
+  const answer = globalThis.fetch;
+  globalThis.fetch = async (...asked) =>
+    asked[0] === '/api/me/import' ? reply({ error: 'not a valid NUSMods share link' }, 400) : answer(...asked);
+  await click(change());
+  await click(button());
+  assert.deepEqual([status(), button().textContent], ['Not a valid NUSMods share link.', 'Import']);
+});
+
+for (const [n, words] of [
+  [2, 'Imported 1 class for Sem 2. Outside the shuttle network: 2.'],
+  [0, 'Imported 1 class for Sem 2.'],
+])
+  test(`an import says how many lessons are outside the shuttle network (${n})`, async () => {
+    clipboard(async () => LINK);
+    await timetable({}, [], { outsideNetwork: n });
+    await click(button());
+    assert.equal(status(), words);
+  });
+
 test('a class with no stop has a card of its own until it has one', async () => {
   clipboard(async () => LINK);
   await timetable({}, [UNPLACED]);
@@ -215,7 +307,102 @@ test('a class with no stop has a card of its own until it has one', async () => 
   stop.dispatchEvent(new Event('change', { bubbles: true }));
   await settle(10);
   assert.equal($('.unplaced'), null);
-  assert.equal(profile.get().manual[0].to, 'COM3');
+  assert.equal(profile.get().trips.at(-1).to, 'COM3');
+  assert.deepEqual(profile.get().manual, []);
+  assert.deepEqual(profile.get().unresolved, []);
+});
+
+const HYBRID = { module: 'FE5214', venue: 'E-Hybrid_B', day: 4, arriveByMin: 1080, endMin: 1260 };
+const placed = ({ module, ...lesson }, code) => ({ ...lesson, to: code, label: `${module} @ ${lesson.venue}` });
+const choose = async (code) => {
+  const select = $('.unplaced select');
+  select.value = code;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle(20);
+};
+const timetableOn = (here, there) => changedElsewhere(here, there, html`<${Timetable} me=${{ term: 'Sem 1' }} />`);
+
+for (const [name, weeks] of [
+  ['a list of weeks', { weeks: [1, 3, 5] }],
+  ['a range of dates', { weeks: { start: '2027-01-14', end: '2027-04-15', weekInterval: 2 } }],
+  ['no weeks', {}],
+])
+  test(`a stop for an imported class makes it one of the imported classes, with ${name}`, async () => {
+    const lesson = { ...HYBRID, ...weeks };
+    const doc = { trips: [LESSON], manual: [GYM], unresolved: [lesson, UNPLACED] };
+    const saved = await timetableOn(doc, doc);
+    await choose('KR-MRT');
+    assert.deepEqual(saved().trips, [LESSON, placed(lesson, 'KR-MRT')]);
+    assert.deepEqual(saved().manual, [GYM]);
+    assert.deepEqual(saved().unresolved, [UNPLACED]);
+    assert.equal(said(), null);
+  });
+
+test('a stop for a class whose weeks changed on another device keeps the new weeks', async () => {
+  const now = { ...HYBRID, weeks: [2, 4] };
+  const saved = await timetableOn({ unresolved: [{ ...HYBRID, weeks: [1, 3] }] }, { unresolved: [now] });
+  await choose('KR-MRT');
+  assert.deepEqual([saved().trips, saved().unresolved, said()], [[placed(now, 'KR-MRT')], [], null]);
+});
+
+for (const [name, unresolved] of [
+  ['skipped', [{ ...HYBRID, skipped: true }]],
+  ['taken off', []],
+])
+  test(`a stop for a class ${name} on another device adds nothing`, async () => {
+    const saved = await timetableOn({ unresolved: [HYBRID] }, { unresolved });
+    await choose('KR-MRT');
+    assert.deepEqual([saved().trips, saved().manual, saved().unresolved, said()], [[], [], unresolved, CHANGED]);
+  });
+
+test('Restore puts a skipped class back among those that need a stop', async () => {
+  const lesson = { ...HYBRID, weeks: [1, 3, 5] };
+  const other = { ...UNPLACED, skipped: true };
+  const doc = { trips: [LESSON], manual: [GYM], unresolved: [{ ...lesson, skipped: true }, other] };
+  const saved = await timetableOn(doc, doc);
+  const box = $('details.skipped');
+  assert.deepEqual([box.open, box.querySelector('summary').textContent, $('.unplaced')], [false, 'Skipped classes', null]);
+  assert.ok($('#tt-classes').compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.deepEqual(
+    $$('.skipped li .what strong').map((el) => el.textContent),
+    ['FE5214 @ E-Hybrid_B', 'CS2030 @ DUKENUS-01'],
+  );
+  assert.deepEqual([$('.skipped button').textContent, $('.skipped button').getAttribute('aria-label')], ['Restore', 'Restore FE5214']);
+  await click($('.skipped button'));
+  await settle(20);
+  assert.deepEqual(saved(), { ...PROFILE, ...doc, unresolved: [lesson, other] });
+  assert.equal($('.unplaced h3').textContent, '1 class needs a stop');
+  assert.equal($$('.skipped li').length, 1);
+  await click($('.skipped button'));
+  await settle(30);
+  assert.equal($('.skipped'), null);
+  assert.equal(document.activeElement, $('#tt-classes'), 'the focus is not lost with the last row');
+  assert.equal($('.unplaced h3').textContent, '2 classes need a stop');
+});
+
+test('there is no list of skipped classes until one is skipped', async () => {
+  await timetable({ trips: [LESSON], unresolved: [HYBRID] });
+  assert.equal($('.skipped'), null);
+  await click($('.unplaced button'));
+  assert.equal($$('.skipped li').length, 1);
+});
+
+test('restoring a class taken off on another device does not bring it back', async () => {
+  const saved = await timetableOn({ unresolved: [{ ...HYBRID, skipped: true }] }, { unresolved: [] });
+  await click($('.skipped button'));
+  await settle(20);
+  assert.deepEqual([saved().unresolved, said()], [[], CHANGED]);
+});
+
+test('the list of skipped classes is in Chinese', async () => {
+  useLang('zh');
+  try {
+    await timetable({ unresolved: [{ ...HYBRID, skipped: true }] });
+    const words = ['.skipped h3', '.skipped button'].map((sel) => $(sel).textContent);
+    assert.deepEqual([...words, $('.skipped button').getAttribute('aria-label')], ['已跳过的课程', '恢复', '恢复 FE5214']);
+  } finally {
+    useLang('en');
+  }
 });
 
 test('a class added by hand has the day that was tapped', async () => {
@@ -271,6 +458,21 @@ const moveTo = async (n, code) => {
   select.dispatchEvent(new Event('change', { bubbles: true }));
   await settle(20);
 };
+
+test('removing an automatic class twice leaves its explicitly placed twin', async () => {
+  const picked = { ...LESSON, chosenStop: true };
+  const saved = await timetableOn({ trips: [LESSON, picked] }, { trips: [picked] });
+  await click($('.cls .remove'));
+  await settle(10);
+  assert.deepEqual(saved().trips, [picked]);
+});
+
+test('an imported stop picked after a conflicting save is explicit', async () => {
+  const doc = { trips: [LESSON] };
+  const saved = await timetableOn(doc, doc);
+  await moveTo(0, 'UTOWN');
+  assert.deepEqual(saved().trips, [{ ...LESSON, to: 'UTOWN', chosenStop: true }]);
+});
 
 for (const [name, here, there, n, kept, words] of [
   ['moved', ['COM3'], ['KR-MRT'], 0, ['UTOWN'], null],

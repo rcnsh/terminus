@@ -76,12 +76,6 @@ extension TokenStoreTests {
         #expect(FakeServer.asked.contains("/api/me/signal"))
     }
 
-    @MainActor @Test func aDayThatFailsAfterGoingLaterTakesTheSkeletonAway() async {
-        var later: Task<String?, Never>?
-        await failedDay { app in later = Task { await app.goLater(atMin: 600) } }
-        #expect(await later?.value == nil && FakeServer.asked.contains("/api/me/once"))
-    }
-
     @MainActor @Test func anEmptyDayWaitsForTheCardBeforeThePopoverShrinks() async throws {
         let app = await launched(holding: ["/api/me/next"])
         defer { quit(app) }

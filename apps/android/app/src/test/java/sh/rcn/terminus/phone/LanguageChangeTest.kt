@@ -53,6 +53,26 @@ class LanguageChangeTest {
     }
 
     @Test
+    fun onlyVisibleNearbyBoardsAskForAPreciseFix() {
+        val p = RealPhone()
+        p.vm.load(restart = true)
+        Net.settle()
+        assertEquals(0, p.app.preciseFixesAsked)
+        p.vm.nearbyShown(true)
+        p.vm.loadNearby()
+        Net.settle()
+        assertEquals(1, p.app.preciseFixesAsked)
+        p.vm.load(restart = true)
+        Net.settle()
+        assertEquals(1, p.app.preciseFixesAsked)
+        p.vm.nearbyShown(false)
+        p.vm.languageChanged()
+        Net.settle()
+        assertEquals(1, p.app.preciseFixesAsked)
+        close(p.vm)
+    }
+
+    @Test
     fun theOpenNearbyBoardsAreAskedForAgainInTheNewLanguage() {
         val p = RealPhone()
         val boards = { Net.open().filter { it.path == "/api/me/nearby" } }
@@ -68,7 +88,11 @@ class LanguageChangeTest {
         boards().forEach { it.reply.complete(Reply(200, """{"stops":[]}""")) }
         Net.settle()
         p.vm.nearbyShown(false)
+        assertNotNull(p.vm.nearbyFreshAt(true))
+        assertNull(p.vm.nearbyFreshAt(false))
+        TestStrings.install()
         p.vm.languageChanged()
+        assertNull(p.vm.nearbyFreshAt(true))
         Net.settle()
         assertEquals("only while they are open", 0, boards().size)
         close(p.vm)

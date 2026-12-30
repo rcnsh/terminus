@@ -43,9 +43,7 @@ struct BusesView: View {
         }
         .onAppear {
             Task { await model.loadProfile() }
-            openPicked()
         }
-        .onChange(of: app.openBuses) { openPicked() }
         .timed(.tab(.buses)) { model.timesShown }
     }
 
@@ -58,13 +56,6 @@ struct BusesView: View {
         case .stop(let code): BusStopPage(code: code)
         case .line(let svc, let from): BusLinePage(svc: svc, from: from)
         }
-    }
-
-    private func openPicked() {
-        guard let pages = app.openBuses else { return }
-        app.openBuses = nil
-        model.sync()
-        model.path = pages
     }
 
     #if DEBUG
@@ -131,52 +122,80 @@ extension View {
 struct BusesHome: View {
     @Environment(BusesModel.self) private var model
     private let front = InFront.shared
+    @State private var handledHomeID = 0
     @State private var query = ""
-    @State private var linesSeen = false
+    @Environment(AppModel.self) private var app
+    private let nearby = NearbyTabModel.shared
     @FocusState private var focused: Bool
     @State private var pull = SkyPull()
+
+    private var livery: UInt32? {
+        if model.section != .nearby { return model.livery(nil) }
+        return nearby.stops?.lazy.compactMap { $0.board.first(where: \.running)?.color }.first.flatMap(hexRGB)
+    }
 
     private var searching: Bool { focused || !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                TabBand(title: L("Stops")).busBandEnd()
-                BusSearchField(query: $query, focused: $focused)
-                    .column()
-                    .padding(.top, 16)
-                if searching {
-                    BusSearchResults(query: query) { hit in
-                        query = ""
-                        focused = false
-                        switch hit {
-                        case .service(let s): model.open(.line(svc: s, from: nil))
-                        case .stop(let code, _, _, _): model.open(.stop(code))
+        let active = app.tab == .buses && !searching && (model.split || model.path.isEmpty)
+        let pins = active && model.section == .pinned
+        let lines = active && model.section == .services
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    TabBand(title: L("Buses")).busBandEnd().id("buses-top")
+                    BusSearchField(query: $query, focused: $focused)
+                        .column()
+                        .padding(.top, 16)
+                    if searching {
+                        BusSearchResults(query: query) { hit in
+                            query = ""
+                            focused = false
+                            switch hit {
+                            case .service(let s): model.open(.line(svc: s, from: nil))
+                            case .stop(let code, _, _, _): model.open(.stop(code))
+                            }
                         }
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Sides(options: [L("Nearby"), L("Pinned"), L("Services")], selected: model.section.rawValue, prefix: "buses") {
+                                Timings.drop(.tab(.buses))
+                                model.section = BusSection.allCases[$0]
+                            }
+                            .padding(.vertical, 12)
+                            switch model.section {
+                            case .nearby: NearbyView()
+                            case .pinned: PinnedStops()
+                            case .services: ServiceList()
+                            }
+                        }
+                        .column()
+                        .padding(.bottom, 24)
                     }
-                } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        PinnedStops()
-                        ServiceList(seen: $linesSeen)
-                    }
-                    .column()
-                    .padding(.bottom, 24)
                 }
             }
+            .onChange(of: model.homeID, initial: true) { _, id in
+                guard handledHomeID != id else { return }
+                handledHomeID = id
+                query = ""
+                focused = false
+                proxy.scrollTo("buses-top", anchor: .top)
+            }
+            .scrollDismissesKeyboard(.immediately)
         }
-        .scrollDismissesKeyboard(.immediately)
         .background(Color.page)
-        .skyPull(pull, enabled: !searching, livery: model.livery(nil), scene: { .hill($0) }) {
-            await model.pullPins()
+        .skyPull(pull, enabled: active && !lines, livery: livery, scene: { .hill($0) }) {
+            if model.section == .nearby { return await nearby.pull() }
+            return await model.pullPins()
         }
-        .navigationTitle(L("Stops"))
+        .navigationTitle(L("Buses"))
         .toolbar(.hidden, for: .navigationBar)
         .busSkyChrome(strip: true)
-        .busRefreshing(searching ? nil : "pins:\(model.shownPins):\(model.pinFocus ?? ""):\(model.stopBeside ?? "")") {
+        .busRefreshing(!pins ? nil : "pins:\(model.shownPins):\(model.pinFocus ?? ""):\(model.stopBeside ?? "")") {
             await model.refreshPinned()
         }
-        .task(id: "\(front.open)|\(searching)|\(linesSeen)") {
-            guard front.open, !searching, linesSeen else { return }
+        .task(id: "\(front.open)|\(lines)") {
+            guard front.open, lines else { return }
             while !Task.isCancelled {
                 let wait = max(BusLines.wait(last: model.linesAskedAt, now: Date()), Quiet.wait())
                 if wait > 0 {
@@ -194,7 +213,6 @@ private struct PinnedStops: View {
     @Environment(BusesModel.self) private var model
 
     var body: some View {
-        SectionLabel(L("Pinned")).padding(.top, 20).padding(.bottom, 4)
         switch model.pinsState {
         case .loading:
             StopSignSkeleton().shimmering().skeletonSpoken().padding(.top, 4)
@@ -417,17 +435,12 @@ private struct NoPins: View {
 }
 
 private struct ServiceList: View {
-    @Binding var seen: Bool
     @Environment(BusesModel.self) private var model
     @Environment(\.listPane) private var listPane
     @State private var badge: CGFloat = 0
 
     var body: some View {
-        SectionLabel(L("Services"))
-            .padding(.top, 28)
-            .padding(.bottom, 8)
         if let campus = model.campus {
-            let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.bounds.height ?? 800
             VStack(spacing: 0) {
                 ForEach(Array(campus.services.enumerated()), id: \.element) { i, svc in
                     if i > 0 { Divider().overlay(Color.line) }
@@ -450,12 +463,6 @@ private struct ServiceList: View {
             }
             .cardStyle(padding: 0)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .onGeometryChange(for: Bool.self) {
-                let f = $0.frame(in: .global)
-                return f.minY < screen && f.maxY > 0
-            } action: {
-                if $0 { seen = true }
-            }
         } else {
             skeleton
         }
@@ -807,6 +814,7 @@ struct BusStopBody: View {
 private struct Sides: View {
     let options: [String]
     let selected: Int
+    var prefix = "side"
     let onSelect: (Int) -> Void
     @Namespace private var track
 
@@ -815,7 +823,7 @@ private struct Sides: View {
             ForEach(Array(options.enumerated()), id: \.offset) { i, text in
                 Segment(text: text, on: i == selected) { onSelect(i) }
                     .matchedGeometryEffect(id: i, in: track)
-                    .accessibilityIdentifier("side-\(i)")
+                    .accessibilityIdentifier("\(prefix)-\(i)")
             }
         }
         .fixedSize(horizontal: false, vertical: true)

@@ -20,6 +20,10 @@
   },
   "places": [
     {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -68,5 +72,6 @@
     "title": "You're home",
     "heading": "Home",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

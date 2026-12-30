@@ -97,10 +97,11 @@ for the bus to dwell. Then a new plan can take over.
 
 The earlier of leave time and boarding normally freezes the plan.
 Otherwise a rider on a moving bus might keep seeing new boarding stops.
-There is a narrow exception for a plan based only on the timetable.
-Before its bus departs, a located request away from its stop can replace
-that assumption even after leave time. Where the replacement is a walk,
-the old bus can be deleted so Today drops it too. A miss lets the card
+Before departure, a fix away from the stop can replace a plan based
+only on the timetable. A walk can still replace an estimated departure
+during the three minutes before ride detection. The old bus can be
+deleted so Today drops it too. On the way home a fix too far away for
+the bus to have reached can also replace the plan in that window. A miss lets the card
 offer another journey. Exercise these boundaries in
 [judge.test.js](../../apps/api/test/judge.test.js).
 
@@ -127,7 +128,7 @@ bus is now the recommended one, so the rider can always undo it. The
 limits above are for offering a bus: a chosen one stays past them while
 it can still be caught.
 A step saves a target by trip key and clears the old plan. This applies
-to a favourite (`place:<key>`) and a requested destination (`to:<code>`)
+to Home (`place:_home`), a favourite (`place:<key>`) and a requested destination (`to:<code>`)
 as well as a class. Keep the offered window when it still exists.
 Otherwise align estimates around the chosen bus. If the feed
 loses it, look for the same service at the same stop. The choice lapses

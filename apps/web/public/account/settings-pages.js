@@ -21,6 +21,8 @@ import {
   homeWithStop,
   importTimetable,
   lastImport,
+  pendingText,
+  pendingVenues,
   lists,
   profile,
   ResidenceOptions,
@@ -88,7 +90,7 @@ export function StopSelect({ value, onChange, blank, ...props }) {
   const stops = useMemo(() => stopsByName(c), [c]);
   const place = value && !stops.some((s) => s.code === value) ? c?.destinations?.find((d) => d.code === value) : null;
   return html`
-    <select ...${props} value=${value ?? ''} onChange=${(e) => onChange(e.currentTarget.value)}>
+    <select ...${props} value=${value ?? ''} onChange=${(e) => onChange(e.currentTarget.value, e)}>
       ${blank != null && html`<option value="">${blank}</option>`}
       ${place && html`<option value=${place.code}>${place.label}</option>`}
       ${stops.map((s) => html`<option value=${s.code} key=${s.code}>${s.name}</option>`)}
@@ -139,7 +141,7 @@ export function nusmodsLink(text) {
 
 const canPaste = () => Boolean(navigator.clipboard?.readText);
 
-export function LinkField({ id, value, box, canImport, isImporting, onText, onLink, onImport, onSay }) {
+export function LinkField({ id, value, box, canImport, isImporting, onText, onLink, onImport, onSay, inSetup = false }) {
   const paste = async () => {
     try {
       const link = nusmodsLink(await navigator.clipboard.readText());
@@ -175,7 +177,8 @@ export function LinkField({ id, value, box, canImport, isImporting, onText, onLi
       />
       ${
         canImport || isImporting
-          ? html`<button type="button" class="btn small" key="import" aria-disabled=${isImporting ? 'true' : undefined} onClick=${(e) => e.detail < 2 && onImport()}>${isImporting ? t('Importing…') : t('Import')}</button>`
+          ? !inSetup &&
+            html`<button type="button" class="btn small" key="import" aria-disabled=${isImporting ? 'true' : undefined} onClick=${(e) => e.detail < 2 && onImport()}>${isImporting ? t('Importing…') : t('Import')}</button>`
           : canPaste() && html`<button type="button" class="btn small" key="paste" onClick=${paste}>${t('Paste')}</button>`
       }
     </div>
@@ -284,7 +287,6 @@ export function Trips() {
 
   const pace = PACES().find((x) => x.value === (p.walkPace ?? 'normal')) ?? PACES()[1];
   const walk = p.homeWalkMin ?? 5;
-  const gap = p.gapHours ?? 2;
 
   return html`
     <div class="trips">
@@ -346,20 +348,6 @@ export function Trips() {
             <input id="day-end" type="time" value=${hhmm(p.dayEndMin ?? 1080)} onChange=${dayTime('dayEndMin')} />
           </span>
         <//>
-        <div class="field">
-          <span class="field-label">${t('Go home in gaps longer than')}</span>
-          <${Stepper}
-            label=${t('Go home in gaps longer than')}
-            value=${gap}
-            text=${gap === 1 ? t('1 hour') : t('{0} hours', gap)}
-            min=${0.5}
-            max=${12}
-            step=${0.5}
-            less=${t('Half an hour shorter')}
-            more=${t('Half an hour longer')}
-            onChange=${(v) => edit((x) => (x.gapHours = v), { run: true })}
-          />
-        </div>
       <//>
 
       <${Group} title=${t('Walking')}>
@@ -376,7 +364,9 @@ export function Trips() {
 
 const isSlot = (a, b) => a.day === b.day && a.arriveByMin === b.arriveByMin && a.label === b.label;
 const isSameBut = (a, b, but = null) =>
-  Object.keys({ ...a, ...b }).every((key) => key === but || JSON.stringify(a[key]) === JSON.stringify(b[key]));
+  Object.keys({ ...a, ...b }).every(
+    (key) => key === but || (but === 'to' && key === 'chosenStop') || JSON.stringify(a[key]) === JSON.stringify(b[key]),
+  );
 const same = (a, b) => isSameBut(a, b);
 const isMovedFrom = (a, b) => isSameBut(a, b, 'to');
 
@@ -389,6 +379,25 @@ export function useTerm(me) {
   return { term, needsReimport: Boolean(needsReimport) };
 }
 
+export function importedText({ profile: { trips }, term }) {
+  if (!trips.length) return t('Timetable saved.');
+  return trips.length === 1 ? t('Imported 1 class for {0}.', term) : t('Imported {0} classes for {1}.', trips.length, term);
+}
+
+export function importNotes({ dropped, missing = [], online, outsideNetwork = 0 }) {
+  const notes = [];
+  if (dropped) notes.push(t('Some classes did not fit in your timetable.'));
+  if (missing.length)
+    notes.push(
+      missing.length === 1
+        ? t('{0} has no classes that semester.', missing[0])
+        : t('{0} have no classes that semester.', missing.join(', ')),
+    );
+  if (online) notes.push(online === 1 ? t('1 online lesson skipped.') : t('{0} online lessons skipped.', online));
+  if (outsideNetwork > 0) notes.push(t('Outside the shuttle network: {0}.', outsideNetwork));
+  return notes;
+}
+
 export function Timetable({ me, onImported = () => {} }) {
   const p = useStore(profile);
   const offer = useStore(importOffer);
@@ -396,17 +405,20 @@ export function Timetable({ me, onImported = () => {} }) {
   const [share, setShare] = useState(p.share ?? '');
   const [msg, setMsg] = useState(null);
   const [isNew, setIsNew] = useState(false);
+  const [isChanging, setIsChanging] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const importing = useRef(false);
   const shown = useRef(share);
   shown.current = share;
-  const [unresolved, setUnresolved] = useState([]);
   const shareBox = useRef(null);
   const status = useRef(null);
+  const pending = pendingVenues(p);
+  const isSaved = Boolean(p.share || p.trips.length || p.unresolved?.length);
 
   useEffect(() => {
     if (!offer) return;
     fill(offer);
+    setIsChanging(true);
     setMsg({ text: t('Press Import to replace your timetable with this one.') });
     importOffer.set(null);
     requestAnimationFrame(() => shareBox.current?.scrollIntoView({ block: 'center' }));
@@ -417,9 +429,15 @@ export function Timetable({ me, onImported = () => {} }) {
     setIsNew(true);
     setMsg(null);
   };
+  const toggleChange = () => {
+    setShare(p.share ?? '');
+    setIsNew(false);
+    setMsg(null);
+    setIsChanging(!isChanging);
+  };
   const take = (link) => {
     fill(link);
-    if (!p.trips.length) return runImport(link);
+    if (!isSaved) return runImport(link);
     setMsg({ text: t('Press Import to replace your timetable with this one.') });
   };
   const runImport = async (link) => {
@@ -429,20 +447,11 @@ export function Timetable({ me, onImported = () => {} }) {
     setMsg(null);
     try {
       const r = await importTimetable(link);
-      const n = r.profile.trips.length;
-      const notes = [n === 1 ? t('Imported 1 class for {0}.', r.term) : t('Imported {0} classes for {1}.', n, r.term)];
-      if (r.missing?.length)
-        notes.push(
-          r.missing.length === 1
-            ? t('{0} has no classes that semester.', r.missing[0])
-            : t('{0} have no classes that semester.', r.missing.join(', ')),
-        );
-      if (r.online) notes.push(r.online === 1 ? t('1 online lesson skipped.') : t('{0} online lessons skipped.', r.online));
       const hadFocus = shareBox.current?.parentNode.contains(document.activeElement);
-      setMsg({ text: notes.join(' '), isDone: n > 0 });
+      setMsg({ text: [importedText(r), ...importNotes(r)].join(' '), isDone: true });
+      setIsChanging(false);
       if (shown.current.trim() === link) setIsNew(false);
       if (hadFocus) status.current?.focus();
-      setUnresolved(r.unresolved ?? []);
       onImported();
     } catch (err) {
       setMsg({
@@ -470,9 +479,12 @@ export function Timetable({ me, onImported = () => {} }) {
     .filter((u) => p.places.some((x) => x.key === u.place))
     .map((u) => ({ u, key: `usual-${u.place}-${u.day}-${u.atMin}` }));
 
-  const count = all.length
-    ? `${all.length === 1 ? t('1 class') : t('{0} classes', all.length)}${term && p.trips.length ? ` · ${term}` : ''}`
-    : t('No classes yet');
+  const count = all.length === 0 ? t('No classes yet') : all.length === 1 ? t('1 class') : t('{0} classes', all.length);
+  const rows = [...all, ...usual].sort((a, b) => {
+    const [x, y] = [a.c ?? a.u, b.c ?? b.u];
+    return DAY_ORDER.indexOf(x.day) - DAY_ORDER.indexOf(y.day) || (x.arriveByMin ?? x.atMin) - (y.arriveByMin ?? y.atMin);
+  });
+  const isOpen = !isSaved || needsReimport || isChanging || isImporting;
 
   return html`
     <div class="trips">
@@ -484,8 +496,14 @@ export function Timetable({ me, onImported = () => {} }) {
       </div>`
       }
       <section class="trips-group from-nusmods">
-        <h3 class="eyebrow">${t('From NUSMods')}</h3>
-        <${LinkField}
+        ${
+          isSaved
+            ? html`<div class="tt-head"><h3>${term || t('From NUSMods')}</h3>${!needsReimport && !isImporting && html`<button type="button" class="link-btn" onClick=${toggleChange}>${isChanging ? t('Cancel') : t('Change NUSMods link')}</button>`}</div>`
+            : html`<h3 class="eyebrow">${t('From NUSMods')}</h3>`
+        }
+        ${
+          isOpen &&
+          html`<${LinkField}
           id="share"
           value=${share}
           box=${shareBox}
@@ -495,26 +513,22 @@ export function Timetable({ me, onImported = () => {} }) {
           onLink=${take}
           onImport=${() => runImport(share.trim())}
           onSay=${(text) => setMsg({ text })}
-        />
+        />`
+        }
         <p class=${msg?.isError ? 'form-error' : msg?.isDone ? 'import-done' : 'hint'} role="status" tabindex="-1" ref=${status}>${msg?.text ?? ''}</p>
-        ${!msg?.isDone && html`<${HowToCopy} />`}
+        ${isOpen && !msg?.isDone && html`<${HowToCopy} />`}
       </section>
-      <${Unplaced} list=${unresolved} onDone=${(u) => setUnresolved((l) => l.filter((x) => x !== u))} />
-      <${Group} title=${count} hint=${all.length || usual.length ? '' : t('No classes yet. Import from NUSMods or add them by hand.')}>
+      ${!isImporting && html`<${Unplaced} list=${pending} />`}
+      <${Group} id="tt-classes" title=${pending.length ? t('Scheduled') : count}>
         ${
-          (all.length > 0 || usual.length > 0) &&
+          rows.length > 0 &&
           html`<div class="classes group-body">
-          ${DAY_ORDER.map((day) => {
-            const rows = [...all.filter((r) => r.c.day === day), ...usual.filter((r) => r.u.day === day)].sort(
-              (a, b) => (a.c?.arriveByMin ?? a.u.atMin) - (b.c?.arriveByMin ?? b.u.atMin),
-            );
-            if (!rows.length) return null;
-            return html`<div class="day" key=${`d${day}`}>${DAYS[day]}</div>${rows.map((r) => (r.u ? html`<${UsualRow} key=${r.key} u=${r.u} />` : html`<${ClassRow} key=${r.key} c=${r.c} list=${r.list} nth=${r.nth} />`))}`;
-          })}
+          ${rows.map((r) => (r.u ? html`<${UsualRow} key=${r.key} u=${r.u} />` : html`<${ClassRow} key=${r.key} c=${r.c} list=${r.list} nth=${r.nth} />`))}
         </div>`
         }
         <${AddClass} />
       <//>
+      ${!isImporting && html`<${Skipped} list=${skippedVenues(p)} />`}
     </div>
   `;
 }
@@ -566,7 +580,10 @@ function editClass({ c, list, nth }, change) {
 const setStop = (row, to) =>
   editClass(row, (_, at, { moved }) => {
     const found = at ?? moved;
-    if (found) found.to = to;
+    if (found) {
+      found.to = to;
+      if (row.list === 'trips') found.chosenStop = true;
+    }
     return !found;
   });
 
@@ -584,7 +601,7 @@ function ClassRow({ c, list, nth }) {
       <summary>
         <span class="what">
           <span class="name" title=${c.label}>${c.label + weeks}</span>
-          <span class="where">${`${time} · ${stopName(c.to)}`}</span>
+          <span class="where">${`${FULL_DAYS[c.day]} ${time} · ${stopName(c.to)}`}</span>
         </span>
       </summary>
       <div class="cls-edit">
@@ -614,7 +631,7 @@ function UsualRow({ u }) {
       <summary>
         <span class="what">
           <span class="name">${place.label}</span>
-          <span class="where">${`${clockMin(u.atMin)} · ${stopName(place.to)}`}</span>
+          <span class="where">${`${FULL_DAYS[u.day]} ${clockMin(u.atMin)} · ${stopName(place.to)}`}</span>
         </span>
       </summary>
       <div class="cls-edit">
@@ -632,40 +649,83 @@ function UsualRow({ u }) {
   `;
 }
 
-export function Unplaced({ list, onDone }) {
+const skippedVenues = (doc) => (doc.unresolved ?? []).filter((u) => u.skipped);
+const lessonKey = (u) => JSON.stringify([u.module, u.venue, u.day, u.arriveByMin, u.endMin]);
+
+function editVenue(e, u, listed, change) {
+  let missed = false;
+  noteRow(e.currentTarget)(() => document.getElementById('tt-classes'));
+  edit(
+    (doc) => {
+      const row = listed(doc).find((v) => lessonKey(u) === lessonKey(v));
+      missed = !row;
+      if (row) change(row, doc);
+    },
+    { saved: () => missed && sayClassChanged() },
+  );
+}
+
+const skipVenue = (e, u) => editVenue(e, u, pendingVenues, (row) => (row.skipped = true));
+const restoreVenue = (e, u) => editVenue(e, u, skippedVenues, (row) => delete row.skipped);
+
+const placeVenue = (e, u, to) =>
+  editVenue(e, u, pendingVenues, (row, doc) => {
+    doc.unresolved = doc.unresolved.filter((x) => x !== row);
+    doc.trips.push({
+      day: u.day,
+      arriveByMin: u.arriveByMin,
+      ...(u.endMin ? { endMin: u.endMin } : {}),
+      ...(row.weeks ? { weeks: row.weeks } : {}),
+      to,
+      label: `${u.module} @ ${/^E-Hybrid/i.test(u.venue) ? u.venue : u.venue.split('-')[0] || u.venue}`,
+      venue: u.venue,
+    });
+  });
+
+function VenueName({ u }) {
+  return html`<span class="what"><strong>${`${u.module} @ ${u.venue}`}</strong><span>${`${DAYS[u.day]} ${clockMin(u.arriveByMin)}${u.offCampus ? t(' (off campus)') : ''}`}</span></span>`;
+}
+
+function Unplaced({ list }) {
   if (!list.length) return null;
   return html`
-    <section class="unplaced trips-group">
-      <h3 class="eyebrow">${list.length === 1 ? t('1 class needs a stop') : t('{0} classes need a stop', list.length)}</h3>
-      <p class="hint">${list.length === 1 ? t("We couldn't place its venue. Pick the nearest stop, or skip it.") : t("We couldn't place their venues. Pick the nearest stop for each, or skip it.")}</p>
+    <details class="venues unplaced">
+      <summary>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>
+        <h3>${pendingText(list.length)}</h3>
+      </summary>
       <ul>
         ${list.map(
-          (u) => html`<li key=${`${u.day}-${u.arriveByMin}-${u.module}`}>
-            <span class="what"><strong>${`${u.module} @ ${u.venue}`}</strong><span>${`${DAYS[u.day]} ${clockMin(u.arriveByMin)}${u.offCampus ? t(' (off campus)') : ''}`}</span></span>
-            <button type="button" class="link-btn" onClick=${() => onDone(u)}>${t('Skip')}</button>
+          (u) => html`<li key=${lessonKey(u)}>
+            <${VenueName} u=${u} />
+            <button type="button" class="link-btn" aria-label=${t('Skip {0}', u.module)} onClick=${(e) => skipVenue(e, u)}>${t('Skip')}</button>
             <${StopSelect}
               value=""
               blank=${t('Choose a stop')}
               aria-label=${t('Stop for {0}', u.module)}
-              onChange=${(v) => {
-                if (!v) return;
-                edit((x) =>
-                  x.manual.push({
-                    day: u.day,
-                    arriveByMin: u.arriveByMin,
-                    ...(u.endMin ? { endMin: u.endMin } : {}),
-                    to: v,
-                    label: `${u.module} @ ${u.venue.split('-')[0]}`,
-                    venue: u.venue,
-                  }),
-                );
-                onDone(u);
-              }}
+              onChange=${(v, e) => v && placeVenue(e, u, v)}
             />
           </li>`,
         )}
       </ul>
-    </section>
+    </details>
+  `;
+}
+
+function Skipped({ list }) {
+  if (!list.length) return null;
+  return html`
+    <details class="venues skipped">
+      <summary><h3>${t('Skipped classes')}</h3></summary>
+      <ul>
+        ${list.map(
+          (u) => html`<li key=${lessonKey(u)}>
+            <${VenueName} u=${u} />
+            <button type="button" class="link-btn" aria-label=${t('Restore {0}', u.module)} onClick=${(e) => restoreVenue(e, u)}>${t('Restore')}</button>
+          </li>`,
+        )}
+      </ul>
+    </details>
   `;
 }
 
@@ -722,7 +782,7 @@ function AddClass() {
     where.current.clear();
   };
   return html`
-    <button type="button" class="add-row" aria-expanded=${open} onClick=${() => setOpen(!open)}>${t('Add a class or commitment by hand')}</button>
+    <button type="button" class="add-row" aria-expanded=${open} onClick=${() => setOpen(!open)}>${t('Add class')}</button>
     ${
       open &&
       html`<div class="group-body add-form" ref=${form}>

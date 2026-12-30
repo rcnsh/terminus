@@ -118,25 +118,14 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         shot("setup-2-classes-empty", app)
         link.tap()
-        link.typeText("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1,TUT:1,LEC:1")
-        app.buttons["classes.import"].tap()
-        XCTAssertTrue(app.staticTexts["classes.summary"].waitForExistence(timeout: 15))
-        dismissKeyboard(app)
-        shot("setup-2-classes-imported", app)
-        let skip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'classes.skip.'"))
-        XCTAssertEqual(skip.count, 1)
-        let search = app.textFields["Choose a stop"]
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
-        search.typeText("COM3")
-        let result = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'COM3'")).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 5))
-        shot("setup-2-classes-placing", app)
-        result.tap()
-        XCTAssertEqual(skip.count, 0)
-        dismissKeyboard(app)
-        shot("setup-2-classes-week", app)
+        link.typeText("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1&FE5214=SEM:1&GMS1000=LEC:1")
         app.buttons["setup.next"].tap()
+        XCTAssertTrue(app.staticTexts["classes.summary"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(
+            app.buttons["alerts.notify"].waitForExistence(timeout: 5) || app.descendants(matching: .any)["alerts.notify.done"].exists)
+        XCTAssertFalse(app.buttons["venue.review"].exists)
+        XCTAssertTrue(app.staticTexts["1 class needs a stop"].exists)
 
         XCTAssertTrue(app.buttons["setup.back"].waitForExistence(timeout: 5))
         shot("setup-3-alerts", app)
@@ -146,6 +135,48 @@ final class OnboardingUITests: XCTestCase {
         shot("setup-3-alerts-done", app)
         app.buttons["setup.next"].tap()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchEnvironment["TERMINUS_RESET"] = nil
+        app.launch()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        app.settingsTab.tap()
+        let timetable = app.buttons["settings.tile.timetable"]
+        XCTAssertTrue(timetable.waitForExistence(timeout: 10))
+        timetable.tap()
+        let review = app.buttons["venue.review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings.class.CS2030 @ COM3"].exists)
+        XCTAssertFalse(app.textFields["settings.nusmodsLink"].exists)
+        shot("settings-venue-pending", app)
+        review.tap()
+        let choose = app.buttons["venue.choose.FE5214.4"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5))
+        shot("settings-venue-expanded", app)
+        choose.tap()
+        let skip = app.buttons["Skip this class"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 5))
+        skip.tap()
+        XCTAssertTrue(review.waitForNonExistence(timeout: 5))
+        let skipped = app.buttons["Skipped classes"]
+        XCTAssertTrue(skipped.waitForExistence(timeout: 5))
+        shot("settings-venue-skipped", app)
+        skipped.tap()
+        let restore = app.buttons["venue.restore.FE5214.4"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        restore.tap()
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        if !choose.exists { review.tap() }
+        choose.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("COM3")
+        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'where.'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        result.tap()
+        XCTAssertTrue(choose.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["settings.class.FE5214 @ E-Hybrid_B"].waitForExistence(timeout: 5))
+        shot("settings-venue-placed", app)
     }
 
     func testSetupLooks() {
@@ -162,11 +193,9 @@ final class OnboardingUITests: XCTestCase {
             XCTAssertTrue(link.waitForExistence(timeout: 5))
             link.tap()
             link.typeText("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1&XX9999=LEC:1")
-            app.buttons["classes.import"].tap()
-            XCTAssertTrue(app.staticTexts["classes.summary"].waitForExistence(timeout: 15))
-            dismissKeyboard(app)
-            shot("look-\(lang)-\(theme)-2-classes", app)
             app.buttons["setup.next"].tap()
+            XCTAssertTrue(app.staticTexts["classes.summary"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
             XCTAssertTrue(
                 app.buttons["alerts.notify"].waitForExistence(timeout: 5) || app.descendants(matching: .any)["alerts.notify.done"].exists)
             shot("look-\(lang)-\(theme)-3-alerts", app)

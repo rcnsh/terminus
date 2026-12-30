@@ -14,6 +14,10 @@
   "dest": null,
   "places": [
     {
+      "key": "_home",
+      "label": "家"
+    },
+    {
       "key": "mrt",
       "label": "KR MRT"
     },
@@ -57,5 +61,6 @@
     "title": "今天没有课",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

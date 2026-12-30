@@ -352,6 +352,8 @@ test('with no class today, the evening trip home stays on the bus stepped to', a
   await step(phone, 'home:evening', a.card.step.later, 'later', q);
   const again = await next(phone, q);
   assert.equal(again.card.step.moved, true, 'still the later bus');
+  const home = await next(phone, q + '&place=_home');
+  assert.equal(home.leave.board, again.leave.board);
   assert.equal(again.leave.board, a.card.step.later.board);
 });
 
@@ -860,4 +862,15 @@ test('past its leave-by a chosen bus is never called the recommended one', async
     assert.equal(b.leave.svc, 'R2');
     assert.deepEqual([shown(b).label, shown(b).recommended, b.card.compare.reset], ['Selected', false, 'Use recommendation'], `at ${min}`);
   }
+});
+
+test('Home keeps a later bus separate from the next class', async () => {
+  const { phone, next, step } = await setup(PROFILE);
+  const q = '?place=_home&lat=1.292&lon=103.772';
+  const a = await next(phone, q);
+  assert.equal(a.card.step?.trip, 'place:_home');
+  const b = await (await step(phone, a.card.step.trip, a.card.step.later, 'later', q)).json();
+  assert.equal(b.dest.why, 'home');
+  assert.equal((await next(phone, q)).card.step.moved, true);
+  assert.equal((await next(phone)).dest.why, 'class');
 });

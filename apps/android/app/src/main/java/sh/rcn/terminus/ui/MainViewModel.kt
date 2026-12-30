@@ -12,7 +12,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +61,7 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SessionState
+import sh.rcn.terminus.SharedFix
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TokenNotKept
@@ -89,6 +89,7 @@ data class UiState(
     val paired: Boolean = false,
     val generation: Int = 0,
     val target: Target = Target.Plan,
+    val revealTarget: Boolean = false,
     val answers: Map<Target, NextAnswer> = emptyMap(),
     val leavingCard: NextAnswer? = null,
     val rawAnswers: Map<Target, String> = emptyMap(),
@@ -137,6 +138,15 @@ data class UiState(
     val nextAnswer: NextAnswer?
         get() = answer.takeIf { target == Target.Plan }
 
+    val automaticStart: String?
+        get() = answer?.searchFrom?.takeIf { target.from == null } ?: answers[Target.Plan]?.searchFrom
+
+    fun labelOf(end: Target.End): String =
+        when (end) {
+            is Target.Code -> end.label
+            is Target.SavedPlace -> places.find { it.key == end.key }?.label ?: end.key
+        }
+
     val hasDay: Boolean
         get() = day != null && (day.items.isNotEmpty() || removed != null)
 
@@ -176,13 +186,20 @@ data class UiState(
 
     fun refreshFailed(kept: NextAnswer) = if (answers[Target.Plan]?.copy(refreshFailed = true) == kept) refreshFailed(Target.Plan) else this
 
-    fun choosing(next: Target) = copy(target = next, error = null, leavingCard = if (answers[next] == null) answer ?: leavingCard else null)
+    fun choosing(next: Target) =
+        copy(
+            target = next,
+            revealTarget = true,
+            error = null,
+            leavingCard = if (answers[next] == null) answer ?: leavingCard else null,
+        )
 
     fun withoutPairError() = copy(pairError = null, signedOut = null)
 
     fun withoutAccount() =
         copy(
             target = Target.Plan,
+            revealTarget = false,
             answers = emptyMap(),
             leavingCard = null,
             rawAnswers = emptyMap(),
@@ -343,8 +360,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val fixes =
         object : Fixes {
-            private var running: Deferred<Fix?>? = null
             private var last: Location? = null
+            private val shared =
+                SharedFix(viewModelScope) { precise -> Locator.fresh(getApplication(), precise)?.also { last = it }?.let(Locator::fixOf) }
 
             override fun known(): Fix? {
                 val ctx = getApplication<Application>()
@@ -356,15 +374,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             override fun recent(): Fix? {
+                if (!Locator.hasForeground(getApplication())) return null
                 val own = last?.let(Locator::fixOf)?.takeIf { it.ageMs < FirstFix.RECENT_MS }
                 return own ?: Locator.lastKnown(getApplication(), maxAgeMs = FirstFix.RECENT_MS)?.let(Locator::fixOf)
             }
 
-            override fun fresh(): Deferred<Fix?>? {
+            override fun fresh() = fresh(highAccuracy = false)
+
+            fun fresh(highAccuracy: Boolean): Deferred<Fix?>? {
                 val ctx = getApplication<Application>()
                 if (!Locator.hasForeground(ctx)) return null
-                return running?.takeIf { it.isActive }
-                    ?: viewModelScope.async { Locator.fresh(ctx)?.also { last = it }?.let(Locator::fixOf) }.also { running = it }
+                return shared.request(highAccuracy && Locator.hasPrecise(ctx))
             }
         }
 
@@ -386,7 +406,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val day: DayAsk =
         DayAsk(fixComing = { cards.settling }, keptAt = { Store.dayAt }, now = SystemClock::elapsedRealtime, send = ::loadDay)
 
-    private val boards = PlacedAsk(asks, fixes, finding = { on -> _state.update { it.copy(nearbyFinding = on) } }, settled = {})
+    private val nearbyFixes =
+        object : Fixes by fixes {
+            override fun fresh() = fixes.fresh(highAccuracy = nearbyOpen)
+        }
+
+    private val boards =
+        PlacedAsk(
+            asks,
+            nearbyFixes,
+            finding = { on -> _state.update { it.copy(nearbyFinding = on) } },
+            settled = {},
+            requireUsable = { nearbyOpen && Locator.hasPrecise(getApplication()) },
+        )
 
     private val cardWaits = arrayOf(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, Tab.Now.name))
     private val freshCardWaits =
@@ -398,8 +430,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun noStops() {
-        Waits.drop(Seen(Wait.TabFresh, Tab.Nearby.name))
-        if (_state.value.nearby == null) Waits.drop(Seen(Wait.TabSwitch, Tab.Nearby.name))
+        Waits.drop(Seen(Wait.TabFresh, Tab.Buses.name))
+        if (_state.value.nearby == null) Waits.drop(Seen(Wait.TabSwitch, Tab.Buses.name))
     }
 
     private fun dropSecondAsks() {
@@ -415,12 +447,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun nearbyShown(on: Boolean) {
         nearbyOpen = on
+        if (!on) {
+            if (boards.holding) {
+                boards.drop()
+                _state.update { it.copy(nearbyLoading = false) }
+            } else boards.dropSecond()
+        }
     }
 
     private val answeredAt = mutableMapOf<Target, Long>()
     private val order = AnswerOrder<Target>()
 
     private var nearbyAnsweredAt: Long? = null
+    private var nearbyAllowed: Boolean? = null
+
+    internal fun nearbyFreshAt(allowed: Boolean): Long? = nearbyAnsweredAt.takeIf { nearbyAllowed == allowed && !boards.followUpDropped }
 
     private var leftPairing = false
 
@@ -599,31 +640,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         redrawLater(ctx)
     }
 
-    fun goLater(atMin: Int) {
-        val token = store.token ?: return
-        val target = _state.value.target
-        if (target == Target.Plan) return
-        dropSecondAsks()
-        viewModelScope.launch(account) {
-            val ctx = getApplication<Application>()
-            try {
-                val at = fixes.known()
-                val json = Api(token, hour12 = hour12(ctx)).once(target, atMin, at?.lat, at?.lon, at?.accM)
-                val now = System.currentTimeMillis()
-                Refresher.scheduleNext(ctx, store.saveAnswer(json, now, sentWith = token) ?: return@launch, now)
-                select(Target.Plan)
-                newList()
-                redrawLater(ctx)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ApiError) {
-                if (!rejected(e, token)) _state.update { it.copy(error = e.message) }
-            } catch (e: Exception) {
-                _state.update { it.copy(error = L.s(R.string.cant_add)) }
-            }
-        }
-    }
-
     fun forgetPairError() = _state.update { it.withoutPairError() }
 
     fun forgetFailedPair() = _state.update { it.copy(pairError = null) }
@@ -668,6 +684,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun endAccount() {
+        nearbyAnsweredAt = null
         account.cancelChildren()
         launch.left()
         firstScreen = true
@@ -916,6 +933,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         load(restart = true, waiting = false)
         nearbyAnsweredAt = null
         if (nearbyOpen) loadNearby(restart = true, waiting = false)
+        else {
+            boards.drop()
+            _state.update { it.copy(nearbyLoading = false) }
+        }
         if (_state.value.target != Target.Plan) loadDay()
         if (_state.value.destinations.isNotEmpty() || destinationsLoad.loading) loadDestinations()
     }
@@ -1011,34 +1032,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var letCardGo: Job? = null
 
     fun select(picked: Target) {
+        val to = picked.end?.let(::savedAs)
+        val target = to?.planned(picked.from, picked.arriveByMs) ?: picked
         val places = _state.value.places
-        val target =
-            (picked as? Target.Code)?.let { c ->
-                places.find { it.label.equals(c.label, ignoreCase = true) }?.let { Target.SavedPlace(it.key) }
-            } ?: picked
-        when (target) {
+        when (to) {
             is Target.SavedPlace ->
-                places
-                    .find { it.key == target.key }
-                    ?.let { store.noteDestination(Destinations.Dest(Destinations.placeId(it.key), it.label)) }
+                places.find { it.key == to.key }?.let { store.noteDestination(Destinations.Dest(Destinations.placeId(it.key), it.label)) }
             is Target.Code ->
-                setAdded(Destinations.add(store.addedPlaces, Destinations.Dest(Destinations.stopId(target.code), target.label), places))
-            Target.Plan -> {}
+                setAdded(Destinations.add(store.addedPlaces, Destinations.Dest(Destinations.stopId(to.code), to.label), places))
+            null -> {}
         }
+        goTo(target)
+    }
+
+    private fun savedAs(end: Target.End): Target.End {
+        val label = (end as? Target.Code)?.label ?: return end
+        return _state.value.places.find { it.label.equals(label, ignoreCase = true) }?.let { Target.SavedPlace(it.key) } ?: end
+    }
+
+    fun search(to: Target.End, from: Target.End?) = select(to.planned(from, _state.value.target.arriveByMs))
+
+    fun startFrom(from: Target.End?) = goTo(_state.value.target.planned(from = from))
+
+    fun arriveBy(atMs: Long?) = goTo(_state.value.target.planned(arriveByMs = atMs))
+
+    private fun goTo(target: Target) {
         Waits.left()
         if (target != Target.Plan) Waits.begin(Wait.PlaceCard)
+        choose(target)
+        load(restart = true)
+    }
+
+    private fun choose(target: Target) {
         _state.update { it.choosing(target) }
         letCardGo?.cancel()
         letCardGo = viewModelScope.launch {
             delay(CARD_HOLD_MS)
             _state.update { it.copy(leavingCard = null) }
         }
-        load(restart = true)
+    }
+
+    private fun dropPastDeadline() {
+        val target = _state.value.target
+        val by = target.arriveByMs ?: return
+        if (by <= ServerClock.now()) choose(target.planned(arriveByMs = null))
+    }
+
+    fun revealed(target: Target) {
+        _state.update { if (it.target == target && it.revealTarget) it.copy(revealTarget = false) else it }
     }
 
     fun removeAdded(dest: Destinations.Dest) {
         setAdded(store.addedPlaces.filter { it.id != dest.id })
-        val showing = (_state.value.target as? Target.Code)?.let { Destinations.stopId(it.code) == dest.id } == true
+        val showing = (_state.value.target.end as? Target.Code)?.let { Destinations.stopId(it.code) == dest.id } == true
         if (showing) select(Target.Plan)
     }
 
@@ -1076,6 +1122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!cards.takes(restart, waiting)) return
         if (!restart && joining?.isActive == true) return
         joining?.cancel()
+        dropPastDeadline()
         _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
         val first = paired.firstCard
         if (opening && first != null && (first.isActive || paired.firstDay?.isActive == true || hasFreshPlan())) {
@@ -1110,7 +1157,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         dropSecondAsks()
-        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place, again ->
+        val wait =
+            when {
+                _state.value.target.from != null -> WaitForFix.NotNeeded
+                waiting -> WaitForFix.Never
+                else -> WaitForFix.Always
+            }
+        cards.start(wait) { place, again ->
             paired.saving.joinAll()
             loadFrom(token, place, again, waiting)
         }
@@ -1177,6 +1230,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             keepFailure(s.target, token, ask, askedAtMs)
             _state.update { it.refreshFailed(s.target).copy(loading = false, error = null, updateRequired = true) }
         } catch (e: ApiError) {
+            if (
+                e.status == 400 &&
+                    e.missingPlaces.isNotEmpty() &&
+                    store.token == token &&
+                    !order.isOld(s.target, ask) &&
+                    _state.value.target == s.target
+            ) {
+                fun missing(end: Target.End?) = end is Target.SavedPlace && end.key in e.missingPlaces
+                val next =
+                    when {
+                        missing(s.target.end) -> Target.Plan
+                        missing(s.target.from) -> s.target.planned(from = null)
+                        else -> null
+                    }
+                if (next != null) {
+                    _state.update {
+                        it.copy(
+                            places = it.places.filterNot { p -> p.key in e.missingPlaces },
+                            answers = it.answers - s.target,
+                            rawAnswers = it.rawAnswers - s.target,
+                        )
+                    }
+                    answeredAt.remove(s.target)
+                    goTo(next)
+                    return false
+                }
+            }
             noCard()
             val signedOut = rejected(e, token) || e.status == 401
             if (!signedOut) keepFailure(s.target, token, ask, askedAtMs)
@@ -1222,7 +1302,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadNearby(restart: Boolean = false, waiting: Boolean = true) {
         val token = store.token ?: return load()
-        if (boards.asking && !restart && !(waiting && boards.holding && _state.value.nearby != null)) return
+        val allowed = Locator.hasForeground(getApplication())
+        if (nearbyAllowed != allowed) {
+            nearbyAnsweredAt = null
+            nearbyAllowed = allowed
+        } else if (boards.asking && !boards.followUpDropped && !restart && !(waiting && boards.holding && _state.value.nearby != null))
+            return
         dropSecondAsks()
         _state.update { it.copy(nearbyLoading = true) }
         boards.start(if (waiting) WaitForFix.WithNoPlace else WaitForFix.Always) { place, _ -> loadNearbyFrom(token, place) }
@@ -1239,7 +1324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val stops = Api(token, hour12 = hour12(ctx)).nearby(place?.lat, place?.lon, place?.accM)
             val now = System.currentTimeMillis()
             nearbyAnsweredAt = now
-            Waits.answered(askedAt, Seen(Wait.TabFresh, Tab.Nearby.name))
+            Waits.answered(askedAt, Seen(Wait.TabFresh, Tab.Buses.name))
             _state.update {
                 it.copy(
                     nearby = stops,
@@ -1269,15 +1354,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun pull(): PullOutcome {
         val start = System.currentTimeMillis()
-        if (!cards.asking && !cards.settling && !Pull.shouldFetch(answeredAt[_state.value.target], start)) return PullOutcome.UpToDate
-        load()
+        val target = _state.value.target
+        val expired = target.arriveByMs?.let { it <= ServerClock.now() } == true
+        if (!expired && !cards.asking && !cards.settling && !Pull.shouldFetch(answeredAt[target], start)) return PullOutcome.UpToDate
+        load(restart = expired)
         cards.answered()
         return Pull.outcome(ok = (answeredAt[_state.value.target] ?: 0) >= start)
     }
 
     suspend fun pullNearby(): PullOutcome {
         val start = System.currentTimeMillis()
-        if (!boards.asking && !boards.settling && !Pull.shouldFetch(nearbyAnsweredAt, start)) return PullOutcome.UpToDate
+        if (!boards.asking && !boards.settling && !Pull.shouldFetch(nearbyFreshAt(Locator.hasForeground(getApplication())), start))
+            return PullOutcome.UpToDate
         loadNearby()
         boards.answered()
         return Pull.outcome(ok = (nearbyAnsweredAt ?: 0) >= start)

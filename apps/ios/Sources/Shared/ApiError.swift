@@ -3,6 +3,7 @@ import Foundation
 struct ApiError: LocalizedError {
     let status: Int
     let message: String
+    var missingPlaces: [String] = []
     #if os(macOS)
         var retryAfter: TimeInterval? = nil
     #endif
