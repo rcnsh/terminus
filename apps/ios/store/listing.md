@@ -149,6 +149,8 @@ terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制�
 
 ## App Review
 
+Review runs on an iPad. TestFlight betas need reviewer instructions too. A button that leads to a system permission prompt says "Continue" or "Next", never "Allow location" (guideline 5.1.1(iv)).
+
 Sign-in required: off. Notes:
 
 ```
