@@ -29,42 +29,27 @@ import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
 import { atHome } from './residences.ts';
-import { footM, paceSpeed } from './walk.ts';
+import { paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
 import { type TripView, cardFor, saysQuality } from './card.ts';
 import {
   type Plan,
   type DayRecord,
   type TripUpdate,
-  afterMiss,
   boardingOf,
   busGraph,
   dayState,
   endOfDayMs,
   isHomeKey,
   leaveOf,
-  missOnly,
   needsWatch,
   offStop,
   tripEnd,
   tripRev,
 } from './trip.ts';
-import {
-  AT_STOP_M,
-  type Aboard,
-  type Lookups,
-  type TripIn,
-  type TripPlan,
-  type Verdict,
-  answerPhase,
-  lastKnown,
-  lastSeenAt,
-  movedTo,
-  phaseOf,
-  secondLeavesMs,
-  tripPhase,
-} from './phase.ts';
-import { SAME_BUS_MS, choosePlan, planOfLeave, sameBus } from './plan.ts';
+import { type Lookups, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
+import { SAME_BUS_MS, planOfLeave, sameBus } from './plan.ts';
+import { judgeTrip } from './judge.ts';
 import { stepsPastLeave } from './step.ts';
 import { m } from '../i18n.ts';
 import { feedDownSince } from '../ops/monitor.ts';
@@ -506,21 +491,18 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
     const label = isHomeKey(trip.reached) ? 'Home' : (answer.dest?.label ?? undefined);
     update.items = [{ key: trip.reached, rec: { kind: 'arrived', at: nowMs, label } }];
   }
-  const plan = trip.seenOn ?? (trip.planChanged ? trip.plan : null);
-  if (plan && trip.key && (trip.phase !== 'idle' || plan.located)) update.plans = { [trip.key]: plan };
-  else if (trip.planDropped && trip.key) {
-    const missed = day?.plans?.[trip.key]?.missed;
-    update.plans = { [trip.key]: missed ? missOnly(missed) : null };
+  if (trip.remember !== undefined && trip.key) {
+    update.plans = { [trip.key]: trip.remember };
+    update.basis = { [trip.key]: tripRev(day, trip.key) };
   }
-  if (update.plans && trip.key) update.basis = { [trip.key]: tripRev(day, trip.key) };
   const isPlan = !ask.place && !ask.to;
   const planMoves = isPlan ? planChangesAt(profile, nowMs) : null;
   const full: MeAnswer = planMoves !== null ? { ...answer, refreshAt: isoSeconds(planMoves) } : answer;
   const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
   const card = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
   const stored = trip.key ? day?.plans?.[trip.key] : undefined;
-  const isRetimed = stored?.missed !== undefined && sameBus(stored, plan);
-  const fromHere = ask.at.lat !== null && !isRetimed && !trip.seenOn && trip.key !== null && update.plans?.[trip.key]?.located === true;
+  const isRetimed = stored?.missed !== undefined && sameBus(stored, trip.remember);
+  const fromHere = ask.at.lat !== null && !isRetimed && !trip.remember?.seen && trip.remember?.located === true;
   const phaseWake = fromHere ? nowMs : (trip.wakesAt?.at ?? null);
   const wakeAt = phaseWake ?? (trip.key !== null ? planMoves : null);
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
@@ -599,60 +581,30 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   }
 
   const home = dest.why === 'home' || dest.why === 'gap-home';
-  const located = lat !== null && lon !== null;
-  const planning = async (): Promise<TripPlan & { save?: boolean; drop?: boolean }> => {
-    const stored = day?.plans?.[key];
-    const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, lastSeenAt(at, stored), places, h12, stepOf(key));
-    const aimed = planOfLeave(busToCatch(fresh), located, dest.to);
-    const next = aimed?.leave && fresh.endWalk?.inLeave ? { ...aimed, walkOnS: fresh.endWalk.s } : aimed;
-    const made = stored?.missed
-      ? afterMiss(next && stored.located && sameBus(stored, next) ? { ...next, located: true } : next, stored.missed)
-      : next;
-    const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;
-    const atItsStop = located && itsStop !== undefined && haversineM(lat!, lon!, itsStop.lat, itsStop.lon) <= AT_STOP_M;
-    const walkToItsStopS = located && itsStop ? footM(lat!, lon!, itsStop) / paceSpeed(profile.walkPace) : null;
-    const { bus, save, drop } = choosePlan({
-      stored,
-      made,
-      located,
-      atItsStop,
-      walkToItsStopS,
+  const j = await judgeTrip(
+    {
+      at,
+      stored: day?.plans?.[key],
+      to: dest.to,
       classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
-      nowMs,
-    });
-    const kept = bus && bus !== made && (bus.leave || atItsStop);
-    const answer: MeAnswer = kept
-      ? {
-          ...fresh,
-          ...keptBus(bus, fresh, nowMs, h12),
-          ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
-          steps: sameBus(bus, made) ? fresh.steps : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
-        }
-      : fresh;
-    return { fresh, answer, bus, made, missed: stored?.missed, save, drop };
-  };
-  let plannedOnce: ReturnType<typeof planning> | undefined;
-  const planned = () => (plannedOnce ??= planning());
-  const trip: TripIn = {
-    at,
-    home:
-      dest.why === 'home' && plan.lastEndMin !== undefined
-        ? {
-            lastEndMs: endOfDayMs(nowMs) - 86_400_000 + plan.lastEndMin * 60_000,
-            ...(state.homeBy.has(key) ? { homeBy: state.homeBy.get(key)! } : {}),
-            restsMs: restsAtMs(profile, nowMs),
-          }
-        : null,
-    classAtMs: dest.why === 'class' && dest.trip ? classStartMs(dest.trip, nowMs) : null,
-    planned,
-  };
-  const { verdict: v, changesAt, wakesAt } = await tripPhase(trip, nowMs, feedLookups(env, ctx, deps, nowMs));
-  const aboard = (on: Aboard) =>
-    on.phase === 'waiting'
-      ? changeAnswer(nowMs, dest, on.b, on.live, places, h12, profile)
-      : ridingAnswer(nowMs, dest, on.b, places, h12, profile);
+      home:
+        dest.why === 'home' && plan.lastEndMin !== undefined
+          ? {
+              lastEndMs: endOfDayMs(nowMs) - 86_400_000 + plan.lastEndMin * 60_000,
+              ...(state.homeBy.has(key) ? { homeBy: state.homeBy.get(key)! } : {}),
+              restsMs: restsAtMs(profile, nowMs),
+            }
+          : null,
+      speedMs: paceSpeed(profile.walkPace),
+      search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, stepOf(key)),
+    },
+    nowMs,
+    feedLookups(env, ctx, deps, nowMs),
+  );
+  const { changesAt, wakesAt } = j;
+  const remember = j.remember === undefined ? {} : { remember: j.remember };
 
-  switch (v.kind) {
+  switch (j.is) {
     case 'home':
       return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
     case 'there':
@@ -660,49 +612,33 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
         answer: thereAnswer(nowMs, dest, dest.trip!, places, h12),
         trip: { key, phase: 'arrived', undo, changesAt, wakesAt },
       };
-  }
-
-  const { fresh, answer, bus, made, save, drop } = await planned();
-  const warned = (a: MeAnswer) => (home ? { ...a, warning: lastBusWarning(a, nowMs) } : a);
-  if (v.kind === 'held') return { answer: warned(answer), trip: { key, phase: 'idle', undo, changesAt, wakesAt } };
-  const flags = { ...(save ? { planChanged: true } : {}), ...(drop ? { planDropped: true } : {}) };
-  switch (v.kind) {
-    case 'missed':
-      return {
-        answer: warned(fresh),
-        trip: { key, phase: 'missed', undo, ...flags, plan: bus, planChanged: false, changesAt, wakesAt },
-      };
-    case 'lost': {
-      const plan = afterMiss(made, v.bus) ?? missOnly(v.bus);
-      return { answer: warned(fresh), trip: { key, phase: v.phase, undo, plan, planChanged: true, changesAt, wakesAt } };
+    case 'aboard': {
+      const { on } = j;
+      const answer =
+        on.phase === 'waiting'
+          ? changeAnswer(nowMs, dest, on.b, on.live, places, h12, profile)
+          : ridingAnswer(nowMs, dest, on.b, places, h12, profile);
+      return { answer, trip: { key, phase: on.phase, undo, plan: on.b, ...remember, changesAt, wakesAt } };
     }
-    case 'seen':
-      return {
-        answer: aboard(v.on),
-        trip: {
-          key,
-          phase: v.on.phase,
-          undo,
-          plan: v.on.b,
-          ...seenPlan(v),
-          changesAt,
-          wakesAt,
-        },
-      };
-    case 'gone':
-      return { answer: warned(fresh), trip: { key, phase: v.phase, undo, plan: bus, gone: true, changesAt, wakesAt } };
   }
-  return {
-    answer: warned(answer),
-    trip: { key, phase: phaseOf(v), undo, ...flags, ...(bus ? { plan: bus } : {}), changesAt, wakesAt },
-  };
-}
 
-function seenPlan({ on, seenNow, bus }: Extract<Verdict, { kind: 'seen' }>): Pick<TripView, 'seenOn'> {
-  const live = on.phase === 'waiting' && on.live ? on.b.change!.board : null;
-  const moved = live !== null && live !== bus.change!.live;
-  if (!seenNow && !moved) return {};
-  return { seenOn: { ...bus, seen: true, ...(moved ? { change: { ...bus.change!, live } } : {}) } };
+  const fresh = await j.fresh();
+  const { bus } = j;
+  const answer: MeAnswer =
+    j.kept && bus
+      ? {
+          ...fresh,
+          ...keptBus(bus, fresh, nowMs, h12),
+          ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
+          steps: sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
+            ? fresh.steps
+            : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
+        }
+      : fresh;
+  return {
+    answer: home ? { ...answer, warning: lastBusWarning(answer, nowMs) } : answer,
+    trip: { key, phase: j.phase, undo, ...(bus ? { plan: bus } : {}), ...(j.gone ? { gone: true } : {}), ...remember, changesAt, wakesAt },
+  };
 }
 
 function feedLookups(env: Env, ctx: ExecutionContext, deps: MeDeps, nowMs: number): Lookups {

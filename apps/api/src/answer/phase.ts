@@ -77,9 +77,11 @@ function whereOf({ lat, lon }: At): Where {
   return w;
 }
 
+export type Aim = Pick<MeAnswer, 'arrived' | 'leave' | 'boarding' | 'boardBy' | 'stop'>;
+
 export interface TripPlan {
-  fresh: MeAnswer;
-  answer: MeAnswer;
+  fresh: Aim;
+  answer: Aim;
   bus: Plan | null;
   made?: Plan | null;
   missed?: Plan;
@@ -320,7 +322,7 @@ async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Ve
 const leftAtStop = (bus: Plan | null, missed: Plan): string | undefined =>
   bus?.stopCode === missed.stopCode || (bus?.located && (bus.walkS ?? Infinity) <= AT_STOP_M / WALK.speedMs) ? bus?.stopCode : undefined;
 
-function phaseFor(a: MeAnswer, c: Clock, w: Where, lastAt?: string): Phase {
+function phaseFor(a: Aim, c: Clock, w: Where, lastAt?: string): Phase {
   if (a.arrived) return 'arrived';
   const leaveAt = a.leave?.at ? Date.parse(a.leave.at) : null;
   const bus = busToCatch(a);
@@ -350,12 +352,7 @@ async function onBus(b: Plan, w: Where, c: Clock, look: Lookups, walkOnS = 0): P
   return { phase: 'riding', b: { ...b, arrive: await look.nextArrival(b) } };
 }
 
-const NO_BOARDS: Lookups = {
+export const LAST_KNOWN: Lookups = {
   secondBus: async (b) => ({ change: lastKnown(b.change!), live: false }),
   nextArrival: async () => null,
 };
-
-export async function rideNow(b: Plan, at: At, nowMs: number): Promise<Aboard | null> {
-  const on = await onBus(toLastStop(b), whereOf(at), noting(nowMs, new Map()), NO_BOARDS, b.walkOnS);
-  return on && 'phase' in on ? on : null;
-}

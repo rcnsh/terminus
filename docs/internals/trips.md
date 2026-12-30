@@ -7,9 +7,10 @@ the phase. This distinction matters when a phone, a widget and a reminder
 read the same trip a few seconds apart.
 
 Start with [nextFor](../../apps/api/src/answer/next.ts) for the next
-destination, [choosePlan](../../apps/api/src/answer/plan.ts) for a
+destination, [judgeTrip](../../apps/api/src/answer/judge.ts) for a
 surprising bus, and [tripPhase](../../apps/api/src/answer/phase.ts)
-for a surprising card. See [Timetable](timetable.md) for the choice
+for a surprising card. The card and Today's next row both word what
+`judgeTrip` returns. See [Timetable](timetable.md) for the choice
 of class and [Answers](answers.md) for the bus a fresh search would give.
 
 ## A trip through the day
@@ -101,7 +102,7 @@ Before its bus departs, a located request away from its stop can replace
 that assumption even after leave time. Where the replacement is a walk,
 the old bus can be deleted so Today drops it too. A miss lets the card
 offer another journey. Exercise these boundaries in
-[plan.test.js](../../apps/api/test/plan.test.js).
+[judge.test.js](../../apps/api/test/judge.test.js).
 
 ### Earlier and later
 

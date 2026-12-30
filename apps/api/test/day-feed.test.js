@@ -6,6 +6,7 @@ import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { openSession } from '../src/accounts/accounts.ts';
 import { FeedGate } from '../src/feeds/feedgate.ts';
+import { Trip } from '../src/push/tripdo.ts';
 
 const START = FROZEN_NOW + 50_000;
 const bus = (name, first, then) => ({ name, arrivalTime: String(first), nextArrivalTime: String(then), passengers: 'low' });
@@ -24,6 +25,7 @@ async function world({ gated = true, env: more = {}, ...feed } = {}) {
   const fetchImpl = makeFetch({ byStop: STOPS, ...feed });
   installGlobals(fetchImpl, START);
   const env = { ...makeEnv(), DB: makeD1(), ...(gated ? { FEED_GATE: makeDurableObjects(FeedGate) } : {}), ...more };
+  env.TRIPS = makeDurableObjects(Trip, () => env);
   const account = async (id, profile) => {
     env.DB._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, NULL, ?, ?)').run(id, START, START);
     env.DB._db.prepare('INSERT INTO profiles VALUES (?, ?, 1)').run(id, JSON.stringify({ home: { stops: ['PGP'] }, ...profile }));
@@ -38,6 +40,7 @@ async function world({ gated = true, env: more = {}, ...feed } = {}) {
     const body = await res.json();
     await ctx.settle();
     await ctx.settle();
+    await env.TRIPS.settle();
     const calls = fetchImpl.requests.slice(from);
     const asked = calls.map((r) => r.body?.busstopname ?? `lta ${new URL(r.url).searchParams.get('BusStopCode')}`).toSorted();
     return { body, asked };
@@ -119,3 +122,39 @@ test('with NUS down, a later row past 120 s is answered from the old copy, and t
   assert.equal(down.counts.shuttle, tried, 'the breaker holds for every row');
   assert.equal(fetchImpl.counts.shuttle, FROM_HOME.length + AFTER_CLASS.length);
 });
+
+const AT_HOME = '?lat=1.291765&lon=103.780419&acc=5';
+const BY_KR_MRT = '?lat=1.2950&lon=103.7846&acc=10';
+const BY_KR_MRT_STOPS = ['KR-MRT', 'KR-MRT-OPP'];
+const LATER_TODAY = [cls(630, 'UTOWN'), cls(750, 'COM3'), cls(870, 'KR-MRT')];
+const nextLeave = (day) => day.items.find((i) => i.status === 'next').leave;
+
+for (const first of ['Today', 'the card'])
+  test(`a rider who moved: ${first} asks NUS about the stops there once, and the other takes the same copy`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('m', { manual: LATER_TODAY });
+    assert.deepEqual((await ask(rider, `/api/me/next${AT_HOME}`)).asked, ['PGP', 'PGPR'], 'the plan is kept from home');
+    assert.deepEqual((await ask(rider, `/api/me/day${AT_HOME}`)).asked, AFTER_CLASS, 'the next row goes by the plan');
+    assert.deepEqual((await ask(rider, `/api/me/day${AT_HOME}`, 150)).asked, AFTER_CLASS, 'and still does, alone, while the rider stays');
+    const [one, other] = first === 'Today' ? ['day', 'next'] : ['next', 'day'];
+    const moved = await ask(rider, `/api/me/${one}${BY_KR_MRT}`, 300);
+    const same = await ask(rider, `/api/me/${other}${BY_KR_MRT}`, 300);
+    assert.deepEqual(
+      moved.asked.filter((s) => !AFTER_CLASS.includes(s)),
+      BY_KR_MRT_STOPS,
+    );
+    assert.deepEqual(
+      same.asked.filter((s) => !AFTER_CLASS.includes(s)),
+      [],
+      'no call of its own',
+    );
+    const [today, card] = first === 'Today' ? [moved.body, same.body] : [same.body, moved.body];
+    assert.equal(card.leave.stopCode, 'KR-MRT');
+    assert.deepEqual([nextLeave(today).svc, nextLeave(today).stopCode, nextLeave(today).at], [card.leave.svc, 'KR-MRT', card.leave.at]);
+    const alone = await ask(rider, `/api/me/day${BY_KR_MRT}`, 375);
+    assert.deepEqual(
+      alone.asked.filter((s) => !AFTER_CLASS.includes(s)),
+      [],
+      'the card kept its plan from there: the next row goes by it',
+    );
+  });

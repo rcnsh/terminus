@@ -6,6 +6,7 @@ import {
   LATE_GRACE_MIN,
   type Profile,
   classKey,
+  classStartMs,
   classesOn,
   endOf,
   homeAfter,
@@ -22,7 +23,9 @@ import { type Dest, planTiming, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
-import { ASSUME_MS, lastSeenAt, rideNow, takenAsGoneMs } from '../answer/phase.ts';
+import { lastSeenAt } from '../answer/phase.ts';
+import { judgeTrip } from '../answer/judge.ts';
+import { paceSpeed } from '../answer/walk.ts';
 import { m } from '../i18n.ts';
 
 export type DayStatus = 'done' | 'now' | 'next' | 'later';
@@ -121,47 +124,48 @@ export async function dayPlan(
     };
     const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue };
     const plan = status === 'next' ? day?.plans?.[key] : undefined;
-    if (plan?.board && plan.seen && nowMs >= Date.parse(plan.board) + ASSUME_MS) {
-      pending.push(
-        rideNow(plan, here, nowMs).then((on) => {
-          if (on === null) return planLeave();
-          const { b } = on;
-          if (on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };
-          else {
-            const c = b.change!;
-            item.line = m().svcAtStop(c.svc, c.board ? m().approx(clockAt(Date.parse(c.board), h12)) : null, c.stop);
-          }
-        }),
-      );
-    } else if (plan?.board && plan.leave && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) {
-      item.leave = leaveOf(plan);
-      if (plan.missed) item.timing = planTiming(dest, plan, nowMs, h12, profile);
-    } else pending.push(planLeave());
+    const step = day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined;
+    const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
+    if (status === 'next') pending.push(nextRow().catch(failed));
+    else if (status === 'later' && from) pending.push(laterRow().catch(failed));
     items.push(item);
     prev = c;
 
-    async function planLeave(): Promise<void> {
-      if (!((status === 'next' || status === 'later') && (from || (status === 'next' && lastSeenAt(here, plan).lat !== null)))) return;
-      const [setOff, ask] = status === 'next' ? [lastSeenAt(here, plan), quiet] : [{ lat: null, lon: null }, quietLater];
-      await tripAnswer(
-        env,
-        ctx,
+    async function nextRow(): Promise<void> {
+      const j = await judgeTrip(
+        {
+          at: here,
+          stored: plan,
+          to: c.to,
+          classAtMs: classStartMs(c, nowMs),
+          home: null,
+          speedMs: paceSpeed(profile.walkPace),
+          search: (setOff) => tripAnswer(env, ctx, nowMs, quiet, profile, dest, setOff, places, h12, step),
+        },
         nowMs,
-        ask,
-        profile,
-        dest,
-        setOff,
-        places,
-        h12,
-        day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
-      )
-        .then((a) => {
-          item.leave = a.leave ?? null;
-          const l = item.leave;
-          item.timing =
-            status === 'later' && a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : (a.timing ?? null);
-        })
-        .catch((e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e));
+      );
+      if (j.is === 'aboard') {
+        const { b } = j.on;
+        if (j.on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };
+        else {
+          const second = b.change!;
+          item.line = m().svcAtStop(second.svc, second.board ? m().approx(clockAt(Date.parse(second.board), h12)) : null, second.stop);
+        }
+      } else if (j.is === 'planned' && j.kept && j.bus) {
+        item.leave = leaveOf(j.bus);
+        if (j.bus.missed) item.timing = planTiming(dest, j.bus, nowMs, h12, profile);
+      } else if (from || lastSeenAt(here, plan).lat !== null) {
+        const a = await j.fresh();
+        item.leave = a.leave ?? null;
+        item.timing = a.timing ?? null;
+      }
+    }
+
+    async function laterRow(): Promise<void> {
+      const a = await tripAnswer(env, ctx, nowMs, quietLater, profile, dest, { lat: null, lon: null }, places, h12, step);
+      item.leave = a.leave ?? null;
+      const l = item.leave;
+      item.timing = a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : null;
     }
   }
   if (prev && homeStop && !state.skipped.has(`home:${endOf(prev)}`))

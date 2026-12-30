@@ -36,9 +36,7 @@ export interface TripView {
   undo?: { key: string; label: string | null } | null;
   plan?: Plan | null;
   gone?: boolean;
-  seenOn?: Plan;
-  planChanged?: boolean;
-  planDropped?: boolean;
+  remember?: Plan | null;
   changesAt?: Change | null;
   wakesAt?: Change | null;
   away?: boolean;
