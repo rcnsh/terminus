@@ -103,12 +103,11 @@ export function changedByMoreThan(before: number | null, after: number | null, t
 }
 
 export function boardingChanged(stored: Plan, { walkS, alternatives }: ReturnType<TripNow['boardingChoice']>, revised = false): boolean {
-  const walkToleranceS = revised ? WALK.boardBufferS / 2 : WALK.boardBufferS;
-  if (walkS === null || (stored.walkS !== undefined && Math.abs(walkS - stored.walkS) > walkToleranceS)) return true;
+  if (walkS === null || (stored.walkS !== undefined && Math.abs(walkS - stored.walkS) > WALK.boardBufferS)) return true;
   const previous = stored.alternatives;
   if (!previous) return false;
   if (previous === 'bestAtStop' || alternatives === 'bestAtStop') return previous !== alternatives;
-  if (!alternatives || changedByMoreThan(previous.walkCostS, alternatives.walkCostS, WALK.boardBufferS)) return true;
+  if (!alternatives || changedByMoreThan(previous.walkCostS, alternatives.walkCostS, revised ? 60 : WALK.boardBufferS)) return true;
   const leadToleranceS = revised ? WALK.boardBufferS * 2 : WALK.boardBufferS / 2;
   const count = Math.max(previous.busLeadsS.length, alternatives.busLeadsS.length);
   for (let i = 0; i < count; i++) {

@@ -405,3 +405,38 @@ test('a change to the other boarding options can change the bus to UHC', async (
   assert.equal(card.stopCode, 'TCOMS-OPP');
   assert.equal(moved.stopCode, card.stopCode);
 });
+
+for (const [to, start, a, b] of [
+  ['CLB', [1.30127, 103.77041], [1.30103, 103.77098], [1.30096, 103.77093]],
+  ['UHC', [1.30094, 103.784], [1.30128, 103.78414], [1.30135, 103.78418]],
+  ['CLB', [1.30014, 103.78192], [1.29959, 103.78169], [1.29966, 103.78175]],
+  ['CLB', [1.30372, 103.77632], [1.30357, 103.77609], [1.30364, 103.77604]],
+  ['CLB', [1.29163, 103.78422], [1.29219, 103.7848], [1.29217, 103.78474]],
+  ['UHC', [1.29225, 103.77335], [1.29183, 103.77308], [1.29188, 103.77309]],
+])
+  test(`alternating fixes near ${a} keep one revised departure for ${to} until expiry`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: [cls(630, to)] });
+    await ask(rider, `/api/me/next${location(start)}`);
+    const first = await ask(rider, `/api/me/day${location(a)}`, 60);
+    assert.ok(first.asked.length);
+    for (const [i, at] of [b, a, b, a].entries()) {
+      const again = await ask(rider, `/api/me/day${location(at)}`, 120 + i * 60);
+      assert.deepEqual(again.asked, []);
+      assert.equal(nextLeave(again.body).at, nextLeave(first.body).at);
+    }
+    assert.ok((await ask(rider, `/api/me/day${location(b)}`, 361)).asked.length);
+  });
+
+test('a fix alternating just inside and outside a stop reuses both walks', async () => {
+  const { ask, account } = await world();
+  const rider = await account('r', { manual: [cls(630, 'S17')] });
+  await ask(rider, `/api/me/next${location([1.29438, 103.78504])}`);
+  const a = location([1.29494, 103.78445]);
+  const b = location([1.29493, 103.7844]);
+  for (const [i, at] of [a, b, a, b, a].entries()) {
+    const again = await ask(rider, `/api/me/day${at}`, 60 * (i + 1));
+    assert.equal(nextLeave(again.body).walkS, at === a ? 12 : 0);
+    if (i >= 2) assert.deepEqual(again.asked, []);
+  }
+});

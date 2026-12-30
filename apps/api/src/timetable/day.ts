@@ -23,7 +23,7 @@ import { type Dest, boardingChoice, planTiming, tripAnswer } from '../answer/nex
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, type Plan, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
-import { WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
+import { type At, WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
 import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
 import { shortDigest } from '../http.ts';
 import { edgeCache, inBackground } from '../timing.ts';
@@ -62,14 +62,35 @@ export interface DayPlan {
 
 type RevisedRoute = { bus: Plan } | { walk: Leave; walkAllS: number; bestBusS: number | null };
 
-async function revisedRoute(ctx: ExecutionContext, nowMs: number, inputs: unknown[]) {
-  if (typeof caches === 'undefined') return null;
+async function revisedRoute(ctx: ExecutionContext, nowMs: number, inputs: unknown[], here: At) {
+  if (typeof caches === 'undefined' || here.lat === null || here.lon === null) return null;
   const cache = edgeCache();
-  const key = new Request(`https://terminus.internal/route/${await shortDigest(JSON.stringify(inputs), 32)}`);
-  const copy = await cache
-    .match(key)
-    .then((r) => r?.json<RevisedRoute>())
-    .catch(() => undefined);
+  const scope = await shortDigest(JSON.stringify(inputs), 32);
+  const x = Math.round(here.lon * 10_000);
+  const y = Math.round(here.lat * 10_000);
+  const keyFor = async (i: number, j: number) =>
+    new Request(`https://terminus.internal/route/${await shortDigest(`${scope}/${i}/${j}`, 32)}`);
+  const key = await keyFor(x, y);
+  const read = (request: Request) =>
+    cache
+      .match(request)
+      .then((r) => r?.json<RevisedRoute>())
+      .catch(() => undefined);
+  let copy = await read(key);
+  if (!copy) {
+    const offsets = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ];
+    const nearby = await Promise.all(offsets.map(([dx, dy]) => keyFor(x + dx, y + dy).then(read)));
+    copy = nearby.find(Boolean);
+  }
   return {
     copy,
     keep(revised: RevisedRoute) {
@@ -92,7 +113,7 @@ export async function dayPlan(
   profile: Profile,
   day: DayRecord | null,
   h12: boolean,
-  here: { lat: number | null; lon: number | null },
+  here: At,
   userId: string,
 ): Promise<DayPlan> {
   const idx = indexGraph(GRAPH);
@@ -165,7 +186,7 @@ export async function dayPlan(
       const current = early && plan.located && here.lat !== null ? choice(plan) : undefined;
       const revised =
         current !== undefined && plan && boardingChanged(plan, current)
-          ? await revisedRoute(ctx, nowMs, [userId, profile, day, key, current.candidates])
+          ? await revisedRoute(ctx, nowMs, [userId, profile, day, key, current.candidates], here)
           : null;
       const copy = revised?.copy;
       if (

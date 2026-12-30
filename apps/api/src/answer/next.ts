@@ -285,7 +285,7 @@ export function boardingChoice(nowMs: number, profile: Profile, dest: Dest, at: 
     walkS: saved?.walkS ?? null,
     walkAllS,
     bestBusS: Number.isFinite(bestBusS) ? Math.round(bestBusS) : null,
-    candidates: ranked.map((r) => r.candidate.stop.code),
+    candidates: stops.map((c) => c.stop.code).sort(),
   };
   if (!saved || plan.change || step?.target) return choice;
   const onFoot = walkAllS === null ? Infinity : walkAllS * (input.walkWeight ?? WALK.sunWeight);
