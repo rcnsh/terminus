@@ -380,6 +380,7 @@ async function placeSoon() {
   return fixToSend(await Promise.race([newFix(), grace]), lastFix, Date.now());
 }
 
+const placeKnown = async () => ((await mayLocate()) && isKnown(lastFix, Date.now()) ? fixQuery(lastFix, Date.now()) : {});
 const placeQuery = ({ sent }) => (sent ? fixQuery(sent, Date.now()) : {});
 
 const AHEAD_MS = 10_000;
@@ -1342,7 +1343,7 @@ function CardArea() {
   useSkyFromBars(!a && !c.offline && Boolean(c.loading));
   useNowSky(useSkyPhase());
   const body = a
-    ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
+    ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} placeOf=${placeKnown} />`
     : c.offline && !isOldOffline(c, today())
       ? html`<${InSky} sky><${OfflineCard} ...${offline} /><//>`
       : c.loading

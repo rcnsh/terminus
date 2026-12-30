@@ -123,7 +123,9 @@ reopen the list while waiting at the stop.
 Opening it leaves the plan alone. Choosing a row sends that row’s `to`
 back as a step. The recommended row’s `to` is null, which clears the
 choice. `choice` and `reset` say a saved choice is in force, also when its
-bus is now the recommended one, so the rider can always undo it.
+bus is now the recommended one, so the rider can always undo it. The
+limits above are for offering a bus: a chosen one stays past them while
+it can still be caught.
 A step saves a target by trip key and clears the old plan. This applies
 to a favourite (`place:<key>`) and a requested destination (`to:<code>`)
 as well as a class. Keep the offered window when it still exists.

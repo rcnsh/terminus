@@ -323,7 +323,10 @@ const OldCard = ({ a, sky, failed, j = a.card?.journey, children }) => html`
   </div>
 `;
 
-const stepTo = (body) => api(`/api/me/step${hour12() ? '?h12=1' : ''}`, { method: 'POST', body });
+const stepTo = async (body, placeOf) => {
+  const q = String(new URLSearchParams({ ...(await placeOf?.()), ...(hour12() && { h12: '1' }) }));
+  return api(`/api/me/step${q && `?${q}`}`, { method: 'POST', body });
+};
 
 const leaves = (r, j) => ((!r.leaveAt || Date.parse(r.leaveAt) > serverNow()) && j.leave) || t('Now');
 const spokenBus = (r, j) =>
@@ -343,11 +346,11 @@ const More = ({ parts }) => {
   return text && html`<small class="more">${text}</small>`;
 };
 
-function Buses({ list, rows, open, onSend }) {
+function Buses({ list, rows, open, onSend, placeOf }) {
   const [busy, setBusy] = useState(false);
   const choose = async (to) => {
     setBusy(true);
-    await sayFailed(() => onSend(stepTo({ trip: list.trip, to })));
+    await sayFailed(() => onSend(stepTo({ trip: list.trip, to }, placeOf)));
     setBusy(false);
   };
   const same = (of) => (rows.every((r) => of(r) === of(rows[0])) ? of(rows[0]) : null);
@@ -373,7 +376,7 @@ function Buses({ list, rows, open, onSend }) {
   `;
 }
 
-export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
+export function Card({ a, onSend, onChoice, onPlace = null, placeOf = null, chips = false, sky = false, failed = false }) {
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
   const [show, expand] = useState(null);
   const list = a.card?.compare;
@@ -392,7 +395,7 @@ export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky =
       </div>
       ${skips}
     </div>
-    <${Buses} list=${list} rows=${rows} open=${open} onSend=${onSend} />
+    <${Buses} list=${list} rows=${rows} open=${open} onSend=${onSend} placeOf=${placeOf} />
   `;
   const actionsBut = (hasSkips) => html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} hasSkips=${hasSkips} />`;
   const actions = actionsBut(!hasSteps);

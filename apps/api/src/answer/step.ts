@@ -110,7 +110,8 @@ export function stepFrom(f: StepInput): Stepped {
   const recommended = recommendedOf(f);
   const target = f.target && Date.parse(f.target.board) > f.nowMs ? findTarget(f.all, f.target) : null;
   const best = recommended ? f.own : target;
-  const selected = best && target && atMs(target) >= f.nowMs && fitsLater(target, atMs(best), f.lastArriveMs) ? target : null;
+  const isHeld = target !== null && (sameAs(target, f.target!) || (best !== null && fitsLater(target, atMs(best), f.lastArriveMs)));
+  const selected = best && isHeld && atMs(target) >= f.nowMs ? target : null;
   const shown = selected ?? recommended;
   if (!best || !shown) return { steps: null };
   const from = recommended ?? shown;

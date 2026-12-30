@@ -516,6 +516,21 @@ test('a chosen bus the feed loses before its leave-by is still a choice, and can
   assert.equal(back.card.compare.choice, null);
 });
 
+test('a choice stays while its bus can still be caught, past the limits for offering one', () => {
+  const own = leave('R2', 'PGP', T, T + 6 * MIN, T + 15 * MIN);
+  const far = dep('D2', 'PGP', T + 70 * MIN, T + 75 * MIN, T + 84 * MIN);
+  const from = (more) => stepFrom({ trip: 'k', own, all: [far], target: targetOf(far), lastArriveMs: null, nowMs: T, ...more });
+  assert.equal(from({ target: null }).steps.later, null, 'too late to offer');
+  for (const more of [{}, { lastArriveMs: T + 60 * MIN }]) {
+    const { steps, choices, selected } = from(more);
+    assert.equal(steps.moved, true);
+    assert.equal(selected, far);
+    assert.ok(choices.rows.includes(far));
+  }
+  const gone = { svc: 'D2', stop: 'PGP', board: new Date(T + 50 * MIN).toISOString() };
+  assert.equal(from({ target: gone }).steps.moved, false, 'its bus has gone, and the next one is too late to offer');
+});
+
 test('a step write clears the plan for that trip only', async () => {
   const { env } = await setup();
   const plan = { svc: 'R2', stop: 'PGP', board: '2026-08-27T01:42:00Z', arrive: '2026-08-27T01:51:30Z', located: true };

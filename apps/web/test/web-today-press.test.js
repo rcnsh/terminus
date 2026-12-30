@@ -570,6 +570,22 @@ test('choosing a bus sends what its row came with, and the way back sends null',
   assert.doesNotMatch(cardText(), /Use recommendation|Your choice/);
 });
 
+test('choosing a bus and going back both say where you are', async () => {
+  const app = await openApp({ place: fakePlace({ kept: fixAt(1.29) }) });
+  await app.day()[0].answer(DAY);
+  await app.next()[0].answer(listing(LIST.rows, { choice: 'Your choice', reset: 'Use recommendation' }));
+  opener().click();
+  await settle(20);
+  const back = [...document.querySelectorAll('.app-card .buses button')].find((b) => b.textContent === 'Use recommendation');
+  for (const [i, button] of [buses()[FIRST + 1], back].entries()) {
+    button.click();
+    await settle(20);
+    const { lat, lon, acc } = stepAsked(app)[i].query;
+    assert.deepEqual([lat, lon, Number(acc) >= 10], ['1.2900', '103.7800', true]);
+    await stepAsked(app)[i].answer(listing(LIST.rows, { choice: 'Your choice', reset: 'Use recommendation' }));
+  }
+});
+
 test('a choice that has become the recommended bus still shows as one and can be undone', async () => {
   const app = await openApp();
   await app.day()[0].answer(DAY);
