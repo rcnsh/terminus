@@ -161,8 +161,7 @@ final class PathClockTests: XCTestCase {
 
     private func saver(_ answer: @escaping @Sendable (Data) throws -> Data) -> ProfileSaver {
         let wire = ProfileWire(fetch: { _ in (Data("{}".utf8), "1") }, save: { _, body, _ in (try answer(body), "2") })
-        let s = ProfileSaver(wire: wire, wait: .milliseconds(5))
-        s.token = { "t" }
+        let s = ProfileSaver(wire: wire, wait: .milliseconds(5)) { "t" }
         s.loaded(ProfileDoc(["walkPace": "normal"]), tag: "1")
         return s
     }

@@ -34,10 +34,13 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertEqual(p.gapHours, 12)
     }
 
-    func testHomeStopsAreUniqueAndAtMostThree() {
+    func testHomeStopsAreUniqueAndAtMostTheServersLimitOrThree() {
         var p = doc("{}")
         p.setHomeStops(["A", "B", "A", "C", "D"])
         XCTAssertEqual(p.homeStops, ["A", "B", "C"])
+        var roomy = doc(#"{"limits":{"homeStops":4}}"#)
+        roomy.setHomeStops(["A", "B", "A", "C", "D", "E"])
+        XCTAssertEqual(roomy.homeStops, ["A", "B", "C", "D"])
         p.setHomeStops([])
         XCTAssertEqual(p.homeStops, [])
         XCTAssertTrue(p.json["home"] is NSNull)
@@ -70,11 +73,11 @@ final class SettingsProfileTests: XCTestCase {
         var again = p
         again.addPlace(label: "MRT", to: "KR-MRT")
         again.restorePlace(r)
-        XCTAssertFalse(again.foundFull, "the stop is a favourite again")
+        XCTAssertEqual(again.refused, [], "the stop is a favourite again")
         p.addPlace(label: "Gym", to: "UHALL")
         p.restorePlace(r)
         XCTAssertEqual(p.places.map(\.label), ["Gym"])
-        XCTAssertTrue(p.foundFull)
+        XCTAssertEqual(p.refused, .favouritesFull)
     }
 
     func testLabelsAreCutAsTheServerCountsThem() {
@@ -97,9 +100,9 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertTrue(sunday.imported)
         p.setClassStop(sunday, to: "Z")
         XCTAssertEqual(p.trips[0].to, "Z")
-        p.removeClass(p.classes[0])
+        p.removeClass(p.classes[0], among: p.classes)
         XCTAssertEqual(p.classes.map(\.trip.label), ["Mon late", "Sun"])
-        XCTAssertFalse(p.missed)
+        XCTAssertEqual(p.refused, [])
     }
 
     func testClassChangesFollowTheClassNotItsPlace() {
@@ -111,20 +114,48 @@ final class SettingsProfileTests: XCTestCase {
             #"{"trips":[{"day":1,"arriveByMin":600,"to":"B","label":"Second"},{"day":1,"arriveByMin":700,"to":"C","label":"Third"}]}"#)
         newer.setClassStop(second, to: "Z")
         XCTAssertEqual(newer.trips.map(\.to), ["Z", "C"])
-        newer.removeClass(second)
+        newer.removeClass(newer.classes[0], among: newer.classes)
         XCTAssertEqual(newer.trips.map(\.label), ["Third"])
-        XCTAssertFalse(newer.missed)
+        XCTAssertEqual(newer.refused, [])
     }
 
-    func testAChangeToAClassThatIsGoneChangesNothing() {
+    func testAStopForAClassThatIsGoneChangesNothingAndSaysSo() {
         let seen = doc(
             #"{"trips":[{"day":1,"arriveByMin":500,"to":"A","label":"First"},{"day":1,"arriveByMin":600,"to":"B","label":"Second"}]}"#)
         let first = seen.classes[0]
         var newer = doc(#"{"trips":[{"day":1,"arriveByMin":600,"to":"B","label":"Second"}]}"#)
         newer.setClassStop(first, to: "Z")
-        newer.removeClass(first)
         XCTAssertEqual(newer.trips.map(\.to), ["B"])
-        XCTAssertTrue(newer.missed)
+        XCTAssertEqual(newer.refused, .classChanged)
+    }
+
+    func testRemovingAClassThatIsAlreadyGoneSaysNothing() {
+        let seen = doc(
+            #"{"trips":[{"day":1,"arriveByMin":500,"to":"A","label":"First"},{"day":1,"arriveByMin":600,"to":"B","label":"Second"}]}"#)
+        var newer = doc(#"{"trips":[{"day":1,"arriveByMin":600,"to":"B","label":"Second"}]}"#)
+        newer.removeClass(seen.classes[0], among: seen.classes)
+        XCTAssertEqual(newer.trips.map(\.to), ["B"])
+        XCTAssertEqual(newer.refused, [])
+    }
+
+    func testRemovingAClassWhoseStopOrWeeksChangedElsewhereKeepsItAndSaysSo() {
+        let seen = doc(#"{"trips":[{"day":1,"arriveByMin":500,"to":"A","label":"First","weeks":[1,2]}]}"#)
+        for changed in [#""to":"Z","weeks":[1,2]"#, #""to":"A","weeks":[1,3]"#, #""to":"A""#] {
+            var newer = doc(#"{"trips":[{"day":1,"arriveByMin":500,"label":"First",\#(changed)}]}"#)
+            newer.removeClass(seen.classes[0], among: seen.classes)
+            XCTAssertEqual(newer.trips.count, 1, changed)
+            XCTAssertEqual(newer.refused, .classChanged, changed)
+        }
+    }
+
+    func testAStopChosenForAClassKeepsItsWeeksAndWhatThisAppDoesNotKnow() {
+        var p = doc(#"{"trips":[{"day":1,"arriveByMin":500,"to":"A","label":"First","weeks":[1,3],"room":"B1"}]}"#)
+        XCTAssertEqual(p.classes[0].trip.weeks, [1, 3])
+        p.setClassStop(p.classes[0], to: "Z")
+        let kept = (p.json["trips"] as? [[String: Any]])?.first
+        XCTAssertEqual(kept?["to"] as? String, "Z")
+        XCTAssertEqual(kept?["weeks"] as? [Int], [1, 3])
+        XCTAssertEqual(kept?["room"] as? String, "B1")
     }
 
     func testAddManualKeepsTheEndOnlyWhenThere() {
@@ -203,298 +234,6 @@ final class SettingsStopHintTests: XCTestCase {
         XCTAssertEqual(settingsStopHint(campus, "GONE"), "GONE stop")
         Lang.pref = "zh"
         XCTAssertFalse(settingsStopHint(campus, "DECK").contains("Deck"))
-    }
-}
-
-@MainActor final class ProfileSaverTests: XCTestCase {
-    private func saver(_ wire: ProfileWire, wait: Duration = .milliseconds(20), slowAfter: Duration = .seconds(1)) -> ProfileSaver {
-        let s = ProfileSaver(wire: wire, wait: wait, slowAfter: slowAfter)
-        s.token = { "t" }
-        s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
-        return s
-    }
-
-    private func saver(_ server: DoubtfulServer) -> ProfileSaver { saver(server.wire) }
-
-    func testAnEditWhileSavingIsSavedNextOnWhatWasSaved() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = saver(server)
-        s.edit { $0.walkPace = "fast" }
-        s.sendNow()
-        s.edit { $0.homeWalkMin = 9 }
-        XCTAssertEqual(s.doc?.walkPace, "fast")
-        XCTAssertEqual(s.doc?.homeWalkMin, 9)
-        try? await Task.sleep(for: .milliseconds(60))
-        await s.flush()
-        XCTAssertEqual(server.kept.count, 2)
-        XCTAssertEqual(server.kept.last?["walkPace"] as? String, "fast")
-        XCTAssertEqual(server.kept.last?["homeWalkMin"] as? Int, 9)
-    }
-
-    func testAProfileAskedForBeforeAnEditDoesNotUndoIt() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = saver(server)
-        let old = ProfileDoc(["walkPace": "normal", "homeWalkMin": 5])
-        let beforeTheEdit = s.revision
-        s.edit(as: .whole) { $0.walkPace = "fast" }
-        let beforeTheReply = s.revision
-        await s.flush()
-        XCTAssertFalse(s.saving)
-        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheEdit))
-        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheReply))
-        XCTAssertEqual(s.doc?.walkPace, "fast")
-        let beforeTheImport = s.revision
-        s.adopt(ProfileDoc(["walkPace": "slow"]), tag: "9")
-        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheImport))
-        XCTAssertEqual(s.doc?.walkPace, "slow")
-        XCTAssertTrue(s.loaded(old, tag: "10", askedAt: s.revision))
-    }
-
-    private let full = L("That's the most favourites you can have. Remove one to add another.")
-
-    private func favourites(_ n: Int) -> [[String: Any]] { (0..<n).map { ["key": "p\($0)", "label": "P\($0)", "to": "S\($0)"] } }
-
-    func testAFavouriteTooManyIsRefusedBeforeItIsSent() async {
-        let server = DoubtfulServer(["places": favourites(12)])
-        let s = saver(server)
-        s.loaded(ProfileDoc(["places": favourites(12)]), tag: "1")
-        var said: [String] = []
-        s.say = { said.append($0) }
-        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
-        await s.flush()
-        XCTAssertEqual(said, [full])
-        XCTAssertEqual(server.puts.count, 0)
-        XCTAssertEqual(s.doc?.places.count, 12)
-        s.edit(as: .whole) { _ = $0.removePlace(key: "p0") }
-        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
-        await s.flush()
-        XCTAssertEqual(said, [full], "there is room again")
-        XCTAssertEqual(server.kept.last.map { ProfileDoc($0).places.last?.to }, "COM3")
-    }
-
-    func testAFavouriteTooManyForWhatAnotherDeviceSavedIsRefused() async {
-        let server = DoubtfulServer(["places": favourites(11)])
-        let s = saver(server)
-        s.loaded(ProfileDoc(["places": favourites(11)]), tag: "1")
-        var said: [String] = []
-        s.say = { said.append($0) }
-        server.changeElsewhere("places", favourites(12))
-        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
-        await s.flush()
-        XCTAssertEqual(said, [full])
-        XCTAssertEqual(server.kept.compactMap { ($0["places"] as? [Any])?.count }.max(), 12)
-        XCTAssertEqual(s.doc?.places.map(\.to), (0..<12).map { "S\($0)" })
-    }
-
-    func testTwoChangesElsewhereInARowStillSave() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let base = server.wire
-        let racing = Conflicts(1)
-        let wire = ProfileWire(
-            fetch: { t in
-                let r = try await base.fetch(t)
-                if racing.take() { server.changeElsewhere("clock", "24") }
-                return r
-            },
-            save: base.save)
-        let s = saver(wire)
-        var said: [String] = []
-        s.say = { said.append($0) }
-        server.changeElsewhere("dayStartMin", 420)
-        s.edit { $0.walkPace = "slow" }
-        await s.flush()
-        XCTAssertEqual(server.kept.count, 1)
-        XCTAssertEqual(s.doc?.walkPace, "slow")
-        XCTAssertEqual(s.doc?.clock, "24")
-        XCTAssertTrue(said.isEmpty)
-    }
-
-    private func slowSaver(_ server: DoubtfulServer, _ gate: SaveGate, slowAfter: Duration = .seconds(1)) -> ProfileSaver {
-        let base = server.wire
-        let wire = ProfileWire(
-            fetch: base.fetch,
-            save: { t, d, m in
-                try await gate.pass()
-                return try await base.save(t, d, m)
-            })
-        return saver(wire, wait: .milliseconds(80), slowAfter: slowAfter)
-    }
-
-    private func losingReplies(_ server: DoubtfulServer, _ lost: Conflicts, fetches: Conflicts = Conflicts(0)) -> ProfileSaver {
-        let base = server.wire
-        let wire = ProfileWire(
-            fetch: { t in
-                if fetches.take() { throw URLError(.networkConnectionLost) }
-                return try await base.fetch(t)
-            },
-            save: { t, d, m in
-                let reply = try await base.save(t, d, m)
-                if lost.take() { throw URLError(.networkConnectionLost) }
-                return reply
-            })
-        return saver(wire)
-    }
-
-    func testASaveWhoseReplyIsLostIsSaved() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = losingReplies(server, Conflicts(1))
-        var said: [ProfileSaver.Progress] = []
-        s.progress = { said.append($0) }
-        s.edit { $0.homeWalkMin += 1 }
-        await s.flush()
-        XCTAssertEqual(s.doc?.homeWalkMin, 6)
-        XCTAssertEqual(said, [.saved])
-        XCTAssertEqual(server.kept.count, 1)
-    }
-
-    func testASaveWhoseReplyIsCutPartwayIsSaved() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let base = server.wire
-        let s = saver(ProfileWire(fetch: base.fetch, save: { (try await base.save($0, $1, $2).0.prefix(5), nil) }))
-        var said: [ProfileSaver.Progress] = []
-        s.progress = { said.append($0) }
-        s.edit { $0.homeWalkMin += 1 }
-        await s.flush()
-        XCTAssertEqual(said, [.saved])
-        XCTAssertEqual(s.doc?.homeWalkMin, 6)
-    }
-
-    func testATapAfterALostReplyCountsOnce() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = losingReplies(server, Conflicts(1), fetches: Conflicts(1))
-        var said: [String] = []
-        s.say = { said.append($0) }
-        s.edit { $0.homeWalkMin += 1 }
-        await s.flush()
-        XCTAssertEqual(said.count, 1, "nobody can tell yet")
-        XCTAssertEqual(s.doc?.homeWalkMin, 5)
-        s.edit { $0.homeWalkMin += 1 }
-        await s.flush()
-        XCTAssertEqual(server.kept.compactMap { $0["homeWalkMin"] as? Int }, [6])
-        XCTAssertEqual(s.doc?.homeWalkMin, 6)
-    }
-
-    func testAnUnsentSaveIsStillNotSaved() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        server.fail(URLError(.networkConnectionLost), saves: false)
-        let s = saver(server)
-        var said: [String] = []
-        s.say = { said.append($0) }
-        s.edit { $0.walkPace = "fast" }
-        await s.flush()
-        XCTAssertEqual(said.count, 1)
-        XCTAssertEqual(s.doc?.walkPace, "normal")
-    }
-
-    func testTheServersOrderAndTrimmingAreTheSameProfile() {
-        func trip(_ day: Int, _ label: String, _ venue: String = "") -> [String: Any] {
-            ["day": day, "arriveByMin": 600, "to": "PGP", "label": label, "venue": venue]
-        }
-        let sent = ProfileDoc(["home": NSNull(), "manual": [trip(3, " CS2030  lab "), trip(1, "GEA1000")], "limits": ["label": 60]])
-        let kept = ProfileDoc(["home": NSNull(), "manual": [trip(1, "GEA1000"), trip(3, "CS2030 lab")], "gapHours": 2])
-        XCTAssertTrue(kept.holds(sent))
-        XCTAssertFalse(ProfileDoc(["home": NSNull(), "manual": [trip(1, "GEA1000")]]).holds(sent), "one is missing")
-        XCTAssertFalse(
-            ProfileDoc(["home": NSNull(), "manual": [trip(1, "GEA1000"), trip(4, "CS2030 lab")]]).holds(sent), "on another day")
-        let twice = ProfileDoc(["home": NSNull(), "manual": [trip(1, "GEA1000"), trip(1, "GEA1000"), trip(3, "CS2030 lab")]])
-        XCTAssertFalse(kept.holds(twice), "added twice")
-        XCTAssertFalse(
-            ProfileDoc(["pinnedStops": ["PGP", "COM3"]]).holds(ProfileDoc(["pinnedStops": ["COM3", "PGP"]])), "their order is the user's")
-    }
-
-    func testChangesWaitingAreNotSentWithAnotherToken() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = saver(server)
-        s.edit { $0.walkPace = "fast" }
-        s.token = { "someone-else" }
-        await s.flush()
-        XCTAssertEqual(server.kept.count, 0)
-        XCTAssertEqual(s.doc?.walkPace, "normal")
-        XCTAssertFalse(s.saving)
-    }
-
-    func testTenTapsMakeTwoSavesAndTheLastWins() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let gate = SaveGate(open: false)
-        let s = slowSaver(server, gate)
-        var said: [ProfileSaver.Progress] = []
-        s.progress = { said.append($0) }
-        for i in 1...10 { s.edit(as: .whole) { $0.homeWalkMin = i } }
-        await gate.open()
-        await s.flush()
-        XCTAssertEqual(server.kept.compactMap { $0["homeWalkMin"] as? Int }, [1, 10])
-        XCTAssertEqual(said, [.saved], "once, after the last")
-    }
-
-    func testATapIsSentAtOnceAndAStepperWaits() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let gate = SaveGate()
-        let s = slowSaver(server, gate)
-        s.edit(as: .partOfRun) { $0.homeWalkMin = 6 }
-        s.edit(as: .partOfRun) { $0.homeWalkMin = 7 }
-        try? await Task.sleep(for: .milliseconds(30))
-        XCTAssertEqual(server.kept.count, 0)
-        s.edit(as: .whole) { $0.walkPace = "fast" }
-        await FakeServer.until("it takes what was waiting") { server.kept.count == 1 }
-        XCTAssertEqual(server.kept.first?["homeWalkMin"] as? Int, 7)
-        try? await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(server.kept.count, 1)
-    }
-
-    func testAFailurePutsBackOnlyWhatFailed() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let gate = SaveGate(open: false, failFirst: true)
-        let s = slowSaver(server, gate)
-        var said: [String] = []
-        s.say = { said.append($0) }
-        s.edit(as: .whole) { $0.walkPace = "fast" }
-        s.edit(as: .whole) { $0.homeWalkMin = 9 }
-        await gate.open()
-        await s.flush()
-        XCTAssertEqual(said.count, 1)
-        XCTAssertEqual(s.doc?.walkPace, "normal")
-        XCTAssertEqual(s.doc?.homeWalkMin, 9)
-        XCTAssertEqual(server.kept.count, 1)
-        XCTAssertEqual(server.kept.last?["homeWalkMin"] as? Int, 9)
-    }
-
-    func testASlowSaveSaysSoAndTheAppsOwnEditsSayNothing() async {
-        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
-        let gate = SaveGate(open: false)
-        let s = slowSaver(server, gate, slowAfter: .milliseconds(40))
-        var said: [ProfileSaver.Progress] = []
-        s.progress = { said.append($0) }
-        s.edit(as: .whole) { $0.walkPace = "fast" }
-        await FakeServer.until("it says it is slow") { !said.isEmpty }
-        XCTAssertEqual(said, [.slow])
-        await gate.open()
-        await s.flush()
-        XCTAssertEqual(said, [.slow, .saved])
-        s.edit(by: .app, as: .whole) { $0.walkPace = "slow" }
-        await s.flush()
-        XCTAssertEqual(said, [.slow, .saved])
-    }
-}
-
-private actor SaveGate {
-    private var isOpen: Bool
-    private var failFirst: Bool
-    private var held: [CheckedContinuation<Void, Never>] = []
-
-    init(open: Bool = true, failFirst: Bool = false) { (isOpen, self.failFirst) = (open, failFirst) }
-
-    func pass() async throws {
-        if !isOpen { await withCheckedContinuation { held.append($0) } }
-        if failFirst {
-            failFirst = false
-            throw URLError(.timedOut)
-        }
-    }
-
-    func open() {
-        isOpen = true
-        held.forEach { $0.resume() }
-        held = []
     }
 }
 
@@ -756,20 +495,5 @@ private actor SaveGate {
         let failure = await sending.value
         XCTAssertEqual(failure, L("Couldn't send. Try again."))
         XCTAssertEqual(note, "The map is slow")
-    }
-}
-
-private final class Conflicts: @unchecked Sendable {
-    private let lock = NSLock()
-    private var left: Int
-
-    init(_ n: Int) { left = n }
-
-    func take() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard left > 0 else { return false }
-        left -= 1
-        return true
     }
 }

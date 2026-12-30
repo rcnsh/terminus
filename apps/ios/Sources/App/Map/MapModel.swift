@@ -66,10 +66,15 @@ final class MapModel {
 
     var profile: ProfileDoc? { saver.doc }
     @ObservationIgnored private lazy var saver: ProfileSaver = {
-        let s = ProfileSaver(wire: .readingFirst)
-        s.say = { [weak self] in self?.say($0) }
-        s.saying = { $0 is ApiError ? L("Not saved. %@", failureMessage($0)) : L("Not saved. Check your connection.") }
-        s.onRejected = { AppModel.shared.rejected($0) }
+        let s = ProfileSaver { AppModel.shared.token }
+        s.tell = { [weak self] in
+            switch $0 {
+            case .failed(let e): self?.say(e is ApiError ? L("Not saved. %@", failureMessage(e)) : L("Not saved. Check your connection."))
+            case .turnedAway(let why): self?.say(why.said)
+            case .rejected(let token): AppModel.shared.rejected(token)
+            case .slow, .saved, .settled: break
+            }
+        }
         return s
     }()
 
@@ -368,13 +373,4 @@ final class MapModel {
             change { $0.restorePlace(removed) }
         }
     }
-}
-
-extension ProfileWire {
-    static let readingFirst = ProfileWire(
-        fetch: api.fetch,
-        save: { token, profile, tag in
-            guard let tag else { throw ApiError(status: 412, message: "") }
-            return try await api.save(token, profile, tag)
-        })
 }

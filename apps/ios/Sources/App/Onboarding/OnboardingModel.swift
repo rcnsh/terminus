@@ -145,17 +145,27 @@ final class OnboardingModel {
     }
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
-        let s = ProfileSaver()
+        let s = ProfileSaver { [weak self] in self?.stillIn == true ? self?.account : nil }
         s.keepsFailedEdits = { [weak self] in AppModel.shared.setupPaused && AppModel.shared.starting === self }
-        s.token = { [weak self] in self?.stillIn == true ? self?.account : nil }
-        s.say = { [weak self] in self?.message = $0 }
-        s.onSaved = { [weak self] _, _ in
-            self?.message = nil
-            self?.importError = nil
-        }
-        s.onRejected = { AppModel.shared.rejected($0) }
+        s.tell = { [weak self] in self?.heard($0) }
         return s
     }()
+
+    @ObservationIgnored private var saysInTheApp = false
+
+    private func say(_ text: String) {
+        if saysInTheApp { AppModel.shared.say(text) } else { message = text }
+    }
+
+    private func heard(_ event: ProfileSaver.Event) {
+        switch event {
+        case .saved: (message, importError) = (nil, nil)
+        case .failed(let error): say(L("Not saved. %@", failureMessage(error)))
+        case .turnedAway(let why): say(why.said)
+        case .rejected(let token): AppModel.shared.rejected(token)
+        case .slow, .settled: break
+        }
+    }
 
     func load() async {
         message = nil
@@ -252,7 +262,7 @@ final class OnboardingModel {
             guard await waitForAccount(), stillIn else { return Timings.drop(.setupCard) }
             late.cancel()
             let app = AppModel.shared
-            saver.say = { app.say($0) }
+            saysInTheApp = true
             let onlySeen = !saver.saving
             markSeen()
             let saves = Task { await saver.flush() }

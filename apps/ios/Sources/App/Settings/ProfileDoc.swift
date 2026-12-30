@@ -12,7 +12,25 @@ struct ProfileDoc: @unchecked Sendable {
 
     var data: Data { (try? JSONSerialization.data(withJSONObject: json)) ?? Data("{}".utf8) }
 
+    typealias Change = (inout ProfileDoc) -> Void
+
+    struct Refusals: OptionSet, Sendable {
+        let rawValue: Int
+        static let classChanged = Refusals(rawValue: 1)
+        static let favouritesFull = Refusals(rawValue: 2)
+    }
+
+    private(set) var refused: Refusals = []
+
+    func after(_ changes: [Change]) -> ProfileDoc {
+        var next = self
+        next.refused = []
+        for change in changes { change(&next) }
+        return next
+    }
+
     struct Limits: Equatable {
+        var homeStops = 3
         var label = 60
         var places = 12
         var placeLabel = 24
@@ -23,6 +41,7 @@ struct ProfileDoc: @unchecked Sendable {
         var l = Limits()
         guard let o = json["limits"] as? [String: Any] else { return l }
         func n(_ key: String, _ fallback: Int) -> Int { (o[key] as? Int).flatMap { $0 > 0 ? $0 : nil } ?? fallback }
+        l.homeStops = n("homeStops", l.homeStops)
         l.label = n("label", l.label)
         l.places = n("places", l.places)
         l.placeLabel = n("placeLabel", l.placeLabel)
@@ -47,7 +66,7 @@ struct ProfileDoc: @unchecked Sendable {
     mutating func setHomeStops(_ stops: [String]) { setHome(stops, residence: nil) }
 
     mutating func setFirstHomeStop(_ code: String) {
-        setHomeStops([code] + (residenceCode == nil ? homeStops.dropFirst() : []))
+        setHomeStops((code.isEmpty ? [] : [code]) + (residenceCode == nil ? homeStops.dropFirst() : []))
     }
 
     mutating func setResidence(_ r: Campus.Residence) {
@@ -59,7 +78,7 @@ struct ProfileDoc: @unchecked Sendable {
         var unique: [String] = []
         for s in stops where !unique.contains(s) { unique.append(s) }
         let code: Any = residence ?? NSNull()
-        json["home"] = unique.isEmpty ? NSNull() : ["stops": Array(unique.prefix(3)), "residence": code]
+        json["home"] = unique.isEmpty ? NSNull() : ["stops": Array(unique.prefix(limits.homeStops)), "residence": code]
     }
 
     var lang: String {
@@ -128,33 +147,33 @@ struct ProfileDoc: @unchecked Sendable {
     }
 
     mutating func setClassStop(_ c: ClassEntry, to: String) {
-        let key = c.imported ? "trips" : "manual"
-        var l = list(key)
-        guard let i = find(c, in: l) else { return }
+        var l = list(c.list)
+        guard let i = Self.find(c, in: l) ?? Self.find(c, in: l, atAnyStop: true) else { return refused.formUnion(.classChanged) }
         l[i]["to"] = to
-        json[key] = l
+        json[c.list] = l
     }
 
-    mutating func removeClass(_ c: ClassEntry) {
-        let key = c.imported ? "trips" : "manual"
-        var l = list(key)
-        guard let i = find(c, in: l) else { return }
-        l.remove(at: i)
-        json[key] = l
+    mutating func removeClass(_ c: ClassEntry, among shown: [ClassEntry]) {
+        var l = list(c.list)
+        if let i = Self.find(c, in: l) {
+            l.remove(at: i)
+            json[c.list] = l
+            return
+        }
+        for other in shown where other.list == c.list && other.index != c.index {
+            if let i = Self.find(other, in: l) ?? Self.find(other, in: l, atAnyStop: true) { l.remove(at: i) }
+        }
+        if l.contains(where: { c.trip.sameSlot(as: ProfileTrip($0)) }) { refused.formUnion(.classChanged) }
     }
 
-    private(set) var missed = false
-
-    private mutating func find(_ c: ClassEntry, in l: [[String: Any]]) -> Int? {
+    private static func find(_ c: ClassEntry, in l: [[String: Any]], atAnyStop: Bool = false) -> Int? {
         func same(_ o: [String: Any]) -> Bool {
             var t = ProfileTrip(o)
-            t.to = c.trip.to
+            if atAnyStop { t.to = c.trip.to }
             return t == c.trip
         }
         if l.indices.contains(c.index), same(l[c.index]) { return c.index }
-        if let i = l.firstIndex(where: same) { return i }
-        missed = true
-        return nil
+        return l.firstIndex(where: same)
     }
 
     var places: [SavedPlace] {
@@ -166,13 +185,8 @@ struct ProfileDoc: @unchecked Sendable {
 
     func place(at code: String) -> SavedPlace? { places.first { $0.to == code } }
 
-    var foundFull = false
-
     mutating func addPlace(label: String, to: String) {
-        guard list("places").count < limits.places else {
-            foundFull = true
-            return
-        }
+        guard list("places").count < limits.places else { return refused.formUnion(.favouritesFull) }
         let name = clippedUTF16(label.trimmingCharacters(in: .whitespaces), limits.placeLabel)
         let p: [String: Any] = ["key": placeKey(name, taken: places.map(\.key)), "label": name, "to": to]
         json["places"] = list("places") + [p]
@@ -194,10 +208,7 @@ struct ProfileDoc: @unchecked Sendable {
         let to = r.place["to"] as? String
         let key = r.place["key"] as? String
         if now.contains(where: { $0.to == to || $0.key == key }) { return }
-        guard now.count < limits.places else {
-            foundFull = true
-            return
-        }
+        guard now.count < limits.places else { return refused.formUnion(.favouritesFull) }
         var all = list("places")
         all.insert(r.place, at: min(r.index, all.count))
         json["places"] = all
@@ -230,26 +241,28 @@ struct ProfileDoc: @unchecked Sendable {
         return rest
     }
 
-    func same(_ key: String, as other: ProfileDoc) -> Bool {
+    func same(_ key: String, as other: ProfileDoc, countingRepeats: Bool = true) -> Bool {
         let residenceIsTheServers = key == "home" && other.residenceCode == nil
         func tidy(_ p: ProfileDoc) -> NSObject {
-            Self.tidied(residenceIsTheServers ? p.home?.filter { $0.key != "residence" } : p.json[key], key)
+            Self.tidied(residenceIsTheServers ? p.home?.filter { $0.key != "residence" } : p.json[key], key, countingRepeats)
         }
         return tidy(self) == tidy(other)
     }
 
     private static let sortedByTheServer: Set<String> = ["trips", "manual", "usual", "once"]
+    private static let chosenOneByOne = sortedByTheServer.union(["places"])
     private static let cutByTheServer = ["trips.venue": 40, "manual.venue": 40]
 
-    private static func tidied(_ value: Any?, _ key: String) -> NSObject {
+    private static func tidied(_ value: Any?, _ key: String, _ countingRepeats: Bool) -> NSObject {
         switch value {
         case let text as String:
             return asKept(text.utf16.prefix(cutByTheServer[key] ?? .max)) as NSString
         case let fields as [String: Any]:
-            return Dictionary(uniqueKeysWithValues: fields.map { ($0, tidied($1, "\(key).\($0)")) })
+            return Dictionary(uniqueKeysWithValues: fields.map { ($0, tidied($1, "\(key).\($0)", countingRepeats)) })
                 .filter { $0.value != "" as NSString } as NSDictionary
         case let items as [Any]:
-            let tidy = items.map { tidied($0, key) }
+            let tidy = items.map { tidied($0, key, countingRepeats) }
+            if !countingRepeats, chosenOneByOne.contains(key) { return NSSet(array: tidy) }
             guard sortedByTheServer.contains(key) else { return tidy as NSArray }
             return NSCountedSet(array: tidy)
         case let number as NSNumber: return number
@@ -288,11 +301,17 @@ struct ProfileTrip: Hashable, Sendable {
     var to: String
     var label: String
     var venue: String
+    var weeks: [Int]?
 
     var json: [String: Any] {
         var o: [String: Any] = ["day": day, "arriveByMin": arriveByMin, "to": to, "label": label, "venue": venue]
         if let endMin { o["endMin"] = endMin }
+        if let weeks { o["weeks"] = weeks }
         return o
+    }
+
+    func sameSlot(as other: ProfileTrip) -> Bool {
+        day == other.day && arriveByMin == other.arriveByMin && label == other.label
     }
 }
 
@@ -304,6 +323,7 @@ extension ProfileTrip {
         to = o["to"] as? String ?? ""
         label = o["label"] as? String ?? ""
         venue = o["venue"] as? String ?? ""
+        weeks = o["weeks"] as? [Int]
     }
 }
 
@@ -312,6 +332,7 @@ struct ClassEntry: Identifiable, Hashable, Sendable {
     let index: Int
     let trip: ProfileTrip
     var id: String { "\(imported ? "t" : "m")\(index)" }
+    var list: String { imported ? "trips" : "manual" }
 }
 
 struct SavedPlace: Hashable, Identifiable, Sendable {

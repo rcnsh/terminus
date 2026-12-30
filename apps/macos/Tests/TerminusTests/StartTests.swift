@@ -65,7 +65,7 @@ extension TokenStoreTests {
         let setup = SetupModel(
             profile: ["walkPace": "normal", "seen": ["onboarding"]], campus: campus, session: { app.session },
             failureShows: .milliseconds(20),
-            server: { .init(read: { throw Down() }, save: { _, _ in throw Down() }) })
+            wire: ProfileWire(fetch: { _ in throw Down() }, save: { _, _, _ in throw Down() }))
         setup.setPace("fast")
         let finished = Task { await setup.finish(with: app) }
         await until { setup.walkPace == "normal" && setup.saveState == nil && !setup.saving }

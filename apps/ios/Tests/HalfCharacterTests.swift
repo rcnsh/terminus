@@ -50,10 +50,9 @@ import XCTest
             save: .init(body: profile(half, walk: 6), headers: ["etag": "\"p2\""]),
             FakeServer.profile: .init(body: profile(half, walk: 6), headers: ["etag": "\"p2\""]),
         ])
-        var said: [ProfileSaver.Progress] = []
-        let saver = ProfileSaver(wait: .milliseconds(20))
-        saver.token = { "test-token" }
-        saver.progress = { said.append($0) }
+        var said: [ProfileSaver.Event] = []
+        let saver = ProfileSaver(wait: .milliseconds(20)) { "test-token" }
+        saver.tell = { said.append($0) }
         saver.loaded(ProfileDoc(data: Data(profile(cut).utf8))!, tag: "\"p1\"")
         saver.edit { $0.homeWalkMin = 6 }
         await saver.flush()

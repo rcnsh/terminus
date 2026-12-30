@@ -79,28 +79,37 @@ final class SettingsModel {
     private var app: AppModel { AppModel.shared }
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
-        let s = ProfileSaver()
+        let s = ProfileSaver { AppModel.shared.token }
         s.held = { [weak self] in self?.importing ?? false }
-        s.say = { [weak self] in self?.say($0) }
-        s.progress = { [weak self] in self?.show($0) }
-        s.onRejected = { [weak self] token in
-            guard let self, token == self.app.token else { return }
-            self.reset()
-            self.app.rejected(token)
-        }
-        s.onSaved = { [weak self] saved, before in
-            guard let self else { return }
-            let local = Prefs.shared.lang
-            if [saved.lang, self.profile?.lang].contains(local) {
-                Shared.defaults.set(saved.lang, forKey: Self.langNoted)
-            } else if saved.lang != Shared.defaults.string(forKey: Self.langNoted) {
-                return self.adoptLang(saved.lang)
-            }
-            guard saved.lang != before?.lang else { return }
-            Task { await self.app.reload() }
-        }
+        s.tell = { [weak self] in self?.heard($0) }
         return s
     }()
+
+    private func heard(_ event: ProfileSaver.Event) {
+        let free = message == nil || kind == .progress || (kind == .failure && !saver.hasLost)
+        switch event {
+        case .slow: if free { put(L("Saving…"), for: nil, .progress) }
+        case .saved(let saved, let before): followSaved(saved, was: before)
+        case .settled: if free { dismissMessage() }
+        case .failed(let error): put(L("Not saved. %@", failureMessage(error)), for: 4, .failure)
+        case .turnedAway(let why): say(why.said)
+        case .rejected(let token):
+            guard token == app.token else { return }
+            reset()
+            app.rejected(token)
+        }
+    }
+
+    private func followSaved(_ saved: ProfileDoc, was before: ProfileDoc?) {
+        let local = Prefs.shared.lang
+        if [saved.lang, profile?.lang].contains(local) {
+            Shared.defaults.set(saved.lang, forKey: Self.langNoted)
+        } else if saved.lang != Shared.defaults.string(forKey: Self.langNoted) {
+            return adoptLang(saved.lang)
+        }
+        guard saved.lang != before?.lang else { return }
+        Task { await app.reload() }
+    }
 
     @ObservationIgnored private var profileAskedAt: Date?
     static let profileKeptS: TimeInterval = 3600
@@ -237,17 +246,6 @@ final class SettingsModel {
     }
 
     func leftPage() { saver.sendNow() }
-
-    private func show(_ progress: ProfileSaver.Progress) {
-        let free = message == nil || kind == .progress || (kind == .failure && !saver.hasLost)
-        switch progress {
-        case .slow: if free { put(L("Saving…"), for: nil, .progress) }
-        case .saved:
-            if free { dismissMessage() }
-            Timings.answered(.profileSave)
-        case .failed(let text): put(text, for: 4, .failure)
-        }
-    }
 
     func setLang(_ pref: String) {
         guard pref != Prefs.shared.lang else { return }
