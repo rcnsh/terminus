@@ -61,5 +61,6 @@
     "title": "Day starts 10:00",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

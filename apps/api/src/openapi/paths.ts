@@ -732,6 +732,7 @@ export function paths(): Record<string, unknown> {
           '- after your last class: home\n' +
           '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
           '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
+          'A search with `to` or `place` starts at the supplied location, a recent class or home, in that order. Override it with `from` or `fromPlace`. A deadline plans this search only and creates no timetable entry or reminder. ' +
           'The response also carries your favourites (`places`), so a widget can show them as buttons. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',
@@ -752,11 +753,37 @@ export function paths(): Record<string, unknown> {
             schema: { type: 'string' },
             example: 'COM3',
           },
+          {
+            name: 'from',
+            in: 'query',
+            description: 'Starting stop, landmark or room code for a search. Overrides coordinates. Omit fromPlace.',
+            schema: { type: 'string' },
+            example: 'PGP',
+          },
+          {
+            name: 'fromPlace',
+            in: 'query',
+            description:
+              'Start a search at this favourite key. Use _home for the saved home and its walk. Overrides coordinates. Omit from.',
+            schema: { type: 'string' },
+            example: 'mrt',
+          },
+          {
+            name: 'arriveBy',
+            in: 'query',
+            description: 'Optional deadline for a search, in Unix milliseconds at a whole minute later today in Singapore.',
+            schema: { type: 'integer', format: 'int64', multipleOf: 60_000 },
+            example: 1_788_401_700_000,
+          },
           h12Param,
           langParam,
         ],
         responses: {
           '200': { ...ok({ $ref: '#/components/schemas/MeAnswer' }), headers: ANSWERED_ACCOUNT },
+          '400': errorResponse(
+            'Unknown or conflicting search endpoints, or an invalid arrival deadline. Missing favourites are listed in missingPlaces.',
+            { error: 'choose one starting point', missingPlaces: ['gym'] },
+          ),
           '401': errorResponse('No valid session.'),
         },
       },

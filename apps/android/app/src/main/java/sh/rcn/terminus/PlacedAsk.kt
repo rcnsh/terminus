@@ -20,6 +20,7 @@ internal interface Fixes {
 }
 
 internal enum class WaitForFix {
+    NotNeeded,
     Never,
     WithNoPlace,
     Always,
@@ -49,6 +50,10 @@ internal class PlacedAsk(
     fun start(wait: WaitForFix, ask: suspend (Fix?, Boolean) -> Boolean) {
         drop()
         first = scope.launch {
+            if (wait == WaitForFix.NotNeeded) {
+                ask(null, false)
+                return@launch
+            }
             val known = (if (wait == WaitForFix.Always) fixes.recent() else null) ?: fixes.known()
             val fresh = if (known != null && known.ageMs < FirstFix.RECENT_MS) null else fixes.fresh()
             if (fresh == null) {

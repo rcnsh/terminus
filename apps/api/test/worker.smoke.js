@@ -65,7 +65,7 @@ test('query parsing does not turn a missing lat into the Gulf of Guinea', () => 
   assert.deepEqual(coordsFrom(new URL(`${BASE}/api/me/next?lat=999&lon=103.77`)), { lat: null, lon: null });
 });
 
-test('a destination with no location and no home stop asks for a home stop, not someone else’s commute', async () => {
+test('a destination with no location and no home stop asks the rider where to start', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4, COM3: D2_IN_4 } });
   const { res } = await rides('/api/me/next?to=UTOWN', { fetchImpl, profile: {} });
   assert.equal(res.status, 200);
@@ -73,7 +73,7 @@ test('a destination with no location and no home stop asks for a home stop, not 
 
   assert.equal(a.stop.code, '', 'no invented stop');
   assert.equal(a.quality, 'unknown');
-  assert.match(a.label, /home stop/i);
+  assert.equal(a.label, 'Choose a starting point');
   assert.equal(fetchImpl.counts.shuttle, 0, 'and it does not even call upstream');
   assert.ok(Number.isFinite(Date.parse(a.asOf)));
   assert.ok(Array.isArray(a.arrivals));

@@ -47,5 +47,6 @@
     "title": "还没有课表",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": null
 }

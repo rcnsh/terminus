@@ -525,6 +525,16 @@ fun soonOnCampus(nowMs: Long = System.currentTimeMillis()): Int? {
     return maxOf(minute + 1, minOf(23 * 60 + 55, (minute + 34) / 5 * 5))
 }
 
+fun todayOnCampus(minute: Int, nowMs: Long): Long? =
+    java.time.Instant.ofEpochMilli(nowMs)
+        .atZone(java.time.ZoneId.of("Asia/Singapore"))
+        .toLocalDate()
+        .atTime(minute / 60, minute % 60)
+        .atZone(java.time.ZoneId.of("Asia/Singapore"))
+        .toInstant()
+        .toEpochMilli()
+        .takeIf { it > nowMs }
+
 fun hhmm(min: Int) = "%02d:%02d".format(java.util.Locale.ROOT, min / 60, min % 60)
 
 fun hhmm12(min: Int): String {

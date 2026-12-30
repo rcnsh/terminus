@@ -430,7 +430,7 @@ export async function apiTagged(
   return { data, etag: res.headers?.get('etag') ?? null, isKept: isCopy(res) };
 }
 
-function sentence(text) {
+export function sentence(text) {
   if (typeof text !== 'string' || !text) return '';
   const s = text[0].toUpperCase() + text.slice(1);
   if (/[.!?。！？]$/.test(s)) return s;

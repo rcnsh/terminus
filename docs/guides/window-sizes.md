@@ -85,7 +85,7 @@ window still has two panes. Keep normal scrolling and type sizes.
 - Now keeps 52 of hills, moon and stars. Omit the road, bus, sign and town.
   The card's arrival line carries the same information.
 - Move the wordmark to the start of the chips row. Put notices under
-  the card, after Go later, in the card's column.
+  the card in its column, after any journey controls.
 - End other sky bands just below the words, still level across panes.
   Keep a moon beside a title and omit one that needs a line of its own.
 

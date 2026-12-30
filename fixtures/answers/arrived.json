@@ -62,5 +62,6 @@
     "title": "You're here",
     "heading": "COM 3",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

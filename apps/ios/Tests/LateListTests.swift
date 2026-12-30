@@ -865,26 +865,22 @@ private let whole = [morning, gapHome, afternoon, home]
     }
 
     func testTheCardOfAnEarlierPressDoesNotReplaceALaterOnes() async throws {
-        let (step, once) = ("POST /api/me/step", "POST /api/me/once")
+        let step = "POST /api/me/step"
         let later = try JSONDecoder().decode(
             Step.self, from: Data(#"{"trip":"\#(gapHome)","earlierLabel":"","laterLabel":"","bestLabel":""}"#.utf8))
-        for press in ["another removal", "an undo", "a skipped day", "an earlier bus", "a later leaving time"] {
+        for press in ["another removal", "an undo", "a skipped day", "an earlier bus"] {
             let app = try await today()
-            for line in [step, once, FakeServer.next] { FakeServer.hold(line) }
-            defer { for line in [step, once, FakeServer.next] { FakeServer.release(line) } }
+            for line in [step, FakeServer.next] { FakeServer.hold(line) }
+            defer { for line in [step, FakeServer.next] { FakeServer.release(line) } }
             try await remove(morning, from: app)
             var line = signal
             switch press {
             case "another removal": try await remove(afternoon, from: app)
             case "an undo": await undo(on: app)
             case "a skipped day": await self.press(away, on: app)
-            case "an earlier bus":
+            default:
                 line = step
                 app.step(later, to: nil)
-            default:
-                line = once
-                app.target = .place(key: "home")
-                Task { await app.goLater(atMin: 900) }
             }
             await out(line, line == signal ? 2 : 1)
             await release(line, newest(line), say: card("LATER"))

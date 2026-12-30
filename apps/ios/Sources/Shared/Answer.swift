@@ -42,6 +42,7 @@ struct NextAnswer: Decodable, Sendable {
     let mode: String
     let dest: Dest?
     let places: [Place]
+    let searchFrom: String?
     let departsAt: String?
     let arrived: Bool
     let refreshAt: String?
@@ -54,7 +55,8 @@ struct NextAnswer: Decodable, Sendable {
     var asked = Date.distantPast
 
     enum CodingKeys: String, CodingKey {
-        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, bus, card, walkSpeedMs
+        case label, detail, quality, asOf, mode, dest, places, searchFrom, departsAt, refreshAt, timing, arrived, leave, bus, card,
+            walkSpeedMs
     }
 
     init(from d: Decoder) throws {
@@ -65,6 +67,7 @@ struct NextAnswer: Decodable, Sendable {
         asOf = c.string(.asOf)
         mode = c.string(.mode) ?? "trip"
         dest = try? c.decodeIfPresent(Dest.self, forKey: .dest)
+        searchFrom = try? c.decodeIfPresent(String.self, forKey: .searchFrom)
         places = c.lenientList(Place.self, forKey: .places) ?? []
         departsAt = c.string(.departsAt)
         refreshAt = c.string(.refreshAt)

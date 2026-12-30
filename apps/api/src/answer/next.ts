@@ -2,6 +2,9 @@ import type { Env, FeedState, Leave, MeAnswer, PlaceChip, ResolveInput, StopArri
 import type { MeDeps } from './answer.ts';
 import {
   MAX_VENUE_WALK_S,
+  HOME_BY_MIN,
+  LATE_GRACE_MIN,
+  endOf,
   type NextTrip,
   type Profile,
   classKey,
@@ -24,12 +27,14 @@ import { candidateStops, indexGraph, likelyTripS, nearStopWalks, wholeWalk } fro
 import { serviceEndsAt } from './hours.ts';
 import { feedFor } from './departures.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
-import { DEFAULT_HEADWAY_S, WALK } from '../config.ts';
+import { DEFAULT_HEADWAY_S, WALK, sgt } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
-import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
+import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, mins, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
 import { atHome } from './residences.ts';
+import { searchWalk } from './search-walk.ts';
+import { walkLeave } from './leave.ts';
 import { paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
 import { type TripView, cardFor, saysQuality } from './card.ts';
@@ -61,6 +66,8 @@ export const hour12 = (clientH12: boolean, profile?: Pick<Profile, 'clock'>) =>
 
 export interface Ask {
   at: Coords;
+  origin?: SearchOrigin;
+  arriveByMin?: number;
   place: string | null;
   to: string | null;
   h12: boolean;
@@ -85,13 +92,19 @@ export const ON_CAMPUS_M = 500;
 export const LAST_BUS_WARN_MS = 45 * 60_000;
 export const UNDO_MS = 10 * 60_000;
 
-export interface Dest {
+interface SearchOrigin {
+  from: string | null;
+  fromVenue?: string | null;
+  manual?: boolean;
+  fromHome?: boolean;
+}
+
+export interface Dest extends SearchOrigin {
+  toHome?: boolean;
   to: string;
   label: string;
   why: Why;
-  from: string | null;
   trip?: TimetableClass | null;
-  fromVenue?: string | null;
   venue?: string | null;
 }
 
@@ -119,6 +132,70 @@ export function resolveTo(raw: string): { to: string; label: string; venue?: str
   if (lm) return { to: code, label: lm.name };
   const v = venueToStop(code);
   return v ? { to: v.stop, label: venueLabel(code), venue: code } : null;
+}
+
+function automaticOrigin({ profile, day }: Rider, nowMs: number): SearchOrigin {
+  const home = { from: profile.home?.stops[0] ?? null, fromHome: true };
+  const state = dayState(day);
+  if (state.away || isResting(profile, nowMs)) return home;
+  const minutes = sgt(nowMs).minutes;
+  const recent = classesOn(profile, nowMs)
+    .reverse()
+    .find((c) => !state.skipped.has(classKey(c)) && (state.done.has(classKey(c)) || c.arriveByMin + LATE_GRACE_MIN <= minutes));
+  if (!recent) return home;
+  const start = classStartMs(recent, nowMs);
+  let expected = false;
+  for (const key of [`home:${endOf(recent)}`, `gap-home:${recent.to}`]) {
+    const rec = day?.trips[key];
+    if (rec?.kind === 'arrived' && rec.at >= start) return home;
+    const plan = day?.plans?.[key];
+    const end = plan && tripEnd(plan);
+    if (!end || Date.parse(end) < start) continue;
+    const back = state.homeBy.get(key);
+    if (back === undefined) continue;
+    if (back <= nowMs) return home;
+    expected = true;
+  }
+  if (!expected && minutes >= endOf(recent) + HOME_BY_MIN) return home;
+  return { from: recent.to, fromVenue: recent.venue || null };
+}
+
+export function searchFrom(rider: Rider, ask: Ask, nowMs: number): string | null {
+  if (ask.at.lat !== null) return m().currentLocation;
+  const { from, fromVenue } = automaticOrigin(rider, nowMs);
+  return fromVenue || (from && resolveTo(from)?.label) || null;
+}
+
+function favourite(profile: Profile, key: string) {
+  if (key === '_home') return profile.home && { to: profile.home.stops[0], label: m().home, toHome: true };
+  const p = profile.places.find((p) => p.key === key);
+  return p && { to: p.to, label: p.label };
+}
+
+export function searchAsk(url: URL, profile: Profile, nowMs: number): Ask | { error: string; missingPlaces?: string[] } {
+  const ask = askOf(url);
+  const q = url.searchParams;
+  const code = q.get('from');
+  const key = q.get('fromPlace');
+  const by = q.get('arriveBy');
+  if (code === null && key === null && by === null) return ask;
+  const missingPlaces = [...new Set([ask.place, key].filter((k): k is string => !!k && !favourite(profile, k)))];
+  if (missingPlaces.length)
+    return { error: ask.place && missingPlaces.includes(ask.place) ? 'choose a destination' : 'choose one starting point', missingPlaces };
+  if (!ask.place && !(ask.to && resolveTo(ask.to))) return { error: 'choose a destination' };
+  if (code !== null || key !== null) {
+    const start = key !== null ? favourite(profile, key)?.to : code;
+    const origin = start && resolveTo(start);
+    if (!origin || (code !== null && key !== null)) return { error: 'choose one starting point' };
+    ask.origin = { from: origin.to, fromVenue: origin.venue, manual: true, fromHome: key === '_home' };
+  }
+  if (by !== null) {
+    const ms = Number(by);
+    if (!/^\d+$/.test(by) || ms % 60_000 !== 0 || ms <= nowMs || ms >= endOfDayMs(nowMs))
+      return { error: 'choose a later arrival time today' };
+    ask.arriveByMin = sgt(ms).minutes;
+  }
+  return ask;
 }
 
 function upcoming(profile: Profile, nowMs: number, h12: boolean, skipped?: ReadonlySet<string>) {
@@ -181,22 +258,24 @@ function restAnswer(profile: Profile, nowMs: number, places: PlaceChip[], h12: b
 }
 
 export function originOf(
-  dest: { from: string | null; fromVenue?: string | null },
+  dest: SearchOrigin,
   homeStop: string | null,
   homeWalkMin: number,
   speed: number,
 ): { code: string | null; also: string[]; walkS: number; walkByStopS?: Record<string, number> } {
   const room = dest.fromVenue ? venueStops(dest.fromVenue) : null;
-  if (room) {
-    const walks = Object.entries(room.walkM)
+  const lm = dest.manual && dest.from ? landmark(dest.from) : null;
+  const distances = room?.walkM ?? lm?.stops;
+  if (distances) {
+    const walks = Object.entries(distances)
       .map(([code, m]) => [code, Math.round(m / speed)] as const)
       .filter(([, s]) => s <= MAX_VENUE_WALK_S);
-    if (!walks.length) return { code: room.to, also: [], walkS: 0 };
+    if (!walks.length) return { code: room?.to ?? targetStops(dest.from!).to, also: [], walkS: 0 };
     const walkByStopS = Object.fromEntries(walks);
     return { code: walks[0][0], also: walks.slice(1).map(([code]) => code), walkS: walks[0][1], walkByStopS };
   }
   const code = dest.from ? targetStops(dest.from).to : null;
-  if (dest.fromVenue) return { code, also: [], walkS: 0 };
+  if ((dest.manual && !dest.fromHome) || dest.fromVenue) return { code, also: [], walkS: 0 };
   return { code, also: [], walkS: dest.from !== null && dest.from === homeStop ? homeWalkMin * 60 : 0 };
 }
 
@@ -218,7 +297,7 @@ function endWalks(dest: Dest, speed: number) {
   const endWalkS = venueWalkS <= MAX_VENUE_WALK_S ? venueWalkS : 0;
   const lm = venueM ? null : landmark(dest.to);
   const several = room && room.also.length && endWalkS ? room.walkM : lm && Object.keys(lm.stops).length > 1 ? lm.stops : null;
-  const homeTrip = dest.why === 'home' || dest.why === 'gap-home';
+  const homeTrip = dest.toHome || dest.why === 'home' || dest.why === 'gap-home';
   const near = !room && !lm && !homeTrip ? nearStopWalks(GRAPH, dest.to, speed) : undefined;
   const endWalkByStopS = several
     ? acrossTheRoad(Object.fromEntries(Object.entries(several).map(([code, m]) => [code, Math.round(m / speed)])))
@@ -239,7 +318,7 @@ function tripInput(nowMs: number, profile: Profile, dest: Dest, at: At, step?: R
   const { room, venueM, venueWalkS, endWalkS, endWalkByStopS } = walks;
   const target = room && venueM ? { to: room.to, also: room.also } : targetStops(dest.to);
   const origin = lat === null ? originOf(dest, homeStop, profile.homeWalkMin, speed) : null;
-  const homeTrip = dest.why === 'home' || dest.why === 'gap-home';
+  const homeTrip = dest.toHome || dest.why === 'home' || dest.why === 'gap-home';
   const input: ResolveInput = {
     lat,
     lon,
@@ -247,7 +326,7 @@ function tripInput(nowMs: number, profile: Profile, dest: Dest, at: At, step?: R
     toAlso: homeTrip ? (profile.home?.stops ?? []).filter((s) => s !== target.to) : target.also,
     originCode: origin?.code ?? null,
     ...(origin?.also.length ? { originAlso: origin.also, originWalkByStopS: origin.walkByStopS } : {}),
-    preferStops: profile.home?.stops ?? [],
+    preferStops: dest.manual && !dest.fromHome ? [] : (profile.home?.stops ?? []),
     originWalkS: origin?.walkS ?? 0,
     ...(profile.home ? { homeWalkS: profile.homeWalkMin * 60 } : {}),
     walkSpeedMs: speed,
@@ -309,10 +388,35 @@ export async function tripAnswer(
 ): Promise<MeAnswer> {
   if (at.lat === null && !dest.from) {
     return {
-      ...blankAnswer(nowMs, m().addHomeStop, m().addHomeStopHint),
+      ...(dest.why === 'place'
+        ? blankAnswer(nowMs, m().chooseStart, m().chooseStartHint)
+        : blankAnswer(nowMs, m().addHomeStop, m().addHomeStopHint)),
       mode: 'trip',
       dest: destOf(dest),
       places,
+    };
+  }
+  const walk = dest.why === 'place' && at.lat === null ? searchWalk(dest, paceSpeed(profile.walkPace), profile) : null;
+  if (walk === 'unmapped') {
+    return { ...blankAnswer(nowMs, m().unmappedWalk, m().chooseNearStop), mode: 'trip', dest: destOf(dest), places };
+  }
+  if (walk) {
+    const { s, stop, name, target } = walk;
+    const duration = mins(Math.max(45, s));
+    const arriveAt = isoSeconds(nowMs + s * 1000);
+    return {
+      ...blankAnswer(nowMs, m().walkLabel(duration), m().isAWalk(name, duration)),
+      mode: 'trip',
+      quality: 'ended',
+      stop: { code: stop.code, name: stop.name, confidence: 1 },
+      foot: { s, why: null },
+      walkTarget: target,
+      dest: { ...destOf(dest), label: name },
+      places,
+      arriveAt,
+      departsAt: null,
+      leave: dest.trip ? walkLeave(s, classStartMs(dest.trip, nowMs), nowMs) : null,
+      timing: dest.trip ? timingFor(arriveAt, dest.trip, 0, nowMs, h12) : null,
     };
   }
   const { input, walks } = tripInput(nowMs, profile, dest, at, step);
@@ -542,7 +646,15 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
     update.watch = { userId, at: wakeAt };
   }
-  const { endWalk: _endWalk, upcoming: _upcoming, beforeClass: _beforeClass, boarding: _boarding, boardBy: _boardBy, ...shown } = full;
+  const {
+    walkTarget: _walkTarget,
+    endWalk: _endWalk,
+    upcoming: _upcoming,
+    beforeClass: _beforeClass,
+    boarding: _boarding,
+    boardBy: _boardBy,
+    ...shown
+  } = full;
   return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt };
 }
 
@@ -560,16 +672,26 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const placeKey = ask.place;
   const toRaw = ask.to;
   if (placeKey || toRaw) {
-    let dest: Dest | null = null;
-    if (placeKey) {
-      const pl = profile.places.find((p) => p.key === placeKey);
-      if (pl) dest = { to: pl.to, label: pl.label, why: 'place', from: homeStop };
-    } else {
-      const r = resolveTo(toRaw!);
-      if (r) dest = { ...r, why: 'place', from: homeStop };
+    const adjusted = ask.origin || ask.arriveByMin !== undefined;
+    const target = placeKey ? (placeKey === '_home' && !adjusted ? null : favourite(profile, placeKey)) : resolveTo(toRaw!);
+    if (target) {
+      const origin = ask.origin ?? automaticOrigin(rider, nowMs);
+      const dest: Dest = { ...target, why: 'place', ...origin };
+      if (ask.arriveByMin !== undefined) {
+        dest.trip = {
+          day: sgt(nowMs).day,
+          arriveByMin: ask.arriveByMin,
+          to: dest.to,
+          label: dest.label,
+          venue: dest.venue ?? '',
+          place: true,
+        };
+      }
+      const start = origin.manual ? DAY_ASK.at : at;
+      const step = ask.origin || dest.trip ? undefined : stepOf(placeKey ? `place:${placeKey}` : `to:${dest.to}`);
+      const answer = await tripAnswer(env, ctx, nowMs, deps, profile, dest, start, places, h12, step);
+      return { answer, trip: { key: null, phase: 'idle' } };
     }
-    const stepKey = placeKey ? `place:${placeKey}` : `to:${dest?.to}`;
-    if (dest) return idle(await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, stepOf(stepKey)));
   }
 
   const homeHere = atHome(lat, lon, profile.home?.stops ?? []);

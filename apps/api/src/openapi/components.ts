@@ -1570,6 +1570,11 @@ export function components(): Record<string, unknown> {
                   },
                 },
               },
+              searchFrom: {
+                type: ['string', 'null'],
+                description: 'Automatic origin label for Elsewhere, before any manual override. Null when a start is needed.',
+                example: 'COM 3',
+              },
               walkSpeedMs: {
                 type: 'number',
                 description:
@@ -1583,7 +1588,8 @@ export function components(): Record<string, unknown> {
                   why: { type: 'string', enum: ['class', 'home', 'gap-home', 'place'] },
                   place: {
                     type: 'boolean',
-                    description: 'With `why: class`: a one-off trip or a favourite at its usual time, planned like a class but not one.',
+                    description:
+                      'A one-off trip or a favourite at its usual time with `why: class`, or a search with an arrival deadline with `why: place`.',
                   },
                 },
               },
@@ -1694,6 +1700,11 @@ export function components(): Record<string, unknown> {
         required: ['error'],
         properties: {
           error: { type: 'string' },
+          missingPlaces: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'On a refused search, the requested favourite keys that no longer exist.',
+          },
           update: { type: 'boolean', description: 'True with a 426: the app must be updated before it is served again.' },
           otherAccount: {
             type: 'boolean',

@@ -36,6 +36,7 @@ import {
   nameKeptAccount,
   onOtherAccount,
   send,
+  sentence,
   serverNow,
   showAccountOf,
   signedOut as leaveForSignIn,
@@ -81,7 +82,7 @@ import {
   walkSpeed,
 } from '/account/profile.js';
 import { SearchBox } from '/account/search-box.js';
-import { ServicesSkeleton, WEEKDAYS as WEEKDAYS_LONG } from '/app/board.js';
+import { ServicesSkeleton } from '/app/board.js';
 import { PinnedSkeleton, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
 import { offlineNext, offlineTurnsAt } from '/app/offline.js';
 import {
@@ -111,16 +112,21 @@ import {
   FIX_KNOWN_WAIT_MS,
   FIX_LAST_MS,
   FIX_NEW_WAIT_MS,
+  LAST_MINUTE,
   PULL_FRESH_MS,
   REFRESH_MS,
   fixQuery,
   fixToSend,
+  hhmmOf,
   isFresh,
   isKnown,
   isWornOut,
+  minuteOf,
+  minuteToday,
   refreshAgain,
+  suggestedMinute,
 } from '/app/timing.js';
-import { FROM_ANOTHER_DAY, PLAN, isOldOffline, keepNow } from '/app/now.js';
+import { FROM_ANOTHER_DAY, PLAN, isAdjusted, isOldOffline, keepNow, withEnds } from '/app/now.js';
 import { PullToRefresh } from '/app/pull.js';
 import { TABS, tabOf } from '/app/tabs.js';
 import { local, perTab } from '/assets/storage.js';
@@ -186,6 +192,8 @@ const refresh = () => current.refresh();
 let hasFreshCard = false;
 const undo = store(null);
 const searching = store(false);
+const NO_ENDS = { from: null, arriveBy: null };
+const draft = store(NO_ENDS);
 const tab = store(null);
 const nearby = store({ loading: true });
 const nearbyUpdated = store('');
@@ -306,7 +314,11 @@ async function read(path, early = undefined) {
   if (res.status === 401 && !isStill()) throw movedOn();
   if (res.status === 401) stopTabs();
   if (res.status === 401) await signedOut();
-  if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+  if (!res.ok) {
+    const { status } = res;
+    const { error, missingPlaces } = (status === 400 && (await res.json().catch(() => null))) || {};
+    throw Object.assign(new Error(sentence(error) || `HTTP ${status}`), { status, missingPlaces });
+  }
   const cached = res.headers.get('x-terminus-cached');
   const asked = cached ? Number(res.headers.get('x-terminus-asked')) : at;
   const owner = res.headers.get('x-terminus-account') ?? named;
@@ -438,7 +450,8 @@ async function kept(path, query = '', options = undefined) {
     return null;
   }
 }
-const keptCard = async (to) => (to.kind === 'stop' ? null : kept('/api/me/next', keptQuery(to.kind === 'place' ? to.key : null)));
+const keptCard = async (to) =>
+  to.kind === 'stop' || isAdjusted(to) ? null : kept('/api/me/next', keptQuery(to.kind === 'place' ? to.key : null));
 const isTheirs = (copy) => (copy?.owner ? copy.owner === (accountNamed() ?? copy.owner) : Boolean(copy) && accountNamed() === null);
 const theirs = (copy) => (isTheirs(copy) ? copy : null);
 
@@ -458,22 +471,47 @@ async function drawKept() {
   if (isAccountNow(account)) current.kept(to, known, list);
 }
 
+function closeSearch() {
+  searching.set(false);
+  draft.set(NO_ENDS);
+}
+
 function choose(to) {
+  closeSearch();
   dropTiming('tab_switch', 'now');
   current.choose(to);
 }
 
-function goSomewhere(d) {
-  searching.set(false);
-  focusChosen();
+const endsOf = (to) => ({ from: to.from ?? null, arriveBy: to.arriveBy ?? null });
+
+function openSearch() {
+  draft.set(endsOf(target.get()));
+  searching.set(true);
+}
+
+function setEnds(part) {
+  const to = target.get();
+  if (searching.get()) draft.set({ ...draft.get(), ...part });
+  else current.choose(withEnds(to, { ...endsOf(to), ...part }));
+}
+
+function endOf(d) {
+  if (d.kind === 'place') return { kind: 'place', key: d.key, label: d.label };
   const label = d.kind === 'stop' || d.kind === 'landmark' ? d.label : d.code;
   const fav = favouriteNamed(label);
-  if (fav) return choose({ kind: 'place', key: fav.key });
-  addPlace(d.code, label);
-  choose({ kind: 'stop', to: d.code, label });
+  return fav ? { kind: 'place', key: fav.key, label: fav.label } : { kind: 'stop', to: d.code, label };
+}
+
+function goSomewhere(d) {
+  const ends = draft.get();
+  const end = endOf(d);
+  focusChosen();
+  if (end.kind === 'stop') addPlace(end.to, end.label);
+  choose(withEnds(end.kind === 'place' ? { kind: 'place', key: end.key } : end, ends));
 }
 
 function goToStop({ code, name, place }) {
+  closeSearch();
   if (!place) addPlace(code, name);
   current.aim(place ? { kind: 'place', key: place } : { kind: 'stop', to: code, label: name });
   if (location.hash === '#map') history.pushState(null, '', '#now');
@@ -691,6 +729,7 @@ onAccountDropped(() => {
   forgetPressed();
   undo.set(null);
   dropUntrue();
+  closeSearch();
   current.dropped();
   meAsked = null;
   nearbyAsked++;
@@ -721,7 +760,7 @@ async function outcomeOf(asked, one = null) {
     return 'gone';
   }
   if (one) settle(one, isTaken || isOver);
-  if (a) current.took(to, { data: a, from, owner: accountNamed() });
+  if (a && !isAdjusted(to)) current.took(to, { data: a, from, owner: accountNamed() });
   if (!one) return isTaken ? 'taken' : 'failed';
   dropUntrue();
   if (isTaken) return 'taken';
@@ -1150,43 +1189,148 @@ function Chips() {
           </button>
         </span>`,
       )}
-      ${to.kind === 'stop' && !extra.some((x) => x.to === to.to) && chip(to.label, to)}
+      ${to.kind === 'stop' && !extra.some((x) => x.to === to.to) && chip(to.label, { kind: 'stop', to: to.to, label: to.label })}
       </div>
-      <button type="button" class="chip-search" aria-expanded=${String(open)} onClick=${() => searching.set(!open)}>
+      <button type="button" class="chip-search" aria-expanded=${String(open)} onClick=${() => (open ? closeSearch() : openSearch())}>
         <${Icon} paths=${SEARCH} />${t('Elsewhere')}
       </button>
     </div>
   `;
 }
 
+const isEscape = (e) => e.key === 'Escape';
+
+function EndSearch({ label, ctl, onPick, onCancel }) {
+  const c = useStore(campus);
+  const saved = useStore(places);
+  useEffect(() => {
+    ctl.current?.focus();
+    loadCampus().catch(() => {});
+  }, []);
+  const destinations = c?.destinations ?? [];
+  const favourites = () => saved.map((p) => ({ kind: 'place', code: p.label, label: p.label, key: p.key }));
+  return html`
+    <${SearchBox}
+      type="search"
+      placeholder=${t('Stop, building or room')}
+      aria-label=${label}
+      enterkeyhint="go"
+      ctl=${ctl}
+      source=${() => destinations}
+      pinned=${favourites}
+      suggestions=${favourites}
+      stopName=${(code) => destinations.find((d) => d.kind === 'stop' && d.code === code)?.label ?? code}
+      onPick=${onPick}
+      onKeyDown=${(e) => isEscape(e) && onCancel()}
+    />
+  `;
+}
+
+function ArriveBy({ value, onSet, onCancel }) {
+  const [at, setAt] = useState(() => (value ? minuteOf(value) : suggestedMinute(serverNow())));
+  const [tries, setTries] = useState(0);
+  const input = useRef(null);
+  useEffect(() => input.current?.focus(), []);
+  const pick = (min) => {
+    setTries(0);
+    setAt(Math.min(LAST_MINUTE, Math.max(0, min)));
+  };
+  const typed = (e) => {
+    const [h, m] = e.currentTarget.value.split(':').map(Number);
+    if (Number.isInteger(h) && Number.isInteger(m)) pick(h * 60 + m);
+  };
+  const showPicker = (e) => {
+    try {
+      e.currentTarget.showPicker?.();
+    } catch {}
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const ms = minuteToday(at, serverNow());
+    if (ms <= serverNow()) return setTries((n) => n + 1);
+    onSet(ms);
+  };
+  return html`
+    <form class="card trip-by" onSubmit=${submit} onKeyDown=${(e) => isEscape(e) && onCancel()}>
+      <label class="trip-k" for="trip-by">${t('Arrive by')}</label>
+      <span class="stepper" role="group" aria-label=${t('Arrive by')}>
+        <button type="button" aria-label=${t('5 min earlier')} disabled=${at <= 0} onClick=${() => pick(Math.ceil(at / 5) * 5 - 5)}>−</button>
+        <input id="trip-by" class="stepper-time" type="time" required ref=${input} value=${hhmmOf(at)} onClick=${showPicker} onInput=${typed} />
+        <button type="button" aria-label=${t('5 min later')} disabled=${at >= LAST_MINUTE} onClick=${() => pick(Math.floor(at / 5) * 5 + 5)}>+</button>
+      </span>
+      <span class="trip-by-ends">
+        <button type="button" class="btn small ghost" onClick=${onCancel}>${t('Cancel')}</button>
+        <button type="submit" class="btn small accent">${t('Done')}</button>
+      </span>
+      ${tries > 0 && html`<p class="trip-error" role="alert" key=${tries}>${t('Choose a later time today.')}</p>`}
+    </form>
+  `;
+}
+
 function Where() {
   const open = useStore(searching);
-  const c = useStore(campus);
-  const box = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.focus();
-    loadCampus().catch(() => {});
-  }, [open]);
-  if (!open) return null;
-  const destinations = c?.destinations ?? [];
+  const to = useStore(target);
+  const drafted = useStore(draft);
+  const { from, arriveBy } = open ? drafted : endsOf(to);
+  useStore(card);
+  const [editing, setEditing] = useState(null);
+  const start = useRef(null);
+  const end = useRef(null);
+  useEffect(() => setEditing(null), [open, JSON.stringify(to)]);
+  if (!open && to.kind === 'plan') return null;
+  const back = (id) => {
+    setEditing(null);
+    if (open) end.current?.focus();
+    else focusSoon(() => document.getElementById(id));
+  };
+  const change = (part, id) => {
+    setEnds(part);
+    back(id);
+  };
+  const clear = (part, id, label) => html`
+    <button type="button" class="trip-x" aria-label=${label} onClick=${() => change(part, id)}><${Icon} paths=${CLOSE} /></button>
+  `;
+  const pills = html`
+    <div class="trip-ends">
+      <span class="trip-pill">
+        <button type="button" id="trip-from" onClick=${() => setEditing('from')}><span class="trip-k">${t('From')}</span> <strong>${from?.label ?? current.searchFrom() ?? t('Choose start')}</strong></button>
+        ${from && clear({ from: null }, 'trip-from', t('Use automatic start'))}
+      </span>
+      <span class="trip-pill">
+        <button type="button" id="trip-arrive" onClick=${() => setEditing('by')}>${arriveBy ? t('Arrive by {0}', clock(new Date(arriveBy).toISOString())) : t('Arrive by')}</button>
+        ${arriveBy && clear({ arriveBy: null }, 'trip-arrive', t('Clear arrival time'))}
+      </span>
+    </div>
+  `;
   return html`
     <div class="where-box">
-      <${SearchBox}
-        type="search"
-        placeholder=${t('Stop, building or room')}
-        aria-label=${t('Go somewhere else')}
-        enterkeyhint="go"
-        ctl=${box}
-        source=${() => destinations}
-        stopName=${(code) => destinations.find((d) => d.kind === 'stop' && d.code === code)?.label ?? code}
-        onPick=${goSomewhere}
-        onKeyDown=${(e) => {
-          if (e.key !== 'Escape') return;
-          searching.set(false);
-          document.querySelector('.chip-search')?.focus();
-        }}
-      />
+      ${
+        editing === 'from'
+          ? html`<div class="trip-start">
+              <span class="trip-k" aria-hidden="true">${t('From')}</span>
+              <${EndSearch} key="from" label=${t('From')} ctl=${start} onPick=${(d) => change({ from: endOf(d) }, 'trip-from')} onCancel=${() => back('trip-from')} />
+              <button type="button" class="trip-x" aria-label=${t('Cancel')} onClick=${() => back('trip-from')}><${Icon} paths=${CLOSE} /></button>
+            </div>`
+          : editing === 'by'
+            ? html`<${ArriveBy} value=${arriveBy} onSet=${(ms) => change({ arriveBy: ms }, 'trip-arrive')} onCancel=${() => back('trip-arrive')} />`
+            : pills
+      }
+      ${
+        open &&
+        html`<div class="trip-start">
+          <span class="trip-k" aria-hidden="true">${t('To')}</span>
+          <${EndSearch}
+            key="to"
+            label=${t('To')}
+            ctl=${end}
+            onPick=${goSomewhere}
+            onCancel=${() => {
+              closeSearch();
+              document.querySelector('.chip-search')?.focus();
+            }}
+          />
+        </div>`
+      }
     </div>
   `;
 }
@@ -1368,137 +1512,6 @@ function CardFoot() {
       <div class="updated hint">${looking && when === t('Updating…') ? '' : when}${looking && html`<${Finding} after=${when !== '' && when !== t('Updating…')} />`}</div>
       <${Report} key=${`${accountNow()} ${JSON.stringify(to)}`} answer=${c.a ?? null} />
     </div>
-  `;
-}
-
-const LAST_MARK = 23 * 60 + 55;
-function soonOnCampus() {
-  const sgt = new Date(serverNow() + 8 * 3600_000);
-  const min = Math.ceil((sgt.getUTCHours() * 60 + sgt.getUTCMinutes() + 30) / 5) * 5;
-  return min <= LAST_MARK ? min : null;
-}
-const hhmmOf = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-function campusDay(days) {
-  const d = new Date(serverNow() + 8 * 3600_000 + days * 86_400_000);
-  return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay() };
-}
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
-const ALERT = '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>';
-
-function GoLater() {
-  const to = useStore(target);
-  const list = useStore(places);
-  const [open, setOpen] = useState(false);
-  const [day, setDay] = useState(0);
-  const [at, setAt] = useState(0);
-  const [msg, setMsg] = useState('');
-  const [tries, setTries] = useState(0);
-  const [sendingFor, setSendingFor] = useState(null);
-  useEffect(() => {
-    setOpen(false);
-    setMsg('');
-  }, [JSON.stringify(to)]);
-  if (to.kind !== 'place' && to.kind !== 'stop') return null;
-  if (!open) {
-    return html`<button
-      type="button"
-      id="go-later"
-      class="btn small ghost go-later"
-      onClick=${() => {
-        const soon = soonOnCampus();
-        setDay(soon === null ? 1 : 0);
-        setAt(soon ?? 9 * 60);
-        setMsg('');
-        setOpen(true);
-      }}
-    >${t('Go later at…')}</button>`;
-  }
-  const label = to.kind === 'place' ? (list.find((p) => p.key === to.key)?.label ?? '') : to.label;
-  const days = [0, 1, 2].map((i) => ({ i, ...campusDay(i) }));
-  const dayLabel = (d) => (d.i === 0 ? t('Today') : d.i === 1 ? t('Tomorrow') : WEEKDAYS[d.weekday]);
-  const pick = (min) => {
-    setMsg('');
-    setAt(Math.min(LAST_MARK, Math.max(0, min)));
-  };
-  const earlier = () => pick(Math.ceil(at / 5) * 5 - 5);
-  const later = () => pick(Math.floor(at / 5) * 5 + 5);
-  const typed = (e) => {
-    const [h, m] = e.currentTarget.value.split(':').map(Number);
-    if (Number.isInteger(h) && Number.isInteger(m)) pick(h * 60 + m);
-  };
-  const showPicker = (e) => {
-    try {
-      e.currentTarget.showPicker?.();
-    } catch {}
-  };
-  const submit = async (e) => {
-    e.preventDefault();
-    const { date } = days[day];
-    const where = to.kind === 'place' ? { place: to.key } : { to: to.to, label: to.label };
-    const account = accountNow();
-    setSendingFor(account);
-    try {
-      const from = stamp();
-      const place = query(placeQuery(await whileOn(account, placeNow())));
-      const a = await whileOn(account, api(`/api/me/once${place}`, { method: 'POST', body: { ...where, atMin: at, date } }));
-      current.planned({ data: a, from, owner: accountNamed() });
-      focusChosen();
-      const time = clock(`${date}T${hhmmOf(at)}:00+08:00`);
-      if (day === 1) toast(t('Planned for tomorrow at {0}', time));
-      else if (day > 1) toast(t('Planned for {0} at {1}', WEEKDAYS_LONG()[days[day].weekday], time));
-    } catch (err) {
-      if (!isAccountNow(account)) return;
-      setMsg((err.status && err.message) || t("Couldn't add it. Check your connection."));
-      setTries((n) => n + 1);
-    } finally {
-      setSendingFor((one) => (one === account ? null : one));
-    }
-  };
-  return html`
-    <form class="trips-group go-later-form" onSubmit=${submit}>
-      <h3 class="eyebrow">${label ? t('Go later to {0}', label) : t('Go later at…')}</h3>
-      <div class="card settings-list">
-        <div class="settings-row inline">
-          <span class="row-text"><span class="row-title" id="go-later-day">${t('Date')}</span></span>
-          <div class="segmented" role="radiogroup" aria-labelledby="go-later-day">
-            ${days.map(
-              (d) => html`<label key=${d.i}>
-                <input
-                  type="radio"
-                  name="go-later-day"
-                  checked=${day === d.i}
-                  onChange=${() => {
-                    setMsg('');
-                    setDay(d.i);
-                  }}
-                />
-                <span>${dayLabel(d)}</span>
-              </label>`,
-            )}
-          </div>
-        </div>
-        <div class="settings-row inline">
-          <span class="row-text"><label class="row-title" for="go-later-at">${t('Be there by')}</label></span>
-          <span class="stepper" role="group" aria-label=${t('Be there by')}>
-            <button type="button" aria-label=${t('5 min earlier')} disabled=${at <= 0} onClick=${earlier}>−</button>
-            <input id="go-later-at" class="stepper-time" type="time" step="300" required value=${hhmmOf(at)} onClick=${showPicker} onInput=${typed} />
-            <button type="button" aria-label=${t('5 min later')} disabled=${at >= LAST_MARK} onClick=${later}>+</button>
-          </span>
-        </div>
-      </div>
-      ${msg && html`<p class="go-later-error" role="alert" key=${tries}><${Icon} paths=${ALERT} /><span>${msg}</span></p>`}
-      <div class="sheet-actions">
-        <button
-          type="button"
-          class="btn small ghost"
-          onClick=${() => {
-            setOpen(false);
-            focusSoon(() => document.getElementById('go-later'));
-          }}
-        >${t('Cancel')}</button>
-        <button type="submit" class="btn small accent" disabled=${sendingFor === accountNow()}>${t('Plan it')}</button>
-      </div>
-    </form>
   `;
 }
 
@@ -1783,7 +1796,6 @@ function App() {
       <${Chips} />
       <${Where} />
       <${CardArea} />
-      <${GoLater} />
       ${short && html`<div class="short-notices">${notices}</div>`}
       ${split ? html`<${NowSide} />` : html`<${Today} />`}
     </main>

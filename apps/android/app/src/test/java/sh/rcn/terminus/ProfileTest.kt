@@ -138,6 +138,14 @@ class ProfileTest {
     }
 
     @Test
+    fun `a time to arrive by is today on campus and still to come`() {
+        val now = java.time.Instant.parse("2026-10-01T16:30:00Z").toEpochMilli()
+        assertEquals(java.time.Instant.parse("2026-10-02T06:05:00Z").toEpochMilli(), todayOnCampus(14 * 60 + 5, now))
+        assertNull(todayOnCampus(30, now))
+        assertNull(todayOnCampus(0, now))
+    }
+
+    @Test
     fun `later today is never a time already past`() {
         fun at(clock: String) = soonOnCampus(java.time.Instant.parse("2026-10-01T${clock}:30Z").toEpochMilli())
         assertEquals(23 * 60 + 55, at("15:54"))

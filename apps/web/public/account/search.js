@@ -48,6 +48,7 @@ export const groupKey = (d) => (Object.hasOwn(GROUP, d.kind) ? d.kind : '?');
 export function metaOf(d, stopName, speedMs = 1.3) {
   if (d.kind === 'timetable' || d.kind === 'service') return d.detail;
   if (d.kind === 'stop') return t('Bus stop');
+  if (d.kind === 'place' && !d.stopCode) return '';
   if (d.kind === 'landmark' || ((d.kind === 'place' || d.kind === 'class') && d.stops))
     return `${d.detail ? `${d.detail} · ` : ''}${t('{0} stop', d.stops.map(stopName).join(t(' or ')))}`;
   if (d.kind === 'place' || d.kind === 'class') return t('{0} stop', stopName(d.stopCode));

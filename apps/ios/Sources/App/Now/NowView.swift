@@ -13,10 +13,11 @@ struct NowView: View {
     private let sky = SkyClock.shared
     @State private var locator = Locator.shared
     @State private var searching = false
+    @State private var editingFrom = false
     @State private var scrolled: CGFloat = 0
     @State private var onScreen = false
     @State private var reporting = false
-    @State private var goingLater = false
+    @State private var choosingTime = false
     @State private var pull = SkyPull()
     @State private var chipsWidth: CGFloat = 0
     @State private var chipsRoom: CGFloat = 0
@@ -49,10 +50,25 @@ struct NowView: View {
                             if noticesAt == .sky { notices.arrives(1) }
                             chips.arrives(2)
                             if searching {
-                                NowSearch { search(false) }
-                                    .padding(.top, 12)
-                                    .transition(
-                                        .asymmetric(insertion: .opacity, removal: still ? .identity : .opacity.animation(Motion.out(120))))
+                                NowSearch(
+                                    choosingTo: !editingFrom, close: { search(false) }, editingFrom: editingFrom, origin: app.search.origin
+                                )
+                                .padding(.top, 12)
+                                .transition(
+                                    .asymmetric(insertion: .opacity, removal: still ? .identity : .opacity.animation(Motion.out(120))))
+                            } else if app.target != .plan {
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 16) {
+                                        origin
+                                        deadline
+                                    }
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        origin
+                                        deadline
+                                    }
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .buttonStyle(.plain)
                             }
                         }
                         .column(width: skyWidth)
@@ -130,7 +146,6 @@ struct NowView: View {
                         HStack(alignment: .top, spacing: Self.halvesGap) {
                             VStack(alignment: .leading, spacing: 0) {
                                 card
-                                goLater.arrives(3)
                                 if noticesAt == .underCard { notices(under: true).arrives(3) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,14 +166,10 @@ struct NowView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
                             card
-                            if noticesAt == .underCard {
-                                goLater.arrives(3)
-                                notices(under: true).arrives(3)
-                            }
+                            if noticesAt == .underCard { notices(under: true).arrives(3) }
                             if app.target == .plan, hasDay, let day = app.day {
                                 TodayPart(day: day, top: 20).arrives(4).modifier(CardFades(gone: app.leavingSkeleton, live: true))
                             }
-                            if noticesAt != .underCard { goLater.arrives(3) }
                             footer.arrives(5).modifier(CardFades(gone: app.leavingSkeleton, live: true))
                         }
                         .pieces(from: CGSize(width: 0, height: 24), lasts: 380, starts: 320, gap: 55)
@@ -200,14 +211,20 @@ struct NowView: View {
         .onChange(of: Spoken.announcement(app.answer)) { old, said in
             if old != nil { announce(said) }
         }
+        .onChange(of: app.target) { _, _ in closePlanner() }
+        .onReceive(NotificationCenter.default.publisher(for: .openTab)) { _ in closePlanner() }
+        .onChange(of: app.session) { _, _ in closePlanner() }
         .onChange(of: locator.status) { _, _ in
             if onScreen { Task { await app.load(restart: true) } }
         }
         .onAppear { onScreen = true }
-        .onDisappear { onScreen = false }
+        .onDisappear {
+            onScreen = false
+            closePlanner()
+        }
         .timedCard { CardShown.of(app.leavingSkeleton ? nil : app.answer, now: ServerClock.now) }
         .sheet(isPresented: $reporting) { ReportSheet() }
-        .sheet(isPresented: $goingLater) { GoLaterSheet() }
+        .sheet(isPresented: $choosingTime) { ArrivalSheet(time: app.search.arriveBy ?? soonOnCampus()) }
         .overlay(alignment: .top) { NoteView(text: app.note) }
     }
 
@@ -220,15 +237,33 @@ struct NowView: View {
         }
     }
 
-    @ViewBuilder private var goLater: some View {
+    private var origin: some View {
+        Button {
+            search(true, from: true)
+        } label: {
+            HStack(spacing: 6) {
+                Text(L("From %@", app.originName(app.search.origin))).lineLimit(1)
+                Image(systemName: "pencil")
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("journey.from")
+    }
+
+    @ViewBuilder private var deadline: some View {
         if app.target != .plan && app.paired {
             TimelineView(.everyMinute) { _ in
-                if canGoLater(ServerClock.now) {
-                    Button(L("Go later today at…")) { goingLater = true }
-                        .buttonStyle(ChipButtonStyle())
-                        .padding(.top, 14)
-                        .accessibilityIdentifier("goLater")
-                        .modifier(CardFades(gone: app.leavingSkeleton, live: true))
+                if canGoLater(ServerClock.now) || app.search.arriveBy != nil {
+                    HStack(spacing: 8) {
+                        Button(app.search.arriveBy.map { L("Arrive by %@", campusTime($0)) } ?? L("Arrive by…")) { choosingTime = true }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("deadline")
+                        if app.search.arriveBy != nil {
+                            Button(L("Go now")) { app.select(app.target, search: SearchOptions(origin: app.search.origin)) }
+                                .frame(minHeight: 44)
+                        }
+                    }
                 }
             }
         }
@@ -279,15 +314,20 @@ struct NowView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if short { NowWordmark().padding(.trailing, 8) }
-                        NowChip(label: L("Next"), selected: app.target == .plan, id: "chip.next") { app.select(.plan) }
+                        NowChip(label: L("Next"), selected: app.target == .plan, id: "chip.next") {
+                            search(false)
+                            app.select(.plan)
+                        }
                         ForEach(app.places, id: \.key) { place in
                             NowChip(label: place.label, selected: app.target == .place(key: place.key)) {
+                                search(false)
                                 app.select(.place(key: place.key))
                             }
                             .modifier(FadesIn(on: app.leavingSkeleton))
                         }
                         ForEach(app.added) { a in
                             NowChip(label: a.label, selected: isTarget(a), remove: { app.removeAdded(a) }) {
+                                search(false)
                                 app.select(.code(a.code, label: a.label))
                             }
                             .id(a.code)
@@ -325,7 +365,13 @@ struct NowView: View {
         ElsewhereChip(open: searching) { search(!searching) }
     }
 
-    private func search(_ open: Bool) {
+    private func closePlanner() {
+        searching = false
+        choosingTime = false
+    }
+
+    private func search(_ open: Bool, from: Bool = false) {
+        if open { editingFrom = from }
         withAnimation(still ? nil : open ? .snappy : Motion.out(220)) { searching = open }
     }
 
