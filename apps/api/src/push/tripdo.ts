@@ -32,6 +32,11 @@ interface Pushed {
   started?: Started;
 }
 
+interface Unsure {
+  said: string | null;
+  fails: number;
+}
+
 interface Started {
   key: string;
   sessions: string[];
@@ -275,21 +280,39 @@ export class Trip {
       stale = [...keys].some((k) => tripRev(stored, k) !== expected(k));
     }
     const seen: LastWake = { at: nowMs };
-    if (stale) return { next: nowMs + MIN_WAKE_GAP_MS, seen };
+    const soon: Woke = { next: nowMs + MIN_WAKE_GAP_MS, seen };
+    if (stale) return soon;
+    const tripKey = card?.key ?? null;
+    const chosen = choicesOf(day, tripKey);
+    let crossed = false;
+    const note = (now: Pushed, sent: 'nudge' | 'live' | 'nothing') =>
+      this.state.blockConcurrencyWhile(async () => {
+        if (await this.cleared()) return;
+        const newer = await this.storage.get<Pushed>('pushed');
+        const isOlder = newer?.at !== undefined && newer.at > nowMs;
+        const choices = choicesOf(today(await this.storedDay(), date), tripKey);
+        if (isOlder || choices.trips !== chosen.trips || choices.step !== chosen.step) crossed = true;
+        if (sent !== 'nothing') {
+          await this.storage.put('pushed', isOlder ? { ...newer, live: now.live, started: now.started } : now);
+        }
+        if (sent === 'live') return;
+        if (crossed) {
+          const isSame = sent === 'nudge' && choices.step === chosen.step;
+          await this.storage.put('unsure', { said: isSame ? saidBy(now) : null, fails: 0 } satisfies Unsure);
+        } else if (sent === 'nudge') await this.storage.delete('unsure');
+      });
     const last = (await this.storage.get<Pushed>('pushed')) ?? null;
     const apns = apnsEnabled(env) && audience.lives > 0;
     if (!card) {
       if (apns && last?.live) {
         const out = await updateLive(env, userId, { state: JSON.parse(last.live) as LiveActivityState }, 'end', nowMs);
         if (out.sent > 0 || out.failed === 0) {
-          await this.state.blockConcurrencyWhile(async () => {
-            if (!(await this.cleared())) await this.storage.put('pushed', { ...last, live: undefined });
-          });
+          await note({ ...last, live: undefined }, 'live');
         } else {
           throw new Error('live activity end not sent');
         }
       }
-      return stop;
+      return crossed ? soon : stop;
     }
 
     const live = liveActivityState(card.answer);
@@ -309,9 +332,12 @@ export class Trip {
       live: JSON.stringify(live),
       ...(started ? { started } : {}),
     };
-    const changed = last
-      ? last.key !== now.key || last.phase !== now.phase || Boolean(last.gone) !== Boolean(now.gone)
-      : now.phase !== 'idle';
+    const unsure = await this.storage.get<Unsure>('unsure');
+    const isUnsure = unsure !== undefined && unsure.said !== saidBy(now);
+    if (unsure && !isUnsure) await this.storage.delete('unsure');
+    const changed =
+      isUnsure ||
+      (last ? last.key !== now.key || last.phase !== now.phase || Boolean(last.gone) !== Boolean(now.gone) : now.phase !== 'idle');
     const { answerIn, clockChosen } = card;
     let unsent = false;
     if (!changed && last && now.started?.retry && (now.phase === 'due' || now.phase === 'missed') && apnsEnabled(env)) {
@@ -322,10 +348,7 @@ export class Trip {
         nowMs,
       );
       now.started = withStarts(now.started, out);
-      const kept = { ...last, started: now.started };
-      await this.state.blockConcurrencyWhile(async () => {
-        if (!(await this.cleared())) await this.storage.put('pushed', kept);
-      });
+      await note({ ...last, started: now.started }, out.started?.length || out.startFailed ? 'nudge' : 'live');
     }
     if (changed) {
       const urgent = now.phase === 'due' || now.phase === 'missed';
@@ -333,15 +356,22 @@ export class Trip {
       const out = await nudgeUser(
         env,
         userId,
-        nudgeOf(card, { urgent, lang, phaseChanged: last?.phase !== now.phase, startLive, startedFor: new Set(now.started?.sessions) }),
+        nudgeOf(card, {
+          urgent,
+          lang,
+          phaseChanged: isUnsure || last?.phase !== now.phase,
+          startLive,
+          startedFor: new Set(now.started?.sessions),
+        }),
         nowMs,
       );
       if (startLive && now.started) now.started = withStarts(now.started, out);
       if (out.sent > 0 || out.failed === 0) {
-        await this.state.blockConcurrencyWhile(async () => {
-          if (!(await this.cleared())) await this.storage.put('pushed', now);
-        });
-      } else unsent = true;
+        await note(now, 'nudge');
+      } else {
+        unsent = true;
+        await note(now, 'nothing');
+      }
     } else if (apns && last && last.live !== now.live) {
       const out = await updateLive(
         env,
@@ -351,13 +381,19 @@ export class Trip {
         nowMs,
       );
       if (out.sent > 0 || out.failed === 0) {
-        await this.state.blockConcurrencyWhile(async () => {
-          if (!(await this.cleared())) await this.storage.put('pushed', now);
-        });
+        await note(now, 'live');
       } else unsent = true;
     }
     if (unsent && !card.key) throw new Error('trip end not sent');
+    if (crossed) return soon;
     const next = card.wakeAt === null ? null : Math.max(card.wakeAt, nowMs + MIN_WAKE_GAP_MS);
+    if (unsent && unsure && isUnsure) {
+      await this.state.blockConcurrencyWhile(async () => {
+        if (!(await this.cleared())) await this.storage.put('unsure', { ...unsure, fails: unsure.fails + 1 });
+      });
+      const again = nowMs + Math.min(MIN_WAKE_GAP_MS * 2 ** unsure.fails, MAX_RETRY_GAP_MS);
+      return { next: next === null ? again : Math.min(next, again), seen };
+    }
     return { next: card.key ? next : null, seen };
   }
 
@@ -465,6 +501,13 @@ export class Trip {
     if (Number.isFinite(at) && (await this.storage.getAlarm()) !== at) await this.storage.setAlarm(at);
   }
 }
+
+const choicesOf = (day: DayRecord | null, key: string | null): { trips: string; step: string } => ({
+  trips: JSON.stringify(day?.trips ?? {}),
+  step: JSON.stringify((key !== null && day?.steps?.[key]) || null),
+});
+
+const saidBy = (p: Pushed): string => JSON.stringify([p.key, p.phase, Boolean(p.gone)]);
 
 const newest = <T>(kept: Record<string, T>, most: number): Record<string, T> => Object.fromEntries(Object.entries(kept).slice(-most));
 

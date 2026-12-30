@@ -14,7 +14,7 @@ flowchart TD
     B -->|Eligible devices| P[Recompute card without a location]
     P --> R{Plan revision still current?}
     R -->|no| N[Schedule another wake]
-    R -->|yes| D{Trip, phase or gone changed?}
+    R -->|yes| D{Trip, phase or gone changed, or last push unsure?}
     D -->|no| L[Check Live Activity updates and pending starts]
     D -->|yes| U[Deliver to eligible sessions]
     T[Tap on a device] --> O[Exclude that session]
@@ -71,7 +71,14 @@ the new card. A tap sends the other sessions an immediate update and
 can mark that card as pushed, except for due and missed, which still
 need the alarm's urgent delivery.
 
-Compare the trip key, phase and `gone` flag with `pushed`. The first
+A tap can also land while the wake is sending, and the two messages may
+then arrive in either order. If the rider's choices for the card changed
+by the time its send ends, the wake records that it is `unsure` and wakes
+again after 30 seconds. It never replaces the note of a newer card.
+
+Compare the trip key, phase and `gone` flag with `pushed`. When
+`unsure`, send the card again after a change of bus. After any other tap
+send it only if it differs from the one that crossed. The first
 idle card needs no alert. A changed departure line can matter even
 while the rider stays in the same phase. If only the displayed content
 changed, update the Live Activity without another ordinary alert.
