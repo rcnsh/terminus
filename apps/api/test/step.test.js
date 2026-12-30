@@ -172,8 +172,8 @@ test('CS2030 at COM 3 keeps the 09:54 arrival when a cached client asks about 10
   assert.equal(day.items[0].leave.arrive, a.leave.arrive);
 });
 
-async function saveLegacyPlan(env, later, plan) {
-  const day = { date: '2026-08-27', trips: {}, steps: { [FIRST]: later }, plans: { [FIRST]: plan } };
+async function saveLegacyPlan(env, later, plan, key = FIRST) {
+  const day = { date: '2026-08-27', trips: {}, steps: { [key]: later }, plans: { [key]: plan } };
   const storage = [...env.TRIPS.instances.values()][0].storage._map;
   storage.set('day', day);
   if (env.TRIP_ROWS === 'on') {
@@ -249,6 +249,103 @@ for (const first of ['Today', 'Now'])
       if (saved === board) assert.equal(state().plans[FIRST].board, plan.board);
       else assert.equal(state().steps[FIRST], undefined);
     });
+
+for (const first of ['Today', 'Now'])
+  for (const [target, saved, arrival, located] of [
+    [50, 55, 10, true],
+    [34, 38, 5, true],
+    [50, 55, 4, false],
+  ])
+    test(`${first} keeps the saved D2 at ${saved} without a fix when the timetable walk is too short for the bus in ${arrival} minutes`, async () => {
+      const { env, phone, mac, next, clock, call } = await setup(
+        { ...PROFILE, homeWalkMin: 1 },
+        { PGP: [{ name: 'D2', arrivalTime: String(arrival), nextArrivalTime: '25' }] },
+      );
+      clock(T + 30 * MIN);
+      const proposed = await next(phone);
+      assert.equal(proposed.leave.board, atMinute(30 + arrival));
+      assert.equal(proposed.leave.walkS, 60);
+      const choice = { svc: 'D2', stop: 'PGP', board: atMinute(target) };
+      const walkS = 300;
+      const plan = {
+        ...choice,
+        stopCode: 'PGP',
+        alightCode: 'UTOWN',
+        ...(located ? { located: true } : {}),
+        walkS,
+        rideS: 570,
+        board: atMinute(saved),
+        leave: new Date(T + saved * MIN - (walkS + 20) * 1000).toISOString(),
+        arrive: atMinute(saved + 10),
+      };
+      await saveLegacyPlan(env, choice, plan);
+      const today = async () => (await (await call('/api/me/day', { token: mac })).json()).items[0].leave;
+      if (first === 'Today') assert.equal((await today()).board, plan.board);
+      const a = await next(mac);
+      assert.equal(a.leave.board, plan.board);
+      assert.equal(ms(a.card.remindAt), ms(plan.leave) - 5 * MIN);
+      assert.equal(a.card.goNow, null);
+      assert.equal(a.card.journey.backupText, null);
+      assert.equal(a.card.alternatives, undefined);
+      assert.equal((await today()).board, plan.board);
+      assert.equal([...env.TRIPS.instances.values()][0].storage._map.get('day').plans[FIRST].board, plan.board);
+    });
+
+for (const located of [true, false])
+  test(`a boarding-only fallback keeps the walk from UTown without a fresh fix (located: ${located})`, async () => {
+    const { env, phone, mac, next, clock } = await setup(PROFILE, { UTOWN: [{ name: 'D2', arrivalTime: '2', nextArrivalTime: '15' }] });
+    clock(T + 122 * MIN);
+    const fresh = await next(phone);
+    assert.equal(fresh.departsAt, atMinute(124));
+    const key = 'home:660';
+    const choice = { svc: 'D2', stop: 'UTOWN', board: atMinute(121) };
+    const plan = {
+      ...choice,
+      stopCode: 'UTOWN',
+      alightCode: 'PGP',
+      walkS: 300,
+      rideS: 570,
+      ...(located ? { located: true } : {}),
+      board: atMinute(127.5),
+      arrive: atMinute(137),
+    };
+    await saveLegacyPlan(env, choice, plan, key);
+    const a = await next(mac);
+    assert.equal(a.departsAt, plan.board);
+    assert.equal(a.bus.walkS, 300);
+    assert.equal(a.card.journey.backupText, null);
+    assert.equal([...env.TRIPS.instances.values()][0].storage._map.get('day').plans[key].board, plan.board);
+  });
+
+test('a retained R2 includes the walk from Opp HSSML to COM 3', async () => {
+  const feed = { PGP: [{ name: 'R2', arrivalTime: '10', nextArrivalTime: '22', passengers: 'low' }] };
+  const profile = { ...PROFILE, homeWalkMin: 1, walkPace: 'slow', manual: [cls(600, 'COM3', 'CS2030 @ COM 3')] };
+  const { env, phone, mac, next, clock } = await setup(profile, feed);
+  clock(T + 39 * MIN);
+  const a = await next(phone);
+  const choice = { svc: 'R2', stop: 'PGP', board: atMinute(44) };
+  const plan = {
+    ...choice,
+    stopCode: 'PGP',
+    alightCode: a.leave.offCode,
+    off: 'Opp HSSML',
+    walkS: 300,
+    rideS: 95,
+    walkOnS: 231,
+    located: true,
+    board: atMinute(49),
+    leave: '2026-08-27T01:43:40Z',
+    arrive: '2026-08-27T01:54:26Z',
+  };
+  await saveLegacyPlan(env, choice, plan, a.steps.trip);
+  const retained = await next(mac);
+  assert.equal(retained.leave.board, plan.board);
+  assert.equal(retained.arriveAt, '2026-08-27T01:50:35Z');
+  assert.match(retained.card.journey.arriveStop, /09:50/);
+  assert.match(retained.card.journey.walkEndText, /4 min/);
+  assert.match(retained.card.journey.arrive, /09:54/);
+  assert.equal(retained.card.goNow, null);
+});
 
 test('an independently ranked D2 survives a nearby legacy target', async () => {
   const feed = { PGP: [{ name: 'D2', arrivalTime: '10', nextArrivalTime: '25' }] };

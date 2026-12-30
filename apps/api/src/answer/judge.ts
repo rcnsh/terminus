@@ -43,6 +43,7 @@ export type Judgement = {
   fresh(): Promise<MeAnswer>;
   remember?: Plan | null;
   retire?: Plan | null;
+  deferred?: true;
   changesAt: Change | null;
   wakesAt: Change | null;
 } & (
@@ -52,12 +53,12 @@ export type Judgement = {
 );
 
 function canLeaveEarlier(answer: MeAnswer, stored: Plan, here: At, nowMs: number): boolean {
-  if (!stored.leave) return false;
+  const bus = busToCatch(answer);
   if (here.lat === null) {
-    const bus = busToCatch(answer);
     if (!bus?.board || bus.stopCode !== stored.stopCode || stored.walkS === undefined) return false;
-    if (Date.parse(bus.board) < nowMs + stored.walkS * 1000) return false;
+    if (bus.walkS !== stored.walkS || Date.parse(bus.board) < nowMs + (stored.walkS + WALK.boardBufferS) * 1000) return false;
   }
+  if (!stored.leave) return Boolean(bus?.board && stored.board && Date.parse(bus.board) < Date.parse(stored.board));
   return answer.leave ? Date.parse(answer.leave.at) < Date.parse(stored.leave) : Boolean(answer.boarding);
 }
 
@@ -65,10 +66,17 @@ export async function judgeTrip(t: TripNow, nowMs: number, boards?: Lookups): Pr
   let asked: Promise<MeAnswer> | undefined;
   const fresh = () => (asked ??= t.search(lastSeenAt(t.at, t.stored)));
   const { stored, legacyTarget } = t;
-  if (stored && legacyDeparture(stored, legacyTarget, nowMs) === 'fallback' && canLeaveEarlier(await fresh(), stored, t.at, nowMs)) {
-    const remaining = stored.missed ? missOnly(stored.missed) : undefined;
-    const result = await evaluate({ ...t, stored: remaining }, nowMs, fresh, boards);
-    return { ...result, retire: remaining ?? null };
+  if (stored && legacyDeparture(stored, legacyTarget, nowMs) === 'fallback') {
+    if (canLeaveEarlier(await fresh(), stored, t.at, nowMs)) {
+      const remaining = stored.missed ? missOnly(stored.missed) : undefined;
+      const result = await evaluate({ ...t, stored: remaining }, nowMs, fresh, boards);
+      return { ...result, retire: remaining ?? null };
+    }
+    if (t.at.lat === null) {
+      const kept = asRemembered(stored);
+      const { judgement } = await judged(t, async () => kept, fresh, nowMs, boards ?? LAST_KNOWN);
+      return { ...judgement, deferred: true };
+    }
   }
   return evaluate(t, nowMs, fresh, boards);
 }

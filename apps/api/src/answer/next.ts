@@ -47,6 +47,7 @@ import {
   leaveOf,
   needsWatch,
   offStop,
+  toLastStop,
   tripEnd,
   tripRev,
 } from './trip.ts';
@@ -672,16 +673,26 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const fresh = await j.fresh();
   const { bus } = j;
   const answer: MeAnswer =
-    j.kept && bus
+    j.deferred && bus
       ? {
-          ...fresh,
-          ...keptBus(bus, fresh, nowMs, h12),
-          ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
-          ...(!sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
-            ? stepsPastLeave(bus, fresh.comparisons, key, nowMs, classAtMs === null ? null : latestArrival(classAtMs))
-            : {}),
+          ...blankAnswer(nowMs, '', ''),
+          mode: 'trip',
+          dest: destOf(dest),
+          places,
+          ...keptBus(bus, null, nowMs, h12),
+          ...(bus.walkOnS ? { endWalk: { s: bus.walkOnS, inLeave: true } } : {}),
+          timing: planTiming(dest, bus, nowMs, h12, profile),
         }
-      : fresh;
+      : j.kept && bus
+        ? {
+            ...fresh,
+            ...keptBus(bus, fresh, nowMs, h12),
+            ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
+            ...(!sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
+              ? stepsPastLeave(bus, fresh.comparisons, key, nowMs, classAtMs === null ? null : latestArrival(classAtMs))
+              : {}),
+          }
+        : fresh;
   return {
     answer: home ? { ...answer, warning: lastBusWarning(answer, nowMs) } : answer,
     trip: { key, phase: j.phase, undo, ...(bus ? { plan: bus } : {}), ...(j.gone ? { gone: true } : {}), ...remember, changesAt, wakesAt },
@@ -695,11 +706,12 @@ function feedLookups(env: Env, ctx: ExecutionContext, deps: MeDeps, nowMs: numbe
   };
 }
 
-function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial<MeAnswer> {
+function keptBus(b: Plan, fresh: MeAnswer | null, nowMs: number, h12: boolean): Partial<MeAnswer> {
   const leave = leaveOf(b);
-  if (leave) return { leave: { ...leave, stale: true } };
-  const { offCode: _offCode, ...bus } = boardingOf(b);
-  const end = tripEnd(b);
+  if (leave && fresh) return { leave: { ...leave, stale: true } };
+  const ride = leave ? toLastStop(b) : b;
+  const { offCode: _offCode, ...bus } = boardingOf(ride);
+  const end = tripEnd(ride);
   const code = b.stopCode ?? '';
   const wait = etaText(Math.max(0, (Date.parse(b.board!) - nowMs) / 1000), 'scheduled');
   const said = [b.stop, end ? m().arriveAt(roughClock(Date.parse(end), false, h12)) : null, m().estimated];
@@ -710,10 +722,10 @@ function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial
     quality: 'scheduled',
     departsAt: b.board,
     arriveAt: end,
-    ...(fresh.stop.code === code ? {} : { arrivals: [] }),
-    ...(fresh.bus ? {} : { alt: null, altBus: null }),
+    ...(fresh?.stop.code === code ? {} : { arrivals: [] }),
+    ...(fresh?.bus ? {} : { alt: null, altBus: null }),
     foot: undefined,
-    leave: null,
+    leave: leave ? { ...leave, stale: true } : null,
     boarding: { ...boardingOf(b), stale: true },
     bus: {
       ...bus,

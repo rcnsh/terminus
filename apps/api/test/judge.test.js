@@ -67,6 +67,18 @@ function trip({
   return { now: { at: from, stored, to: 'UTOWN', classAtMs, home, speedMs: SPEED, boardingChoice, search }, searched };
 }
 
+test('a replacement for an old choice must allow time to board after the saved walk', async () => {
+  const stored = bus(25, { located: true, walkS: 300 });
+  const legacyTarget = { svc: 'D2', stop: 'PGP', board: iso(NOW + 20 * min) };
+  for (const spare of [19, 20]) {
+    const fresh = found(bus(5, { board: iso(NOW + (300 + spare) * 1000), leave: iso(NOW + (spare - 20) * 1000) }));
+    fresh.leave.walkS = 300;
+    const { now } = trip({ stored, from: NOWHERE, fresh });
+    const j = await judgeTrip({ ...now, legacyTarget }, NOW);
+    assert.equal(j.retire, spare === 19 ? undefined : null);
+  }
+});
+
 const withBoards = async (given, nowMs = NOW) => {
   const t = trip(given);
   const look = boards();
