@@ -597,6 +597,23 @@ test('after a kept copy it tries again in 8 s, then 16 s, then leaves it to the 
   assert.equal(at.next().length, 6, 'the count began again');
 });
 
+for (const drop of [false, true])
+  test(`a ${drop ? 'change of account' : 'fresh card'} cancels the retry for an old copy`, async () => {
+    const at = await opened({ known: fix(HERE) });
+    await at.next()[0].answer(CARD, kept());
+    await at.day()[0].answer(DAY);
+    if (drop) at.now.dropped();
+    else {
+      at.now.refresh();
+      await turns(20);
+      await at.next()[1].answer(CARD);
+      await at.day()[1].answer(DAY);
+    }
+    const before = at.asks();
+    await pass(8_000);
+    assert.deepEqual(at.asks(), before);
+  });
+
 test('offline, a kept copy says so and is not tried again early', async () => {
   const at = await opened({ known: fix(HERE) });
   at.online = false;
@@ -718,13 +735,29 @@ test('a kept list with no rows leaves no room waiting for one, and a kept card f
   assert.deepEqual([at.title(), at.now.side.get()], [null, null]);
 });
 
-test('a kept list read after today’s own answer came does not replace it', async () => {
+test('a late cache read leaves the live card and list in place', async () => {
   const at = await opened({ known: fix(HERE) });
   await at.day()[0].answer(planOf('FRESH101'));
   await at.next()[0].answer(CARD);
   at.now.kept(at.now.to.get(), null, copyOf(planOf('KEPT101')));
   assert.equal(at.today(), 'FRESH101');
+  assert.equal(at.title(), CARD.card.title);
 });
+
+for (const copy of [null, copyOf(titled('Old KR MRT'))])
+  test(`a late cache ${copy ? 'hit' : 'miss'} cannot replace the live card for a new destination`, async () => {
+    const at = await opened({ known: fix(HERE) });
+    await settled(at);
+    at.keep(KR, copy);
+    const gate = at.holdKept();
+    at.now.choose(KR);
+    await turns(20);
+    await at.next()[1].answer(titled('Live KR MRT'));
+    await at.day()[1].answer(DAY);
+    gate.release();
+    await turns(20);
+    assert.deepEqual([at.title(), at.now.updated.get()], ['Live KR MRT', 'Updated 09:00']);
+  });
 
 test('another destination shows what is known for it at once, and asks for it', async () => {
   const at = await opened({ known: fix(HERE) });
@@ -865,6 +898,15 @@ test('when the account is dropped everything shown goes, and nothing asked for i
   assert.deepEqual([at.title(), at.today()], [null, null]);
   at.now.choose(PLAN);
   assert.equal(at.card().loading, true, 'what was seen for the last account is forgotten');
+});
+
+test('dropping the account cancels the scheduled change of card', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await at.next()[0].answer({ ...CARD, refreshAt: new Date(NINE + 10_000).toISOString() });
+  await at.day()[0].answer(DAY);
+  assert.equal(marksDue(), 1);
+  at.now.dropped();
+  assert.equal(marksDue(), 0);
 });
 
 test('a kept card read for the last account is not drawn for the next', async () => {

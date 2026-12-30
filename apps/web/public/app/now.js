@@ -64,6 +64,7 @@ export function keepNow({ ask, place, clock, page, on }) {
 
   function stale(cachedAt, failed = false) {
     if (cachedAt === null) {
+      stopRetry();
       slowTries = 0;
       return void banner.set(null);
     }
@@ -331,7 +332,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     const shown = seen.get(seenKey(dest));
     if (usableCard(dest, shown)) return drawKnown(dest, shown.data, shown);
     const copy = await page.keptCard(dest);
-    if (account === drops) drawKnown(dest, usableCard(dest, copy), copy);
+    if (account === drops && seen.get(seenKey(dest)) === shown) drawKnown(dest, usableCard(dest, copy), copy);
   }
 
   function took(dest, { data, from, owner }) {
@@ -352,7 +353,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     dayAt: view(dayAt),
     side: view(side),
     kept(dest, known, list) {
-      drawKnown(dest, usableCard(dest, known), known);
+      if (card.get().loading) drawKnown(dest, usableCard(dest, known), known);
       drawKeptDay(list);
     },
     opened: (early) => refresh({ launch: true, early }),
@@ -390,6 +391,13 @@ export function keepNow({ ask, place, clock, page, on }) {
     dropped() {
       drops++;
       generation++;
+      stopRetry();
+      stopMark();
+      markAt = -Infinity;
+      slowTries = 0;
+      listFailures = 0;
+      listNeeds = null;
+      fetchedAt = 0;
       fetchedFor = null;
       stopFollowing();
       seen.clear();
