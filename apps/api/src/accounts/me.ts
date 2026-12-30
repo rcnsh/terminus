@@ -595,7 +595,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
-    if (to && !rider.day?.steps?.[trip]) {
+    if (to && !rider.day?.steps?.[trip]?.selected) {
       await readable;
       return json({ error: 'too many bus choices today, reset another trip first' }, 409);
     }

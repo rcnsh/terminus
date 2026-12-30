@@ -157,8 +157,9 @@ export class Trip {
     }
     for (const [key, step] of Object.entries(u.steps ?? {})) {
       const steps = { ...next.steps };
-      if (step && !(key in steps) && Object.keys(steps).length >= STEP.maxTrips) {
-        const expired = Object.keys(steps).find((trip) => Date.parse(steps[trip].board) <= Date.now());
+      const selected = Object.keys(steps).filter((trip) => steps[trip].selected);
+      if (step && !steps[key]?.selected && selected.length >= STEP.maxTrips) {
+        const expired = selected.find((trip) => Date.parse(steps[trip].board) <= Date.now());
         if (!expired) continue;
         delete steps[expired];
         bump(next, expired);

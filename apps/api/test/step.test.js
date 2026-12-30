@@ -971,3 +971,21 @@ test('a rider choosing a bus at PGP can reopen and return to the recommendation 
   const reset = await (await step(phone, FIRST, null, null, q)).json();
   assert.equal(reset.card.journey.boardAt, first.card.journey.boardAt);
 });
+
+for (const expired of [false, true])
+  test(`a full set of legacy records cannot block a choice or lose a saved fallback (expired: ${expired})`, async () => {
+    const { phone, next, env, step } = await setup();
+    const { later } = (await next(phone)).card.step;
+    const user = env.DB._db.prepare('SELECT id FROM users').get().id;
+    const legacy = { ...later, board: atMinute(expired ? -2 : 30) };
+    const plan = { ...legacy, stopCode: legacy.stop, board: atMinute(40), leave: atMinute(35), arrive: atMinute(50) };
+    await saveLegacyPlan(env, legacy, plan);
+    const day = [...env.TRIPS.instances.values()][0].storage._map.get('day');
+    for (let i = 1; i < STEP.maxTrips; i++) day.steps['to:stop' + i] = later;
+    const res = await step(phone, 'place:clb', later);
+    assert.equal(res.status, 200);
+    const saved = await loadDay(env, user, T);
+    assert.equal(saved.steps['place:clb'].selected, true);
+    assert.deepEqual(saved.steps[FIRST], legacy);
+    assert.deepEqual(saved.plans[FIRST], plan);
+  });

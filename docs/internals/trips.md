@@ -197,7 +197,8 @@ account, keyed by user ID. The day ends at Singapore midnight. The
 with planned items, for specific places or destinations and when a
 home is set during rest hours. The object stores signals, plans, steps,
 revisions and the pending watch. It bounds these at 32 trip records,
-40 plans, 20 steps and 64 revision entries.
+40 plans, 20 explicit choices and 64 revision entries. Legacy browsing
+records do not count towards the choice limit.
 
 - A card request reads the day, computes an answer and saves derived
   changes together under `waitUntil`. A slow or unreachable object
