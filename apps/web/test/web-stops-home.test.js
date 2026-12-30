@@ -4,7 +4,7 @@ import { page, settle } from './_dom.mjs';
 import { useLang, web } from './_web.mjs';
 
 useLang('en');
-page({ url: 'https://terminus.run/app/#buses', html: '<div id="root"></div>' });
+page({ url: 'https://terminus.run/app/#buses/pinned', html: '<div id="root"></div>' });
 globalThis.ResizeObserver ??= class {
   observe() {}
   disconnect() {}
@@ -68,7 +68,7 @@ test('the home opens with its title in the band Nearby and Settings have, its se
   await draw();
   const band = root.querySelector('.page-band');
   const find = root.querySelector('.bt-find');
-  assert.equal(band?.querySelector('.tab-title').textContent, 'Stops');
+  assert.equal(band?.querySelector('.tab-title').textContent, 'Buses');
   assert.ok(find?.querySelector('input'), 'a search box');
   assert.equal(band.nextElementSibling, find, 'the search straight under the band');
   await away();

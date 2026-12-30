@@ -7,17 +7,33 @@ final class NearbyTabModel {
 
     private(set) var stops: [NearbyStop]?
     private(set) var showingHome = false
-    private let placed = PlacedAsk()
+    private let placed = PlacedAsk(source: { Locator.shared.forNearby })
     var loading: Bool { placed.loading }
     var finding: Bool { placed.finding }
     private(set) var error: String?
     private(set) var fetchedAt: Date?
     private var answeredAt: Date?
+    private var permission: CLAuthorizationStatus?
+    private var freshAnswer: Date? { permission == Locator.shared.status ? answeredAt : nil }
     var clock: () -> Date = { Date() }
-    var onScreen = false { didSet { if oldValue, !onScreen { placed.stopFollowing() } } }
+    private var screen: UUID?
+    var onScreen = false {
+        didSet {
+            if oldValue, !onScreen, placed.following || placed.finding {
+                answeredAt = nil
+                placed.drop()
+            }
+        }
+    }
 
     private var asks = 0
     private var newestShown = 0
+
+    func showing(_ shown: Bool, in view: UUID) {
+        guard shown || screen == view else { return }
+        screen = shown ? view : nil
+        onScreen = shown
+    }
 
     func reset() {
         placed.drop()
@@ -38,7 +54,12 @@ final class NearbyTabModel {
     func load(restart: Bool = false, waiting: Bool = true) async {
         AppModel.shared.checkToken()
         guard let token = AppModel.shared.token else { return }
-        await placed.load(restart: restart, waiting ? .whenPlaced : .afterTheFix) { [self] place, turn in
+        let changed = permission != Locator.shared.status
+        if changed {
+            permission = Locator.shared.status
+            answeredAt = nil
+        }
+        await placed.load(restart: restart || changed, waiting ? .whenPlaced : .afterTheFix) { [self] place, turn in
             if turn == .second, !onScreen { return }
             await ask(from: place, token: token, isSecond: turn == .second)
         }
@@ -75,19 +96,19 @@ final class NearbyTabModel {
             case let e as URLError where e.code == .cancelled: return
             default: self.error = L("Offline")
             }
-            Timings.drop(.tab(.nearby))
+            Timings.drop(.tab(.buses))
         }
     }
 
     func pull() async -> PullOutcome {
         let start = clock()
-        if !Pull.shouldFetch(lastOK: answeredAt, now: start) { return .upToDate(nextInS: nil) }
+        if !Pull.shouldFetch(lastOK: freshAnswer, now: start) { return .upToDate(nextInS: nil) }
         await load()
         return (answeredAt ?? .distantPast) >= start ? .updated : .failed
     }
 
     func poll() async {
-        let wait = Self.waitOnOpening(lastOK: answeredAt, now: clock())
+        let wait = Self.waitOnOpening(lastOK: freshAnswer, now: clock())
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         var waiting = wait == 0
         var older = placed.inProgress

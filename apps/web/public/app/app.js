@@ -81,8 +81,8 @@ import {
   walkSpeed,
 } from '/account/profile.js';
 import { SearchBox } from '/account/search-box.js';
-import { ServicesSkeleton, WEEKDAYS as WEEKDAYS_LONG } from '/app/board.js';
-import { PinnedSkeleton, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
+import { WEEKDAYS as WEEKDAYS_LONG } from '/app/board.js';
+import { BUS, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
 import { offlineNext, offlineTurnsAt } from '/app/offline.js';
 import {
   asShown,
@@ -117,6 +117,7 @@ import {
   fixToSend,
   isFresh,
   isKnown,
+  isUsable,
   isWornOut,
   refreshAgain,
 } from '/app/timing.js';
@@ -199,8 +200,7 @@ const CARD_WAITS = ['launch_old_card', 'launch_first_card', 'launch_fresh_card',
 const hasCard = () => !isStale(card.get().a);
 const tabDrawn = {
   now: hasCard,
-  nearby: () => nearbyUpdated.get(),
-  buses: () => busesModule.get()?.servicesShown?.(),
+  buses: () => nearbyUpdated.get(),
   settings: () => settings.get().status === 'ready',
 };
 card.subscribe(({ a }) => {
@@ -219,7 +219,7 @@ function dropCardWaits() {
   dropTiming('launch_first_card');
   dropTiming('tab_switch', 'now');
 }
-nearbyUpdated.subscribe((when) => (when ? endTiming : dropTiming)('tab_switch', 'nearby'));
+nearbyUpdated.subscribe((when) => (when ? endTiming : dropTiming)('tab_switch', 'buses'));
 settings.subscribe(({ status }) => {
   if (status === 'ready') endTiming('tab_switch', 'settings');
   else if (status === 'failed') dropTiming('tab_switch', 'settings');
@@ -228,7 +228,7 @@ settings.subscribe(({ status }) => {
 function timeTab(next, from, at) {
   if (next !== 'now') for (const metric of CARD_WAITS) dropTiming(metric);
   dropTiming('tab_switch');
-  if (from === null || location.hash !== `#${next}`) return;
+  if (from === null || (location.hash !== `#${next}` && location.hash !== '#nearby')) return;
   if (next === 'map') return void startTiming('map_first_frame', 'map_first_frame', at);
   startTiming('tab_switch', next, at);
   if (tabDrawn[next]()) endTiming('tab_switch', next);
@@ -363,21 +363,23 @@ const locate = (options) =>
     );
   });
 const newFix = () => locate({ maximumAge: FIX_FRESH_MS, timeout: FIX_NEW_WAIT_MS });
+const preciseFix = () => locate({ maximumAge: 0, timeout: FIX_NEW_WAIT_MS, enableHighAccuracy: true });
 
 const mayLocate = async () => Boolean(navigator.geolocation) && (await locationState()) === 'granted';
 
-async function placeNow(early = null) {
+async function placeNow(early = null, nearby = false) {
   if (early?.place) lastFix = fixOf(early.place);
   if (!(await mayLocate())) return { sent: early ? lastFix : null, fresh: null };
   const known = early || isKnown(lastFix, Date.now());
   const sent = known ? lastFix : await locate({ maximumAge: FIX_LAST_MS, timeout: FIX_KNOWN_WAIT_MS });
+  if (nearby && sent && !isUsable(sent, Date.now())) return { sent: null, fresh: preciseFix() };
   return { sent, fresh: isFresh(sent, Date.now()) ? null : newFix() };
 }
 
-async function placeSoon() {
+async function placeSoon(fresh = newFix) {
   if (!(await mayLocate())) return null;
   const grace = new Promise((resolve) => setTimeout(() => resolve(undefined), FIX_GRACE_MS));
-  return fixToSend(await Promise.race([newFix(), grace]), lastFix, Date.now());
+  return fixToSend(await Promise.race([fresh(), grace]), lastFix, Date.now());
 }
 
 const placeQuery = ({ sent }) => (sent ? fixQuery(sent, Date.now()) : {});
@@ -480,10 +482,21 @@ function goToStop({ code, name, place }) {
   showTab();
 }
 
-const nearbyShown = () => document.visibilityState === 'visible' && tab.get() === 'nearby';
+let showingNearby = false;
+const nearbyShown = () => document.visibilityState === 'visible' && tab.get() === 'buses' && showingNearby;
+function showNearby(show, opening = false) {
+  if (show === showingNearby) return;
+  showingNearby = show;
+  if (show && nearbyShown() && (opening || Date.now() - nearbyAt >= PULL_FRESH_MS)) refreshNearby({ opening });
+  if (!show) {
+    if (nearbyFollowing !== nearbyAsked) nearbyAsked++;
+    nearbyFinding.set(false);
+  }
+}
 
 let nearbyAsked = 0;
 let nearbyPending = 0;
+let nearbyPrompt = null;
 let nearbyAt = 0;
 const NEARBY_KEEP_MS = 120_000;
 
@@ -493,12 +506,13 @@ const wasAllowedOnce = (state) => state === 'prompt' && unreported === 'granted'
 async function placeForNearby({ timed, opening, state, mine }) {
   if (!navigator.geolocation) return { sent: null, fresh: null };
   if (state !== 'granted') {
-    const found = opening && state !== 'denied' ? await newFix() : null;
+    if (opening && state !== 'denied') nearbyPrompt ??= newFix().finally(() => (nearbyPrompt = null));
+    const found = state === 'denied' ? null : await nearbyPrompt;
     const last = wasAllowedOnce(state) && !isWornOut(lastFix, Date.now()) ? lastFix : null;
     return { sent: found ?? last, fresh: null };
   }
-  if (timed) return { sent: await placeSoon(), fresh: null };
-  const { sent, fresh } = await placeNow();
+  if (timed) return { sent: await placeSoon(lastFix && !isUsable(lastFix, Date.now()) ? preciseFix : newFix), fresh: null };
+  const { sent, fresh } = await placeNow(null, true);
   if (sent || !fresh || mine !== nearbyAsked) return { sent, fresh };
   nearbyFinding.set(true);
   const soon = await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, FIX_GRACE_MS, null))]);
@@ -535,7 +549,7 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
   try {
     const state = await locationState();
     if (mine !== nearbyAsked) return;
-    if (!['granted', 'denied'].includes(state)) dropTiming('tab_switch', 'nearby');
+    if (!['granted', 'denied'].includes(state)) dropTiming('tab_switch', 'buses');
     const { sent, fresh } = await placeForNearby({ timed, opening, state, mine });
     if (mine !== nearbyAsked) return;
     nearbyFinding.set(false);
@@ -557,17 +571,25 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
 }
 
 let nearbySecond = 0;
+let nearbyFollowing = null;
 async function followNearby({ mine, sent, sentAt, fresh, show }) {
+  nearbyFollowing = mine;
   nearbyPending++;
   try {
     const fix = await fresh;
-    if (mine !== nearbyAsked || !nearbyShown() || !refreshAgain(sent, fix, sentAt)) return;
+    if (mine !== nearbyAsked || !refreshAgain(sent, fix, sentAt)) return;
+    if (!nearbyShown()) {
+      nearbyAt = 0;
+      nearbyAsked++;
+      return;
+    }
     const second = await askNearby(fix);
     if (mine !== nearbyAsked) return;
     nearbySecond = mine;
     show(second);
   } catch {
   } finally {
+    if (nearbyFollowing === mine) nearbyFollowing = null;
     nearbyPending--;
   }
 }
@@ -581,10 +603,10 @@ async function pullNearby() {
 
 function pullTab() {
   if (tab.get() === 'now') return current.pulled();
-  if (tab.get() === 'nearby') return pullNearby();
+  if (nearbyShown() && busesModule.get()?.route.get().kind === 'home') return pullNearby();
   return busesModule.get()?.pullRefresh?.() ?? Promise.resolve('failed');
 }
-const pullable = () => tab.get() === 'now' || tab.get() === 'nearby' || (tab.get() === 'buses' && Boolean(busesModule.get()?.pullRefresh));
+const pullable = () => tab.get() === 'now' || (tab.get() === 'buses' && Boolean(busesModule.get()?.pullRefresh));
 
 const planToday = () => (day.get()?.date === today() ? day.get() : null);
 const isShown = (key) => Boolean(asShown(planToday())?.items.some((x) => x.key === key));
@@ -802,7 +824,6 @@ function markTab(next) {
   document.body.classList.toggle('on-map', next === 'map');
   document.body.classList.toggle('on-settings', next === 'settings');
   document.body.classList.toggle('on-buses', next === 'buses');
-  document.body.classList.toggle('on-nearby', next === 'nearby');
 }
 
 let meAsked = null;
@@ -869,8 +890,6 @@ async function showTab(event) {
     loadTab(busesModule, '/app/buses.js');
   } else if (next === 'settings') {
     openSettings();
-  } else if (next === 'nearby') {
-    refreshNearby({ opening: true });
   } else if (from !== null) {
     refresh();
   }
@@ -1230,17 +1249,12 @@ function OfflineCard({ item, step, label }) {
   `;
 }
 
-const STOP_SIGN = '<rect x="6" y="2.5" width="12" height="9.5" rx="2.5"/><path d="M12 12v9.5M9 21.5h6M9.5 7.25h5"/>';
-
 function NearbyFoot({ stops }) {
   return anyGuess(stops) && html`<div class="nb-foot"><p>${t('~ is an estimate, not a live time.')}</p></div>`;
 }
 
-function NearbySigns({ stops }) {
+function NearbySigns({ stops, selected, onStop, onLine }) {
   const p = useStore(profile);
-  useEffect(() => {
-    if (!profile.get()) loadProfile().catch(() => {});
-  }, []);
   const names = stops.map((s) => s.stop.name).join(', ');
   return html`
     <div class="nearby">
@@ -1250,8 +1264,9 @@ function NearbySigns({ stops }) {
           key=${s.stop.code}
           s=${s}
           pinned=${p ? (p.pinnedStops ?? []) : null}
-          onStop=${(code) => (location.hash = `#buses/stop/${encodeURIComponent(code)}`)}
-          onLine=${(svc, code) => (location.hash = `#buses/line/${encodeURIComponent(svc)}/${encodeURIComponent(code)}`)}
+          selected=${selected === s.stop.code}
+          onStop=${onStop}
+          onLine=${onLine}
         />`,
       )}
       <${NearbyFoot} stops=${stops} />
@@ -1259,18 +1274,17 @@ function NearbySigns({ stops }) {
   `;
 }
 
-function NearbyArea() {
+function NearbyArea(props) {
   const n = useStore(nearby);
   const when = useStore(nearbyUpdated);
   const looking = useStore(nearbyFinding);
   let body;
-  if (n.stops) body = html`<${NearbySigns} stops=${n.stops} />`;
+  if (n.stops) body = html`<${NearbySigns} ...${props} stops=${n.stops} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
   else
     body = html`<p class="hint nb-none" role="status">${n.text}</p>
       ${n.canAsk && html`<div><button type="button" class="btn small ghost" onClick=${() => refreshNearby({ opening: true })}>${t('Continue')}</button></div>`}`;
   return html`
-    <${Band}><h2 class="tab-title">${t('Nearby')}</h2><//>
     <div class="nb-tab">${body}${when && html`<p class="hint nb-updated">${when}${looking && html`<${Finding} after />`}</p>`}${!when && looking && html`<p class="hint nb-finding"><${Finding} /></p>`}</div>
   `;
 }
@@ -1595,23 +1609,18 @@ function Banner() {
 
 const StopsSkeleton = () => html`
   <${Skeleton} said=${t('Loading…')}>
-    <${Band}><h2 class="tab-title">${t('Stops')}</h2><//>
+    <${Band}><h2 class="tab-title">${t('Buses')}</h2><//>
     <div class="bt-find"><div class="bt-search"><span class="sk sk-field"></span></div></div>
-    <div class="bt-home">
-    <h3 class="bt-section eyebrow">${t('Pinned')}</h3>
-    <${PinnedSkeleton} />
-    <div class="bt-section"><h3 class="eyebrow">${t('Services')}</h3></div>
-    <${ServicesSkeleton} />
-    </div>
+    <${SignSkeleton} />
   <//>
 `;
 
 function BusesArea() {
   const mod = useStore(busesModule);
   const now = useStore(tab);
-  if (mod?.failed) return html`<p class="hint">${t('Stops need a connection.')}</p>`;
+  if (mod?.failed) return html`<p class="hint">${t('Buses need a connection.')}</p>`;
   if (!mod) return html`<${StopsSkeleton} />`;
-  return html`<${mod.BusesTab} visible=${now === 'buses'} locate=${async () => placeQuery(await placeNow())} />`;
+  return html`<${mod.BusesTab} Nearby=${NearbyArea} showNearby=${showNearby} visible=${now === 'buses'} locate=${async () => placeQuery(await placeNow())} />`;
 }
 
 function MapArea() {
@@ -1673,12 +1682,11 @@ function SettingsArea() {
 
 const TABBAR = [
   { id: 'now', href: '#now', label: () => t('Now'), icon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>' },
-  { id: 'nearby', href: '#nearby', label: () => t('Nearby'), icon: '<path d="M20.5 3.5 3.5 10.6l6.9 3 3 6.9 7.1-17Z"/>' },
   {
     id: 'buses',
     href: '#buses',
-    label: () => t('Stops'),
-    icon: STOP_SIGN,
+    label: () => t('Buses'),
+    icon: BUS,
   },
   {
     id: 'map',
@@ -1693,6 +1701,21 @@ const TABBAR = [
     icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   },
 ];
+
+function busesHome(e) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+  const buses = busesModule.get();
+  if (isWide()) {
+    if (buses?.resume) {
+      e.preventDefault();
+      buses.resume(tab.get() === 'buses');
+    }
+    return;
+  }
+  scrolled.buses = 0;
+  buses?.home?.();
+  if (tab.get() === 'buses') window.scrollTo(0, 0);
+}
 
 function mapAgain(e) {
   if (tab.get() !== 'map' || location.hash !== '#map') return;
@@ -1715,7 +1738,7 @@ function TabBar() {
             aria-current=${now === x.id ? 'page' : undefined}
             onPointerDown=${x.id === 'map' ? preloadMap : undefined}
             onPointerEnter=${x.id === 'map' ? preloadMap : undefined}
-            onClick=${x.id === 'map' ? mapAgain : undefined}
+            onClick=${x.id === 'map' ? mapAgain : x.id === 'buses' ? busesHome : undefined}
           >
             <${Icon} paths=${x.icon} />
             <span>${x.label()}</span>
@@ -1787,8 +1810,7 @@ function App() {
       ${short && html`<div class="short-notices">${notices}</div>`}
       ${split ? html`<${NowSide} />` : html`<${Today} />`}
     </main>
-    <main id="tab-nearby" class="wrap nearby-tab" hidden=${first !== 'nearby'} ref=${keep('nearby')}><h1 class="sr-only">${t('Nearby')}</h1><${NearbyArea} /></main>
-    <main id="tab-buses" class="wrap buses-tab" hidden=${first !== 'buses'} ref=${keep('buses')}><h1 class="sr-only">${t('Stops')}</h1><${BusesArea} /></main>
+    <main id="tab-buses" class="wrap buses-tab" hidden=${first !== 'buses'} ref=${keep('buses')}><h1 class="sr-only">${t('Buses')}</h1><${BusesArea} /></main>
     <main id="tab-map" class="map-tab" hidden=${first !== 'map'} ref=${keep('map')}><h1 class="sr-only">${t('Map')}</h1><${MapArea} /></main>
     <main id="tab-settings" class="wrap settings-tab" hidden=${first !== 'settings'} ref=${keep('settings')}><${SettingsArea} /></main>
     <${PullToRefresh} enabled=${pullable} refresh=${pullTab} />

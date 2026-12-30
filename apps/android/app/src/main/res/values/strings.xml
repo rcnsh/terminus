@@ -79,7 +79,7 @@
     <string name="a11y_starts">%1$s, starts %2$s</string>
     <string name="a11y_arrive_by">%1$s, arrive by %2$s</string>
     <string name="a11y_to">To %1$s</string>
-    <string name="a11y_map">Campus map. For stops and buses as a list, use the Stops tab.</string>
+    <string name="a11y_map">Campus map. For stops and buses as a list, use the Buses tab.</string>
     <string name="a11y_show_list">Show as list</string>
     <string name="report_note">Your note</string>
     <string name="a11y_open_line">See the %1$s line</string>
@@ -506,8 +506,7 @@
     <string name="heading_more">More</string>
     <string name="get_apps">Get the apps</string>
 
-    <!-- The Stops tab (its ids say buses: tab_buses, buses_*) -->
-    <string name="tab_buses">Stops</string>
+    <string name="tab_buses">Buses</string>
     <string name="buses_search">Search a stop or service</string>
     <string name="buses_search_none">No stop or service by that name</string>
     <string name="buses_group_services">Services</string>
@@ -561,7 +560,6 @@
     <string name="nearby_after_bus">After</string>
     <!-- Under Nearby's boards, only while a "~" time is showing. -->
     <string name="nearby_guess">~ is an estimate, not a live time.</string>
-    <!-- The Nearby tab, without the location. -->
     <string name="nearby_location_ask">Use your location to see stops near you.</string>
     <string name="nearby_location_home">Showing stops near home. Use your location to see stops near you.</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->

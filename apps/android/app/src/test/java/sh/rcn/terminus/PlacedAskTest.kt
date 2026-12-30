@@ -25,7 +25,16 @@ class PlacedAskTest {
         val finding = mutableListOf<Boolean>()
         var settled = 0
         var reply: suspend (Fix?) -> Boolean = { true }
-        val ask = PlacedAsk(scope, this, { if (finding.lastOrNull() ?: false != it) finding += it }, { settled++ }, graceMs = 60)
+        var requireUsable = false
+        val ask =
+            PlacedAsk(
+                scope,
+                this,
+                { if (finding.lastOrNull() ?: false != it) finding += it },
+                { settled++ },
+                graceMs = 60,
+                requireUsable = { requireUsable },
+            )
 
         var recent: Fix? = null
 
@@ -47,6 +56,34 @@ class PlacedAskTest {
     private suspend fun rest() = repeat(10) { yield() }
 
     @Test
+    fun visibleNearbyUpgradesTheSharedFixWithoutTwoConcurrentRequests() =
+        onScope({ it }) {
+            val events = mutableListOf<String>()
+            val result = CompletableDeferred<Fix?>()
+            val shared =
+                SharedFix(this) { precise ->
+                    events += "start $precise"
+                    try {
+                        result.await()
+                    } finally {
+                        events += "end $precise"
+                    }
+                }
+            val now = shared.request(false)
+            rest()
+            val nearby = shared.request(true)
+            assertTrue(nearby === now)
+            assertTrue(shared.request(false) === now)
+            rest()
+            assertEquals(listOf("start false", "end false", "start true"), events)
+            result.complete(here)
+            assertEquals(here, now.await())
+            assertEquals(here, nearby.await())
+            assertEquals(here, shared.request(false).await())
+            assertEquals(listOf("start false", "end false"), events.takeLast(2))
+        }
+
+    @Test
     fun aRefreshNobodyWaitsForSendsTheAppsOwnPlaceOverABetterOneFromTheSystem() =
         on(here.aged(1_000)) {
             recent = vague.aged(30_000)
@@ -65,6 +102,39 @@ class PlacedAskTest {
             assertEquals(listOf(here.aged(1_000)), sent)
         }
     }
+
+    @Test
+    fun nearbyWithPrecisePermissionWaitsForABetterFixThanTheRecentVagueOne() {
+        for (wait in listOf(WaitForFix.WithNoPlace, WaitForFix.Always)) on(vague.aged(5_000)) {
+            requireUsable = true
+            start(wait)
+            rest()
+            assertEquals(1, searches)
+            assertTrue(sent.isEmpty())
+            fix.complete(here)
+            rest()
+            assertEquals(listOf(here), sent)
+        }
+    }
+
+    @Test
+    fun droppingAFollowUpKeepsTheHomeAnswerFromSuppressingTheNextLoad() =
+        on(null) {
+            start(WaitForFix.WithNoPlace)
+            rest()
+            delay(90)
+            assertEquals(listOf<Fix?>(null), sent)
+            ask.dropSecond()
+            known = here
+            fix.complete(here)
+            rest()
+            assertTrue(ask.followUpDropped)
+            assertEquals(listOf<Fix?>(null), sent)
+            start(WaitForFix.WithNoPlace)
+            rest()
+            assertFalse(ask.followUpDropped)
+            assertEquals(listOf(null, here), sent)
+        }
 
     @Test
     fun aPlaceUnderAMinuteOldIsSentAloneWithNoNewFix() =

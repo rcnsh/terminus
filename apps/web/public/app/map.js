@@ -945,7 +945,7 @@ function StopList() {
       </select>
       <button type="submit" class="btn accent">${t('Open')}</button>
     </form>
-    <p class="sr-only">${t("The Stops tab has every stop's buses in words.")}</p>
+    <p class="sr-only">${t("The Buses tab has every stop's buses in words.")}</p>
   `;
 }
 

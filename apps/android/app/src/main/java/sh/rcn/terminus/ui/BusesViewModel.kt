@@ -49,7 +49,15 @@ enum class LineFailure(@StringRes val words: Int, val keepsStops: Boolean) {
     Unreached(R.string.cant_reach, keepsStops = true),
 }
 
+enum class BusSection {
+    Nearby,
+    Pinned,
+    Services,
+}
+
 data class BusesUi(
+    val section: BusSection = BusSection.Nearby,
+    val homeId: Int = 0,
     val campus: CampusMap? = null,
     val boards: Map<String, Board> = emptyMap(),
     val failed: Set<String> = emptySet(),
@@ -374,10 +382,28 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openFrom(tab: Tab, route: BusRoute) {
         closesOnceHidden = false
-        _state.update { it.copy(stack = listOf(route), openedFrom = tab) }
+        _state.update { it.copy(stack = listOf(route), openedFrom = tab, section = BusSection.Pinned) }
     }
 
     fun back() = _state.update { it.copy(stack = it.stack.dropLast(1), openedFrom = it.openedFrom.takeIf { _ -> it.stack.size > 1 }) }
+
+    fun section(section: BusSection) {
+        Waits.drop(Seen(Wait.TabSwitch, Tab.Buses.name), Seen(Wait.TabFresh, Tab.Buses.name))
+        _state.update { it.copy(section = section) }
+    }
+
+    fun tapTab(wide: Boolean, again: Boolean) {
+        when {
+            !wide -> showList(BusSection.Nearby)
+            again -> home()
+            else -> closePageLeft()
+        }
+    }
+
+    fun showList(section: BusSection) {
+        closesOnceHidden = false
+        _state.update { it.copy(stack = emptyList(), openedFrom = null, section = section, homeId = it.homeId + 1) }
+    }
 
     fun home() {
         closesOnceHidden = false

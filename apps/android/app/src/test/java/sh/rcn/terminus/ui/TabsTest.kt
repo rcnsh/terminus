@@ -6,8 +6,8 @@ import org.junit.Test
 
 class TabsTest {
     @Test
-    fun theNearbyLinkOpensItsTab() {
-        assertEquals(Tab.Nearby, Tab.ofLink("nearby"))
+    fun theNearbyLinkOpensBuses() {
+        assertEquals(Tab.Buses, Tab.ofLink("nearby"))
     }
 
     @Test
@@ -27,7 +27,7 @@ class TabsTest {
 
     @Test
     fun backReturnsThroughTheTabsThenLeavesFromNow() {
-        assertEquals(listOf(Tab.Map, Tab.Nearby, Tab.Now), backFrom(visited(Tab.Nearby, Tab.Map, Tab.Settings)))
+        assertEquals(listOf(Tab.Map, Tab.Buses, Tab.Now), backFrom(visited(Tab.Buses, Tab.Map, Tab.Settings)))
     }
 
     @Test
@@ -37,7 +37,7 @@ class TabsTest {
 
     @Test
     fun aTabComesBackOnceHoweverOftenItWasOpened() {
-        assertEquals(listOf(Tab.Nearby, Tab.Map, Tab.Now), backFrom(visited(Tab.Map, Tab.Nearby, Tab.Map, Tab.Nearby, Tab.Now)))
+        assertEquals(listOf(Tab.Buses, Tab.Map, Tab.Now), backFrom(visited(Tab.Map, Tab.Buses, Tab.Map, Tab.Buses, Tab.Now)))
     }
 
     @Test
@@ -48,12 +48,18 @@ class TabsTest {
     @Test
     fun backLeavesTheAppFromAFreshNowAndGoesToNowFromALink() {
         assertEquals(emptyList<Tab>(), backFrom(TabTrail()))
-        assertEquals(listOf(Tab.Now), backFrom(TabTrail(Tab.Nearby)))
+        assertEquals(listOf(Tab.Now), backFrom(TabTrail(Tab.Buses)))
+    }
+
+    @Test
+    fun oldTabsMergeAtTheMostRecentVisit() {
+        assertEquals(listOf(Tab.Now, Tab.Buses, Tab.Map, Tab.Settings), Tab.entries)
+        assertEquals(visited(Tab.Map, Tab.Buses), TabTrail.of(listOf("Now", "Buses", "Map", "Nearby")))
     }
 
     @Test
     fun theTrailSurvivesBeingSaved() {
-        val trail = visited(Tab.Nearby, Tab.Map, Tab.Now)
+        val trail = visited(Tab.Buses, Tab.Map, Tab.Now)
         assertEquals(trail, TabTrail.of(trail.saved()))
         assertEquals(TabTrail(), TabTrail.of(emptyList()))
     }
