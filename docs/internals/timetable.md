@@ -148,18 +148,21 @@ class is [judged as the card judges it](trips.md), from what the day
 remembers. A known ride or a plan that still fits needs no board.
 Today checks whether the boarding stop is still a candidate and the
 walk to it has changed by no more than the boarding buffer. For a direct
-bus it tracks the time advantage over the best other boarding stop and
-the cost of walking all the way separately. If the rider is at the
+bus it compares the estimated times from competing stops and the cost
+of walking all the way separately. If the rider is at the
 chosen stop and it still looks quickest, small changes to the estimates
-do not matter. A change of leader, a material shift in either estimate
+do not matter. A change of leader, a material change in the estimates
 or a fix away from the stop of an unlocated plan prompts a new search
 unless the card would keep that bus. A change in live arrivals alone
 can still go unnoticed until the card checks the boards.
 
 When Today replans after a move, the edge can reuse the bus or walking
 answer for up to five minutes for the same account, profile, day record,
-trip and candidate stops while the estimates still fit. Reuse stops
-fifteen minutes before leaving.
+trip and ranked candidate stops while the estimates still fit. A revised
+route tolerates more drift in the time differences between stops and
+less change in the walk to the chosen stop. Reuse stops fifteen minutes
+before leaving.
+
 Later classes ignore the current location. They use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
 same [gate](feeds.md) as the card. A ride reads no board. A failed leave

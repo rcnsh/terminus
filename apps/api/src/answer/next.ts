@@ -24,7 +24,7 @@ import { candidateStops, indexGraph, likelyTripS, nearStopWalks, wholeWalk } fro
 import { serviceEndsAt } from './hours.ts';
 import { feedFor } from './departures.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
-import { WALK } from '../config.ts';
+import { DEFAULT_HEADWAY_S, WALK } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
@@ -277,22 +277,22 @@ export function boardingChoice(nowMs: number, profile: Profile, dest: Dest, at: 
   const walk = wholeWalk(graph, input, null);
   const walkAllS = walk ? walk.s + walk.endS : null;
   const cost = (c: (typeof stops)[number]) => likelyTripS(graph, input, c.walkS, c.legs, input.arriveBy?.atMs ?? nowMs);
-  const otherBus = Math.min(...stops.filter((c) => c !== saved).map(cost));
-  const chosen = saved ? cost(saved) : Infinity;
-  const bestBusS = Math.min(chosen, otherBus);
+  const ranked = stops.map((c) => ({ candidate: c, seconds: cost(c) })).sort((a, b) => a.seconds - b.seconds);
+  const others = ranked.filter((r) => r.candidate !== saved);
+  const chosen = ranked.find((r) => r.candidate === saved)?.seconds ?? Infinity;
+  const bestBusS = ranked[0]?.seconds ?? Infinity;
   const choice = {
     walkS: saved?.walkS ?? null,
     walkAllS,
     bestBusS: Number.isFinite(bestBusS) ? Math.round(bestBusS) : null,
-    candidates: stops.map((c) => c.stop.code).sort(),
+    candidates: ranked.map((r) => r.candidate.stop.code),
   };
   if (!saved || plan.change || step?.target) return choice;
   const onFoot = walkAllS === null ? Infinity : walkAllS * (input.walkWeight ?? WALK.sunWeight);
-  if (saved.here && chosen < Math.min(otherBus, onFoot)) return { ...choice, alternatives: 'bestAtStop' as const };
-  const lead = otherBus - chosen;
-  const busLeadS = Number.isFinite(lead) ? Math.round(lead) : null;
+  if (saved.here && chosen < Math.min(others[0]?.seconds ?? Infinity, onFoot)) return { ...choice, alternatives: 'bestAtStop' as const };
+  const busLeadsS = others.map((r) => Math.round(r.seconds - chosen)).filter((lead) => Number.isFinite(lead) && lead <= DEFAULT_HEADWAY_S);
   const walkCostS = Number.isFinite(onFoot) ? Math.round(onFoot) : null;
-  return { ...choice, alternatives: { busLeadS, walkCostS } };
+  return { ...choice, alternatives: { busLeadsS, walkCostS } };
 }
 
 export async function tripAnswer(

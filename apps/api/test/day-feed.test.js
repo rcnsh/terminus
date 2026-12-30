@@ -339,3 +339,69 @@ for (const [start, end, stop] of [
     assert.deepEqual(drift.asked, []);
     assert.equal(nextLeave(drift.body).stopCode, stop);
   });
+
+for (const [to, start, end, nearby] of [
+  ['CLB', [1.3018, 103.7771], [1.3019, 103.7772], [1.30195, 103.77719]],
+  ['CLB', [1.3011, 103.7742], [1.3009, 103.7742], [1.30095, 103.77419]],
+  ['KR-MRT', [1.2944, 103.7704], [1.2953, 103.7714], [1.29534, 103.77145]],
+  ['LT27', [1.2927, 103.7846], [1.2927, 103.7848], [1.29275, 103.78477]],
+  ['BIZ2', [1.2978, 103.781], [1.2977, 103.7811], [1.29765, 103.78115]],
+])
+  test(`a small drift near ${end} keeps the departure for ${to} without another lookup`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: [cls(630, to)] });
+    await ask(rider, `/api/me/next${location(start)}`);
+    const first = nextLeave((await ask(rider, `/api/me/day${location(end)}`, 60)).body);
+    assert.ok(first.svc);
+    for (const [at, when] of [
+      [nearby, 180],
+      [end, 240],
+    ]) {
+      const again = await ask(rider, `/api/me/day${location(at)}`, when);
+      assert.deepEqual(again.asked, []);
+      const later = nextLeave(again.body);
+      assert.deepEqual([later.svc, later.stopCode, later.at], [first.svc, first.stopCode, first.at]);
+    }
+  });
+
+test('a second move changes the departure even when the same stops serve UHC', async () => {
+  const { ask, account } = await world();
+  const rider = await account('r', { manual: [cls(630, 'UHC')] });
+  await ask(rider, `/api/me/next${location([1.3022, 103.774])}`);
+  const first = nextLeave((await ask(rider, `/api/me/day${location([1.3024, 103.7739])}`, 60)).body);
+  const end = location([1.3025, 103.7735]);
+  const moved = nextLeave((await ask(rider, `/api/me/day${end}`, 120)).body);
+  const card = (await ask(rider, `/api/me/next${end}`, 120)).body.leave;
+  assert.notEqual(first.at, card.at);
+  assert.deepEqual([moved.svc, moved.stopCode, moved.at], [card.svc, card.stopCode, card.at]);
+});
+
+test('Today reuses each stop’s route when a fix alternates across a boundary', async () => {
+  const { ask, account } = await world();
+  const rider = await account('r', { manual: [cls(630, 'UTOWN')] });
+  await ask(rider, `/api/me/next${location([1.2963, 103.7742])}`);
+  const it = location([1.2964, 103.774]);
+  const yih = location([1.29639, 103.77405]);
+  for (const [when, at, expected] of [
+    [60, it, 'IT'],
+    [180, yih, 'YIH-OPP'],
+    [240, it, 'IT'],
+    [300, yih, 'YIH-OPP'],
+  ]) {
+    const day = await ask(rider, `/api/me/day${at}`, when);
+    assert.equal(nextLeave(day.body).stopCode, expected);
+    if (when >= 240) assert.deepEqual(day.asked, []);
+  }
+});
+
+test('a change to the other boarding options can change the bus to UHC', async () => {
+  const { ask, account } = await world();
+  const rider = await account('r', { manual: [cls(630, 'UHC')] });
+  await ask(rider, `/api/me/next${location([1.2931, 103.7771])}`);
+  await ask(rider, `/api/me/day${location([1.2933, 103.7772])}`, 60);
+  const end = location([1.2938, 103.7775]);
+  const moved = nextLeave((await ask(rider, `/api/me/day${end}`, 120)).body);
+  const card = (await ask(rider, `/api/me/next${end}`, 120)).body.leave;
+  assert.equal(card.stopCode, 'TCOMS-OPP');
+  assert.equal(moved.stopCode, card.stopCode);
+});

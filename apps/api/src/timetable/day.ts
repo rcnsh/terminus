@@ -183,6 +183,7 @@ export async function dayPlan(
         {
           at: here,
           stored: copy && 'bus' in copy ? copy.bus : plan,
+          revised: copy && 'bus' in copy,
           to: c.to,
           classAtMs: classStartMs(c, nowMs),
           home: null,

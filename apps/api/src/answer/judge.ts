@@ -1,5 +1,5 @@
 import type { MeAnswer } from '../types.ts';
-import { WALK } from '../config.ts';
+import { DEFAULT_HEADWAY_S, WALK } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { busToCatch } from './format.ts';
 import { indexGraph } from './resolve.ts';
@@ -32,6 +32,7 @@ export interface TripNow {
   classAtMs: number | null;
   home: TripIn['home'];
   speedMs: number;
+  revised?: boolean;
   boardingChoice(bus: Plan): { walkS: number | null; alternatives?: Plan['alternatives'] };
   search(from: At): Promise<MeAnswer>;
 }
@@ -101,25 +102,29 @@ export function changedByMoreThan(before: number | null, after: number | null, t
   return before === null || after === null ? before !== after : Math.abs(before - after) > toleranceS;
 }
 
-export function boardingChanged(stored: Plan, { walkS, alternatives }: ReturnType<TripNow['boardingChoice']>): boolean {
-  if (walkS === null || (stored.walkS !== undefined && Math.abs(walkS - stored.walkS) > WALK.boardBufferS)) return true;
+export function boardingChanged(stored: Plan, { walkS, alternatives }: ReturnType<TripNow['boardingChoice']>, revised = false): boolean {
+  const walkToleranceS = revised ? WALK.boardBufferS / 2 : WALK.boardBufferS;
+  if (walkS === null || (stored.walkS !== undefined && Math.abs(walkS - stored.walkS) > walkToleranceS)) return true;
   const previous = stored.alternatives;
   if (!previous) return false;
   if (previous === 'bestAtStop' || alternatives === 'bestAtStop') return previous !== alternatives;
   if (!alternatives || changedByMoreThan(previous.walkCostS, alternatives.walkCostS, WALK.boardBufferS)) return true;
-  const before = previous.busLeadS;
-  const after = alternatives.busLeadS;
-  return (
-    changedByMoreThan(before, after, WALK.boardBufferS / 2) || (before !== null && after !== null && Math.sign(before) !== Math.sign(after))
-  );
+  const leadToleranceS = revised ? WALK.boardBufferS * 2 : WALK.boardBufferS / 2;
+  const count = Math.max(previous.busLeadsS.length, alternatives.busLeadsS.length);
+  for (let i = 0; i < count; i++) {
+    const before = previous.busLeadsS[i] ?? DEFAULT_HEADWAY_S;
+    const after = alternatives.busLeadsS[i] ?? DEFAULT_HEADWAY_S;
+    if (Math.sign(before) !== Math.sign(after) || Math.abs(before - after) > leadToleranceS) return true;
+  }
+  return false;
 }
 
-function holds({ stored, classAtMs, boardingChoice }: TripNow, here: Place, nowMs: number): boolean {
+function holds({ stored, classAtMs, boardingChoice, revised }: TripNow, here: Place, nowMs: number): boolean {
   if (!stored?.board || !stored.leave) return false;
   if (!here.located || choosePlan({ stored, made: null, ...here, classAtMs, nowMs }).bus === stored) return true;
   if (!stored.located) return here.atItsStop;
   if (stored.walkS === undefined) return here.atItsStop || (here.walkToItsStopS ?? 0) <= MOVED_S;
-  return !boardingChanged(stored, boardingChoice(stored));
+  return !boardingChanged(stored, boardingChoice(stored), revised);
 }
 
 async function settle(t: TripNow, here: Place, search: () => Promise<MeAnswer>, nowMs: number): Promise<Settled> {
@@ -178,7 +183,7 @@ async function judged(
   const saved: { remember?: Plan | null } = forgotten;
   if (bus?.located && bus === made && bus.walkS !== undefined) {
     const { alternatives } = t.boardingChoice(bus);
-    if (save || (t.stored?.located && boardingChanged(t.stored, { walkS: bus.walkS, alternatives }))) {
+    if (save || (t.stored?.located && boardingChanged(t.stored, { walkS: bus.walkS, alternatives }, t.revised))) {
       saved.remember = alternatives === undefined ? bus : { ...bus, alternatives };
     }
   } else if (save && bus && (phase !== 'idle' || bus.located)) saved.remember = bus;

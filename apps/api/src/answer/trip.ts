@@ -24,7 +24,7 @@ export interface Plan {
   leave?: string;
   latest?: string;
   located?: boolean;
-  alternatives?: 'bestAtStop' | { busLeadS: number | null; walkCostS: number | null };
+  alternatives?: 'bestAtStop' | { busLeadsS: number[]; walkCostS: number | null };
   arrive: string | null;
   estimated?: boolean;
   off?: string;

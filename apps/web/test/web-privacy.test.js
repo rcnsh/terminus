@@ -57,12 +57,19 @@ test('what is kept from a location covers the stop and bus, arriving, being on t
     assert.match(line, /the stop and bus chosen[^:.]*, and that your location was used to choose them/);
     assert.match(line, /whether you arrived or were on the bus/);
     assert.match(line, /walking time to your stop/);
+    assert.match(line, /estimated times for other routes/);
   }
   for (const line of [entry(SUMMARY.zh, '你的位置</strong>'), entry(POLICY.zh, '今天的行程')]) {
     assert.match(line, /选的车站和巴士，以及选择时用了你的位置/);
     assert.match(line, /你是否已到达或在车上/);
     assert.match(line, /走到车站的时间/);
+    assert.match(line, /其他路线的预计用时/);
   }
+});
+
+test('the policy distinguishes the cached list from a revised route', () => {
+  assert.match(entry(POLICY.en, 'Your location.'), /up to a minute.*up to five minutes/);
+  assert.match(entry(POLICY.zh, '你的位置。'), /最多一分钟.*最多五分钟/);
 });
 
 test('answers are counted by when and how sure alone, and API keys keep only when they were last used', () => {
