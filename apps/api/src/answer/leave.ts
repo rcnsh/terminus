@@ -63,20 +63,24 @@ export function splitWindow(l: Windowed | null): Pick<Answer, 'leave' | 'boardBy
   return { leave, ...(latest ? { boardBy: latest } : {}) };
 }
 
+export function walkLeave(atMs: number, walkS: number, nowMs: number): Leave {
+  const at = atMs - (ON_TIME_SLACK_S + walkS) * 1000;
+  const from = Math.max(at, nowMs);
+  return {
+    at: isoSeconds(from),
+    estimated: false,
+    svc: null,
+    stop: null,
+    board: null,
+    arrive: isoSeconds(from + walkS * 1000),
+  };
+}
+
 export function leaveBy(f: LeaveInput): Windowed | null {
   if (f.walkAllS != null) {
     if (!f.arriveBy) return null;
     const walkS = f.walkAllS + (f.walkEndS ?? f.arriveBy.venueWalkS);
-    const at = f.arriveBy.atMs - (ON_TIME_SLACK_S + walkS) * 1000;
-    const from = Math.max(at, f.nowMs);
-    return {
-      at: isoSeconds(from),
-      estimated: false,
-      svc: null,
-      stop: null,
-      board: null,
-      arrive: isoSeconds(from + walkS * 1000),
-    };
+    return walkLeave(f.arriveBy.atMs, walkS, f.nowMs);
   }
 
   if (!f.arriveBy) {

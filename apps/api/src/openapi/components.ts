@@ -1065,6 +1065,12 @@ export function components(): Record<string, unknown> {
               type: 'object',
               required: ['date', 'arriveByMin', 'to', 'label'],
               properties: {
+                home: {
+                  type: 'boolean',
+                  const: true,
+                  example: true,
+                  description: 'Set only for a trip to Home. A meeting at the same stop omits this.',
+                },
                 date: { type: 'string', format: 'date' },
                 arriveByMin: { type: 'integer', minimum: 0, maximum: 1439 },
                 to: { type: 'string' },

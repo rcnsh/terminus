@@ -128,6 +128,7 @@ export interface TimetableClass {
   weeks?: LessonWeeks;
   nusmods?: true;
   place?: true;
+  home?: true;
   to: string;
   label: string;
   venue: string;

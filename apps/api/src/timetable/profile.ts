@@ -25,6 +25,7 @@ export interface UsualTime {
 }
 
 export interface OnceTrip {
+  home?: true;
   date: string;
   arriveByMin: number;
   to: string;
@@ -292,7 +293,13 @@ export function parseProfile(
       if (!isInt(o.arriveByMin, 0, 1439)) return bad('arriveByMin must be minutes past midnight');
       if (typeof o.to !== 'string' || !isPlace(o.to)) return bad('to must be a known stop or place code');
       if (!str(o.label, PROFILE_LIMITS.label)) return bad(`label must be 1-${PROFILE_LIMITS.label} characters`);
-      p.once.push({ date: o.date, arriveByMin: o.arriveByMin, to: o.to, label: oneLine(o.label) });
+      p.once.push({
+        date: o.date,
+        arriveByMin: o.arriveByMin,
+        to: o.to,
+        label: oneLine(o.label),
+        ...(o.home === true && o.to === p.home?.stops[0] ? { home: true } : {}),
+      });
     }
     p.once.sort((a, b) => a.date.localeCompare(b.date) || a.arriveByMin - b.arriveByMin);
   }
@@ -373,6 +380,7 @@ export function classesOn(profile: Profile, atMs: number): TimetableClass[] {
       endMin: stay(o.arriveByMin),
       to: o.to,
       label: o.label,
+      ...(o.home && o.to === profile.home?.stops[0] ? { home: true as const } : {}),
       venue: '',
       place: true as const,
     }));
@@ -414,12 +422,13 @@ export interface NextTrip {
   trip: TimetableClass;
   fromVenue: string | null;
   fromWalkS?: number;
+  walkAllS?: number;
 }
 
 export const LATE_GRACE_MIN = 15;
 
 export function classKey(t: TimetableClass): string {
-  return `${t.day}:${t.arriveByMin}:${t.to}`;
+  return `${t.day}:${t.arriveByMin}:${t.to}${t.home ? ':home' : ''}`;
 }
 
 export interface DayState {
@@ -453,19 +462,23 @@ export function previousTrip(profile: Profile, nowMs: number, state: DayState): 
     .find((x) => {
       const key = classKey(x);
       if (state.skipped.has(key)) return false;
-      if (x.place && profile.home?.stops.includes(x.to)) return false;
+      if (x.home) return false;
       return state.done.has(key) || x.arriveByMin + LATE_GRACE_MIN <= nowMin;
     });
 }
 
-export function classOrigin(homeStop: string | null, prev: TimetableClass | undefined, state: DayState, trip: TimetableClass) {
-  const fromRoom = prev && !(homeStop && homeAfter(prev, state));
+export function classOrigin(profile: Profile, prev: TimetableClass | undefined, state: DayState, trip: TimetableClass) {
+  const homeStop = profile.home?.stops[0] ?? null;
+  const fromRoom = prev && !prev.home && !(homeStop && homeAfter(prev, state));
   const from = fromRoom ? prev.to : homeStop;
   const plan = state.plans?.[classKey(trip)];
-  const goingHome = trip.place && trip.to === homeStop;
-  if ((goingHome || trip.to === from) && plan?.located && plan.stopCode)
+  if (plan?.walkAllS !== undefined) return { from: plan.stopCode ?? null, fromVenue: null, walkAllS: plan.walkAllS };
+  const atHomeStop = !fromRoom && plan?.walkS === 0 && homeAfter(prev, state);
+  if ((trip.home || trip.to === from || atHomeStop) && plan?.located && plan.stopCode)
     return { from: plan.stopCode, fromVenue: null, fromWalkS: plan.walkS };
-  if (goingHome && from === homeStop) return { from: null, fromVenue: null };
+  if (trip.home && from === homeStop) return { from: null, fromVenue: null };
+  if (!fromRoom && trip.place && trip.to === homeStop && profile.homeWalkMin > 0)
+    return { from, fromVenue: null, walkAllS: profile.homeWalkMin * 60 };
   return { from, fromVenue: fromRoom ? prev.venue || null : null };
 }
 
@@ -475,7 +488,7 @@ export function nextTripFor(profile: Profile, nowMs: number, state: DayState = N
   const i = today.findIndex((x) => !state.done.has(classKey(x)) && x.arriveByMin + LATE_GRACE_MIN > nowMin);
   if (i < 0) return null;
   const trip = today[i];
-  return { to: trip.to, label: trip.label, why: 'class', trip, ...classOrigin(profile.home?.stops[0] ?? null, today[i - 1], state, trip) };
+  return { to: trip.to, label: trip.label, why: 'class', trip, ...classOrigin(profile, today[i - 1], state, trip) };
 }
 
 export function reachedEarly(profile: Profile, nowMs: number, done: ReadonlySet<string>): TimetableClass | null {

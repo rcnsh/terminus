@@ -2268,3 +2268,200 @@ test('a commitment scheduled in the gap supersedes the previous bus to class', a
   const a = await t.next(t.mac);
   assert.equal(a.leave?.stopCode, 'COM3');
 });
+
+test('a scheduled walk home survives on Today, Next and the reminder without a fix', async () => {
+  const t = await setup({ home: PROFILE.home });
+  const a = await (
+    await t.call('/api/me/once?lat=1.295&lon=103.780', { method: 'POST', token: t.phone, body: { place: '_home', atMin: 780 } })
+  ).json();
+  assert.equal(a.leave.svc, null);
+  assert.ok(a.card.remindAt);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+  assert.equal(row.leave?.at, a.leave.at);
+  const mac = await t.next(t.mac);
+  assert.equal(mac.card.remindAt, a.card.remindAt);
+  assert.equal(mac.foot.s, a.foot.s);
+  t.clock(Date.parse(a.card.remindAt));
+  assert.equal((await wakeCard(t.env, t.TRIPS)).answer.card.phase, 'due');
+  const bus = await t.next(t.phone, atStop('UTOWN'));
+  assert.equal(bus.leave.stopCode, 'UTOWN');
+  assert.equal((await t.next(t.mac)).leave.board, bus.leave.board);
+});
+
+test('the Home shortcut replaces the campus bus to the next class on every device', async () => {
+  const t = await setup({ home: PROFILE.home, manual: [PROFILE.manual[0], cls(960, 'UTOWN', 'Lab')] });
+  t.clock(FROZEN_NOW + 310 * 60_000);
+  const fromCampus = await t.next(t.phone, atStop('COM3'));
+  assert.equal(fromCampus.leave.stopCode, 'COM3');
+  t.clock(FROZEN_NOW + 315 * 60_000);
+  assert.equal((await t.next(t.phone, '?place=_home&lat=1.2915&lon=103.7828')).arrived, true);
+  const mac = await t.next(t.mac);
+  assert.equal(mac.leave.stopCode, 'PGP');
+  assert.notEqual(mac.card.remindAt, fromCampus.card.remindAt);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[1];
+  assert.equal(row.leave.stopCode, 'PGP');
+  assert.equal((await wakeCard(t.env, t.TRIPS)).answer.card.remindAt, mac.card.remindAt);
+});
+
+test('a meeting at the home stop still needs a walk from inside the residence', async () => {
+  const t = await setup({ home: PROFILE.home });
+  const here = '?lat=1.2915&lon=103.7828';
+  const a = await (
+    await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body: { to: 'PGP', atMin: 780, label: 'Meet at the bus stop' } })
+  ).json();
+  assert.notEqual(a.arrived, true);
+  assert.ok(a.card.remindAt);
+  await t.next(t.phone, here + '&place=_home');
+  const mac = await t.next(t.mac);
+  assert.notEqual(mac.arrived, true);
+  assert.equal(mac.card.remindAt, a.card.remindAt);
+  assert.equal((await t.next(t.phone, atStop('PGP'))).arrived, true);
+});
+
+test('the explicit Home choice survives a profile save even with a custom label', async () => {
+  const t = await setup({ home: PROFILE.home });
+  await t.call('/api/me/once', { method: 'POST', token: t.phone, body: { place: '_home', atMin: 780, label: 'Rest' } });
+  const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+  const saved = await (await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: profile })).json();
+  assert.equal(saved.once[0].home, true);
+  assert.equal((await t.next(t.phone, '?lat=1.2915&lon=103.7828')).arrived, true);
+});
+
+test('replacing Home for a meeting at the same time and stop clears the early arrival', async () => {
+  const t = await setup({ home: PROFILE.home });
+  const schedule = async (target) =>
+    (await t.call('/api/me/once?lat=1.2915&lon=103.7828', { method: 'POST', token: t.phone, body: { ...target, atMin: 780 } })).json();
+  assert.equal((await schedule({ place: '_home' })).arrived, true);
+  assert.ok((await schedule({ to: 'PGP', label: 'Meet at the bus stop' })).card.remindAt);
+});
+
+test('a stop meeting without a fix uses the walk from the residence', async () => {
+  const t = await setup({ home: PROFILE.home, homeWalkMin: 6 });
+  const a = await (
+    await t.call('/api/me/once', { method: 'POST', token: t.phone, body: { to: 'PGP', atMin: 780, label: 'Meet at the stop' } })
+  ).json();
+  assert.notEqual(a.arrived, true);
+  assert.equal(a.foot?.s, 360);
+  assert.ok(a.card.remindAt);
+});
+
+test('a meeting at the stop after a scheduled Home arrival still needs the residence walk', async () => {
+  const t = await setup({ home: PROFILE.home, homeWalkMin: 6 });
+  const schedule = async (body) => (await t.call('/api/me/once?lat=1.2915&lon=103.7828', { method: 'POST', token: t.phone, body })).json();
+  assert.equal((await schedule({ place: '_home', atMin: 600 })).arrived, true);
+  await schedule({ to: 'PGP', label: 'Meet', atMin: 780 });
+  t.clock(FROZEN_NOW + 65 * 60_000);
+  const mac = await t.next(t.mac);
+  const wake = await wakeCard(t.env, t.TRIPS);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[1];
+  for (const a of [mac, wake.answer]) {
+    assert.equal(a.card.remindAt, '2026-08-27T04:46:00Z');
+    assert.equal(a.foot.s, 360);
+    assert.equal(a.leave.at, row.leave.at);
+  }
+});
+
+test('a walk on the Home shortcut replaces the scheduled bus on Today, Next and the alarm', async () => {
+  const t = await setup({ home: PROFILE.home });
+  const bus = await (
+    await t.call('/api/me/once' + atStop('UTOWN'), { method: 'POST', token: t.phone, body: { place: '_home', atMin: 780 } })
+  ).json();
+  assert.equal(bus.leave.stopCode, 'UTOWN');
+  const walk = await t.next(t.phone, '?place=_home&lat=1.294&lon=103.781');
+  assert.equal(walk.foot.s, 234);
+  const mac = await t.next(t.mac);
+  const wake = await wakeCard(t.env, t.TRIPS);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+  for (const a of [mac, wake.answer]) {
+    assert.equal(a.card.remindAt, '2026-08-27T04:48:06Z');
+    assert.equal(a.foot.s, walk.foot.s);
+    assert.equal(a.leave.at, row.leave.at);
+  }
+});
+
+test('reaching a home stop outside the residence replaces the plan from campus', async () => {
+  const t = await setup({ home: { stops: ['UTOWN'] }, manual: [cls(960, 'PGP', 'Lab')] });
+  t.clock(FROZEN_NOW + 310 * 60_000);
+  assert.equal((await t.next(t.phone, atStop('COM3'))).leave.stopCode, 'COM3');
+  t.clock(FROZEN_NOW + 315 * 60_000);
+  assert.equal((await t.next(t.phone, atStop('UTOWN') + '&place=_home')).arrived, true);
+  const mac = await t.next(t.mac);
+  const wake = await wakeCard(t.env, t.TRIPS);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+  for (const a of [mac, wake.answer, row]) assert.equal(a.leave?.stopCode, 'UTOWN');
+  assert.equal(mac.card.remindAt, '2026-08-27T07:36:00Z');
+  assert.equal(row.leave.at, mac.leave.at);
+  assert.equal(mac.card.remindAt, wake.answer.card.remindAt);
+  assert.equal((await t.next(t.mac, '?place=_home')).arrived, true);
+});
+
+test('arriving via the UTown Home shortcut cancels the scheduled return', async () => {
+  const t = await setup({ home: { stops: ['UTOWN'] } });
+  const a = await (
+    await t.call('/api/me/once' + atStop('COM3'), { method: 'POST', token: t.phone, body: { place: '_home', atMin: 780 } })
+  ).json();
+  assert.ok(a.card.remindAt);
+  assert.equal((await t.next(t.phone, atStop('UTOWN') + '&place=_home')).arrived, true);
+  assert.equal((await t.next(t.mac)).card.remindAt, null);
+  assert.equal((await wakeCard(t.env, t.TRIPS)).answer.card.remindAt, null);
+  assert.ok(!(await (await t.call('/api/me/day', { token: t.mac })).json()).items[0].leave);
+});
+
+test('a changed residence walk retimes a stop meeting on Today, Next and the alarm', async () => {
+  const t = await setup({ home: PROFILE.home, homeWalkMin: 6 });
+  const here = '?lat=1.2915&lon=103.7828';
+  const a = await (
+    await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body: { to: 'PGP', label: 'Meet', atMin: 780 } })
+  ).json();
+  assert.equal(a.foot.s, 360);
+  const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+  assert.equal((await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, homeWalkMin: 12 } })).status, 200);
+  await t.next(t.phone, here + '&place=_home');
+  const mac = await t.next(t.mac);
+  const wake = await wakeCard(t.env, t.TRIPS);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+  for (const answer of [mac, wake.answer]) {
+    assert.equal(answer.card.remindAt, '2026-08-27T04:40:00Z');
+    assert.equal(answer.foot.s, 720);
+    assert.equal(row.leave.at, answer.leave.at);
+  }
+});
+
+test('a visit to the home stop before a meeting does not keep the rider there once back inside', async () => {
+  const t = await setup({ home: PROFILE.home, homeWalkMin: 6 });
+  const here = '?lat=1.2915&lon=103.7828&acc=5';
+  const meeting = await (
+    await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body: { to: 'PGP', label: 'Meet', atMin: 780 } })
+  ).json();
+  assert.equal(meeting.card.remindAt, '2026-08-27T04:46:00Z');
+  assert.equal((await t.next(t.phone, atStop('PGP'))).arrived, true);
+  t.clock(FROZEN_NOW + 60 * 60_000);
+  await t.next(t.phone, here + '&place=_home');
+  assert.equal((await t.next(t.mac)).card.remindAt, meeting.card.remindAt);
+  assert.equal((await wakeCard(t.env, t.TRIPS)).answer.card.remindAt, meeting.card.remindAt);
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+  assert.equal(row.leave?.at, meeting.leave.at);
+});
+
+test('scheduling Home at a secondary stop agrees with the shortcut', async () => {
+  const t = await setup({ home: { stops: ['MUSEUM', 'YIH'] } });
+  const here = atStop('YIH');
+  assert.equal((await t.next(t.phone, here + '&place=_home')).arrived, true);
+  const a = await (await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body: { place: '_home', atMin: 780 } })).json();
+  assert.equal(a.arrived, true);
+  assert.equal(a.card.remindAt, null);
+  assert.equal((await wakeCard(t.env, t.TRIPS)).answer.card.remindAt, null);
+});
+
+test('a repeat fix at a secondary home stop keeps the scheduled arrival', async () => {
+  const t = await setup({ home: { stops: ['PGP', 'UTOWN'] } });
+  const a = await (
+    await t.call('/api/me/once' + atStop('COM3'), { method: 'POST', token: t.phone, body: { place: '_home', atMin: 780 } })
+  ).json();
+  assert.ok(a.card.remindAt);
+  const here = atStop('UTOWN');
+  assert.equal((await t.next(t.phone, here + '&place=_home')).arrived, true);
+  assert.equal((await t.next(t.mac)).card.remindAt, null);
+  assert.equal((await t.next(t.phone, here)).arrived, true);
+  assert.equal((await wakeCard(t.env, t.TRIPS)).answer.card.remindAt, null);
+});

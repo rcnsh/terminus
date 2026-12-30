@@ -2171,3 +2171,29 @@ test('a GPS arrival wins over a location-free bus saved while the request is in 
   await fireBefore(t, at(16, 0));
   assert.ok(t.fcm.sent.every((m) => m.data.phase !== 'heading'));
 });
+
+test('a walk home on a free day pushes due at the time shown on the phone', async () => {
+  const t = await freeDayHome('lat=1.294&lon=103.781');
+  assert.equal(t.a.leave.svc, null);
+  assert.ok(t.a.card.remindAt);
+  await t.wakeUntil(() => t.fcm.sent.some((m) => m.data.phase === 'due'));
+  assert.equal(Date.now(), Date.parse(t.a.card.remindAt));
+  assert.equal(t.fcm.sent.at(-1).token, 'fcm-mac');
+});
+
+test('arriving via Home moves the class alarm from campus to the residence', async () => {
+  const t = await afternoonClass();
+  const stop = indexGraph(GRAPH).byCode.get('COM3');
+  t.clock(at(14, 10));
+  const campus = await (await t.call(`/api/me/next?lat=${stop.lat}&lon=${stop.lon}`, { token: t.phone })).json();
+  assert.ok(campus.leave.stopCode && campus.leave.stopCode !== 'PGP');
+  await fireBefore(t, at(14, 15));
+  assert.equal(t.alarm(), Date.parse(campus.card.remindAt));
+  t.clock(at(14, 15));
+  await t.call('/api/me/next?place=_home&lat=1.2915&lon=103.7828', { token: t.phone });
+  assert.equal(t.alarm(), Date.now());
+  await t.TRIPS.fireAlarms();
+  const home = await t.next(t.mac);
+  assert.equal(home.leave.stopCode, 'PGP');
+  assert.equal(t.alarm(), Date.parse(home.card.remindAt));
+});

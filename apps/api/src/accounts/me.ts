@@ -402,7 +402,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       if (!label) return json({ error: 'label must be 1-60 characters' }, 400);
       const once = profile.once.filter((o) => o.date >= today && !(o.date === date && o.arriveByMin === atMin && o.to === dest.to));
       if (once.length >= PROFILE_LIMITS.once) return json({ error: m().tooManyOnce(PROFILE_LIMITS.once) }, 400);
-      once.push({ date, arriveByMin: atMin, to: dest.to, label });
+      once.push({ date, arriveByMin: atMin, to: dest.to, label, ...(saved?.key === HOME_PLACE ? { home: true } : {}) });
       once.sort((a, b) => a.date.localeCompare(b.date) || a.arriveByMin - b.arriveByMin);
       return { ...profile, once };
     });
@@ -583,8 +583,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
         ? { ...query, at, place: null, to: trip.slice(3) }
         : { ...query, at };
     const steps = trip === HOME_TRIP || trip === 'home:evening' ? { [HOME_TRIP]: to, 'home:evening': null } : { [trip]: to };
-    const home =
-      trip === HOME_TRIP || classesOn(profile, nowMs).some((c) => c.place && c.to === profile.home?.stops[0] && classKey(c) === trip);
+    const home = trip === HOME_TRIP || classesOn(profile, nowMs).some((c) => c.home && classKey(c) === trip);
     const changed = updateTrip(env, session.user.id, { steps, ...(home ? { keepOrigin: trip } : {}) }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });

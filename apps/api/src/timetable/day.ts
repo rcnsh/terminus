@@ -137,9 +137,9 @@ export async function dayPlan(
     const status: DayStatus = done ? 'done' : nextTaken ? 'later' : 'next';
     if (status === 'next') nextTaken = true;
     const fromHome = status === 'next' && homeHere;
-    const { from, fromVenue, fromWalkS } = fromHome
+    const { from, fromVenue, fromWalkS, walkAllS } = fromHome
       ? { from: homeStop, fromVenue: null, fromWalkS: undefined }
-      : classOrigin(homeStop, prev, state, c);
+      : classOrigin(profile, prev, state, c);
     const item: DayItem = {
       kind: 'class',
       key,
@@ -156,11 +156,11 @@ export async function dayPlan(
       venue: c.venue || undefined,
       removable: !done && (!state.done.has(key) || day?.trips[key]?.provisional === true),
     };
-    const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue, fromWalkS };
+    const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue, fromWalkS, walkAllS };
     const plan = status === 'next' ? state.plans?.[key] : undefined;
     const step = day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined;
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
-    if (status === 'next' && !state.done.has(key) && !(fromHome && c.place && c.to === homeStop)) pending.push(nextRow().catch(failed));
+    if (status === 'next' && !state.done.has(key) && !(fromHome && c.home)) pending.push(nextRow().catch(failed));
     else if (status === 'later' && from) pending.push(laterRow().catch(failed));
     items.push(item);
     prev = c;
@@ -210,7 +210,7 @@ export async function dayPlan(
       } else if (j.is === 'planned' && j.kept && j.bus) {
         item.leave = leaveOf(j.bus);
         if (j.bus.missed) item.timing = planTiming(dest, j.bus, nowMs, h12, profile);
-      } else if (from || lastSeenAt(here, plan).lat !== null) {
+      } else if (from || walkAllS !== undefined || lastSeenAt(here, plan).lat !== null) {
         const a = await j.fresh();
         if (a.foot && a.leave && !a.leave.svc && current?.walkAllS != null)
           revised?.keep({ walk: a.leave, walkAllS: current.walkAllS, bestBusS: current.bestBusS });
