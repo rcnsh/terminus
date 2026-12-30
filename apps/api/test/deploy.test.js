@@ -324,6 +324,8 @@ test('release notes list the commits since the tag before, and every commit when
     }
     const { status, stdout, stderr } = notes('1.1.0');
     assert.equal(status, 0, stderr);
+    assert.equal(stdout.match(/\*\*Pair with a code\*\*/g)?.length, 2);
+    assert.doesNotMatch(stdout, /sign in|email|account/i);
     assert.match(stdout, /## What changed\n\n- Draw &lt;every&gt; stop\n- Say when\n\n## Install/);
   } finally {
     rmSync(root, { recursive: true, force: true });

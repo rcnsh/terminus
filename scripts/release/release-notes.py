@@ -57,7 +57,7 @@ def notes(version: str, tag: str, prev: str, apk: str, mac: str, channel: str = 
         out.append(
             '> [!NOTE]\n'
             '> **This is terminus beta**, from [beta.terminus.run](https://beta.terminus.run): the next version early, '
-            'with its own account. It installs beside terminus as **terminus beta**. Expect rough edges, and tap '
+            'with its own setup. It installs beside terminus as **terminus beta**. Expect rough edges, and tap '
             '**Is this wrong?** under any answer to tell us.\n'
         )
     out.append(f'<sub>Released {date}</sub>\n')
@@ -108,8 +108,9 @@ def notes(version: str, tag: str, prev: str, apk: str, mac: str, channel: str = 
         f'{other_rows}'
         f'| **Mac** | [`{m}`]({dl}/{m}) | macOS 14 or later, Apple silicon |\n\n'
         f'- **Android:** open the APK and allow your browser to install apps when asked. Then open {name} and tap '
-        f'**Get started**, or sign in if you already have an account. {keeps}\n'
-        f'- **Mac:** open the disk image and drag {name} to Applications, then sign in with your email. '
+        f'**Start**, or **Pair with a code** from a device that has your timetable. {keeps}\n'
+        f'- **Mac:** open the disk image and drag {name} to Applications. Then open it from the menu bar and '
+        'choose **Start** or **Pair with a code**. '
         'Installed Mac apps update themselves.\n\n'
         '<details>\n<summary>SHA-256 checksums</summary>\n\n'
         '| File | SHA-256 |\n'
