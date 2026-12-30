@@ -60,19 +60,22 @@ export interface DayPlan {
   note: string | null;
 }
 
-async function revisedBoarding(ctx: ExecutionContext, nowMs: number, inputs: unknown[]) {
+type RevisedRoute = { bus: Plan } | { walk: Leave };
+
+async function revisedRoute(ctx: ExecutionContext, nowMs: number, inputs: unknown[]) {
   if (typeof caches === 'undefined') return null;
   const cache = edgeCache();
-  const key = new Request(`https://terminus.internal/boarding/${await shortDigest(JSON.stringify(inputs), 32)}`);
+  const key = new Request(`https://terminus.internal/route/${await shortDigest(JSON.stringify(inputs), 32)}`);
   const copy = await cache
     .match(key)
-    .then((r) => r?.json<Plan>())
+    .then((r) => r?.json<RevisedRoute>())
     .catch(() => undefined);
   return {
     copy,
-    keep(revised: Plan | null | undefined) {
-      if (!revised?.leave || revised.seen || !revised.located) return;
-      const until = Date.parse(revised.leave) - WAIT_EARLY_MS;
+    keep(revised: RevisedRoute) {
+      const leave = 'bus' in revised ? revised.bus.leave : revised.walk.at;
+      if (!leave) return;
+      const until = Date.parse(leave) - WAIT_EARLY_MS;
       const seconds = Math.min(TTL.staleMaxS, Math.floor((until - nowMs) / 1000));
       if (seconds <= 0) return;
       const response = new Response(JSON.stringify(revised), { headers: { 'cache-control': `max-age=${seconds}` } });
@@ -162,12 +165,18 @@ export async function dayPlan(
       const current = early && plan.located && here.lat !== null ? choice(plan) : undefined;
       const revised =
         current !== undefined && plan && boardingChanged(plan, current)
-          ? await revisedBoarding(ctx, nowMs, [userId, profile, day, key, current])
+          ? await revisedRoute(ctx, nowMs, [userId, profile, day, key, current])
           : null;
+      const copy = revised?.copy;
+      if (copy && 'walk' in copy && current?.walkAllS != null) {
+        item.leave = copy.walk;
+        item.timing = timingFor(isoSeconds(nowMs + current.walkAllS * 1000), c, 0, nowMs, h12);
+        return;
+      }
       const j = await judgeTrip(
         {
           at: here,
-          stored: revised?.copy ?? plan,
+          stored: copy && 'bus' in copy ? copy.bus : plan,
           to: c.to,
           classAtMs: classStartMs(c, nowMs),
           home: null,
@@ -177,7 +186,7 @@ export async function dayPlan(
         },
         nowMs,
       );
-      revised?.keep(j.remember);
+      if (j.remember?.located && !j.remember.seen) revised?.keep({ bus: j.remember });
       if (j.is === 'aboard') {
         const { b } = j.on;
         if (j.on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };
@@ -190,6 +199,7 @@ export async function dayPlan(
         if (j.bus.missed) item.timing = planTiming(dest, j.bus, nowMs, h12, profile);
       } else if (from || lastSeenAt(here, plan).lat !== null) {
         const a = await j.fresh();
+        if (a.foot && a.leave && !a.leave.svc && current?.walkAllS != null) revised?.keep({ walk: a.leave });
         item.leave = a.leave ?? null;
         item.timing = a.timing ?? null;
       }

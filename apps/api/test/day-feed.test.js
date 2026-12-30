@@ -259,3 +259,47 @@ test('Today alone reuses a new boarding stop until the card updates the trip', a
   const back = await ask(rider, `/api/me/day${clb}`, 420);
   assert.equal(nextLeave(back.body).stopCode, 'COM3');
 });
+
+const location = ([lat, lon]) => `?lat=${lat}&lon=${lon}&acc=5`;
+
+for (const [to, start, end, expected] of [
+  ['KR-MRT', [1.2985, 103.7825], [1.2965, 103.7825], undefined],
+  ['KR-MRT', [1.3005, 103.7835], [1.2995, 103.7845], undefined],
+  ['COM3', [1.2955, 103.7825], [1.2955, 103.7815], undefined],
+  ['COM3', [1.2905, 103.7715], [1.2905, 103.7725], undefined],
+  ['KR-MRT', [1.2905, 103.7715], [1.2905, 103.7725], 'COM3'],
+  ['KR-MRT', [1.3005, 103.7745], [1.3015, 103.7745], 'UTOWN'],
+])
+  test(`a similar walk to the original bus can still favour ${expected ?? 'walking'} to ${to} from ${end}`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: [cls(630, to)] });
+    const first = (await ask(rider, `/api/me/next${location(start)}`)).body.leave;
+    assert.ok(first.svc);
+    await ask(rider, `/api/me/day${location(start)}`);
+    const today = nextLeave((await ask(rider, `/api/me/day${location(end)}`, 300)).body);
+    const card = (await ask(rider, `/api/me/next${location(end)}`, 300)).body.leave;
+    assert.equal(card.stopCode, expected);
+    assert.deepEqual([today.svc, today.stopCode, today.at], [card.svc, card.stopCode, card.at]);
+  });
+
+for (const lat of [1.2925, 1.2965])
+  test(`Today alone reuses the walk to KR MRT from ${lat} until the rider moves again`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: toMrt });
+    const start = location([lat, 103.7805]);
+    const end = location([lat, 103.7825]);
+    const first = (await ask(rider, `/api/me/next${start}`)).body.leave;
+    assert.ok(first.svc);
+    const walk = nextLeave((await ask(rider, `/api/me/day${end}`, 60)).body);
+    assert.ok(!walk.svc);
+    for (const s of [120, 180, 240, 300]) {
+      const again = await ask(rider, `/api/me/day${end}`, s);
+      assert.deepEqual(nextLeave(again.body), walk);
+      assert.deepEqual(
+        again.asked.filter((code) => !['COM3', 'KR-MRT', 'KR-MRT-OPP'].includes(code)),
+        [],
+      );
+    }
+    const back = nextLeave((await ask(rider, `/api/me/day${start}`, 360)).body);
+    assert.equal(back.stopCode, first.stopCode);
+  });

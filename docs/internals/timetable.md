@@ -145,17 +145,20 @@ choose a later bus.
 
 [dayPlan](../../apps/api/src/timetable/day.ts) builds Today. The next
 class is [judged as the card judges it](trips.md), from what the day
-remembers: a known ride or plan needs no board. Today checks whether the boarding
-stop is still a candidate and the walk to it has changed by no more
-than the boarding buffer. For a direct bus it also checks if another
-stop now offers a quicker trip by the route estimates. The plan records whether
-the chosen stop passed that comparison, so an unchanged estimate never
-overrules the live choice. A change, or a fix away from the stop of a
-plan made without a location, prompts a new search unless the card
-would keep that bus. When Today replans after a move, the
-edge can reuse that plan for up to five minutes for the same account,
-profile, day record, trip and boarding choice. Reuse stops fifteen
-minutes before leaving. Later classes ignore the current location. They use the expected origin
+remembers. A known ride or a plan that still fits needs no board.
+Today checks whether the boarding stop is still a candidate and the
+walk to it has changed by no more than the boarding buffer. For a direct
+bus it also compares the estimated cost of that stop with the best
+alternative, including walking all the way. The plan keeps the difference
+rounded to minutes. A change, or a fix away from the stop of a plan
+made without a location, prompts a new search unless the card would
+keep that bus. A move that leaves both measures unchanged can still
+go unnoticed until the card checks the boards.
+
+When Today replans after a move, the edge can reuse the bus or walking
+answer for up to five minutes for the same account, profile, day record,
+trip and route estimates. Reuse stops fifteen minutes before leaving.
+Later classes ignore the current location. They use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
 same [gate](feeds.md) as the card. A ride reads no board. A failed leave
 calculation leaves the row visible. The whole list can be reused within

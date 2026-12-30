@@ -20,10 +20,11 @@ import {
   upcomingClass,
 } from '../timetable/profile.ts';
 import { type TimetableClass, venueAt, venueLabel, venueStops, venueToStop } from '../timetable/nusmods.ts';
-import { candidateStops, indexGraph, likelyTripS, nearStopWalks } from './resolve.ts';
+import { candidateStops, indexGraph, likelyTripS, nearStopWalks, wholeWalk } from './resolve.ts';
 import { serviceEndsAt } from './hours.ts';
 import { feedFor } from './departures.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
+import { WALK } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
@@ -273,12 +274,15 @@ export function boardingChoice(nowMs: number, profile: Profile, dest: Dest, at: 
   const graph = input.publicBuses ? GRAPH_PUBLIC : GRAPH;
   const stops = candidateStops(graph, input, { nowMs, any: Boolean(plan.change) });
   const saved = stops.find((c) => c.stop.code === plan.stopCode);
-  if (!saved) return null;
-  if (plan.change || step?.target) return { walkS: saved.walkS, preferred: false };
+  const walk = wholeWalk(graph, input, null);
+  const walkAllS = walk ? walk.s + walk.endS : null;
+  const choice = { walkS: saved?.walkS ?? null, walkAllS };
+  if (!saved || plan.change || step?.target) return choice;
   const cost = (c: typeof saved) => likelyTripS(graph, input, c.walkS, c.legs, input.arriveBy?.atMs ?? nowMs);
-  const savedCost = cost(saved);
-  const preferred = !stops.some((c) => c !== saved && cost(c) < savedCost);
-  return { walkS: saved.walkS, preferred };
+  const onFoot = walkAllS === null ? Infinity : walkAllS * (input.walkWeight ?? WALK.sunWeight);
+  const alternative = Math.min(onFoot, ...stops.filter((c) => c !== saved).map(cost));
+  const lead = alternative - cost(saved);
+  return Number.isFinite(lead) ? { ...choice, leadMin: Math.round(lead / 60) } : choice;
 }
 
 export async function tripAnswer(

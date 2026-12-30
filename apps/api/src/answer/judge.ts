@@ -32,7 +32,7 @@ export interface TripNow {
   classAtMs: number | null;
   home: TripIn['home'];
   speedMs: number;
-  boardingChoice(bus: Plan): { walkS: number; preferred: boolean } | null;
+  boardingChoice(bus: Plan): { walkS: number | null; leadMin?: number };
   search(from: At): Promise<MeAnswer>;
 }
 
@@ -102,7 +102,7 @@ function walkChanged(stored: Plan, walkS: number): boolean {
 }
 
 export function boardingChanged(stored: Plan, choice: ReturnType<TripNow['boardingChoice']>): boolean {
-  return choice === null || (stored.preferred === true && !choice.preferred) || walkChanged(stored, choice.walkS);
+  return choice.walkS === null || (stored.leadMin !== undefined && stored.leadMin !== choice.leadMin) || walkChanged(stored, choice.walkS);
 }
 
 function holds({ stored, classAtMs, boardingChoice }: TripNow, here: Place, nowMs: number): boolean {
@@ -168,9 +168,9 @@ async function judged(
   const phase = phaseOf(verdict);
   const saved: { remember?: Plan | null } = forgotten;
   if (bus?.located && bus === made && bus.walkS !== undefined) {
-    const preferred = t.boardingChoice(bus)?.preferred;
-    if (save || (t.stored?.located && (walkChanged(t.stored, bus.walkS) || (t.stored.preferred && !preferred)))) {
-      saved.remember = preferred ? { ...bus, preferred: true } : bus;
+    const { leadMin } = t.boardingChoice(bus);
+    if (save || (t.stored?.located && boardingChanged(t.stored, { walkS: bus.walkS, leadMin }))) {
+      saved.remember = leadMin === undefined ? bus : { ...bus, leadMin };
     }
   } else if (save && bus && (phase !== 'idle' || bus.located)) saved.remember = bus;
   return { verdict, judgement: planned(phase, bus, { kept, ...saved }) };

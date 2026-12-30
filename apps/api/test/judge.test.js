@@ -55,7 +55,7 @@ function boards() {
 
 function trip({
   stored,
-  boardingChoice = () => null,
+  boardingChoice = () => ({ walkS: null }),
   made = null,
   from = NEAR_PGP,
   classAtMs = CLASS_AT,
@@ -282,7 +282,7 @@ test('Today tolerates GPS drift but checks again when the walk shortens or the s
     const today = await remembered({
       stored,
       from: NEAR_PGP,
-      boardingChoice: () => (walk === null ? null : { walkS: walk, preferred: true }),
+      boardingChoice: () => ({ walkS: walk }),
     });
     assert.equal(today.searched.length, searches, `walk of ${walk} seconds`);
   }
