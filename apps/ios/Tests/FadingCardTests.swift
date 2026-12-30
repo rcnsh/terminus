@@ -3,21 +3,23 @@ import XCTest
 @testable import Terminus
 
 @MainActor final class FadingCardTests: XCTestCase {
-    private let app = AppModel.shared
+    private lazy var app = AppModel()
     private let real = Locator.shared
     private let utown = Target.place(key: "utown")
 
     override func setUp() async throws {
-        app.clearLocal()
+        AppModel.shared.clearLocal()
         await CampusStore.shared.readKept()
         FakeServer.start(FakeServer.account)
         Locator.shared = Locator(manager: FakeManager())
-        await FakeServer.untilNowIsUp { app.signedIn(token: "first-token") }
+        XCTAssertTrue(app.signedIn(token: "first-token"))
+        await FakeServer.until("the initial card") { app.answer != nil }
         await FakeServer.quiet()
     }
 
     override func tearDown() async throws {
         FakeServer.release(FakeServer.next)
+        app.clearLocal()
         Locator.shared = real
         await FakeServer.signOut()
     }
