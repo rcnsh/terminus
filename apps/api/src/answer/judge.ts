@@ -32,7 +32,7 @@ export interface TripNow {
   classAtMs: number | null;
   home: TripIn['home'];
   speedMs: number;
-  revised?: boolean;
+  revised?: 'nearby' | 'elsewhere';
   boardingChoice(bus: Plan): { walkS: number | null; alternatives?: Plan['alternatives'] };
   search(from: At): Promise<MeAnswer>;
 }
@@ -102,13 +102,19 @@ export function changedByMoreThan(before: number | null, after: number | null, t
   return before === null || after === null ? before !== after : Math.abs(before - after) > toleranceS;
 }
 
-export function boardingChanged(stored: Plan, { walkS, alternatives }: ReturnType<TripNow['boardingChoice']>, revised = false): boolean {
-  if (walkS === null || (stored.walkS !== undefined && Math.abs(walkS - stored.walkS) > WALK.boardBufferS)) return true;
+export function boardingChanged(
+  stored: Plan,
+  { walkS, alternatives }: ReturnType<TripNow['boardingChoice']>,
+  revised?: TripNow['revised'],
+): boolean {
+  const walkToleranceS = revised === 'elsewhere' ? WALK.boardBufferS / 2 : WALK.boardBufferS;
+  if (walkS === null || (stored.walkS !== undefined && Math.abs(walkS - stored.walkS) > walkToleranceS)) return true;
   const previous = stored.alternatives;
   if (!previous) return false;
   if (previous === 'bestAtStop' || alternatives === 'bestAtStop') return previous !== alternatives;
-  if (!alternatives || changedByMoreThan(previous.walkCostS, alternatives.walkCostS, revised ? 60 : WALK.boardBufferS)) return true;
-  const leadToleranceS = revised ? WALK.boardBufferS * 2 : WALK.boardBufferS / 2;
+  if (!alternatives || changedByMoreThan(previous.walkCostS, alternatives.walkCostS, revised === 'nearby' ? 60 : WALK.boardBufferS))
+    return true;
+  const leadToleranceS = revised === 'nearby' ? WALK.boardBufferS * 2 : WALK.boardBufferS / 2;
   const count = Math.max(previous.busLeadsS.length, alternatives.busLeadsS.length);
   for (let i = 0; i < count; i++) {
     const before = previous.busLeadsS[i] ?? DEFAULT_HEADWAY_S;

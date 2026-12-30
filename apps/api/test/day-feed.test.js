@@ -440,3 +440,24 @@ test('a fix alternating just inside and outside a stop reuses both walks', async
     if (i >= 2) assert.deepEqual(again.asked, []);
   }
 });
+
+for (const [to, start, first, ...drift] of [
+  ['CLB', [1.29861, 103.77716], [1.29818, 103.77664], [1.29818, 103.77686], [1.29838, 103.77664], [1.298, 103.7765]],
+  ['S17', [1.29349, 103.7742], [1.29396, 103.77452], [1.29396, 103.77472], [1.29416, 103.77452], [1.2938, 103.7744]],
+  ['COM3', [1.29594, 103.78073], [1.29614, 103.78059], [1.29614, 103.78079], [1.29634, 103.78059]],
+])
+  test(`drift across several locations with similar walks reuses the revised bus to ${to}`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: [cls(630, to)] });
+    await ask(rider, `/api/me/next${location(start)}`);
+    const moved = await ask(rider, `/api/me/day${location(first)}`, 60);
+    assert.ok(moved.asked.length);
+    const bus = nextLeave(moved.body);
+    assert.ok(bus.svc);
+    for (const [i, at] of drift.entries()) {
+      const again = await ask(rider, `/api/me/day${location(at)}`, 90 + i * 30);
+      assert.deepEqual(again.asked, []);
+      const later = nextLeave(again.body);
+      assert.deepEqual([later.svc, later.stopCode, later.at], [bus.svc, bus.stopCode, bus.at]);
+    }
+  });

@@ -68,39 +68,36 @@ async function revisedRoute(ctx: ExecutionContext, nowMs: number, inputs: unknow
   const scope = await shortDigest(JSON.stringify(inputs), 32);
   const x = Math.round(here.lon * 10_000);
   const y = Math.round(here.lat * 10_000);
-  const keyFor = async (i: number, j: number) =>
-    new Request(`https://terminus.internal/route/${await shortDigest(`${scope}/${i}/${j}`, 32)}`);
-  const key = await keyFor(x, y);
+  const cell = (dx: number, dy: number) => shortDigest(`${scope}/${x + dx}/${y + dy}`, 32);
+  const origin = await cell(0, 0);
+  const exact = new Request(`https://terminus.internal/route/${origin}`);
+  const shared = new Request(`https://terminus.internal/route/${scope}`);
   const read = (request: Request) =>
     cache
       .match(request)
-      .then((r) => r?.json<RevisedRoute>())
+      .then((r) => r?.json<RevisedRoute & { origin: string }>())
       .catch(() => undefined);
-  let copy = await read(key);
-  if (!copy) {
-    const offsets = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-      [1, 1],
-      [1, -1],
-      [-1, 1],
-      [-1, -1],
-    ];
-    const nearby = await Promise.all(offsets.map(([dx, dy]) => keyFor(x + dx, y + dy).then(read)));
-    copy = nearby.find(Boolean);
+  const copy = (await read(exact)) ?? (await read(shared));
+  async function proximity(from: string): Promise<'nearby' | 'elsewhere'> {
+    if (from === origin) return 'nearby';
+    const offsets = [-1, 0, 1];
+    const cells = offsets.flatMap((dx) => offsets.filter((dy) => dx || dy).map((dy) => cell(dx, dy)));
+    return (await Promise.all(cells)).includes(from) ? 'nearby' : 'elsewhere';
   }
   return {
     copy,
+    proximity: copy && 'bus' in copy ? await proximity(copy.origin) : undefined,
     keep(revised: RevisedRoute) {
       const leave = 'bus' in revised ? revised.bus.leave : revised.walk.at;
       if (!leave) return;
       const until = Date.parse(leave) - WAIT_EARLY_MS;
       const seconds = Math.min(TTL.staleMaxS, Math.floor((until - nowMs) / 1000));
       if (seconds <= 0) return;
-      const response = new Response(JSON.stringify(revised), { headers: { 'cache-control': `max-age=${seconds}` } });
-      ctx.waitUntil(inBackground(() => cache.put(key, response)).catch(() => {}));
+      const body = JSON.stringify({ ...revised, origin });
+      for (const key of [exact, shared]) {
+        const response = new Response(body, { headers: { 'cache-control': `max-age=${seconds}` } });
+        ctx.waitUntil(inBackground(() => cache.put(key, response)).catch(() => {}));
+      }
     },
   };
 }
@@ -204,7 +201,7 @@ export async function dayPlan(
         {
           at: here,
           stored: copy && 'bus' in copy ? copy.bus : plan,
-          revised: copy && 'bus' in copy,
+          revised: revised?.proximity,
           to: c.to,
           classAtMs: classStartMs(c, nowMs),
           home: null,

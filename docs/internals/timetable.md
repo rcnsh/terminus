@@ -159,11 +159,12 @@ can still go unnoticed until the card checks the boards.
 When Today replans after a move, the edge can reuse the bus or walking
 answer for up to five minutes for the same account, profile, day record,
 trip and set of candidate stops while the estimates still fit. Today checks
-the rounded location first, then its eight neighbours on a miss. Each
-new decision gets its own hashed key so fixes on opposite sides of a
-stop boundary can keep different answers. A revised bus tolerates more
-drift in competing estimates while the walk to its stop must still fit
-the boarding buffer. Reuse stops fifteen minutes before leaving.
+the rounded location first, then the last decision for those stops.
+The location key is hashed so fixes on opposite sides of a stop boundary
+can keep different answers without storing coordinates. A bus chosen
+at the same location or a neighbouring one tolerates more drift in
+competing estimates. Farther away the walk to its stop must still fit
+within half the boarding buffer. Reuse stops fifteen minutes before leaving.
 
 Later classes ignore the current location. They use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
