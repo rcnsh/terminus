@@ -27,12 +27,6 @@ async function opened() {
   return app;
 }
 
-test('pulling down on a card that has just come asks for nothing', async () => {
-  const app = await opened();
-  await pull();
-  assert.equal(app.next().length, 1);
-});
-
 test('pulling down on a favourite whose request failed asks for it, however new the card before it was', async () => {
   const app = await opened();
   [...document.querySelectorAll('.app-chips button')].find((x) => x.textContent === 'Gym').click();

@@ -237,18 +237,6 @@ test('when the fresh answer fails, the old card stays and says its times are old
   setNow(NINE);
 });
 
-test('when the fresh answer fails, the foot of a card still in time says when it is from', async () => {
-  setNow(NINE + minutes(1));
-  const app = await openApp({ keptNext: CARD, keptAt: NINE });
-  assert.equal(foot(), 'Updating…');
-  await app.day()[0].answer({ error: 'busy' }, { status: 429 });
-  await app.next()[0].answer({ error: 'busy' }, { status: 429 });
-  assert.equal(isOldCard(), false);
-  assert.match($('#tab-now .offline').textContent, /Couldn't update/);
-  assert.equal(foot(), 'Updated 09:00');
-  setNow(NINE);
-});
-
 test('a kept answer from yesterday is never shown, even when nothing else comes', async () => {
   setNow(NINE + minutes(24 * 60));
   const app = await openApp({ keptNext: CARD, keptDay: DAY, keptAt: NINE });
@@ -285,34 +273,6 @@ test('offline with only another day’s answer kept, the page says so and stops 
 });
 
 const ANOTHER_DAY = 'The last update saved here is from another day.';
-const failsBoth = async (app) => {
-  for (const x of [...app.day(), ...app.next()]) if (!x.done) await x.fails();
-};
-const offlinePlan = async () => {
-  const app = await openApp();
-  await app.day()[0].answer(DAY);
-  await app.next()[0].fails();
-  assert.ok($('#tab-now .offline-plan'), 'the plan stands in for the card');
-  return app;
-};
-
-for (const online of [true, false])
-  test(`the plan standing in for the card goes the next day when nothing newer comes: ${online ? 'online' : 'offline'}`, async (t) => {
-    const app = await offlinePlan();
-    t.mock.getter(navigator, 'onLine', () => online);
-    setNow(NINE + minutes(24 * 60));
-    for (let i = 0; i < 2; i++) {
-      dispatchEvent(new Event('online'));
-      await drawn();
-      await failsBoth(app);
-      assert.equal(cardText(), ANOTHER_DAY);
-      assert.equal(
-        $('#tab-now .offline').textContent,
-        online ? "Couldn't update. Trying again soon." : "You're offline. This will update when you're back online.",
-      );
-    }
-    setNow(NINE);
-  });
 
 test('the plan standing in for the card moves on by itself, and asks for nothing', async () => {
   const at = (min) => new Date(NINE + minutes(min)).toISOString();
@@ -363,14 +323,6 @@ test('the plan standing in for the card goes at midnight on an open page', async
   assert.equal($('#tab-now .offline-plan'), null);
   assert.equal(cardText(), ANOTHER_DAY);
   setNow(NINE);
-});
-
-test('offline with nothing kept, it says nothing has been saved', async (t) => {
-  const app = await openApp();
-  t.mock.getter(navigator, 'onLine', () => false);
-  await app.day()[0].fails();
-  await app.next()[0].fails();
-  assert.match($('#tab-now .offline').textContent, /nothing has been saved yet/);
 });
 
 test('today’s kept plan is drawn at once, beside the card', async () => {

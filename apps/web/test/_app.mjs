@@ -2,7 +2,7 @@ import { registerHooks } from 'node:module';
 import vm from 'node:vm';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
 import dayPlan from '../../../fixtures/answers/day.json' with { type: 'json' };
-import { dropTimers, elapsed, pass, runTimers, timersOf, turns as settle } from './_clock.mjs';
+import { dropTimers, elapsed, pass, runTimers, turns as settle } from './_clock.mjs';
 import { page } from './_dom.mjs';
 import { memoryStorage, read, useLang, web } from './_web.mjs';
 
@@ -18,9 +18,6 @@ let shift = NINE;
 Date.now = () => elapsed() + shift;
 export const setNow = (ms) => void (shift = ms - elapsed());
 
-const isMark = (ms) => ms >= 5_000 && ms < 8_000;
-export const marksDue = () => timersOf(isMark).length;
-export const passMarks = () => runTimers(isMark);
 export const passWait = (ms) => runTimers((x) => x === ms);
 
 const intervals = [];

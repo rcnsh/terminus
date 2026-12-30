@@ -20,6 +20,7 @@ const SHELL_FILES = [
   '/app/pressed.js',
   '/app/map-files.js',
   '/app/timing.js',
+  '/app/now.js',
   '/app/pull.js',
   '/app/tabs.js',
   '/app/buses.js',
