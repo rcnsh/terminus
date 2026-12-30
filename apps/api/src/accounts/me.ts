@@ -59,7 +59,7 @@ import {
   parseProfile,
   reimportReason,
 } from '../timetable/profile.ts';
-import { askOf, hour12, nextFor, planned, resolveTo } from '../answer/next.ts';
+import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
@@ -121,7 +121,7 @@ const MAX_PUSH_TOKEN = 2_048;
 
 function stepTrip(profile: Profile, key: string, nowMs: number): boolean {
   if (key.startsWith('place:')) return profile.places.some((p) => `place:${p.key}` === key);
-  if (key.startsWith('to:')) return /^to:[A-Za-z0-9_-]{1,24}$/.test(key);
+  if (key.startsWith('to:')) return resolveTo(key.slice(3)) !== null;
   return todaysTrip(profile, key, nowMs);
 }
 
@@ -579,7 +579,10 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const trip = typeof body?.trip === 'string' ? body.trip : '';
     const to = parseTarget(body?.to);
     if (!trip || trip.length > 80 || (body?.to !== null && !to))
-      return json({ error: 'send a trip key and a departure or null in to' }, 400);
+      return json(
+        { error: 'send trip (card.step.trip) and to: card.step.earlier or card.step.later as it is, or null for the best bus' },
+        400,
+      );
     const profile = await ownProfile(db, session);
     if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
     const query = askOf(url);
@@ -588,9 +591,16 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       ? { ...query, at, place: trip.slice(6), to: null }
       : trip.startsWith('to:')
         ? { ...query, at, place: null, to: trip.slice(3) }
-        : { ...query, at };
-    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked });
-    return json(forOldApps(req, (await nextFor(env, ctx, deps, rider, asked, nowMs)).body));
+        : { ...query, at, place: null, to: null };
+    const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
+    const readable = onceReadable(env, session.user.id, changed, nowMs);
+    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
+    if (to && !rider.day?.steps?.[trip]) {
+      await readable;
+      return json({ error: 'too many bus choices today, reset another trip first' }, 409);
+    }
+    const nudgeFrom = asked.place || asked.to ? undefined : session.tokenHash;
+    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, nudgeFrom, readable)));
   },
   'POST /api/me/push': async ({ req, env, db, session }) => {
     const body = await readJson(req);
@@ -848,7 +858,7 @@ export async function handleMe(
 }
 
 async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknown[], plan: () => Promise<T>): Promise<T> {
-  const seed = JSON.stringify(['recommendation', ...inputs, Math.floor(nowMs / 60_000)]);
+  const seed = JSON.stringify([...inputs, Math.floor(nowMs / 60_000)]);
   const key = new Request(`https://terminus.internal/day/${await shortDigest(seed, 32)}`);
   const cache = typeof caches === 'undefined' ? null : edgeCache();
   const kept = await timed('gate', async () => {

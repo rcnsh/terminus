@@ -22,6 +22,15 @@ const TOO_BIG = errorResponse(
   { error: 'that is too much to save: remove some classes or favourites, or shorten their names, then try again' },
 );
 
+const previewsParam = {
+  name: 'previews',
+  in: 'query',
+  description:
+    'Set to 1 for card.step.options and prepared journeys. Use the row’s preview or the corresponding card.step.previews entry. Each journey has its own stale flag.',
+  schema: { type: 'string', enum: ['1'] },
+  example: '1',
+};
+
 const ANSWERED_ACCOUNT = {
   'x-terminus-account': {
     description: 'The `accountTag` of the account this answer is for. Sent only when the request is signed in by the cookie.',
@@ -732,7 +741,7 @@ export function paths(): Record<string, unknown> {
           '- after your last class: home\n' +
           '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
           '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
-          'Compare earlier or later departures with `card.alternatives`. Use each option’s `times` for a table alongside `card.journey` and hide the row at `leaveAt`. If `times.backup` is true, omit the duplicate backup line and use `card.primaryDetail` in place of `detail` when present. They use the same feed readings and do not change Today, widgets or reminders. ' +
+          'Compare earlier or later departures with `card.alternatives`. Use each option’s `times` for a table alongside `card.journey` and hide the row at `leaveAt`. If `times.backup` is true, omit the duplicate backup line and use `card.primaryDetail` in place of `detail` when present. Browsing keeps the plan unchanged. To choose a row, send the matching earlier or later target from `card.step` to POST /api/me/step, or null for the recommended row. ' +
           'The response also carries your favourites (`places`), so a widget can show them as buttons. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',
@@ -754,6 +763,7 @@ export function paths(): Record<string, unknown> {
             example: 'COM3',
           },
           h12Param,
+          previewsParam,
           langParam,
         ],
         responses: {
@@ -936,7 +946,7 @@ export function paths(): Record<string, unknown> {
           'or /me/day; without it, the trip in progress. Recorded for the day on every device, and answered with the new `/api/me/next`. ' +
           'Deleted at the end of the day.',
         operationId: 'meSignal',
-        parameters: [h12Param, langParam],
+        parameters: [h12Param, previewsParam, langParam],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -966,12 +976,13 @@ export function paths(): Record<string, unknown> {
     '/api/me/step': {
       post: {
         tags: ['Account'],
-        deprecated: true,
-        summary: 'Refresh a trip from an older app',
+        summary: 'Step to an earlier or later bus',
         description:
-          'Accepts a cached selection for compatibility. After validation, ignores `to` and returns the recommended card for the trip. Does not save a choice, change the plan or notify other devices. Use GET /api/me/next and display `card.alternatives`.',
+          'Takes the bus `card.step` offered for a trip in place of the best one, until the trip ends: `to` is the row’s `target` from `card.step.options`, `card.step.earlier` or `card.step.later` unchanged. Send null for a row marked recommended. ' +
+          'Kept for the day on every device; the leave reminder, widgets and Live Activity follow it. When the feed no longer lists that bus, the next of the same service from the same stop. ' +
+          'Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` (with `acc`) when given; the location is not kept.',
         operationId: 'meStep',
-        parameters: [h12Param, langParam],
+        parameters: [h12Param, previewsParam, langParam],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -993,6 +1004,9 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({ $ref: '#/components/schemas/MeAnswer' }),
           '400': errorResponse('No `trip` or `to`, or a `trip` that is not one of today’s.', { error: 'no such trip today' }),
+          '409': errorResponse('The daily limit of active bus choices has been reached.', {
+            error: 'too many bus choices today, reset another trip first',
+          }),
           '503': errorResponse('Trip tracking is not available.'),
         },
       },
@@ -1297,7 +1311,7 @@ export function paths(): Record<string, unknown> {
           'and "Not going". Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
           'A save from another device at the same moment is kept: the trip is added to it.',
         operationId: 'meOnce',
-        parameters: [...coordParams, h12Param, langParam],
+        parameters: [...coordParams, h12Param, previewsParam, langParam],
         requestBody: jsonBody(
           {
             type: 'object',

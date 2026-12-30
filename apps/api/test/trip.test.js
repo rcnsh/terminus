@@ -644,7 +644,7 @@ test('a miss on the way home with no bus to follow does not read as being home a
   const missed = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: time(55), arrive: time(75), alightCode: 'UTOWN', rideS: 1200 };
   const key = 'home:540';
   await updateTrip(t.env, userOf(t.env), { plans: { [key]: missOnly(missed) }, basis: { [key]: 0 } }, FROZEN_NOW);
-  const { homeBy } = dayState(await loadDay(t.env, userOf(t.env), Date.now()), Date.now());
+  const { homeBy } = dayState(await loadDay(t.env, userOf(t.env), Date.now()));
   assert.equal(homeBy.get(key), FROZEN_NOW + 135 * 60_000, 'an hour after the missed bus would have got there');
   t.clock(FROZEN_NOW + 100 * 60_000);
   const { arrived, card, label } = await t.next(t.mac);
@@ -716,7 +716,7 @@ test('waiting at another stop after a missed change, a request without a locatio
   assert.deepEqual([gone.card.gone, gone.stop.code], [true, 'COM3'], 'the next way is from there, not from the change');
 });
 
-test('a missed change is remembered through a legacy comparison, and once its next bus is out of reach', async () => {
+test('a missed change is remembered through a step to another bus, and once its next bus is out of reach', async () => {
   const t = await atChange();
   t.goTo(38);
   const { steps } = await t.next(t.phone, atStop('KV'));

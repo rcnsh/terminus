@@ -141,10 +141,11 @@ export function components(): Record<string, unknown> {
           steps: {
             type: ['object', 'null'],
             description:
-              'Legacy departure identifiers for the trip. Display `card.alternatives` instead. Comparing buses never changes the recommendation.',
+              'On `/api/me/next`, a trip by bus: the bus before and after the one in `leave` (or, with no `leave`, the headline bus), for "Earlier bus" and "Later bus". ' +
+              'Clients show `card.step`, which has these and their words. Absent on any other answer.',
             required: ['trip', 'earlier', 'later', 'moved'],
             properties: {
-              trip: { type: 'string', description: 'The trip these departures serve.' },
+              trip: { type: 'string', description: 'The trip to send with a step to POST /api/me/step.' },
               earlier: {
                 oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }],
                 description: 'Null at the first bus you can still catch.',
@@ -154,7 +155,7 @@ export function components(): Record<string, unknown> {
                 description:
                   'Null past the last bus offered: one more than 20 min late for a class, or leaving over an hour after the best bus for any other trip.',
               },
-              moved: { type: 'boolean', description: 'Always false.' },
+              moved: { type: 'boolean', description: 'The bus is one the user stepped to, not the best one.' },
             },
           },
           bus: {
@@ -181,9 +182,21 @@ export function components(): Record<string, unknown> {
           },
         },
       },
+      StepPreview: {
+        type: 'object',
+        description:
+          'A temporary journey while the choice is in flight. Discard at leaveAt or when the request finishes. Never schedule reminders from it.',
+        required: ['leaveAt', 'journey', 'late'],
+        properties: {
+          leaveAt: { type: 'string', format: 'date-time', example: '2026-08-27T01:44:40Z' },
+          journey: { $ref: '#/components/schemas/MeAnswer/allOf/1/properties/card/properties/journey' },
+          stale: { type: 'boolean', example: true, description: 'True if this departure uses old arrival data.' },
+          late: { type: 'boolean', example: true },
+        },
+      },
       StepTarget: {
         type: 'object',
-        description: 'A departure identifier understood by older clients.',
+        description: 'A departure to send unchanged to POST /api/me/step.',
         required: ['svc', 'stop', 'board'],
         properties: {
           svc: {
@@ -1526,7 +1539,51 @@ export function components(): Record<string, unknown> {
                       },
                     },
                   },
-                  step: { type: 'null', deprecated: true, description: 'Always null so older apps hide bus selection buttons.' },
+                  step: {
+                    type: ['object', 'null'],
+                    description:
+                      'Buttons to step to the bus before or after the one shown, on a trip by bus (a class, home, a favourite, a stop or room) until you set off (past the leave-by, `earlier` is null, and only while there is a later bus or `moved`): ' +
+                      'show `earlierLabel` and `laterLabel` beside the bus, greyed out where `earlier` or `later` is null, and `bestLabel` once `moved`. ' +
+                      'Send `trip` and the bus (`earlier` or `later` as it is, or null for `bestLabel`) to POST /api/me/step. Null otherwise.',
+                    required: ['trip', 'earlier', 'later', 'moved', 'earlierLabel', 'laterLabel', 'bestLabel'],
+                    properties: {
+                      trip: { type: 'string', example: '4:600:UTOWN' },
+                      earlier: { oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }] },
+                      later: { oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }] },
+                      moved: { type: 'boolean', description: 'The bus is one the user stepped to: show `bestLabel`.' },
+                      earlierLabel: { type: 'string', example: 'Earlier bus' },
+                      laterLabel: { type: 'string', example: 'Later bus' },
+                      bestLabel: { type: 'string', example: 'Best bus' },
+                      options: {
+                        type: 'array',
+                        description:
+                          'With previews=1, use these rows instead of alternatives. Insert the current journey by leave time. Other departures stay in chronological order around the recommendation. Hide each row at leaveAt. While waiting after a choice, the list remains available without temporary journeys.',
+                        items: {
+                          allOf: [
+                            { $ref: '#/components/schemas/MeAnswer/allOf/1/properties/card/properties/alternatives/items' },
+                            {
+                              type: 'object',
+                              required: ['target'],
+                              properties: {
+                                target: { $ref: '#/components/schemas/StepTarget' },
+                                preview: { $ref: '#/components/schemas/StepPreview' },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                      previews: {
+                        type: 'object',
+                        description:
+                          'With previews=1, available journeys by choice. Use recommended for a null target, including a row marked recommended.',
+                        properties: {
+                          earlier: { $ref: '#/components/schemas/StepPreview' },
+                          later: { $ref: '#/components/schemas/StepPreview' },
+                          recommended: { $ref: '#/components/schemas/StepPreview' },
+                        },
+                      },
+                    },
+                  },
                   primaryDetail: {
                     type: 'string',
                     example: 'Opp KR MRT · cross the road · COM 3 in ~10 min',
@@ -1551,11 +1608,15 @@ export function components(): Record<string, unknown> {
                         },
                         times: {
                           type: 'object',
-                          description:
-                            'The same option in columns alongside the recommended journey. Keep onward directions with their row.',
+                          description: 'The same option in columns alongside the current journey. Keep onward directions with their row.',
                           required: ['earlier', 'backup', 'leave', 'walk', 'bus', 'onward', 'arrive', 'slack'],
                           properties: {
                             earlier: { type: 'boolean', example: false },
+                            recommended: {
+                              type: 'boolean',
+                              example: true,
+                              description: 'When present, this is the recommended bus. Send null to return to it.',
+                            },
                             backup: {
                               type: 'boolean',
                               example: false,

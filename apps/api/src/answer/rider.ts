@@ -166,7 +166,7 @@ export async function answerWake(
   const ask = { ...DAY_ASK, h12: opts.h12 ?? false };
   const { body, trip, update, wakeAt } = await nextFor(env, ctx, unlogged(deps), rider, ask, nowMs);
   for (const [key, plan] of Object.entries({ ...update.retire, ...update.plans }))
-    if (plan || day?.steps?.[key]) ctx.waitUntil(opts.savePlan(key, plan));
+    if (plan || (day?.steps?.[key] && !day.steps[key].selected)) ctx.waitUntil(opts.savePlan(key, plan));
   return {
     answer: body,
     tripOver: trip.key === null,

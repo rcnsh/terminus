@@ -216,6 +216,26 @@ class WidgetModeTest {
     }
 
     @Test
+    fun choosingABusReplacesOnlyMatchingDestinationWidgetsAndSurvivesAnOlderRefresh() = widget {
+        val gym = Mode.To(Destinations.Dest("place:gym", "Gym"))
+        for (mode in listOf(com3, gym)) {
+            taps(mode)
+            answers("/api/me/next", 200, answer)
+            val pending = sends { refreshes(mode) }
+            val other = if (mode == gym) com3 else gym
+            runBlocking {
+                WidgetModes.applyChoice(app, id, other, "A", JSONObject(later))
+                WidgetModes.applyChoice(app, id, mode, "another", JSONObject(later))
+            }
+            shows(answer, "ignores a different destination or account")
+            runBlocking { WidgetModes.applyChoice(app, id, mode, "A", JSONObject(later)) }
+            shows(later, "available immediately")
+            pending.gets(200, answer)
+            shows(later, "after an older refresh")
+        }
+    }
+
+    @Test
     fun aTapsLateResultDoesNotReplaceTheNextTaps() = widget {
         for ((status, json) in listOf(500 to "{}", 200 to answer)) {
             val first = sends { taps(com3) }

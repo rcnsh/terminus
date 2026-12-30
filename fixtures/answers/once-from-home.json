@@ -220,7 +220,19 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": null,
+    "step": {
+      "trip": "4:720:COM3",
+      "earlier": null,
+      "later": {
+        "svc": "D2",
+        "stop": "PGPR",
+        "board": "2026-08-27T04:03:00Z"
+      },
+      "moved": false,
+      "earlierLabel": "Earlier bus",
+      "laterLabel": "Later bus",
+      "bestLabel": "Best bus"
+    },
     "alternatives": [
       {
         "leaveAt": "2026-08-27T03:58:45Z",

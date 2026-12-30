@@ -6,6 +6,8 @@
     <string name="compare_board">上车</string>
     <string name="compare_arrive">到达</string>
     <string name="compare_earlier">较早</string>
+    <string name="compare_selected">已选</string>
+    <string name="compare_reset">改乘推荐班次</string>
     <string name="compare_recommended">推荐</string>
     <string name="compare_later">较晚</string>
     <string name="compare_transfer">%1$s 在 %2$s 上车</string>
@@ -478,6 +480,8 @@
     <string name="road_reaches">%2$d 分钟后到达 %1$s</string>
     <string name="road_reaches_about">约 %2$d 分钟后到达 %1$s</string>
     <string name="journey_live">实时</string>
+    <string name="journey_estimated">估计</string>
+    <string name="journey_stale">数据较旧</string>
     <string name="step_home">住处</string>
     <string name="step_classes">课</string>
     <string name="step_alerts">提醒</string>

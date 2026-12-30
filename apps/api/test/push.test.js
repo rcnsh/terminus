@@ -326,8 +326,8 @@ test('a step made while the Trip object wakes is kept: the wake does not save th
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
   assert.equal(first.card.phase, 'idle', 'no plan yet: the wake at time to go saves one');
-  const key = first.steps?.trip;
-  const to = first.steps?.later;
+  const key = first.card.step?.trip;
+  const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
@@ -342,7 +342,7 @@ test('a step made while the Trip object wakes is kept: the wake does not save th
   await woke;
 
   const day = stored(TRIPS).get('day');
-  assert.deepEqual(day.steps?.[key], to, 'the step is kept');
+  assert.deepEqual(day.steps?.[key], { ...to, selected: true }, 'the step is kept');
   assert.equal(day.plans?.[key], undefined, 'and the plan from before it is not put back');
   assert.equal(fcm.sent.length, 0, 'the card for the old bus is not pushed');
   assert.equal(stored(TRIPS).get('pushed'), undefined, 'nor noted as pushed');
@@ -354,7 +354,7 @@ test('a signal made while the Trip object wakes is kept: the wake does not save 
   const { call, phone, next, TRIPS, clock } = await setup({ wrap: feed.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
-  const key = first.steps?.trip;
+  const key = first.card.step?.trip;
   assert.ok(key);
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
@@ -377,8 +377,8 @@ test('a wake made stale pushes nothing, and still holds the next one off for 30 
   const { call, phone, next, fcm, TRIPS, clock, alarm } = await setup({ wrap: feed.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
-  const key = first.steps?.trip;
-  const to = first.steps?.later;
+  const key = first.card.step?.trip;
+  const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
 
   clock(Date.parse(first.leave.at) - 4 * 60_000);
@@ -416,8 +416,8 @@ test('a step made while the Trip object wakes, with its plan already saved, stop
   const { call, phone, next, fcm, TRIPS, clock, alarm } = await setup({ wrap: feed.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
-  const key = first.steps?.trip;
-  const to = first.steps?.later;
+  const key = first.card.step?.trip;
+  const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
@@ -441,8 +441,8 @@ test('a step made while a request waits for the feed is kept: the request does n
   const feed = heldFeed();
   const { call, phone, next, TRIPS, clock } = await setup({ wrap: feed.wrap });
   const first = await next(phone);
-  const key = first.steps?.trip;
-  const to = first.steps?.later;
+  const key = first.card.step?.trip;
+  const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
@@ -455,7 +455,7 @@ test('a step made while a request waits for the feed is kept: the request does n
   assert.equal((await asked).status, 200);
 
   const day = stored(TRIPS).get('day');
-  assert.deepEqual(day.steps?.[key], to, 'the step is kept');
+  assert.deepEqual(day.steps?.[key], { ...to, selected: true }, 'the step is kept');
   assert.equal(day.plans?.[key], undefined, 'and the plan from before it is not put back');
 });
 
@@ -512,35 +512,46 @@ test('a wake retires old bus choices even before a location or a new plan is ava
   assert.ok(fcm.sent.every((message) => message.data.phase === 'due'));
 });
 
-test('an old Later bus tap cannot nudge devices, clear a due plan or postpone a wake', async () => {
-  const { call, phone, mac, next, fcm, TRIPS, alarm, wakeUntil } = await setup();
+test('a step made while the Trip object wakes is pushed once: by the step, not again by the wake after', async () => {
+  const feed = heldFeed();
+  const { call, phone, mac, next, fcm, TRIPS, clock, alarm, wakeUntil } = await setup({ wrap: feed.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   await next(phone);
   await wakeUntil(() => fcm.sent.length > 0);
-  const now = await next(mac);
-  const before = structuredClone(stored(TRIPS).get('day'));
-  const wake = alarm();
-  const { trip, later } = now.steps;
-  assert.ok(later);
-  const tap = await call('/api/me/step', { method: 'POST', token: mac, body: { trip, to: later } });
-  assert.equal((await tap.json()).card.phase, 'due');
-  assert.deepEqual(stored(TRIPS).get('day'), before);
-  assert.equal(alarm(), wake);
   assert.deepEqual(
     fcm.sent.map((m) => m.data.phase),
     ['due'],
   );
-});
+  const now = await next(mac);
+  const key = now.card.step?.trip;
+  const to = now.card.step?.later;
+  assert.ok(key && to, 'the card offers a later bus');
 
-test('a cached alternative for a different destination cannot replace a class Live Activity', async () => {
-  const { apple, wrap, extra } = await fakeApple();
-  const { call, phone, mac, next } = await setup({ push: false, wrap, extra });
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: LIVE } });
-  const first = await next(mac);
-  apple.length = 0;
-  const res = await call('/api/me/step', { method: 'POST', token: mac, body: { trip: 'to:CLB', to: first.steps.later } });
-  assert.equal(res.status, 200);
-  assert.deepEqual(apple, []);
+  clock(Date.now() + 30_000);
+  stored(TRIPS).set('wakeAt', Date.now());
+  feed.hold();
+  const woke = TRIPS.fireAlarms();
+  await feed.asked('the wake');
+  const stepped = call('/api/me/step', { method: 'POST', token: mac, body: { trip: key, to } });
+  while (!stored(TRIPS).get('day').steps?.[key]) await new Promise((r) => setImmediate(r));
+  feed.release();
+  await woke;
+  const out = await (await stepped).json();
+  assert.notEqual(out.card.phase, 'due', 'the later bus is not yet time to go');
+  assert.deepEqual(
+    fcm.sent.map((m) => m.data.phase),
+    ['due', out.card.phase],
+    'the step tells the phone about the later bus, and the stale wake says nothing',
+  );
+
+  assert.equal(alarm(), Date.now() + 30_000);
+  clock(alarm());
+  await TRIPS.fireAlarms();
+  assert.deepEqual(
+    fcm.sent.map((m) => m.data.phase),
+    ['due', out.card.phase],
+    'the later bus is pushed once',
+  );
 });
 
 test('a tap whose nudge lands after a wake pushed time to go does not make the wake push it again', async () => {
@@ -559,13 +570,13 @@ test('a tap whose nudge lands after a wake pushed time to go does not make the w
   const { call, phone, mac, next, fcm, TRIPS, clock } = await setup({ wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(mac);
-  const key = first.steps?.trip;
+  const key = first.card.step?.trip;
   assert.ok(key);
 
   clock(Date.parse(first.leave.at) - DUE_MS - 20_000);
   let release = () => {};
   held = new Promise((r) => (release = r));
-  const tapped = call('/api/me/signal', { method: 'POST', token: mac, body: { trip: key, kind: 'reset' } });
+  const tapped = call('/api/me/step', { method: 'POST', token: mac, body: { trip: key, to: null } });
   await reachedP;
   clock(Date.parse((await next(mac)).leave.at) - DUE_MS + 5_000);
   stored(TRIPS).set('wakeAt', Date.now());
@@ -613,10 +624,7 @@ function heldPushes() {
   return { wrap, wake, step, release, start: () => (on = true) };
 }
 
-const twoClasses = { ...PROFILE, manual: [...PROFILE.manual, { ...PROFILE.manual[0], arriveByMin: 720, endMin: 780, to: 'COM3' }] };
-
 async function crossed({ call, phone, mac, next, TRIPS, clock, alarm }, pushes, order) {
-  await call('/api/me/profile', { method: 'PUT', token: mac, body: twoClasses });
   await next(phone);
   pushes.start();
   let woke;
@@ -629,7 +637,9 @@ async function crossed({ call, phone, mac, next, TRIPS, clock, alarm }, pushes, 
   assert.ok(isPushing, 'the wake never pushed');
   clock(Date.now() + 2_000);
   const stepAt = Date.now();
-  const stepped = call('/api/me/signal', { method: 'POST', token: mac, body: { kind: 'skipped' } });
+  const { trip, later } = (await next(mac)).card.step;
+  assert.ok(trip && later, 'the card offers a later bus');
+  const stepped = call('/api/me/step', { method: 'POST', token: mac, body: { trip, to: later } });
   assert.ok(await unlessStuck(pushes.step.reached.promise), 'the step never pushed');
   for (const event of order) {
     const [who, what] = event.split(' ');
@@ -653,7 +663,7 @@ for (const order of [
   ['step lands', 'wake lands', 'step answers', 'wake answers'],
   ['step lands', 'step answers', 'wake lands', 'wake answers'],
 ])
-  test(`a skip made while time to go is on its way has the last word: ${order.join(', ')}`, async () => {
+  test(`a step made while time to go is on its way has the last word: ${order.join(', ')}`, async () => {
     const pushes = heldPushes();
     const rider = await setup({ wrap: pushes.wrap });
     const { call, phone, fcm, TRIPS, clock, alarm } = rider;
@@ -671,7 +681,7 @@ for (const order of [
     assert.ok(again >= stepAt + 28_000 && again <= stepAt + 30_000, 'it wakes after the shortest gap');
     clock(again);
     await TRIPS.fireAlarms();
-    assert.equal(fcm.sent.at(-1).data.phase, 'idle', 'and says the next trip again');
+    assert.equal(fcm.sent.at(-1).data.phase, 'idle', 'and says the later bus again');
     assert.equal(fcm.sent.length, 3);
     assert.equal(stored(TRIPS).get('unsure'), undefined);
 
@@ -681,7 +691,7 @@ for (const order of [
     assert.equal(fcm.sent.length, 3, 'once');
   });
 
-test('a card pushed again after a skip crossed it stays unsure until a push gets through', async () => {
+test('a card pushed again after a step crossed it stays unsure until a push gets through', async () => {
   const pushes = heldPushes();
   let isDown = false;
   const wrap = (f) => {
@@ -716,7 +726,7 @@ test('a bus chosen for a search while time to go is on its way does not make the
   const pushes = heldPushes();
   const { call, phone, next, fcm, TRIPS, clock, alarm } = await setup({ wrap: pushes.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  const { later } = (await next(phone)).steps;
+  const { later } = (await next(phone)).card.step;
   pushes.start();
   let woke;
   let isPushing = false;
@@ -768,7 +778,7 @@ test('a later class skipped while time to go is on its way does not make the wak
   assert.equal(stored(TRIPS).get('unsure'), undefined, 'and is settled, so the next tap is not said twice');
 });
 
-test('time to go that arrived though its answer never came is put right after a skip crossed it', async () => {
+test('time to go that arrived though its answer never came is put right after a step crossed it', async () => {
   const pushes = heldPushes();
   let isLost = true;
   const wrap = (f) =>
@@ -815,7 +825,7 @@ test('a step that crosses the retry of a Live Activity start is put right, thoug
     await next(phone);
     await wakeUntil(() => apple.some((p) => p.type === 'alert' && p.body.phase === 'due'));
     await call('/api/me/push', { method: 'POST', token: mac, body: { token: START } });
-    const { steps: step } = await next(phone);
+    const { step } = (await next(phone)).card;
     const pushed = stored(TRIPS).get('pushed');
     stored(TRIPS).set('pushed', { ...pushed, live: '{}', started: { ...pushed.started, retry: true } });
     clock(Date.now() + 30_000);
@@ -845,7 +855,7 @@ test('a step that crosses only a Live Activity update does not alert the phone a
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: LIVE } });
   await next(phone);
   await wakeUntil(() => apple.some((p) => p.type === 'alert' && p.body.phase === 'due'));
-  const { steps: step } = await next(phone);
+  const { step } = (await next(phone)).card;
   stored(TRIPS).set('pushed', { ...stored(TRIPS).get('pushed'), live: '{}' });
   clock(Date.now() + 30_000);
   stored(TRIPS).set('wakeAt', Date.now());
@@ -863,7 +873,7 @@ test('a step that crosses only a Live Activity update does not alert the phone a
   assert.equal(stored(TRIPS).get('unsure'), undefined);
 });
 
-test('a skip that crosses time to go keeps the note of the Live Activity it started, and puts the activity right', async () => {
+test('a step that crosses time to go keeps the note of the Live Activity it started, and puts the activity right', async () => {
   const { apple, wrap: toApple, extra } = await fakeApple();
   const pushes = heldPushes();
   const rider = await setup({ push: false, wrap: (f) => pushes.wrap(toApple(f)), extra });
@@ -892,8 +902,8 @@ test('a request whose plan a step made stale does not arm its wake either', asyn
   const { call, phone, next, TRIPS, clock } = await setup({ wrap: feed.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
-  const key = first.steps?.trip;
-  const to = first.steps?.later;
+  const key = first.card.step?.trip;
+  const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
   stored(TRIPS).delete('wakeAt');
   const { watch: _w, ...rest } = stored(TRIPS).get('day');
@@ -948,7 +958,7 @@ test('a trip reset to nothing still has its plan saved: the request reads the re
   const { call, phone, next, TRIPS, clock } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
-  const key = first.steps?.trip;
+  const key = first.card.step?.trip;
   assert.ok(key);
   await tripUpdate(TRIPS, { items: [{ key, rec: { kind: 'waiting', at: Date.now() } }] });
   await tripUpdate(TRIPS, { items: [{ key, rec: null }] });
@@ -1133,8 +1143,10 @@ test("a tap on an English device reaches a Chinese iPhone in Chinese; the accoun
   assert.match(due.body.aps.alert.title, CHINESE, "the Trip object words it in the iPhone's language");
   assert.equal(apple.find((p) => p.type === 'liveactivity').priority, '10', 'a phase change');
 
+  const { step } = (await next(tablet)).card;
   apple.length = 0;
-  const out = await (await call('/api/me/signal', { method: 'POST', token: tablet, body: { kind: 'reset' }, lang: 'en' })).json();
+  const later = { method: 'POST', token: tablet, body: { trip: step.trip, to: step.later }, lang: 'en' };
+  const out = await (await call('/api/me/step', later)).json();
   assert.doesNotMatch(out.card.line, CHINESE, "the tablet's answer is English");
   const live = apple.find((p) => p.type === 'liveactivity');
   assert.ok(live, 'the Live Activity is updated');
@@ -1173,23 +1185,26 @@ test("the Trip object words each iPhone's alert and Live Activity in its own clo
   assert.doesNotMatch(words(to(OTHER_LIVE, 'liveactivity')), AMPM);
   assert.match(words(to(OTHER_LIVE, 'liveactivity')), /\d\d:\d\d/);
   await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, clock: '24' } });
+  const { step } = (await next(phone)).card;
   apple.length = 0;
-  await call('/api/me/signal', { method: 'POST', token: phone, body: { kind: 'reset' } });
+  await call('/api/me/step', { method: 'POST', token: phone, body: { trip: step.trip, to: step.later } });
   const live = apple.filter((p) => p.type === 'liveactivity');
   assert.ok(live.length > 0);
   for (const p of live) assert.doesNotMatch(words(p), AMPM, 'the account picks 24-hour: every iPhone gets it');
 });
 
-test('an old Best bus tap after Not on campus cannot send a second Live Activity end', async () => {
+test("a step on another device that leaves no trip (Best bus after Not on campus) ends the iPhone's Live Activity at once", async () => {
   const { apple, wrap, extra } = await fakeApple();
   const { call, phone, mac, next, wakeUntil } = await setup({ push: false, wrap, extra });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: APNS } });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: LIVE } });
   const first = await next(phone);
   await wakeUntil(() => apple.some((p) => p.type === 'liveactivity'));
-  apple.length = 0;
   await call('/api/me/signal', { method: 'POST', token: mac, body: { kind: 'away' } });
-  await call('/api/me/step', { method: 'POST', token: mac, body: { trip: first.steps.trip, to: null } });
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: LIVE } });
+  apple.length = 0;
+  const out = await (await call('/api/me/step', { method: 'POST', token: mac, body: { trip: first.card.step.trip, to: null } })).json();
+  assert.equal(out.card.phase, 'idle');
   assert.deepEqual(
     apple.filter((p) => p.type === 'liveactivity').map((p) => p.body.aps.event),
     ['end'],
@@ -2007,4 +2022,23 @@ test('a Trip object that stopped waking is asked again by the next request', asy
   await next(phone);
   assert.equal(sent.filter((u) => u.watch).length, 1);
   assert.ok(alarm() < endOfDayMs(Date.now()), 'waking before midnight');
+});
+
+test('choosing a bus to another stop leaves the class Live Activity alone', async () => {
+  const { apple, wrap, extra } = await fakeApple();
+  const { call, phone, tablet, next, wakeUntil } = await setup({ push: false, wrap, extra });
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: APNS, alerts: true, live: true } });
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: LIVE } });
+  await next(phone);
+  await wakeUntil(() => apple.some((p) => p.body.aps?.['content-state']?.phase === 'due'));
+  const { card } = await (await call('/api/me/next?to=CLB', { token: tablet })).json();
+  assert.ok(card.step.later);
+  apple.length = 0;
+  const res = await call('/api/me/step', { method: 'POST', token: tablet, body: { trip: card.step.trip, to: card.step.later } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    apple.map((p) => p.body.aps?.['content-state']),
+    [],
+  );
+  assert.equal((await next(phone)).card.phase, 'due');
 });

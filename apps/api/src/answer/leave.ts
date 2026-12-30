@@ -317,15 +317,20 @@ export function departures(f: LeaveInput, untilMs: number, anchor?: { svc: strin
     const chosen = chosenMs !== undefined && chosenMs > f.nowMs ? chosenMs : undefined;
     const onTime =
       latestBoard !== null && latestBoard - headwayMs(f.graph, leg.svc, latestBoard - headwayMs(f.graph, leg.svc, latestBoard)) >= ready;
-    const lined = chosen === undefined && onTime && !t;
-    const around = chosen ?? (lined ? latestBoard! : undefined);
-    const buses = departuresFrom(f.graph, sb, leg.svc, {
-      now: f.nowMs,
-      from,
-      until: untilMs,
-      max: MAX_DEPARTURES,
-      ...(around !== undefined ? { around } : {}),
-    });
+    let lined = onTime && !t;
+    const schedule = (around?: number) =>
+      departuresFrom(f.graph, sb, leg.svc, {
+        now: f.nowMs,
+        from,
+        until: untilMs,
+        max: MAX_DEPARTURES,
+        ...(around !== undefined ? { around } : {}),
+      });
+    let buses = schedule(lined ? latestBoard! : undefined);
+    if (chosen !== undefined && !sb.live.length && !buses.some((d) => !d.partial && isoSeconds(d.earliest) === anchor?.board)) {
+      lined = false;
+      buses = schedule(chosen);
+    }
     let prev: number | null = null;
     for (const d of buses) {
       if (d.earliest === prev) continue;

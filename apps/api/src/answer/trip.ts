@@ -195,17 +195,24 @@ export interface TripRecord {
   label?: string;
 }
 
+type SavedStep = StepTarget & { selected?: true };
+
 export interface DayRecord {
   date: string;
   trips: Record<string, TripRecord>;
   plans?: Record<string, Plan>;
-  steps?: Record<string, StepTarget>;
+  steps?: Record<string, SavedStep>;
   revs?: Record<string, number>;
   watch?: number;
 }
 
-export function legacyDeparture(plan: Plan | undefined, target: StepTarget | undefined, nowMs: number) {
-  if (!plan?.board || !target || plan.seen || plan.alternatives) return null;
+export function selectedStep(day: DayRecord | null, key: string) {
+  const step = day?.steps?.[key];
+  return step?.selected ? step : undefined;
+}
+
+export function legacyDeparture(plan: Plan | undefined, target: SavedStep | undefined, nowMs: number) {
+  if (!plan?.board || !target || target.selected || plan.seen || plan.alternatives) return null;
   if ((plan.route ?? plan.svc) !== target.svc || plan.stopCode !== target.stop) return null;
   const board = Date.parse(plan.board);
   if (board <= nowMs || (plan.leave && Date.parse(plan.leave) <= nowMs)) return null;

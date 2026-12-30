@@ -303,7 +303,7 @@ export function candidateStops(graph: Graph, input: ResolveInput, opts: { any?: 
     const place = (c: C): { tier: number; s: number } | null => {
       const paid = legsFrom(c.stop).filter((l) => isPublic(graph, l.svc));
       const publicOnly = paid.length ? { tier: PUBLIC_ONLY, s: likelyTripS(graph, input, walkTo(c), paid, nowMs) } : null;
-      const legs = stops.some((a) => sameBuses(c, a)) ? [] : free(c);
+      const legs = c.stop.code !== input.step?.target?.stop && stops.some((a) => sameBuses(c, a)) ? [] : free(c);
       if (!legs.length) return publicOnly;
       const tiers = legs.map(sure);
       const tier = Math.min(...tiers);
@@ -320,7 +320,7 @@ export function candidateStops(graph: Graph, input: ResolveInput, opts: { any?: 
     const byLikely = [...placed.keys()].sort((a, b) => placed.get(a)!.tier - placed.get(b)!.tier || placed.get(a)!.s - placed.get(b)!.s);
     const shuttle = byLikely.filter((c) => placed.get(c)!.tier !== PUBLIC_ONLY);
     const nearest = shuttle.reduce<C | undefined>((n, c) => (n && walkTo(n) <= walkTo(c) ? n : c), undefined);
-    const first = (c: C) => c === nearest;
+    const first = (c: C) => c.stop.code === input.step?.target?.stop || c === nearest;
     const own = targets.filter((t) => !t.near);
     const there = (c: C) =>
       placed.get(c)!.tier === PUBLIC_ONLY ||

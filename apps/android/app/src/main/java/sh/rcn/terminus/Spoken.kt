@@ -32,7 +32,8 @@ object Spoken {
                 doubt,
             )
         }
-        val comparingBackup = withComparison && KeptCard.comparesBackup(answer)
+        val status = if (withComparison && !old) answer.journeyStatus()?.let { L.s(it) } else null
+        val quality = status ?: answer.qualityText
         if (answer.isClassPlan && !old) {
             return sentences(
                 answer.phaseText,
@@ -41,8 +42,25 @@ object Spoken {
                 },
                 answer.leaveHeadline(now),
                 answer.catchLine,
-                answer.goNowLine.takeUnless { comparingBackup },
-                answer.qualityText,
+                answer.goNowLine.takeUnless { withComparison },
+                quality,
+                doubt,
+            )
+        }
+        val journey = answer.card?.journey
+        if (!old && answer.card?.step?.moved == true && journey?.bus != null) {
+            return sentences(
+                answer.phaseText?.takeIf { withHead },
+                journey.text.title.takeIf { withHead },
+                answer.leaveText(now),
+                journey.text.walk,
+                journey.change?.let {
+                    it.changeText + " · " + L.s(R.string.compare_transfer, it.bus.svc + " " + it.bus.board, it.bus.stop)
+                },
+                journey.text.walkEnd,
+                journey.text.arrive,
+                journey.text.arriveWhere,
+                quality,
                 doubt,
             )
         }
@@ -52,14 +70,22 @@ object Spoken {
             if (answer.mode == "rest") answer.label else label(answer),
             when {
                 old -> L.s(R.string.a11y_old)
-                comparingBackup -> answer.card?.primaryDetail ?: answer.detail
+                withComparison && journey?.backup != null -> primaryDetail(answer)
                 else -> answer.detail
             },
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
-            answer.qualityText?.takeIf { !old },
+            quality.takeIf { !old },
             doubt,
         )
+    }
+
+    private fun primaryDetail(answer: NextAnswer): String {
+        answer.card?.primaryDetail?.let {
+            return it
+        }
+        val last = answer.detail.substringAfterLast(" · ")
+        return if (last.startsWith("or ") || last.startsWith("或")) answer.detail.substringBeforeLast(" · ") else answer.detail
     }
 
     private fun label(answer: NextAnswer): String {
@@ -71,7 +97,8 @@ object Spoken {
     fun countdown(answer: NextAnswer, now: Long): String? {
         val leave = answer.leaveAtMs?.takeIf { it > now && answer.card?.phase != "waiting" }
         if (leave != null) return L.s(R.string.a11y_leave_in, minutes((leave - now) / 1000))
-        val departs = answer.departsAtMs?.takeIf { it > now } ?: return null
+        val board = if (answer.card?.step?.moved == true) answer.card.journey?.boardAtMs else answer.departsAtMs
+        val departs = board?.takeIf { it > now } ?: return null
         return L.s(R.string.a11y_leaves_in, minutes((departs - now) / 1000))
     }
 

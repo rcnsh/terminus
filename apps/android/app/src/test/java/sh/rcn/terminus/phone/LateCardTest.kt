@@ -1,11 +1,14 @@
 package sh.rcn.terminus.phone
 
+import android.location.Location
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.Step
+import sh.rcn.terminus.StepPreview
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TestStrings
@@ -133,6 +136,76 @@ class LateCardTest {
         } finally {
             TestStrings.install()
         }
+        close(p.vm)
+    }
+
+    @Test
+    fun aChoiceIsVisibleOnlyOnItsTripUntilTheReplyAndNeverSavedFromThePreview() {
+        asksForACard().says(card("confirmed"))
+        val current = state.answer!!.card!!
+        val preview = StepPreview(Long.MAX_VALUE, current.journey!!, late = true)
+        val choice = current.step!!.copy(laterPreview = preview)
+        for (ok in listOf(false, true)) {
+            p.vm.step(choice, choice.later)
+            assertEquals(preview, state.stepPreview)
+            assertNull(state.choosing(Target.SavedPlace("gym")).stepPreview)
+            assertEquals("confirmed", kept())
+            assertFalse(state.answer!!.leaveLate)
+            Net.settle()
+            val request = Net.open().single { it.path == "/api/me/step" }
+            assertTrue(request.url.query.contains("previews=1"))
+            if (ok) request.says(card("updated"))
+            else {
+                request.reply.complete(Reply(500, "{}"))
+                Net.settle()
+            }
+            assertNull(state.stepPreview)
+            assertNull(state.pendingStep)
+            assertEquals(if (ok) "updated" else "confirmed", kept())
+        }
+        close(p.vm)
+    }
+
+    @Test
+    fun choosingABusStillUsesTheCardsKnownPositionAfterAMinute() {
+        val fixes = p.vm.javaClass.getDeclaredField("fixes").apply { isAccessible = true }.get(p.vm)
+        val at =
+            object : Location("test") {
+                override fun getLatitude() = 1.292
+
+                override fun getLongitude() = 103.772
+
+                override fun getTime() = System.currentTimeMillis() - 61_000
+
+                override fun hasAccuracy() = true
+
+                override fun getAccuracy() = 10f
+            }
+        fixes.javaClass.getDeclaredField("last").apply { isAccessible = true }.set(fixes, at)
+        p.vm.step(Step("class", null, null, false, "Earlier", "Later", "Best"), null)
+        Net.settle()
+        val sent = Net.open().single { it.path == "/api/me/step" }
+        assertEquals(1.292, sent.body.getDouble("lat"), 0.0001)
+        assertEquals(103.772, sent.body.getDouble("lon"), 0.0001)
+        assertEquals(89, sent.body.getInt("acc"))
+        sent.says(card("stepped"))
+        close(p.vm)
+    }
+
+    @Test
+    fun aFavouritesCardAskedForBeforeAStepDoesNotReplaceItsAnswer() {
+        val gym = Target.SavedPlace("gym")
+        p.vm.select(gym)
+        Net.settle()
+        p.cards().single().says(card("first"))
+        val old = asksForACard()
+        p.vm.step(Step("gym", null, null, false, "Earlier", "Later", "Best"), null)
+        Net.settle()
+        Net.open().single { it.path == "/api/me/step" }.says(card("stepped"))
+        old.says(card("old"))
+        assertEquals("stepped", shown(gym))
+        assertEquals("stepped", raw(gym))
+        assertFalse(state.loading)
         close(p.vm)
     }
 

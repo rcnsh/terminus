@@ -325,7 +325,7 @@ export interface ResolveInput {
   endWalkS?: number;
   endWalkByStopS?: Record<string, number>;
   destAt?: { lat: number; lon: number } | null;
-  step?: { trip: string };
+  step?: { trip: string; target: import('./answer/step.ts').StepTarget | null };
   publicBuses?: boolean;
   arrivalsFreshMs?: number;
   log?: boolean;

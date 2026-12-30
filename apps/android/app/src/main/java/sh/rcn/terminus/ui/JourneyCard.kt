@@ -3,10 +3,10 @@ package sh.rcn.terminus.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,46 +52,52 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
+import sh.rcn.terminus.journeyStatus
 
 @Composable
 internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable () -> Unit = {}) {
     val now by
-        produceState(ServerClock.now(), answer.leaveAtMs, journey.boardAtMs) {
-            while (true) {
-                value = ServerClock.now()
-                val soonest = listOfNotNull(answer.leaveAtMs, journey.boardAtMs).filter { it > value }.minOrNull()
-                delay(if (soonest != null && soonest - value < 150_000) 1_000 else 15_000)
+        key(answer.leaveAtMs, journey.boardAtMs) {
+            produceState(ServerClock.now()) {
+                while (true) {
+                    value = ServerClock.now()
+                    val soonest = listOfNotNull(answer.leaveAtMs, journey.boardAtMs).filter { it > value }.minOrNull()
+                    delay(if (soonest != null && soonest - value < 150_000) 1_000 else 15_000)
+                }
             }
         }
     Steps(answer, journey, now, KeptCard.standing(answer, now).live(journey), lead)
+}
+
+@Composable
+private fun JourneyTiming(answer: NextAnswer, journey: Journey, now: Long) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    answer.card?.estimate?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.nowPart(2).padding(top = 8.dp))
+    val timing = listOfNotNull(JourneyText.by(answer, journey, now), journey.slack).joinToString(" · ")
+    val colour = if (answer.leaveLate) MaterialTheme.colorScheme.error else muted
+    val status = answer.journeyStatus()
+    val badges: @Composable () -> Unit = {
+        status?.let { Pill(stringResource(it), if (it == R.string.journey_live) goodColor() else muted) }
+        if (!answer.isClassPlan) answer.card?.crowd?.let { Pill(it, muted) }
     }
-    if (journey.bus != null && !journey.live)
-        answer.qualityText?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.nowPart(2).padding(top = 4.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 310.dp * LocalDensity.current.fontScale
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (stacked && timing.isNotEmpty()) Text(timing, color = colour)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!stacked && timing.isNotEmpty()) Text(timing, color = colour, modifier = Modifier.weight(1f, fill = false))
+                badges()
+            }
         }
+    }
 }
 
 @Composable
 private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean, lead: @Composable () -> Unit) {
-    val late = answer.leaveLate
-    SkyHead {
-        lead()
+    SkyHead(lead = lead) {
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Text(journey.text.title, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         LeaveHead(answer, journey, now)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOfNotNull(JourneyText.by(answer, journey, now), journey.slack)
-                .joinToString(" · ")
-                .takeIf { it.isNotEmpty() }
-                ?.let {
-                    Text(it, color = if (late) MaterialTheme.colorScheme.error else muted, modifier = Modifier.weight(1f, fill = false))
-                }
-            if (live) Pill(stringResource(R.string.journey_live), goodColor())
-            if (!answer.isClassPlan) answer.card?.crowd?.let { Pill(it, muted) }
-        }
+        JourneyTiming(answer, journey, now)
     }
     SkyGround(roadFor(journey, now, live))
     RoadLine(journey, now, live)
@@ -160,13 +165,10 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean
             )
         }
     }
-    KeptCard.comparisonBackup(answer)?.let {
-        Row(Modifier.nowPart(2).padding(top = 14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_bus), contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = muted)
+    if (bus == null)
+        journey.text.backup?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.nowPart(2).padding(top = 14.dp))
         }
-    }
 }
 
 private enum class Dot {
@@ -248,7 +250,7 @@ private fun dueIn(journey: Journey, now: Long): Int = journey.boardAtMs?.let { (
 
 internal fun roadFor(journey: Journey, now: Long, live: Boolean): Road {
     val bus = journey.bus ?: return Road(shuttle = false)
-    return Road(true, RoadBus(bus.color, dueIn(journey, now).coerceAtLeast(0) / 900f, live), shuttle = false, at = now)
+    return Road.approaching(bus.color, live, journey.boardAtMs, now)
 }
 
 internal fun roadWords(stop: String, left: Int, live: Boolean): String {

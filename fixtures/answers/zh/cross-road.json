@@ -196,7 +196,19 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": null,
+    "step": {
+      "trip": "to:COM3",
+      "earlier": null,
+      "later": {
+        "svc": "A2",
+        "stop": "KR-MRT-OPP",
+        "board": "2026-08-27T01:08:00Z"
+      },
+      "moved": false,
+      "earlierLabel": "早一班",
+      "laterLabel": "晚一班",
+      "bestLabel": "最佳班次"
+    },
     "alternatives": [
       {
         "leaveAt": "2026-08-27T01:07:17Z",

@@ -161,7 +161,9 @@ internal fun MainScreen(
     val minute = minutely()
     val now = ServerClock.now()
     val date = OfflineDay.sgtDate(now)
-    val state = remember(held, date, minute) { held.withoutEarlierDay(now) }
+    var closingComparison by remember(held.generation, held.target, held.paired) { mutableStateOf<UiState?>(null) }
+    val visible = closingComparison ?: held
+    val state = remember(visible, date, minute) { visible.withoutEarlierDay(now) }
     LaunchedEffect(date, minute) { vm.dayEnded() }
     val shownCard = state.answer ?: state.fadingCard
     val old = oldNow(shownCard)
@@ -333,6 +335,12 @@ internal fun MainScreen(
                                         vm::signal,
                                         state.signalling,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
+                                        onStep = { step, target, hiding ->
+                                            val pending = vm.step(step, target)
+                                            closingComparison = state.copy(signalling = true, pendingStep = pending)
+                                            hiding.invokeOnCompletion { closingComparison = null }
+                                        },
+                                        pending = state.stepPreview,
                                         coming = shownCard.takeIf { leaving },
                                     )
                                 }

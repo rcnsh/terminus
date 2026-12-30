@@ -138,7 +138,19 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": null,
+    "step": {
+      "trip": "place:mrt",
+      "earlier": null,
+      "later": {
+        "svc": "A1",
+        "stop": "PGP",
+        "board": "2026-08-27T01:17:20Z"
+      },
+      "moved": false,
+      "earlierLabel": "早一班",
+      "laterLabel": "晚一班",
+      "bestLabel": "最佳班次"
+    },
     "alternatives": [
       {
         "leaveAt": "2026-08-27T01:12:00Z",

@@ -161,7 +161,23 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": null,
+    "step": {
+      "trip": "4:480:UTOWN",
+      "earlier": {
+        "svc": "D2",
+        "stop": "PGP",
+        "board": "2026-08-26T23:15:00Z"
+      },
+      "later": {
+        "svc": "D2",
+        "stop": "PGP",
+        "board": "2026-08-26T23:47:30Z"
+      },
+      "moved": false,
+      "earlierLabel": "Earlier bus",
+      "laterLabel": "Later bus",
+      "bestLabel": "Best bus"
+    },
     "alternatives": [
       {
         "leaveAt": "2026-08-26T23:09:40Z",

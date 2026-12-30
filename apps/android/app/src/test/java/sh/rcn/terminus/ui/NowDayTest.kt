@@ -199,13 +199,17 @@ class NowDayTest {
     fun theOpenScreenDrawsOnlyWhatIsOfTheDay() {
         val screen = File("src/main/java/sh/rcn/terminus/ui/MainScreen.kt").readText().substringAfter("internal fun MainScreen(")
         assertTrue("    held: UiState,\n" in screen.substringBefore(") {"))
-        assertEquals("drawn from what is of the day alone", 3, Regex("\\bheld\\b").findAll(screen.substringBefore("\n}\n")).count())
+        val body = screen.substringBefore("\n}\n")
+        assertEquals("only the sheet snapshot and its keys use the raw state", 5, Regex("\\bheld\\b").findAll(body).count())
+        assertEquals("drawn from what is of the day alone", 3, Regex("\\bvisible\\b").findAll(body).count())
         val start =
             listOf(
                 "val minute = minutely()",
                 "val now = ServerClock.now()",
                 "val date = OfflineDay.sgtDate(now)",
-                "val state = remember(held, date, minute) { held.withoutEarlierDay(now) }",
+                "remember(held.generation, held.target, held.paired)",
+                "val visible = closingComparison ?: held",
+                "val state = remember(visible, date, minute) { visible.withoutEarlierDay(now) }",
                 "LaunchedEffect(date, minute) { vm.dayEnded() }",
                 "whileCardShows(",
             )

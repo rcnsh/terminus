@@ -33,6 +33,15 @@ class SpokenTest {
     }
 
     @Test
+    fun selectingAnotherBusSpeaksTheChosenJourneyWithoutThePreviousRecommendation() {
+        val a = golden("place")
+        val chosen = a.copy(card = a.card!!.copy(step = a.card.step!!.copy(moved = true), title = "D2 · 09:14"), detail = "D2 at 09:14")
+        val said = Spoken.summary(true, chosen, null, before(chosen), withComparison = true, clock = clock)
+        assertFalse(said, said.contains("D2"))
+        assertTrue(said, said.contains("09:09 A1") && said.contains("PGP") && said.contains("09:10"))
+    }
+
+    @Test
     fun theComparisonKeepsAnExpiredBackupOutOfTheSpokenCard() {
         val a = golden("room").copy(refreshFailed = true)
         val now = a.card!!.alternatives.single().leaveAtMs
@@ -40,6 +49,35 @@ class SpokenTest {
         assertFalse(said, said.contains("A1"))
         assertTrue(said, said.contains("PGP") && said.contains("LT3"))
         assertTrue(Spoken.summary(true, a, null, now, clock = clock).contains("A1"))
+    }
+
+    @Test
+    fun theDistinctGoNowBusIsOnlySpokenInCompareBusesOnThePhone() {
+        for (name in listOf("class-bus", "zh/class-bus")) {
+            val a = golden(name)
+            assertTrue(Spoken.summary(true, a, null, before(a), clock = clock).contains("09:06"))
+            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
+            assertFalse(said, said.contains("09:06"))
+            assertTrue(said, said.contains("09:42"))
+        }
+    }
+
+    @Test
+    fun spokenTripsKeepTheirDirectionsAndLeaveDistinctBackupsForTheSheet() {
+        for (name in listOf("landmark", "zh/landmark", "heat-bus", "public-level", "home-headway")) {
+            val a = golden(name)
+            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
+            assertFalse(said, said.contains(a.card!!.journey!!.backup!!.svc))
+            if (name == "heat-bus") assertTrue(said, said.contains("walking 13 min"))
+        }
+    }
+
+    @Test
+    fun thePhoneSpeaksTheStaleBadgeEvenWhenTheFeedIsLive() {
+        val a = golden("plan-kept")
+        for (answer in listOf(a, a.copy(card = a.card!!.copy(kind = "trip")))) {
+            assertTrue(Spoken.summary(true, answer, null, before(answer), withComparison = true, clock = clock).contains("Stale"))
+        }
     }
 
     @Test
@@ -148,6 +186,13 @@ class SpokenTest {
             Spoken.summary(true, null, "Can't reach terminus.", 0, clock = clock),
         )
         assertFalse(Spoken.summary(true, golden("place"), null, 0, clock = clock).contains("Double tap"))
+    }
+
+    @Test
+    fun afterLeavingTheCountdownUsesTheSelectedBoardingTime() {
+        val a = golden("place")
+        val chosen = a.copy(card = a.card!!.copy(step = a.card.step!!.copy(moved = true)), departsAtMs = a.departsAtMs!! - 120_000)
+        assertEquals("Leaves in 5 minutes", Spoken.countdown(chosen, a.card.journey!!.boardAtMs!! - 300_000))
     }
 
     @Test

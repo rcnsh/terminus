@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.ui.previewing
 import sh.rcn.terminus.ui.reportReasons
 import sh.rcn.terminus.ui.withoutLocalUndo
 import sh.rcn.terminus.widget.Refresher
@@ -514,12 +515,102 @@ class AnswerTest {
     }
 
     @Test
+    fun theJourneyBadgeDescribesTheSelectedBus() {
+        for (lang in listOf("", "zh/")) {
+            assertEquals(R.string.journey_live, golden(lang + "place").journeyStatus())
+            assertEquals(R.string.journey_estimated, golden(lang + "class-bus").journeyStatus())
+            assertEquals(R.string.journey_estimated, golden(lang + "scheduled").journeyStatus())
+            assertEquals(R.string.journey_stale, golden(lang + "stale").journeyStatus())
+            assertEquals(R.string.journey_stale, golden(lang + "plan-kept").journeyStatus())
+            assertEquals(R.string.journey_stale, golden(lang + "place").copy(refreshFailed = true).journeyStatus())
+            assertEquals(R.string.no_live_data, golden(lang + "feed-down").journeyStatus())
+            assertNull(golden(lang + "class-walk").journeyStatus())
+        }
+    }
+
+    @Test
+    fun aBackupWithoutRowsIsAvailableOnlyWhileTheCardIsCurrent() {
+        val waiting = golden("home-headway")
+        assertEquals("Or D2 at ~09:06 from UTown", KeptCard.comparisonBackup(waiting))
+        for (name in listOf("class-bus", "before-first-bus", "home-headway")) assertNull(
+            name,
+            KeptCard.comparisonBackup(KeptCard.aged(golden(name))),
+        )
+    }
+
+    @Test
+    fun walkingExplanationsAreNotBusChoices() {
+        for (name in listOf("class-walk", "heat-walk", "after-last-bus")) {
+            val a = golden(name)
+            assertNotNull(a.card!!.journey!!.text.backup)
+            assertNull(KeptCard.comparisonBackup(a))
+        }
+    }
+
+    @Test
     fun theSameBusDoesNotComeBackAsABackupWhenItsLeaveTimePasses() {
         val answer = golden("room").copy(refreshFailed = true)
         val at = answer.card!!.alternatives.single().leaveAtMs
         assertFalse(KeptCard.old(answer, at))
         assertTrue(KeptCard.alternatives(answer, at).isEmpty())
         assertNull(KeptCard.comparisonBackup(answer))
+    }
+
+    @Test
+    fun aPreparedJourneyIsOnlyShownForItsOwnChoiceBeforeLeaveTime() {
+        val json = goldenJson("class-bus")
+        val card = json.getJSONObject("card")
+        val step = card.getJSONObject("step")
+        val row = card.getJSONArray("alternatives").getJSONObject(1)
+        val journey = JSONObject(card.getJSONObject("journey").toString())
+        val times = row.getJSONObject("times")
+        journey.put("bus", times.getJSONObject("bus")).put("boardAt", step.getJSONObject("later").getString("board"))
+        journey.put("leave", times.getString("leave")).put("arrive", times.getString("arrive"))
+        val preview = JSONObject().put("leaveAt", row.getString("leaveAt")).put("late", true).put("journey", journey).put("stale", true)
+        step.put("previews", JSONObject().put("later", preview).put("earlier", JSONObject()).put("recommended", preview))
+        val answer = NextAnswer.parse(json)
+        val choices = answer.card!!.step!!
+        val at = ms(row.getString("leaveAt"))
+        assertNull(choices.previewFor(choices.earlier, at - 1))
+        assertNull(choices.previewFor(null, at - 1))
+        assertNull(choices.previewFor(choices.later, at))
+        val chosen = choices.previewFor(choices.later, at - 1)!!
+        assertEquals(chosen, choices.copy(moved = true).previewFor(null, at - 1))
+        val displayed = answer.previewing(chosen)
+        assertEquals(at, displayed.leaveAtMs)
+        assertTrue(displayed.leaveLate)
+        assertEquals(R.string.journey_stale, displayed.journeyStatus())
+        assertEquals("D2", displayed.card!!.journey!!.bus!!.svc)
+        assertEquals("R2", answer.card.journey!!.bus!!.svc)
+        assertFalse(answer.leaveLate)
+        assertNull(golden("class-bus").card!!.step!!.laterPreview)
+    }
+
+    @Test
+    fun theStableListReplacesAdjacentDeparturesAndKeepsItsOwnTargetsAndDeadlines() {
+        val json = goldenJson("class-bus")
+        val card = json.getJSONObject("card")
+        val step = card.getJSONObject("step")
+        val rows = card.getJSONArray("alternatives")
+        val row = rows.getJSONObject(1)
+        val journey = JSONObject(card.getJSONObject("journey").toString())
+        val times = row.getJSONObject("times")
+        val target = step.remove("later") as JSONObject
+        journey.put("bus", times.getJSONObject("bus")).put("boardAt", target.getString("board"))
+        journey.put("leave", times.getString("leave")).put("arrive", times.getString("arrive"))
+        val preview = JSONObject().put("leaveAt", row.getString("leaveAt")).put("late", true).put("journey", journey)
+        card.put("alternatives", org.json.JSONArray().put(rows.getJSONObject(0)))
+        step.put("options", org.json.JSONArray().put(row.put("target", target).put("preview", preview)).put(JSONObject()))
+        val answer = NextAnswer.parse(json)
+        val choices = answer.card!!.step!!
+        val at = ms(row.getString("leaveAt"))
+        val extra = KeptCard.alternatives(answer, at - 1).single()
+        val to = choices.targetFor(extra)
+        assertEquals(StepTarget.parse(target), to)
+        assertEquals(at, choices.previewFor(to, at - 1)!!.leaveAtMs)
+        assertNull(choices.previewFor(to, at))
+        assertTrue(KeptCard.alternatives(answer, at).isEmpty())
+        assertEquals(listOf(extra), answer.card.alternatives)
     }
 
     @Test
@@ -541,6 +632,24 @@ class AnswerTest {
         assertEquals(listOf("Leave later · ~09:44"), KeptCard.alternatives(answer, first).map { it.leave })
         assertTrue(KeptCard.alternatives(answer, first + 720_000).isEmpty())
         assertEquals(2, answer.card!!.alternatives.size)
+    }
+
+    @Test
+    fun comparisonTargetsFollowDirectionAndResetAtTheRecommendation() {
+        val json = goldenJson("class-bus")
+        val card = json.getJSONObject("card")
+        val rows = card.getJSONArray("alternatives")
+        val step = card.getJSONObject("step")
+        step.put("moved", true)
+        rows.getJSONObject(0).getJSONObject("times").put("recommended", true)
+        val parsed = NextAnswer.parse(json).card!!
+        val choice = parsed.step!!
+        assertTrue(parsed.alternatives.first().times!!.recommended)
+        assertFalse(parsed.alternatives.last().times!!.recommended)
+        assertEquals(choice.earlier, choice.targetFor(parsed.alternatives.first()))
+        assertEquals(choice.later, choice.targetFor(parsed.alternatives.last()))
+        assertNull(choice.targetFor(parsed.alternatives.first().copy(times = null)))
+        assertNull(choice.copy(later = null).targetFor(parsed.alternatives.last()))
     }
 
     @Test

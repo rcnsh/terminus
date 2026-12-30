@@ -61,6 +61,9 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SessionState
+import sh.rcn.terminus.Step
+import sh.rcn.terminus.StepPreview
+import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TokenNotKept
@@ -73,8 +76,11 @@ import sh.rcn.terminus.hour12
 import sh.rcn.terminus.isNewer
 import sh.rcn.terminus.onceTaken
 import sh.rcn.terminus.widget.Refresher
+import sh.rcn.terminus.widget.WidgetModes
 import sh.rcn.terminus.widget.forgetWidgets
 import sh.rcn.terminus.widget.redrawWidgets
+
+data class PendingStep(val target: Target, val trip: String, val preview: StepPreview)
 
 data class UiState(
     val paired: Boolean = false,
@@ -118,10 +124,14 @@ data class UiState(
     val removed: TodayNote? = null,
     val presses: List<Press> = emptyList(),
     val signalling: Boolean = false,
+    val pendingStep: PendingStep? = null,
     val updateRequired: Boolean = false,
 ) {
     val answer: NextAnswer?
         get() = answers[target]
+
+    val stepPreview: StepPreview?
+        get() = pendingStep?.takeIf { signalling && it.target == target && it.trip == answer?.card?.step?.trip }?.preview
 
     val fadingCard: NextAnswer?
         get() = leavingCard.takeIf { answer == null }
@@ -662,7 +672,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         firstScreen = true
         doubted.clear()
         dropSecondAsks()
-        _state.update { it.copy(loading = false, nearbyLoading = false, signalling = false, reportSending = false) }
+        _state.update { it.copy(loading = false, nearbyLoading = false, signalling = false, pendingStep = null, reportSending = false) }
     }
 
     private suspend fun rejected(e: ApiError, token: String): Boolean = e.status == 401 && Session.rejected(getApplication(), token)
@@ -727,9 +737,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return store.isNewest(place, token).also { store.failed(place, token) }
     }
 
+    fun step(step: Step, to: StepTarget?): PendingStep? {
+        val token = store.token ?: return null
+        val state = _state.value
+        if (state.signalling) return null
+        val pending = step.previewFor(to, ServerClock.now())?.let { PendingStep(state.target, step.trip, it) }
+        send(token, state.target, pending = pending) { api, _ -> api.step(step, to, fixes.known()) }
+        return pending
+    }
+
     private fun send(
         token: String,
         target: Target,
+        pending: PendingStep? = null,
         taken: () -> Unit = {},
         fails: () -> Boolean = { true },
         call: suspend (Api, Application) -> org.json.JSONObject,
@@ -738,7 +758,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dropSecondAsks()
         val press = order.asked()
         val lang = L.header()
-        _state.update { it.copy(signalling = true, error = null) }
+        _state.update { it.copy(signalling = true, pendingStep = pending, error = null) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
             try {
@@ -746,14 +766,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val now = System.currentTimeMillis()
                 val plan = target == Target.Plan
                 if (!order.pressTakes(target, press)) {
-                    _state.update { it.copy(signalling = false) }
+                    _state.update { it.copy(signalling = false, pendingStep = null) }
                     askPlan(token)
                     return@launch newList()
                 }
                 val answer =
                     (if (plan) store.saveAnswer(json, now, sentWith = token) else NextAnswer.parse(json))
                         ?: run {
-                            _state.update { it.copy(signalling = false) }
+                            _state.update { it.copy(signalling = false, pendingStep = null) }
                             return@launch
                         }
                 if (plan) Refresher.scheduleNext(ctx, answer, now)
@@ -761,27 +781,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update {
                     it.copy(
                         signalling = false,
+                        pendingStep = null,
                         answers = it.answers + (target to answer),
                         rawAnswers = it.rawAnswers + (target to json.toString()),
                         fetchedAt = now,
                     )
                 }
                 if (lang != L.header()) if (plan) askPlan(token) else load(restart = true, waiting = false)
-                if (plan) {
-                    newList()
-                    redrawLater(ctx)
-                }
+                if (plan) newList()
+                redrawLater(ctx) { if (!plan && lang == L.header()) WidgetModes.applyChoice(ctx, target, token, json) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
                 if (rejected(e, token)) return@launch
                 val matters = fails()
-                _state.update { it.copy(signalling = false, error = e.message.takeIf { matters }) }
+                _state.update { it.copy(signalling = false, pendingStep = null, error = e.message.takeIf { matters }) }
             } catch (e: ParseError) {
-                _state.update { it.copy(signalling = false, error = L.s(R.string.unexpected_answer)) }
+                _state.update { it.copy(signalling = false, pendingStep = null, error = L.s(R.string.unexpected_answer)) }
             } catch (e: Exception) {
                 val matters = fails()
-                _state.update { it.copy(signalling = false, error = if (matters) L.s(R.string.offline) else null) }
+                _state.update { it.copy(signalling = false, pendingStep = null, error = if (matters) L.s(R.string.offline) else null) }
             }
         }
     }
@@ -912,7 +931,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadDay()
     }
 
-    private fun loadDay() = loadDay(Locator.lastKnown(getApplication(), maxAgeMs = 60_000)?.let(Locator::fixOf))
+    private fun loadDay() = loadDay(fixes.known())
 
     private fun loadDay(place: Fix?) {
         val token = store.token ?: return
@@ -1025,9 +1044,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         redrawLater(getApplication())
     }
 
-    private fun redrawLater(ctx: Application) {
+    private fun redrawLater(ctx: Application, before: suspend () -> Unit = {}) {
         viewModelScope.launch {
             try {
+                before()
                 redrawWidgets(ctx)
             } catch (e: CancellationException) {
                 throw e

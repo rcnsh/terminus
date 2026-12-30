@@ -130,7 +130,8 @@ export class Trip {
     const fresh = (key: string) => typeof u.basis?.[key] === 'number' && tripRev(next, key) === u.basis[key];
     const plansIn = Object.entries(u.plans ?? {}).filter(([key]) => fresh(key));
     for (const [key, plan] of Object.entries(u.retire ?? {})) {
-      if (!fresh(key) || !next.steps?.[key] || !next.plans?.[key] || Object.hasOwn(u.plans ?? {}, key)) continue;
+      if (!fresh(key) || !next.steps?.[key] || next.steps[key].selected || !next.plans?.[key] || Object.hasOwn(u.plans ?? {}, key))
+        continue;
       delete next.steps[key];
       if (plan) next.plans[key] = plan;
       else delete next.plans[key];
@@ -146,7 +147,7 @@ export class Trip {
     if (plansIn.length) {
       const plans = { ...next.plans };
       for (const [key, plan] of plansIn) {
-        if (next.steps) delete next.steps[key];
+        if (next.steps && !next.steps[key]?.selected) delete next.steps[key];
         if (plan) plans[key] = plan;
         else delete plans[key];
         bump(next, key);
@@ -156,8 +157,13 @@ export class Trip {
     }
     for (const [key, step] of Object.entries(u.steps ?? {})) {
       const steps = { ...next.steps };
-      if (step && !(key in steps) && Object.keys(steps).length >= STEP.maxTrips) continue;
-      if (step) steps[key] = step;
+      if (step && !(key in steps) && Object.keys(steps).length >= STEP.maxTrips) {
+        const expired = Object.keys(steps).find((trip) => Date.parse(steps[trip].board) <= Date.now());
+        if (!expired) continue;
+        delete steps[expired];
+        bump(next, expired);
+      }
+      if (step) steps[key] = { ...step, selected: true };
       else delete steps[key];
       next.steps = steps;
       if (next.plans?.[key]) {
@@ -292,7 +298,7 @@ export class Trip {
     if (stale) return soon;
     const tripKey = card?.key ?? null;
     const chosen = choicesOf(day, tripKey);
-    if (tripKey && revs.has(tripKey)) chosen.step = JSON.stringify(null);
+    if (tripKey && revs.has(tripKey) && !day?.steps?.[tripKey]?.selected) chosen.step = JSON.stringify(null);
     let crossed = false;
     const note = (now: Pushed, sent: 'nudge' | 'live' | 'nothing') =>
       this.state.blockConcurrencyWhile(async () => {
@@ -493,7 +499,7 @@ export class Trip {
   private async putPlan(date: string, key: string, plan: Plan | null, rev: number): Promise<number | null> {
     const next = today(await this.storedDay(), date);
     if (tripRev(next, key) !== rev) return null;
-    if (next.steps) delete next.steps[key];
+    if (next.steps && !next.steps[key]?.selected) delete next.steps[key];
     if (plan) next.plans = newest({ ...next.plans, [key]: plan }, MAX_DAY_PLANS);
     else if (next.plans) delete next.plans[key];
     const r = bump(next, key);

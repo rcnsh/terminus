@@ -3,7 +3,7 @@ import { STEP, WALK } from '../config.ts';
 import { getArrivals } from '../feeds/fms.ts';
 import { getPublicArrivals } from '../feeds/lta.ts';
 import { publicCodeOf, shuttleCalls, svcName } from './public.ts';
-import { blankAnswer, buildAnswer, shortStop } from './format.ts';
+import { blankAnswer, buildAnswer, isoSeconds, shortStop } from './format.ts';
 import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pickAlt, scoreOptions, wholeWalk } from './resolve.ts';
 import { logAnswer } from '../ops/analytics.ts';
 import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, splitWindow } from './leave.ts';
@@ -167,20 +167,28 @@ export function withSteps(
   step: NonNullable<ResolveInput['step']>,
   walking: boolean,
   nowMs: number,
-): Pick<Answer, 'steps' | 'comparisons'> {
+): Pick<Answer, 'steps' | 'comparisons' | 'leave'> {
   const firstMs = answer.departsAt ? Date.parse(answer.departsAt) : nowMs;
   const lastArriveMs = f.arriveBy ? latestArrival(f.arriveBy.atMs) : null;
   const until = lastArriveMs ?? Math.max(firstMs, nowMs) + STEP.laterMaxS * 1000 + STEP_WALK_MS;
-  const all = departures(f, until);
+  const all = departures(f, until, step.target);
   const best = f.options[0];
   const headline = !walking && best && answer.departsAt ? departureOf(all, best) : null;
   const leave = answer.leave && !f.arriveBy && headline ? { ...answer.leave, bus: headline.bus } : answer.leave;
   const own = leave ? (leave.svc ? leave : null) : headline;
-  const result = stepFrom({ trip: step.trip, own, all, lastArriveMs, nowMs });
+  const result = stepFrom({ ...step, own, all, lastArriveMs, nowMs });
   if (!('comparisons' in result)) return result;
   const alt = answer.altBus && pickAlt(f.options);
   const alternate = alt ? departureOf(all, alt) : null;
-  return { ...result, comparisons: { ...result.comparisons, headline, alternate } };
+  const { steps, comparisons, selected } = result;
+  const options = { steps, comparisons: { ...comparisons, headline, alternate } };
+  if (!selected) return options;
+  const { bus: _bus, ...picked } = selected;
+  if (f.arriveBy && picked.endWalkS && picked.arrive) {
+    picked.arrive = isoSeconds(Date.parse(picked.arrive) + picked.endWalkS * 1000);
+    delete picked.endWalkS;
+  }
+  return { ...options, leave: picked };
 }
 
 const STEP_WALK_MS = 30 * 60_000;

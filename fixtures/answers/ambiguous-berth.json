@@ -168,7 +168,19 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": null,
+    "step": {
+      "trip": "to:UTOWN",
+      "earlier": null,
+      "later": {
+        "svc": "D2",
+        "stop": "COM3",
+        "board": "2026-08-27T01:13:00Z"
+      },
+      "moved": false,
+      "earlierLabel": "Earlier bus",
+      "laterLabel": "Later bus",
+      "bestLabel": "Best bus"
+    },
     "alternatives": [
       {
         "leaveAt": "2026-08-27T01:13:00Z",

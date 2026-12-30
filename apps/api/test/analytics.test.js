@@ -56,9 +56,9 @@ test('an answer is counted by its quality alone, wherever it was asked from', as
 
 test('a signal and a step leave no row of what was pressed', async () => {
   const { ae, call, cookie } = await setup();
-  const { steps } = await (await call('/api/me/next', { cookie })).json();
+  const { card } = await (await call('/api/me/next', { cookie })).json();
   for (const [path, body] of [
-    ['/api/me/step', { trip: steps.trip, to: steps.later, dir: 'later' }],
+    ['/api/me/step', { trip: card.step.trip, to: card.step.later, dir: 'later' }],
     ['/api/me/signal', { kind: 'skipped' }],
     ['/api/me/signal', { kind: 'away' }],
   ]) {

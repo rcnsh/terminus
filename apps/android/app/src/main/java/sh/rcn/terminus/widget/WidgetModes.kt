@@ -350,6 +350,24 @@ object WidgetModes {
         return due(chosen(ctx, now), now, staleOnly = false).isNotEmpty()
     }
 
+    suspend fun applyChoice(ctx: Context, target: Target, token: String, json: JSONObject) {
+        val dest =
+            when (target) {
+                is Target.SavedPlace -> Destinations.placeId(target.key)
+                is Target.Code -> Destinations.stopId(target.code)
+                Target.Plan -> return
+            }
+        for (widget in chosen(ctx, System.currentTimeMillis())) {
+            if (widget.mode.id == dest) applyChoice(ctx, widget.id, widget.mode, token, json)
+        }
+        armChosen(ctx)
+    }
+
+    internal suspend fun applyChoice(ctx: Context, id: GlanceId, mode: Mode, token: String, json: JSONObject) {
+        val prefs = getAppWidgetState(ctx, PreferencesGlanceStateDefinition, id)
+        if (prefs[MODE] == mode.id) record(ctx, id, mode, token, ask(prefs), Result.success(json))
+    }
+
     suspend fun refreshChosen(ctx: Context, staleOnly: Boolean = false) {
         val now = System.currentTimeMillis()
         for ((_, same) in due(chosen(ctx, now), now, staleOnly).groupBy { it.mode.id }) {

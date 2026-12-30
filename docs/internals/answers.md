@@ -75,7 +75,8 @@ Picking stops is a prediction made **before** any board arrives.
 walk. It estimates which boards are worth asking for. A bus actually
 pulling in can reverse the order.
 
-- Keep the stop the person is standing at or the nearest one.
+- Keep the stop of a chosen bus and the one the person is standing at,
+  or the nearest. This helps the recommendation survive the walk there.
 - Prefer shuttles running when the rider needs them, then those running
   now, then ones near opening or closing. A public-only stop comes
   before an out-of-hours shuttle stop. Use likely duration within a group.
@@ -159,8 +160,9 @@ windows without a gap. At 06:30 a service opening at 07:15 can still
 get someone to an 08:00 class. Do not spend the wait until opening as
 if the person had to stand at the stop all that time.
 
-IDs distinguish passes by the same plate, and number guesses from
-their anchor. That lets [Compare buses](trips.md#earlier-and-later)
+A selected departure anchors neighbouring estimates even after live
+times run out. IDs distinguish passes by the same plate, and number
+guesses from their anchor. That lets the [step controls](trips.md)
 find the card's bus among alternatives without needing a second board.
 
 ### Where the gaps come from

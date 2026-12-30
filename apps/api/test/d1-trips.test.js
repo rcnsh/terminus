@@ -53,7 +53,7 @@ const ROUTES = [
   { method: 'GET', path: '/api/me/day', trips: 1, statements: 1, copies: 1 },
   { method: 'GET', path: '/api/me/next', trips: 1, statements: 1, copies: 1 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'skipped' }, trips: 1, statements: 1 },
-  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 1, statements: 1, copies: 1 },
+  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 1, statements: 1 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },
   { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 2 },
 ];

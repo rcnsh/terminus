@@ -280,7 +280,23 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": null,
+    "step": {
+      "trip": "4:600:CG",
+      "earlier": {
+        "svc": "R2",
+        "stop": "PGP",
+        "board": "2026-08-27T01:18:00Z"
+      },
+      "later": {
+        "svc": "A1",
+        "stop": "PGP",
+        "board": "2026-08-27T01:31:00Z"
+      },
+      "moved": false,
+      "earlierLabel": "Earlier bus",
+      "laterLabel": "Later bus",
+      "bestLabel": "Best bus"
+    },
     "alternatives": [
       {
         "leaveAt": "2026-08-27T01:12:40Z",

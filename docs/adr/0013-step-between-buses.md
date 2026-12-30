@@ -7,5 +7,6 @@ in the room gives them time to choose.
 
 The server sends [earlier and later options](../internals/trips.md#earlier-and-later)
 with the recommendation. Comparing times must leave the recommended
-journey and its alerts unchanged. Later can mean up to
+journey and its alerts unchanged. Only an explicit choice changes the
+plan and its alerts across devices. Later can mean up to
 20 minutes late for class or an hour after the best bus for other trips.

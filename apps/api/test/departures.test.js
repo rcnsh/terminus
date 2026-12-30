@@ -165,9 +165,8 @@ test('a departure is known by its identity, not by which object it is: a copy is
 
   const later = withSteps({ departsAt, leave: null }, f, { trip: 'to:UTOWN', target: null }, false, now).steps.later;
   const s = withSteps({ departsAt, leave: null }, f, { trip: 'to:UTOWN', target: later }, false, now);
-  assert.deepEqual(s.steps.later, later);
-  assert.ok(!('leave' in s), 'comparing a bus cannot replace the recommendation');
-  assert.ok(!('bus' in later));
+  assert.equal(s.leave.board, later.board);
+  assert.ok(!('bus' in s.leave), `a chosen bus sent back carries no identity on the leave-by: ${Object.keys(s.leave).join()}`);
 });
 
 test('a bus the feed lists twice is two departures, each its own, and so are the estimates after it', () => {
@@ -249,15 +248,18 @@ test("a trip's second bus a day or more ahead is looked for from when the first 
   );
 });
 
-test('with no live times, an old target never replaces the next estimate as the clock advances', () => {
+test('with no live times and no class, a bus chosen with "Later" stays chosen as the card\'s own bus comes up to it', () => {
+  const answerAt = (now, target) => {
+    const { f, departsAt } = cardAt(now);
+    const leave = leaveBy(f);
+    return { leave, ...withSteps({ departsAt, leave }, f, { trip: 'to:UTOWN', target }, false, now) };
+  };
   const now = at('2026-08-27T10:00');
-  const target = { svc: 'D2', stop: 'PGP', board: new Date(now + 1800_000).toISOString() };
+  const later = answerAt(now, null).steps.later;
   for (const s of [5, 60, 120]) {
-    const ms = now + s * 1000;
-    const { f, departsAt } = cardAt(ms);
-    const answer = { departsAt, leave: leaveBy(f) };
-    const alternatives = (step) => withSteps(answer, f, step, false, ms);
-    assert.deepEqual(alternatives({ trip: 'to:UTOWN', target }), alternatives({ trip: 'to:UTOWN' }));
+    const a = answerAt(now + s * 1000, later);
+    assert.equal(a.leave.board, later.board, `${s} s on: still the bus chosen`);
+    assert.ok(a.steps.moved && a.steps.earlier, `${s} s on: "Best bus" and a bus before it`);
   }
 });
 

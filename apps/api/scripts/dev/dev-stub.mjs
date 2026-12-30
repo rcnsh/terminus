@@ -11,6 +11,7 @@ import { ensureRecorder, inWindow, nextOpen, serviceDate } from '../../src/map/t
 import { ACCOUNT_TTL, SESSION_COOKIE as DEV_COOKIE, openSession, sessionCookie } from '../../src/accounts/accounts.ts';
 import { API_VERSION } from '../../src/openapi.ts';
 import { makeD1, makeEmail } from '../../test/_d1.mjs';
+import { stubShuttle } from './stub-arrivals.mjs';
 import { fakeAeRows, seedAdmin } from './stub-admin.mjs';
 import { FIXED_CODES, RIDER, makeCode, makeSetup, makeTicket, riderProfile, seedCodes, setupAsked } from './stub-setups.mjs';
 import { shellHashes } from '../deploy/shell.mjs';
@@ -30,7 +31,6 @@ const servingStop = new Map();
 for (const [svc, seq] of Object.entries(graph.routes))
   for (const code of new Set(seq)) servingStop.set(code, [...(servingStop.get(code) ?? []), svc]);
 
-const crowds = ['low', 'medium', 'high'];
 const pub = (await import('../../data/public.json', { with: { type: 'json' } })).default;
 const ltaToGraph = new Map([...Object.entries(pub.merged), ...pub.stops.map((s) => [s.code, s.code])]);
 const publicAt = (ltaCode) => {
@@ -109,14 +109,8 @@ async function feed(input, init = {}) {
   if (url.includes('bus-proxy')) {
     const stop = JSON.parse(init.body ?? '{}').busstopname;
     countFeed('arrivals', stop);
-    const nowMin = stubNow() / 60_000;
-    const shuttles = (servingStop.get(stop) ?? [])
-      .filter((svc) => running(svc))
-      .map((svc, i) => {
-        const offset = (svc.charCodeAt(0) * 7 + i * 5) % 12;
-        const eta = Math.max(1, Math.round((((offset - nowMin) % 12) + 12) % 12) + 1);
-        return { name: svc, arrivalTime: String(eta), nextArrivalTime: String(eta + 12), passengers: crowds[(eta + i) % 3] };
-      });
+    const now = stubNow();
+    const shuttles = (servingStop.get(stop) ?? []).filter((svc) => running(svc)).map((svc, i) => stubShuttle(svc, i, now));
     return Response.json(shuttlePayload(shuttles));
   }
   if (url.includes('/analytics_engine/sql')) return Response.json({ data: fakeAeRows(String(init.body ?? ''), stubNow()) ?? [] });

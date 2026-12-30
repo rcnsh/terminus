@@ -283,7 +283,7 @@ The plan's bus left without the user on it.
 The plan's bus has left and nothing says whether the user caught it.
 
 **Compare buses**:
-See when an earlier or later bus would get you there without changing the recommendation.
+See when an earlier or later bus would get you there. Choose one to change the plan for this trip.
 
 **Not going**:
 The user's choice to skip one trip today.

@@ -1,7 +1,8 @@
-import type { Arrival, Boarding, BusLeg, Crowd, Dest, MeAnswer, Quality } from '../types.ts';
+import type { Arrival, Boarding, BusLeg, Crowd, Dest, Leave, MeAnswer, Quality } from '../types.ts';
 import { clockAt, slackText } from '../clock.ts';
 import { type Plan, type Phase, type Ride, type TripRecord, isHomeKey, offStop, rideOf } from './trip.ts';
 import { type Change, DUE_MS, LEAVE_GAP_MS } from './phase.ts';
+import { comparisonDepartures, targetOf, type StepTarget } from './step.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { targetStops } from './landmarks.ts';
@@ -18,9 +19,29 @@ export interface CardAction {
   trip: string;
 }
 
+interface StepPreview {
+  leaveAt: string;
+  journey: Journey;
+  late: boolean;
+  stale?: true;
+}
+
+export interface CardStep {
+  previews?: Partial<Record<'earlier' | 'later' | 'recommended', StepPreview>>;
+  options?: (BusAlternative & { target: StepTarget; preview?: StepPreview })[];
+  trip: string;
+  earlier: StepTarget | null;
+  later: StepTarget | null;
+  moved: boolean;
+  earlierLabel: string;
+  laterLabel: string;
+  bestLabel: string;
+}
+
 export interface BusAlternative {
   times: {
     earlier: boolean;
+    recommended?: true;
     backup: boolean;
     leave: string;
     walk: string | null;
@@ -143,7 +164,7 @@ export interface Card {
   h12: boolean;
   journey: Journey | null;
   upcoming: Upcoming | null;
-  step: null;
+  step: CardStep | null;
   alternatives?: BusAlternative[];
   primaryDetail?: string;
 }
@@ -188,6 +209,7 @@ export function cardFor(
   trip: TripView = { key: null, phase: 'idle' },
   feedDownSince: number | null = null,
   nowMs = Date.parse(a.asOf),
+  previews = false,
 ): Card {
   const card = baseCard(a, h12);
   const l = busToCatch(a);
@@ -196,6 +218,40 @@ export function cardFor(
   const notice = feedDownSince !== null && QUALITY[a.quality] ? m().feedDown(clockAt(feedDownSince, h12)) : null;
   const journey = journeyOf(a, card, h12, trip.phase, nowMs);
   const alternatives = alternativesOf(a, card, trip, h12, nowMs);
+  const step = stepOf(a, card.kind, trip, previews);
+  if (step && previews && a.comparisons) {
+    const comparisons = a.comparisons;
+    const headline = card.kind === 'trip' && comparisons.recommended && comparisons.recommended === comparisons.headline ? a.bus : null;
+    const display = (leave: Leave) =>
+      headline && leave === comparisons.recommended ? { ...leave, board: headline.board, arrive: headline.arrive } : leave;
+    const prepare = (leave: Leave): StepPreview | null => {
+      if (trip.phase === 'waiting' || !leave.board || !leave.arrive || Date.parse(leave.at) <= nowMs) return null;
+      const option = { ...a, leave, bus: null, altBus: null, endWalk: undefined };
+      const preview = journeyOf(option, card, h12, trip.phase, nowMs);
+      if (!preview?.bus) return null;
+      const arrival = Date.parse(leave.arrive) + (leave.endWalkS ?? 0) * 1000;
+      const late = card.kind === 'class' && !!a.timing && arrival > Date.parse(a.timing.classAt);
+      return { leaveAt: leave.at, journey: preview, late, stale: leave.stale };
+    };
+    const choices: CardStep['previews'] = {};
+    for (const key of ['earlier', 'later', 'recommended'] as const) {
+      const leave = a.comparisons[key];
+      if (!leave) continue;
+      if (key !== 'recommended' && (!step[key] || leave === a.comparisons.recommended)) continue;
+      const prepared = prepare(display(leave));
+      if (prepared) choices[key] = prepared;
+    }
+    const options = comparisonDepartures(comparisons).flatMap((leave) => {
+      const target = targetOf(leave);
+      const shown = display(leave);
+      const row = alternativesOf(a, card, trip, h12, nowMs, { leave, shown })?.[0];
+      if (!target || !row) return [];
+      const adjacent = leave === comparisons.earlier || leave === comparisons.later || leave === comparisons.recommended;
+      return [{ ...row, target, preview: adjacent ? undefined : (prepare(leave) ?? undefined) }];
+    });
+    if (options.length) step.options = options;
+    step.previews = choices;
+  }
   const primaryDetail = a.comparisons?.primaryDetail;
   return {
     ...card,
@@ -206,7 +262,7 @@ export function cardFor(
     ...(journey?.live && journey.bus && !journey.bus.paid && !journey.change?.bus.paid ? { fromNus: true as const } : {}),
     reasons: reasonsOf(a, card.kind, journey, trip.phase),
     upcoming: a.upcoming ?? null,
-    step: null,
+    step,
     alternatives,
     primaryDetail:
       primaryDetail &&
@@ -240,26 +296,45 @@ export function reasonsOf(a: MeAnswer, kind: CardKind, journey: Journey | null, 
 
 export function titleOf(a: MeAnswer, h12: boolean): string {
   const l = busToCatch(a);
-  if (l?.stale && l.svc && l.board) return `${named({ svc: l.svc, paid: l.paid })} · ${m().approx(clockAt(Date.parse(l.board), h12))}`;
+  if (l?.svc && l.board && (l.stale || a.steps?.moved))
+    return `${named({ svc: l.svc, paid: l.paid })} · ${approx(roughLeave(l), clockAt(Date.parse(l.board), h12))}`;
   if (!timedAt(a)) return a.label;
   return `${a.label.split(' · ')[0]} · ${approx(roughly(a), clockAt(Date.parse(a.departsAt!), h12))}`;
 }
 
-function alternativesOf(a: MeAnswer, card: BaseCard, trip: TripView, h12: boolean, nowMs: number): BusAlternative[] | undefined {
+function stepOf(a: MeAnswer, kind: CardKind, trip: TripView, previews: boolean): CardStep | null {
+  const s = a.steps;
+  if (!s || !(a.leave ? a.leave.svc : a.bus) || (kind !== 'class' && kind !== 'trip')) return null;
+  const chosenAtStop = previews && s.moved && trip.phase === 'waiting';
+  if (!chosenAtStop && trip.phase !== 'idle' && trip.phase !== 'due' && trip.phase !== 'heading') return null;
+  if (trip.gone || trip.rec) return null;
+  if (trip.phase === 'heading' && !s.later && !s.moved) return null;
+  const earlier = trip.phase === 'heading' ? null : s.earlier;
+  return { ...s, earlier, earlierLabel: m().earlierBus, laterLabel: m().laterBus, bestLabel: m().bestBus };
+}
+
+function alternativesOf(
+  a: MeAnswer,
+  card: BaseCard,
+  trip: TripView,
+  h12: boolean,
+  nowMs: number,
+  option?: { leave: Leave; shown: Leave },
+): BusAlternative[] | undefined {
   const { kind } = card;
   if (!a.comparisons || !(a.leave ? a.leave.svc : a.bus) || (kind !== 'class' && kind !== 'trip')) return;
-  if (trip.phase !== 'idle' && trip.phase !== 'due' && trip.phase !== 'heading') return;
+  if (!option && trip.phase !== 'idle' && trip.phase !== 'due' && trip.phase !== 'heading') return;
   if (trip.gone || trip.rec) return;
   const rows: BusAlternative[] = [];
   const other = backupLeg(a, card);
   const backup = other && (other === a.bus ? a.comparisons.headline : a.comparisons.alternate);
   const main = a.leave?.at ? Date.parse(a.leave.at) : nowMs;
   const classAt = kind === 'class' && a.timing ? Date.parse(a.timing.classAt) : null;
-  for (const direction of ['earlier', 'later'] as const) {
-    const l = a.comparisons[direction];
+  for (const departure of option ? [option.leave] : [a.comparisons.earlier, a.comparisons.later]) {
+    const l = option?.shown ?? departure;
     if (!l?.svc || !l.stop || !l.board || !l.arrive) continue;
     const leave = Date.parse(l.at);
-    const earlier = direction === 'earlier';
+    const earlier = option ? leave < main : l === a.comparisons.earlier;
     if (leave < nowMs || (earlier ? trip.phase === 'heading' || leave >= main : leave <= main)) continue;
     const at = (ms: number) => approx(roughLeave(l), clockAt(ms, h12));
     const arrive = Date.parse(l.arrive) + (l.endWalkS ?? 0) * 1000;
@@ -282,7 +357,8 @@ function alternativesOf(a: MeAnswer, card: BaseCard, trip: TripView, h12: boolea
     const off = l.off ?? (walk ? (l.toStop ?? (a.dest && stopName(targetStops(a.dest.to).to))) : null);
     const times = {
       earlier,
-      backup: l === backup,
+      ...(departure === a.comparisons.recommended ? { recommended: true as const } : {}),
+      backup: departure === backup,
       leave: at(leave),
       walk: l.walkS && l.walkS >= 45 ? m().walkToStop(mins(l.walkS)) : null,
       bus,

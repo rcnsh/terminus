@@ -27,17 +27,8 @@ const TAPS = [
   ['/api/me/signal', { kind: 'skipped' }],
   ['/api/me/signal', { kind: 'reset' }],
   ['/api/me/signal', { kind: 'away' }],
+  ['/api/me/step', { trip: TRIP, to: null }],
 ];
-
-test('a legacy bus comparison reads the recommendation without changing the row or trip object', async () => {
-  const { env, call, phone, mac } = await on();
-  const first = await call('GET', NEXT, phone);
-  const before = rowOf(env);
-  const { json, waited, told } = await call('POST', '/api/me/step', mac, { trip: TRIP, to: first.json.steps.later });
-  assert.deepEqual(json.leave, first.json.leave);
-  assert.deepEqual([waited, told], [0, 0]);
-  assert.deepEqual(rowOf(env), before);
-});
 
 for (const [path, body] of TAPS) {
   test(`${path} ${body.kind ?? ''}: the moment it is answered, another device's card comes from the row and equals the object's`, async () => {

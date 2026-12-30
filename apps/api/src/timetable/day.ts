@@ -22,7 +22,18 @@ import { indexGraph } from '../answer/resolve.ts';
 import { type Dest, boardingChoice, planTiming, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
-import { type DayRecord, type Plan, currentPlan, dayState, leaveOf, offStop, sgtDate, tripRev, updateTrip } from '../answer/trip.ts';
+import {
+  type DayRecord,
+  type Plan,
+  currentPlan,
+  selectedStep,
+  dayState,
+  leaveOf,
+  offStop,
+  sgtDate,
+  tripRev,
+  updateTrip,
+} from '../answer/trip.ts';
 import { type At, WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
 import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
 import { shortDigest } from '../http.ts';
@@ -169,6 +180,8 @@ export async function dayPlan(
     };
     const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue };
     const plan = status === 'next' ? currentPlan(day, key, nowMs) : undefined;
+    const target = selectedStep(day, key);
+    const step = target ? { trip: key, target } : undefined;
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
     if (status === 'next') pending.push(nextRow().catch(failed));
     else if (status === 'later' && from) pending.push(laterRow().catch(failed));
@@ -177,7 +190,7 @@ export async function dayPlan(
 
     async function nextRow(): Promise<void> {
       const speedMs = paceSpeed(profile.walkPace);
-      const choice = (bus: Plan) => boardingChoice(nowMs, profile, dest, here, bus);
+      const choice = (bus: Plan) => boardingChoice(nowMs, profile, dest, here, bus, step);
       const early = plan?.leave && Date.parse(plan.leave) - nowMs > WAIT_EARLY_MS;
       const current = early && plan.located && here.lat !== null ? choice(plan) : undefined;
       const revised =
@@ -207,7 +220,7 @@ export async function dayPlan(
           home: null,
           speedMs,
           boardingChoice: (bus) => (bus === plan && current !== undefined ? current : choice(bus)),
-          search: (setOff) => tripAnswer(env, ctx, nowMs, quiet, profile, dest, setOff, places, h12),
+          search: (setOff) => tripAnswer(env, ctx, nowMs, quiet, profile, dest, setOff, places, h12, step),
         },
         nowMs,
       );
@@ -236,7 +249,7 @@ export async function dayPlan(
     }
 
     async function laterRow(): Promise<void> {
-      const a = await tripAnswer(env, ctx, nowMs, quietLater, profile, dest, { lat: null, lon: null }, places, h12);
+      const a = await tripAnswer(env, ctx, nowMs, quietLater, profile, dest, { lat: null, lon: null }, places, h12, step);
       item.leave = a.leave ?? null;
       const l = item.leave;
       item.timing = a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : null;
