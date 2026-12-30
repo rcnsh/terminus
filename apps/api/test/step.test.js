@@ -203,6 +203,72 @@ for (const change of ['expired', 'service', 'stop', 'earlier', 'later'])
     assert.equal([...env.TRIPS.instances.values()][0].storage._map.get('day').plans[FIRST].board, plan.board);
   });
 
+const atMinute = (min) => new Date(T + min * MIN).toISOString().replace('.000Z', 'Z');
+
+for (const first of ['Today', 'Now'])
+  for (const { reason, now, target, saved, arrivals, board, remindAt } of [
+    { reason: 'a vanished choice', now: 30, target: 50, saved: 55, arrivals: [10, 25], board: 40, remindAt: '2026-08-27T01:29:40Z' },
+    {
+      reason: 'an independent recommendation',
+      now: 31,
+      target: 35,
+      saved: 40,
+      arrivals: [15, 20],
+      board: 40,
+      remindAt: '2026-08-27T01:29:40Z',
+    },
+    { reason: 'an expired choice', now: 51, target: 50, saved: 65, arrivals: [6, 14], board: 57, remindAt: null },
+  ])
+    test(`${first} opens first with ${reason} and a later D2 saved by the old app`, async () => {
+      const { env, phone, mac, next, call, clock } = await setup(PROFILE, {
+        PGP: [{ name: 'D2', arrivalTime: String(arrivals[0]), nextArrivalTime: String(arrivals[1]) }],
+      });
+      clock(T + now * MIN);
+      await next(phone);
+      const choice = { svc: 'D2', stop: 'PGP', board: atMinute(target) };
+      const plan = {
+        svc: 'D2',
+        stop: 'PGP',
+        stopCode: 'PGP',
+        alightCode: 'UTOWN',
+        located: true,
+        walkS: 300,
+        rideS: 570,
+        board: atMinute(saved),
+        leave: new Date(T + saved * MIN - 320_000).toISOString(),
+        arrive: new Date(T + saved * MIN + 570_000).toISOString(),
+      };
+      await saveLegacyPlan(env, choice, plan);
+      const today = async () => (await (await call('/api/me/day', { token: phone })).json()).items[0].leave.board;
+      const state = () => [...env.TRIPS.instances.values()][0].storage._map.get('day');
+      if (first === 'Today') assert.equal(await today(), atMinute(board));
+      const a = await next(mac);
+      assert.equal(a.leave.board, atMinute(board));
+      assert.equal(a.card.remindAt, remindAt);
+      assert.equal(await today(), atMinute(board));
+      if (saved === board) assert.equal(state().plans[FIRST].board, plan.board);
+      else assert.equal(state().steps[FIRST], undefined);
+    });
+
+test('an independently ranked D2 survives a nearby legacy target', async () => {
+  const feed = { PGP: [{ name: 'D2', arrivalTime: '10', nextArrivalTime: '25' }] };
+  const { env, phone, mac, next, call, clock } = await setup(PROFILE, feed);
+  clock(T + 30 * MIN);
+  await next(phone, '?lat=1.291765&lon=103.780419');
+  const a = await next(mac);
+  const plan = [...env.TRIPS.instances.values()][0].storage._map.get('day').plans[FIRST];
+  assert.ok(plan.alternatives);
+  assert.equal(plan.board, atMinute(40));
+  await saveLegacyPlan(env, { svc: 'D2', stop: 'PGP', board: atMinute(39) }, plan);
+  feed.PGP = [{ name: 'D2', arrivalTime: '15', nextArrivalTime: '20' }];
+  clock(T + 31 * MIN);
+  const day = await (await call('/api/me/day', { token: mac })).json();
+  assert.equal(day.items[0].leave.board, plan.board);
+  const reopened = await next(mac);
+  assert.equal(reopened.leave.board, plan.board);
+  assert.equal(reopened.card.remindAt, a.card.remindAt);
+});
+
 test('old targets and their saved plans cannot pin a later bus on reopening or in Today', async () => {
   const { env, phone, next, call } = await setup();
   const a = await next(phone);

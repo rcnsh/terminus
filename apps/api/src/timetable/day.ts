@@ -22,7 +22,7 @@ import { indexGraph } from '../answer/resolve.ts';
 import { type Dest, boardingChoice, planTiming, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
-import { type DayRecord, type Plan, currentPlan, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
+import { type DayRecord, type Plan, currentPlan, dayState, leaveOf, offStop, sgtDate, tripRev, updateTrip } from '../answer/trip.ts';
 import { type At, WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
 import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
 import { shortDigest } from '../http.ts';
@@ -200,6 +200,7 @@ export async function dayPlan(
         {
           at: here,
           stored: copy && 'bus' in copy ? copy.bus : plan,
+          legacyTarget: copy ? undefined : day?.steps?.[key],
           revised: revised?.proximity,
           to: c.to,
           classAtMs: classStartMs(c, nowMs),
@@ -210,6 +211,10 @@ export async function dayPlan(
         },
         nowMs,
       );
+      if (j.retire !== undefined) {
+        const cleanup = { retire: { [key]: j.retire }, basis: { [key]: tripRev(day, key) } };
+        ctx.waitUntil(inBackground(() => updateTrip(env, userId, cleanup, nowMs)).catch(failed));
+      }
       if (j.remember?.located && !j.remember.seen) revised?.keep({ bus: j.remember });
       if (j.is === 'aboard') {
         const { b } = j.on;

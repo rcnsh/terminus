@@ -204,22 +204,20 @@ export interface DayRecord {
   watch?: number;
 }
 
+export function legacyDeparture(plan: Plan | undefined, target: StepTarget | undefined, nowMs: number) {
+  if (!plan?.board || !target || plan.seen || plan.alternatives) return null;
+  if ((plan.route ?? plan.svc) !== target.svc || plan.stopCode !== target.stop) return null;
+  const board = Date.parse(plan.board);
+  if (board <= nowMs || (plan.leave && Date.parse(plan.leave) <= nowMs)) return null;
+  const chosen = Date.parse(target.board);
+  if (board > chosen + SAME_BUS_MS) return 'fallback';
+  return chosen > nowMs && board >= chosen - SAME_BUS_MS ? 'chosen' : null;
+}
+
 export function currentPlan(day: DayRecord | null, key: string, nowMs: number): Plan | undefined {
   const plan = day?.plans?.[key];
-  const target = day?.steps?.[key];
-  if (!plan?.board || !target || plan.seen) return plan;
-  const board = Date.parse(plan.board);
-  const chosen = Date.parse(target.board);
-  if (
-    chosen <= nowMs ||
-    (plan.route ?? plan.svc) !== target.svc ||
-    plan.stopCode !== target.stop ||
-    Math.abs(board - chosen) > SAME_BUS_MS ||
-    (plan.leave && Date.parse(plan.leave) <= nowMs) ||
-    board <= nowMs
-  )
-    return plan;
-  return plan.missed ? missOnly(plan.missed) : undefined;
+  if (legacyDeparture(plan, day?.steps?.[key], nowMs) !== 'chosen') return plan;
+  return plan?.missed ? missOnly(plan.missed) : undefined;
 }
 
 export function obsoleteChoices(day: DayRecord | null, nowMs: number): Pick<TripUpdate, 'retire' | 'basis'> | null {

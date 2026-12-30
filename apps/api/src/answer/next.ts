@@ -629,6 +629,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
     {
       at,
       stored: currentPlan(day, key, nowMs),
+      legacyTarget: day?.steps?.[key],
       to: dest.to,
       classAtMs,
       home:
@@ -647,7 +648,8 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
     feedLookups(env, ctx, deps, nowMs),
   );
   const { changesAt, wakesAt } = j;
-  const remember = j.remember === undefined ? {} : { remember: j.remember };
+  const saved = j.remember === undefined ? j.retire : j.remember;
+  const remember = saved === undefined ? {} : { remember: saved };
 
   switch (j.is) {
     case 'home':
