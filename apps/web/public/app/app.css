@@ -96,7 +96,7 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
 .nb-time small { margin-left: 1px; font: 500 0.68rem/1 var(--font); letter-spacing: 0; }
 .nb-time.pick { color: var(--ink); font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
 .nb-foot { display: grid; gap: 2px; padding: 0 6px; font-size: 0.8rem; color: var(--muted); }
-.nb-tab { display: grid; gap: 10px; margin-top: 20px; }
+.nb-tab { display: grid; gap: 10px; }
 .nb-tab .hint { margin: 0; padding: 0 6px; }
 .nb-updated, .nb-finding { font-size: 0.8rem; }
 .plate-go { display: inline-block; flex: none; width: 15px; height: 15px; margin-left: 3px; vertical-align: -2px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -141,9 +141,10 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
 .today-item.removed, .today-item.removed .at { color: var(--muted); }
 .today-item .undo-today { padding: 6px 8px; margin: -6px -8px -6px 0; color: var(--accent); font-weight: 600; }
 
-body.on-buses > .nav, body.on-nearby > .nav { display: none; }
-.buses-tab, .nearby-tab { max-width: 560px; padding-bottom: 32px; }
+body.on-buses > .nav { display: none; }
+.buses-tab { max-width: 560px; padding-bottom: 32px; }
 
+.segmented.bt-sections { margin-block: 12px; }
 .bt-find { position: relative; z-index: 5; margin-top: 12px; }
 .bt-sky { margin: 0 calc(50% - var(--half)); padding: 0 calc(var(--half) - 50%); background: linear-gradient(var(--s0), var(--s1) 45%, var(--s2) 80%, var(--s3)); }
 .bt-page.alone > .bt-sky, .buses-tab > .bt-sky { padding-top: max(var(--sky-lift), env(safe-area-inset-top)); }
@@ -162,7 +163,7 @@ body.sky .buses-tab > .bt-sky .night-sky .moon { top: calc(env(safe-area-inset-t
 .bt-page { min-width: 0; padding: 0 16px; }
 .bt-page.alone { margin: 0 -16px; }
 
-.bt-section { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 22px 6px 8px; }
+.bt-section { margin: 22px 6px 8px; }
 .bt-pin-error { margin: 0; padding: 0 6px; font-size: 0.8rem; text-align: right; }
 .segmented.bt-pins { position: relative; overflow-x: auto; scrollbar-width: none; margin-bottom: 10px; }
 .segmented.bt-pins .sk-line { display: flex; margin-inline: auto; }
@@ -549,7 +550,7 @@ body.sky #tab-now::before {
   background: linear-gradient(var(--s0) 0, var(--s1) calc(var(--end) * 0.5), var(--s2) calc(var(--end) * 0.86), var(--s3) var(--end));
 }
 body.sky > .nav { position: relative; z-index: 1; box-sizing: border-box; height: calc(var(--header-h) + var(--sky-lift)); padding-top: var(--sky-lift); }
-body.sky:not(.on-map, .on-settings, .on-buses, .on-nearby) > .nav, body.sky .app-chips:not(.map-pills), body.sky .where-box, body.sky .sky-head {
+body.sky:not(.on-map, .on-settings, .on-buses) > .nav, body.sky .app-chips:not(.map-pills), body.sky .where-box, body.sky .sky-head {
   --bg: var(--k-bg); --surface: var(--k-surface); --surface-2: var(--k-surface-2); --ink: var(--k-ink); --muted: var(--k-muted); --faint: var(--k-faint);
   --line: var(--k-line); --line-strong: var(--k-line-strong); --accent: var(--k-accent); --accent-soft: var(--k-accent-soft);
   --good: var(--k-good); --good-ink: var(--k-good); --warn: var(--k-warn); --warn-ink: var(--k-warn); --bad: var(--k-bad); --bad-ink: var(--k-bad);
@@ -583,7 +584,7 @@ body.sky-dusk .horizon :is(.lit, .beam), body.sky-night .horizon :is(.lit, .beam
 .day-done.open .going { margin-top: 4px; }
 
 @media (prefers-reduced-transparency: reduce) {
-  body.sky:not(.on-map, .on-settings, .on-buses, .on-nearby) > .nav, body.sky .app-chips:not(.map-pills), body.sky .where-box, body.sky .sky-head { --surface: var(--k-bg); --surface-2: var(--k-bg); --k-chip: var(--k-bg); }
+  body.sky:not(.on-map, .on-settings, .on-buses) > .nav, body.sky .app-chips:not(.map-pills), body.sky .where-box, body.sky .sky-head { --surface: var(--k-bg); --surface-2: var(--k-bg); --k-chip: var(--k-bg); }
 }
 
 html { overscroll-behavior-y: none; }
@@ -665,6 +666,7 @@ body.app > .nav { max-width: 560px; }
   .bt-detail .bt-sky .horizon.low { margin-inline: calc(-1 * max(16px, calc(50cqw - 264px))); }
   body.sky .bt-detail > .bt-sky .night-sky .moon { top: calc(env(safe-area-inset-top) + 12px); bottom: auto; }
   .bt-choose { margin-top: 18vh; color: var(--muted); text-align: center; }
+  .bt-split .stop-sign[aria-current], .bt-split .stop-sign[aria-current] .plate { background: var(--chosen); }
   .bt-split .bt-pager-page.open .stop-sign, .bt-split .bt-pager-page.open .stop-sign .plate { border-color: transparent; background: var(--chosen); }
   .bt-split .bt-pager-page.open .plate-name { text-decoration: none; }
   .bt-split :is(.bt-service, .bt-result)[aria-current], .bt-split :is(.bt-service, .bt-result)[aria-current]:hover { border-radius: 12px; background: var(--chosen); }

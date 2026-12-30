@@ -40,8 +40,7 @@ const NAMES = {
   P3b: 'relaunch to a fresh card',
   'P3.old': 'relaunch to a card on screen, the kept one old',
   'P3b.old': 'relaunch to a fresh card, the kept one old',
-  'P4.nearby': 'open Nearby',
-  'P4.stops': 'open Stops',
+  'P4.nearby': 'open Buses',
   'P4.settings': 'open Settings',
   'P4.now': 'back to Now',
   'P4.now.fresh': 'back to Now, a fresh card',
@@ -294,7 +293,7 @@ async function signIn(phone) {
   });
   await agent('wait', 'text', 'Pair this phone?');
   await phone.press('Pair');
-  await agent('wait', 'text', 'Nearby');
+  await agent('wait', 'text', 'Buses');
   await phone.link.quiet();
   return mine;
 }
@@ -314,7 +313,7 @@ async function start(phone, state) {
 async function startWithAnOldCard(phone) {
   await phone.launchCold(...card('cold'));
   await tellStub(`/__stub/skip?min=${KEPT_CARD_OLD_AFTER_MIN}`);
-  await phone.tap('Nearby', answered('Nearby'));
+  await phone.tap('Buses', answered('Buses'));
   const [, , fresh] = await phone.launchCold(...card('cold'));
   const shown = waits.seen.find(({ wait }) => wait === 'launch_old_card') ?? fresh;
   phone.keep('P3.old', 'cold', { ...fresh, ms: shown.ms, from: shown.from, to: shown.to });
@@ -332,8 +331,7 @@ async function app(phone) {
   await phone.launchCold(...card('cold'));
   for (const temp of TEMPS) {
     const one = async (id, label, wanted) => phone.keep(id, temp, (await phone.tap(label, { ...wanted, temp }))[0]);
-    await one('P4.nearby', 'Nearby', tab('Nearby'));
-    await one('P4.stops', 'Stops', tab('Buses'));
+    await one('P4.nearby', 'Buses', tab('Buses'));
     await one('P4.settings', 'Settings', tab('Settings'));
     await phone.press('Your trips');
     await agent('wait', 'text', 'Prefer the bus');
@@ -349,7 +347,8 @@ async function appWithNoFix(phone) {
   const [, , fresh] = await phone.launchCold(...card('cold'));
   phone.keep('P3b.nofix', 'cold', fresh);
   for (const temp of TEMPS) {
-    phone.keep('P4.nearby.nofix', temp, (await phone.tap('Nearby', { ...answered('Nearby'), temp }))[0]);
+    if (temp === 'warm') await pause(15_000);
+    phone.keep('P4.nearby.nofix', temp, (await phone.tap('Buses', { ...answered('Buses'), temp }))[0]);
     await backToNow(phone, temp, '.nofix');
   }
   const [, , again] = await phone.launchWarm(...card('warm'));

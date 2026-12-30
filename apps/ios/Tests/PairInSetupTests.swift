@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 
 @testable import Terminus
@@ -75,6 +76,23 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(FakeServer.asked(FakeServer.me).map(\.token), [second])
         XCTAssertNil(FakeServer.asked(FakeServer.me).first?.query)
         XCTAssertEqual(FakeServer.asked(logout), [])
+    }
+
+    func testACardArrivingAsPairingConfirmsTheAccountDoesNotAskAgain() async throws {
+        FakeServer.hold(FakeServer.next)
+        FakeServer.hold(FakeServer.me)
+        XCTAssertTrue(app.pairedWith(second, account: nil))
+        await FakeServer.until("account check") { FakeServer.waiting(FakeServer.me) == 1 }
+        let card = try NextAnswer.decode(Data(#"{"label":"Home of B","mode":"trip","places":[]}"#.utf8))
+        withObservationTracking {
+            _ = app.devices
+        } onChange: {
+            MainActor.assumeIsolated { AppModel.shared.showPlan(card) }
+        }
+        FakeServer.release(FakeServer.me)
+        await FakeServer.until("confirmed") { app.devices == 2 && app.plan?.label == "Home of B" }
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).count, 1)
     }
 
     func testALinkNamesTheDeviceThatMadeTheCodeAndChangesNothing() async {

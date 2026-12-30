@@ -79,7 +79,7 @@ test("Elsewhere sits at the trailing end of the chips' row, and the report's foo
 });
 
 useLang('en');
-page({ url: 'https://terminus.run/app/#buses', html: '<div id="root"></div>' });
+page({ url: 'https://terminus.run/app/#buses/pinned', html: '<div id="root"></div>' });
 globalThis.ResizeObserver ??= class {
   observe() {}
   disconnect() {}
@@ -107,7 +107,9 @@ const go = async (hash) => {
   await settle();
 };
 
-test('Stops in a wide window: the home beside the page opened from it, Back only for a page opened from a page', async () => {
+test('Stops in a wide window: the home beside the page opened from it, Back only for a page opened from a page', async (t) => {
+  B.section.set('services');
+  t.after(() => B.section.set('pinned'));
   B.route.set({ kind: 'home' });
   render(html`<${B.BusesTab} visible=${false} />`, root);
   await settle();
@@ -425,7 +427,7 @@ test('a pinned stop closing beside the home keeps the live times its page had, w
   );
   render(html`<${B.BusesTab} visible=${false} />`, root);
   await settle();
-  await go('#buses');
+  await go('#buses/pinned');
   const kept = B.signs.get().get('KTR');
   assert.equal(kept.at, now, 'as fresh as the page, so not asked for again yet');
   assert.deepEqual([kept.s.board[0].etaS, kept.s.board[0].quality, kept.s.board[0].dest], [120, 'live', 'to LT13']);

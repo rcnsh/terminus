@@ -173,7 +173,11 @@ class SetupMotionTest {
         assertEquals(NextLabel.Continue, NextLabel.of(step = 1, steps = 3, chosen = true))
         assertEquals(NextLabel.Start, NextLabel.of(step = 2, steps = 3, chosen = false))
         assertEquals(NextLabel.Start, NextLabel.of(step = 2, steps = 3, chosen = true))
-        assertEquals("only I'll do this later is outlined", listOf(false, true, true), NextLabel.entries.map { it.filled })
+        assertEquals(NextLabel.Import, NextLabel.timetable(importing = false, pending = true, chosen = true))
+        assertEquals(NextLabel.Importing, NextLabel.timetable(importing = true, pending = true, chosen = false))
+        assertEquals(NextLabel.Continue, NextLabel.timetable(importing = false, pending = false, chosen = true))
+        assertEquals(NextLabel.Later, NextLabel.timetable(importing = false, pending = false, chosen = false))
+        assertEquals("only I'll do this later is outlined", listOf(NextLabel.Later), NextLabel.entries.filterNot { it.filled })
     }
 
     @Test

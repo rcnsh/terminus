@@ -190,3 +190,8 @@
 "Which server this app talks to. Only terminus's own are here. Switching to or from the dev stub keeps each one's timetable apart." = "这个应用连接的服务器。这里只有 terminus 自己的。切换到开发用的模拟服务器或从它切回时，两边的课表各自保留。";
 "This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";
 "This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone." = "你的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";
+"1 class needs a stop" = "有 1 节课需要选择车站";
+"%@ classes need a stop" = "有 %@ 节课需要选择车站";
+"You can choose stops later in Settings → Timetable." = "稍后可在“设置”→“课表”中选择车站。";
+"Skipped classes" = "已跳过的课程";
+"Restore" = "恢复";

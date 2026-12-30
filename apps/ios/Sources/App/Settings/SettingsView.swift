@@ -147,8 +147,9 @@ private struct SettingsList: View {
         case .timetable:
             if model.me?.needsReimport == true { return (L("Re-import needed"), .todo) }
             guard let p else { return (nil, .plain) }
+            if !p.unplaced.isEmpty { return (unplacedCount(p.unplaced.count), .todo) }
             let n = p.trips.count + p.manual.count
-            return n == 0 ? (L("Import from NUSMods"), .todo) : (settingsClassCount(n), .plain)
+            return n == 0 && p.share == nil ? (L("Import from NUSMods"), .todo) : (settingsClassCount(n), .plain)
         case .favourites:
             guard let p else { return (nil, .plain) }
             return (p.places.isEmpty ? L("None yet") : p.places.map(\.label).joined(separator: settingsListSep), .plain)

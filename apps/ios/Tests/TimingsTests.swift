@@ -5,22 +5,22 @@ import XCTest
 final class PathClockTests: XCTestCase {
     func testAnEndPairsWithItsOwnStart() {
         var clock = PathClock()
-        clock.begin(.tab(.nearby), at: 10)
-        let first = clock.waiting(.tab(.nearby))!
-        clock.begin(.tab(.nearby), at: 12)
-        XCTAssertNil(clock.end(.tab(.nearby), id: first.id, at: 12.1), "a frame asked for by an earlier tap ends nothing")
-        let second = clock.waiting(.tab(.nearby))!
-        XCTAssertEqual(clock.end(.tab(.nearby), id: second.id, at: 12.25)!.ms, 250, accuracy: 0.001)
-        XCTAssertNil(clock.waiting(.tab(.nearby)), "a path ends once")
+        clock.begin(.tab(.settings), at: 10)
+        let first = clock.waiting(.tab(.settings))!
+        clock.begin(.tab(.settings), at: 12)
+        XCTAssertNil(clock.end(.tab(.settings), id: first.id, at: 12.1), "a frame asked for by an earlier tap ends nothing")
+        let second = clock.waiting(.tab(.settings))!
+        XCTAssertEqual(clock.end(.tab(.settings), id: second.id, at: 12.25)!.ms, 250, accuracy: 0.001)
+        XCTAssertNil(clock.waiting(.tab(.settings)), "a path ends once")
     }
 
     func testTheFirstTimeInAProcessIsCold() {
         var clock = PathClock()
-        clock.begin(.tab(.nearby), at: 0)
-        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .cold)
-        _ = clock.end(.tab(.nearby), id: clock.waiting(.tab(.nearby))!.id, at: 0.5)
-        clock.begin(.tab(.nearby), at: 1)
-        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .warm)
+        clock.begin(.tab(.settings), at: 0)
+        XCTAssertEqual(clock.waiting(.tab(.settings))?.start, .cold)
+        _ = clock.end(.tab(.settings), id: clock.waiting(.tab(.settings))!.id, at: 0.5)
+        clock.begin(.tab(.settings), at: 1)
+        XCTAssertEqual(clock.waiting(.tab(.settings))?.start, .warm)
         clock.begin(.tab(.buses), at: 2)
         XCTAssertEqual(clock.waiting(.tab(.buses))?.start, .cold)
         clock.begin(.firstFrame, at: 3, start: .warm)
@@ -29,22 +29,22 @@ final class PathClockTests: XCTestCase {
 
     func testAVisitLeftBeforeItLoadedDoesNotMakeTheNextOneWarm() {
         var clock = PathClock()
-        clock.begin(.tab(.nearby), at: 0)
-        clock.drop(.tab(.nearby))
-        clock.begin(.tab(.nearby), at: 1)
-        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .cold)
+        clock.begin(.tab(.settings), at: 0)
+        clock.drop(.tab(.settings))
+        clock.begin(.tab(.settings), at: 1)
+        XCTAssertEqual(clock.waiting(.tab(.settings))?.start, .cold)
         clock.dropAll()
-        clock.begin(.tab(.nearby), at: 2)
-        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .cold)
+        clock.begin(.tab(.settings), at: 2)
+        XCTAssertEqual(clock.waiting(.tab(.settings))?.start, .cold)
     }
 
     func testAVisitAQuestionInterruptedStillMakesTheNextOneWarm() {
         var clock = PathClock()
-        clock.begin(.tab(.nearby), at: 0)
+        clock.begin(.tab(.settings), at: 0)
         clock.dropAll()
-        clock.seen(.tab(.nearby))
-        clock.begin(.tab(.nearby), at: 1)
-        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .warm)
+        clock.seen(.tab(.settings))
+        clock.begin(.tab(.settings), at: 1)
+        XCTAssertEqual(clock.waiting(.tab(.settings))?.start, .warm)
         clock.begin(.tab(.buses), at: 2)
         clock.seen(.tab(.buses))
         clock.drop(.tab(.buses))
@@ -117,14 +117,14 @@ final class PathClockTests: XCTestCase {
 
     func testTheLogLineIsWhatTheRunnerReads() {
         let line = PerfLog.line(
-            "tab_switch_nearby", ms: 123.44, start: .cold, until: Date(timeIntervalSince1970: 1_000), [("path", "x")])
-        XCTAssertEqual(line, "perf tab_switch_nearby 123.4 cold from=999876.6 until=1000000.0 path=x")
+            "tab_switch_buses", ms: 123.44, start: .cold, until: Date(timeIntervalSince1970: 1_000), [("path", "x")])
+        XCTAssertEqual(line, "perf tab_switch_buses 123.4 cold from=999876.6 until=1000000.0 path=x")
     }
 }
 
 @MainActor final class OpenWaitTests: XCTestCase {
     private let waits: [TimedPath] = [
-        .firstFrame, .firstCard, .freshCard, .getStarted, .setupCard, .tab(.now), .tab(.nearby), .tab(.buses), .tab(.settings), .mapFrame,
+        .firstFrame, .firstCard, .freshCard, .getStarted, .setupCard, .tab(.now), .tab(.buses), .tab(.settings), .mapFrame,
         .mapStreets, .mapBus, .profileSave, .placeCard,
     ]
 

@@ -9,7 +9,7 @@ stays phone-sized. See [ADR 0015](../adr/0015-window-sizes.md).
 | --- | --- | --- |
 | Under 600 | Narrow | Phone layout |
 | 600–799 | Medium | Centre the phone layout in 560 including gutters. Keep the sky edge to edge. |
-| 800 and up | Wide | Two panes on Now, Stops and Settings |
+| 800 and up | Wide | Two panes on Now, Buses and Settings |
 
 Text, controls and touch targets keep their sizes. From 600, centre
 sheets and dialogs at up to 560 wide. Welcome, setup and pairing use that
@@ -40,13 +40,10 @@ the footer on the right. Today stays when another chip is selected.
 With no day to show, centre all the words and the card together in 560.
 Keep the initial layout steady while the two replies arrive.
 
-### Nearby and Stops
+### Buses
 
-Nearby stays in a 560 column under a full-width sky. Opening a stop or
-service there, on Now or in the map list goes to Stops
-([ADR 0017](../adr/0017-nearby-tab.md)).
-
-Stops keeps search, pinned stops and services in a leading pane 360 wide.
+Keep search and the selected list (Nearby, Pinned or Services) in a leading
+pane 360 wide. Stops and services opened from Now or Map also open here.
 Search results replace that list. A hairline separates it from the detail
 pane, whose content uses the 560 column. Centre “Choose a stop or a
 service.” in muted ink until something opens. Further pages push inside
@@ -54,7 +51,7 @@ the detail pane with their own Back action.
 
 ### Settings
 
-Use the same split as Stops. Open Your trips by default. Put each row's
+Use the same split as Buses. Open Your trips by default. Put each row's
 value under its name. Keep deeper pages in the detail pane.
 
 In both lists, mark the open row or pinned card as selected for screen
@@ -69,9 +66,9 @@ for the sheet in the camera, buttons and attribution.
 
 ## Sky and short windows
 
-Align Now's wordmark with the large titles on Nearby, Stops and Settings.
+Align Now's wordmark with the large titles on Buses and Settings.
 Those three tabs share a slim sky ending on low hills, with the moon beside
-the title at night. Stops search sits below the hills on the page colour.
+the title at night. Buses search sits below the hills on the page colour.
 Stop and service pages keep their taller sky. In a split view, extend the
 list band to meet the detail horizon. Only the detail draws moon and stars.
 

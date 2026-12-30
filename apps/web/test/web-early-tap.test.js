@@ -28,10 +28,10 @@ for (const tab of ['nearby', 'buses', 'map', 'settings'])
     const app = await openHeld();
     assert.equal(meOf(app).done, false);
     await app.go(tab);
-    assert.deepEqual(shownTabs(), [`tab-${tab}`]);
-    assert.equal(document.body.classList.contains(`on-${tab}`), true);
+    assert.deepEqual(shownTabs(), [`tab-${tab === 'nearby' ? 'buses' : tab}`]);
+    assert.equal(document.body.classList.contains(`on-${tab === 'nearby' ? 'buses' : tab}`), true);
     await meOf(app).answer(ME);
-    assert.deepEqual(shownTabs(), [`tab-${tab}`]);
+    assert.deepEqual(shownTabs(), [`tab-${tab === 'nearby' ? 'buses' : tab}`]);
     assert.equal(count(app, '/api/me'), 1);
   });
 
@@ -42,7 +42,7 @@ test('the bar works while the kept card is still being read', async () => {
   location.hash = '#nearby';
   dispatchEvent(new Event('hashchange'));
   await pass(90);
-  assert.deepEqual(shownTabs(), ['tab-nearby']);
+  assert.deepEqual(shownTabs(), ['tab-buses']);
   await opened;
 });
 
@@ -63,7 +63,7 @@ for (const hash of ['', '#nearby', '#buses', '#map', '#settings'])
     await pass(1_000);
     assert.deepEqual(paths(app).sort(), ['/api/me', '/api/me/day', '/api/me/next']);
     await meOf(app).answer(ME);
-    assert.deepEqual(shownTabs(), [`tab-${hash.slice(1) || 'now'}`]);
+    assert.deepEqual(shownTabs(), [`tab-${hash === '#nearby' ? 'buses' : hash.slice(1) || 'now'}`]);
     if (hash === '#nearby') assert.equal(app.nearby().length, 1);
   });
 
@@ -73,7 +73,7 @@ for (const tab of ['nearby', 'buses', 'map', 'settings'])
     const went = watchLeaving(t, { forgetting: true });
     await app.go(tab);
     const before = app.asked.length;
-    assert.equal(count(app, '/api/me/profile'), tab === 'buses' ? 1 : 0);
+    assert.equal(count(app, '/api/me/profile'), tab === 'buses' || tab === 'nearby' ? 1 : 0);
     await refuse(meOf(app));
     const drawnThen = $('#root').innerHTML;
     for (const one of app.nearby()) await one.answer({ stops: [STOP] });

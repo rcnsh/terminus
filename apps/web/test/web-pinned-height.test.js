@@ -4,7 +4,7 @@ import { page, settle } from './_dom.mjs';
 import { useLang, web } from './_web.mjs';
 
 useLang('en');
-page({ url: 'https://terminus.run/app/#buses', html: '<div id="root"></div>' });
+page({ url: 'https://terminus.run/app/#buses/pinned', html: '<div id="root"></div>' });
 
 const SKELETON = 300;
 const NO_BUSES = 100;
@@ -61,7 +61,9 @@ test('a skeleton or the last page does not hold the pinned card open over a one-
   const pager = root.querySelector('.bt-pager');
   assert.ok(pager.textContent.includes('Checking'), 'the stop is still on its way');
 
+  const loaded = B.loadSigns(['PGP']);
   answer();
+  await loaded;
   await settle(20);
   resized();
   assert.ok(pager.textContent.includes('No buses due'));
@@ -73,6 +75,7 @@ test('a skeleton or the last page does not hold the pinned card open over a one-
 test('a short stop beside a taller one: the card is as tall as the stop showing', async () => {
   const root = document.getElementById('root');
   B.chosen.set('PGP');
+  await B.loadSigns(['COM3']);
   P.profile.set({ pinnedStops: ['PGP', 'COM3'] });
   render(html`<${B.BusesTab} visible=${false} />`, root);
   await settle(20);

@@ -31,7 +31,7 @@ final class StoreShotsUITests: XCTestCase {
 
     func tab(_ app: XCUIApplication, _ i: Int) -> XCUIElement {
         if app.tabBars.buttons.count > i { return app.tabBars.buttons.element(boundBy: i) }
-        let names = lang == "zh" ? ["现在", "附近", "车站", "地图", "设置"] : ["Now", "Nearby", "Stops", "Map", "Settings"]
+        let names = lang == "zh" ? ["现在", "巴士", "地图", "设置"] : ["Now", "Buses", "Map", "Settings"]
         return app.buttons[names[i]].firstMatch
     }
 
@@ -116,7 +116,7 @@ final class StoreShotsUITests: XCTestCase {
 
     func test3Map() {
         let app = launch(sky: "golden", extra: ["TERMINUS_MAP_SVC": "A1"])
-        tab(app, 3).tap()
+        tab(app, 2).tap()
         XCTAssertTrue(app.buttons["map.pill.A1"].waitForExistence(timeout: 20))
         let downloading = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '4 MB'")).firstMatch
         for _ in 0..<30 where downloading.exists { sleep(1) }
@@ -128,7 +128,8 @@ final class StoreShotsUITests: XCTestCase {
         setProfile { $0["pinnedStops"] = ["COM3", "UTOWN"] }
         defer { resetProfile() }
         let app = launch(sky: "day")
-        tab(app, 2).tap()
+        tab(app, 1).tap()
+        app.buttons["buses-1"].tap()
         XCTAssertTrue(
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nearbyRow.COM3.'")).firstMatch.waitForExistence(timeout: 15))
         if env["STORE_WIDE"] == "1" { app.buttons["nearby.COM3"].firstMatch.tap() }

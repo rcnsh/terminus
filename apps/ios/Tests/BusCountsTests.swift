@@ -8,6 +8,7 @@ import XCTest
     override func setUp() async throws {
         await FakeServer.signIn()
         model.sync()
+        model.section = .services
     }
 
     override func tearDown() async throws { await FakeServer.signOut() }
@@ -48,6 +49,16 @@ import XCTest
     }
 
     override func tearDown() async throws { await FakeServer.signOut() }
+
+    func testFailedServicesStopsTimingEvenWithPins() async {
+        let model = BusesModel.shared
+        model.section = .services
+        XCTAssertEqual(model.pinFocus, "COM3")
+        FakeServer.reply(FakeServer.lines, .init(status: 503))
+        Timings.begin(.tab(.buses))
+        await model.refreshLines()
+        XCTAssertFalse(Timings.waiting(.tab(.buses)))
+    }
 
     func testThePinsAreInPlaceBeforeStopsFirstOpens() async {
         XCTAssertEqual(BusesModel.shared.pinsState, .ready)

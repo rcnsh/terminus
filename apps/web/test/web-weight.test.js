@@ -6,11 +6,11 @@ import { PUBLIC, importsOf, read, web } from './_web.mjs';
 import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const MOST = {
-  '/app/': { files: 39, js: 260, css: 121 },
+  '/app/': { files: 39, js: 261, css: 122 },
   '/': { files: 18, js: 69, css: 28 },
-  '/account/': { files: 26, js: 147, css: 64 },
+  '/account/': { files: 26, js: 148, css: 65 },
 };
-const MOST_KEPT = { files: 46, js: 426, css: 121 };
+const MOST_KEPT = { files: 46, js: 433, css: 122 };
 
 const FONTS = {
   '/assets/fonts/inter-latin.woff2': 48_432,

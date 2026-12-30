@@ -58,7 +58,8 @@ export interface TermDay {
   holiday: string | null;
 }
 
-export type LessonWeeks = number[] | { start: string; end: string; weekInterval?: number; weeks?: number[] };
+export type LessonWeeks = WeekRule | { anyOf: (WeekRule | null)[] };
+export type WeekRule = number[] | { start: string; end: string; weekInterval?: number; weeks?: number[] };
 
 export function sgtDate(nowMs: number): string {
   return new Date(nowMs + SGT_MS).toISOString().slice(0, 10);
@@ -135,6 +136,7 @@ export interface Term {
 }
 
 export function importedClassRuns(weeks: LessonWeeks | undefined, term: Term | null, nowMs: number, data: CalendarData = DATA): boolean {
+  if (weeks && 'anyOf' in weeks) return weeks.anyOf.some((rule) => importedClassRuns(rule ?? undefined, term, nowMs, data));
   const d = termDay(nowMs, data);
   if (d.holiday) return false;
 

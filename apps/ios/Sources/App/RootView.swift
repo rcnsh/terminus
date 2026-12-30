@@ -60,11 +60,12 @@ struct RootView: View {
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.windowWidth) private var width
     @Environment(\.colorScheme) private var scheme
     private let sky = SkyClock.shared
     var arriving = false
 
-    enum Tab: Hashable { case now, nearby, buses, map, settings }
+    enum Tab: Hashable { case now, buses, map, settings }
 
     @State private var keyboard = false
     @State private var beside = false
@@ -75,7 +76,11 @@ struct MainTabs: View {
             set: { t in
                 if t == app.tab, t == .map { MapModel.shared.home() }
                 Timings.tapped(t, from: app.tab)
-                app.tab = t
+                if t == .buses && !width.panes {
+                    app.showInBuses([], section: .nearby)
+                } else {
+                    app.tab = t
+                }
             })
         TabView(selection: selection) {
             NowView()
@@ -84,12 +89,9 @@ struct MainTabs: View {
                 .keyboardRoom()
                 .tabItem { Label(L("Now"), systemImage: "clock") }
                 .tag(Tab.now)
-            NearbyView()
-                .tabItem { Label(L("Nearby"), systemImage: "location") }
-                .tag(Tab.nearby)
             BusesView()
                 .keyboardRoom()
-                .tabItem { Label(L("Stops"), image: "StopSign") }
+                .tabItem { Label(L("Buses"), systemImage: "bus") }
                 .tag(Tab.buses)
             MapTab()
                 .keyboardRoom()

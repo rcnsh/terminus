@@ -32,6 +32,10 @@ after the last edit. Both packages' tests run by path from the root:
 node --test apps/api/test/calendar.test.js apps/web/test/web-dom.test.js
 ```
 
+Stopping `node --test` from outside leaves its child processes running.
+Find them with `ps -Ao pid,pcpu,etime,command -r | rg 'node.*--test'`
+and stop only your own.
+
 To read a result another way, save the output once and search the file
 instead of running the suite again.
 

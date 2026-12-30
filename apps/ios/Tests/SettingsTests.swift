@@ -100,9 +100,33 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertTrue(sunday.imported)
         p.setClassStop(sunday, to: "Z")
         XCTAssertEqual(p.trips[0].to, "Z")
+        XCTAssertEqual((p.json["trips"] as? [[String: Any]])?.first?["chosenStop"] as? Bool, true)
         p.removeClass(p.classes[0], among: p.classes)
         XCTAssertEqual(p.classes.map(\.trip.label), ["Mon late", "Sun"])
         XCTAssertEqual(p.refused, [])
+    }
+
+    func testRemovingAChangedClassNeverRemovesAnotherDateRange() {
+        func lesson(_ month: String) -> [String: Any] {
+            let weeks = ["start": "2026-\(month)-01", "end": "2026-\(month)-28"]
+            return ["day": 1, "arriveByMin": 600, "to": "S17", "label": "MA1100 @ LT21", "venue": "LT21", "weeks": weeks]
+        }
+        let seen = ProfileDoc(["trips": [lesson("08"), lesson("10")]]).classes
+        var august = lesson("08")
+        august["chosenStop"] = true
+        var latest = ProfileDoc(["trips": [august, lesson("10")]])
+        latest.removeClass(seen[0], among: seen)
+        XCTAssertEqual(latest.trips, [ProfileTrip(august), ProfileTrip(lesson("10"))])
+    }
+
+    func testRemovingAnAutomaticClassTwiceLeavesItsExplicitlyPlacedTwin() {
+        let trip: [String: Any] = ["day": 1, "arriveByMin": 600, "to": "S17", "label": "MA1100 @ LT21", "venue": "LT21"]
+        var picked = trip
+        picked["chosenStop"] = true
+        let seen = ProfileDoc(["trips": [trip, picked]]).classes
+        var latest = ProfileDoc(["trips": [picked]])
+        latest.removeClass(seen[0], among: seen)
+        XCTAssertEqual(latest.trips, [ProfileTrip(picked)])
     }
 
     func testClassChangesFollowTheClassNotItsPlace() {

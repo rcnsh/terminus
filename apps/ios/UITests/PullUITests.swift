@@ -53,7 +53,9 @@ final class PullUITests: XCTestCase {
         defer { resetProfile() }
         let app = XCUIApplication.terminus(signedIn: true, extra: ["TERMINUS_SKY": "day"])
         app.launch()
-        app.tabBars.buttons["Stops"].tap()
+        app.tabBars.buttons["Buses"].tap()
+        allowLocationIfAsked()
+        app.buttons["buses-1"].tap()
         XCTAssertTrue(
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nearbyRow.COM3.'")).firstMatch
                 .waitForExistence(timeout: 15))

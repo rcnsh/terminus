@@ -60,8 +60,8 @@ final class NowUITests: XCTestCase {
         shot("now-zh", app)
         app.swipeUp()
         shot("now-zh-down", app)
-        XCTAssertFalse(app.buttons["chip.nearby"].exists, "Nearby is a tab, not a chip")
-        app.tabBars.buttons["附近"].tap()
+        XCTAssertFalse(app.buttons["chip.nearby"].exists, "Nearby belongs in Buses")
+        app.tabBars.buttons["巴士"].tap()
         allowLocationIfAsked()
         XCTAssertTrue(
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nearby.'")).firstMatch.waitForExistence(
@@ -73,7 +73,7 @@ final class NowUITests: XCTestCase {
         resetProfile()
         defer { resetProfile() }
         let app = launch(sky: "night")
-        app.tabBars.buttons["Nearby"].tap()
+        app.tabBars.buttons["Buses"].tap()
         allowLocationIfAsked()
         let stop = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nearby.'")).firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
@@ -90,17 +90,19 @@ final class NowUITests: XCTestCase {
         app.swipeDown()
         app.swipeDown()
         stop.tap()
-        XCTAssertTrue(app.tabBars.buttons["Stops"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Buses"].isSelected)
         XCTAssertTrue(app.staticTexts["stop-name"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Unpin this stop"].exists)
         shot("now-nearby-stop", app)
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["buses-0"].waitForSelected())
+        app.buttons["buses-1"].tap()
         XCTAssertTrue(app.buttons["pinned-\(code)"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Nearby"].tap()
+        app.buttons["buses-0"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "nearbyRow.\(code).")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        XCTAssertTrue(app.tabBars.buttons["Stops"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Buses"].isSelected)
         XCTAssertTrue(app.buttons["line-show-on-map"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Your stop"].waitForExistence(timeout: 10))
         shot("now-nearby-line", app)
@@ -110,7 +112,7 @@ final class NowUITests: XCTestCase {
         setProfile { $0["pinnedStops"] = ["PGP"] }
         defer { resetProfile() }
         let app = launch(theme: "dark", sky: "night")
-        app.tabBars.buttons["Nearby"].tap()
+        app.tabBars.buttons["Buses"].tap()
         allowLocationIfAsked()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nearby.'")).firstMatch.waitForExistence(timeout: 15))
         sleep(1)

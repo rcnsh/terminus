@@ -199,6 +199,7 @@ class ProfileSaveTest {
         val r = save(server, base, "\"1\"", listOf { it.setClassStop(imported = true, 1, gea, "KR-MRT") })
         assertEquals(listOf("GEA1000"), r.doc.trips.map { it.label })
         assertEquals("KR-MRT", r.doc.trips.single().to)
+        assertTrue(r.doc.classAt(imported = true, 0)!!.getBoolean("chosenStop"))
         assertFalse(r.missed)
     }
 
@@ -227,6 +228,27 @@ class ProfileSaveTest {
         val r = save(server, base, "\"1\"", listOf { it.setClassStop(imported = true, 0, odd, "KR-MRT") })
         assertEquals("COM3", r.doc.trips.single().to)
         assertTrue(r.missed)
+    }
+
+    @Test
+    fun `a venue placed elsewhere meanwhile is neither placed twice nor restored`() {
+        val row = """{"module":"FE5214","venue":"E-Hybrid_B","day":3,"arriveByMin":540,"weeks":[2,4]}"""
+        for (skipped in listOf(false, true)) {
+            val server = Server("""{"trips":[],"unresolved":[$row]}""")
+            if (skipped) server.elsewhere { it.getJSONArray("unresolved").getJSONObject(0).put("skipped", true) }
+            val base = ProfileDoc(server.load().json)
+            val u = (if (skipped) base.skipped else base.unplaced).single()
+            val tag = "\"${server.version}\""
+            server.elsewhere {
+                val other = ProfileDoc(it)
+                if (skipped) other.restoreSkipped(u)
+                other.resolve(u, "COM3")
+            }
+            val r = save(server, base, tag, listOf { if (skipped) it.restoreSkipped(u) else it.resolve(u, "UTOWN") })
+            assertEquals(listOf("COM3"), r.doc.trips.map { it.to })
+            assertTrue(r.doc.unplaced.isEmpty())
+            assertTrue(r.missed)
+        }
     }
 
     @Test

@@ -28,9 +28,11 @@ final class BusesUITests: XCTestCase {
     }
 
     private func openBuses(_ app: XCUIApplication, lang: String = "en") {
-        let tab = app.tabBars.buttons[lang == "zh" ? "车站" : "Stops"]
+        let tab = app.tabBars.buttons[lang == "zh" ? "巴士" : "Buses"]
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
+        allowLocationIfAsked()
+        app.buttons["buses-1"].tap()
     }
 
     @discardableResult
@@ -49,10 +51,42 @@ final class BusesUITests: XCTestCase {
         XCTAssertTrue(ok, "no \(svc) row on the board")
     }
 
+    func testTabTapReturnsToNearbyAtTheTop() {
+        let app = launch()
+        openBuses(app)
+        let tab = app.tabBars.buttons["Buses"]
+        let field = app.textFields["buses-search"]
+        func nearby() {
+            tab.tap()
+            XCTAssertTrue(app.buttons["buses-0"].waitForSelected())
+            XCTAssertTrue(field.isHittable)
+        }
+        app.buttons["buses-2"].tap()
+        XCTAssertTrue(app.buttons["service-K"].waitForExistence(timeout: 10))
+        app.swipeUp()
+        app.tabBars.buttons["Now"].tap()
+        nearby()
+        field.tap()
+        field.typeText("com")
+        XCTAssertTrue(app.buttons["hit-stop:COM3"].waitForExistence(timeout: 5))
+        nearby()
+        field.tap()
+        app.buttons["hit-service:A1"].tap()
+        XCTAssertTrue(app.buttons["line-show-on-map"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Now"].tap()
+        nearby()
+        app.buttons["buses-2"].tap()
+        app.buttons["service-A1"].tap()
+        XCTAssertTrue(app.buttons["line-show-on-map"].waitForExistence(timeout: 10))
+        nearby()
+        shot("buses-return-nearby", app)
+    }
+
     func testHomeWithNothingPinned() {
         let app = launch()
         openBuses(app)
         XCTAssertTrue(app.descendants(matching: .any)["pinned-none"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["buses-2"].tap()
         let plain = { (e: XCUIElement) in e.label.replacingOccurrences(of: "\u{00A0}", with: " ") }
         let k = app.buttons["service-K"]
         XCTAssertTrue(k.waitForExistence(timeout: 10))
@@ -67,7 +101,7 @@ final class BusesUITests: XCTestCase {
         app.buttons["service-K"].tap()
         XCTAssertTrue(app.buttons["line-show-on-map"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Your stop"].exists)
-        XCTAssertEqual(app.navigationBars.buttons.element(boundBy: 0).label, "Stops")
+        XCTAssertEqual(app.navigationBars.buttons.element(boundBy: 0).label, "Buses")
     }
 
     func testPinnedBoardsAndAcrossTheRoad() {
@@ -115,7 +149,7 @@ final class BusesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Unpin this stop"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Pinned"].waitForExistence(timeout: 5))
         shot("buses-stop-pinned-en-light", app)
-        XCTAssertEqual(app.navigationBars.buttons.element(boundBy: 0).label, "Stops")
+        XCTAssertEqual(app.navigationBars.buttons.element(boundBy: 0).label, "Buses")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["pinned-COM3"].waitForExistence(timeout: 10))
         waitForSign(app, "COM3", svc: "D1")
@@ -135,6 +169,7 @@ final class BusesUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No stop or service by that name"].waitForExistence(timeout: 5))
         shot("buses-search-none-en-light", app)
         app.buttons["buses-search-close"].tap()
+        app.buttons["buses-2"].tap()
         XCTAssertTrue(app.buttons["service-A1"].waitForExistence(timeout: 10))
     }
 
@@ -177,19 +212,15 @@ final class BusesUITests: XCTestCase {
         waitForSign(app, "UTOWN", svc: "D2")
         let utown = app.buttons["pinned-UTOWN"]
         XCTAssertTrue(utown.isSelected)
-        let services = app.buttons["service-A1"]
         app.buttons["pinned-COM3"].tap()
         let com3 = waitForSign(app, "COM3", svc: "D1")
         XCTAssertTrue(app.buttons["pinned-COM3"].waitForSelected())
         XCTAssertTrue(com3.isHittable)
         shot("buses-pinned-com3-en-light", app)
-        let underCom3 = services.frame.minY
         app.buttons["nearby.COM3"].swipeRight()
         XCTAssertTrue(app.buttons["pinned-KR-MRT"].waitForSelected())
         waitForSign(app, "KR-MRT")
         shot("buses-pinned-krmrt-en-light", app)
-        expectation(for: NSPredicate { _, _ in services.frame.minY > underCom3 + 20 }, evaluatedWith: nil)
-        waitForExpectations(timeout: 5)
         app.buttons["pinned-COM3"].tap()
         XCTAssertTrue(app.buttons["pinned-COM3"].waitForSelected())
         app.buttons["nearby.COM3"].swipeLeft()
@@ -289,10 +320,11 @@ final class BusesUITests: XCTestCase {
     func testOpenedFromElsewhere() {
         let app = launch(extra: ["TERMINUS_OPEN_STOP": "UTOWN"])
         XCTAssertTrue(app.staticTexts["University Town"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.tabBars.buttons["Stops"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Buses"].isSelected)
         waitForBoard(app, svc: "D2")
         shot("buses-opened-stop-en-light", app)
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["buses-2"].tap()
         XCTAssertTrue(app.buttons["service-A1"].waitForExistence(timeout: 10))
     }
 
@@ -313,6 +345,7 @@ final class BusesUITests: XCTestCase {
             app.launch()
             allowLocationIfAsked()
             openBuses(app, lang: lang)
+            app.buttons["buses-2"].tap()
             XCTAssertTrue(app.buttons["service-A1"].waitForExistence(timeout: 10))
             shot("buses-home-empty-\(tag)", app)
             app.terminate()

@@ -61,8 +61,7 @@ const NAMES = {
   P3b: 'relaunch to a fresh card',
   'P3.old': 'relaunch to a card on screen, the kept one 20 minutes old',
   'P3b.old': 'relaunch to a fresh card, the kept one 20 minutes old',
-  'P4.nearby': 'open Nearby',
-  'P4.stops': 'open Stops',
+  'P4.nearby': 'open Buses',
   'P4.settings': 'open Settings',
   'P4.now': 'back to Now',
   P5: 'map first frame (route lines)',
@@ -236,7 +235,6 @@ async function app(v) {
   await v.take('P3b', () => v.wait('freshCard', 'load', 'launch_fresh_card'));
   const first = steps.items.find(({ id }) => id === 'P3');
   if (first && !steps.stoppedAt) first.appMs = await v.appMeasure('launch_first_card', first.from);
-  await v.take('P4.stops', () => v.tap(TAB('buses'), ['stops'], 'tab_switch'));
   await v.take('P4.settings', () => v.tap(TAB('settings'), ['settings'], 'tab_switch'));
   await v.take('P6', async () => {
     await v.page.locator('.set-item[data-page="trips"]').click();
@@ -244,7 +242,7 @@ async function app(v) {
   });
   await v.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
   await v.take('P8', () => v.tap('.app-chips button:text-is("KR MRT")', ['placeCard']));
-  await v.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearby'], 'tab_switch'));
+  await v.take('P4.nearby', () => v.tap(TAB('buses'), ['nearby'], 'tab_switch'));
 }
 
 async function appNoFix(v) {
@@ -253,7 +251,7 @@ async function appNoFix(v) {
     await v.load('/app/', 'card');
     return v.wait('freshCard', 'load', 'launch_fresh_card');
   });
-  await v.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearbyAnswer']));
+  await v.take('P4.nearby', () => v.tap(TAB('buses'), ['nearbyAnswer']));
   await v.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
 }
 

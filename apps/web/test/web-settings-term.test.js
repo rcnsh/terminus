@@ -16,9 +16,7 @@ const sum = () => $('.set-item[data-page="timetable"] .row-sum');
 const shows = () => ({
   isAsked: Boolean($('.settings-pages').textContent.includes('Re-import your timetable.')),
   isTodo: sum().classList.contains('todo'),
-  term: /Sem \d/.exec(
-    [...document.querySelectorAll('.settings-pages h3')].map((x) => x.textContent).find((x) => x.startsWith('1 class')),
-  )?.[0],
+  term: $('.settings-pages .tt-head h3')?.textContent,
 });
 const STALE = { isAsked: true, isTodo: true, term: 'Sem 1' };
 const FRESH = { isAsked: false, isTodo: false, term: 'Sem 2' };

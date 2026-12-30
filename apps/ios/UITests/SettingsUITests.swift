@@ -171,6 +171,7 @@ final class SettingsUITests: XCTestCase {
         sleep(2)
         XCTAssertTrue(classes().contains("Gym session"))
         shot("settings-timetable-added", app)
+        app.buttons["settings.class.Gym session"].tap()
         let remove = app.buttons["Remove Gym session"]
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         remove.tap()
@@ -182,6 +183,8 @@ final class SettingsUITests: XCTestCase {
         let app = open()
         tile(app, "timetable").tap()
         let field = app.textFields["settings.nusmodsLink"]
+        let change = app.buttons["settings.changeLink"]
+        if change.waitForExistence(timeout: 2) { change.tap() }
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
         field.typeText("not a link")

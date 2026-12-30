@@ -434,7 +434,7 @@ for (const [name, bad] of [
   ['stops', '/api/campus'],
 ])
   test(`Stops whose ${name} failed time nothing, nor when opened again before the next try`, async () => {
-    const { load } = visit('https://terminus.run/app/#buses', '<div id="root"></div>');
+    const { load } = visit('https://terminus.run/app/#buses/services', '<div id="root"></div>');
     const good = { '/api/lines': { lines: { D2: 1 } }, '/api/campus': { stops: [], routes: {} }, '/api/me/profile': PROFILE };
     globalThis.fetch = async (path) => Response.json(good[path] ?? {}, { status: path === bad ? 500 : 200 });
     const D = await load('account/dom.js');

@@ -78,7 +78,7 @@
     <string name="a11y_starts">%1$s，%2$s 开始</string>
     <string name="a11y_arrive_by">%1$s，%2$s 前到</string>
     <string name="a11y_to">去 %1$s</string>
-    <string name="a11y_map">校园地图。要以列表查看车站和巴士，请用“车站”标签页。</string>
+    <string name="a11y_map">校园地图。要以列表查看车站和巴士，请用“巴士”标签页。</string>
     <string name="a11y_show_list">以列表显示</string>
     <string name="report_note">你的说明</string>
     <string name="a11y_open_line">查看 %1$s 线路</string>
@@ -99,7 +99,7 @@
     <string name="a11y_eta_about">约 %1$s</string>
     <string name="a11y_eta_live">%1$s，实时</string>
     <string name="add">添加</string>
-    <string name="add_by_hand">手动添加课或其他安排</string>
+    <string name="add_by_hand">添加课程</string>
     <string name="add_device">添加设备</string>
     <string name="add_favourite">添加收藏</string>
     <string name="added_by_hand">手动添加</string>
@@ -212,7 +212,6 @@
     <string name="n_classes">%1$d 节课</string>
     <string name="n_devices">%1$d 台设备</string>
     <string name="n_hours">%1$s 小时</string>
-    <string name="n_imported">已导入 %1$d 节课。</string>
     <string name="n_min">%1$d 分钟</string>
     <string name="name_eg_gym">名称，例如“健身房”</string>
     <string name="next_stops_to_go">下一站：%1$s · 还有 %2$d 站</string>
@@ -252,7 +251,6 @@
     <string name="one_class">1 节课</string>
     <string name="one_device">1 台设备</string>
     <string name="one_hour">1 小时</string>
-    <string name="one_imported">已导入 1 节课。</string>
     <string name="open_nusmods">打开 NUSMods</string>
     <string name="open_settings">打开设置</string>
     <string name="or_list">" 或 "</string>
@@ -453,10 +451,20 @@
     <string name="no_space_left">这部手机没有存储空间了。请清理一些空间后再试。</string>
     <string name="no_browser">这部手机上没有能打开网页链接的应用。</string>
     <string name="export_not_saved">你的数据没能保存到那里。</string>
-    <string name="unplaced_one">有 1 节课的地点我们无法确定。选择最近的车站，或跳过：</string>
-    <string name="unplaced_n">有 %1$d 节课的地点我们无法确定。选择最近的车站，或跳过：</string>
-    <string name="off_campus_paren">（校外）</string>
-    <string name="skip">跳过</string>
+    <string name="unplaced_one">有 1 节课需要选择车站</string>
+    <string name="unplaced_n">有 %1$d 节课需要选择车站</string>
+    <string name="timetable_full">课表已满，部分课程未能导入。</string>
+    <string name="venues_later">稍后可在“设置”→“课表”中选择车站。</string>
+    <string name="timetable_saved">课表已保存</string>
+    <string name="outside_network">校园巴士网络以外的课：%1$d 节</string>
+    <string name="change_nusmods_link">更换 NUSMods 链接</string>
+    <string name="scheduled">已安排</string>
+    <string name="off_campus_venue">校外</string>
+    <string name="skip_class">跳过这节课</string>
+    <string name="skip_class_hint">跳过的课不会加入课表。</string>
+    <string name="skipped_classes">已跳过的课</string>
+    <string name="restore">恢复</string>
+    <string name="a11y_restore_class">恢复 %1$s</string>
     <string name="reimport_title">请重新导入你的课表。</string>
     <string name="reimport_text">此链接属于已结束的 %1$s。请从 NUSMods 复制本学期的链接并在下方导入。</string>
     <string name="reimport_needed">需要重新导入</string>
@@ -508,8 +516,7 @@
     <string name="heading_more">更多</string>
     <string name="get_apps">下载应用</string>
 
-    <!-- The Stops tab (its ids say buses: tab_buses, buses_*) -->
-    <string name="tab_buses">车站</string>
+    <string name="tab_buses">巴士</string>
     <string name="buses_search">搜索车站或线路</string>
     <string name="buses_search_none">没有这个名字的车站或线路</string>
     <string name="buses_group_services">线路</string>
@@ -561,7 +568,6 @@
     <string name="nearby_then_bus">之后</string>
     <string name="nearby_after_bus">再之后</string>
     <string name="nearby_guess">~ 是估计时间，不是实时时间。</string>
-    <!-- The Nearby tab, without the location. -->
     <string name="nearby_location_ask">使用定位查看你附近的车站。</string>
     <string name="nearby_location_home">目前显示的是家附近的车站。使用定位查看你附近的车站。</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->

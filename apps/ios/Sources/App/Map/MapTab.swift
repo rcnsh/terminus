@@ -32,7 +32,7 @@ struct MapTab: View {
                         recentre: map.recentre, focusCount: map.focusCount, locateCount: map.locateCount)
                 )
                 .ignoresSafeArea()
-                .accessibilityLabel(L("Campus map. For stops and buses as a list, use the Stops tab."))
+                .accessibilityLabel(L("Campus map. For stops and buses as a list, use the Buses tab."))
                 .accessibilityAction(named: L("Show as list")) { showList() }
             } else if map.failed {
                 Text(L("The map needs a connection the first time."))
@@ -215,7 +215,7 @@ struct MapTab: View {
         } else if let svc = map.selected {
             AppModel.shared.showInBuses([.line(svc: svc, from: nil)])
         } else {
-            NotificationCenter.default.post(name: .openTab, object: MainTabs.Tab.buses)
+            AppModel.shared.showInBuses([], section: .services)
         }
     }
 }

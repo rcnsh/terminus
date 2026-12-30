@@ -156,10 +156,28 @@ class WiringTest {
     }
 
     @Test
-    fun setupMovesOnOnlyFromATimetableReadWhole() {
+    fun setupMovesOnFromAnySavedTimetableAndNeverAsksForAStop() {
         val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
         val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")
-        assertEquals(listOf("waiting = false", "if (state.importedWhole) next()"), read.trim().lines().map { it.trim() })
+        assertEquals(listOf("waiting = false", "if (state.imported != null) next()"), read.trim().lines().map { it.trim() })
+        assertFalse("WherePicker(" in source("ui/Onboarding"))
+    }
+
+    @Test
+    fun skippedClassesStayFoldedBelowTheTimetableAndCanBeRestored() {
+        val page =
+            source("ui/Settings")
+                .substringAfter("\n        SettingsPage.Timetable ->\n            Groups {")
+                .substringBefore("\n            }\n")
+        assertTrue(
+            page,
+            page.indexOf("Classes(profile, state.campus, account)") in 0 until page.indexOf("SkippedClasses(profile, state, account)"),
+        )
+        val list = source("ui/TimetableSettings").substringAfter("\ninternal fun SkippedClasses(").substringBefore("\n}\n")
+        assertTrue("if (rows.isEmpty() || state.importing) return\n" in list)
+        assertTrue("var open by rememberSaveable { mutableStateOf(false) }" in list)
+        assertTrue("TextButton(onClick = { account.restoreSkipped(u) })" in list)
+        assertFalse("SkippedClasses(" in source("ui/Onboarding"))
     }
 
     @Test

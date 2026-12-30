@@ -591,40 +591,36 @@ struct Campus: Decodable {
     }
 }
 
-struct Unplaced: Hashable {
-    let module: String
-    let venue: String
-    let day: Int
-    let arriveByMin: Int
-    let endMin: Int?
-    let offCampus: Bool
-}
-
 struct ImportResult {
     let profile: [String: Any]
     let classes: Int
-    let unplaced: [Unplaced]
+    let dropped: Int
+    let outsideNetwork: Int
     let missing: [String]
     let term: String
 
     init(_ o: [String: Any]) {
-        profile = o["profile"] as? [String: Any] ?? [:]
-        classes = (profile["trips"] as? [Any])?.count ?? 0
-        unplaced = (o["unresolved"] as? [[String: Any]] ?? []).map {
-            Unplaced(
-                module: $0["module"] as? String ?? "", venue: $0["venue"] as? String ?? "", day: $0["day"] as? Int ?? 1,
-                arriveByMin: $0["arriveByMin"] as? Int ?? 0, endMin: $0["endMin"] as? Int, offCampus: $0["offCampus"] as? Bool ?? false)
-        }
+        var doc = o["profile"] as? [String: Any] ?? [:]
+        if doc["unresolved"] == nil { doc["unresolved"] = o["unresolved"] }
+        profile = doc
+        classes = (doc["trips"] as? [Any])?.count ?? 0
+        outsideNetwork = o["outsideNetwork"] as? Int ?? 0
+        dropped = o["dropped"] as? Int ?? 0
         missing = o["missing"] as? [String] ?? []
         term = o["term"] as? String ?? ""
     }
 
     var summary: String {
-        classes == 1 ? L("Imported 1 class for %@.", term) : L("Imported %@ classes for %@.", "\(classes)", term)
+        if classes == 0 { return L("Timetable saved") }
+        return classes == 1 ? L("Imported 1 class for %@.", term) : L("Imported %@ classes for %@.", "\(classes)", term)
     }
 
-    var missingText: String? {
-        missing.isEmpty ? nil : L("NUSMods has no classes this semester for %@.", missing.joined(separator: ", "))
+    var notices: [String] {
+        var lines: [String] = []
+        if !missing.isEmpty { lines.append(L("NUSMods has no classes this semester for %@.", missing.joined(separator: ", "))) }
+        if dropped > 0 { lines.append(L("Some classes did not fit in your timetable.")) }
+        if outsideNetwork > 0 { lines.append(L("Outside the shuttle network: %@.", "\(outsideNetwork)")) }
+        return lines
     }
 }
 

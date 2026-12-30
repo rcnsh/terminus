@@ -87,10 +87,20 @@ internal sealed class Move {
 
 internal enum class NextLabel(val filled: Boolean) {
     Later(false),
+    Import(true),
+    Importing(true),
     Continue(true),
     Start(true);
 
     companion object {
+        fun timetable(importing: Boolean, pending: Boolean, chosen: Boolean): NextLabel =
+            when {
+                importing -> Importing
+                pending -> Import
+                chosen -> Continue
+                else -> Later
+            }
+
         fun of(step: Int, steps: Int, chosen: Boolean): NextLabel =
             when {
                 step >= steps - 1 -> Start
