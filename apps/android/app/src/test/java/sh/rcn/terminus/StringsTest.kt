@@ -69,8 +69,9 @@ class StringsTest {
     }
 
     @Test
-    fun offCampusStandsApartFromTheVenue() {
-        assertEquals(" (off campus)", en["off_campus_paren"])
+    fun offCampusIsAStandaloneVenueLabel() {
+        assertEquals("Off campus", en["off_campus_venue"])
+        assertEquals("校外", zh["off_campus_venue"])
     }
 
     @Test
