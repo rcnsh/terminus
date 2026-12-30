@@ -9,7 +9,6 @@ private let logout = "POST /api/auth/logout"
 private let next = "GET /api/me/next"
 private let favourite = "GET /api/me/next?place"
 private let nearby = "GET /api/me/nearby"
-private let step = "POST /api/me/step"
 
 private enum PairServer {
     private struct Reply: Sendable {
@@ -19,7 +18,6 @@ private enum PairServer {
 
     private struct State: Sendable {
         var asked: [(line: String, token: String?)] = []
-        var stepBody: Data?
         var languages: [String?] = []
         var bodies: [String: String] = [:]
         var held: Set<String> = [pairing]
@@ -34,7 +32,6 @@ private enum PairServer {
     static func start() { state.withLock { $0 = State() } }
 
     static var languages: [String?] { state.withLock { $0.languages } }
-    static var stepBody: Data? { state.withLock { $0.stepBody } }
     static var waiting: Int { state.withLock { $0.waiting.count } }
     static func asked(_ line: String) -> [String?] { state.withLock { $0.asked.filter { $0.line == line }.map(\.token) } }
 
@@ -64,7 +61,6 @@ private enum PairServer {
         let holds = state.withLock { s in
             s.asked.append((line, token))
             s.languages.append(request.value(forHTTPHeaderField: "accept-language"))
-            if line == step { s.stepBody = request.httpBody }
             let holds = s.held.contains(ask)
             if holds { s.waiting.append((id, ask)) }
             return holds
@@ -436,85 +432,8 @@ private enum PairServer {
         }
     }
 
-    private func later() throws -> Step {
-        try JSONDecoder().decode(
-            Step.self, from: Data(#"{"trip":"place:home","earlierLabel":"Earlier","laterLabel":"Later","bestLabel":"Best"}"#.utf8))
-    }
-
     private func card(_ label: String) -> String {
         #"{"label":"\#(label)","mode":"trip","places":[],"card":{"kind":"trip","title":"\#(label)"}}"#
-    }
-
-    @Test func aCardAskedForBeforeAStepDoesNotReplaceItsReply() async throws {
-        try await signedInWatch { model in
-            Kept.forget()
-            defer { Kept.forget() }
-            PairServer.reply(next, card("Old bus"))
-            PairServer.reply(step, card("New bus"))
-            PairServer.hold(next)
-            let plan = Task { await model.load() }
-            #expect(await until { PairServer.waiting == 1 })
-            model.step(try later(), to: nil)
-            #expect(await until { !model.signalling })
-            #expect(model.plan?.label == "New bus")
-            PairServer.arrive(next)
-            await plan.value
-            #expect(model.plan?.label == "New bus")
-            #expect(WidgetStore.plan()?.0.label == "New bus")
-        }
-    }
-
-    @Test func aFavouriteAskedForBeforeAStepDoesNotReplaceItsReply() async throws {
-        try await signedInWatch { model in
-            PairServer.reply(favourite, card("Old bus"))
-            PairServer.reply(step, card("New bus"))
-            PairServer.hold(favourite)
-            model.choose(home)
-            let place = Task { await model.load() }
-            #expect(await until { PairServer.waiting == 1 })
-            model.step(try later(), to: nil)
-            #expect(await until { !model.signalling })
-            #expect(model.answer?.label == "New bus")
-            PairServer.arrive(favourite)
-            await place.value
-            #expect(model.answer?.label == "New bus")
-        }
-    }
-
-    @Test func theButtonsWorkAgainAfterASignOutDuringAStep() async throws {
-        for signsOut in [true, false] {
-            try await signedInWatch { model in
-                PairServer.hold(step)
-                model.step(try later(), to: nil)
-                #expect(await until { PairServer.waiting == 1 })
-                #expect(model.signalling)
-                if signsOut {
-                    model.signOut()
-                    PairServer.arrive(step)
-                    #expect(await until { PairServer.asked(logout) == ["old-token"] })
-                } else {
-                    PairServer.refuse(step)
-                }
-                #expect(await until { !model.paired })
-                #expect(!model.signalling)
-            }
-        }
-    }
-
-    @Test func theButtonsWorkAgainAfterAPairingDuringAStep() async throws {
-        try await signedInWatch { model in
-            PairServer.hold(step)
-            model.step(try later(), to: nil)
-            #expect(await until { PairServer.waiting == 1 })
-            let paired = Task { await model.redeem(code("ABC234")) }
-            #expect(await until { PairServer.waiting == 2 })
-            PairServer.answerPairing(200, #"{"token":"new-token"}"#)
-            await paired.value
-            PairServer.arrive(step)
-            #expect(model.paired)
-            #expect(!model.signalling)
-            #expect(await until { PairServer.asked(logout) == ["old-token"] })
-        }
     }
 
     @Test func aSignedInWatchAsksInItsOwnLanguage() async throws {
@@ -552,46 +471,6 @@ private enum PairServer {
             let both = try await stopImage(model, ["Hougang", "Bukit Merah"])
             let first = try await stopImage(model, ["Hougang", "Hougang"])
             #expect(both != first)
-        }
-    }
-
-    @Test func aStepSendsThePlacesAgedAccuracy() async throws {
-        try await signedInWatch { model in
-            let anHourAgo = Date(timeIntervalSinceNow: -3_600)
-            WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: anHourAgo, savedAt: anHourAgo)
-            defer { WidgetStore.forgetLocation() }
-            model.step(try later(), to: nil)
-            #expect(await until { !model.signalling })
-            let body = try #require(PairServer.stepBody)
-            let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
-            #expect(try #require(sent["acc"] as? Int) >= 4_690)
-        }
-    }
-
-    @Test func aStepThatFailsSaysSoOnItsCard() async throws {
-        try await signedInWatch { model in
-            let pressed = try later()
-            PairServer.hold(step)
-            model.choose(home)
-            model.step(pressed, to: nil)
-            #expect(await until { PairServer.waiting == 1 })
-            PairServer.lose(step)
-            #expect(await until { !model.signalling })
-            #expect(model.error == L("Offline"))
-        }
-    }
-
-    @Test func aStepThatFailsLateSaysNothingOnNext() async throws {
-        try await signedInWatch { model in
-            let pressed = try later()
-            PairServer.hold(step)
-            model.choose(home)
-            model.step(pressed, to: nil)
-            #expect(await until { PairServer.waiting == 1 })
-            model.choose(.plan)
-            PairServer.lose(step)
-            #expect(await until { !model.signalling })
-            #expect(model.error == nil)
         }
     }
 

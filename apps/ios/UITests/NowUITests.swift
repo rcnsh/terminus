@@ -188,21 +188,48 @@ final class NowUITests: XCTestCase {
         XCTAssertTrue(app.buttons[key].waitForExistence(timeout: 10), "Undo put it back")
     }
 
-    func testStepToALaterBusAndBack() {
+    func testCompareBusesAndReopen() throws {
+        stubPost("/__stub/at?t=2026-10-09T01:26:00Z")
         stubPost("/__stub/freeze")
-        let app = launch(sky: "day")
-        let later = app.buttons["step.later"]
-        reveal(later, in: app)
-        XCTAssertTrue(app.buttons["step.earlier"].exists)
-        XCTAssertFalse(app.buttons["step.best"].exists)
-        shot("now-step", app)
-        later.tap()
-        let best = app.buttons["step.best"]
-        XCTAssertTrue(best.waitForExistence(timeout: 10), "no Best bus after a step")
-        shot("now-step-later", app)
-        best.tap()
-        XCTAssertTrue(best.waitForNonExistence(timeout: 10), "Best bus stayed after going back")
-        shot("now-step-best", app)
+        let app = XCUIApplication.terminus(signedIn: true, theme: "dark", extra: ["TERMINUS_SKY": "night"])
+        let token = try XCTUnwrap(app.launchEnvironment["TERMINUS_TOKEN"])
+        let profile = try XCTUnwrap(apiJSON("GET", "/api/me/profile", token: token))
+        defer { apiJSON("PUT", "/api/me/profile", token: token, body: profile) }
+        var trip = profile
+        trip["home"] = ["stops": ["PGP"]]
+        trip["homeWalkMin"] = 1
+        trip["walkPace"] = "slow"
+        trip["manual"] = [["day": 5, "arriveByMin": 600, "endMin": 660, "to": "COM3", "label": "CS2030 @ COM 3", "venue": ""]]
+        apiJSON("PUT", "/api/me/profile", token: token, body: trip)
+        app.launch()
+        let compare = app.buttons["compareBuses"]
+        reveal(compare, in: app)
+        let card = app.descendants(matching: .any)["now.card"]
+        let original = card.label
+        XCTAssertTrue(original.contains("CS2030"), original)
+        shot("now-closed", app)
+        compare.tap()
+        let rows = app.descendants(matching: .any).matching(identifier: "busAlternative")
+        reveal(rows.element(boundBy: 1), in: app)
+        XCTAssertTrue(rows.firstMatch.label.contains("Leave earlier"))
+        XCTAssertTrue(rows.element(boundBy: 1).label.contains("late"))
+        XCTAssertEqual(card.label, original)
+        shot("now-alternatives", app)
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "TERMINUS_RESET")
+        app.launchEnvironment.removeValue(forKey: "TERMINUS_TOKEN")
+        app.launch()
+        reveal(compare, in: app)
+        XCTAssertFalse(rows.firstMatch.exists)
+        XCTAssertEqual(card.label, original)
+        shot("now-reopened", app)
+        compare.tap()
+        reveal(rows.element(boundBy: 1), in: app)
+        stubPost("/__stub/skip?min=8")
+        let later = rows.matching(NSPredicate(format: "label CONTAINS '09:55'")).firstMatch
+        XCTAssertTrue(later.waitForExistence(timeout: 40))
+        XCTAssertEqual(rows.count, 1)
+        shot("now-refreshed", app)
     }
 
     func testReportAWrongAnswer() {

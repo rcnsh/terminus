@@ -175,19 +175,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "to:KR-MRT-OPP",
-      "earlier": null,
-      "later": {
-        "svc": "A2",
-        "stop": "IT",
-        "board": "2026-08-27T01:15:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:15:00Z",
+        "times": {
+          "earlier": false,
+          "backup": true,
+          "leave": "09:15",
+          "walk": null,
+          "bus": {
+            "svc": "A2",
+            "color": "#d9a000",
+            "stop": "IT",
+            "board": "09:15"
+          },
+          "onward": null,
+          "arrive": "09:24",
+          "slack": null
+        },
+        "leave": "Leave later · 09:15",
+        "route": "A2 09:15 at IT",
+        "arrive": "Arrive 09:24",
+        "late": false
+      }
+    ],
+    "primaryDetail": "IT · right here · Opp KR MRT in ~7 min · crowding: low · public bus",
     "title": "95 · 09:02",
     "heading": "Going to Opp KR MRT",
     "remindAt": null

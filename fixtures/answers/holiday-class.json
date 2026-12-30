@@ -161,23 +161,53 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "1:600:UTOWN",
-      "earlier": {
-        "svc": "D2",
-        "stop": "PGP",
-        "board": "2026-11-09T01:23:30Z"
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-11-09T01:18:10Z",
+        "times": {
+          "earlier": true,
+          "backup": false,
+          "leave": "~09:18",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP",
+            "board": "~09:23"
+          },
+          "onward": null,
+          "arrive": "~09:45",
+          "slack": "15 min early"
+        },
+        "leave": "Leave earlier · ~09:18",
+        "route": "D2 ~09:23 at PGP",
+        "arrive": "Arrive ~09:45 · 15 min early",
+        "late": false
       },
-      "later": {
-        "svc": "D2",
-        "stop": "PGP",
-        "board": "2026-11-09T01:47:30Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+      {
+        "leaveAt": "2026-11-09T01:42:10Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "~09:42",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP",
+            "board": "~09:47"
+          },
+          "onward": null,
+          "arrive": "~10:09",
+          "slack": "~9 min late"
+        },
+        "leave": "Leave later · ~09:42",
+        "route": "D2 ~09:47 at PGP",
+        "arrive": "Arrive ~10:09 · ~9 min late",
+        "late": true
+      }
+    ],
     "title": "D2 · ~09:06",
     "heading": "Next class · GEA1000 @ UTown",
     "remindAt": "2026-11-09T01:25:10Z"

@@ -108,13 +108,13 @@ test('for a class, the stops whose shuttle runs in time for it come first', () =
   assert.deepEqual(codesOf(candidateStops(GRAPH, cls(BY_IT, tight + 600_000), nowAt('07:30'))), ['IT', 'CLB', 'YIH-OPP']);
 });
 
-test('the stop of a bus you chose keeps its place', () => {
+test('old bus targets cannot displace better boarding stops', () => {
   assert.ok(!codesOf(candidateStops(GRAPH, NEAR_YIH)).includes('COM3'), 'COM 3 is only the fourth likeliest');
   const step = (stopCode) => ({ step: { trip: 't', target: { svc: 'D1', stop: stopCode, board: '2026-08-27T01:10:00Z' } } });
   const chosen = candidateStops(GRAPH, { ...NEAR_YIH, ...step('COM3') });
-  assert.deepEqual(codesOf(chosen), ['UHALL-OPP', 'UHC-OPP', 'COM3']);
+  assert.deepEqual(codesOf(chosen), codesOf(candidateStops(GRAPH, NEAR_YIH)));
   assert.ok(!codesOf(candidateStops(GRAPH, IN_CELC)).includes('LT13'), 'its D1 is at another stop too');
-  assert.ok(codesOf(candidateStops(GRAPH, { ...IN_CELC, ...step('LT13') })).includes('LT13'));
+  assert.ok(!codesOf(candidateStops(GRAPH, { ...IN_CELC, ...step('LT13') })).includes('LT13'));
 });
 
 test('turning public buses on never takes a shuttle stop out of the answer', () => {

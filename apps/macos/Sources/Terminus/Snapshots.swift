@@ -299,7 +299,7 @@
                 ("golden-riding", "riding.json", "2026-08-27T01:47:00Z"),
                 ("golden-riding-zh", "zh/riding.json", "2026-08-27T01:47:00Z"),
                 ("golden-class", "class-bus.json", "2026-08-27T01:00:00Z"),
-                ("golden-class-moved", "class-bus.json", "2026-08-27T01:00:00Z"),
+                ("golden-class-room", "class-room.json", "2026-08-27T01:00:00Z"),
             ]
             for (name, file, at) in cases {
                 guard
@@ -310,12 +310,6 @@
                 else { continue }
                 if var card = o["card"] as? [String: Any], card["ride"] is [String: Any] {
                     card["staleAt"] = "2026-08-27T01:55:00Z"
-                    o["card"] = card
-                }
-                if name.hasSuffix("-moved"), var card = o["card"] as? [String: Any], var step = card["step"] as? [String: Any] {
-                    step["moved"] = true
-                    step["later"] = NSNull()
-                    card["step"] = step
                     o["card"] = card
                 }
                 guard let data = try? JSONSerialization.data(withJSONObject: o),
@@ -540,7 +534,7 @@
                  "leave":{"at":"\(iso(1020))","estimated":false,"svc":"D2","stop":"PGP","board":"\(iso(1260))","arrive":"\(iso(1920))"},
                  "card":{"kind":"class","heading":"Next class · CS2030 @ COM1","crowd":"Crowding: low","leaveBy":"Leave by 9:41","catch":"Catch the 9:45 D2 at PGP","arrive":"Arrive 9:56 · 4 min early","goNow":"Or go now: D2 at 9:29 · arrive 9:40",
                          "actions":[{"id":"skipped","label":"Not going","trip":"2:600:COM3"},{"id":"away","label":"Not on campus today","trip":"2:600:COM3"}],
-                         "step":{"trip":"2:600:COM3","earlier":{"svc":"D2","stop":"PGP","board":"\(iso(900))"},"later":{"svc":"D2","stop":"PGP","board":"\(iso(1620))"},"moved":false,"earlierLabel":"Earlier bus","laterLabel":"Later bus","bestLabel":"Best bus"}},
+                         "alternatives":[{"leaveAt":"\(iso(1380))","leave":"Leave later · 9:47","route":"D2 9:51 at PGP","arrive":"Arrive 10:02 · ~2 min late","late":true}]},
                  "arrivals":[{"svc":"D2","crowd":"low"}],
                  "quality":"live","asOf":"2026-09-29T01:24:00Z","mode":"trip","dest":{"to":"COM3","label":"CS2030 @ COM1","why":"class"},
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"deck","label":"The Deck"}]}

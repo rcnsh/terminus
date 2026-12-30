@@ -220,19 +220,31 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "4:720:COM3",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "PGPR",
-        "board": "2026-08-27T04:03:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T03:58:45Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "11:58",
+          "walk": "4 min walk",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP Foyer",
+            "board": "12:03"
+          },
+          "onward": null,
+          "arrive": "12:06",
+          "slack": "~6 min late"
+        },
+        "leave": "Leave later · 11:58",
+        "route": "D2 12:03 at PGP Foyer",
+        "arrive": "Arrive 12:06 · ~6 min late",
+        "late": true
+      }
+    ],
     "title": "R2 · 11:55",
     "heading": "Going to COM 3",
     "remindAt": null

@@ -146,7 +146,8 @@ data class Card(
     val title: String? = null,
     val heading: String? = null,
     val remindAtMs: Long? = null,
-    val step: Step? = null,
+    val alternatives: List<BusAlternative> = emptyList(),
+    val primaryDetail: String? = null,
     val fromNus: Boolean = false,
     val reasons: List<String>? = null,
 ) {
@@ -188,7 +189,13 @@ data class Card(
                 title = o.optStringOrNull("title"),
                 heading = o.optStringOrNull("heading"),
                 remindAtMs = o.optStringOrNull("remindAt")?.let(::parseInstant),
-                step = o.optJSONObject("step")?.let { lenient { Step.parse(it) } },
+                primaryDetail = o.optStringOrNull("primaryDetail"),
+                alternatives =
+                    o.optJSONArray("alternatives")
+                        ?.let { a ->
+                            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { lenient { BusAlternative.parse(it) } } }
+                        }
+                        .orEmpty(),
             )
     }
 }
@@ -288,6 +295,7 @@ data class Journey(
     val backup: JourneyBus?,
     val text: JourneyWords,
     val change: JourneyChange? = null,
+    val off: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): Journey? {
@@ -304,6 +312,7 @@ data class Journey(
                 toStop = o.optStringOrNull("toStop").orEmpty(),
                 arrive = o.optStringOrNull("arrive"),
                 walkEnd = o.optStringOrNull("walkEnd"),
+                off = o.optStringOrNull("off"),
                 arriveStop = o.optStringOrNull("arriveStop"),
                 slack = o.optStringOrNull("slack"),
                 live = o.optBoolean("live", false),
@@ -388,36 +397,51 @@ data class WalkTo(val name: String, val lat: Double, val lon: Double) {
     fun mapsUri(): android.net.Uri = "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking".toUri()
 }
 
-data class Step(
-    val trip: String,
-    val earlier: StepTarget?,
-    val later: StepTarget?,
-    val moved: Boolean,
-    val earlierLabel: String,
-    val laterLabel: String,
-    val bestLabel: String,
+data class AlternativeTimes(
+    val earlier: Boolean,
+    val backup: Boolean,
+    val leave: String,
+    val bus: JourneyBus,
+    val arrive: String,
+    val walk: String?,
+    val slack: String?,
+    val onward: String?,
 ) {
     companion object {
-        fun parse(o: JSONObject): Step? =
-            Step(
-                o.optStringOrNull("trip") ?: return null,
-                o.optJSONObject("earlier")?.let(StepTarget::parse),
-                o.optJSONObject("later")?.let(StepTarget::parse),
-                o.optBoolean("moved", false),
-                o.optStringOrNull("earlierLabel") ?: return null,
-                o.optStringOrNull("laterLabel") ?: return null,
-                o.optStringOrNull("bestLabel") ?: return null,
+        fun parse(o: JSONObject): AlternativeTimes? {
+            val bus = o.optJSONObject("bus")?.let(JourneyBus::parse) ?: return null
+            if (bus.board.isBlank() || bus.stop.isBlank()) return null
+            return AlternativeTimes(
+                o.getBoolean("earlier"),
+                o.optBoolean("backup", false),
+                o.getString("leave"),
+                bus,
+                o.getString("arrive"),
+                o.optStringOrNull("walk"),
+                o.optStringOrNull("slack"),
+                o.optStringOrNull("onward"),
             )
+        }
     }
 }
 
-data class StepTarget(val svc: String, val stop: String, val json: String) {
+data class BusAlternative(
+    val leaveAtMs: Long,
+    val leave: String,
+    val route: String,
+    val arrive: String,
+    val late: Boolean,
+    val times: AlternativeTimes? = null,
+) {
     companion object {
-        fun parse(o: JSONObject): StepTarget? =
-            StepTarget(
-                o.optStringOrNull("svc") ?: return null,
-                o.optStringOrNull("stop") ?: return null,
-                o.toString(),
+        fun parse(o: JSONObject): BusAlternative? =
+            BusAlternative(
+                parseInstant(o.optString("leaveAt")) ?: return null,
+                o.optStringOrNull("leave") ?: return null,
+                o.optStringOrNull("route") ?: return null,
+                o.optStringOrNull("arrive") ?: return null,
+                o.getBoolean("late"),
+                o.optJSONObject("times")?.let { lenient { AlternativeTimes.parse(it) } },
             )
     }
 }
@@ -790,13 +814,6 @@ class Api(
         val body = JSONObject().put("kind", kind)
         trip?.let { body.put("trip", it) }
         return request("POST", "/api/me/signal" + if (hour12) "?h12=1" else "", body)
-    }
-
-    suspend fun step(step: Step, to: StepTarget?, at: Fix?): JSONObject {
-        val body = JSONObject().put("trip", step.trip).put("to", to?.let { JSONObject(it.json) } ?: JSONObject.NULL)
-        at?.let { body.put("lat", coord(it.lat).toDouble()).put("lon", coord(it.lon).toDouble()) }
-        at?.accM?.let { body.put("acc", Math.round(it)) }
-        return request("POST", "/api/me/step" + if (hour12) "?h12=1" else "", body)
     }
 
     suspend fun once(target: Target, atMin: Int, lat: Double? = null, lon: Double? = null, acc: Double? = null): JSONObject {

@@ -3,7 +3,6 @@ import XCTest
 @testable import Terminus
 
 private let signal = "POST /api/me/signal"
-private let step = "POST /api/me/step"
 private let device = "DELETE /api/me/devices/d1"
 private let export = "GET /api/me/export"
 private let pairCode = "POST /api/me/pair-code"
@@ -25,7 +24,7 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     override func tearDown() async throws {
-        for line in [signal, step, device, export, pairCode, deletion] { FakeServer.release(line) }
+        for line in [signal, device, export, pairCode, deletion] { FakeServer.release(line) }
         Locator.shared = real
         await FakeServer.signOut()
     }
@@ -64,12 +63,6 @@ private let (first, second) = ("first-token", "second-token")
     func testAButtonsFailureIsNotShownToTheNextAccount() async throws {
         let action = try JSONDecoder().decode(CardAction.self, from: Data(#"{"id":"going","label":"","trip":"a"}"#.utf8))
         await failsForTheNextAccount(signal) { app.signal(action) }
-    }
-
-    func testAStepsFailureIsNotShownToTheNextAccount() async throws {
-        let s = try JSONDecoder().decode(
-            Step.self, from: Data(#"{"trip":"a","moved":false,"earlierLabel":"","laterLabel":"","bestLabel":""}"#.utf8))
-        await failsForTheNextAccount(step) { app.step(s, to: nil) }
     }
 
     func testARemovedDevicesFailureIsNotShownToTheNextAccount() async throws {

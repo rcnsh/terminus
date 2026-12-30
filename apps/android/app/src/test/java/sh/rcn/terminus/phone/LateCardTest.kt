@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import sh.rcn.terminus.Step
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TestStrings
@@ -134,23 +133,6 @@ class LateCardTest {
         } finally {
             TestStrings.install()
         }
-        close(p.vm)
-    }
-
-    @Test
-    fun aFavouritesCardAskedForBeforeAStepDoesNotReplaceItsAnswer() {
-        val gym = Target.SavedPlace("gym")
-        p.vm.select(gym)
-        Net.settle()
-        p.cards().single().says(card("first"))
-        val old = asksForACard()
-        p.vm.step(Step("gym", null, null, false, "Earlier", "Later", "Best"), null)
-        Net.settle()
-        Net.open().single { it.path == "/api/me/step" }.says(card("stepped"))
-        old.says(card("old"))
-        assertEquals("stepped", shown(gym))
-        assertEquals("stepped", raw(gym))
-        assertFalse(state.loading)
         close(p.vm)
     }
 

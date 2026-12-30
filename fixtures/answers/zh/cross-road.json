@@ -196,19 +196,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "to:COM3",
-      "earlier": null,
-      "later": {
-        "svc": "A2",
-        "stop": "KR-MRT-OPP",
-        "board": "2026-08-27T01:08:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "早一班",
-      "laterLabel": "晚一班",
-      "bestLabel": "最佳班次"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:07:17Z",
+        "times": {
+          "earlier": false,
+          "backup": true,
+          "leave": "09:07",
+          "walk": null,
+          "bus": {
+            "svc": "A2",
+            "color": "#d9a000",
+            "stop": "Opp KR MRT",
+            "board": "09:08"
+          },
+          "onward": "在 TCOMS 下车 · 步行 4 分钟",
+          "arrive": "09:15",
+          "slack": null
+        },
+        "leave": "晚点出发 · 09:07",
+        "route": "在 Opp KR MRT 搭 09:08 的 A2 · 在 TCOMS 下车 · 步行 4 分钟",
+        "arrive": "09:15 到达",
+        "late": false
+      }
+    ],
+    "primaryDetail": "Opp KR MRT · 过马路 · 约 10 分钟到 COM 3",
     "title": "D2 · 09:05",
     "heading": "去 COM 3",
     "remindAt": null

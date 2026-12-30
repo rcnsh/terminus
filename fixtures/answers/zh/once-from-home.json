@@ -220,19 +220,31 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "4:720:COM3",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "PGPR",
-        "board": "2026-08-27T04:03:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "早一班",
-      "laterLabel": "晚一班",
-      "bestLabel": "最佳班次"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T03:58:45Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "11:58",
+          "walk": "步行 4 分钟",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP Foyer",
+            "board": "12:03"
+          },
+          "onward": null,
+          "arrive": "12:06",
+          "slack": "约迟到 6 分钟"
+        },
+        "leave": "晚点出发 · 11:58",
+        "route": "在 PGP Foyer 搭 12:03 的 D2",
+        "arrive": "12:06 到达 · 约迟到 6 分钟",
+        "late": true
+      }
+    ],
     "title": "R2 · 11:55",
     "heading": "去 COM 3",
     "remindAt": null

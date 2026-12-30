@@ -448,6 +448,7 @@ window.TERMINUS_ZH = {
   '{0} s': '{0} 秒',
   'Leave': '出发',
   'Going somewhere anyway?': '还是要去别的地方？',
+  'Compare buses': '比较班次',
   'Plan a trip': '规划行程',
   "Tell us what's wrong, or what you'd like": '告诉我们哪里有问题，或你想要什么',
   'Classes': '课',

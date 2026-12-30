@@ -141,11 +141,10 @@ export function components(): Record<string, unknown> {
           steps: {
             type: ['object', 'null'],
             description:
-              'On `/api/me/next`, a trip by bus: the bus before and after the one in `leave` (or, with no `leave`, the headline bus), for "Earlier bus" and "Later bus". ' +
-              'Clients show `card.step`, which has these and their words. Absent on any other answer.',
+              'Legacy departure identifiers for the trip. Display `card.alternatives` instead. Comparing buses never changes the recommendation.',
             required: ['trip', 'earlier', 'later', 'moved'],
             properties: {
-              trip: { type: 'string', description: 'The trip to send with a step to POST /api/me/step.' },
+              trip: { type: 'string', description: 'The trip these departures serve.' },
               earlier: {
                 oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }],
                 description: 'Null at the first bus you can still catch.',
@@ -155,7 +154,7 @@ export function components(): Record<string, unknown> {
                 description:
                   'Null past the last bus offered: one more than 20 min late for a class, or leaving over an hour after the best bus for any other trip.',
               },
-              moved: { type: 'boolean', description: 'The bus is one the user stepped to, not the best one.' },
+              moved: { type: 'boolean', description: 'Always false.' },
             },
           },
           bus: {
@@ -184,7 +183,7 @@ export function components(): Record<string, unknown> {
       },
       StepTarget: {
         type: 'object',
-        description: 'A bus to step to, as the card offered it: send it back to POST /api/me/step as it is.',
+        description: 'A departure identifier understood by older clients.',
         required: ['svc', 'stop', 'board'],
         properties: {
           svc: {
@@ -1527,21 +1526,54 @@ export function components(): Record<string, unknown> {
                       },
                     },
                   },
-                  step: {
-                    type: ['object', 'null'],
+                  step: { type: 'null', deprecated: true, description: 'Always null so older apps hide bus selection buttons.' },
+                  primaryDetail: {
+                    type: 'string',
+                    example: 'Opp KR MRT · cross the road · COM 3 in ~10 min',
                     description:
-                      'Buttons to step to the bus before or after the one shown, on a trip by bus (a class, home, a favourite, a stop or room) until you set off (past the leave-by, `earlier` is null, and only while there is a later bus or `moved`): ' +
-                      'show `earlierLabel` and `laterLabel` beside the bus, greyed out where `earlier` or `later` is null, and `bestLabel` once `moved`. ' +
-                      'Send `trip` and the bus (`earlier` or `later` as it is, or null for `bestLabel`) to POST /api/me/step. Null otherwise.',
-                    required: ['trip', 'earlier', 'later', 'moved', 'earlierLabel', 'laterLabel', 'bestLabel'],
-                    properties: {
-                      trip: { type: 'string', example: '4:600:UTOWN' },
-                      earlier: { oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }] },
-                      later: { oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }] },
-                      moved: { type: 'boolean', description: 'The bus is one the user stepped to: show `bestLabel`.' },
-                      earlierLabel: { type: 'string', example: 'Earlier bus' },
-                      laterLabel: { type: 'string', example: 'Later bus' },
-                      bestLabel: { type: 'string', example: 'Best bus' },
+                      'Use instead of detail when the comparison already shows the backup. Keeps the directions without repeating the other bus.',
+                  },
+                  alternatives: {
+                    type: 'array',
+                    description:
+                      'Other catchable departures for comparison, earlier first. Omitted when none apply. Display only while the card is current. The arrival includes the walk to the destination.',
+                    minItems: 1,
+                    maxItems: 2,
+                    items: {
+                      type: 'object',
+                      required: ['leaveAt', 'leave', 'route', 'arrive', 'late'],
+                      properties: {
+                        leaveAt: {
+                          type: 'string',
+                          format: 'date-time',
+                          example: '2026-08-27T01:44:40Z',
+                          description: 'Hide this option at this instant, even if the rest of the card is still current.',
+                        },
+                        times: {
+                          type: 'object',
+                          description:
+                            'The same option in columns alongside the recommended journey. Keep onward directions with their row.',
+                          required: ['earlier', 'backup', 'leave', 'walk', 'bus', 'onward', 'arrive', 'slack'],
+                          properties: {
+                            earlier: { type: 'boolean', example: false },
+                            backup: {
+                              type: 'boolean',
+                              example: false,
+                              description: 'This option is also the backup bus in the journey, even if the displayed estimates differ.',
+                            },
+                            leave: { type: 'string', example: '~09:44' },
+                            walk: { type: ['string', 'null'], example: '5 min walk' },
+                            bus: { $ref: '#/components/schemas/JourneyBus' },
+                            onward: { type: ['string', 'null'], example: 'off at TCOMS · 4 min walk' },
+                            arrive: { type: 'string', example: '~10:06' },
+                            slack: { type: ['string', 'null'], example: '~6 min late' },
+                          },
+                        },
+                        leave: { type: 'string', example: 'Leave later · ~09:44' },
+                        route: { type: 'string', example: 'D2 ~09:50 at PGP' },
+                        arrive: { type: 'string', example: 'Arrive ~10:06 · ~6 min late' },
+                        late: { type: 'boolean', example: true },
+                      },
                     },
                   },
                   upcoming: {

@@ -77,9 +77,10 @@ struct Main: View {
                     OfflineDetail(pick: p).transition(.opacity.combined(with: .offset(y: 6)))
                 } else {
                     AnswerDetail(
-                        answer: answer, busy: model.signalling, failed: model.answerError ?? model.error, undoShownFor: model.removed?.key,
+                        answer: answer, now: model.clock, busy: model.signalling, failed: model.answerError ?? model.error,
+                        undoShownFor: model.removed?.key,
                         old: model.isOld(answer, at: model.clock),
-                        onAction: model.signal, onStep: model.step
+                        onAction: model.signal
                     ).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }

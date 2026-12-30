@@ -7,6 +7,7 @@ object Spoken {
         error: String?,
         now: Long,
         withHead: Boolean = true,
+        withComparison: Boolean = false,
         clock: (Long) -> String,
     ): String {
         if (!paired) return L.s(DeviceKind.word(R.string.a11y_not_paired))
@@ -31,6 +32,7 @@ object Spoken {
                 doubt,
             )
         }
+        val comparingBackup = withComparison && KeptCard.comparesBackup(answer)
         if (answer.isClassPlan && !old) {
             return sentences(
                 answer.phaseText,
@@ -39,7 +41,7 @@ object Spoken {
                 },
                 answer.leaveHeadline(now),
                 answer.catchLine,
-                answer.goNowLine,
+                answer.goNowLine.takeUnless { comparingBackup },
                 answer.qualityText,
                 doubt,
             )
@@ -48,7 +50,11 @@ object Spoken {
             answer.phaseText?.takeIf { withHead && !(riding && old) },
             answer.destLabel?.takeIf { withHead }?.let { L.s(R.string.a11y_to, it) },
             if (answer.mode == "rest") answer.label else label(answer),
-            if (old) L.s(R.string.a11y_old) else answer.detail,
+            when {
+                old -> L.s(R.string.a11y_old)
+                comparingBackup -> answer.card?.primaryDetail ?: answer.detail
+                else -> answer.detail
+            },
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
             answer.qualityText?.takeIf { !old },

@@ -212,7 +212,7 @@ const SkPoint = ({ dot, line, what, below }) => html`
 `;
 
 export const StepSkeleton = () => html`
-  <div class="step-bus" aria-hidden="true"><span class="btn small sk">‹</span><span class="btn small sk">›</span></div>
+  <div class="compare" aria-hidden="true"><span class="btn small sk">…</span></div>
 `;
 
 export function JourneySkeleton({ j, sky = false, print = false, steps = false }) {

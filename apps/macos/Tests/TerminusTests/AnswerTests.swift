@@ -45,26 +45,50 @@ func everyGoldenAnswerDecodes(name: String) throws {
     if present("journey") { #expect(card.journey != nil, "card.journey") }
     if present("ride") { #expect(card.ride != nil, "card.ride") }
     if present("upcoming") { #expect(card.upcoming != nil, "card.upcoming") }
-    if present("step") { #expect(card.step != nil, "card.step") }
+    if present("alternatives") { #expect(!card.alternatives.isEmpty, "card.alternatives") }
     if (sent["journey"] as? [String: Any])?["change"] is [String: Any] { #expect(card.journey?.change != nil, "journey.change") }
     if (sent["ride"] as? [String: Any])?["change"] is [String: Any] { #expect(card.ride?.change != nil, "ride.change") }
     #expect(card.actions?.count ?? 0 == (sent["actions"] as? [Any])?.count ?? 0, "card.actions")
 }
 
-@Test func stepDecodesFilledAndNull() throws {
-    let step = try #require(try golden("class-bus").card?.step)
-    #expect(step.trip == "4:600:UTOWN")
-    #expect(step.earlier == StepTarget(svc: "D2", stop: "PGP", board: "2026-08-27T01:38:00Z"))
-    #expect(step.later == StepTarget(svc: "D2", stop: "PGP", board: "2026-08-27T01:50:00Z"))
-    #expect(!step.moved)
-    #expect(step.earlierLabel == "Earlier bus" && step.laterLabel == "Later bus" && step.bestLabel == "Best bus")
-    #expect(try golden("arrived").card?.step == nil)
-    let json = #"""
-        {"trip":"t","earlier":null,"later":{"svc":"A1","stop":"COM3","board":"2026-08-27T01:50:00Z"},"moved":true,
-         "earlierLabel":"Earlier bus","laterLabel":"Later bus","bestLabel":"Best bus"}
-        """#
-    let s = try JSONDecoder().decode(NextAnswer.Step.self, from: Data(json.utf8))
-    #expect(s.earlier == nil && s.later?.svc == "A1" && s.moved)
+@MainActor @Test func switchingToACachedTripRetiresMissedAlternatives() throws {
+    let model = AppModel(snapshot: true)
+    let trip = Target.place(key: "campus")
+    let now = ServerClock.now
+    let leave = now.addingTimeInterval(-10)
+    let answer = try goldenEdited("place") { json in
+        editCard(&json) { card in
+            card["alternatives"] = [
+                [
+                    "leaveAt": ISO8601DateFormatter().string(from: leave), "leave": "Earlier", "route": "R2", "arrive": "09:32",
+                    "late": false,
+                ]
+            ]
+        }
+    }
+    model.answers = [trip: answer]
+    model.clock = now.addingTimeInterval(-20)
+    #expect(answer.card?.alternatives.available(at: model.clock).count == 1)
+    model.target = trip
+    #expect(model.shown?.card?.alternatives.available(at: model.clock).isEmpty == true)
+}
+
+@Test func comparisonRowsExpireIndependentlyEvenAfterAFailedRefresh() throws {
+    var answer = try golden("class-bus")
+    answer.refreshFailed = true
+    let card = try #require(answer.card)
+    let first = try #require(parseISODate("2026-08-27T01:32:40Z"))
+    #expect(card.alternatives.available(at: first.addingTimeInterval(-1)).count == 2)
+    #expect(card.alternatives.available(at: first).map(\.leave) == ["Leave later · ~09:44"])
+    #expect(card.alternatives.available(at: first.addingTimeInterval(720)).isEmpty)
+    #expect(card.alternatives.count == 2)
+}
+
+@Test func alternativeTimesComeFromTheCard() throws {
+    let rows = try #require(try golden("class-bus").card?.alternatives)
+    #expect(rows.map(\.leave) == ["Leave earlier · ~09:32", "Leave later · ~09:44"])
+    #expect(rows.last?.arrive == "Arrive ~09:59 · 1 min early")
+    #expect(try golden("arrived").card?.alternatives.isEmpty == true)
 }
 
 @Test func crowdIsShownOnceWhenTheDetailSaysIt() throws {

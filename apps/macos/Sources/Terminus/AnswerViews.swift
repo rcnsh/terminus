@@ -1,13 +1,14 @@
 import SwiftUI
 
 struct AnswerDetail: View {
+    @State private var comparing: BusComparison.Trip?
     let answer: NextAnswer?
+    let now: Date
     var busy = false
     var failed: String? = nil
     var undoShownFor: String? = nil
     var old = false
     var onAction: (CardAction) -> Void = { _ in }
-    var onStep: (NextAnswer.Step, StepTarget?) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -44,9 +45,7 @@ struct AnswerDetail: View {
                     Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.detail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
                 }
-                if !old, !a.isFree, let step = a.card?.step {
-                    StepButtons(step: step, onStep: onStep).disabled(busy).padding(.top, 2)
-                }
+                if !old, !a.isFree { BusComparison(answer: a, now: now, comparing: $comparing) }
                 let timing = a.card?.ride == nil ? a.timing?.text : nil
                 if !old, !a.isClassPlan, !a.isFree, timing != nil || a.crowdText != nil {
                     HStack(spacing: 6) {
@@ -107,42 +106,6 @@ struct AnswerDetail: View {
             if !isSkip(a) { groups.append([a]) } else if a == skips[0] { groups.append(skips) }
         }
         return groups
-    }
-
-    struct StepButtons: View {
-        let step: NextAnswer.Step
-        let onStep: (NextAnswer.Step, StepTarget?) -> Void
-
-        var body: some View {
-            HStack(spacing: 6) {
-                Button {
-                    onStep(step, step.earlier)
-                } label: {
-                    Text("\(Image(systemName: "chevron.left")) \(step.earlierLabel)")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(step.earlier == nil)
-                .accessibilityLabel(step.earlierLabel)
-                if step.moved {
-                    Button {
-                        onStep(step, nil)
-                    } label: {
-                        Text(step.bestLabel).frame(maxWidth: .infinity)
-                    }
-                }
-                Button {
-                    onStep(step, step.later)
-                } label: {
-                    Text("\(step.laterLabel) \(Image(systemName: "chevron.right"))")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(step.later == nil)
-                .accessibilityLabel(step.laterLabel)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .lineLimit(1)
-        }
     }
 
     private struct SkipMenu: View {

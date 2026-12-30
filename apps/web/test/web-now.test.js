@@ -14,7 +14,7 @@ const NEAR = 1.2902;
 const FAR = 1.292;
 const OWNER = 'tag-a';
 const KR = { kind: 'place', key: 'kr' };
-const TRIP = CARD.card.step.trip;
+const TRIP = CARD.steps.trip;
 const COULD_NOT = "Couldn't update. Trying again soon.";
 
 const fix = (lat, { ageMs = 0, accuracy = 10 } = {}) => ({ lat, lon: 103.78, accuracy, at: Date.now() - ageMs });

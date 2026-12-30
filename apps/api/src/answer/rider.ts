@@ -157,7 +157,7 @@ export async function answerWake(
   rows: WakeRows,
   day: DayRecord | null,
   nowMs: number,
-  opts: { savePlan: (key: string, plan: Plan) => Promise<void>; h12?: boolean },
+  opts: { savePlan: (key: string, plan: Plan | null) => Promise<void>; h12?: boolean },
 ): Promise<WakeCard | null> {
   const [saved] = rows.profile.results as ProfileRow[];
   const profile = await getProfile(env.DB!, rows.userId, GRAPH, saved ? fromStored(saved.json) : null);
@@ -165,7 +165,7 @@ export async function answerWake(
   const rider: Rider = { userId: rows.userId, profile, day };
   const ask = { ...DAY_ASK, h12: opts.h12 ?? false };
   const { body, trip, update, wakeAt } = await nextFor(env, ctx, unlogged(deps), rider, ask, nowMs);
-  for (const [key, plan] of Object.entries(update.plans ?? {})) if (plan) ctx.waitUntil(opts.savePlan(key, plan));
+  for (const [key, plan] of Object.entries(update.plans ?? {})) if (plan || day?.steps?.[key]) ctx.waitUntil(opts.savePlan(key, plan));
   return {
     answer: body,
     tripOver: trip.key === null,

@@ -33,6 +33,13 @@ object KeptCard {
 
     fun isFailure(error: String?): Boolean = error != null && error != UPDATING
 
+    fun comparesBackup(answer: NextAnswer): Boolean = answer.card?.alternatives?.any { it.times?.backup == true } == true
+
+    fun comparisonBackup(answer: NextAnswer): String? = answer.card?.journey?.text?.backup?.takeUnless { comparesBackup(answer) }
+
+    fun alternatives(answer: NextAnswer, now: Long): List<BusAlternative> =
+        answer.card?.alternatives.orEmpty().filter { it.leaveAtMs > now }
+
     fun tripOverAt(answer: NextAnswer): Long? {
         val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }
         return listOfNotNull(ride?.arriveMs, answer.classAtMs).maxOrNull()?.plus(OfflineDay.CLASS_GRACE_MS)
@@ -94,7 +101,7 @@ object KeptCard {
                     ride = null,
                     journey = null,
                     upcoming = null,
-                    step = null,
+                    alternatives = emptyList(),
                 ),
         )
 

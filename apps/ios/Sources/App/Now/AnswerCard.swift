@@ -298,6 +298,7 @@ struct UpcomingCard: View {
 }
 
 struct NowGround: View {
+    @Binding var comparing: BusComparison.Trip?
     let shows: NowShows
     let now: Date
 
@@ -313,13 +314,13 @@ struct NowGround: View {
                 CardActions(answer: a).arrives(2)
             case .journey(let a, let j):
                 JourneyGround(answer: a, journey: j, now: now).arrives(0)
-                StepBus(answer: a).arrives(1)
+                BusComparison(answer: a, now: now, comparing: $comparing).arrives(1)
                 CardActions(answer: a).arrives(2)
             case .classPlan(let a):
-                StepBus(answer: a).arrives(1)
+                BusComparison(answer: a, now: now, comparing: $comparing).arrives(1)
                 CardActions(answer: a).arrives(2)
             case .plain(let a, let old):
-                if !old { StepBus(answer: a).arrives(1) }
+                if !old { BusComparison(answer: a, now: now, comparing: $comparing).arrives(1) }
                 if old, a.mode == "rest" || a.isFree || a.arrived, !a.places.isEmpty { DayDoneGround(answer: a).arrives(0) }
                 CardActions(answer: a).arrives(2)
             }
@@ -359,41 +360,6 @@ struct DayDoneGround: View {
                 }
             }
         }
-    }
-}
-
-struct StepBus: View {
-    let answer: NextAnswer
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        if let s = answer.card?.step {
-            HStack(spacing: 8) {
-                button("‹ \(s.earlierLabel)", spoken: s.earlierLabel, id: "step.earlier", enabled: s.earlier != nil) {
-                    app.step(s, to: s.earlier)
-                }
-                if s.moved {
-                    button(s.bestLabel, spoken: s.bestLabel, id: "step.best", enabled: true) { app.step(s, to: nil) }
-                }
-                button("\(s.laterLabel) ›", spoken: s.laterLabel, id: "step.later", enabled: s.later != nil) {
-                    app.step(s, to: s.later)
-                }
-            }
-            .disabled(app.signalling)
-            .padding(.top, 14)
-        }
-    }
-
-    private func button(_ label: String, spoken: String, id: String, enabled: Bool, action: @escaping () -> Void)
-        -> some View
-    {
-        Button(action: action) {
-            Text(label).lineLimit(1).minimumScaleFactor(0.75)
-        }
-        .buttonStyle(ChipButtonStyle(even: true))
-        .disabled(!enabled)
-        .accessibilityLabel(spoken)
-        .accessibilityIdentifier(id)
     }
 }
 

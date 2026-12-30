@@ -122,8 +122,8 @@ An imported class can let out early. For planning, subtract 30 minutes
 from its end, keeping at least 15 minutes after the start. A missing
 end defaults to an hour after the start before this adjustment. Manual
 entries keep their stated end. For example, an imported 10:00–12:00
-lecture can give a trip home from 11:30. To stay later the rider can
-choose a later bus.
+lecture can give a trip home from 11:30. Riders who stay later can
+compare departure and arrival times.
 
 ### Which way now?
 

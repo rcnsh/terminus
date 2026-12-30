@@ -125,7 +125,7 @@ export function keepNow({ ask, place, clock, page, on }) {
   }
 
   function isRemoved(dest, { data, asked }) {
-    const key = data?.card?.actions?.find((x) => x.id === 'skipped')?.trip ?? data?.card?.step?.trip;
+    const key = data?.card?.actions?.find((x) => x.id === 'skipped')?.trip ?? data?.steps?.trip ?? data?.card?.step?.trip;
     const date = sgtDate(Date.parse(data?.asOf ?? 0));
     return dest.kind === 'plan' && Boolean(key) && date === today() && isOut(key, date, asked);
   }

@@ -66,7 +66,12 @@ final class AppModel {
     }
     private(set) var planKept = false
     private var otherAnswers: [Target: NextAnswer] = [:] { didSet { restartClock() } }
-    var target: Target = .plan { didSet { restartClock() } }
+    var target: Target = .plan {
+        didSet {
+            catchUpClock()
+            restartClock()
+        }
+    }
     var answers: [Target: NextAnswer] {
         get {
             var a = otherAnswers
@@ -253,13 +258,16 @@ final class AppModel {
     func catchUpClock(at now: Date = ServerClock.now) {
         let aged = [plan, shown].contains { isOld($0, at: now) != isOld($0, at: clock) }
         let nextDay = OfflineDay.sgtDate(now) != OfflineDay.sgtDate(clock)
-        if aged || nextDay || listIsOld(at: now) != listIsOld(at: clock) || menuTitle(at: now) != menuTitle(at: clock) { clock = now }
+        let optionsChanged = shown?.card?.alternatives.available(at: now).count != shown?.card?.alternatives.available(at: clock).count
+        if optionsChanged || aged || nextDay || listIsOld(at: now) != listIsOld(at: clock) || menuTitle(at: now) != menuTitle(at: clock) {
+            clock = now
+        }
     }
 
     func untilOld(at now: Date) -> TimeInterval {
         [
             plan?.wentOldAt, shown?.wentOldAt, plan?.goneAt, shown?.goneAt, day?.answeredAt?.addingTimeInterval(Self.listOldS),
-            OfflineDay.midnight(after: now),
+            OfflineDay.midnight(after: now), shown?.card?.alternatives.available(at: now).first?.deadline,
         ]
         .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
     }
@@ -615,29 +623,6 @@ final class AppModel {
             guard gen == session, failed != nil else { return }
             _ = todayState.undoFailed(undo)
             keepDay(for: token)
-        }
-    }
-
-    func step(_ step: NextAnswer.Step, to: StepTarget?) {
-        guard !signalling, let token = sameToken() else { return }
-        signalling = true
-        dropSecond()
-        let t = target
-        Task {
-            defer { signalling = false }
-            if t == .plan {
-                await send(token: token) { try await $0.step(trip: step.trip, to: to) }
-            } else {
-                let gen = session
-                do {
-                    _ = try await Api(token: token).step(trip: step.trip, to: to)
-                    guard gen == session else { return }
-                    _ = await refresh()
-                } catch {
-                    guard gen == session, !refused(error, token) else { return }
-                    self.error = failureMessage(error, otherwise: L("Offline"))
-                }
-            }
         }
     }
 

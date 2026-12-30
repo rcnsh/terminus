@@ -203,6 +203,32 @@ export interface DayRecord {
   watch?: number;
 }
 
+export function currentPlan(day: DayRecord | null, key: string, nowMs: number): Plan | undefined {
+  const plan = day?.plans?.[key];
+  if (
+    !plan ||
+    !day?.steps?.[key] ||
+    plan.seen ||
+    (plan.leave && Date.parse(plan.leave) <= nowMs) ||
+    (plan.board && Date.parse(plan.board) <= nowMs)
+  )
+    return plan;
+  return plan.missed ? missOnly(plan.missed) : undefined;
+}
+
+export function obsoleteChoices(day: DayRecord | null, nowMs: number): Pick<TripUpdate, 'plans' | 'basis'> | null {
+  if (!day?.steps || !day.plans) return null;
+  const plans: Record<string, Plan | null> = {};
+  const basis: Record<string, number> = {};
+  for (const key of Object.keys(day.steps)) {
+    const plan = currentPlan(day, key, nowMs);
+    if (plan === day.plans[key]) continue;
+    plans[key] = plan ?? null;
+    basis[key] = tripRev(day, key);
+  }
+  return Object.keys(plans).length ? { plans, basis } : null;
+}
+
 export function needsWatch(day: DayRecord | null, atMs: number, nowMs: number): boolean {
   const w = day?.watch;
   return w === undefined || w <= nowMs || atMs < w;
@@ -235,7 +261,10 @@ export function endOfDayMs(nowMs: number): number {
 
 export const HOME_GRACE_MS = 10 * 60_000;
 
-export function dayState(day: DayRecord | null): {
+export function dayState(
+  day: DayRecord | null,
+  nowMs: number,
+): {
   skipped: Set<string>;
   done: Set<string>;
   homeBy: Map<string, number>;
@@ -250,7 +279,9 @@ export function dayState(day: DayRecord | null): {
     if (r.kind === 'arrived') done.add(k);
     if (r.away) away = true;
   }
-  for (const [k, plan] of Object.entries(day?.plans ?? {})) {
+  for (const k of Object.keys(day?.plans ?? {})) {
+    const plan = currentPlan(day, k, nowMs);
+    if (!plan) continue;
     const end = tripEnd(plan);
     if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + (plan.board ? HOME_GRACE_MS : HOME_BY_MIN * 60_000));
   }

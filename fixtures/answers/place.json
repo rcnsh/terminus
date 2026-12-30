@@ -208,19 +208,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "place:mrt",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "PGP",
-        "board": "2026-08-27T01:14:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:08:40Z",
+        "times": {
+          "earlier": false,
+          "backup": true,
+          "leave": "09:08",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP",
+            "board": "09:14"
+          },
+          "onward": null,
+          "arrive": "09:15",
+          "slack": null
+        },
+        "leave": "Leave later · 09:08",
+        "route": "D2 09:14 at PGP",
+        "arrive": "Arrive 09:15",
+        "late": false
+      }
+    ],
+    "primaryDetail": "PGP · 5 min walk · KR MRT in ~11 min · crowding: high",
     "title": "A1 · 09:09",
     "heading": "Going to KR MRT",
     "remindAt": null

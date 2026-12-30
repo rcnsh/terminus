@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="compare_buses">Compare buses</string>
+    <string name="compare_to">Buses to %1$s</string>
+    <string name="compare_board_at">Board at %1$s</string>
+    <string name="compare_board">Board</string>
+    <string name="compare_arrive">Arrive</string>
+    <string name="compare_earlier">Earlier</string>
+    <string name="compare_recommended">Recommended</string>
+    <string name="compare_later">Later</string>
+    <string name="compare_transfer">%1$s at %2$s</string>
+    <string name="compare_now">Now</string>
     <string name="close">Close</string>
     <string name="map_arriving">Arriving</string>
     <string name="map_bus_at">At %1$s</string>

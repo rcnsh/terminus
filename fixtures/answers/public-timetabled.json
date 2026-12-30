@@ -164,19 +164,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "to:CG",
-      "earlier": null,
-      "later": {
-        "svc": "151/2",
-        "stop": "IT",
-        "board": "2026-08-27T01:18:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:18:00Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "~09:18",
+          "walk": null,
+          "bus": {
+            "svc": "151",
+            "color": "#8b98a6",
+            "stop": "IT",
+            "board": "~09:18",
+            "paid": true
+          },
+          "onward": null,
+          "arrive": "~09:48",
+          "slack": null
+        },
+        "leave": "Leave later · ~09:18",
+        "route": "151 ($) ~09:18 at IT",
+        "arrive": "Arrive ~09:48",
+        "late": false
+      }
+    ],
     "title": "151 · ~09:04",
     "heading": "Going to College Gr",
     "remindAt": null

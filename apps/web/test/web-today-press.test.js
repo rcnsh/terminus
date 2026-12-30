@@ -456,29 +456,45 @@ test('walks of removals, undos, replies and lists in any order: each class is as
   forgetPressed();
 });
 
-const STEP = { trip: CS, earlier: 'x', earlierLabel: 'Earlier', later: 'y', laterLabel: 'Later' };
-const ON_THE_WAY = {
-  ...CARD,
-  card: { ...CARD.card, step: STEP, actions: [] },
-};
-const cardButton = (label) => [...document.querySelectorAll('.app-card button')].find((x) => x.textContent.includes(label));
-const LOST = "Couldn't reach terminus. Check your connection.";
-const REFUSED = 'That bus has gone.';
-const saidOnce = () => document.querySelector('.toast.show [role="status"]')?.textContent ?? null;
-
-test('“Later” on the card: a request that fails or is refused is said, and one whose reply cannot be read is not', async () => {
-  for (const [end, said] of [
-    [(x) => x.fails(), LOST],
-    [(x) => x.answer({ error: 'that bus has gone' }, { status: 400 }), REFUSED],
-    [(x) => x.garbled(), null],
-  ]) {
-    const app = await openApp();
+for (const [wide, layout] of LAYOUTS) {
+  test(`a failed refresh still retires each uncatchable bus while the plan stays current: ${layout}`, async () => {
+    const app = await openApp({ wide });
+    const alternatives = CARD.card.alternatives.map((row, i) => ({ ...row, leaveAt: new Date(NINE + 40_000 + i * 60_000).toISOString() }));
     await app.day()[0].answer(DAY);
-    await app.next()[0].answer(ON_THE_WAY);
-    cardButton('Later').click();
+    await app.next()[0].answer({ ...CARD, card: { ...CARD.card, alternatives } });
+    const button = () => $('.app-card .compare button');
+    button().click();
     await settle(20);
-    await end(app.asked.find((x) => x.path.endsWith('/api/me/step')));
-    assert.equal(saidOnce(), said);
-    assert.equal(cardButton('Later').disabled, false);
-  }
-});
+    assert.match(cardText(), /Leave earlier/);
+    await refreshed();
+    await app.next().at(-1).fails();
+    const requests = app.asked.length;
+    await pass(41_000);
+    assert.doesNotMatch(cardText(), /Leave earlier/);
+    assert.match(cardText(), /Leave later/);
+    assert.equal(app.asked.length, requests);
+    await pass(60_000);
+    assert.equal(button(), null);
+    assert.match(cardText(), /09:36/);
+  });
+
+  test(`compare buses locally while Now updates, without changing Today: ${layout}`, async () => {
+    const app = await openApp({ wide });
+    await app.day()[0].answer(DAY);
+    await app.next()[0].answer(CARD);
+    const panel = () => $('.app-card .alternatives');
+    const before = rows();
+    const requests = app.asked.length;
+    const button = () => $('.app-card .compare button');
+    button().click();
+    await settle(20);
+    assert.equal(panel().hidden, false);
+    assert.ok(panel().textContent.includes(CARD.card.alternatives[1].arrive));
+    assert.deepEqual(rows(), before);
+    assert.equal(app.asked.length, requests);
+    button().click();
+    await settle(20);
+    assert.equal(panel().hidden, true);
+    assert.equal(app.asked.length, requests);
+  });
+}

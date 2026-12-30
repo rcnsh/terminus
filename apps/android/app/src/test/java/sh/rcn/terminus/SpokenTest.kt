@@ -32,6 +32,32 @@ class SpokenTest {
         assertFalse(said, said.contains(" · "))
     }
 
+    @Test
+    fun theComparisonKeepsAnExpiredBackupOutOfTheSpokenCard() {
+        val a = golden("room").copy(refreshFailed = true)
+        val now = a.card!!.alternatives.single().leaveAtMs
+        val said = Spoken.summary(true, a, null, now, withComparison = true, clock = clock)
+        assertFalse(said, said.contains("A1"))
+        assertTrue(said, said.contains("PGP") && said.contains("LT3"))
+        assertTrue(Spoken.summary(true, a, null, now, clock = clock).contains("A1"))
+    }
+
+    @Test
+    fun comparingTheBackupKeepsTheCrossingDirections() {
+        for ((name, word) in
+            listOf(
+                "cross-road" to "cross the road",
+                "zh/cross-road" to "过马路",
+                "public-wins" to "public bus",
+                "evening-home" to "walking 15 min",
+            )) {
+            val a = golden(name)
+            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
+            assertTrue(said, said.contains(word))
+            assertFalse(said, said.contains(a.card!!.journey!!.backup!!.svc))
+        }
+    }
+
     private fun nearby(phone: ContextWrapper, stops: List<NearbyStop>?, error: String?) =
         nearbySpoken(phone, NearbyView(true, stops, stops, null, null, error), 0)
 
@@ -213,7 +239,7 @@ class SpokenTest {
                     val failed = a.copy(refreshFailed = true)
                     val old = a.card!!.staleAtMs!!
                     for (withHead in listOf(true, false)) {
-                        fun said(a: NextAnswer, error: String?, now: Long) = Spoken.summary(true, a, error, now, withHead, clock)
+                        fun said(a: NextAnswer, error: String?, now: Long) = Spoken.summary(true, a, error, now, withHead, clock = clock)
                         val good = said(a, null, old - 1)
                         assertEquals(name, 0, count(good, word))
                         for (error in listOf(null, UPDATING)) {

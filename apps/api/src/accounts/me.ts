@@ -59,12 +59,22 @@ import {
   parseProfile,
   reimportReason,
 } from '../timetable/profile.ts';
-import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
+import { askOf, hour12, nextFor, planned, resolveTo } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
+import {
+  SIGNALS,
+  type TripRecord,
+  clearTrip,
+  dayRowCurrent,
+  dayState,
+  loadDay,
+  obsoleteChoices,
+  sgtDate,
+  updateTrip,
+} from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
@@ -513,6 +523,12 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   'GET /api/me/day': async ({ url, env, ctx, nowMs, deps, db, session }) => {
     const profile = await ownProfile(db, session);
     const day = await tripDay(env, ctx, session.user.id, profile, session.day, nowMs);
+    const obsolete = obsoleteChoices(day, nowMs);
+    if (obsolete) {
+      ctx.waitUntil(
+        inBackground(() => updateTrip(env, session.user.id, obsolete, nowMs)).catch(() => console.error('old bus choices not cleared')),
+      );
+    }
     const { at: here, h12: clientH12 } = askOf(url);
     const h12 = hour12(clientH12, profile);
     const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, here, session.user.id);
@@ -530,7 +546,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const here = { ...asked, at: fixIn(body) ?? asked.at };
     const day = await loadDay(env, session.user.id, nowMs);
     if (kind === 'away' || kind === 'back') {
-      const { skipped, done } = dayState(day);
+      const { skipped, done } = dayState(day, nowMs);
       const items: { key: string; rec: TripRecord | null }[] =
         kind === 'away'
           ? classesOn(profile, nowMs)
@@ -563,10 +579,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const trip = typeof body?.trip === 'string' ? body.trip : '';
     const to = parseTarget(body?.to);
     if (!trip || trip.length > 80 || (body?.to !== null && !to))
-      return json(
-        { error: 'send trip (card.step.trip) and to: card.step.earlier or card.step.later as it is, or null for the best bus' },
-        400,
-      );
+      return json({ error: 'send a trip key and a departure or null in to' }, 400);
     const profile = await ownProfile(db, session);
     if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
     const query = askOf(url);
@@ -576,10 +589,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       : trip.startsWith('to:')
         ? { ...query, at, place: null, to: trip.slice(3) }
         : { ...query, at };
-    const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
-    const readable = onceReadable(env, session.user.id, changed, nowMs);
-    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
-    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
+    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked });
+    return json(forOldApps(req, (await nextFor(env, ctx, deps, rider, asked, nowMs)).body));
   },
   'POST /api/me/push': async ({ req, env, db, session }) => {
     const body = await readJson(req);
@@ -837,7 +848,7 @@ export async function handleMe(
 }
 
 async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknown[], plan: () => Promise<T>): Promise<T> {
-  const seed = JSON.stringify([...inputs, Math.floor(nowMs / 60_000)]);
+  const seed = JSON.stringify(['recommendation', ...inputs, Math.floor(nowMs / 60_000)]);
   const key = new Request(`https://terminus.internal/day/${await shortDigest(seed, 32)}`);
   const cache = typeof caches === 'undefined' ? null : edgeCache();
   const kept = await timed('gate', async () => {

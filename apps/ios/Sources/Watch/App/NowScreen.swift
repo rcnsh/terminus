@@ -214,6 +214,18 @@ struct SkyPill: View {
 }
 
 struct CardGround: View {
+    @State private var comparing: BusComparison.Trip?
+
+    @ViewBuilder private func comparison(_ answer: NextAnswer) -> some View {
+        if let rows = answer.card?.alternatives, !rows.isEmpty {
+            let dates = rows.compactMap { $0.deadline?.addingTimeInterval(-ServerClock.skew) }
+            TimelineView(.explicit([Date.distantPast] + dates)) { context in
+                let displayTime = max(ServerClock.now, context.date.addingTimeInterval(ServerClock.skew))
+                BusComparison(answer: answer, now: displayTime, comparing: $comparing)
+            }
+        }
+    }
+
     let shows: NowShows
     let now: Date
     @Environment(WatchModel.self) private var model
@@ -237,7 +249,7 @@ struct CardGround: View {
                     Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(Color.muted)
                 }
                 Small(answer: a, quality: j.bus != nil && !j.live)
-                StepButtons(answer: a)
+                comparison(a)
                 Directions(answer: a)
             case .classPlan(let a):
                 if let how = a.card?.catch {
@@ -250,7 +262,7 @@ struct CardGround: View {
                     Text(goNow).font(.footnote).foregroundStyle(Color.muted)
                 }
                 if let q = a.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
-                StepButtons(answer: a)
+                comparison(a)
                 Directions(answer: a)
             case .plain(let a, let old):
                 if !old {
@@ -264,7 +276,7 @@ struct CardGround: View {
                         HStack(spacing: 4) { ForEach(pills, id: \.0) { SkyPill(text: $0.0, color: $0.1) } }
                     }
                     if let q = a.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
-                    StepButtons(answer: a)
+                    comparison(a)
                 }
                 Directions(answer: a)
             }
@@ -417,55 +429,6 @@ private struct Steps: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-private struct StepButtons: View {
-    let answer: NextAnswer
-    @Environment(WatchModel.self) private var model
-
-    var body: some View {
-        if let s = answer.card?.step {
-            VStack(spacing: 6) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        earlier(s)
-                        later(s)
-                    }
-                    VStack(spacing: 6) {
-                        earlier(s)
-                        later(s)
-                    }
-                }
-                if s.moved {
-                    Button(s.bestLabel) { model.step(s, to: nil) }.accessibilityIdentifier("step.best")
-                }
-            }
-            .disabled(model.signalling)
-            .padding(.top, 8)
-        }
-    }
-
-    private func earlier(_ s: Step) -> some View {
-        Button {
-            model.step(s, to: s.earlier)
-        } label: {
-            Text("‹ \(s.earlierLabel)").lineLimit(1).fixedSize()
-        }
-        .disabled(s.earlier == nil)
-        .accessibilityLabel(s.earlierLabel)
-        .accessibilityIdentifier("step.earlier")
-    }
-
-    private func later(_ s: Step) -> some View {
-        Button {
-            model.step(s, to: s.later)
-        } label: {
-            Text("\(s.laterLabel) ›").lineLimit(1).fixedSize()
-        }
-        .disabled(s.later == nil)
-        .accessibilityLabel(s.laterLabel)
-        .accessibilityIdentifier("step.later")
     }
 }
 

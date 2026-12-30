@@ -79,21 +79,40 @@ try {
   };
   await check(first);
   await shot('01-now');
-  const step = response('step');
-  await page.locator('.step-bus').getByText('Later bus').click();
-  const res = await step;
-  assert.equal(res.status(), 200);
-  const later = await res.json();
-  assert.equal(later.leave.board, first.card.step.later.board);
-  assert.ok(Date.parse(later.leave.at) > Date.parse(first.leave.at));
-  await check(later);
-  await shot('02-later');
+  const compare = page.getByRole('button', { name: 'Compare buses' });
+  const panel = page.locator('.alternatives');
+  const posted = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/me/step') posted.push('step');
+  });
+  const initial = await (await request('feeds')).json();
+  await compare.click();
+  await panel.getByText(first.card.alternatives.at(-1).arrive, { exact: true }).waitFor();
+  await check(first);
+  await panel.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await shot('02-compare');
+  assert.deepEqual(await (await request('feeds')).json(), initial);
   const again = response('next');
   await page.reload();
-  assert.equal((await (await again).json()).leave.board, later.leave.board);
-  await check(later);
+  const reopened = await (await again).json();
+  assert.equal(reopened.leave.board, first.leave.board);
+  assert.equal(reopened.card.remindAt, first.card.remindAt);
+  await check(reopened);
+  assert.equal(await compare.getAttribute('aria-expanded'), 'false');
+  await compare.click();
+  const fresh = response('next');
+  await request('skip?min=8', 'POST');
+  await page.clock.fastForward(480_000);
+  const updated = await (await fresh).json();
+  assert.notEqual(updated.asOf, reopened.asOf);
+  await panel.getByText(updated.card.alternatives.at(-1).arrive, { exact: true }).waitFor();
+  await check(updated);
+  assert.deepEqual(posted, []);
+  assert.notDeepEqual(updated.card.alternatives, reopened.card.alternatives);
+  await panel.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await shot('02-refresh');
   await tab('Nearby');
-  await visible('Allow location').waitFor();
+  await visible('Use your location to see stops near you.').waitFor();
   await shot('03-nearby');
   await tab('Stops');
   await visible('Pinned').waitFor();
@@ -119,7 +138,16 @@ try {
   await shot('06-timetable');
   assert.deepEqual(errors, []);
   const after = await (await request('feeds')).json();
-  const report = { leave: [first, later].map((a) => time(a.leave.at)), before, after };
+  const report = {
+    cards: [first, reopened, updated].map((a) => ({
+      leave: time(a.leave.at),
+      arrive: a.card.journey.arrive,
+      options: a.card.alternatives,
+    })),
+    before,
+    initial,
+    after,
+  };
   await writeFile(join(dir, 'journey.json'), JSON.stringify(report, null, 2));
   console.log(report);
 } finally {

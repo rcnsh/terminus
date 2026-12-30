@@ -61,8 +61,6 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SessionState
-import sh.rcn.terminus.Step
-import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TokenNotKept
@@ -727,13 +725,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun stillMatters(place: Int?, token: String): Boolean {
         if (place == null) return true
         return store.isNewest(place, token).also { store.failed(place, token) }
-    }
-
-    fun step(step: Step, to: StepTarget?) {
-        val token = store.token ?: return
-        send(token, _state.value.target) { api, ctx ->
-            api.step(step, to, Locator.lastKnown(ctx, maxAgeMs = 60_000)?.let(Locator::fixOf))
-        }
     }
 
     private fun send(

@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="compare_buses">比较班次</string>
+    <string name="compare_to">前往 %1$s 的班次</string>
+    <string name="compare_board_at">在 %1$s 上车</string>
+    <string name="compare_board">上车</string>
+    <string name="compare_arrive">到达</string>
+    <string name="compare_earlier">较早</string>
+    <string name="compare_recommended">推荐</string>
+    <string name="compare_later">较晚</string>
+    <string name="compare_transfer">%1$s 在 %2$s 上车</string>
+    <string name="compare_now">现在</string>
     <string name="close">关闭</string>
     <string name="map_arriving">即将到站</string>
     <string name="map_bus_at">在 %1$s</string>

@@ -160,7 +160,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean
             )
         }
     }
-    journey.text.backup?.let {
+    KeptCard.comparisonBackup(answer)?.let {
         Row(Modifier.nowPart(2).padding(top = 14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_bus), contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))

@@ -6,8 +6,8 @@ import { publicCodeOf, shuttleCalls, svcName } from './public.ts';
 import { blankAnswer, buildAnswer, shortStop } from './format.ts';
 import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pickAlt, scoreOptions, wholeWalk } from './resolve.ts';
 import { logAnswer } from '../ops/analytics.ts';
-import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, publicLeave, splitWindow } from './leave.ts';
-import { stepFrom } from './step.ts';
+import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, splitWindow } from './leave.ts';
+import { latestArrival, stepFrom } from './step.ts';
 import { planTransfers } from './transfer.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { m } from '../i18n.ts';
@@ -118,7 +118,7 @@ export async function answerFor(
   const walk = wholeWalk(graph, input, originStop ?? fallbackStop);
   const walkAllS = walk?.s ?? null;
   const walkEndS = walk?.endS ?? endWalkFromS(input);
-  const answer = buildAnswer({
+  const { primaryDetail, ...answer } = buildAnswer({
     options,
     noRoute: !transfers.routes.length && cands.every((c) => !c.legs.length),
     alt,
@@ -150,7 +150,10 @@ export async function answerFor(
   answer.leave = leaveBy(leaveInput);
   const boarding = answer.leave ? null : boardingNow(leaveInput);
   if (boarding) answer.boarding = boarding;
-  if (input.step) Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
+  if (input.step) {
+    Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
+    if (answer.comparisons && primaryDetail) answer.comparisons.primaryDetail = primaryDetail;
+  }
   Object.assign(answer, splitWindow(answer.leave));
 
   if (input.log !== false) logAnswer(env, answer.quality);
@@ -164,18 +167,20 @@ export function withSteps(
   step: NonNullable<ResolveInput['step']>,
   walking: boolean,
   nowMs: number,
-): Pick<Answer, 'steps' | 'leave'> {
+): Pick<Answer, 'steps' | 'comparisons'> {
   const firstMs = answer.departsAt ? Date.parse(answer.departsAt) : nowMs;
-  const lastArriveMs = f.arriveBy ? f.arriveBy.atMs + STEP.lateMaxS * 1000 : null;
+  const lastArriveMs = f.arriveBy ? latestArrival(f.arriveBy.atMs) : null;
   const until = lastArriveMs ?? Math.max(firstMs, nowMs) + STEP.laterMaxS * 1000 + STEP_WALK_MS;
-  const all = departures(f, until, step.target);
+  const all = departures(f, until);
   const best = f.options[0];
   const headline = !walking && best && answer.departsAt ? departureOf(all, best) : null;
   const leave = answer.leave && !f.arriveBy && headline ? { ...answer.leave, bus: headline.bus } : answer.leave;
   const own = leave ? (leave.svc ? leave : null) : headline;
-  const s = stepFrom({ trip: step.trip, own, all, target: step.target, lastArriveMs, nowMs });
-  if (!s) return { steps: null };
-  return s.steps.moved ? { steps: s.steps, leave: publicLeave(s.leave) } : { steps: s.steps };
+  const result = stepFrom({ trip: step.trip, own, all, lastArriveMs, nowMs });
+  if (!('comparisons' in result)) return result;
+  const alt = answer.altBus && pickAlt(f.options);
+  const alternate = alt ? departureOf(all, alt) : null;
+  return { ...result, comparisons: { ...result.comparisons, headline, alternate } };
 }
 
 const STEP_WALK_MS = 30 * 60_000;

@@ -280,23 +280,53 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "4:600:CG",
-      "earlier": {
-        "svc": "R2",
-        "stop": "PGP",
-        "board": "2026-08-27T01:18:00Z"
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:12:40Z",
+        "times": {
+          "earlier": true,
+          "backup": false,
+          "leave": "09:12",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "R2",
+            "color": "#34a853",
+            "stop": "PGP",
+            "board": "09:18"
+          },
+          "onward": "change at Kent Vale to the 09:42 P",
+          "arrive": "09:55",
+          "slack": "4 min early"
+        },
+        "leave": "Leave earlier · 09:12",
+        "route": "R2 09:18 at PGP · change at Kent Vale to the 09:42 P",
+        "arrive": "Arrive 09:55 · 4 min early",
+        "late": false
       },
-      "later": {
-        "svc": "A1",
-        "stop": "PGP",
-        "board": "2026-08-27T01:31:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+      {
+        "leaveAt": "2026-08-27T01:25:40Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "~09:25",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "A1",
+            "color": "#d32f2f",
+            "stop": "PGP",
+            "board": "~09:31"
+          },
+          "onward": "change at KR MRT to the ~09:35 P",
+          "arrive": "~10:06",
+          "slack": "~6 min late"
+        },
+        "leave": "Leave later · ~09:25",
+        "route": "A1 ~09:31 at PGP · change at KR MRT to the ~09:35 P",
+        "arrive": "Arrive ~10:06 · ~6 min late",
+        "late": true
+      }
+    ],
     "title": "R2 · 09:06",
     "heading": "Next class · GEH1001 @ CG",
     "remindAt": "2026-08-27T01:12:40Z"

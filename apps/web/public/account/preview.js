@@ -197,6 +197,8 @@ function openMenuAt(menu, button) {
   menu.style.right = isTrailing ? `${clientWidth - r.right}px` : 'auto';
 }
 
+const chevron = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>`;
+
 function SkipMenu({ skips, press }) {
   const id = `skip-${useId()}`;
   const button = useRef(null);
@@ -228,7 +230,7 @@ function SkipMenu({ skips, press }) {
     };
   }, []);
   return html`
-    <button type="button" class="btn small ghost skip" popovertarget=${id} disabled=${busy} ref=${button}>${skips[0].label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+    <button type="button" class="btn small ghost skip" popovertarget=${id} disabled=${busy} ref=${button}>${skips[0].label}${chevron}</button>
     <div class="skip-menu" id=${id} popover="auto" ref=${menu}>
       ${skips.map((x) => html`<button type="button" key=${x.id} disabled=${busy} onClick=${() => choose(x)}>${x.label}</button>`)}
     </div>
@@ -263,21 +265,6 @@ function Actions({ a, onSend, onChoice, hasSkips = true }) {
       ${skips && html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`}
     </div>`
     }
-  `;
-}
-
-const stepTo = (body) => api(`/api/me/step${hour12() ? '?h12=1' : ''}`, { method: 'POST', body });
-
-function StepBus({ a, onSend }) {
-  const s = a.card?.step ?? null;
-  if (!s) return null;
-  const go = (to) => () => onSend(stepTo({ trip: s.trip, to }));
-  return html`
-    <div class="step-bus">
-      <${Busy} class="btn small ghost" disabled=${!s.earlier} onClick=${go(s.earlier)}>‹ ${s.earlierLabel}<//>
-      ${s.moved && html`<${Busy} class="btn small ghost best" onClick=${go(null)}>${s.bestLabel}<//>`}
-      <${Busy} class="btn small ghost" disabled=${!s.later} onClick=${go(s.later)}>${s.laterLabel} ›<//>
-    </div>
   `;
 }
 
@@ -338,9 +325,30 @@ const OldCard = ({ a, sky, failed, children }) => html`
 
 export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
-  const hasSteps = Boolean(a.card?.step);
+  const [show, expand] = useState(null);
+  const trip = a.steps?.trip ?? a.dest?.label;
+  const open = show === trip;
+  const rows = a.card?.alternatives?.filter?.((r) => Date.parse(r?.leaveAt) > serverNow());
+  useRedrawAt(Date.parse(rows?.[0]?.leaveAt));
+  const hasSteps = rows?.length > 0;
   const skips = html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
-  const steps = hasSteps && html`<div class="step-row"><${StepBus} a=${a} onSend=${onSend} />${skips}</div>`;
+  const steps =
+    hasSteps &&
+    html`
+    <div class="step-row">
+      <div class="compare">
+        <button type="button" class="btn small ghost" aria-expanded=${open} onClick=${() => expand(open ? null : trip)}>${t('Compare buses')}${chevron}</button>
+      </div>
+      ${skips}
+    </div>
+    <div class="alternatives" hidden=${!open}>
+      ${rows.map(
+        (r) => html`
+        <div class="bus-option"><strong>${r.leave}</strong><span>${r.route}</span><span class=${r.late ? 'late' : ''}>${r.arrive}</span></div>
+      `,
+      )}
+    </div>
+  `;
   const actionsBut = (hasSkips) => html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} hasSkips=${hasSkips} />`;
   const actions = actionsBut(!hasSteps);
   const row = html`${chips && html`<${Chips} a=${a} />`}<${SayCard} a=${a} />`;

@@ -280,23 +280,53 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "4:600:CG",
-      "earlier": {
-        "svc": "R2",
-        "stop": "PGP",
-        "board": "2026-08-27T01:18:00Z"
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:12:40Z",
+        "times": {
+          "earlier": true,
+          "backup": false,
+          "leave": "09:12",
+          "walk": "步行 5 分钟",
+          "bus": {
+            "svc": "R2",
+            "color": "#34a853",
+            "stop": "PGP",
+            "board": "09:18"
+          },
+          "onward": "在 Kent Vale 换乘 09:42 的 P",
+          "arrive": "09:55",
+          "slack": "早到 4 分钟"
+        },
+        "leave": "早点出发 · 09:12",
+        "route": "在 PGP 搭 09:18 的 R2 · 在 Kent Vale 换乘 09:42 的 P",
+        "arrive": "09:55 到达 · 早到 4 分钟",
+        "late": false
       },
-      "later": {
-        "svc": "A1",
-        "stop": "PGP",
-        "board": "2026-08-27T01:31:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "早一班",
-      "laterLabel": "晚一班",
-      "bestLabel": "最佳班次"
-    },
+      {
+        "leaveAt": "2026-08-27T01:25:40Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "约 09:25",
+          "walk": "步行 5 分钟",
+          "bus": {
+            "svc": "A1",
+            "color": "#d32f2f",
+            "stop": "PGP",
+            "board": "约 09:31"
+          },
+          "onward": "在 KR MRT 换乘约 09:35 的 P",
+          "arrive": "约 10:06",
+          "slack": "约迟到 6 分钟"
+        },
+        "leave": "晚点出发 · 约 09:25",
+        "route": "在 PGP 搭约 09:31 的 A1 · 在 KR MRT 换乘约 09:35 的 P",
+        "arrive": "约 10:06 到达 · 约迟到 6 分钟",
+        "late": true
+      }
+    ],
     "title": "R2 · 09:06",
     "heading": "下一节课 · GEH1001 @ CG",
     "remindAt": "2026-08-27T01:12:40Z"

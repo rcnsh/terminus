@@ -496,42 +496,62 @@ class AnswerTest {
     }
 
     @Test
-    fun theBusesEitherSideComeWithTheCardAndGoBackAsTheyCame() {
-        val step = golden("class-bus").card!!.step!!
-        assertEquals("4:600:UTOWN", step.trip)
-        val earlier = step.earlier!!
-        val later = step.later!!
-        assertEquals("D2", earlier.svc)
-        assertEquals("PGP", earlier.stop)
-        assertFalse(step.moved)
-        assertEquals("Earlier bus", step.earlierLabel)
-        assertEquals("Later bus", step.laterLabel)
-        assertEquals("Best bus", step.bestLabel)
-        val sent = goldenJson("class-bus").getJSONObject("card").getJSONObject("step").getJSONObject("later")
-        assertEquals(sent.toString(), JSONObject(later.json).toString())
-        val first = golden("scheduled").card!!.step!!
-        assertNull(first.earlier)
-        assertNotNull(first.later)
-        assertEquals("早一班", golden("zh/class-bus").card!!.step!!.earlierLabel)
-        assertNull(golden("riding").card!!.step)
-        assertNull(golden("home").card!!.step)
-        val moved =
-            NextAnswer.parse(
-                JSONObject(
-                    """{"label":"D2 · 9:50","detail":"","mode":"trip","card":{"kind":"class","step":{"trip":"4:600:UTOWN",
-                "earlier":{"svc":"D2","stop":"PGP","board":"2026-08-27T01:38:00Z"},"later":null,"moved":true,
-                "earlierLabel":"Earlier bus","laterLabel":"Later bus","bestLabel":"Best bus"}}}"""
-                )
-            )
-        val movedStep = moved.card!!.step!!
-        assertTrue(movedStep.moved)
-        assertNull(movedStep.later)
-        val broken =
-            NextAnswer.parse(
-                JSONObject("""{"label":"D2","detail":"","mode":"trip","card":{"kind":"class","step":{"trip":"4:600:UTOWN"}}}""")
-            )
-        assertNotNull(broken.card)
-        assertNull(broken.card!!.step)
+    fun theComparisonKeepsTheDistinctGoNowBusAndDoesNotRepeatTheSameBackup() {
+        val place = golden("place")
+        assertNotNull(place.card!!.journey!!.text.backup)
+        assertNull(KeptCard.comparisonBackup(place))
+        assertNull(KeptCard.comparisonBackup(golden("before-first-bus")))
+        val lesson = golden("class-bus")
+        assertEquals("Or go now: R2 at 09:06 from PGP", KeptCard.comparisonBackup(lesson))
+        val first = lesson.card!!.alternatives.first().times!!
+        assertTrue(first.earlier)
+        assertEquals("~09:32", first.leave)
+        assertEquals("~09:38", first.bus.board)
+        assertEquals("~09:47", first.arrive)
+        assertEquals("13 min early", first.slack)
+        assertEquals("off at TCOMS · 4 min walk", golden("cross-road").card!!.alternatives.single().times!!.onward)
+        assertTrue(golden("zh/cross-road").card!!.alternatives.single().times!!.onward!!.contains("步行"))
+    }
+
+    @Test
+    fun theSameBusDoesNotComeBackAsABackupWhenItsLeaveTimePasses() {
+        val answer = golden("room").copy(refreshFailed = true)
+        val at = answer.card!!.alternatives.single().leaveAtMs
+        assertFalse(KeptCard.old(answer, at))
+        assertTrue(KeptCard.alternatives(answer, at).isEmpty())
+        assertNull(KeptCard.comparisonBackup(answer))
+    }
+
+    @Test
+    fun aCachedAlternativeWithoutColumnsStillHasItsDescription() {
+        val json = goldenJson("place")
+        val row = json.getJSONObject("card").getJSONArray("alternatives").getJSONObject(0)
+        row.remove("times")
+        val answer = NextAnswer.parse(json)
+        assertNull(answer.card!!.alternatives.single().times)
+        assertEquals("D2 09:14 at PGP", answer.card.alternatives.single().route)
+        assertNotNull(KeptCard.comparisonBackup(answer))
+    }
+
+    @Test
+    fun comparisonRowsExpireIndependentlyEvenAfterAFailedRefresh() {
+        val answer = golden("class-bus").copy(refreshFailed = true)
+        val first = parseInstant("2026-08-27T01:32:40Z")!!
+        assertEquals(2, KeptCard.alternatives(answer, first - 1).size)
+        assertEquals(listOf("Leave later · ~09:44"), KeptCard.alternatives(answer, first).map { it.leave })
+        assertTrue(KeptCard.alternatives(answer, first + 720_000).isEmpty())
+        assertEquals(2, answer.card!!.alternatives.size)
+    }
+
+    @Test
+    fun comparesBusesWithoutChangingTheCard() {
+        val rows = golden("class-bus").card!!.alternatives
+        assertEquals(listOf("Leave earlier · ~09:32", "Leave later · ~09:44"), rows.map { it.leave })
+        assertEquals("Arrive ~09:59 · 1 min early", rows.last().arrive)
+        assertEquals("早点出发 · 约 09:32", golden("zh/class-bus").card!!.alternatives.first().leave)
+        assertTrue(golden("riding").card!!.alternatives.isEmpty())
+        val old = NextAnswer.parse(JSONObject("""{"label":"D2","detail":"","mode":"trip","card":{"step":{"trip":"4:600:UTOWN"}}}"""))
+        assertTrue(old.card!!.alternatives.isEmpty())
     }
 
     @Test

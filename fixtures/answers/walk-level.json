@@ -159,19 +159,31 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "to:UTOWN",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "PGP",
-        "board": "2026-08-27T01:33:04Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:33:04Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "~09:33",
+          "walk": null,
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP",
+            "board": "~09:33"
+          },
+          "onward": null,
+          "arrive": "~09:42",
+          "slack": null
+        },
+        "leave": "Leave later · ~09:33",
+        "route": "D2 ~09:33 at PGP",
+        "arrive": "Arrive ~09:42",
+        "late": false
+      }
+    ],
     "title": "D2 · 09:21",
     "heading": "Going to UTown",
     "remindAt": null

@@ -173,19 +173,31 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "4:555:UTOWN",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "PGP",
-        "board": "2026-08-27T01:18:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:12:40Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "09:12",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP",
+            "board": "09:18"
+          },
+          "onward": null,
+          "arrive": "09:27",
+          "slack": "~13 min late"
+        },
+        "leave": "Leave later · 09:12",
+        "route": "D2 09:18 at PGP",
+        "arrive": "Arrive 09:27 · ~13 min late",
+        "late": true
+      }
+    ],
     "title": "D2 · ~09:06",
     "heading": "Next class · GEA1000 @ UTown",
     "remindAt": null

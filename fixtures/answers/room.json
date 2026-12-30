@@ -199,19 +199,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "to:IT",
-      "earlier": null,
-      "later": {
-        "svc": "A1",
-        "stop": "PGP",
-        "board": "2026-08-27T01:09:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:03:40Z",
+        "times": {
+          "earlier": false,
+          "backup": true,
+          "leave": "09:03",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "A1",
+            "color": "#d32f2f",
+            "stop": "PGP",
+            "board": "09:09"
+          },
+          "onward": "off at YIH · 2 min walk",
+          "arrive": "09:19",
+          "slack": null
+        },
+        "leave": "Leave later · 09:03",
+        "route": "A1 09:09 at PGP · off at YIH · 2 min walk",
+        "arrive": "Arrive 09:19",
+        "late": false
+      }
+    ],
+    "primaryDetail": "PGP · 5 min walk · LT3 in ~14 min · crowding: medium",
     "title": "R2 · 09:06",
     "heading": "Going to LT3",
     "remindAt": null

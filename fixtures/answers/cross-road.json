@@ -196,19 +196,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "to:COM3",
-      "earlier": null,
-      "later": {
-        "svc": "A2",
-        "stop": "KR-MRT-OPP",
-        "board": "2026-08-27T01:08:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:07:17Z",
+        "times": {
+          "earlier": false,
+          "backup": true,
+          "leave": "09:07",
+          "walk": null,
+          "bus": {
+            "svc": "A2",
+            "color": "#d9a000",
+            "stop": "Opp KR MRT",
+            "board": "09:08"
+          },
+          "onward": "off at TCOMS · 4 min walk",
+          "arrive": "09:15",
+          "slack": null
+        },
+        "leave": "Leave later · 09:07",
+        "route": "A2 09:08 at Opp KR MRT · off at TCOMS · 4 min walk",
+        "arrive": "Arrive 09:15",
+        "late": false
+      }
+    ],
+    "primaryDetail": "Opp KR MRT · cross the road · COM 3 in ~10 min",
     "title": "D2 · 09:05",
     "heading": "Going to COM 3",
     "remindAt": null

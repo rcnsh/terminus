@@ -210,19 +210,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "home:evening",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "COM3",
-        "board": "2026-08-27T01:14:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "早一班",
-      "laterLabel": "晚一班",
-      "bestLabel": "最佳班次"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:08:22Z",
+        "times": {
+          "earlier": false,
+          "backup": true,
+          "leave": "09:08",
+          "walk": "步行 5 分钟",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "COM 3",
+            "board": "09:14"
+          },
+          "onward": null,
+          "arrive": "09:17",
+          "slack": null
+        },
+        "leave": "晚点出发 · 09:08",
+        "route": "在 COM 3 搭 09:14 的 D2",
+        "arrive": "09:17 到达",
+        "late": false
+      }
+    ],
+    "primaryDetail": "AS 5 · 步行 5 分钟 · 约 14 分钟到家 · 步行要 15 分钟 · 拥挤程度：高",
     "title": "A1 · 09:09",
     "heading": "回家",
     "remindAt": null

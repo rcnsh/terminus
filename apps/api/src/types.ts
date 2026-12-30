@@ -78,6 +78,7 @@ export interface Answer {
   boarding?: Boarding;
   boardBy?: string;
   steps?: import('./answer/step.ts').Steps | null;
+  comparisons?: import('./answer/step.ts').Comparisons;
   bus?: BusLeg | null;
   altBus?: BusLeg | null;
   foot?: { s: number; why: string | null };
@@ -324,7 +325,7 @@ export interface ResolveInput {
   endWalkS?: number;
   endWalkByStopS?: Record<string, number>;
   destAt?: { lat: number; lon: number } | null;
-  step?: { trip: string; target: import('./answer/step.ts').StepTarget | null };
+  step?: { trip: string };
   publicBuses?: boolean;
   arrivalsFreshMs?: number;
   log?: boolean;

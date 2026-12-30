@@ -168,19 +168,31 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "to:UTOWN",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "COM3",
-        "board": "2026-08-27T01:13:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "早一班",
-      "laterLabel": "晚一班",
-      "bestLabel": "最佳班次"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:13:00Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "09:13",
+          "walk": null,
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "COM 3",
+            "board": "09:13"
+          },
+          "onward": null,
+          "arrive": "09:25",
+          "slack": null
+        },
+        "leave": "晚点出发 · 09:13",
+        "route": "在 COM 3 搭 09:13 的 D2",
+        "arrive": "09:25 到达",
+        "late": false
+      }
+    ],
     "title": "D2 · 09:03",
     "heading": "去 UTown",
     "remindAt": null

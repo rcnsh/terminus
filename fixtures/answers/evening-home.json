@@ -210,19 +210,32 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "home:evening",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "COM3",
-        "board": "2026-08-27T01:14:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:08:22Z",
+        "times": {
+          "earlier": false,
+          "backup": true,
+          "leave": "09:08",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "COM 3",
+            "board": "09:14"
+          },
+          "onward": null,
+          "arrive": "09:17",
+          "slack": null
+        },
+        "leave": "Leave later · 09:08",
+        "route": "D2 09:14 at COM 3",
+        "arrive": "Arrive 09:17",
+        "late": false
+      }
+    ],
+    "primaryDetail": "AS 5 · 5 min walk · Home in ~14 min · walking 15 min · crowding: high",
     "title": "A1 · 09:09",
     "heading": "Heading home",
     "remindAt": null

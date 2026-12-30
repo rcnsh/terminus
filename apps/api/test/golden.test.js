@@ -512,6 +512,20 @@ for (const [name, [profile, path, opts = {}]] of Object.entries(CASES))
     });
   }
 
+test('comparing the backup keeps the original crossing directions in the spoken recommendation', async () => {
+  const [profile, path, opts] = CASES['cross-road'];
+  for (const [lang, crossing] of [
+    ['en', 'cross the road'],
+    ['zh', '过马路'],
+  ]) {
+    const get = await account({ ...profile, lang }, opts);
+    const { card, detail } = await get(path);
+    assert.ok(card.primaryDetail?.includes(crossing));
+    assert.ok(detail.startsWith(card.primaryDetail));
+    assert.ok(!card.primaryDetail.includes('A2'));
+  }
+});
+
 test('apps from before 3.13.0 read the bus you are waiting for from `leave`, so a bus with no leave time is sent there too', async () => {
   const [profile, path, opts] = CASES['home-headway'];
   const get = await account(profile, opts);

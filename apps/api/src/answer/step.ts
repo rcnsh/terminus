@@ -14,16 +14,49 @@ export interface Steps {
   trip: string;
   earlier: StepTarget | null;
   later: StepTarget | null;
-  moved: boolean;
+  moved: false;
 }
 
-export function stepsPastLeave(plan: Plan, l: Boarding | null | undefined, moved: boolean, trip: string, nowMs: number): Steps | null {
-  const later = targetOf(l);
-  if (!later || !l!.arrive || !plan.leave || !plan.board) return null;
+export interface Comparisons {
+  departure?: Leave;
+  headline?: Leave | null;
+  alternate?: Leave | null;
+  primaryDetail?: string;
+  earlier: Leave | null;
+  later: Leave | null;
+}
+
+function choices(trip: string, earlier: Leave | null, later: Leave | null, departure?: Leave) {
+  return {
+    steps: { trip, earlier: targetOf(earlier), later: targetOf(later), moved: false as const },
+    comparisons: { earlier, later, departure },
+  };
+}
+
+export const latestArrival = (classAt: number) => classAt + STEP.lateMaxS * 1000;
+
+function fitsLater(l: Leave, leaveMs: number, lastArriveMs: number | null) {
+  return lastArriveMs === null ? atMs(l) <= leaveMs + STEP.laterMaxS * 1000 : arriveMs(l) <= lastArriveMs;
+}
+
+export function stepsPastLeave(plan: Plan, fresh: Comparisons | undefined, trip: string, nowMs: number, lastArriveMs: number | null) {
+  const l = fresh?.departure;
+  const none = { steps: null, comparisons: undefined };
+  if (!fresh || !l?.svc || !l.board || !l.arrive || !plan.leave || !plan.board) return none;
   const end = tripEnd(plan);
-  if (nowMs < Date.parse(plan.leave) || Date.parse(plan.board) <= nowMs) return null;
-  if (boardMs(l!) <= Date.parse(plan.board) || (end && arriveMs(l!) < Date.parse(end))) return null;
-  return { trip, earlier: null, later, moved };
+  if (nowMs < Date.parse(plan.leave) || Date.parse(plan.board) <= nowMs || atMs(l) < nowMs) return none;
+  if (
+    !fitsLater(l, Date.parse(plan.leave), lastArriveMs) ||
+    leaveMinute(l) <= Math.floor(Date.parse(plan.leave) / 60_000) ||
+    boardMs(l) <= Date.parse(plan.board) ||
+    (end && arriveMs(l) < Date.parse(end))
+  )
+    return none;
+  const next = choices(trip, null, l);
+  return {
+    ...next,
+    comparisons: { ...next.comparisons, headline: fresh.headline, alternate: fresh.alternate, primaryDetail: fresh.primaryDetail },
+  };
 }
 
 export function targetOf(l: Boarding | null | undefined): StepTarget | null {
@@ -40,7 +73,8 @@ export function parseTarget(v: unknown): StepTarget | null {
 
 const boardMs = (l: Boarding) => Date.parse(l.board!);
 const atMs = (l: Leave) => Date.parse(l.at);
-const arriveMs = (l: Boarding) => Date.parse(l.arrive!);
+const leaveMinute = (l: Leave) => Math.floor(atMs(l) / 60_000);
+const arriveMs = (l: Boarding) => Date.parse(l.arrive!) + (l.endWalkS ?? 0) * 1000;
 const busOf = (l: Leave): string | undefined => (l as Partial<Departing>).bus;
 const isService = (l: Leave, t: StepTarget) => (l.route ?? l.svc) === t.svc && l.stopCode === t.stop;
 
@@ -51,46 +85,38 @@ function closestSame<L extends Leave>(all: L[], t: StepTarget): L | undefined {
   return all.filter((l) => sameAs(l, t)).sort((a, b) => Math.abs(boardMs(a) - at) - Math.abs(boardMs(b) - at))[0];
 }
 
-export function findTarget(all: Leave[], t: StepTarget): Leave | null {
-  const at = Date.parse(t.board);
-  const mine = all.filter((l) => l.board && isService(l, t)).sort((a, b) => boardMs(a) - boardMs(b));
-  const same = closestSame(mine, t);
-  if (same) return same;
-  if (!mine.length || at < boardMs(mine[0]) - SAME_BUS_MS) return null;
-  return mine.find((l) => boardMs(l) >= at) ?? null;
-}
-
 export interface StepInput {
   trip: string;
   own: Leave | null;
   all: Departing[];
-  target: StepTarget | null;
   lastArriveMs: number | null;
   nowMs: number;
 }
 
-export function stepFrom(f: StepInput): { leave: Leave; steps: Steps } | null {
-  const target = f.target && Date.parse(f.target.board) > f.nowMs ? f.target : null;
-  const found = target ? findTarget(f.all, target) : null;
-  const own = targetOf(f.own) ? f.own! : found;
-  if (!own) return null;
-  const same = (a: Leave, b: Leave) => (busOf(a) && busOf(b) ? busOf(a) === busOf(b) : sameAs(a, targetOf(b)!));
-  const moved = found !== null && !same(found, own);
-  const pick = moved ? found! : own;
-  const lastLeaveMs = f.lastArriveMs === null ? atMs(own) + STEP.laterMaxS * 1000 : null;
-  const fits = (l: Leave) =>
-    Boolean(l.board && l.arrive) &&
-    (f.lastArriveMs === null || arriveMs(l) <= f.lastArriveMs) &&
-    (lastLeaveMs === null || atMs(l) <= lastLeaveMs);
-  const self = busOf(pick) ?? closestSame(f.all, targetOf(pick)!)?.bus;
+export function stepFrom(f: StepInput) {
+  const own = f.own;
+  if (!own || !targetOf(own)) return { steps: null };
+  const departure = busOf(own) ? f.all.find((l) => l.bus === busOf(own)) : closestSame(f.all, targetOf(own)!);
+  const self = departure?.bus ?? busOf(own);
   const other = (l: Departing) => l.bus !== self;
   const later =
     f.all
-      .filter((l) => fits(l) && other(l) && atMs(l) > atMs(pick) && arriveMs(l) >= arriveMs(pick))
+      .filter(
+        (l) =>
+          l.board &&
+          l.arrive &&
+          fitsLater(l, atMs(own), f.lastArriveMs) &&
+          other(l) &&
+          atMs(l) >= f.nowMs &&
+          leaveMinute(l) > leaveMinute(own) &&
+          arriveMs(l) >= arriveMs(own),
+      )
       .sort((a, b) => arriveMs(a) - arriveMs(b) || atMs(b) - atMs(a))[0] ?? null;
   const earlier =
     f.all
-      .filter((l) => l.board && l.arrive && other(l) && atMs(l) < atMs(pick) && atMs(l) >= f.nowMs && arriveMs(l) <= arriveMs(pick))
+      .filter(
+        (l) => l.board && l.arrive && other(l) && leaveMinute(l) < leaveMinute(own) && atMs(l) >= f.nowMs && arriveMs(l) <= arriveMs(own),
+      )
       .sort((a, b) => atMs(b) - atMs(a) || arriveMs(a) - arriveMs(b))[0] ?? null;
-  return { leave: pick, steps: { trip: f.trip, earlier: targetOf(earlier), later: targetOf(later), moved: moved || own !== f.own } };
+  return choices(f.trip, earlier, later, departure);
 }

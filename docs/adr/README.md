@@ -13,7 +13,7 @@ that implements it. Add it to the relevant group here.
 - [0001 · Word the card in the Worker](0001-server-words-the-card.md)
 - [0005 · Follow the rider’s plan](0005-trips-follow-the-plan.md)
 - [0011 · Make paid buses opt-in](0011-public-buses-opt-in.md)
-- [0013 · Leave class early and step between buses](0013-step-between-buses.md)
+- [0013 · Leave class early and compare buses](0013-step-between-buses.md)
 - [0019 · Publish only verified campus data](0019-campus-data-only-what-is-certain.md)
 - [0032 · Copy the Trip object’s day to D1](0032-trip-day-copied-to-d1.md)
 - [0033 · Ask for a card with the available location](0033-card-asked-with-the-place-known-now.md)

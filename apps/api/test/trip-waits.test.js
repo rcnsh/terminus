@@ -17,7 +17,7 @@ const ROUTES = [
   { method: 'POST', path: '/api/me/signal', body: { kind: 'skipped' }, waited: 2, withRows: 3 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'away' }, waited: 2, withRows: 3 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'back' }, waited: 1, withRows: 1 },
-  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, waited: 1, withRows: 2 },
+  { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, waited: 1, withRows: 0 },
   { method: 'GET', path: '/api/me/export', waited: 1, withRows: 1 },
 ];
 

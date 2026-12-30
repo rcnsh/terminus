@@ -37,14 +37,12 @@ final class WatchModel {
     private(set) var nearbyAt: Date?
     private(set) var loading = false
     private(set) var error: String?
-    private(set) var signalling = false
     private(set) var pairing = false
     private var redeeming = false
     private var signOuts = 0
     private var waitingCode: WatchHandoff.Code?
     private(set) var pairError: String?
     private var session = 0
-    private var placeSteps: [String: Int] = [:]
     private(set) var lang = Lang.pref
 
     init() {
@@ -106,15 +104,14 @@ final class WatchModel {
                 handle(error, token: token, gen: gen, on: v)
             }
         case .place(let key, _):
-            let steps = placeSteps[key]
             do {
                 let a = try await Api(token: token).next(.place(key: key), lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                guard gen == session, steps == placeSteps[key] else { return }
+                guard gen == session else { return }
                 placeAnswers[key] = a
                 if view == v { error = nil }
             } catch {
                 let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
-                if gen == session, steps == placeSteps[key], !cancelled { placeAnswers[key]?.refreshFailed = true }
+                if gen == session, !cancelled { placeAnswers[key]?.refreshFailed = true }
                 handle(error, token: token, gen: gen, on: v)
             }
         }
@@ -154,33 +151,6 @@ final class WatchModel {
         } else if e is CancellationError || (e as? URLError)?.code == .cancelled || view != v {
         } else {
             error = failureMessage(e, otherwise: L("Offline"))
-        }
-    }
-
-    func step(_ s: Step, to: StepTarget?) {
-        guard let token = TokenStore.read(), !signalling else { return }
-        signalling = true
-        error = nil
-        let gen = session
-        let v = view
-        Task {
-            defer { if gen == session { signalling = false } }
-            let loc = WidgetStore.location
-            do {
-                let a = try await Api(token: token).step(trip: s.trip, to: to, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                guard gen == session else { return }
-                if case .place(let key, _) = v, s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") {
-                    placeSteps[key, default: 0] += 1
-                    placeAnswers[key] = a
-                } else {
-                    WidgetStore.pressCards += 1
-                    WidgetStore.keep(a)
-                    plan = a
-                    WatchPlan.redraw()
-                }
-            } catch {
-                handle(error, token: token, gen: gen, on: v)
-            }
         }
     }
 
@@ -225,7 +195,6 @@ final class WatchModel {
             return false
         }
         session += 1
-        signalling = false
         paired = true
         signedOutReason = nil
         lang = Lang.pref
@@ -250,7 +219,6 @@ final class WatchModel {
     func syncSignedOut() {
         guard TokenStore.read() == nil else { return }
         session += 1
-        signalling = false
         paired = false
         signedOutReason = WatchSession.signedOutReason
         view = .plan

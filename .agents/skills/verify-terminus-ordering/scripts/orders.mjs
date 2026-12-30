@@ -74,6 +74,7 @@ async function tripOrders() {
       return res;
     };
     const { call, phone, mac, next, fcm, TRIPS, clock, alarm } = await setup({ wrap });
+    await call('/api/me/profile', { method: 'PUT', token: mac, body: twoClasses });
     await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
     await next(phone);
     let wake;
@@ -85,9 +86,7 @@ async function tripOrders() {
     assert.ok(await Promise.race([pending.due.reached.promise, wake.then(() => false)]), 'missing due push');
     clock(Date.now() + 2_000);
     const stepAt = Date.now();
-    const { trip, later } = (await next(mac)).card.step;
-    assert.ok(trip && later);
-    const step = call('/api/me/step', { method: 'POST', token: mac, body: { trip, to: later } });
+    const step = call('/api/me/signal', { method: 'POST', token: mac, body: { kind: 'skipped' } });
     assert.ok(await Promise.race([pending.idle.reached.promise, step.then(() => false)]), 'missing step push');
     for (const event of order) {
       if (event === 'wakeNote') {

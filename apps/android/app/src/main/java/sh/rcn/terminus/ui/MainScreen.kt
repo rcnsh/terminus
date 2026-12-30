@@ -333,7 +333,6 @@ internal fun MainScreen(
                                         vm::signal,
                                         state.signalling,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
-                                        onStep = vm::step,
                                         coming = shownCard.takeIf { leaving },
                                     )
                                 }

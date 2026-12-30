@@ -64,8 +64,8 @@ answer without a location, using the shared day and the
 [timetable](timetable.md). Save plans through the object. With
 `TRIP_ROWS` enabled, send their copy to D1 before waking phones.
 
-Check the per-trip revisions again. If another device stepped to a
-later bus during the lookup, discard the old notification and wake
+Check the per-trip revisions again. If another device skipped the
+trip during the lookup, discard the old notification and wake
 again after 30 seconds. The device that made the change already got
 the new card. A tap sends the other sessions an immediate update and
 can mark that card as pushed, except for due and missed, which still

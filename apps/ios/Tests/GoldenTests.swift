@@ -23,37 +23,26 @@ func goldenNames() -> [String] {
     #expect(foyer.oppositeName == "Prince George's Park")
 }
 
-@Test func theStepBetweenBusesDecodes() throws {
-    let data = try Data(contentsOf: answers.appendingPathComponent("class-bus.json"))
-    let s = try #require(try NextAnswer.decode(data).card?.step)
-    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    let sent = try #require((json["card"] as? [String: Any])?["step"] as? [String: Any])
-    #expect(s.trip == sent["trip"] as? String)
-    #expect(s.moved == false)
-    #expect(s.earlierLabel == "Earlier bus")
-    #expect(s.laterLabel == "Later bus")
-    #expect(s.bestLabel == "Best bus")
-    let earlier = try #require(s.earlier)
-    #expect(earlier.svc == "D2")
-    #expect(earlier.fields == sent["earlier"] as? [String: String])
-    #expect(s.later?.fields == sent["later"] as? [String: String])
-
-    let zh = try #require(try NextAnswer.decode(Data(contentsOf: answers.appendingPathComponent("zh/class-bus.json"))).card?.step)
-    #expect(zh.laterLabel != "Later bus")
-
-    let arrived = try NextAnswer.decode(Data(contentsOf: answers.appendingPathComponent("arrived.json")))
-    #expect(arrived.card != nil)
-    #expect(arrived.card?.step == nil)
+@Test func comparisonRowsExpireIndependentlyEvenAfterAFailedRefresh() throws {
+    var answer = try NextAnswer.decode(Data(contentsOf: answers.appendingPathComponent("class-bus.json")))
+    answer.refreshFailed = true
+    let card = try #require(answer.card)
+    let first = try #require(parseISODate("2026-08-27T01:32:40Z"))
+    #expect(card.alternatives.available(at: first.addingTimeInterval(-1)).count == 2)
+    #expect(card.alternatives.available(at: first).map(\.leave) == ["Leave later · ~09:44"])
+    #expect(card.alternatives.available(at: first.addingTimeInterval(720)).isEmpty)
+    #expect(card.alternatives.count == 2)
 }
 
-@Test func aStepWithNoBusThatWayIsNil() throws {
-    let json = Data(
-        #"{"trip":"t","earlier":null,"later":{"svc":"A1","stop":"COM3","board":"2026-10-07T01:00:00Z"},"moved":true,"earlierLabel":"E","laterLabel":"L","bestLabel":"B"}"#
-            .utf8)
-    let s = try JSONDecoder().decode(Step.self, from: json)
-    #expect(s.earlier == nil)
-    #expect(s.later?.stop == "COM3")
-    #expect(s.moved)
+@Test func compareBusesWithoutReplacingTheJourney() throws {
+    for name in ["class-bus", "zh/class-bus"] {
+        let data = try Data(contentsOf: answers.appendingPathComponent("\(name).json"))
+        let rows = try #require(try NextAnswer.decode(data).card?.alternatives)
+        #expect(rows.count == 2)
+        #expect(rows.first?.leave.contains("09:32") == true)
+        #expect(rows.last?.arrive.contains("09:59") == true)
+        #expect(rows.last?.route.contains("PGP") == true)
+    }
 }
 
 @Test(arguments: goldenNames())
@@ -79,7 +68,7 @@ func everyGoldenAnswerDecodes(name: String) throws {
     if present("ride") { #expect(card.ride != nil, "card.ride") }
     if present("upcoming") { #expect(card.upcoming != nil, "card.upcoming") }
     if present("walkTo") { #expect(card.walkTo != nil, "card.walkTo") }
-    if present("step") { #expect(card.step != nil, "card.step") } else { #expect(card.step == nil, "card.step") }
+    if present("alternatives") { #expect(!card.alternatives.isEmpty, "card.alternatives") }
     if (sent["journey"] as? [String: Any])?["change"] is [String: Any] { #expect(card.journey?.change != nil, "journey.change") }
     if (sent["ride"] as? [String: Any])?["change"] is [String: Any] { #expect(card.ride?.change != nil, "ride.change") }
     #expect(card.actions.count == (sent["actions"] as? [Any])?.count ?? 0, "card.actions")

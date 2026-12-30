@@ -65,8 +65,6 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.Ride
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Spoken
-import sh.rcn.terminus.Step
-import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Upcoming
 import sh.rcn.terminus.widget.clock
 
@@ -78,7 +76,6 @@ internal fun AnswerCard(
     onAction: (CardAction) -> Unit = {},
     busy: Boolean = false,
     onPlace: (String) -> Unit = {},
-    onStep: (Step, StepTarget?) -> Unit = { _, _ -> },
     coming: NextAnswer? = null,
 ) {
     val answer = if (old) given?.let(KeptCard::aged) else given
@@ -124,7 +121,7 @@ internal fun AnswerCard(
                 ) {
                     JourneyCard(answer, journey, lead)
                 }
-                StepBus(answer, onStep, busy, turn = 3)
+                BusComparison(answer, turn = 3)
                 Actions(answer, onAction, busy, turn = 4)
                 return@Column
             }
@@ -140,7 +137,7 @@ internal fun AnswerCard(
                     }
                 }
                 SkyGround()
-                StepBus(answer, onStep, busy)
+                BusComparison(answer)
                 Actions(answer, onAction, busy)
                 return@Column
             }
@@ -178,7 +175,7 @@ internal fun AnswerCard(
                 }
             }
             SkyGround()
-            StepBus(answer, onStep, busy)
+            BusComparison(answer)
             Actions(answer, onAction, busy)
         }
     }
@@ -197,7 +194,7 @@ private fun spokenCard(answer: NextAnswer, withLead: Boolean): String {
     val lead = if (!withLead) emptyList() else listOfNotNull(answer.card?.notice, answer.card?.warning)
     return listOfNotNull(
             lead.joinToString("") { "${Spoken.spell(it).trimEnd('.', '。')}. " }.ifEmpty { null },
-            Spoken.summary(true, answer, null, now, withHead = withLead) { clock(ctx, it) },
+            Spoken.summary(true, answer, null, now, withHead = withLead, withComparison = true) { clock(ctx, it) },
             Spoken.countdown(answer, now)?.let { "$it." },
         )
         .joinToString(" ")
@@ -236,39 +233,6 @@ internal fun withoutLocalUndo(answer: NextAnswer?, undoing: Set<String>): NextAn
     if (card.actions.none { it.id == "reset" && it.trip in undoing }) return answer
     return answer.copy(card = card.copy(actions = card.actions.filterNot { it.id == "reset" && it.trip in undoing }))
 }
-
-@Composable
-private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?) -> Unit, busy: Boolean, turn: Int = 0) {
-    val step = answer.card?.step ?: return
-    Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val wide = Modifier.weight(1f).heightIn(min = 48.dp)
-        val pad = PaddingValues(horizontal = 8.dp)
-        LineButton(
-            onClick = { onStep(step, step.earlier) },
-            enabled = !busy && step.earlier != null,
-            modifier = wide,
-            contentPadding = pad,
-        ) {
-            Arrow("‹")
-            Text(step.earlierLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (step.moved)
-            LineButton(onClick = { onStep(step, null) }, enabled = !busy, modifier = wide, contentPadding = pad) {
-                Text(step.bestLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        LineButton(
-            onClick = { onStep(step, step.later) },
-            enabled = !busy && step.later != null,
-            modifier = wide,
-            contentPadding = pad,
-        ) {
-            Text(step.laterLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Arrow("›")
-        }
-    }
-}
-
-@Composable private fun Arrow(glyph: String) = Text(glyph, Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {})
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

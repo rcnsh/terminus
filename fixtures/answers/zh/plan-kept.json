@@ -173,19 +173,31 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "4:555:UTOWN",
-      "earlier": null,
-      "later": {
-        "svc": "D2",
-        "stop": "PGP",
-        "board": "2026-08-27T01:18:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "早一班",
-      "laterLabel": "晚一班",
-      "bestLabel": "最佳班次"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:12:40Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "09:12",
+          "walk": "步行 5 分钟",
+          "bus": {
+            "svc": "D2",
+            "color": "#8e44c9",
+            "stop": "PGP",
+            "board": "09:18"
+          },
+          "onward": null,
+          "arrive": "09:27",
+          "slack": "约迟到 13 分钟"
+        },
+        "leave": "晚点出发 · 09:12",
+        "route": "在 PGP 搭 09:18 的 D2",
+        "arrive": "09:27 到达 · 约迟到 13 分钟",
+        "late": true
+      }
+    ],
     "title": "D2 · 约 09:06",
     "heading": "下一节课 · GEA1000 @ UTown",
     "remindAt": null

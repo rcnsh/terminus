@@ -63,8 +63,8 @@ because a device stopped sending locations.
 
 The Worker rounds coordinates to four decimal places and drops fixes
 with uncertainty over 200 m. Clients add a fix's age to that uncertainty
-in every request that can plan or record a trip: the card, the day and
-steps, from the phone, widgets and Watch. Buses near you only lists
+in every request that can plan or record a trip: the card and the day,
+from the phone, widgets and Watch. Buses near you only lists
 stops, so on Apple devices it may reuse a stored fix for up to two hours
 without adding its age.
 
@@ -113,16 +113,16 @@ For a change use the first bus. Identify the selected departure by
 its ID. A headway estimate's midpoint on a card differs from the
 start of the same window in the choices.
 
-Earlier stops at the first catchable bus. Later can reach a room up
-to 20 minutes late, or leave up to an hour after the best option for
-other trips. Once the leave time passes, Later may still help. The
-choices disappear when the rider is waiting or is riding.
+Compare buses shows when to leave, where to board and when to expect
+to arrive. For classes it includes how early or late that is. The later
+option can reach a room up to 20 minutes late or leave up to an hour
+after the best option for other trips. Once the leave time passes, only
+a later bus can help. The rows disappear when waiting or riding.
 
-A step saves a target by trip key and clears the old plan. This applies
-to a favourite (`place:<key>`) and a requested destination (`to:<code>`)
-as well as a class. Estimates align around the chosen bus. If the feed
-loses it, look for the same service at the same stop. The choice lapses
-when it predates what the rider can still catch. Check
+Expanding the rows is local. New answers refresh the times. Older
+clients get no step controls and a cached tap returns the recommendation
+without saving a choice. Ignore old targets and their plans unless the
+journey is under way. Keep evidence of a missed change. Check
 [step.test.js](../../apps/api/test/step.test.js) with a moving clock.
 
 ### Skipping one trip or the day
@@ -191,23 +191,23 @@ the earlier close on a two-bus journey.
 account, keyed by user ID. The day ends at Singapore midnight. The
 [request code](../../apps/api/src/answer/rider.ts) reads it for days
 with planned items, for specific places or destinations and when a
-home is set during rest hours. The object stores signals, plans, steps,
+home is set during rest hours. The object stores signals, plans, legacy steps,
 revisions and the pending watch. It bounds these at 32 trip records,
 40 plans, 20 steps and 64 revision entries.
 
 - A card request reads the day, computes an answer and saves derived
   changes together under `waitUntil`. A slow or unreachable object
   can cost the card its trip state after three seconds.
-- A tap changes the day **before** answering. Tell other
+- A skip or undo changes the day **before** answering. Tell other
   devices after the change is readable. A failed write cannot be
   reported as a successful tap.
 - A wake can save plans through the object itself. A second wording
   for another device's language or clock saves nothing. Neither counts
   as another user request.
 
-Consider a phone fetching D2 while a watch chooses Later. The old
+Consider a phone fetching D2 while another device skips the trip. The old
 request can finish last. Each trip's plan carries the revision it
-started from as `basis`. A step, signal or plan advances the revision.
+started from as `basis`. A signal or plan advances the revision.
 The object serialises changes and drops a plan with a missing or
 outdated basis. Keep revisions even after undoing the last signal.
 A wake that loses this race must discard its card and plan anew.

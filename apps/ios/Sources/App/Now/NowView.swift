@@ -16,6 +16,7 @@ struct NowView: View {
     @State private var scrolled: CGFloat = 0
     @State private var onScreen = false
     @State private var reporting = false
+    @State private var comparing: BusComparison.Trip?
     @State private var goingLater = false
     @State private var pull = SkyPull()
     @State private var chipsWidth: CGFloat = 0
@@ -215,7 +216,7 @@ struct NowView: View {
 
     private var card: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            NowGround(shows: NowShows.of(app, now: ServerClock.now), now: ServerClock.now)
+            NowGround(comparing: $comparing, shows: NowShows.of(app, now: ServerClock.now), now: ServerClock.now)
                 .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
         }
     }

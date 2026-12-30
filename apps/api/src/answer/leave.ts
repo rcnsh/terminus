@@ -287,8 +287,6 @@ export type Departing = Windowed & { bus: string };
 const busKey = (svc: string, stop: string, change: { svc: string; stop: { code: string } } | undefined, bus: string) =>
   [svc, stop, change?.svc ?? '', change?.stop.code ?? '', bus].join('|');
 
-export const publicLeave = ({ bus: _bus, ...l }: Windowed & { bus?: string }): Windowed => l;
-
 export function departureOf(all: Departing[], o: ScoredOption): Departing | null {
   if (o.bus === undefined) return null;
   const key = busKey(o.svc, o.stop.code, o.change, o.bus);
@@ -311,7 +309,7 @@ export function departures(f: LeaveInput, untilMs: number, anchor?: { svc: strin
     const sb = serviceBoard(f.graph, sa, leg.svc, f.nowMs);
     const sb2 = t ? serviceBoard(f.graph, f.byStop.get(t.stop.code), t.svc, f.nowMs) : null;
     const walk = walkMs(leg);
-    const onS = f.arriveBy ? venueWalkOf(f.arriveBy, leg) : 0;
+    const onS = f.arriveBy ? venueWalkOf(f.arriveBy, leg) : endS;
     const ready = f.nowMs + readyS(leg) * 1000;
     const latestBoard = f.arriveBy ? f.arriveBy.atMs - (ON_TIME_SLACK_S + onS + leg.rideS) * 1000 : null;
     const from = latestBoard === null ? ready : Math.max(ready, latestBoard - CLASS_LOOKBACK_MS);
@@ -345,11 +343,11 @@ export function departures(f: LeaveInput, untilMs: number, anchor?: { svc: strin
         stop: shortStop(leg.stop.name),
         stopCode: leg.stop.code,
         board: isoSeconds(b.atStop),
-        arrive: isoSeconds(t && b2 ? b2.latest + (t.rideS + onS) * 1000 : b.latest + (leg.rideS + onS) * 1000),
+        arrive: isoSeconds(t && b2 ? b2.latest + t.rideS * 1000 : b.latest + leg.rideS * 1000),
         walkS: leg.walkS,
         rideS: leg.rideS,
         ...offOf(leg),
-        ...(!f.arriveBy && endS > 0 ? { endWalkS: endS } : {}),
+        ...(onS > 0 ? { endWalkS: onS } : {}),
         ...paidOf(leg),
         ...(t && b2 ? { change: changeOf(t, b.latest + leg.rideS * 1000, b2) } : {}),
         ...windowEnd(b.atStop, b.latest),

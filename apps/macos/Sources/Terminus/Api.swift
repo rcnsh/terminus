@@ -30,6 +30,7 @@ struct NextAnswer: Decodable {
     var refreshFailed = false
 
     struct Timing: Decodable {
+        let classAt: String?
         let status: String?
         let text: String?
     }
@@ -67,7 +68,7 @@ struct NextAnswer: Decodable {
         let journey: Journey?
         let ride: Ride?
         let gone: Bool
-        let step: Step?
+        let alternatives: [BusAlternative]
         let h12: Bool?
 
         static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
@@ -75,7 +76,7 @@ struct NextAnswer: Decodable {
         enum CodingKeys: String, CodingKey {
             case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, step, fromNus, reasons, h12
+            case title, heading, remindAt, journey, ride, gone, alternatives, fromNus, reasons, h12
         }
 
         init(from d: Decoder) throws {
@@ -109,31 +110,8 @@ struct NextAnswer: Decodable {
             journey = try? c.decodeIfPresent(Journey.self, forKey: .journey)
             ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
             gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) == true
-            step = try? c.decodeIfPresent(Step.self, forKey: .step)
+            alternatives = c.lenientList(BusAlternative.self, forKey: .alternatives) ?? []
             h12 = try? c.decodeIfPresent(Bool.self, forKey: .h12)
-        }
-    }
-
-    struct Step: Decodable, Equatable {
-        let trip: String
-        let earlier: StepTarget?
-        let later: StepTarget?
-        let moved: Bool
-        let earlierLabel: String
-        let laterLabel: String
-        let bestLabel: String
-
-        enum CodingKeys: String, CodingKey { case trip, earlier, later, moved, earlierLabel, laterLabel, bestLabel }
-
-        init(from d: Decoder) throws {
-            let c = try d.container(keyedBy: CodingKeys.self)
-            trip = try c.decode(String.self, forKey: .trip)
-            earlier = try? c.decodeIfPresent(StepTarget.self, forKey: .earlier)
-            later = try? c.decodeIfPresent(StepTarget.self, forKey: .later)
-            moved = (try? c.decodeIfPresent(Bool.self, forKey: .moved)) == true
-            earlierLabel = try c.decode(String.self, forKey: .earlierLabel)
-            laterLabel = try c.decode(String.self, forKey: .laterLabel)
-            bestLabel = try c.decode(String.self, forKey: .bestLabel)
         }
     }
 
@@ -726,12 +704,6 @@ struct CardAction: Decodable, Hashable {
     let trip: String
 }
 
-struct StepTarget: Decodable, Hashable {
-    let svc: String
-    let stop: String
-    let board: String
-}
-
 struct PairMaker: Decodable {
     let name: String
     let paired: Bool
@@ -848,11 +820,6 @@ struct Api {
     func signal(_ action: CardAction) async throws -> NextAnswer {
         let body: [String: Any] = ["kind": action.id, "trip": action.trip]
         return try await answer("POST", "/api/me/signal", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body))
-    }
-
-    func step(trip: String, to: StepTarget?) async throws -> NextAnswer {
-        let body: [String: Any] = ["trip": trip, "to": to.map { ["svc": $0.svc, "stop": $0.stop, "board": $0.board] } ?? NSNull()]
-        return try await answer("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body))
     }
 
     func report(reason: String?, note: String, contact: String = "", answer: Data?) async throws {

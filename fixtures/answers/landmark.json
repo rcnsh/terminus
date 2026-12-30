@@ -198,19 +198,31 @@
       "wrong-class"
     ],
     "upcoming": null,
-    "step": {
-      "trip": "place:deck",
-      "earlier": null,
-      "later": {
-        "svc": "R2",
-        "stop": "PGP",
-        "board": "2026-08-27T01:18:00Z"
-      },
-      "moved": false,
-      "earlierLabel": "Earlier bus",
-      "laterLabel": "Later bus",
-      "bestLabel": "Best bus"
-    },
+    "step": null,
+    "alternatives": [
+      {
+        "leaveAt": "2026-08-27T01:12:40Z",
+        "times": {
+          "earlier": false,
+          "backup": false,
+          "leave": "09:12",
+          "walk": "5 min walk",
+          "bus": {
+            "svc": "R2",
+            "color": "#34a853",
+            "stop": "PGP",
+            "board": "09:18"
+          },
+          "onward": "off at Opp NUSS · 3 min walk",
+          "arrive": "09:24",
+          "slack": null
+        },
+        "leave": "Leave later · 09:12",
+        "route": "R2 09:18 at PGP · off at Opp NUSS · 3 min walk",
+        "arrive": "Arrive 09:24",
+        "late": false
+      }
+    ],
     "title": "R2 · 09:06",
     "heading": "Going to The Deck",
     "remindAt": null

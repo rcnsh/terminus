@@ -732,6 +732,7 @@ export function paths(): Record<string, unknown> {
           '- after your last class: home\n' +
           '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
           '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
+          'Compare earlier or later departures with `card.alternatives`. Use each option’s `times` for a table alongside `card.journey` and hide the row at `leaveAt`. If `times.backup` is true, omit the duplicate backup line and use `card.primaryDetail` in place of `detail` when present. They use the same feed readings and do not change Today, widgets or reminders. ' +
           'The response also carries your favourites (`places`), so a widget can show them as buttons. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',
@@ -965,11 +966,10 @@ export function paths(): Record<string, unknown> {
     '/api/me/step': {
       post: {
         tags: ['Account'],
-        summary: 'Step to an earlier or later bus',
+        deprecated: true,
+        summary: 'Refresh a trip from an older app',
         description:
-          'Takes the bus `card.step` offered for a trip in place of the best one, until the trip ends: `to` is `card.step.earlier` or `card.step.later` as it is, or null for the best bus again. ' +
-          'Kept for the day on every device; the leave reminder, widgets and Live Activity follow it. When the feed no longer lists that bus, the next of the same service from the same stop. ' +
-          'Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` (with `acc`) when given; the location is not kept.',
+          'Accepts a cached selection for compatibility. After validation, ignores `to` and returns the recommended card for the trip. Does not save a choice, change the plan or notify other devices. Use GET /api/me/next and display `card.alternatives`.',
         operationId: 'meStep',
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
