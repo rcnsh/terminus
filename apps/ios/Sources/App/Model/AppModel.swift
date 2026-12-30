@@ -121,12 +121,12 @@ final class AppModel {
     private var skeletonGoes: Task<Void, Never>?
     static let skeletonFade: Duration = .milliseconds(90)
     var plan: NextAnswer? { answers[.plan] }
-    private var inFlight = 0
-    var loading: Bool { inFlight > 0 }
-    private(set) var finding = false
+    private let placed = PlacedAsk()
+    var loading: Bool { placed.loading }
+    var finding: Bool { placed.finding }
     var onScreen = false {
         didSet {
-            if oldValue, !onScreen { dropSecond() }
+            if oldValue, !onScreen { placed.stopFollowing() }
             MapAhead.shared.freshCard(shown: freshCardShown)
         }
     }
@@ -248,7 +248,7 @@ final class AppModel {
             MainActor.assumeIsolated {
                 self?.away = true
                 self?.opening = nil
-                self?.dropSecond()
+                self?.placed.stopFollowing()
             }
         }
         if !paired {
@@ -446,10 +446,7 @@ final class AppModel {
     private func forgetAccount(keepingSetup: Bool = false) {
         session += 1
         opening = nil
-        dropSecond()
-        loadTask?.cancel()
-        loadTask = nil
-        loadID += 1
+        placed.drop()
         target = .plan
         if !keepingSetup { endSetup() }
         setupSaves = nil
@@ -514,7 +511,7 @@ final class AppModel {
     }
 
     func clearLocal() {
-        dropSecond()
+        placed.stopFollowing()
         Timings.dropAll()
         TripSync.signedOut(tokenHeld)
         TokenStore.clear()
@@ -613,81 +610,43 @@ final class AppModel {
         Shared.defaults.set(try? JSONEncoder().encode(list), forKey: "added")
     }
 
-    private var loadTask: Task<Void, Never>?
-    private var loadID = 0
     private var dayAsks = 0
-    private var waitingForFix = false
-    private var second: Task<Void, Never>?
+
+    private final class CardLoad {
+        let token: String
+        var target = Target.plan
+        var from: CLLocation?
+        var listHeld = false
+
+        init(token: String) { self.token = token }
+    }
 
     func load(restart: Bool = false, waiting: Bool = true) async {
         await setupSaves?.value
         checkToken()
         guard let token else { return }
-        if loadTask != nil {
-            if !restart, !(waiting && waitingForFix) {
-                await loadTask?.value
-                return
-            }
-            loadTask?.cancel()
-        }
-        dropSecond()
-        loadID += 1
-        waitingForFix = false
-        let id = loadID
-        let task = Task { await fetch(token: token, waiting: waiting) }
-        loadTask = task
-        await task.value
-        if loadID == id { loadTask = nil }
-    }
-
-    private func fetch(token: String, waiting: Bool) async {
-        inFlight += 1
-        defer { inFlight -= 1 }
-        let mine = loadID
-        let place: CLLocation?
-        var new: Task<CLLocation?, Never>?
-        if waiting {
-            (place, new) = await Locator.shared.now()
-        } else {
-            waitingForFix = true
-            place = await Locator.shared.soonFix()
-            if mine == loadID { waitingForFix = false }
-        }
-        guard mine == loadID, !Task.isCancelled else { return }
-        let t = target
-        let dayWaits = t == .plan && new != nil && Locator.unplaced(place, at: Date())
-        if let new { follow(new, after: place, for: t, dayWaits: dayWaits, token: token) } else { Timings.drop(.settledCard) }
-        let dayToo = t == .plan && !dayWaits && error == nil && dayDue(from: place)
-        if dayToo { askDay(from: place) }
-        await ask(t, from: place, token: token, dayAsked: dayToo || dayWaits)
-    }
-
-    private func follow(_ new: Task<CLLocation?, Never>, after place: CLLocation?, for t: Target, dayWaits: Bool, token: String) {
-        let sentAt = Date()
-        finding = Locator.unplaced(place, at: sentAt)
-        second = Task {
-            let fix = await new.value
-            guard !Task.isCancelled else { return }
-            if Locator.refreshAgain(sent: place, new: fix, sentAt: sentAt) {
-                inFlight += 1
-                if t == .plan { askDay(from: fix) }
-                await ask(t, from: fix, token: token, dayAsked: true, isSecond: true)
-                inFlight -= 1
-                guard !Task.isCancelled else { return }
-            } else {
-                if fix != nil, Date().timeIntervalSince(sentAt) < Locator.graceS { TripSync.keepPlace() }
-                if dayWaits, dayDue(from: place) { askDay(from: place) }
-            }
-            finding = false
-            second = nil
+        let load = CardLoad(token: token)
+        await placed.load(restart: restart, waiting ? .atOnce : .afterTheFix) { [self] place, turn in
+            await ask(load, from: place, turn)
+        } settled: { [self] how in
+            if how == .stayed(fixWithinGrace: true) { TripSync.keepPlace() }
+            if how != .moved, load.listHeld, dayDue(from: load.from) { askDay(from: load.from) }
             Timings.reached(.settledCard)
         }
     }
 
-    private func dropSecond() {
-        second?.cancel()
-        second = nil
-        finding = false
+    private func ask(_ load: CardLoad, from place: CLLocation?, _ turn: PlacedAsk.Turn) async {
+        guard case .first(let fixComing) = turn else {
+            if load.target == .plan { askDay(from: place) }
+            return await ask(load.target, from: place, token: load.token, dayAsked: true, isSecond: true)
+        }
+        let t = target
+        (load.target, load.from) = (t, place)
+        load.listHeld = t == .plan && fixComing && Locator.unplaced(place, at: Date())
+        if !fixComing { Timings.drop(.settledCard) }
+        let dayToo = t == .plan && !load.listHeld && error == nil && dayDue(from: place)
+        if dayToo { askDay(from: place) }
+        await ask(t, from: place, token: load.token, dayAsked: dayToo || load.listHeld)
     }
 
     private func ask(_ t: Target, from place: CLLocation?, token: String, dayAsked: Bool = false, isSecond: Bool = false) async {
@@ -845,7 +804,7 @@ final class AppModel {
             return
         }
         guard !signalling else { return }
-        dropSecond()
+        placed.stopFollowing()
         signalling = true
         error = nil
         let (gen, mine) = (session, pressed())
@@ -882,7 +841,7 @@ final class AppModel {
 
     func step(_ s: Step, to: StepTarget?) {
         guard let token, !signalling else { return }
-        dropSecond()
+        placed.stopFollowing()
         signalling = true
         error = nil
         let (gen, mine) = (session, pressed())
@@ -918,7 +877,7 @@ final class AppModel {
     func removeFromToday(_ item: DayPlan.Item) {
         countLists()
         guard let token, let removal = todayState.remove(item) else { return }
-        dropSecond()
+        placed.stopFollowing()
         KeptDay.holdRow(item.key, on: removal.date)
         let gen = session
         Task {
@@ -966,7 +925,7 @@ final class AppModel {
     func undoRemove() {
         countLists()
         guard let token, let undo = todayState.undoRemoval() else { return }
-        dropSecond()
+        placed.stopFollowing()
         markKept(undo.key, on: undo.date)
         let gen = session
         Task {
@@ -1049,7 +1008,7 @@ final class AppModel {
 
     func reload() async {
         await load(restart: true)
-        if second == nil || target != .plan, dayDue(from: Locator.shared.known) {
+        if !placed.following || target != .plan, dayDue(from: Locator.shared.known) {
             await askDay(from: cardFrom ?? Locator.shared.known)?.value
         }
     }
@@ -1101,11 +1060,11 @@ final class AppModel {
         guard away else { return }
         away = false
         guard paired, !inSetup, tab == .now else { return }
-        let older = loadTask
+        let older = placed.inProgress
         opening = Task {
             guard tab == .now else { return }
             await load()
-            if let older, loadTask == nil || loadTask == older, lastLoadFailed { await load(restart: true) }
+            if let older, placed.nothingNewer(than: older), lastLoadFailed { await load(restart: true) }
         }
     }
 
