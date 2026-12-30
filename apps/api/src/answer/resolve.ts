@@ -209,7 +209,7 @@ export function bestLeg(graph: Graph, idx: GraphIndex, svc: string, fromCode: st
 }
 
 function atStop(input: ResolveInput, idx: GraphIndex, stop: Stop): boolean {
-  if (input.lat == null || input.lon == null) return false;
+  if (input.lat == null || input.lon == null) return input.originAtStop === true && input.originCode === stop.code;
   const d = haversineM(input.lat, input.lon, stop.lat, stop.lon);
   if (d > WALK.atStopM) return false;
   const opp = stop.opposite ? idx.byCode.get(stop.opposite) : undefined;

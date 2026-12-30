@@ -218,7 +218,7 @@ class KeptRemovalsTest {
 
     @Test
     fun aClassGoesBackBeforeTheOneItClashesWith() {
-        val raw = JSONObject(File("../../../fixtures/answers/day.json").readText())
+        val raw = JSONObject(File("../../../fixtures/kept-3.12/day.json").readText())
         val first = raw.getJSONArray("items").getJSONObject(2)
         val second = JSONObject(first.toString()).put("key", "4:840:AS6")
         fun list(vararg rows: JSONObject) = JSONObject(raw.toString()).put("items", JSONArray(rows.toList()))

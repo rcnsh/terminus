@@ -29,14 +29,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import sh.rcn.terminus.HOME_PLACE
 import sh.rcn.terminus.L
+import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
-import sh.rcn.terminus.SearchRank
 import sh.rcn.terminus.Target
-import sh.rcn.terminus.rankDestinations
+import sh.rcn.terminus.elsewhereResults
 
 @Composable
-internal fun Search(state: UiState, vm: MainViewModel, edit: TripEdit, onEdit: (TripEdit) -> Unit) {
+internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, edit: TripEdit, onEdit: (TripEdit) -> Unit) {
     val open = edit.open
     var to by rememberSaveable { mutableStateOf("") }
     var from by rememberSaveable { mutableStateOf("") }
@@ -61,7 +62,7 @@ internal fun Search(state: UiState, vm: MainViewModel, edit: TripEdit, onEdit: (
     Column(Modifier.outOfReach(!open).padding(top = 12.dp)) {
         when (edit.end) {
             TripEnd.To ->
-                SearchField(state, vm, R.string.trip_to, to, { to = it }, field) {
+                SearchField(state, vm, profile, R.string.trip_to, to, { to = it }, field) {
                     vm.search(it, edit.from)
                     onEdit(edit.closed())
                 }
@@ -73,6 +74,7 @@ internal fun Search(state: UiState, vm: MainViewModel, edit: TripEdit, onEdit: (
                 SearchField(
                     state,
                     vm,
+                    profile,
                     R.string.trip_from,
                     from,
                     { from = it },
@@ -89,6 +91,7 @@ internal fun Search(state: UiState, vm: MainViewModel, edit: TripEdit, onEdit: (
 private fun SearchField(
     state: UiState,
     vm: MainViewModel,
+    profile: ProfileDoc?,
     @StringRes label: Int,
     query: String,
     setQuery: (String) -> Unit,
@@ -109,16 +112,14 @@ private fun SearchField(
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
     )
-    if (q.isEmpty() && automatic != null) {
-        Result(stringResource(R.string.automatic_start), state.automaticStart, automatic)
+    if (q.isEmpty()) {
+        if (automatic != null) Result(stringResource(R.string.automatic_start), state.automaticStart, automatic)
+        if (state.places.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
+        for (p in state.places) Result(p.label, null) { onPick(Target.SavedPlace(p.key)) }
+        return
     }
-    val saved = remember(state.places, q) { savedPlaces(state.places, q) }
-    if (saved.isNotEmpty()) {
-        GroupHeading(stringResource(R.string.heading_favourites))
-        for (p in saved) Result(p.label, null) { onPick(Target.SavedPlace(p.key)) }
-    }
-    if (q.isEmpty()) return
-    val matches = remember(state.destinations, q) { SearchRank.grouped(rankDestinations(state.destinations, q)) { it.kind } }
+    val (saved, matches) =
+        remember(state.places, profile, state.destinations, q) { elsewhereResults(state.places, profile, state.destinations, q) }
     val stopName = { code: String -> state.destinations.firstOrNull { it.kind == "stop" && it.code == code }?.label ?: code }
     val groups =
         mapOf(
@@ -128,7 +129,18 @@ private fun SearchField(
             "room" to stringResource(R.string.group_rooms),
         )
     Column {
-        if (matches.isEmpty() && saved.isEmpty() && state.destinations.isNotEmpty()) {
+        if (saved.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
+        for ((place, destinations) in saved) {
+            val names = destinations.joinToString(L.s(R.string.or_list)) { it.label }
+            val detail =
+                when {
+                    names.isEmpty() || names == place.label -> stringResource(R.string.favourite)
+                    place.key == HOME_PLACE || destinations.first().kind == "landmark" -> names
+                    else -> stringResource(R.string.stop_suffix, names)
+                }
+            Result(place.label, detail) { onPick(Target.SavedPlace(place.key)) }
+        }
+        if (saved.isEmpty() && matches.isEmpty() && state.destinations.isNotEmpty()) {
             Text(
                 stringResource(R.string.search_none),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

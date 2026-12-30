@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,8 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +92,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -107,19 +109,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.BusTimes
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.OfflineDay
+import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullScene
 import sh.rcn.terminus.R
@@ -158,6 +164,8 @@ private fun minutely(): Long {
 internal fun MainScreen(
     held: UiState,
     vm: MainViewModel,
+    profile: ProfileDoc?,
+    nowAgain: SharedFlow<Unit>,
     insets: PaddingValues,
 ) {
     val ctx = LocalContext.current
@@ -196,6 +204,32 @@ internal fun MainScreen(
     }
 
     val scroll = rememberScrollState()
+    val chips = rememberScrollState()
+    var edit by rememberSaveable(state.generation, state.target.end, stateSaver = TripEdit.Saver) { mutableStateOf(TripEdit()) }
+    val reveal =
+        if (state.revealTarget) {
+            var offset by remember(state.target) { mutableStateOf<Int?>(null) }
+            val fade = with(LocalDensity.current) { CHIP_FADE.roundToPx() }
+            LaunchedEffect(state.target) {
+                edit = edit.closed()
+                scroll.jumpTo(0)
+                chips.jumpTo(snapshotFlow { offset }.filterNotNull().first())
+                vm.revealed(state.target)
+            }
+            Modifier.onPlaced {
+                offset = chipOffset(chips.value, chips.viewportSize, fade, it.positionInParent().x.roundToInt(), it.size.width)
+            }
+        } else Modifier
+    LaunchedEffect(nowAgain, state.target) {
+        nowAgain.collect {
+            edit = edit.closed()
+            vm.revealed(state.target)
+            launch {
+                scroll.jumpTo(0)
+                chips.jumpTo(0)
+            }
+        }
+    }
     val sky = rememberSky(scroll, skyPhase(minute))
     LaunchedEffect(sky.drives) { sky.drive() }
     val moves = LocalMoves.current
@@ -256,11 +290,6 @@ internal fun MainScreen(
 
                             if (notices == Notices.AboveChips) noticeCards(Modifier.skyWords(1).padding(bottom = 12.dp))
 
-                            val chips = rememberScrollState()
-                            var edit by
-                                rememberSaveable(state.generation, state.target.end, stateSaver = TripEdit.Saver) {
-                                    mutableStateOf(TripEdit())
-                                }
                             val currentTab = LocalTabCurrent.current
                             LaunchedEffect(currentTab) { if (!currentTab) edit = edit.closed() }
                             val select = { target: Target ->
@@ -285,39 +314,43 @@ internal fun MainScreen(
                                 Modifier.skyWords(1).then(if (short) Modifier.heightIn(min = 56.dp) else Modifier),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    Modifier.weight(1f).fadeEnd(chips).horizontalScroll(chips),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (short)
-                                        Box(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
-                                            Wordmark(MaterialTheme.typography.titleLarge)
-                                        }
-                                    FilterChip(
-                                        selected = state.target == Target.Plan,
-                                        onClick = { select(Target.Plan) },
-                                        label = { Text(stringResource(R.string.chip_next)) },
-                                        colors = chosenChip(),
-                                    )
-                                    for (p in state.places) {
+                                Box(Modifier.weight(1f).fadeEnd(chips).horizontalScroll(chips)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (short)
+                                            Box(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
+                                                Wordmark(MaterialTheme.typography.titleLarge)
+                                            }
                                         FilterChip(
-                                            selected = state.target.end == Target.SavedPlace(p.key),
-                                            onClick = { select(Target.SavedPlace(p.key)) },
-                                            label = { Text(p.label) },
+                                            selected = state.target == Target.Plan,
+                                            modifier = if (state.target == Target.Plan) reveal else Modifier,
+                                            onClick = { select(Target.Plan) },
+                                            label = { Text(stringResource(R.string.chip_next)) },
                                             colors = chosenChip(),
-                                            modifier = Modifier.fadesIn(leaving),
                                         )
+                                        for (p in state.places) {
+                                            val target = Target.SavedPlace(p.key)
+                                            val selected = state.target.end == target
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { select(target) },
+                                                label = { Text(p.label) },
+                                                colors = chosenChip(),
+                                                modifier = (if (selected) reveal else Modifier).fadesIn(leaving),
+                                            )
+                                        }
+                                        for (d in state.added) {
+                                            val code = d.id.removePrefix("stop:")
+                                            val selected = (state.target.end as? Target.Code)?.code == code
+                                            AddedChip(
+                                                label = d.label,
+                                                selected = selected,
+                                                modifier = if (selected) reveal else Modifier,
+                                                onClick = { select(Target.Code(code, d.label)) },
+                                                onRemove = { vm.removeAdded(d) },
+                                            )
+                                        }
+                                        if (searchInRow) elsewhere()
                                     }
-                                    for (d in state.added) {
-                                        val code = d.id.removePrefix("stop:")
-                                        AddedChip(
-                                            label = d.label,
-                                            selected = (state.target.end as? Target.Code)?.code == code,
-                                            onClick = { select(Target.Code(code, d.label)) },
-                                            onRemove = { vm.removeAdded(d) },
-                                        )
-                                    }
-                                    if (searchInRow) elsewhere()
                                 }
                                 if (!searchInRow) {
                                     Spacer(Modifier.width(8.dp))
@@ -345,7 +378,7 @@ internal fun MainScreen(
                                     shrinkVertically(tween(SEARCH_OUT_MS, easing = SEARCH_EASING), Alignment.Top) +
                                         fadeOut(tween(SEARCH_OUT_MS)),
                             ) {
-                                Search(state, vm, edit) { edit = it }
+                                Search(state, vm, profile, edit) { edit = it }
                             }
                         }
                     }
@@ -843,10 +876,9 @@ private fun AddedChip(
     selected: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
     remove: String = stringResource(R.string.remove_tab, label),
 ) {
-    val reveal = remember { BringIntoViewRequester() }
-    LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
     InputChip(
         selected = selected,
         onClick = onClick,
@@ -871,7 +903,7 @@ private fun AddedChip(
             )
         },
         modifier =
-            Modifier.bringIntoViewRequester(reveal).semantics {
+            modifier.semantics {
                 customActions =
                     listOf(
                         CustomAccessibilityAction(remove) {
@@ -913,11 +945,17 @@ private fun Modifier.fadesIn(on: Boolean): Modifier {
     return graphicsLayer { alpha = fade.value }
 }
 
-private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
+private suspend fun ScrollState.jumpTo(offset: Int) {
+    scroll(MutatePriority.PreventUserInput) { scrollBy((offset - value).toFloat()) }
+}
+
+private val CHIP_FADE = 32.dp
+
+private fun Modifier.fadeEnd(scroll: ScrollState): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         if (scroll.canScrollForward) {
-            val w = width.toPx()
+            val w = CHIP_FADE.toPx()
             drawRect(
                 Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
                 topLeft = Offset(size.width - w, 0f),

@@ -1136,7 +1136,8 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
     var note by remember { mutableStateOf<String?>(null) }
     val edits = LocalFavouriteEdits.current
     val saved = profile.places.associateBy { it.to }
-    val full = saved.size >= profile.limits.places
+    val limit = profile.limits.places
+    val full = saved.size >= limit
     val timetable =
         (profile.trips + profile.manual)
             .groupBy { it.to }
@@ -1159,6 +1160,11 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
                 null,
                 timetable,
                 enabled = !full,
+                supportingText = {
+                    val message = if (full) R.string.favourites_limit else R.string.favourites_count
+                    Hint(stringResource(message, saved.size, limit), Modifier.padding(top = 6.dp))
+                    if (!full) note?.let { Hint(it) }
+                },
                 timetableRow = { d ->
                     val place = saved[d.code]
                     val custom = place?.label?.takeUnless { it == profile.placeLabel(d.label) }
@@ -1182,7 +1188,6 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
                         }
                     }
             }
-            if (full) Hint(stringResource(R.string.map_places_full)) else note?.let { Hint(it) }
         }
     }
     if (others.isNotEmpty())

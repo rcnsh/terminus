@@ -2,8 +2,6 @@ package sh.rcn.terminus.ui
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
-import sh.rcn.terminus.Place
-import sh.rcn.terminus.SearchRank
 import sh.rcn.terminus.Target
 
 internal enum class TripEnd {
@@ -57,6 +55,3 @@ internal data class TripEdit(
             }
     }
 }
-
-internal fun savedPlaces(places: List<Place>, query: String): List<Place> =
-    if (query.isBlank()) places else SearchRank.rank(places, query) { SearchRank.Key("place", "", it.label) }

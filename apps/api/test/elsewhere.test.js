@@ -34,7 +34,7 @@ async function rider(extra = {}, byStop = {}) {
 
 test('Elsewhere and favourites start at the recent class, just like Home', async () => {
   const { next } = await rider();
-  const home = await next();
+  const home = await next('place=_home');
   assert.equal(home.stop.code, 'COM3');
   for (const q of ['to=UTOWN', 'place=town']) {
     const a = await next(q);
@@ -82,10 +82,10 @@ test('a room keeps its walk and an arrival deadline never schedules a trip or no
   assert.equal(a.card.step, null);
   assert.deepEqual(a.card.actions, []);
   assert.deepEqual(await loadDay(env, 'rider', FROZEN_NOW), before);
-  assert.equal((await next()).dest.why, 'home');
+  assert.equal((await next()).mode, 'free');
 });
 
-test('a skipped or old class and a completed trip home do not become the origin', async () => {
+test('a skipped class and a completed trip home do not become the origin, and an earlier class stays it', async () => {
   const { env, next } = await rider();
   await updateTrip(env, 'rider', { items: [{ key: 'home:535', rec: { kind: 'arrived', at: FROZEN_NOW } }] }, FROZEN_NOW);
   assert.equal((await next('to=UTOWN')).searchFrom, 'PGP');
@@ -93,7 +93,7 @@ test('a skipped or old class and a completed trip home do not become the origin'
   await updateTrip(skipped.env, 'rider', { items: [{ key: '4:475:COM3', rec: { kind: 'skipped', at: FROZEN_NOW } }] }, FROZEN_NOW);
   assert.equal((await skipped.next('to=UTOWN')).stop.code, 'PGP');
   const old = await rider({ manual: [{ ...lesson, arriveByMin: 360, endMin: 420 }] });
-  assert.equal((await old.next('to=UTOWN')).stop.code, 'PGP');
+  assert.equal((await old.next('to=UTOWN')).stop.code, 'COM3');
 });
 
 test('invalid planner inputs cannot silently give the normal plan or a different origin', async () => {
@@ -112,9 +112,8 @@ test('invalid planner inputs cannot silently give the normal plan or a different
 });
 
 test('a return from an earlier class at the same stop is not a return from this class', async () => {
-  const { env, next } = await rider({ gapHours: 1, manual: [{ ...lesson, arriveByMin: 360, endMin: 380 }, lesson] });
+  const { env, next } = await rider({ manual: [{ ...lesson, arriveByMin: 360, endMin: 380 }, lesson] });
   await updateTrip(env, 'rider', { items: [{ key: 'gap-home:COM3', rec: { kind: 'arrived', at: FROZEN_NOW - 90 * 60_000 } }] }, FROZEN_NOW);
-  assert.equal((await next()).stop.code, 'COM3');
   assert.equal((await next('to=UTOWN')).stop.code, 'COM3');
 });
 

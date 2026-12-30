@@ -287,7 +287,6 @@ export function Trips() {
 
   const pace = PACES().find((x) => x.value === (p.walkPace ?? 'normal')) ?? PACES()[1];
   const walk = p.homeWalkMin ?? 5;
-  const gap = p.gapHours ?? 2;
 
   return html`
     <div class="trips">
@@ -349,20 +348,6 @@ export function Trips() {
             <input id="day-end" type="time" value=${hhmm(p.dayEndMin ?? 1080)} onChange=${dayTime('dayEndMin')} />
           </span>
         <//>
-        <div class="field">
-          <span class="field-label">${t('Go home in gaps longer than')}</span>
-          <${Stepper}
-            label=${t('Go home in gaps longer than')}
-            value=${gap}
-            text=${gap === 1 ? t('1 hour') : t('{0} hours', gap)}
-            min=${0.5}
-            max=${12}
-            step=${0.5}
-            less=${t('Half an hour shorter')}
-            more=${t('Half an hour longer')}
-            onChange=${(v) => edit((x) => (x.gapHours = v), { run: true })}
-          />
-        </div>
       <//>
 
       <${Group} title=${t('Walking')}>

@@ -41,7 +41,7 @@ class LeaveSkipTest {
         store.saveDay(JSONObject(json.toString()), number, 1_000L * number, sentWith = token, lang = "en", place = null)
 
     private fun press(date: String? = today, session: String? = Push.tag("A"), reply: () -> JSONObject = { JSONObject() }) = runBlocking {
-        runCatching { LeaveAlerts.press(store, "A", LeaveAlerts.Skip(all[2], date, session)) { reply() } }
+        runCatching { LeaveAlerts.press(store, "A", LeaveAlerts.Skip(all[1], date, session)) { reply() } }
     }
 
     @Before
@@ -57,9 +57,9 @@ class LeaveSkipTest {
     fun notGoingInTheNotificationTakesTheClassOffTheWidgetsList() {
         val early = store.numberNextDay()
         assertTrue(press().isSuccess)
-        assertEquals(all - all[2], widget)
+        assertEquals(all - all[1], widget)
         lands(list, early)
-        assertEquals("a list asked for before it", all - all[2], widget)
+        assertEquals("a list asked for before it", all - all[1], widget)
         lands(list, store.numberNextDay())
         assertEquals("a list that can know of it is shown as it is", all, widget)
     }
@@ -67,7 +67,7 @@ class LeaveSkipTest {
     @Test
     fun aReplyCutPartwayWasTaken() {
         assertTrue(press { throw ParseError("cut") }.isFailure)
-        assertEquals(all - all[2], widget)
+        assertEquals(all - all[1], widget)
     }
 
     @Test

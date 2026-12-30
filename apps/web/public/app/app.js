@@ -138,7 +138,13 @@ const iPhone =
   (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 const places = store([]);
-profile.subscribe((p) => p && places.set(p.places.map(({ key, label }) => ({ key, label }))));
+profile.subscribe((p) => {
+  if (!p) return;
+  const list = p.places.map(({ key, label }) => ({ key, label }));
+  const home = places.get().find((x) => x.key === '_home');
+  if (p.home?.stops.length && home) list.unshift(home);
+  places.set(list);
+});
 me.subscribe((m) => (m && !isConfirmed() ? nameKeptAccount : showAccountOf)(m));
 const keepPins = () => {
   const p = profile.get();

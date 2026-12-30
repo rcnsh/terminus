@@ -7,6 +7,15 @@ import org.junit.Test
 
 class WidthsTest {
     @Test
+    fun revealTheChipBeforeTheFadeAndKeepVisibleChipsStill() {
+        assertEquals(47, chipOffset(0, 200, 32, 140, 75))
+        assertEquals(47, chipOffset(47, 200, 32, 140, 75))
+        assertEquals(10, chipOffset(400, 200, 32, 10, 75))
+        assertEquals(0, chipOffset(100, 200, 32, 0, 75))
+        assertEquals(300, chipOffset(0, 200, 32, 300, 195))
+    }
+
+    @Test
     fun fromSixHundredIsMedium() {
         for (dp in listOf(600f, 618f, 673f, 799f)) assertEquals(Width.Medium, Widths.of(dp))
     }

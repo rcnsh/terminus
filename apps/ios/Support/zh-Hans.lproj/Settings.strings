@@ -2,7 +2,6 @@
 "%@ d ago" = "%@ 天前";
 "%@ devices" = "%@ 台设备";
 "%@ h ago" = "%@ 小时前";
-"%@ hours" = "%@ 小时";
 "%@ min ago" = "%@ 分钟前";
 "%@ of %@ characters" = "%@ / %@ 个字符";
 "%@ pace" = "步速：%@";
@@ -12,7 +11,6 @@
 "%@ s behind" = "慢 %@ 秒";
 "1 class" = "1 节课";
 "1 device" = "1 台设备";
-"1 hour" = "1 小时";
 "12-hour" = "12 小时制";
 "24-hour" = "24 小时制";
 "400 m in about 4 min" = "400 米约 4 分钟";
@@ -61,9 +59,6 @@
 "Follow this phone" = "跟随手机设置";
 "From NUSMods" = "来自 NUSMods";
 "Get the apps" = "下载应用";
-"Go home in gaps longer than" = "空档超过这个时长就回家";
-"Half an hour longer" = "延长半小时";
-"Half an hour shorter" = "缩短半小时";
 "Ideas or problems" = "想法或问题";
 "Import from NUSMods" = "从 NUSMods 导入";
 "In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here. Re-import each semester." = "在 NUSMods 中：打开 Timetable，然后 Share/Sync。复制链接并粘贴到这里。每学期重新导入一次。";

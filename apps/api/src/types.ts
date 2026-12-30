@@ -114,7 +114,7 @@ export interface BusChange {
 }
 
 export type Mode = 'trip' | 'rest' | 'free';
-export type Why = 'class' | 'home' | 'gap-home' | 'place';
+export type Why = 'class' | 'home' | 'place';
 
 export interface Dest {
   to: string;
@@ -316,6 +316,7 @@ export interface ResolveInput {
   originCode: string | null;
   preferStops?: string[];
   originWalkS?: number;
+  originAtStop?: boolean;
   originAlso?: string[];
   originWalkByStopS?: Record<string, number>;
   homeWalkS?: number;

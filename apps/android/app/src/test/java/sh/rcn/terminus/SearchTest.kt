@@ -10,6 +10,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchTest {
+    @Test
+    fun elsewhereMatchesShortcutNamesAndTheirDestinationsWithoutMergingHomeAndUTown() {
+        val home = Place("_home", "Home")
+        val profile = ProfileDoc(JSONObject())
+        profile.setHomeStops(listOf("UTOWN", "PGP"))
+        profile.addPlace("UTown", "UTOWN")
+        profile.addPlace("Gym", "UHALL")
+        val shortcuts = listOf(home) + profile.places.map { Place(it.key, it.label) }
+        val campus =
+            listOf(
+                Destination("UTOWN", "UTown", "UTOWN", "stop", aliases = listOf("University Town")),
+                Destination("UHALL", "UHall", "UHALL", "stop"),
+                Destination("PGP", "PGP", "PGP", "stop"),
+                Destination("GYM1", "Gymnasium", "UHALL", "building"),
+            )
+        fun results(query: String) = elsewhereResults(shortcuts, profile, campus, query)
+        fun keys(query: String) = results(query).first.map { it.place.key }
+        assertEquals(listOf("_home"), keys(" home "))
+        assertEquals(listOf("_home"), keys("pgp"))
+        assertEquals(shortcuts.take(2).map { it.key }, keys("UTown"))
+        assertEquals(keys("UTown"), keys("University Town"))
+        assertEquals(listOf(shortcuts.last().key), keys("Gym"))
+        assertEquals(keys("Gym"), keys("UHall"))
+        assertEquals(listOf("GYM1"), results("Gym").second.map { it.code })
+        assertEquals(listOf("UHALL"), results("UHall").second.map { it.code })
+        assertEquals(emptyList<Destination>(), results("UTown").second)
+        assertEquals(emptyList<String>(), keys("GYM1"))
+        assertEquals(listOf(shortcuts.last()), elsewhereResults(shortcuts, null, emptyList(), "gym").first.map { it.place })
+    }
+
     private val spec =
         JSONObject(File(listOf("../../../fixtures", "../../fixtures").map(::File).first { it.isDirectory }, "search.json").readText())
 
@@ -99,6 +129,7 @@ class SearchTest {
 
     @Test
     fun aLandmarkIsDescribedByTheStopsThatServeIt() {
+        TestStrings.install()
         val campus = Campus.parse(JSONObject(File("../../../fixtures/setup/campus-en.json").readText()))
         val deck = campus.destinations.first { it.code == "THE-DECK" }
         assertEquals(listOf("AS5", "NUSS-OPP"), deck.stops)

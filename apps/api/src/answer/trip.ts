@@ -1,9 +1,9 @@
 import type { Boarding, Env, Graph, Leave } from '../types.ts';
 import type { StepTarget } from './step.ts';
+import type { Pace } from './walk.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { sgtDate } from '../timetable/calendar.ts';
-import { HOME_BY_MIN } from '../timetable/profile.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
@@ -24,6 +24,11 @@ export interface Plan {
   leave?: string;
   latest?: string;
   located?: boolean;
+  originMin?: number;
+  walkAllS?: number;
+  walkByPaceS?: Record<Pace, number>;
+  homeBoard?: { minimumS: Record<Pace, number>; extraS: Record<Pace, number> };
+  homeWalkMin?: number;
   alternatives?: 'bestAtStop' | { busLeadsS: number[]; walkCostS: number | null };
   arrive: string | null;
   estimated?: boolean;
@@ -40,6 +45,47 @@ export interface Plan {
   live?: string;
   missed?: Plan;
   walkOnS?: number;
+}
+
+interface WalkSettings {
+  walkPace: Pace;
+  homeWalkMin: number;
+}
+
+export function retimeBoarding(plan: Plan, { walkPace, homeWalkMin }: WalkSettings, nowMs: number): Plan {
+  if (
+    plan.walkS === undefined ||
+    plan.seen ||
+    plan.missed ||
+    (plan.board && Date.parse(plan.board) <= nowMs) ||
+    (plan.leave && Date.parse(plan.leave) <= nowMs)
+  )
+    return plan;
+  const walkS = plan.homeBoard
+    ? Math.max(plan.homeBoard.minimumS[walkPace], homeWalkMin * 60 + plan.homeBoard.extraS[walkPace])
+    : plan.walkByPaceS?.[walkPace];
+  if (walkS === undefined || walkS === plan.walkS) return plan;
+  if (plan.board && plan.leave) {
+    const leave = Date.parse(plan.board) - (walkS + WALK.boardBufferS) * 1000;
+    if (leave >= nowMs) return { ...plan, walkS, leave: isoSeconds(leave) };
+  }
+  return { ...originOnly(plan), walkS };
+}
+
+export function originOnly(b: Plan): Plan {
+  return {
+    located: true,
+    stopCode: b.stopCode,
+    stop: b.stop,
+    walkS: b.walkS,
+    ...(b.walkS !== undefined && b.walkByPaceS ? { walkByPaceS: b.walkByPaceS } : {}),
+    ...(b.homeBoard ? { homeBoard: b.homeBoard } : {}),
+    originMin: b.originMin,
+    svc: '',
+    board: null,
+    arrive: tripEnd(b),
+    alightCode: (b.change ?? b).alightCode,
+  };
 }
 
 export const afterMiss = (made: Plan | null | undefined, missed: Plan): Plan | null => (made ? { ...made, missed } : null);
@@ -191,6 +237,7 @@ export interface TripRecord {
   kind: 'skipped' | 'arrived';
   at: number;
   away?: boolean;
+  provisional?: true;
   label?: string;
 }
 
@@ -215,6 +262,8 @@ export interface TripUpdate {
   items?: Array<{ key: string; rec: TripRecord | null }>;
   plans?: Record<string, Plan | null>;
   steps?: Record<string, StepTarget | null>;
+  keepOrigin?: string;
+  retime?: WalkSettings & { at: number };
   basis?: Record<string, number>;
   watch?: { userId: string; at: number };
   pushed?: { key: string | null; phase: string; gone?: boolean; at: number };
@@ -233,28 +282,21 @@ export function endOfDayMs(nowMs: number): number {
   return nowMs - (sgt(nowMs).minutes * 60_000 + (nowMs % 60_000)) + 86_400_000;
 }
 
-export const HOME_GRACE_MS = 10 * 60_000;
-
 export function dayState(day: DayRecord | null): {
   skipped: Set<string>;
   done: Set<string>;
-  homeBy: Map<string, number>;
+  plans?: DayRecord['plans'];
   away: boolean;
 } {
   const skipped = new Set<string>();
   const done = new Set<string>();
-  const homeBy = new Map<string, number>();
   let away = false;
   for (const [k, r] of Object.entries(day?.trips ?? {})) {
     if (r.kind === 'skipped') skipped.add(k);
     if (r.kind === 'arrived') done.add(k);
     if (r.away) away = true;
   }
-  for (const [k, plan] of Object.entries(day?.plans ?? {})) {
-    const end = tripEnd(plan);
-    if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + (plan.board ? HOME_GRACE_MS : HOME_BY_MIN * 60_000));
-  }
-  return { skipped, done, homeBy, away };
+  return { skipped, done, away, plans: day?.plans };
 }
 
 function stub(env: Env, userId: string): DurableObjectStub | null {

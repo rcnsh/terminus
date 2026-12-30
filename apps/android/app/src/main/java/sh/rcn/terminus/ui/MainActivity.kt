@@ -558,6 +558,7 @@ private fun Tabs(
     val snackbars = remember(acct.generation) { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val favourites = remember(snackbars) { FavouriteEdits(account, snackbars, scope) }
+    val nowAgain = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val settingsAgain = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val pins = acct.profile?.pinnedStops.orEmpty()
     val pinsKnown = acct.profile != null
@@ -590,7 +591,9 @@ private fun Tabs(
                 Waits.begin(Wait.TabFresh, t.name)
             if (t == Tab.Now) Waits.begin(Wait.CardSettled)
         }
-        if (t == Tab.Now && tab != Tab.Now) vm.load(restart = true)
+        if (t == Tab.Now) {
+            if (tab == Tab.Now) nowAgain.tryEmit(Unit) else vm.load(restart = true)
+        }
         if (t == Tab.Settings && tab == Tab.Settings) settingsAgain.tryEmit(Unit)
         if (t == Tab.Map && tab == Tab.Map) map.home()
     }
@@ -745,7 +748,7 @@ private fun Tabs(
                                 Tab.Now ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         if (state.askedAt != null) MapAheadOfTime(map)
-                                        MainScreen(state, vm, insets = inner)
+                                        MainScreen(state, vm, acct.profile, nowAgain, insets = inner)
                                     }
                             }
                         }

@@ -60,11 +60,10 @@ function trip({
   from = NEAR_PGP,
   classAtMs = CLASS_AT,
   fresh = found(made),
-  home = null,
 } = {}) {
   const searched = [];
   const search = async (setOff) => (searched.push(setOff), fresh);
-  return { now: { at: from, stored, to: 'UTOWN', classAtMs, home, speedMs: SPEED, boardingChoice, search }, searched };
+  return { now: { at: from, stored, to: 'UTOWN', classAtMs, speedMs: SPEED, boardingChoice, search }, searched };
 }
 
 const withBoards = async (given, nowMs = NOW) => {
@@ -237,11 +236,9 @@ test('a fix along its road puts the rider on the bus, and that is remembered', a
   assert.equal(mac.remember, undefined, 'already remembered');
 });
 
-test('at the class before it starts the rider is there; home is said once the trip home has had its time', async () => {
+test('at the class before it starts the rider is there', async () => {
   const there = await withBoards({ fresh: found(null, { arrived: true }) });
   assert.equal(there.is, 'there');
-  const home = { lastEndMs: NOW - 90 * min };
-  assert.equal((await withBoards({ made: bus(5), from: NOWHERE, classAtMs: null, home })).is, 'home');
 });
 
 test('with no boards, a remembered plan answers without a search', async () => {
@@ -350,4 +347,13 @@ test('with no boards, a ride is followed from what was last known, and the board
   assert.deepEqual([riding.on.phase, riding.on.b.svc, riding.searched.length], ['riding', 'K', 0]);
   const over = await remembered({ stored: { ...stored, arrive: iso(NOW - 15 * min) }, made: bus(8), from: NOWHERE }, NOW + ASSUME_MS);
   assert.deepEqual([over.is, over.searched.length], ['planned', 1], 'the ride over: planned afresh');
+});
+
+test('a fix by the destination replaces a timetable estimate that would only just have left', async () => {
+  const stored = bus(-1, { estimated: true });
+  const fresh = found(null, { foot: { s: 170 }, leave: { at: iso(NOW) } });
+  for (const ask of [withBoards, remembered]) {
+    const a = await ask({ stored, fresh, from: at('UTOWN') });
+    assert.deepEqual([a.bus, a.remember], [null, null]);
+  }
 });

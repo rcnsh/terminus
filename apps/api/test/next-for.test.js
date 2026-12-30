@@ -179,9 +179,9 @@ test('at the stop for a bus known only by its headway, the card is about that bu
     walkS: 0,
     rideS: 960,
   };
-  const day = { date: '2026-08-27', trips: { '4:660:UTOWN': { kind: 'arrived', at: at('11:00') } }, plans: { 'home:720': plan } };
+  const day = { date: '2026-08-27', trips: { '4:660:UTOWN': { kind: 'arrived', at: at('11:00') } }, plans: { 'place:_home': plan } };
   const r = { ...rider({ home: { stops: ['PGP'] }, manual: [classAt(660)] }), day };
-  const a = await next(r, { at: { lat: stop.lat, lon: stop.lon } }, now, walking);
+  const a = await next(r, { place: '_home', at: { lat: stop.lat, lon: stop.lon } }, now, walking);
   assert.equal(a.card.phase, 'waiting');
   assert.equal(a.label, 'D2 · ~1 min');
   assert.equal(a.detail, 'UTown · arrive ~12:20 · estimated');

@@ -156,7 +156,7 @@ The card's step-by-step view of a trip: walk, bus, change, arrive.
 _Avoid_: itinerary, route, steps
 
 **Heading**:
-The line above the card saying what it's about ("Next class · COM3", "Long gap · Home").
+The line above the card saying what it's about ("Next class · COM3", "Heading home").
 _Avoid_: title, kicker
 
 **Glance**:
@@ -226,10 +226,6 @@ _Avoid_: hostel, dorm
 **Day**:
 The hours a user is about, from day start to day end; outside them terminus is at rest.
 
-**Long gap**:
-A gap between two classes long enough that the user is sent home in between.
-_Avoid_: break, gap-home
-
 **Free day**:
 A day with no classes left to get to.
 _Avoid_: rest day, day off
@@ -248,7 +244,7 @@ The bus a trip is about, the same on every device, settled by the leave-by.
 _Avoid_: booking, choice, boarded
 
 **Next trip**:
-The trip the planner picks for right now from the day: the next class, a long gap, or home.
+The next class or commitment the planner picks from the day.
 _Avoid_: plan, next, destination choice
 
 **Rider**:

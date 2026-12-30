@@ -32,12 +32,18 @@ private let classChanged = SetupModel.SaveState.failed("A class was changed on a
     @Test(arguments: [true, false]) func aSlowSaveSaysSoInSettingsButNotInSetup(_ announces: Bool) async throws {
         let account = ProfileAccount(holding: true)
         let setup = try settings(account, announces: announces)
+        let started = ContinuousClock.now
         setup.setPace("fast")
-        try await Task.sleep(for: .milliseconds(600))
         #expect(setup.saveState == nil)
-        try await Task.sleep(for: .milliseconds(700))
-        #expect(setup.saveState == (announces ? .saving : nil))
-        #expect(setup.saveState?.text ?? "Saving…" == "Saving…")
+        if announces {
+            await until(within: 5) { setup.saveState == .saving }
+            #expect(ContinuousClock.now - started >= .seconds(1))
+            #expect(setup.saveState?.text == "Saving…")
+        } else {
+            await until { account.puts.count == 1 }
+            try await Task.sleep(for: .milliseconds(1_300))
+            #expect(setup.saveState == nil)
+        }
         account.release()
         await setup.flush()
         #expect(setup.saveState == nil)

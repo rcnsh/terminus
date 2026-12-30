@@ -6,7 +6,7 @@ import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { headwayMs } from './departures.ts';
 import { busToCatch, isoSeconds } from './format.ts';
-import { HOME_BY_MIN, LATE_GRACE_MIN } from '../timetable/profile.ts';
+import { LATE_GRACE_MIN } from '../timetable/profile.ts';
 
 export const DUE_MS = 5 * 60_000;
 export const WAIT_EARLY_MS = 15 * 60_000;
@@ -89,7 +89,6 @@ export interface TripPlan {
 
 export interface TripIn {
   at: At;
-  home?: { lastEndMs: number; homeBy?: number; restsMs?: number | null } | null;
   classAtMs?: number | null;
   planned(): Promise<TripPlan>;
 }
@@ -98,9 +97,7 @@ export type Aboard = { phase: 'riding'; b: Plan } | { phase: 'waiting'; b: Plan;
 
 export type Verdict =
   | { kind: 'past' }
-  | { kind: 'home' }
   | { kind: 'there' }
-  | { kind: 'held' }
   | { kind: 'missed' }
   | { kind: 'lost'; phase: 'waiting' | 'missed'; bus: Plan }
   | { kind: 'seen'; on: Aboard; seenNow: boolean; bus: Plan }
@@ -110,8 +107,6 @@ export type Verdict =
 export function phaseOf(v: Verdict): Phase {
   switch (v.kind) {
     case 'past':
-    case 'home':
-    case 'held':
       return 'idle';
     case 'there':
       return 'arrived';
@@ -127,7 +122,7 @@ export function phaseOf(v: Verdict): Phase {
 }
 
 export function shown(v: Verdict): string {
-  if (v.kind === 'past' || v.kind === 'home') return v.kind;
+  if (v.kind === 'past') return v.kind;
   const bus = v.kind === 'seen' ? (v.on.b.change ? 'first' : 'last') : '';
   return `${phaseOf(v)}:${v.kind === 'gone' ? 'gone' : ''}:${bus}`;
 }
@@ -285,13 +280,8 @@ export async function answerPhase(
 
 async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Verdict> {
   if (t.classAtMs != null && c.reached(t.classAtMs + LATE_GRACE_MIN * 60_000)) return { kind: 'past' };
-  if (t.home?.restsMs != null && c.reached(t.home.restsMs)) return { kind: 'past' };
-  if (t.home && w.located) w.decided = true;
-  else if (t.home && c.reached(t.home.homeBy ?? t.home.lastEndMs + HOME_BY_MIN * 60_000)) return { kind: 'home' };
-
   const { fresh, answer, bus, missed } = await t.planned();
   if (fresh.arrived && t.classAtMs != null && !c.reached(t.classAtMs)) return { kind: 'there' };
-  if (t.home && !c.reached(t.home.lastEndMs)) return { kind: 'held' };
 
   if (missed && !answer.arrived && !(bus?.board && c.reached(Date.parse(bus.board)))) {
     const at = w.caughtAt(missed, c.ms);

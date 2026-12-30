@@ -69,6 +69,24 @@ export function mergeFeeds(code: string, nowMs: number, shuttle: StopArrivals | 
   };
 }
 
+export function destinationStop(
+  stops: Map<string, Stop>,
+  codes: (string | null)[],
+  lat: number | null,
+  lon: number | null,
+  originCode: string | null = null,
+): Stop | undefined {
+  const destSides = codes
+    .map((c) => (c ? stops.get(c) : undefined))
+    .filter((s): s is Stop => Boolean(s))
+    .flatMap((s) => {
+      const opp = s.opposite ? stops.get(s.opposite) : undefined;
+      return opp ? [s, opp] : [s];
+    });
+  const walkS = (d: Stop) => (lat != null ? haversineM(lat, lon!, d.lat, d.lon) / WALK.speedMs : originCode === d.code ? 0 : Infinity);
+  return destSides.filter((d) => walkS(d) < 45).sort((a, b) => walkS(a) - walkS(b))[0];
+}
+
 export async function answerFor(
   env: Env,
   ctx: ExecutionContext,
@@ -84,16 +102,13 @@ export async function answerFor(
   const fallbackStop = cands[0]?.stop ?? originStop;
 
   const dest = input.to ? idx.byCode.get(input.to) : undefined;
-  const destSides = [input.to, ...(input.destAt ? [] : (input.toAlso ?? []))]
-    .map((c) => (c ? idx.byCode.get(c) : undefined))
-    .filter((s): s is Stop => Boolean(s))
-    .flatMap((s) => {
-      const opp = s.opposite ? idx.byCode.get(s.opposite) : undefined;
-      return opp ? [s, opp] : [s];
-    });
-  const walkS = (d: Stop) =>
-    input.lat != null ? haversineM(input.lat, input.lon!, d.lat, d.lon) / WALK.speedMs : input.originCode === d.code ? 0 : Infinity;
-  const atDest = destSides.filter((d) => walkS(d) < 45).sort((a, b) => walkS(a) - walkS(b))[0];
+  const atDest = destinationStop(
+    idx.byCode,
+    [input.to, ...(input.destAt ? [] : (input.toAlso ?? []))],
+    input.lat,
+    input.lon,
+    input.originCode,
+  );
   const atVenue =
     input.lat != null && input.destAt != null && haversineM(input.lat, input.lon!, input.destAt.lat, input.destAt.lon) <= WALK.atVenueM;
   if (dest && (atDest || atVenue)) return arrivedAnswer(atDest ?? dest, destLabel, nowMs);

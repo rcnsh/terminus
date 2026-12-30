@@ -9,7 +9,7 @@ the iPhone's tests read them, so a change in one shows up in all.
 - `kept-3.12/`: answers as the 3.12.0 server gave them, which a phone or
   Mac still has saved when it updates. Never regenerated.
 - `offline-day.json`: what each app shows offline from a kept day plan
-  (`answers/day.json`).
+  (`kept-3.12/day.json`).
 - `live-activity.json`: the iPhone Live Activity's state the server pushes
   for each golden answer under way, which the app's own must equal
   (`apns.test.js` writes it with `UPDATE_GOLDEN=1`).

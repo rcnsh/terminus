@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import sh.rcn.terminus.Place
 import sh.rcn.terminus.Target
 
 class TripEditTest {
@@ -58,13 +57,5 @@ class TripEditTest {
             val saved = with(TripEdit.Saver) { SaverScope { true }.save(edit) }!!
             assertEquals(edit, TripEdit.Saver.restore(saved))
         }
-    }
-
-    @Test
-    fun favouritesAreListedAndThenSearchedByName() {
-        val places = listOf(Place("gym", "Gym"), Place("lab", "Wet lab"))
-        assertEquals(places, savedPlaces(places, " "))
-        assertEquals(listOf("lab"), savedPlaces(places, "lab").map { it.key })
-        assertTrue(savedPlaces(places, "-").isEmpty())
     }
 }

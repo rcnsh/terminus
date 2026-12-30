@@ -153,20 +153,6 @@ private fun DayGroup(profile: ProfileDoc, account: AccountViewModel) {
                 )
             }
         }
-        RowDivider()
-        FieldRow(stringResource(R.string.gap_home)) {
-            val h = profile.gapHours
-            Stepper(
-                if (h == 1.0) stringResource(R.string.one_hour)
-                else stringResource(R.string.n_hours, if (h % 1.0 == 0.0) h.toInt().toString() else h.toString()),
-                L.s(R.string.gap_shorter),
-                L.s(R.string.gap_longer),
-                h > 0.5,
-                h < 12,
-                { account.edit(inARun = true) { it.gapHours = it.gapHours - 0.5 } },
-                { account.edit(inARun = true) { it.gapHours = it.gapHours + 0.5 } },
-            )
-        }
     }
 }
 

@@ -1,15 +1,13 @@
 import type { Env, Leave, PlaceChip, Timing } from '../types.ts';
 import type { MeDeps } from '../answer/answer.ts';
 import {
-  GAP_RETURN_MIN,
-  HOME_BY_MIN,
+  classOrigin,
   LATE_GRACE_MIN,
   type Profile,
   classKey,
   classStartMs,
   classesOn,
   endOf,
-  homeAfter,
   restDetail,
   restSide,
   timingFor,
@@ -19,21 +17,22 @@ import { TTL, WALK, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { type Dest, boardingChoice, planTiming, tripAnswer } from '../answer/next.ts';
+import { type Dest, boardingChoice, planTiming, stateAt, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
-import { type DayRecord, type Plan, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
+import { type DayRecord, type Plan, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
 import { type At, WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
 import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
 import { shortDigest } from '../http.ts';
 import { edgeCache, inBackground } from '../timing.ts';
 import { paceSpeed } from '../answer/walk.ts';
+import { atHome } from '../answer/residences.ts';
 import { m } from '../i18n.ts';
 
-export type DayStatus = 'done' | 'now' | 'next' | 'later';
+export type DayStatus = 'done' | 'next' | 'later';
 
 export interface DayItem {
-  kind: 'class' | 'home';
+  kind: 'class';
   key: string;
   label: string;
   status: DayStatus;
@@ -118,39 +117,29 @@ export async function dayPlan(
   const t = sgt(nowMs);
   const midnight = nowMs - (t.minutes * 60_000 + (nowMs % 60_000));
   const at = (min: number) => isoSeconds(midnight + min * 60_000);
-  const state = dayState(day);
+  const state = stateAt(profile, day, here, nowMs);
   const homeStop = profile.home?.stops[0] ?? null;
+  const homeHere = atHome(here.lat, here.lon, profile.home?.stops ?? []);
   const places: PlaceChip[] = [];
   const classes = classesOn(profile, nowMs);
   const quiet = unlogged(deps);
   const quietLater = withKeptArrivals(quiet, TTL.laterArrivalsMs);
 
   const items: DayItem[] = [];
-  let prev: TimetableClass | null = null;
+  let prev: TimetableClass | undefined;
   const pending: Array<Promise<void>> = [];
   let nextTaken = false;
 
   for (const c of classes) {
     const key = classKey(c);
     if (state.skipped.has(key)) continue;
-    const longGap =
-      prev &&
-      homeStop &&
-      homeStop !== c.to &&
-      c.arriveByMin - endOf(prev) > profile.gapHours * 60 &&
-      !state.skipped.has(`gap-home:${prev.to}`);
-    const wentHome = prev && homeStop && !longGap ? homeAfter(prev, state, nowMs) : null;
-    if (prev && longGap) {
-      items.push(homeItem(`gap-home:${prev.to}`, prev, c.arriveByMin - GAP_RETURN_MIN));
-    } else if (prev && wentHome) {
-      items.push(homeItem(wentHome, prev, null, true));
-    }
-    const fromHome = longGap || wentHome || !prev;
-    const from = fromHome ? homeStop : prev!.to;
-    const fromVenue = fromHome ? null : prev!.venue || null;
-    const done = state.done.has(key) || c.arriveByMin + LATE_GRACE_MIN <= t.minutes;
+    const done = (state.done.has(key) && c.arriveByMin <= t.minutes) || c.arriveByMin + LATE_GRACE_MIN <= t.minutes;
     const status: DayStatus = done ? 'done' : nextTaken ? 'later' : 'next';
     if (status === 'next') nextTaken = true;
+    const fromHome = status === 'next' && homeHere;
+    const { from, fromVenue, fromWalkS, walkAllS } = fromHome
+      ? { from: homeStop, fromVenue: null, fromWalkS: undefined }
+      : classOrigin(profile, prev, state, c);
     const item: DayItem = {
       kind: 'class',
       key,
@@ -165,13 +154,13 @@ export async function dayPlan(
       startsAt: at(c.arriveByMin),
       endsAt: at(endOf(c)),
       venue: c.venue || undefined,
-      removable: status === 'next' || status === 'later',
+      removable: !done && (!state.done.has(key) || day?.trips[key]?.provisional === true),
     };
-    const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue };
-    const plan = status === 'next' ? day?.plans?.[key] : undefined;
+    const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue, fromWalkS, walkAllS };
+    const plan = status === 'next' ? state.plans?.[key] : undefined;
     const step = day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined;
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
-    if (status === 'next') pending.push(nextRow().catch(failed));
+    if (status === 'next' && !state.done.has(key) && !(fromHome && c.home)) pending.push(nextRow().catch(failed));
     else if (status === 'later' && from) pending.push(laterRow().catch(failed));
     items.push(item);
     prev = c;
@@ -204,7 +193,6 @@ export async function dayPlan(
           revised: revised?.proximity,
           to: c.to,
           classAtMs: classStartMs(c, nowMs),
-          home: null,
           speedMs,
           boardingChoice: (bus) => (bus === plan && current !== undefined ? current : choice(bus)),
           search: (setOff) => tripAnswer(env, ctx, nowMs, quiet, profile, dest, setOff, places, h12, step),
@@ -222,7 +210,7 @@ export async function dayPlan(
       } else if (j.is === 'planned' && j.kept && j.bus) {
         item.leave = leaveOf(j.bus);
         if (j.bus.missed) item.timing = planTiming(dest, j.bus, nowMs, h12, profile);
-      } else if (from || lastSeenAt(here, plan).lat !== null) {
+      } else if (from || walkAllS !== undefined || lastSeenAt(here, plan).lat !== null) {
         const a = await j.fresh();
         if (a.foot && a.leave && !a.leave.svc && current?.walkAllS != null)
           revised?.keep({ walk: a.leave, walkAllS: current.walkAllS, bestBusS: current.bestBusS });
@@ -238,8 +226,6 @@ export async function dayPlan(
       item.timing = a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : null;
     }
   }
-  if (prev && homeStop && !state.skipped.has(`home:${endOf(prev)}`))
-    items.push(homeItem(`home:${endOf(prev)}`, prev, null, homeAfter(prev, state, nowMs) !== null));
   await Promise.all(pending);
   for (const it of items) it.line ??= dayLine(it, h12);
 
@@ -254,29 +240,6 @@ export async function dayPlan(
     items,
     note: classes.length ? null : restDetail(profile, nowMs, h12),
   };
-
-  function homeItem(key: string, after: TimetableClass, until: number | null, home = false): DayItem {
-    const leaveMin = endOf(after);
-    const done = home || state.done.has(key) || t.minutes >= (until ?? leaveMin + HOME_BY_MIN);
-    const now = !done && t.minutes >= leaveMin;
-    const status: DayStatus = done ? 'done' : now ? 'now' : nextTaken ? 'later' : 'next';
-    if (status === 'next' || status === 'now') nextTaken = true;
-    return {
-      kind: 'home',
-      key,
-      label: m().home,
-      title: m().homeFrom(name(after.to) ?? after.to),
-      line: null,
-      status,
-      from: after.to,
-      fromName: name(after.to),
-      to: homeStop!,
-      toName: name(homeStop) ?? homeStop!,
-      startsAt: at(leaveMin),
-      endsAt: until === null ? null : at(until),
-      removable: status !== 'done',
-    };
-  }
 }
 
 export function dayLine(it: DayItem, h12: boolean): string | null {

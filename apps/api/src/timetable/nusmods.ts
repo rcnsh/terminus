@@ -129,6 +129,7 @@ export interface TimetableClass {
   nusmods?: true;
   chosenStop?: true;
   place?: true;
+  home?: true;
   to: string;
   label: string;
   venue: string;

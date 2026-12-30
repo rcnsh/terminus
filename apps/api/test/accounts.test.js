@@ -385,7 +385,10 @@ test('/api/me/next rests outside the day, but favourites still answer', async ()
   assert.equal(rest.mode, 'rest');
   assert.equal(rest.label, 'Done for today');
   assert.equal(rest.detail, 'Next: CS2030 @ COM1, tomorrow 10:00');
-  assert.deepEqual(rest.places, [{ key: 'mrt', label: 'KR MRT' }]);
+  assert.deepEqual(rest.places, [
+    { key: '_home', label: 'Home' },
+    { key: 'mrt', label: 'KR MRT' },
+  ]);
 
   const place = await (await call(env, '/api/me/next?place=mrt', { cookie })).json();
   assert.equal(place.mode, 'trip');
@@ -956,7 +959,7 @@ test('/api/me/next in your residence: "You\'re home" after the last class, leave
   const there = await (await call(env, `/api/me/next?lat=${lat}&lon=${lon}`, { cookie })).json();
   assert.equal(there.label, "You're home");
   assert.equal(there.arrived, true);
-  const away = await (await call(env, '/api/me/next?lat=1.2966&lon=103.7764', { cookie })).json();
+  const away = await (await call(env, '/api/me/next?place=_home&lat=1.2966&lon=103.7764', { cookie })).json();
   assert.equal(away.dest.why, 'home', 'elsewhere on campus, still the way home');
 
   await put([

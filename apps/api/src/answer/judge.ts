@@ -1,11 +1,12 @@
 import type { MeAnswer } from '../types.ts';
-import { DEFAULT_HEADWAY_S, WALK } from '../config.ts';
+import { DEFAULT_HEADWAY_S, MAX_FIX_ACC_M, WALK } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { busToCatch } from './format.ts';
 import { indexGraph } from './resolve.ts';
 import { footM } from './walk.ts';
 import { type Phase, type Plan, afterMiss, boardingOf, busGraph, leaveOf, missOnly, tripEnd } from './trip.ts';
 import {
+  ASSUME_MS,
   AT_STOP_M,
   LAST_KNOWN,
   WAIT_EARLY_MS,
@@ -24,13 +25,13 @@ import {
 import { planOfLeave, sameBus } from './plan.ts';
 
 export const MOVED_S = 120;
+const MAX_BUS_SPEED_MPS = 20;
 
 export interface TripNow {
   at: At;
   stored: Plan | undefined;
   to: string;
   classAtMs: number | null;
-  home: TripIn['home'];
   speedMs: number;
   revised?: 'nearby' | 'elsewhere';
   boardingChoice(bus: Plan): { walkS: number | null; alternatives?: Plan['alternatives'] };
@@ -42,11 +43,7 @@ export type Judgement = {
   remember?: Plan | null;
   changesAt: Change | null;
   wakesAt: Change | null;
-} & (
-  | { is: 'home' | 'there' }
-  | { is: 'aboard'; on: Aboard }
-  | { is: 'planned'; phase: Phase; bus: Plan | null; kept: boolean; gone: boolean }
-);
+} & ({ is: 'there' } | { is: 'aboard'; on: Aboard } | { is: 'planned'; phase: Phase; bus: Plan | null; kept: boolean; gone: boolean });
 
 export async function judgeTrip(t: TripNow, nowMs: number, boards?: Lookups): Promise<Judgement> {
   let asked: Promise<MeAnswer> | undefined;
@@ -55,8 +52,7 @@ export async function judgeTrip(t: TripNow, nowMs: number, boards?: Lookups): Pr
   if (!boards && t.stored?.board) {
     const kept = asRemembered(t.stored);
     const { verdict, judgement } = await judged(t, async () => kept, fresh, nowMs, LAST_KNOWN);
-    const answers =
-      verdict.kind === 'plan' || verdict.kind === 'held' ? holds(t, here, nowMs) : verdict.kind === 'seen' || verdict.kind === 'home';
+    const answers = verdict.kind === 'plan' ? holds(t, here, nowMs) : verdict.kind === 'seen';
     if (answers) return judgement;
   }
   let searched: Promise<Settled> | undefined;
@@ -67,15 +63,18 @@ export async function judgeTrip(t: TripNow, nowMs: number, boards?: Lookups): Pr
 interface Place {
   located: boolean;
   atItsStop: boolean;
+  distanceM: number;
   walkToItsStopS: number | null;
 }
 
 function placeOf({ at: { lat, lon }, stored, speedMs }: TripNow): Place {
   const located = lat !== null && lon !== null;
   const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;
+  const distanceM = located && itsStop ? haversineM(lat, lon, itsStop.lat, itsStop.lon) : Infinity;
   return {
     located,
-    atItsStop: located && itsStop !== undefined && haversineM(lat, lon, itsStop.lat, itsStop.lon) <= AT_STOP_M,
+    distanceM,
+    atItsStop: distanceM <= AT_STOP_M,
     walkToItsStopS: located && itsStop ? footM(lat, lon, itsStop) / speedMs : null,
   };
 }
@@ -124,8 +123,13 @@ export function boardingChanged(
   return false;
 }
 
+function justEstimated(bus: Plan, nowMs: number): boolean {
+  return Boolean(bus.estimated && !bus.located && !bus.seen && bus.board && nowMs < Date.parse(bus.board) + ASSUME_MS);
+}
+
 function holds({ stored, classAtMs, boardingChoice, revised }: TripNow, here: Place, nowMs: number): boolean {
   if (!stored?.board || !stored.leave) return false;
+  if (here.located && !here.atItsStop && justEstimated(stored, nowMs)) return false;
   if (!here.located || choosePlan({ stored, made: null, ...here, classAtMs, nowMs }).bus === stored) return true;
   if (!stored.located) return here.atItsStop;
   if (stored.walkS === undefined) return here.atItsStop || (here.walkToItsStopS ?? 0) <= MOVED_S;
@@ -135,6 +139,8 @@ function holds({ stored, classAtMs, boardingChoice, revised }: TripNow, here: Pl
 async function settle(t: TripNow, here: Place, search: () => Promise<MeAnswer>, nowMs: number): Promise<Settled> {
   const { stored } = t;
   const fresh = await search();
+  if (stored && here.located && !here.atItsStop && fresh.foot && fresh.leave && !fresh.leave.svc && justEstimated(stored, nowMs))
+    return { fresh, answer: fresh, bus: null, kept: false, save: false, drop: true };
   const aimed = planOfLeave(busToCatch(fresh), here.located, t.to);
   const next = aimed?.leave && fresh.endWalk?.inLeave ? { ...aimed, walkOnS: fresh.endWalk.s } : aimed;
   const made = stored?.missed
@@ -153,10 +159,10 @@ async function judged(
   nowMs: number,
   look: Lookups,
 ): Promise<{ verdict: Verdict; judgement: Judgement }> {
-  const trip: TripIn = { at: t.at, home: t.home, classAtMs: t.classAtMs, planned: settled };
+  const trip: TripIn = { at: t.at, classAtMs: t.classAtMs, planned: settled };
   const { verdict, changesAt, wakesAt } = await tripPhase(trip, nowMs, look);
   const when = { fresh, changesAt, wakesAt };
-  if (verdict.kind === 'home' || verdict.kind === 'there') return { verdict, judgement: { ...when, is: verdict.kind } };
+  if (verdict.kind === 'there') return { verdict, judgement: { ...when, is: verdict.kind } };
   if (verdict.kind === 'seen') {
     const seen = seenPlan(verdict);
     return { verdict, judgement: { ...when, is: 'aboard', on: verdict.on, ...(seen ? { remember: seen } : {}) } };
@@ -173,8 +179,6 @@ async function judged(
     ...more,
   });
   switch (verdict.kind) {
-    case 'held':
-      return { verdict, judgement: planned('idle', bus, { kept }) };
     case 'missed':
       return { verdict, judgement: planned('missed', bus, forgotten) };
     case 'lost': {
@@ -186,7 +190,9 @@ async function judged(
   }
   const phase = phaseOf(verdict);
   const saved: { remember?: Plan | null } = forgotten;
-  if (bus?.located && bus === made && bus.walkS !== undefined) {
+  if (t.at.lat === null && t.stored?.located && !t.stored.board && bus?.board && bus.stopCode === t.stored.stopCode) {
+    saved.remember = { ...bus, located: true, originMin: t.stored.originMin };
+  } else if (bus?.located && bus === made && bus.walkS !== undefined) {
     const { alternatives } = t.boardingChoice(bus);
     if (save || (t.stored?.located && boardingChanged(t.stored, { walkS: bus.walkS, alternatives }, t.revised))) {
       saved.remember = alternatives === undefined ? bus : { ...bus, alternatives };
@@ -209,7 +215,7 @@ interface PlanInput extends Place {
   nowMs: number;
 }
 
-function choosePlan({ stored, made, located, atItsStop, walkToItsStopS, classAtMs, nowMs }: PlanInput): {
+function choosePlan({ stored, made, located, atItsStop, walkToItsStopS, distanceM, classAtMs, nowMs }: PlanInput): {
   bus: Plan | null;
   save: boolean;
   drop?: true;
@@ -220,13 +226,20 @@ function choosePlan({ stored, made, located, atItsStop, walkToItsStopS, classAtM
   if (stored?.missed && ahead && made?.board && at(made.board) > nowMs && sameBus(stored, made))
     return { bus: made, save: made.board !== stored.board };
 
+  const outOfReach =
+    located && !atItsStop && walkToItsStopS !== null && nowMs + walkToItsStopS * 1000 > at(stored?.board) + WALK.dwellS * 1000;
+  const sinceLeave = nowMs - Math.min(at(stored?.board), at(stored?.leave));
+  const moved =
+    classAtMs === null &&
+    outOfReach &&
+    !stored?.seen &&
+    nowMs < at(stored?.board) + ASSUME_MS &&
+    distanceM > MAX_FIX_ACC_M + (MAX_BUS_SPEED_MPS * sinceLeave) / 1000;
   const guessed = located && !atItsStop && stored !== undefined && !stored.located && ahead;
-  const frozen = !guessed && stored?.board && nowMs >= Math.min(at(stored.board), at(stored.leave)) ? stored : null;
+  const frozen = !guessed && !moved && stored?.board && sinceLeave >= 0 ? stored : null;
   if (frozen) return { bus: frozen, save: false };
   if (!located && stored?.located && ahead) return { bus: !stored.leave || sameBus(stored, made) ? made : stored, save: false };
 
-  const outOfReach =
-    located && !atItsStop && walkToItsStopS !== null && nowMs + walkToItsStopS * 1000 > at(stored?.board) + WALK.dwellS * 1000;
   const told =
     located &&
     !outOfReach &&

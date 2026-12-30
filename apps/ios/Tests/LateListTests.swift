@@ -30,7 +30,8 @@ private let whole = [morning, gapHome, afternoon, home]
     private func answer(_ name: String) throws -> Data { try Data(contentsOf: fixtures.appendingPathComponent("answers/\(name).json")) }
 
     private func list(without gone: [String] = [], date: String? = nil, retitled: String? = nil) throws -> Data {
-        var day = try XCTUnwrap(JSONSerialization.jsonObject(with: answer("day")) as? [String: Any])
+        var day = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("kept-3.12/day.json"))) as? [String: Any])
         var items = try XCTUnwrap(day["items"] as? [[String: Any]]).filter { !gone.contains($0["key"] as! String) }
         if let retitled { for i in items.indices where items[i]["key"] as? String == retitled { items[i]["title"] = "Newer" } }
         day["items"] = items
@@ -1226,7 +1227,8 @@ private let whole = [morning, gapHome, afternoon, home]
     }
 
     func testAClassGoesBackBeforeTheOneItClashesWith() throws {
-        var day = try XCTUnwrap(JSONSerialization.jsonObject(with: answer("day")) as? [String: Any])
+        var day = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("kept-3.12/day.json"))) as? [String: Any])
         let first = try XCTUnwrap((day["items"] as? [[String: Any]])?.first { $0["key"] as? String == afternoon })
         var second = first
         second["key"] = "4:840:AS6"
