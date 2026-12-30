@@ -129,6 +129,13 @@ export class Trip {
     if (u.user && (await this.storage.get<string>('userId')) !== u.user) await this.storage.put('userId', u.user);
     const fresh = (key: string) => typeof u.basis?.[key] === 'number' && tripRev(next, key) === u.basis[key];
     const plansIn = Object.entries(u.plans ?? {}).filter(([key]) => fresh(key));
+    for (const [key, plan] of Object.entries(u.retire ?? {})) {
+      if (!fresh(key) || !next.steps?.[key] || !next.plans?.[key] || Object.hasOwn(u.plans ?? {}, key)) continue;
+      delete next.steps[key];
+      if (plan) next.plans[key] = plan;
+      else delete next.plans[key];
+      changed = true;
+    }
     for (const { key, rec } of u.items ?? []) {
       if (rec && !(key in next.trips) && Object.keys(next.trips).length >= MAX_DAY_TRIPS) continue;
       if (rec) next.trips[key] = rec;

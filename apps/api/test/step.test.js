@@ -184,6 +184,25 @@ async function saveLegacyPlan(env, later, plan) {
   }
 }
 
+for (const change of ['expired', 'service', 'stop', 'earlier', 'later'])
+  test(`a replacement recommendation survives a legacy target: ${change}`, async () => {
+    const { env, phone, next, call } = await setup();
+    const a = await next(phone);
+    const later = a.steps.later;
+    const plan = { ...later, stopCode: later.stop, leave: later.board, arrive: '2026-08-27T02:06:00Z', located: true };
+    const target = { ...later };
+    if (change === 'expired') target.board = new Date(FROZEN_NOW - MIN).toISOString();
+    if (change === 'service') target.svc = 'A1';
+    if (change === 'stop') target.stop = 'COM3';
+    if (change === 'earlier') target.board = new Date(ms(later.board) + 10 * MIN).toISOString();
+    if (change === 'later') target.board = new Date(ms(later.board) - 5 * MIN).toISOString();
+    await saveLegacyPlan(env, target, plan);
+    const day = await (await call('/api/me/day', { token: phone })).json();
+    assert.equal(day.items[0].leave.board, plan.board);
+    assert.equal((await next(phone)).leave.board, plan.board);
+    assert.equal([...env.TRIPS.instances.values()][0].storage._map.get('day').plans[FIRST].board, plan.board);
+  });
+
 test('old targets and their saved plans cannot pin a later bus on reopening or in Today', async () => {
   const { env, phone, next, call } = await setup();
   const a = await next(phone);

@@ -1,5 +1,6 @@
 import type { Boarding, Env, Graph, Leave } from '../types.ts';
 import type { StepTarget } from './step.ts';
+import { SAME_BUS_MS } from './plan.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { sgtDate } from '../timetable/calendar.ts';
@@ -205,28 +206,33 @@ export interface DayRecord {
 
 export function currentPlan(day: DayRecord | null, key: string, nowMs: number): Plan | undefined {
   const plan = day?.plans?.[key];
+  const target = day?.steps?.[key];
+  if (!plan?.board || !target || plan.seen) return plan;
+  const board = Date.parse(plan.board);
+  const chosen = Date.parse(target.board);
   if (
-    !plan ||
-    !day?.steps?.[key] ||
-    plan.seen ||
+    chosen <= nowMs ||
+    (plan.route ?? plan.svc) !== target.svc ||
+    plan.stopCode !== target.stop ||
+    Math.abs(board - chosen) > SAME_BUS_MS ||
     (plan.leave && Date.parse(plan.leave) <= nowMs) ||
-    (plan.board && Date.parse(plan.board) <= nowMs)
+    board <= nowMs
   )
     return plan;
   return plan.missed ? missOnly(plan.missed) : undefined;
 }
 
-export function obsoleteChoices(day: DayRecord | null, nowMs: number): Pick<TripUpdate, 'plans' | 'basis'> | null {
+export function obsoleteChoices(day: DayRecord | null, nowMs: number): Pick<TripUpdate, 'retire' | 'basis'> | null {
   if (!day?.steps || !day.plans) return null;
-  const plans: Record<string, Plan | null> = {};
+  const retire: Record<string, Plan | null> = {};
   const basis: Record<string, number> = {};
   for (const key of Object.keys(day.steps)) {
     const plan = currentPlan(day, key, nowMs);
     if (plan === day.plans[key]) continue;
-    plans[key] = plan ?? null;
+    retire[key] = plan ?? null;
     basis[key] = tripRev(day, key);
   }
-  return Object.keys(plans).length ? { plans, basis } : null;
+  return Object.keys(retire).length ? { retire, basis } : null;
 }
 
 export function needsWatch(day: DayRecord | null, atMs: number, nowMs: number): boolean {
@@ -240,6 +246,7 @@ export interface TripUpdate {
   deleteAt: number;
   items?: Array<{ key: string; rec: TripRecord | null }>;
   plans?: Record<string, Plan | null>;
+  retire?: Record<string, Plan | null>;
   steps?: Record<string, StepTarget | null>;
   basis?: Record<string, number>;
   watch?: { userId: string; at: number };

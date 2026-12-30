@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, cardText, minutes, openApp, setNow } from './_app.mjs';
+import { $, CARD, DAY, NINE, cardText, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 import { useLang, web } from './_web.mjs';
@@ -477,6 +477,25 @@ for (const [wide, layout] of LAYOUTS) {
     assert.equal(button(), null);
     assert.match(cardText(), /09:36/);
   });
+
+  for (const when of ['before the fix', 'before the reply'])
+    test(`Compare buses still accepts a fresh location ${when}: ${layout}`, async () => {
+      const place = fakePlace();
+      const app = await openApp({ wide, place });
+      await pass(130);
+      await app.next()[0].answer(CARD);
+      const pressCompare = () => $('.app-card .compare button').click();
+      if (when === 'before the fix') pressCompare();
+      await place.arrives(fixAt(1.295));
+      assert.equal(app.next().length, 2);
+      if (when === 'before the reply') pressCompare();
+      const alternatives = CARD.card.alternatives.map((r) => ({ ...r, route: 'From COM 3' }));
+      await app.next()[1].answer({ ...CARD, card: { ...CARD.card, alternatives } });
+      assert.equal($('.app-card .alternatives').hidden, false);
+      assert.match($('.app-card .alternatives').textContent, /From COM 3/);
+      assert.equal(app.signals().length, 0);
+      await answerAll(app.day(), DAY);
+    });
 
   test(`compare buses locally while Now updates, without changing Today: ${layout}`, async () => {
     const app = await openApp({ wide });

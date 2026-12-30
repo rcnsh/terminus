@@ -1349,7 +1349,7 @@ function CardArea() {
         ? html`<${CardSkeleton} />`
         : html`<${InSky} sky><${Message} text=${c.offline ? FROM_ANOTHER_DAY() : c.text} /><//>`;
   return html`
-    <section class=${c.loading ? 'card app-card loading' : 'card app-card'} onClickCapture=${(e) => e.target.closest('.widget button') && current.pressing()}>
+    <section class=${c.loading ? 'card app-card loading' : 'card app-card'} onClickCapture=${(e) => e.target.closest('.widget button') && !e.target.closest('.compare') && current.pressing()}>
       ${body}
       <${CardFoot} />
     </section>

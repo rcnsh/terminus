@@ -527,7 +527,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
     update.items = [{ key: trip.reached, rec: { kind: 'arrived', at: nowMs, label } }];
   }
   if (trip.remember !== undefined && trip.key) {
-    update.plans = { ...update.plans, [trip.key]: trip.remember };
+    update.plans = { [trip.key]: trip.remember };
     update.basis = { ...update.basis, [trip.key]: tripRev(day, trip.key) };
   }
   const isPlan = !ask.place && !ask.to;

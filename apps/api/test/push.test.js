@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import { unlessStuck } from './_waits.mjs';
+import { unlessStuck, until } from './_waits.mjs';
 import { serviceAccount } from './_keys.mjs';
 import { cookieFor, phoneOn, send } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
+import { writeDayRow } from '../src/answer/triprow.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
 import { remindUser } from '../src/push/push.ts';
 import { GRAPH } from '../src/answer/graph.ts';
@@ -457,6 +458,42 @@ test('a step made while a request waits for the feed is kept: the request does n
   assert.deepEqual(day.steps?.[key], to, 'the step is kept');
   assert.equal(day.plans?.[key], undefined, 'and the plan from before it is not put back');
 });
+
+for (const on of ['this trip', 'another trip'])
+  test(`Today retiring a legacy choice for ${on} cannot block the earlier alarm from Next`, async () => {
+    const feed = heldFeed();
+    const { env, call, phone, mac, next, clock, TRIPS, alarm } = await setup({ wrap: feed.wrap });
+    const first = await next(phone);
+    const key = on === 'this trip' ? first.steps.trip : '4:720:COM3';
+    const later = first.steps.later;
+    const plan = { ...later, stopCode: later.stop, leave: later.board, arrive: '2026-08-27T02:06:00Z', located: true };
+    const previous = Date.parse(later.board) - DUE_MS;
+    const storage = stored(TRIPS);
+    const day = { ...storage.get('day'), watch: previous, steps: { [key]: later }, plans: { [key]: plan } };
+    storage.set('day', day);
+    if (env.TRIP_ROWS === 'on') {
+      const rev = (storage.get('row')?.rev ?? 0) + 1;
+      storage.set('row', { rev, owed: false });
+      assert.ok(await writeDayRow(env.DB, storage.get('userId'), day, rev));
+    }
+    storage.set('wakeAt', previous);
+    TRIPS.alarms.set([...TRIPS.alarms.keys()][0], previous);
+    clock(FROZEN_NOW + 60_000);
+    feed.hold();
+    const pending = next(phone);
+    await feed.asked('Next');
+    try {
+      const today = call('/api/me/day', { token: mac });
+      assert.ok(await until(() => !storage.get('day').steps?.[key]));
+      feed.release();
+      assert.equal((await today).status, 200);
+    } finally {
+      feed.release();
+    }
+    const a = await pending;
+    assert.ok(Date.parse(a.card.remindAt) < previous);
+    assert.equal(alarm(), Date.parse(a.card.remindAt));
+  });
 
 test('a wake retires old bus choices even before a location or a new plan is available', async () => {
   const { call, phone, next, fcm, TRIPS, clock, alarm } = await setup();
