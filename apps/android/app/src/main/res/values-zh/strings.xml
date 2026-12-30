@@ -78,7 +78,7 @@
     <string name="a11y_starts">%1$s，%2$s 开始</string>
     <string name="a11y_arrive_by">%1$s，%2$s 前到</string>
     <string name="a11y_to">去 %1$s</string>
-    <string name="a11y_map">校园地图。要以列表查看车站和巴士，请用“车站”标签页。</string>
+    <string name="a11y_map">校园地图。要以列表查看车站和巴士，请用“巴士”标签页。</string>
     <string name="a11y_show_list">以列表显示</string>
     <string name="report_note">你的说明</string>
     <string name="a11y_open_line">查看 %1$s 线路</string>
@@ -511,8 +511,7 @@
     <string name="heading_more">更多</string>
     <string name="get_apps">下载应用</string>
 
-    <!-- The Stops tab (its ids say buses: tab_buses, buses_*) -->
-    <string name="tab_buses">车站</string>
+    <string name="tab_buses">巴士</string>
     <string name="buses_search">搜索车站或线路</string>
     <string name="buses_search_none">没有这个名字的车站或线路</string>
     <string name="buses_group_services">线路</string>
@@ -564,7 +563,6 @@
     <string name="nearby_then_bus">之后</string>
     <string name="nearby_after_bus">再之后</string>
     <string name="nearby_guess">~ 是估计时间，不是实时时间。</string>
-    <!-- The Nearby tab, without the location. -->
     <string name="nearby_location_ask">使用定位查看你附近的车站。</string>
     <string name="nearby_location_home">目前显示的是家附近的车站。使用定位查看你附近的车站。</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->

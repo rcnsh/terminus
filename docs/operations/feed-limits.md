@@ -18,7 +18,9 @@ Excessive calls to NUS and LTA (ADR 0003). A call is excessive when it:
   does not back off, a refresh faster than its screen's own, a request for
   every small movement;
 - asks in bulk or ahead: boards, stops or days nobody opened, or a scan
-  for endpoints. The owner has approved [one exception](#the-probes-by-hand-only).
+  for endpoints. The owner has approved two exceptions:
+  [the probes](#the-probes-by-hand-only), and the buses-out count on Stops
+  (`/api/lines`), at most once a minute while the list is on screen.
 
 A request for what is on someone's screen may cost a few more calls than
 the version before it. That is fine while something the person did, or a

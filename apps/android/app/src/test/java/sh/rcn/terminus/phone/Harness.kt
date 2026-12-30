@@ -228,9 +228,11 @@ internal class App : Application() {
         }
 
     @Volatile var fixesAsked = 0
+    @Volatile var preciseFixesAsked = 0
 
     override fun checkSelfPermission(permission: String): Int {
         if (Throwable().stackTrace.any { it.className == Locator::class.java.name && it.methodName == "fresh" }) fixesAsked++
+        if (permission == android.Manifest.permission.ACCESS_FINE_LOCATION) preciseFixesAsked++
         return PackageManager.PERMISSION_GRANTED
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct NearbyList: View {
-    @Environment(AppModel.self) private var app
+    @Environment(BusesModel.self) private var buses
     private let model = NearbyTabModel.shared
 
     var body: some View {
@@ -14,9 +14,10 @@ struct NearbyList: View {
                 VStack(spacing: 12) {
                     ForEach(Array(stops.enumerated()), id: \.element.id) { i, s in
                         let code = s.stop.code
-                        StopSign(stop: s, cells: cells[i], cols: cols, onStop: { app.showInBuses([.stop(code)]) }) { svc in
-                            app.showInBuses([.line(svc: svc, from: code)])
+                        StopSign(stop: s, cells: cells[i], cols: cols, onStop: { buses.open(.stop(code)) }) { svc in
+                            buses.open(.line(svc: svc, from: code))
                         }
+                        .chosenCard(buses.chosen == .stop(code), radius: 14)
                     }
                     if let foot = NearbyCells.foot(cells.flatMap { $0 }) {
                         Text(foot)
@@ -28,10 +29,6 @@ struct NearbyList: View {
                             .accessibilityIdentifier("nearbyFoot")
                     }
                 }
-            }
-            .task(id: app.session) {
-                BusesModel.shared.sync()
-                await BusesModel.shared.loadProfile()
             }
         } else if model.loading || model.error == nil {
             VStack(spacing: 12) {

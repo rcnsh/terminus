@@ -23,7 +23,7 @@ extension XCUIApplication {
 
     var settingsTab: XCUIElement {
         let bar = tabBars.firstMatch
-        if bar.exists { return bar.buttons.element(boundBy: 4) }
+        if bar.exists { return bar.buttons.element(boundBy: 3) }
         return buttons.matching(NSPredicate(format: "label IN {'Settings', '设置'}")).firstMatch
     }
 }

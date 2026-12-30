@@ -92,14 +92,15 @@ try {
   await page.reload();
   assert.equal((await (await again).json()).leave.board, later.leave.board);
   await check(later);
-  await tab('Nearby');
+  await tab('Buses');
   await visible('Use your location to see stops near you.').waitFor();
   await shot('03-nearby');
-  await tab('Stops');
-  await visible('Pinned').waitFor();
+  await visible('Pinned').click();
+  await page.locator('.bt-no-pins').waitFor();
+  await visible('Services').click();
   await visible('D2').click();
   await visible('3 buses running').waitFor();
-  await shot('04-stops');
+  await shot('04-buses');
   await tab('Map');
   const line = page.getByRole('button', { name: 'D2: show its line and live buses' });
   await line.click();
@@ -115,7 +116,7 @@ try {
   await tab('Settings');
   await visible('Timetable').click();
   await visible('GEA1000 @ UTown').waitFor();
-  await visible('Add class').waitFor();
+  await visible('Add a class or commitment by hand').waitFor();
   await shot('06-timetable');
   assert.deepEqual(errors, []);
   const after = await (await request('feeds')).json();

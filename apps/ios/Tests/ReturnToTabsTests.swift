@@ -44,7 +44,7 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     private func openNearby() async {
-        app.tab = .nearby
+        app.showInBuses([], section: .nearby)
         await FakeServer.until("the stops") { nearby.stops != nil }
         await FakeServer.quiet()
         nearby.locationChanged()
@@ -65,6 +65,41 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertTrue(front.open, "a return, before the scene is active")
     }
 
+    func testReplacingNearbyWithASplitPaneKeepsTheNewViewOnScreen() {
+        let phone = UUID()
+        let split = UUID()
+        nearby.showing(true, in: phone)
+        nearby.showing(true, in: split)
+        nearby.showing(false, in: phone)
+        XCTAssertTrue(nearby.onScreen)
+        nearby.showing(false, in: split)
+        XCTAssertFalse(nearby.onScreen)
+    }
+
+    func testBusLinksDuringWelcomeOrSetupDoNotSelectATabForLater() {
+        let url = URL(string: "terminus://nearby")!
+        app.needsSetup = true
+        Links.open(url)
+        XCTAssertEqual(app.tab, .now)
+        app.clearLocal()
+        Links.open(url)
+        XCTAssertEqual(app.tab, .now)
+    }
+
+    func testNearbyLinkReplacesADetailWithoutOpeningOtherBoards() async {
+        app.showInBuses([.stop("COM3")])
+        await FakeServer.until("the board") { !BusesModel.shared.path.isEmpty }
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(nearbyLine).count, 0)
+        Links.open(URL(string: "terminus://nearby")!)
+        await FakeServer.until("the stops") { nearby.stops != nil }
+        XCTAssertEqual(app.tab, .buses)
+        XCTAssertEqual(BusesModel.shared.section, .nearby)
+        XCTAssertTrue(BusesModel.shared.path.isEmpty)
+        XCTAssertEqual(FakeServer.asked(FakeServer.lines).count, 0)
+        XCTAssertEqual(FakeServer.asked(FakeServer.stops).count, 0)
+    }
+
     func testNearbyIsAskedForBeforeTheSceneIsActiveAndOnce() async {
         await openNearby()
         await leave()
@@ -79,7 +114,7 @@ private let (first, second) = ("first-token", "second-token")
     func testNearbyAnsweredJustNowIsNotAskedForAgain() async {
         let now = Date()
         nearby.clock = { now }
-        app.tab = .nearby
+        app.showInBuses([], section: .nearby)
         await FakeServer.until("the stops") { nearby.stops != nil }
         await FakeServer.quiet()
         await leave()
@@ -109,7 +144,7 @@ private let (first, second) = ("first-token", "second-token")
                 body: #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","pinnedStops":["COM3"]}"#,
                 headers: ["etag": "\"p2\""]))
         await BusesModel.shared.loadProfile()
-        app.tab = .buses
+        app.showInBuses([])
         await FakeServer.until("the pin's times") { FakeServer.asked(FakeServer.stops).count >= 1 }
         await FakeServer.quiet()
         await leave()
@@ -119,7 +154,8 @@ private let (first, second) = ("first-token", "second-token")
         post(UIApplication.didBecomeActiveNotification)
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(FakeServer.stops).count, 1)
-        XCTAssertLessThanOrEqual(FakeServer.asked(FakeServer.lines).count, 1)
+        XCTAssertEqual(FakeServer.asked(FakeServer.lines).count, 0)
+        XCTAssertEqual(FakeServer.asked(nearbyLine).count, 0)
     }
 
     func testTheMapsBusesAreAskedForBeforeTheSceneIsActiveAndOnce() async {

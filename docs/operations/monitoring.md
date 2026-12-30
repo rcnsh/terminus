@@ -27,6 +27,9 @@ or beta.terminus.run. A dashboard session lasts 12 hours in that tab and cannot 
 | Only map positions missing | The live-bus endpoint can fail independently of arrivals. Check its breaker before assuming a campus-wide outage. |
 | Classes appear during recess | Check `cron calendar` and coverage of the academic year. The calendar refreshes weekly. Beyond its coverage, imported classes for unlisted terms repeat every week. |
 | Slow card | Compare the `next` and `request` rows in [analytics](analytics.md), then check [phase timings](#where-a-requests-time-goes). |
+| Weekly scrape fails with `code=10009` | Look for `using NEXTBUS_APP_VERSION` in the Scrape step's log. Fix the lookup, or copy KV `config:appVersion` into the `NEXTBUS_APP_VERSION` repo secret, then rerun. |
+| The Worker can't find a new uNivUS version | Set KV `config:appVersion` to `univus_android_<versionName>_<versionCode>` from the Play listing. It applies within a minute without a deploy. |
+| No live data while the feed is up | Read the zone's HTTP log for `terminus.internal` or `beta.terminus.internal`, the Worker's own cache reads. A 200 on `/failed/<stop>` means the stop just failed. A 204 on `/mint-failed` is a failed token mint. |
 | Late push | Look for `trip wake failed` in the Worker's logs before changing [wake behaviour](../internals/notifications.md). |
 
 ## Feed status

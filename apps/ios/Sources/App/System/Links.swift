@@ -7,6 +7,10 @@ import Foundation
         guard url.scheme == "terminus", let route = route(url, key: key) else { return }
         let app = AppModel.shared
         switch route {
+        case .buses(let section):
+            guard app.paired, !app.inSetup, !app.setupPaused, app.restoring == nil else { return }
+            app.showInBuses([], section: section)
+            return
         case .tab(let tab):
             NotificationCenter.default.post(name: .openTab, object: tab)
             return
@@ -21,6 +25,7 @@ import Foundation
         case plan
         case place(String)
         case to(String, String)
+        case buses(BusSection)
         case tab(MainTabs.Tab)
     }
 
@@ -29,13 +34,13 @@ import Foundation
         let last = url.pathComponents.dropFirst().first
         switch url.host {
         case "plan": return .plan
-        case "nearby": return .tab(.nearby)
+        case "nearby": return .buses(.nearby)
         case "place": return last.map { .place($0) }
         case "to":
             guard let code = last, c?.queryItems?.first(where: { $0.name == "k" })?.value == key else { return nil }
             let label = c?.queryItems?.first { $0.name == "label" }?.value ?? code
             return .to(code, String(label.prefix(maxLabel)))
-        case "buses": return .tab(.buses)
+        case "buses": return .buses(.pinned)
         case "map": return .tab(.map)
         case "settings": return .tab(.settings)
         default: return nil

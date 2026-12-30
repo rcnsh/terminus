@@ -1,6 +1,6 @@
 # terminus for Android
 
-Kotlin, Compose and Glance for Android 12 or later. The app has five
+Kotlin, Compose and Glance for Android 12 or later. The app has four
 tabs, a MapLibre campus map and optional leave reminders. Pair with
 a QR code, a typed code or a `https://terminus.run/pair` link.
 
@@ -209,7 +209,7 @@ for rails, panes and compact headers.
   so a bus at a stop can sit beside the dot, turning with the road. Only
   `BusLayers` reads the frame clock, so a sliding bus redraws three layers
   and not the map. A screen reader can't reach the stops or buses, so the
-  map says so and offers the same as a list on the Stops tab.
+  map says so and offers the same as a list on the Buses tab.
 
 ### Navigation and gestures
 
@@ -220,10 +220,10 @@ for rails, panes and compact headers.
 - **Back between tabs** returns to the tab you came from (`TabTrail` in
   `ui/Tabs.kt`), each tab once, then to Now, and only then leaves the app. A widget or
   notification starts a new trail. A page opened from another tab goes back
-  to that tab while it is still the one before, and otherwise to the Stops
+  to that tab while it is still the one before, and otherwise to the Buses
   list. The page's own Back button always goes to the list, as on the
   website.
-- **Scroll across layouts.** Stops and Settings share each page's
+- **Scroll across layouts.** Buses and Settings share each page's
   `ScrollState` by key between the one-pane and two-pane layouts
   (`PaneScrolls`): the other layout draws the page in the same frame the
   first lets it go, before saved state would be handed over.

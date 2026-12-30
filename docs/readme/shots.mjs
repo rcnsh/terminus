@@ -68,7 +68,7 @@ try {
 
   for (const scheme of ['light', 'dark']) {
     await shoot(scheme, { name: 'now', to: 'docs/readme', viewport: phone, path: '/app/', css: HOME_ROOM });
-    await shoot(scheme, { name: 'buses', to: 'docs/readme', viewport: phone, path: '/app/', css: HOME_ROOM, act: tab('Stops') });
+    await shoot(scheme, { name: 'buses', to: 'docs/readme', viewport: phone, path: '/app/#buses/pinned', css: HOME_ROOM });
     await shoot(scheme, {
       name: 'map',
       to: 'apps/web/public/assets/shots',

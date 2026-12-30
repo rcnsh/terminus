@@ -149,8 +149,11 @@ Rehearse with `node --test apps/api/test/deploy.test.js` from the root.
    preview routes. Allow only the deploy machine for verification and
    stop any clients on it. Verify the block from outside. Pause that
    Worker's cron triggers, allow up to 15 minutes to propagate and drain
-   requests, background work and in-flight pushes. Check for ongoing
-   writes before continuing. A dormant Trip object can keep its day
+   requests, background work and in-flight pushes. With the pinned `cf`
+   an empty trigger list leaves the schedules unchanged: require
+   `schedule: remove all` in the trigger dry run, then check that the
+   database write marker and scheduled timestamps stop advancing. Check
+   for ongoing writes before continuing. A dormant Trip object can keep its day
    until its Singapore midnight alarm. After reset, old IDs have no
    sessions, push audience or parent row for new trip writes. Check
    for failed expiry alarms after midnight.

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.CancellationSignal
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,6 +33,8 @@ object Locator {
     fun hasForeground(ctx: Context) =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    fun hasPrecise(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     fun lastKnown(ctx: Context, maxAgeMs: Long = MAX_AGE_MS): Location? {
         if (!hasForeground(ctx)) return null
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
@@ -48,7 +51,7 @@ object Locator {
 
     suspend fun current(ctx: Context): Location? = fresh(ctx) ?: lastKnown(ctx)
 
-    suspend fun fresh(ctx: Context): Location? {
+    suspend fun fresh(ctx: Context, precise: Boolean = false): Location? {
         if (!hasForeground(ctx)) return null
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
         val provider = PROVIDERS.firstOrNull { lm.allProviders.contains(it) && lm.isProviderEnabled(it) } ?: return null
@@ -57,7 +60,10 @@ object Locator {
                 val cancel = CancellationSignal()
                 cont.invokeOnCancellation { cancel.cancel() }
                 try {
-                    lm.getCurrentLocation(provider, cancel, ctx.mainExecutor) { cont.resume(it) }
+                    if (precise) {
+                        val request = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+                        lm.getCurrentLocation(provider, request, cancel, ctx.mainExecutor) { cont.resume(it) }
+                    } else lm.getCurrentLocation(provider, cancel, ctx.mainExecutor) { cont.resume(it) }
                 } catch (_: SecurityException) {
                     cont.resume(null)
                 }

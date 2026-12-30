@@ -1029,7 +1029,7 @@ export function components(): Record<string, unknown> {
             default: [],
             items: { type: 'string' },
             description:
-              'Stops pinned to the Stops tab, in the order to show them: shuttle stop codes, or LTA’s five-digit code for a public stop of its own. Repeats are dropped.',
+              'Stops pinned in Buses, in the order to show them: shuttle stop codes, or LTA’s five-digit code for a public stop of its own. Repeats are dropped.',
           },
           homeWalkMin: {
             type: 'integer',

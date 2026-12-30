@@ -289,6 +289,41 @@ private let farM = 200.0
         assertSent([nil], on: Self.nearbyLine, "left, even when back before the fix")
     }
 
+    func testReturningAfterPermissionChangedWhileAnotherListWasOpen() async {
+        Locator.shared.settle(.denied)
+        await nearby.load()
+        nearby.onScreen = false
+        gps.held = fix()
+        Locator.shared.settle(.authorizedWhenInUse)
+        nearby.onScreen = true
+        let polling = Task { await nearby.poll() }
+        defer { polling.cancel() }
+        await FakeServer.until("asked again despite recent home stops") { self.sent(Self.nearbyLine).count == 2 }
+        assertSent([nil, 0], on: Self.nearbyLine, "granted while away")
+    }
+
+    func testNearbyWaitsForABetterFixBeforeUsingHomeStops() async {
+        gps.held = fix(acc: 800, ago: 5)
+        let opening = Task { await nearby.load() }
+        await FakeServer.until("asked for a better fix") { self.gps.asked == 1 }
+        gps.arrive(fix())
+        await opening.value
+        assertSent([0], on: Self.nearbyLine, "used the better fix")
+    }
+
+    func testReturningAfterALateFixRefreshesHomeStopsWithoutWaitingForTheNextPoll() async {
+        await nearby.load()
+        nearby.onScreen = false
+        gps.arrive(fix())
+        await FakeServer.quiet(for: 0.15)
+        assertSent([nil], on: Self.nearbyLine, "hidden")
+        nearby.onScreen = true
+        let polling = Task { await nearby.poll() }
+        defer { polling.cancel() }
+        await FakeServer.until("asked from the new place") { self.sent(Self.nearbyLine).count == 2 }
+        assertSent([nil, 0], on: Self.nearbyLine, "back on Nearby")
+    }
+
     func testABoardAskedForOffScreenIsNotAskedForAgain() async {
         nearby.onScreen = false
         await nearby.load()

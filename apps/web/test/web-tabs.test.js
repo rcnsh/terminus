@@ -5,12 +5,12 @@ import { TABS, tabOf } from '../public/app/tabs.js';
 
 const read = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
 
-test('Nearby is a tab of its own, second in the bar', () => {
-  assert.deepEqual(TABS, ['now', 'nearby', 'buses', 'map', 'settings']);
+test('Buses is the second of four tabs', () => {
+  assert.deepEqual(TABS, ['now', 'buses', 'map', 'settings']);
 });
 
 test('an address opens its tab, and Now when it names none', () => {
-  assert.equal(tabOf('#nearby'), 'nearby');
+  assert.equal(tabOf('#nearby'), 'buses');
   assert.equal(tabOf('#buses'), 'buses');
   assert.equal(tabOf('#buses/stop/COM3'), 'buses');
   assert.equal(tabOf('#buses/line/D1/COM3'), 'buses');
@@ -34,8 +34,8 @@ test('the bar links every tab, in order, and each has its section', () => {
   }
 });
 
-test('Nearby draws its own top, so the header and the sky’s ink on it are off there, as on Stops', () => {
+test('Buses draws its own header', () => {
   const css = read('app/app.css');
-  assert.match(css, /body\.on-buses > \.nav, body\.on-nearby > \.nav \{ display: none; \}/);
-  assert.doesNotMatch(css, /:not\(\.on-map, \.on-settings, \.on-buses\)/);
+  assert.match(css, /body\.on-buses > \.nav \{ display: none; \}/);
+  assert.match(css, /:not\(\.on-map, \.on-settings, \.on-buses\)/);
 });
