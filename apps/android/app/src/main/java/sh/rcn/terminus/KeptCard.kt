@@ -6,6 +6,21 @@ import java.time.temporal.ChronoUnit
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.isOld
 
+internal val NextAnswer.choseBus: Boolean
+    get() = card?.compare?.shown?.recommended == false
+
+internal fun NextAnswer.journeyStatus(): Int? {
+    val journey = card?.journey
+    return when {
+        journey != null && journey.bus == null -> null
+        journey == null && (!isClassPlan || (card?.estimate == null && qualityText == null)) -> null
+        quality == "unknown" || quality == "ended" -> R.string.no_live_data
+        quality == "stale" || leaveStale || refreshFailed -> R.string.journey_stale
+        journey?.live == true -> R.string.journey_live
+        else -> R.string.journey_estimated
+    }
+}
+
 object KeptCard {
     const val WIDGET_REFETCH_MS = 60 * 60_000L
     private const val WIDGET_LATE_MS = 2 * 60 * 60_000L
@@ -93,8 +108,9 @@ object KeptCard {
                     quality = null,
                     ride = null,
                     journey = null,
+                    goNow = null,
                     upcoming = null,
-                    step = null,
+                    compare = null,
                 ),
         )
 

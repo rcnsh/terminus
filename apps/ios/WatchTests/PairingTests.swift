@@ -436,16 +436,11 @@ private enum PairServer {
         }
     }
 
-    private func later() throws -> Step {
-        try JSONDecoder().decode(
-            Step.self, from: Data(#"{"trip":"place:home","earlierLabel":"Earlier","laterLabel":"Later","bestLabel":"Best"}"#.utf8))
-    }
-
     private func card(_ label: String) -> String {
         #"{"label":"\#(label)","mode":"trip","places":[],"card":{"kind":"trip","title":"\#(label)"}}"#
     }
 
-    @Test func aCardAskedForBeforeAStepDoesNotReplaceItsReply() async throws {
+    @Test func aCardAskedForBeforeAChoiceDoesNotReplaceItsReply() async throws {
         try await signedInWatch { model in
             Kept.forget()
             defer { Kept.forget() }
@@ -454,7 +449,7 @@ private enum PairServer {
             PairServer.hold(next)
             let plan = Task { await model.load() }
             #expect(await until { PairServer.waiting == 1 })
-            model.step(try later(), to: nil)
+            model.choose(nil, trip: "place:home")
             #expect(await until { !model.signalling })
             #expect(model.plan?.label == "New bus")
             PairServer.arrive(next)
@@ -464,7 +459,7 @@ private enum PairServer {
         }
     }
 
-    @Test func aFavouriteAskedForBeforeAStepDoesNotReplaceItsReply() async throws {
+    @Test func aFavouriteAskedForBeforeAChoiceDoesNotReplaceItsReply() async throws {
         try await signedInWatch { model in
             PairServer.reply(favourite, card("Old bus"))
             PairServer.reply(step, card("New bus"))
@@ -472,7 +467,7 @@ private enum PairServer {
             model.choose(home)
             let place = Task { await model.load() }
             #expect(await until { PairServer.waiting == 1 })
-            model.step(try later(), to: nil)
+            model.choose(nil, trip: "place:home")
             #expect(await until { !model.signalling })
             #expect(model.answer?.label == "New bus")
             PairServer.arrive(favourite)
@@ -481,11 +476,11 @@ private enum PairServer {
         }
     }
 
-    @Test func theButtonsWorkAgainAfterASignOutDuringAStep() async throws {
+    @Test func theButtonsWorkAgainAfterASignOutDuringAChoice() async throws {
         for signsOut in [true, false] {
             try await signedInWatch { model in
                 PairServer.hold(step)
-                model.step(try later(), to: nil)
+                model.choose(nil, trip: "place:home")
                 #expect(await until { PairServer.waiting == 1 })
                 #expect(model.signalling)
                 if signsOut {
@@ -501,10 +496,10 @@ private enum PairServer {
         }
     }
 
-    @Test func theButtonsWorkAgainAfterAPairingDuringAStep() async throws {
+    @Test func theButtonsWorkAgainAfterAPairingDuringAChoice() async throws {
         try await signedInWatch { model in
             PairServer.hold(step)
-            model.step(try later(), to: nil)
+            model.choose(nil, trip: "place:home")
             #expect(await until { PairServer.waiting == 1 })
             let paired = Task { await model.redeem(code("ABC234")) }
             #expect(await until { PairServer.waiting == 2 })
@@ -555,12 +550,12 @@ private enum PairServer {
         }
     }
 
-    @Test func aStepSendsThePlacesAgedAccuracy() async throws {
+    @Test func aChoiceSendsThePlacesAgedAccuracy() async throws {
         try await signedInWatch { model in
             let anHourAgo = Date(timeIntervalSinceNow: -3_600)
             WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: anHourAgo, savedAt: anHourAgo)
             defer { WidgetStore.forgetLocation() }
-            model.step(try later(), to: nil)
+            model.choose(nil, trip: "place:home")
             #expect(await until { !model.signalling })
             let body = try #require(PairServer.stepBody)
             let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -568,12 +563,11 @@ private enum PairServer {
         }
     }
 
-    @Test func aStepThatFailsSaysSoOnItsCard() async throws {
+    @Test func aChoiceThatFailsSaysSoOnItsCard() async throws {
         try await signedInWatch { model in
-            let pressed = try later()
             PairServer.hold(step)
             model.choose(home)
-            model.step(pressed, to: nil)
+            model.choose(nil, trip: "place:home")
             #expect(await until { PairServer.waiting == 1 })
             PairServer.lose(step)
             #expect(await until { !model.signalling })
@@ -581,12 +575,11 @@ private enum PairServer {
         }
     }
 
-    @Test func aStepThatFailsLateSaysNothingOnNext() async throws {
+    @Test func aChoiceThatFailsLateSaysNothingOnNext() async throws {
         try await signedInWatch { model in
-            let pressed = try later()
             PairServer.hold(step)
             model.choose(home)
-            model.step(pressed, to: nil)
+            model.choose(nil, trip: "place:home")
             #expect(await until { PairServer.waiting == 1 })
             model.choose(.plan)
             PairServer.lose(step)

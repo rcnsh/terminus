@@ -30,6 +30,21 @@ class LiveServiceTest {
     }
 
     @Test
+    fun aSelectedBusCountsDownToItsOwnBoardingTime() {
+        val a = golden("place")
+        val chosen =
+            a.copy(
+                card = a.card!!.copy(compare = a.card.compare!!.chosen()),
+                departsAtMs = a.departsAtMs!! - 120_000,
+                detail = "Previous bus",
+            )
+        val live = words(chosen, parseInstant(a.asOf)!!)
+        assertEquals(chosen.card!!.journey!!.boardAtMs, live.countdownAt)
+        assertFalse(live.big.contains("Previous bus"))
+        assertTrue(live.big.contains("09:09"))
+    }
+
+    @Test
     fun otherwiseItIsTheBus() {
         val a = golden("place")
         assertNotNull(a.departsAtMs)

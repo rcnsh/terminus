@@ -56,25 +56,40 @@ class SkyTest {
     }
 
     private fun road(s: Int, color: Long = 0xFF104080, at: Int = 0) =
-        Road(true, RoadBus(color, s / 900f, live = true), shuttle = false, at = at * 1000L)
+        Road.approaching(color, live = true, boardAtMs = (at + s) * 1000L, now = at * 1000L)
 
     @Test
     fun theBusDrivesOnlyWhenAnotherReplacesIt() {
         assertEquals("a second passes", false, RoadDrive.moves(road(300), road(299)))
         assertEquals("a minute away", true, RoadDrive.moves(road(300), road(360)))
+        assertEquals("both due after a gap", false, RoadDrive.moves(road(60, at = 240), road(0, at = 400)))
         assertEquals("another service", true, RoadDrive.moves(road(300), road(300, 0xFFFF8000)))
-        assertEquals("both off the far end", false, RoadDrive.moves(road(1200), road(3000)))
+        assertEquals("both over fifteen minutes away", true, RoadDrive.moves(road(1200), road(3000)))
         assertEquals("the first bus", false, RoadDrive.moves(Road(), road(300)))
         assertEquals("no bus now", false, RoadDrive.moves(road(300), Road()))
+    }
+
+    @Test
+    fun earlierBusesAlwaysMoveCloserEvenBeyondFifteenMinutes() {
+        val buses = listOf(35, 24, 19, 15, 12, 6, 0).map { road(it * 60) }
+        fun x(road: Road) = roadScene(360f, road).from
+        for ((later, earlier) in buses.zipWithNext()) {
+            assertTrue(x(later) < x(earlier))
+            assertTrue(RoadDrive.moves(later, earlier))
+            assertTrue(RoadDrive.moves(earlier, later))
+            assertEquals(x(later), x(RoadDrive.between(later, earlier, 0f)))
+            assertEquals(x(earlier), x(RoadDrive.between(later, earlier, 1f)))
+        }
     }
 
     @Test
     fun theBusIsDrawnBetweenItsPlaces() {
         val from = road(900, 0xFF000000)
         val to = road(0, 0xFFFF8040)
-        assertEquals(from, RoadDrive.between(from, to, 0f))
-        assertEquals(to, RoadDrive.between(from, to, 1f))
-        assertEquals(0.5f, RoadDrive.between(from, to, 0.5f).bus!!.far)
+        assertEquals(from.bus!!.far, RoadDrive.between(from, to, 0f).bus!!.far)
+        for (progress in listOf(0f, 0.25f, 0.5f)) assertEquals(to.bus!!.color, RoadDrive.between(from, to, progress).bus!!.color)
+        assertEquals(to.bus, RoadDrive.between(from, to, 1f).bus)
+        assertEquals(0.25f, RoadDrive.between(from, to, 0.5f).bus!!.far)
     }
 
     @Test
@@ -124,8 +139,10 @@ class SkyTest {
         sky.put(road(60, at = 240))
         assertEquals("back after four minutes", 0, sky.drives)
         assertEquals(road(60, at = 240), sky.drawnRoad)
-        sky.put(road(0, at = 400))
+        sky.put(road(-100, at = 400))
         assertEquals("after it was due", 0, sky.drives)
+        sky.put(road(0, at = 400))
+        assertEquals("both already at the stop", 0, sky.drives)
         sky.put(road(600, at = 500))
         assertEquals("another bus", 1, sky.drives)
         assertEquals("from where the last one is now", 0f, sky.drawnRoad.bus!!.far)

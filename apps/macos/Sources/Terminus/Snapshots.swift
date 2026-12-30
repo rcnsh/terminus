@@ -338,7 +338,7 @@
                 ("golden-riding", "riding.json", "2026-08-27T01:47:00Z"),
                 ("golden-riding-zh", "zh/riding.json", "2026-08-27T01:47:00Z"),
                 ("golden-class", "class-bus.json", "2026-08-27T01:00:00Z"),
-                ("golden-class-moved", "class-bus.json", "2026-08-27T01:00:00Z"),
+                ("golden-class-room", "class-room.json", "2026-08-27T01:00:00Z"),
             ]
             for (name, file, at) in cases {
                 guard
@@ -351,17 +351,15 @@
                     card["staleAt"] = "2026-08-27T01:55:00Z"
                     o["card"] = card
                 }
-                if name.hasSuffix("-moved"), var card = o["card"] as? [String: Any], var step = card["step"] as? [String: Any] {
-                    step["moved"] = true
-                    step["later"] = NSNull()
-                    card["step"] = step
-                    o["card"] = card
-                }
                 guard let data = try? JSONSerialization.data(withJSONObject: o),
                     let a = try? JSONDecoder().decode(NextAnswer.self, from: data)
                 else { continue }
                 let view = Popover(model: showing(a, at: now), startShown: true).environment(\.fixedNow, now)
                 writeBoth(view, hosted: name.hasPrefix("golden-class"), to: dir, as: name)
+                if name == "golden-class", let compare = a.card?.compare?.open(at: now) {
+                    let rows = BusRows(compare: compare, now: now, busy: false) { _ in }.frame(width: 332).padding(14)
+                    writeBoth(rows, hosted: true, to: dir, as: "golden-class-buses")
+                }
             }
         }
 
@@ -579,7 +577,9 @@
                  "leave":{"at":"\(iso(1020))","estimated":false,"svc":"D2","stop":"PGP","board":"\(iso(1260))","arrive":"\(iso(1920))"},
                  "card":{"kind":"class","heading":"Next class · CS2030 @ COM1","crowd":"Crowding: low","leaveBy":"Leave by 9:41","catch":"Catch the 9:45 D2 at PGP","arrive":"Arrive 9:56 · 4 min early","goNow":"Or go now: D2 at 9:29 · arrive 9:40",
                          "actions":[{"id":"skipped","label":"Not going","trip":"2:600:COM3"},{"id":"away","label":"Not on campus today","trip":"2:600:COM3"}],
-                         "step":{"trip":"2:600:COM3","earlier":{"svc":"D2","stop":"PGP","board":"\(iso(900))"},"later":{"svc":"D2","stop":"PGP","board":"\(iso(1620))"},"moved":false,"earlierLabel":"Earlier bus","laterLabel":"Later bus","bestLabel":"Best bus"}},
+                         "compare":{"trip":"2:600:COM3","rows":[
+                          {"label":"Recommended","selected":true,"recommended":true,"leaveAt":"\(iso(1020))","journey":{"leave":"9:41","arrive":"9:56","slack":"4 min early","bus":{"svc":"D2","stop":"PGP","board":"9:45"}}},
+                          {"label":"Later","to":{"svc":"D2","stop":"PGP","board":"\(iso(1620))"},"leaveAt":"\(iso(1380))","late":true,"journey":{"leave":"9:47","arrive":"10:02","slack":"2 min late","bus":{"svc":"D2","stop":"PGP","board":"9:51"}}}]}},
                  "arrivals":[{"svc":"D2","crowd":"low"}],
                  "quality":"live","asOf":"2026-09-29T01:24:00Z","mode":"trip","dest":{"to":"COM3","label":"CS2030 @ COM1","why":"class"},
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"deck","label":"The Deck"}]}

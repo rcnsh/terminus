@@ -278,9 +278,8 @@ The plan's bus left without the user on it.
 **Gone**:
 The plan's bus has left and nothing says whether the user caught it.
 
-**Step**:
-Moving a trip to the bus before or after the one shown ("Earlier bus", "Later bus"); "Best bus" goes back to the server's own.
-_Avoid_: skip (that's Not going), shift, snooze
+**Compare buses**:
+See when an earlier or later bus would get you there. Choose one to change the plan for this trip.
 
 **Not going**:
 The user's choice to skip one trip today.

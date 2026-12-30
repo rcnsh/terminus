@@ -62,6 +62,7 @@
       "off": null
     },
     "step": null,
+    "compare": null,
     "title": "今天没有课",
     "heading": null,
     "remindAt": null

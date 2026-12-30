@@ -884,19 +884,19 @@ final class AppModel {
         }
     }
 
-    func step(_ s: Step, to: StepTarget?) {
+    func choose(_ to: StepTarget?, trip: String) {
         guard let token, !signalling else { return }
         placed.stopFollowing()
         signalling = true
         error = nil
         let (gen, mine) = (session, pressed())
-        let t = s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") ? target : .plan
+        let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
         Task {
             defer { if gen == session { signalling = false } }
             do {
                 let a = try await Api(token: token).step(
-                    trip: s.trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+                    trip: trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                 guard gen == session else { return }
                 if t == .plan {
                     applyPlan(a, from: mine)

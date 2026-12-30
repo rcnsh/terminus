@@ -62,6 +62,7 @@
       "off": "Recess week"
     },
     "step": null,
+    "compare": null,
     "title": "No classes today",
     "heading": null,
     "remindAt": null

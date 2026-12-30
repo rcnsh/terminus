@@ -115,7 +115,7 @@ const MAX_PUSH_TOKEN = 2_048;
 
 function stepTrip(profile: Profile, key: string, nowMs: number): boolean {
   if (key.startsWith('place:')) return shortcuts(profile).some((p) => `place:${p.key}` === key);
-  if (key.startsWith('to:')) return /^to:[A-Za-z0-9_-]{1,24}$/.test(key);
+  if (key.startsWith('to:')) return resolveTo(key.slice(3)) !== null;
   return todaysTrip(profile, key, nowMs);
 }
 
@@ -622,15 +622,20 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       ? { ...query, at, place: trip.slice(6), to: null }
       : trip.startsWith('to:')
         ? { ...query, at, place: null, to: trip.slice(3) }
-        : { ...query, at };
-    const steps = trip === HOME_TRIP || trip === 'home:evening' ? { [HOME_TRIP]: to, 'home:evening': null } : { [trip]: to };
+        : { ...query, at, place: null, to: null };
+    const saved = trip === 'home:evening' ? HOME_TRIP : trip;
+    const steps = saved === HOME_TRIP ? { [HOME_TRIP]: to, 'home:evening': null } : { [trip]: to };
     const keepOrigin =
       trip === HOME_TRIP || classesOn(profile, nowMs).some((c) => c.place && profile.home?.stops.includes(c.to) && classKey(c) === trip);
     const changed = updateTrip(env, session.user.id, { steps, ...(keepOrigin ? { keepOrigin: trip } : {}) }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
-    const notifyFrom = asked.place === HOME_PLACE || isWayHome(trip) ? undefined : session.tokenHash;
-    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, notifyFrom, readable)));
+    if (to && !rider.day?.steps?.[saved]) {
+      await readable;
+      return json({ error: 'too many bus choices today, reset another trip first' }, 409);
+    }
+    const nudgeFrom = asked.place || asked.to || isWayHome(trip) ? undefined : session.tokenHash;
+    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, nudgeFrom, readable)));
   },
   'POST /api/me/push': async ({ req, env, db, session }) => {
     const body = await readJson(req);

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -51,7 +52,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -102,23 +102,31 @@ internal data class Road(
     val stop: Boolean = false,
     val bus: RoadBus? = null,
     val shuttle: Boolean = true,
-    val at: Long = 0,
+    val boardAtMs: Long? = null,
     val joined: Float = 1f,
 ) {
-    fun by(later: Long): Road {
-        val passed = (later - at) / 900_000f
-        return copy(bus = bus?.let { it.copy(far = (it.far - passed).coerceAtLeast(0f)) }, at = later)
+    companion object {
+        fun approaching(color: Long, live: Boolean, boardAtMs: Long?, now: Long): Road {
+            val wait = ((boardAtMs ?: now) - now).coerceAtLeast(0)
+            val far = wait / (wait + 900_000f)
+            return Road(true, RoadBus(color, far, live), shuttle = false, boardAtMs = boardAtMs)
+        }
     }
 }
 
 internal object RoadDrive {
     const val MS = 260
-    private const val FAR = 0.05f
+    private const val BOARD_CHANGE_MS = 45_000L
 
     fun moves(from: Road, to: Road): Boolean {
         val a = from.bus?.takeIf { from.stop } ?: return false
         val b = to.bus?.takeIf { to.stop } ?: return false
-        return a.color != b.color || abs(a.far.coerceAtMost(1f) - b.far.coerceAtMost(1f)) > FAR
+        if (a.color != b.color) return true
+        if (a.far == b.far) return false
+        val previous = from.boardAtMs ?: return true
+        val next = to.boardAtMs ?: return true
+        if (b.far == 0f && previous <= next) return false
+        return abs(previous - next) > BOARD_CHANGE_MS
     }
 
     fun joins(from: Road, to: Road): Boolean = from.shuttle && from.bus == null && to.stop && to.bus != null
@@ -126,8 +134,8 @@ internal object RoadDrive {
     fun between(from: Road, to: Road, p: Float): Road {
         val b = to.bus ?: return to
         val a = from.bus ?: return to.copy(joined = p)
-        val far = a.far.coerceAtMost(1f).let { it + (b.far.coerceAtMost(1f) - it) * p }
-        return to.copy(bus = b.copy(color = lerp(Color(a.color), Color(b.color), p).toArgb().toLong() and 0xFFFFFFFFL, far = far))
+        val far = a.far + (b.far - a.far) * p
+        return to.copy(bus = b.copy(far = far))
     }
 }
 
@@ -160,8 +168,8 @@ internal class SkyState {
         get() = drivesFrom?.let { RoadDrive.between(it, road, driven) } ?: road
 
     fun put(next: Road, joins: Boolean = false) {
-        if (!still && (RoadDrive.moves(road.by(next.at), next) || joins && RoadDrive.joins(road, next))) {
-            drivesFrom = drawnRoad.by(next.at)
+        if (!still && (RoadDrive.moves(road, next) || joins && RoadDrive.joins(road, next))) {
+            drivesFrom = drawnRoad
             driven = 0f
             drives++
         }
@@ -374,7 +382,7 @@ internal fun roadScene(width: Float, road: Road): PullScene {
 internal fun shuttleX(w: Float): Float = (w * 0.58f).roundToInt().toFloat() - 19f
 
 @Composable
-internal fun SkyHead(room: Dp = 34.dp, skeleton: Boolean = false, content: @Composable () -> Unit) {
+internal fun SkyHead(room: Dp = 34.dp, skeleton: Boolean = false, lead: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     val sky = LocalSky.current
     val pull = LocalPull.current
     val moves = LocalMoves.current
@@ -402,8 +410,14 @@ internal fun SkyHead(room: Dp = 34.dp, skeleton: Boolean = false, content: @Comp
                     celestial(sky.phase, above + (pull?.read()?.pull ?: 0f) * 1.dp.toPx(), above, sky.depth(1.dp.toPx()))
                 }
         ) {
-            PullRoom(room, above = 14.dp)
-            SkyLines(content)
+            PullRoom(if (lead == null) room else 6.dp, above = 14.dp)
+            SkyLines {
+                if (lead != null) {
+                    val moonSpace = if (sky.phase == Phase.NIGHT) 44.dp else 0.dp
+                    Column(Modifier.padding(end = moonSpace), verticalArrangement = Arrangement.spacedBy(4.dp)) { lead() }
+                }
+                content()
+            }
         }
     }
 }

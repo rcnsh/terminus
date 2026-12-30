@@ -34,7 +34,7 @@ and has GEA1000 at UTown. Open Now and follow the request from the
 | Is the class on today? | The [planner](internals/timetable.md) checks teaching weeks, exceptions and time of day. |
 | Should I walk, and which stop is on my side? | The [answer engine](internals/answers.md) compares complete trips, including the walks at both ends. |
 | Is that bus actually coming? | [Feed readers](internals/feeds.md) distinguish live times, stale data and estimates. Only the raw readers know the upstream formats. |
-| What happens when I tap Later bus? | [Trip state](internals/trips.md) keeps the choice across subsequent requests and [pushes](internals/notifications.md). |
+| What happens when I tap Compare buses? | [Earlier and later](internals/trips.md#earlier-and-later) lists the other buses. Only choosing one changes the plan and its [alerts](internals/notifications.md). |
 | What should the screen say? | [Card wording](../apps/api/src/answer/card.ts) produces the display values. Compare with the [shared fixtures](../fixtures/README.md). |
 
 The [map](internals/map.md) has a separate path. It draws route geometry

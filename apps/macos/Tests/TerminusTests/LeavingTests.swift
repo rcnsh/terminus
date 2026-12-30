@@ -276,9 +276,8 @@ extension TokenStoreTests {
             app.reportReason = "times-off"
             app.sendReport()
         case "step":
-            let step = #"{"trip":"class","earlierLabel":"","laterLabel":"","bestLabel":""}"#
             app.target = .code("COM3", label: "COM3")
-            app.step(try JSONDecoder().decode(NextAnswer.Step.self, from: Data(step.utf8)), to: nil)
+            app.choose(nil, trip: "class")
         case "signal": app.signal(CardAction(id: "away", label: "", trip: "class"))
         default:
             app.target = .code("COM3", label: "COM3")

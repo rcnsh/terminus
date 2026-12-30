@@ -58,7 +58,7 @@ import {
 import { type At, type Lookups, RIDE_GRACE_MS, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
 import { SAME_BUS_MS, planOfLeave, sameBus } from './plan.ts';
 import { judgeTrip } from './judge.ts';
-import { stepsPastLeave } from './step.ts';
+import { latestArrival, stepsPastLeave } from './step.ts';
 import { m } from '../i18n.ts';
 import { feedDownSince } from '../ops/monitor.ts';
 import { pushEnabled } from '../push/push.ts';
@@ -666,6 +666,8 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
     update.watch = { userId, at: wakeAt };
   }
   const {
+    choices: _choices,
+    primaryDetail: _primaryDetail,
     walkTarget: _walkTarget,
     endWalk: _endWalk,
     upcoming: _upcoming,
@@ -827,7 +829,7 @@ export async function planned(
         };
       }
       const start = origin.manual ? DAY_ASK.at : at;
-      const step = ask.origin || dest.trip ? undefined : stepOf(placeKey ? `place:${placeKey}` : `to:${dest.to}`);
+      const step = ask.origin || dest.trip ? undefined : stepOf(placeKey ? `place:${placeKey}` : `to:${dest.venue ?? dest.to}`);
       const answer = await tripAnswer(env, ctx, nowMs, deps, profile, dest, start, places, h12, step);
       return { answer, trip: { key: null, phase: 'idle' } };
     }
@@ -874,12 +876,13 @@ export async function planned(
     if (home && lat === null && stored?.located && stored.stopCode) {
       dest = { ...dest, from: stored.stopCode, fromVenue: null, fromWalkS: stored.walkS };
     }
+    const classAtMs = dest.trip ? classStartMs(dest.trip, nowMs) : null;
     const j = await judgeTrip(
       {
         at,
         stored,
         to: dest.to,
-        classAtMs: dest.trip ? classStartMs(dest.trip, nowMs) : null,
+        classAtMs,
         speedMs: paceSpeed(profile.walkPace),
         boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, stepOf(key)),
         search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, stepOf(key)),
@@ -937,9 +940,9 @@ export async function planned(
             ...fresh,
             ...keptBus(bus, fresh, nowMs, h12),
             ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
-            steps: sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
-              ? fresh.steps
-              : stepsPastLeave(bus, busToCatch(fresh), fresh.steps?.moved ?? false, key, nowMs),
+            ...(sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
+              ? {}
+              : stepsPastLeave(bus, fresh.choices, stepOf(key), nowMs, classAtMs === null ? null : latestArrival(classAtMs))),
           }
         : fresh;
     return {
@@ -976,6 +979,7 @@ function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial
   return {
     label: clampLabel(`${b.svc} · ${wait}`),
     detail: said.filter(Boolean).join(' · '),
+    primaryDetail: undefined,
     stop: { code, name: indexGraph(busGraph(b)).byCode.get(code)?.name ?? b.stop, confidence: 0.9 },
     quality: 'scheduled',
     departsAt: b.board,

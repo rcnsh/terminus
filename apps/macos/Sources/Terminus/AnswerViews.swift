@@ -1,13 +1,20 @@
 import SwiftUI
 
+extension NextAnswer {
+    var shownDeparture: Date? { choseBus ? leave?.board.flatMap(parseISODate) : departure }
+    var shownQuality: String { choseBus && quality == "live" && card?.journey?.live != true ? "scheduled" : quality }
+}
+
 struct AnswerDetail: View {
+    @State private var comparing: String?
     let answer: NextAnswer?
+    let now: Date
     var busy = false
     var failed: String? = nil
     var undoShownFor: String? = nil
     var old = false
     var onAction: (CardAction) -> Void = { _ in }
-    var onStep: (NextAnswer.Step, StepTarget?) -> Void = { _, _ in }
+    var onChoose: (StepTarget?, String) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -35,17 +42,23 @@ struct AnswerDetail: View {
                         Row(icon: "flag.checkered", text: arrive).foregroundStyle(a.leaveLate ? Color.bad : Color.secondary)
                     }
                     if let e = a.card?.estimate { Row(icon: "info.circle", text: e).foregroundStyle(.secondary) }
-                    if let g = a.card?.goNow { Row(icon: "bus", text: g).foregroundStyle(.secondary) }
+                    if a.card?.compare == nil, let g = a.card?.goNow { Row(icon: "bus", text: g).foregroundStyle(.secondary) }
                 } else if a.card?.upcoming != nil {
                     NextClass(answer: a)
                 } else if let j = a.card?.journey {
-                    JourneyRows(journey: j)
+                    JourneyRows(journey: j, showsBackup: a.card?.compare == nil)
                 } else {
-                    Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.detail)
+                    Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.saidDetail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
                 }
-                if !old, !a.isFree, let step = a.card?.step {
-                    StepButtons(step: step, onStep: onStep).disabled(busy).padding(.top, 2)
+                if !old, !a.isFree, let compare = a.card?.compare?.open(at: now) {
+                    let expanded = comparing == a.comparisonKey
+                    CompareButton(choice: compare.choice, expanded: expanded) { comparing = expanded ? nil : a.comparisonKey }
+                    if expanded {
+                        BusRows(compare: compare, now: now, busy: busy) { to in
+                            if let trip = compare.trip { onChoose(to, trip) }
+                        }
+                    }
                 }
                 let timing = a.card?.ride == nil ? a.timing?.text : nil
                 if !old, !a.isClassPlan, !a.isFree, timing != nil || a.crowdText != nil {
@@ -109,42 +122,6 @@ struct AnswerDetail: View {
         return groups
     }
 
-    struct StepButtons: View {
-        let step: NextAnswer.Step
-        let onStep: (NextAnswer.Step, StepTarget?) -> Void
-
-        var body: some View {
-            HStack(spacing: 6) {
-                Button {
-                    onStep(step, step.earlier)
-                } label: {
-                    Text("\(Image(systemName: "chevron.left")) \(step.earlierLabel)")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(step.earlier == nil)
-                .accessibilityLabel(step.earlierLabel)
-                if step.moved {
-                    Button {
-                        onStep(step, nil)
-                    } label: {
-                        Text(step.bestLabel).frame(maxWidth: .infinity)
-                    }
-                }
-                Button {
-                    onStep(step, step.later)
-                } label: {
-                    Text("\(step.laterLabel) \(Image(systemName: "chevron.right"))")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(step.later == nil)
-                .accessibilityLabel(step.laterLabel)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .lineLimit(1)
-        }
-    }
-
     private struct SkipMenu: View {
         let skips: [CardAction]
         let onAction: (CardAction) -> Void
@@ -205,6 +182,7 @@ struct AnswerDetail: View {
 
     struct JourneyRows: View {
         let journey: NextAnswer.Journey
+        let showsBackup: Bool
 
         struct Step: Equatable {
             let icon: String
@@ -213,7 +191,7 @@ struct AnswerDetail: View {
             var quiet = false
         }
 
-        nonisolated static func steps(_ j: NextAnswer.Journey) -> [Step] {
+        nonisolated static func steps(_ j: NextAnswer.Journey, showsBackup: Bool = true) -> [Step] {
             let join = { (parts: [String?]) in parts.compactMap { $0 }.joined(separator: " · ") }
             let named = { (bus: NextAnswer.Journey.Bus) in
                 let name = busName(bus.svc, paid: bus.paid)
@@ -230,13 +208,13 @@ struct AnswerDetail: View {
             }
             if let end = j.walkEndText { out.append(Step(icon: "figure.walk", text: end)) }
             if let arrive = j.arriveText { out.append(Step(icon: "flag.checkered", text: join([arrive, j.arriveWhere]))) }
-            if let backup = j.backupText { out.append(Step(icon: "bus", text: backup, quiet: true)) }
+            if showsBackup, let backup = j.backupText { out.append(Step(icon: "bus", text: backup, quiet: true)) }
             return out
         }
 
         var body: some View {
             Text(journey.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-            ForEach(Array(Self.steps(journey).enumerated()), id: \.offset) { _, s in
+            ForEach(Array(Self.steps(journey, showsBackup: showsBackup).enumerated()), id: \.offset) { _, s in
                 Row(icon: s.icon, text: s.text).fontWeight(s.bold ? .semibold : nil).foregroundStyle(s.quiet ? .secondary : .primary)
             }
         }
@@ -317,6 +295,25 @@ struct AnswerDetail: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenTimes(text))
         }
+    }
+}
+
+struct BusBadge: View {
+    let svc: String
+    let color: String?
+    let paid: Bool
+
+    var body: some View {
+        let rgb = color.flatMap(hexRGB) ?? 0x8A847E
+        Text(verbatim: paid ? "\(svc) $" : svc)
+            .font(.system(size: 12, weight: .heavy))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(inkOn(rgb: rgb))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(nsColor: NSColor(rgb: rgb))))
+            .accessibilityLabel(busName(svc, paid: paid))
     }
 }
 

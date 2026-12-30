@@ -32,6 +32,70 @@ class SpokenTest {
         assertFalse(said, said.contains(" · "))
     }
 
+    @Test
+    fun selectingAnotherBusSpeaksTheChosenJourneyWithoutThePreviousRecommendation() {
+        val a = golden("place")
+        val chosen = a.copy(card = a.card!!.copy(compare = a.card.compare!!.chosen(), title = "D2 · 09:14"), detail = "D2 at 09:14")
+        val said = Spoken.summary(true, chosen, null, before(chosen), withComparison = true, clock = clock)
+        assertFalse(said, said.contains("D2"))
+        assertTrue(said, said.contains("09:09 A1") && said.contains("PGP") && said.contains("09:10"))
+    }
+
+    @Test
+    fun theComparisonKeepsAnExpiredBackupOutOfTheSpokenCard() {
+        val a = golden("room").copy(refreshFailed = true)
+        val now = a.card!!.compare!!.rows.first { it.journey.bus!!.svc == "A1" }.leaveAtMs!!
+        val said = Spoken.summary(true, a, null, now, withComparison = true, clock = clock)
+        assertFalse(said, said.contains("A1"))
+        assertTrue(said, said.contains("PGP") && said.contains("LT3"))
+        assertTrue(Spoken.summary(true, a, null, now, clock = clock).contains("A1"))
+    }
+
+    @Test
+    fun theDistinctGoNowBusIsOnlySpokenInCompareBusesOnThePhone() {
+        for (name in listOf("class-bus", "zh/class-bus")) {
+            val a = golden(name)
+            assertTrue(Spoken.summary(true, a, null, before(a), clock = clock).contains("09:06"))
+            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
+            assertFalse(said, said.contains("09:06"))
+            assertTrue(said, said.contains("09:42"))
+        }
+    }
+
+    @Test
+    fun spokenTripsKeepTheirDirectionsAndLeaveDistinctBackupsForTheSheet() {
+        for (name in listOf("landmark", "zh/landmark", "heat-bus", "public-level", "home-headway")) {
+            val a = golden(name)
+            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
+            assertFalse(said, said.contains(a.card!!.journey!!.backup!!.svc))
+            if (name == "heat-bus") assertTrue(said, said.contains("walking 13 min"))
+        }
+    }
+
+    @Test
+    fun thePhoneSpeaksTheStaleBadgeEvenWhenTheFeedIsLive() {
+        val a = golden("plan-kept")
+        for (answer in listOf(a, a.copy(card = a.card!!.copy(kind = "trip")))) {
+            assertTrue(Spoken.summary(true, answer, null, before(answer), withComparison = true, clock = clock).contains("Stale"))
+        }
+    }
+
+    @Test
+    fun comparingTheBackupKeepsTheCrossingDirections() {
+        for ((name, word) in
+            listOf(
+                "cross-road" to "cross the road",
+                "zh/cross-road" to "过马路",
+                "public-wins" to "public bus",
+                "evening-home" to "walking 15 min",
+            )) {
+            val a = golden(name)
+            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
+            assertTrue(said, said.contains(word))
+            assertFalse(said, said.contains(a.card!!.journey!!.backup!!.svc))
+        }
+    }
+
     private fun nearby(phone: ContextWrapper, stops: List<NearbyStop>?, error: String?) =
         nearbySpoken(phone, NearbyView(true, stops, stops, null, null, error), 0)
 
@@ -125,6 +189,13 @@ class SpokenTest {
     }
 
     @Test
+    fun afterLeavingTheCountdownUsesTheSelectedBoardingTime() {
+        val a = golden("place")
+        val chosen = a.copy(card = a.card!!.copy(compare = a.card.compare!!.chosen()), departsAtMs = a.departsAtMs!! - 120_000)
+        assertEquals("Leaves in 5 minutes", Spoken.countdown(chosen, a.card.journey!!.boardAtMs!! - 300_000))
+    }
+
+    @Test
     fun theCountdownIsInWholeMinutes() {
         val a = golden("place")
         assertEquals("Leave in 6 minutes", Spoken.countdown(a, a.leaveAtMs!! - 6 * 60_000))
@@ -213,7 +284,7 @@ class SpokenTest {
                     val failed = a.copy(refreshFailed = true)
                     val old = a.card!!.staleAtMs!!
                     for (withHead in listOf(true, false)) {
-                        fun said(a: NextAnswer, error: String?, now: Long) = Spoken.summary(true, a, error, now, withHead, clock)
+                        fun said(a: NextAnswer, error: String?, now: Long) = Spoken.summary(true, a, error, now, withHead, clock = clock)
                         val good = said(a, null, old - 1)
                         assertEquals(name, 0, count(good, word))
                         for (error in listOf(null, UPDATING)) {

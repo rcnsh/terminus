@@ -68,6 +68,7 @@
       "off": null
     },
     "step": null,
+    "compare": null,
     "title": "今天不在学校",
     "heading": null,
     "remindAt": null

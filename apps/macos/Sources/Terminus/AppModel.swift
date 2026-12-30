@@ -72,6 +72,7 @@ final class AppModel {
                 searchError = nil
                 if oldValue.isSearch { otherAnswers[oldValue] = nil }
             }
+            catchUpClock()
             restartClock()
         }
     }
@@ -266,13 +267,16 @@ final class AppModel {
     func catchUpClock(at now: Date = ServerClock.now) {
         let aged = [plan, shown].contains { isOld($0, at: now) != isOld($0, at: clock) }
         let nextDay = OfflineDay.sgtDate(now) != OfflineDay.sgtDate(clock)
-        if aged || nextDay || listIsOld(at: now) != listIsOld(at: clock) || menuTitle(at: now) != menuTitle(at: clock) { clock = now }
+        let busesChanged = shown?.card?.compare?.nextChange(after: now) != shown?.card?.compare?.nextChange(after: clock)
+        if busesChanged || aged || nextDay || listIsOld(at: now) != listIsOld(at: clock) || menuTitle(at: now) != menuTitle(at: clock) {
+            clock = now
+        }
     }
 
     func untilOld(at now: Date) -> TimeInterval {
         [
             plan?.wentOldAt, shown?.wentOldAt, plan?.goneAt, shown?.goneAt, day?.answeredAt?.addingTimeInterval(Self.listOldS),
-            OfflineDay.midnight(after: now),
+            OfflineDay.midnight(after: now), shown?.card?.compare?.nextChange(after: now),
         ]
         .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
     }
@@ -631,21 +635,27 @@ final class AppModel {
         }
     }
 
-    func step(_ step: NextAnswer.Step, to: StepTarget?) {
+    func choose(_ to: StepTarget?, trip: String) {
         guard !signalling, let token = sameToken() else { return }
         signalling = true
         dropSecond()
-        let t = target
+        let (t, here) = (target, Here(locator.useKnown()))
+        let step = { (api: Api) in try await api.step(trip: trip, to: to, lat: here.lat, lon: here.lon, acc: here.acc) }
         Task {
             defer { signalling = false }
             if t == .plan {
-                await send(token: token) { try await $0.step(trip: step.trip, to: to) }
+                await send(token: token, from: here, step)
             } else {
                 let gen = session
                 do {
-                    _ = try await Api(token: token).step(trip: step.trip, to: to)
+                    let api = Api(token: token)
+                    let a = try await step(api)
                     guard gen == session else { return }
-                    _ = await refresh()
+                    todayState.replacedCard(for: t)
+                    otherAnswers[t] = a
+                    updated = ServerClock.now
+                    error = nil
+                    await askDay(api, planFrom ?? here).value
                 } catch {
                     guard gen == session, !refused(error, token) else { return }
                     self.error = failureMessage(error, otherwise: L("Offline"))
@@ -666,7 +676,9 @@ final class AppModel {
     }
 
     @discardableResult
-    private func send(token: String, showingError: Bool = true, _ request: (Api) async throws -> NextAnswer) async -> String? {
+    private func send(
+        token: String, from here: Here = Here(nil), showingError: Bool = true, _ request: (Api) async throws -> NextAnswer
+    ) async -> String? {
         let gen = session
         dropSecond()
         do {
@@ -675,10 +687,10 @@ final class AppModel {
             let a = try await request(api)
             guard gen == session else { return nil }
             stillAnswers(askedAt: notes)
-            if !overtaken(mine) { took(a, from: Here(nil), token: token, answersAButton: true) }
+            if !overtaken(mine) { took(a, from: here, token: token, answersAButton: here.fix == nil) }
             updated = ServerClock.now
             error = nil
-            await askDay(api, Here(nil)).value
+            await askDay(api, here).value
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -1480,10 +1492,12 @@ final class AppModel {
                 nearby = n
                 nearbyFromHome = !n.isEmpty && (lat == nil || (acc?.rounded() ?? 0) > Here.roughM)
             } else if mine.target != .plan {
+                let card = todayState.askForCard()
                 do {
-                    let a = try await next(mine.target, api, here, second: second)
+                    let a = try await next(mine.target, api, here, card: card, second: second)
                     guard gen == session else { return .skipped }
-                    if mine.target == target || !mine.target.isSearch { otherAnswers[mine.target] = a }
+                    let wanted = mine.target == target || !mine.target.isSearch
+                    if wanted, todayState.isNews(card: card, for: mine.target) { otherAnswers[mine.target] = a }
                     if mine.target == target { searchError = nil }
                 } catch let e as ApiError where e.status == 400 && mine.target.isSearch {
                     guard gen == session else { return .skipped }

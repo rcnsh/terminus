@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="compare_buses">Compare buses</string>
+    <string name="compare_to">Buses to %1$s</string>
+    <string name="compare_board_at">Board at %1$s</string>
+    <string name="compare_board">Board</string>
+    <string name="compare_arrive">Arrive</string>
+    <string name="compare_transfer">%1$s at %2$s</string>
+    <string name="compare_now">Now</string>
     <string name="close">Close</string>
     <string name="map_arriving">Arriving</string>
     <string name="map_bus_at">At %1$s</string>
@@ -482,6 +489,8 @@
     <string name="road_reaches">reaches %1$s in %2$d min</string>
     <string name="road_reaches_about">reaches %1$s in about %2$d min</string>
     <string name="journey_live">Live</string>
+    <string name="journey_estimated">Estimated</string>
+    <string name="journey_stale">Stale</string>
     <string name="step_home">Home</string>
     <string name="step_classes">Classes</string>
     <string name="step_alerts">Alerts</string>

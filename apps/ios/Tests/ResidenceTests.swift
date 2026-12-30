@@ -14,8 +14,8 @@ private let save = "PUT /api/me/profile"
     return .init(body: String(decoding: ProfileDoc(p).data, as: UTF8.self), headers: ["etag": "\"r1\""])
 }
 
-private func sentHome() throws -> [String: Any] {
-    let body = try XCTUnwrap(FakeServer.asked(save).last?.body)
+private func sentHome(for token: String? = nil) throws -> [String: Any] {
+    let body = try XCTUnwrap(FakeServer.asked(save).last { token == nil || $0.token == token }?.body)
     let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
     return try XCTUnwrap(sent["home"] as? [String: Any])
 }
@@ -102,12 +102,13 @@ final class ResidenceInProfileTests: XCTestCase {
     private let app = AppModel.shared
     private let real = Locator.shared
     private let gps = FakeManager()
+    private let token = UUID().uuidString
 
     override func setUp() async throws {
         Locator.shared = Locator(manager: gps)
         app.clearLocal()
         await CampusStore.shared.readKept()
-        FakeServer.start(FakeServer.account.merging(FakeServer.newAccount("new-token")) { $1 })
+        FakeServer.start(FakeServer.account.merging(FakeServer.newAccount(token)) { $1 })
     }
 
     override func tearDown() async throws {
@@ -169,8 +170,8 @@ final class ResidenceInProfileTests: XCTestCase {
         }
         setup.setResidence(picked)
         XCTAssertEqual(setup.residence, picked, "before the server answers")
-        await FakeServer.until("it is saved") { FakeServer.asked(save).count == 1 }
-        XCTAssertEqual(try sentHome() as NSDictionary, ["stops": picked.stops, "residence": code])
+        await FakeServer.until("it is saved") { FakeServer.asked(with: token).contains(save) }
+        XCTAssertEqual(try sentHome(for: token) as NSDictionary, ["stops": picked.stops, "residence": code])
         await FakeServer.quiet()
         XCTAssertEqual(setup.residence, picked, "once the server answered")
         let reads = FakeServer.asked(FakeServer.profile).count
@@ -190,8 +191,8 @@ final class ResidenceInProfileTests: XCTestCase {
         setup.setResidence(tembusu)
         setup.setFirstHomeStop("UTOWN")
         XCTAssertNil(setup.residence, "before the server answers")
-        await FakeServer.until("it is saved") { FakeServer.asked(save).count == 1 }
-        let home = try sentHome()
+        await FakeServer.until("it is saved") { FakeServer.asked(with: token).contains(save) }
+        let home = try sentHome(for: token)
         XCTAssertEqual(home["stops"] as? [String], ["UTOWN"])
         XCTAssertTrue(home["residence"] is NSNull, "\(home)")
         await FakeServer.until("the server's residence shows") { setup.residence?.code == "UTR" }

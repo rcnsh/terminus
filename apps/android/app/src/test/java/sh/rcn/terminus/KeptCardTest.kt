@@ -53,6 +53,7 @@ class KeptCardTest {
             assertEquals(name, answer.card!!.heading, card.heading)
             assertEquals(name, answer.card.actions, card.actions)
             assertEquals(name, "", aged.detail)
+            assertNull(name, card.compare)
             val current =
                 listOf(
                     aged.timingText,
@@ -64,7 +65,6 @@ class KeptCardTest {
                     card.ride,
                     card.journey,
                     card.upcoming,
-                    card.step,
                 )
             assertEquals(name, emptyList<Any>(), current.filterNotNull())
         }

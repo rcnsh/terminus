@@ -1971,6 +1971,25 @@ test('a Trip object that stopped waking is asked again by the next request', asy
   assert.ok(alarm() < endOfDayMs(Date.now()), 'waking before midnight');
 });
 
+test('choosing a bus to another stop leaves the class Live Activity alone', async () => {
+  const { apple, wrap, extra } = await fakeApple();
+  const { call, phone, tablet, next, wakeUntil } = await setup({ push: false, wrap, extra });
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: APNS, alerts: true, live: true } });
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: LIVE } });
+  await next(phone);
+  await wakeUntil(() => apple.some((p) => p.body.aps?.['content-state']?.phase === 'due'));
+  const { card } = await (await call('/api/me/next?to=CLB', { token: tablet })).json();
+  assert.ok(card.step.later);
+  apple.length = 0;
+  const res = await call('/api/me/step', { method: 'POST', token: tablet, body: { trip: card.step.trip, to: card.step.later } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    apple.map((p) => p.body.aps?.['content-state']),
+    [],
+  );
+  assert.equal((await next(phone)).card.phase, 'due');
+});
+
 test('asking for the way home and stepping back to Best bus leaves other devices on their class plan', async () => {
   const { call, phone, mac, fcm, clock, alarm } = await setup();
   await call('/api/me/push', { method: 'POST', token: mac, body: { token: 'fcm-mac' } });

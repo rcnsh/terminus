@@ -263,7 +263,7 @@ async function openApp({
     if (String(path).startsWith('/api/me/day')) return Promise.resolve(plan).then(forA);
     if (String(path).startsWith('/api/me/profile')) return Promise.resolve(Response.json(PROFILE));
     if (nearby && String(path).startsWith('/api/me/nearby')) return Promise.resolve(Response.json(nearby));
-    if (signal && String(path).startsWith('/api/me/step')) return Promise.resolve(Response.json(signal));
+    if (signal && String(path).startsWith('/api/me/signal')) return Promise.resolve(Response.json(signal));
     if (path === '/api/me') return Promise.resolve(Response.json({ accountTag: 'A' }));
     return Promise.reject(new TypeError('offline'));
   };
@@ -345,22 +345,22 @@ test("the service worker's copy in place of the answer ends the wait for a fresh
 });
 
 const buttonSaying = (text) => [...document.querySelectorAll('#tab-now button')].find((b) => b.textContent.includes(text));
-const STEPPED = {
+const SKIPPABLE = {
   ...LIVE,
-  card: { ...LIVE.card, step: { trip: 't', later: 'x', laterLabel: 'Later bus', earlier: null, earlierLabel: 'Earlier bus' } },
+  card: { ...LIVE.card, actions: [{ id: 'skipped', trip: 't', label: 'Not going' }] },
 };
 
 for (const [name, kept, act] of [
   ['another place chosen', null, () => buttonSaying('UTown stop').click()],
   ['another place chosen over a kept card', LIVE, () => buttonSaying('UTown stop').click()],
-  ['a button on the kept card', STEPPED, () => buttonSaying('Later bus').click()],
+  ['a button on the kept card', SKIPPABLE, () => buttonSaying('Not going').click()],
 ])
   test(`a card that came of something done since is not the launch's: ${name}`, async () => {
     const { D, answers } = await openApp({
       kept,
       carried: 'onboarding_first_card',
       added: [{ to: 'UTOWN', label: 'UTown stop' }],
-      signal: STEPPED,
+      signal: SKIPPABLE,
     });
     await drawn();
     act();

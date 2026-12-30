@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
@@ -32,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.NextAnswer
@@ -65,9 +66,9 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.Ride
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Spoken
-import sh.rcn.terminus.Step
-import sh.rcn.terminus.StepTarget
+import sh.rcn.terminus.Target
 import sh.rcn.terminus.Upcoming
+import sh.rcn.terminus.journeyStatus
 import sh.rcn.terminus.widget.clock
 
 @Composable
@@ -76,12 +77,24 @@ internal fun AnswerCard(
     old: Boolean,
     failed: Boolean,
     onAction: (CardAction) -> Unit = {},
-    busy: Boolean = false,
+    target: Target,
+    sending: State<Sending?>,
     onPlace: (String) -> Unit = {},
-    onStep: (Step, StepTarget?) -> Unit = { _, _ -> },
     coming: NextAnswer? = null,
 ) {
-    val answer = if (old) given?.let(KeptCard::aged) else given
+    val sent = sending.value
+    val busy = sent != null
+    val pending = sent?.busFor(target, given)
+    val confirmed = if (old) given?.let(KeptCard::aged) else given
+    var expired by remember(pending) { mutableStateOf(false) }
+    val preview = pending?.takeIf { !old && !expired && (it.leaveAtMs ?: 0) > ServerClock.now() }
+    LaunchedEffect(preview) {
+        preview?.leaveAtMs?.let {
+            delay(it - ServerClock.now())
+            expired = true
+        }
+    }
+    val answer = if (preview != null && confirmed != null) confirmed.previewing(preview) else confirmed
     val aged = if (old) stringResource(if (failed) R.string.a11y_old else R.string.updating_times) else null
     Box {
         Spoken.announcement(answer.takeIf { !old })?.let { said ->
@@ -110,22 +123,44 @@ internal fun AnswerCard(
                 Actions(answer, onAction, busy)
                 return@Column
             }
+            val phase = answer.phaseText
+            val hasJourney = answer.card?.journey != null
+            val ride = answer.card?.ride
             val lead: @Composable () -> Unit = {
-                answer.card?.notice?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, MaterialTheme.typography.bodySmall) }
-                answer.phaseText?.let { Pill(it, smallAccent()) }
-                answer.card?.ride?.let { RideProgress(it) }
-                answer.card?.warning?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold) }
+                if (phase != null) Pill(phase, smallAccent())
+                else if (hasJourney) {
+                    Text(
+                        stringResource(R.string.updating_times),
+                        Modifier.clearAndSetSemantics {}.padding(horizontal = 10.dp, vertical = 4.dp),
+                        color = Color.Transparent,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                ride?.let { RideProgress(it) }
             }
             answer.card?.journey?.let { journey ->
-                val said = spokenCard(answer, withLead = true)
+                val said =
+                    if (preview == null) spokenCard(answer, withLead = true)
+                    else
+                        listOf(
+                                stringResource(R.string.updating_times),
+                                journey.text.title,
+                                journey.bus?.svc,
+                                journey.bus?.board,
+                                journey.bus?.stop,
+                                journey.text.ride,
+                                journey.text.arrive,
+                            )
+                            .filterNotNull()
+                            .joinToString(" · ")
                 Column(
                     Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     JourneyCard(answer, journey, lead)
                 }
-                StepBus(answer, onStep, busy, turn = 3)
-                Actions(answer, onAction, busy, turn = 4)
+                BusComparison(confirmed ?: answer, busy, turn = 3)
+                Actions(answer, onAction, busy, turn = 4, pendingStop = preview?.journey?.bus?.stop)
                 return@Column
             }
             if (answer.isClassPlan && !old) {
@@ -140,7 +175,7 @@ internal fun AnswerCard(
                     }
                 }
                 SkyGround()
-                StepBus(answer, onStep, busy)
+                BusComparison(answer, busy)
                 Actions(answer, onAction, busy)
                 return@Column
             }
@@ -178,11 +213,28 @@ internal fun AnswerCard(
                 }
             }
             SkyGround()
-            StepBus(answer, onStep, busy)
+            BusComparison(answer, busy)
             Actions(answer, onAction, busy)
         }
     }
 }
+
+internal fun NextAnswer.previewing(preview: BusRow): NextAnswer =
+    copy(
+        leaveAtMs = preview.leaveAtMs,
+        leaveStale = preview.stale,
+        card =
+            card?.copy(
+                journey = preview.journey,
+                late = preview.late,
+                phaseText = null,
+                estimate = null,
+                quality = null,
+                crowd = null,
+                warning = null,
+                walkTo = card.walkTo?.takeIf { it.name == preview.journey.bus?.stop },
+            ),
+    )
 
 @Composable
 private fun spokenCard(answer: NextAnswer, withLead: Boolean): String {
@@ -194,10 +246,8 @@ private fun spokenCard(answer: NextAnswer, withLead: Boolean): String {
                 delay(10_000)
             }
         }
-    val lead = if (!withLead) emptyList() else listOfNotNull(answer.card?.notice, answer.card?.warning)
     return listOfNotNull(
-            lead.joinToString("") { "${Spoken.spell(it).trimEnd('.', '。')}. " }.ifEmpty { null },
-            Spoken.summary(true, answer, null, now, withHead = withLead) { clock(ctx, it) },
+            Spoken.summary(true, answer, null, now, withHead = withLead, withComparison = true) { clock(ctx, it) },
             Spoken.countdown(answer, now)?.let { "$it." },
         )
         .joinToString(" ")
@@ -237,39 +287,6 @@ internal fun withoutLocalUndo(answer: NextAnswer?, undoing: Set<String>): NextAn
     return answer.copy(card = card.copy(actions = card.actions.filterNot { it.id == "reset" && it.trip in undoing }))
 }
 
-@Composable
-private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?) -> Unit, busy: Boolean, turn: Int = 0) {
-    val step = answer.card?.step ?: return
-    Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val wide = Modifier.weight(1f).heightIn(min = 48.dp)
-        val pad = PaddingValues(horizontal = 8.dp)
-        LineButton(
-            onClick = { onStep(step, step.earlier) },
-            enabled = !busy && step.earlier != null,
-            modifier = wide,
-            contentPadding = pad,
-        ) {
-            Arrow("‹")
-            Text(step.earlierLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (step.moved)
-            LineButton(onClick = { onStep(step, null) }, enabled = !busy, modifier = wide, contentPadding = pad) {
-                Text(step.bestLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        LineButton(
-            onClick = { onStep(step, step.later) },
-            enabled = !busy && step.later != null,
-            modifier = wide,
-            contentPadding = pad,
-        ) {
-            Text(step.laterLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Arrow("›")
-        }
-    }
-}
-
-@Composable private fun Arrow(glyph: String) = Text(glyph, Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {})
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Actions(
@@ -277,19 +294,22 @@ internal fun Actions(
     onAction: (CardAction) -> Unit,
     busy: Boolean,
     turn: Int = 1,
+    pendingStop: String? = null,
 ) {
     val walkTo = answer.card?.walkTo
+    val directions = walkTo?.name ?: pendingStop
     val all = answer.card?.actions.orEmpty()
-    val skips = all.filter { it.id == "skipped" || it.id == "away" }.takeIf { it.size > 1 }.orEmpty()
+    val skips = all.filter { it.id == "skipped" || it.id == "away" }.takeIf { directions != null || it.size > 1 }.orEmpty()
     val actions = all - skips.toSet()
-    walkTo?.let { w ->
+    directions?.let { stop ->
         val ctx = LocalContext.current
         Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, w.mapsUri())) } },
+                enabled = walkTo != null,
+                onClick = { walkTo?.let { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, it.mapsUri())) } } },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.directions_to, w.name), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.directions_to, stop), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (skips.isNotEmpty()) SkipMenu(skips, onAction, busy, label = null)
             else
@@ -300,21 +320,28 @@ internal fun Actions(
                 }
         }
     }
-    val rest = if (walkTo != null && skips.isEmpty()) actions.drop(1) else actions
-    val skipButton = walkTo == null && skips.isNotEmpty()
+    val rest = if (directions != null && skips.isEmpty()) actions.drop(1) else actions
+    val skipButton = directions == null && skips.isNotEmpty()
     if (rest.isNotEmpty() || skipButton) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.nowPart(turn).padding(top = if (walkTo != null) 6.dp else 10.dp),
+            modifier = Modifier.nowPart(turn).padding(top = if (directions != null) 6.dp else 10.dp),
         ) {
             rest.forEachIndexed { i, a ->
-                if (i == 0 && walkTo == null && a.id != "skipped" && a.id != "reset") {
+                if (i == 0 && directions == null && a.id != "skipped" && a.id != "reset") {
                     Button(onClick = { onAction(a) }, enabled = !busy) { Text(a.label) }
                 } else {
                     LineButton(onClick = { onAction(a) }, enabled = !busy) { Text(a.label) }
                 }
             }
             if (skipButton) SkipMenu(skips, onAction, busy, label = skips.first().label)
+        }
+    }
+    val card = answer.card ?: return
+    if (card.warning != null || card.notice != null) {
+        Column(Modifier.nowPart(turn).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            card.warning?.let { Text(it, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold) }
+            card.notice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -326,7 +353,6 @@ private fun SkipMenu(skips: List<CardAction>, onAction: (CardAction) -> Unit, bu
         if (label == null) {
             LineButton(
                 onClick = { open = true },
-                enabled = !busy,
                 modifier = Modifier.size(48.dp),
                 contentPadding = PaddingValues(0.dp),
             ) {
@@ -348,6 +374,7 @@ private fun SkipMenu(skips: List<CardAction>, onAction: (CardAction) -> Unit, bu
                         else -> null
                     }
                 DropdownMenuItem(
+                    enabled = !busy,
                     text = {
                         Column(Modifier.padding(vertical = 4.dp)) {
                             Text(a.label, style = MaterialTheme.typography.bodyLarge)
@@ -414,14 +441,8 @@ internal fun ClassPlan(answer: NextAnswer) {
         )
     }
     answer.catchArrive?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (late) error else muted) }
-    answer.card?.estimate?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 4.dp))
-    }
-    answer.goNowLine?.let {
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = muted)
-    }
-    answer.qualityText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 6.dp)) }
+    answer.goNowLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
+    answer.journeyStatus()?.let { Pill(stringResource(it), muted) }
 }
 
 @Composable
@@ -546,20 +567,6 @@ internal fun timingColor(status: String?) =
         "tight" -> MaterialTheme.colorScheme.tertiary
         else -> goodColor()
     }
-
-@Composable
-private fun ToneText(text: String, color: Color, style: TextStyle = LocalTextStyle.current, fontWeight: FontWeight? = null) {
-    val chip = LocalSkyTones.current?.chip
-    Text(
-        text,
-        style = style,
-        fontWeight = fontWeight,
-        color = color,
-        modifier =
-            if (chip == null) Modifier
-            else Modifier.background(chip, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-    )
-}
 
 @Composable
 internal fun Pill(text: String, color: Color) {

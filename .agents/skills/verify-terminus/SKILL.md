@@ -16,7 +16,7 @@ node .agents/skills/verify-terminus/scripts/journey.mjs
 WIDTH=1000 SCHEME=dark node .agents/skills/verify-terminus/scripts/journey.mjs
 ```
 
-This launches an isolated loopback stub, checks the new feed counters, signs in the seeded rider and drives Chromium. It checks Now and Today before and after Later bus, the saved choice on reload, Nearby without location, D2 in Buses and Map, and Settings → Timetable. It blocks service workers, off-origin browser requests and the stub’s upstream fetch fallback. It closes its browser and stub. Read the six PNGs and journey.json in the printed temporary directory. Copy evidence you need to keep to ignored dev/ before temporary files expire. Missing street tiles are separate from routes and stops.
+This launches an isolated loopback stub, checks the new feed counters, signs in the seeded rider and drives Chromium. It checks Now and Today while comparing buses, the unchanged plan on reload, the refreshed list, a chosen bus that survives a reload, the way back to the recommended one, Nearby without location, D2 in Buses and Map, and Settings → Timetable. It blocks service workers, off-origin browser requests and the stub’s upstream fetch fallback. It closes its browser and stub. Read the eight PNGs and journey.json in the printed temporary directory. Copy evidence you need to keep to ignored dev/ before temporary files expire. Missing street tiles are separate from routes and stops.
 
 ## Drive a different path
 

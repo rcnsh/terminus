@@ -182,9 +182,38 @@ export function components(): Record<string, unknown> {
           },
         },
       },
+      BusRow: {
+        type: 'object',
+        description:
+          'One bus in `card.compare`. Draw it from its `journey`, which is worded like the main card’s. Hide it once `leaveAt` passes, unless it is the selected one.',
+        required: ['label', 'to', 'selected', 'recommended', 'leaveAt', 'late', 'stale', 'onward', 'journey'],
+        properties: {
+          label: { type: 'string', example: 'Later', description: 'Recommended, Selected, Earlier or Later, in the answer’s language.' },
+          to: {
+            oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }],
+            description: 'Send this as `to` in POST /api/me/step to choose the bus. Null for the recommended one.',
+          },
+          selected: { type: 'boolean', example: false, description: 'True for the one row the card itself shows.' },
+          recommended: { type: 'boolean', example: false },
+          leaveAt: {
+            type: ['string', 'null'],
+            format: 'date-time',
+            example: '2026-08-27T01:44:40Z',
+            description: 'When to leave for it. Null when the selected bus has no leave time.',
+          },
+          late: { type: 'boolean', example: false, description: 'True if it reaches the class after the start.' },
+          stale: { type: 'boolean', example: false, description: 'True if its times come from an old reading.' },
+          onward: {
+            type: ['string', 'null'],
+            example: 'off at TCOMS · 4 min walk',
+            description: 'Any change, where to get off and the walk after, in one line.',
+          },
+          journey: { $ref: '#/components/schemas/MeAnswer/allOf/1/properties/card/properties/journey' },
+        },
+      },
       StepTarget: {
         type: 'object',
-        description: 'A bus to step to, as the card offered it: send it back to POST /api/me/step as it is.',
+        description: 'A departure to send unchanged to POST /api/me/step.',
         required: ['svc', 'stop', 'board'],
         properties: {
           svc: {
@@ -1587,6 +1616,44 @@ export function components(): Record<string, unknown> {
                       laterLabel: { type: 'string', example: 'Later bus' },
                       bestLabel: { type: 'string', example: 'Best bus' },
                     },
+                  },
+                  compare: {
+                    type: ['object', 'null'],
+                    description:
+                      'Every bus the rider could take for this trip, for Compare buses. Looking changes nothing. To choose, send the row’s `to` with `trip` to POST /api/me/step. Null when there is nothing to compare.',
+                    required: ['trip', 'rows', 'choice', 'reset', 'backup'],
+                    properties: {
+                      trip: { type: ['string', 'null'], example: '4:600:UTOWN' },
+                      rows: {
+                        type: 'array',
+                        minItems: 1,
+                        description: 'In the order they leave, with the bus on the card among them.',
+                        items: { $ref: '#/components/schemas/BusRow' },
+                      },
+                      choice: {
+                        type: ['string', 'null'],
+                        example: 'Your choice',
+                        description:
+                          'Set while the card follows a bus the rider chose, even when that bus is also the recommended one. Show it on the card beside Compare buses.',
+                      },
+                      reset: {
+                        type: ['string', 'null'],
+                        example: 'Use recommendation',
+                        description:
+                          'The button that sends null to follow the recommendation again, set whenever `choice` is. Leave it out when a visible row other than the selected one is recommended, since choosing that row does the same.',
+                      },
+                      backup: {
+                        type: ['string', 'null'],
+                        example: 'Or go now: R2 at 09:06 from PGP',
+                        description:
+                          'The other bus from `journey.backupText`, when no row is that bus. While there is a comparison, show it there and leave it off the card.',
+                      },
+                    },
+                  },
+                  primaryDetail: {
+                    type: 'string',
+                    example: 'Opp KR MRT · cross the road · COM 3 in ~10 min',
+                    description: '`detail` without the other bus. Say it in place of `detail` where the comparison shows that bus.',
                   },
                   upcoming: {
                     type: ['object', 'null'],

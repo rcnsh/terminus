@@ -168,7 +168,7 @@ function buildLabel(best: ScoredOption, nowMs: number): string {
   return clampLabel(`${svc} · ${etaPhrase(best)}`);
 }
 
-function buildDetail(f: FormatInput, best: ScoredOption, verdict: WalkVerdict): string {
+function buildDetail(f: FormatInput, best: ScoredOption, verdict: WalkVerdict) {
   const parts: string[] = [shortStop(best.stop.name)];
 
   const elsewhere = Boolean(f.nearestStop && f.nearestStop.code !== best.stop.code);
@@ -206,18 +206,20 @@ function buildDetail(f: FormatInput, best: ScoredOption, verdict: WalkVerdict): 
   else if (best.quality === 'scheduled') parts.push(m().estimated);
   else if (best.quality === 'unknown') parts.push(m().liveUnavailable);
 
+  const primaryDetail = parts.join(' · ');
   if (f.alt) {
     const raw = etaPhrase(f.alt);
     const plain = raw === m().now || raw === m().noTimes;
     const altName = f.alt.change ? `${named(f.alt)} → ${named(f.alt.change)}` : named(f.alt);
     const sameSvc = svcName(f.alt.svc) === svcName(best.svc) && !f.alt.change && !best.change;
-    parts.push(m().orAlt(sameSvc ? shortStop(f.alt.stop.name) : altName, raw, plain));
+    const other = m().orAlt(sameSvc ? shortStop(f.alt.stop.name) : altName, raw, plain);
+    return { primaryDetail, detail: [primaryDetail, other].join(' · ') };
   }
 
-  return parts.join(' · ');
+  return { detail: primaryDetail };
 }
 
-export function buildAnswer(f: FormatInput): Answer {
+export function buildAnswer(f: FormatInput): Answer & { primaryDetail?: string } {
   const best = f.options[0];
 
   if (!best) {
@@ -283,7 +285,7 @@ export function buildAnswer(f: FormatInput): Answer {
   return {
     ...common,
     label: buildLabel(best, f.nowMs),
-    detail: buildDetail(f, best, verdict),
+    ...buildDetail(f, best, verdict),
     alt: f.alt ? renderAlt(f.alt) : null,
     departsAt,
     arriveAt,

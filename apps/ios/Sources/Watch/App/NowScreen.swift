@@ -7,6 +7,7 @@ struct NowScreen: View {
     @State private var band: CGFloat = 160
     @State private var down: CGFloat = 0
     @State private var clock: CGFloat = 0
+    @State private var comparing: String?
 
     private var locationNotice: String {
         guard model.view == .nearby else { return L("Use your location to find your nearest stop.") }
@@ -38,7 +39,7 @@ struct NowScreen: View {
                                 Text(e).font(.footnote).foregroundStyle(Color.warn).padding(.top, 6)
                             }
                             Color.clear.frame(height: 1).id("ground")
-                            CardGround(shows: shows, now: now).padding(.top, 4)
+                            CardGround(shows: shows, now: now) { comparing = $0 }.padding(.top, 4)
                         }
                         if Locator.shared.undecided {
                             Text(locationNotice).font(.footnote).foregroundStyle(.secondary).padding(.top, 14)
@@ -87,6 +88,9 @@ struct NowScreen: View {
                     }
                 #endif
             }
+        }
+        .compareSheet($comparing) {
+            CompareSheet(key: $0, answer: model.answer, busy: model.signalling) { model.choose($0, trip: $1) }
         }
     }
 
@@ -216,7 +220,14 @@ struct SkyPill: View {
 struct CardGround: View {
     let shows: NowShows
     let now: Date
+    let compare: (String) -> Void
     @Environment(WatchModel.self) private var model
+
+    @ViewBuilder private func comparison(_ a: NextAnswer) -> some View {
+        if let list = a.card?.compare?.open(at: now) {
+            CompareButton(choice: list.choice) { compare(a.comparisonKey) }.disabled(model.signalling)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -233,11 +244,11 @@ struct CardGround: View {
                 }
             case .journey(let a, let j):
                 Steps(answer: a, journey: j, now: now).padding(.top, 4)
-                if let backup = j.backupText {
+                if a.card?.compare == nil, let backup = j.backupText {
                     Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(Color.muted)
                 }
                 Small(answer: a, quality: j.bus != nil && !j.live)
-                StepButtons(answer: a)
+                comparison(a)
                 Directions(answer: a)
             case .classPlan(let a):
                 if let how = a.card?.catch {
@@ -250,11 +261,11 @@ struct CardGround: View {
                     Text(goNow).font(.footnote).foregroundStyle(Color.muted)
                 }
                 if let q = a.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
-                StepButtons(answer: a)
+                comparison(a)
                 Directions(answer: a)
             case .plain(let a, let old):
                 if !old {
-                    if !a.detail.isEmpty { Text(a.detail).font(.footnote) }
+                    if !a.saidDetail.isEmpty { Text(a.saidDetail).font(.footnote) }
                     if let leave = a.leaveText(now: now) { Text(leave).font(.body.weight(.semibold)) }
                     let pills = [
                         (a.card?.ride == nil ? a.timing?.text : nil).map { ($0, timingColor(a.timing?.status)) },
@@ -264,7 +275,7 @@ struct CardGround: View {
                         HStack(spacing: 4) { ForEach(pills, id: \.0) { SkyPill(text: $0.0, color: $0.1) } }
                     }
                     if let q = a.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
-                    StepButtons(answer: a)
+                    comparison(a)
                 }
                 Directions(answer: a)
             }
@@ -417,55 +428,6 @@ private struct Steps: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-private struct StepButtons: View {
-    let answer: NextAnswer
-    @Environment(WatchModel.self) private var model
-
-    var body: some View {
-        if let s = answer.card?.step {
-            VStack(spacing: 6) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        earlier(s)
-                        later(s)
-                    }
-                    VStack(spacing: 6) {
-                        earlier(s)
-                        later(s)
-                    }
-                }
-                if s.moved {
-                    Button(s.bestLabel) { model.step(s, to: nil) }.accessibilityIdentifier("step.best")
-                }
-            }
-            .disabled(model.signalling)
-            .padding(.top, 8)
-        }
-    }
-
-    private func earlier(_ s: Step) -> some View {
-        Button {
-            model.step(s, to: s.earlier)
-        } label: {
-            Text("‹ \(s.earlierLabel)").lineLimit(1).fixedSize()
-        }
-        .disabled(s.earlier == nil)
-        .accessibilityLabel(s.earlierLabel)
-        .accessibilityIdentifier("step.earlier")
-    }
-
-    private func later(_ s: Step) -> some View {
-        Button {
-            model.step(s, to: s.later)
-        } label: {
-            Text("\(s.laterLabel) ›").lineLimit(1).fixedSize()
-        }
-        .disabled(s.later == nil)
-        .accessibilityLabel(s.laterLabel)
-        .accessibilityIdentifier("step.later")
     }
 }
 

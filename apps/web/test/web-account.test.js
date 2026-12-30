@@ -99,7 +99,10 @@ const WITH_ALL = {
   ...plain('Before the press'),
   card: {
     ...plain('Before the press').card,
-    actions: [{ id: 'skipped', label: 'Not going', trip: 'a' }],
+    actions: [
+      { id: 'skipped', label: 'Not going', trip: 'a' },
+      { id: 'reset', label: 'Undo', trip: 'b' },
+    ],
     step: { trip: 'a', earlier: null, later: 'b', earlierLabel: 'Earlier', laterLabel: 'Later', moved: false },
   },
 };
@@ -123,7 +126,7 @@ async function previewed(t, Part = app.Preview) {
 }
 
 for (const name of ['Preview', 'Peek'])
-  for (const button of ['Not going', 'Later'])
+  for (const button of ['Not going', 'Undo'])
     test(`${name}: an answer asked for before ${button} was pressed does not take the place of the reply`, async (t) => {
       const box = await previewed(t, app[name]);
       saves.set((n) => n + 1);
@@ -141,7 +144,7 @@ for (const name of ['Preview', 'Peek'])
 
 test('a reply to a press that something newer was asked after is asked for again, not shown', async (t) => {
   const box = await previewed(t);
-  pressIn(box, 'Later');
+  pressIn(box, 'Not going');
   await settle();
   saves.set((n) => n + 1);
   await settle();
@@ -157,7 +160,7 @@ test('a reply to a press that something newer was asked after is asked for again
   assert.equal(big(box), 'After both');
 });
 
-for (const button of ['Not going', 'Later'])
+for (const button of ['Not going', 'Undo'])
   test(`${button} that fails says so and leaves the card as it was`, async (t) => {
     const box = await previewed(t);
     pressIn(box, button);

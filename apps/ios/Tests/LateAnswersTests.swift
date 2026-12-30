@@ -66,10 +66,8 @@ private let (first, second) = ("first-token", "second-token")
         await failsForTheNextAccount(signal) { app.signal(action) }
     }
 
-    func testAStepsFailureIsNotShownToTheNextAccount() async throws {
-        let s = try JSONDecoder().decode(
-            Step.self, from: Data(#"{"trip":"a","moved":false,"earlierLabel":"","laterLabel":"","bestLabel":""}"#.utf8))
-        await failsForTheNextAccount(step) { app.step(s, to: nil) }
+    func testAChoicesFailureIsNotShownToTheNextAccount() async throws {
+        await failsForTheNextAccount(step) { app.choose(nil, trip: "a") }
     }
 
     func testARemovedDevicesFailureIsNotShownToTheNextAccount() async throws {

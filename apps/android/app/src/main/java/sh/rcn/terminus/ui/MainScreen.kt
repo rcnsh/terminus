@@ -112,6 +112,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
 import java.time.ZoneId
@@ -171,6 +172,7 @@ internal fun MainScreen(
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val minute = minutely()
+    val sending = vm.sending.collectAsStateWithLifecycle()
     val now = ServerClock.now()
     val date = OfflineDay.sgtDate(now)
     val state = remember(held, date, minute) { held.withoutEarlierDay(now) }
@@ -399,9 +401,9 @@ internal fun MainScreen(
                                         old,
                                         failed = failed,
                                         vm::signal,
-                                        state.signalling,
+                                        target = state.target,
+                                        sending = sending,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
-                                        onStep = vm::step,
                                         coming = shownCard.takeIf { leaving },
                                     )
                                 }

@@ -111,17 +111,26 @@ offer another journey. Exercise these boundaries in
 [leave.ts](../../apps/api/src/answer/leave.ts) can actually reach.
 Order by leave time and require arrival to move in the same direction.
 For a change use the first bus. Identify the selected departure by
-its ID. A headway estimate's midpoint on a card differs from the
-start of the same window in the choices.
+its ID. Keep the recommendation's displayed time on its comparison
+row even when its ID refers to the start of an estimated window.
 
 Earlier stops at the first catchable bus. Later can reach a room up
 to 20 minutes late, or leave up to an hour after the best option for
 other trips. Once the leave time passes, Later may still help. The
-choices disappear when the rider is waiting or is riding.
+choices disappear when riding. Riders who chose a bus can still
+reopen the list while waiting at the stop.
 
+`card.compare` lists every bus in one order, including the one shown.
+Opening it leaves the plan alone. Choosing a row sends that row’s `to`
+back as a step. The recommended row’s `to` is null, which clears the
+choice. `choice` and `reset` say a saved choice is in force, also when its
+bus is now the recommended one, so the rider can always undo it. The
+limits above are for offering a bus: a chosen one stays past them while
+it can still be caught.
 A step saves a target by trip key and clears the old plan. This applies
 to Home (`place:_home`), a favourite (`place:<key>`) and a requested destination (`to:<code>`)
-as well as a class. Estimates align around the chosen bus. If the feed
+as well as a class. Keep the offered window when it still exists.
+Otherwise align estimates around the chosen bus. If the feed
 loses it, look for the same service at the same stop. The choice lapses
 when it predates what the rider can still catch. Check
 [step.test.js](../../apps/api/test/step.test.js) with a moving clock.
@@ -194,7 +203,7 @@ account, keyed by user ID. The day ends at Singapore midnight. The
 with planned items, for specific places or destinations and when a
 home is set during rest hours. The object stores signals, plans, steps,
 revisions and the pending watch. It bounds these at 32 trip records,
-40 plans, 20 steps and 64 revision entries.
+40 plans, 20 chosen buses and 64 revision entries.
 
 - A card request reads the day, computes an answer and saves derived
   changes together under `waitUntil`. A slow or unreachable object

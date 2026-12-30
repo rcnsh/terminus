@@ -78,6 +78,8 @@ export interface Answer {
   boarding?: Boarding;
   boardBy?: string;
   steps?: import('./answer/step.ts').Steps | null;
+  choices?: import('./answer/step.ts').Choices;
+  primaryDetail?: string;
   bus?: BusLeg | null;
   altBus?: BusLeg | null;
   foot?: { s: number; why: string | null };

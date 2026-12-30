@@ -7,6 +7,7 @@ object Spoken {
         error: String?,
         now: Long,
         withHead: Boolean = true,
+        withComparison: Boolean = false,
         clock: (Long) -> String,
     ): String {
         if (!paired) return L.s(DeviceKind.word(R.string.a11y_not_paired))
@@ -31,6 +32,9 @@ object Spoken {
                 doubt,
             )
         }
+        val comparing = withComparison && answer.card?.compare != null
+        val status = if (withComparison && !old) answer.journeyStatus()?.let { L.s(it) } else null
+        val quality = status ?: answer.qualityText
         if (answer.isClassPlan && !old) {
             return sentences(
                 answer.phaseText,
@@ -39,8 +43,25 @@ object Spoken {
                 },
                 answer.leaveHeadline(now),
                 answer.catchLine,
-                answer.goNowLine,
-                answer.qualityText,
+                answer.goNowLine.takeUnless { comparing },
+                quality,
+                doubt,
+            )
+        }
+        val journey = answer.card?.journey
+        if (!old && answer.choseBus && journey?.bus != null) {
+            return sentences(
+                answer.phaseText?.takeIf { withHead },
+                journey.text.title.takeIf { withHead },
+                answer.leaveText(now),
+                journey.text.walk,
+                journey.change?.let {
+                    it.changeText + " · " + L.s(R.string.compare_transfer, it.bus.svc + " " + it.bus.board, it.bus.stop)
+                },
+                journey.text.walkEnd,
+                journey.text.arrive,
+                journey.text.arriveWhere,
+                quality,
                 doubt,
             )
         }
@@ -48,10 +69,14 @@ object Spoken {
             answer.phaseText?.takeIf { withHead && !(riding && old) },
             answer.destLabel?.takeIf { withHead }?.let { L.s(R.string.a11y_to, it) },
             if (answer.mode == "rest") answer.label else label(answer),
-            if (old) L.s(R.string.a11y_old) else answer.detail,
+            when {
+                old -> L.s(R.string.a11y_old)
+                comparing -> answer.card.primaryDetail ?: answer.detail
+                else -> answer.detail
+            },
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
-            answer.qualityText?.takeIf { !old },
+            quality.takeIf { !old },
             doubt,
         )
     }
@@ -65,7 +90,8 @@ object Spoken {
     fun countdown(answer: NextAnswer, now: Long): String? {
         val leave = answer.leaveAtMs?.takeIf { it > now && answer.card?.phase != "waiting" }
         if (leave != null) return L.s(R.string.a11y_leave_in, minutes((leave - now) / 1000))
-        val departs = answer.departsAtMs?.takeIf { it > now } ?: return null
+        val board = if (answer.choseBus) answer.card?.journey?.boardAtMs else answer.departsAtMs
+        val departs = board?.takeIf { it > now } ?: return null
         return L.s(R.string.a11y_leaves_in, minutes((departs - now) / 1000))
     }
 

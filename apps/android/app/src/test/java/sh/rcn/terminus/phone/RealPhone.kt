@@ -171,7 +171,7 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
     }
 
     fun press(a: CardAction) {
-        if (vm.state.value.signalling) return
+        if (vm.sending.value != null) return
         val b = signals()
         val inList = a.id == "skipped" && screen?.contains(a.trip) == true
         vm.signal(a)

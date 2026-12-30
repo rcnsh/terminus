@@ -30,7 +30,20 @@ enum Spoken {
                 },
                 a.leaveHeadline(now: now),
                 a.card?.catchLine,
-                a.card?.goNow,
+                a.card?.compare == nil ? a.card?.goNow : nil,
+                sure
+            )
+        }
+        if !old, a.choseBus, let j = a.card?.journey, j.bus != nil {
+            return sentences(
+                withHead ? a.card?.phaseText : nil,
+                withHead ? j.title : nil,
+                a.leaveText(now: now),
+                j.walkText,
+                j.change.map { "\($0.changeText) · \(L("Bus %@ from %@", $0.bus.svc, $0.stop)) \($0.bus.board)" },
+                j.walkEndText,
+                j.arriveText,
+                j.arriveWhere,
                 sure
             )
         }
@@ -43,7 +56,7 @@ enum Spoken {
             withHead && !(old && a.phase == "riding") ? a.card?.phaseText : nil,
             withHead ? a.dest.map { L("To %@", $0.label) } : nil,
             head,
-            old ? L("These times are old") : a.detail,
+            old ? L("These times are old") : a.saidDetail,
             old ? nil : a.leaveText(now: now),
             old || a.card?.ride != nil ? nil : a.timing?.text,
             old ? nil : sure
@@ -54,7 +67,7 @@ enum Spoken {
         if let leave = a.leaveAt, leave > now, a.phase != "waiting" {
             return L("Leave in %@", minutes(leave.timeIntervalSince(now)))
         }
-        guard let departs = a.departure, departs > now else { return nil }
+        guard let departs = a.choseBus ? a.card?.journey?.boardDate : a.departure, departs > now else { return nil }
         return L("Leaves in %@", minutes(departs.timeIntervalSince(now)))
     }
 

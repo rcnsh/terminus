@@ -44,7 +44,7 @@ final class WatchModel {
     private var waitingCode: WatchHandoff.Code?
     private(set) var pairError: String?
     private var session = 0
-    private var placeSteps: [String: Int] = [:]
+    private var placeChoices: [String: Int] = [:]
     private(set) var lang = Lang.pref
 
     init() {
@@ -106,15 +106,15 @@ final class WatchModel {
                 handle(error, token: token, gen: gen, on: v)
             }
         case .place(let key, _):
-            let steps = placeSteps[key]
+            let choices = placeChoices[key]
             do {
                 let a = try await Api(token: token).next(.place(key: key), lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                guard gen == session, steps == placeSteps[key] else { return }
+                guard gen == session, choices == placeChoices[key] else { return }
                 placeAnswers[key] = a
                 if view == v { error = nil }
             } catch {
                 let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
-                if gen == session, steps == placeSteps[key], !cancelled { placeAnswers[key]?.refreshFailed = true }
+                if gen == session, choices == placeChoices[key], !cancelled { placeAnswers[key]?.refreshFailed = true }
                 handle(error, token: token, gen: gen, on: v)
             }
         }
@@ -157,7 +157,7 @@ final class WatchModel {
         }
     }
 
-    func step(_ s: Step, to: StepTarget?) {
+    func choose(_ to: StepTarget?, trip: String) {
         guard let token = TokenStore.read(), !signalling else { return }
         signalling = true
         error = nil
@@ -167,10 +167,10 @@ final class WatchModel {
             defer { if gen == session { signalling = false } }
             let loc = WidgetStore.location
             do {
-                let a = try await Api(token: token).step(trip: s.trip, to: to, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
+                let a = try await Api(token: token).step(trip: trip, to: to, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
-                if case .place(let key, _) = v, s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") {
-                    placeSteps[key, default: 0] += 1
+                if case .place(let key, _) = v, trip.hasPrefix("place:") || trip.hasPrefix("to:") {
+                    placeChoices[key, default: 0] += 1
                     placeAnswers[key] = a
                 } else {
                     WidgetStore.pressCards += 1
