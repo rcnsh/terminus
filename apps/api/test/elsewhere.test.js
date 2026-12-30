@@ -241,10 +241,11 @@ test('neighbouring rooms with missing or identical coordinates do not detour to 
   assert.equal(counts.shuttle, 0);
 });
 
-test('a distant venue outside the walking data does not make a local walk', async () => {
-  const { next } = await rider();
-  const a = await next('from=BTCH18&to=DUKENUS');
-  assert.equal(a.label, 'No walking route here');
+test('a venue outside the network is no destination, and a nearby hall still makes a local walk', async () => {
+  const { next, get } = await rider();
+  const outside = await get('from=BTCH18&to=DUKENUS');
+  assert.equal(outside.status, 400);
+  assert.equal((await outside.json()).error, 'choose a destination');
   const hall = await next('from=BTCH18&to=BTCH20');
   assert.ok(hall.foot.s > 0 && hall.foot.s < 300);
   assert.equal(hall.card.walkTo, null);
