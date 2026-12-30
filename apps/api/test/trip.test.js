@@ -358,6 +358,29 @@ test('/api/me/day: the next class planned from where the device is, as the card 
   );
 });
 
+for (const first of ['Today', 'the card'])
+  test(`a plan saved at home, then asked by KR MRT: Today and the card name the same bus, ${first} asked first`, async () => {
+    const t = await setup();
+    const home = await t.next(t.phone, atStop('PGP'));
+    const saved = (await loadDay(t.env, userOf(t.env), Date.now())).plans[FIRST];
+    assert.deepEqual([saved.svc, saved.stopCode, saved.located], [home.leave.svc, 'PGP', true]);
+    t.clock(FROZEN_NOW + 5 * 60_000);
+    const byKrMrt = '?lat=1.2950&lon=103.7846&acc=10';
+    const row = async () => (await (await t.call(`/api/me/day${byKrMrt}`, { token: t.phone })).json()).items[0];
+    const card = () => t.next(t.phone, byKrMrt);
+    const asked = { today: null, now: null };
+    if (first === 'Today') asked.today = await row();
+    asked.now = await card();
+    asked.today ??= await row();
+    const { today, now } = asked;
+    assert.notEqual(now.leave.stopCode, 'PGP', 'the rider moved: the card plans from where they are');
+    assert.deepEqual(
+      [today.leave.svc, today.leave.stopCode, today.leave.at],
+      [now.leave.svc, now.leave.stopCode, now.leave.at],
+      'Today names the card’s bus',
+    );
+  });
+
 test('/api/me/day: with no home stop, the next class is planned from where the device is', async () => {
   const { phone, call, next } = await setup({ manual: PROFILE.manual });
   const unlocated = await (await call('/api/me/day', { token: phone })).json();

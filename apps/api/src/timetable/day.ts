@@ -6,6 +6,7 @@ import {
   LATE_GRACE_MIN,
   type Profile,
   classKey,
+  classStartMs,
   classesOn,
   endOf,
   homeAfter,
@@ -14,15 +15,19 @@ import {
   timingFor,
 } from './profile.ts';
 import type { TimetableClass } from './nusmods.ts';
-import { TTL, sgt } from '../config.ts';
+import { TTL, WALK, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { type Dest, planTiming, tripAnswer } from '../answer/next.ts';
+import { type Dest, boardingChoice, planTiming, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
-import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
-import { ASSUME_MS, lastSeenAt, rideNow, takenAsGoneMs } from '../answer/phase.ts';
+import { type DayRecord, type Plan, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
+import { type At, WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
+import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
+import { shortDigest } from '../http.ts';
+import { edgeCache, inBackground } from '../timing.ts';
+import { paceSpeed } from '../answer/walk.ts';
 import { m } from '../i18n.ts';
 
 export type DayStatus = 'done' | 'now' | 'next' | 'later';
@@ -55,6 +60,48 @@ export interface DayPlan {
   note: string | null;
 }
 
+type RevisedRoute = { bus: Plan } | { walk: Leave; walkAllS: number; bestBusS: number | null };
+
+async function revisedRoute(ctx: ExecutionContext, nowMs: number, inputs: unknown[], here: At) {
+  if (typeof caches === 'undefined' || here.lat === null || here.lon === null) return null;
+  const cache = edgeCache();
+  const scope = await shortDigest(JSON.stringify(inputs), 32);
+  const x = Math.round(here.lon * 10_000);
+  const y = Math.round(here.lat * 10_000);
+  const cell = (dx: number, dy: number) => shortDigest(`${scope}/${x + dx}/${y + dy}`, 32);
+  const origin = await cell(0, 0);
+  const exact = new Request(`https://terminus.internal/route/${origin}`);
+  const shared = new Request(`https://terminus.internal/route/${scope}`);
+  const read = (request: Request) =>
+    cache
+      .match(request)
+      .then((r) => r?.json<RevisedRoute & { origin: string }>())
+      .catch(() => undefined);
+  const copy = (await read(exact)) ?? (await read(shared));
+  async function proximity(from: string): Promise<'nearby' | 'elsewhere'> {
+    if (from === origin) return 'nearby';
+    const offsets = [-1, 0, 1];
+    const cells = offsets.flatMap((dx) => offsets.filter((dy) => dx || dy).map((dy) => cell(dx, dy)));
+    return (await Promise.all(cells)).includes(from) ? 'nearby' : 'elsewhere';
+  }
+  return {
+    copy,
+    proximity: copy && 'bus' in copy ? await proximity(copy.origin) : undefined,
+    keep(revised: RevisedRoute) {
+      const leave = 'bus' in revised ? revised.bus.leave : revised.walk.at;
+      if (!leave) return;
+      const until = Date.parse(leave) - WAIT_EARLY_MS;
+      const seconds = Math.min(TTL.staleMaxS, Math.floor((until - nowMs) / 1000));
+      if (seconds <= 0) return;
+      const body = JSON.stringify({ ...revised, origin });
+      for (const key of [exact, shared]) {
+        const response = new Response(body, { headers: { 'cache-control': `max-age=${seconds}` } });
+        ctx.waitUntil(inBackground(() => cache.put(key, response)).catch(() => {}));
+      }
+    },
+  };
+}
+
 export async function dayPlan(
   env: Env,
   ctx: ExecutionContext,
@@ -63,7 +110,8 @@ export async function dayPlan(
   profile: Profile,
   day: DayRecord | null,
   h12: boolean,
-  here: { lat: number | null; lon: number | null } = { lat: null, lon: null },
+  here: At,
+  userId: string,
 ): Promise<DayPlan> {
   const idx = indexGraph(GRAPH);
   const name = (code: string | null) => (code ? (idx.byCode.get(code)?.name ?? code) : null);
@@ -121,47 +169,73 @@ export async function dayPlan(
     };
     const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue };
     const plan = status === 'next' ? day?.plans?.[key] : undefined;
-    if (plan?.board && plan.seen && nowMs >= Date.parse(plan.board) + ASSUME_MS) {
-      pending.push(
-        rideNow(plan, here, nowMs).then((on) => {
-          if (on === null) return planLeave();
-          const { b } = on;
-          if (on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };
-          else {
-            const c = b.change!;
-            item.line = m().svcAtStop(c.svc, c.board ? m().approx(clockAt(Date.parse(c.board), h12)) : null, c.stop);
-          }
-        }),
-      );
-    } else if (plan?.board && plan.leave && nowMs < takenAsGoneMs({ ...plan, board: plan.board })) {
-      item.leave = leaveOf(plan);
-      if (plan.missed) item.timing = planTiming(dest, plan, nowMs, h12, profile);
-    } else pending.push(planLeave());
+    const step = day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined;
+    const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
+    if (status === 'next') pending.push(nextRow().catch(failed));
+    else if (status === 'later' && from) pending.push(laterRow().catch(failed));
     items.push(item);
     prev = c;
 
-    async function planLeave(): Promise<void> {
-      if (!((status === 'next' || status === 'later') && (from || (status === 'next' && lastSeenAt(here, plan).lat !== null)))) return;
-      const [setOff, ask] = status === 'next' ? [lastSeenAt(here, plan), quiet] : [{ lat: null, lon: null }, quietLater];
-      await tripAnswer(
-        env,
-        ctx,
+    async function nextRow(): Promise<void> {
+      const speedMs = paceSpeed(profile.walkPace);
+      const choice = (bus: Plan) => boardingChoice(nowMs, profile, dest, here, bus, step);
+      const early = plan?.leave && Date.parse(plan.leave) - nowMs > WAIT_EARLY_MS;
+      const current = early && plan.located && here.lat !== null ? choice(plan) : undefined;
+      const revised =
+        current !== undefined && plan && boardingChanged(plan, current)
+          ? await revisedRoute(ctx, nowMs, [userId, profile, day, key, current.candidates], here)
+          : null;
+      const copy = revised?.copy;
+      if (
+        copy &&
+        'walk' in copy &&
+        current?.walkAllS != null &&
+        !changedByMoreThan(copy.walkAllS, current.walkAllS, WALK.boardBufferS / 2) &&
+        !changedByMoreThan(copy.bestBusS, current.bestBusS, WALK.boardBufferS)
+      ) {
+        item.leave = copy.walk;
+        item.timing = timingFor(isoSeconds(nowMs + current.walkAllS * 1000), c, 0, nowMs, h12);
+        return;
+      }
+      const j = await judgeTrip(
+        {
+          at: here,
+          stored: copy && 'bus' in copy ? copy.bus : plan,
+          revised: revised?.proximity,
+          to: c.to,
+          classAtMs: classStartMs(c, nowMs),
+          home: null,
+          speedMs,
+          boardingChoice: (bus) => (bus === plan && current !== undefined ? current : choice(bus)),
+          search: (setOff) => tripAnswer(env, ctx, nowMs, quiet, profile, dest, setOff, places, h12, step),
+        },
         nowMs,
-        ask,
-        profile,
-        dest,
-        setOff,
-        places,
-        h12,
-        day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined,
-      )
-        .then((a) => {
-          item.leave = a.leave ?? null;
-          const l = item.leave;
-          item.timing =
-            status === 'later' && a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : (a.timing ?? null);
-        })
-        .catch((e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e));
+      );
+      if (j.remember?.located && !j.remember.seen) revised?.keep({ bus: j.remember });
+      if (j.is === 'aboard') {
+        const { b } = j.on;
+        if (j.on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };
+        else {
+          const second = b.change!;
+          item.line = m().svcAtStop(second.svc, second.board ? m().approx(clockAt(Date.parse(second.board), h12)) : null, second.stop);
+        }
+      } else if (j.is === 'planned' && j.kept && j.bus) {
+        item.leave = leaveOf(j.bus);
+        if (j.bus.missed) item.timing = planTiming(dest, j.bus, nowMs, h12, profile);
+      } else if (from || lastSeenAt(here, plan).lat !== null) {
+        const a = await j.fresh();
+        if (a.foot && a.leave && !a.leave.svc && current?.walkAllS != null)
+          revised?.keep({ walk: a.leave, walkAllS: current.walkAllS, bestBusS: current.bestBusS });
+        item.leave = a.leave ?? null;
+        item.timing = a.timing ?? null;
+      }
+    }
+
+    async function laterRow(): Promise<void> {
+      const a = await tripAnswer(env, ctx, nowMs, quietLater, profile, dest, { lat: null, lon: null }, places, h12, step);
+      item.leave = a.leave ?? null;
+      const l = item.leave;
+      item.timing = a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : null;
     }
   }
   if (prev && homeStop && !state.skipped.has(`home:${endOf(prev)}`))

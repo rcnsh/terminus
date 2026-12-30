@@ -143,15 +143,37 @@ choose a later bus.
   profile's usual hours are shorter. [next.ts](../../apps/api/src/answer/next.ts)
   also considers whether an evening location is still on campus.
 
-[dayPlan](../../apps/api/src/timetable/day.ts) builds Today. It can
-use a known ride or plan for the next class. Otherwise only the next
-class uses the current location. Later ones use the expected origin
+[dayPlan](../../apps/api/src/timetable/day.ts) builds Today. The next
+class is [judged as the card judges it](trips.md), from what the day
+remembers. A known ride or a plan that still fits needs no board.
+Today checks whether the boarding stop is still a candidate and the
+walk to it has changed by no more than the boarding buffer. For a direct
+bus it compares the estimated times from competing stops and the cost
+of walking all the way separately. If the rider is at the
+chosen stop and it still looks quickest, small changes to the estimates
+do not matter. A change of leader, a material change in the estimates
+or a fix away from the stop of an unlocated plan prompts a new search
+unless the card would keep that bus. A change in live arrivals alone
+can still go unnoticed until the card checks the boards.
+
+When Today replans after a move, the edge can reuse the bus or walking
+answer for up to five minutes for the same account, profile, day record,
+trip and set of candidate stops while the estimates still fit. Today checks
+the rounded location first, then the last decision for those stops.
+The location key is hashed so fixes on opposite sides of a stop boundary
+can keep different answers without storing coordinates. A bus chosen
+at the same location or a neighbouring one tolerates more drift in
+competing estimates. Farther away the walk to its stop must still fit
+within half the boarding buffer. Reuse stops fifteen minutes before leaving.
+
+Later classes ignore the current location. They use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
 same [gate](feeds.md) as the card. A ride reads no board. A failed leave
 calculation leaves the row visible. The whole list can be reused within
 the same minute for the same account, profile, day record, clock,
-preferences, rough location and language. This is separate from the two-minute allowance
-for an individual later board.
+preferences, location and language. With a saved plan, the cache uses
+the same four decimal places as the card. Otherwise it uses three.
+This is separate from the two-minute allowance for an individual later board.
 
 These background calculations don't count as separate
 answers in analytics. Run [day-feed](../../apps/api/test/day-feed.test.js)
