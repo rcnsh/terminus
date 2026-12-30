@@ -161,6 +161,7 @@ import sh.rcn.terminus.searchBuses
 @Composable
 internal fun BusesScreen(
     vm: BusesViewModel,
+    main: MainViewModel,
     insets: PaddingValues,
     previousTab: Tab?,
     pins: List<String>,
@@ -178,21 +179,29 @@ internal fun BusesScreen(
     val takesBack = state.stack.isNotEmpty() && !state.onPageFrom(previousTab)
     val bar = insets.calculateTopPadding()
     val pane = Modifier.fillMaxSize().padding(bottom = insets.calculateBottomPadding())
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by key(state.homeId) { rememberSaveable { mutableStateOf("") } }
     LaunchedEffect(Unit) { if (state.onPageFrom(previousTab)) query = "" }
     val wide = windowWidth() == Width.Wide
+    val nearbyActive = state.section == BusSection.Nearby && query.isBlank() && (wide || state.stack.isEmpty()) && LocalTabCurrent.current
+    val location = rememberNearbyLocation(main, nearbyActive)
     val open = (state.stack.lastOrNull() as? BusRoute.Stop)?.code?.takeIf { wide }
     SideEffect { vm.openStop = open }
     val focus = LocalFocusManager.current
-    LaunchedEffect(state.stack.lastOrNull()) { if (wide) focus.clearFocus() }
+    LaunchedEffect(state.stack.lastOrNull(), state.homeId) { if (wide || state.homeId != 0) focus.clearFocus() }
     val scrolls = rememberPaneScrolls()
-    scrolls.keep(state.stack.mapIndexed { i, r -> pageKey(i + 1, r) }.toSet() + HOME)
+    val homeKey = "home:${state.homeId}"
+    scrolls.keep(state.stack.mapIndexed { i, r -> pageKey(i + 1, r) }.toSet() + homeKey)
     val route: @Composable (BusRoute) -> Unit = { top ->
         Keeps(scrolls, pageKey(LocalPageDepth.current, top)) {
             when (top) {
                 is BusRoute.Stop -> StopRoute(state, vm, top.code, pins, pinsKnown, onPin, bar)
                 is BusRoute.Line -> LineRoute(state, vm, top, onShowOnMap, bar)
             }
+        }
+    }
+    val home: @Composable (BusRoute?, () -> Unit) -> Unit = { chosen, onPicked ->
+        Keeps(scrolls, homeKey) {
+            Home(state, vm, main, location, nearbyActive, query, { query = it }, pins, pinsKnown, onPin, bar, onPicked, chosen)
         }
     }
     var picked by rememberSaveable { mutableStateOf(false) }
@@ -209,9 +218,7 @@ internal fun BusesScreen(
             }
         }
         PageStack(state.stack, onBack = vm::back, pane, takesBack) { top ->
-            if (top == null)
-                Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar, onPicked = { picked = true }) }
-            else route(top)
+            if (top == null) home(null) { picked = true } else route(top)
         }
         return
     }
@@ -221,20 +228,7 @@ internal fun BusesScreen(
     Row(pane) {
         Box(Modifier.width(Widths.PANE.dp).fillMaxHeight()) {
             CompositionLocalProvider(LocalSkyPane provides list) {
-                Keeps(scrolls, HOME) {
-                    Home(
-                        state,
-                        vm,
-                        query,
-                        { query = it },
-                        pins,
-                        pinsKnown,
-                        onPin,
-                        bar,
-                        onPicked = { query = "" },
-                        chosen = state.stack.lastOrNull(),
-                    )
-                }
+                home(state.stack.lastOrNull()) { query = "" }
             }
         }
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -249,8 +243,6 @@ internal fun BusesScreen(
         focus.clearFocus()
     }
 }
-
-private const val HOME = "home"
 
 private fun pageKey(depth: Int, route: BusRoute) = "$depth:$route"
 
@@ -301,6 +293,9 @@ internal fun ticking(time: () -> Long = ServerClock::now): Long {
 private fun Home(
     state: BusesUi,
     vm: BusesViewModel,
+    main: MainViewModel,
+    location: LocationAsk?,
+    nearbyActive: Boolean,
     query: String,
     onQuery: (String) -> Unit,
     pins: List<String>,
@@ -317,7 +312,14 @@ private fun Home(
     }
     BackHandler(enabled = query.isNotEmpty() && state.stack.isEmpty() && LocalTabCurrent.current, onBack = clear)
     val pinned = Pins.shown(pins, vm.pinLimit)
-    if (state.campus != null && pinsKnown && state.out.values.any { it != null } && pinned.all { it in state.pinned })
+    val near = state.section == BusSection.Nearby
+    val services = state.section == BusSection.Services
+    val rider by main.state.collectAsStateWithLifecycle()
+    if (
+        !near &&
+            state.campus != null &&
+            (if (services) state.out.values.any { it != null } else pinsKnown && pinned.all { it in state.pinned })
+    )
         WhenDrawn(Seen(Wait.TabSwitch, Tab.Buses.name))
     val pager = remember(pinned) { PagerState(vm.pinPage(pinned)) { pinned.size + 1 } }
     LaunchedEffect(pager) {
@@ -328,11 +330,11 @@ private fun Home(
     val phase = skyPhase()
     val scroll = rememberPaneScroll()
     BusPull(
-        showing?.let { pinLivery(state, it) },
+        if (near) rider.nearby?.firstOrNull()?.board?.firstOrNull()?.color?.let(::parseColor) else showing?.let { pinLivery(state, it) },
         ::hillScene,
-        enabled = query.isBlank(),
-        onRefresh = { vm.pullPinned(showing, around) },
-        nextUpdateAt = { showing?.let(vm::pinNextAt) },
+        enabled = query.isBlank() && !services,
+        onRefresh = { if (near) main.pullNearby() else vm.pullPinned(showing, around) },
+        nextUpdateAt = { if (near) null else showing?.let(vm::pinNextAt) },
     ) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -351,17 +353,50 @@ private fun Home(
                     }
                     return@Column
                 }
-                Refreshing(pinned, pager.settledPage, next = { vm.pinsTimedAt = it }) { vm.refreshPinned(around) }
-                LinesPolling(vm)
-                Column(Modifier.column().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    Label(stringResource(R.string.buses_pinned), Modifier.padding(top = 16.dp, bottom = 4.dp))
-                    when {
-                        !pinsKnown -> PinnedSkeleton()
-                        pinned.isEmpty() -> NoPins()
-                        else -> PinnedCard(state, vm, pinned, pager, pins, onPin, (chosen as? BusRoute.Stop)?.code)
+                Column(Modifier.column().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                    Segmented(
+                        listOf(
+                            stringResource(R.string.chip_nearby),
+                            stringResource(R.string.buses_pinned),
+                            stringResource(R.string.buses_group_services),
+                        ),
+                        state.section.ordinal,
+                        Modifier.padding(vertical = 12.dp),
+                    ) {
+                        focus.clearFocus()
+                        vm.section(BusSection.entries[it])
                     }
-                    Label(stringResource(R.string.buses_group_services), Modifier.padding(top = 24.dp, bottom = 8.dp))
-                    Services(state, (chosen as? BusRoute.Line)?.svc) { vm.show(BusRoute.Line(it, null)) }
+                    val selected = (chosen as? BusRoute.Stop)?.code
+                    when (state.section) {
+                        BusSection.Nearby ->
+                            NearbyBoards(
+                                rider,
+                                main,
+                                location,
+                                NearbyActions(
+                                    pins,
+                                    pinsKnown,
+                                    vm.pinLimit,
+                                    onPin,
+                                    { vm.show(BusRoute.Stop(it)) },
+                                    { svc, stop -> vm.show(BusRoute.Line(svc, stop)) },
+                                ),
+                                selected,
+                                nearbyActive,
+                            )
+                        BusSection.Pinned -> {
+                            Refreshing(pinned, pager.settledPage, next = { vm.pinsTimedAt = it }) { vm.refreshPinned(around) }
+                            when {
+                                !pinsKnown -> PinnedSkeleton()
+                                pinned.isEmpty() -> NoPins()
+                                else -> PinnedCard(state, vm, pinned, pager, pins, onPin, selected)
+                            }
+                        }
+                        BusSection.Services -> {
+                            LinesPolling(vm)
+                            Services(state, (chosen as? BusRoute.Line)?.svc) { vm.show(BusRoute.Line(it, null)) }
+                        }
+                    }
                 }
             }
             StatusStrip(phase, top, scroll)

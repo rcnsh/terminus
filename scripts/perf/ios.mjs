@@ -68,8 +68,7 @@ const NAMES = {
   'P3.old': 'relaunch to a card on screen, the kept one 20 min old',
   'P3b.old': 'relaunch to a fresh card, the kept one 20 min old',
   'P3b.known': 'relaunch to a fresh card, the last fix over a minute old',
-  'P4.nearby': 'open Nearby',
-  'P4.stops': 'open Stops',
+  'P4.nearby': 'open Buses',
   'P4.settings': 'open Settings',
   'P4.now': 'back to Now',
   P5: 'map first frame (route lines)',
@@ -333,7 +332,7 @@ class Bench {
 
   async openToTap(classInMin) {
     await this.openSignedIn(classInMin);
-    await this.handOver(button('Nearby'));
+    await this.handOver(button('Buses'));
   }
 
   async launchTimes(since) {
@@ -457,7 +456,7 @@ const tabs = {
     await b.signIn();
     if (b.temp === 'cold') return;
     await tabs.once(b.as('cold'));
-    await b.handOver(button('Nearby'));
+    await b.handOver(button('Buses'));
     await b.tap(button('Next'));
   },
   async once(b) {
@@ -469,18 +468,17 @@ const tabs = {
     }
     const go = (tab, label) => (cold ? b.signalled(`tab-${tab}`) : b.tap(button(label)));
     const visit = async (tab, label) => b.took(await b.phone.mark(`tab_switch_${tab}`, await go(tab, label)));
-    const nearby = await go('nearby', 'Nearby');
-    const taken = { 'P4.nearby': await b.took(await b.phone.mark('tab_switch_nearby', nearby)) };
+    const nearby = await go('buses', 'Buses');
+    const taken = { 'P4.nearby': await b.took(await b.phone.mark('tab_switch_buses', nearby)) };
     if (cold) await b.checkFix(nearby);
     if (b.fix) {
-      taken['P4.stops'] = await visit('buses', 'Stops');
       taken['P4.settings'] = await visit('settings', 'Settings');
       if (!cold) Object.assign(taken, await savePace(b));
     }
     taken['P4.now'] = await visit('now', 'Now');
     if (!b.fix) return taken;
     if (cold) {
-      await b.handOver(button('Nearby'));
+      await b.handOver(button('Buses'));
       await b.tapUntil(button('Settings'), 'tab_switch_settings');
       Object.assign(taken, await savePace(b));
       await b.tapUntil(button('Now'), 'tab_switch_now');

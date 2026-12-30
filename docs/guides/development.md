@@ -135,7 +135,7 @@ dark mode. The banner, `hero.html`, follows the system colour scheme, and
 the link previews, `banner.html` and `social.html`, have one look. Regenerate in order from
 the root.
 
-1. `node docs/readme/shots.mjs` captures Now, Stops and the map under the
+1. `node docs/readme/shots.mjs` captures Now, Buses and the map under the
    stub. For morning shots set `STUB_NOW` and `SHOTS_AT` to
    `2026-10-09T01:26:00Z` and `CLASS_IN_MIN=34`.
 2. `node docs/readme/hero.mjs` and `sh docs/readme/features.sh` compose

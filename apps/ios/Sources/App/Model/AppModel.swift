@@ -189,7 +189,6 @@ final class AppModel {
         }
     }
 
-    var openBuses: [BusRoute]?
     var tab: MainTabs.Tab = .now {
         didSet {
             guard tab != oldValue else { return }
@@ -456,7 +455,6 @@ final class AppModel {
         checkKeptTicket = false
         todayState.forgetAccount()
         KeptDay.forgetAccount()
-        openBuses = nil
         answers = [:]
         letCardGo?.cancel()
         leavingCard = nil
@@ -592,9 +590,13 @@ final class AppModel {
         }
     }
 
-    func showInBuses(_ pages: [BusRoute]) {
-        openBuses = pages
-        NotificationCenter.default.post(name: .openTab, object: MainTabs.Tab.buses)
+    func showInBuses(_ pages: [BusRoute], section: BusSection = .pinned) {
+        let buses = BusesModel.shared
+        buses.sync()
+        buses.section = section
+        buses.path = pages
+        buses.homeID += 1
+        tab = .buses
     }
 
     func removeAdded(_ a: Added) {

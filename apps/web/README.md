@@ -26,7 +26,7 @@ report reasons and sky hours aligned with their sources.
 | --- | --- |
 | [Landing](public/index.html) | Install and download |
 | [Account](public/account) | Start page, setup, timetable import, home, places, pairing and widget preview |
-| [App](public/app) | Installable web app with five tabs |
+| [App](public/app) | Installable web app with four tabs |
 | [Pair](public/pair) | Open the app from a QR code or show its code |
 | [Privacy](public/privacy) | Summary and [full policy](public/privacy/policy), each with a Chinese copy |
 | [Status](public/status) | Feed availability and recent outages |
@@ -47,12 +47,11 @@ to the original tab and replace it if another tab wins. Cover both in
 | Tab | Fragment | Entry point |
 | --- | --- | --- |
 | Now | `#now` or default | [Card](public/account/preview.js) and Today |
-| Nearby | `#nearby` | `NearbyArea` in app.js, with links into Stops |
-| Stops | `#buses` | [buses.js](public/app/buses.js) parses stop and line pages |
+| Buses | `#buses`, `#nearby` | [buses.js](public/app/buses.js) shows Nearby, Pinned and Services and parses stop and line pages |
 | Map | `#map` | [map.js](public/app/map.js) drives MapLibre in effects |
 | Settings | `#settings` | [Settings](public/account/settings.js) shared with Account |
 
-Stops, Map and Settings load on demand. Accept tab presses while
+Buses, Map and Settings load on demand. Accept tab presses while
 `/api/me` is in flight. Settings waits for identity before reading the
 profile. On a 401 stop the tabs before clearing the account. An iPhone
 Home Screen install has its own cookies, so it joins with a pairing code

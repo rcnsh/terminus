@@ -50,8 +50,7 @@ IT FOLLOWS YOUR TRIP
 ANYWHERE ON CAMPUS
 • Search any building, stop or room.
 • Favourites: pick a stop, building or room and it's saved. The stops your classes use come first.
-• Nearby: every bus at the stops around you, live, on both sides of the road.
-• Stops: what's coming at any stop, with a switch to the one across the road if there is one, and where a service's buses are along its line.
+• Buses shows live arrivals nearby and at pinned stops. Search for any stop or service, switch to the stop across the road or see where the buses are along a line.
 • The map: every route in its colour on a street map of campus. Pick a service to see its buses moving live; tap a stop for what's coming. Works offline after the first look.
 
 ALSO
@@ -115,8 +114,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 校园里哪里都能去
 • 搜索任何建筑、车站或教室。
 • 收藏：选一个车站、建筑或教室就能保存。你上课用到的车站排在最前面。
-• 附近：你周围各个车站的所有巴士，实时显示，马路两边的车站都有。
-• 车站：任何车站即将到站的车，有对面车站的可以切换过去看，以及一条线路的巴士现在开到哪里。
+• 在“巴士”中查看附近和已固定车站的实时到站时间。搜索车站或线路，切换到马路对面的车站，或查看线路上各辆巴士的位置。
 • 地图：校园街道地图上，每条路线用自己的颜色显示。选一条线路就能看它的巴士实时移动；点车站看即将到站的车。看过一次后离线也能用。
 
 还有
@@ -154,7 +152,7 @@ Sign-in required: off. Notes:
 ```
 There are no accounts and no sign-in. Tap "Start". Setup asks where you live and for a NUSMods timetable link; any public NUSMods share link works, or tap "I'll do this later" (or "Skip setup").
 
-terminus shows live arrival times for the NUS campus shuttle buses in Singapore, in Singapore time. Outside Singapore, Nearby shows the closest campus stop (and the one across the road, if there is one) with a very long walk. To see buses at any stop, search for it in the Stops tab (for example "COM3" or "UTown"). The shuttles run about 7:00 to 23:00 Singapore time (UTC+8) Monday to Saturday, and from about 9:00 on Sundays and public holidays, with fewer services at weekends; outside those hours the app says no buses are running.
+terminus shows live arrival times for the NUS campus shuttle buses in Singapore, in Singapore time. Outside Singapore, Nearby shows the closest campus stop (and the one across the road, if there is one) with a very long walk. To see buses at any stop, search for it in the Buses tab (for example "COM3" or "UTown"). The shuttles run about 7:00 to 23:00 Singapore time (UTC+8) Monday to Saturday, and from about 9:00 on Sundays and public holidays, with fewer services at weekends; outside those hours the app says no buses are running.
 
 Location is optional and only read while the app is open. "Pair with a code" is only for using the same timetable on a second device: the code comes from Settings > Devices > Add a device on the first one. Feedback and wrong-answer reports have an optional line for how to reach the sender.
 
@@ -179,7 +177,7 @@ They're the Play set's five, with its words and its look: each capture from `cap
 1. `1-leave-by.png` "Know when to leave for class": when to leave for the next class, counting down under the morning sky, and the trip below: the walk, then the R2 in its colour.
 2. `2-widget.png` "Your buses, on the home screen": Next bus + favourites over Buses near you (both medium), with the two nearest stops side by side.
 3. `3-map.png` "Every bus, live on the map": the campus map with A1 picked: its line, its three buses and its stops on the street map.
-4. `4-buses.png` "What's coming at your stop": the Stops tab with two pinned stops, COM 3 showing: each service's next three buses, live (an estimate marked "~"), and every line below.
+4. `4-buses.png` "What's coming at your stop": the Buses tab with two pinned stops, COM 3 showing: each service's next three buses, live (an estimate marked "~").
 5. `5-on-the-bus.png` "With you all the way": on the R2, with how far along the ride you are, the next stop and the arrival.
 
 The product page's header, `header.png` (3840×1646, under Header on the version page), and `search-results.png` (3840×2560, under Search Results), one each for both languages, as they have no words: the same landscape from golden hour to night, larger, without phones or words, since the App Store crops it to each screen and sets the app's name beside it. The search results' picture is the same strip with more sky. Where the slides ease from one hour to the next across each join, these spread their hours evenly across the picture, so no part of it changes faster than the rest. `node apps/ios/store/frame.mjs header` draws both.
@@ -192,4 +190,4 @@ How the captures are taken: `apps/ios/store/capture.sh` (on a Mac, with the iPho
 - The app is installed once, built into `build/store-dd`, before location is granted: a simulator that has never had the app ignores a grant for it, and every scene then shows the location card.
 - The status bar's time is set per scene with `simctl status_bar`, except the widgets' scene, which keeps the real time (simctl refuses any 00:MM).
 
-Other sets: `DEVICE=ipad` or `DEVICE=duo` on `capture.sh` writes `captures/<device>/` for the iPad 13" and the open iPhone Duo; `TURN=1` turns the device on its side first (the iPad's wide set; the open Duo is wide as it's held), and `PANES=1` says the app shows two panes, as on both, so the Stops scene opens COM 3 beside the list. On those two XCUITest's own screenshot comes out sideways or black, so with `SHOT_DISPLAY=<n>` the test leaves `<name>.ready` and waits while `capture.sh` takes `<name>.png` with simctl from that display (`simctl io <sim> enumerate` lists them) and `ROTATE=<degrees>` turns it upright. On the iPad choose Full-Screen Apps first (Settings, Multitasking & Gestures), or each shot shows a resize handle. They show Nearby in place of the home screen's widgets, which can't be laid out from a test there. `PORT` moves the stub (8791 unless set), so one on 8787 is left alone. `node apps/ios/store/frame.mjs --device ipad|duo|watch` frames them on the same strip, at App Store Connect's size for each: the iPad on its side at 2752×2064, the headline on one line, no iPhone keys or Dynamic Island and its camera in the middle of the long edge; the open Duo at 2853×2007, drawn as a foldable iPhone (its titanium band and keys, the fold down the middle, hinge notches) so the two sets don't look alike; the watch (`captures/watch`, taken by hand from the watch app on a simulator) at the Ultra's 422×514, in an Ultra's case under a headline alone. `frame.mjs` draws with headless Chromium: `CHROME` if set, else Playwright's download, else Google Chrome; the Chinese needs the system's PingFang SC and the status bar SF Pro, so it runs on a Mac.
+Other sets: `DEVICE=ipad` or `DEVICE=duo` on `capture.sh` writes `captures/<device>/` for the iPad 13" and the open iPhone Duo; `TURN=1` turns the device on its side first (the iPad's wide set; the open Duo is wide as it's held), and `PANES=1` says the app shows two panes, as on both, so the Buses scene opens COM 3 beside the list. On those two XCUITest's own screenshot comes out sideways or black, so with `SHOT_DISPLAY=<n>` the test leaves `<name>.ready` and waits while `capture.sh` takes `<name>.png` with simctl from that display (`simctl io <sim> enumerate` lists them) and `ROTATE=<degrees>` turns it upright. On the iPad choose Full-Screen Apps first (Settings, Multitasking & Gestures), or each shot shows a resize handle. They show Nearby in place of the home screen's widgets, which can't be laid out from a test there. `PORT` moves the stub (8791 unless set), so one on 8787 is left alone. `node apps/ios/store/frame.mjs --device ipad|duo|watch` frames them on the same strip, at App Store Connect's size for each: the iPad on its side at 2752×2064, the headline on one line, no iPhone keys or Dynamic Island and its camera in the middle of the long edge; the open Duo at 2853×2007, drawn as a foldable iPhone (its titanium band and keys, the fold down the middle, hinge notches) so the two sets don't look alike; the watch (`captures/watch`, taken by hand from the watch app on a simulator) at the Ultra's 422×514, in an Ultra's case under a headline alone. `frame.mjs` draws with headless Chromium: `CHROME` if set, else Playwright's download, else Google Chrome; the Chinese needs the system's PingFang SC and the status bar SF Pro, so it runs on a Mac.

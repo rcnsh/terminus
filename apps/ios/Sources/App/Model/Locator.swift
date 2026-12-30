@@ -77,6 +77,23 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     var known: CLLocation? { allowed ? Self.toSend(nil, last: manager.location) : nil }
 
     #if TERMINUS_APP
+        var forNearby: any PlaceSource {
+            guard let known, !Api.takesPlace(acc: known.acc) else { return self }
+            return BetterFix(locator: self)
+        }
+
+        private struct BetterFix: PlaceSource {
+            let locator: Locator
+
+            func now() async -> (known: CLLocation?, new: Task<CLLocation?, Never>?) {
+                (nil, Task { await locator.fix(maxAge: 0, wait: locator.longest) })
+            }
+
+            func graceFix() async -> CLLocation? { await locator.fix(maxAge: 0, wait: locator.grace) }
+
+            func soonFix() async -> CLLocation? { await graceFix() }
+        }
+
         func now() async -> (known: CLLocation?, new: Task<CLLocation?, Never>?) {
             let known = await logged { self.known }
             if !allowed || known.map({ Self.fresh($0.timestamp, maxAge: Self.freshS) }) == true { return (known, nil) }

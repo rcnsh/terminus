@@ -62,7 +62,7 @@ On Android, the web and the Mac (in a window of its own): every bus route in its
 
 To use one timetable on several devices, open **Settings**, then **Devices**, choose **Add a device** and type its code on the other one. Up to five devices and browsers can share it.
 
-It updates through the day and goes quiet in the evening. The Android and web apps have five tabs: **Now** (the card and your places), **Nearby** (every bus at the stops around you), **Stops** (your pinned stops, any stop's buses live, and each service's line), **Map** and **Settings**. The Mac's menu bar shows your next trip, Nearby and your places, with Map and Settings in their own windows.
+It updates through the day and goes quiet in the evening. The phone and web apps have four tabs, **Now** (the card and your places), **Buses** (nearby arrivals, pinned stops and a search for any stop or service), **Map** and **Settings**. The Mac's menu bar shows your next trip, Nearby and your places, with Map and Settings in their own windows.
 
 <details>
 <summary><b>Installing outside the app stores</b></summary>

@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+enum BusSection: Int, CaseIterable { case nearby, pinned, services }
+
 enum BusPinsState { case loading, ready, failed }
 
 enum LineFailure {
@@ -49,6 +51,8 @@ final class BusesModel {
     @ObservationIgnored private var pinSaves: Set<Int> = []
     private(set) var publicBuses = false
 
+    var section = BusSection.nearby
+    var homeID = 0
     var path: [BusRoute] = []
     var split = false
 
@@ -113,6 +117,7 @@ final class BusesModel {
         pinsState = .loading
         pinSaves = []
         publicBuses = false
+        section = .nearby
         path = []
         asked = [:]
         answeredAt = [:]
@@ -275,8 +280,11 @@ final class BusesModel {
     var pinFocus: String? { BusPinned.focus(shownPins, selected: pinSelected) }
 
     var timesShown: Bool {
-        guard pinsState == .ready else { return false }
-        return pinFocus.map { pinned[$0] != nil } ?? (campus != nil && !lineCounts.isEmpty)
+        switch section {
+        case .nearby: NearbyTabModel.shared.stops != nil
+        case .pinned: pinsState == .ready && (pinFocus.map { pinned[$0] != nil } ?? true)
+        case .services: campus != nil && !lineCounts.isEmpty
+        }
     }
 
     func refreshPinned(force: Bool = false) async {
@@ -364,16 +372,16 @@ final class BusesModel {
         switch answer {
         case .success(let (counts, asOf)):
             outs = outs.listed(counts, asOf: asOf ?? ServerClock.now)
-            if pinFocus == nil, lineCounts.isEmpty { Timings.drop(.tab(.buses)) }
+            if section == .services, lineCounts.isEmpty { Timings.drop(.tab(.buses)) }
         case .failure(let error):
-            if pinFocus == nil { gaveUp(error) }
+            if section == .services { gaveUp(error) }
             if refused(error, token) { return }
             outs = outs.listed([:], asOf: .distantPast)
         }
     }
 
     func noLinesToWaitFor() {
-        if linesAsking == 0, pinFocus == nil, lineCounts.isEmpty { Timings.drop(.tab(.buses)) }
+        if linesAsking == 0, section == .services, lineCounts.isEmpty { Timings.drop(.tab(.buses)) }
     }
 
     func setAcross(_ code: String, _ on: Bool) {
