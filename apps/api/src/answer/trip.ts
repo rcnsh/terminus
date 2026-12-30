@@ -1,5 +1,6 @@
 import type { Boarding, Env, Graph, Leave } from '../types.ts';
 import type { StepTarget } from './step.ts';
+import type { Pace } from './walk.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { sgtDate } from '../timetable/calendar.ts';
@@ -25,6 +26,7 @@ export interface Plan {
   located?: boolean;
   originMin?: number;
   walkAllS?: number;
+  walkByPaceS?: Record<Pace, number>;
   homeWalkMin?: number;
   alternatives?: 'bestAtStop' | { busLeadsS: number[]; walkCostS: number | null };
   arrive: string | null;
@@ -50,6 +52,7 @@ export function originOnly(b: Plan): Plan {
     stopCode: b.stopCode,
     stop: b.stop,
     walkS: b.walkS,
+    ...(b.walkS !== undefined && b.walkByPaceS ? { walkByPaceS: b.walkByPaceS } : {}),
     originMin: b.originMin,
     svc: '',
     board: null,

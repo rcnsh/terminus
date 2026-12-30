@@ -298,7 +298,7 @@ export function parseProfile(
         arriveByMin: o.arriveByMin,
         to: o.to,
         label: oneLine(o.label),
-        ...(o.home === true && o.to === p.home?.stops[0] ? { home: true } : {}),
+        ...(o.home === true && p.home?.stops.includes(o.to) ? { home: true } : {}),
       });
     }
     p.once.sort((a, b) => a.date.localeCompare(b.date) || a.arriveByMin - b.arriveByMin);
@@ -380,7 +380,7 @@ export function classesOn(profile: Profile, atMs: number): TimetableClass[] {
       endMin: stay(o.arriveByMin),
       to: o.to,
       label: o.label,
-      ...(o.home && o.to === profile.home?.stops[0] ? { home: true as const } : {}),
+      ...(o.home && profile.home?.stops.includes(o.to) ? { home: true as const } : {}),
       venue: '',
       place: true as const,
     }));
@@ -472,9 +472,13 @@ export function classOrigin(profile: Profile, prev: TimetableClass | undefined, 
   const fromRoom = prev && !prev.home && !(homeStop && homeAfter(prev, state));
   const from = fromRoom ? prev.to : homeStop;
   const plan = state.plans?.[classKey(trip)];
-  if (plan?.walkAllS !== undefined) return { from: plan.stopCode ?? null, fromVenue: null, walkAllS: plan.walkAllS };
+  if (plan?.walkAllS !== undefined) {
+    const walkAllS = plan.walkByPaceS?.[profile.walkPace] ?? plan.walkAllS;
+    return { from: plan.stopCode ?? null, fromVenue: null, walkAllS };
+  }
   const atHomeStop = !fromRoom && plan?.walkS === 0 && homeAfter(prev, state);
-  if ((trip.home || trip.to === from || atHomeStop) && plan?.located && plan.stopCode)
+  const homeDestination = trip.place && profile.home?.stops.includes(trip.to);
+  if ((homeDestination || trip.to === from || atHomeStop) && plan?.located && plan.stopCode)
     return { from: plan.stopCode, fromVenue: null, fromWalkS: plan.walkS };
   if (trip.home && from === homeStop) return { from: null, fromVenue: null };
   if (!fromRoom && trip.place && trip.to === homeStop && profile.homeWalkMin > 0)

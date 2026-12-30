@@ -2269,6 +2269,136 @@ test('a commitment scheduled in the gap supersedes the previous bus to class', a
   assert.equal(a.leave?.stopCode, 'COM3');
 });
 
+test('stepping a meeting at the home stop keeps the phone origin on a Mac without a fix', async () => {
+  const t = await setup({ home: PROFILE.home });
+  const a = await (
+    await t.call('/api/me/once' + atStop('UTOWN'), { method: 'POST', token: t.phone, body: { to: 'PGP', label: 'Meet', atMin: 780 } })
+  ).json();
+  const { trip, earlier } = a.card.step;
+  assert.equal(earlier.stop, 'UTOWN');
+  for (const to of [earlier, null]) {
+    const r = await t.call('/api/me/step', { method: 'POST', token: t.mac, body: { trip, to } });
+    assert.equal(r.status, 200);
+    const moved = await r.json();
+    assert.equal(moved.leave.stopCode, 'UTOWN');
+    assert.equal(moved.leave.board, to?.board ?? a.leave.board);
+    const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+    assert.equal(row.leave.board, moved.leave.board);
+    assert.equal((await t.next(t.mac)).leave.board, moved.leave.board);
+  }
+});
+
+for (const step of [true, false])
+  test(`a pace change retimes the walk to the ${step ? 'earlier' : 'recommended'} bus for a meeting at Home`, async () => {
+    const t = await setup({ home: PROFILE.home });
+    const here = '?lat=1.306876&lon=103.774621';
+    const body = { to: 'PGP', label: 'Meet', atMin: 780 };
+    const initial = await (await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body })).json();
+    assert.equal(initial.leave.walkS, 327);
+    const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+    const setPace = async (walkPace) => {
+      const r = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, walkPace } });
+      assert.equal(r.status, 200);
+    };
+    await setPace('slow');
+    const { trip, earlier } = initial.card.step;
+    if (step) {
+      const moved = await t.call('/api/me/step', { method: 'POST', token: t.mac, body: { trip, to: earlier } });
+      assert.equal(moved.status, 200);
+    }
+    const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+    const mac = await t.next(t.mac);
+    const wake = await wakeCard(t.env, t.TRIPS);
+    await setPace('normal');
+    assert.equal((await t.next(t.mac)).leave.walkS, 327);
+    await setPace('slow');
+    const fresh = await t.next(t.phone, here);
+    assert.equal(fresh.leave.walkS, 387);
+    assert.equal(mac.leave.board, step ? earlier.board : initial.leave.board);
+    assert.equal(row.leave.walkS, 387);
+    assert.equal(mac.leave.walkS, 387);
+    assert.equal(mac.card.remindAt, fresh.card.remindAt);
+    assert.equal(wake.answer.card.remindAt, fresh.card.remindAt);
+    assert.equal(row.leave.at, fresh.leave.at);
+  });
+
+test('reordering home stops preserves a scheduled return and its arrival', async () => {
+  const t = await setup({ home: { stops: ['PGP', 'UTOWN'] } });
+  const body = { place: '_home', label: 'Rest', atMin: 780 };
+  const home = await (await t.call('/api/me/once' + atStop('UTOWN'), { method: 'POST', token: t.phone, body })).json();
+  assert.equal(home.arrived, true);
+  const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+  const update = async (stops) =>
+    (await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, home: { stops } } })).json();
+  const saved = await update(['UTOWN', 'PGP']);
+  assert.equal(saved.once[0].home, true);
+  assert.equal(saved.once[0].to, 'PGP');
+  const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+  assert.equal(row.key, '4:780:PGP:home');
+  assert.ok(!row.leave);
+  assert.equal((await t.next(t.mac)).card.remindAt, null);
+  assert.equal((await wakeCard(t.env, t.TRIPS)).answer.card.remindAt, null);
+  const again = await t.call('/api/me/once', { method: 'POST', token: t.mac, body: { ...body, label: 'Back home' } });
+  assert.equal(again.status, 200);
+  const { once } = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+  assert.deepEqual(
+    once.map((o) => [o.to, o.home, o.label]),
+    [['PGP', true, 'Back home']],
+  );
+  assert.equal((await update(['UTOWN'])).once[0].home, undefined);
+});
+
+for (const [stops, here, destination, seconds, walkPace = 'slow'] of [
+  [['PGPR', 'PGP'], '?lat=1.291&lon=103.781', { to: 'PGP', label: 'Meet' }, 417, 'fast'],
+  [['PGPR', 'PGP'], '?lat=1.295&lon=103.780', { to: 'PGP', label: 'Meet' }, 639],
+  [['PGP'], '?lat=1.293&lon=103.7826', { place: '_home' }, 301],
+])
+  test(`the saved walk to ${destination.place ?? destination.to} matches a fresh fix after a pace change to ${walkPace}`, async () => {
+    const t = await setup({ home: { stops }, homeWalkMin: 6 });
+    const body = { ...destination, atMin: 780 };
+    const initial = await (await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body })).json();
+    assert.ok(initial.foot);
+    const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+    const r = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, walkPace } });
+    assert.equal(r.status, 200);
+    const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+    const wake = await wakeCard(t.env, t.TRIPS);
+    const mac = await t.next(t.mac);
+    const fresh = await t.next(t.phone, here);
+    assert.equal(fresh.foot.s, seconds);
+    assert.equal(mac.foot.s, seconds);
+    assert.equal(wake.answer.card.remindAt, fresh.card.remindAt);
+    assert.equal(row.leave.at, fresh.leave.at);
+    assert.equal(mac.walkByPaceS, undefined);
+    assert.equal(fresh.walkByPaceS, undefined);
+  });
+
+for (const shortcut of [false, true])
+  test(`a pace change retimes a scheduled walk saved via ${shortcut ? 'Home' : 'Go later'} on every device`, async () => {
+    const t = await setup({ home: PROFILE.home });
+    const here = '?lat=1.295&lon=103.780';
+    const a = await (
+      await t.call('/api/me/once' + (shortcut ? atStop('UTOWN') : here), {
+        method: 'POST',
+        token: t.phone,
+        body: { place: '_home', atMin: 780 },
+      })
+    ).json();
+    const walk = shortcut ? await t.next(t.phone, here + '&place=_home') : a;
+    assert.equal(walk.foot.s, 541);
+    const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+    const r = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, walkPace: 'slow' } });
+    assert.equal(r.status, 200);
+    const row = (await (await t.call('/api/me/day', { token: t.mac })).json()).items[0];
+    const wake = await wakeCard(t.env, t.TRIPS);
+    for (const answer of [wake.answer, await t.next(t.mac)]) {
+      assert.equal(answer.foot.s, 639);
+      assert.equal(answer.card.remindAt, '2026-08-27T04:41:21Z');
+      assert.equal(answer.leave.at, row.leave.at);
+    }
+    assert.equal((await t.next(t.phone, here)).leave.at, row.leave.at);
+  });
+
 test('a scheduled walk home survives on Today, Next and the reminder without a fix', async () => {
   const t = await setup({ home: PROFILE.home });
   const a = await (

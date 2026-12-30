@@ -67,9 +67,9 @@ import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
+import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip, watchTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
-import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
+import { pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
@@ -362,7 +362,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const profile = await ownProfile(db, session);
     return json(profileReply(profile), 200, { etag: versionTag(session.profile?.updated) });
   },
-  'PUT /api/me/profile': async ({ req, ctx, nowMs, db, session }) => {
+  'PUT /api/me/profile': async ({ req, env, ctx, nowMs, db, session }) => {
     const body = await readJson(req);
     if (!body) return json({ error: 'send the profile as JSON' }, 400);
     const idx = indexGraph(GRAPH);
@@ -374,12 +374,16 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     );
     if (!r.ok) return json({ error: r.error }, 400);
     r.profile.once = r.profile.once.filter((o) => o.date >= sgtDate(nowMs));
+    const scheduledWalk = classesOn(r.profile, nowMs).some((c) => c.place && r.profile.home?.stops.includes(c.to));
+    const previous = scheduledWalk && env.TRIPS && pushEnabled(env) ? await ownProfile(db, session) : null;
     const from = ifMatchVersion(req);
     const version =
       from === undefined
         ? await saveProfileJson(db, session.user.id, r.profile, nowMs)
         : await saveProfileIf(db, session.user.id, r.profile, nowMs, from);
     if (version === null) return json({ error: PROFILE_CHANGED }, 412);
+    if (previous && (previous.walkPace !== r.profile.walkPace || previous.homeWalkMin !== r.profile.homeWalkMin))
+      ctx.waitUntil(inBackground(() => watchTrip(env, session.user.id, nowMs, nowMs)));
     ctx.waitUntil(inBackground(() => refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang)));
     return json(profileReply(r.profile), 200, { etag: versionTag(version) });
   },
@@ -400,9 +404,12 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       const given = typeof body?.label === 'string' && body.label.trim() ? body.label : dest.label;
       const label = nameOr(given, PROFILE_LIMITS.label, '');
       if (!label) return json({ error: 'label must be 1-60 characters' }, 400);
-      const once = profile.once.filter((o) => o.date >= today && !(o.date === date && o.arriveByMin === atMin && o.to === dest.to));
+      const home = saved?.key === HOME_PLACE;
+      const prior = home && profile.once.find((o) => o.home && o.date === date && o.arriveByMin === atMin);
+      const to = prior ? prior.to : dest.to;
+      const once = profile.once.filter((o) => o.date >= today && !(o.date === date && o.arriveByMin === atMin && o.to === to));
       if (once.length >= PROFILE_LIMITS.once) return json({ error: m().tooManyOnce(PROFILE_LIMITS.once) }, 400);
-      once.push({ date, arriveByMin: atMin, to: dest.to, label, ...(saved?.key === HOME_PLACE ? { home: true } : {}) });
+      once.push({ date, arriveByMin: atMin, to, label, ...(home ? { home: true } : {}) });
       once.sort((a, b) => a.date.localeCompare(b.date) || a.arriveByMin - b.arriveByMin);
       return { ...profile, once };
     });
@@ -583,8 +590,9 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
         ? { ...query, at, place: null, to: trip.slice(3) }
         : { ...query, at };
     const steps = trip === HOME_TRIP || trip === 'home:evening' ? { [HOME_TRIP]: to, 'home:evening': null } : { [trip]: to };
-    const home = trip === HOME_TRIP || classesOn(profile, nowMs).some((c) => c.home && classKey(c) === trip);
-    const changed = updateTrip(env, session.user.id, { steps, ...(home ? { keepOrigin: trip } : {}) }, nowMs);
+    const keepOrigin =
+      trip === HOME_TRIP || classesOn(profile, nowMs).some((c) => c.place && profile.home?.stops.includes(c.to) && classKey(c) === trip);
+    const changed = updateTrip(env, session.user.id, { steps, ...(keepOrigin ? { keepOrigin: trip } : {}) }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
     const notifyFrom = asked.place === HOME_PLACE || isWayHome(trip) ? undefined : session.tokenHash;

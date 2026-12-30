@@ -2172,6 +2172,31 @@ test('a GPS arrival wins over a location-free bus saved while the request is in 
   assert.ok(t.fcm.sent.every((m) => m.data.phase !== 'heading'));
 });
 
+for (const repeat of [false, true])
+  test(`saving a slower pace brings the ${repeat ? 'usual' : 'one-off'} walk alarm forward without reopening Now`, async () => {
+    const t = await setup();
+    const here = '?lat=1.294&lon=103.781&acc=5';
+    const body = repeat
+      ? { home: PROFILE.home, places: [{ key: 'meet', to: 'PGP', label: 'Meet' }], usual: [{ day: 4, atMin: 720, place: 'meet' }] }
+      : { home: PROFILE.home };
+    assert.equal((await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body })).status, 200);
+    await t.call('/api/me/push', { method: 'POST', token: t.mac, body: { token: 'fcm-mac' } });
+    t.clock(at(11, 15));
+    const response = repeat
+      ? await t.call('/api/me/next' + here, { token: t.phone })
+      : await t.call('/api/me/once' + here, { method: 'POST', token: t.phone, body: { place: '_home', atMin: 720 } });
+    const a = await response.json();
+    assert.equal(a.foot.s, 234);
+    await fireBefore(t, at(11, 18));
+    assert.equal(t.alarm(), Date.parse(a.card.remindAt));
+    t.clock(at(11, 18));
+    const profile = await (await t.call('/api/me/profile', { cookie: t.cookie })).json();
+    const r = await t.call('/api/me/profile', { method: 'PUT', cookie: t.cookie, body: { ...profile, walkPace: 'slow' } });
+    assert.equal(r.status, 200);
+    await t.wakeUntil(() => t.fcm.sent.some((m) => m.data.phase === 'due'));
+    assert.equal(Date.now(), at(11, 47) + 23_000);
+  });
+
 test('a walk home on a free day pushes due at the time shown on the phone', async () => {
   const t = await freeDayHome('lat=1.294&lon=103.781');
   assert.equal(t.a.leave.svc, null);
