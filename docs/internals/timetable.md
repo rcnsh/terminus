@@ -148,23 +148,26 @@ class is [judged as the card judges it](trips.md), from what the day
 remembers. A known ride or a plan that still fits needs no board.
 Today checks whether the boarding stop is still a candidate and the
 walk to it has changed by no more than the boarding buffer. For a direct
-bus it also compares the estimated cost of that stop with the best
-alternative, including walking all the way. The plan keeps the difference
-rounded to minutes. A change, or a fix away from the stop of a plan
-made without a location, prompts a new search unless the card would
-keep that bus. A move that leaves both measures unchanged can still
-go unnoticed until the card checks the boards.
+bus it tracks the time advantage over the best other boarding stop and
+the cost of walking all the way separately. If the rider is at the
+chosen stop and it still looks quickest, small changes to the estimates
+do not matter. A change of leader, a material shift in either estimate
+or a fix away from the stop of an unlocated plan prompts a new search
+unless the card would keep that bus. A change in live arrivals alone
+can still go unnoticed until the card checks the boards.
 
 When Today replans after a move, the edge can reuse the bus or walking
 answer for up to five minutes for the same account, profile, day record,
-trip and route estimates. Reuse stops fifteen minutes before leaving.
+trip and candidate stops while the estimates still fit. Reuse stops
+fifteen minutes before leaving.
 Later classes ignore the current location. They use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
 same [gate](feeds.md) as the card. A ride reads no board. A failed leave
 calculation leaves the row visible. The whole list can be reused within
 the same minute for the same account, profile, day record, clock,
-preferences, rough location and language. This is separate from the two-minute allowance
-for an individual later board.
+preferences, location and language. With a saved plan, the cache uses
+the same four decimal places as the card. Otherwise it uses three.
+This is separate from the two-minute allowance for an individual later board.
 
 These background calculations don't count as separate
 answers in analytics. Run [day-feed](../../apps/api/test/day-feed.test.js)

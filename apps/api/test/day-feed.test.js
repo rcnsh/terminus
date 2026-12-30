@@ -303,3 +303,39 @@ for (const lat of [1.2925, 1.2965])
     const back = nextLeave((await ask(rider, `/api/me/day${start}`, 360)).body);
     assert.equal(back.stopCode, first.stopCode);
   });
+
+for (const [to, start, end, expected, seconds] of [
+  ['KR-MRT', [1.2995, 103.7755], [1.2997, 103.7755], undefined, 300],
+  ['UTOWN', [1.2975, 103.7775], [1.2977, 103.7777], 'UHALL', 0],
+  ['KR-MRT', [1.2915, 103.7715], [1.2917, 103.7715], 'AS5', 300],
+  ['COM3', [1.2935, 103.7845], [1.2935, 103.7843], undefined, 300],
+  ['UTOWN', [1.2945, 103.7705], [1.2955, 103.7715], undefined, 300],
+])
+  test(`Today rechecks close alternatives to ${to} after moving to ${end}`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: [cls(630, to)] });
+    const first = (await ask(rider, `/api/me/next${location(start)}`)).body.leave;
+    assert.ok(first.svc);
+    await ask(rider, `/api/me/day${location(start)}`);
+    const moved = nextLeave((await ask(rider, `/api/me/day${location(end)}`, seconds)).body);
+    const card = (await ask(rider, `/api/me/next${location(end)}`, seconds)).body.leave;
+    assert.equal(card.stopCode, expected);
+    assert.deepEqual([moved.svc, moved.stopCode, moved.at], [card.svc, card.stopCode, card.at]);
+  });
+
+for (const [start, end, stop] of [
+  [[1.2932, 103.7751], [1.2944, 103.7752], 'COM3'],
+  [[1.2965, 103.7805], [1.2965, 103.7825], undefined],
+])
+  test(`a drifting fix after a move to ${end} does not repeat the same board reads`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: [cls(630, 'KR-MRT')] });
+    await ask(rider, `/api/me/next${location(start)}`);
+    const first = await ask(rider, `/api/me/day${location(end)}`, 60);
+    assert.ok(first.asked.length);
+    assert.equal(nextLeave(first.body).stopCode, stop);
+    const nearby = [end[0], end[1] + 0.0001];
+    const drift = await ask(rider, `/api/me/day${location(nearby)}`, 120);
+    assert.deepEqual(drift.asked, []);
+    assert.equal(nextLeave(drift.body).stopCode, stop);
+  });

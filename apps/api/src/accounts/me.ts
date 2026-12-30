@@ -516,7 +516,9 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const { at: here, h12: clientH12 } = askOf(url);
     const h12 = hour12(clientH12, profile);
     const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, here, session.user.id);
-    return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, here, lang()], plan));
+    const rounded = (n: number) => Math.round(n * 1_000) / 1_000;
+    const place = day?.plans || here.lat === null ? here : { lat: rounded(here.lat), lon: rounded(here.lon) };
+    return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, place, lang()], plan));
   },
   'POST /api/me/signal': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
@@ -835,8 +837,7 @@ export async function handleMe(
 }
 
 async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknown[], plan: () => Promise<T>): Promise<T> {
-  const round = (x: unknown) => (typeof x === 'number' ? Math.round(x * 1000) / 1000 : x);
-  const seed = JSON.stringify([...inputs, Math.floor(nowMs / 60_000)], (_, v) => round(v));
+  const seed = JSON.stringify([...inputs, Math.floor(nowMs / 60_000)]);
   const key = new Request(`https://terminus.internal/day/${await shortDigest(seed, 32)}`);
   const cache = typeof caches === 'undefined' ? null : edgeCache();
   const kept = await timed('gate', async () => {

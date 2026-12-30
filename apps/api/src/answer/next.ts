@@ -276,13 +276,23 @@ export function boardingChoice(nowMs: number, profile: Profile, dest: Dest, at: 
   const saved = stops.find((c) => c.stop.code === plan.stopCode);
   const walk = wholeWalk(graph, input, null);
   const walkAllS = walk ? walk.s + walk.endS : null;
-  const choice = { walkS: saved?.walkS ?? null, walkAllS };
+  const cost = (c: (typeof stops)[number]) => likelyTripS(graph, input, c.walkS, c.legs, input.arriveBy?.atMs ?? nowMs);
+  const otherBus = Math.min(...stops.filter((c) => c !== saved).map(cost));
+  const chosen = saved ? cost(saved) : Infinity;
+  const bestBusS = Math.min(chosen, otherBus);
+  const choice = {
+    walkS: saved?.walkS ?? null,
+    walkAllS,
+    bestBusS: Number.isFinite(bestBusS) ? Math.round(bestBusS) : null,
+    candidates: stops.map((c) => c.stop.code).sort(),
+  };
   if (!saved || plan.change || step?.target) return choice;
-  const cost = (c: typeof saved) => likelyTripS(graph, input, c.walkS, c.legs, input.arriveBy?.atMs ?? nowMs);
   const onFoot = walkAllS === null ? Infinity : walkAllS * (input.walkWeight ?? WALK.sunWeight);
-  const alternative = Math.min(onFoot, ...stops.filter((c) => c !== saved).map(cost));
-  const lead = alternative - cost(saved);
-  return Number.isFinite(lead) ? { ...choice, leadMin: Math.round(lead / 60) } : choice;
+  if (saved.here && chosen < Math.min(otherBus, onFoot)) return { ...choice, alternatives: 'bestAtStop' as const };
+  const lead = otherBus - chosen;
+  const busLeadS = Number.isFinite(lead) ? Math.round(lead) : null;
+  const walkCostS = Number.isFinite(onFoot) ? Math.round(onFoot) : null;
+  return { ...choice, alternatives: { busLeadS, walkCostS } };
 }
 
 export async function tripAnswer(

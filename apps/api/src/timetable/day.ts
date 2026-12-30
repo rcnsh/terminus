@@ -15,7 +15,7 @@ import {
   timingFor,
 } from './profile.ts';
 import type { TimetableClass } from './nusmods.ts';
-import { TTL, sgt } from '../config.ts';
+import { TTL, WALK, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
@@ -24,7 +24,7 @@ import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, type Plan, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
 import { WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
-import { boardingChanged, judgeTrip } from '../answer/judge.ts';
+import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
 import { shortDigest } from '../http.ts';
 import { edgeCache, inBackground } from '../timing.ts';
 import { paceSpeed } from '../answer/walk.ts';
@@ -60,7 +60,7 @@ export interface DayPlan {
   note: string | null;
 }
 
-type RevisedRoute = { bus: Plan } | { walk: Leave };
+type RevisedRoute = { bus: Plan } | { walk: Leave; walkAllS: number; bestBusS: number | null };
 
 async function revisedRoute(ctx: ExecutionContext, nowMs: number, inputs: unknown[]) {
   if (typeof caches === 'undefined') return null;
@@ -165,10 +165,16 @@ export async function dayPlan(
       const current = early && plan.located && here.lat !== null ? choice(plan) : undefined;
       const revised =
         current !== undefined && plan && boardingChanged(plan, current)
-          ? await revisedRoute(ctx, nowMs, [userId, profile, day, key, current])
+          ? await revisedRoute(ctx, nowMs, [userId, profile, day, key, current.candidates])
           : null;
       const copy = revised?.copy;
-      if (copy && 'walk' in copy && current?.walkAllS != null) {
+      if (
+        copy &&
+        'walk' in copy &&
+        current?.walkAllS != null &&
+        !changedByMoreThan(copy.walkAllS, current.walkAllS, WALK.boardBufferS / 2) &&
+        !changedByMoreThan(copy.bestBusS, current.bestBusS, WALK.boardBufferS)
+      ) {
         item.leave = copy.walk;
         item.timing = timingFor(isoSeconds(nowMs + current.walkAllS * 1000), c, 0, nowMs, h12);
         return;
@@ -199,7 +205,8 @@ export async function dayPlan(
         if (j.bus.missed) item.timing = planTiming(dest, j.bus, nowMs, h12, profile);
       } else if (from || lastSeenAt(here, plan).lat !== null) {
         const a = await j.fresh();
-        if (a.foot && a.leave && !a.leave.svc && current?.walkAllS != null) revised?.keep({ walk: a.leave });
+        if (a.foot && a.leave && !a.leave.svc && current?.walkAllS != null)
+          revised?.keep({ walk: a.leave, walkAllS: current.walkAllS, bestBusS: current.bestBusS });
         item.leave = a.leave ?? null;
         item.timing = a.timing ?? null;
       }
