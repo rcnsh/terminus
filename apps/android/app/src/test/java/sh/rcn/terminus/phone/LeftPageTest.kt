@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.BusRoute
+import sh.rcn.terminus.ui.BusSection
 import sh.rcn.terminus.ui.BusesUi
 import sh.rcn.terminus.ui.BusesViewModel
 import sh.rcn.terminus.ui.Tab
@@ -69,13 +70,60 @@ class LeftPageTest {
     private val stop = BusRoute.Stop("COM3")
 
     @Test
-    fun aPageOpenedFromAnotherTabClosesOnceBackHasHiddenIt() = phone {
-        vm.openFrom(Tab.Nearby, stop)
-        vm.open(BusRoute.Line("D2", "COM3"))
-        assertEquals("a page over it goes back to it", false, state.onPageFrom(Tab.Nearby))
+    fun phoneTabTapsReturnToTheTopWhileWidePanesKeepTheirSelection() = phone {
+        for (again in listOf(false, true)) {
+            vm.section(BusSection.Services)
+            vm.open(BusRoute.Line("D2", "COM3"))
+            val id = state.homeId
+            vm.tapTab(wide = false, again = again)
+            assertEquals(id + 1, state.homeId)
+            assertEquals(BusSection.Nearby, state.section)
+            assertEquals(emptyList<BusRoute>(), state.stack)
+        }
+        vm.section(BusSection.Pinned)
+        vm.open(stop)
+        vm.tapTab(wide = true, again = false)
+        assertEquals(listOf(stop), state.stack)
+        assertEquals(BusSection.Pinned, state.section)
+    }
+
+    @Test
+    fun theMapListStartsAFreshSearchOnServices() = phone {
+        vm.openFrom(Tab.Map, stop)
+        val id = state.homeId
+        vm.showList(BusSection.Services)
+        assertEquals(id + 1, state.homeId)
+        assertEquals(BusSection.Services, state.section)
+        assertEquals(emptyList<BusRoute>(), state.stack)
+        assertNull(state.openedFrom)
+    }
+
+    @Test
+    fun nearbyLinkClearsTheStackAndAServiceKeepsItsBoardingStop() = phone {
+        vm.openFrom(Tab.Map, stop)
+        vm.showList(BusSection.Nearby)
+        assertEquals(BusSection.Nearby, state.section)
+        assertEquals(emptyList<BusRoute>(), state.stack)
+        vm.show(BusRoute.Line("D2", "COM3"))
+        assertEquals(listOf(BusRoute.Line("D2", "COM3")), state.stack)
+        assertEquals(false, state.onPageFrom(Tab.Map))
         vm.back()
-        assertEquals(true, state.onPageFrom(Tab.Nearby))
-        vm.backTo(Tab.Nearby)
+        assertEquals(BusSection.Nearby, state.section)
+        vm.section(BusSection.Pinned)
+        vm.show(stop)
+        vm.showList(BusSection.Nearby)
+        assertEquals(BusSection.Nearby, state.section)
+        assertEquals(emptyList<BusRoute>(), state.stack)
+    }
+
+    @Test
+    fun aPageOpenedFromAnotherTabClosesOnceBackHasHiddenIt() = phone {
+        vm.openFrom(Tab.Map, stop)
+        vm.open(BusRoute.Line("D2", "COM3"))
+        assertEquals("a page over it goes back to it", false, state.onPageFrom(Tab.Map))
+        vm.back()
+        assertEquals(true, state.onPageFrom(Tab.Map))
+        vm.backTo(Tab.Map)
         assertEquals("still drawn while its tab fades", listOf(stop), state.stack)
         vm.closePageLeft()
         assertEquals(emptyList<BusRoute>(), state.stack)
@@ -83,25 +131,25 @@ class LeftPageTest {
 
     @Test
     fun aPageLeftByTappingAnotherTabStaysOpen() = phone {
-        vm.openFrom(Tab.Nearby, stop)
+        vm.openFrom(Tab.Map, stop)
         vm.closePageLeft()
         assertEquals(listOf(stop), state.stack)
     }
 
     @Test
     fun aPageGoesBackToItsListOnceItsTabIsNoLongerTheOneBefore() = phone {
-        vm.openFrom(Tab.Nearby, stop)
-        val back = TabTrail().to(Tab.Nearby).to(Tab.Buses).to(Tab.Nearby).back()
+        vm.openFrom(Tab.Map, stop)
+        val back = TabTrail().to(Tab.Map).to(Tab.Buses).to(Tab.Map).back()
         assertEquals(Tab.Buses, back.tab)
         assertEquals(false, state.onPageFrom(back.previous))
     }
 
     @Test
     fun aPageChosenOnTheStopsTabGoesBackToItsList() = phone {
-        vm.openFrom(Tab.Nearby, stop)
+        vm.openFrom(Tab.Map, stop)
         vm.back()
         vm.open(BusRoute.Stop("KTR"))
-        assertEquals(false, state.onPageFrom(Tab.Nearby))
+        assertEquals(false, state.onPageFrom(Tab.Map))
     }
 
     @Test
@@ -136,7 +184,7 @@ class LeftPageTest {
         opens { refreshLines() }
         answer(asked("/api/lines").single(), 200, """{"lines": []}""")
         vm.setAcross("COM3", true)
-        vm.openFrom(Tab.Nearby, stop)
+        vm.openFrom(Tab.Map, stop)
         vm.pinPage(listOf("COM3", "KTR"))
         vm.pinShown = "KTR"
         assertEquals(setOf("COM3"), state.pinned.keys)

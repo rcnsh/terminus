@@ -71,5 +71,6 @@
     "title": "Not on campus today",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

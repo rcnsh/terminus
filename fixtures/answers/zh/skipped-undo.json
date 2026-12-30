@@ -71,5 +71,6 @@
     "title": "今天没别的课了",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

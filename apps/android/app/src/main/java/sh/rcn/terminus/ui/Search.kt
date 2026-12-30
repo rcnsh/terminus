@@ -1,9 +1,12 @@
 package sh.rcn.terminus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,16 +37,19 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.elsewhereResults
 
 @Composable
-internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, open: Boolean, onClose: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, edit: TripEdit, onEdit: (TripEdit) -> Unit) {
+    val open = edit.open
+    var to by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    BackHandler(enabled = open && LocalTabCurrent.current, onBack = onClose)
+    BackHandler(enabled = open && LocalTabCurrent.current) { onEdit(edit.back()) }
     val keys = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     var closed by remember { mutableStateOf(false) }
-    LaunchedEffect(open) {
+    LaunchedEffect(open, edit.end) {
         if (open) {
-            if (closed) query = ""
+            if (closed) to = ""
+            if (closed || edit.end == TripEnd.To) from = ""
             closed = false
             vm.loadDestinations()
             focus.requestFocus()
@@ -52,17 +58,32 @@ internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, ope
             if (typing) keys.clearFocus()
         }
     }
+    val field = Modifier.focusRequester(focus).onFocusChanged { typing = it.hasFocus }
     Column(Modifier.outOfReach(!open).padding(top = 12.dp)) {
-        SearchField(
-            state,
-            vm,
-            profile,
-            query,
-            query.trim(),
-            { query = it },
-            Modifier.focusRequester(focus).onFocusChanged { typing = it.hasFocus },
-            onPicked = onClose,
-        )
+        when (edit.end) {
+            TripEnd.To ->
+                SearchField(state, vm, profile, R.string.trip_to, to, { to = it }, field) {
+                    vm.search(it, edit.from)
+                    onEdit(edit.closed())
+                }
+            TripEnd.From -> {
+                val pick = { start: Target.End? ->
+                    if (!edit.choosingTo) vm.startFrom(start)
+                    onEdit(edit.picked(start))
+                }
+                SearchField(
+                    state,
+                    vm,
+                    profile,
+                    R.string.trip_from,
+                    from,
+                    { from = it },
+                    field,
+                    automatic = edit.from?.let { { pick(null) } },
+                    onPick = pick,
+                )
+            }
+        }
     }
 }
 
@@ -71,12 +92,14 @@ private fun SearchField(
     state: UiState,
     vm: MainViewModel,
     profile: ProfileDoc?,
+    @StringRes label: Int,
     query: String,
-    q: String,
     setQuery: (String) -> Unit,
     modifier: Modifier,
-    onPicked: () -> Unit,
+    automatic: (() -> Unit)? = null,
+    onPick: (Target.End) -> Unit,
 ) {
+    val q = query.trim()
     val walkSpeed = state.answer?.walkSpeedMs ?: 1.3
     OutlinedTextField(
         value = query,
@@ -84,12 +107,17 @@ private fun SearchField(
             setQuery(it)
             vm.loadDestinations()
         },
-        label = { Text(stringResource(R.string.go_somewhere_else)) },
+        label = { Text(stringResource(label)) },
         placeholder = { Text(stringResource(R.string.search_placeholder)) },
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
     )
-    if (q.isEmpty()) return
+    if (q.isEmpty()) {
+        if (automatic != null) Result(stringResource(R.string.automatic_start), state.automaticStart, automatic)
+        if (state.places.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
+        for (p in state.places) Result(p.label, null) { onPick(Target.SavedPlace(p.key)) }
+        return
+    }
     val (saved, matches) =
         remember(state.places, profile, state.destinations, q) { elsewhereResults(state.places, profile, state.destinations, q) }
     val stopName = { code: String -> state.destinations.firstOrNull { it.kind == "stop" && it.code == code }?.label ?: code }
@@ -101,7 +129,7 @@ private fun SearchField(
             "room" to stringResource(R.string.group_rooms),
         )
     Column {
-        if (saved.isNotEmpty()) SearchHeading(stringResource(R.string.group_saved_places))
+        if (saved.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
         for ((place, destinations) in saved) {
             val names = destinations.joinToString(L.s(R.string.or_list)) { it.label }
             val detail =
@@ -110,10 +138,7 @@ private fun SearchField(
                     place.key == HOME_PLACE || destinations.first().kind == "landmark" -> names
                     else -> stringResource(R.string.stop_suffix, names)
                 }
-            SearchRow(place.label, detail) {
-                vm.select(Target.SavedPlace(place.key))
-                onPicked()
-            }
+            Result(place.label, detail) { onPick(Target.SavedPlace(place.key)) }
         }
         if (saved.isEmpty() && matches.isEmpty() && state.destinations.isNotEmpty()) {
             Text(
@@ -126,7 +151,7 @@ private fun SearchField(
         for (d in matches) {
             if (d.kind != group) {
                 group = d.kind
-                SearchHeading(groups[d.kind].orEmpty())
+                GroupHeading(groups[d.kind].orEmpty())
             }
             val meta =
                 when (d.kind) {
@@ -141,18 +166,15 @@ private fun SearchField(
                             d.walkM?.let { append(L.s(R.string.min_walk_comma, maxOf(1, Math.round(it / walkSpeed / 60).toInt()))) }
                         }
                 }
-            SearchRow(d.label, meta) {
-                vm.select(Target.Code(d.code, if (d.kind == "stop" || d.kind == "landmark") d.label else d.code))
-                onPicked()
-            }
+            Result(d.label, meta) { onPick(Target.Code(d.code, if (d.kind == "stop" || d.kind == "landmark") d.label else d.code)) }
         }
     }
 }
 
 @Composable
-private fun SearchHeading(title: String) {
+private fun GroupHeading(text: String) {
     Text(
-        title.uppercase(),
+        text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
@@ -160,10 +182,13 @@ private fun SearchHeading(title: String) {
 }
 
 @Composable
-private fun SearchRow(label: String, detail: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp)) {
+private fun Result(label: String, meta: String?, onPick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onPick).heightIn(min = 48.dp).padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
         Text(label)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (meta != null) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider()
 }

@@ -15,8 +15,8 @@ so a student gets the same advice on every screen.
 ## Keep the same interaction
 
 Check the other clients first. On the web and phones, **Now** shows the
-answer and Today. **Nearby** finds stops around you. **Stops** owns the
-stop and service pages, including ones opened from another tab. **Map**
+answer and Today. **Buses** shows nearby arrivals, pinned stops and
+services. It owns the stop and service pages, including ones opened from another tab. **Map**
 shows live buses. **Settings** edits the same profile as the account page.
 
 Group a control with what it changes. Make the action clear before anyone

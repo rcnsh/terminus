@@ -2,7 +2,7 @@ import type { Env, MeAnswer } from '../types.ts';
 import { getProfile } from '../accounts/profiles.ts';
 import { type ProfileRow, profileQuery } from '../accounts/accounts.ts';
 import { type Profile, classesOn, isResting } from '../timetable/profile.ts';
-import { type Ask, DAY_ASK, type Rider, nextFor } from './next.ts';
+import { type Ask, DAY_ASK, type Rider, nextFor, searchFrom } from './next.ts';
 import { type DayRecord, type Plan, type TripUpdate, knownDay, updateTrip } from './trip.ts';
 import { type MeDeps, unlogged } from './answer.ts';
 import { GRAPH } from './graph.ts';
@@ -12,7 +12,7 @@ import { type AnswerIn, type Audience, type Nudge, audienceFrom, audienceQuery, 
 import { withLang } from '../i18n.ts';
 import { inBackground } from '../timing.ts';
 
-export type NextBody = MeAnswer & { card: Card; walkSpeedMs: number };
+export type NextBody = MeAnswer & { card: Card; walkSpeedMs: number; searchFrom?: string | null };
 
 export async function tripDay(
   env: Env,
@@ -106,7 +106,7 @@ export async function answerRequest(
     });
     inBackground(() => nudgeOthers(env, ctx, rider.userId, nudge, nowMs, nudgeFrom, shown));
   }
-  return body;
+  return { ...body, searchFrom: searchFrom(rider, ask, nowMs) };
 }
 
 function nudgeOthers(

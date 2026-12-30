@@ -36,7 +36,6 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
             #"{"token":"THE-TOKEN","me":{"devices":1},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
         "/api/me/nearby": #"{"stops":[]}"#,
         "/api/me/signal": #"{"label":"D2","mode":"trip","places":[]}"#,
-        "/api/me/once": #"{"label":"D2","mode":"trip","places":[]}"#,
     ]
 
     static var asked: [String] { lock.withLock { state.asked } }

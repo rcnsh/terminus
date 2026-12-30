@@ -42,7 +42,11 @@ const LINES_MS = 60_000;
 const OLD_MS = 2 * REFRESH_MS;
 const ENDS_SOON_MS = 2 * 3600_000;
 
+const sectionFor = (hash) => (hash === '#buses/services' ? 'services' : hash === '#buses' || hash === '#nearby' ? 'nearby' : 'pinned');
+export const section = store(sectionFor(globalThis.location?.hash));
 export const route = store({ kind: 'home' });
+const searching = store(false);
+const showingPins = () => section.get() === 'pinned' && !(split ? findText.get().trim() : searching.get());
 export const boards = store(new Map());
 export const signs = store(new Map());
 export const chosen = store(null);
@@ -169,7 +173,8 @@ export async function loadOuts() {
 }
 
 export const servicesShown = () => Boolean(outs.get() && campus.get());
-for (const part of [outs, campus]) part.subscribe(() => servicesShown() && endTiming('tab_switch', 'buses'));
+for (const part of [outs, campus])
+  part.subscribe(() => section.get() === 'services' && servicesShown() && endTiming('tab_switch', 'buses'));
 
 export async function loadLine(svc, stop) {
   const key = `${svc}/${stop ?? ''}`;
@@ -210,6 +215,7 @@ function refresh({ back = false } = {}) {
 function refreshNow() {
   const r = route.get();
   const page = r.kind === 'line' ? loadLine(r.svc, r.stop) : r.kind === 'stop' ? loadBoard(shownCode(r.code)) : null;
+  if (!showingPins()) return page;
   if (!page) return loadSigns(signWindow());
   return split ? Promise.all([page, loadSigns(signsToAsk())]) : page;
 }
@@ -225,6 +231,7 @@ export async function pullRefresh() {
   const shown = () => {
     if (r.kind === 'line') return [line.get()?.key === lineKey() ? line.get() : null];
     if (r.kind === 'stop') return [boards.get().get(shownCode(r.code))];
+    if (!showingPins()) return [];
     const code = pins()[pageOf(pins(), chosen.get())];
     return code ? [signs.get().get(code)] : [];
   };
@@ -263,7 +270,26 @@ export function parse(hash) {
 }
 
 const trail = [];
+let homeScroll = 0;
+const homeId = store(0);
+const listHash = (key) => (key === 'nearby' ? '#buses' : `#buses/${key}`);
+let returningTo = null;
+
+export function resume(again) {
+  const r = route.get();
+  if (again || r.kind === 'home') location.hash = listHash(section.get());
+  else {
+    returningTo = r.kind === 'stop' ? stopHash(r.code) : lineHash(r.svc, r.stop);
+    location.hash = returningTo;
+  }
+}
+
+export function home() {
+  homeScroll = 0;
+  homeId.set((id) => id + 1);
+}
 function go(hash) {
+  if (route.get().kind === 'home') homeScroll = window.scrollY;
   trail.push(location.hash);
   location.hash = hash;
 }
@@ -283,15 +309,30 @@ function back(parent) {
   }
 }
 function onHash() {
-  if (!location.hash.startsWith('#buses')) return;
+  if (document.getElementById('tab-buses')?.hidden) return;
+  if (!location.hash.startsWith('#buses') && location.hash !== '#nearby') return;
+  if (!split) searching.set(false);
   if (trail.at(-1) === location.hash) trail.pop();
   const next = parse(location.hash);
   const was = route.get();
+  if (next.kind === 'home') {
+    const target = sectionFor(location.hash);
+    if (section.get() !== target) {
+      dropTiming('tab_switch', 'buses');
+      homeScroll = 0;
+    }
+    section.set(target);
+    findText.set('');
+    trail.length = 0;
+  }
   if (JSON.stringify(next) === JSON.stringify(was)) return;
   const kept = split && was.kind === 'stop' && pins().includes(was.code) ? signWithBoard(was.code) : null;
   if (kept) signs.set((m) => new Map(m).set(was.code, kept));
   route.set(next);
-  window.scrollTo(0, 0);
+  const top = next.kind === 'home' && !split ? homeScroll : 0;
+  requestAnimationFrame(() => {
+    if (route.get() === next) window.scrollTo(0, top);
+  });
   if (document.activeElement !== document.body) focusSoon(headOnScreen, { preventScroll: true });
   if (next.kind === 'stop') showBoard(next.code);
   else if (next.kind === 'line') loadLine(next.svc, next.stop);
@@ -523,7 +564,7 @@ function PinPage({ code, entry: own, pinned, now, open }) {
   `;
 }
 
-function PinnedStops({ pinned }) {
+function PinnedStops({ pinned, visible }) {
   const pick = useStore(chosen);
   const r = useStore(route);
   const all = useStore(signs);
@@ -570,8 +611,8 @@ function PinnedStops({ pinned }) {
       else if (seg.offsetLeft + seg.offsetWidth > box.scrollLeft + box.clientWidth)
         box.scrollLeft = seg.offsetLeft + seg.offsetWidth - box.clientWidth;
     }
-    freshenSigns();
-  }, [index, pinned.join()]);
+    if (visible && showingPins() && (route.get().kind === 'home' || split)) freshenSigns();
+  }, [index, pinned.join(), visible]);
 
   const fit = () => {
     const el = pager.current;
@@ -593,9 +634,9 @@ function PinnedStops({ pinned }) {
       }
       fit();
     });
-    ro.observe(el);
+    for (const page of el.children) ro.observe(page);
     return () => ro.disconnect();
-  }, []);
+  }, [pinned.join()]);
 
   const onScroll = () => {
     fit();
@@ -656,36 +697,62 @@ function Lines({ routes }) {
   `;
 }
 
-const HomeSky = () => html`<${Band}><h2 class="tab-title bt-head" tabindex="-1">${t('Stops')}</h2><//>`;
+const HomeSky = () => html`<${Band}><h2 class="tab-title bt-head" tabindex="-1">${t('Buses')}</h2><//>`;
 
-function Home() {
+function Home({ Nearby, showing, selected, visible }) {
   const p = useStore(profile);
   const c = useStore(campus);
   const pinned = p?.pinnedStops ?? [];
   const routes = Object.entries(c?.routes ?? {});
-  let pins;
-  if (!p) pins = html`<${PinnedSkeleton} />`;
-  else if (!pinned.length) pins = html`<${NoPins} />`;
-  else pins = html`<${PinnedStops} pinned=${pinned} />`;
+  const options = [
+    ['nearby', t('Nearby')],
+    ['pinned', t('Pinned')],
+    ['services', t('Services')],
+  ];
+  let content;
+  if (showing === 'nearby') {
+    content = html`<${Nearby}
+      selected=${selected}
+      onStop=${(code) => openFromHome(stopHash(code))}
+      onLine=${(svc, code) => openFromHome(lineHash(svc, code))}
+    />`;
+  } else if (showing === 'services') {
+    content = routes.length ? html`<${Lines} routes=${routes} />` : html`<${Skeleton} said=${t('Checking…')}><${ServicesSkeleton} /><//>`;
+  } else if (!p) content = html`<${PinnedSkeleton} />`;
+  else if (!pinned.length) content = html`<${NoPins} />`;
+  else content = html`<${PinnedStops} pinned=${pinned} visible=${visible} />`;
   return html`
     <div class="bt-home">
-      <h3 class="bt-section eyebrow">${t('Pinned')}</h3>
-      ${pins}
-      <div class="bt-section"><h3 class="eyebrow">${t('Services')}</h3></div>
-      ${routes.length ? html`<${Lines} routes=${routes} />` : html`<${Skeleton} said=${t('Checking…')} quiet><${ServicesSkeleton} /><//>`}
+      <div class="segmented full bt-sections" role="radiogroup" aria-label=${t('Buses')}>
+        ${options.map(
+          ([key, label]) => html`<label key=${key}>
+          <input type="radio" name="bus-section" checked=${key === showing} onChange=${() => {
+            if (split && route.get().kind !== 'home') {
+              dropTiming('tab_switch', 'buses');
+              section.set(key);
+            } else location.hash = listHash(key);
+          }} />
+          <span>${label}</span>
+        </label>`,
+        )}
+      </div>
+      ${content}
     </div>
   `;
 }
 
 function Find() {
+  const id = useStore(homeId);
+  useLayoutEffect(() => () => searching.set(false), [id]);
   const c = useStore(campus);
   const box = useRef(null);
   const dests = useMemo(() => busesTabIndex(c), [c]);
   const services = useMemo(() => dests.filter((d) => d.kind === 'service'), [dests]);
   return html`
-    <div class="bt-search">
+    <div class="bt-search" onFocusIn=${() => searching.set(true)} onFocusOut=${() => searching.set(false)}>
       <${Icon} paths=${SEARCH} class="bt-search-icon" />
       <${SearchBox}
+        key=${id}
         type="search"
         placeholder=${t('Search a stop or service')}
         aria-label=${t('Search a stop or service')}
@@ -796,7 +863,7 @@ function Results() {
 
 function placeName(hash) {
   const r = parse(hash);
-  return r.kind === 'stop' ? stopName(r.code) : r.kind === 'line' ? r.svc : t('Stops');
+  return r.kind === 'stop' ? stopName(r.code) : r.kind === 'line' ? r.svc : t('Buses');
 }
 
 function BackBar({ parent }) {
@@ -988,36 +1055,53 @@ function TabStatus({ r }) {
   return html`<p class="sr-only" role="status">${pending ? t('Checking…') : ''}</p>`;
 }
 
-export function BusesTab({ visible, locate: where = null }) {
+export function BusesTab({ visible, locate: where = null, Nearby = () => null, showNearby }) {
   const r = useStore(route);
   if (where) locate = where;
   const wide = useMedia('(min-width: 800px)');
   split = wide;
   const typed = useStore(findText);
-  useEffect(() => {
-    if (wide && visible) freshenSigns();
-  }, [wide]);
-  const home = visible && (r.kind === 'home' || wide);
+  const focused = useStore(searching);
+  const showing = useStore(section);
+  const home = visible && (r.kind === 'home' || wide) && !(wide ? typed.trim() : focused);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   useLayoutEffect(() => {
-    if (visible) tick.set(serverNow());
+    if (!visible) return;
+    tick.set(serverNow());
+    trail.length = 0;
+    homeScroll = 0;
+    if (location.hash !== returningTo) {
+      section.set(sectionFor(location.hash));
+      findText.set('');
+    }
+    returningTo = null;
+    route.set(parse(location.hash));
+    searching.set(false);
+  }, [visible]);
+
+  const openedNearby = useRef(false);
+  useEffect(() => {
+    if (!visible) openedNearby.current = false;
   }, [visible]);
 
   useEffect(() => {
+    if (!home || showing !== 'nearby' || section.get() !== showing || (!split && parse(location.hash).kind !== 'home')) return;
+    showNearby?.(true, !openedNearby.current);
+    openedNearby.current = true;
+    return () => showNearby?.(false);
+  }, [home, showing]);
+
+  useEffect(() => {
     if (!visible) return;
-    trail.length = 0;
-    route.set(parse(location.hash));
-    loadCampus().catch(() => dropTiming('tab_switch', 'buses'));
-    reloadProfile()
-      .catch(() => {})
-      .then(() => {
-        if (route.get().kind === 'home' || split) freshenSigns();
-      });
+    loadCampus().catch(() => {
+      if (section.get() !== 'nearby') dropTiming('tab_switch', 'buses');
+    });
+    reloadProfile().catch(() => {});
     const now = route.get();
     if (now.kind === 'stop') showBoard(now.code);
     else if (now.kind === 'line') loadLine(now.svc, now.stop);
@@ -1042,7 +1126,7 @@ export function BusesTab({ visible, locate: where = null }) {
   }, [visible]);
 
   useEffect(() => {
-    if (!home) return;
+    if (!home || showing !== 'services' || section.get() !== showing) return;
     const ask = () => document.visibilityState === 'visible' && loadOuts();
     ask();
     const timer = setInterval(ask, 5_000);
@@ -1051,13 +1135,14 @@ export function BusesTab({ visible, locate: where = null }) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', ask);
     };
-  }, [home]);
+  }, [home, showing]);
 
-  const status = html`<${TabStatus} r=${r} />`;
+  const status = r.kind !== 'home' || showing === 'pinned' ? html`<${TabStatus} r=${r} />` : null;
   const page =
     r.kind === 'line' ? html`<${LinePage} svc=${r.svc} stop=${r.stop} />` : r.kind === 'stop' ? html`<${StopPage} code=${r.code} />` : null;
-  if (!wide) return html`${status}${page ?? html`<${HomeSky} /><div class="bt-find"><${Find} /></div><${Home} />`}`;
-  const homePane = html`<${HomeSky} /><div class="bt-find"><${FindWide} /></div>${typed.trim() ? html`<${Results} />` : html`<${Home} />`}`;
+  const homePane = html`<${HomeSky} /><div class="bt-find"><${wide ? FindWide : Find} /></div>
+    ${wide && typed.trim() ? html`<${Results} />` : html`<${Home} Nearby=${Nearby} showing=${showing} selected=${r.code} visible=${home} />`}`;
+  if (!wide) return html`${status}${page ?? homePane}`;
   return html`
     ${status}
     <div class="bt-split">

@@ -364,6 +364,7 @@ private fun App(
     }
     LaunchedEffect(linkTab) {
         if (linkTab != null) {
+            if (linkTab == Tab.Buses) buses.showList(BusSection.Nearby)
             follow(TabTrail(linkTab))
             onLinkTab()
         }
@@ -567,32 +568,33 @@ private fun Tabs(
         account.edit(tell = false) { it.pinnedStops = sh.rcn.terminus.Pins.set(it.pinnedStops, code, on, it.limits.pinnedStops) }
     }
     val openStops = { route: BusRoute? ->
-        if (route == null) buses.home() else buses.openFrom(tab, route)
+        if (route == null) buses.showList(BusSection.Services) else buses.openFrom(tab, route)
         onTab(Tab.Buses)
     }
     val tabs =
         listOf(
             Triple(Tab.Now, R.string.tab_now, R.drawable.ic_tab_now),
-            Triple(Tab.Nearby, R.string.chip_nearby, R.drawable.ic_tab_nearby),
-            Triple(Tab.Buses, R.string.tab_buses, R.drawable.ic_tab_buses),
+            Triple(Tab.Buses, R.string.tab_buses, R.drawable.ic_bus),
             Triple(Tab.Map, R.string.tab_map, R.drawable.ic_tab_map),
             Triple(Tab.Settings, R.string.settings, R.drawable.ic_tab_settings),
         )
+    val width = windowWidth()
     val choose = { t: Tab ->
+        if (t == Tab.Buses) buses.tapTab(wide = width == Width.Wide, again = tab == Tab.Buses)
         onTab(t)
         if (t != tab) {
             if (t == Tab.Map) {
                 Waits.begin(Wait.MapFrame)
                 Waits.begin(Wait.MapStreets)
             } else Waits.begin(Wait.TabSwitch, t.name)
-            if (t == Tab.Now || t == Tab.Nearby) Waits.begin(Wait.TabFresh, t.name)
+            if (t == Tab.Now || (t == Tab.Buses && buses.state.value.section == BusSection.Nearby && buses.state.value.stack.isEmpty()))
+                Waits.begin(Wait.TabFresh, t.name)
             if (t == Tab.Now) Waits.begin(Wait.CardSettled)
         }
         if (t == Tab.Now) {
             if (tab == Tab.Now) nowAgain.tryEmit(Unit) else vm.load(restart = true)
         }
         if (t == Tab.Settings && tab == Tab.Settings) settingsAgain.tryEmit(Unit)
-        if (t == Tab.Buses) if (tab == Tab.Buses) buses.home() else buses.closePageLeft()
         if (t == Tab.Map && tab == Tab.Map) map.home()
     }
     LaunchedEffect(acct.profile) { favourites.checkUndo(account.state.value.profile) }
@@ -608,7 +610,7 @@ private fun Tabs(
         snackbars.showSnackbar(Notice(said, duration = SnackbarDuration.Long, error = true))
         vm.forgetFailedPair()
     }
-    val rail = windowWidth().rail
+    val rail = width.rail
     val side = trailing()
     Scaffold(
         containerColor = Color.Transparent,
@@ -715,6 +717,7 @@ private fun Tabs(
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         BusesScreen(
                                             buses,
+                                            main = vm,
                                             insets = inner,
                                             previousTab = previousTab,
                                             pins = pins,
@@ -746,23 +749,6 @@ private fun Tabs(
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         if (state.askedAt != null) MapAheadOfTime(map)
                                         MainScreen(state, vm, acct.profile, nowAgain, insets = inner)
-                                    }
-                                Tab.Nearby ->
-                                    Box(Modifier.fillMaxSize().consumeWindowInsets(inner)) {
-                                        NearbyScreen(
-                                            state,
-                                            vm,
-                                            insets = inner,
-                                            act =
-                                                NearbyActions(
-                                                    pins,
-                                                    pinsKnown,
-                                                    pinLimit,
-                                                    onPin,
-                                                    openStop = { openStops(BusRoute.Stop(it)) },
-                                                    openLine = { svc, stop -> openStops(BusRoute.Line(svc, stop)) },
-                                                ),
-                                        )
                                     }
                             }
                         }

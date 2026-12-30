@@ -71,5 +71,6 @@
     "title": "今天不在学校",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": "PGP"
 }

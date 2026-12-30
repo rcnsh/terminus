@@ -79,7 +79,7 @@
     <string name="a11y_starts">%1$s, starts %2$s</string>
     <string name="a11y_arrive_by">%1$s, arrive by %2$s</string>
     <string name="a11y_to">To %1$s</string>
-    <string name="a11y_map">Campus map. For stops and buses as a list, use the Stops tab.</string>
+    <string name="a11y_map">Campus map. For stops and buses as a list, use the Buses tab.</string>
     <string name="a11y_show_list">Show as list</string>
     <string name="report_note">Your note</string>
     <string name="a11y_open_line">See the %1$s line</string>
@@ -100,9 +100,8 @@
     <string name="a11y_eta_about">about %1$s</string>
     <string name="a11y_eta_live">%1$s, live</string>
     <string name="add">Add</string>
-    <string name="add_by_hand">Add a class or commitment by hand</string>
+    <string name="add_by_hand">Add class</string>
     <string name="add_device">Add a device</string>
-    <string name="group_saved_places">Saved places</string>
     <string name="favourite">Favourite</string>
     <string name="favourites_count">%1$d of %2$d favourites</string>
     <string name="favourites_limit">%1$d of %2$d favourites · Unstar one to add another.</string>
@@ -125,7 +124,6 @@
     <string name="building">Building</string>
     <string name="bus_stop">Bus stop</string>
     <string name="cancel">Cancel</string>
-    <string name="cant_add">Couldn\'t add it. Check your connection.</string>
     <string name="cant_put_back">Couldn\'t restore it. Check your connection.</string>
     <string name="cant_reach">Couldn\'t reach terminus. Check your connection and try again.</string>
     <string name="cant_remove">Couldn\'t remove it. Check your connection.</string>
@@ -158,8 +156,14 @@
     <string name="friday_short">Fri</string>
     <string name="resume_setup">Resume setup</string>
     <string name="getting_off_at">Getting off at %1$s</string>
-    <string name="go_later">Go later today at…</string>
-    <string name="go_somewhere_else">Go somewhere else</string>
+    <string name="trip_to">To</string>
+    <string name="trip_from">From</string>
+    <string name="from_start">From %1$s</string>
+    <string name="choose_start">Choose start</string>
+    <string name="automatic_start">Automatic</string>
+    <string name="arrive_by_unset">Arrive by…</string>
+    <string name="arrive_by_time">Arrive by %1$s</string>
+    <string name="clear_arrive_by">Clear arrival time</string>
     <string name="group_buildings">Buildings</string>
     <string name="group_places">Food &amp; places</string>
     <string name="group_rooms">Rooms</string>
@@ -210,7 +214,6 @@
     <string name="more_options">More options</string>
     <string name="n_classes">%1$d classes</string>
     <string name="n_devices">%1$d devices</string>
-    <string name="n_imported">%1$d classes imported.</string>
     <string name="n_min">%1$d min</string>
     <string name="name_eg_gym">Name, e.g. Gym</string>
     <string name="next_stops_to_go">Next: %1$s · %2$d stops to go</string>
@@ -249,7 +252,6 @@
     <string name="on_the_map">%1$s on the map</string>
     <string name="one_class">1 class</string>
     <string name="one_device">1 device</string>
-    <string name="one_imported">1 class imported.</string>
     <string name="open_nusmods">Open NUSMods</string>
     <string name="open_settings">Open Settings</string>
     <string name="or_list">" or "</string>
@@ -450,10 +452,20 @@
     <string name="no_space_left">This phone has no space left. Free some space, then try again.</string>
     <string name="no_browser">No app on this phone opens web links.</string>
     <string name="export_not_saved">Your data couldn\'t be saved there.</string>
-    <string name="unplaced_one">1 class had a venue we couldn\'t place. Pick the nearest stop, or skip it:</string>
-    <string name="unplaced_n">%1$d classes had a venue we couldn\'t place. Pick the nearest stop, or skip it:</string>
-    <string name="off_campus_paren">" (off campus)"</string>
-    <string name="skip">Skip</string>
+    <string name="unplaced_one">1 class needs a stop</string>
+    <string name="unplaced_n">%1$d classes need a stop</string>
+    <string name="timetable_full">Some classes did not fit in your timetable.</string>
+    <string name="venues_later">You can choose stops later in Settings → Timetable.</string>
+    <string name="timetable_saved">Timetable saved</string>
+    <string name="outside_network">Outside the shuttle network: %1$d</string>
+    <string name="change_nusmods_link">Change NUSMods link</string>
+    <string name="scheduled">Scheduled</string>
+    <string name="off_campus_venue">Off campus</string>
+    <string name="skip_class">Skip this class</string>
+    <string name="skip_class_hint">Skipped classes stay out of your timetable.</string>
+    <string name="skipped_classes">Skipped classes</string>
+    <string name="restore">Restore</string>
+    <string name="a11y_restore_class">Restore %1$s</string>
     <string name="reimport_title">Re-import your timetable.</string>
     <string name="reimport_text">This link is for %1$s, which has ended. Copy this semester\'s link from NUSMods and import it below.</string>
     <string name="reimport_needed">Re-import needed</string>
@@ -505,8 +517,7 @@
     <string name="heading_more">More</string>
     <string name="get_apps">Get the apps</string>
 
-    <!-- The Stops tab (its ids say buses: tab_buses, buses_*) -->
-    <string name="tab_buses">Stops</string>
+    <string name="tab_buses">Buses</string>
     <string name="buses_search">Search a stop or service</string>
     <string name="buses_search_none">No stop or service by that name</string>
     <string name="buses_group_services">Services</string>
@@ -560,7 +571,6 @@
     <string name="nearby_after_bus">After</string>
     <!-- Under Nearby's boards, only while a "~" time is showing. -->
     <string name="nearby_guess">~ is an estimate, not a live time.</string>
-    <!-- The Nearby tab, without the location. -->
     <string name="nearby_location_ask">Use your location to see stops near you.</string>
     <string name="nearby_location_home">Showing stops near home. Use your location to see stops near you.</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->

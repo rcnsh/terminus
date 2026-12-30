@@ -35,8 +35,8 @@ final class NearbyBoardUITests: XCTestCase {
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.resetAuthorizationStatus(for: .location)
         app.launch()
-        let tab = app.tabBars.buttons["Nearby"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 15), "no Nearby tab")
+        let tab = app.tabBars.buttons["Buses"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15), "no Buses tab")
         tab.tap()
         allowLocationIfAsked()
         let first = app.buttons[row]
@@ -176,7 +176,7 @@ final class NearbyBoardUITests: XCTestCase {
     private func refreshed(_ app: XCUIApplication) -> [String] {
         app.tabBars.buttons["Now"].tap()
         sleep(16)
-        app.tabBars.buttons["Nearby"].tap()
+        app.tabBars.buttons["Buses"].tap()
         XCTAssertTrue(app.buttons["nearbyRow.COM3.D1"].waitForExistence(timeout: 15), "no rows after the refresh")
         sleep(1)
         return app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nearbyRow.'")).allElementsBoundByIndex

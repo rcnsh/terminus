@@ -100,7 +100,7 @@ test('a stale share link (class no longer offered) is skipped, not fatal', async
   assert.equal(trips.length, 0, 'no crash, just nothing resolved');
 });
 
-test('online and TBA lessons are counted, not sent to "pick a stop"; off-campus rooms are flagged', async () => {
+test('Duke-NUS rooms are outside the shuttle network, distinct from online and unconfirmed hybrid classes', async () => {
   const mods = {
     GEA1000: {
       semesterData: [
@@ -109,7 +109,14 @@ test('online and TBA lessons are counted, not sent to "pick a stop"; off-campus 
           timetable: [
             { lessonType: 'Tutorial', classNo: '1', day: 'Monday', startTime: '1000', endTime: '1200', venue: 'E-Learn_C' },
             { lessonType: 'Tutorial', classNo: '1', day: 'Tuesday', startTime: '1000', endTime: '1200', venue: '' },
-            { lessonType: 'Tutorial', classNo: '1', day: 'Friday', startTime: '1000', endTime: '1200', venue: 'DUKENUS' },
+            ...['DUKENUS', 'DUKE-04-18', 'DUKE-3-14A', 'duke05-11a', 'DUKE-07-7C', 'DUKE-02-11', 'E-Hybrid_A', 'DUKETOWN'].map((venue) => ({
+              lessonType: 'Tutorial',
+              classNo: '1',
+              day: 'Friday',
+              startTime: '1000',
+              endTime: '1200',
+              venue,
+            })),
           ],
         },
       ],
@@ -122,8 +129,22 @@ test('online and TBA lessons are counted, not sent to "pick a stop"; off-campus 
   );
   assert.equal(r.online, 2);
   assert.equal(r.trips.length, 0);
-  assert.equal(r.unresolved.length, 1);
-  assert.equal(r.unresolved[0].offCampus, true);
+  assert.equal(r.outsideNetwork, 6);
+  assert.deepEqual(
+    r.unresolved.map((x) => x.venue),
+    ['E-Hybrid_A', 'DUKETOWN'],
+  );
+  assert.equal(venueToStop('DUKENUS'), null);
+});
+
+test('teaching rooms use their campus stops, including the new UTown and Bukit Timah room codes', () => {
+  for (const [stop, rooms] of Object.entries({
+    UTOWN: ['EC-02-18', 'AC-SR1A/1B', 'AC-SR5', 'TC-TR3', 'WC-01-13'],
+    S17: ['CQT/S15-06-16', 'CQT/SR0514'],
+    LT27: ['MSL-04-06', 'MSL-01-02'],
+    OTH: ['LKY_SR2-1', 'LKY_SR3-5', 'BB_CR3-5', 'BB_SR3-1', 'SPPB_LT', 'LKY_TB10SR'],
+  }))
+    for (const room of rooms) assert.equal(venueToStop(room)?.stop, stop, room);
 });
 
 test('a sem-1 link in July reads next academic year, and falls back when NUSMods has none yet', async () => {

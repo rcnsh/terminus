@@ -16,7 +16,7 @@ final class LinksUITests: XCTestCase {
         if !came { shot("links-no-card", app) }
         XCTAssertTrue(came, "no card")
         let tabs = app.tabBars.buttons
-        for (link, tab) in [("map", "Map"), ("buses", "Stops"), ("settings", "Settings")] {
+        for (link, tab) in [("map", "Map"), ("buses", "Buses"), ("settings", "Settings")] {
             app.open(URL(string: "terminus://\(link)")!)
             XCTAssertTrue(tabs[tab].waitForSelected(timeout: 10), "terminus://\(link) didn't open \(tab)")
         }
@@ -25,7 +25,7 @@ final class LinksUITests: XCTestCase {
         XCTAssertTrue(tabs["Now"].isSelected)
         shot("link-place", app)
         app.open(URL(string: "terminus://nearby")!)
-        XCTAssertTrue(tabs["Nearby"].waitForSelected(timeout: 10), "terminus://nearby didn't open Nearby")
+        XCTAssertTrue(tabs["Buses"].waitForSelected(timeout: 10), "terminus://nearby didn't open Nearby")
         allowLocationIfAsked()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nearby.'")).firstMatch.waitForExistence(timeout: 15))
         shot("link-nearby", app)

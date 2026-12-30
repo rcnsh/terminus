@@ -113,7 +113,29 @@ private let importing = "POST /api/me/import"
         }
     }
 
-    func testAClassGivenAStopIsSavedAsOneAddedByHand() async throws {
+    func testDeferredClassesSurviveReloadAndAStaleStopChoiceCannotAddAnotherClass() throws {
+        let row: [String: Any] = ["module": "CS2030", "venue": "OTHER-1", "day": 3, "arriveByMin": 540, "offCampus": true]
+        let saved = ProfileDoc(["unresolved": [row]])
+        var reopened = try XCTUnwrap(ProfileDoc(data: saved.data))
+        let u = try XCTUnwrap(reopened.unplaced.first)
+        XCTAssertTrue(u.offCampus)
+        reopened.resolve(u, to: nil)
+        var skipped = try XCTUnwrap(ProfileDoc(data: reopened.data))
+        XCTAssertTrue(skipped.unplaced.isEmpty)
+        skipped.resolve(u, to: "COM3")
+        XCTAssertTrue(skipped.refused.contains(.classChanged))
+        XCTAssertTrue(skipped.manual.isEmpty)
+        skipped.restore(u)
+        XCTAssertEqual(skipped.unplaced, [u])
+        XCTAssertTrue(skipped.skippedClasses.isEmpty)
+        var placed = skipped
+        placed.resolve(u, to: "COM3")
+        placed.resolve(u, to: "UTOWN")
+        XCTAssertEqual(placed.trips.map(\.to), ["COM3"])
+        XCTAssertTrue(placed.unplaced.isEmpty)
+    }
+
+    func testAClassGivenAStopKeepsItsTeachingWeeksAndTerm() async throws {
         let gym = #"{"day":2,"arriveByMin":1080,"to":"UTOWN","label":"Gym","venue":"","weeks":[1,2]}"#
         let lecture = #"{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030S Lecture","venue":"LT19"}"#
         let profile = #"{"trips":[\#(lecture)],"manual":[\#(gym)]}"#
@@ -123,8 +145,8 @@ private let importing = "POST /api/me/import"
             .init(
                 body: #"""
                     {"profile":\#(profile),"unresolved":[
-                    {"module":"CS2040S","venue":"COM1-0212","day":3,"arriveByMin":840,"endMin":960},
-                    {"module":"GEA1000","venue":"TP-SR9","day":4,"arriveByMin":540}]}
+                    {"module":"CS2040S","venue":"COM1-0212","day":3,"arriveByMin":840,"endMin":960,"weeks":[3,4,5]},
+                    {"module":"GEA1000","venue":"E-Hybrid_B","day":4,"arriveByMin":540,"weeks":{"start":"2026-09-01","end":"2026-09-30","weekInterval":2}}]}
                     """#, headers: ["etag": "\"p2\""]))
         setup.link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
         let imported = await setup.importTimetable()
@@ -132,19 +154,27 @@ private let importing = "POST /api/me/import"
         XCTAssertEqual(setup.importedClasses, 1)
         XCTAssertEqual(setup.unplaced.map(\.module), ["CS2040S", "GEA1000"])
         FakeServer.forget()
-        setup.place(setup.unplaced[0], to: "COM3")
+        setup.edit { [u = setup.unplaced[0]] in $0.resolve(u, to: "COM3") }
         XCTAssertEqual(setup.unplaced.map(\.module), ["GEA1000"])
-        setup.place(setup.unplaced[0], to: "UTOWN")
+        setup.edit { [u = setup.unplaced[0]] in $0.resolve(u, to: "UTOWN") }
         XCTAssertTrue(setup.unplaced.isEmpty)
-        XCTAssertEqual(setup.importedClasses, 1)
+        XCTAssertEqual(setup.importedClasses, 3)
         setup.next()
-        let manual = try await sent()["manual"] as? NSArray
+        let doc = try await sent()
         XCTAssertEqual(
-            manual,
+            doc["manual"] as? NSArray, [["day": 2, "arriveByMin": 1080, "to": "UTOWN", "label": "Gym", "venue": "", "weeks": [1, 2]]])
+        XCTAssertEqual(
+            doc["trips"] as? NSArray,
             [
-                ["day": 2, "arriveByMin": 1080, "to": "UTOWN", "label": "Gym", "venue": "", "weeks": [1, 2]],
-                ["day": 3, "arriveByMin": 840, "endMin": 960, "to": "COM3", "label": "CS2040S @ COM1", "venue": "COM1-0212"],
-                ["day": 4, "arriveByMin": 540, "to": "UTOWN", "label": "GEA1000 @ TP", "venue": "TP-SR9"],
+                ["day": 1, "arriveByMin": 600, "to": "COM3", "label": "CS2030S Lecture", "venue": "LT19"],
+                [
+                    "day": 3, "arriveByMin": 840, "endMin": 960, "to": "COM3", "label": "CS2040S @ COM1", "venue": "COM1-0212",
+                    "weeks": [3, 4, 5],
+                ],
+                [
+                    "day": 4, "arriveByMin": 540, "to": "UTOWN", "label": "GEA1000 @ E-Hybrid_B", "venue": "E-Hybrid_B",
+                    "weeks": ["start": "2026-09-01", "end": "2026-09-30", "weekInterval": 2],
+                ],
             ])
     }
 }

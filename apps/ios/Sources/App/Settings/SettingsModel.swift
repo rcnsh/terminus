@@ -63,7 +63,6 @@ final class SettingsModel {
 
     private(set) var importing = false
     private(set) var imported: ImportResult?
-    private(set) var unplaced: [Unplaced] = []
     var sharedLink: String?
 
     var pairCode: String?
@@ -214,7 +213,6 @@ final class SettingsModel {
         importing = false
         imported = nil
         sharedLink = nil
-        unplaced = []
         pairCode = nil
         leaving = nil
         nearestStop.cancel()
@@ -298,7 +296,6 @@ final class SettingsModel {
                 guard app.session == session else { return }
                 importing = false
                 imported = r
-                unplaced = r.unplaced
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
                 meShown = meAsked
@@ -319,17 +316,9 @@ final class SettingsModel {
         }
     }
 
-    func place(_ u: Unplaced, to: String) {
-        let room = u.venue.split(separator: "-", maxSplits: 1).first.map(String.init) ?? u.venue
-        edit {
-            $0.addManual(
-                ProfileTrip(
-                    day: u.day, arriveByMin: u.arriveByMin, endMin: u.endMin, to: to, label: "\(u.module) @ \(room)", venue: u.venue))
-        }
-        skip(u)
-    }
+    func place(_ u: Unplaced, to: String) { edit { $0.resolve(u, to: to) } }
 
-    func skip(_ u: Unplaced) { unplaced.removeAll { $0 == u } }
+    func skip(_ u: Unplaced) { edit { $0.resolve(u, to: nil) } }
 
     func removePlace(_ key: String) {
         guard let r = saver.removePlace(key) else { return }

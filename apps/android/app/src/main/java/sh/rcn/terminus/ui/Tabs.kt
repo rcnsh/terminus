@@ -2,7 +2,6 @@ package sh.rcn.terminus.ui
 
 enum class Tab {
     Now,
-    Nearby,
     Buses,
     Map,
     Settings;
@@ -10,7 +9,7 @@ enum class Tab {
     companion object {
         fun ofLink(host: String?): Tab? =
             when (host) {
-                "nearby" -> Nearby
+                "nearby" -> Buses
                 "plan",
                 "place",
                 "to" -> Now
@@ -31,7 +30,12 @@ internal data class TabTrail(val tab: Tab = Tab.Now, private val before: List<Ta
 
     companion object {
         fun of(saved: List<String>): TabTrail {
-            val tabs = saved.mapNotNull { name -> Tab.entries.firstOrNull { it.name == name } }
+            val tabs =
+                saved
+                    .mapNotNull { name -> if (name == "Nearby") Tab.Buses else Tab.entries.firstOrNull { it.name == name } }
+                    .asReversed()
+                    .distinct()
+                    .asReversed()
             return TabTrail(tabs.lastOrNull() ?: Tab.Now, tabs.dropLast(1))
         }
     }

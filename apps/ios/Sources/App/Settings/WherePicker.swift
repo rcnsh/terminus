@@ -4,6 +4,8 @@ struct SettingsWherePicker: View {
     let title: String
     let destinations: [Destination]
     var pinned: [WhereItem] = []
+    var removeTitle: String?
+    var onRemove: (() -> Void)?
     let onPick: (WhereItem) -> Void
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
@@ -47,6 +49,15 @@ struct SettingsWherePicker: View {
                             )
                             .foregroundStyle(Color.muted)
                         }
+                    }
+                }
+                if q.isEmpty, let removeTitle, let onRemove {
+                    Section {
+                        Button(removeTitle, role: .destructive) {
+                            onRemove()
+                            dismiss()
+                        }
+                        .listRowBackground(Color.surface)
                     }
                 }
             }

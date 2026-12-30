@@ -12,6 +12,7 @@ extension Locator: PlaceSource {}
 @MainActor @Observable
 final class PlacedAsk {
     enum Timing {
+        case withoutLocation
         case atOnce
         case whenPlaced
         case afterTheFix
@@ -90,6 +91,10 @@ final class PlacedAsk {
         guard id == loadID else { return }
         inFlight += 1
         defer { inFlight -= 1 }
+        if timing == .withoutLocation {
+            await ask(nil, .first(fixComing: false))
+            return
+        }
         let places = source()
         var place: CLLocation?
         var new: Task<CLLocation?, Never>?

@@ -66,7 +66,9 @@ struct SettingsWindow: View {
             List(selection: $pane) {
                 ForEach(SettingsPane.groups, id: \.1) { title, panes in
                     Section {
-                        ForEach(panes) { p in Label(p.title, systemImage: p.icon).tag(p) }
+                        ForEach(panes) { p in
+                            Label(p.title, systemImage: p.icon).tag(p).badge(p == .timetable ? setup.unplaced.count : 0)
+                        }
                     } header: {
                         if let title { Text(title) }
                     }

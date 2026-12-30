@@ -64,7 +64,7 @@ internal class NearbyActions(
 )
 
 @Composable
-internal fun NearbyList(stops: List<NearbyStop>?, loading: Boolean, act: NearbyActions) {
+internal fun NearbyList(stops: List<NearbyStop>?, loading: Boolean, act: NearbyActions, chosen: String?) {
     if (stops == null) {
         if (loading) NearbySkeleton() else Text(stringResource(R.string.nothing_yet))
         return
@@ -72,7 +72,9 @@ internal fun NearbyList(stops: List<NearbyStop>?, loading: Boolean, act: NearbyA
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BoxWithConstraints {
             val signs = nearbySigns(stops, maxWidth)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { for (i in stops.indices) NearbySign(signs, i, act) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (i in stops.indices) NearbySign(signs, i, act, modifier = Modifier.chosenCard(stops[i].code == chosen, 14.dp))
+            }
         }
         EstimateFoot(stops.flatMap { s -> s.board.flatMap(NearbyText::cells) })
     }

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.Campus
+import sh.rcn.terminus.ImportResult
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Leaving
@@ -408,6 +409,8 @@ private fun StepButtons(leaving: Leaving?, late: Leaving?, shown: State<StepBar?
                 when (label) {
                     null -> Starting()
                     NextLabel.Later -> Text(stringResource(R.string.later))
+                    NextLabel.Import -> Text(stringResource(R.string.import_action))
+                    NextLabel.Importing -> Text(stringResource(R.string.importing))
                     NextLabel.Continue -> Text(stringResource(R.string.continue_))
                     NextLabel.Start -> Text(stringResource(R.string.start_using))
                 }
@@ -621,7 +624,7 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
     LaunchedEffect(state.importing, state.imported, waiting) {
         if (waiting && !state.importing) {
             waiting = false
-            if (state.importedWhole) next()
+            if (state.imported != null) next()
         }
     }
     val pending = link.isNotBlank() && link.trim() != state.profile?.share
@@ -629,7 +632,7 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
     val added = risesOn(classes, SetupMotion.Inside.added.ends(1 + classes.size))
     show(
         StepBar(
-            NextLabel.of(1, STEPS, chosen = pending || classes.isNotEmpty()),
+            NextLabel.timetable(state.importing, pending, chosen = state.profile?.share != null || classes.isNotEmpty()),
             next = {
                 if (pending) {
                     waiting = true
@@ -644,8 +647,19 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
     LaunchedEffect(state.importError, leaves) { if (state.importError != null && !leaves) account.importErrorSeen() }
     StepPage(state, account) {
         Title(stringResource(R.string.your_timetable), stringResource(R.string.your_timetable_sub))
-        TimetableImport(state, account, link, added = added) { link = it }
-        state.importError?.let { StepError(it) }
+        LinkField(state, link, Modifier.stepBlock(2).fillMaxWidth()) { link = it }
+        Hint(stringResource(R.string.nusmods_hint), Modifier.stepBlock(3).padding(top = 4.dp))
+        Box(Modifier.stepBlock(3).padding(top = 8.dp)) { OpenNusmods() }
+        state.importError?.let {
+            StepError(it)
+            if (pending) TextButton(onClick = next) { Text(stringResource(R.string.later)) }
+        }
+        if (state.timetableSaved) {
+            Column(Modifier.stepBlock(4).rises(added, SetupMotion.Inside.added, dy = SetupMotion.Inside.ADDED_RISE).padding(top = 8.dp)) {
+                Text(importedText(state.imported))
+                ImportNotices(state.imported)
+            }
+        }
         Week(classes, state.campus, added)
     }
 }
@@ -718,98 +732,55 @@ internal fun StopChip(name: String) {
 }
 
 @Composable
-internal fun Unplaced(state: AccountState, account: AccountViewModel) {
-    if (state.unplaced.isEmpty()) return
-    val ctx = LocalContext.current
-    val h12 = hour12(ctx)
-    val n = state.unplaced.size
-    Text(
-        if (n == 1) stringResource(R.string.unplaced_one) else stringResource(R.string.unplaced_n, n),
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(top = 8.dp),
-    )
-    for (u in state.unplaced) key(u) {
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val off = if (u.offCampus) stringResource(R.string.off_campus_paren) else ""
-                Text("${dayShort(u.day)} ${minuteClock(u.arriveByMin, h12)} · ${u.module} @ ${u.venue}$off", Modifier.weight(1f))
-                TextButton(onClick = { account.skip(u) }) { Text(stringResource(R.string.skip)) }
-            }
-            WherePicker(stringResource(R.string.choose_stop), state.campus?.destinations.orEmpty(), null) { d ->
-                if (d != null) account.place(u, if (d.kind == "landmark") d.code else d.stopCode)
+internal fun unplacedCount(n: Int) = if (n == 1) stringResource(R.string.unplaced_one) else stringResource(R.string.unplaced_n, n)
+
+@Composable
+internal fun importedText(r: ImportResult?) =
+    when (r?.classes ?: 0) {
+        0 -> stringResource(R.string.timetable_saved)
+        1 -> stringResource(R.string.imported_one, r?.term.orEmpty())
+        else -> stringResource(R.string.imported_n, r?.classes ?: 0, r?.term.orEmpty())
+    }
+
+@Composable
+internal fun ImportNotices(r: ImportResult?) {
+    if (r == null) return
+    if (r.outsideNetwork > 0) Hint(stringResource(R.string.outside_network, r.outsideNetwork))
+    if (r.dropped > 0) Hint(stringResource(R.string.timetable_full))
+    if (r.missing.isNotEmpty()) Hint(stringResource(R.string.nusmods_missing, r.missing.joinToString(stringResource(R.string.list_sep))))
+}
+
+@Composable
+private fun TimetableSaved(state: AccountState, modifier: Modifier) {
+    Column(modifier.padding(top = 24.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.padding(top = 18.dp)) {
+            Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = goodColor(), modifier = Modifier.size(20.dp))
+            Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.timetable_saved), style = MaterialTheme.typography.titleSmall)
+                if (state.unplaced.isNotEmpty()) {
+                    Hint(unplacedCount(state.unplaced.size))
+                    Hint(stringResource(R.string.venues_later))
+                }
+                ImportNotices(state.imported)
             }
         }
     }
 }
 
 @Composable
-internal fun TimetableImport(
-    state: AccountState,
-    account: AccountViewModel,
-    link: String,
-    inSettings: Boolean = false,
-    added: MotionClock? = null,
-    onLink: (String) -> Unit,
-) {
-    val field =
-        @Composable { modifier: Modifier ->
-            OutlinedTextField(
-                value = link,
-                onValueChange = onLink,
-                label = { Text(stringResource(R.string.nusmods_link)) },
-                placeholder = { Text("https://nusmods.com/timetable/sem-1/share?…") },
-                singleLine = true,
-                modifier = modifier,
-            )
-        }
-    val label = if (state.importing) stringResource(R.string.importing) else stringResource(R.string.import_action)
-    if (inSettings) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            field(Modifier.weight(1f))
-            InkButton(
-                label,
-                { account.import(link) },
-                Modifier.padding(start = 8.dp, top = 6.dp),
-                enabled = link.isNotBlank() && !state.importing,
-            )
-        }
-    } else {
-        val press = remember { MutableInteractionSource() }
-        field(Modifier.stepBlock(2).fillMaxWidth())
-        Hint(stringResource(R.string.nusmods_hint), Modifier.stepBlock(3).padding(top = 4.dp))
-        FlowRow(Modifier.stepBlock(3).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { account.import(link) },
-                enabled = link.isNotBlank() && !state.importing,
-                modifier = Modifier.pressed(press),
-                interactionSource = press,
-            ) {
-                Text(label)
-            }
-            OpenNusmods()
-        }
-    }
-    if (inSettings) ErrorLine(state.importError, Modifier.padding(top = 8.dp))
-    val r = state.imported
-    if (r != null) {
-        val rise =
-            if (added == null) Modifier
-            else Modifier.stepBlock(4).rises(added, SetupMotion.Inside.added, dy = SetupMotion.Inside.ADDED_RISE)
-        Text(
-            if (r.classes == 1) stringResource(R.string.imported_one, r.term) else stringResource(R.string.imported_n, r.classes, r.term),
-            modifier = rise.padding(top = 8.dp),
-        )
-        Unplaced(state, account)
-        if (r.missing.isNotEmpty())
-            Hint(stringResource(R.string.nusmods_missing, r.missing.joinToString(stringResource(R.string.list_sep))))
-    } else {
-        val n = state.profile?.trips?.size ?: 0
-        if (n > 0)
-            Hint(
-                if (n == 1) stringResource(R.string.one_imported) else stringResource(R.string.n_imported, n),
-                Modifier.padding(top = 8.dp),
-            )
-    }
+internal fun LinkField(state: AccountState, link: String, modifier: Modifier, onLink: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(state.importing) { if (state.importing) focus.clearFocus() }
+    OutlinedTextField(
+        value = link,
+        onValueChange = onLink,
+        readOnly = state.importing,
+        label = { Text(stringResource(R.string.nusmods_link)) },
+        placeholder = { Text("https://nusmods.com/timetable/sem-1/share?…") },
+        singleLine = true,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -886,6 +857,7 @@ private fun PermissionsStep(
                 }
             }
         }
+        if (state.timetableSaved) TimetableSaved(state, Modifier.stepBlock(2))
     }
 }
 

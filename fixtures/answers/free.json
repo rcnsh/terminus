@@ -65,5 +65,6 @@
     "title": "No classes today",
     "heading": null,
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

@@ -127,6 +127,7 @@ export interface TimetableClass {
   endMin?: number;
   weeks?: LessonWeeks;
   nusmods?: true;
+  chosenStop?: true;
   place?: true;
   home?: true;
   to: string;
@@ -135,6 +136,7 @@ export interface TimetableClass {
 }
 
 export interface Unresolved {
+  weeks?: LessonWeeks;
   module: string;
   venue: string;
   day: number;
@@ -150,6 +152,7 @@ export interface ImportResult {
   missing: string[];
   failed: string[];
   online: number;
+  outsideNetwork: number;
 }
 
 type FetchLike = typeof fetch;
@@ -159,6 +162,8 @@ const hhmm = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(2));
 export const MAX_MODULES = 15;
 export const MODULE_CODE = /^[A-Z]{2,4}\d{4}[A-Z]{0,3}$/;
 const OFF_CAMPUS_M = 1500;
+export const outsideNetwork = (venue: string) => /^DUKE(?:NUS(?:-|$)|-?\d{1,2}-)/i.test(venue.trim());
+const HYBRID_VENUE = /^E-HYBRID(?:_|$)/i;
 const ONLINE_VENUE = /^(E-LEARN|ONLINE|TBA|ZOOM)/;
 const FETCH_TIMEOUT_MS = 8000;
 
@@ -211,6 +216,7 @@ export async function resolveTrips(
   const missing: string[] = [];
   const failed: string[] = [];
   let online = 0;
+  let outside = 0;
 
   modules.forEach((module, i) => {
     const f = fetched[i];
@@ -227,11 +233,23 @@ export async function resolveTrips(
           online++;
           continue;
         }
+        if (outsideNetwork(venue)) {
+          outside++;
+          continue;
+        }
         const start = hhmm(r.startTime);
         const end = r.endTime ? { endMin: hhmm(r.endTime) } : {};
-        const resolved = venueToStop(venue);
+        const resolved = HYBRID_VENUE.test(venue) ? null : venueToStop(venue);
         if (!resolved || resolved.m > OFF_CAMPUS_M) {
-          unresolved.push({ module, venue, day, arriveByMin: start, ...end, ...(resolved ? { offCampus: true } : {}) });
+          unresolved.push({
+            module,
+            venue,
+            day,
+            arriveByMin: start,
+            ...end,
+            ...(r.weeks ? { weeks: r.weeks } : {}),
+            ...(resolved ? { offCampus: true } : {}),
+          });
           continue;
         }
         trips.push({
@@ -248,7 +266,7 @@ export async function resolveTrips(
   });
 
   trips.sort((a, b) => a.day - b.day || a.arriveByMin - b.arriveByMin || a.to.localeCompare(b.to));
-  return { trips, unresolved, term, missing, failed, online };
+  return { trips, unresolved, term, missing, failed, online, outsideNetwork: outside };
 }
 
 export class ImportInputError extends Error {}

@@ -105,5 +105,6 @@
     "title": "No bus · walk 27 min",
     "heading": "Heading home",
     "remindAt": null
-  }
+  },
+  "searchFrom": "Current location"
 }

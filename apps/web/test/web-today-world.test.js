@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NINE, drawn, fakePlace, setNow } from './_app.mjs';
+import { NINE, drawn, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { useLang } from './_web.mjs';
 import {
@@ -497,47 +497,6 @@ test('an answer to a press that lands after the account changed is not kept', as
   await W.signals()[1].reply({ ...cardOf(none), label: 'of A' });
   assert.equal(await W.kept('/api/me/next'), undefined);
   assert.doesNotMatch(nowText(), /of A/);
-});
-
-test('a trip planned for later stays on the card when the requests after it fail, and when reopened offline', async () => {
-  const W = await opened();
-  const { places } = cardOf(none);
-  const chip = [...document.querySelectorAll('.app-chips button')].find((x) => x.textContent === places[0].label);
-  chip.click();
-  await drawn();
-  await W.waiting('/api/me/next')
-    .at(-1)
-    .reply({ ...cardOf(none), label: 'Go home' });
-  document.getElementById('go-later').click();
-  await drawn();
-  document.querySelector('.go-later-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await drawn();
-  step();
-  await W.waiting('/api/me/once')[0].reply({ ...cardOf(allAway), label: 'Planned for later' });
-  assert.match(nowText(), /Planned for later/);
-  await W.listsFail();
-  assert.match(nowText(), /Planned for later/, 'after the requests fail');
-  await reopenOffline(W);
-  assert.match(nowText(), /Planned for later/, 'reopened offline');
-});
-
-test('a trip planned for later while the place is still being found is not sent for the account the page has moved to since', async () => {
-  const W = await opened();
-  const chip = [...document.querySelectorAll('.app-chips button')].find((x) => x.textContent === cardOf(none).places[0].label);
-  chip.click();
-  await drawn();
-  await W.waiting('/api/me/next').at(-1).reply(cardOf(none));
-  const place = fakePlace();
-  place.install();
-  document.getElementById('go-later').click();
-  await drawn();
-  document.querySelector('.go-later-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await drawn();
-  assert.deepEqual([place.asked.length, W.waiting('/api/me/once').length], [1, 0], 'the place is being found');
-  await W.changesAccount('B');
-  await pass(200);
-  await drawn();
-  assert.deepEqual(W.waiting('/api/me/once'), []);
 });
 
 async function putBackThenDayOffAndBack() {

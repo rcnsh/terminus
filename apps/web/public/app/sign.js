@@ -4,7 +4,7 @@ import { togglePin } from '/account/profile.js';
 import { NEXT, PUSHPIN, Row, colorOf, etaText as minutesText, mins, saidRow, svcVars } from '/app/board.js';
 import { local } from '/assets/storage.js';
 
-const BUS =
+export const BUS =
   '<rect x="4.5" y="3" width="15" height="15" rx="3"/><path d="M4.5 11h15M8 21v-3M16 21v-3"/><circle cx="8.5" cy="14.5" r="1" fill="currentColor"/><circle cx="15.5" cy="14.5" r="1" fill="currentColor"/>';
 
 const etaText = (b) => (b.etaS == null ? '–' : (b.eta ?? minutesText(b.etaS, b.quality)));
@@ -94,13 +94,13 @@ export function PinnedSkeleton() {
   `;
 }
 
-export function StopSign({ s, pinned, note = null, waiting = false, services = null, onStop, onLine }) {
+export function StopSign({ s, pinned, selected = false, note = null, waiting = false, services = null, onStop, onLine }) {
   const code = s.stop.code;
   const on = pinned?.includes(code) ?? false;
   const running = s.board.filter((b) => b.running !== false);
   const stopped = note || !s.available ? [] : s.board.filter((b) => b.running === false);
   return html`
-    <section class="stop-sign">
+    <section class="stop-sign" aria-current=${selected ? 'true' : undefined}>
       <header class="plate">
         <${Icon} paths=${BUS} class="plate-bus" />
         <button type="button" class="plate-name" onClick=${() => onStop(code)}>${s.stop.name}<${Icon} paths=${NEXT} class="plate-go" /></button>

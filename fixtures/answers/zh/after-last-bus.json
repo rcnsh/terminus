@@ -105,5 +105,6 @@
     "title": "无巴士 · 步行 27 分钟",
     "heading": "回家",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

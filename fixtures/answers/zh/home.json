@@ -71,5 +71,6 @@
     "title": "你已到家",
     "heading": "家",
     "remindAt": null
-  }
+  },
+  "searchFrom": "当前位置"
 }

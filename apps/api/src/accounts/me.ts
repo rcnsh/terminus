@@ -56,13 +56,14 @@ import {
   shortcuts,
   HOME_PLACE,
   HOME_TRIP,
-  carryPlaced,
+  importedLessons,
+  rememberStops,
   classesOn,
   nameOr,
   parseProfile,
   reimportReason,
 } from '../timetable/profile.ts';
-import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
+import { askOf, hour12, planned, resolveTo, searchAsk } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
@@ -373,6 +374,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       pinnable(GRAPH),
     );
     if (!r.ok) return json({ error: r.error }, 400);
+    if (r.profile.trips.length) rememberStops(r.profile, readProfile(session.profile?.json, GRAPH));
     r.profile.once = r.profile.once.filter((o) => o.date >= sgtDate(nowMs));
     const scheduledWalk = classesOn(r.profile, nowMs).some((c) => c.place && r.profile.home?.stops.includes(c.to));
     const previous = scheduledWalk && env.TRIPS ? await ownProfile(db, session) : null;
@@ -451,26 +453,58 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     if (!r.trips.length && !r.unresolved.length) {
       const why = r.missing.length
         ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
-        : r.online
-          ? m().linkAllOnline
-          : m().linkNoClasses(term);
+        : r.outsideNetwork
+          ? m().linkOutsideNetwork
+          : r.online
+            ? m().linkAllOnline
+            : m().linkNoClasses(term);
       return json({ error: m().nothingImported(why), missing: r.missing }, 422);
     }
-    let unresolved = r.unresolved;
+    let dropped = 0;
     const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
-      const carried = carryPlaced(profile.manual, r.unresolved);
-      unresolved = carried.unresolved;
-      return { ...profile, trips: r.trips.slice(0, PROFILE_LIMITS.trips), manual: carried.manual, share, term: r.term };
+      const { trips, manual, choices } = importedLessons(profile, r);
+      const next: Profile = {
+        ...profile,
+        trips: trips.slice(0, PROFILE_LIMITS.trips),
+        manual,
+        unresolved: [],
+        share,
+        term: r.term,
+      };
+      if (choices.length) {
+        const encoder = new TextEncoder();
+        const bytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
+        let room = PROFILE_LIMITS.bytes - bytes(profileReply(next));
+        for (const row of choices.slice(0, PROFILE_LIMITS.trips - next.trips.length)) {
+          const { module, venue, day, arriveByMin, endMin, weeks } = row;
+          const placed = {
+            day,
+            arriveByMin,
+            endMin,
+            weeks,
+            chosenStop: true,
+            venue,
+            label: `${module} @ ${venue}`,
+            to: 'X'.repeat(PROFILE_LIMITS.placeCode),
+          };
+          room -= Math.max(bytes({ ...row, skipped: true }), bytes(placed)) + 1;
+          if (room < 0) break;
+          next.unresolved.push(row);
+        }
+        if (!next.unresolved.length && !next.trips.length) return refuseTooBig(new ProfileTooBig());
+      }
+      dropped = trips.length - next.trips.length + choices.length - next.unresolved.length;
+      return next;
     });
     if (changed instanceof Response) return changed;
     const { profile } = changed;
-    const dropped = Math.max(0, r.trips.length - PROFILE_LIMITS.trips);
     return json(
       {
         profile: profileReply(profile),
-        unresolved,
+        unresolved: profile.unresolved.filter((u) => !u.skipped),
         missing: r.missing,
         online: r.online,
+        outsideNetwork: r.outsideNetwork,
         term,
         ...reimportState(profile, nowMs),
         ...(dropped ? { dropped } : {}),
@@ -513,15 +547,10 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   },
   'GET /api/me/next': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     const profile = await ownProfile(db, session);
-    const asked = askOf(url);
-    const body = await answerRequest(
-      env,
-      ctx,
-      deps,
-      await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked }),
-      asked,
-      nowMs,
-    );
+    const asked = searchAsk(url, profile, nowMs);
+    if ('error' in asked) return json(asked, 400);
+    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked });
+    const body = await answerRequest(env, ctx, deps, rider, asked, nowMs);
     logNextTook(env, Date.now() - nowMs);
     return json(forOldApps(req, body));
   },

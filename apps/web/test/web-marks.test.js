@@ -434,7 +434,7 @@ for (const [name, bad] of [
   ['stops', '/api/campus'],
 ])
   test(`Stops whose ${name} failed time nothing, nor when opened again before the next try`, async () => {
-    const { load } = visit('https://terminus.run/app/#buses', '<div id="root"></div>');
+    const { load } = visit('https://terminus.run/app/#buses/services', '<div id="root"></div>');
     const good = { '/api/lines': { lines: { D2: 1 } }, '/api/campus': { stops: [], routes: {} }, '/api/me/profile': PROFILE };
     globalThis.fetch = async (path) => Response.json(good[path] ?? {}, { status: path === bad ? 500 : 200 });
     const D = await load('account/dom.js');
@@ -757,9 +757,7 @@ async function openTagged({
     }
     if (method !== 'GET' && url !== '/api/me/profile') {
       writes.push(`${method} ${url} ${init.headers['x-terminus-account']}`);
-      return at(`${method} ${url}`, () =>
-        refused.has(url) ? Response.json({ error: 'try later' }, { status: 503 }) : Response.json(url === '/api/me/once' ? LIVE : {}),
-      );
+      return at(`${method} ${url}`, () => (refused.has(url) ? Response.json({ error: 'try later' }, { status: 503 }) : Response.json({})));
     }
     if (url === '/api/me') {
       const { who } = browser;
@@ -1086,48 +1084,6 @@ test('an account another tab names while the page is still checking is asked for
   await says('C');
   await W.release('me');
   assert.equal(localStorage.getItem('terminus.account'), 'C');
-  W.close();
-});
-
-const planLater = async (W) => {
-  buttonSaying('UTown stop').click();
-  await W.shown();
-  document.getElementById('go-later').click();
-  await W.shown();
-};
-const laterForm = () => document.querySelector('.go-later-form');
-const sendLater = async (W) => {
-  laterForm().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await W.shown();
-};
-
-test('Go later waiting for the location stops when the page becomes another account', async () => {
-  const W = await openTagged({ hash: '' });
-  await planLater(W);
-  W.hold('place');
-  await sendLater(W);
-  await W.becomes('B');
-  await W.release('place');
-  assert.deepEqual(W.writes, []);
-  W.close();
-});
-
-test('a late failure of Go later neither blocks nor speaks in the form of the next account', async () => {
-  const W = await openTagged({ hash: '' });
-  await planLater(W);
-  W.refuse('/api/me/once');
-  W.hold('POST /api/me/once');
-  await sendLater(W);
-  assert.deepEqual(W.writes, ['POST /api/me/once A']);
-  assert.equal(laterForm().querySelector('[type="submit"]').disabled, true);
-  const owner = { tag: 'B', isAnonymous: false };
-  localStorage.setItem('added-places', JSON.stringify({ owner, list: [{ to: 'UTOWN', label: 'UTown stop' }] }));
-  await W.becomes('B');
-  await planLater(W);
-  assert.equal(laterForm().querySelector('[type="submit"]').disabled, false);
-  const before = laterForm().textContent;
-  await W.release('POST /api/me/once');
-  assert.equal(laterForm().textContent, before);
   W.close();
 });
 

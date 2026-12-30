@@ -24,6 +24,24 @@ class OpenClassTest {
     private fun ProfileDoc.open(key: String) = classWithKey(key)?.let { (imported, i) -> (if (imported) trips else manual)[i].label }
 
     @Test
+    fun movingAClassAfterAnEarlierRowDisappearsKeepsTheOtherChoice() {
+        val picked = JSONObject(cs2030).put("to", "UTOWN").put("chosenStop", true).toString()
+        val before = profile(listOf(gea1000, cs2030, picked))
+        val after = profile(listOf(cs2030, picked))
+        after.setClassStop(true, 1, before.classAt(true, 1)!!, "KR-MRT")
+        assertEquals(listOf("KR-MRT", "UTOWN"), after.trips.map { it.to })
+    }
+
+    @Test
+    fun removingAnAutomaticClassTwiceLeavesItsExplicitlyPlacedTwin() {
+        val picked = JSONObject(cs2030).put("chosenStop", true).toString()
+        val before = profile(listOf(cs2030, picked))
+        val after = profile(listOf(picked))
+        after.removeClass(true, 0, before.classAt(true, 0)!!)
+        assertTrue(after.classAt(true, 0)!!.getBoolean("chosenStop"))
+    }
+
+    @Test
     fun thePickerStaysWithItsClassWhenOneBeforeItIsRemoved() {
         val before = profile()
         val key = before.classKey(imported = true, 1)!!

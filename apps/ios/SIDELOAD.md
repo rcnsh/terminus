@@ -20,7 +20,7 @@ push notifications, so:
 - A Live Activity doesn't end by itself right after you arrive; it goes
   at the next background refresh, or when you next open terminus.
 
-Now, Nearby, Stops, the map, the widgets and Settings work as usual.
+Now, Buses, the map, the widgets and Settings work as usual.
 
 **It needs renewing every 7 days.** Apps signed with a free Apple ID stop
 opening after 7 days. Renewing (below) keeps your timetable and settings.

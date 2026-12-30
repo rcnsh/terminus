@@ -52,8 +52,7 @@ IT FOLLOWS YOUR TRIP
 ANYWHERE ON CAMPUS
 • Search any building, stop or room. The last five places you look up keep a tab of their own, and the newest one gets a button on the widget.
 • Favourites: pick a stop, building or room and it's saved. The stops your classes use come first.
-• Nearby: every bus at the stops around you, live, on both sides of the road.
-• Stops: what's coming at any stop, with a switch to the one across the road if there is one, and where a service's buses are along its line.
+• Buses shows live arrivals nearby and at pinned stops. Search for any stop or service, switch to the stop across the road or see where the buses are along a line.
 • The map: every route in its colour on a street map of campus. Pick a service to see its buses moving live; tap a stop for what's coming. Works offline after the first look.
 
 ALSO
@@ -109,8 +108,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 校园里哪里都能去
 • 搜索任何建筑、车站或教室。你最近查过的五个地点会保留自己的标签；最新的一个会出现在小组件的按钮上。
 • 收藏：选一个车站、建筑或教室就能保存。你上课用到的车站排在最前面。
-• 附近：你周围各个车站的所有巴士，实时显示，马路两边的车站都有。
-• 车站：任何车站即将到站的车，有对面车站的可以切换过去看，以及一条线路的巴士现在开到哪里。
+• 在“巴士”中查看附近和已固定车站的实时到站时间。搜索车站或线路，切换到马路对面的车站，或查看线路上各辆巴士的位置。
 • 地图：校园街道地图上，每条路线用自己的颜色显示。选一条线路就能看它的巴士实时移动；点车站看即将到站的车。看过一次后离线也能用。
 
 还有
@@ -136,13 +134,13 @@ Each is framed: the capture from `captures/en` or `captures/zh` in a phone under
 1. `1-leave-by.png` "Know when to leave for class": when to leave for the next class, counting down under the morning sky, and the trip below: the walk, then the bus in its colour.
 2. `2-widget.png` "Your buses, on the home screen": two widgets on the home screen: the next bus with its buttons, and Buses near you below it (4×2) with the two nearest stops side by side.
 3. `3-map.png` "Every bus, live on the map": the campus map with A1 picked: its line, its three buses and its stops, with the street map and "National University of Singapore" underneath.
-4. `4-buses.png` "What's coming at your stop": the Stops tab with two pinned stops, COM 3 showing: each service's next three buses, live (an estimate marked "~"), and every line below.
+4. `4-buses.png` "What's coming at your stop": the Buses tab with two pinned stops, COM 3 showing: each service's next three buses, live (an estimate marked "~").
 5. `5-on-the-bus.png` "With you all the way": on the bus, with how far along the ride you are, the next stop and the arrival.
 
 How the captures were taken (28 December 2026, a debug build of the code after 3.12.2): the dev stub started with the clock at 9:26 and a class at 10:00 (`STUB_NOW=2026-10-09T01:26:00Z CLASS_IN_MIN=34`), then held still with `/__stub/freeze` and moved with `/__stub/at`. Use an emulator no other session is driving (an AVD of your own from the same Pixel 10 Pro image). The emulator's clock set to the stub's time (`adb shell cmd alarm set-time`) before pairing and again just before each capture, since it runs on while the stub's is frozen; the app keeps the server's clock offset from its last answer, so after moving the phone's clock, launch it twice before trusting the countdown; the status bar cleaned with SystemUI demo mode and its clock set to the stub's. Demo mode doesn't hide notification icons on Android 17: snooze each one instead (`adb shell cmd notification list`, then `adb shell "cmd notification snooze --for 86400000 '<key>'"`, quoted for the device's shell; the shield is the "no screen lock" safety notification). The phone was placed a short walk north of PGP (1.2927, 103.7803, as in the iPhone set) with test location providers (`adb shell appops set com.android.shell android:mock_location allow`, then `cmd location providers add-test-provider`, `set-test-provider-enabled` and `set-test-provider-location` for each of `gps`, `network` and `fused`; with `gps` alone the app keeps an older fix), since `adb emu geo fix` stops working once the clock has been moved. From 1.29375, 103.7811 the trip is the P from KR MRT, not the R2 from PGP. The app is a debug build with `-PapiBase=http://localhost:8787` and `adb reverse tcp:8787 tcp:8787`, paired with the stub's test timetable (Pair with a code, then `TEST67`); the Chinese set uses `adb shell cmd locale set-app-locales sh.rcn.terminus --locales zh-CN`, which also switches the app's answers to Chinese. Gboard types pinyin while the app is in Chinese, so pair before switching.
 
 - **The map** needs the street map, fonts and icons in `dev/map/`: [get them](../../../docs/guides/development.md#screenshots) first (the fonts include the Chinese ones). The campus's name hides under a bus that stops on it: move the clock a minute or two (`/__stub/at`) until the middle of campus is clear.
-- **The widgets:** open the Nearby tab once, then add Next bus + favourites and Buses near you (both 4×2) from the launcher's widget picker. `frame.mjs` cuts the widgets and the bottom row of icons out of the capture at fixed places (`HOME`), so measure them again if the layout moves. Set the clock to 9:26 and tap both refresh buttons just before the capture: the widgets draw "Now" from the phone's clock. The refresh waits for a new fix, so send the test location again after the tap. `frame.mjs` redraws the status bar with 9:26.
+- **The widgets:** open Nearby in Buses once, then add Next bus + favourites and Buses near you (both 4×2) from the launcher's widget picker. `frame.mjs` cuts the widgets and the bottom row of icons out of the capture at fixed places (`HOME`), so measure them again if the layout moves. Set the clock to 9:26 and tap both refresh buttons just before the capture: the widgets draw "Now" from the phone's clock. The refresh waits for a new fix, so send the test location again after the tap. `frame.mjs` redraws the status bar with 9:26.
 - **On the bus** is only assumed where the phone is: step the clock through the bus's departure a few minutes at a time, with the phone at the stop until it leaves, then along its route (PGP, then Opp HSSML and Opp NUSS for the R2). A bigger jump, or a phone left at home, gives "If you missed it" instead.
 - The stub remembers the day's trip, so restart it (and pair again) before going back to an earlier time.
 
@@ -155,7 +153,7 @@ Store presence → Main store listing → Tablet assets, and the same in the zh-
 
 1. `1-leave-by.png` "Know when to leave for class": Now in two panes, the trip beside Today.
 2. `2-map.png` "Every bus, live on the map": A1 picked. On the tablet, LT 27's sheet floats in the corner with the A1 row marked.
-3. `3-stops.png` "What's coming at your stop": Stops with COM 3 and PGP pinned, PGP open in the detail pane.
+3. `3-stops.png` "What's coming at your stop": Buses with COM 3 and PGP pinned, PGP open in the detail pane.
 4. `4-line.png` "Every bus along its line": A1's line in the detail pane, its buses between the stops.
 
 The captures (28 December 2026, from the same build) were taken as the phone's were: the stub at 9:26 with the class at 10:00, frozen, the device's clock and test location providers set to match, demo mode on and the safety notification snoozed, in English and then with `set-app-locales zh-CN`. The stub sends the timetable's saved language, which beats the app's locale: for the Chinese set also pick 中文 in Settings, under Language and time, then clear the stub's cache with `/__stub/at`. With the stub on a port other than 8787, `adb reverse` that port too, or the map stays grey. Each of the stub's codes works once: pair a second device with `TEST78`. On the fold, the map hides stop names at the zoom that fits campus.

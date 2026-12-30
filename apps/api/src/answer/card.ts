@@ -156,7 +156,7 @@ function kindOf(a: MeAnswer): CardKind {
   if (a.mode === 'free') return 'free';
   if (a.arrived) return 'arrived';
   if (a.quality === 'unknown' && !a.arrivals.length && !a.stop.code && !a.leave) return 'setup';
-  if (a.dest?.why === 'class' && a.leave && a.timing) return 'class';
+  if ((a.dest?.why === 'class' || a.dest?.place) && a.leave && a.timing) return 'class';
   return 'trip';
 }
 
@@ -422,13 +422,13 @@ function footJourney(
   const arrive = clockAt(thereMs, h12);
   return worded(a, card, h12, phase, {
     leave: fromMs > nowMs ? clockAt(fromMs, h12) : null,
-    walk: mins((thereMs - fromMs) / 1000),
+    walk: mins(Math.max(a.walkTarget !== undefined ? 45 : 0, (thereMs - fromMs) / 1000)),
     bus: null,
     boardAt: null,
     ride: null,
     off: null,
     to: dest.label,
-    toStop: stopName(targetStops(dest.to).to) ?? dest.label,
+    toStop: a.walkTarget !== undefined ? dest.label : (stopName(targetStops(dest.to).to) ?? dest.label),
     arrive,
     walkEnd: null,
     arriveStop: arrive,
@@ -544,6 +544,7 @@ const stopName = (code: string | null | undefined) => {
 function walkToOf(a: MeAnswer, kind: CardKind, phase: Phase): Card['walkTo'] {
   if (kind === 'rest' || kind === 'free' || kind === 'setup' || kind === 'arrived') return null;
   if (phase === 'riding' || phase === 'waiting' || phase === 'arrived') return null;
+  if (a.walkTarget !== undefined) return a.walkTarget;
   const l = a.leave ?? null;
   const bus = !l && a.bus?.walkS ? a.bus : null;
   const code = l?.svc ? (l.stopCode ?? a.stop.code) : l ? (a.dest?.to ? targetStops(a.dest.to).to : null) : (bus?.stopCode ?? null);
@@ -597,12 +598,12 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
   let line = a.detail ? `${label} · ${a.detail.split(' · ')[0]}` : label;
   let glance = timedAt(a)
     ? `${a.label.split(' · ')[0]} ${short(a.departsAt!, roughly(a))}`
-    : (a.quality === 'ended' && a.foot ? m().walkLabel(mins(a.foot.s)) : a.label).replace(' · ', ' ');
+    : (a.quality === 'ended' && a.foot && a.walkTarget === undefined ? m().walkLabel(mins(a.foot.s)) : a.label).replace(' · ', ' ');
   if (card.kind === 'rest') {
     const from = slotOf(a.label, m().dayStarts);
     glance = from ? m().fromGlance(compact(from)) : m().doneToday;
   }
-  if (card.kind === 'free') glance = a.label === m().noTimetableYet ? m().setUp : m().noClasses;
+  if (card.kind === 'free') glance = a.label === m().noTimetableYet || a.label === m().chooseStops ? m().setUp : m().noClasses;
   if (card.kind === 'setup') glance = a.label === m().locate ? m().locateGlance : m().setUp;
   if (card.kind === 'arrived' || phase === 'arrived') glance = a.dest?.why === 'home' ? m().home : m().youreThere;
   if (trip.key && l) {

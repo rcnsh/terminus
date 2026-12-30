@@ -3,37 +3,24 @@ import SwiftUI
 struct NearbyView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    @State private var screen = UUID()
     private let model = NearbyTabModel.shared
     private let locator = Locator.shared
     private let front = InFront.shared
-    @State private var pull = SkyPull()
+    @Environment(BusesModel.self) private var buses
 
-    private var shown: Bool { app.tab == .nearby && (locator.undecided ? scenePhase == .active : front.open) }
+    private var shown: Bool {
+        app.tab == .buses && (buses.split || buses.path.isEmpty) && (locator.undecided ? scenePhase == .active : front.open)
+    }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    TabBand(title: L("Nearby")).busBandEnd()
-                    VStack(alignment: .leading, spacing: 0) {
-                        notice
-                        NearbyList()
-                        footer
-                    }
-                    .column()
-                    .padding(.top, 20)
-                    .padding(.bottom, 24)
-                }
-            }
-            .background(Color.page)
-            .skyPull(pull, livery: livery, scene: { .hill($0) }) { await model.pull() }
-            .navigationTitle(L("Nearby"))
-            .toolbar(.hidden, for: .navigationBar)
-            .busSkyChrome(strip: true)
+        VStack(alignment: .leading, spacing: 0) {
+            notice
+            NearbyList()
+            footer
         }
-        .overlay(alignment: .top) { PinNote() }
-        .onChange(of: shown, initial: true) { _, shown in model.onScreen = shown }
-        .timed(.tab(.nearby)) { model.stops != nil }
+        .onDisappear { model.showing(false, in: screen) }
+        .onChange(of: shown, initial: true) { _, shown in model.showing(shown, in: screen) }
         .task(id: shown) {
             guard shown else { return }
             await locator.decide()
@@ -43,10 +30,6 @@ struct NearbyView: View {
             model.locationChanged()
             if shown, before != .notDetermined { Task { await model.load(restart: true) } }
         }
-    }
-
-    private var livery: UInt32? {
-        model.stops?.lazy.compactMap { $0.board.first(where: \.running)?.color }.first.flatMap(hexRGB)
     }
 
     @ViewBuilder private var notice: some View {
@@ -84,8 +67,4 @@ struct NearbyView: View {
             .padding(.horizontal, 6)
         }
     }
-}
-
-private struct PinNote: View {
-    var body: some View { NoteView(text: BusesModel.shared.note) }
 }
