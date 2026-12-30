@@ -31,6 +31,21 @@ data class Limits(
     }
 }
 
+data class Unplaced(val module: String, val venue: String, val day: Int, val arriveByMin: Int, val endMin: Int?, val offCampus: Boolean)
+
+private fun JSONArray.unplaced(i: Int, skipped: Boolean): Unplaced? {
+    val u = getJSONObject(i)
+    if (u.optBoolean("skipped") != skipped) return null
+    return Unplaced(
+        u.getString("module"),
+        u.getString("venue"),
+        u.getInt("day"),
+        u.getInt("arriveByMin"),
+        if (u.has("endMin")) u.getInt("endMin") else null,
+        u.optBoolean("offCampus"),
+    )
+}
+
 class ProfileDoc(json: JSONObject) {
     val json = json.apply { makeWhole(this) }
 
@@ -131,10 +146,48 @@ class ProfileDoc(json: JSONObject) {
     val manual: List<TimetableClass>
         get() = trips("manual")
 
-    fun addManual(t: TimetableClass) {
-        val list = json.optJSONArray("manual") ?: JSONArray()
-        list.put(t.copy(label = oneLine(t.label), venue = oneLine(t.venue)).toJson())
-        json.put("manual", list)
+    val unplaced: List<Unplaced>
+        get() = unplaced(skipped = false)
+
+    val skipped: List<Unplaced>
+        get() = unplaced(skipped = true)
+
+    private fun unplaced(skipped: Boolean): List<Unplaced> {
+        val rows = json.optJSONArray("unresolved") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { rows.unplaced(it, skipped) }
+    }
+
+    fun resolve(u: Unplaced, to: String?) {
+        val (rows, index) = findUnplaced(u, skipped = false) ?: return
+        val row = rows.getJSONObject(index)
+        if (to == null) {
+            row.put("skipped", true)
+        } else {
+            rows.remove(index)
+            val room = if (u.venue.startsWith("E-Hybrid", ignoreCase = true)) u.venue else u.venue.substringBefore('-')
+            val placed = TimetableClass(u.day, u.arriveByMin, u.endMin, to, "${u.module} @ $room", u.venue)
+            addClass("trips", placed, weeks = row.opt("weeks"))
+        }
+    }
+
+    fun restoreSkipped(u: Unplaced) {
+        val (rows, index) = findUnplaced(u, skipped = true) ?: return
+        rows.getJSONObject(index).remove("skipped")
+    }
+
+    private fun findUnplaced(u: Unplaced, skipped: Boolean): Pair<JSONArray, Int>? {
+        val rows = json.optJSONArray("unresolved") ?: JSONArray()
+        val index = (0 until rows.length()).firstOrNull { rows.unplaced(it, skipped) == u }
+        if (index == null) missed = true
+        return index?.let { rows to it }
+    }
+
+    fun addManual(t: TimetableClass) = addClass("manual", t)
+
+    private fun addClass(field: String, t: TimetableClass, weeks: Any? = null) {
+        val list = json.optJSONArray(field) ?: JSONArray()
+        list.put(t.copy(label = oneLine(t.label), venue = oneLine(t.venue)).toJson().putOpt("weeks", weeks))
+        json.put(field, list)
     }
 
     fun classAt(imported: Boolean, index: Int): JSONObject? =

@@ -230,6 +230,27 @@ class ProfileSaveTest {
     }
 
     @Test
+    fun `a venue placed elsewhere meanwhile is neither placed twice nor restored`() {
+        val row = """{"module":"FE5214","venue":"E-Hybrid_B","day":3,"arriveByMin":540,"weeks":[2,4]}"""
+        for (skipped in listOf(false, true)) {
+            val server = Server("""{"trips":[],"unresolved":[$row]}""")
+            if (skipped) server.elsewhere { it.getJSONArray("unresolved").getJSONObject(0).put("skipped", true) }
+            val base = ProfileDoc(server.load().json)
+            val u = (if (skipped) base.skipped else base.unplaced).single()
+            val tag = "\"${server.version}\""
+            server.elsewhere {
+                val other = ProfileDoc(it)
+                if (skipped) other.restoreSkipped(u)
+                other.resolve(u, "COM3")
+            }
+            val r = save(server, base, tag, listOf { if (skipped) it.restoreSkipped(u) else it.resolve(u, "UTOWN") })
+            assertEquals(listOf("COM3"), r.doc.trips.map { it.to })
+            assertTrue(r.doc.unplaced.isEmpty())
+            assertTrue(r.missed)
+        }
+    }
+
+    @Test
     fun `undo puts a favourite back under a free key when its own was taken meanwhile`() {
         val p =
             ProfileDoc(

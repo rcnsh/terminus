@@ -93,7 +93,7 @@ try {
   assert.equal((await (await again).json()).leave.board, later.leave.board);
   await check(later);
   await tab('Nearby');
-  await visible('Allow location').waitFor();
+  await visible('Use your location to see stops near you.').waitFor();
   await shot('03-nearby');
   await tab('Stops');
   await visible('Pinned').waitFor();
@@ -115,7 +115,7 @@ try {
   await tab('Settings');
   await visible('Timetable').click();
   await visible('GEA1000 @ UTown').waitFor();
-  await visible('Add a class or commitment by hand').waitFor();
+  await visible('Add class').waitFor();
   await shot('06-timetable');
   assert.deepEqual(errors, []);
   const after = await (await request('feeds')).json();

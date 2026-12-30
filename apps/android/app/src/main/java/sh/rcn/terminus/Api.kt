@@ -1229,8 +1229,6 @@ data class Campus(
     }
 }
 
-data class Unplaced(val module: String, val venue: String, val day: Int, val arriveByMin: Int, val endMin: Int?, val offCampus: Boolean)
-
 class Imported(val result: ImportResult, val version: String?)
 
 data class ImportResult(
@@ -1238,31 +1236,21 @@ data class ImportResult(
     val classes: Int,
     val missing: List<String>,
     val term: String,
-    val unplaced: List<Unplaced> = emptyList(),
     val needsReimport: Boolean = false,
+    val dropped: Int = 0,
+    val outsideNetwork: Int = 0,
 ) {
     companion object {
         fun parse(o: JSONObject): ImportResult = parsing {
             val profile = o.getJSONObject("profile")
-            val un = o.optJSONArray("unresolved") ?: JSONArray()
+            if (!profile.has("unresolved")) profile.put("unresolved", o.optJSONArray("unresolved"))
             ImportResult(
                 profile = profile,
                 classes = profile.optJSONArray("trips")?.length() ?: 0,
                 missing = o.optJSONArray("missing").stringList(),
+                dropped = o.optInt("dropped"),
+                outsideNetwork = o.optInt("outsideNetwork"),
                 term = o.optString("term"),
-                unplaced =
-                    (0 until un.length()).map {
-                        un.getJSONObject(it).let { u ->
-                            Unplaced(
-                                u.optString("module"),
-                                u.optString("venue"),
-                                u.optInt("day"),
-                                u.optInt("arriveByMin"),
-                                if (u.has("endMin")) u.optInt("endMin") else null,
-                                u.optBoolean("offCampus"),
-                            )
-                        }
-                    },
                 needsReimport = o.optBoolean("needsReimport", false),
             )
         }

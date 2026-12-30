@@ -45,15 +45,7 @@ struct UnplacedList: View {
 
     var body: some View {
         if !setup.unplaced.isEmpty, let campus = setup.campus {
-            VStack(alignment: .leading, spacing: 6) {
-                let n = setup.unplaced.count
-                Text(
-                    n == 1
-                        ? L("1 class had a venue we couldn't place. Pick the nearest stop, or skip it:")
-                        : L("%@ classes had a venue we couldn't place. Pick the nearest stop, or skip it:", "\(n)")
-                )
-                .foregroundStyle(Color.warn)
-                .fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup(unplacedCount(setup.unplaced.count)) {
                 ForEach(setup.unplaced, id: \.self) { u in
                     HStack {
                         Text(
@@ -63,10 +55,10 @@ struct UnplacedList: View {
                         StopMenu(campus: campus, label: L("Stop for %@", u.module), selection: "", blank: L("Choose stop")) {
                             setup.place(u, to: $0)
                         }
-                        Button(L("Skip")) { setup.skip(u) }.buttonStyle(.link)
+                        Button(L("Skip this class")) { setup.skip(u) }.buttonStyle(.link)
                     }
                 }
-            }
+            }.card(padding: 10)
         }
     }
 }
@@ -103,10 +95,27 @@ private struct LoadedTimetable: View {
                 }
                 .card(padding: 10)
             }
-            if let m = summary { Hint(m) }
+            if let term = setup.me?.term { Text(term).font(.headline) }
+            DisclosureGroup(setup.share == nil ? L("Import from NUSMods") : L("Change NUSMods link"), isExpanded: $importOpen) {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField(L("NUSMods share link"), text: $link, prompt: Text(verbatim: "https://nusmods.com/timetable/sem-1/share?…"))
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { Task { await setup.importTimetable(link) } }
+                    HStack {
+                        Button(setup.importing ? L("Importing…") : L("Import")) { Task { await setup.importTimetable(link) } }
+                            .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || setup.importing)
+                        Hint(L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here. Re-import each semester."))
+                    }
+                }
+                .padding(.top, 6)
+            }
+            if let result = setup.imported {
+                Hint(result.summary)
+                ForEach(result.notices, id: \.self) { Hint($0) }
+            }
             UnplacedList(setup: setup)
             classes
-            DisclosureGroup(L("Add a class or commitment by hand"), isExpanded: $adding) {
+            DisclosureGroup(L("Add class"), isExpanded: $adding) {
                 AddClassForm(app: app, setup: setup) { adding = false }.padding(.top, 6)
             }
             .id(Self.addID)
@@ -117,45 +126,34 @@ private struct LoadedTimetable: View {
                     withAnimation(reduceMotion ? nil : .default) { scroll?.scrollTo(Self.addID) }
                 }
             }
-            DisclosureGroup(L("Import from NUSMods"), isExpanded: $importOpen) {
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField(L("NUSMods share link"), text: $link, prompt: Text(verbatim: "https://nusmods.com/timetable/sem-1/share?…"))
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { Task { await setup.importTimetable(link) } }
-                    HStack {
-                        Button(setup.importing ? L("Importing…") : L("Import")) { Task { await setup.importTimetable(link) } }
-                            .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || setup.importing)
-                        Hint(L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here. Re-import each semester."))
-                    }
-                    if let r = setup.imported {
-                        Text(r.summary)
-                        if let m = r.missingText { Hint(m) }
+            if !setup.skippedClasses.isEmpty {
+                DisclosureGroup(L("Skipped classes")) {
+                    ForEach(setup.skippedClasses) { u in
+                        HStack {
+                            Text("\(dayShort(u.day)) \(clockMin(u.arriveByMin)) · \(u.module) @ \(u.venue)")
+                            Spacer()
+                            Button(L("Restore")) { setup.restore(u) }.buttonStyle(.link)
+                        }
                     }
                 }
-                .padding(.top, 6)
             }
+        }
+        .onChange(of: setup.importing) { _, busy in
+            if !busy, setup.imported != nil { importOpen = setup.me?.needsReimport == true }
         }
         .onAppear {
             if link.isEmpty { link = setup.share ?? "" }
-            importOpen = setup.classes.isEmpty || setup.me?.needsReimport == true
+            importOpen = (setup.classes.isEmpty && setup.share == nil) || setup.me?.needsReimport == true
         }
     }
 
     private static let addID = "add-class"
 
-    private var summary: String? {
-        let n = setup.classes.count
-        guard n > 0 else { return nil }
-        let count = n == 1 ? L("1 class") : L("%@ classes", "\(n)")
-        if let term = setup.me?.term, setup.importedClasses > 0 { return "\(count) · \(term)" }
-        return count
-    }
-
     @ViewBuilder private var classes: some View {
         let all = setup.classes
         let usual = setup.usual
         if all.isEmpty && usual.isEmpty {
-            Hint(L("No classes yet. Import from NUSMods or add them by hand."))
+            if setup.share == nil { Hint(L("No classes yet. Import from NUSMods or add them by hand.")) }
         } else if let campus = setup.campus {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(dayOrder, id: \.self) { day in
@@ -178,9 +176,12 @@ private struct LoadedTimetable: View {
                                     StopMenu(campus: campus, label: L("Stop for %@", c.trip.label), selection: c.trip.to) {
                                         setup.setClassStop(c, to: $0)
                                     }
-                                    Button(L("Remove")) { setup.removeClass(c) }
-                                        .buttonStyle(.link)
-                                        .accessibilityLabel(L("Remove %@", c.trip.label))
+                                    Menu {
+                                        Button(L("Remove"), role: .destructive) { setup.removeClass(c) }
+                                    } label: {
+                                        Image(systemName: "ellipsis.circle")
+                                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                        .accessibilityLabel(c.trip.label)
                                 }
                             }
                             ForEach(weekly, id: \.atMin) { u in

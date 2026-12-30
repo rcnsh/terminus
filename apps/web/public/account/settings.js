@@ -12,7 +12,7 @@ import {
   useStore,
 } from '../assets/ui.js';
 import { t } from './dom.js';
-import { edit, lists, profile, reloadProfile, stopName } from './profile.js';
+import { edit, lists, pendingText, pendingVenues, profile, reloadProfile, stopName } from './profile.js';
 import { Band } from './sky.js';
 
 const GROUPS = [
@@ -55,16 +55,21 @@ const paceName = (p) => ({ slow: t('Slow'), normal: t('Normal'), fast: t('Fast')
 function summaries({ p, needsReimport, notifyOn, devices, look }) {
   const pace = paceName(p);
   const home = p.home?.stops?.[0];
+  const pending = pendingVenues(p).length;
   const classes = p.trips.length + p.manual.length;
   return {
     trips: home ? `${stopName(home)} · ${t('{0} pace', pace)}` : t('Choose your stop'),
     timetable: needsReimport
       ? t('Re-import needed')
-      : classes === 0
-        ? t('Import from NUSMods')
-        : classes === 1
-          ? t('1 class')
-          : t('{0} classes', classes),
+      : pending
+        ? pendingText(pending)
+        : classes === 0
+          ? p.share
+            ? t('No classes yet')
+            : t('Import from NUSMods')
+          : classes === 1
+            ? t('1 class')
+            : t('{0} classes', classes),
     favourites: p.places.map((x) => x.label).join(', ') || t('None yet'),
     notifications: notifyOn ? t('On for this device') : t('Off'),
     devices: devices === 1 ? t('1 device') : t('{0} devices', devices),
@@ -261,7 +266,7 @@ export function Settings({ me, pages, onImported, inApp = false, Notify = null, 
   const sum = summaries({ p, needsReimport, notifyOn, devices, look });
   const todo = {
     trips: !p.home?.stops?.length,
-    timetable: needsReimport || p.trips.length + p.manual.length === 0,
+    timetable: needsReimport || pendingVenues(p).length > 0 || (!p.share && p.trips.length + p.manual.length === 0),
   };
   const page = (id, body) => html`
     <${Page} id=${id} title=${TITLES[id]} nodes=${nodes} onBack=${closePage} shown=${shown === id} leaving=${leaving?.node === id ? leaving : null} sky=${sky}>${body}<//>

@@ -1327,8 +1327,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Import a NUSMods timetable',
         description:
-          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
-          'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes with a place at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
+          'Replaces `trips` and `profile.unresolved` from a NUSMods share link, retaining stop choices and skips for matching lessons in the same term, and `term` with the semester they were read for. Newly mapped venues respect existing placements and skips. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
+          'An import that would leave out a module NUSMods did not answer for (502), or that finds neither matched nor unresolved classes (422), changes nothing. The new profile’s version comes back as `ETag`.',
         operationId: 'meImport',
         requestBody: jsonBody(
           { type: 'object', required: ['share'], properties: { share: { type: 'string', format: 'uri' } } },
@@ -1338,20 +1338,27 @@ export function paths(): Record<string, unknown> {
           '200': {
             ...ok({
               type: 'object',
-              required: ['profile', 'unresolved', 'missing', 'online', 'term', 'needsReimport', 'reimportReason'],
+              required: ['profile', 'unresolved', 'missing', 'online', 'outsideNetwork', 'term', 'needsReimport', 'reimportReason'],
               properties: {
                 profile: { $ref: '#/components/schemas/Profile' },
                 unresolved: {
                   type: 'array',
                   description:
-                    'Classes whose venue could not be matched to a stop, to place by hand. Those in `manual` already are left out.',
+                    'Classes whose venue could not be matched to a stop, to place by hand. Hybrid placeholders have no reliable location. Excludes lessons already placed in `manual` or skipped in the profile.',
                   items: { $ref: '#/components/schemas/Unresolved' },
+                  example: [{ module: 'FE5214', venue: 'E-Hybrid_B', day: 3, arriveByMin: 540, endMin: 600 }],
                 },
                 missing: {
                   type: 'array',
                   items: { type: 'string' },
                   example: ['CS9999'],
                   description: 'Modules NUSMods has no timetable for in that semester (a typo, or not offered then).',
+                },
+                outsideNetwork: {
+                  type: 'integer',
+                  minimum: 0,
+                  example: 1,
+                  description: 'Duke-NUS lessons excluded from shuttle planning and stop review.',
                 },
                 online: { type: 'integer', minimum: 0, description: 'Online or TBA lessons, which have no stop and are left out.' },
                 term: { type: 'string', example: 'Sem 1 2026/27', description: 'The semester the classes were read for, in words.' },
@@ -1364,7 +1371,7 @@ export function paths(): Record<string, unknown> {
                   type: 'integer',
                   minimum: 1,
                   description:
-                    'Only when the timetable had more classes than a profile keeps (`limits.trips`): how many of the week’s latest were left out.',
+                    'Classes beyond `limits.trips` across matched and unresolved lessons, or unresolved lessons left out to fit the profile size limit. Matched classes take priority.',
                 },
               },
             }),
@@ -1376,7 +1383,7 @@ export function paths(): Record<string, unknown> {
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
           '413': TOO_BIG,
           '422': errorResponse(
-            'Nothing to import: no classes in the link for that semester, or only ones that are online or have no venue yet. `missing` lists the modules NUSMods has none for.',
+            'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network, online or without a venue. `missing` lists the modules NUSMods has none for.',
             {
               error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
               missing: ['CS9999'],

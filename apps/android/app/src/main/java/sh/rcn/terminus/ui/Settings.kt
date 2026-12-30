@@ -313,7 +313,10 @@ private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc
         profile != null &&
             when (page) {
                 SettingsPage.Trips -> profile.homeStops.isEmpty()
-                SettingsPage.Timetable -> state.needsReimport || profile.trips.size + profile.manual.size == 0
+                SettingsPage.Timetable ->
+                    state.needsReimport ||
+                        profile.unplaced.isNotEmpty() ||
+                        (profile.share == null && profile.trips.size + profile.manual.size == 0)
                 else -> false
             }
     }
@@ -398,10 +401,11 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
             }
         SettingsPage.Timetable ->
             if (state.needsReimport) stringResource(R.string.reimport_needed)
+            else if (state.unplaced.isNotEmpty()) unplacedCount(state.unplaced.size)
             else
                 profile?.let {
                     val n = it.trips.size + it.manual.size
-                    if (n == 0) stringResource(R.string.import_from_nusmods) else classCount(n)
+                    if (n == 0 && it.share == null) stringResource(R.string.import_from_nusmods) else classCount(n)
                 }
         SettingsPage.Favourites ->
             profile?.let { p ->
@@ -506,7 +510,6 @@ private fun SettingsPageContent(
         SettingsPage.Timetable ->
             Groups {
                 if (profile == null) return@Groups
-                var link by rememberSaveable(state.sharedLink) { mutableStateOf(state.sharedLink ?: profile.share.orEmpty()) }
                 if (state.needsReimport) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
@@ -515,15 +518,10 @@ private fun SettingsPageContent(
                         }
                     }
                 }
-                Group(stringResource(R.string.heading_from_nusmods), stringResource(R.string.nusmods_hint)) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        TimetableImport(state, account, link, inSettings = true) {
-                            link = it
-                            account.clearImportError()
-                        }
-                    }
-                }
+                NusmodsImport(profile, state, account)
+                PendingVenues(state, account)
                 Classes(profile, state.campus, account)
+                SkippedClasses(profile, state, account)
             }
         SettingsPage.Favourites -> if (profile != null) Groups { Favourites(profile, state.campus, account) }
         SettingsPage.Notifications -> Groups { NotificationSettings(main) }
@@ -958,7 +956,13 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
         }
         account.edit(change = removal)
     }
-    Group(classCount(all.size)) {
+    val title =
+        when {
+            profile.unplaced.isEmpty() -> if (all.isEmpty()) classCount(0) else null
+            all.isEmpty() -> null
+            else -> stringResource(R.string.scheduled)
+        }
+    Group(title) {
         for ((imported, i, t) in all) {
             val seen = profile.classAt(imported, i)
             val id = profile.classKey(imported, i) ?: "$imported:$i"
@@ -974,23 +978,20 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                                     changingFrom = t.to
                                 }
                                 .semantics { stateDescription = state }
-                                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text("${dayShort(t.day)} ${time(t.arriveByMin)} · ${t.label}", style = MaterialTheme.typography.bodyLarge)
+                                Text(t.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 val about =
                                     listOfNotNull(
+                                        "${dayShort(t.day)} ${time(t.arriveByMin)}",
                                         campus?.stopLine(t.to),
                                         if (imported) null else stringResource(R.string.added_by_hand),
                                     )
-                                if (about.isNotEmpty()) Hint(about.joinToString(" · "))
+                                Hint(about.joinToString(" · "))
                             }
-                            RemoveButton({
-                                if (seen == null || id in leaving) return@RemoveButton
-                                leaving = leaving + (id to t.to)
-                                scope.afterFold(removeFirstLeaving)
-                            })
+                            FoldChevron(expanded)
                         }
                         AnimatedVisibility(expanded, enter = unfold, exit = foldAway) {
                             Column(Modifier.outOfReach(!expanded).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
@@ -1002,6 +1003,11 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                                         changing = null
                                     }
                                 }
+                                RemoveButton({
+                                    if (seen == null || id in leaving) return@RemoveButton
+                                    leaving = leaving + (id to t.to)
+                                    scope.afterFold(removeFirstLeaving)
+                                })
                             }
                         }
                         RowDivider()
@@ -1028,19 +1034,31 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
         profile.usual
             .mapNotNull { u -> profile.places.firstOrNull { it.key == u.place }?.let { u to it } }
             .sortedWith(compareBy({ order.indexOf(it.first.day) }, { it.first.atMin }))
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     if (usual.isNotEmpty()) {
         Group(stringResource(R.string.every_week)) {
             usual.forEachIndexed { n, (u, place) ->
                 if (n > 0) RowDivider()
+                val id = "${u.place}|${u.day}|${u.atMin}"
+                val expanded = editing == id
+                val said = stringResource(if (expanded) R.string.a11y_expanded else R.string.a11y_collapsed)
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) { editing = if (expanded) null else id }
+                        .semantics { stateDescription = said }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("${dayShort(u.day)} ${time(u.atMin)} · ${place.label}", style = MaterialTheme.typography.bodyLarge)
                         if (campus != null) Hint(campus.stopLine(place.to))
                     }
-                    RemoveButton({ account.edit { it.removeUsual(u) } })
+                    FoldChevron(expanded)
+                }
+                AnimatedVisibility(expanded, enter = unfold, exit = foldAway) {
+                    Box(Modifier.outOfReach(!expanded).padding(start = 4.dp, bottom = 8.dp)) {
+                        RemoveButton({ account.edit { it.removeUsual(u) } })
+                    }
                 }
             }
         }

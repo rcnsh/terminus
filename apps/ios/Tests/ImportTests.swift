@@ -151,13 +151,16 @@ import XCTest
         return setup
     }
 
-    func testContinueStaysToShowClassesItCouldNotPlace() async {
+    func testSuccessfulImportAlwaysAdvancesAndKeepsNotices() async {
         let unplaced = await stepAfterContinue(
             #","unresolved":[{"module":"CS2030S","venue":"MYSTERY-1","day":1,"arriveByMin":600}]"#)
-        XCTAssertEqual(unplaced.step, 1)
+        XCTAssertEqual(unplaced.step, 2)
         XCTAssertEqual(unplaced.unplaced.map(\.venue), ["MYSTERY-1"])
         let missing = await stepAfterContinue(#","missing":["CS2040S"]"#)
-        XCTAssertEqual(missing.step, 1)
+        XCTAssertEqual(missing.step, 2)
+        let partial = await stepAfterContinue(#","outsideNetwork":1,"dropped":3"#)
+        XCTAssertEqual(partial.step, 2)
+        XCTAssertEqual(partial.imported?.notices.count, 2)
         let clean = await stepAfterContinue("")
         XCTAssertEqual(clean.step, 2)
     }

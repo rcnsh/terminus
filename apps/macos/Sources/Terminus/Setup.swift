@@ -36,7 +36,8 @@ final class SetupModel {
     private var devicesBeforeCode: Set<String>?
     static let pairCodeS: TimeInterval = 10 * 60
     private(set) var busy = false
-    private(set) var unplaced: [Unplaced] = []
+    var unplaced: [Unplaced] { doc.unplaced }
+    var skippedClasses: [Unplaced] { doc.skippedClasses }
     private(set) var me: Me?
     @ObservationIgnored private var meAsked = 0
     @ObservationIgnored private var meShown = 0
@@ -122,7 +123,6 @@ final class SetupModel {
         message = nil
         importError = nil
         imported = nil
-        unplaced = []
         devices = nil
         deviceCount = nil
         leaving = nil
@@ -391,14 +391,11 @@ final class SetupModel {
         edit { $0.removeUsual(UsualTime(place: place, day: day, atMin: atMin)) }
     }
 
-    func place(_ u: Unplaced, to: String) {
-        addManual(
-            day: u.day, at: u.arriveByMin, end: u.endMin, to: to,
-            label: "\(u.module) @ \(u.venue.split(separator: "-").first.map(String.init) ?? u.venue)", venue: u.venue)
-        skip(u)
-    }
+    func place(_ u: Unplaced, to: String) { edit { $0.resolve(u, to: to) } }
 
-    func skip(_ u: Unplaced) { unplaced.removeAll { $0 == u } }
+    func restore(_ u: Unplaced) { edit { $0.restore(u) } }
+
+    func skip(_ u: Unplaced) { edit { $0.resolve(u, to: nil) } }
 
     private func askForMe() -> Int {
         meAsked += 1
@@ -462,7 +459,6 @@ final class SetupModel {
             guard current(s) else { return }
             imported = r
             saver.adopt(ProfileDoc(r.profile), tag: tag)
-            unplaced = r.unplaced
             meShown = meAsked
             let meAsk = askForMe()
             let who = try? await api.me()
@@ -635,6 +631,7 @@ struct SetupView: View {
     @Bindable var app: AppModel
     @State private var setup: SetupModel
     @State private var step: Int
+    @State private var link = ""
     @Environment(\.dismissWindow) private var dismissWindow
     private let steps = 3
 
@@ -642,6 +639,27 @@ struct SetupView: View {
         self.app = app
         _setup = State(initialValue: setup)
         _step = State(initialValue: step)
+    }
+
+    private var pending: Bool {
+        let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        return step == 1 && !text.isEmpty && text != setup.share
+    }
+
+    private func advance() {
+        guard !setup.importing else { return }
+        if pending {
+            Task {
+                await setup.importTimetable(link)
+                if step == 1, setup.imported != nil, !pending {
+                    step += 1
+                }
+            }
+        } else if step + 1 >= steps {
+            finish()
+        } else {
+            step += 1
+        }
     }
 
     private var offersSkip: Bool { step + 1 < steps || setup.profile == nil }
@@ -674,10 +692,22 @@ struct SetupView: View {
                             case 0:
                                 VStack(alignment: .leading, spacing: 12) { HomeStep(setup: setup, app: app) }
                                     .onDisappear { setup.leftHome() }
-                            case 1: TimetableStep(setup: setup)
-                            default: PermissionsStep(app: app)
+                            case 1: TimetableStep(setup: setup, link: $link, advance: advance)
+                            default:
+                                PermissionsStep(app: app)
+                                if let result = setup.imported {
+                                    Label(L("Timetable saved"), systemImage: "checkmark.circle.fill").foregroundStyle(Color.good)
+                                    if !setup.unplaced.isEmpty {
+                                        Hint(unplacedCount(setup.unplaced.count))
+                                        Hint(L("You can choose stops later in Settings → Timetable."))
+                                    }
+                                    ForEach(result.notices, id: \.self) { Hint($0) }
+                                }
                             }
-                            if step == 1, let e = setup.importError { Text(e).font(.callout).foregroundStyle(Color.bad).announced(e) }
+                            if step == 1, let e = setup.importError {
+                                Text(e).font(.callout).foregroundStyle(Color.bad).announced(e)
+                                if pending { Button(L("I'll do this later")) { step += 1 }.buttonStyle(.link) }
+                            }
                             if let m = setup.message {
                                 Text(m).font(.callout).foregroundStyle(Color.bad).announced(m)
                             }
@@ -694,7 +724,8 @@ struct SetupView: View {
             HStack {
                 if step > 0 { Button(L("Back")) { step -= 1 }.disabled(setup.importing) }
                 Spacer()
-                Button(step + 1 >= steps ? L("Done") : L("Continue")) { step + 1 >= steps ? finish() : (step += 1) }
+                let label = pending ? (setup.importing ? L("Importing…") : L("Import")) : step + 1 >= steps ? L("Done") : L("Continue")
+                Button(label, action: advance)
                     .keyboardShortcut(.defaultAction)
                     .disabled(setup.profile == nil || setup.importing)
             }
@@ -703,7 +734,10 @@ struct SetupView: View {
         .padding(20)
         .frame(width: 460, height: 540)
         .task(id: app.session) { if setup.profile == nil || setup.stale { await setup.load(new: app.takeNewAccount()) } }
-        .onChange(of: app.session) { step = 0 }
+        .onChange(of: app.session) {
+            step = 0
+            link = ""
+        }
         .onChange(of: step) { setup.sendNow() }
     }
 
@@ -869,7 +903,8 @@ struct ProfileWait: View {
 
 struct TimetableStep: View {
     let setup: SetupModel
-    @State private var link = ""
+    @Binding var link: String
+    let advance: () -> Void
 
     var body: some View {
         Group { content }.onAppear { if link.isEmpty { link = setup.share ?? "" } }
@@ -879,25 +914,17 @@ struct TimetableStep: View {
         StepTitle(title: L("Your timetable"), sub: L("Paste your NUSMods share link."))
         TextField(L("NUSMods share link"), text: $link, prompt: Text(verbatim: "https://nusmods.com/timetable/sem-1/share?…"))
             .textFieldStyle(.roundedBorder)
-            .onSubmit { Task { await setup.importTimetable(link) } }
+            .onSubmit(advance)
         Hint(L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here."))
-        HStack(spacing: 8) {
-            Button(setup.importing ? L("Importing…") : L("Import")) { Task { await setup.importTimetable(link) } }
-                .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || setup.importing)
-            Button {
-                NSWorkspace.shared.open(URL(string: "https://nusmods.com/timetable")!)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(L("Open NUSMods"))
-                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
-                }
+        Button {
+            NSWorkspace.shared.open(URL(string: "https://nusmods.com/timetable")!)
+        } label: {
+            HStack(spacing: 4) {
+                Text(L("Open NUSMods"))
+                Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
             }
         }
-        if let r = setup.imported {
-            Text(r.summary)
-            UnplacedList(setup: setup)
-            if let m = r.missingText { Hint(m) }
-        } else if setup.importedClasses > 0 {
+        if setup.importedClasses > 0 {
             Hint(setup.importedClasses == 1 ? L("1 class imported.") : L("%@ classes imported.", "\(setup.importedClasses)"))
         }
     }

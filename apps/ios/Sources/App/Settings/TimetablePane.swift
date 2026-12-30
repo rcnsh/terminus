@@ -3,8 +3,9 @@ import SwiftUI
 struct SettingsTimetablePane: View {
     let model: SettingsModel
     @State private var link = ""
+    @FocusState private var focused: Bool
     @State private var changing: ClassEntry?
-    @State private var placing: UnplacedPick?
+    @State private var importOpen = false
     @State private var adding = false
 
     var body: some View {
@@ -12,19 +13,42 @@ struct SettingsTimetablePane: View {
             VStack(alignment: .leading, spacing: 22) {
                 if model.me?.needsReimport == true { reimport }
                 importGroup(p)
+                VenueReview(list: p.unplaced, campus: model.campus, place: model.place, skip: model.skip)
+                    .disabled(model.importing)
                 classesGroup(p)
                 usualGroup(p)
-            }
-            .onAppear { if link.isEmpty { link = model.sharedLink ?? p.share ?? "" } }
-            .onChange(of: model.sharedLink) { _, l in if let l { link = l } }
-            .sheet(item: $changing) { c in
-                SettingsWherePicker(title: L("Stop for %@", c.trip.label), destinations: model.campus?.destinations ?? []) { d in
-                    model.edit { $0.setClassStop(c, to: d.goesTo) }
+                if !p.skippedClasses.isEmpty {
+                    DisclosureGroup(L("Skipped classes")) {
+                        ForEach(p.skippedClasses) { u in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text("\(u.module) @ \(u.venue)").font(.subheadline.weight(.semibold))
+                                    SettingsHint("\(SettingsTime.dayShort(u.day)) \(SettingsTime.clock(u.arriveByMin))")
+                                }
+                                Spacer()
+                                Button(L("Restore")) { model.edit { $0.restore(u) } }
+                                    .buttonStyle(ChipButtonStyle())
+                                    .accessibilityIdentifier("venue.restore.\(u.module).\(u.day)")
+                            }.padding(.top, 8)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .foregroundStyle(Color.muted)
+                    .disabled(model.importing)
                 }
             }
-            .sheet(item: $placing) { pick in
-                SettingsWherePicker(title: L("Stop for %@", pick.u.module), destinations: model.campus?.destinations ?? []) { d in
-                    model.place(pick.u, to: d.goesTo)
+            .onAppear { if link.isEmpty { link = model.sharedLink ?? p.share ?? "" } }
+            .onChange(of: model.importing) { _, busy in
+                if busy { focused = false } else if model.imported != nil { importOpen = false }
+            }
+            .onChange(of: model.sharedLink) { _, l in if let l { link = l } }
+            .sheet(item: $changing) { c in
+                SettingsWherePicker(
+                    title: L("Stop for %@", c.trip.label), destinations: model.campus?.destinations ?? [],
+                    removeTitle: L("Remove %@", c.trip.label),
+                    onRemove: { model.edit { $0.removeClass(c, among: p.classes) } }
+                ) { d in
+                    model.edit { $0.setClassStop(c, to: d.goesTo) }
                 }
             }
             .sheet(isPresented: $adding) { AddClassSheet(model: model).centredSheet() }
@@ -49,18 +73,43 @@ struct SettingsTimetablePane: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func importGroup(_ p: ProfileDoc) -> some View {
-        SettingsGroup(
-            title: L("From NUSMods"),
-            hint: L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here. Re-import each semester.")
-        ) {
-            VStack(alignment: .leading, spacing: 10) {
+    @ViewBuilder private func importGroup(_ p: ProfileDoc) -> some View {
+        let saved = p.share != nil || !p.trips.isEmpty || !p.unplaced.isEmpty
+        let open = !saved || importOpen || model.sharedLink != nil || model.me?.needsReimport == true
+        if saved {
+            HStack {
+                Text(model.me?.term ?? L("From NUSMods")).font(.headline).foregroundStyle(Color.ink)
+                Spacer()
+                if model.me?.needsReimport != true {
+                    Button {
+                        if open {
+                            link = p.share ?? ""
+                            model.sharedLink = nil
+                        }
+                        importOpen = !open
+                    } label: {
+                        Image(systemName: open ? "xmark.circle" : "ellipsis.circle")
+                            .font(.title2).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Color.muted)
+                    .accessibilityLabel(open ? L("Cancel") : L("Change NUSMods link"))
+                    .accessibilityIdentifier("settings.changeLink")
+                    .disabled(model.importing)
+                }
+            }.padding(.leading, 4)
+        }
+        if open {
+            SettingsGroup(
+                title: saved ? nil : L("From NUSMods"),
+                hint: L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here. Re-import each semester.")
+            ) {
                 HStack(spacing: 8) {
                     TextField(L("NUSMods share link"), text: $link, prompt: Text(verbatim: "https://nusmods.com/timetable/sem-1/share?…"))
                         .textContentType(.URL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($focused)
                         .submitLabel(.go)
                         .onSubmit { model.importTimetable(link) }
                         .onChange(of: link) { _, v in if let l = settingsNusmodsLink(in: v), l != v { link = l } }
@@ -74,78 +123,35 @@ struct SettingsTimetablePane: View {
                         .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.importing)
                         .accessibilityIdentifier("settings.import")
                 }
-                if let r = model.imported {
-                    Text(r.summary).foregroundStyle(Color.ink).announced(r.summary)
-                    if let m = r.missingText { SettingsHint(m) }
-                } else if !p.trips.isEmpty {
-                    SettingsHint(p.trips.count == 1 ? L("1 class imported.") : L("%@ classes imported.", "\(p.trips.count)"))
-                }
-                unplacedList
+                .padding(16)
+                .disabled(model.importing)
             }
-            .padding(16)
         }
-    }
-
-    @ViewBuilder private var unplacedList: some View {
-        let list = model.unplaced
-        if !list.isEmpty {
-            Text(
-                list.count == 1
-                    ? L("1 class had a venue we couldn't place. Pick the nearest stop, or skip it:")
-                    : L("%@ classes had a venue we couldn't place. Pick the nearest stop, or skip it:", "\(list.count)")
-            )
-            .font(.subheadline)
-            .foregroundStyle(Color.bad)
-            .fixedSize(horizontal: false, vertical: true)
-            ForEach(list, id: \.self) { u in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(
-                        "\(SettingsTime.dayShort(u.day)) \(SettingsTime.clock(u.arriveByMin)) · \(u.module) @ \(u.venue)\(u.offCampus ? L(" (off campus)") : "")"
-                    )
-                    .foregroundStyle(Color.ink)
-                    HStack(spacing: 8) {
-                        Button(L("Choose a stop")) { placing = UnplacedPick(u: u) }
-                            .buttonStyle(ChipButtonStyle())
-                        Button(L("Skip")) { model.skip(u) }
-                            .buttonStyle(ChipButtonStyle())
-                    }
-                }
-                .padding(.top, 4)
+        if let result = model.imported {
+            VStack(alignment: .leading, spacing: 4) {
+                SettingsHint(result.summary)
+                ForEach(result.notices, id: \.self) { SettingsHint($0) }
             }
         }
     }
 
     private func classesGroup(_ p: ProfileDoc) -> some View {
         let all = p.classes
-        return SettingsGroup(title: settingsClassCount(all.count), hint: all.isEmpty ? nil : L("Tap a class to change its stop.")) {
+        return SettingsGroup {
             ForEach(all) { c in
-                HStack(spacing: 4) {
-                    Button {
-                        changing = c
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(SettingsTime.dayShort(c.trip.day)) \(SettingsTime.clock(c.trip.arriveByMin)) · \(c.trip.label)")
-                                .foregroundStyle(Color.ink)
-                            let about = [
-                                model.campus.map { settingsStopHint($0, c.trip.to) }, c.imported ? nil : L("added by hand"),
-                            ].compactMap { $0 }
-                            if !about.isEmpty { SettingsHint(about.joined(separator: " · ")) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(L("Change the stop for %@", c.trip.label))
-                    QuietRemove(says: L("Remove %@", c.trip.label)) {
-                        withAnimation { model.edit { $0.removeClass(c, among: all) } }
-                    }
+                Button {
+                    changing = c
+                } label: {
+                    ClassRow(
+                        title: c.trip.label, day: c.trip.day, at: c.trip.arriveByMin,
+                        stop: model.campus.map { settingsStopName($0, c.trip.to) } ?? c.trip.to)
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 8)
+                .buttonStyle(.plain)
+                .accessibilityHint(L("Change the stop for %@", c.trip.label))
+                .accessibilityIdentifier("settings.class.\(c.trip.label)")
                 GroupDivider()
             }
-            SettingsAddRow(title: L("Add a class or commitment by hand"), id: "settings.addClass") {
+            SettingsAddRow(title: L("Add class"), id: "settings.addClass") {
                 adding = true
                 Task { await model.loadCampus() }
             }
@@ -182,9 +188,81 @@ struct SettingsTimetablePane: View {
     }
 }
 
-private struct UnplacedPick: Identifiable {
-    let u: Unplaced
-    var id: Unplaced { u }
+private struct ClassRow: View {
+    let title: String
+    let day: Int
+    let at: Int
+    var stop: String?
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+                let time = "\(SettingsTime.dayShort(day)) \(SettingsTime.clock(at))"
+                SettingsHint(stop.map { "\(time) · \($0)" } ?? time)
+            }
+            Spacer()
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct VenueReview: View {
+    let list: [Unplaced]
+    let campus: Campus?
+    let place: (Unplaced, String) -> Void
+    let skip: (Unplaced) -> Void
+    @State private var placing: Unplaced?
+    @State private var open = false
+
+    var body: some View {
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    open.toggle()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.brand)
+                        Text(unplacedCount(list.count)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                        Spacer()
+                        Image(systemName: open ? "chevron.down" : "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(
+                            Color.muted)
+                    }
+                    .padding(16)
+                    .background(Color.brandSoft)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("venue.review")
+                if open {
+                    ForEach(list) { u in
+                        GroupDivider()
+                        Button {
+                            placing = u
+                        } label: {
+                            ClassRow(
+                                title: "\(u.module) @ \(u.venue)\(u.offCampus ? L(" (off campus)") : "")", day: u.day, at: u.arriveByMin)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L("Choose a stop"))
+                        .accessibilityIdentifier("venue.choose.\(u.module).\(u.day)")
+                    }
+                }
+            }
+            .background(Color.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .sheet(item: $placing) { u in
+                SettingsWherePicker(
+                    title: L("Stop for %@", u.module), destinations: campus?.destinations ?? [],
+                    removeTitle: L("Skip this class"), onRemove: { skip(u) }
+                ) { d in
+                    place(u, d.goesTo)
+                }
+            }
+        }
+    }
 }
 
 func settingsStopName(_ campus: Campus, _ code: String) -> String {

@@ -805,7 +805,12 @@ const importLands = (s, trips, more = {}) =>
   s
     .imports()
     .at(-1)
-    .answer({ profile: { ...MADE.profile, trips, share: LINK }, term: TERM, unresolved: [], ...more }, 200, { etag: '"1"' });
+    .answer(
+      { profile: { ...MADE.profile, trips, share: LINK, unresolved: more.unresolved ?? [] }, term: TERM, unresolved: [], ...more },
+      200,
+      { etag: '"1"' },
+    );
+const receipt = (s) => s.$('.ob-page .ob-saved')?.textContent.replace(/\s+/g, ' ').trim() ?? null;
 async function atTimetable({ readText } = {}) {
   const s = await openAccount();
   Object.defineProperty(navigator, 'clipboard', { value: readText && { readText }, configurable: true });
@@ -822,12 +827,12 @@ test('an import waiting for the account says so, and does not move a step that w
   await s.tapStart();
   await toTimetable(s);
   await typeLink(s);
-  await s.click(fieldButton(s));
+  await s.click(s.$('.ob-next'));
   assert.equal(stepsInert(s), false);
   await drawn();
   await pass(3_000);
   assert.equal(waitLine(s), 'Still starting…');
-  assert.equal(fieldButton(s).textContent, 'Importing…');
+  assert.equal(nextText(s), 'Importing…');
   assert.equal(s.imports().length, 0);
   await s.click(s.$('.ob-back'));
   assert.equal(s.heading(), 'Where do you live?');
@@ -839,15 +844,18 @@ test('an import waiting for the account says so, and does not move a step that w
   assert.equal(s.$('.toast.show').textContent.trim(), `Imported 1 class for ${TERM}.`);
 });
 
-test('imported classes are listed from Monday, and only then does the main button say Continue', async () => {
+test('an import goes straight on, and Back lists the classes from Monday', async () => {
   const s = await atTimetable();
   assert.equal(nextText(s), "I'll do this later");
   await typeLink(s);
-  await s.click(fieldButton(s));
-  await s.click(fieldButton(s));
+  await s.click(s.$('.ob-next'));
+  await s.click(s.$('.ob-next'));
   assert.equal(s.imports().length, 1, 'a second tap imports nothing more');
   await importLands(s, [lesson(0, 540, 'PS1101 @ LT9'), lesson(3, 600, 'CS2040 @ COM1'), lesson(3, 480, 'CS2030 @ COM3', 'COM3-0120')]);
-  assert.equal(s.heading(), 'Your timetable', 'it stays, to show them');
+  assert.equal(s.heading(), 'Get the app');
+  assert.equal(receipt(s), 'Timetable saved');
+  await pass(300);
+  await s.click(s.$('.ob-back'));
   assert.deepEqual(
     [...document.querySelectorAll('.ob-week li')].map((el) => [
       el.querySelector('.ob-day').textContent,
@@ -862,7 +870,7 @@ test('imported classes are listed from Monday, and only then does the main butto
   assert.equal(nextText(s), 'Continue');
   assert.equal(fieldButton(s), null);
   await typeLink(s, `${LINK}&GEA1000=TUT:1`);
-  assert.deepEqual([nextText(s), fieldButton(s).textContent], ["I'll do this later", 'Import'], 'another link is not in yet');
+  assert.deepEqual([nextText(s), fieldButton(s)], ['Import', null], 'another link is not in yet');
   await typeLink(s);
   await s.next();
   assert.equal(s.heading(), 'Get the app');
@@ -890,29 +898,36 @@ test('Paste with no link copied, or refused by the browser, says what to do; wit
   assert.equal(fieldButton(await atTimetable()), null);
 });
 
-test('an import that lands after the step was left and come back to is shown there', async () => {
+test('an import that lands after the step was left and come back to goes on from there', async () => {
   const s = await atTimetable();
   await typeLink(s);
-  await s.click(fieldButton(s));
+  await s.click(s.$('.ob-next'));
   await s.click(s.$('.ob-back'));
   await s.next();
-  assert.equal(fieldButton(s).textContent, 'Importing…');
+  assert.equal(nextText(s), 'Importing…');
   await savesLand(s);
   await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
+  assert.equal(s.heading(), 'Get the app');
+  await pass(300);
+  await s.click(s.$('.ob-back'));
   assert.deepEqual([s.$('#ob-share').value, nextText(s)], [LINK, 'Continue']);
   assert.equal(document.querySelectorAll('.ob-week li').length, 1);
 });
 
-test('a class still to be placed is offered again on coming back, and the same link is not imported twice', async () => {
+test('a class with no stop is only counted in setup, and the same link is not imported twice', async () => {
   const s = await atTimetable();
   await typeLink(s);
-  await s.click(fieldButton(s));
+  await s.click(s.$('.ob-next'));
   await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')], {
     unresolved: [{ module: 'CS2030', day: 3, arriveByMin: 540, venue: 'DUKENUS', offCampus: true }],
   });
-  await s.next();
+  const counted = /^Timetable saved ?1 class needs a stop ?You can choose stops later in Settings → Timetable\.$/;
+  assert.equal(s.heading(), 'Get the app');
+  assert.match(receipt(s), counted);
+  await pass(300);
   await s.click(s.$('.ob-back'));
-  assert.ok(s.$('.unplaced select'));
+  assert.match(receipt(s), counted);
+  assert.equal(document.querySelectorAll('.ob-page select, .unplaced').length, 0);
   s.$('#ob-share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await settle(20);
   assert.equal(s.imports().length, 1);
@@ -921,27 +936,37 @@ test('a class still to be placed is offered again on coming back, and the same l
 test('an import that is refused is said on the step, which can still be left', async () => {
   const s = await atTimetable();
   await typeLink(s, 'hello');
-  await s.click(fieldButton(s));
+  await s.click(s.$('.ob-next'));
   await s.imports()[0].answer({ error: 'not a valid NUSMods share link' }, 400);
   assert.equal(s.$('.ob-page .form-error').textContent, 'Not a valid NUSMods share link.');
   assert.deepEqual([nextText(s), fieldButton(s).textContent], ["I'll do this later", 'Import']);
+  await s.click(fieldButton(s));
+  assert.equal(s.imports().length, 2, 'the same link can be tried again');
+  await s.imports()[1].answer({ error: 'not a valid NUSMods share link' }, 400);
   await s.next();
   assert.equal(s.heading(), 'Get the app');
+  assert.equal(receipt(s), null);
 });
 
-test('a class whose venue has no stop can be placed in setup, and joins the list', async () => {
+test('an import with nothing placed goes on too, and says what was left out', async () => {
   const s = await atTimetable();
   await typeLink(s);
-  await s.click(fieldButton(s));
-  await importLands(s, [], { unresolved: [{ module: 'CS2030', day: 3, arriveByMin: 540, venue: 'DUKENUS', offCampus: true }] });
-  assert.equal(nextText(s), 'Continue');
-  const stop = s.$('.unplaced select');
-  stop.value = 'COM3';
-  stop.dispatchEvent(new Event('change', { bubbles: true }));
-  await drawn();
-  assert.equal(s.$('.unplaced'), null);
-  assert.equal(s.$('.ob-week strong').textContent, 'CS2030 @ DUKENUS');
-  assert.equal(s.puts().at(-1).body.manual.length, 1);
+  await s.click(s.$('.ob-next'));
+  await importLands(s, [], {
+    unresolved: [
+      { module: 'CS2030', day: 3, arriveByMin: 540, venue: 'HYBRID_A' },
+      { module: 'CS2040', day: 4, arriveByMin: 540, venue: 'HYBRID_B' },
+    ],
+    dropped: 1,
+    missing: ['MA1521'],
+    outsideNetwork: 2,
+  });
+  assert.equal(s.heading(), 'Get the app');
+  assert.equal(s.$('.ob-left').textContent, '2 classes need a stop');
+  assert.deepEqual(
+    [...document.querySelectorAll('.ob-page .ob-note')].map((el) => el.textContent),
+    ['Some classes did not fit in your timetable.', 'MA1521 has no classes that semester.', 'Outside the shuttle network: 2.'],
+  );
 });
 
 test('Skip setup after a failure tries again, once', async () => {
@@ -1316,7 +1341,7 @@ test('a code typed after a backed-out setup waits for an import tapped before th
   await s.tapStart();
   await s.next();
   await typeLink(s);
-  await s.click(fieldButton(s));
+  await s.click(s.$('.ob-next'));
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
   await typeCode(s);
   await landed(s);

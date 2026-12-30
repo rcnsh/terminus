@@ -156,9 +156,19 @@ function freeAnswer(
   away = false,
 ): MeAnswer {
   const hadClasses = classesOn(profile, nowMs).length > 0;
-  const empty = !profile.trips.length && !profile.manual.length && !profile.usual.length && !profile.once.length;
-  const label = away ? m().notOnCampus : empty ? m().noTimetableYet : hadClasses ? m().noMoreClassesToday : m().noClassesToday;
-  const detail = empty ? m().addTimetableHint : restDetail(profile, nowMs, h12, skipped);
+  const noneScheduled = !profile.trips.length && !profile.manual.length && !profile.usual.length && !profile.once.length;
+  const pending = noneScheduled && profile.unresolved.some((u) => !u.skipped);
+  const empty = noneScheduled && !profile.unresolved.length;
+  const label = away
+    ? m().notOnCampus
+    : pending
+      ? m().chooseStops
+      : empty
+        ? m().noTimetableYet
+        : hadClasses
+          ? m().noMoreClassesToday
+          : m().noClassesToday;
+  const detail = pending ? m().chooseStopsHint : empty ? m().addTimetableHint : restDetail(profile, nowMs, h12, skipped);
   return {
     ...blankAnswer(nowMs, label, detail),
     quality: 'ended',

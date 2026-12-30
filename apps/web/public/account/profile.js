@@ -338,6 +338,9 @@ export async function saveNow(mine) {
   }
 }
 
+export const pendingVenues = (doc) => (doc.unresolved ?? []).filter((u) => !u.skipped);
+export const pendingText = (n) => (n === 1 ? t('1 class needs a stop') : t('{0} classes need a stop', n));
+
 export async function importTimetable(share) {
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -348,6 +351,7 @@ export async function importTimetable(share) {
   const run = (async () => {
     try {
       const { data, etag } = await askFor(account, { method: 'POST', body: { share } }, '/api/me/import');
+      if (data.unresolved) data.profile.unresolved ??= data.unresolved;
       confirmed = { doc: data.profile, etag };
       const doc = withChanges(data.profile, pending);
       profile.set(doc);
