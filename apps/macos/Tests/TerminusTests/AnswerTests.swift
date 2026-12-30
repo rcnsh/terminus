@@ -603,17 +603,21 @@ extension TokenStoreTests {
         #"{"stops": [], "residences": [{"code": "PGPR", "name": "PGP Residences", "stops": ["PGP"], "walkM": 300, "walkMin": 6}]}"#
     let c = try JSONDecoder().decode(Campus.self, from: Data(json.utf8))
     let pgp = try #require(c.residences.first { $0.code == "PGPR" })
-    #expect(SetupModel.homeWalk(pgp, within: 0...30) == 6, "not 300 m at 1.3 m/s (4 min)")
-    #expect(SetupModel.homeWalk(pgp, within: 0...3) == 3, "held to the account's limit")
+    var profile = ProfileDoc([:])
+    profile.setResidence(pgp)
+    #expect(profile.homeWalkMin == 6, "not 300 m at 1.3 m/s (4 min)")
+    var limited = ProfileDoc(["limits": ["homeWalkMin": ["min": 0, "max": 3]]])
+    limited.setResidence(pgp)
+    #expect(limited.homeWalkMin == 3, "held to the account's limit")
 }
 
 @Test func theProfileSaysItsLimits() {
-    let l = SetupModel.Limits(["homeStops": 4, "places": 20, "placeLabel": 30, "homeWalkMin": ["min": 1, "max": 45]])
+    let l = ProfileDoc(["limits": ["homeStops": 4, "places": 20, "placeLabel": 30, "homeWalkMin": ["min": 1, "max": 45]]]).limits
     #expect(l.homeStops == 4)
     #expect(l.places == 20)
     #expect(l.placeLabel == 30)
     #expect(l.homeWalkMin == 1...45)
-    let old = SetupModel.Limits(nil)
+    let old = ProfileDoc([:]).limits
     #expect(old.homeStops == 3 && old.places == 12 && old.placeLabel == 24 && old.homeWalkMin == 0...30, "today's values without them")
 }
 

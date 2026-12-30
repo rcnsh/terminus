@@ -318,7 +318,7 @@ private struct LoadedFavourites: View {
     let setup: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var fresh: String?
-    @State private var removed: SetupModel.RemovedPlace?
+    @State private var removed: RemovedPlace?
     @State private var undoTimer: Task<Void, Never>?
 
     var body: some View {
@@ -396,7 +396,7 @@ private struct FavouriteSearch: View {
                 .onAppear { app.loadDestinations() }
             let q = query.trimmingCharacters(in: .whitespaces)
             let favourite = Set(setup.places.map(\.to))
-            let timetable = Array(Set(setup.classes.map(\.to))).filter { !favourite.contains($0) }.sorted()
+            let timetable = Array(Set(setup.classes.map(\.trip.to))).filter { !favourite.contains($0) }.sorted()
                 .compactMap { to in app.destinations.first { $0.kind == "stop" && $0.code == to } }
             let list = q.isEmpty ? timetable : Array(rankDestinations(app.destinations, q))
             if q.isEmpty, !list.isEmpty { Hint(L("In your timetable")) }

@@ -63,14 +63,15 @@ private actor Account {
     let profile = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     return SetupModel(
         profile: profile, campus: campus, version: tag,
-        server: { .init(read: { try await account.read() }, save: { try await account.save($0, $1) }) })
+        wire: ProfileWire(fetch: { _ in try await account.read() }, save: { try await account.save($1, $2) }))
 }
 
 @MainActor private func settings(_ campus: Campus, home: [String: Any]?) -> SetupModel {
     var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5]
     if let home { profile["home"] = home }
     let offline = URLError(.notConnectedToInternet)
-    return SetupModel(profile: profile, campus: campus, server: { .init(read: { throw offline }, save: { _, _ in throw offline }) })
+    return SetupModel(
+        profile: profile, campus: campus, wire: ProfileWire(fetch: { _ in throw offline }, save: { _, _, _ in throw offline }))
 }
 
 @MainActor @Test func theResidencePickedIsTheOneShownThoughAnotherSharesItsStops() async throws {
@@ -217,19 +218,6 @@ private func json(_ stops: [String]) throws -> String { String(decoding: try JSO
     await setup.flush()
     #expect(setup.saveState == nil)
     #expect(setup.homeStops == ["UTOWN"] && setup.residence?.code == "UTR")
-}
-
-@Test func aHomeIsSavedWhenItsStopsAreAndTheResidenceAskedForIs() {
-    let landed = { (sent: [String: Any], held: [String: Any]) in ProfileLists.landed(["home": sent], ["home": held]) }
-    let utown = ["UTOWN"]
-    #expect(landed(["stops": utown, "residence": "TEMBUSU"], ["stops": utown, "residence": "TEMBUSU"]))
-    #expect(landed(["stops": utown, "residence": NSNull()], ["stops": utown, "residence": "UTR"]))
-    #expect(landed(["stops": utown, "residence": NSNull()], ["stops": utown, "residence": NSNull()]))
-    #expect(!landed(["stops": utown, "residence": "TEMBUSU"], ["stops": utown, "residence": "UTR"]))
-    #expect(!landed(["stops": utown, "residence": "TEMBUSU"], ["stops": utown, "residence": NSNull()]))
-    #expect(!landed(["stops": ["PGP"], "residence": NSNull()], ["stops": utown, "residence": "UTR"]))
-    #expect(!ProfileLists.landed(["home": ["stops": utown, "residence": NSNull()]], ["home": NSNull()]))
-    #expect(ProfileLists.landed(["home": NSNull()], ["home": NSNull()]))
 }
 
 @MainActor private func at(_ code: String, _ campus: Campus) throws -> CLLocation {

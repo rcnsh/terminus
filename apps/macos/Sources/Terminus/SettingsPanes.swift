@@ -159,7 +159,7 @@ private struct LoadedTimetable: View {
         } else if let campus = setup.campus {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(dayOrder, id: \.self) { day in
-                    let rows = all.filter { $0.day == day }.sorted { $0.arriveByMin < $1.arriveByMin }
+                    let rows = all.filter { $0.trip.day == day }
                     let weekly = usual.filter { $0.day == day }
                     if !rows.isEmpty || !weekly.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -167,17 +167,20 @@ private struct LoadedTimetable: View {
                             ForEach(rows) { c in
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(c.label + weeksText(c.weeks))
-                                        Text(c.endMin.map { "\(clockMin(c.arriveByMin))–\(clockMin($0))" } ?? clockMin(c.arriveByMin))
-                                            .font(.caption).foregroundStyle(.secondary)
+                                        Text(c.trip.label + weeksText(c.trip.weeks))
+                                        Text(
+                                            c.trip.endMin.map { "\(clockMin(c.trip.arriveByMin))–\(clockMin($0))" }
+                                                ?? clockMin(c.trip.arriveByMin)
+                                        )
+                                        .font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    StopMenu(campus: campus, label: L("Stop for %@", c.label), selection: c.to) {
+                                    StopMenu(campus: campus, label: L("Stop for %@", c.trip.label), selection: c.trip.to) {
                                         setup.setClassStop(c, to: $0)
                                     }
                                     Button(L("Remove")) { setup.removeClass(c) }
                                         .buttonStyle(.link)
-                                        .accessibilityLabel(L("Remove %@", c.label))
+                                        .accessibilityLabel(L("Remove %@", c.trip.label))
                                 }
                             }
                             ForEach(weekly, id: \.atMin) { u in
@@ -286,7 +289,7 @@ struct WhereField: View {
             app.destinations.first { $0.kind == "stop" && $0.code == p.to }
                 ?? app.destinations.first { $0.kind == "landmark" && $0.code == p.to }
         }
-        let classStops = Array(Set(setup.classes.map(\.to))).sorted().compactMap { to in
+        let classStops = Array(Set(setup.classes.map(\.trip.to))).sorted().compactMap { to in
             app.destinations.first { $0.kind == "stop" && $0.code == to }
         }
         var seen = Set<String>()
@@ -508,16 +511,6 @@ private func ago(_ at: Date, now: Date) -> String {
     if s < 3600 { return L("%@ min ago", String(s / 60)) }
     if s < 48 * 3600 { return L("%@ h ago", String(s / 3600)) }
     return L("%@ d ago", String(s / 86_400))
-}
-
-func clippedUTF16(_ s: String, _ limit: Int) -> String {
-    guard s.utf16.count > limit else { return s }
-    var used = 0
-    return String(
-        s.prefix {
-            used += $0.utf16.count
-            return used <= limit
-        })
 }
 
 struct ContactField: View {

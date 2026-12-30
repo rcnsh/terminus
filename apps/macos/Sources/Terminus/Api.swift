@@ -871,30 +871,10 @@ struct Api {
         try await sendTagged("PUT", "/api/me/profile", json: profile, ifMatch: ifMatch)
     }
 
-    func changeProfile(_ change: @Sendable (inout [String: Any]) -> Void) async throws -> [String: Any] {
-        try await Self.changeProfile(
-            read: { try await sendTagged("GET", "/api/me/profile") },
-            save: { body, tag in try await send("PUT", "/api/me/profile", json: body, ifMatch: tag) },
-            change: change)
-    }
-
-    static func changeProfile(
-        read: () async throws -> (Data, String?), save: (Data, String?) async throws -> Data,
-        change: (inout [String: Any]) -> Void
-    ) async throws -> [String: Any] {
-        var attempt = 0
-        while true {
-            attempt += 1
-            let (data, tag) = try await read()
-            var p = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-            change(&p)
-            do {
-                let saved = try await save(JSONSerialization.data(withJSONObject: p), tag)
-                return try JSONSerialization.jsonObject(with: saved) as? [String: Any] ?? [:]
-            } catch let e as ApiError where e.status == 412 && attempt < 3 {
-                continue
-            }
-        }
+    @MainActor
+    func changeProfile(_ change: @escaping (inout [String: Any]) -> Void) async throws -> [String: Any] {
+        let mine = ProfileWire(fetch: { _ in try await taggedProfile() }, save: { try await saveProfile($1, ifMatch: $2) })
+        return try await mine.change(for: token ?? "") { change(&$0.json) }.json
     }
 
     func importTimetable(_ share: String) async throws -> (Data, String?) {
@@ -1101,5 +1081,22 @@ struct Api {
             )
         }
         return (data, http?.value(forHTTPHeaderField: "etag"))
+    }
+}
+
+extension ProfileWire {
+    static let api = ProfileWire(
+        fetch: { try await Api(token: $0).taggedProfile() },
+        save: { try await Api(token: $0).saveProfile($1, ifMatch: $2) })
+}
+
+extension SaveTiming {
+    @MainActor static var app: SaveTiming {
+        let edited = Edited()
+        return SaveTiming(began: { edited.at = Marks.now }, saved: { Marks.took(.profileSave, begun: edited.at) })
+    }
+
+    @MainActor private final class Edited {
+        var at = Marks.now
     }
 }

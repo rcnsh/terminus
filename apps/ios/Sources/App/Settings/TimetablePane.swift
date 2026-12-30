@@ -138,7 +138,7 @@ struct SettingsTimetablePane: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(L("Change the stop for %@", c.trip.label))
                     QuietRemove(says: L("Remove %@", c.trip.label)) {
-                        withAnimation { model.edit { $0.removeClass(c) } }
+                        withAnimation { model.edit { $0.removeClass(c, among: all) } }
                     }
                 }
                 .padding(.leading, 16)

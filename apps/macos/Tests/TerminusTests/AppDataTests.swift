@@ -41,7 +41,7 @@ private let longAgo = 1_577_836_800
         let bundle = try #require(CommandLine.arguments.drop { $0 != "--test-bundle-path" }.dropFirst().first)
         run.arguments = [
             "--test-bundle-path", bundle, bundle, "--testing-library", "swift-testing", "--filter",
-            "readsAndWritesEverythingTheAppKeeps|aSaveTheServerKeptThoughItFailedIsSaved",
+            "readsAndWritesEverythingTheAppKeeps|aFailureSaysNotSavedWithItsReasonAndPutsTheChoiceBack",
         ]
         run.environment = ProcessInfo.processInfo.environment
         run.environment?["CFFIXED_USER_HOME"] = home.path
