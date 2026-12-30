@@ -148,9 +148,8 @@ class is [judged as the card judges it](trips.md), from what the day
 remembers: a known ride or plan needs no board. A fix more than two
 minutes' walk further from the plan's stop than when it was made, or
 any fix away from the stop of a plan made without one, has it planned
-afresh, unless the card would keep the plan. On the stub that asked
-the two stops by KR MRT once, and the card at that moment asked none.
-Otherwise only the next class uses the current location. Later ones use the expected origin
+afresh, unless the card would keep the plan. Later classes ignore the
+current location. They use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
 same [gate](feeds.md) as the card. A ride reads no board. A failed leave
 calculation leaves the row visible. The whole list can be reused within
