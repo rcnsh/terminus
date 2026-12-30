@@ -31,6 +31,23 @@ data class Limits(
     }
 }
 
+data class Unplaced(val module: String, val venue: String, val day: Int, val arriveByMin: Int, val endMin: Int?, val offCampus: Boolean)
+
+private fun JSONArray.unplaced(i: Int, skipped: Boolean): Unplaced? {
+    val u = getJSONObject(i)
+    if (u.optBoolean("skipped") != skipped) return null
+    return Unplaced(
+        u.getString("module"),
+        u.getString("venue"),
+        u.getInt("day"),
+        u.getInt("arriveByMin"),
+        if (u.has("endMin")) u.getInt("endMin") else null,
+        u.optBoolean("offCampus"),
+    )
+}
+
+private val CLASS_STOP_FIELDS = setOf("to", "chosenStop")
+
 class ProfileDoc(json: JSONObject) {
     val json = json.apply { makeWhole(this) }
 
@@ -131,10 +148,48 @@ class ProfileDoc(json: JSONObject) {
     val manual: List<TimetableClass>
         get() = trips("manual")
 
-    fun addManual(t: TimetableClass) {
-        val list = json.optJSONArray("manual") ?: JSONArray()
-        list.put(t.copy(label = oneLine(t.label), venue = oneLine(t.venue)).toJson())
-        json.put("manual", list)
+    val unplaced: List<Unplaced>
+        get() = unplaced(skipped = false)
+
+    val skipped: List<Unplaced>
+        get() = unplaced(skipped = true)
+
+    private fun unplaced(skipped: Boolean): List<Unplaced> {
+        val rows = json.optJSONArray("unresolved") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { rows.unplaced(it, skipped) }
+    }
+
+    fun resolve(u: Unplaced, to: String?) {
+        val (rows, index) = findUnplaced(u, skipped = false) ?: return
+        val row = rows.getJSONObject(index)
+        if (to == null) {
+            row.put("skipped", true)
+        } else {
+            rows.remove(index)
+            val room = if (u.venue.startsWith("E-Hybrid", ignoreCase = true)) u.venue else u.venue.substringBefore('-')
+            val placed = TimetableClass(u.day, u.arriveByMin, u.endMin, to, "${u.module} @ $room", u.venue)
+            addClass("trips", placed, weeks = row.opt("weeks"))
+        }
+    }
+
+    fun restoreSkipped(u: Unplaced) {
+        val (rows, index) = findUnplaced(u, skipped = true) ?: return
+        rows.getJSONObject(index).remove("skipped")
+    }
+
+    private fun findUnplaced(u: Unplaced, skipped: Boolean): Pair<JSONArray, Int>? {
+        val rows = json.optJSONArray("unresolved") ?: JSONArray()
+        val index = (0 until rows.length()).firstOrNull { rows.unplaced(it, skipped) == u }
+        if (index == null) missed = true
+        return index?.let { rows to it }
+    }
+
+    fun addManual(t: TimetableClass) = addClass("manual", t)
+
+    private fun addClass(field: String, t: TimetableClass, weeks: Any? = null) {
+        val list = json.optJSONArray(field) ?: JSONArray()
+        list.put(t.copy(label = oneLine(t.label), venue = oneLine(t.venue)).toJson().putOpt("weeks", weeks))
+        json.put(field, list)
     }
 
     fun classAt(imported: Boolean, index: Int): JSONObject? =
@@ -143,7 +198,8 @@ class ProfileDoc(json: JSONObject) {
     fun classKey(imported: Boolean, index: Int): String? {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return null
         val seen = list.optJSONObject(index) ?: return null
-        val named = JSONObject().apply { seen.keys().asSequence().filter { it != "to" }.sorted().forEach { put(it, seen.get(it)) } }
+        val named =
+            JSONObject().apply { seen.keys().asSequence().filter { it !in CLASS_STOP_FIELDS }.sorted().forEach { put(it, seen.get(it)) } }
         return JSONObject().put("imported", imported).put("seen", named).put("nth", alike(list, seen).indexOf(index)).toString()
     }
 
@@ -191,12 +247,14 @@ class ProfileDoc(json: JSONObject) {
 
     fun setClassStop(imported: Boolean, index: Int, seen: JSONObject, to: String) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
-        find(list, index, seen)?.let { list.getJSONObject(it).put("to", to) }
+        val row = list.getJSONObject(find(list, index, seen) ?: return)
+        row.put("to", to)
+        if (imported) row.put("chosenStop", true)
     }
 
     fun removeClass(imported: Boolean, index: Int, seen: JSONObject) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
-        val same = alike(list, seen).filter { list.getJSONObject(it).optString("to") == seen.optString("to") }
+        val same = (0 until list.length()).filter { sameJson(list.optJSONObject(it), seen) }
         val at = if (index in same) index else same.firstOrNull() ?: return run { missed = true }
         list.remove(at)
     }
@@ -215,12 +273,14 @@ class ProfileDoc(json: JSONObject) {
         private set
 
     private fun alike(list: JSONArray, seen: JSONObject): List<Int> =
-        (0 until list.length()).filter { i -> list.optJSONObject(i)?.let { sameJson(it, seen, except = "to") } == true }
+        (0 until list.length()).filter { i -> list.optJSONObject(i)?.let { sameJson(it, seen, except = CLASS_STOP_FIELDS) } == true }
 
     private fun find(list: JSONArray, index: Int, seen: JSONObject): Int? {
         val same = alike(list, seen)
-        if (index in same) return index
-        return same.firstOrNull()
+        val exact = same.filter { sameJson(list.optJSONObject(it), seen) }
+        if (index in exact) return index
+        return exact.firstOrNull()
+            ?: same.singleOrNull()
             ?: run {
                 missed = true
                 null
@@ -305,11 +365,11 @@ class ProfileDoc(json: JSONObject) {
 internal fun rowId(rows: Map<String, String>, key: String): String =
     rows[key] ?: generateSequence(key) { "$it+" }.first { it !in rows.values }
 
-internal fun sameJson(a: Any?, b: Any?, except: String? = null): Boolean =
+internal fun sameJson(a: Any?, b: Any?, except: Set<String> = emptySet()): Boolean =
     when {
         a is JSONObject && b is JSONObject -> {
-            val keys = a.keys().asSequence().filter { it != except }.toSet()
-            keys == b.keys().asSequence().filter { it != except }.toSet() && keys.all { sameJson(a.opt(it), b.opt(it)) }
+            val keys = a.keys().asSequence().filter { it !in except }.toSet()
+            keys == b.keys().asSequence().filter { it !in except }.toSet() && keys.all { sameJson(a.opt(it), b.opt(it)) }
         }
         a is JSONArray && b is JSONArray -> a.length() == b.length() && (0 until a.length()).all { sameJson(a.opt(it), b.opt(it)) }
         a is Number && b is Number -> a.toDouble() == b.toDouble()
@@ -367,7 +427,7 @@ private fun asServerKeeps(profile: JSONObject, today: String): JSONObject {
 private fun sameHome(sent: Any?, kept: Any?): Boolean {
     if (sent !is JSONObject || kept !is JSONObject) return sameJson(sent, kept)
     val picked = sent.optStringOrNull("residence")
-    return sameJson(sent, kept, except = "residence") && (picked == null || picked == kept.optStringOrNull("residence"))
+    return sameJson(sent, kept, except = setOf("residence")) && (picked == null || picked == kept.optStringOrNull("residence"))
 }
 
 internal fun isSaved(sent: JSONObject, kept: JSONObject, today: String): Boolean {

@@ -27,12 +27,16 @@ academic years into one import.
 | Missing | A 404 or no timetable for that semester. Check the year and module |
 | Failed | A request error, unreadable reply or other unsuccessful HTTP status. Preserve the working timetable |
 | Online | Empty venue, or one starting E-LEARN, ONLINE, TBA or ZOOM. No campus trip |
-| Unresolved | No mapped venue or a mapped walk over 1,500 m. The latter carries `offCampus` |
+| Outside the shuttle network | Duke-NUS at Outram. Count separately and leave out of campus planning and stop review |
+| Unresolved | A hybrid placeholder, no mapped venue or a mapped walk over 1,500 m. The latter carries `offCampus` |
 | Matched | Keep day, start and optional end, venue, stop and any lesson week rules |
 
 The times are `HHMM` strings. Store minutes from Singapore midnight.
 Sort by weekday, start time and destination before applying the
-100-entry imported list limit. `dropped` counts the excess. The whole
+100-entry limit across imported and unresolved lessons. Choosing a stop
+moves a lesson into the imported trips with its week rules. `dropped`
+counts the excess, including unresolved lessons that would leave too
+little room to save a stop choice. The whole
 [profile](accounts.md) also has a byte limit. A module with no matching
 lesson selection can yield no trips even if its timetable downloaded.
 A failed fetch returns 502. If there are neither resolved trips nor
@@ -188,6 +192,7 @@ no usable coordinates. `venueToStop` looks up the full code, in any case, in
 (AS3 for AS3-0307), then that prefix without trailing digits.
 `venueStops` reads the current set every time an account plans a trip.
 A timetable saved before a route correction benefits on the next read.
+A stop chosen by the student takes precedence over the room mapping.
 
 The first stop is the import and search default. Another can qualify
 within 100 m of the shortest walk. Opposites are added separately, so

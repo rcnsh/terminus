@@ -32,7 +32,7 @@ final class OnboardingModel {
     private(set) var importing = false
     private(set) var importError: String?
     private(set) var imported: ImportResult?
-    private(set) var unplaced: [Unplaced] = []
+    var unplaced: [Unplaced] { doc.unplaced }
     var link = ""
     @ObservationIgnored private let nearestStop = NearestStop()
     var locating: String? { nearestStop.text }
@@ -369,7 +369,6 @@ final class OnboardingModel {
             guard AppModel.shared.session == session else { return false }
             imported = r
             saver.adopt(ProfileDoc(r.profile), tag: tag)
-            unplaced = r.unplaced
             return true
         } catch {
             importError = failureMessage(error)
@@ -378,21 +377,8 @@ final class OnboardingModel {
     }
 
     func importAndContinue() async {
-        guard await importTimetable(), unplaced.isEmpty, imported?.missing.isEmpty == true else { return }
-        next()
+        if await importTimetable() { next() }
     }
-
-    func place(_ u: Unplaced, to: String) {
-        let room = u.venue.split(separator: "-").first.map(String.init) ?? u.venue
-        edit {
-            $0.addManual(
-                ProfileTrip(
-                    day: u.day, arriveByMin: u.arriveByMin, endMin: u.endMin, to: to, label: "\(u.module) @ \(room)", venue: u.venue))
-        }
-        skip(u)
-    }
-
-    func skip(_ u: Unplaced) { unplaced.removeAll { $0 == u } }
 
     func refreshAlerts() async {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus

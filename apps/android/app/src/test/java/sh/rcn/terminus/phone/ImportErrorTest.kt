@@ -76,17 +76,35 @@ class ImportErrorTest {
 
     private fun refused() = imports(Reply(400, """{"error":"That is not a share link."}"""))
 
-    private fun imported(unplaced: String = "", missing: String = "") =
-        imports(Reply(200, """{"profile":{},"imported":1,"term":"Semester 1","missing":[$missing],"unresolved":[$unplaced]}""")).state.value
+    private fun imported(unplaced: String = "", missing: String = "", more: String = "") =
+        imports(Reply(200, """{"profile":{"share":"s"},"term":"Semester 1","missing":[$missing],"unresolved":[$unplaced]$more}"""))
+            .state
+            .value
 
     @Test
-    fun continueLeavesTheTimetableOnlyWhenTheWholeImportWasPlaced() {
-        assertTrue(imported().importedWhole)
-        val lost = imported(unplaced = """{"module":"CS2030","day":1,"arriveByMin":600,"endMin":660,"venue":"X1"}""")
-        assertEquals(1, lost.unplaced.size)
-        assertFalse(lost.importedWhole)
-        assertFalse(imported(missing = "\"CS9999\"").importedWhole)
-        assertFalse(refused().state.value.importedWhole)
+    fun anySuccessfulImportIsSavedWithItsWarnings() {
+        val whole = imported()
+        assertTrue(whole.timetableSaved)
+        assertEquals(0, whole.imported?.outsideNetwork)
+        val pending = imported(unplaced = """{"module":"CS2030","day":1,"arriveByMin":600,"endMin":660,"venue":"E-Hybrid_C"}""")
+        assertTrue(pending.timetableSaved)
+        assertEquals("E-Hybrid_C", pending.unplaced.single().venue)
+        val warned = imported(missing = "\"CS9999\"", more = ""","dropped":2,"outsideNetwork":3""")
+        assertTrue(warned.timetableSaved)
+        assertEquals(Triple(listOf("CS9999"), 2, 3), warned.imported?.run { Triple(missing, dropped, outsideNetwork) })
+        assertFalse(refused().state.value.timetableSaved)
+    }
+
+    @Test
+    fun aSavedTimetableKeepsTheImportFoldedUntilItIsNeeded() {
+        val saved = imported()
+        assertFalse(saved.importOpen(changing = false))
+        assertTrue(saved.importOpen(changing = true))
+        assertTrue(saved.copy(needsReimport = true).importOpen(changing = false))
+        assertTrue(saved.copy(sharedLink = "https://example.com/2").importOpen(changing = false))
+        assertTrue(saved.copy(importError = "No").importOpen(changing = false))
+        assertTrue(saved.copy(importing = true).importOpen(changing = false))
+        assertTrue(refused().state.value.importOpen(changing = false))
     }
 
     @Test

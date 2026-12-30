@@ -235,6 +235,8 @@ const en = {
 
   youreHome: "You're home",
   noTimetableYet: 'No timetable yet',
+  chooseStops: 'Choose your stops',
+  chooseStopsHint: 'Add stops for your classes in Settings → Timetable.',
   noMoreClassesToday: 'No more classes today',
   noClassesToday: 'No classes today',
   addTimetableHint: 'Add your timetable in Settings. Buses near you are under Nearby.',
@@ -256,6 +258,7 @@ const en = {
     [string, boolean, string]
   >,
   linkNoClasses: ((term: string) => `no classes in that link run in ${term}`) as Fn<[string]>,
+  linkOutsideNetwork: 'no classes in this link are served by the NUS shuttle network',
   linkAllOnline: 'the classes in that link are online or have no venue yet',
   nothingImported: ((why: string) => `Nothing imported: ${why}. Your timetable was not changed.`) as Fn<[string]>,
   tooManyModules: ((n: number, max: number) => `that link has ${n} modules; the limit is ${max}`) as Fn<[number, number]>,
@@ -495,6 +498,8 @@ const zh: Msgs = {
 
   youreHome: '你已到家',
   noTimetableYet: '还没有课表',
+  chooseStops: '选择车站',
+  chooseStopsHint: '请在“设置”→“课表”中为课程选择车站。',
   noMoreClassesToday: '今天没别的课了',
   noClassesToday: '今天没有课',
   addTimetableHint: '在设置里添加课表。在“附近”里查看周围的巴士。',
@@ -514,6 +519,7 @@ const zh: Msgs = {
   nusmodsNoAnswer: (mods) => zs`查询${mods}时 NUSMods 没有响应。没有做任何改动，请一分钟后再试。`,
   modsNoClasses: (mods, _many, term) => zs`${mods}在${term}没有课`,
   linkNoClasses: (term) => zs`这个链接里没有在${term}期间开设的课`,
+  linkOutsideNetwork: '这个链接里没有可搭乘校车前往的课程',
   linkAllOnline: '这个链接里的课是线上课，或还没有上课地点',
   nothingImported: (why) => `没有导入任何课：${why}。你的课表没有改动。`,
   tooManyModules: (n, max) => `这个链接有 ${n} 个模块，最多 ${max} 个`,
@@ -623,6 +629,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'say what went wrong': '请说说哪里出了问题',
   'reason is not one of the choices': 'reason 不是可选的原因之一',
   "kind is 'wrong' or 'other'": "kind 必须是 'wrong' 或 'other'",
+  'unresolved must be a list of up to 100 classes without stops': 'unresolved 必须是尚未选择车站的课程列表，最多 100 节',
   'seen must be a short list of names': 'seen 必须是一个简短的名称列表',
   'share must be a NUSMods link': 'share 必须是 NUSMods 链接',
   'term must be {acadYear: "2026/2027", semester: 1-4}': 'term 必须是 {acadYear: "2026/2027", semester: 1-4}',

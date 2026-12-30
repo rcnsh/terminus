@@ -136,7 +136,12 @@ final class AppModel {
         didSet {
             if fetchedAt != nil { dayPane.cardAnswered() }
             MapAhead.shared.freshCard(shown: freshCardShown)
-            if setupUnknown, fetchedAt != nil { Task { await refreshMe() } }
+            if setupUnknown, fetchedAt != nil {
+                Task { [session] in
+                    guard self.session == session, setupUnknown else { return }
+                    await refreshMe()
+                }
+            }
         }
     }
     private(set) var places: [Place] = []

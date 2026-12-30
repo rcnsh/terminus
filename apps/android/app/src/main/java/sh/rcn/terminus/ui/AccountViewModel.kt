@@ -79,7 +79,6 @@ data class AccountState(
     val langSaved: Int = 0,
     val needsReimport: Boolean = false,
     val term: String? = null,
-    val unplaced: List<sh.rcn.terminus.Unplaced> = emptyList(),
     val setupPaused: Boolean = false,
     val setupElsewhere: Boolean = false,
     val storedAnswers: Boolean = false,
@@ -96,11 +95,22 @@ data class AccountState(
             importing ||
                 setupElsewhere ||
                 profile?.let { p ->
-                    p.homeStops.isNotEmpty() || listOf("trips", "manual", "places").any { (p.json.optJSONArray(it)?.length() ?: 0) > 0 }
+                    p.homeStops.isNotEmpty() ||
+                        p.share != null ||
+                        listOf("trips", "manual", "places").any { (p.json.optJSONArray(it)?.length() ?: 0) > 0 }
                 } ?: storedAnswers
 
-    val importedWhole: Boolean
-        get() = imported != null && imported.missing.isEmpty() && unplaced.isEmpty()
+    val unplaced: List<sh.rcn.terminus.Unplaced>
+        get() = profile?.unplaced.orEmpty()
+
+    val hasImport: Boolean
+        get() = profile?.let { it.share != null || it.trips.isNotEmpty() } == true
+
+    val timetableSaved: Boolean
+        get() = !importing && importError == null && (imported != null || hasImport)
+
+    fun importOpen(changing: Boolean): Boolean =
+        changing || importing || !hasImport || needsReimport || importError != null || sharedLink != null
 
     val resumesSetup: Boolean
         get() = setupPaused && (setupAnswers || setupStep > 0)
@@ -521,7 +531,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         sharedLink = null,
                         needsReimport = r.result.needsReimport,
                         term = r.result.term,
-                        unplaced = r.result.unplaced,
                     )
                 }
                 importDone()
@@ -548,16 +557,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         saver.settled()
     }
 
-    fun place(u: sh.rcn.terminus.Unplaced, to: String) {
-        edit {
-            it.addManual(
-                sh.rcn.terminus.TimetableClass(u.day, u.arriveByMin, u.endMin, to, "${u.module} @ ${u.venue.substringBefore('-')}", u.venue)
-            )
-        }
-        skip(u)
-    }
+    fun place(u: sh.rcn.terminus.Unplaced, to: String) = edit { it.resolve(u, to) }
 
-    fun skip(u: sh.rcn.terminus.Unplaced) = _state.update { it.copy(unplaced = it.unplaced - u) }
+    fun skip(u: sh.rcn.terminus.Unplaced) = edit { it.resolve(u, null) }
+
+    fun restoreSkipped(u: sh.rcn.terminus.Unplaced) = edit { it.restoreSkipped(u) }
 
     fun shared(link: String) = _state.update { it.resumed().copy(sharedLink = link) }
 

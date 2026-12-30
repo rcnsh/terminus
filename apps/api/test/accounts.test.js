@@ -10,6 +10,7 @@ import { newPairCode, normalizePairCode } from '../src/accounts/devices.ts';
 import { MAIL_TIMEOUT_MS, sendMail } from '../src/ops/mail.ts';
 import { callerFor, d1Unavailable } from '../src/accounts/access.ts';
 import { WALK } from '../src/config.ts';
+import { classesOn, importedLessons, parseProfile, profileReply, rememberStops, upcomingClass } from '../src/timetable/profile.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import residencesJson from '../data/residences.json' with { type: 'json' };
@@ -847,6 +848,21 @@ test('/api/me/next: a class carries a leave-by time, moved by the walk from home
   const b = await (await call(env, '/api/me/next', { cookie })).json();
   assert.equal(Date.parse(a.leave.at) - Date.parse(b.leave.at), 5 * 60_000);
   assert.equal(b.leave.estimated, a.leave.estimated);
+});
+
+test('/api/me/next routes a placed off-campus class to the chosen stop', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const plan = async (venue) => {
+    const manual = [{ day: 4, arriveByMin: 660, endMin: 720, to: 'COM3', label: 'CS2030 @ DUKENUS', venue }];
+    const res = await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] }, manual } });
+    assert.deepEqual((await res.json()).manual, manual);
+    return (await call(env, '/api/me/next', { cookie })).json();
+  };
+  const chosen = await plan('');
+  assert.ok(chosen.leave);
+  const placed = await plan('DUKENUS');
+  assert.deepEqual(placed.leave, chosen.leave);
 });
 
 test('/api/me/next between classes counts the walk from the last room to its stop', async () => {
@@ -1689,6 +1705,457 @@ const importing = async (env, cookie, link = 'CS2030=LAB:B1', query = '') => {
   return { status: res.status, ...(await res.json()) };
 };
 
+test('import: a large set of unknown venues leaves room for the recognised classes', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const module = lessonAt('COM3-0120');
+  const [lesson] = module.semesterData[0].timetable;
+  module.semesterData[0].timetable = Array.from({ length: 80 }, (_, i) => [
+    { ...lesson, startTime: String(800 + i + (i >= 60 ? 40 : 0)).padStart(4, '0') },
+    { ...lesson, startTime: String(800 + i + (i >= 60 ? 40 : 0)).padStart(4, '0'), venue: 'NOWHERE' },
+  ]).flat();
+  withNusmods({ CS2030: module });
+  const result = await importing(env, cookie);
+  assert.equal(result.status, 200);
+  assert.equal(result.profile.trips.length, 80);
+  assert.ok(result.unresolved.length > 0);
+  assert.equal(result.unresolved.length + result.dropped, 80);
+  result.profile.trips.push(
+    ...result.unresolved.map(({ module, venue, day, arriveByMin, endMin, weeks }) => ({
+      weeks,
+      day,
+      arriveByMin,
+      endMin,
+      label: `${module} @ ${venue}`,
+      venue,
+      to: 'COM3',
+    })),
+  );
+  result.profile.unresolved = [];
+  assert.equal((await call(env, '/api/me/profile', { method: 'PUT', cookie, body: result.profile })).status, 200);
+});
+
+test('import: skip Outram rooms automatically and keep the saved timetable on an outside-only import', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  withNusmods({ CS2030: lessonAt('EC-02-12'), GMS1000: lessonAt('DUKE-04-18') });
+  const r = await importing(env, cookie, 'CS2030=LAB:B1&GMS1000=LAB:B1');
+  assert.equal(r.status, 200);
+  assert.deepEqual(
+    r.profile.trips.map((t) => t.to),
+    ['UTOWN'],
+  );
+  assert.deepEqual([r.outsideNetwork, r.online, r.profile.unresolved, r.unresolved], [1, 0, [], []]);
+  const alone = await importing(env, cookie, 'GMS1000=LAB:B1');
+  assert.equal(alone.status, 422);
+  assert.match(alone.error, /shuttle network/);
+  assert.deepEqual(await (await call(env, '/api/me/profile', { cookie })).json(), r.profile);
+});
+
+test('import: a timetable with only pending venues points to stop selection', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  withNusmods({ CS2030: lessonAt('OTHER-01') });
+  const { profile } = await importing(env, cookie);
+  const next = async () => (await call(env, '/api/me/next', { cookie })).json();
+  const body = await next();
+  assert.equal(body.label, 'Choose your stops');
+  assert.match(body.detail, /Settings → Timetable/);
+  assert.equal(body.card.glance, 'Set up');
+  profile.unresolved[0].skipped = true;
+  assert.equal((await call(env, '/api/me/profile', { method: 'PUT', cookie, body: profile })).status, 200);
+  assert.doesNotMatch((await next()).detail, /choose.*stop/i);
+});
+
+test('import: pending venues survive setup, skips and stop choices survive re-import for the term', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const read = async () => (await call(env, '/api/me/profile', { cookie })).json();
+  const save = (body) => call(env, '/api/me/profile', { method: 'PUT', cookie, body });
+  const module = lessonAt('COM1-0212');
+  const rows = module.semesterData[0].timetable;
+  rows.push({ ...rows[0], day: 'Wednesday', venue: 'OTHER-01' }, { ...rows[0], day: 'Friday', venue: 'NOWHERE' });
+  withNusmods({ CS2030: module });
+  const first = await importing(env, cookie);
+  assert.equal(first.profile.trips.length, 1);
+  assert.deepEqual(
+    first.unresolved.map((u) => u.venue),
+    ['OTHER-01', 'NOWHERE'],
+  );
+
+  assert.deepEqual((await read()).unresolved, first.unresolved);
+  assert.equal((await save({ ...first.profile, seen: ['onboarding'] })).status, 200);
+  const later = await read();
+  assert.deepEqual(later.unresolved, first.unresolved);
+  const [unknown, other] = later.unresolved;
+  const placed = {
+    day: unknown.day,
+    arriveByMin: unknown.arriveByMin,
+    endMin: unknown.endMin,
+    venue: unknown.venue,
+    label: 'CS2030 @ OTHER',
+    to: 'COM3',
+  };
+  const skipped = { ...other, skipped: true };
+  assert.equal((await save({ ...later, manual: [placed], unresolved: [skipped] })).status, 200);
+  assert.deepEqual((await read()).unresolved, [skipped]);
+  const again = await importing(env, cookie);
+  assert.deepEqual([again.unresolved, again.profile.manual, again.profile.unresolved], [[], [placed], [skipped]]);
+  rows[2].venue = 'ELSEWHERE';
+  assert.deepEqual(
+    (await importing(env, cookie)).unresolved.map((u) => u.venue),
+    ['ELSEWHERE'],
+  );
+  rows.pop();
+  assert.deepEqual((await importing(env, cookie)).profile.unresolved, []);
+});
+
+test('import: newly mapped venues respect existing placements and deliberate skips', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  withNusmods({ CS2030: lessonAt('EC-02-12'), CS2040: lessonAt('AC-SR5') });
+  const link = 'CS2030=LAB:B1&CS2040=LAB:B1';
+  const { profile } = await importing(env, cookie, link);
+  const time = { day: 1, arriveByMin: 600, endMin: 720 };
+  const placed = { ...time, venue: 'EC-02-12', to: 'COM3', label: 'CS2030 @ EC' };
+  const skipped = { ...time, venue: 'AC-SR5', module: 'CS2040', skipped: true };
+  const body = { ...profile, trips: [], manual: [placed], unresolved: [skipped] };
+  assert.equal((await call(env, '/api/me/profile', { method: 'PUT', cookie, body })).status, 200);
+  for (let i = 0; i < 2; i++) {
+    const saved = await importing(env, cookie, link);
+    assert.deepEqual(saved.profile.trips, []);
+    assert.deepEqual(saved.profile.manual, [placed]);
+    assert.deepEqual(saved.profile.unresolved, [{ ...skipped, weeks: [3, 4, 5] }]);
+    assert.deepEqual(saved.unresolved, []);
+  }
+});
+
+test('import: placed hybrid lessons keep their calendar, follow re-imports and leave with the module', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const hybrid = lessonAt('E-Hybrid_A');
+  const room = lessonAt('COM1-0212');
+  room.semesterData[0].timetable[0].weeks = [6];
+  withNusmods({ FE5214: hybrid, CS2030: room });
+  const link = 'CS2030=LAB:B1&FE5214=LAB:B1';
+  const { profile } = await importing(env, cookie, link);
+  const [{ module, ...lesson }] = profile.unresolved;
+  assert.deepEqual(lesson.weeks, [3, 4, 5]);
+  profile.trips.push({ ...lesson, label: module + ' @ E-Hybrid_A', to: 'UTOWN' });
+  profile.unresolved = [];
+  const gym = { day: 2, arriveByMin: 600, to: 'COM3', label: 'Gym', venue: '' };
+  profile.manual = [gym];
+  const saved = await (await call(env, '/api/me/profile', { method: 'PUT', cookie, body: profile })).json();
+  const on = (p, day) => classesOn(p, Date.parse(day + 'T09:00:00+08:00')).map((c) => c.venue);
+  for (const p of [saved, (await importing(env, cookie, link)).profile]) {
+    assert.deepEqual(p.unresolved, []);
+    assert.deepEqual(on(p, '2026-09-07'), ['E-Hybrid_A']);
+    assert.deepEqual(on(p, '2026-09-14'), ['COM1-0212']);
+    assert.deepEqual(on(p, '2026-12-14'), []);
+  }
+  const dates = { start: '2026-09-07', end: '2026-10-05', weekInterval: 2 };
+  hybrid.semesterData[0].timetable[0].weeks = dates;
+  const updated = (await importing(env, cookie, link)).profile;
+  assert.deepEqual(updated.trips.find((t) => t.to === 'UTOWN').weeks, dates);
+  assert.deepEqual(on(updated, '2026-09-14'), ['COM1-0212']);
+  const removed = (await importing(env, cookie)).profile;
+  assert.deepEqual(
+    removed.trips.map((t) => t.venue),
+    ['COM1-0212'],
+  );
+  assert.deepEqual(removed.manual, [gym]);
+  assert.deepEqual((await importing(env, cookie, link)).unresolved[0].weeks, dates);
+});
+
+test('import: conflicting manual and imported stops cannot claim the same changed end', () => {
+  const term = { acadYear: '2026/2027', semester: 1 };
+  const base = { venue: 'NOWHERE-01', day: 1, arriveByMin: 600 };
+  const row = { ...base, label: 'CS2030 @ NOWHERE', to: 'COM3', endMin: 720 };
+  const saved = { term, manual: [row], trips: [{ ...row, to: 'KV', chosenStop: true }], unresolved: [] };
+  const unresolved = [{ ...base, module: 'CS2030', endMin: 780 }];
+  const result = importedLessons(saved, { term, trips: [], unresolved });
+  assert.deepEqual(result, { manual: [row], trips: [], choices: unresolved });
+});
+
+test('import: a skip between two ambiguous placements survives a profile reload', () => {
+  const row = { venue: 'NOWHERE-01', day: 1, arriveByMin: 600, endMin: 720 };
+  const manual = ['COM3', 'KV'].map((to) => ({ ...row, label: 'CS2030 @ NOWHERE', to }));
+  const unresolved = [{ ...row, module: 'CS2030', skipped: true }];
+  const saved = parseProfile({ manual, unresolved }, () => true);
+  assert.deepEqual(saved.profile.unresolved, unresolved);
+});
+
+test('import: matching stops with different week-specific overrides stay separate in either order', () => {
+  const term = { acadYear: '2026/2027', semester: 1 };
+  const row = { venue: 'NOWHERE-01', day: 1, arriveByMin: 600 };
+  const trip = { ...row, label: 'CS2030 @ NOWHERE', to: 'COM3', endMin: 720 };
+  const trips = [
+    { ...trip, weeks: [3] },
+    { ...trip, weeks: [7], chosenStop: true },
+  ];
+  const profile = { term, manual: [], trips, unresolved: [] };
+  for (const order of [
+    [7, 3],
+    [3, 7],
+  ]) {
+    const unresolved = order.map((week) => ({ ...row, module: 'CS2030', weeks: [week], endMin: 780 }));
+    const saved = importedLessons(profile, { term, trips: [], unresolved });
+    assert.deepEqual(
+      saved.trips.sort((a, b) => a.weeks[0] - b.weeks[0]),
+      trips.map((t) => ({ ...t, endMin: 780 })),
+    );
+  }
+});
+
+test('import: an unchanged manual lesson leaves just one possible new end for a skip', () => {
+  const term = { acadYear: '2026/2027', semester: 1 };
+  const row = { module: 'CS2030', venue: 'E-Hybrid_B', day: 1, arriveByMin: 600 };
+  const manual = [{ day: 1, arriveByMin: 600, venue: row.venue, label: 'CS2030 @ E-Hybrid_B', to: 'COM3', endMin: 660 }];
+  const saved = { term, manual, trips: [], unresolved: [{ ...row, endMin: 720, skipped: true }] };
+  const listed = {
+    term,
+    trips: [],
+    unresolved: [
+      { ...row, endMin: 660 },
+      { ...row, endMin: 750 },
+    ],
+  };
+  assert.deepEqual(importedLessons(saved, listed).choices, [{ ...row, endMin: 750, skipped: true }]);
+});
+
+test('import: week rules keep separate stops when a room needs a stop again', () => {
+  const term = { acadYear: '2026/2027', semester: 1 };
+  const row = { venue: 'E-Hybrid_B', day: 1, arriveByMin: 600 };
+  const saved = (to, weeks) => ({ ...row, to, weeks, label: 'CS2030 @ E-Hybrid_B', endMin: 720, chosenStop: true });
+  const trips = [saved('COM3', [7]), saved('UTOWN', [3, 4, 5])];
+  const unresolved = trips.map(({ weeks }) => ({ ...row, module: 'CS2030', weeks, endMin: 780 }));
+  const profile = { term, manual: [], trips, unresolved: [] };
+  const result = importedLessons(profile, { term, trips: [], unresolved });
+  assert.deepEqual(
+    result.trips,
+    trips.map((t) => ({ ...t, endMin: 780 })),
+  );
+  assert.deepEqual(result.choices, []);
+});
+
+test('import: a range matches regardless of the order of its date fields', () => {
+  const term = { acadYear: '2026/2027', semester: 1 };
+  const row = { venue: 'LT21', day: 1, arriveByMin: 600, label: 'CS2030 @ LT21', endMin: 720, chosenStop: true };
+  const trips = [
+    { ...row, to: 'COM3', weeks: { start: '2026-08-10', end: '2026-08-31' } },
+    { ...row, to: 'UTOWN', weeks: { start: '2026-10-05', end: '2026-10-26' } },
+  ];
+  const incoming = trips.map(({ weeks: { start, end } }) => ({
+    ...row,
+    to: 'S17',
+    chosenStop: undefined,
+    endMin: 780,
+    weeks: { end, start },
+  }));
+  const result = importedLessons({ term, manual: [], trips, unresolved: [] }, { term, trips: incoming, unresolved: [] });
+  assert.deepEqual(
+    result.trips.map((t) => t.to),
+    ['COM3', 'UTOWN'],
+  );
+});
+
+test('import: a skip follows a changed end for both hybrid and mapped lessons', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const link = 'CS2030=LAB:B1&FE5214=LAB:B1';
+  withNusmods({ CS2030: lessonAt('EC-02-12', '1230'), FE5214: lessonAt('E-Hybrid_B', '1230') });
+  const { profile } = await importing(env, cookie, link);
+  const skipped = (module, venue) => ({ module, venue, day: 1, arriveByMin: 600, endMin: 720, skipped: true });
+  const unresolved = [skipped('CS2030', 'EC-02-12'), skipped('FE5214', 'E-Hybrid_B')];
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { ...profile, trips: [], unresolved } });
+  const saved = await importing(env, cookie, link);
+  assert.deepEqual(saved.profile.trips, []);
+  assert.deepEqual(saved.unresolved, []);
+  assert.deepEqual(
+    saved.profile.unresolved,
+    unresolved.map((u) => ({ ...u, endMin: 750, weeks: [3, 4, 5] })),
+  );
+});
+
+test('import: a new end time keeps an unambiguous stop choice on a mapped or unplaced class', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  withNusmods({ CS2030: lessonAt('EC-02-12', '1300'), FE5214: lessonAt('E-Hybrid_B', '1300') });
+  const link = 'CS2030=LAB:B1&FE5214=LAB:B1';
+  const { profile } = await importing(env, cookie, link);
+  const time = { day: 1, arriveByMin: 600, endMin: 720, to: 'COM3' };
+  profile.manual = [{ ...time, venue: 'EC-02-12', label: 'CS2030 @ EC' }];
+  profile.trips = [{ ...time, venue: 'E-Hybrid_B', label: 'FE5214 @ E-Hybrid_B' }];
+  profile.unresolved = [];
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: profile });
+  const saved = (await importing(env, cookie, link)).profile;
+  assert.deepEqual(saved.manual, [{ ...profile.manual[0], endMin: 780 }]);
+  assert.deepEqual(
+    saved.trips.map((t) => [t.venue, t.to, t.endMin]),
+    [['E-Hybrid_B', 'COM3', 780]],
+  );
+  assert.deepEqual(saved.unresolved, []);
+});
+
+test('import: a class with several date ranges runs in each range and only then', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const hybrid = lessonAt('E-Hybrid_A');
+  const rows = hybrid.semesterData[0].timetable;
+  rows[0].weeks = { start: '2026-08-10', end: '2026-08-31' };
+  rows.push({ ...rows[0], weeks: { start: '2026-10-05', end: '2026-10-26' } });
+  withNusmods({ CS2030: hybrid });
+  const { profile } = await importing(env, cookie);
+  assert.equal(profile.unresolved.length, 1);
+  profile.trips = [{ ...profile.unresolved[0], to: 'COM3', label: 'CS2030 @ E-Hybrid_A' }];
+  profile.unresolved = [];
+  const saved = await (await call(env, '/api/me/profile', { method: 'PUT', cookie, body: profile })).json();
+  const runs = (p) => ['08-17', '09-07', '10-12'].map((date) => classesOn(p, Date.parse('2026-' + date + 'T09:00:00+08:00')).length);
+  assert.deepEqual(runs(saved), [1, 0, 1]);
+  assert.deepEqual(runs((await importing(env, cookie)).profile), [1, 0, 1]);
+  delete rows[0].weeks;
+  rows[1].weeks = [7];
+  assert.deepEqual(runs((await importing(env, cookie)).profile), [1, 1, 1]);
+});
+
+test('a chosen stop overrides a newly mapped room when planning or previewing a class', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const plan = async (venue, field) => {
+    const body = {
+      home: { stops: ['PGP'] },
+      [field]: [{ day: 4, arriveByMin: 660, endMin: 720, to: 'COM3', venue, label: 'CS2030 @ EC' }],
+    };
+    await call(env, '/api/me/profile', { method: 'PUT', cookie, body });
+    const saved = await (await call(env, '/api/me/profile', { cookie })).json();
+    const next = await (await call(env, '/api/me/next', { cookie })).json();
+    return [next.leave, upcomingClass(saved, Date.parse('2026-08-27T01:00:00Z'), false, (x) => x)?.where];
+  };
+  for (const field of ['trips', 'manual']) {
+    const expected = await plan('', field);
+    assert.ok(expected[0]);
+    assert.match(expected[1], /COM3/);
+    assert.deepEqual(await plan('EC-02-12', field), expected);
+  }
+});
+
+test('saving a held automatic stop alongside an identical lesson with an override refreshes only the default', () => {
+  const old = { day: 4, arriveByMin: 660, to: 'UHALL', label: 'MA1100 @ LT21', venue: 'LT21' };
+  const saved = { trips: [old, { ...old, to: 'COM3', chosenStop: true }] };
+  const next = structuredClone(saved);
+  rememberStops(next, saved);
+  assert.deepEqual(next.trips, [{ ...old, to: 'S17' }, saved.trips[1]]);
+});
+
+test('an explicit stop matching the current mapping survives a lost save reply', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const trip = { day: 4, arriveByMin: 660, to: 'S17', chosenStop: true, label: 'MA1100 @ LT21', venue: 'LT21' };
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { trips: [trip] } });
+  const saved = await (await call(env, '/api/me/profile', { cookie })).json();
+  assert.deepEqual(saved.trips, [trip]);
+});
+
+test('a stale automatic stop is refreshed before an unrelated profile save', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const old = { day: 4, arriveByMin: 660, to: 'UHALL', label: 'MA1100 @ LT21', venue: 'LT21' };
+  const reply = profileReply({ trips: [old, { ...old, to: 'COM3', chosenStop: true }] });
+  assert.deepEqual(
+    reply.trips.map((t) => t.to),
+    ['S17', 'COM3'],
+  );
+  const saved = await (await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { ...reply, lang: 'zh' } })).json();
+  assert.deepEqual(
+    saved.trips.map((t) => t.chosenStop),
+    [undefined, true],
+  );
+});
+
+test('saving a held timetable after a mapping change keeps an automatic stop automatic', async () => {
+  const { env, db } = setup();
+  const cookie = await signIn(env);
+  const trip = { day: 4, arriveByMin: 660, to: 'UHALL', label: 'MA1100 @ LT21', venue: 'LT21' };
+  const first = await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { trips: [trip] } });
+  const held = { trips: [trip] };
+  db._db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify(held));
+  const saved = await (
+    await call(env, '/api/me/profile', { method: 'PUT', cookie, ifMatch: first.headers.get('etag'), body: { ...held, lang: 'zh' } })
+  ).json();
+  assert.deepEqual([saved.trips[0].to, saved.trips[0].chosenStop], ['S17', undefined]);
+});
+
+test('an explicit stop choice can restore the old automatic stop after a mapping change', async () => {
+  const { env, db } = setup();
+  const cookie = await signIn(env);
+  const trip = { day: 4, arriveByMin: 660, to: 'UHALL', label: 'MA1100 @ LT21', venue: 'LT21' };
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { trips: [trip] } });
+  db._db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify({ trips: [trip] }));
+  const current = await (await call(env, '/api/me/profile', { cookie })).json();
+  assert.equal(current.trips[0].to, 'S17');
+  current.trips[0] = { ...trip, chosenStop: true };
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: current });
+  const saved = await (await call(env, '/api/me/profile', { cookie })).json();
+  assert.deepEqual([saved.trips[0].to, saved.trips[0].chosenStop], ['UHALL', true]);
+});
+
+test('import: mapped date ranges keep separate choices, a shared changed end and all skipped weeks', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const course = lessonAt('EC-02-12');
+  const [first] = course.semesterData[0].timetable;
+  const last = { ...first, weeks: [7] };
+  course.semesterData[0].timetable.push(last);
+  withNusmods({ CS2030: course });
+  const { profile } = await importing(env, cookie);
+  const save = async (body) => assert.equal((await call(env, '/api/me/profile', { method: 'PUT', cookie, body })).status, 200);
+  profile.trips[1].to = 'COM3';
+  await save(profile);
+  const stops = async () => (await importing(env, cookie)).profile.trips.map((t) => [t.weeks, t.to, t.endMin]);
+  assert.deepEqual(await stops(), [
+    [[7], 'COM3', 720],
+    [[3, 4, 5], 'UTOWN', 720],
+  ]);
+  first.endTime = last.endTime = '1300';
+  assert.deepEqual(await stops(), [
+    [[7], 'COM3', 780],
+    [[3, 4, 5], 'UTOWN', 780],
+  ]);
+  profile.trips[0].to = 'COM3';
+  await save(profile);
+  assert.deepEqual(await stops(), [
+    [[3, 4, 5], 'COM3', 780],
+    [[7], 'COM3', 780],
+  ]);
+  await save({ ...profile, trips: [], manual: profile.trips });
+  const prior = (await importing(env, cookie)).profile;
+  assert.deepEqual(prior.trips, []);
+  assert.deepEqual(
+    prior.manual.map((t) => t.endMin),
+    [780, 780],
+  );
+  const skipped = { module: 'CS2030', day: 1, arriveByMin: 600, endMin: 780, venue: first.venue, skipped: true };
+  await save({ ...profile, trips: [], unresolved: [skipped] });
+  assert.deepEqual((await importing(env, cookie)).profile.unresolved, [{ ...skipped, weeks: [3, 4, 5, 7] }]);
+});
+
+test('profile: reject malformed unresolved lessons without replacing saved entries', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const row = { module: 'CS2030', day: 3, arriveByMin: 600, venue: 'DUKENUS' };
+  for (const unresolved of [
+    true,
+    [null],
+    [{ ...row, day: -1 }],
+    [{ ...row, endMin: 599 }],
+    [{ ...row, skipped: 'yes' }],
+    Array(101).fill(row),
+  ]) {
+    const res = await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { unresolved } });
+    assert.equal(res.status, 400);
+  }
+});
+
 test('import: a class placed by hand is not asked about again, and takes its new end time', async () => {
   const { env } = setup();
   const cookie = await signIn(env);
@@ -1730,6 +2197,7 @@ test('import: a changed end is carried only when one lesson and one placed class
     [['1130', '1230'], [until(720)], [690, 750], [until(720)]],
     [['1230', '1130'], [until(720)], [690, 750], [until(720)]],
     [['1230'], [until(690), until(720, 'KV')], [750], [until(690), until(720, 'KV')]],
+    [['1230'], [until(720), until(720, 'KV')], [750], [until(720), until(720, 'KV')]],
     [['1130', '1230'], [until(690), until(720, 'KV')], [], [until(690), until(750, 'KV')]],
     [['1230', '1230'], [until(720)], [], [until(750)]],
   ]) {

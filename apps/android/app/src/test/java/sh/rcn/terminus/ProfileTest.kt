@@ -43,6 +43,59 @@ class ProfileTest {
     }
 
     @Test
+    fun deferredVenuesSurviveReloadAndAreOnlyResolvedOnce() {
+        val row = """{"module":"CS2030","day":3,"arriveByMin":540,"endMin":660,"venue":"DUKENUS","offCampus":true}"""
+        val saved = ProfileDoc(JSONObject("""{"unresolved":[$row]}"""))
+        val reopened = saved.copy()
+        val u = reopened.unplaced.single()
+        assertTrue(u.offCampus)
+        reopened.resolve(u, null)
+        assertTrue(reopened.copy().unplaced.isEmpty())
+        reopened.resolve(u, "UTOWN")
+        assertTrue(reopened.missed)
+        assertTrue(reopened.trips.isEmpty())
+        saved.resolve(u, "COM3")
+        saved.resolve(u, "UTOWN")
+        assertEquals("COM3", saved.copy().trips.single().to)
+        assertTrue(saved.unplaced.isEmpty())
+    }
+
+    @Test
+    fun aPlacedVenueIsAnImportedClassThatKeepsItsWeeks() {
+        val gym = """{"day":1,"arriveByMin":600,"to":"UTOWN","label":"Gym","venue":""}"""
+        val lab = """{"day":2,"arriveByMin":600,"to":"COM3","label":"CS2030 @ COM1","venue":"COM1-0204","weeks":[1,3]}"""
+        for (weeks in listOf("[2,4,6]", """{"start":"2027-01-11","end":"2027-03-01","weekInterval":2}""", null)) {
+            val more = weeks?.let { ""","weeks":$it""" }.orEmpty()
+            val row = """{"module":"FE5214","venue":"E-Hybrid_B","day":3,"arriveByMin":540,"endMin":600$more}"""
+            val p = ProfileDoc(JSONObject("""{"trips":[$lab],"manual":[$gym],"unresolved":[$row]}"""))
+            p.resolve(p.unplaced.single(), "COM3")
+            val placed = """{"day":3,"arriveByMin":540,"endMin":600,"to":"COM3","label":"FE5214 @ E-Hybrid_B","venue":"E-Hybrid_B"$more}"""
+            val expected = JSONObject("""{"trips":[$lab,$placed],"manual":[$gym],"unresolved":[]}""")
+            assertTrue(p.json.toString(), sameJson(expected, p.json))
+            assertFalse(p.missed)
+        }
+    }
+
+    @Test
+    fun aSkippedClassCanBeRestoredOnceAsItWas() {
+        val row = """{"module":"FE5214","venue":"E-Hybrid_B","day":3,"arriveByMin":540,"weeks":[2,4]}"""
+        val other = """{"module":"CS2030","venue":"X1","day":1,"arriveByMin":600,"skipped":true}"""
+        val p = ProfileDoc(JSONObject("""{"unresolved":[$row,$other]}"""))
+        val before = p.copy()
+        val u = p.unplaced.single()
+        p.resolve(u, null)
+        assertEquals(listOf("FE5214", "CS2030"), p.copy().skipped.map { it.module })
+        assertTrue(p.unplaced.isEmpty())
+        p.restoreSkipped(u)
+        assertTrue(p.json.toString(), sameJson(before.json, p.json))
+        assertEquals(listOf(u), p.unplaced)
+        assertFalse(p.missed)
+        p.restoreSkipped(u)
+        assertTrue(p.missed)
+        assertTrue(sameJson(before.json, p.json))
+    }
+
+    @Test
     fun aLongTimetableNameMatchesTheSavedLabel() {
         val p = ProfileDoc(JSONObject())
         val name = "National University Hospital"

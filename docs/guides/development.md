@@ -37,8 +37,8 @@ PORT=8790 STUB_HOURS=real STUB_NOW=2026-10-07T13:30:00Z CLASS_IN_MIN=20 node app
 | `CLASS_IN_MIN` | Minutes until the test class |
 | `STUB_ADMIN=empty` | Empty dashboard instead of sample data. Open `/admin/` with token `dev`. |
 
-Fake NUSMods modules have a Monday lab, Tuesday online tutorial and
-Wednesday off-campus lecture. Try `XX9999` for a missing module or
+Fake NUSMods modules have a Monday lab, Tuesday online tutorial, Wednesday
+lecture (at Duke-NUS for GMS modules) and Thursday hybrid seminar. Try `XX9999` for a missing module or
 `DOWN1000` for a 502. Public buses include both live and timetable rows.
 
 **External calls.** If `.private/fcm-service-account.json` exists, Android

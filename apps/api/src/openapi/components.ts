@@ -857,19 +857,38 @@ export function components(): Record<string, unknown> {
           },
         },
       },
+      WeekRule: {
+        oneOf: [
+          { type: 'array', maxItems: 20, items: { type: 'integer', minimum: 1, maximum: 20 } },
+          {
+            type: 'object',
+            required: ['start', 'end'],
+            properties: {
+              start: { type: 'string', format: 'date' },
+              end: { type: 'string', format: 'date' },
+              weekInterval: { type: 'integer', minimum: 1, maximum: 10 },
+              weeks: { type: 'array', maxItems: 30, items: { type: 'integer', minimum: 1, maximum: 30 } },
+            },
+          },
+        ],
+      },
       Unresolved: {
         type: 'object',
-        description: 'A class whose venue matched no stop, with its time so it can be placed by hand.',
+        description: 'A class whose venue matched no nearby stop.',
+        required: ['module', 'venue', 'day', 'arriveByMin'],
+        example: { module: 'FE5214', venue: 'E-Hybrid_B', day: 3, arriveByMin: 540, endMin: 600, weeks: [3, 4, 5] },
         properties: {
           module: { type: 'string' },
+          weeks: { $ref: '#/components/schemas/Class/properties/weeks' },
           venue: { type: 'string' },
           day: { type: 'integer', minimum: 0, maximum: 6 },
           arriveByMin: { type: 'integer' },
           endMin: { type: 'integer' },
+          skipped: { type: 'boolean', enum: [true], description: 'In the profile only. The student chose to skip this lesson.' },
           offCampus: {
             type: 'boolean',
             enum: [true],
-            description: 'The room is far from every stop (Duke-NUS, the hospital): no shuttle goes there. Absent otherwise.',
+            description: 'The mapped walk exceeds 1,500 m. Known locations outside the network are excluded before matching.',
           },
         },
       },
@@ -893,20 +912,31 @@ export function components(): Record<string, unknown> {
             description:
               'The NUSMods room, such as `COM1-0212`. Longer is cut to 40 characters (UTF-16 units), leaving out a character the cut would split.',
           },
+          chosenStop: {
+            type: 'boolean',
+            enum: [true],
+            example: true,
+            description:
+              'For imported lessons, send true when the rider picks a stop. The server keeps an explicit choice even if it matches the current or a previous venue default.',
+          },
           weeks: {
             description:
               'From NUSMods: the teaching weeks the class runs in, or the dates it runs between (real dates, `start` not after `end`; every `weekInterval` weeks, or only the `weeks` of the range counted from `start`). ' +
               'Absent: every teaching week of the semester in `term`. A class in `manual`, entered by hand, runs every week whatever this says.',
             oneOf: [
-              { type: 'array', maxItems: 20, items: { type: 'integer', minimum: 1, maximum: 20 } },
+              { $ref: '#/components/schemas/WeekRule' },
               {
                 type: 'object',
-                required: ['start', 'end'],
+                required: ['anyOf'],
+                description:
+                  'The same lesson has several schedules. It runs on any matching schedule. A null entry means every teaching week.',
+                example: { anyOf: [[1, 2], { start: '2026-10-05', end: '2026-10-26' }] },
                 properties: {
-                  start: { type: 'string', format: 'date' },
-                  end: { type: 'string', format: 'date' },
-                  weekInterval: { type: 'integer', minimum: 1, maximum: 10 },
-                  weeks: { type: 'array', maxItems: 30, items: { type: 'integer', minimum: 1, maximum: 30 } },
+                  anyOf: {
+                    type: 'array',
+                    minItems: 1,
+                    items: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/WeekRule' }] },
+                  },
                 },
               },
             ],
@@ -1024,6 +1054,13 @@ export function components(): Record<string, unknown> {
               'Clock times in answers and cards, 12-hour ("6:36 PM") or 24-hour ("18:36"). `auto` follows each request (`?h12=1` for 12-hour); `12` or `24` here overrides it, so every device shows the same.',
           },
           trips: { type: 'array', items: { $ref: '#/components/schemas/Class' }, description: 'From the NUSMods import.' },
+          unresolved: {
+            type: 'array',
+            maxItems: 100,
+            items: { $ref: '#/components/schemas/Unresolved' },
+            description:
+              'Lessons without stops, excluded from trips. Keep for later, mark skipped, clear the skip to restore, or move to trips with the chosen stop and original weeks in the same save.',
+          },
           manual: { type: 'array', items: { $ref: '#/components/schemas/Class' }, description: 'Entered by hand. Kept on re-import.' },
           places: {
             type: 'array',

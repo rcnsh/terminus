@@ -603,7 +603,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     const from = slotOf(a.label, m().dayStarts);
     glance = from ? m().fromGlance(compact(from)) : m().doneToday;
   }
-  if (card.kind === 'free') glance = a.label === m().noTimetableYet ? m().setUp : m().noClasses;
+  if (card.kind === 'free') glance = a.label === m().noTimetableYet || a.label === m().chooseStops ? m().setUp : m().noClasses;
   if (card.kind === 'setup') glance = m().setUp;
   if (card.kind === 'arrived' || phase === 'arrived') glance = a.dest?.why === 'home' ? m().home : m().youreThere;
   if (trip.key && l) {

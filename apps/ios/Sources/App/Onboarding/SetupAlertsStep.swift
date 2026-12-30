@@ -36,6 +36,22 @@ struct SetupAlertsStep: View {
             .background(Color.surface, in: SetupPermissionRow.card)
             .overlay(SetupPermissionRow.card.strokeBorder(Color.line))
             .arrives(2)
+            if let result = model.imported {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label(L("Timetable saved"), systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.good)
+                        .accessibilityIdentifier("classes.summary")
+                    if !model.unplaced.isEmpty {
+                        SettingsHint(unplacedCount(model.unplaced.count))
+                        SettingsHint(L("You can choose stops later in Settings → Timetable."))
+                    }
+                    ForEach(result.notices, id: \.self) { SettingsHint($0) }
+                }
+                .padding(.top, 20)
+                .padding(.horizontal, 4)
+                .arrives(3)
+            }
         }
         .onChange(of: scenePhase) { _, p in if p == .active { Task { await model.refreshAlerts() } } }
     }
