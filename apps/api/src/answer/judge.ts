@@ -3,6 +3,7 @@ import { WALK } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { busToCatch } from './format.ts';
 import { indexGraph } from './resolve.ts';
+import { GPS_MARGIN_M } from './residences.ts';
 import { footM } from './walk.ts';
 import { type Phase, type Plan, afterMiss, boardingOf, busGraph, leaveOf, missOnly, tripEnd } from './trip.ts';
 import {
@@ -32,6 +33,7 @@ export interface TripNow {
   classAtMs: number | null;
   home: TripIn['home'];
   speedMs: number;
+  boardingChoice(bus: Plan): { walkS: number; preferred: boolean } | null;
   search(from: At): Promise<MeAnswer>;
 }
 
@@ -96,11 +98,17 @@ function asRemembered(stored: Plan): Settled {
   return { fresh: aim, answer: aim, bus: stored, missed: stored.missed, save: false, kept: true };
 }
 
-function holds({ stored, classAtMs }: TripNow, here: Place, nowMs: number): boolean {
+function walkChanged(stored: Plan, walkS: number, speedMs: number): boolean {
+  return stored.walkS !== undefined && Math.abs(walkS - stored.walkS) * speedMs > GPS_MARGIN_M;
+}
+
+function holds({ stored, classAtMs, boardingChoice, speedMs }: TripNow, here: Place, nowMs: number): boolean {
   if (!stored?.board || !stored.leave) return false;
-  const further = (here.walkToItsStopS ?? 0) > (stored.walkS ?? 0) + MOVED_S;
-  const elsewhere = here.located && !here.atItsStop && (!stored.located || further);
-  return !elsewhere || choosePlan({ stored, made: null, ...here, classAtMs, nowMs }).bus === stored;
+  if (!here.located || choosePlan({ stored, made: null, ...here, classAtMs, nowMs }).bus === stored) return true;
+  if (!stored.located) return here.atItsStop;
+  if (stored.walkS === undefined) return here.atItsStop || (here.walkToItsStopS ?? 0) <= MOVED_S;
+  const choice = boardingChoice(stored);
+  return choice !== null && (!stored.preferred || choice.preferred) && !walkChanged(stored, choice.walkS, speedMs);
 }
 
 async function settle(t: TripNow, here: Place, search: () => Promise<MeAnswer>, nowMs: number): Promise<Settled> {
@@ -155,7 +163,13 @@ async function judged(
       return { verdict, judgement: planned(verdict.phase, bus, { gone: true }) };
   }
   const phase = phaseOf(verdict);
-  const saved = save && bus && (phase !== 'idle' || bus.located) ? { remember: bus } : forgotten;
+  const saved: { remember?: Plan | null } = forgotten;
+  if (bus?.located && bus === made && bus.walkS !== undefined) {
+    const preferred = t.boardingChoice(bus)?.preferred;
+    if (save || (t.stored?.located && (walkChanged(t.stored, bus.walkS, t.speedMs) || (t.stored.preferred && !preferred)))) {
+      saved.remember = preferred ? { ...bus, preferred: true } : bus;
+    }
+  } else if (save && bus && (phase !== 'idle' || bus.located)) saved.remember = bus;
   return { verdict, judgement: planned(phase, bus, { kept, ...saved }) };
 }
 

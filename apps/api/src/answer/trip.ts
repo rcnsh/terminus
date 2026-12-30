@@ -24,6 +24,7 @@ export interface Plan {
   leave?: string;
   latest?: string;
   located?: boolean;
+  preferred?: true;
   arrive: string | null;
   estimated?: boolean;
   off?: string;

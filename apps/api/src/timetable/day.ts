@@ -19,7 +19,7 @@ import { TTL, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { type Dest, planTiming, tripAnswer } from '../answer/next.ts';
+import { type Dest, boardingChoice, planTiming, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
@@ -140,6 +140,7 @@ export async function dayPlan(
           classAtMs: classStartMs(c, nowMs),
           home: null,
           speedMs: paceSpeed(profile.walkPace),
+          boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, here, bus, step),
           search: (setOff) => tripAnswer(env, ctx, nowMs, quiet, profile, dest, setOff, places, h12, step),
         },
         nowMs,

@@ -145,10 +145,14 @@ choose a later bus.
 
 [dayPlan](../../apps/api/src/timetable/day.ts) builds Today. The next
 class is [judged as the card judges it](trips.md), from what the day
-remembers: a known ride or plan needs no board. A fix more than two
-minutes' walk further from the plan's stop than when it was made, or
-any fix away from the stop of a plan made without one, has it planned
-afresh, unless the card would keep the plan. Later classes ignore the
+remembers: a known ride or plan needs no board. Today checks whether the boarding
+stop is still a candidate and the walk to it is within 30 metres of the
+original walk. For a direct bus it also checks if a shorter walk now
+offers a quicker trip by the route estimates. The plan records whether
+the chosen stop passed that comparison, so an unchanged estimate never
+overrules the live choice. A change, or a fix away from the stop of a
+plan made without a location, prompts a new search unless the card
+would keep that bus. Later classes ignore the
 current location. They use the expected origin
 and can reuse arrivals under two minutes old. On a miss they use the
 same [gate](feeds.md) as the card. A ride reads no board. A failed leave

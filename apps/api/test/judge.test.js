@@ -53,10 +53,18 @@ function boards() {
   };
 }
 
-function trip({ stored, made = null, from = NEAR_PGP, classAtMs = CLASS_AT, fresh = found(made), home = null } = {}) {
+function trip({
+  stored,
+  boardingChoice = () => null,
+  made = null,
+  from = NEAR_PGP,
+  classAtMs = CLASS_AT,
+  fresh = found(made),
+  home = null,
+} = {}) {
   const searched = [];
   const search = async (setOff) => (searched.push(setOff), fresh);
-  return { now: { at: from, stored, to: 'UTOWN', classAtMs, home, speedMs: SPEED, search }, searched };
+  return { now: { at: from, stored, to: 'UTOWN', classAtMs, home, speedMs: SPEED, boardingChoice, search }, searched };
 }
 
 const withBoards = async (given, nowMs = NOW) => {
@@ -251,6 +259,24 @@ test('with no boards, a rider somewhere the plan was not made for is planned afr
   const after = await remembered({ stored: card.remember, made: fromKrMrt, from: at('KR-MRT') });
   assert.deepEqual(named(after.bus), named(fromKrMrt), 'asked after the card, the same bus');
   assert.deepEqual(after.searched, [], 'and its plan is where the rider is');
+});
+
+test('Today tolerates GPS drift but checks again when the walk shortens or the stop drops out', async () => {
+  const stored = bus(30, { located: true, walkS: 110 });
+  for (const [walk, searches] of [
+    [130, 0],
+    [90, 0],
+    [80, 1],
+    [140, 1],
+    [null, 1],
+  ]) {
+    const today = await remembered({
+      stored,
+      from: NEAR_PGP,
+      boardingChoice: () => (walk === null ? null : { walkS: walk, preferred: true }),
+    });
+    assert.equal(today.searched.length, searches, `walk of ${walk} seconds`);
+  }
 });
 
 test('with no boards, a plan made without a location is planned afresh from a fix away from its stop', async () => {

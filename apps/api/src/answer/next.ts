@@ -20,15 +20,15 @@ import {
   upcomingClass,
 } from '../timetable/profile.ts';
 import { type TimetableClass, venueAt, venueLabel, venueStops, venueToStop } from '../timetable/nusmods.ts';
-import { indexGraph, nearStopWalks } from './resolve.ts';
+import { candidateStops, indexGraph, likelyTripS, nearStopWalks } from './resolve.ts';
 import { serviceEndsAt } from './hours.ts';
 import { feedFor } from './departures.ts';
-import { GRAPH } from './graph.ts';
+import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
-import { atHome } from './residences.ts';
+import { GPS_MARGIN_M, atHome } from './residences.ts';
 import { paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
 import { type TripView, cardFor, saysQuality } from './card.ts';
@@ -47,7 +47,7 @@ import {
   tripEnd,
   tripRev,
 } from './trip.ts';
-import { type Lookups, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
+import { type At, type Lookups, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
 import { SAME_BUS_MS, planOfLeave, sameBus } from './plan.ts';
 import { judgeTrip } from './judge.ts';
 import { stepsPastLeave } from './step.ts';
@@ -229,29 +229,10 @@ function endWalks(dest: Dest, speed: number) {
 const offWalk = (walks: { walkByStopS?: Record<string, number> }, offCode: string | undefined): number | null =>
   walks.walkByStopS?.[offCode ?? ''] || null;
 
-export async function tripAnswer(
-  env: Env,
-  ctx: ExecutionContext,
-  nowMs: number,
-  deps: MeDeps,
-  profile: Profile,
-  dest: Dest,
-  at: { lat: number | null; lon: number | null },
-  places: PlaceChip[],
-  h12: boolean,
-  step?: ResolveInput['step'],
-): Promise<MeAnswer> {
+function tripInput(nowMs: number, profile: Profile, dest: Dest, at: At, step?: ResolveInput['step']) {
   const { lat, lon } = at;
   const speed = paceSpeed(profile.walkPace);
   const homeStop = profile.home?.stops[0] ?? null;
-  if (lat === null && !dest.from) {
-    return {
-      ...blankAnswer(nowMs, m().addHomeStop, m().addHomeStopHint),
-      mode: 'trip',
-      dest: destOf(dest),
-      places,
-    };
-  }
   const venue = dest.trip?.venue || dest.venue;
   const walks = endWalks(dest, speed);
   const { room, venueM, venueWalkS, endWalkS, endWalkByStopS } = walks;
@@ -284,6 +265,45 @@ export async function tripAnswer(
     ...(profile.publicBuses ? { publicBuses: true } : {}),
     ...(step ? { step } : {}),
   };
+  return { input, walks };
+}
+
+export function boardingChoice(nowMs: number, profile: Profile, dest: Dest, at: At, plan: Plan, step?: ResolveInput['step']) {
+  const { input } = tripInput(nowMs, profile, dest, at, step);
+  const graph = input.publicBuses ? GRAPH_PUBLIC : GRAPH;
+  const stops = candidateStops(graph, input, { nowMs, any: Boolean(plan.change) });
+  const saved = stops.find((c) => c.stop.code === plan.stopCode);
+  if (!saved) return null;
+  if (plan.change || step?.target) return { walkS: saved.walkS, preferred: false };
+  const cost = (c: typeof saved) => likelyTripS(graph, input, c.walkS, c.legs, input.arriveBy?.atMs ?? nowMs);
+  const savedCost = cost(saved);
+  const margin = GPS_MARGIN_M / paceSpeed(profile.walkPace);
+  const preferred = !stops.some((c) => c.walkS + margin < saved.walkS && cost(c) + margin < savedCost);
+  return { walkS: saved.walkS, preferred };
+}
+
+export async function tripAnswer(
+  env: Env,
+  ctx: ExecutionContext,
+  nowMs: number,
+  deps: MeDeps,
+  profile: Profile,
+  dest: Dest,
+  at: { lat: number | null; lon: number | null },
+  places: PlaceChip[],
+  h12: boolean,
+  step?: ResolveInput['step'],
+): Promise<MeAnswer> {
+  if (at.lat === null && !dest.from) {
+    return {
+      ...blankAnswer(nowMs, m().addHomeStop, m().addHomeStopHint),
+      mode: 'trip',
+      dest: destOf(dest),
+      places,
+    };
+  }
+  const { input, walks } = tripInput(nowMs, profile, dest, at, step);
+  const { venueWalkS, endWalkS } = walks;
   const answer = await deps.answerFor(env, ctx, input, dest.label, nowMs);
   const offWalkS = offWalk(walks, busToCatch(answer)?.toCode);
   const onFoot = answer.foot && venueWalkS <= MAX_VENUE_WALK_S ? isoSeconds(nowMs + answer.foot.s * 1000) : null;
@@ -501,7 +521,8 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
   const card = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
   const stored = trip.key ? day?.plans?.[trip.key] : undefined;
-  const isRetimed = stored?.missed !== undefined && sameBus(stored, trip.remember);
+  const becameLive = stored?.estimated && !trip.remember?.estimated;
+  const isRetimed = (stored?.missed || (stored?.located && !becameLive)) && sameBus(stored, trip.remember);
   const fromHere = ask.at.lat !== null && !isRetimed && !trip.remember?.seen && trip.remember?.located === true;
   const phaseWake = fromHere ? nowMs : (trip.wakesAt?.at ?? null);
   const wakeAt = phaseWake ?? (trip.key !== null ? planMoves : null);
@@ -596,6 +617,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
             }
           : null,
       speedMs: paceSpeed(profile.walkPace),
+      boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, stepOf(key)),
       search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, stepOf(key)),
     },
     nowMs,
