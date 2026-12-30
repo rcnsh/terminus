@@ -80,14 +80,20 @@ try {
   await check(first);
   await shot('01-now');
   const compare = page.getByRole('button', { name: 'Compare buses' });
-  const panel = page.locator('.alternatives');
+  const panel = page.locator('.buses');
+  const buses = panel.locator('.bus-row');
+  const lists = async (answer) => {
+    const last = answer.card.compare.rows.at(-1);
+    await buses.filter({ hasText: last.journey.bus.board }).filter({ hasText: last.journey.arrive }).first().waitFor();
+    assert.equal(await buses.and(page.locator('[aria-pressed=true]')).count(), 1);
+  };
   const posted = [];
   page.on('request', (r) => {
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/me/step') posted.push('step');
   });
   const initial = await (await request('feeds')).json();
   await compare.click();
-  await panel.getByText(first.card.alternatives.at(-1).arrive, { exact: true }).waitFor();
+  await lists(first);
   await check(first);
   await panel.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await shot('02-compare');
@@ -105,12 +111,36 @@ try {
   await page.clock.fastForward(480_000);
   const updated = await (await fresh).json();
   assert.notEqual(updated.asOf, reopened.asOf);
-  await panel.getByText(updated.card.alternatives.at(-1).arrive, { exact: true }).waitFor();
+  await lists(updated);
   await check(updated);
   assert.deepEqual(posted, []);
-  assert.notDeepEqual(updated.card.alternatives, reopened.card.alternatives);
+  assert.notDeepEqual(updated.card.compare, reopened.card.compare);
   await panel.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await shot('02-refresh');
+  const choose = async (row) => {
+    const step = response('step');
+    await row.click();
+    return (await step).json();
+  };
+  const later = updated.card.compare.rows.findIndex((r) => r.selected) + 1;
+  assert.ok(updated.card.compare.rows[later]?.to, 'no later bus to choose');
+  const chosen = await choose(buses.filter({ hasText: updated.card.compare.rows[later].journey.leave }).last());
+  assert.equal(chosen.leave.board, updated.card.compare.rows[later].to.board);
+  await check(chosen);
+  await panel.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await shot('02-chosen');
+  assert.match(await compare.textContent(), /Your choice/);
+  const kept = response('next');
+  await page.reload();
+  const reloaded = await (await kept).json();
+  assert.equal(reloaded.leave.board, chosen.leave.board);
+  await check(reloaded);
+  await compare.click();
+  const back = await choose(buses.filter({ hasText: 'Recommended' }));
+  assert.equal(back.leave.board, updated.leave.board);
+  await check(back);
+  assert.doesNotMatch(await compare.textContent(), /Your choice/);
+  assert.deepEqual(posted, ['step', 'step']);
   await tab('Nearby');
   await visible('Use your location to see stops near you.').waitFor();
   await shot('03-nearby');
@@ -139,10 +169,10 @@ try {
   assert.deepEqual(errors, []);
   const after = await (await request('feeds')).json();
   const report = {
-    cards: [first, reopened, updated].map((a) => ({
+    cards: [first, reopened, updated, chosen, back].map((a) => ({
       leave: time(a.leave.at),
       arrive: a.card.journey.arrive,
-      options: a.card.alternatives,
+      buses: a.card.compare.rows.map((r) => [r.label, r.selected, r.journey.leave]),
     })),
     before,
     initial,

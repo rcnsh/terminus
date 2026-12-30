@@ -45,50 +45,144 @@ func everyGoldenAnswerDecodes(name: String) throws {
     if present("journey") { #expect(card.journey != nil, "card.journey") }
     if present("ride") { #expect(card.ride != nil, "card.ride") }
     if present("upcoming") { #expect(card.upcoming != nil, "card.upcoming") }
-    if present("alternatives") { #expect(!card.alternatives.isEmpty, "card.alternatives") }
+    if present("compare") { #expect(card.compare != nil, "card.compare") }
     if (sent["journey"] as? [String: Any])?["change"] is [String: Any] { #expect(card.journey?.change != nil, "journey.change") }
     if (sent["ride"] as? [String: Any])?["change"] is [String: Any] { #expect(card.ride?.change != nil, "ride.change") }
     #expect(card.actions?.count ?? 0 == (sent["actions"] as? [Any])?.count ?? 0, "card.actions")
 }
 
-@MainActor @Test func switchingToACachedTripRetiresMissedAlternatives() throws {
+@MainActor @Test func switchingToACachedTripRetiresMissedBuses() throws {
     let model = AppModel(snapshot: true)
     let trip = Target.place(key: "campus")
     let now = ServerClock.now
-    let leave = now.addingTimeInterval(-10)
     let answer = try goldenEdited("place") { json in
         editCard(&json) { card in
-            card["alternatives"] = [
-                [
-                    "leaveAt": ISO8601DateFormatter().string(from: leave), "leave": "Earlier", "route": "R2", "arrive": "09:32",
-                    "late": false,
-                ]
-            ]
+            var compare = card["compare"] as! [String: Any]
+            var rows = Array((compare["rows"] as! [[String: Any]]).prefix(2))
+            rows[1]["leaveAt"] = ISO8601DateFormatter().string(from: now.addingTimeInterval(-10))
+            compare["rows"] = rows
+            card["compare"] = compare
         }
     }
     model.answers = [trip: answer]
     model.clock = now.addingTimeInterval(-20)
-    #expect(answer.card?.alternatives.available(at: model.clock).count == 1)
+    #expect(answer.card?.compare?.open(at: model.clock)?.rows.count == 2)
     model.target = trip
-    #expect(model.shown?.card?.alternatives.available(at: model.clock).isEmpty == true)
+    #expect(model.shown?.card?.compare?.open(at: model.clock) == nil)
 }
 
-@Test func comparisonRowsExpireIndependentlyEvenAfterAFailedRefresh() throws {
-    var answer = try golden("class-bus")
+@Test func theComparisonListsEveryBusAndSendsEachOneBackAsItCame() throws {
+    let data = try Data(contentsOf: dir.appendingPathComponent("class-bus.json"))
+    let compare = try #require(try JSONDecoder().decode(NextAnswer.self, from: data).card?.compare)
+    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let sent = try #require(((json["card"] as? [String: Any])?["compare"] as? [String: Any])?["rows"] as? [[String: Any]])
+    #expect(compare.trip == "4:600:UTOWN")
+    #expect(compare.rows.count == sent.count)
+    #expect(compare.rows.map(\.to?.fields) == sent.map { $0["to"] as? [String: String] })
+    let index = compare.rows.firstIndex { $0.selected }
+    let at = try #require(index)
+    #expect(compare.rows[at].label == "Recommended" && compare.rows[at].recommended && compare.rows[at].to == nil)
+    let later = compare.rows[at + 1]
+    #expect(later.label == "Later" && later.leave == "~09:44" && later.bus.board == "~09:50" && later.slack == "1 min early")
+    #expect(Set(compare.rows.map(\.id)).count == compare.rows.count)
+    let onward = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("cross-road.json")))
+    #expect(onward.card?.compare?.rows.contains { $0.onward == "off at TCOMS · 4 min walk" } == true)
+    #expect(compare.stop == "PGP" && compare.walk == "5 min walk")
+    #expect(onward.card?.compare?.stop == "Opp KR MRT")
+    let zh = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("zh/class-bus.json")))
+    #expect(zh.card?.compare?.rows.first?.label == "较早")
+}
+
+@Test func busesLeaveTheComparisonOneByOneEvenAfterAFailedRefresh() throws {
+    var answer = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("class-bus.json")))
     answer.refreshFailed = true
-    let card = try #require(answer.card)
-    let first = try #require(parseISODate("2026-08-27T01:32:40Z"))
-    #expect(card.alternatives.available(at: first.addingTimeInterval(-1)).count == 2)
-    #expect(card.alternatives.available(at: first).map(\.leave) == ["Leave later · ~09:44"])
-    #expect(card.alternatives.available(at: first.addingTimeInterval(720)).isEmpty)
-    #expect(card.alternatives.count == 2)
+    let compare = try #require(answer.card?.compare)
+    let first = try #require(compare.rows.first?.leaveAt)
+    #expect(compare.open(at: first.addingTimeInterval(-1))?.rows == compare.rows)
+    #expect(compare.nextChange(after: first.addingTimeInterval(-1)) == first)
+    #expect(compare.open(at: first)?.rows == Array(compare.rows.dropFirst()))
+    let selected = compare.rows.first { $0.selected }
+    let shown = try #require(selected)
+    #expect(shown.leaveText(at: first) == "~09:36")
+    let leaves = try #require(shown.leaveAt)
+    #expect(shown.leaveText(at: leaves) == L("Now"))
+    #expect(compare.open(at: .distantFuture) == nil)
+    let backup = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("home-headway.json")))
+    #expect(backup.card?.compare?.open(at: .distantFuture)?.backup == "Or D2 at ~09:06 from UTown")
 }
 
-@Test func alternativeTimesComeFromTheCard() throws {
-    let rows = try #require(try golden("class-bus").card?.alternatives)
-    #expect(rows.map(\.leave) == ["Leave earlier · ~09:32", "Leave later · ~09:44"])
-    #expect(rows.last?.arrive == "Arrive ~09:59 · 1 min early")
-    #expect(try golden("arrived").card?.alternatives.isEmpty == true)
+@Test func aChoiceCanBeUndoneUnlessAnotherVisibleRowDoesIt() throws {
+    let chosen = { (own: Bool, other: Bool) in
+        try goldenEdited("class-bus") { json in
+            editCard(&json) { card in
+                var compare = card["compare"] as! [String: Any]
+                compare["rows"] = (compare["rows"] as! [[String: Any]]).map { row in
+                    row.merging(["recommended": row["selected"] as! Bool ? own : other]) { $1 }
+                }
+                compare["choice"] = "Your choice"
+                compare["reset"] = "Use recommendation"
+                card["compare"] = compare
+            }
+        }.card?.compare
+    }
+    #expect(try golden("class-bus").card?.compare?.choice == nil)
+    #expect(try chosen(true, false)?.choice == "Your choice")
+    #expect(try chosen(true, false)?.offeredReset == "Use recommendation")
+    #expect(try chosen(false, false)?.offeredReset == "Use recommendation")
+    #expect(try chosen(false, true)?.offeredReset == nil)
+}
+
+@MainActor @Test func theHeaderCountsDownToTheChosenBus() throws {
+    let now = try #require(parseISODate("2026-08-27T01:00:00Z"))
+    let choose = { (json: inout [String: Any]) in
+        editCard(&json) { card in
+            var compare = card["compare"] as! [String: Any]
+            var rows = compare["rows"] as! [[String: Any]]
+            rows[0]["recommended"] = false
+            compare["rows"] = rows
+            card["compare"] = compare
+        }
+        json["leave"] = ["at": "2026-08-27T01:20:00Z", "svc": "D2", "board": "2026-08-27T01:25:00Z"]
+    }
+    let chosen = try goldenEdited("place", choose)
+    let recommended = try golden("place")
+    #expect(recommended.shownDeparture == recommended.departure && recommended.departure != nil)
+    #expect(chosen.shownDeparture == parseISODate("2026-08-27T01:25:00Z"))
+    let model = AppModel(snapshot: true)
+    model.clock = now
+    let walkIsBest = try goldenEdited("place") { json in
+        choose(&json)
+        json["departsAt"] = NSNull()
+    }
+    #expect(walkIsBest.departure == nil)
+    for answer in [chosen, walkIsBest] {
+        #expect(Header(model: model).lines(answer, resting: false, offline: nil, now: now).status?.spoken.contains("25") == true)
+    }
+    let guessed = try goldenEdited("place") { json in
+        choose(&json)
+        editCard(&json) { card in
+            var journey = card["journey"] as! [String: Any]
+            journey["live"] = false
+            card["journey"] = journey
+        }
+    }
+    let status = { Header(model: model).lines($0, resting: false, offline: nil, now: now).status }
+    #expect(status(chosen)?.text.contains(L("Leaves in %@ min %@ s", "25", "0")) == true && status(chosen)?.color == .green)
+    #expect(status(guessed)?.text.contains(L("Leaves in %@ min", "25")) == true && status(guessed)?.color == .orange)
+    #expect(status(guessed)?.text == status(guessed)?.spoken)
+}
+
+@Test func aComparisonThatDoesNotSayWhichBusIsShownIsLeftOut() throws {
+    func rows(_ selected: [Bool]) throws -> Compare {
+        let rows = selected.map {
+            #"{"label":"Later","selected":\#($0),"to":{"svc":"D2","stop":"PGP","board":"b"},"journey":{"bus":{"svc":"D2"}}}"#
+        }
+        return try JSONDecoder().decode(
+            Compare.self, from: Data(#"{"trip":"t","rows":[\#(rows.joined(separator: ",")),{"label":5}]}"#.utf8))
+    }
+    #expect(try rows([true, false]).rows.count == 2)
+    #expect(throws: DecodingError.self) { try rows([false, false]) }
+    #expect(throws: DecodingError.self) { try rows([true, true]) }
 }
 
 @Test func crowdIsShownOnceWhenTheDetailSaysIt() throws {

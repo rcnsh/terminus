@@ -1,6 +1,5 @@
 import type { Boarding, Env, Graph, Leave } from '../types.ts';
 import type { StepTarget } from './step.ts';
-import { SAME_BUS_MS } from './plan.ts';
 import { haversineM } from '../geo.ts';
 import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { sgtDate } from '../timetable/calendar.ts';
@@ -195,49 +194,13 @@ export interface TripRecord {
   label?: string;
 }
 
-type SavedStep = StepTarget & { selected?: true };
-
 export interface DayRecord {
   date: string;
   trips: Record<string, TripRecord>;
   plans?: Record<string, Plan>;
-  steps?: Record<string, SavedStep>;
+  steps?: Record<string, StepTarget>;
   revs?: Record<string, number>;
   watch?: number;
-}
-
-export function selectedStep(day: DayRecord | null, key: string) {
-  const step = day?.steps?.[key];
-  return step?.selected ? step : undefined;
-}
-
-export function legacyDeparture(plan: Plan | undefined, target: SavedStep | undefined, nowMs: number) {
-  if (!plan?.board || !target || target.selected || plan.seen || plan.alternatives) return null;
-  if ((plan.route ?? plan.svc) !== target.svc || plan.stopCode !== target.stop) return null;
-  const board = Date.parse(plan.board);
-  if (board <= nowMs || (plan.leave && Date.parse(plan.leave) <= nowMs)) return null;
-  const chosen = Date.parse(target.board);
-  if (board > chosen + SAME_BUS_MS) return 'fallback';
-  return chosen > nowMs && board >= chosen - SAME_BUS_MS ? 'chosen' : null;
-}
-
-export function currentPlan(day: DayRecord | null, key: string, nowMs: number): Plan | undefined {
-  const plan = day?.plans?.[key];
-  if (legacyDeparture(plan, day?.steps?.[key], nowMs) !== 'chosen') return plan;
-  return plan?.missed ? missOnly(plan.missed) : undefined;
-}
-
-export function obsoleteChoices(day: DayRecord | null, nowMs: number): Pick<TripUpdate, 'retire' | 'basis'> | null {
-  if (!day?.steps || !day.plans) return null;
-  const retire: Record<string, Plan | null> = {};
-  const basis: Record<string, number> = {};
-  for (const key of Object.keys(day.steps)) {
-    const plan = currentPlan(day, key, nowMs);
-    if (plan === day.plans[key]) continue;
-    retire[key] = plan ?? null;
-    basis[key] = tripRev(day, key);
-  }
-  return Object.keys(retire).length ? { retire, basis } : null;
 }
 
 export function needsWatch(day: DayRecord | null, atMs: number, nowMs: number): boolean {
@@ -251,7 +214,6 @@ export interface TripUpdate {
   deleteAt: number;
   items?: Array<{ key: string; rec: TripRecord | null }>;
   plans?: Record<string, Plan | null>;
-  retire?: Record<string, Plan | null>;
   steps?: Record<string, StepTarget | null>;
   basis?: Record<string, number>;
   watch?: { userId: string; at: number };
@@ -273,10 +235,7 @@ export function endOfDayMs(nowMs: number): number {
 
 export const HOME_GRACE_MS = 10 * 60_000;
 
-export function dayState(
-  day: DayRecord | null,
-  nowMs: number,
-): {
+export function dayState(day: DayRecord | null): {
   skipped: Set<string>;
   done: Set<string>;
   homeBy: Map<string, number>;
@@ -291,9 +250,7 @@ export function dayState(
     if (r.kind === 'arrived') done.add(k);
     if (r.away) away = true;
   }
-  for (const k of Object.keys(day?.plans ?? {})) {
-    const plan = currentPlan(day, k, nowMs);
-    if (!plan) continue;
+  for (const [k, plan] of Object.entries(day?.plans ?? {})) {
     const end = tripEnd(plan);
     if (isHomeKey(k) && end) homeBy.set(k, Date.parse(end) + (plan.board ? HOME_GRACE_MS : HOME_BY_MIN * 60_000));
   }

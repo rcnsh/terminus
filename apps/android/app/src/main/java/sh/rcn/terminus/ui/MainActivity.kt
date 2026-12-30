@@ -435,19 +435,21 @@ private fun App(
                         when (on) {
                             Showing.Tabs ->
                                 kept.SaveableStateProvider(on) {
-                                    Tabs(
-                                        tab,
-                                        go,
-                                        previousTab = trail.previous,
-                                        onBack = goBack,
-                                        vm,
-                                        account,
-                                        map,
-                                        buses,
-                                        acct,
-                                        onPair = openPair,
-                                        onLeft = left,
-                                    )
+                                    ComparisonHost(tab == Tab.Now, acct.generation, vm) {
+                                        Tabs(
+                                            tab,
+                                            go,
+                                            previousTab = trail.previous,
+                                            onBack = goBack,
+                                            vm,
+                                            account,
+                                            map,
+                                            buses,
+                                            acct,
+                                            onPair = openPair,
+                                            onLeft = left,
+                                        )
+                                    }
                                 }
                             Showing.Welcome ->
                                 WelcomeScreen(

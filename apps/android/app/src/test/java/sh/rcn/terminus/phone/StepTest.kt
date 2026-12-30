@@ -5,14 +5,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.Fix
-import sh.rcn.terminus.Step
 
 class StepTest {
-    private val step = Step("class:1", null, null, false, "Earlier", "Later", "Best")
-
     @Test
     fun aStepSaysHowFarOffItsPlaceMayBe() = phone {
-        opens { Api("A").step(step, null, Fix(1.29491, 103.77491, 390.4)) }
+        opens { Api("A").step("class:1", null, Fix(1.29491, 103.77491, 390.4)) }
         val body = asked("/api/me/step").single().body
         assertEquals("class:1", body.getString("trip"))
         assertFalse(body.has("dir"))
@@ -23,7 +20,7 @@ class StepTest {
 
     @Test
     fun aStepWithNoPlaceSendsNone() = phone {
-        opens { Api("A").step(step, null, null) }
+        opens { Api("A").step("class:1", null, null) }
         val body = asked("/api/me/step").single().body
         for (key in listOf("lat", "lon", "acc")) assertFalse(key, body.has(key))
     }

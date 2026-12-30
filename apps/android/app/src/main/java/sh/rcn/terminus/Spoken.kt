@@ -32,6 +32,7 @@ object Spoken {
                 doubt,
             )
         }
+        val comparing = withComparison && answer.card?.compare != null
         val status = if (withComparison && !old) answer.journeyStatus()?.let { L.s(it) } else null
         val quality = status ?: answer.qualityText
         if (answer.isClassPlan && !old) {
@@ -42,13 +43,13 @@ object Spoken {
                 },
                 answer.leaveHeadline(now),
                 answer.catchLine,
-                answer.goNowLine.takeUnless { withComparison },
+                answer.goNowLine.takeUnless { comparing },
                 quality,
                 doubt,
             )
         }
         val journey = answer.card?.journey
-        if (!old && answer.card?.step?.moved == true && journey?.bus != null) {
+        if (!old && answer.choseBus && journey?.bus != null) {
             return sentences(
                 answer.phaseText?.takeIf { withHead },
                 journey.text.title.takeIf { withHead },
@@ -70,7 +71,7 @@ object Spoken {
             if (answer.mode == "rest") answer.label else label(answer),
             when {
                 old -> L.s(R.string.a11y_old)
-                withComparison && journey?.backup != null -> primaryDetail(answer)
+                comparing -> answer.card.primaryDetail ?: answer.detail
                 else -> answer.detail
             },
             answer.leaveText(now)?.takeIf { !old },
@@ -78,14 +79,6 @@ object Spoken {
             quality.takeIf { !old },
             doubt,
         )
-    }
-
-    private fun primaryDetail(answer: NextAnswer): String {
-        answer.card?.primaryDetail?.let {
-            return it
-        }
-        val last = answer.detail.substringAfterLast(" · ")
-        return if (last.startsWith("or ") || last.startsWith("或")) answer.detail.substringBeforeLast(" · ") else answer.detail
     }
 
     private fun label(answer: NextAnswer): String {
@@ -97,7 +90,7 @@ object Spoken {
     fun countdown(answer: NextAnswer, now: Long): String? {
         val leave = answer.leaveAtMs?.takeIf { it > now && answer.card?.phase != "waiting" }
         if (leave != null) return L.s(R.string.a11y_leave_in, minutes((leave - now) / 1000))
-        val board = if (answer.card?.step?.moved == true) answer.card.journey?.boardAtMs else answer.departsAtMs
+        val board = if (answer.choseBus) answer.card?.journey?.boardAtMs else answer.departsAtMs
         val departs = board?.takeIf { it > now } ?: return null
         return L.s(R.string.a11y_leaves_in, minutes((departs - now) / 1000))
     }

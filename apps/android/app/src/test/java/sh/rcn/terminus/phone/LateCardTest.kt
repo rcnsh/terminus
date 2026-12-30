@@ -7,8 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import sh.rcn.terminus.Step
-import sh.rcn.terminus.StepPreview
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TestStrings
@@ -142,25 +140,24 @@ class LateCardTest {
     @Test
     fun aChoiceIsVisibleOnlyOnItsTripUntilTheReplyAndNeverSavedFromThePreview() {
         asksForACard().says(card("confirmed"))
-        val current = state.answer!!.card!!
-        val preview = StepPreview(Long.MAX_VALUE, current.journey!!, late = true)
-        val choice = current.step!!.copy(laterPreview = preview)
+        val compare = state.answer!!.card!!.compare!!
+        val row = compare.rows.first { !it.selected }.copy(leaveAtMs = Long.MAX_VALUE, late = true)
+        fun drawn(at: Target = Target.Plan) = p.vm.sending.value?.busFor(at, state.answer)
         for (ok in listOf(false, true)) {
-            p.vm.step(choice, choice.later)
-            assertEquals(preview, state.stepPreview)
-            assertNull(state.choosing(Target.SavedPlace("gym")).stepPreview)
+            p.vm.choose(compare.trip!!, row)
+            assertEquals(row, drawn())
+            assertNull(drawn(Target.SavedPlace("gym")))
             assertEquals("confirmed", kept())
             assertFalse(state.answer!!.leaveLate)
             Net.settle()
             val request = Net.open().single { it.path == "/api/me/step" }
-            assertTrue(request.url.query.contains("previews=1"))
+            assertEquals(row.to!!.json, request.body.getJSONObject("to").toString())
             if (ok) request.says(card("updated"))
             else {
                 request.reply.complete(Reply(500, "{}"))
                 Net.settle()
             }
-            assertNull(state.stepPreview)
-            assertNull(state.pendingStep)
+            assertNull(p.vm.sending.value)
             assertEquals(if (ok) "updated" else "confirmed", kept())
         }
         close(p.vm)
@@ -182,7 +179,7 @@ class LateCardTest {
                 override fun getAccuracy() = 10f
             }
         fixes.javaClass.getDeclaredField("last").apply { isAccessible = true }.set(fixes, at)
-        p.vm.step(Step("class", null, null, false, "Earlier", "Later", "Best"), null)
+        p.vm.choose("class", null)
         Net.settle()
         val sent = Net.open().single { it.path == "/api/me/step" }
         assertEquals(1.292, sent.body.getDouble("lat"), 0.0001)
@@ -199,7 +196,7 @@ class LateCardTest {
         Net.settle()
         p.cards().single().says(card("first"))
         val old = asksForACard()
-        p.vm.step(Step("gym", null, null, false, "Earlier", "Later", "Best"), null)
+        p.vm.choose("place:gym", null)
         Net.settle()
         Net.open().single { it.path == "/api/me/step" }.says(card("stepped"))
         old.says(card("old"))
@@ -243,7 +240,7 @@ class LateCardTest {
             assertEquals(name, listOf("newer", "newer"), listOf(shown(), kept()))
             p.cards().single().says(card("both"))
             assertEquals(name, listOf("both", "both", "both"), listOf(shown(), raw(), kept()))
-            assertFalse(name, state.signalling)
+            assertNull(name, p.vm.sending.value)
             assertTrue("$name: asked once", p.cards().isEmpty())
             p.srv.skipped.clear()
             p.vm.load(restart = true)

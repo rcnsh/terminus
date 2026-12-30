@@ -178,52 +178,156 @@
       "laterLabel": "晚一班",
       "bestLabel": "最佳班次"
     },
-    "alternatives": [
-      {
-        "leaveAt": "2026-08-26T23:09:40Z",
-        "times": {
-          "earlier": true,
-          "backup": true,
-          "leave": "约 07:09",
-          "walk": "步行 5 分钟",
-          "bus": {
+    "compare": {
+      "trip": "4:480:UTOWN",
+      "rows": [
+        {
+          "label": "较早",
+          "to": {
             "svc": "D2",
-            "color": "#8e44c9",
             "stop": "PGP",
-            "board": "约 07:15"
+            "board": "2026-08-26T23:15:00Z"
           },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-26T23:09:40Z",
+          "late": false,
+          "stale": false,
           "onward": null,
-          "arrive": "约 07:45",
-          "slack": "早到 15 分钟"
+          "journey": {
+            "leave": "约 07:09",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "约 07:15"
+            },
+            "boardAt": "2026-08-26T23:15:00Z",
+            "ride": "10 分钟",
+            "off": null,
+            "to": "GEA1000 @ UTown",
+            "toStop": "UTown",
+            "arrive": "约 07:45",
+            "walkEnd": null,
+            "arriveStop": "约 07:45",
+            "slack": "早到 15 分钟",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "去 GEA1000 @ UTown · 08:00 开始",
+            "place": "GEA1000",
+            "byText": "约 07:09 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 10 分钟",
+            "walkEndText": null,
+            "arriveText": "约 07:45 到达 · 早到 15 分钟",
+            "arriveWhere": "在 UTown",
+            "backupText": null,
+            "summary": "约 07:45 到达 · 在 PGP 搭约 07:15 的 D2"
+          }
         },
-        "leave": "早点出发 · 约 07:09",
-        "route": "在 PGP 搭约 07:15 的 D2",
-        "arrive": "约 07:45 到达 · 早到 15 分钟",
-        "late": false
-      },
-      {
-        "leaveAt": "2026-08-26T23:42:10Z",
-        "times": {
-          "earlier": false,
-          "backup": false,
-          "leave": "约 07:42",
-          "walk": "步行 5 分钟",
-          "bus": {
+        {
+          "label": "推荐",
+          "to": null,
+          "selected": true,
+          "recommended": true,
+          "leaveAt": "2026-08-26T23:30:10Z",
+          "late": false,
+          "stale": false,
+          "onward": null,
+          "journey": {
+            "leave": "约 07:30",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "约 07:35"
+            },
+            "boardAt": "2026-08-26T23:35:30Z",
+            "ride": "10 分钟",
+            "off": null,
+            "to": "GEA1000 @ UTown",
+            "toStop": "UTown",
+            "arrive": "约 07:57",
+            "walkEnd": null,
+            "arriveStop": "约 07:57",
+            "slack": "早到 3 分钟",
+            "live": false,
+            "backup": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "约 07:21"
+            },
+            "why": null,
+            "change": null,
+            "title": "去 GEA1000 @ UTown · 08:00 开始",
+            "place": "GEA1000",
+            "byText": "约 07:30 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 10 分钟",
+            "walkEndText": null,
+            "arriveText": "约 07:57 到达 · 早到 3 分钟",
+            "arriveWhere": "在 UTown",
+            "backupText": "或现在走：在 PGP 搭约 07:21 的 D2",
+            "summary": "约 07:57 到达 · 在 PGP 搭约 07:35 的 D2"
+          }
+        },
+        {
+          "label": "较晚",
+          "to": {
             "svc": "D2",
-            "color": "#8e44c9",
             "stop": "PGP",
-            "board": "约 07:47"
+            "board": "2026-08-26T23:47:30Z"
           },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-26T23:42:10Z",
+          "late": true,
+          "stale": false,
           "onward": null,
-          "arrive": "约 08:09",
-          "slack": "约迟到 9 分钟"
-        },
-        "leave": "晚点出发 · 约 07:42",
-        "route": "在 PGP 搭约 07:47 的 D2",
-        "arrive": "约 08:09 到达 · 约迟到 9 分钟",
-        "late": true
-      }
-    ],
+          "journey": {
+            "leave": "约 07:42",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "约 07:47"
+            },
+            "boardAt": "2026-08-26T23:47:30Z",
+            "ride": "10 分钟",
+            "off": null,
+            "to": "GEA1000 @ UTown",
+            "toStop": "UTown",
+            "arrive": "约 08:09",
+            "walkEnd": null,
+            "arriveStop": "约 08:09",
+            "slack": "约迟到 9 分钟",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "去 GEA1000 @ UTown · 08:00 开始",
+            "place": "GEA1000",
+            "byText": "约 07:42 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 10 分钟",
+            "walkEndText": null,
+            "arriveText": "约 08:09 到达 · 约迟到 9 分钟",
+            "arriveWhere": "在 UTown",
+            "backupText": null,
+            "summary": "约 08:09 到达 · 在 PGP 搭约 07:47 的 D2"
+          }
+        }
+      ],
+      "choice": null,
+      "reset": null,
+      "backup": null
+    },
     "title": "D2 · 约 07:21",
     "heading": "下一节课 · GEA1000 @ UTown",
     "remindAt": "2026-08-26T23:25:10Z"

@@ -178,52 +178,203 @@
       "laterLabel": "Later bus",
       "bestLabel": "Best bus"
     },
-    "alternatives": [
-      {
-        "leaveAt": "2026-11-09T01:18:10Z",
-        "times": {
-          "earlier": true,
-          "backup": false,
-          "leave": "~09:18",
-          "walk": "5 min walk",
-          "bus": {
+    "compare": {
+      "trip": "1:600:UTOWN",
+      "rows": [
+        {
+          "label": "Earlier",
+          "to": {
             "svc": "D2",
-            "color": "#8e44c9",
             "stop": "PGP",
-            "board": "~09:23"
+            "board": "2026-11-09T01:00:00Z"
           },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-11-09T00:54:40Z",
+          "late": false,
+          "stale": false,
           "onward": null,
-          "arrive": "~09:45",
-          "slack": "15 min early"
+          "journey": {
+            "leave": "~08:54",
+            "walk": "5 min",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "~09:00"
+            },
+            "boardAt": "2026-11-09T01:00:00Z",
+            "ride": "10 min",
+            "off": null,
+            "to": "GEA1000 @ UTown",
+            "toStop": "UTown",
+            "arrive": "~09:33",
+            "walkEnd": null,
+            "arriveStop": "~09:33",
+            "slack": "27 min early",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "To GEA1000 @ UTown · starts 10:00",
+            "place": "GEA1000",
+            "byText": "by ~08:54",
+            "walkText": "5 min walk",
+            "rideText": "10 min ride",
+            "walkEndText": null,
+            "arriveText": "Arrive ~09:33 · 27 min early",
+            "arriveWhere": "at UTown",
+            "backupText": null,
+            "summary": "arrive ~09:33 · D2 ~09:00 at PGP"
+          }
         },
-        "leave": "Leave earlier · ~09:18",
-        "route": "D2 ~09:23 at PGP",
-        "arrive": "Arrive ~09:45 · 15 min early",
-        "late": false
-      },
-      {
-        "leaveAt": "2026-11-09T01:42:10Z",
-        "times": {
-          "earlier": false,
-          "backup": false,
-          "leave": "~09:42",
-          "walk": "5 min walk",
-          "bus": {
+        {
+          "label": "Earlier",
+          "to": {
             "svc": "D2",
-            "color": "#8e44c9",
             "stop": "PGP",
-            "board": "~09:47"
+            "board": "2026-11-09T01:23:30Z"
           },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-11-09T01:18:10Z",
+          "late": false,
+          "stale": false,
           "onward": null,
-          "arrive": "~10:09",
-          "slack": "~9 min late"
+          "journey": {
+            "leave": "~09:18",
+            "walk": "5 min",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "~09:23"
+            },
+            "boardAt": "2026-11-09T01:23:30Z",
+            "ride": "10 min",
+            "off": null,
+            "to": "GEA1000 @ UTown",
+            "toStop": "UTown",
+            "arrive": "~09:45",
+            "walkEnd": null,
+            "arriveStop": "~09:45",
+            "slack": "15 min early",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "To GEA1000 @ UTown · starts 10:00",
+            "place": "GEA1000",
+            "byText": "by ~09:18",
+            "walkText": "5 min walk",
+            "rideText": "10 min ride",
+            "walkEndText": null,
+            "arriveText": "Arrive ~09:45 · 15 min early",
+            "arriveWhere": "at UTown",
+            "backupText": null,
+            "summary": "arrive ~09:45 · D2 ~09:23 at PGP"
+          }
         },
-        "leave": "Leave later · ~09:42",
-        "route": "D2 ~09:47 at PGP",
-        "arrive": "Arrive ~10:09 · ~9 min late",
-        "late": true
-      }
-    ],
+        {
+          "label": "Recommended",
+          "to": null,
+          "selected": true,
+          "recommended": true,
+          "leaveAt": "2026-11-09T01:30:10Z",
+          "late": false,
+          "stale": false,
+          "onward": null,
+          "journey": {
+            "leave": "~09:30",
+            "walk": "5 min",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "~09:35"
+            },
+            "boardAt": "2026-11-09T01:35:30Z",
+            "ride": "10 min",
+            "off": null,
+            "to": "GEA1000 @ UTown",
+            "toStop": "UTown",
+            "arrive": "~09:57",
+            "walkEnd": null,
+            "arriveStop": "~09:57",
+            "slack": "3 min early",
+            "live": false,
+            "backup": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "~09:06"
+            },
+            "why": null,
+            "change": null,
+            "title": "To GEA1000 @ UTown · starts 10:00",
+            "place": "GEA1000",
+            "byText": "by ~09:30",
+            "walkText": "5 min walk",
+            "rideText": "10 min ride",
+            "walkEndText": null,
+            "arriveText": "Arrive ~09:57 · 3 min early",
+            "arriveWhere": "at UTown",
+            "backupText": "Or go now: D2 at ~09:06 from PGP",
+            "summary": "arrive ~09:57 · D2 ~09:35 at PGP"
+          }
+        },
+        {
+          "label": "Later",
+          "to": {
+            "svc": "D2",
+            "stop": "PGP",
+            "board": "2026-11-09T01:47:30Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-11-09T01:42:10Z",
+          "late": true,
+          "stale": false,
+          "onward": null,
+          "journey": {
+            "leave": "~09:42",
+            "walk": "5 min",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP",
+              "board": "~09:47"
+            },
+            "boardAt": "2026-11-09T01:47:30Z",
+            "ride": "10 min",
+            "off": null,
+            "to": "GEA1000 @ UTown",
+            "toStop": "UTown",
+            "arrive": "~10:09",
+            "walkEnd": null,
+            "arriveStop": "~10:09",
+            "slack": "~9 min late",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "To GEA1000 @ UTown · starts 10:00",
+            "place": "GEA1000",
+            "byText": "by ~09:42",
+            "walkText": "5 min walk",
+            "rideText": "10 min ride",
+            "walkEndText": null,
+            "arriveText": "Arrive ~10:09 · ~9 min late",
+            "arriveWhere": "at UTown",
+            "backupText": null,
+            "summary": "arrive ~10:09 · D2 ~09:47 at PGP"
+          }
+        }
+      ],
+      "choice": null,
+      "reset": null,
+      "backup": null
+    },
     "title": "D2 · ~09:06",
     "heading": "Next class · GEA1000 @ UTown",
     "remindAt": "2026-11-09T01:25:10Z"

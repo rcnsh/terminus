@@ -1,68 +1,372 @@
 import SwiftUI
 
-struct BusAlternative: Decodable, Sendable {
-    let leaveAt: String
-    let leave: String
-    let route: String
-    let arrive: String
+struct StepTarget: Decodable, Hashable, Sendable {
+    let fields: [String: String]
+
+    private struct Key: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Key.self)
+        var fields: [String: String] = [:]
+        for k in c.allKeys { if let v = c.string(k) { fields[k.stringValue] = v } }
+        guard ["svc", "stop", "board"].allSatisfy({ fields[$0] != nil }) else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: d.codingPath, debugDescription: "a bus to choose needs svc, stop and board"))
+        }
+        self.fields = fields
+    }
+}
+
+struct BusRow: Decodable, Hashable, Identifiable, Sendable {
+    struct Bus: Decodable, Hashable, Sendable {
+        let svc: String
+        let color: String?
+        let stop: String
+        let board: String
+        let paid: Bool
+
+        enum CodingKeys: String, CodingKey { case svc, color, stop, board, paid }
+
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            svc = try c.decode(String.self, forKey: .svc)
+            color = c.string(.color)
+            stop = c.string(.stop) ?? ""
+            board = c.string(.board) ?? ""
+            paid = c.bool(.paid) ?? false
+        }
+    }
+
+    let label: String
+    let to: StepTarget?
+    let selected: Bool
+    let recommended: Bool
+    let leaveAt: Date?
     let late: Bool
+    let bus: Bus
+    let boardAt: String?
+    let leave: String?
+    let arrive: String?
+    let slack: String?
+    let walkText: String?
+    let onward: String?
 
-    var deadline: Date? { parseISODate(leaveAt) }
+    var id: String { [bus.svc, bus.stop, boardAt ?? bus.board].joined(separator: " ") }
+
+    enum CodingKeys: String, CodingKey { case label, to, selected, recommended, leaveAt, late, onward, journey }
+    private enum JourneyKeys: String, CodingKey { case bus, boardAt, leave, arrive, slack, walkText }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        label = try c.decode(String.self, forKey: .label)
+        to = try c.decodeIfPresent(StepTarget.self, forKey: .to)
+        selected = c.bool(.selected) ?? false
+        recommended = c.bool(.recommended) ?? false
+        leaveAt = c.string(.leaveAt).flatMap(parseISODate)
+        late = c.bool(.late) ?? false
+        let j = try c.nestedContainer(keyedBy: JourneyKeys.self, forKey: .journey)
+        bus = try j.decode(Bus.self, forKey: .bus)
+        boardAt = j.string(.boardAt)
+        leave = j.string(.leave)
+        arrive = j.string(.arrive)
+        slack = j.string(.slack)
+        walkText = j.string(.walkText)
+        onward = c.string(.onward)
+        if to == nil && !selected && !recommended {
+            throw DecodingError.dataCorruptedError(forKey: .to, in: c, debugDescription: "a bus that cannot be chosen")
+        }
+    }
+
+    func isOpen(at now: Date) -> Bool { selected || (leaveAt.map { $0 > now } ?? false) }
+
+    func leaveText(at now: Date) -> String { leave.flatMap { (leaveAt.map { $0 > now } ?? true) ? $0 : nil } ?? L("Now") }
 }
 
-extension Array where Element == BusAlternative {
-    func available(at now: Date) -> [BusAlternative] {
-        filter { ($0.deadline ?? .distantPast) > now }
+struct Compare: Decodable, Hashable, Sendable {
+    let trip: String?
+    private(set) var rows: [BusRow]
+    let choice: String?
+    let reset: String?
+    let backup: String?
+
+    enum CodingKeys: String, CodingKey { case trip, rows, choice, reset, backup }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        trip = c.string(.trip)
+        rows = c.lenientList(BusRow.self, forKey: .rows) ?? []
+        choice = c.string(.choice)
+        reset = c.string(.reset)
+        backup = c.string(.backup)
+        guard rows.filter(\.selected).count == 1 else {
+            throw DecodingError.dataCorruptedError(forKey: .rows, in: c, debugDescription: "one bus is the one shown")
+        }
     }
+
+    func open(at now: Date) -> Compare? {
+        var left = self
+        left.rows = rows.filter { $0.isOpen(at: now) }
+        return left.rows.count > 1 || reset != nil || backup != nil ? left : nil
+    }
+
+    var offeredReset: String? { rows.contains { $0.recommended && !$0.selected } ? nil : reset }
+
+    var stop: String? {
+        let stops = Set(rows.map(\.bus.stop))
+        return stops.count == 1 ? stops.first : nil
+    }
+
+    var walk: String? {
+        let walks = Set(rows.map(\.walkText))
+        return stop != nil && walks.count == 1 ? walks.first ?? nil : nil
+    }
+
+    func nextChange(after now: Date) -> Date? { rows.compactMap(\.leaveAt).filter { $0 > now }.min() }
 }
 
-struct BusComparison: View {
-    let answer: NextAnswer
-    let now: Date
-    @Binding var comparing: Trip?
+extension NextAnswer {
+    var comparisonKey: String { card?.compare?.trip ?? dest?.label ?? "" }
+    var saidDetail: String { card?.primaryDetail ?? detail }
+    var choseBus: Bool { card?.compare?.rows.contains { $0.selected && !$0.recommended } ?? false }
+}
 
-    struct Trip: Equatable {
-        let destination: String?
-        let classAt: String?
-    }
+struct CompareButton: View {
+    let choice: String?
+    var expanded: Bool?
+    let action: () -> Void
 
     var body: some View {
-        if let rows = answer.card?.alternatives.available(at: now), !rows.isEmpty {
-            let trip = Trip(destination: answer.dest?.label, classAt: answer.timing?.classAt)
-            let expanded = comparing == trip
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    comparing = expanded ? nil : trip
-                } label: {
+        Button(action: action) {
+            HStack {
+                ViewThatFits(in: .horizontal) {
                     HStack {
-                        Text(L("Compare buses"))
+                        Text(L("Compare buses")).lineLimit(1)
                         Spacer()
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down").accessibilityHidden(true)
+                        chosen.lineLimit(1)
                     }
-                    .frame(maxWidth: .infinity)
-                    #if os(iOS)
-                        .frame(minHeight: 32)
-                    #endif
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Compare buses"))
+                        chosen
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("compareBuses")
-                if expanded {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                        if index > 0 { Divider() }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(row.leave).fontWeight(.semibold)
-                            Text(row.route).foregroundStyle(.secondary)
-                            Text(row.arrive).foregroundStyle(row.late ? Color.red : Color.primary)
-                        }
-                        .font(.callout)
+                Image(systemName: expanded.map { $0 ? "chevron.up" : "chevron.down" } ?? "chevron.right").accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity)
+            #if os(iOS)
+                .frame(minHeight: 32)
+            #endif
+        }
+        .buttonStyle(.bordered)
+        .padding(.top, 8)
+        .accessibilityIdentifier("compareBuses")
+    }
+
+    @ViewBuilder private var chosen: some View {
+        if let choice { Text(choice).font(.footnote).foregroundStyle(Color.secondary) }
+    }
+}
+
+struct BusRows: View {
+    let compare: Compare
+    let now: Date
+    let busy: Bool
+    let choose: (StepTarget?) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            heads
+            ForEach(compare.rows) { row in
+                Button {
+                    if !row.selected, row.isOpen(at: ServerClock.now) { choose(row.to) }
+                } label: {
+                    cells(row)
                         .monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("busAlternative")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 10)
+                        .background(
+                            row.selected ? Color.brand.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .accessibilityLabel(spoken(row))
+                .accessibilityAddTraits(row.selected ? .isSelected : [])
+                .accessibilityIdentifier("busRow")
+                .id(row.id)
+            }
+            if let reset = compare.offeredReset {
+                Button(reset) { choose(nil) }
+                    .buttonStyle(.bordered)
+                    .disabled(busy)
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("recommendedBus")
+            }
+            if let backup = compare.backup {
+                Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var stacked: Bool {
+        #if os(watchOS)
+            true
+        #else
+            typeSize.isAccessibilitySize
+        #endif
+    }
+
+    private func spoken(_ row: BusRow) -> String {
+        let bus = row.bus.paid ? L("Public bus %@, fare applies", row.bus.svc) : L("Bus %@", row.bus.svc)
+        let parts = [
+            row.label, "\(L("Leave")) \(row.leaveText(at: now))", "\(bus) \(row.bus.board)", row.bus.stop,
+            row.arrive.map { "\(L("Arrive")) \($0)" }, row.slack, row.walkText, row.onward,
+        ]
+        return spokenTimes(parts.compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var heads: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let walk = compare.walk { Text(walk).font(.footnote) }
+            if !stacked {
+                HStack(alignment: .bottom, spacing: 8) {
+                    column(.leading) { Text(L("Leave")) }
+                    column(.leading) { Text(compare.stop ?? "") }
+                    column(.trailing) { Text(L("Arrive")) }
+                }
+                .font(.caption)
+                .accessibilityHidden(true)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+    }
+
+    private func details(_ row: BusRow) -> String {
+        let stop = stacked || compare.stop != nil ? nil : row.bus.stop
+        return [stop, compare.walk == nil ? row.walkText : nil, row.onward].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder private func cells(_ row: BusRow) -> some View {
+        let leaves = row.leaveText(at: now)
+        VStack(alignment: .leading, spacing: 4) {
+            if stacked {
+                label(row)
+                Text("\(L("Leave")) \(leaves)").font(.headline)
+                HStack(spacing: 6) {
+                    BusBadge(svc: row.bus.svc, color: row.bus.color, paid: row.bus.paid)
+                    Text(row.bus.board).fontWeight(.semibold)
+                }
+                Text(row.bus.stop).font(.footnote).foregroundStyle(.secondary)
+                Text([row.arrive.map { "\(L("Arrive")) \($0)" }, row.slack].compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote)
+                    .foregroundStyle(row.late ? Color.bad : .primary)
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    column(.leading) {
+                        Text(leaves).font(.headline)
+                        label(row)
+                    }
+                    column(.leading) {
+                        HStack(spacing: 6) {
+                            BusBadge(svc: row.bus.svc, color: row.bus.color, paid: row.bus.paid)
+                            Text(row.bus.board).font(.headline)
+                        }
+                    }
+                    column(.trailing) {
+                        Text(row.arrive ?? "").font(.headline)
+                        if let slack = row.slack { Text(slack).font(.caption).foregroundStyle(row.late ? Color.bad : .secondary) }
                     }
                 }
             }
-            .padding(.top, 8)
+            if !details(row).isEmpty { Text(details(row)).font(.footnote).foregroundStyle(.secondary) }
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func label(_ row: BusRow) -> some View {
+        Text(row.label).font(.caption.weight(row.selected ? .semibold : .regular))
+            .foregroundStyle(row.selected ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.secondary))
+    }
+
+    private func column(_ side: HorizontalAlignment, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: side, spacing: 2) {
+            content()
+        }
+        .multilineTextAlignment(side == .trailing ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: side, vertical: .top))
     }
 }
+
+#if !os(macOS)
+    struct CompareSheet: View {
+        let key: String
+        let answer: NextAnswer?
+        let busy: Bool
+        let choose: (StepTarget?, String) -> Void
+        @State private var held: Compare?
+        @Environment(\.dismiss) private var dismiss
+
+        private func current(at now: Date) -> Compare? {
+            guard let answer, answer.comparisonKey == key, !answer.isPast(at: now) else { return nil }
+            return answer.card?.compare?.open(at: now)
+        }
+
+        var body: some View {
+            NavigationStack {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let now = ServerClock.now
+                    let live = current(at: now)
+                    ScrollViewReader { scroller in
+                        ScrollView {
+                            if let compare = live ?? held {
+                                BusRows(compare: compare, now: now, busy: busy || live == nil) { to in
+                                    guard let trip = compare.trip else { return }
+                                    dismiss()
+                                    choose(to, trip)
+                                }
+                                #if os(iOS)
+                                    .padding(.horizontal, 10)
+                                    .padding(.bottom, 20)
+                                #endif
+                                .onAppear {
+                                    if let shown = compare.rows.first(where: \.selected) { scroller.scrollTo(shown.id, anchor: .center) }
+                                }
+                            }
+                        }
+                    }
+                    .onChange(of: live, initial: true) { _, live in
+                        if let live { held = live } else { dismiss() }
+                    }
+                }
+                .navigationTitle(L("Compare buses"))
+                .navigationBarTitleDisplayMode(.inline)
+                #if os(iOS)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L("Close")) { dismiss() }.accessibilityIdentifier("compareClose")
+                        }
+                    }
+                #endif
+            }
+        }
+    }
+
+    extension View {
+        func compareSheet(_ key: Binding<String?>, @ViewBuilder content: @escaping (String) -> some View) -> some View {
+            sheet(isPresented: Binding(get: { key.wrappedValue != nil }, set: { if !$0 { key.wrappedValue = nil } })) {
+                if let key = key.wrappedValue { content(key) }
+            }
+        }
+    }
+#endif

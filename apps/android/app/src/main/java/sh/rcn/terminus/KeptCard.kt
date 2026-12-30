@@ -6,6 +6,9 @@ import java.time.temporal.ChronoUnit
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.isOld
 
+internal val NextAnswer.choseBus: Boolean
+    get() = card?.compare?.shown?.recommended == false
+
 internal fun NextAnswer.journeyStatus(): Int? {
     val journey = card?.journey
     return when {
@@ -44,18 +47,6 @@ object KeptCard {
     fun notRefreshed(answer: NextAnswer?, error: String?): Boolean = isFailure(error) || answer?.refreshFailed == true
 
     fun isFailure(error: String?): Boolean = error != null && error != UPDATING
-
-    fun comparesBackup(answer: NextAnswer): Boolean = answer.card?.alternatives?.any { it.times?.backup == true } == true
-
-    fun comparisonBackup(answer: NextAnswer): String? {
-        val card = answer.card ?: return null
-        if (comparesBackup(answer) || card.phase == "riding" || card.phase == "arrived") return null
-        val journey = card.journey ?: return card.goNow
-        return journey.text.backup?.takeIf { journey.bus != null }
-    }
-
-    fun alternatives(answer: NextAnswer, now: Long): List<BusAlternative> =
-        answer.card?.alternatives.orEmpty().filter { it.leaveAtMs > now }
 
     fun tripOverAt(answer: NextAnswer): Long? {
         val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }
@@ -119,8 +110,7 @@ object KeptCard {
                     journey = null,
                     goNow = null,
                     upcoming = null,
-                    step = null,
-                    alternatives = emptyList(),
+                    compare = null,
                 ),
         )
 

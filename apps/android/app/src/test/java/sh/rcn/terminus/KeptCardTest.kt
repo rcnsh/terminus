@@ -53,7 +53,7 @@ class KeptCardTest {
             assertEquals(name, answer.card!!.heading, card.heading)
             assertEquals(name, answer.card.actions, card.actions)
             assertEquals(name, "", aged.detail)
-            assertEquals(name, emptyList<BusAlternative>(), card.alternatives)
+            assertNull(name, card.compare)
             val current =
                 listOf(
                     aged.timingText,

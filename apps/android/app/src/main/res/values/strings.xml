@@ -5,11 +5,6 @@
     <string name="compare_board_at">Board at %1$s</string>
     <string name="compare_board">Board</string>
     <string name="compare_arrive">Arrive</string>
-    <string name="compare_earlier">Earlier</string>
-    <string name="compare_selected">Selected</string>
-    <string name="compare_reset">Use recommended bus</string>
-    <string name="compare_recommended">Recommended</string>
-    <string name="compare_later">Later</string>
     <string name="compare_transfer">%1$s at %2$s</string>
     <string name="compare_now">Now</string>
     <string name="close">Close</string>

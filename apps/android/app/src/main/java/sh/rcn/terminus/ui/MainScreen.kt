@@ -110,6 +110,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
 import java.time.ZoneId
@@ -159,11 +160,10 @@ internal fun MainScreen(
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val minute = minutely()
+    val sending = vm.sending.collectAsStateWithLifecycle()
     val now = ServerClock.now()
     val date = OfflineDay.sgtDate(now)
-    var closingComparison by remember(held.generation, held.target, held.paired) { mutableStateOf<UiState?>(null) }
-    val visible = closingComparison ?: held
-    val state = remember(visible, date, minute) { visible.withoutEarlierDay(now) }
+    val state = remember(held, date, minute) { held.withoutEarlierDay(now) }
     LaunchedEffect(date, minute) { vm.dayEnded() }
     val shownCard = state.answer ?: state.fadingCard
     val old = oldNow(shownCard)
@@ -333,14 +333,9 @@ internal fun MainScreen(
                                         old,
                                         failed = failed,
                                         vm::signal,
-                                        state.signalling,
+                                        target = state.target,
+                                        sending = sending,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
-                                        onStep = { step, target, hiding ->
-                                            val pending = vm.step(step, target)
-                                            closingComparison = state.copy(signalling = true, pendingStep = pending)
-                                            hiding.invokeOnCompletion { closingComparison = null }
-                                        },
-                                        pending = state.stepPreview,
                                         coming = shownCard.takeIf { leaving },
                                     )
                                 }

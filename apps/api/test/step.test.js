@@ -4,9 +4,8 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { cookieFor, phoneOn, send } from './_caller.mjs';
-import { writeDayRow } from '../src/answer/triprow.ts';
 import { Trip } from '../src/push/tripdo.ts';
-import { loadDay, updateTrip } from '../src/answer/trip.ts';
+import { leaveOf, loadDay, updateTrip } from '../src/answer/trip.ts';
 import { STEP } from '../src/config.ts';
 import { findTarget, stepFrom, stepsPastLeave, targetOf } from '../src/answer/step.ts';
 import { cardFor } from '../src/answer/card.ts';
@@ -52,60 +51,107 @@ async function setup(profile = PROFILE, byStop = FEED) {
 
 const ms = (iso) => Date.parse(iso);
 
-test('requested step previews use the current departures and do not commit a choice', async () => {
+const others = (a) => a.card.compare?.rows.filter((row) => !row.selected) ?? [];
+const sides = (a) => {
+  const { rows } = a.card.compare;
+  const at = rows.findIndex((row) => row.selected);
+  return { earlier: rows.slice(0, at), later: rows.slice(at + 1) };
+};
+const shown = (a) => a.card.compare.rows.find((row) => row.selected);
+const best = (a) => a.card.compare.rows.filter((row) => row.recommended);
+const boards = (a) => a.card.compare.rows.map((row) => row.journey.bus.board);
+
+test('the list draws every bus from the journey its choice then shows, and looking does not choose', async () => {
   const { phone, next, step } = await setup();
-  const original = await next(phone);
-  assert.equal(original.card.step.previews, undefined);
-  const { card } = await next(phone, '?previews=1');
-  for (const row of card.alternatives) {
-    const preview = card.step.previews[row.times.earlier ? 'earlier' : 'later'];
-    assert.equal(preview.leaveAt, row.leaveAt);
-    assert.deepEqual(preview.journey.bus, row.times.bus);
-    assert.equal(preview.journey.arrive, row.times.arrive);
-    assert.equal(preview.journey.slack, row.times.slack);
-    assert.equal(preview.journey.backup, null);
-  }
+  const a = await next(phone);
+  const { trip, rows, choice, reset } = a.card.compare;
+  assert.equal(trip, FIRST);
+  assert.deepEqual([choice, reset], [null, null]);
+  assert.deepEqual(shown(a).journey, a.card.journey);
+  assert.equal(shown(a).recommended, true);
+  assert.equal(shown(a).to, null);
+  assert.equal(rows.filter((row) => row.selected).length, 1);
+  assert.deepEqual(
+    rows.map((row) => row.leaveAt),
+    rows.map((row) => row.leaveAt).sort(),
+  );
   assert.equal((await next(phone)).card.step.moved, false);
-  const picked = await (await step(phone, card.step.trip, card.step.earlier, null, '?previews=1')).json();
-  assert.equal(picked.card.journey.boardAt, card.step.previews.earlier.journey.boardAt);
-  assert.ok(picked.card.step.previews.recommended.journey.bus);
+  for (const row of [sides(a).earlier.at(-1), sides(a).later[0]]) {
+    const picked = await (await step(phone, trip, row.to)).json();
+    const { backup: _was, backupText: _said, ...journey } = picked.card.journey;
+    const { backup, backupText, ...offered } = row.journey;
+    assert.deepEqual(journey, offered);
+    assert.deepEqual([backup, backupText], [null, null]);
+    assert.equal(picked.leave.at, row.leaveAt);
+    assert.equal(picked.card.late, row.late);
+    assert.equal(shown(picked).label, 'Selected');
+    assert.equal(best(picked)[0].to, null);
+    assert.equal(best(picked)[0].label, 'Recommended');
+  }
 });
 
-test('a stale alternative carries its own status even on a live card', async () => {
+test('a stale row carries its own status even on a live card', async () => {
   const { phone, next } = await setup();
   const answer = await next(phone);
   assert.equal(answer.quality, 'live');
-  const earlier = { ...answer.card.step.earlier, at: answer.card.alternatives[0].leaveAt, arrive: answer.leave.arrive, stale: true };
-  const option = { ...answer, comparisons: { earlier: { ...earlier, stop: 'PGP', stopCode: 'PGP' }, later: null } };
-  const card = cardFor(option, false, { key: FIRST, phase: 'idle' }, null, Date.parse(answer.asOf), true);
-  assert.equal(card.step.previews.earlier.stale, true);
-  assert.equal(card.step.previews.earlier.journey.live, false);
+  const row = sides(answer).earlier.at(-1);
+  const old = { ...answer.leave, ...row.to, at: row.leaveAt, stop: 'PGP', stopCode: 'PGP', bus: 'old', stale: true };
+  const choices = { rows: [old], shown: 'best', recommended: 'best' };
+  const card = cardFor({ ...answer, choices }, false, { key: FIRST, phase: 'idle' }, null, Date.parse(answer.asOf));
+  assert.equal(card.compare.rows[0].stale, true);
+  assert.equal(card.compare.rows[0].journey.live, false);
+  assert.equal(card.compare.rows[1].stale, false);
+});
+
+test('a choice still counts as one, and can be undone, once its bus is the recommended one', async () => {
+  const { phone, next } = await setup();
+  const answer = await next(phone);
+  const compareWith = (moved, trip = {}) => {
+    const steps = { trip: FIRST, earlier: null, later: null, moved };
+    const choices = { rows: [], shown: 'same', recommended: 'same' };
+    const view = { key: FIRST, phase: 'idle', ...trip };
+    return cardFor({ ...answer, steps, choices }, false, view, null, Date.parse(answer.asOf)).compare;
+  };
+  const { rows, choice, reset } = compareWith(true);
+  assert.deepEqual([rows[0].label, rows[0].recommended, rows[0].to], ['Recommended', true, null]);
+  assert.deepEqual([choice, reset], ['Your choice', 'Use recommendation']);
+  for (const other of [compareWith(false), compareWith(true, { gone: true })]) assert.ok(!other?.choice && !other?.reset);
+});
+
+test('a chosen bus with only a walk to go back to is still the chosen one', async () => {
+  const { phone, next } = await setup();
+  const answer = await next(phone);
+  const steps = { trip: FIRST, earlier: null, later: null, moved: true };
+  const choices = { rows: [], shown: null, recommended: null };
+  const nowMs = Date.parse(answer.leave.at) + 1000;
+  const { compare } = cardFor({ ...answer, steps, choices }, false, { key: FIRST, phase: 'heading' }, null, nowMs);
+  assert.deepEqual([compare.rows.length, shown({ card: { compare } }).label, compare.reset], [1, 'Selected', 'Use recommendation']);
+  const gone = cardFor({ ...answer, steps, choices }, false, { key: FIRST, phase: 'heading', gone: true }, null, nowMs).compare;
+  assert.ok(!gone?.reset, 'once it has gone there is nothing to choose');
 });
 
 test('the first D2 is the same backup even when its estimated boarding times differ', async () => {
   const { phone, next, clock } = await setup({ ...PROFILE, manual: [cls(465, 'UTOWN', 'GEA1000 @ UTown')] }, {});
   clock(ms('2026-08-26T22:00:00Z'));
   const { card } = await next(phone);
-  const early = card.alternatives[0].times;
-  assert.equal(early.bus.svc, 'D2');
-  assert.notEqual(early.bus.board, card.journey.backup.board);
-  assert.equal(early.backup, true);
+  const first = card.compare.rows[0].journey.bus;
+  assert.equal(first.svc, 'D2');
+  assert.notEqual(first.board, card.journey.backup.board);
+  assert.ok(card.journey.backupText);
+  assert.equal(card.compare.backup, null, 'already a row, so not said again');
 });
 
 test('comparing earlier and later departures leaves the recommendation, Today and reminders alone', async () => {
   const { env, phone, mac, next, call } = await setup();
   const a = await next(phone);
   assert.ok(a.card.step);
-  const [early, late] = a.card.alternatives;
-  assert.match(early.leave, /Leave earlier/);
-  assert.match(late.leave, /Leave later/);
-  assert.match(early.route, /PGP/);
-  assert.equal(early.times.earlier, true);
-  assert.equal(late.times.earlier, false);
-  assert.equal(early.times.bus.stop, 'PGP');
-  assert.ok(early.route.includes(early.times.bus.board));
-  assert.match(early.arrive, /early/);
-  assert.match(late.arrive, /early/);
+  const early = sides(a).earlier.at(-1);
+  const [late] = sides(a).later;
+  assert.equal(early.label, 'Earlier');
+  assert.equal(late.label, 'Later');
+  assert.equal(early.journey.bus.stop, 'PGP');
+  assert.match(early.journey.slack, /early/);
+  assert.match(late.journey.slack, /early/);
   assert.equal(late.late, false);
   const state = () => structuredClone([...env.TRIPS.instances.values()][0].storage._map.get('day'));
   const before = state();
@@ -116,10 +162,11 @@ test('comparing earlier and later departures leaves the recommendation, Today an
   const day = await (await call('/api/me/day', { token: phone })).json();
   assert.equal(day.items[0].leave.board, a.leave.board);
   const zh = await next(phone, '?lang=zh&h12=1');
-  assert.match(zh.card.alternatives[1].arrive, /早到/);
-  assert.match(zh.card.alternatives[1].times.slack, /早到/);
-  assert.ok(zh.card.alternatives[1].leave.includes(zh.card.alternatives[1].times.leave));
-  assert.match(zh.card.alternatives[0].leave, /出发/);
+  assert.match(sides(zh).later[0].journey.slack, /早到/);
+  assert.deepEqual(
+    [sides(zh).earlier[0], shown(zh), sides(zh).later[0]].map((row) => row.label),
+    ['较早', '推荐', '较晚'],
+  );
 });
 
 test('an alternative that changes across the road names both stops and the second bus', async () => {
@@ -132,16 +179,13 @@ test('an alternative that changes across the road names both stops and the secon
     ['', /cross the road/],
     ['?lang=zh', /过马路/],
   ]) {
-    const { route, times } = (await next(phone, query)).card.alternatives[0];
-    assert.match(times.onward, crossing);
-    assert.match(times.onward, /KR MRT.*Opp KR MRT/);
-    assert.match(route, crossing);
-    assert.match(route, /KR MRT.*Opp KR MRT/);
-    assert.match(route, /09:25/);
-    assert.match(route, /D2/);
-    const preview = (await next(phone, query + (query ? '&' : '?') + 'previews=1')).card.step.previews.earlier;
-    assert.match(preview.journey.change.changeText, crossing);
-    assert.equal(preview.journey.change.bus.stop, 'Opp KR MRT');
+    const [row] = (await next(phone, query)).card.compare.rows;
+    assert.match(row.onward, crossing);
+    assert.match(row.onward, /KR MRT.*Opp KR MRT/);
+    assert.match(row.onward, /09:25/);
+    assert.match(row.onward, /D2/);
+    assert.match(row.journey.change.changeText, crossing);
+    assert.equal(row.journey.change.bus.stop, 'Opp KR MRT');
   }
 });
 
@@ -149,7 +193,7 @@ test('a comparison expires at its own exact leave time, before the card goes sta
   const { phone, next, clock } = await setup();
   clock(T + 30 * MIN);
   const a = await next(phone);
-  const earlier = a.card.alternatives[0];
+  const [earlier] = a.card.compare.rows;
   assert.equal(earlier.leaveAt, '2026-08-27T01:30:40Z');
   assert.ok(ms(earlier.leaveAt) < ms(a.card.staleAt));
 });
@@ -162,7 +206,7 @@ test('a retained class bus cannot offer a later option more than twenty minutes 
     clock(T + minute * MIN + 250);
     const a = await next(phone);
     assert.equal(a.card.phase, 'heading');
-    assert.equal(a.card.alternatives, undefined);
+    assert.deepEqual(others(a), []);
     assert.equal(a.steps?.later ?? null, null);
   }
 });
@@ -175,33 +219,15 @@ test('CS2030 at COM 3 counts the final walk once when choosing the 10:06 arrival
   const a = await next(phone);
   assert.equal(a.card.journey.arrive, '09:54');
 
-  assert.match(a.card.alternatives[0].route, /Opp HSSML.*4 min walk/);
-  const zh = await next(phone, '?lang=zh');
-  assert.match(zh.card.alternatives[0].route, /Opp HSSML.*步行/);
-  assert.match(zh.card.alternatives[0].arrive, /10:06/);
-  assert.deepEqual(a.card.alternatives, [
-    {
-      leaveAt: '2026-08-27T01:59:40Z',
-      times: {
-        earlier: false,
-        backup: false,
-        leave: '09:59',
-        walk: '1 min walk',
-        bus: { svc: 'R2', color: '#34a853', stop: 'PGP', board: '10:01' },
-        onward: 'off at Opp HSSML · 4 min walk',
-        arrive: '10:06',
-        slack: '~6 min late',
-      },
-      leave: 'Leave later · 09:59',
-      route: 'R2 10:01 at PGP · off at Opp HSSML · 4 min walk',
-      arrive: 'Arrive 10:06 · ~6 min late',
-      late: true,
-    },
-  ]);
-  const preview = (await next(phone, '?previews=1')).card.step.previews.later;
-  assert.equal(preview.late, true);
-  assert.equal(preview.journey.arrive, '10:06');
-  assert.equal(preview.journey.walkEndText, '4 min walk');
+  const [row] = others(a);
+  assert.equal(others(a).length, 1);
+  assert.deepEqual(
+    [row.label, row.leaveAt, row.late, row.onward, row.to.board],
+    ['Later', '2026-08-27T01:59:40Z', true, 'off at Opp HSSML · 4 min walk', '2026-08-27T02:01:00Z'],
+  );
+  const { leave: at, walk, bus, arrive, slack, walkEndText } = row.journey;
+  assert.deepEqual([at, walk, bus.board, arrive, slack, walkEndText], ['09:59', '1 min', '10:01', '10:06', '~6 min late', '4 min walk']);
+  assert.match(others(await next(phone, '?lang=zh'))[0].onward, /Opp HSSML.*步行/);
   const choice = await (await step(mac, a.card.step.trip, a.card.step.later)).json();
   assert.equal(choice.card.journey.arrive, '10:06');
   assert.equal(choice.card.late, true);
@@ -209,227 +235,6 @@ test('CS2030 at COM 3 counts the final walk once when choosing the 10:06 arrival
   const day = await (await call('/api/me/day', { token: phone })).json();
   assert.equal(day.items[0].leave.arrive, choice.leave.arrive);
 });
-
-async function saveLegacyPlan(env, later, plan, key = FIRST) {
-  const day = { date: '2026-08-27', trips: {}, steps: { [key]: later }, plans: { [key]: plan } };
-  const storage = [...env.TRIPS.instances.values()][0].storage._map;
-  storage.set('day', day);
-  if (env.TRIP_ROWS === 'on') {
-    const user = env.DB._db.prepare('SELECT id FROM users').get().id;
-    const rev = (storage.get('row')?.rev ?? 0) + 1;
-    storage.set('row', { rev, owed: false });
-    assert.ok(await writeDayRow(env.DB, user, day, rev));
-  }
-}
-
-for (const change of ['expired', 'service', 'stop', 'earlier', 'later'])
-  test(`a replacement recommendation survives a legacy target: ${change}`, async () => {
-    const { env, phone, next, call } = await setup();
-    const a = await next(phone);
-    const later = a.steps.later;
-    const plan = { ...later, stopCode: later.stop, leave: later.board, arrive: '2026-08-27T02:06:00Z', located: true };
-    const target = { ...later };
-    if (change === 'expired') target.board = new Date(FROZEN_NOW - MIN).toISOString();
-    if (change === 'service') target.svc = 'A1';
-    if (change === 'stop') target.stop = 'COM3';
-    if (change === 'earlier') target.board = new Date(ms(later.board) + 10 * MIN).toISOString();
-    if (change === 'later') target.board = new Date(ms(later.board) - 5 * MIN).toISOString();
-    await saveLegacyPlan(env, target, plan);
-    const day = await (await call('/api/me/day', { token: phone })).json();
-    assert.equal(day.items[0].leave.board, plan.board);
-    assert.equal((await next(phone)).leave.board, plan.board);
-    assert.equal([...env.TRIPS.instances.values()][0].storage._map.get('day').plans[FIRST].board, plan.board);
-  });
-
-const atMinute = (min) => new Date(T + min * MIN).toISOString().replace('.000Z', 'Z');
-
-for (const first of ['Today', 'Now'])
-  for (const { reason, now, target, saved, arrivals, board, remindAt } of [
-    { reason: 'a vanished choice', now: 30, target: 50, saved: 55, arrivals: [10, 25], board: 40, remindAt: '2026-08-27T01:29:40Z' },
-    {
-      reason: 'an independent recommendation',
-      now: 31,
-      target: 35,
-      saved: 40,
-      arrivals: [15, 20],
-      board: 40,
-      remindAt: '2026-08-27T01:29:40Z',
-    },
-    { reason: 'an expired choice', now: 51, target: 50, saved: 65, arrivals: [6, 14], board: 57, remindAt: null },
-  ])
-    test(`${first} opens first with ${reason} and a later D2 saved by the old app`, async () => {
-      const { env, phone, mac, next, call, clock } = await setup(PROFILE, {
-        PGP: [{ name: 'D2', arrivalTime: String(arrivals[0]), nextArrivalTime: String(arrivals[1]) }],
-      });
-      clock(T + now * MIN);
-      await next(phone);
-      const choice = { svc: 'D2', stop: 'PGP', board: atMinute(target) };
-      const plan = {
-        svc: 'D2',
-        stop: 'PGP',
-        stopCode: 'PGP',
-        alightCode: 'UTOWN',
-        located: true,
-        walkS: 300,
-        rideS: 570,
-        board: atMinute(saved),
-        leave: new Date(T + saved * MIN - 320_000).toISOString(),
-        arrive: new Date(T + saved * MIN + 570_000).toISOString(),
-      };
-      await saveLegacyPlan(env, choice, plan);
-      const today = async () => (await (await call('/api/me/day', { token: phone })).json()).items[0].leave.board;
-      const state = () => [...env.TRIPS.instances.values()][0].storage._map.get('day');
-      if (first === 'Today') assert.equal(await today(), atMinute(board));
-      const a = await next(mac);
-      assert.equal(a.leave.board, atMinute(board));
-      assert.equal(a.card.remindAt, remindAt);
-      assert.equal(await today(), atMinute(board));
-      if (saved === board) assert.equal(state().plans[FIRST].board, plan.board);
-      else assert.equal(state().steps[FIRST], undefined);
-    });
-
-for (const first of ['Today', 'Now'])
-  for (const [target, saved, arrival, located] of [
-    [50, 55, 10, true],
-    [34, 38, 5, true],
-    [50, 55, 4, false],
-  ])
-    test(`${first} keeps the saved D2 at ${saved} without a fix when the timetable walk is too short for the bus in ${arrival} minutes`, async () => {
-      const { env, phone, mac, next, clock, call } = await setup(
-        { ...PROFILE, homeWalkMin: 1 },
-        { PGP: [{ name: 'D2', arrivalTime: String(arrival), nextArrivalTime: '25' }] },
-      );
-      clock(T + 30 * MIN);
-      const proposed = await next(phone);
-      assert.equal(proposed.leave.board, atMinute(30 + arrival));
-      assert.equal(proposed.leave.walkS, 60);
-      const choice = { svc: 'D2', stop: 'PGP', board: atMinute(target) };
-      const walkS = 300;
-      const plan = {
-        ...choice,
-        stopCode: 'PGP',
-        alightCode: 'UTOWN',
-        ...(located ? { located: true } : {}),
-        walkS,
-        rideS: 570,
-        board: atMinute(saved),
-        leave: new Date(T + saved * MIN - (walkS + 20) * 1000).toISOString(),
-        arrive: atMinute(saved + 10),
-      };
-      await saveLegacyPlan(env, choice, plan);
-      const today = async () => (await (await call('/api/me/day', { token: mac })).json()).items[0].leave;
-      if (first === 'Today') assert.equal((await today()).board, plan.board);
-      const a = await next(mac);
-      assert.equal(a.leave.board, plan.board);
-      assert.equal(ms(a.card.remindAt), ms(plan.leave) - 5 * MIN);
-      assert.equal(a.card.goNow, null);
-      assert.equal(a.card.journey.backupText, null);
-      assert.equal(a.card.alternatives, undefined);
-      assert.equal((await today()).board, plan.board);
-      assert.equal([...env.TRIPS.instances.values()][0].storage._map.get('day').plans[FIRST].board, plan.board);
-    });
-
-for (const located of [true, false])
-  test(`a boarding-only fallback keeps the walk from UTown without a fresh fix (located: ${located})`, async () => {
-    const { env, phone, mac, next, clock } = await setup(PROFILE, { UTOWN: [{ name: 'D2', arrivalTime: '2', nextArrivalTime: '15' }] });
-    clock(T + 122 * MIN);
-    const fresh = await next(phone);
-    assert.equal(fresh.departsAt, atMinute(124));
-    const key = 'home:660';
-    const choice = { svc: 'D2', stop: 'UTOWN', board: atMinute(121) };
-    const plan = {
-      ...choice,
-      stopCode: 'UTOWN',
-      alightCode: 'PGP',
-      walkS: 300,
-      rideS: 570,
-      ...(located ? { located: true } : {}),
-      board: atMinute(127.5),
-      arrive: atMinute(137),
-    };
-    await saveLegacyPlan(env, choice, plan, key);
-    const a = await next(mac);
-    assert.equal(a.departsAt, plan.board);
-    assert.equal(a.bus.walkS, 300);
-    assert.equal(a.card.journey.backupText, null);
-    assert.equal([...env.TRIPS.instances.values()][0].storage._map.get('day').plans[key].board, plan.board);
-  });
-
-test('a retained R2 includes the walk from Opp HSSML to COM 3', async () => {
-  const feed = { PGP: [{ name: 'R2', arrivalTime: '10', nextArrivalTime: '22', passengers: 'low' }] };
-  const profile = { ...PROFILE, homeWalkMin: 1, walkPace: 'slow', manual: [cls(600, 'COM3', 'CS2030 @ COM 3')] };
-  const { env, phone, mac, next, clock } = await setup(profile, feed);
-  clock(T + 39 * MIN);
-  const a = await next(phone);
-  const choice = { svc: 'R2', stop: 'PGP', board: atMinute(44) };
-  const plan = {
-    ...choice,
-    stopCode: 'PGP',
-    alightCode: a.leave.offCode,
-    off: 'Opp HSSML',
-    walkS: 300,
-    rideS: 95,
-    walkOnS: 231,
-    located: true,
-    board: atMinute(49),
-    leave: '2026-08-27T01:43:40Z',
-    arrive: '2026-08-27T01:54:26Z',
-  };
-  await saveLegacyPlan(env, choice, plan, a.steps.trip);
-  const retained = await next(mac);
-  assert.equal(retained.leave.board, plan.board);
-  assert.equal(retained.arriveAt, '2026-08-27T01:50:35Z');
-  assert.match(retained.card.journey.arriveStop, /09:50/);
-  assert.match(retained.card.journey.walkEndText, /4 min/);
-  assert.match(retained.card.journey.arrive, /09:54/);
-  assert.equal(retained.card.goNow, null);
-});
-
-test('an independently ranked D2 survives a nearby legacy target', async () => {
-  const feed = { PGP: [{ name: 'D2', arrivalTime: '10', nextArrivalTime: '25' }] };
-  const { env, phone, mac, next, call, clock } = await setup(PROFILE, feed);
-  clock(T + 30 * MIN);
-  await next(phone, '?lat=1.291765&lon=103.780419');
-  const a = await next(mac);
-  const plan = [...env.TRIPS.instances.values()][0].storage._map.get('day').plans[FIRST];
-  assert.ok(plan.alternatives);
-  assert.equal(plan.board, atMinute(40));
-  await saveLegacyPlan(env, { svc: 'D2', stop: 'PGP', board: atMinute(39) }, plan);
-  feed.PGP = [{ name: 'D2', arrivalTime: '15', nextArrivalTime: '20' }];
-  clock(T + 31 * MIN);
-  const day = await (await call('/api/me/day', { token: mac })).json();
-  assert.equal(day.items[0].leave.board, plan.board);
-  const reopened = await next(mac);
-  assert.equal(reopened.leave.board, plan.board);
-  assert.equal(reopened.card.remindAt, a.card.remindAt);
-});
-
-test('old targets and their saved plans cannot pin a later bus on reopening or in Today', async () => {
-  const { env, phone, next, call } = await setup();
-  const a = await next(phone);
-  const later = a.steps.later;
-  const plan = { ...later, stopCode: later.stop, leave: later.board, arrive: '2026-08-27T02:06:00Z', located: true };
-  await saveLegacyPlan(env, later, plan);
-  assert.equal((await next(phone)).leave.board, a.leave.board);
-  assert.equal((await (await call('/api/me/day', { token: phone })).json()).items[0].leave.board, a.leave.board);
-});
-
-for (const path of ['/api/me/next', '/api/me/day']) {
-  test(`an ignored old choice cannot return at its leave time after reading ${path} without a location`, async () => {
-    const { env, phone, next, call, clock } = await setup();
-    clock(T + 10 * MIN);
-    await next(phone);
-    const old = { svc: 'D2', stop: 'PGP', board: '2026-08-27T01:24:00Z' };
-    const plan = { ...old, stopCode: old.stop, leave: '2026-08-27T01:19:00Z', arrive: '2026-08-27T01:34:00Z', located: true };
-    await saveLegacyPlan(env, old, plan);
-    assert.equal((await call(path, { token: phone })).status, 200);
-    clock(T + 20 * MIN);
-    const a = await next(phone);
-    assert.notEqual(a.leave.board, old.board);
-    assert.equal(a.card.phase, 'idle');
-    assert.equal((await (await call('/api/me/day', { token: phone })).json()).items[0].leave.board, a.leave.board);
-  });
-}
 
 test('a class card offers both steps, and "Later bus" moves every device to the bus after', async () => {
   const { phone, mac, next, step } = await setup();
@@ -446,7 +251,7 @@ test('a class card offers both steps, and "Later bus" moves every device to the 
   const b = await res.json();
   assert.equal(b.card.step.moved, true);
   assert.notEqual(b.card.remindAt, a.card.remindAt);
-  assert.ok(b.card.alternatives.some((row) => row.times.recommended));
+  assert.equal(best(b).length, 1);
   assert.equal(b.leave.board, a.card.step.later.board);
   assert.ok(ms(b.leave.at) > ms(a.leave.at), 'leave later');
   assert.ok(ms(b.leave.arrive) >= ms(a.leave.arrive), 'never there sooner');
@@ -555,17 +360,17 @@ test('an updated card recomputes comparisons, with no earlier option once headin
   const a = await next(phone);
   clock(ms(a.leave.at) - 4 * 60_000);
   const due = await next(phone);
-  assert.notDeepEqual(due.card.alternatives, a.card.alternatives);
+  assert.notDeepEqual(due.card.compare, a.card.compare);
   clock(ms(due.leave.at) + 30_000);
   const b = await next(phone);
   assert.equal(b.card.phase, 'heading');
-  assert.equal(b.card.alternatives.length, 1);
-  assert.match(b.card.alternatives[0].leave, /Leave later/);
+  assert.deepEqual(sides(b).earlier, []);
+  assert.ok(sides(b).later.length > 0);
   const { svc, stopCode, board } = b.leave;
   clock(ms(board) + ASSUME_MS + 60_000);
   const d = await next(phone, onRideQuery(svc, stopCode, 'UTOWN', rideLength(svc, stopCode, 'UTOWN') - 300));
   assert.equal(d.card.phase, 'riding');
-  assert.equal(d.card.alternatives, undefined);
+  assert.equal(d.card.compare, null);
 });
 
 test("Today's leave-by for the class follows the bus stepped to", async () => {
@@ -589,20 +394,8 @@ test('a kept plan compares the real leave time of the next bus even when it reac
   const heading = await at(36, 4);
   assert.equal(heading.card.phase, 'heading');
   assert.equal(heading.leave.board, due.leave.board);
-  assert.equal(due.card.alternatives[0].leave, 'Leave later · 09:49');
-  assert.deepEqual(heading.card.alternatives, due.card.alternatives);
-});
-
-test('a plan already under way on an old client keeps its bus', async () => {
-  const { env, phone, next, clock } = await setup();
-  await next(phone);
-  const later = { svc: 'D2', stop: 'PGP', board: '2026-08-27T01:55:00Z' };
-  const plan = { ...later, stopCode: later.stop, leave: '2026-08-27T01:49:40Z', arrive: '2026-08-27T02:04:20Z', located: true };
-  await saveLegacyPlan(env, later, plan);
-  clock(T + 52 * MIN);
-  const a = await next(phone);
-  assert.equal(a.leave.board, later.board);
-  assert.equal(a.card.phase, 'heading');
+  assert.equal(others(due)[0].journey.leave, '09:49');
+  assert.deepEqual(others(heading), others(due));
 });
 
 const leave = (svc, stop, at, board, arrive) => ({
@@ -680,7 +473,9 @@ test("a plan kept past its leave-by offers the answer's bus as the later one, un
   const iso = (t) => new Date(t).toISOString();
   const plan = { svc: 'A2', stop: 'PGP', stopCode: 'PGP', board: iso(T + 6 * MIN), leave: iso(T), arrive: iso(T + 15 * MIN) };
   const answer = leave('A2', 'UTown', T + 2 * MIN, T + 14 * MIN, T + 20 * MIN);
-  const past = (l, nowMs = T + MIN) => stepsPastLeave(plan, { departure: l, earlier: null, later: null }, 'k', nowMs, null).steps;
+  const step = { trip: 'k', target: null };
+  const past = (l, nowMs = T + MIN) =>
+    stepsPastLeave(plan, { rows: [{ ...l, bus: 'b' }], shown: 'b', recommended: 'b' }, step, nowMs, null).steps;
   assert.deepEqual(past(answer), { trip: 'k', earlier: null, later: targetOf(answer), moved: false });
   assert.equal(past(answer, T - MIN), null, 'before its leave-by: none');
   assert.equal(past(answer, T + 6 * MIN), null, 'once its bus is due, you may be on it: none');
@@ -689,7 +484,36 @@ test("a plan kept past its leave-by offers the answer's bus as the later one, un
   const hour = leave('D1', 'KR-MRT', T + 60 * MIN, T + 65 * MIN, T + 80 * MIN);
   assert.deepEqual(past(hour).later, targetOf(hour));
   assert.equal(past({ ...hour, at: iso(T + 60 * MIN + 1000) }), null);
-  assert.equal(past({ ...answer, svc: null }), null, 'a walk: none');
+  assert.equal(stepsPastLeave(plan, undefined, step, T + MIN, null).steps, null, 'a walk: none');
+  const chosen = { trip: 'k', target: targetOf(leaveOf(plan)) };
+  const back = { steps: { trip: 'k', earlier: null, later: null, moved: true }, choices: { rows: [], shown: null, recommended: null } };
+  assert.deepEqual(stepsPastLeave(plan, undefined, chosen, T + MIN, null), back, 'a walk instead of a chosen bus: the way back');
+  assert.deepEqual(stepsPastLeave(plan, undefined, chosen, T - MIN, null), back, 'a chosen bus is one before its leave-by too');
+  const { leave: _leave, ...boarding } = plan;
+  assert.deepEqual(stepsPastLeave(boarding, undefined, chosen, T - MIN, null), back, 'and when you are at its stop');
+  assert.equal(stepsPastLeave(boarding, undefined, step, T - MIN, null).steps, null, 'at its stop with nothing chosen: none');
+  assert.equal(stepsPastLeave(plan, undefined, chosen, T + 6 * MIN, null).steps, null, 'once a chosen bus is due: none');
+});
+
+test('a chosen bus the feed loses before its leave-by is still a choice, and can be undone', async () => {
+  const q = `?${NEAR_COM3}`;
+  const first = (i, code) => 313 + i * 137 + code.charCodeAt(0) * 31;
+  const { phone, next, step, move } = await slidingFeed('UTOWN', first, 0);
+  const a = await next(phone, q);
+  const { to } = a.card.compare.rows.find((r) => r.to?.svc === 'D2' && r.to.stop === 'UHC-OPP');
+  await step(phone, a.card.compare.trip, to, null, q);
+  let kept = 0;
+  for (let min = 1; min < 12; min++) {
+    move(min);
+    const b = await next(phone, q);
+    assert.equal(b.leave.svc, 'D2');
+    kept += b.leave.stale ? 1 : 0;
+    const { choice, reset } = b.card.compare;
+    assert.deepEqual([shown(b).label, choice, reset], ['Selected', 'Your choice', 'Use recommendation'], `at ${min}`);
+  }
+  assert.ok(kept, 'the plan was kept without the feed');
+  const back = await (await step(phone, a.card.compare.trip, null, null, q)).json();
+  assert.equal(back.card.compare.choice, null);
 });
 
 test('a step write clears the plan for that trip only', async () => {
@@ -698,14 +522,10 @@ test('a step write clears the plan for that trip only', async () => {
   await updateTrip(env, 'u1', { plans: { [FIRST]: plan, other: plan }, basis: { [FIRST]: 0, other: 0 } }, FROZEN_NOW);
   const to = { svc: 'D2', stop: 'PGP', board: '2026-08-27T01:50:00Z' };
   const day = await updateTrip(env, 'u1', { steps: { [FIRST]: to } }, FROZEN_NOW);
-  assert.deepEqual(day.steps, { [FIRST]: { ...to, selected: true } });
+  assert.deepEqual(day.steps, { [FIRST]: to });
   assert.deepEqual(Object.keys(day.plans), ['other']);
   await updateTrip(env, 'u2', { steps: { [FIRST]: to } }, FROZEN_NOW);
-  assert.deepEqual(
-    (await loadDay(env, 'u2', FROZEN_NOW)).steps,
-    { [FIRST]: { ...to, selected: true } },
-    'only steps today is still a day to load',
-  );
+  assert.deepEqual((await loadDay(env, 'u2', FROZEN_NOW)).steps, { [FIRST]: to }, 'only steps today is still a day to load');
   assert.deepEqual((await updateTrip(env, 'u1', { steps: { [FIRST]: null } }, FROZEN_NOW)).steps, {}, '"Best bus": no step kept');
 });
 
@@ -730,10 +550,10 @@ test('a step sent with a place out by more than 200 m is answered as if it had n
 test('choosing a bus to a room keeps its destination and the onward walk separate from the stop', async () => {
   const { phone, next, step } = await setup();
   const room = await next(phone, '?to=COM1-02-01');
-  const later = room.card.alternatives.find((row) => !row.times.earlier);
+  const [later] = sides(room).later;
   const chosen = await (await step(phone, room.card.step.trip, room.card.step.later)).json();
   assert.deepEqual(chosen.dest, room.dest);
-  assert.equal(chosen.card.journey.arrive, later.times.arrive);
+  assert.equal(chosen.card.journey.arrive, later.journey.arrive);
   assert.equal((await next(phone, '?to=COM1-02-01')).leave.board, chosen.leave.board);
   assert.equal((await next(phone, '?to=COM3')).card.step.moved, false);
 });
@@ -775,7 +595,7 @@ test('a full set of choices refuses a new trip explicitly and makes room when a 
   const day = await loadDay(env, user, T + MIN);
   assert.equal(Object.keys(day.steps).length, STEP.maxTrips);
   assert.equal(day.steps['to:stop0'], undefined);
-  assert.deepEqual(day.steps[FIRST], { ...current, selected: true });
+  assert.deepEqual(day.steps[FIRST], current);
 });
 
 test('the live headline uses the selected evening bus while the original one is still running', async () => {
@@ -800,59 +620,46 @@ test('the comparison keeps the same departures when selecting a non-adjacent bus
     ],
   });
   clock(T + 34 * MIN + 10_000);
-  const query = '?previews=1';
-  const first = await next(phone, query);
-  const rows = (a) => a.card.step.options;
-  const times = (a) => [a.card.journey.bus.board, ...rows(a).map((r) => r.times.bus.board)].sort();
-  const before = times(first);
+  const first = await next(phone);
+  const before = boards(first);
   assert.equal(first.card.phase, 'due');
   assert.ok(before.includes('09:55'), before.join(', '));
-  assert.equal((await next(phone)).card.step.options, undefined);
-  const choice = first.card.step.options.find((r) => r.times.bus.board === '09:55');
-  assert.equal(choice.preview.journey.arrive, choice.times.arrive);
-  assert.equal(choice.preview.late, true);
-  const pick = async (target) => (await step(phone, FIRST, target, null, query)).json();
-  const picked = await pick(choice.target);
+  const choice = others(first).find((row) => row.journey.bus.board === '09:55');
+  assert.equal(choice.late, true);
+  const pick = async (target) => (await step(phone, FIRST, target)).json();
+  const picked = await pick(choice.to);
   assert.equal(picked.card.phase, 'idle');
-  assert.equal(picked.card.journey.boardAt, choice.preview.journey.boardAt);
-  assert.deepEqual(times(picked), before);
-  assert.deepEqual(times(await next(phone, query)), before);
-  const best = rows(picked).filter((r) => r.times.recommended);
-  assert.equal(best.length, 1);
-  assert.equal(best[0].times.backup, true);
-  assert.equal(best[0].times.bus.board, first.card.journey.bus.board);
-  const middle = await pick(picked.card.step.earlier);
-  assert.deepEqual(times(middle), before);
-  assert.deepEqual(times(await pick(null)), before);
+  assert.equal(picked.card.journey.boardAt, choice.journey.boardAt);
+  assert.deepEqual(boards(picked), before);
+  assert.deepEqual(boards(await next(phone)), before);
+  assert.equal(best(picked).length, 1);
+  assert.equal(best(picked)[0].journey.bus.board, first.card.journey.bus.board);
+  assert.equal(picked.card.compare.backup, null, 'the backup is the recommended row');
+  assert.deepEqual(boards(await pick(picked.card.step.earlier)), before);
+  assert.deepEqual(boards(await pick(best(picked)[0].to)), before);
 });
 
 test('the first and last rows keep the same chronological list on a long timetable', async () => {
   const { phone, next, step } = await setup();
-  const query = '?previews=1';
-  const first = await next(phone, query);
-  const choices = (a) => a.card.step.options;
-  const boards = (a) => [a.card.journey.boardAt, ...choices(a).map((row) => row.target.board)].sort();
-  const before = boards(first);
-  for (const row of choices(first)) {
-    const target = row.target;
-    const picked = await (await step(phone, FIRST, target, null, query)).json();
-    assert.deepEqual(boards(picked), before);
-    assert.equal(picked.card.journey.boardAt, target.board);
-    assert.equal(choices(picked).filter((r) => r.times.recommended).length, 1);
+  const first = await next(phone);
+  for (const row of others(first)) {
+    const picked = await (await step(phone, FIRST, row.to)).json();
+    assert.deepEqual(boards(picked), boards(first));
+    assert.equal(picked.card.journey.boardAt, row.to.board);
+    assert.equal(best(picked).length, 1);
   }
 });
 
 test('the comparison includes the full run of eligible buses on each side', async () => {
-  for (const suffix of ['', '&place=clb']) {
+  for (const query of ['', '?place=clb']) {
     const { phone, next, step } = await setup();
-    const query = '?previews=1' + suffix;
     const first = await next(phone, query);
     for (const direction of ['earlier', 'later']) {
       let current = first;
       for (let i = 0; i < 50 && current.card.step[direction]; i++) {
         const target = current.card.step[direction];
         assert.ok(
-          first.card.step.options.some((r) => r.target.board === target.board && r.target.svc === target.svc),
+          others(first).some((r) => r.to.board === target.board && r.to.svc === target.svc),
           target.board,
         );
         current = await (await step(phone, first.card.step.trip, target, null, query)).json();
@@ -864,41 +671,38 @@ test('the comparison includes the full run of eligible buses on each side', asyn
 test('choosing the first bus after opening keeps the offered headway window', async () => {
   const { phone, next, clock, step } = await setup({ ...PROFILE, manual: [cls(465, 'UTOWN', 'G @ UTown')] }, {});
   clock(ms('2026-08-26T22:00:00Z'));
-  const q = '?previews=1';
-  const first = await next(phone, q);
-  const list = (card) => [card.journey.bus.board, ...card.step.options.map((r) => r.times.bus.board)].sort();
-  const row = first.card.step.options[0];
-  const picked = await (await step(phone, first.card.step.trip, row.target, null, q)).json();
-  assert.equal(picked.card.journey.arrive, row.times.arrive);
-  assert.deepEqual(list(picked.card), list(first.card));
-  assert.deepEqual(list((await next(phone, q)).card), list(first.card));
+  const first = await next(phone);
+  const [row] = first.card.compare.rows;
+  const picked = await (await step(phone, first.card.step.trip, row.to)).json();
+  assert.equal(picked.card.journey.arrive, row.journey.arrive);
+  assert.deepEqual(boards(picked), boards(first));
+  assert.deepEqual(boards(await next(phone)), boards(first));
 });
 
 test('a favourite keeps the same estimated recommendation in the list', async () => {
   const { phone, next, step } = await setup(PROFILE, {});
-  const q = '?previews=1&place=clb';
+  const q = '?place=clb';
   const { card } = await next(phone, q);
   const picked = await (await step(phone, card.step.trip, card.step.later, null, q)).json();
-  const best = picked.card.step.options.find((r) => r.times.recommended);
-  assert.equal(best.times.bus.board, card.journey.bus.board);
-  assert.equal(best.times.arrive, card.journey.arrive);
+  assert.equal(best(picked)[0].journey.bus.board, card.journey.bus.board);
+  assert.equal(best(picked)[0].journey.arrive, card.journey.arrive);
 });
 
 test('a retained departure keeps the catchable later buses within the class limit', async () => {
   const { phone, next, clock } = await setup();
-  const q = '?previews=1';
-  const first = await next(phone, q);
+  const first = await next(phone);
   let current;
   for (const delta of [-60, -1, 10, 40, 120, 240]) {
     clock(ms(first.leave.at) + delta * 1000);
-    current = await next(phone, q);
+    current = await next(phone);
   }
   assert.equal(current.card.phase, 'heading');
-  assert.ok(current.card.step.options?.length > 1);
-  for (const row of current.card.step.options) {
-    assert.ok(!row.times.earlier && ms(row.leaveAt) > ms(current.asOf));
-    assert.ok(ms(row.target.board) > ms(current.leave.board));
-    assert.ok(!row.late || Number(row.times.slack.match(/\d+/)?.[0]) <= 20);
+  assert.deepEqual(sides(current).earlier, []);
+  assert.ok(others(current).length > 1);
+  for (const row of others(current)) {
+    assert.ok(ms(row.leaveAt) > ms(current.asOf));
+    assert.ok(ms(row.to.board) > ms(current.leave.board));
+    assert.ok(!row.late || Number(row.journey.slack.match(/\d+/)?.[0]) <= 20);
   }
 });
 
@@ -918,74 +722,127 @@ async function runningFeed() {
 
 test('an earlier choice keeps the next catchable bus and recommendation when heading out', async () => {
   const { phone, next, step, at } = await runningFeed();
-  const q = '?previews=1';
   at(T);
-  const first = await next(phone, q);
-  const early = first.card.step.options.find((row) => row.times.bus.board === '09:16');
-  const picked = await (await step(phone, FIRST, early.target, null, q)).json();
+  const first = await next(phone);
+  const early = others(first).find((row) => row.journey.bus.board === '09:16');
+  const picked = await (await step(phone, FIRST, early.to)).json();
   at(ms(picked.leave.at) - 1000);
-  const before = await next(phone, q);
+  const before = await next(phone);
   at(ms(picked.leave.at) + 5000);
-  const after = await next(phone, q);
+  const after = await next(phone);
   assert.equal(after.card.phase, 'heading');
   assert.equal(after.card.journey.boardAt, picked.card.journey.boardAt);
   assert.equal(after.card.step.later.board, before.card.step.later.board);
   assert.equal(after.card.step.moved, true);
-  const list = (a) => a.card.step.options.map((r) => [r.target.board, r.times.recommended]);
+  const list = (a) => sides(a).later.map((r) => [r.leaveAt, r.recommended]);
   assert.deepEqual(list(after), list(before));
-  const caught = await (await step(phone, FIRST, after.card.step.later, null, q)).json();
+  const caught = await (await step(phone, FIRST, after.card.step.later)).json();
   assert.equal(caught.card.journey.bus.board, '09:21');
 });
 
 test('a lapsed choice does not mark a different retained bus as selected', async () => {
   const { phone, next, step, at } = await runningFeed();
-  const q = '?previews=1';
   at(T);
-  const { card } = await next(phone, q);
-  const early = card.step.options.find((row) => row.times.bus.board === '09:16');
-  await step(phone, FIRST, early.target, null, q);
+  const { card } = await next(phone);
+  const early = card.compare.rows.find((row) => row.journey.bus.board === '09:16');
+  await step(phone, FIRST, early.to);
   let current;
   for (const minute of [0, 11, 16, 17, 20, 25, 30, 33, 35]) {
     at(T + minute * MIN + 5000);
-    current = await next(phone, q);
+    current = await next(phone);
   }
   assert.equal(current.card.phase, 'heading');
   assert.equal(current.card.journey.boardAt, new Date(T + 40 * MIN).toISOString().replace('.000Z', 'Z'));
   assert.equal(current.card.step.moved, false);
-  assert.ok(current.card.step.options.every((row) => !row.times.recommended));
+  assert.deepEqual(best(current), [shown(current)]);
 });
 
 test('a rider choosing a bus at PGP can reopen and return to the recommendation while waiting', async () => {
   const { phone, next, step, at } = await runningFeed();
   const location = '?lat=1.2918&lon=103.7803';
-  const q = location + '&previews=1';
   at(T + 20 * MIN);
-  const first = await next(phone, q);
-  const earlier = first.card.step.options.find((r) => r.times.bus.board === '09:40');
-  const picked = await (await step(phone, FIRST, earlier.target, null, q)).json();
+  const first = await next(phone, location);
+  const earlier = others(first).find((r) => r.journey.bus.board === '09:40');
+  const picked = await (await step(phone, FIRST, earlier.to, null, location)).json();
   assert.equal(picked.card.phase, 'waiting');
-  assert.equal(picked.card.step?.moved, true);
-  assert.equal((await next(phone, location)).card.step, null);
-  const reopened = await next(phone, q);
-  assert.equal(reopened.card.step.options.find((r) => r.times.recommended).times.bus.board, first.card.journey.bus.board);
-  const reset = await (await step(phone, FIRST, null, null, q)).json();
+  const reopened = await next(phone, location);
+  assert.equal(reopened.card.step, null, 'installed apps still hide the steps at the stop');
+  assert.equal(shown(reopened).label, 'Selected');
+  assert.equal(best(reopened)[0].journey.bus.board, first.card.journey.bus.board);
+  const reset = await (await step(phone, FIRST, best(reopened)[0].to, null, location)).json();
   assert.equal(reset.card.journey.boardAt, first.card.journey.boardAt);
 });
 
-for (const expired of [false, true])
-  test(`a full set of legacy records cannot block a choice or lose a saved fallback (expired: ${expired})`, async () => {
-    const { phone, next, env, step } = await setup();
-    const { later } = (await next(phone)).card.step;
-    const user = env.DB._db.prepare('SELECT id FROM users').get().id;
-    const legacy = { ...later, board: atMinute(expired ? -2 : 30) };
-    const plan = { ...legacy, stopCode: legacy.stop, board: atMinute(40), leave: atMinute(35), arrive: atMinute(50) };
-    await saveLegacyPlan(env, legacy, plan);
-    const day = [...env.TRIPS.instances.values()][0].storage._map.get('day');
-    for (let i = 1; i < STEP.maxTrips; i++) day.steps['to:stop' + i] = later;
-    const res = await step(phone, 'place:clb', later);
-    assert.equal(res.status, 200);
-    const saved = await loadDay(env, user, T);
-    assert.equal(saved.steps['place:clb'].selected, true);
-    assert.deepEqual(saved.steps[FIRST], legacy);
-    assert.deepEqual(saved.plans[FIRST], plan);
-  });
+test('a chosen bus can be put back once the recommended one has left the list', async () => {
+  const { phone, next, step, at } = await runningFeed();
+  at(T);
+  const a = await next(phone);
+  assert.deepEqual([a.card.compare.choice, a.card.compare.reset], [null, null]);
+  const picked = await (await step(phone, FIRST, sides(a).earlier[0].to)).json();
+  assert.deepEqual([picked.card.compare.choice, picked.card.compare.reset], ['Your choice', 'Use recommendation']);
+  const zh = await next(phone, '?lang=zh');
+  assert.deepEqual([zh.card.compare.choice, zh.card.compare.reset], ['你的选择', '采用推荐']);
+  const back = await (await step(phone, FIRST, null)).json();
+  assert.deepEqual([back.card.compare.choice, back.card.compare.reset], [null, null]);
+  assert.equal(shown(back).recommended, true);
+});
+
+async function slidingFeed(to, first, at) {
+  const feed = {};
+  const slide = (nowMs) => {
+    for (const code of ['COM3', 'COM2', 'UTOWN', 'CLB', 'LT13', 'LT13-OPP', 'AS5', 'BIZ2', 'HSSML-OPP', 'UHC-OPP', 'YIH', 'YIH-OPP'])
+      feed[code] = ['D2', 'R2', 'D1', 'A1', 'A2', 'K'].map((name, i) => {
+        const eta = (((first(i, code) - (nowMs - T) / 1000) % 900) + 900) % 900 || 900;
+        return { name, nextArrivals: [{ eta_s: eta }, { eta_s: eta + 900 }] };
+      });
+  };
+  const s = await setup({ home: { stops: ['PGP'] }, manual: [cls(600, to, 'X @ Y')], places: [{ key: 'p', label: 'P', to }] }, feed);
+  const move = (min) => {
+    slide(T + min * MIN);
+    s.clock(T + min * MIN);
+  };
+  move(at);
+  return { ...s, move };
+}
+
+const NEAR_COM3 = 'lat=1.2944&lon=103.775';
+
+test('a chosen bus stays when a walk becomes the best way, and can be put back', async () => {
+  for (const q of [`?${NEAR_COM3}`, `?${NEAR_COM3}&place=p`]) {
+    const { phone, next, step, move } = await slidingFeed('CLB', (i) => 240 + i * 97, 20);
+    const a = await next(phone, q);
+    const { trip } = a.card.compare;
+    const { to } = sides(a).later.find((r) => r.to.svc === 'R2' && Date.parse(r.leaveAt) < Date.parse(r.to.board));
+    const picked = await (await step(phone, trip, to, null, q)).json();
+    let walked = false;
+    for (const min of [21, 22, 23, 24]) {
+      move(min);
+      const b = await next(phone, q);
+      if (Date.parse(shown(b).leaveAt) <= T + min * MIN) break;
+      assert.equal(b.leave.svc, picked.leave.svc, `${q} at ${min}`);
+      assert.equal(shown(b).label, 'Selected');
+      assert.equal(b.card.compare.reset, 'Use recommendation');
+      walked ||= best(b).length === 0;
+    }
+    assert.ok(walked, `${q}: a walk was the best way`);
+    const back = await (await step(phone, trip, null, null, q)).json();
+    assert.ok(!back.steps?.moved);
+    assert.ok(!back.leave?.svc && back.card.journey.bus == null, 'back to the walk');
+  }
+});
+
+test('past its leave-by a chosen bus is never called the recommended one', async () => {
+  const q = `?${NEAR_COM3}`;
+  const first = (i, code) => 130 + i * 137 + code.charCodeAt(0) * 31;
+  const { phone, next, step, move } = await slidingFeed('UTOWN', first, 25);
+  const a = await next(phone, q);
+  const to = others(a).find((r) => r.to?.svc === 'R2' && r.to.stop === 'HSSML-OPP').to;
+  const picked = await (await step(phone, a.card.compare.trip, to, null, q)).json();
+  const leaves = (Date.parse(picked.leave.at) - T) / MIN;
+  for (const min of [leaves - 0.5, leaves + 0.1, leaves + 0.5]) {
+    move(min);
+    const b = await next(phone, q);
+    assert.equal(b.leave.svc, 'R2');
+    assert.deepEqual([shown(b).label, shown(b).recommended, b.card.compare.reset], ['Selected', false, 'Use recommendation'], `at ${min}`);
+  }
+});

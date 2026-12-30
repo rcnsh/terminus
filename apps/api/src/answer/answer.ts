@@ -118,7 +118,7 @@ export async function answerFor(
   const walk = wholeWalk(graph, input, originStop ?? fallbackStop);
   const walkAllS = walk?.s ?? null;
   const walkEndS = walk?.endS ?? endWalkFromS(input);
-  const { primaryDetail, ...answer } = buildAnswer({
+  const { primaryDetail, ...built } = buildAnswer({
     options,
     noRoute: !transfers.routes.length && cands.every((c) => !c.legs.length),
     alt,
@@ -134,6 +134,7 @@ export async function answerFor(
     arrivals,
     nowMs,
   });
+  const answer: Answer = built;
   const walking = answer.departsAt == null && answer.arriveAt != null;
   const leaveInput: LeaveInput = {
     options,
@@ -152,7 +153,7 @@ export async function answerFor(
   if (boarding) answer.boarding = boarding;
   if (input.step) {
     Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
-    if (answer.comparisons && primaryDetail) answer.comparisons.primaryDetail = primaryDetail;
+    if (primaryDetail) answer.primaryDetail = primaryDetail;
   }
   Object.assign(answer, splitWindow(answer.leave));
 
@@ -167,7 +168,7 @@ export function withSteps(
   step: NonNullable<ResolveInput['step']>,
   walking: boolean,
   nowMs: number,
-): Pick<Answer, 'steps' | 'comparisons' | 'leave'> {
+): Pick<Answer, 'steps' | 'choices' | 'leave'> {
   const firstMs = answer.departsAt ? Date.parse(answer.departsAt) : nowMs;
   const lastArriveMs = f.arriveBy ? latestArrival(f.arriveBy.atMs) : null;
   const until = lastArriveMs ?? Math.max(firstMs, nowMs) + STEP.laterMaxS * 1000 + STEP_WALK_MS;
@@ -177,11 +178,11 @@ export function withSteps(
   const leave = answer.leave && !f.arriveBy && headline ? { ...answer.leave, bus: headline.bus } : answer.leave;
   const own = leave ? (leave.svc ? leave : null) : headline;
   const result = stepFrom({ ...step, own, all, lastArriveMs, nowMs });
-  if (!('comparisons' in result)) return result;
+  if (!result.steps) return result;
   const alt = answer.altBus && pickAlt(f.options);
   const alternate = alt ? departureOf(all, alt) : null;
-  const { steps, comparisons, selected } = result;
-  const options = { steps, comparisons: { ...comparisons, headline, alternate } };
+  const { steps, choices, selected } = result;
+  const options = { steps, choices: { ...choices, headline: headline?.bus ?? null, alternate: alternate?.bus ?? null } };
   if (!selected) return options;
   const { bus: _bus, ...picked } = selected;
   if (f.arriveBy && picked.endWalkS && picked.arrive) {

@@ -191,7 +191,7 @@ class LiveService : Service() {
                 card?.phase == "waiting" && card.journey?.boardAtMs != null -> card.journey?.boardAtMs
                 card?.phase == "waiting" && answer.isClassPlan -> null
                 answer.isClassPlan -> answer.leaveAtMs
-                card?.step?.moved == true -> card.journey?.boardAtMs
+                answer.choseBus -> card?.journey?.boardAtMs
                 else -> answer.departsAtMs?.takeIf { answer.quality != "unknown" }
             }
         }
@@ -270,7 +270,7 @@ class LiveService : Service() {
             }
             val leave = answer.leaveText(now).takeIf { !old }
             val title = if (answer.arrived) answer.label else answer.title
-            val detail = if (card?.step?.moved == true) card.journey?.text?.arrive else answer.detail
+            val detail = if (answer.choseBus) card?.journey?.text?.arrive else answer.detail
             return Words(title, text(leave ?: detail), lines(unchecked, leave, detail), countdownAt)
         }
     }

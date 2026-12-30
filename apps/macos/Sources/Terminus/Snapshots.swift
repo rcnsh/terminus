@@ -317,6 +317,10 @@
                 else { continue }
                 let view = Popover(model: showing(a, at: now), startShown: true).environment(\.fixedNow, now)
                 writeBoth(view, hosted: name.hasPrefix("golden-class"), to: dir, as: name)
+                if name == "golden-class", let compare = a.card?.compare?.open(at: now) {
+                    let rows = BusRows(compare: compare, now: now, busy: false) { _ in }.frame(width: 332).padding(14)
+                    writeBoth(rows, hosted: true, to: dir, as: "golden-class-buses")
+                }
             }
         }
 
@@ -534,7 +538,9 @@
                  "leave":{"at":"\(iso(1020))","estimated":false,"svc":"D2","stop":"PGP","board":"\(iso(1260))","arrive":"\(iso(1920))"},
                  "card":{"kind":"class","heading":"Next class · CS2030 @ COM1","crowd":"Crowding: low","leaveBy":"Leave by 9:41","catch":"Catch the 9:45 D2 at PGP","arrive":"Arrive 9:56 · 4 min early","goNow":"Or go now: D2 at 9:29 · arrive 9:40",
                          "actions":[{"id":"skipped","label":"Not going","trip":"2:600:COM3"},{"id":"away","label":"Not on campus today","trip":"2:600:COM3"}],
-                         "alternatives":[{"leaveAt":"\(iso(1380))","leave":"Leave later · 9:47","route":"D2 9:51 at PGP","arrive":"Arrive 10:02 · ~2 min late","late":true}]},
+                         "compare":{"trip":"2:600:COM3","rows":[
+                          {"label":"Recommended","selected":true,"recommended":true,"leaveAt":"\(iso(1020))","journey":{"leave":"9:41","arrive":"9:56","slack":"4 min early","bus":{"svc":"D2","stop":"PGP","board":"9:45"}}},
+                          {"label":"Later","to":{"svc":"D2","stop":"PGP","board":"\(iso(1620))"},"leaveAt":"\(iso(1380))","late":true,"journey":{"leave":"9:47","arrive":"10:02","slack":"2 min late","bus":{"svc":"D2","stop":"PGP","board":"9:51"}}}]}},
                  "arrivals":[{"svc":"D2","crowd":"low"}],
                  "quality":"live","asOf":"2026-09-29T01:24:00Z","mode":"trip","dest":{"to":"COM3","label":"CS2030 @ COM1","why":"class"},
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"deck","label":"The Deck"}]}

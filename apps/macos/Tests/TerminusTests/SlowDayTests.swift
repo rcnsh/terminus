@@ -248,6 +248,26 @@ extension TokenStoreTests {
         #expect(shown(again) == "")
     }
 
+    @MainActor @Test func aFavouriteAskedForBeforeAChoiceDoesNotReplaceItsReply() async throws {
+        let (next, step, home) = ("/api/me/next", "/api/me/step", Target.place(key: "home"))
+        let card = { (label: String) in #"{"label":"\#(label)","mode":"trip","places":[]}"# }
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.hold(next)
+        app.target = home
+        let asked = Task { await app.refresh() }
+        await until(within: 5) { FakeServer.waiting(next) == 1 }
+        FakeServer.answer(step, to: FakeServer.token, with: card("NEW BUS"))
+        app.choose(nil, trip: "place:home")
+        await until(within: 5) { !app.signalling }
+        #expect(app.answers[home]?.label == "NEW BUS")
+        FakeServer.releaseFirst(next, saying: card("OLD BUS"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.answers[home]?.label == "NEW BUS")
+        FakeServer.release(next)
+        _ = await asked.value
+    }
+
     @MainActor @Test func tripsSkippedForTheDayComeBackWithTheUndo() async throws {
         let signal = "/api/me/signal"
         let app = await today("abc")

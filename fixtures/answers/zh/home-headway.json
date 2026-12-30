@@ -137,6 +137,63 @@
     ],
     "upcoming": null,
     "step": null,
+    "compare": {
+      "trip": "home:540",
+      "rows": [
+        {
+          "label": "推荐",
+          "to": null,
+          "selected": true,
+          "recommended": true,
+          "leaveAt": null,
+          "late": false,
+          "stale": false,
+          "onward": null,
+          "journey": {
+            "leave": null,
+            "walk": null,
+            "bus": {
+              "svc": "R1",
+              "color": "#f57c1f",
+              "stop": "UTown",
+              "board": "约 09:06"
+            },
+            "boardAt": "2026-08-27T01:06:30Z",
+            "ride": "10 分钟",
+            "off": null,
+            "to": "家",
+            "toStop": "PGP",
+            "arrive": "约 09:16",
+            "walkEnd": null,
+            "arriveStop": "约 09:16",
+            "slack": null,
+            "live": false,
+            "backup": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "UTown",
+              "board": "约 09:06"
+            },
+            "why": null,
+            "change": null,
+            "title": "回家",
+            "place": "家",
+            "byText": null,
+            "walkText": null,
+            "rideText": "乘车 10 分钟",
+            "walkEndText": null,
+            "arriveText": "约 09:16 到达",
+            "arriveWhere": "在 PGP",
+            "backupText": "或在 UTown 搭约 09:06 的 D2",
+            "summary": "在 UTown 搭约 09:06 的 R1"
+          }
+        }
+      ],
+      "choice": null,
+      "reset": null,
+      "backup": "或在 UTown 搭约 09:06 的 D2"
+    },
+    "primaryDetail": "UTown · 就在这里 · 约 15 分钟到家 · 估计",
     "title": "R1 · 约 09:06",
     "heading": "回家",
     "remindAt": null

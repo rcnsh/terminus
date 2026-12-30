@@ -99,10 +99,10 @@ struct Header: View {
             } else if let problem {
                 out.status = (.red, problem, problem)
             }
-        } else if !model.showNearby, !resting, let a, a.hasLiveTime, let at = a.departure {
+        } else if !model.showNearby, !resting, let a, a.hasLiveTime, let at = a.shownDeparture {
             let guess = a.card?.quality != nil || !a.saysLive(at: now)
             out.status = (
-                dotColor(a.quality, failed: failed), sure(Self.countdown(to: at, now: now, minutes: guess)),
+                dotColor(a.shownQuality, failed: failed), sure(Self.countdown(to: at, now: now, minutes: guess)),
                 sure(Self.countdown(to: at, now: now, minutes: true))
             )
         } else if !resting, let text = status(a) {

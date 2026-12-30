@@ -7,6 +7,7 @@ struct NowScreen: View {
     @State private var band: CGFloat = 160
     @State private var down: CGFloat = 0
     @State private var clock: CGFloat = 0
+    @State private var comparing: String?
 
     private var locationNotice: String {
         guard model.view == .nearby else { return L("Use your location to find your nearest stop.") }
@@ -38,7 +39,7 @@ struct NowScreen: View {
                                 Text(e).font(.footnote).foregroundStyle(Color.warn).padding(.top, 6)
                             }
                             Color.clear.frame(height: 1).id("ground")
-                            CardGround(shows: shows, now: now).padding(.top, 4)
+                            CardGround(shows: shows, now: now) { comparing = $0 }.padding(.top, 4)
                         }
                         if Locator.shared.undecided {
                             Text(locationNotice).font(.footnote).foregroundStyle(.secondary).padding(.top, 14)
@@ -87,6 +88,9 @@ struct NowScreen: View {
                     }
                 #endif
             }
+        }
+        .compareSheet($comparing) {
+            CompareSheet(key: $0, answer: model.answer, busy: model.signalling) { model.choose($0, trip: $1) }
         }
     }
 
@@ -214,21 +218,16 @@ struct SkyPill: View {
 }
 
 struct CardGround: View {
-    @State private var comparing: BusComparison.Trip?
-
-    @ViewBuilder private func comparison(_ answer: NextAnswer) -> some View {
-        if let rows = answer.card?.alternatives, !rows.isEmpty {
-            let dates = rows.compactMap { $0.deadline?.addingTimeInterval(-ServerClock.skew) }
-            TimelineView(.explicit([Date.distantPast] + dates)) { context in
-                let displayTime = max(ServerClock.now, context.date.addingTimeInterval(ServerClock.skew))
-                BusComparison(answer: answer, now: displayTime, comparing: $comparing)
-            }
-        }
-    }
-
     let shows: NowShows
     let now: Date
+    let compare: (String) -> Void
     @Environment(WatchModel.self) private var model
+
+    @ViewBuilder private func comparison(_ a: NextAnswer) -> some View {
+        if let list = a.card?.compare?.open(at: now) {
+            CompareButton(choice: list.choice) { compare(a.comparisonKey) }.disabled(model.signalling)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -245,7 +244,7 @@ struct CardGround: View {
                 }
             case .journey(let a, let j):
                 Steps(answer: a, journey: j, now: now).padding(.top, 4)
-                if let backup = j.backupText {
+                if a.card?.compare == nil, let backup = j.backupText {
                     Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(Color.muted)
                 }
                 Small(answer: a, quality: j.bus != nil && !j.live)
@@ -266,7 +265,7 @@ struct CardGround: View {
                 Directions(answer: a)
             case .plain(let a, let old):
                 if !old {
-                    if !a.detail.isEmpty { Text(a.detail).font(.footnote) }
+                    if !a.saidDetail.isEmpty { Text(a.saidDetail).font(.footnote) }
                     if let leave = a.leaveText(now: now) { Text(leave).font(.body.weight(.semibold)) }
                     let pills = [
                         (a.card?.ride == nil ? a.timing?.text : nil).map { ($0, timingColor(a.timing?.status)) },

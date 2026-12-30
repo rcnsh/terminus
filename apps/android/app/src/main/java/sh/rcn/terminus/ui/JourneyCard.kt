@@ -66,18 +66,30 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
                 }
             }
         }
-    Steps(answer, journey, now, KeptCard.standing(answer, now).live(journey), lead)
+    val face = if (answer.card?.compare != null) journey.withoutBackup() else journey
+    Steps(
+        face,
+        now,
+        KeptCard.standing(answer, now).live(journey),
+        JourneyText.leaveIn(answer, journey, now),
+        JourneyText.leaveTime(answer, journey, now),
+        listOfNotNull(JourneyText.by(answer, journey, now), journey.slack).joinToString(" · "),
+        answer.leaveLate,
+        answer.journeyStatus(),
+        answer.card?.crowd?.takeUnless { answer.isClassPlan },
+        lead,
+    )
 }
 
+internal fun Journey.withoutBackup(): Journey = copy(backup = null, text = text.copy(backup = null))
+
 @Composable
-private fun JourneyTiming(answer: NextAnswer, journey: Journey, now: Long) {
+private fun JourneyTiming(timing: String, late: Boolean, status: Int?, crowd: String?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val timing = listOfNotNull(JourneyText.by(answer, journey, now), journey.slack).joinToString(" · ")
-    val colour = if (answer.leaveLate) MaterialTheme.colorScheme.error else muted
-    val status = answer.journeyStatus()
+    val colour = if (late) MaterialTheme.colorScheme.error else muted
     val badges: @Composable () -> Unit = {
         status?.let { Pill(stringResource(it), if (it == R.string.journey_live) goodColor() else muted) }
-        if (!answer.isClassPlan) answer.card?.crowd?.let { Pill(it, muted) }
+        crowd?.let { Pill(it, muted) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 310.dp * LocalDensity.current.fontScale
@@ -92,12 +104,23 @@ private fun JourneyTiming(answer: NextAnswer, journey: Journey, now: Long) {
 }
 
 @Composable
-private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean, lead: @Composable () -> Unit) {
+private fun Steps(
+    journey: Journey,
+    now: Long,
+    live: Boolean,
+    headline: String,
+    time: String?,
+    timing: String,
+    late: Boolean,
+    status: Int?,
+    crowd: String?,
+    lead: @Composable () -> Unit,
+) {
     SkyHead(lead = lead) {
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Text(journey.text.title, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        LeaveHead(answer, journey, now)
-        JourneyTiming(answer, journey, now)
+        LeaveHead(headline, time, late)
+        JourneyTiming(timing, late, status, crowd)
     }
     SkyGround(roadFor(journey, now, live))
     RoadLine(journey, now, live)
@@ -289,16 +312,14 @@ private fun RoadLine(journey: Journey, now: Long, live: Boolean) {
 }
 
 @Composable
-private fun LeaveHead(answer: NextAnswer, journey: Journey, now: Long) {
-    val text = JourneyText.leaveIn(answer, journey, now)
-    val time = JourneyText.leaveTime(answer, journey, now)
+private fun LeaveHead(text: String, time: String?, late: Boolean) {
     val c = MaterialTheme.colorScheme
     val accent = c.primary
     val head = buildAnnotatedString {
         append(text)
         val at = time?.let { text.indexOf(it) } ?: -1
         when {
-            answer.leaveLate -> {}
+            late -> {}
             at >= 0 -> addStyle(SpanStyle(color = accent), at, at + time!!.length)
             time == null -> addStyle(SpanStyle(color = accent), 0, text.length)
         }
@@ -309,7 +330,7 @@ private fun LeaveHead(answer: NextAnswer, journey: Journey, now: Long) {
         lineHeight = 38.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-0.5).sp,
-        color = if (answer.leaveLate) c.error else c.onSurface,
+        color = if (late) c.error else c.onSurface,
         modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
     )
 }

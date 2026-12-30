@@ -35,7 +35,7 @@ class SpokenTest {
     @Test
     fun selectingAnotherBusSpeaksTheChosenJourneyWithoutThePreviousRecommendation() {
         val a = golden("place")
-        val chosen = a.copy(card = a.card!!.copy(step = a.card.step!!.copy(moved = true), title = "D2 · 09:14"), detail = "D2 at 09:14")
+        val chosen = a.copy(card = a.card!!.copy(compare = a.card.compare!!.chosen(), title = "D2 · 09:14"), detail = "D2 at 09:14")
         val said = Spoken.summary(true, chosen, null, before(chosen), withComparison = true, clock = clock)
         assertFalse(said, said.contains("D2"))
         assertTrue(said, said.contains("09:09 A1") && said.contains("PGP") && said.contains("09:10"))
@@ -44,7 +44,7 @@ class SpokenTest {
     @Test
     fun theComparisonKeepsAnExpiredBackupOutOfTheSpokenCard() {
         val a = golden("room").copy(refreshFailed = true)
-        val now = a.card!!.alternatives.single().leaveAtMs
+        val now = a.card!!.compare!!.rows.first { it.journey.bus!!.svc == "A1" }.leaveAtMs!!
         val said = Spoken.summary(true, a, null, now, withComparison = true, clock = clock)
         assertFalse(said, said.contains("A1"))
         assertTrue(said, said.contains("PGP") && said.contains("LT3"))
@@ -191,7 +191,7 @@ class SpokenTest {
     @Test
     fun afterLeavingTheCountdownUsesTheSelectedBoardingTime() {
         val a = golden("place")
-        val chosen = a.copy(card = a.card!!.copy(step = a.card.step!!.copy(moved = true)), departsAtMs = a.departsAtMs!! - 120_000)
+        val chosen = a.copy(card = a.card!!.copy(compare = a.card.compare!!.chosen()), departsAtMs = a.departsAtMs!! - 120_000)
         assertEquals("Leaves in 5 minutes", Spoken.countdown(chosen, a.card.journey!!.boardAtMs!! - 300_000))
     }
 

@@ -16,7 +16,7 @@ struct NowView: View {
     @State private var scrolled: CGFloat = 0
     @State private var onScreen = false
     @State private var reporting = false
-    @State private var comparing: BusComparison.Trip?
+    @State private var comparing: String?
     @State private var goingLater = false
     @State private var pull = SkyPull()
     @State private var chipsWidth: CGFloat = 0
@@ -209,6 +209,12 @@ struct NowView: View {
         .timedCard { CardShown.of(app.leavingSkeleton ? nil : app.answer, now: ServerClock.now) }
         .sheet(isPresented: $reporting) { ReportSheet() }
         .sheet(isPresented: $goingLater) { GoLaterSheet() }
+        .compareSheet($comparing) {
+            CompareSheet(key: $0, answer: app.answer, busy: app.signalling) { app.choose($0, trip: $1) }
+                .presentationDetents(width == .narrow ? [.medium, .large] : [.large])
+                .presentationBackground(Color.page)
+                .centredSheet()
+        }
         .overlay(alignment: .top) { NoteView(text: app.note) }
     }
 
@@ -216,7 +222,7 @@ struct NowView: View {
 
     private var card: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            NowGround(comparing: $comparing, shows: NowShows.of(app, now: ServerClock.now), now: ServerClock.now)
+            NowGround(shows: NowShows.of(app, now: ServerClock.now), now: ServerClock.now) { comparing = $0 }
                 .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
         }
     }

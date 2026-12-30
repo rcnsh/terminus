@@ -129,14 +129,6 @@ export class Trip {
     if (u.user && (await this.storage.get<string>('userId')) !== u.user) await this.storage.put('userId', u.user);
     const fresh = (key: string) => typeof u.basis?.[key] === 'number' && tripRev(next, key) === u.basis[key];
     const plansIn = Object.entries(u.plans ?? {}).filter(([key]) => fresh(key));
-    for (const [key, plan] of Object.entries(u.retire ?? {})) {
-      if (!fresh(key) || !next.steps?.[key] || next.steps[key].selected || !next.plans?.[key] || Object.hasOwn(u.plans ?? {}, key))
-        continue;
-      delete next.steps[key];
-      if (plan) next.plans[key] = plan;
-      else delete next.plans[key];
-      changed = true;
-    }
     for (const { key, rec } of u.items ?? []) {
       if (rec && !(key in next.trips) && Object.keys(next.trips).length >= MAX_DAY_TRIPS) continue;
       if (rec) next.trips[key] = rec;
@@ -147,7 +139,6 @@ export class Trip {
     if (plansIn.length) {
       const plans = { ...next.plans };
       for (const [key, plan] of plansIn) {
-        if (next.steps && !next.steps[key]?.selected) delete next.steps[key];
         if (plan) plans[key] = plan;
         else delete plans[key];
         bump(next, key);
@@ -157,14 +148,14 @@ export class Trip {
     }
     for (const [key, step] of Object.entries(u.steps ?? {})) {
       const steps = { ...next.steps };
-      const selected = Object.keys(steps).filter((trip) => steps[trip].selected);
-      if (step && !steps[key]?.selected && selected.length >= STEP.maxTrips) {
-        const expired = selected.find((trip) => Date.parse(steps[trip].board) <= Date.now());
+      const chosen = Object.keys(steps);
+      if (step && !(key in steps) && chosen.length >= STEP.maxTrips) {
+        const expired = chosen.find((trip) => Date.parse(steps[trip].board) <= Date.now());
         if (!expired) continue;
         delete steps[expired];
         bump(next, expired);
       }
-      if (step) steps[key] = { ...step, selected: true };
+      if (step) steps[key] = step;
       else delete steps[key];
       next.steps = steps;
       if (next.plans?.[key]) {
@@ -275,7 +266,7 @@ export class Trip {
     const plans: Promise<unknown>[] = [];
     const revs = new Map<string, number>();
     const expected = (key: string) => revs.get(key) ?? tripRev(day, key);
-    const savePlan = (key: string, plan: Plan | null) => {
+    const savePlan = (key: string, plan: Plan) => {
       const p = this.state.blockConcurrencyWhile(async () => {
         if (await this.cleared()) return;
         revs.set(key, (await this.putPlan(date, key, plan, expected(key))) ?? expected(key));
@@ -299,7 +290,6 @@ export class Trip {
     if (stale) return soon;
     const tripKey = card?.key ?? null;
     const chosen = choicesOf(day, tripKey);
-    if (tripKey && revs.has(tripKey) && !day?.steps?.[tripKey]?.selected) chosen.step = JSON.stringify(null);
     let crossed = false;
     const note = (now: Pushed, sent: 'nudge' | 'live' | 'nothing') =>
       this.state.blockConcurrencyWhile(async () => {
@@ -497,12 +487,10 @@ export class Trip {
     }
   }
 
-  private async putPlan(date: string, key: string, plan: Plan | null, rev: number): Promise<number | null> {
+  private async putPlan(date: string, key: string, plan: Plan, rev: number): Promise<number | null> {
     const next = today(await this.storedDay(), date);
     if (tripRev(next, key) !== rev) return null;
-    if (next.steps && !next.steps[key]?.selected) delete next.steps[key];
-    if (plan) next.plans = newest({ ...next.plans, [key]: plan }, MAX_DAY_PLANS);
-    else if (next.plans) delete next.plans[key];
+    next.plans = newest({ ...next.plans, [key]: plan }, MAX_DAY_PLANS);
     const r = bump(next, key);
     await this.putDay(next);
     return r;

@@ -34,7 +34,7 @@ class LiveServiceTest {
         val a = golden("place")
         val chosen =
             a.copy(
-                card = a.card!!.copy(step = a.card.step!!.copy(moved = true)),
+                card = a.card!!.copy(compare = a.card.compare!!.chosen()),
                 departsAtMs = a.departsAtMs!! - 120_000,
                 detail = "Previous bus",
             )

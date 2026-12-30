@@ -64,17 +64,7 @@ import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import {
-  SIGNALS,
-  type TripRecord,
-  clearTrip,
-  dayRowCurrent,
-  dayState,
-  loadDay,
-  obsoleteChoices,
-  sgtDate,
-  updateTrip,
-} from '../answer/trip.ts';
+import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
@@ -523,12 +513,6 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
   'GET /api/me/day': async ({ url, env, ctx, nowMs, deps, db, session }) => {
     const profile = await ownProfile(db, session);
     const day = await tripDay(env, ctx, session.user.id, profile, session.day, nowMs);
-    const obsolete = obsoleteChoices(day, nowMs);
-    if (obsolete) {
-      ctx.waitUntil(
-        inBackground(() => updateTrip(env, session.user.id, obsolete, nowMs)).catch(() => console.error('old bus choices not cleared')),
-      );
-    }
     const { at: here, h12: clientH12 } = askOf(url);
     const h12 = hour12(clientH12, profile);
     const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, here, session.user.id);
@@ -546,7 +530,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const here = { ...asked, at: fixIn(body) ?? asked.at };
     const day = await loadDay(env, session.user.id, nowMs);
     if (kind === 'away' || kind === 'back') {
-      const { skipped, done } = dayState(day, nowMs);
+      const { skipped, done } = dayState(day);
       const items: { key: string; rec: TripRecord | null }[] =
         kind === 'away'
           ? classesOn(profile, nowMs)
@@ -595,7 +579,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
     const readable = onceReadable(env, session.user.id, changed, nowMs);
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
-    if (to && !rider.day?.steps?.[trip]?.selected) {
+    if (to && !rider.day?.steps?.[trip]) {
       await readable;
       return json({ error: 'too many bus choices today, reset another trip first' }, 409);
     }

@@ -153,7 +153,8 @@ struct Card: Decodable, Sendable {
     let ride: Ride?
     let gone: Bool
     let walkTo: WalkTo?
-    let alternatives: [BusAlternative]
+    let compare: Compare?
+    let primaryDetail: String?
     let fromNus: Bool
     let reasons: [String]?
 
@@ -162,7 +163,7 @@ struct Card: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, goNow, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, notice, upcoming
-        case title, heading, remindAt, journey, ride, gone, walkTo, alternatives, fromNus, reasons
+        case title, heading, remindAt, journey, ride, gone, walkTo, compare, primaryDetail, fromNus, reasons
     }
 
     init(from d: Decoder) throws {
@@ -197,7 +198,8 @@ struct Card: Decodable, Sendable {
         ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
         gone = c.bool(.gone) ?? false
         walkTo = try? c.decodeIfPresent(WalkTo.self, forKey: .walkTo)
-        alternatives = c.lenientList(BusAlternative.self, forKey: .alternatives) ?? []
+        compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
+        primaryDetail = c.string(.primaryDetail)
     }
 }
 

@@ -839,6 +839,41 @@ final class AppModel {
         }
     }
 
+    func choose(_ to: StepTarget?, trip: String) {
+        guard let token, !signalling else { return }
+        placed.stopFollowing()
+        signalling = true
+        error = nil
+        let (gen, mine) = (session, pressed())
+        let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
+        let loc = Locator.shared.known
+        Task {
+            defer { if gen == session { signalling = false } }
+            do {
+                let a = try await Api(token: token).step(
+                    trip: trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+                guard gen == session else { return }
+                if t == .plan {
+                    applyPlan(a, from: mine)
+                } else {
+                    todayState.replacedCard(for: t)
+                    answers[t] = a
+                    places = a.places
+                    fetchedAt = Date()
+                    answeredAt[key(t)] = Date()
+                }
+                await loadDay()
+            } catch {
+                guard gen == session else { return }
+                switch error {
+                case let e as ApiError where e.status == 401: rejected(token)
+                case let e as ApiError: self.error = e.message
+                default: self.error = L("Offline")
+                }
+            }
+        }
+    }
+
     func removeFromToday(_ item: DayPlan.Item) {
         countLists()
         guard let token, let removal = todayState.remove(item) else { return }

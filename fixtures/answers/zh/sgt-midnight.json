@@ -58,6 +58,7 @@
       "off": null
     },
     "step": null,
+    "compare": null,
     "title": "一天从 06:00 开始",
     "heading": null,
     "remindAt": null

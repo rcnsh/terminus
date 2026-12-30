@@ -1,8 +1,9 @@
-import type { Arrival, Boarding, BusLeg, Crowd, Dest, Leave, MeAnswer, Quality } from '../types.ts';
+import type { Arrival, Boarding, BusLeg, Crowd, Dest, MeAnswer, Quality } from '../types.ts';
 import { clockAt, slackText } from '../clock.ts';
 import { type Plan, type Phase, type Ride, type TripRecord, isHomeKey, offStop, rideOf } from './trip.ts';
+import type { Departing } from './leave.ts';
 import { type Change, DUE_MS, LEAVE_GAP_MS } from './phase.ts';
-import { comparisonDepartures, targetOf, type StepTarget } from './step.ts';
+import { targetOf, type StepTarget } from './step.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { targetStops } from './landmarks.ts';
@@ -19,16 +20,7 @@ export interface CardAction {
   trip: string;
 }
 
-interface StepPreview {
-  leaveAt: string;
-  journey: Journey;
-  late: boolean;
-  stale?: true;
-}
-
 export interface CardStep {
-  previews?: Partial<Record<'earlier' | 'later' | 'recommended', StepPreview>>;
-  options?: (BusAlternative & { target: StepTarget; preview?: StepPreview })[];
   trip: string;
   earlier: StepTarget | null;
   later: StepTarget | null;
@@ -38,23 +30,24 @@ export interface CardStep {
   bestLabel: string;
 }
 
-export interface BusAlternative {
-  times: {
-    earlier: boolean;
-    recommended?: true;
-    backup: boolean;
-    leave: string;
-    walk: string | null;
-    bus: JourneyBus;
-    onward: string | null;
-    arrive: string;
-    slack: string | null;
-  };
-  leaveAt: string;
-  leave: string;
-  route: string;
-  arrive: string;
+export interface BusRow {
+  label: string;
+  to: StepTarget | null;
+  selected: boolean;
+  recommended: boolean;
+  leaveAt: string | null;
   late: boolean;
+  stale: boolean;
+  onward: string | null;
+  journey: Journey;
+}
+
+export interface Compare {
+  trip: string | null;
+  rows: BusRow[];
+  choice: string | null;
+  reset: string | null;
+  backup: string | null;
 }
 
 export interface TripView {
@@ -165,7 +158,7 @@ export interface Card {
   journey: Journey | null;
   upcoming: Upcoming | null;
   step: CardStep | null;
-  alternatives?: BusAlternative[];
+  compare: Compare | null;
   primaryDetail?: string;
 }
 
@@ -201,7 +194,10 @@ function staleAtOf(a: MeAnswer, kind: CardKind): number | null {
 }
 
 type PhaseKeys = 'phase' | 'phaseText' | 'glance' | 'line' | 'actions' | 'warning' | 'nextChangeAt' | 'ride' | 'gone' | 'walkTo';
-type BaseCard = Omit<Card, PhaseKeys | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'step' | 'title' | 'heading' | 'remindAt'>;
+type BaseCard = Omit<
+  Card,
+  PhaseKeys | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'step' | 'compare' | 'title' | 'heading' | 'remindAt'
+>;
 
 export function cardFor(
   a: MeAnswer,
@@ -209,7 +205,6 @@ export function cardFor(
   trip: TripView = { key: null, phase: 'idle' },
   feedDownSince: number | null = null,
   nowMs = Date.parse(a.asOf),
-  previews = false,
 ): Card {
   const card = baseCard(a, h12);
   const l = busToCatch(a);
@@ -217,42 +212,7 @@ export function cardFor(
     card.leaveBy = m().busAt(named({ svc: l.svc, paid: l.paid }), approx(roughLeave(l), clockAt(Date.parse(l.board), h12)));
   const notice = feedDownSince !== null && QUALITY[a.quality] ? m().feedDown(clockAt(feedDownSince, h12)) : null;
   const journey = journeyOf(a, card, h12, trip.phase, nowMs);
-  const alternatives = alternativesOf(a, card, trip, h12, nowMs);
-  const step = stepOf(a, card.kind, trip, previews);
-  if (step && previews && a.comparisons) {
-    const comparisons = a.comparisons;
-    const headline = card.kind === 'trip' && comparisons.recommended && comparisons.recommended === comparisons.headline ? a.bus : null;
-    const display = (leave: Leave) =>
-      headline && leave === comparisons.recommended ? { ...leave, board: headline.board, arrive: headline.arrive } : leave;
-    const prepare = (leave: Leave): StepPreview | null => {
-      if (trip.phase === 'waiting' || !leave.board || !leave.arrive || Date.parse(leave.at) <= nowMs) return null;
-      const option = { ...a, leave, bus: null, altBus: null, endWalk: undefined };
-      const preview = journeyOf(option, card, h12, trip.phase, nowMs);
-      if (!preview?.bus) return null;
-      const arrival = Date.parse(leave.arrive) + (leave.endWalkS ?? 0) * 1000;
-      const late = card.kind === 'class' && !!a.timing && arrival > Date.parse(a.timing.classAt);
-      return { leaveAt: leave.at, journey: preview, late, stale: leave.stale };
-    };
-    const choices: CardStep['previews'] = {};
-    for (const key of ['earlier', 'later', 'recommended'] as const) {
-      const leave = a.comparisons[key];
-      if (!leave) continue;
-      if (key !== 'recommended' && (!step[key] || leave === a.comparisons.recommended)) continue;
-      const prepared = prepare(display(leave));
-      if (prepared) choices[key] = prepared;
-    }
-    const options = comparisonDepartures(comparisons).flatMap((leave) => {
-      const target = targetOf(leave);
-      const shown = display(leave);
-      const row = alternativesOf(a, card, trip, h12, nowMs, { leave, shown })?.[0];
-      if (!target || !row) return [];
-      const adjacent = leave === comparisons.earlier || leave === comparisons.later || leave === comparisons.recommended;
-      return [{ ...row, target, preview: adjacent ? undefined : (prepare(leave) ?? undefined) }];
-    });
-    if (options.length) step.options = options;
-    step.previews = choices;
-  }
-  const primaryDetail = a.comparisons?.primaryDetail;
+  const compare = compareOf(a, card, journey, trip, h12, nowMs);
   return {
     ...card,
     ...phaseFields(a, card, h12, trip, nowMs),
@@ -262,15 +222,9 @@ export function cardFor(
     ...(journey?.live && journey.bus && !journey.bus.paid && !journey.change?.bus.paid ? { fromNus: true as const } : {}),
     reasons: reasonsOf(a, card.kind, journey, trip.phase),
     upcoming: a.upcoming ?? null,
-    step,
-    alternatives,
-    primaryDetail:
-      primaryDetail &&
-      a.detail.startsWith(primaryDetail) &&
-      backupLeg(a, card) === a.altBus &&
-      alternatives?.some((row) => row.times.backup)
-        ? primaryDetail
-        : undefined,
+    step: stepOf(a, card.kind, trip),
+    compare,
+    primaryDetail: compare && backupLeg(a, card) === a.altBus ? a.primaryDetail : undefined,
     title: titleOf(a, h12),
     heading: headingOf(a),
     remindAt: remindAtOf(a, card.kind, trip, nowMs),
@@ -302,80 +256,92 @@ export function titleOf(a: MeAnswer, h12: boolean): string {
   return `${a.label.split(' · ')[0]} · ${approx(roughly(a), clockAt(Date.parse(a.departsAt!), h12))}`;
 }
 
-function stepOf(a: MeAnswer, kind: CardKind, trip: TripView, previews: boolean): CardStep | null {
+function stepOf(a: MeAnswer, kind: CardKind, trip: TripView): CardStep | null {
   const s = a.steps;
   if (!s || !(a.leave ? a.leave.svc : a.bus) || (kind !== 'class' && kind !== 'trip')) return null;
-  const chosenAtStop = previews && s.moved && trip.phase === 'waiting';
-  if (!chosenAtStop && trip.phase !== 'idle' && trip.phase !== 'due' && trip.phase !== 'heading') return null;
+  if (trip.phase !== 'idle' && trip.phase !== 'due' && trip.phase !== 'heading') return null;
   if (trip.gone || trip.rec) return null;
   if (trip.phase === 'heading' && !s.later && !s.moved) return null;
   const earlier = trip.phase === 'heading' ? null : s.earlier;
   return { ...s, earlier, earlierLabel: m().earlierBus, laterLabel: m().laterBus, bestLabel: m().bestBus };
 }
 
-function alternativesOf(
-  a: MeAnswer,
-  card: BaseCard,
-  trip: TripView,
-  h12: boolean,
-  nowMs: number,
-  option?: { leave: Leave; shown: Leave },
-): BusAlternative[] | undefined {
-  const { kind } = card;
-  if (!a.comparisons || !(a.leave ? a.leave.svc : a.bus) || (kind !== 'class' && kind !== 'trip')) return;
-  if (!option && trip.phase !== 'idle' && trip.phase !== 'due' && trip.phase !== 'heading') return;
-  if (trip.gone || trip.rec) return;
-  const rows: BusAlternative[] = [];
-  const other = backupLeg(a, card);
-  const backup = other && (other === a.bus ? a.comparisons.headline : a.comparisons.alternate);
-  const main = a.leave?.at ? Date.parse(a.leave.at) : nowMs;
-  const classAt = kind === 'class' && a.timing ? Date.parse(a.timing.classAt) : null;
-  for (const departure of option ? [option.leave] : [a.comparisons.earlier, a.comparisons.later]) {
-    const l = option?.shown ?? departure;
-    if (!l?.svc || !l.stop || !l.board || !l.arrive) continue;
-    const leave = Date.parse(l.at);
-    const earlier = option ? leave < main : l === a.comparisons.earlier;
-    if (leave < nowMs || (earlier ? trip.phase === 'heading' || leave >= main : leave <= main)) continue;
-    const at = (ms: number) => approx(roughLeave(l), clockAt(ms, h12));
-    const arrive = Date.parse(l.arrive) + (l.endWalkS ?? 0) * 1000;
-    const slack = classAt === null ? null : (classAt - arrive) / 1000;
-    const bus: JourneyBus = {
-      svc: l.svc,
-      color: routeColor(l.svc),
-      stop: l.stop,
-      board: at(Date.parse(l.board)),
-      ...(l.paid ? { paid: true as const } : {}),
-    };
-    const ride = m().svcAtStop(busName(bus), bus.board, bus.stop);
-    const ch = l.change;
-    const change = ch?.board
-      ? ch.crossS
-        ? [m().offAt(ch.from), m().crossRoad, m().svcAtStop(ch.svc, at(Date.parse(ch.board)), ch.stop)].join(' · ')
-        : m().changeLine(ch.stop, ch.svc, at(Date.parse(ch.board)))
-      : null;
-    const walk = l.endWalkS && l.endWalkS >= 45 ? m().walkToStop(mins(l.endWalkS)) : null;
-    const off = l.off ?? (walk ? (l.toStop ?? (a.dest && stopName(targetStops(a.dest.to).to))) : null);
-    const times = {
-      earlier,
-      ...(departure === a.comparisons.recommended ? { recommended: true as const } : {}),
-      backup: departure === backup,
-      leave: at(leave),
-      walk: l.walkS && l.walkS >= 45 ? m().walkToStop(mins(l.walkS)) : null,
-      bus,
-      onward: [change, off && m().offAt(off), walk].filter(Boolean).join(' · ') || null,
-      arrive: at(arrive),
-      slack: slack === null ? null : slackText(slack),
-    };
-    rows.push({
-      leaveAt: l.at,
-      times,
-      leave: (earlier ? m().leaveEarlier : m().leaveLater)(times.leave),
-      route: [ride, times.onward].filter(Boolean).join(' · '),
-      arrive: [m().arriveCap(times.arrive), times.slack].filter(Boolean).join(' · '),
-      late: slack !== null && slack < 0,
+function compareOf(a: MeAnswer, card: BaseCard, journey: Journey | null, trip: TripView, h12: boolean, nowMs: number): Compare | null {
+  if (!journey?.bus) return null;
+  const moved = a.steps?.moved ?? false;
+  const { phase } = trip;
+  const canChoose =
+    !trip.gone && !trip.rec && (phase === 'idle' || phase === 'due' || phase === 'heading' || (phase === 'waiting' && moved));
+  const isChosen = moved && canChoose;
+  const choices = canChoose ? a.choices : undefined;
+  const leaveMs = a.leave ? Date.parse(a.leave.at) : nowMs;
+  const others = (choices?.rows ?? [])
+    .filter((l) => l.bus !== choices!.shown)
+    .flatMap((l) => {
+      const row = otherRow(a, card, l, trip, h12, nowMs);
+      const isEarlier = Date.parse(l.at) < leaveMs;
+      return !row || Date.parse(l.at) === leaveMs || (isEarlier && phase === 'heading') ? [] : [{ row, isEarlier, bus: l.bus }];
     });
-  }
-  return rows.length ? rows : undefined;
+  const other = backupLeg(a, card);
+  const backupBus = other === a.bus ? choices?.headline : choices?.alternate;
+  const backup = others.some((o) => o.bus === backupBus) ? null : journey.backupText;
+  if (!others.length && !isChosen && !backup) return null;
+
+  const isRecommended = !moved || (choices?.shown != null && choices.shown === choices.recommended);
+  const shown: BusRow = {
+    label: isRecommended ? m().busRecommended : m().busSelected,
+    to: isRecommended ? null : targetOf(a.leave),
+    selected: true,
+    recommended: isRecommended,
+    leaveAt: a.leave?.at ?? null,
+    late: card.late,
+    stale: Boolean(a.leave?.stale),
+    onward: onwardOf(journey),
+    journey,
+  };
+  const rowsOf = (isEarlier: boolean) => others.filter((o) => o.isEarlier === isEarlier).map((o) => o.row);
+  const rows = [...rowsOf(true), shown, ...rowsOf(false)];
+  return {
+    trip: a.steps?.trip ?? trip.key,
+    rows,
+    choice: isChosen ? m().yourChoice : null,
+    reset: isChosen ? m().useRecommendation : null,
+    backup,
+  };
+}
+
+function otherRow(a: MeAnswer, card: BaseCard, l: Departing, trip: TripView, h12: boolean, nowMs: number): BusRow | null {
+  const to = targetOf(l);
+  if (!to || !l.arrive || Date.parse(l.at) < nowMs) return null;
+  const recommended = l.bus === a.choices?.recommended;
+  const headline = recommended && card.kind === 'trip' && l.bus === a.choices?.headline ? a.bus : null;
+  const { bus: _bus, latest: _latest, ...leave } = headline ? { ...l, board: headline.board, arrive: headline.arrive } : l;
+  const phase = trip.phase === 'waiting' ? 'idle' : trip.phase;
+  const journey = journeyOf({ ...a, leave, bus: null, altBus: null, endWalk: undefined }, card, h12, phase, nowMs);
+  if (!journey?.bus) return null;
+  const arrivesMs = Date.parse(l.arrive) + (l.endWalkS ?? 0) * 1000;
+  const isEarlier = Date.parse(l.at) < (a.leave ? Date.parse(a.leave.at) : nowMs);
+  return {
+    label: recommended ? m().busRecommended : isEarlier ? m().busEarlier : m().busLater,
+    to: recommended ? null : to,
+    selected: false,
+    recommended,
+    leaveAt: l.at,
+    late: card.kind === 'class' && !!a.timing && arrivesMs > Date.parse(a.timing.classAt),
+    stale: Boolean(l.stale),
+    onward: onwardOf(journey),
+    journey,
+  };
+}
+
+function onwardOf({ change: c, off, toStop, walkEndText }: Journey): string | null {
+  const change = c
+    ? c.walk
+      ? [m().offAt(c.from), m().crossRoad, m().svcAtStop(busName(c.bus), c.bus.board, c.bus.stop)].join(' · ')
+      : m().changeLine(c.from, busName(c.bus), c.bus.board)
+    : null;
+  const stop = off ?? (walkEndText ? toStop : null);
+  return [change, stop && m().offAt(stop), walkEndText].filter(Boolean).join(' · ') || null;
 }
 
 const timedAt = (a: MeAnswer): boolean => Boolean(a.departsAt) && a.quality !== 'unknown' && a.quality !== 'ended';

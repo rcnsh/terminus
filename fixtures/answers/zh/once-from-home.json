@@ -233,30 +233,198 @@
       "laterLabel": "晚一班",
       "bestLabel": "最佳班次"
     },
-    "alternatives": [
-      {
-        "leaveAt": "2026-08-27T03:58:45Z",
-        "times": {
-          "earlier": false,
-          "backup": false,
-          "leave": "11:58",
-          "walk": "步行 4 分钟",
-          "bus": {
-            "svc": "D2",
-            "color": "#8e44c9",
-            "stop": "PGP Foyer",
-            "board": "12:03"
-          },
-          "onward": null,
-          "arrive": "12:06",
-          "slack": "约迟到 6 分钟"
+    "compare": {
+      "trip": "4:720:COM3",
+      "rows": [
+        {
+          "label": "推荐",
+          "to": null,
+          "selected": true,
+          "recommended": true,
+          "leaveAt": "2026-08-27T03:49:00Z",
+          "late": false,
+          "stale": false,
+          "onward": "在 Opp HSSML 下车 · 步行 3 分钟",
+          "journey": {
+            "leave": null,
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "R2",
+              "color": "#34a853",
+              "stop": "PGP",
+              "board": "11:55"
+            },
+            "boardAt": "2026-08-27T03:55:00Z",
+            "ride": "2 分钟",
+            "off": "Opp HSSML",
+            "to": "COM 3",
+            "toStop": "Opp HSSML",
+            "arrive": "11:59",
+            "walkEnd": "3 分钟",
+            "arriveStop": "11:56",
+            "slack": "刚好赶上",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "去 COM 3 · 12:00 前到",
+            "place": "COM 3",
+            "byText": null,
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 2 分钟 · 在 Opp HSSML 下车",
+            "walkEndText": "步行 3 分钟",
+            "arriveText": "11:59 到达 · 刚好赶上",
+            "arriveWhere": "从 Opp HSSML 步行 3 分钟",
+            "backupText": null,
+            "summary": "11:59 到达 · 在 PGP 搭 11:55 的 R2"
+          }
         },
-        "leave": "晚点出发 · 11:58",
-        "route": "在 PGP Foyer 搭 12:03 的 D2",
-        "arrive": "12:06 到达 · 约迟到 6 分钟",
-        "late": true
-      }
-    ],
+        {
+          "label": "较晚",
+          "to": {
+            "svc": "D2",
+            "stop": "PGPR",
+            "board": "2026-08-27T04:03:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T03:58:45Z",
+          "late": true,
+          "stale": false,
+          "onward": null,
+          "journey": {
+            "leave": "11:58",
+            "walk": "4 分钟",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP Foyer",
+              "board": "12:03"
+            },
+            "boardAt": "2026-08-27T04:03:00Z",
+            "ride": "3 分钟",
+            "off": null,
+            "to": "COM 3",
+            "toStop": "COM 3",
+            "arrive": "12:06",
+            "walkEnd": null,
+            "arriveStop": "12:06",
+            "slack": "约迟到 6 分钟",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "去 COM 3 · 12:00 前到",
+            "place": "COM 3",
+            "byText": "11:58 前出发",
+            "walkText": "步行 4 分钟",
+            "rideText": "乘车 3 分钟",
+            "walkEndText": null,
+            "arriveText": "12:06 到达 · 约迟到 6 分钟",
+            "arriveWhere": "在 COM 3",
+            "backupText": null,
+            "summary": "12:06 到达 · 在 PGP Foyer 搭 12:03 的 D2"
+          }
+        },
+        {
+          "label": "较晚",
+          "to": {
+            "svc": "R2",
+            "stop": "PGP",
+            "board": "2026-08-27T04:07:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T04:01:40Z",
+          "late": true,
+          "stale": false,
+          "onward": "在 Opp HSSML 下车 · 步行 3 分钟",
+          "journey": {
+            "leave": "12:01",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "R2",
+              "color": "#34a853",
+              "stop": "PGP",
+              "board": "12:07"
+            },
+            "boardAt": "2026-08-27T04:07:00Z",
+            "ride": "2 分钟",
+            "off": "Opp HSSML",
+            "to": "COM 3",
+            "toStop": "Opp HSSML",
+            "arrive": "12:11",
+            "walkEnd": "3 分钟",
+            "arriveStop": "12:08",
+            "slack": "约迟到 12 分钟",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "去 COM 3 · 12:00 前到",
+            "place": "COM 3",
+            "byText": "12:01 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 2 分钟 · 在 Opp HSSML 下车",
+            "walkEndText": "步行 3 分钟",
+            "arriveText": "12:11 到达 · 约迟到 12 分钟",
+            "arriveWhere": "从 Opp HSSML 步行 3 分钟",
+            "backupText": null,
+            "summary": "12:11 到达 · 在 PGP 搭 12:07 的 R2"
+          }
+        },
+        {
+          "label": "较晚",
+          "to": {
+            "svc": "D2",
+            "stop": "PGPR",
+            "board": "2026-08-27T04:15:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T04:10:45Z",
+          "late": true,
+          "stale": false,
+          "onward": null,
+          "journey": {
+            "leave": "约 12:10",
+            "walk": "4 分钟",
+            "bus": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "PGP Foyer",
+              "board": "约 12:15"
+            },
+            "boardAt": "2026-08-27T04:15:00Z",
+            "ride": "3 分钟",
+            "off": null,
+            "to": "COM 3",
+            "toStop": "COM 3",
+            "arrive": "约 12:18",
+            "walkEnd": null,
+            "arriveStop": "约 12:18",
+            "slack": "约迟到 18 分钟",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": null,
+            "title": "去 COM 3 · 12:00 前到",
+            "place": "COM 3",
+            "byText": "约 12:10 前出发",
+            "walkText": "步行 4 分钟",
+            "rideText": "乘车 3 分钟",
+            "walkEndText": null,
+            "arriveText": "约 12:18 到达 · 约迟到 18 分钟",
+            "arriveWhere": "在 COM 3",
+            "backupText": null,
+            "summary": "约 12:18 到达 · 在 PGP Foyer 搭约 12:15 的 D2"
+          }
+        }
+      ],
+      "choice": null,
+      "reset": null,
+      "backup": null
+    },
     "title": "R2 · 11:55",
     "heading": "去 COM 3",
     "remindAt": null

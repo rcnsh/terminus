@@ -137,6 +137,18 @@ struct Api: Sendable {
             try await send("POST", "/api/me/signal", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
     }
 
+    func step(trip: String, to: StepTarget?, lat: Double?, lon: Double?, acc: Double? = nil) async throws -> NextAnswer {
+        var body: [String: Any] = ["trip": trip, "to": to?.fields ?? NSNull()]
+        if let lat, let lon {
+            body["lat"] = lat
+            body["lon"] = lon
+            if let acc, acc.isFinite { body["acc"] = Int(acc.rounded()) }
+        }
+        let asked = Date()
+        return try NextAnswer.decode(
+            try await send("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
+    }
+
     func once(_ target: Target, atMin: Int, lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> NextAnswer {
         var body: [String: Any] = ["atMin": atMin]
         switch target {

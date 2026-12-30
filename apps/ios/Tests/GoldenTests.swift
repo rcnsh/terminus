@@ -23,26 +23,80 @@ func goldenNames() -> [String] {
     #expect(foyer.oppositeName == "Prince George's Park")
 }
 
-@Test func comparisonRowsExpireIndependentlyEvenAfterAFailedRefresh() throws {
-    var answer = try NextAnswer.decode(Data(contentsOf: answers.appendingPathComponent("class-bus.json")))
-    answer.refreshFailed = true
-    let card = try #require(answer.card)
-    let first = try #require(parseISODate("2026-08-27T01:32:40Z"))
-    #expect(card.alternatives.available(at: first.addingTimeInterval(-1)).count == 2)
-    #expect(card.alternatives.available(at: first).map(\.leave) == ["Leave later · ~09:44"])
-    #expect(card.alternatives.available(at: first.addingTimeInterval(720)).isEmpty)
-    #expect(card.alternatives.count == 2)
+@Test func theComparisonListsEveryBusAndSendsEachOneBackAsItCame() throws {
+    let data = try Data(contentsOf: answers.appendingPathComponent("class-bus.json"))
+    let compare = try #require(try JSONDecoder().decode(NextAnswer.self, from: data).card?.compare)
+    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let sent = try #require(((json["card"] as? [String: Any])?["compare"] as? [String: Any])?["rows"] as? [[String: Any]])
+    #expect(compare.trip == "4:600:UTOWN")
+    #expect(compare.rows.count == sent.count)
+    #expect(compare.rows.map(\.to?.fields) == sent.map { $0["to"] as? [String: String] })
+    let index = compare.rows.firstIndex { $0.selected }
+    let at = try #require(index)
+    #expect(compare.rows[at].label == "Recommended" && compare.rows[at].recommended && compare.rows[at].to == nil)
+    let later = compare.rows[at + 1]
+    #expect(later.label == "Later" && later.leave == "~09:44" && later.bus.board == "~09:50" && later.slack == "1 min early")
+    #expect(Set(compare.rows.map(\.id)).count == compare.rows.count)
+    let onward = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: answers.appendingPathComponent("cross-road.json")))
+    #expect(onward.card?.compare?.rows.contains { $0.onward == "off at TCOMS · 4 min walk" } == true)
+    #expect(compare.stop == "PGP" && compare.walk == "5 min walk")
+    #expect(onward.card?.compare?.stop == "Opp KR MRT")
+    let zh = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: answers.appendingPathComponent("zh/class-bus.json")))
+    #expect(zh.card?.compare?.rows.first?.label == "较早")
 }
 
-@Test func compareBusesWithoutReplacingTheJourney() throws {
-    for name in ["class-bus", "zh/class-bus"] {
-        let data = try Data(contentsOf: answers.appendingPathComponent("\(name).json"))
-        let rows = try #require(try NextAnswer.decode(data).card?.alternatives)
-        #expect(rows.count == 2)
-        #expect(rows.first?.leave.contains("09:32") == true)
-        #expect(rows.last?.arrive.contains("09:59") == true)
-        #expect(rows.last?.route.contains("PGP") == true)
+@Test func busesLeaveTheComparisonOneByOneEvenAfterAFailedRefresh() throws {
+    var answer = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: answers.appendingPathComponent("class-bus.json")))
+    answer.refreshFailed = true
+    let compare = try #require(answer.card?.compare)
+    let first = try #require(compare.rows.first?.leaveAt)
+    #expect(compare.open(at: first.addingTimeInterval(-1))?.rows == compare.rows)
+    #expect(compare.nextChange(after: first.addingTimeInterval(-1)) == first)
+    #expect(compare.open(at: first)?.rows == Array(compare.rows.dropFirst()))
+    let selected = compare.rows.first { $0.selected }
+    let shown = try #require(selected)
+    #expect(shown.leaveText(at: first) == "~09:36")
+    let leaves = try #require(shown.leaveAt)
+    #expect(shown.leaveText(at: leaves) == L("Now"))
+    #expect(compare.open(at: .distantFuture) == nil)
+    let backup = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: answers.appendingPathComponent("home-headway.json")))
+    #expect(backup.card?.compare?.open(at: .distantFuture)?.backup == "Or D2 at ~09:06 from UTown")
+}
+
+@Test func aChosenBusIsSpokenInsteadOfTheRecommendedOne() throws {
+    let data = try Data(contentsOf: answers.appendingPathComponent("place.json"))
+    let now = try #require(parseISODate("2026-08-27T01:00:00Z"))
+    let recommended = Spoken.summary(try NextAnswer.decode(data), now: now)
+    var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let detail = try #require(json["detail"] as? String)
+    #expect(recommended.contains("KR MRT"))
+    #expect(!recommended.contains("or D2"), "the backup is in the list")
+    var card = try #require(json["card"] as? [String: Any])
+    var compare = try #require(card["compare"] as? [String: Any])
+    var rows = try #require(compare["rows"] as? [[String: Any]])
+    rows[0]["selected"] = false
+    rows[1]["selected"] = true
+    compare["rows"] = rows
+    card["compare"] = compare
+    card["journey"] = rows[1]["journey"]
+    json["card"] = card
+    let chosen = try NextAnswer.decode(JSONSerialization.data(withJSONObject: json))
+    let said = Spoken.summary(chosen, now: now)
+    #expect(!said.contains(Spoken.sentences(detail).prefix(20)))
+    #expect(said.contains(try #require(chosen.card?.journey?.arriveText)), "\(said)")
+}
+
+@Test func aComparisonThatDoesNotSayWhichBusIsShownIsLeftOut() throws {
+    func rows(_ selected: [Bool]) throws -> Compare {
+        let rows = selected.map {
+            #"{"label":"Later","selected":\#($0),"to":{"svc":"D2","stop":"PGP","board":"b"},"journey":{"bus":{"svc":"D2"}}}"#
+        }
+        return try JSONDecoder().decode(
+            Compare.self, from: Data(#"{"trip":"t","rows":[\#(rows.joined(separator: ",")),{"label":5}]}"#.utf8))
     }
+    #expect(try rows([true, false]).rows.count == 2)
+    #expect(throws: DecodingError.self) { try rows([false, false]) }
+    #expect(throws: DecodingError.self) { try rows([true, true]) }
 }
 
 @Test(arguments: goldenNames())
@@ -68,7 +122,7 @@ func everyGoldenAnswerDecodes(name: String) throws {
     if present("ride") { #expect(card.ride != nil, "card.ride") }
     if present("upcoming") { #expect(card.upcoming != nil, "card.upcoming") }
     if present("walkTo") { #expect(card.walkTo != nil, "card.walkTo") }
-    if present("alternatives") { #expect(!card.alternatives.isEmpty, "card.alternatives") }
+    if present("compare") { #expect(card.compare != nil, "card.compare") } else { #expect(card.compare == nil, "card.compare") }
     if (sent["journey"] as? [String: Any])?["change"] is [String: Any] { #expect(card.journey?.change != nil, "journey.change") }
     if (sent["ride"] as? [String: Any])?["change"] is [String: Any] { #expect(card.ride?.change != nil, "ride.change") }
     #expect(card.actions.count == (sent["actions"] as? [Any])?.count ?? 0, "card.actions")

@@ -188,7 +188,7 @@ final class NowUITests: XCTestCase {
         XCTAssertTrue(app.buttons[key].waitForExistence(timeout: 10), "Undo put it back")
     }
 
-    func testCompareBusesAndReopen() throws {
+    func testChooseABusAndGoBackToTheRecommendedOne() throws {
         stubPost("/__stub/at?t=2026-10-09T01:26:00Z")
         stubPost("/__stub/freeze")
         let app = XCUIApplication.terminus(signedIn: true, theme: "dark", extra: ["TERMINUS_SKY": "night"])
@@ -209,27 +209,25 @@ final class NowUITests: XCTestCase {
         XCTAssertTrue(original.contains("CS2030"), original)
         shot("now-closed", app)
         compare.tap()
-        let rows = app.descendants(matching: .any).matching(identifier: "busAlternative")
-        reveal(rows.element(boundBy: 1), in: app)
-        XCTAssertTrue(rows.firstMatch.label.contains("Leave earlier"))
-        XCTAssertTrue(rows.element(boundBy: 1).label.contains("late"))
-        XCTAssertEqual(card.label, original)
-        shot("now-alternatives", app)
-        app.terminate()
-        app.launchEnvironment.removeValue(forKey: "TERMINUS_RESET")
-        app.launchEnvironment.removeValue(forKey: "TERMINUS_TOKEN")
-        app.launch()
+        let rows = app.buttons.matching(identifier: "busRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.matching(NSPredicate(format: "selected == true")).count, 1)
+        shot("now-compare", app)
+        let later = rows.matching(NSPredicate(format: "selected == false AND label CONTAINS 'Later'")).firstMatch
+        later.tap()
+        XCTAssertTrue(rows.firstMatch.waitForNonExistence(timeout: 10), "the sheet closes on a choice")
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", original), object: card)
+        XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 10), .completed, "the card shows the chosen bus")
         reveal(compare, in: app)
-        XCTAssertFalse(rows.firstMatch.exists)
-        XCTAssertEqual(card.label, original)
-        shot("now-reopened", app)
+        XCTAssertTrue(compare.label.contains("Your choice"), compare.label)
+        shot("now-chosen", app)
         compare.tap()
-        reveal(rows.element(boundBy: 1), in: app)
-        stubPost("/__stub/skip?min=8")
-        let later = rows.matching(NSPredicate(format: "label CONTAINS '09:55'")).firstMatch
-        XCTAssertTrue(later.waitForExistence(timeout: 40))
-        XCTAssertEqual(rows.count, 1)
-        shot("now-refreshed", app)
+        let recommended = rows.matching(NSPredicate(format: "label CONTAINS 'Recommended'")).firstMatch
+        XCTAssertTrue(recommended.waitForExistence(timeout: 10))
+        shot("now-compare-chosen", app)
+        recommended.tap()
+        XCTAssertTrue(card.wait(for: \.label, toEqual: original, timeout: 10), "the recommended bus is back")
+        XCTAssertFalse(compare.label.contains("Your choice"), compare.label)
     }
 
     func testReportAWrongAnswer() {

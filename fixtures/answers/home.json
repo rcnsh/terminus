@@ -64,6 +64,7 @@
       "off": null
     },
     "step": null,
+    "compare": null,
     "title": "You're home",
     "heading": "Home",
     "remindAt": null

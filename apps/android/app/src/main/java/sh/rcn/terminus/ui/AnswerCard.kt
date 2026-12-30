@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.NextAnswer
@@ -64,7 +66,7 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.Ride
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Spoken
-import sh.rcn.terminus.StepPreview
+import sh.rcn.terminus.Target
 import sh.rcn.terminus.Upcoming
 import sh.rcn.terminus.journeyStatus
 import sh.rcn.terminus.widget.clock
@@ -75,21 +77,20 @@ internal fun AnswerCard(
     old: Boolean,
     failed: Boolean,
     onAction: (CardAction) -> Unit = {},
-    busy: Boolean = false,
+    target: Target,
+    sending: State<Sending?>,
     onPlace: (String) -> Unit = {},
-    onStep: ChooseBus,
-    pending: StepPreview? = null,
     coming: NextAnswer? = null,
 ) {
+    val sent = sending.value
+    val busy = sent != null
+    val pending = sent?.busFor(target, given)
     val confirmed = if (old) given?.let(KeptCard::aged) else given
     var expired by remember(pending) { mutableStateOf(false) }
-    val preview = pending?.takeIf { !old && !expired && it.leaveAtMs > ServerClock.now() }
-    var checking by remember(preview) { mutableStateOf(false) }
+    val preview = pending?.takeIf { !old && !expired && (it.leaveAtMs ?: 0) > ServerClock.now() }
     LaunchedEffect(preview) {
-        if (preview != null) {
-            delay(minOf(300L, preview.leaveAtMs - ServerClock.now()))
-            checking = true
-            delay(preview.leaveAtMs - ServerClock.now())
+        preview?.leaveAtMs?.let {
+            delay(it - ServerClock.now())
             expired = true
         }
     }
@@ -122,10 +123,12 @@ internal fun AnswerCard(
                 Actions(answer, onAction, busy)
                 return@Column
             }
+            val phase = answer.phaseText
+            val hasJourney = answer.card?.journey != null
+            val ride = answer.card?.ride
             val lead: @Composable () -> Unit = {
-                val phase = if (checking) stringResource(R.string.updating_times) else answer.phaseText
                 if (phase != null) Pill(phase, smallAccent())
-                else if (answer.card?.journey != null) {
+                else if (hasJourney) {
                     Text(
                         stringResource(R.string.updating_times),
                         Modifier.clearAndSetSemantics {}.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -133,7 +136,7 @@ internal fun AnswerCard(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                answer.card?.ride?.let { RideProgress(it) }
+                ride?.let { RideProgress(it) }
             }
             answer.card?.journey?.let { journey ->
                 val said =
@@ -156,7 +159,7 @@ internal fun AnswerCard(
                 ) {
                     JourneyCard(answer, journey, lead)
                 }
-                BusComparison(confirmed ?: answer, onStep, busy, turn = 3)
+                BusComparison(confirmed ?: answer, busy, turn = 3)
                 Actions(answer, onAction, busy, turn = 4, pendingStop = preview?.journey?.bus?.stop)
                 return@Column
             }
@@ -172,7 +175,7 @@ internal fun AnswerCard(
                     }
                 }
                 SkyGround()
-                BusComparison(answer, onStep, busy)
+                BusComparison(answer, busy)
                 Actions(answer, onAction, busy)
                 return@Column
             }
@@ -210,13 +213,13 @@ internal fun AnswerCard(
                 }
             }
             SkyGround()
-            BusComparison(answer, onStep, busy)
+            BusComparison(answer, busy)
             Actions(answer, onAction, busy)
         }
     }
 }
 
-internal fun NextAnswer.previewing(preview: StepPreview): NextAnswer =
+internal fun NextAnswer.previewing(preview: BusRow): NextAnswer =
     copy(
         leaveAtMs = preview.leaveAtMs,
         leaveStale = preview.stale,
@@ -438,6 +441,7 @@ internal fun ClassPlan(answer: NextAnswer) {
         )
     }
     answer.catchArrive?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (late) error else muted) }
+    answer.goNowLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
     answer.journeyStatus()?.let { Pill(stringResource(it), muted) }
 }
 

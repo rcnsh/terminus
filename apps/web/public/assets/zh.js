@@ -447,6 +447,7 @@ window.TERMINUS_ZH = {
   '{0} min {1} s': '{0} 分 {1} 秒',
   '{0} s': '{0} 秒',
   'Leave': '出发',
+  'Arrive': '到达',
   'Going somewhere anyway?': '还是要去别的地方？',
   'Compare buses': '比较班次',
   'Plan a trip': '规划行程',

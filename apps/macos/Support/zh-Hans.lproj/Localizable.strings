@@ -60,6 +60,7 @@
 "Importing…" = "正在导入…";
 "In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here." = "在 NUSMods 中：打开 Timetable，然后 Share/Sync。复制链接并粘贴到这里。";
 "Language" = "语言";
+"Leave" = "出发";
 "Leave %@" = "%@ 出发";
 "Leave by %@" = "%@ 前出发";
 "Leave now" = "现在出发";
@@ -411,4 +412,6 @@
 "used %@" = "%@使用过";
 "just now" = "刚刚";
 "On the new device, open terminus and enter:" = "在新设备上打开 terminus，输入：";
+"Arrive" = "到达";
+"Now" = "现在";
 "Compare buses" = "比较班次";

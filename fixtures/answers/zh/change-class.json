@@ -297,52 +297,665 @@
       "laterLabel": "晚一班",
       "bestLabel": "最佳班次"
     },
-    "alternatives": [
-      {
-        "leaveAt": "2026-08-27T01:12:40Z",
-        "times": {
-          "earlier": true,
-          "backup": false,
-          "leave": "09:12",
-          "walk": "步行 5 分钟",
-          "bus": {
+    "compare": {
+      "trip": "4:600:CG",
+      "rows": [
+        {
+          "label": "较早",
+          "to": {
             "svc": "R2",
-            "color": "#34a853",
             "stop": "PGP",
-            "board": "09:18"
+            "board": "2026-08-27T01:06:00Z"
           },
-          "onward": "在 Kent Vale 换乘 09:42 的 P",
-          "arrive": "09:55",
-          "slack": "早到 4 分钟"
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:00:40Z",
+          "late": false,
+          "stale": false,
+          "onward": "在 Kent Vale 换乘 09:22 的 P",
+          "journey": {
+            "leave": "09:00",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "R2",
+              "color": "#34a853",
+              "stop": "PGP",
+              "board": "09:06"
+            },
+            "boardAt": "2026-08-27T01:06:00Z",
+            "ride": "13 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "09:35",
+            "walkEnd": null,
+            "arriveStop": "09:35",
+            "slack": "早到 24 分钟",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "Kent Vale",
+              "stop": "Kent Vale",
+              "reach": "09:18",
+              "walk": null,
+              "wait": "3 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "Kent Vale",
+                "board": "09:22"
+              },
+              "boardAt": "2026-08-27T01:22:00Z",
+              "ride": "14 分钟",
+              "firstRide": "13 分钟",
+              "firstRideText": "乘车 13 分钟 · 在 Kent Vale 下车",
+              "changeText": "在 Kent Vale 换乘 · 等 3 分钟",
+              "rideText": "乘车 14 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "09:00 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 13 分钟 · 在 Kent Vale 换乘 09:22 的 P · 乘车 14 分钟",
+            "walkEndText": null,
+            "arriveText": "09:35 到达 · 早到 24 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "09:35 到达 · 在 PGP 搭 09:06 的 R2 · 在 Kent Vale 换乘 P"
+          }
         },
-        "leave": "早点出发 · 09:12",
-        "route": "在 PGP 搭 09:18 的 R2 · 在 Kent Vale 换乘 09:42 的 P",
-        "arrive": "09:55 到达 · 早到 4 分钟",
-        "late": false
-      },
-      {
-        "leaveAt": "2026-08-27T01:25:40Z",
-        "times": {
-          "earlier": false,
-          "backup": false,
-          "leave": "约 09:25",
-          "walk": "步行 5 分钟",
-          "bus": {
+        {
+          "label": "较早",
+          "to": {
+            "svc": "K",
+            "stop": "PGP",
+            "board": "2026-08-27T01:08:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:02:40Z",
+          "late": false,
+          "stale": false,
+          "onward": "在 KR MRT 换乘 09:15 的 P",
+          "journey": {
+            "leave": "09:02",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "K",
+              "color": "#2b9ad6",
+              "stop": "PGP",
+              "board": "09:08"
+            },
+            "boardAt": "2026-08-27T01:08:00Z",
+            "ride": "2 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "09:46",
+            "walkEnd": null,
+            "arriveStop": "09:46",
+            "slack": "早到 14 分钟",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "KR MRT",
+              "stop": "KR MRT",
+              "reach": "09:09",
+              "walk": null,
+              "wait": "5 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "KR MRT",
+                "board": "09:15"
+              },
+              "boardAt": "2026-08-27T01:15:00Z",
+              "ride": "31 分钟",
+              "firstRide": "2 分钟",
+              "firstRideText": "乘车 2 分钟 · 在 KR MRT 下车",
+              "changeText": "在 KR MRT 换乘 · 等 5 分钟",
+              "rideText": "乘车 31 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "09:02 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 2 分钟 · 在 KR MRT 换乘 09:15 的 P · 乘车 31 分钟",
+            "walkEndText": null,
+            "arriveText": "09:46 到达 · 早到 14 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "09:46 到达 · 在 PGP 搭 09:08 的 K · 在 KR MRT 换乘 P"
+          }
+        },
+        {
+          "label": "较早",
+          "to": {
             "svc": "A1",
-            "color": "#d32f2f",
             "stop": "PGP",
-            "board": "约 09:31"
+            "board": "2026-08-27T01:09:00Z"
           },
-          "onward": "在 KR MRT 换乘约 09:35 的 P",
-          "arrive": "约 10:06",
-          "slack": "约迟到 6 分钟"
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:03:40Z",
+          "late": false,
+          "stale": false,
+          "onward": "在 KR MRT 换乘 09:15 的 P",
+          "journey": {
+            "leave": "09:03",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "A1",
+              "color": "#d32f2f",
+              "stop": "PGP",
+              "board": "09:09"
+            },
+            "boardAt": "2026-08-27T01:09:00Z",
+            "ride": "2 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "09:46",
+            "walkEnd": null,
+            "arriveStop": "09:46",
+            "slack": "早到 14 分钟",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "KR MRT",
+              "stop": "KR MRT",
+              "reach": "09:10",
+              "walk": null,
+              "wait": "4 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "KR MRT",
+                "board": "09:15"
+              },
+              "boardAt": "2026-08-27T01:15:00Z",
+              "ride": "31 分钟",
+              "firstRide": "2 分钟",
+              "firstRideText": "乘车 2 分钟 · 在 KR MRT 下车",
+              "changeText": "在 KR MRT 换乘 · 等 4 分钟",
+              "rideText": "乘车 31 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "09:03 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 2 分钟 · 在 KR MRT 换乘 09:15 的 P · 乘车 31 分钟",
+            "walkEndText": null,
+            "arriveText": "09:46 到达 · 早到 14 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "09:46 到达 · 在 PGP 搭 09:09 的 A1 · 在 KR MRT 换乘 P"
+          }
         },
-        "leave": "晚点出发 · 约 09:25",
-        "route": "在 PGP 搭约 09:31 的 A1 · 在 KR MRT 换乘约 09:35 的 P",
-        "arrive": "约 10:06 到达 · 约迟到 6 分钟",
-        "late": true
-      }
-    ],
+        {
+          "label": "较早",
+          "to": {
+            "svc": "R2",
+            "stop": "PGP",
+            "board": "2026-08-27T01:18:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:12:40Z",
+          "late": false,
+          "stale": false,
+          "onward": "在 Kent Vale 换乘 09:42 的 P",
+          "journey": {
+            "leave": "09:12",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "R2",
+              "color": "#34a853",
+              "stop": "PGP",
+              "board": "09:18"
+            },
+            "boardAt": "2026-08-27T01:18:00Z",
+            "ride": "13 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "09:55",
+            "walkEnd": null,
+            "arriveStop": "09:55",
+            "slack": "早到 4 分钟",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "Kent Vale",
+              "stop": "Kent Vale",
+              "reach": "09:30",
+              "walk": null,
+              "wait": "11 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "Kent Vale",
+                "board": "09:42"
+              },
+              "boardAt": "2026-08-27T01:42:00Z",
+              "ride": "14 分钟",
+              "firstRide": "13 分钟",
+              "firstRideText": "乘车 13 分钟 · 在 Kent Vale 下车",
+              "changeText": "在 Kent Vale 换乘 · 等 11 分钟",
+              "rideText": "乘车 14 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "09:12 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 13 分钟 · 在 Kent Vale 换乘 09:42 的 P · 乘车 14 分钟",
+            "walkEndText": null,
+            "arriveText": "09:55 到达 · 早到 4 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "09:55 到达 · 在 PGP 搭 09:18 的 R2 · 在 Kent Vale 换乘 P"
+          }
+        },
+        {
+          "label": "较早",
+          "to": {
+            "svc": "A1",
+            "stop": "PGP",
+            "board": "2026-08-27T01:19:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:13:40Z",
+          "late": true,
+          "stale": false,
+          "onward": "在 KR MRT 换乘 09:35 的 P",
+          "journey": {
+            "leave": "09:13",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "A1",
+              "color": "#d32f2f",
+              "stop": "PGP",
+              "board": "09:19"
+            },
+            "boardAt": "2026-08-27T01:19:00Z",
+            "ride": "2 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "10:06",
+            "walkEnd": null,
+            "arriveStop": "10:06",
+            "slack": "约迟到 6 分钟",
+            "live": true,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "KR MRT",
+              "stop": "KR MRT",
+              "reach": "09:20",
+              "walk": null,
+              "wait": "14 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "KR MRT",
+                "board": "09:35"
+              },
+              "boardAt": "2026-08-27T01:35:00Z",
+              "ride": "31 分钟",
+              "firstRide": "2 分钟",
+              "firstRideText": "乘车 2 分钟 · 在 KR MRT 下车",
+              "changeText": "在 KR MRT 换乘 · 等 14 分钟",
+              "rideText": "乘车 31 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "09:13 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 2 分钟 · 在 KR MRT 换乘 09:35 的 P · 乘车 31 分钟",
+            "walkEndText": null,
+            "arriveText": "10:06 到达 · 约迟到 6 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "10:06 到达 · 在 PGP 搭 09:19 的 A1 · 在 KR MRT 换乘 P"
+          }
+        },
+        {
+          "label": "推荐",
+          "to": null,
+          "selected": true,
+          "recommended": true,
+          "leaveAt": "2026-08-27T01:17:40Z",
+          "late": false,
+          "stale": false,
+          "onward": "在 Kent Vale 换乘 09:42 的 P",
+          "journey": {
+            "leave": "09:17",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "K",
+              "color": "#2b9ad6",
+              "stop": "PGP",
+              "board": "09:23"
+            },
+            "boardAt": "2026-08-27T01:23:00Z",
+            "ride": "14 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "09:55",
+            "walkEnd": null,
+            "arriveStop": "09:55",
+            "slack": "早到 4 分钟",
+            "live": true,
+            "backup": {
+              "svc": "R2",
+              "color": "#34a853",
+              "stop": "PGP",
+              "board": "09:06"
+            },
+            "why": null,
+            "change": {
+              "from": "Kent Vale",
+              "stop": "Kent Vale",
+              "reach": "09:37",
+              "walk": null,
+              "wait": "5 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "Kent Vale",
+                "board": "09:42"
+              },
+              "boardAt": "2026-08-27T01:42:00Z",
+              "ride": "14 分钟",
+              "firstRide": "14 分钟",
+              "firstRideText": "乘车 14 分钟 · 在 Kent Vale 下车",
+              "changeText": "在 Kent Vale 换乘 · 等 5 分钟",
+              "rideText": "乘车 14 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "09:17 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 14 分钟 · 在 Kent Vale 换乘 09:42 的 P · 乘车 14 分钟",
+            "walkEndText": null,
+            "arriveText": "09:55 到达 · 早到 4 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": "或现在走：在 PGP 搭 09:06 的 R2",
+            "summary": "09:55 到达 · 在 PGP 搭 09:23 的 K · 在 Kent Vale 换乘 P"
+          }
+        },
+        {
+          "label": "较晚",
+          "to": {
+            "svc": "A1",
+            "stop": "PGP",
+            "board": "2026-08-27T01:31:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:25:40Z",
+          "late": true,
+          "stale": false,
+          "onward": "在 KR MRT 换乘 09:35 的 P",
+          "journey": {
+            "leave": "约 09:25",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "A1",
+              "color": "#d32f2f",
+              "stop": "PGP",
+              "board": "约 09:31"
+            },
+            "boardAt": "2026-08-27T01:31:00Z",
+            "ride": "2 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "约 10:06",
+            "walkEnd": null,
+            "arriveStop": "约 10:06",
+            "slack": "约迟到 6 分钟",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "KR MRT",
+              "stop": "KR MRT",
+              "reach": "约 09:32",
+              "walk": null,
+              "wait": "2 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "KR MRT",
+                "board": "09:35"
+              },
+              "boardAt": "2026-08-27T01:35:00Z",
+              "ride": "31 分钟",
+              "firstRide": "2 分钟",
+              "firstRideText": "乘车 2 分钟 · 在 KR MRT 下车",
+              "changeText": "在 KR MRT 换乘 · 等 2 分钟",
+              "rideText": "乘车 31 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "约 09:25 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 2 分钟 · 在 KR MRT 换乘 09:35 的 P · 乘车 31 分钟",
+            "walkEndText": null,
+            "arriveText": "约 10:06 到达 · 约迟到 6 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "约 10:06 到达 · 在 PGP 搭约 09:31 的 A1 · 在 KR MRT 换乘 P"
+          }
+        },
+        {
+          "label": "较晚",
+          "to": {
+            "svc": "K",
+            "stop": "PGP",
+            "board": "2026-08-27T01:35:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:29:40Z",
+          "late": true,
+          "stale": false,
+          "onward": "在 Kent Vale 换乘约 09:54 的 P",
+          "journey": {
+            "leave": "约 09:29",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "K",
+              "color": "#2b9ad6",
+              "stop": "PGP",
+              "board": "约 09:35"
+            },
+            "boardAt": "2026-08-27T01:35:00Z",
+            "ride": "14 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "约 10:07",
+            "walkEnd": null,
+            "arriveStop": "约 10:07",
+            "slack": "约迟到 8 分钟",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "Kent Vale",
+              "stop": "Kent Vale",
+              "reach": "约 09:49",
+              "walk": null,
+              "wait": "5 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "Kent Vale",
+                "board": "约 09:54"
+              },
+              "boardAt": "2026-08-27T01:54:00Z",
+              "ride": "14 分钟",
+              "firstRide": "14 分钟",
+              "firstRideText": "乘车 14 分钟 · 在 Kent Vale 下车",
+              "changeText": "在 Kent Vale 换乘 · 等 5 分钟",
+              "rideText": "乘车 14 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "约 09:29 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 14 分钟 · 在 Kent Vale 换乘约 09:54 的 P · 乘车 14 分钟",
+            "walkEndText": null,
+            "arriveText": "约 10:07 到达 · 约迟到 8 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "约 10:07 到达 · 在 PGP 搭约 09:35 的 K · 在 Kent Vale 换乘 P"
+          }
+        },
+        {
+          "label": "较晚",
+          "to": {
+            "svc": "A1",
+            "stop": "PGP",
+            "board": "2026-08-27T01:43:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:37:40Z",
+          "late": true,
+          "stale": false,
+          "onward": "在 KR MRT 换乘约 09:47 的 P",
+          "journey": {
+            "leave": "约 09:37",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "A1",
+              "color": "#d32f2f",
+              "stop": "PGP",
+              "board": "约 09:43"
+            },
+            "boardAt": "2026-08-27T01:43:00Z",
+            "ride": "2 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "约 10:18",
+            "walkEnd": null,
+            "arriveStop": "约 10:18",
+            "slack": "约迟到 18 分钟",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "KR MRT",
+              "stop": "KR MRT",
+              "reach": "约 09:44",
+              "walk": null,
+              "wait": "2 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "KR MRT",
+                "board": "约 09:47"
+              },
+              "boardAt": "2026-08-27T01:47:00Z",
+              "ride": "31 分钟",
+              "firstRide": "2 分钟",
+              "firstRideText": "乘车 2 分钟 · 在 KR MRT 下车",
+              "changeText": "在 KR MRT 换乘 · 等 2 分钟",
+              "rideText": "乘车 31 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "约 09:37 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 2 分钟 · 在 KR MRT 换乘约 09:47 的 P · 乘车 31 分钟",
+            "walkEndText": null,
+            "arriveText": "约 10:18 到达 · 约迟到 18 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "约 10:18 到达 · 在 PGP 搭约 09:43 的 A1 · 在 KR MRT 换乘 P"
+          }
+        },
+        {
+          "label": "较晚",
+          "to": {
+            "svc": "K",
+            "stop": "PGP",
+            "board": "2026-08-27T01:47:00Z"
+          },
+          "selected": false,
+          "recommended": false,
+          "leaveAt": "2026-08-27T01:41:40Z",
+          "late": true,
+          "stale": false,
+          "onward": "在 Kent Vale 换乘约 10:06 的 P",
+          "journey": {
+            "leave": "约 09:41",
+            "walk": "5 分钟",
+            "bus": {
+              "svc": "K",
+              "color": "#2b9ad6",
+              "stop": "PGP",
+              "board": "约 09:47"
+            },
+            "boardAt": "2026-08-27T01:47:00Z",
+            "ride": "14 分钟，再换乘 P",
+            "off": null,
+            "to": "GEH1001 @ CG",
+            "toStop": "College Gr",
+            "arrive": "约 10:19",
+            "walkEnd": null,
+            "arriveStop": "约 10:19",
+            "slack": "约迟到 20 分钟",
+            "live": false,
+            "backup": null,
+            "why": null,
+            "change": {
+              "from": "Kent Vale",
+              "stop": "Kent Vale",
+              "reach": "约 10:01",
+              "walk": null,
+              "wait": "5 分钟",
+              "bus": {
+                "svc": "P",
+                "color": "#8a939c",
+                "stop": "Kent Vale",
+                "board": "约 10:06"
+              },
+              "boardAt": "2026-08-27T02:06:00Z",
+              "ride": "14 分钟",
+              "firstRide": "14 分钟",
+              "firstRideText": "乘车 14 分钟 · 在 Kent Vale 下车",
+              "changeText": "在 Kent Vale 换乘 · 等 5 分钟",
+              "rideText": "乘车 14 分钟"
+            },
+            "title": "去 GEH1001 @ CG · 10:00 开始",
+            "place": "GEH1001",
+            "byText": "约 09:41 前出发",
+            "walkText": "步行 5 分钟",
+            "rideText": "乘车 14 分钟 · 在 Kent Vale 换乘约 10:06 的 P · 乘车 14 分钟",
+            "walkEndText": null,
+            "arriveText": "约 10:19 到达 · 约迟到 20 分钟",
+            "arriveWhere": "在 College Gr",
+            "backupText": null,
+            "summary": "约 10:19 到达 · 在 PGP 搭约 09:47 的 K · 在 Kent Vale 换乘 P"
+          }
+        }
+      ],
+      "choice": null,
+      "reset": null,
+      "backup": null
+    },
     "title": "R2 · 09:06",
     "heading": "下一节课 · GEH1001 @ CG",
     "remindAt": "2026-08-27T01:12:40Z"

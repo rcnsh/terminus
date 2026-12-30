@@ -64,6 +64,7 @@
       "off": null
     },
     "step": null,
+    "compare": null,
     "title": "Not on campus today",
     "heading": null,
     "remindAt": null

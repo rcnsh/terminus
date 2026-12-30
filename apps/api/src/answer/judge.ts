@@ -1,11 +1,10 @@
 import type { MeAnswer } from '../types.ts';
-import type { StepTarget } from './step.ts';
 import { DEFAULT_HEADWAY_S, WALK } from '../config.ts';
 import { haversineM } from '../geo.ts';
 import { busToCatch } from './format.ts';
 import { indexGraph } from './resolve.ts';
 import { footM } from './walk.ts';
-import { type Phase, type Plan, afterMiss, boardingOf, busGraph, leaveOf, legacyDeparture, missOnly, tripEnd } from './trip.ts';
+import { type Phase, type Plan, afterMiss, boardingOf, busGraph, leaveOf, missOnly, tripEnd } from './trip.ts';
 import {
   AT_STOP_M,
   LAST_KNOWN,
@@ -29,7 +28,6 @@ export const MOVED_S = 120;
 export interface TripNow {
   at: At;
   stored: Plan | undefined;
-  legacyTarget?: StepTarget;
   to: string;
   classAtMs: number | null;
   home: TripIn['home'];
@@ -42,8 +40,6 @@ export interface TripNow {
 export type Judgement = {
   fresh(): Promise<MeAnswer>;
   remember?: Plan | null;
-  retire?: Plan | null;
-  deferred?: true;
   changesAt: Change | null;
   wakesAt: Change | null;
 } & (
@@ -52,36 +48,9 @@ export type Judgement = {
   | { is: 'planned'; phase: Phase; bus: Plan | null; kept: boolean; gone: boolean }
 );
 
-function canLeaveEarlier(answer: MeAnswer, stored: Plan, here: At, nowMs: number): boolean {
-  const bus = busToCatch(answer);
-  if (here.lat === null) {
-    if (!bus?.board || bus.stopCode !== stored.stopCode || stored.walkS === undefined) return false;
-    if (bus.walkS !== stored.walkS || Date.parse(bus.board) < nowMs + (stored.walkS + WALK.boardBufferS) * 1000) return false;
-  }
-  if (!stored.leave) return Boolean(bus?.board && stored.board && Date.parse(bus.board) < Date.parse(stored.board));
-  return answer.leave ? Date.parse(answer.leave.at) < Date.parse(stored.leave) : Boolean(answer.boarding);
-}
-
 export async function judgeTrip(t: TripNow, nowMs: number, boards?: Lookups): Promise<Judgement> {
   let asked: Promise<MeAnswer> | undefined;
   const fresh = () => (asked ??= t.search(lastSeenAt(t.at, t.stored)));
-  const { stored, legacyTarget } = t;
-  if (stored && legacyDeparture(stored, legacyTarget, nowMs) === 'fallback') {
-    if (canLeaveEarlier(await fresh(), stored, t.at, nowMs)) {
-      const remaining = stored.missed ? missOnly(stored.missed) : undefined;
-      const result = await evaluate({ ...t, stored: remaining }, nowMs, fresh, boards);
-      return { ...result, retire: remaining ?? null };
-    }
-    if (t.at.lat === null) {
-      const kept = asRemembered(stored);
-      const { judgement } = await judged(t, async () => kept, fresh, nowMs, boards ?? LAST_KNOWN);
-      return { ...judgement, deferred: true };
-    }
-  }
-  return evaluate(t, nowMs, fresh, boards);
-}
-
-async function evaluate(t: TripNow, nowMs: number, fresh: () => Promise<MeAnswer>, boards?: Lookups): Promise<Judgement> {
   const here = placeOf(t);
   if (!boards && t.stored?.board) {
     const kept = asRemembered(t.stored);

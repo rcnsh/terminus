@@ -22,18 +22,7 @@ import { indexGraph } from '../answer/resolve.ts';
 import { type Dest, boardingChoice, planTiming, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
-import {
-  type DayRecord,
-  type Plan,
-  currentPlan,
-  selectedStep,
-  dayState,
-  leaveOf,
-  offStop,
-  sgtDate,
-  tripRev,
-  updateTrip,
-} from '../answer/trip.ts';
+import { type DayRecord, type Plan, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
 import { type At, WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
 import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
 import { shortDigest } from '../http.ts';
@@ -129,7 +118,7 @@ export async function dayPlan(
   const t = sgt(nowMs);
   const midnight = nowMs - (t.minutes * 60_000 + (nowMs % 60_000));
   const at = (min: number) => isoSeconds(midnight + min * 60_000);
-  const state = dayState(day, nowMs);
+  const state = dayState(day);
   const homeStop = profile.home?.stops[0] ?? null;
   const places: PlaceChip[] = [];
   const classes = classesOn(profile, nowMs);
@@ -179,9 +168,8 @@ export async function dayPlan(
       removable: status === 'next' || status === 'later',
     };
     const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue };
-    const plan = status === 'next' ? currentPlan(day, key, nowMs) : undefined;
-    const target = selectedStep(day, key);
-    const step = target ? { trip: key, target } : undefined;
+    const plan = status === 'next' ? day?.plans?.[key] : undefined;
+    const step = day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined;
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
     if (status === 'next') pending.push(nextRow().catch(failed));
     else if (status === 'later' && from) pending.push(laterRow().catch(failed));
@@ -213,7 +201,6 @@ export async function dayPlan(
         {
           at: here,
           stored: copy && 'bus' in copy ? copy.bus : plan,
-          legacyTarget: copy ? undefined : day?.steps?.[key],
           revised: revised?.proximity,
           to: c.to,
           classAtMs: classStartMs(c, nowMs),
@@ -224,10 +211,6 @@ export async function dayPlan(
         },
         nowMs,
       );
-      if (j.retire !== undefined) {
-        const cleanup = { retire: { [key]: j.retire }, basis: { [key]: tripRev(day, key) } };
-        ctx.waitUntil(inBackground(() => updateTrip(env, userId, cleanup, nowMs)).catch(failed));
-      }
       if (j.remember?.located && !j.remember.seen) revised?.keep({ bus: j.remember });
       if (j.is === 'aboard') {
         const { b } = j.on;

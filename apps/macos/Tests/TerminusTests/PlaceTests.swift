@@ -158,6 +158,19 @@ extension TokenStoreTests {
         #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(0)])
     }
 
+    @MainActor @Test(arguments: [("class", Target.plan), ("place:mrt", .place(key: "mrt"))])
+    func choosingABusSaysWhereYouAre(_ trip: String, _ target: Target) async {
+        let (app, _) = await nexts(FakePlace(held: place(age: 30)))
+        defer { quit(app) }
+        FakeServer.answer("/api/me/step", from: sent(0), with: card("CHOSEN"))
+        app.target = target
+        app.choose(nil, trip: trip)
+        await until(within: 5) { !app.signalling }
+        #expect(app.answers[target]?.label == "CHOSEN")
+        #expect(FakeServer.latitudes("/api/me/step") == [sent(0)])
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(0)])
+    }
+
     @MainActor @Test func aDayAskedFromTheOldPlaceNeverReplacesTheNewOne() async {
         let fake = FakePlace(held: place(age: 90), comes: place(300), after: .milliseconds(200))
         let app = await launched(holding: ["/api/me/day"], from: Locator(standIn: fake, longestS: 2))
@@ -269,6 +282,21 @@ extension TokenStoreTests {
         await app.refresh(waiting: false)
         await until { app.today != nil }
         #expect(app.today?.note == "there")
+    }
+
+    @MainActor @Test func aBusChosenAfterYouMovedHidesTheOldListWhenTheNewOneFails() async {
+        let fake = FakePlace(held: place(age: 30))
+        let app = signedIn(fake, longestS: 2)
+        defer { quit(app) }
+        cardsAndLists()
+        await app.refresh()
+        await until { app.today?.note == "here" }
+        FakeServer.answer("/api/me/step", from: sent(300), with: card("there"))
+        FakeServer.answer("/api/me/day", from: sent(300), status: 503, with: #"{"error":"x"}"#)
+        fake.held = place(300)
+        app.choose(nil, trip: "class")
+        await until(within: 5) { !app.signalling }
+        #expect(app.plan?.label == "there" && app.today == nil)
     }
 
     @MainActor private func signedIn(_ fake: FakePlace, longestS: TimeInterval) -> AppModel {

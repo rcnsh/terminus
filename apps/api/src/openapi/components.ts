@@ -182,16 +182,33 @@ export function components(): Record<string, unknown> {
           },
         },
       },
-      StepPreview: {
+      BusRow: {
         type: 'object',
         description:
-          'A temporary journey while the choice is in flight. Discard at leaveAt or when the request finishes. Never schedule reminders from it.',
-        required: ['leaveAt', 'journey', 'late'],
+          'One bus in `card.compare`. Draw it from its `journey`, which is worded like the main card’s. Hide it once `leaveAt` passes, unless it is the selected one.',
+        required: ['label', 'to', 'selected', 'recommended', 'leaveAt', 'late', 'stale', 'onward', 'journey'],
         properties: {
-          leaveAt: { type: 'string', format: 'date-time', example: '2026-08-27T01:44:40Z' },
+          label: { type: 'string', example: 'Later', description: 'Recommended, Selected, Earlier or Later, in the answer’s language.' },
+          to: {
+            oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }],
+            description: 'Send this as `to` in POST /api/me/step to choose the bus. Null for the recommended one.',
+          },
+          selected: { type: 'boolean', example: false, description: 'True for the one row the card itself shows.' },
+          recommended: { type: 'boolean', example: false },
+          leaveAt: {
+            type: ['string', 'null'],
+            format: 'date-time',
+            example: '2026-08-27T01:44:40Z',
+            description: 'When to leave for it. Null when the selected bus has no leave time.',
+          },
+          late: { type: 'boolean', example: false, description: 'True if it reaches the class after the start.' },
+          stale: { type: 'boolean', example: false, description: 'True if its times come from an old reading.' },
+          onward: {
+            type: ['string', 'null'],
+            example: 'off at TCOMS · 4 min walk',
+            description: 'Any change, where to get off and the walk after, in one line.',
+          },
           journey: { $ref: '#/components/schemas/MeAnswer/allOf/1/properties/card/properties/journey' },
-          stale: { type: 'boolean', example: true, description: 'True if this departure uses old arrival data.' },
-          late: { type: 'boolean', example: true },
         },
       },
       StepTarget: {
@@ -1554,88 +1571,45 @@ export function components(): Record<string, unknown> {
                       earlierLabel: { type: 'string', example: 'Earlier bus' },
                       laterLabel: { type: 'string', example: 'Later bus' },
                       bestLabel: { type: 'string', example: 'Best bus' },
-                      options: {
+                    },
+                  },
+                  compare: {
+                    type: ['object', 'null'],
+                    description:
+                      'Every bus the rider could take for this trip, for Compare buses. Looking changes nothing. To choose, send the row’s `to` with `trip` to POST /api/me/step. Null when there is nothing to compare.',
+                    required: ['trip', 'rows', 'choice', 'reset', 'backup'],
+                    properties: {
+                      trip: { type: ['string', 'null'], example: '4:600:UTOWN' },
+                      rows: {
                         type: 'array',
-                        description:
-                          'With previews=1, use these rows instead of alternatives. Insert the current journey by leave time. Other departures stay in chronological order around the recommendation. Hide each row at leaveAt. While waiting after a choice, the list remains available without temporary journeys.',
-                        items: {
-                          allOf: [
-                            { $ref: '#/components/schemas/MeAnswer/allOf/1/properties/card/properties/alternatives/items' },
-                            {
-                              type: 'object',
-                              required: ['target'],
-                              properties: {
-                                target: { $ref: '#/components/schemas/StepTarget' },
-                                preview: { $ref: '#/components/schemas/StepPreview' },
-                              },
-                            },
-                          ],
-                        },
+                        minItems: 1,
+                        description: 'In the order they leave, with the bus on the card among them.',
+                        items: { $ref: '#/components/schemas/BusRow' },
                       },
-                      previews: {
-                        type: 'object',
+                      choice: {
+                        type: ['string', 'null'],
+                        example: 'Your choice',
                         description:
-                          'With previews=1, available journeys by choice. Use recommended for a null target, including a row marked recommended.',
-                        properties: {
-                          earlier: { $ref: '#/components/schemas/StepPreview' },
-                          later: { $ref: '#/components/schemas/StepPreview' },
-                          recommended: { $ref: '#/components/schemas/StepPreview' },
-                        },
+                          'Set while the card follows a bus the rider chose, even when that bus is also the recommended one. Show it on the card beside Compare buses.',
+                      },
+                      reset: {
+                        type: ['string', 'null'],
+                        example: 'Use recommendation',
+                        description:
+                          'The button that sends null to follow the recommendation again, set whenever `choice` is. Leave it out when a visible row other than the selected one is recommended, since choosing that row does the same.',
+                      },
+                      backup: {
+                        type: ['string', 'null'],
+                        example: 'Or go now: R2 at 09:06 from PGP',
+                        description:
+                          'The other bus from `journey.backupText`, when no row is that bus. While there is a comparison, show it there and leave it off the card.',
                       },
                     },
                   },
                   primaryDetail: {
                     type: 'string',
                     example: 'Opp KR MRT · cross the road · COM 3 in ~10 min',
-                    description:
-                      'Use instead of detail when the comparison already shows the backup. Keeps the directions without repeating the other bus.',
-                  },
-                  alternatives: {
-                    type: 'array',
-                    description:
-                      'Other catchable departures for comparison, earlier first. Omitted when none apply. Display only while the card is current. The arrival includes the walk to the destination.',
-                    minItems: 1,
-                    maxItems: 2,
-                    items: {
-                      type: 'object',
-                      required: ['leaveAt', 'leave', 'route', 'arrive', 'late'],
-                      properties: {
-                        leaveAt: {
-                          type: 'string',
-                          format: 'date-time',
-                          example: '2026-08-27T01:44:40Z',
-                          description: 'Hide this option at this instant, even if the rest of the card is still current.',
-                        },
-                        times: {
-                          type: 'object',
-                          description: 'The same option in columns alongside the current journey. Keep onward directions with their row.',
-                          required: ['earlier', 'backup', 'leave', 'walk', 'bus', 'onward', 'arrive', 'slack'],
-                          properties: {
-                            earlier: { type: 'boolean', example: false },
-                            recommended: {
-                              type: 'boolean',
-                              example: true,
-                              description: 'When present, this is the recommended bus. Send null to return to it.',
-                            },
-                            backup: {
-                              type: 'boolean',
-                              example: false,
-                              description: 'This option is also the backup bus in the journey, even if the displayed estimates differ.',
-                            },
-                            leave: { type: 'string', example: '~09:44' },
-                            walk: { type: ['string', 'null'], example: '5 min walk' },
-                            bus: { $ref: '#/components/schemas/JourneyBus' },
-                            onward: { type: ['string', 'null'], example: 'off at TCOMS · 4 min walk' },
-                            arrive: { type: 'string', example: '~10:06' },
-                            slack: { type: ['string', 'null'], example: '~6 min late' },
-                          },
-                        },
-                        leave: { type: 'string', example: 'Leave later · ~09:44' },
-                        route: { type: 'string', example: 'D2 ~09:50 at PGP' },
-                        arrive: { type: 'string', example: 'Arrive ~10:06 · ~6 min late' },
-                        late: { type: 'boolean', example: true },
-                      },
-                    },
+                    description: '`detail` without the other bus. Say it in place of `detail` where the comparison shows that bus.',
                   },
                   upcoming: {
                     type: ['object', 'null'],

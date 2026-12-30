@@ -17,6 +17,7 @@
 "Go later today at…" = "今天晚些时候出发…";
 "Go somewhere else" = "去别的地方";
 "Going somewhere anyway?" = "还是要去别的地方？";
+"How can we reach you? (optional)" = "怎么联系你？（可选）";
 "Is this wrong?" = "答案不对？";
 "Leaves in %@ min %@ s" = "%1$@ 分 %2$@ 秒后开";
 "Leaves in %@ s" = "%@ 秒后开";
@@ -51,10 +52,9 @@
 "Updating times…" = "正在更新时间…";
 "Walk is longer" = "步行更久";
 "We can't fix late or missing buses." = "巴士晚点或没来，我们无法解决。";
+"What happened?" = "发生了什么？";
 "What was wrong?" = "哪里不对？";
 "Wrong class" = "课不对";
 "Wrong stop" = "车站不对";
 "Your note" = "你的说明";
 "~ is an estimate, not a live time." = "~ 是估计时间，不是实时时间。";
-"What happened?" = "发生了什么？";
-"How can we reach you? (optional)" = "怎么联系你？（可选）";

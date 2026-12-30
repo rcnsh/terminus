@@ -200,16 +200,14 @@ class NowDayTest {
         val screen = File("src/main/java/sh/rcn/terminus/ui/MainScreen.kt").readText().substringAfter("internal fun MainScreen(")
         assertTrue("    held: UiState,\n" in screen.substringBefore(") {"))
         val body = screen.substringBefore("\n}\n")
-        assertEquals("only the sheet snapshot and its keys use the raw state", 5, Regex("\\bheld\\b").findAll(body).count())
-        assertEquals("drawn from what is of the day alone", 3, Regex("\\bvisible\\b").findAll(body).count())
+        assertEquals("only the day filter uses the raw state", 3, Regex("\\bheld\\b").findAll(body).count())
+        assertFalse("closing the sheet must not replace screen state", "closingComparison" in body)
         val start =
             listOf(
                 "val minute = minutely()",
                 "val now = ServerClock.now()",
                 "val date = OfflineDay.sgtDate(now)",
-                "remember(held.generation, held.target, held.paired)",
-                "val visible = closingComparison ?: held",
-                "val state = remember(visible, date, minute) { visible.withoutEarlierDay(now) }",
+                "val state = remember(held, date, minute) { held.withoutEarlierDay(now) }",
                 "LaunchedEffect(date, minute) { vm.dayEnded() }",
                 "whileCardShows(",
             )
@@ -218,6 +216,16 @@ class NowDayTest {
         val model = File("src/main/java/sh/rcn/terminus/ui/MainViewModel.kt").readText()
         val landed = model.substringAfter("it.listed(kept)").substringBefore("doubted.taken")
         assertTrue("a list asked for before midnight and answered after", ".withoutEarlierDay(ServerClock.now())" in landed)
+    }
+
+    @Test
+    fun confirmingABusWithDifferentComparisonTextKeepsTheJourneyOnScreen() {
+        val journey = fresh.card!!.journey!!
+        val displayed = journey.withoutBackup()
+        val confirmed = journey.copy(backup = journey.bus, text = journey.text.copy(backup = "Another bus"))
+        assertEquals(displayed, confirmed.withoutBackup())
+        assertFalse(displayed == confirmed.copy(arrive = "10:05").withoutBackup())
+        assertFalse(displayed == confirmed.copy(live = !journey.live).withoutBackup())
     }
 
     @Test fun anotherAccountStartsWithNoListTime() = assertEquals(null, reopened(card, listMin = 20).withoutAccount().dayAt)

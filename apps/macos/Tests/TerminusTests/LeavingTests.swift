@@ -261,7 +261,7 @@ extension TokenStoreTests {
         #expect(app.signedOutReason == nil)
     }
 
-    @MainActor @Test(arguments: ["report", "signal", "later"]) func aButtonThatFindsTheMacRemovedGoesBackToWelcome(_ button: String)
+    @MainActor @Test(arguments: ["report", "step", "signal", "later"]) func aButtonThatFindsTheMacRemovedGoesBackToWelcome(_ button: String)
         async throws
     {
         let app = await startedAsA()
@@ -273,6 +273,9 @@ extension TokenStoreTests {
             app.startReport()
             app.reportReason = "times-off"
             app.sendReport()
+        case "step":
+            app.target = .code("COM3", label: "COM3")
+            app.choose(nil, trip: "class")
         case "signal": app.signal(CardAction(id: "away", label: "", trip: "class"))
         default:
             app.target = .code("COM3", label: "COM3")

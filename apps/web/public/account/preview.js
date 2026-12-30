@@ -2,7 +2,7 @@ import { announce, focusSoon, html, useEffect, useId, useInterval, useRef, useSt
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
 import { toast } from './profile.js';
-import { Journey, JourneySkeleton, StepSkeleton, spokenJourney, startsAt } from './journey.js';
+import { Badge, Journey, JourneySkeleton, StepSkeleton, backup, named, spokenJourney, startsAt, walkText } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
@@ -311,43 +311,88 @@ const Chips = ({ a }) => html`
   <div class="chips">${[t('Timetable'), t('Nearby'), ...(a.places ?? []).slice(0, 2).map((p) => p.label)].map((x) => html`<span>${x}</span>`)}</div>
 `;
 
-const OldCard = ({ a, sky, failed, children }) => html`
+const OldCard = ({ a, sky, failed, j = a.card?.journey, children }) => html`
   <div class="widget old">
     <${InSky} sky=${sky}>
       <div class="where">${(a.arrived ? null : a.card?.heading) ?? '\u00a0'}</div>
       <h2 class="big">${a.card?.title ?? a.label}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
-    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} sky=${sky} print=${Boolean(a.card?.estimate)} steps=${!a.card?.journey} />`}
+    ${!failed && html`<${JourneySkeleton} j=${j && { ...j, backupText: backup(a, j) }} sky=${sky} print=${Boolean(a.card?.estimate)} steps=${!j} />`}
     ${children}
   </div>
 `;
 
+const stepTo = (body) => api(`/api/me/step${hour12() ? '?h12=1' : ''}`, { method: 'POST', body });
+
+const leaves = (r, j) => ((!r.leaveAt || Date.parse(r.leaveAt) > serverNow()) && j.leave) || t('Now');
+const spokenBus = (r, j) =>
+  sentences([
+    r.label,
+    `${t('Leave')} ${leaves(r, j)}`,
+    `${named(j.bus)} ${j.bus.board}`,
+    j.bus.stop,
+    `${t('Arrive')} ${j.arrive}`,
+    j.slack,
+    walkText(j),
+    r.onward,
+  ]);
+
+const More = ({ parts }) => {
+  const text = parts.filter(Boolean).join(' · ');
+  return text && html`<small class="more">${text}</small>`;
+};
+
+function Buses({ list, rows, open, onSend }) {
+  const [busy, setBusy] = useState(false);
+  const choose = async (to) => {
+    setBusy(true);
+    await sayFailed(() => onSend(stepTo({ trip: list.trip, to })));
+    setBusy(false);
+  };
+  const same = (of) => (rows.every((r) => of(r) === of(rows[0])) ? of(rows[0]) : null);
+  const stop = same((r) => r.journey.bus.stop);
+  const walk = stop && same((r) => walkText(r.journey));
+  return html`
+    <div class="buses" role="group" aria-label=${t('Compare buses')} hidden=${!open}>
+      ${walk && html`<p class="detail">${walk}</p>`}
+      <div class="bus-heads" aria-hidden="true"><span>${t('Leave')}</span><span>${stop}</span><span>${t('Arrive')}</span></div>
+      ${rows.map(
+        ({ journey: j, ...r }) => html`
+        <button type="button" class="bus-row" aria-pressed=${r.selected} aria-label=${spokenBus(r, j)} disabled=${busy} onClick=${() => !r.selected && choose(r.to)}>
+          <span><strong>${leaves(r, j)}</strong><small>${r.label}</small></span>
+          <span><strong><${Badge} bus=${j.bus} /> ${j.bus.board}</strong></span>
+          <span class=${r.late ? 'late' : ''}><strong>${j.arrive}</strong><small>${j.slack}</small></span>
+          <${More} parts=${[!stop && j.bus.stop, !walk && walkText(j), r.onward]} />
+        </button>
+      `,
+      )}
+      ${list.reset && !rows.some((r) => r.recommended && !r.selected) && html`<button type="button" class="btn small ghost" disabled=${busy} onClick=${() => choose(null)}>${list.reset}</button>`}
+      ${list.backup && html`<p class="detail">${list.backup}</p>`}
+    </div>
+  `;
+}
+
 export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
   const [show, expand] = useState(null);
-  const trip = a.steps?.trip ?? a.dest?.label;
+  const list = a.card?.compare;
+  const trip = list?.trip ?? a.dest?.label;
   const open = show === trip;
-  const rows = a.card?.alternatives?.filter?.((r) => Date.parse(r?.leaveAt) > serverNow());
-  useRedrawAt(Date.parse(rows?.[0]?.leaveAt));
-  const hasSteps = rows?.length > 0;
+  const rows = list?.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > serverNow()) ?? [];
+  useRedrawAt(Math.min(...rows.map((r) => Date.parse(r.leaveAt)).filter((at) => at > serverNow())));
+  const hasSteps = rows.length > 1 || Boolean(list?.reset ?? list?.backup);
   const skips = html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
   const steps =
     hasSteps &&
     html`
     <div class="step-row">
       <div class="compare">
-        <button type="button" class="btn small ghost" aria-expanded=${open} onClick=${() => expand(open ? null : trip)}>${t('Compare buses')}${chevron}</button>
+        <button type="button" class="btn small ghost" aria-expanded=${open} onClick=${() => expand(open ? null : trip)}>${t('Compare buses')}${list.choice && html`<small>${list.choice}</small>`}${chevron}</button>
       </div>
       ${skips}
     </div>
-    <div class="alternatives" hidden=${!open}>
-      ${rows.map(
-        (r) => html`
-        <div class="bus-option"><strong>${r.leave}</strong><span>${r.route}</span><span class=${r.late ? 'late' : ''}>${r.arrive}</span></div>
-      `,
-      )}
-    </div>
+    <${Buses} list=${list} rows=${rows} open=${open} onSend=${onSend} />
   `;
   const actionsBut = (hasSkips) => html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} hasSkips=${hasSkips} />`;
   const actions = actionsBut(!hasSteps);

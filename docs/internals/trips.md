@@ -116,11 +116,14 @@ row even when its ID refers to the start of an estimated window.
 Earlier stops at the first catchable bus. Later can reach a room up
 to 20 minutes late, or leave up to an hour after the best option for
 other trips. Once the leave time passes, Later may still help. The
-choices disappear when riding. On Android, riders who chose a bus can
-still reopen the list while waiting at the stop.
+choices disappear when riding. Riders who chose a bus can still
+reopen the list while waiting at the stop.
 
-Opening Compare buses leaves the plan alone. Choosing a row on Android
-sends a step. Choosing Recommended clears the selection.
+`card.compare` lists every bus in one order, including the one shown.
+Opening it leaves the plan alone. Choosing a row sends that row’s `to`
+back as a step. The recommended row’s `to` is null, which clears the
+choice. `choice` and `reset` say a saved choice is in force, also when its
+bus is now the recommended one, so the rider can always undo it.
 A step saves a target by trip key and clears the old plan. This applies
 to a favourite (`place:<key>`) and a requested destination (`to:<code>`)
 as well as a class. Keep the offered window when it still exists.
@@ -197,8 +200,7 @@ account, keyed by user ID. The day ends at Singapore midnight. The
 with planned items, for specific places or destinations and when a
 home is set during rest hours. The object stores signals, plans, steps,
 revisions and the pending watch. It bounds these at 32 trip records,
-40 plans, 20 explicit choices and 64 revision entries. Legacy browsing
-records do not count towards the choice limit.
+40 plans, 20 chosen buses and 64 revision entries.
 
 - A card request reads the day, computes an answer and saves derived
   changes together under `waitUntil`. A slow or unreachable object

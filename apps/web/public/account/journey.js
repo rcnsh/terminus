@@ -57,7 +57,7 @@ export const arriveWhere = (j) => j.arriveWhere;
 export const walkText = (j) => j.walkText;
 export const walkEndText = (j) => j.walkEndText;
 export const rideText = (j) => j.rideText;
-export const backup = (a, j) => j.backupText;
+export const backup = (a, j) => (a.card.compare ? null : j.backupText);
 
 export function busIn(j, now) {
   if (!j.boardAt) return null;
@@ -72,7 +72,7 @@ const crowdOf = (a) => (a.card.kind !== 'class' ? a.card.crowd : null);
 const LiveTags = ({ live, crowd }) =>
   html`${live && html`<span class="tag live"><span class="dot"></span>${t('Live')}</span>`}${crowd && html`<span class="tag">${crowd}</span>`}`;
 
-const Badge = ({ bus }) =>
+export const Badge = ({ bus }) =>
   html`<span class="bus-badge" style=${{ background: bus.color, color: inkOn(bus.color) }}>${bus.svc}${bus.paid ? html`<span class="fare" role="img" aria-label=${t('Public bus, fare applies')}>$</span>` : ''}</span>`;
 export const named = (bus) => (bus.paid ? `${bus.svc} ($)` : bus.svc);
 const secondBus = (c) => `${named(c.bus)} ${t('from {0}', c.stop)} ${c.bus.board}`;

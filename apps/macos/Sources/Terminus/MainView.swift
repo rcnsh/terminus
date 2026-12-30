@@ -80,7 +80,7 @@ struct Main: View {
                         answer: answer, now: model.clock, busy: model.signalling, failed: model.answerError ?? model.error,
                         undoShownFor: model.removed?.key,
                         old: model.isOld(answer, at: model.clock),
-                        onAction: model.signal
+                        onAction: model.signal, onChoose: { model.choose($0, trip: $1) }
                     ).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }

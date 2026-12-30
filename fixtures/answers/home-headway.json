@@ -137,6 +137,63 @@
     ],
     "upcoming": null,
     "step": null,
+    "compare": {
+      "trip": "home:540",
+      "rows": [
+        {
+          "label": "Recommended",
+          "to": null,
+          "selected": true,
+          "recommended": true,
+          "leaveAt": null,
+          "late": false,
+          "stale": false,
+          "onward": null,
+          "journey": {
+            "leave": null,
+            "walk": null,
+            "bus": {
+              "svc": "R1",
+              "color": "#f57c1f",
+              "stop": "UTown",
+              "board": "~09:06"
+            },
+            "boardAt": "2026-08-27T01:06:30Z",
+            "ride": "10 min",
+            "off": null,
+            "to": "Home",
+            "toStop": "PGP",
+            "arrive": "~09:16",
+            "walkEnd": null,
+            "arriveStop": "~09:16",
+            "slack": null,
+            "live": false,
+            "backup": {
+              "svc": "D2",
+              "color": "#8e44c9",
+              "stop": "UTown",
+              "board": "~09:06"
+            },
+            "why": null,
+            "change": null,
+            "title": "To Home",
+            "place": "Home",
+            "byText": null,
+            "walkText": null,
+            "rideText": "10 min ride",
+            "walkEndText": null,
+            "arriveText": "Arrive ~09:16",
+            "arriveWhere": "at PGP",
+            "backupText": "Or D2 at ~09:06 from UTown",
+            "summary": "R1 ~09:06 at UTown"
+          }
+        }
+      ],
+      "choice": null,
+      "reset": null,
+      "backup": "Or D2 at ~09:06 from UTown"
+    },
+    "primaryDetail": "UTown · right here · Home in ~15 min · estimated",
     "title": "R1 · ~09:06",
     "heading": "Heading home",
     "remindAt": null
