@@ -199,6 +199,7 @@ class ProfileSaveTest {
         val r = save(server, base, "\"1\"", listOf { it.setClassStop(imported = true, 1, gea, "KR-MRT") })
         assertEquals(listOf("GEA1000"), r.doc.trips.map { it.label })
         assertEquals("KR-MRT", r.doc.trips.single().to)
+        assertTrue(r.doc.classAt(imported = true, 0)!!.getBoolean("chosenStop"))
         assertFalse(r.missed)
     }
 

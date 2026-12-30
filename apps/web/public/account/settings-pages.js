@@ -379,7 +379,9 @@ export function Trips() {
 
 const isSlot = (a, b) => a.day === b.day && a.arriveByMin === b.arriveByMin && a.label === b.label;
 const isSameBut = (a, b, but = null) =>
-  Object.keys({ ...a, ...b }).every((key) => key === but || JSON.stringify(a[key]) === JSON.stringify(b[key]));
+  Object.keys({ ...a, ...b }).every(
+    (key) => key === but || (but === 'to' && key === 'chosenStop') || JSON.stringify(a[key]) === JSON.stringify(b[key]),
+  );
 const same = (a, b) => isSameBut(a, b);
 const isMovedFrom = (a, b) => isSameBut(a, b, 'to');
 
@@ -426,7 +428,7 @@ export function Timetable({ me, onImported = () => {} }) {
   const shareBox = useRef(null);
   const status = useRef(null);
   const pending = pendingVenues(p);
-  const isSaved = Boolean(p.share || p.trips.length || pending.length);
+  const isSaved = Boolean(p.share || p.trips.length || p.unresolved?.length);
 
   useEffect(() => {
     if (!offer) return;
@@ -450,7 +452,7 @@ export function Timetable({ me, onImported = () => {} }) {
   };
   const take = (link) => {
     fill(link);
-    if (!p.trips.length && !pending.length) return runImport(link);
+    if (!isSaved) return runImport(link);
     setMsg({ text: t('Press Import to replace your timetable with this one.') });
   };
   const runImport = async (link) => {
@@ -593,7 +595,10 @@ function editClass({ c, list, nth }, change) {
 const setStop = (row, to) =>
   editClass(row, (_, at, { moved }) => {
     const found = at ?? moved;
-    if (found) found.to = to;
+    if (found) {
+      found.to = to;
+      if (row.list === 'trips') found.chosenStop = true;
+    }
     return !found;
   });
 

@@ -225,6 +225,19 @@ test('reopening Timetable shows deferred classes, and Skip saves a decision with
   assert.equal($('.unplaced'), null);
 });
 
+test('Paste waits for confirmation when only skipped lessons remain', async () => {
+  clipboard(async () => LINK);
+  const unresolved = [{ ...UNPLACED, skipped: true }];
+  await timetable({ trips: [], share: LINK, unresolved });
+  await click(change());
+  await click(button());
+  assert.equal(imports(), 0);
+  assert.deepEqual(profile.get().unresolved, unresolved);
+  assert.equal(button().textContent, 'Import');
+  await click(button());
+  assert.equal(imports(), 1);
+});
+
 test('a timetable with only deliberate skips needs no action', async () => {
   await timetable({ trips: [], share: LINK, unresolved: [{ ...UNPLACED, skipped: true }] });
   await draw(html`<${Settings} me=${{}} pages=${settingsPages} />`);
@@ -445,6 +458,21 @@ const moveTo = async (n, code) => {
   select.dispatchEvent(new Event('change', { bubbles: true }));
   await settle(20);
 };
+
+test('removing an automatic class twice leaves its explicitly placed twin', async () => {
+  const picked = { ...LESSON, chosenStop: true };
+  const saved = await timetableOn({ trips: [LESSON, picked] }, { trips: [picked] });
+  await click($('.cls .remove'));
+  await settle(10);
+  assert.deepEqual(saved().trips, [picked]);
+});
+
+test('an imported stop picked after a conflicting save is explicit', async () => {
+  const doc = { trips: [LESSON] };
+  const saved = await timetableOn(doc, doc);
+  await moveTo(0, 'UTOWN');
+  assert.deepEqual(saved().trips, [{ ...LESSON, to: 'UTOWN', chosenStop: true }]);
+});
 
 for (const [name, here, there, n, kept, words] of [
   ['moved', ['COM3'], ['KR-MRT'], 0, ['UTOWN'], null],

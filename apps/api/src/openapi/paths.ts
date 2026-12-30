@@ -1327,7 +1327,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Import a NUSMods timetable',
         description:
-          'Replaces `trips` and `profile.unresolved` from a NUSMods share link, retaining stop choices and skips for matching lessons in the same term, and `term` with the semester they were read for. Newly mapped venues respect existing placements and skips. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
+          'Replaces `trips` and `profile.unresolved` from a NUSMods share link, retaining stop choices and skips for matching lessons in the same term, and `term` with the semester they were read for. Newly mapped venues respect existing placements and skips. A changed end time keeps unambiguous choices, using teaching weeks to distinguish separate stops. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. When several lessons or placed classes could be the one that moved, the placed ones stay as they are and the lessons are listed. ' +
           'An import that would leave out a module NUSMods did not answer for (502), or that finds neither matched nor unresolved classes (422), changes nothing. The new profile’s version comes back as `ETag`.',
         operationId: 'meImport',
         requestBody: jsonBody(

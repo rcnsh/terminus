@@ -179,6 +179,7 @@ struct ProfileDoc: @unchecked Sendable {
         var l = list(c.list)
         guard let i = Self.find(c, in: l) ?? Self.find(c, in: l, atAnyStop: true) else { return refused.formUnion(.classChanged) }
         l[i]["to"] = to
+        if c.imported { l[i]["chosenStop"] = true }
         json[c.list] = l
     }
 
@@ -198,7 +199,10 @@ struct ProfileDoc: @unchecked Sendable {
     private static func find(_ c: ClassEntry, in l: [[String: Any]], atAnyStop: Bool = false) -> Int? {
         func same(_ o: [String: Any]) -> Bool {
             var t = ProfileTrip(o)
-            if atAnyStop { t.to = c.trip.to }
+            if atAnyStop {
+                t.to = c.trip.to
+                t.chosenStop = c.trip.chosenStop
+            }
             return t == c.trip
         }
         if l.indices.contains(c.index), same(l[c.index]) { return c.index }
@@ -334,11 +338,15 @@ struct ProfileTrip: Hashable, Sendable {
     var label: String
     var venue: String
     var weeks: [Int]?
+    var chosenStop = false
+    var weekRule: Data?
 
     var json: [String: Any] {
         var o: [String: Any] = ["day": day, "arriveByMin": arriveByMin, "to": to, "label": label, "venue": venue]
         if let endMin { o["endMin"] = endMin }
         if let weeks { o["weeks"] = weeks }
+        if let weekRule { o["weeks"] = try? JSONSerialization.jsonObject(with: weekRule) }
+        if chosenStop { o["chosenStop"] = true }
         return o
     }
 
@@ -356,6 +364,10 @@ extension ProfileTrip {
         label = o["label"] as? String ?? ""
         venue = o["venue"] as? String ?? ""
         weeks = o["weeks"] as? [Int]
+        chosenStop = o["chosenStop"] as? Bool ?? false
+        if let rule = o["weeks"] as? [String: Any] {
+            weekRule = try? JSONSerialization.data(withJSONObject: rule, options: .sortedKeys)
+        }
     }
 }
 

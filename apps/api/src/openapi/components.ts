@@ -917,7 +917,7 @@ export function components(): Record<string, unknown> {
             enum: [true],
             example: true,
             description:
-              'For imported lessons, the saved stop overrides the venue default. Set by the server when a different stop is saved.',
+              'For imported lessons, send true when the rider picks a stop. The server keeps an explicit choice even if it matches the current or a previous venue default.',
           },
           weeks: {
             description:
