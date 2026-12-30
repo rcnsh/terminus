@@ -20,7 +20,7 @@
 "Go there" = "去这里";
 "In your favourites" = "已收藏";
 "Live times need a connection." = "实时时间需要联网。";
-"Location is off" = "定位已关闭";
+"Location is off." = "定位已关闭。";
 "Moving" = "行驶中";
 "next" = "下一站";
 "Next: %@" = "下一站：%@";
@@ -29,7 +29,6 @@
 "Not saved. Check your connection." = "没有保存。请检查网络连接。";
 "On its way" = "在路上";
 "Open Settings" = "打开设置";
-"Open settings to allow location" = "打开设置以允许定位";
 "passed" = "已过";
 "Refreshing" = "正在刷新";
 "Remove from favourites" = "取消收藏";

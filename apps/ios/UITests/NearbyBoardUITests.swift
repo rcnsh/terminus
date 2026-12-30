@@ -43,7 +43,7 @@ final class NearbyBoardUITests: XCTestCase {
         let came = first.waitForExistence(timeout: 15)
         if !came { shot("failed-nearby-\(name)", app) }
         XCTAssertTrue(came, "no \(row)")
-        XCTAssertTrue(app.buttons["star-COM3"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["pin-COM3"].waitForExistence(timeout: 10))
         sleep(1)
         return app
     }
@@ -143,9 +143,9 @@ final class NearbyBoardUITests: XCTestCase {
             let sign = app.otherElements.matching(NSPredicate(format: "label == %@", p)).firstMatch
             XCTAssertTrue(sign.exists, "no sign for \(p)")
             let inside = sign.descendants(matching: .any).allElementsBoundByIndex.filter {
-                !$0.identifier.hasPrefix("nearby") && !$0.identifier.hasPrefix("star-")
+                !$0.identifier.hasPrefix("nearby") && !$0.identifier.hasPrefix("pin-")
             }
-            XCTAssertEqual(inside.map(\.label), [], "elements in the \(p) sign besides its plate, star and rows")
+            XCTAssertEqual(inside.map(\.label), [], "elements in the \(p) sign besides its plate, pin and rows")
         }
         XCTAssertEqual(found.first?.id.hasPrefix("nearby."), true, "\(found.first?.id ?? "nothing") before the first plate")
         if found.contains(where: { $0.id == "nearbyFoot" }) { XCTAssertEqual(found.last?.id, "nearbyFoot") }

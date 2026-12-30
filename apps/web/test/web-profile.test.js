@@ -396,7 +396,7 @@ test("the app's own edits and pins say nothing when saved, and say so when not",
     globalThis.fetch = async () => new Response('{"error":"something broke"}', { status: 500 });
     await P.togglePin('COM3');
     await until(() => P.toastText.get()?.error);
-    assert.deepEqual(P.profile.get().pinnedStops, ['COM3'], 'the star goes back');
+    assert.deepEqual(P.profile.get().pinnedStops, ['COM3'], 'the pin goes back');
   });
 });
 

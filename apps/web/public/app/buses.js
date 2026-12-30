@@ -21,7 +21,7 @@ import { Band, Celestial, Horizon } from '/account/sky.js';
 import { busesTabIndex, groupKey, groupOf, grouped, results } from '/account/search.js';
 import {
   NEXT,
-  STAR,
+  PUSHPIN,
   Big,
   Chip,
   Crowd,
@@ -369,13 +369,13 @@ function Board({ code }) {
 const Sky = ({ children }) =>
   html`<div class="bt-sky"><div class="sky-head"><${Celestial} band />${children}</div><${Horizon} on=${null} low /></div>`;
 
-function Star({ code, name }) {
+function PinButton({ code, name }) {
   const p = useStore(profile);
   if (!p) return null;
   const pinned = (p?.pinnedStops ?? []).includes(code);
   return html`
-    <button type="button" class=${pinned ? 'bt-star on' : 'bt-star'} aria-pressed=${String(pinned)} aria-label=${pinned ? t('Unpin {0}', name) : t('Pin {0}', name)} onClick=${() => togglePin(code)}>
-      <${Icon} paths=${STAR} />
+    <button type="button" class=${pinned ? 'bt-pin on' : 'bt-pin'} aria-pressed=${String(pinned)} aria-label=${pinned ? t('Unpin {0}', name) : t('Pin {0}', name)} onClick=${() => togglePin(code)}>
+      <${Icon} paths=${PUSHPIN} />
     </button>
   `;
 }
@@ -407,9 +407,9 @@ function StopView({ code, above = null }) {
     <div class="bt-top">
       <div class="bt-title">
         <h2 class="bt-head" tabindex="-1">${name}</h2>
-        <p class="bt-code">${shown !== name && shown}${pinned && html`<span class="bt-kicker"><${Icon} paths=${STAR} class="bt-kicker-icon star" />${t('Pinned')}</span>`}</p>
+        <p class="bt-code">${shown !== name && shown}${pinned && html`<span class="bt-kicker"><${Icon} paths=${PUSHPIN} class="bt-kicker-icon" />${t('Pinned')}</span>`}</p>
       </div>
-      <${Star} code=${shown} name=${name} />
+      <${PinButton} code=${shown} name=${name} />
     </div>
     <//>
     ${
@@ -621,9 +621,8 @@ function PinnedStops({ pinned }) {
       ${pinned.map((code) => html`<${PinPage} key=${code} code=${code} entry=${all.get(code)} pinned=${pinned} now=${now} open=${r.kind === 'stop' && r.code === code} />`)}
       <div class="bt-pager-page" role="group" aria-label=${t('Pin another stop')}>
         <div class="bt-add">
-          <${Icon} paths=${STAR} />
+          <${Icon} paths=${PUSHPIN} />
           <b>${t('Pin another stop')}</b>
-          <span>${t('Tap the star on a stop to pin it.')}</span>
         </div>
       </div>
     </div>

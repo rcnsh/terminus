@@ -227,7 +227,7 @@ struct StopSign: View {
                 .accessibilityHint(L("See this stop's buses"))
                 .accessibilityIdentifier("nearby.\(stop.stop.code)")
                 if BusesModel.shared.pinsState == .ready {
-                    BusStar(code: stop.stop.code, name: stop.stop.name).padding(.trailing, 2)
+                    BusPinButton(code: stop.stop.code, name: stop.stop.name).padding(.trailing, 2)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

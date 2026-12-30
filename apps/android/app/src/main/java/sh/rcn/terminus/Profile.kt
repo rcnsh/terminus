@@ -235,13 +235,13 @@ class ProfileDoc(json: JSONObject) {
             }
         }
 
+    fun placeLabel(label: String) = label.trim().cut(limits.placeLabel)
+
     fun addPlace(label: String, to: String) {
         if (places.any { it.to == to }) return
         if (places.size >= limits.places) return run { placesFull = true }
         val list = json.optJSONArray("places") ?: JSONArray()
-        list.put(
-            JSONObject().put("key", placeKey(label, places.map { it.key })).put("label", label.trim().cut(limits.placeLabel)).put("to", to)
-        )
+        list.put(JSONObject().put("key", placeKey(label, places.map { it.key })).put("label", placeLabel(label)).put("to", to))
         json.put("places", list)
     }
 
@@ -444,6 +444,15 @@ suspend fun saveChanges(
 data class SavedPlace(val key: String, val label: String, val to: String)
 
 class RemovedPlace(val index: Int, val place: JSONObject, val usual: List<JSONObject>) {
+    val to: String
+        get() = place.getString("to")
+
+    fun canRestore(profile: ProfileDoc?): Boolean {
+        if (profile == null) return false
+        val saved = profile.places
+        return saved.size < profile.limits.places && saved.none { it.to == to }
+    }
+
     val label: String
         get() = place.optString("label")
 }

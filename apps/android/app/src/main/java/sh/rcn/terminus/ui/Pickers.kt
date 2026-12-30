@@ -78,12 +78,14 @@ internal fun WherePicker(
     destinations: List<Destination>,
     picked: Destination?,
     pinned: List<Destination> = emptyList(),
-    leaving: String? = null,
+    enabled: Boolean = true,
+    timetableRow: (@Composable (Destination) -> Unit)? = null,
     folds: Boolean = false,
     onPick: (Destination?) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable(enabled) { mutableStateOf("") }
     OutlinedTextField(
+        enabled = enabled,
         value = picked?.label ?: query,
         onValueChange = {
             query = it
@@ -116,7 +118,8 @@ internal fun WherePicker(
         for ((i, d) in (top + rest).withIndex()) {
             if (i == top.size && top.isNotEmpty()) HorizontalDivider(thickness = 2.dp)
             key(d.id) {
-                FoldRow(shown = d.id != leaving, arriving = false) {
+                if (d.kind == "timetable" && timetableRow != null) timetableRow(d)
+                else {
                     Column {
                         Column(
                             Modifier.fillMaxWidth()
@@ -129,7 +132,6 @@ internal fun WherePicker(
                             Text(d.label)
                             Text(
                                 when (d.kind) {
-                                    "timetable" -> d.detail.orEmpty()
                                     "stop" -> stringResource(R.string.bus_stop)
                                     "landmark" -> d.detail ?: stringResource(R.string.place)
                                     "building" -> stringResource(R.string.building)

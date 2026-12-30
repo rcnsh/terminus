@@ -263,8 +263,8 @@ struct NowView: View {
             .padding(.bottom, under ? 0 : 12)
         }
         if locator.denied {
-            SkyNotice(text: L("Location is off")) {
-                Button(L("Open settings to allow location")) { openAppSettings() }
+            SkyNotice(text: L("Location is off.")) {
+                Button(L("Open Settings")) { openAppSettings() }
             }
             .padding(.top, under ? 14 : 0)
             .padding(.bottom, under ? 0 : 12)

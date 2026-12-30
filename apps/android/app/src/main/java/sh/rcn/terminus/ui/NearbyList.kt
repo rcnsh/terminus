@@ -111,7 +111,7 @@ internal fun NearbySign(
         opens = true,
         trailing = {
             s.walkWords?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
-            if (act.pinsKnown) PinStar(s.code, act.pins, act.pinLimit, act.onPin, name = s.longName ?: s.name)
+            if (act.pinsKnown) PinButton(s.code, act.pins, act.pinLimit, act.onPin, name = s.longName ?: s.name)
         },
     ) {
         val muted = MaterialTheme.colorScheme.onSurfaceVariant

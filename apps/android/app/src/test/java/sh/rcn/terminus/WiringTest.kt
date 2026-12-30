@@ -204,7 +204,7 @@ class WiringTest {
         val classes = source("ui/Settings").substringAfter("\nprivate fun Classes(").substringBefore("\n}\n")
         assertTrue("a class", "campus?.stopLine(t.to)" in classes)
         assertTrue("a weekly place", "Hint(campus.stopLine(place.to))" in classes)
-        assertTrue("a favourite", "Hint(campus.stopLine(p.to))" in source("ui/Settings").substringAfter("\nprivate fun Favourites("))
+        assertTrue("a favourite", "campus?.stopLine(place.to)" in source("ui/Settings").substringAfter("\nprivate fun Favourites("))
         assertTrue("a class in setup", "StopChip(campus?.placeName(t.to) ?: t.to)" in source("ui/Onboarding"))
     }
 

@@ -14,7 +14,6 @@
 "400 m in about 6 min" = "400 米约 6 分钟";
 "Add a stop, building or room" = "添加车站、建筑或教室";
 "Add where you live and your timetable" = "添加你的住处和课表";
-"Allow" = "允许";
 "Prefer the bus" = "优先搭巴士";
 "Wait a few minutes more for a bus rather than walk." = "宁可多等几分钟巴士，也不想步行。";
 "Public buses" = "公共巴士";
@@ -69,7 +68,9 @@
 "Left %@ min ago" = "%@ 分钟前已开走";
 "Ride progress" = "行程进度";
 "Light" = "浅色";
-"Location is off, so times are based on your timetable" = "定位已关闭，因此时间按你的课表计算";
+"Location is off." = "定位已关闭。";
+"Showing stops near home. Use your location to see stops near you." = "目前显示的是家附近的车站。使用定位查看你附近的车站。";
+"Use your location to see stops near you." = "使用定位查看你附近的车站。";
 "Move terminus to Applications first, then turn this on" = "请先把 terminus 移到“应用程序”，再开启这个选项";
 "NUSMods has no classes this semester for %@." = "NUSMods 上 %@ 本学期没有课。";
 "Nearby" = "附近";

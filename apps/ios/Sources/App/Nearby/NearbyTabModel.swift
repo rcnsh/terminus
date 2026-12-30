@@ -6,6 +6,7 @@ final class NearbyTabModel {
     static let shared = NearbyTabModel()
 
     private(set) var stops: [NearbyStop]?
+    private(set) var showingHome = false
     private let placed = PlacedAsk()
     var loading: Bool { placed.loading }
     var finding: Bool { placed.finding }
@@ -21,6 +22,7 @@ final class NearbyTabModel {
     func reset() {
         placed.drop()
         stops = nil
+        showingHome = false
         error = nil
         fetchedAt = nil
         answeredAt = nil
@@ -55,8 +57,10 @@ final class NearbyTabModel {
             if gen == app.session { app.checkToken() }
             guard isNews() else { return }
             newestShown = mine
-            TripSync.nearbyFetched(data, token: token, placed: place != nil && Api.takesPlace(acc: acc))
+            let located = place != nil && Api.takesPlace(acc: acc)
+            TripSync.nearbyFetched(data, token: token, placed: located)
             self.stops = stops
+            showingHome = !located && !stops.isEmpty
             fetchedAt = clock()
             answeredAt = fetchedAt
             error = nil

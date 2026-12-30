@@ -52,7 +52,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -84,14 +83,12 @@ import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.CODE_LENGTH
 import sh.rcn.terminus.FirstLaunch
-import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.R
-import sh.rcn.terminus.RemovedPlace
+import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Store
@@ -557,8 +554,9 @@ private fun Tabs(
     onLeft: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbars = remember { SnackbarHostState() }
+    val snackbars = remember(acct.generation) { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val favourites = remember(snackbars) { FavouriteEdits(account, snackbars, scope) }
     val settingsAgain = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val pins = acct.profile?.pinnedStops.orEmpty()
     val pinsKnown = acct.profile != null
@@ -594,9 +592,12 @@ private fun Tabs(
         if (t == Tab.Buses) if (tab == Tab.Buses) buses.home() else buses.closePageLeft()
         if (t == Tab.Map && tab == Tab.Map) map.home()
     }
+    LaunchedEffect(acct.profile) { favourites.checkUndo(account.state.value.profile) }
     LaunchedEffect(acct.saveNote) {
-        val note = acct.saveNote ?: return@LaunchedEffect
-        snackbars.showSaveNote(note)
+        val note = acct.saveNote as? SaveNote.NotSaved ?: return@LaunchedEffect
+        favourites.checkUndo(account.state.value.profile)
+        snackbars.currentSnackbarData?.dismiss()
+        snackbars.showSnackbar(Notice(note.why, duration = SnackbarDuration.Long, error = true))
         account.saveNoteShown(note)
     }
     LaunchedEffect(state.pairError) {
@@ -692,24 +693,8 @@ private fun Tabs(
                                                             (p?.places?.size ?: 0) >= (p?.limits ?: sh.rcn.terminus.Limits.DEFAULT).places
                                                         }
                                                     },
-                                                    save = { code, name -> account.edit(tell = false) { it.addPlace(name, code) } },
-                                                    remove = { code ->
-                                                        var removed: RemovedPlace? = null
-                                                        account.edit(tell = false) { removed = it.removePlaceAt(code) }
-                                                        removed?.let { r ->
-                                                            scope.launch {
-                                                                val undo =
-                                                                    snackbars.showUndo(
-                                                                        Notice(
-                                                                            L.s(R.string.favourite_removed, r.label),
-                                                                            actionLabel = L.s(R.string.undo),
-                                                                        )
-                                                                    )
-                                                                if (undo == SnackbarResult.ActionPerformed)
-                                                                    account.edit(tell = false) { it.restorePlace(r) }
-                                                            }
-                                                        }
-                                                    },
+                                                    save = { code, name -> favourites.star(code, name, tell = false) },
+                                                    remove = { code -> favourites.remove(code, tell = false) },
                                                 ),
                                             bottomInset = if (rail) inner.calculateBottomPadding() else 0.dp,
                                             onShowList = { svc, stop ->
@@ -742,7 +727,7 @@ private fun Tabs(
                                     }
                                 Tab.Settings ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
-                                        CompositionLocalProvider(LocalNotices provides snackbars) {
+                                        CompositionLocalProvider(LocalNotices provides snackbars, LocalFavouriteEdits provides favourites) {
                                             SettingsScreen(
                                                 acct,
                                                 account,

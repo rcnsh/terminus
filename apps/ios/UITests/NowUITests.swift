@@ -78,11 +78,11 @@ final class NowUITests: XCTestCase {
         let stop = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nearby.'")).firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
         let code = String(stop.identifier.dropFirst("nearby.".count))
-        let star = app.buttons["star-\(code)"]
-        XCTAssertTrue(star.label.hasPrefix("Pin "), star.label)
-        star.tap()
+        let pin = app.buttons["pin-\(code)"]
+        XCTAssertTrue(pin.label.hasPrefix("Pin "), pin.label)
+        pin.tap()
         XCTAssertTrue(
-            app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH 'Unpin '", "star-\(code)")).firstMatch
+            app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH 'Unpin '", "pin-\(code)")).firstMatch
                 .waitForExistence(timeout: 5))
         shot("now-nearby", app)
         reveal(lastNearbyRow(app), in: app)

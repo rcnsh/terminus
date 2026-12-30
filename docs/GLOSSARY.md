@@ -179,7 +179,7 @@ The boards of the stops closest to where you are, and the app's tab that shows t
 _Avoid_: around me, near you
 
 **Pinned stop**:
-A stop whose board the user keeps on the Stops tab, pinned with the star on its board or its Nearby sign.
+A stop whose board the user keeps on the Stops tab, pinned with the pushpin on its board or its Nearby sign.
 _Avoid_: saved stop, favourite stop
 
 **Stops tab**:

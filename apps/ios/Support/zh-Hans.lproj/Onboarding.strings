@@ -61,7 +61,6 @@
 "That isn't a terminus pairing code." = "这不是 terminus 的配对代码。";
 "Thu" = "周四";
 "Tue" = "周二";
-"Use my location" = "使用我的位置";
 "Used when your location isn't available, and as the shortest walk to your stop when you're in your residence." = "无法获取你的位置时使用；你在宿舍时，步行到车站的时间也不会少于这个值。";
 "Walk from home to your stop" = "从家步行到车站";
 "Wed" = "周三";

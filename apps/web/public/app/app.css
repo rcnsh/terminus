@@ -101,8 +101,8 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
 .nb-tab .hint { margin: 0; padding: 0 6px; }
 .nb-updated, .nb-finding { font-size: 0.8rem; }
 .plate-go { display: inline-block; flex: none; width: 15px; height: 15px; margin-left: 3px; vertical-align: -2px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.plate-star { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-right: -2px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
-.plate-star svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+.plate-pin { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-right: -2px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.plate-pin svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 .banner-slot:empty { position: absolute; }
 .offline {
   padding: 10px 14px;
@@ -175,11 +175,11 @@ body.sky .buses-tab > .bt-sky .night-sky .moon { top: calc(env(safe-area-inset-t
 .bt-pager-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .bt-add { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 180px; padding: 22px 20px; border: 1.5px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-size: 0.9rem; line-height: 1.45; text-align: center; }
 .bt-add b { color: var(--ink); font: 700 1.05rem/1.2 var(--font); }
-.bt-add svg { width: 22px; height: 22px; fill: none; stroke: var(--warn); stroke-width: 1.9; stroke-linejoin: round; }
+.bt-add svg { width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.9; stroke-linejoin: round; }
 .bt-no-pins { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1.5px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
 .sk-hint .sk { flex: none; width: 20px; height: 20px; }
 .sk-words { color: transparent; -webkit-box-decoration-break: clone; box-decoration-break: clone; background: linear-gradient(var(--sk), var(--sk)) 0 50% / 100% 0.72em no-repeat; }
-.bt-no-pins svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--warn); stroke-width: 1.9; stroke-linejoin: round; }
+.bt-no-pins svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 1.9; stroke-linejoin: round; }
 .bt-services { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; padding: 0; overflow: hidden; }
 .bt-service { grid-column: 1 / -1; display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto auto; grid-template-columns: subgrid; align-items: center; column-gap: 12px; width: 100%; padding: 11px 8px 11px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .bt-service:first-child { border-top: 0; }
@@ -196,13 +196,13 @@ body.sky .buses-tab > .bt-sky .night-sky .moon { top: calc(env(safe-area-inset-t
 .bt-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 4px 0; }
 .bt-title { min-width: 0; }
 .bt-kicker { display: flex; align-items: center; gap: 4px; font: 500 0.75rem/1 var(--font); letter-spacing: 0; }
-.bt-kicker-icon { width: 0.75rem; height: 0.75rem; fill: var(--warn); }
+.bt-kicker-icon { width: 0.75rem; height: 0.75rem; fill: var(--warn); stroke: var(--warn); stroke-width: 1.9; stroke-linejoin: round; }
 .bt-title h2 { margin-top: 6px; font: 700 2.2rem/1.05 var(--display); letter-spacing: -0.025em; overflow-wrap: anywhere; }
 .bt-code { display: flex; align-items: center; gap: 8px; min-height: 0.75rem; margin-top: 6px; font: 600 0.7rem/1 var(--display); letter-spacing: 0.08em; color: var(--muted); }
-.bt-star { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--muted); cursor: pointer; }
-.bt-star svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
-.bt-star.on, .plate-star.on { color: var(--warn); }
-.bt-star.on svg, .plate-star.on svg { fill: currentColor; }
+.bt-pin { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--muted); cursor: pointer; }
+.bt-pin svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+.bt-pin.on, .plate-pin.on { color: var(--warn); }
+.bt-pin.on svg, .plate-pin.on svg { fill: currentColor; }
 
 .bt-sides { margin-top: 12px; }
 .bt-sides span { line-height: 1.25; }

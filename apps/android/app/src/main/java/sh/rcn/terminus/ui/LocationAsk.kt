@@ -94,9 +94,9 @@ internal fun LocationCard(why: String, location: LocationAsk, modifier: Modifier
         Column(Modifier.padding(12.dp)) {
             Text(why)
             if (location.blocked) {
-                TextButton(onClick = location.openSettings) { Text(stringResource(R.string.open_settings_location)) }
+                TextButton(onClick = location.openSettings) { Text(stringResource(R.string.open_settings)) }
             } else {
-                TextButton(onClick = location.ask) { Text(stringResource(R.string.allow_location)) }
+                TextButton(onClick = location.ask) { Text(stringResource(R.string.continue_)) }
             }
         }
     }

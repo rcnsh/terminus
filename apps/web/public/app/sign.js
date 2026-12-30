@@ -1,7 +1,7 @@
 import { Bar, Icon, Skeleton, html, store, useStore, widthOf } from '/assets/ui.js';
 import { PIN_COUNT_KEY, inkOn, t } from '/account/dom.js';
 import { togglePin } from '/account/profile.js';
-import { NEXT, Row, STAR, colorOf, etaText as minutesText, mins, saidRow, svcVars } from '/app/board.js';
+import { NEXT, PUSHPIN, Row, colorOf, etaText as minutesText, mins, saidRow, svcVars } from '/app/board.js';
 import { local } from '/assets/storage.js';
 
 const BUS =
@@ -73,7 +73,7 @@ export function keepPinCount(account, n) {
   local.set(PIN_COUNT_KEY, JSON.stringify({ account, n }));
 }
 
-export const NoPins = () => html`<p class="bt-no-pins"><${Icon} paths=${STAR} />${t('Tap the star on a stop to pin it.')}</p>`;
+export const NoPins = () => html`<p class="bt-no-pins"><${Icon} paths=${PUSHPIN} />${t('Pin a stop to see its arrivals here.')}</p>`;
 
 export function PinnedSkeleton() {
   const n = keptPinCount(useStore(pinAccount));
@@ -81,7 +81,7 @@ export function PinnedSkeleton() {
     <${Skeleton} said=${t('Checking…')} quiet>
       ${
         n === 0
-          ? html`<p class="bt-no-pins sk-hint"><span class="sk round"></span><span><span class="sk-words">${t('Tap the star on a stop to pin it.')}</span></span></p>`
+          ? html`<p class="bt-no-pins sk-hint"><span class="sk round"></span><span><span class="sk-words">${t('Pin a stop to see its arrivals here.')}</span></span></p>`
           : html`${
               n > 0 &&
               html`<div class="segmented full bt-pins">
@@ -109,12 +109,12 @@ export function StopSign({ s, pinned, note = null, waiting = false, services = n
           pinned &&
           html`<button
             type="button"
-            class=${`plate-star${on ? ' on' : ''}`}
+            class=${`plate-pin${on ? ' on' : ''}`}
             aria-pressed=${String(on)}
             aria-label=${on ? t('Unpin {0}', s.stop.name) : t('Pin {0}', s.stop.name)}
             onClick=${() => togglePin(code)}
           >
-            <${Icon} paths=${STAR} />
+            <${Icon} paths=${PUSHPIN} />
           </button>`
         }
       </header>

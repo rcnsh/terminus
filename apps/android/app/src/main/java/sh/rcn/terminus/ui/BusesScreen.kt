@@ -1,6 +1,7 @@
 package sh.rcn.terminus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -478,7 +479,7 @@ private fun PinnedWaiting(state: BusesUi, code: String, act: NearbyActions) {
         plate = Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_open_stop)) { act.openStop(code) },
         opens = true,
         trailing = {
-            PinStar(code, act.pins, act.pinLimit, act.onPin, name = state.campus?.stop(code)?.fullName ?: name)
+            PinButton(code, act.pins, act.pinLimit, act.onPin, name = state.campus?.stop(code)?.fullName ?: name)
         },
     ) {
         if (problem != null)
@@ -528,7 +529,7 @@ private fun PinAnother(height: Dp) {
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(R.drawable.ic_star), contentDescription = null, tint = c.onSurfaceVariant, modifier = Modifier.size(24.dp))
+        Icon(painterResource(R.drawable.ic_pushpin), contentDescription = null, tint = c.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Text(
             stringResource(R.string.buses_pin_another),
             style = MaterialTheme.typography.titleMedium,
@@ -536,7 +537,6 @@ private fun PinAnother(height: Dp) {
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
-        Text(stringResource(R.string.buses_no_pins), color = c.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
@@ -559,7 +559,7 @@ private fun NoPins() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_star), contentDescription = null, tint = c.onSurfaceVariant, modifier = Modifier.size(24.dp))
+        Icon(painterResource(R.drawable.ic_pushpin), contentDescription = null, tint = c.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Text(stringResource(R.string.buses_no_pins), color = c.onSurfaceVariant)
     }
 }
@@ -632,7 +632,7 @@ private fun ServicesSkeleton() {
 }
 
 @Composable
-internal fun PinStar(
+internal fun PinButton(
     code: String,
     pins: List<String>,
     limit: Int,
@@ -640,7 +640,6 @@ internal fun PinStar(
     modifier: Modifier = Modifier,
     name: String? = null,
 ) {
-    val c = MaterialTheme.colorScheme
     val on = code in pins
     val ctx = LocalContext.current
     IconButton(
@@ -654,23 +653,44 @@ internal fun PinStar(
         val said =
             if (name != null) stringResource(if (on) R.string.buses_unpin_stop else R.string.buses_pin_stop, name)
             else stringResource(if (on) R.string.buses_unpin else R.string.buses_pin)
-        AnimatedContent(
-            on,
-            Modifier.semantics { contentDescription = said },
-            transitionSpec = {
-                (fadeIn(tween(SetupMotion.Inside.TICK_FADE_MS)) +
-                        scaleIn(tween(SetupMotion.Inside.TICK_MS, easing = SetupMotion.Out), initialScale = SetupMotion.Inside.TICK_FROM))
-                    .togetherWith(fadeOut(tween(SetupMotion.Inside.TICK_FADE_MS)))
-            },
-            label = "star",
-        ) { filled ->
-            Icon(
-                painterResource(if (filled) R.drawable.ic_star_filled else R.drawable.ic_star),
-                contentDescription = null,
-                tint = if (filled) c.primary else c.onSurface,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+        PinIcon(on, Modifier.semantics { contentDescription = said })
+    }
+}
+
+@Composable
+private fun PinIcon(on: Boolean, modifier: Modifier = Modifier) =
+    ToggleIcon(on, R.drawable.ic_pushpin_filled, R.drawable.ic_pushpin, MaterialTheme.colorScheme.onSurfaceVariant, "pin", modifier)
+
+@Composable
+internal fun StarIcon(on: Boolean, modifier: Modifier = Modifier) =
+    ToggleIcon(on, R.drawable.ic_star_filled, R.drawable.ic_star, MaterialTheme.colorScheme.onSurface, "star", modifier)
+
+@Composable
+private fun ToggleIcon(
+    on: Boolean,
+    @DrawableRes onIcon: Int,
+    @DrawableRes offIcon: Int,
+    offTint: Color,
+    label: String,
+    modifier: Modifier,
+) {
+    val c = MaterialTheme.colorScheme
+    AnimatedContent(
+        on,
+        modifier,
+        transitionSpec = {
+            (fadeIn(tween(SetupMotion.Inside.TICK_FADE_MS)) +
+                    scaleIn(tween(SetupMotion.Inside.TICK_MS, easing = SetupMotion.Out), initialScale = SetupMotion.Inside.TICK_FROM))
+                .togetherWith(fadeOut(tween(SetupMotion.Inside.TICK_FADE_MS)))
+        },
+        label = label,
+    ) { filled ->
+        Icon(
+            painterResource(if (filled) onIcon else offIcon),
+            contentDescription = null,
+            tint = if (filled) c.primary else offTint,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -878,7 +898,7 @@ private fun StopHeader(
             }
         }
         if (pinsKnown)
-            PinStar(
+            PinButton(
                 shownCode,
                 pins,
                 vm.pinLimit,

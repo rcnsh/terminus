@@ -380,12 +380,8 @@ private struct EvenRow: Layout {
 private struct AddPin: View {
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: "star").font(.title3.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+            Pushpin().foregroundStyle(Color.muted).accessibilityHidden(true)
             Text(L("Pin another stop")).font(.headline).foregroundStyle(Color.ink)
-            Text(L("Tap the star on a stop to pin it."))
-                .font(.subheadline)
-                .foregroundStyle(Color.muted)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 18)
@@ -403,8 +399,8 @@ private struct AddPin: View {
 private struct NoPins: View {
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "star").font(.title3.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
-            Text(L("Tap the star on a stop to pin it."))
+            Pushpin().foregroundStyle(Color.muted).accessibilityHidden(true)
+            Text(L("Pin a stop to see its arrivals here."))
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -564,6 +560,31 @@ private struct ServiceList: View {
     }
 }
 
+private struct Pushpin: View {
+    var filled = false
+    @ScaledMetric(relativeTo: .body) private var scaledSize: CGFloat = 22
+
+    var body: some View {
+        let size = min(scaledSize, 40)
+        let scale = size / 24
+        let pin = Path { path in
+            path.addLines([
+                CGPoint(x: 7.5, y: 3.5), CGPoint(x: 16.5, y: 3.5), CGPoint(x: 16, y: 10), CGPoint(x: 18.5, y: 13),
+                CGPoint(x: 18.5, y: 15), CGPoint(x: 5.5, y: 15), CGPoint(x: 5.5, y: 13), CGPoint(x: 8, y: 10),
+            ])
+            path.closeSubpath()
+            path.move(to: CGPoint(x: 12, y: 15))
+            path.addLine(to: CGPoint(x: 12, y: 22))
+        }.applying(CGAffineTransform(scaleX: scale, y: scale))
+        ZStack {
+            if filled { pin.fill() }
+            pin.stroke(style: StrokeStyle(lineWidth: 1.8 * scale, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: size, height: size)
+        .rotationEffect(.degrees(42))
+    }
+}
+
 private struct PinMark: View {
     let on: Bool
     let off: Color
@@ -572,7 +593,7 @@ private struct PinMark: View {
 
     var body: some View {
         ZStack {
-            Image(systemName: on ? "star.fill" : "star")
+            Pushpin(filled: on)
                 .foregroundStyle(on ? inks.accent : off)
                 .id(on)
                 .transition(AsymmetricTransition(insertion: Drift(grows: 0.7), removal: OpacityTransition()))
@@ -581,27 +602,25 @@ private struct PinMark: View {
     }
 }
 
-struct BusStar: View {
+struct BusPinButton: View {
     let code: String
     let name: String
     private let model = BusesModel.shared
     @Environment(\.inks) private var inks
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
-        let starred = model.pins.contains(code)
+        let pinned = model.pins.contains(code)
         Button {
             model.togglePin(code)
         } label: {
-            PinMark(on: starred, off: Color.muted)
-                .font(.system(size: 18 * scale, weight: .semibold))
+            PinMark(on: pinned, off: Color.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(starred ? L("Unpin %@", name) : L("Pin %@", name))
-        .accessibilityAddTraits(starred ? .isSelected : [])
-        .accessibilityIdentifier("star-\(code)")
+        .accessibilityLabel(pinned ? L("Unpin %@", name) : L("Pin %@", name))
+        .accessibilityAddTraits(pinned ? .isSelected : [])
+        .accessibilityIdentifier("pin-\(code)")
     }
 }
 
@@ -714,7 +733,7 @@ struct BusStopHeader: View {
 
     var body: some View {
         let shown = model.pageBoard(code)
-        let starred = model.pins.contains(shown)
+        let pinned = model.pins.contains(shown)
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: model.stopName(shown))
@@ -727,9 +746,9 @@ struct BusStopHeader: View {
                 HStack(spacing: 8) {
                     Text(verbatim: shown).font(.caption.weight(.semibold)).tracking(0.8)
                     Text(L("Pinned")).font(.caption)
-                        .opacity(starred ? 1 : 0)
-                        .animation(Motion.ease(180), value: starred)
-                        .accessibilityHidden(!starred)
+                        .opacity(pinned ? 1 : 0)
+                        .animation(Motion.ease(180), value: pinned)
+                        .accessibilityHidden(!pinned)
                 }
                 .id(shown)
                 .foregroundStyle(inks.muted)
@@ -739,14 +758,13 @@ struct BusStopHeader: View {
                 Button {
                     model.togglePin(shown)
                 } label: {
-                    PinMark(on: starred, off: inks.ink)
-                        .font(.system(size: 20, weight: .semibold))
+                    PinMark(on: pinned, off: inks.muted)
                         .frame(width: 44, height: 44)
                         .background(inks.raised, in: Circle())
                         .overlay(Circle().strokeBorder(inks.line))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(starred ? L("Unpin this stop") : L("Pin this stop"))
+                .accessibilityLabel(pinned ? L("Unpin this stop") : L("Pin this stop"))
                 .accessibilityIdentifier("buses-pin")
             }
         }

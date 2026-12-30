@@ -108,10 +108,10 @@
     <string name="on_time_title">准时提醒</string>
     <string name="widget_minutes">显示倒计时</string>
     <string name="widget_minutes_off">需要“闹钟和提醒”权限。</string>
-    <string name="allow_location">允许定位</string>
     <string name="allowed">已允许。</string>
     <string name="already_favourite">已经收藏了：%1$s</string>
     <string name="favourite_removed">已取消收藏 %1$s</string>
+    <string name="favourite_trips_removed">已移除 %1$s 及其每周行程</string>
     <string name="and">到</string>
     <string name="approx">约 %1$s</string>
     <string name="back">返回</string>
@@ -250,7 +250,6 @@
     <string name="one_imported">已导入 1 节课。</string>
     <string name="open_nusmods">打开 NUSMods</string>
     <string name="open_settings">打开设置</string>
-    <string name="open_settings_location">打开设置以允许定位</string>
     <string name="or_list">" 或 "</string>
     <!-- Joining a list ("PGP, UTown"), clauses read aloud, and sentences. -->
     <string name="list_sep">、</string>
@@ -549,7 +548,7 @@
     <string name="buses_back_tomorrow">明天 %1$s 恢复</string>
     <string name="buses_back_on">%1$s %2$s 恢复</string>
     <string name="buses_starts_at">%1$s 开始</string>
-    <string name="buses_no_pins">点车站的星标即可固定。</string>
+    <string name="buses_no_pins">固定车站后，这里会显示到站时间。</string>
     <string name="buses_pin_another">再固定一个车站</string>
     <string name="buses_choose">选择车站或线路。</string>
     <string name="buses_pin_stop">固定 %1$s</string>
@@ -558,7 +557,8 @@
     <string name="nearby_after_bus">再之后</string>
     <string name="nearby_guess">~ 是估计时间，不是实时时间。</string>
     <!-- The Nearby tab, without the location. -->
-    <string name="nearby_location_ask">允许定位，查看你周围的巴士。否则，“附近”会从你家附近的车站开始。</string>
+    <string name="nearby_location_ask">使用定位查看你附近的车站。</string>
+    <string name="nearby_location_home">目前显示的是家附近的车站。使用定位查看你附近的车站。</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->
     <string name="pull_to_refresh">下拉刷新</string>
     <string name="pull_let_go">松开刷新</string>

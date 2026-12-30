@@ -78,7 +78,7 @@ final class BusesUITests: XCTestCase {
         XCTAssertEqual(app.buttons["pinned-PGPR"].label, "PGP Foyer")
         XCTAssertTrue(app.buttons["pinned-PGPR"].isSelected)
         XCTAssertEqual(app.buttons["pinned-COM3"].label, "COM 3")
-        XCTAssertEqual(app.buttons["star-PGPR"].label, "Unpin PGP Foyer")
+        XCTAssertEqual(app.buttons["pin-PGPR"].label, "Unpin PGP Foyer")
         shot("buses-home-pinned-en-light", app)
         app.buttons["nearby.PGPR"].tap()
         XCTAssertEqual(app.staticTexts["stop-name"].label, "Prince George's Park Foyer")
@@ -120,7 +120,7 @@ final class BusesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pinned-COM3"].waitForExistence(timeout: 10))
         waitForSign(app, "COM3", svc: "D1")
         shot("buses-home-pinned-one-en-light", app)
-        app.buttons["star-COM3"].tap()
+        app.buttons["pin-COM3"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["pinned-none"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["pinned-COM3"].exists)
     }
@@ -202,11 +202,11 @@ final class BusesUITests: XCTestCase {
         shot("buses-pinned-add-en-light", app)
         app.buttons["pinned-KR-MRT"].tap()
         XCTAssertTrue(app.buttons["pinned-KR-MRT"].waitForSelected())
-        let star = app.buttons["star-KR-MRT"]
-        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: star)
+        let pin = app.buttons["pin-KR-MRT"]
+        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: pin)
         waitForExpectations(timeout: 5)
         sleep(1)
-        star.tap()
+        pin.tap()
         let next = app.buttons["pinned-COM3"].waitForSelected()
         if !next { shot("failed-unpin", app) }
         XCTAssertTrue(next)

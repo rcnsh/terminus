@@ -43,6 +43,28 @@ class ProfileTest {
     }
 
     @Test
+    fun aLongTimetableNameMatchesTheSavedLabel() {
+        val p = ProfileDoc(JSONObject())
+        val name = "National University Hospital"
+        p.addPlace(name, "NUH")
+        assertEquals(p.placeLabel(name), p.places.single().label)
+        assertFalse(p.placeLabel(name) == name)
+    }
+
+    @Test
+    fun undoOnlyAppliesWhileThePlaceIsMissingAndThereIsRoom() {
+        val p = ProfileDoc(JSONObject("""{"limits":{"places":1}}"""))
+        p.addPlace("Gym", "UHALL")
+        val before = p.copy()
+        val removed = p.removePlaceAt("UHALL")!!
+        assertTrue(removed.canRestore(p))
+        assertFalse(removed.canRestore(before))
+        assertFalse(removed.canRestore(null))
+        p.addPlace("UTown", "UTOWN")
+        assertFalse(removed.canRestore(p))
+    }
+
+    @Test
     fun `undoing a removed favourite puts it back where it was, with its usual times`() {
         val p =
             ProfileDoc(

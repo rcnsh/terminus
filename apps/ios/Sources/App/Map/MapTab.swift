@@ -124,13 +124,11 @@ struct MapTab: View {
                 try? await Task.sleep(for: .seconds(20))
             }
         }
-        .alert(L("Location is off"), isPresented: $locationOff) {
+        .alert(L("Location is off."), isPresented: $locationOff) {
             Button(L("Open Settings")) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
             Button(L("Cancel"), role: .cancel) {}
-        } message: {
-            Text(L("Open settings to allow location"))
         }
         #if DEBUG
             .onAppear { DevMap.start(map) }

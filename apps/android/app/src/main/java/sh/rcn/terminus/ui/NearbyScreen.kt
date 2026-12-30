@@ -92,7 +92,11 @@ internal fun NearbyScreen(state: UiState, vm: MainViewModel, insets: PaddingValu
                 TitleBand(stringResource(R.string.chip_nearby), phase, top)
                 Column(Modifier.column().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 24.dp)) {
                     if (!location.allowed)
-                        LocationCard(stringResource(R.string.nearby_location_ask), location, Modifier.padding(bottom = 12.dp))
+                        LocationCard(
+                            stringResource(if (state.nearbyFromHome) R.string.nearby_location_home else R.string.nearby_location_ask),
+                            location,
+                            Modifier.padding(bottom = 12.dp),
+                        )
                     if (state.nearby?.isEmpty() == true)
                         Text(stringResource(R.string.no_stops_near), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else NearbyList(state.nearby, state.nearbyLoading || asking, act)

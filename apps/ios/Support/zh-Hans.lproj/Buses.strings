@@ -19,6 +19,7 @@
 "No time yet" = "暂无时间";
 "On the way" = "在路上";
 "Pin %@" = "固定 %@";
+"Pin a stop to see its arrivals here." = "固定车站后，这里会显示到站时间。";
 "Pin another stop" = "再固定一个车站";
 "Pin this stop" = "固定这个车站";
 "Pinned" = "已固定";
@@ -30,7 +31,6 @@
 "Services" = "线路";
 "Show on map" = "在地图上显示";
 "Stops" = "车站";
-"Tap the star on a stop to pin it." = "点车站的星标即可固定。";
 "This service's line isn't available." = "这条线路暂时无法显示。";
 "This side" = "这一边";
 "Times are shown for your stop only." = "只显示你的车站的时间。";

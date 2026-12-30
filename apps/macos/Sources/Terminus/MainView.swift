@@ -9,6 +9,14 @@ struct Main: View {
 
     private var answer: NextAnswer? { model.shown }
 
+    private var locationNotice: String {
+        if model.showNearby {
+            return model.nearbyFromHome
+                ? L("Showing stops near home. Use your location to see stops near you.") : L("Use your location to see stops near you.")
+        }
+        return model.needsLocation ? L("Start from my nearest stop") : L("Location is off.")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Header(model: model)
@@ -50,13 +58,13 @@ struct Main: View {
                 }
             }
 
-            if model.needsLocation {
-                Banner(icon: "location.fill", tint: .blue, text: L("Start from my nearest stop")) {
-                    Button(L("Allow")) { model.askLocation() }
-                }
-            } else if model.locationDenied {
-                Banner(icon: "location.slash", tint: .secondary, text: L("Location is off, so times are based on your timetable")) {
-                    Button(L("Settings")) { model.openLocationSettings() }
+            if model.needsLocation || model.locationDenied {
+                Banner(icon: model.needsLocation ? "location.fill" : "location.slash", tint: .secondary, text: locationNotice) {
+                    if model.needsLocation {
+                        Button(L("Continue")) { model.askLocation() }
+                    } else {
+                        Button(L("Open Settings")) { model.openLocationSettings() }
+                    }
                 }
             }
 

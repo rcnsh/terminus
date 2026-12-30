@@ -86,6 +86,7 @@ data class UiState(
     val leavingCard: NextAnswer? = null,
     val rawAnswers: Map<Target, String> = emptyMap(),
     val nearby: List<NearbyStop>? = null,
+    val nearbyFromHome: Boolean = false,
     val nearbyLoading: Boolean = false,
     val nearbyFinding: Boolean = false,
     val nearbyError: String? = null,
@@ -180,6 +181,7 @@ data class UiState(
             leavingCard = null,
             rawAnswers = emptyMap(),
             nearby = null,
+            nearbyFromHome = false,
             nearbyError = null,
             nearbyFetchedAt = null,
             nearbyAskedAt = null,
@@ -1225,6 +1227,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(
                     nearby = stops,
+                    nearbyFromHome = stops.isNotEmpty() && (place == null || Math.round(place.accM ?: 0.0) > FirstFix.MAX_ACC_M),
                     nearbyLoading = false,
                     nearbyError = null,
                     nearbyFetchedAt = now,

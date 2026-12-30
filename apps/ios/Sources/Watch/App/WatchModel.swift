@@ -33,6 +33,7 @@ final class WatchModel {
     private(set) var placeAnswers: [String: NextAnswer] = [:]
     private(set) var plan: NextAnswer?
     private(set) var nearby: [NearbyStop]?
+    private(set) var nearbyFromHome = false
     private(set) var nearbyAt: Date?
     private(set) var loading = false
     private(set) var error: String?
@@ -98,6 +99,7 @@ final class WatchModel {
                 let (stops, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session, view == v else { return }
                 nearby = stops
+                nearbyFromHome = !stops.isEmpty && (loc == nil || !Api.takesPlace(acc: loc?.acc))
                 nearbyAt = ServerClock.now
                 error = nil
             } catch {
@@ -231,6 +233,7 @@ final class WatchModel {
         plan = nil
         placeAnswers = [:]
         nearby = nil
+        nearbyFromHome = false
         error = nil
         PhoneLink.shared.report()
         return true
@@ -254,6 +257,7 @@ final class WatchModel {
         plan = nil
         placeAnswers = [:]
         nearby = nil
+        nearbyFromHome = false
         error = nil
         PhoneLink.shared.report()
     }

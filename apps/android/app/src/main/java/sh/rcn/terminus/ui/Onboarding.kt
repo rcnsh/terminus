@@ -789,6 +789,7 @@ internal fun TimetableImport(
             OpenNusmods()
         }
     }
+    if (inSettings) ErrorLine(state.importError, Modifier.padding(top = 8.dp))
     val r = state.imported
     if (r != null) {
         val rise =
@@ -879,7 +880,7 @@ private fun PermissionsStep(
                     title = stringResource(R.string.location_title),
                     hint = stringResource(R.string.location_text),
                     done = location.allowed,
-                    ask = stringResource(R.string.turn_on),
+                    ask = stringResource(if (location.blocked) R.string.open_settings else R.string.continue_),
                 ) {
                     if (location.blocked) location.openSettings() else location.ask()
                 }

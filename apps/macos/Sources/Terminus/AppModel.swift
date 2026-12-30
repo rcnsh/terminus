@@ -81,6 +81,7 @@ final class AppModel {
     var shown: NextAnswer? { target == .plan ? plan : otherAnswers[target] }
     var showNearby = false
     var nearby: [NearbyStop]?
+    private(set) var nearbyFromHome = false
     var loading = false
     var places: [Place] = []
     var destinations: [Destination] = []
@@ -977,6 +978,7 @@ final class AppModel {
         planKept = false
         updated = nil
         nearby = nil
+        nearbyFromHome = false
         todayState.forgetAccount()
         takenRows = [:]
         dayFailed = false
@@ -1413,6 +1415,7 @@ final class AppModel {
                 let n = try await api.nearby(lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
                 nearby = n
+                nearbyFromHome = !n.isEmpty && (lat == nil || (acc?.rounded() ?? 0) > Here.roughM)
             } else if mine.target != .plan {
                 let a = try await next(mine.target, api, here, second: second)
                 guard gen == session else { return .skipped }

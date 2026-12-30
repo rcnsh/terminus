@@ -27,16 +27,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -101,7 +102,7 @@ import sh.rcn.terminus.LiveService
 import sh.rcn.terminus.NewToNus
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
-import sh.rcn.terminus.RemovedPlace
+import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Store
@@ -113,7 +114,6 @@ import sh.rcn.terminus.contactLine
 import sh.rcn.terminus.cut
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
-import sh.rcn.terminus.id
 import sh.rcn.terminus.rowId
 import sh.rcn.terminus.widget.redrawWidgets
 
@@ -166,14 +166,9 @@ internal fun SettingsScreen(
     val top = insets.calculateTopPadding()
     val bottom = insets.calculateBottomPadding()
     val notices = LocalNotices.current
-    LaunchedEffect(state.importError) {
-        val said = state.importError ?: return@LaunchedEffect
-        notices?.showSnackbar(Notice(said, duration = SnackbarDuration.Long))
-        account.clearImportError()
-    }
     LaunchedEffect(state.message) {
         val said = state.message ?: return@LaunchedEffect
-        notices?.showSnackbar(Notice(said, duration = SnackbarDuration.Long))
+        notices?.showSnackbar(Notice(said))
         account.clearMessage()
     }
     val back = { if (over.isEmpty()) go(null) else over = over.dropLast(1) }
@@ -182,7 +177,7 @@ internal fun SettingsScreen(
             val entry = rememberLicences().find { it.name == licence }
             if (entry != null) LicencePane(entry, licenceList, top, bottom, back) else LaunchedEffect(Unit) { back() }
         } else {
-            SettingsPagePane(page, top, bottom, back = if (hasBack) back else null) {
+            SettingsPagePane(page, top, bottom, state.saveNote is SaveNote.Saving, back = if (hasBack) back else null) {
                 when (page) {
                     SettingsPage.About ->
                         Groups {
@@ -240,7 +235,14 @@ internal fun SettingsScreen(
 private const val LIST = "list"
 
 @Composable
-private fun SettingsPagePane(page: SettingsPage, top: Dp, bottom: Dp, back: (() -> Unit)?, content: @Composable () -> Unit) {
+private fun SettingsPagePane(
+    page: SettingsPage,
+    top: Dp,
+    bottom: Dp,
+    saving: Boolean,
+    back: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
     val phase = skyPhase()
     val scroll = rememberPaneScroll()
     Box(Modifier.fillMaxSize().padding(bottom = bottom)) {
@@ -253,6 +255,10 @@ private fun SettingsPagePane(page: SettingsPage, top: Dp, bottom: Dp, back: (() 
             }
         }
         StatusStrip(phase, top, scroll)
+        if (saving) {
+            val label = stringResource(R.string.saving)
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = top).semantics { contentDescription = label })
+        }
     }
 }
 
@@ -287,7 +293,7 @@ private val GROUPS =
         listOf(
             SettingsPage.Trips to R.drawable.ic_pin,
             SettingsPage.Timetable to R.drawable.ic_calendar,
-            SettingsPage.Favourites to R.drawable.ic_heart,
+            SettingsPage.Favourites to R.drawable.ic_star,
             SettingsPage.Notifications to R.drawable.ic_bell,
         ),
         listOf(
@@ -511,7 +517,10 @@ private fun SettingsPageContent(
                 }
                 Group(stringResource(R.string.heading_from_nusmods), stringResource(R.string.nusmods_hint)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        TimetableImport(state, account, link, inSettings = true) { link = it }
+                        TimetableImport(state, account, link, inSettings = true) {
+                            link = it
+                            account.clearImportError()
+                        }
                     }
                 }
                 Classes(profile, state.campus, account)
@@ -1107,86 +1116,89 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
 private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountViewModel) {
     val placeName = { code: String -> campus?.placeName(code) ?: code }
     var note by remember { mutableStateOf<String?>(null) }
-    val drawn = rememberDrawn()
-    var leaving by remember { mutableStateOf(setOf<String>()) }
-    var picked by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val notices = LocalNotices.current
-    Group(stringResource(R.string.heading_your_favourites), note) {
-        for (p in profile.places) {
-            key(p.key) {
-                FoldRow(shown = p.key !in leaving, arriving = drawn) {
-                    Column {
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(p.label, style = MaterialTheme.typography.bodyLarge)
-                                if (campus != null && p.label != placeName(p.to)) Hint(campus.stopLine(p.to))
-                            }
-                            RemoveButton({
-                                if (p.key in leaving) return@RemoveButton
-                                leaving = leaving + p.key
-                                scope.afterFold {
-                                    var removed: RemovedPlace? = null
-                                    account.edit { removed = it.removePlaceAt(p.to) }
-                                    leaving = leaving - p.key
-                                    val r = removed ?: return@afterFold
-                                    scope.launch {
-                                        val undo =
-                                            notices?.showUndo(
-                                                Notice(L.s(R.string.favourite_removed, r.label), actionLabel = L.s(R.string.undo))
-                                            )
-                                        if (undo == SnackbarResult.ActionPerformed) account.edit { it.restorePlace(r) }
-                                    }
-                                }
-                            })
+    val edits = LocalFavouriteEdits.current
+    val saved = profile.places.associateBy { it.to }
+    val full = saved.size >= profile.limits.places
+    val timetable =
+        (profile.trips + profile.manual)
+            .groupBy { it.to }
+            .map { (to, classes) ->
+                Destination(
+                    to,
+                    placeName(to),
+                    to,
+                    "timetable",
+                    detail = classes.map { it.label.substringBefore(" @ ") }.distinct().joinToString(L.s(R.string.list_sep)),
+                )
+            }
+            .sortedBy { it.label }
+    val others = saved.values.filterNot { place -> timetable.any { it.code == place.to } }
+    Group(null) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            WherePicker(
+                stringResource(R.string.add_favourite),
+                campus?.destinations.orEmpty(),
+                null,
+                timetable,
+                enabled = !full,
+                timetableRow = { d ->
+                    val place = saved[d.code]
+                    val custom = place?.label?.takeUnless { it == profile.placeLabel(d.label) }
+                    FavouriteRow(custom ?: d.label, d.detail, place != null, !full || place != null) {
+                        note = null
+                        if (place == null) edits.star(d.code, d.label) else edits.remove(d.code, recoverable = custom == null)
+                    }
+                },
+            ) { d ->
+                if (d == null) return@WherePicker
+                val to = if (d.kind == "landmark") d.code else d.stopCode
+                val same = saved[to]
+                note =
+                    when {
+                        same != null -> L.s(R.string.already_favourite, same.label)
+                        full -> null
+                        else -> {
+                            val label = if (d.kind == "building" || d.kind == "room") d.code else d.label
+                            account.edit { it.addPlace(label, to) }
+                            null
                         }
-                        RowDivider()
                     }
-                }
             }
-        }
-        if (profile.places.size < profile.limits.places) {
-            val favourite = profile.places.map { it.to }.toSet()
-            val timetable =
-                (profile.trips + profile.manual)
-                    .groupBy { it.to }
-                    .filterKeys { it !in favourite }
-                    .map { (to, classes) ->
-                        Destination(
-                            to,
-                            placeName(to),
-                            to,
-                            "timetable",
-                            detail = classes.map { it.label.substringBefore(" @ ") }.distinct().joinToString(L.s(R.string.list_sep)),
-                        )
-                    }
-                    .sortedBy { it.label }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                WherePicker(stringResource(R.string.add_favourite), campus?.destinations.orEmpty(), null, timetable, leaving = picked) { d
-                    ->
-                    if (d == null || picked != null) return@WherePicker
-                    val to = if (d.kind == "landmark") d.code else d.stopCode
-                    val same = profile.places.firstOrNull { it.to == to }
-                    if (same != null) {
-                        note = L.s(R.string.already_favourite, same.label)
-                        return@WherePicker
-                    }
-                    note = null
-                    val add = { account.edit { it.addPlace(if (d.kind == "building" || d.kind == "room") d.code else d.label, to) } }
-                    if (timetable.none { it.id == d.id }) return@WherePicker add()
-                    picked = d.id
-                    scope.afterFold {
-                        add()
-                        picked = null
-                    }
-                }
-            }
+            if (full) Hint(stringResource(R.string.map_places_full)) else note?.let { Hint(it) }
         }
     }
+    if (others.isNotEmpty())
+        Group(stringResource(R.string.heading_your_favourites)) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                others.forEachIndexed { i, place ->
+                    key(place.key) {
+                        if (i > 0) RowDivider()
+                        FavouriteRow(place.label, campus?.stopLine(place.to)?.takeIf { place.label != placeName(place.to) }, true, true) {
+                            note = null
+                            edits.remove(place.to)
+                        }
+                    }
+                }
+            }
+        }
     LaunchedEffect(Unit) { account.loadCampus() }
+}
+
+@Composable
+private fun FavouriteRow(label: String, detail: String?, saved: Boolean, enabled: Boolean, toggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(saved, enabled = enabled, role = Role.Checkbox) { toggle() }
+            .heightIn(min = 52.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (!detail.isNullOrBlank()) Hint(detail)
+        }
+        StarIcon(saved, Modifier.padding(horizontal = 8.dp).alpha(if (enabled) 1f else 0.38f))
+    }
 }
 
 @Composable

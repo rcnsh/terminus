@@ -926,7 +926,7 @@ private struct PermissionsStep: View {
         Divider()
         PermissionRow(
             title: L("Your location"), hint: L("Finds your nearest stop"), done: !app.needsLocation && !app.locationDenied,
-            ask: app.needsLocation ? L("Turn on") : L("Open Settings")
+            ask: app.needsLocation ? L("Continue") : L("Open Settings")
         ) {
             if app.needsLocation { app.askLocation() } else { app.openLocationSettings() }
         }

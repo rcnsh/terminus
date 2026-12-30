@@ -10,14 +10,14 @@ test.beforeEach(() => setNow(NINE));
 
 const HERE = 1.29;
 const FAR = 1.292;
-const ASK = 'Allow location for this site to see the buses near you.';
-const ALLOW = 'Allow location';
+const ASK = 'Use your location to see stops near you.';
+const CONTINUE = 'Continue';
 const FINDING = 'Finding where you are…';
 const stopNamed = (name) => ({ stops: [{ stop: { code: name, name }, board: [] }] });
 const lats = (app) => app.nearby().map((x) => (x.query.lat ? Number(x.query.lat) : null));
 const signs = () => [...document.querySelectorAll('#tab-nearby .plate-name')].map((n) => n.textContent.trim());
 const text = () => $('#tab-nearby .nb-tab').textContent;
-const allow = () => [...document.querySelectorAll('#tab-nearby button')].find((b) => b.textContent === ALLOW);
+const continueButton = () => [...document.querySelectorAll('#tab-nearby button')].find((b) => b.textContent === CONTINUE);
 const skeleton = () => Boolean($('#tab-nearby [aria-busy]'));
 const open = async (options) => {
   const place = fakePlace(options);
@@ -94,7 +94,7 @@ test('allowed, and no fix in 1.5 s: asked for with none; a later fix brings one 
     else await place.fails();
     await drawn();
     assert.deepEqual(lats(app), later ? [null, FAR] : [null]);
-    assert.doesNotMatch(text(), /Allow location/);
+    assert.doesNotMatch(text(), /Continue/);
   }
 });
 
@@ -104,7 +104,7 @@ test('allowed, no fix and no home stop: the server’s own words, not a request 
   await drawn();
   await app.nearby()[0].answer({ error: 'turn on location, or add a home stop in Settings' }, { status: 400 });
   assert.match(text(), /Turn on location, or add a home stop in Settings\./);
-  assert.doesNotMatch(text(), /Allow location|needs a connection/);
+  assert.doesNotMatch(text(), /Continue|needs a connection/);
 });
 
 for (const state of ['prompt', null]) {
@@ -116,12 +116,12 @@ for (const state of ['prompt', null]) {
     await yes.place.arrives(fixAt(HERE));
     assert.deepEqual(lats(yes.app), [HERE]);
     await yes.app.nearby()[0].answer(stopNamed('PGP'));
-    assert.doesNotMatch(text(), /Allow location/);
+    assert.doesNotMatch(text(), /Continue/);
 
     const no = await open({ state });
     if (state) no.place.state = 'denied';
     await no.place.fails(1);
-    assert.equal(allow(), undefined, 'the browser will not ask again');
+    assert.equal(continueButton(), undefined, 'the browser will not ask again');
     await quietFor(no.app);
   });
 
@@ -129,7 +129,7 @@ for (const state of ['prompt', null]) {
     const { place, app } = await open({ state });
     await startPolls(app);
     await place.fails(3);
-    assert.ok(allow());
+    assert.ok(continueButton());
     const asked = place.asked.length;
     await quietFor(app);
     assert.equal(place.asked.length, asked);
@@ -158,7 +158,7 @@ test('allowed once, and still reported as not decided: polls ask with the last f
   let updatedAt = Date.now();
   while (Date.now() - updatedAt < minutes(2)) {
     assert.match(signs().join(), /PGP/);
-    assert.doesNotMatch(text(), /Allow location|Turn on location/);
+    assert.doesNotMatch(text(), /Continue|Turn on location/);
     await pass(30_000);
     const before = answered;
     await everyHalfMinute();
@@ -177,7 +177,7 @@ test('allowed once, and still reported as not decided: polls ask with the last f
   assert.equal(place.asked.length, asked);
 
   const sent = app.nearby().length;
-  allow().click();
+  continueButton().click();
   await drawn();
   assert.equal(place.waiting.length, 1);
   await place.arrives(fixAt(FAR));
@@ -215,7 +215,7 @@ test('allowed once, and back after the boards are too old to trust: they go at o
   await comeBack();
   assert.deepEqual(signs(), []);
   assert.equal($('#tab-nearby .nb-none').textContent, ASK);
-  assert.ok(allow());
+  assert.ok(continueButton());
   assert.equal(place.asked.length, asked);
 });
 
@@ -224,7 +224,7 @@ test('refused: only the words that ask, and nothing is sent, on opening, on a re
   await startPolls(app);
   await quietFor(app);
   assert.equal(place.asked.length, 0);
-  assert.equal(allow(), undefined, 'the browser would not ask');
+  assert.equal(continueButton(), undefined, 'the browser would not ask');
   document.dispatchEvent(new Event('visibilitychange'));
   dispatchEvent(new Event('online'));
   await drawn();
@@ -241,7 +241,7 @@ test('allowed after all, in the browser’s own settings: the next refresh bring
   assert.deepEqual(lats(app), [HERE]);
   await app.nearby()[0].answer(stopNamed('PGP'));
   assert.match(signs().join(), /PGP/);
-  assert.doesNotMatch(text(), /Allow location/);
+  assert.doesNotMatch(text(), /Continue/);
 });
 
 test('a poll waits for the fix, sends one request, and says nothing about the place', async () => {
@@ -271,6 +271,6 @@ test('the wait for the tab ends on the boards when the fix failed', async () => 
 
 test('the words are in Chinese', () => {
   useLang('zh');
-  for (const en of [ASK, ALLOW, FINDING]) assert.notEqual(t(en), en);
+  for (const en of [ASK, CONTINUE, FINDING]) assert.notEqual(t(en), en);
   useLang('en');
 });

@@ -87,7 +87,8 @@
 "Update terminus to keep using it." = "请更新 terminus 以继续使用。";
 "Updating…" = "正在更新…";
 "walk" = "步行";
-"Without your location, these are the stops by your home stop." = "没有你的位置时，这里显示的是家附近的车站。";
+"Showing stops near home. Use your location to see stops near you." = "目前显示的是家附近的车站。使用定位查看你附近的车站。";
+"Use your location to see stops near you." = "使用定位查看你附近的车站。";
 "Your residence and bus stops are saved." = "会保存你的宿舍和车站。";
 "~%@" = "约 %@";
 "~%@ min" = "约 %@ 分钟";

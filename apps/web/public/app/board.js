@@ -98,7 +98,8 @@ export function stoppedWords(stopped, resumesAt, now = serverNow()) {
 }
 
 export const NEXT = '<path d="m9 6 6 6-6 6"/>';
-export const STAR = '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>';
+export const PUSHPIN =
+  '<g transform="rotate(42 12 12)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 15v7"/><path d="M7.5 3.5h9L16 10l2.5 3v2h-13v-2L8 10Z"/></g>';
 
 function look(r, cls, chevron, picked) {
   const on = picked === true;

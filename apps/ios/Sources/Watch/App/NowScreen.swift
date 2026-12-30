@@ -8,6 +8,12 @@ struct NowScreen: View {
     @State private var down: CGFloat = 0
     @State private var clock: CGFloat = 0
 
+    private var locationNotice: String {
+        guard model.view == .nearby else { return L("Use your location to find your nearest stop.") }
+        return model.nearbyFromHome
+            ? L("Showing stops near home. Use your location to see stops near you.") : L("Use your location to see stops near you.")
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: dimmed ? 60 : 1)) { _ in
             let now = ServerClock.now
@@ -35,8 +41,8 @@ struct NowScreen: View {
                             CardGround(shows: shows, now: now).padding(.top, 4)
                         }
                         if Locator.shared.undecided {
-                            Button(L("Use my location")) { Locator.shared.ask() }.accessibilityIdentifier("location.continue")
-                                .padding(.top, 14)
+                            Text(locationNotice).font(.footnote).foregroundStyle(.secondary).padding(.top, 14)
+                            Button(L("Continue")) { Locator.shared.ask() }.accessibilityIdentifier("location.continue")
                         }
                         Color.clear.frame(height: 1).id("foot")
                     }

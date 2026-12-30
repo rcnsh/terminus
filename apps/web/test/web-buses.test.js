@@ -202,7 +202,7 @@ test('up to 8 stops pinned (or as many as the profile allows), then a message an
   assert.equal(P.toastText.get(), null);
   for (let i = 0; i < 50; i++) await new Promise((ok) => setImmediate(ok));
   assert.deepEqual(saved.at(-1).pinnedStops, eight);
-  assert.equal(P.toastText.get(), null, 'the star says it');
+  assert.equal(P.toastText.get(), null, 'the pin says it');
 
   await P.togglePin('PGP');
   assert.deepEqual(P.profile.get().pinnedStops, eight);

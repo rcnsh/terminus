@@ -543,8 +543,7 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     if (mine !== nearbyAsked) return;
     const mayAsk = sent !== null || (Boolean(navigator.geolocation) && stateNow === 'granted');
     if (!mayAsk && wasAllowedOnce(stateNow) && areBoardsKept()) return;
-    if (!mayAsk)
-      return none(t('Allow location for this site to see the buses near you.'), Boolean(navigator.geolocation) && stateNow !== 'denied');
+    if (!mayAsk) return none(t('Use your location to see stops near you.'), Boolean(navigator.geolocation) && stateNow !== 'denied');
     const sentAt = Date.now();
     if (fresh) followNearby({ mine, sent, sentAt, fresh, show });
     const first = await askNearby(sent, sentAt);
@@ -1269,7 +1268,7 @@ function NearbyArea() {
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
   else
     body = html`<p class="hint nb-none" role="status">${n.text}</p>
-      ${n.canAsk && html`<div><button type="button" class="btn small ghost" onClick=${() => refreshNearby({ opening: true })}>${t('Allow location')}</button></div>`}`;
+      ${n.canAsk && html`<div><button type="button" class="btn small ghost" onClick=${() => refreshNearby({ opening: true })}>${t('Continue')}</button></div>`}`;
   return html`
     <${Band}><h2 class="tab-title">${t('Nearby')}</h2><//>
     <div class="nb-tab">${body}${when && html`<p class="hint nb-updated">${when}${looking && html`<${Finding} after />`}</p>`}${!when && looking && html`<p class="hint nb-finding"><${Finding} /></p>`}</div>
