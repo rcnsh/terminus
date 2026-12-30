@@ -28,7 +28,7 @@ import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
-import { GPS_MARGIN_M, atHome } from './residences.ts';
+import { atHome } from './residences.ts';
 import { paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
 import { type TripView, cardFor, saysQuality } from './card.ts';
@@ -277,8 +277,7 @@ export function boardingChoice(nowMs: number, profile: Profile, dest: Dest, at: 
   if (plan.change || step?.target) return { walkS: saved.walkS, preferred: false };
   const cost = (c: typeof saved) => likelyTripS(graph, input, c.walkS, c.legs, input.arriveBy?.atMs ?? nowMs);
   const savedCost = cost(saved);
-  const margin = GPS_MARGIN_M / paceSpeed(profile.walkPace);
-  const preferred = !stops.some((c) => c.walkS + margin < saved.walkS && cost(c) + margin < savedCost);
+  const preferred = !stops.some((c) => c !== saved && cost(c) < savedCost);
   return { walkS: saved.walkS, preferred };
 }
 

@@ -178,6 +178,15 @@ test("a plan made without a location gives way to the phone's, past its leave-by
   assert.equal((await withBoards({ stored: guess, made: here, from: NOWHERE })).bus, guess, 'a device without a location still says it');
 });
 
+test('a walk to class clears the reachable bus, but a missing answer does not', async () => {
+  const stored = bus(30, { located: true });
+  const fresh = found(null, { foot: { s: 420 }, leave: { at: iso(NOW + 20 * min) } });
+  const walk = await withBoards({ stored, fresh });
+  assert.equal(walk.remember, null);
+  const unavailable = await withBoards({ stored, made: null });
+  assert.equal(unavailable.remember, undefined);
+});
+
 test('a miss that is forgotten with its bus leaves only the miss', async () => {
   const missed = { svc: 'P', stop: 'Kent Vale', stopCode: 'KV', board: iso(NOW - 10 * min), arrive: iso(NOW + 5 * min) };
   const j = await withBoards({ stored: bus(1, { missed }), made: null });

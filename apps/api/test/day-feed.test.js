@@ -208,3 +208,54 @@ test('after moving closer to the same bus, Today reuses the new walk the card ga
   assert.deepEqual(today.asked, []);
   assert.equal(nextLeave(today.body).at, next.at);
 });
+
+const toMrt = [cls(630, 'KR-MRT'), cls(750, 'COM3'), cls(870, 'UTOWN')];
+
+for (const [from, to, stop] of [
+  ['1.297127&lon=103.778822', '1.297127&lon=103.779047', 'S17'],
+  ['1.298885&lon=103.774377', '1.297538&lon=103.774826', 'COM3'],
+  ['1.291765&lon=103.780419', '1.29446&lon=103.780419', undefined],
+])
+  test(`Today follows the card when a move favours ${stop ?? 'walking all the way'}`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: toMrt });
+    const first = await ask(rider, `/api/me/next?lat=${from}&acc=5`);
+    assert.ok(first.body.leave.svc);
+    await ask(rider, `/api/me/day?lat=${from}&acc=5`);
+    const today = await ask(rider, `/api/me/day?lat=${to}&acc=5`, 300);
+    const card = await ask(rider, `/api/me/next?lat=${to}&acc=5`, 300);
+    assert.equal(card.body.leave.stopCode, stop);
+    assert.equal(nextLeave(today.body).at, card.body.leave.at);
+    assert.equal(nextLeave(today.body).stopCode, stop);
+    const again = await ask(rider, `/api/me/day?lat=${to}&acc=5`, 360);
+    assert.equal(nextLeave(again.body).stopCode, stop);
+  });
+
+for (const at of ['?lat=1.294431&lon=103.775217&acc=5', '?lat=1.293827&lon=103.775142&acc=5'])
+  test(`Today alone does not keep asking about the same bus after a move to ${at}`, async () => {
+    const { ask, account } = await world();
+    const rider = await account('r', { manual: toMrt });
+    const first = await ask(rider, '/api/me/next?lat=1.293223&lon=103.775068&acc=5');
+    const moved = await ask(rider, `/api/me/day${at}`, 60);
+    assert.equal(nextLeave(moved.body).stopCode, first.body.leave.stopCode);
+    for (const s of [120, 180, 240]) {
+      const later = await ask(rider, `/api/me/day${at}`, s);
+      assert.equal(nextLeave(later.body).walkS, nextLeave(moved.body).walkS);
+      assert.ok(!later.asked.includes('BIZ2'));
+    }
+  });
+
+test('Today alone reuses a new boarding stop until the card updates the trip', async () => {
+  const { ask, account } = await world();
+  const rider = await account('r', { manual: toMrt });
+  const clb = '?lat=1.296544&lon=103.772569&acc=5';
+  const as5 = '?lat=1.293619&lon=103.771475&acc=5';
+  await ask(rider, `/api/me/next${clb}`);
+  const moved = await ask(rider, `/api/me/day${as5}`, 300);
+  assert.equal(nextLeave(moved.body).stopCode, 'AS5');
+  const again = await ask(rider, `/api/me/day${as5}`, 360);
+  assert.deepEqual(again.asked, []);
+  assert.equal(nextLeave(again.body).stopCode, 'AS5');
+  const back = await ask(rider, `/api/me/day${clb}`, 420);
+  assert.equal(nextLeave(back.body).stopCode, 'COM3');
+});

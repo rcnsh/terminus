@@ -515,7 +515,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const day = await tripDay(env, ctx, session.user.id, profile, session.day, nowMs);
     const { at: here, h12: clientH12 } = askOf(url);
     const h12 = hour12(clientH12, profile);
-    const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, here);
+    const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, here, session.user.id);
     return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, here, lang()], plan));
   },
   'POST /api/me/signal': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
