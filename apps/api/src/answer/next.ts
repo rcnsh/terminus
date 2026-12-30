@@ -157,7 +157,7 @@ function automaticOrigin({ profile, day }: Rider, nowMs: number): SearchOrigin {
     expected = true;
   }
   if (!expected && minutes >= endOf(recent) + HOME_BY_MIN) return home;
-  return { from: recent.to, fromVenue: recent.venue || null };
+  return { from: recent.to, fromVenue: recent.venue || null, fromHome: false };
 }
 
 export function searchFrom(rider: Rider, ask: Ask, nowMs: number): string | null {
@@ -275,7 +275,7 @@ export function originOf(
     return { code: walks[0][0], also: walks.slice(1).map(([code]) => code), walkS: walks[0][1], walkByStopS };
   }
   const code = dest.from ? targetStops(dest.from).to : null;
-  if ((dest.manual && !dest.fromHome) || dest.fromVenue) return { code, also: [], walkS: 0 };
+  if (dest.fromHome === false || dest.fromVenue) return { code, also: [], walkS: 0 };
   return { code, also: [], walkS: dest.from !== null && dest.from === homeStop ? homeWalkMin * 60 : 0 };
 }
 
@@ -326,7 +326,7 @@ function tripInput(nowMs: number, profile: Profile, dest: Dest, at: At, step?: R
     toAlso: homeTrip ? (profile.home?.stops ?? []).filter((s) => s !== target.to) : target.also,
     originCode: origin?.code ?? null,
     ...(origin?.also.length ? { originAlso: origin.also, originWalkByStopS: origin.walkByStopS } : {}),
-    preferStops: dest.manual && !dest.fromHome ? [] : (profile.home?.stops ?? []),
+    preferStops: lat === null && dest.fromHome === false ? [] : (profile.home?.stops ?? []),
     originWalkS: origin?.walkS ?? 0,
     ...(profile.home ? { homeWalkS: profile.homeWalkMin * 60 } : {}),
     walkSpeedMs: speed,

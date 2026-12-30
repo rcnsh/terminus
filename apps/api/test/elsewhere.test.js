@@ -46,6 +46,19 @@ test('Elsewhere and favourites start at the recent class, just like Home', async
   assert.equal((await next('to=UTOWN&lat=1.294431&lon=103.775217')).searchFrom, 'Current location');
 });
 
+test('a class at the residence stop starts at the stop without the walk from home', async () => {
+  const { next } = await rider({ manual: [{ ...lesson, to: 'PGP' }], homeWalkMin: 8 });
+  for (const q of ['to=UTOWN', 'place=town', 'to=UTOWN&arriveBy=' + deadline]) {
+    const a = await next(q);
+    assert.equal(a.searchFrom, 'PGP');
+    assert.equal(a.bus.walkS, 0);
+    assert.ok(a.departsAt);
+    assert.equal(a.departsAt, (await next(q + '&from=PGP')).departsAt);
+  }
+  const home = await rider({ manual: [], homeWalkMin: 8 });
+  assert.equal((await home.next('to=UTOWN')).bus.walkS, 480);
+});
+
 test('an explicit stop or saved place overrides GPS without a walk from the residence', async () => {
   const { next } = await rider();
   for (const from of ['from=PGP', 'fromPlace=dorm']) {
