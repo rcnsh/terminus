@@ -732,7 +732,7 @@ export function paths(): Record<string, unknown> {
           '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
           '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
           'To show other buses for the same trip, use `card.compare`. Looking changes nothing. To choose one, send its `to` to POST /api/me/step. ' +
-          'A search with `to` or `place` starts at the supplied location, a recent class or home, in that order. Override it with `from` or `fromPlace`. A deadline plans this search only and creates no timetable entry or reminder. ' +
+          'A search with `to` or `place` starts at the supplied location, the last class or commitment today, or home, in that order. Override it with `from` or `fromPlace`. A deadline plans this search only and creates no timetable entry or reminder. ' +
           'Show `places` as buttons. With a home stop, Home comes first. Ask for `place=_home` to head back now from your location or the last class or commitment today. Without either, the card asks for location. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',

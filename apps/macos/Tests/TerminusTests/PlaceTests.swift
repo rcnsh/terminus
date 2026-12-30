@@ -161,6 +161,7 @@ extension TokenStoreTests {
         #expect(FakeServer.latitudes("/api/me/step") == [sent(0)])
         #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(0)])
     }
+
     @MainActor @Test func aDayAskedFromTheOldPlaceNeverReplacesTheNewOne() async {
         let fake = FakePlace(held: place(age: 90), comes: place(300), after: .milliseconds(200))
         let app = await launched(holding: ["/api/me/day"], from: Locator(standIn: fake, longestS: 2))

@@ -165,7 +165,7 @@ try {
   await tab('Settings');
   await visible('Timetable').click();
   await visible('GEA1000 @ UTown').waitFor();
-  await visible('Add a class or commitment by hand').waitFor();
+  await visible('Add class').waitFor();
   await shot('06-timetable');
   assert.deepEqual(errors, []);
   const after = await (await request('feeds')).json();
