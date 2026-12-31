@@ -189,6 +189,18 @@ class WiringTest {
     }
 
     @Test
+    fun aBusesSectionDrawnBesideTheOneShownAsksForNothing() {
+        val home = source("ui/BusesScreen").substringAfter("\nprivate fun Home(").substringBefore("\n}\n")
+        val pages = home.substringAfter("HorizontalPager(\n                    sections,")
+        assertTrue(pages, "selected,\n                                    nearbyActive,\n" in pages)
+        assertTrue(pages, "if (state.section == BusSection.Pinned)\n                                    Refreshing(pinned," in pages)
+        assertTrue(pages, "if (services) LinesPolling(vm)\n" in pages)
+        assertEquals(1, Regex("""\bRefreshing\(""").findAll(home).count())
+        assertEquals(1, Regex("""\bLinesPolling\(""").findAll(home).count())
+        assertTrue("val nearbyActive = state.section == BusSection.Nearby && " in source("ui/BusesScreen"))
+    }
+
+    @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
         assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
