@@ -142,15 +142,25 @@ private struct NearbySky: View {
                                 topRow(other, sky) {
                                     ViewThatFits(in: .horizontal) {
                                         small(from, sky.ink, 10).fixedSize()
-                                        Text(verbatim: from).font(.system(size: 10)).foregroundStyle(sky.ink).lineLimit(2)
-                                            .minimumScaleFactor(0.7)
+                                        TwoLines(text: from, ink: sky.ink)
                                     }
                                 }
                                 names(short, ink, sky)
                             }
                         }
                     } else {
-                        topRow(other, sky) { HeadWords(v: v, inks: sky, walk: !narrow).standInHidden() }
+                        topRow(other, sky) {
+                            if let note = v.notes.first, let short = v.notes.last {
+                                let ink = noteInk(v, sky)
+                                ViewThatFits(in: .horizontal) {
+                                    small(note, ink, 12).fixedSize()
+                                    small(short, ink, 12).fixedSize()
+                                    TwoLines(text: short, ink: ink)
+                                }
+                            } else {
+                                HeadWords(v: v, inks: sky, walk: !narrow).standInHidden()
+                            }
+                        }
                         Text(verbatim: narrow ? v.shortTitle : v.title).font(.system(size: 18, weight: .bold)).foregroundStyle(sky.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -227,7 +237,7 @@ private struct NearbySky: View {
 private func noteInk(_ v: NearbyModel, _ inks: Inks) -> Color { v.error == WidgetFace.updating ? inks.muted : inks.late }
 
 struct LabelledNote: View {
-    let from: String
+    let from: String?
     let note: String
     let ink: Color
     let inks: Inks
@@ -236,7 +246,7 @@ struct LabelledNote: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            small("\(from) · ", inks.muted, size, bold: bold)
+            if let from { small("\(from) · ", inks.muted, size, bold: bold) }
             small(note, ink, size, bold: bold)
         }
         .fixedSize()
@@ -245,7 +255,7 @@ struct LabelledNote: View {
 
 struct LabelledNotes: View {
     let v: NearbyModel
-    let from: String
+    let from: String?
     let inks: Inks
     let size: CGFloat
 
@@ -256,12 +266,25 @@ struct LabelledNotes: View {
         ViewThatFits(in: .horizontal) {
             line(v.notes.first, size)
             line(v.notes.last, size)
-            VStack(alignment: .leading, spacing: 0) {
-                small(from, inks.muted, 10, bold: true)
-                small(v.notes.last ?? "", noteInk(v, inks), 10, bold: true)
+            if let from {
+                VStack(alignment: .leading, spacing: 0) {
+                    small(from, inks.muted, 10, bold: true)
+                    small(v.notes.last ?? "", noteInk(v, inks), 10, bold: true)
+                }
+                .minimumScaleFactor(0.7)
+            } else {
+                TwoLines(text: v.notes.last ?? "", ink: noteInk(v, inks))
             }
-            .minimumScaleFactor(0.7)
         }
+    }
+}
+
+struct TwoLines: View {
+    let text: String
+    let ink: Color
+
+    var body: some View {
+        Text(verbatim: text).font(.system(size: 10)).foregroundStyle(ink).lineLimit(2).minimumScaleFactor(0.7)
     }
 }
 
@@ -660,15 +683,11 @@ struct NearbyPair: View {
         if let first = v.first, !buses.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Group {
-                    if v.old, let from = v.origin.label {
-                        LabelledNotes(v: v, from: from, inks: inks, size: 11)
+                    if !v.notes.isEmpty {
+                        LabelledNotes(v: v, from: v.origin.label, inks: inks, size: 11)
                     } else {
                         small(
-                            v.old
-                                ? L("Times may be old · %@", v.clock(v.fetchedAt ?? v.now))
-                                : v.originTitle ?? L("Next buses · %@", first.stop.longName ?? first.stop.name),
-                            v.old ? inks.late : inks.muted, 11, bold: true
-                        )
+                            v.originTitle ?? L("Next buses · %@", first.stop.longName ?? first.stop.name), inks.muted, 11, bold: true)
                     }
                 }
                 .frame(height: Self.head, alignment: .bottomLeading)

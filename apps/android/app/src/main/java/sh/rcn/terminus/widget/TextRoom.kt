@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.TypedValue
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.glance.LocalContext
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 
@@ -19,16 +22,23 @@ internal class TextRoom(val dp: (sp: Float) -> Float, val wide: (text: String, s
 
     fun largest(holds: (Float) -> Boolean): Float = SCALES.firstOrNull(holds) ?: SCALES.last()
 
-    fun <T> fit(forms: List<T>, smallest: Float = KEEP_WORDS, holds: (T, Float) -> Boolean): Pair<T, Float> {
-        val floor = minOf(SMALLEST_DP, dp(SMALL_SP) * KEEP_SMALL)
-        val readable = SCALES.filter { it >= smallest && dp(SMALL_SP * it) >= floor }
-        for (form in forms) readable
-            .firstOrNull { holds(form, it) }
-            ?.let {
-                return form to it
-            }
-        return forms.last() to largest { holds(forms.last(), it) }
+    fun <T> fit(forms: List<T>, smallest: Float = KEEP_WORDS, holds: (T, Float) -> Boolean): Pair<T, Float> =
+        firstThatHolds(forms, readable(smallest), holds) ?: (forms.last() to largest { holds(forms.last(), it) })
+
+    fun <T> fitNoted(forms: List<T>, smallest: Float = KEEP_WORDS, holds: (T, Float) -> Boolean): Pair<T, Float> {
+        val barest = forms.takeLast(2).maxOf { form -> largest { holds(form, it) } }
+        return firstThatHolds(forms, minOf(readable(smallest), barest), holds) ?: (forms.last() to barest)
     }
+
+    private fun readable(smallest: Float): Float {
+        val floor = minOf(SMALLEST_DP, dp(SMALL_SP) * KEEP_SMALL)
+        return SCALES.last { it >= smallest && dp(SMALL_SP * it) >= floor }
+    }
+
+    private fun <T> firstThatHolds(forms: List<T>, least: Float, holds: (T, Float) -> Boolean): Pair<T, Float>? =
+        forms.firstNotNullOfOrNull { form ->
+            SCALES.firstOrNull { it >= least && holds(form, it) }?.let { form to it }
+        }
 
     companion object {
         private const val LINE = 1.43f
@@ -51,6 +61,10 @@ internal class TextRoom(val dp: (sp: Float) -> Float, val wide: (text: String, s
         }
     }
 }
+
+internal val LocalTextRoom = staticCompositionLocalOf<TextRoom?> { null }
+
+@Composable internal fun textRoom(): TextRoom = LocalTextRoom.current ?: TextRoom.of(LocalContext.current)
 
 internal enum class Tone {
     Muted,
@@ -90,94 +104,120 @@ internal fun TextRoom.timeRowHolds(ctx: Context, b: StopBus, k: Float, width: Fl
     return holds(timeText(ctx, b), TIME_SP * k, width - badge - BADGE_GAP_DP, bold = true)
 }
 
-private fun homeHeads(v: NearbyView): List<String> = listOfNotNull(homeTitle(v), v.home?.label)
+private fun TextRoom.holdsRow(row: List<Line>, k: Float, width: Float): Boolean =
+    row.any { it.canCut } || row.map { wide(it.text, it.sp * k, it.bold) }.sum() + 1f <= width
+
+private fun noted(words: String?, note: Line): List<Line> = listOfNotNull(words?.let { Line("$it · ", SMALL_SP) }, note.copy(sp = SMALL_SP))
+
+private fun small(words: String): List<Line> = listOf(Line(words, SMALL_SP))
 
 internal data class BarText(
     val time: Float,
     val words: Float,
-    val head: String?,
+    val heads: List<List<Line>>,
     val under: List<List<Line>>,
     val columnsTall: Float,
 ) {
+    private enum class Under {
+        All,
+        One,
+        Day,
+    }
+
     companion object {
-        const val HOME_START_DP = 8f
+        const val HEADED_START_DP = 8f
         const val START_DP = 4f
         const val END_DP = 2f
         const val BUTTON_DP = 36f
         const val COLUMN_EDGES_DP = 16f
 
         fun of(ctx: Context, room: TextRoom, w: Float, h: Float, v: NearbyView, shown: List<StopBus>, now: Long): BarText {
-            val across = w - (if (v.home == null) START_DP else HOME_START_DP) - END_DP - BUTTON_DP
+            val notes = headNotes(ctx, v, shown, v.old(now, shown))
+            val label = v.home?.label
+            val across = w - (if (label == null && notes.isEmpty()) START_DP else HEADED_START_DP) - END_DP - BUTTON_DP
             val column = across / shown.size - COLUMN_EDGES_DP - (shown.size - 1)
-            val heads = homeHeads(v)
             val widest = room.largest { k -> shown.all { room.timeRowHolds(ctx, it, k, column) } }
-            val lines = { b: StopBus, all: Boolean, k: Float ->
+            val lines = { b: StopBus, keep: Under, k: Float ->
                 val next = Line(nextLine(b, shown), NEXT_SP * k, Tone.Ink)
                 val sub = Line(room.best(subLines(ctx, b, now), SMALL_SP * k, column), SMALL_SP * k)
                 when {
-                    all -> listOf(next, sub)
-                    b.first || next.text.isEmpty() -> listOf(sub)
+                    keep == Under.All -> listOf(next, sub)
+                    b.first -> listOf(sub)
+                    keep == Under.Day -> emptyList()
+                    next.text.isEmpty() -> listOf(sub)
                     else -> listOf(next)
                 }
             }
-            val tall = { all: Boolean, k: Float ->
-                val under = shown.maxOf { b -> lines(b, all, k).let { l -> room.tall(l) + if (l[0].tone == Tone.Ink) NEXT_GAP_DP else 0f } }
+            val tall = { keep: Under, k: Float ->
+                val under = shown.maxOf { b ->
+                    lines(b, keep, k).let { l -> room.tall(l) + if (l.firstOrNull()?.tone == Tone.Ink) NEXT_GAP_DP else 0f }
+                }
                 room.digitsTall(TIME_SP * minOf(k, widest)) + under
             }
-            val (all, words) =
-                room.fit(listOf(true, false)) { all, k ->
-                    (if (heads.isEmpty()) 0f else room.tall(SMALL_SP * k)) + tall(all, k) <= h
-                }
-            val head = heads.takeIf { it.isNotEmpty() }?.let { room.best(it, SMALL_SP * words, across - COLUMN_EDGES_DP) }
-            return BarText(minOf(words, widest), words, head, shown.map { lines(it, all, words) }, tall(all, words))
+            val names = listOfNotNull(homeTitle(v), label)
+            val heads =
+                if (names.isEmpty()) notes.map { listOf(noted(null, it)) }
+                else names.flatMap { name -> notes.flatMap { listOf(listOf(noted(name, it)), listOf(small(name), noted(null, it))) } }
+            val forms =
+                if (notes.isEmpty()) listOf(Under.All, Under.One).map { names.map { name -> listOf(small(name)) } to it }
+                else Under.entries.flatMap { keep -> heads.map { listOf(it) to keep } }
+            val holds = { head: List<List<Line>>, k: Float -> head.all { room.holdsRow(it, k, across - COLUMN_EDGES_DP) } }
+            val pick = { all: List<List<List<Line>>>, k: Float -> all.firstOrNull { holds(it, k) } ?: all.lastOrNull().orEmpty() }
+            val fits = { (all, keep): Pair<List<List<List<Line>>>, Under>, k: Float ->
+                val head = pick(all, k)
+                head.size * room.tall(SMALL_SP * k) + tall(keep, k) <= h && (notes.isEmpty() || holds(head, k))
+            }
+            val (form, words) = if (notes.isEmpty()) room.fit(forms, holds = fits) else room.fitNoted(forms, holds = fits)
+            val (all, keep) = form
+            val head = pick(all, words).map { row -> row.map { it.at(words) } }
+            return BarText(minOf(words, widest), words, head, shown.map { lines(it, keep, words) }, tall(keep, words))
         }
     }
 }
 
-internal data class MiniText(
-    val time: Float,
-    val words: Float,
-    val head: String,
-    val clock: Boolean,
-    val name: String?,
-    val under: Line?,
-) {
+internal data class MiniText(val time: Float, val words: Float, val heads: List<List<Line>>, val clock: Boolean, val under: Line?) {
     companion object {
         const val EDGES_DP = 24f
         const val TOP_AND_BOTTOM_DP = 8f
         private const val CLOCK_GAP_DP = 6f
         private const val KEEP_STOP = 0.6f
 
-        private data class Form(val head: String, val name: String?, val next: Boolean)
-
-        fun of(ctx: Context, room: TextRoom, w: Float, h: Float, v: NearbyView, b: StopBus, now: Long, ticks: Boolean): MiniText {
-            val across = w - EDGES_DP
+        private fun heads(v: NearbyView, notes: List<Line>): List<List<List<Line>>> {
             val title = homeTitle(v)
             val label = v.home?.label
-            val forms =
-                if (title == null || label == null) listOf(true, false).map { Form(title(v), null, it) }
-                else
-                    listOf(
-                        Form(title, null, next = true),
-                        Form(label, v.first?.name, next = true),
-                        Form(title, null, next = false),
-                        Form(label, v.first?.name, next = false),
-                        Form(label, null, next = false),
-                    )
+            val name = v.first?.name
+            if (title == null || label == null || name == null) {
+                val stop = listOf(Line(title(v), SMALL_SP, canCut = true))
+                return if (notes.isEmpty()) listOf(listOf(stop))
+                else notes.map { listOf(stop, noted(null, it)) } + notes.map { listOf(noted(null, it)) }
+            }
+            val stop = listOf(Line(name, SMALL_SP, canCut = true))
+            if (notes.isEmpty()) return listOf(listOf(small(title)), listOf(small(label), stop))
+            return notes.flatMap { listOf(listOf(small(title), noted(null, it)), listOf(small(label), stop, noted(null, it))) } +
+                notes.flatMap { listOf(listOf(noted(label, it)), listOf(small(label), noted(null, it))) }
+        }
+
+        fun of(ctx: Context, room: TextRoom, w: Float, h: Float, v: NearbyView, b: StopBus, now: Long): MiniText {
+            val across = w - EDGES_DP
+            val notes = headNotes(ctx, v, v.buses(now), v.old(now))
+            val heads = heads(v, notes)
+            val bare = listOfNotNull(v.home?.label?.takeIf { notes.isEmpty() }?.let { listOf(small(it)) })
+            val forms = heads.map { it to true } + (heads + bare).map { it to false }
             val under = { next: Boolean, k: Float ->
                 val words = if (b.first) room.best(subLines(ctx, b, now), SMALL_SP * k, across) else nextLine(b, listOf(b)).takeIf { next }
                 words?.takeIf { it.isNotEmpty() }?.let { Line(it, SMALL_SP * k, if (b.first) Tone.Muted else Tone.Ink) }
             }
             val widest = room.largest { k -> room.timeRowHolds(ctx, b, k, across) }
-            val (form, words) =
-                room.fit(forms, KEEP_STOP) { form, k ->
-                    val small = listOfNotNull(form.head, form.name, under(form.next, k)).size
-                    val tall = TOP_AND_BOTTOM_DP + room.digitsTall(TIME_SP * minOf(k, widest)) + small * room.tall(SMALL_SP * k)
-                    tall <= h && (label == null || room.holds(form.head, SMALL_SP * k, across))
-                }
+            val fits = { (head, next): Pair<List<List<Line>>, Boolean>, k: Float ->
+                val small = head.size + if (under(next, k) == null) 0 else 1
+                val tall = TOP_AND_BOTTOM_DP + room.digitsTall(TIME_SP * minOf(k, widest)) + small * room.tall(SMALL_SP * k)
+                tall <= h && head.all { room.holdsRow(it, k, across) }
+            }
+            val (form, words) = if (notes.isEmpty()) room.fit(forms, KEEP_STOP, fits) else room.fitNoted(forms, KEEP_STOP, fits)
+            val (head, next) = form
             val clock = room.wide(shortClock(ctx, now), SMALL_SP * words, true) + CLOCK_GAP_DP
-            val clockHolds = label == null || room.holds(form.head, SMALL_SP * words, across - clock)
-            return MiniText(minOf(words, widest), words, form.head, ticks && clockHolds, form.name, under(form.next, words))
+            val clockHolds = notes.isEmpty() && room.holdsRow(head[0], words, across - clock)
+            return MiniText(minOf(words, widest), words, head.map { row -> row.map { it.at(words) } }, clockHolds, under(next, words))
         }
     }
 }
@@ -204,16 +244,16 @@ internal data class NotedHead(val top: Line?, val under: List<Line>) {
     companion object {
         const val TOP_DP = 30f
 
-        fun of(room: TextRoom, names: List<String>, label: String, notes: List<Line>, top: Float, width: Float, height: Float): NotedHead {
+        fun of(room: TextRoom, names: List<String>, label: String?, notes: List<Line>, top: Float, width: Float, height: Float): NotedHead {
             val name = { text: String -> Line(text, UNDER_TITLE_SP, Tone.Ink, bold = true) }
-            val title = Line("$label · ${names.last()}", TITLE_SP, Tone.Ink, bold = true)
-            val tag = Line(label, SMALL_SP, Tone.Ink)
+            val title = Line(label?.let { "$it · ${names.last()}" } ?: names[0], TITLE_SP, Tone.Ink, bold = true, canCut = label == null)
+            val tag = listOfNotNull(label?.let { Line(it, SMALL_SP, Tone.Ink) })
             val small = notes.map { it.copy(sp = SMALL_SP) }
             val forms =
-                notes.flatMap { note -> listOf(NotedHead(note, listOf(title))) + names.map { NotedHead(note, listOf(name(it), tag)) } } +
-                    small.map { NotedHead(tag.copy(sp = HEAD_SP), listOf(name(names.last()), it)) } +
-                    small.map { NotedHead(null, listOf(name(names.last()), tag, it)) } +
-                    NotedHead(null, listOf(name(names.last()).copy(canCut = true), tag, small.last().copy(canCut = true)))
+                notes.flatMap { note -> listOf(NotedHead(note, listOf(title))) + names.map { NotedHead(note, listOf(name(it)) + tag) } } +
+                    tag.flatMap { t -> small.map { NotedHead(t.copy(sp = HEAD_SP), listOf(name(names.last()), it)) } } +
+                    small.map { NotedHead(null, listOf(name(names.last())) + tag + it) } +
+                    NotedHead(null, listOf(name(names.last()).copy(canCut = true)) + tag + small.last().copy(canCut = true))
             val (form, scale) =
                 room.fit(forms, SMALLEST_HEAD) { form, k ->
                     val scaled = form.at(k)
@@ -227,9 +267,9 @@ internal data class NotedHead(val top: Line?, val under: List<Line>) {
     private fun at(scale: Float) = NotedHead(top?.at(scale), under.map { it.at(scale) })
 }
 
-internal fun labelledNote(room: TextRoom, label: String, notes: List<Line>, width: Float): List<Line> {
-    val (note, scale) = room.fit(notes, SMALLEST_HEAD) { note, k -> room.holds("$label · ${note.text}", note.sp * k, width) }
-    return listOf(Line("$label · ", note.sp), note).map { it.at(scale) }
+internal fun labelledNote(room: TextRoom, label: String?, notes: List<Line>, width: Float): List<Line> {
+    val (row, scale) = room.fit(notes.map { noted(label, it) }, SMALLEST_HEAD) { row, k -> room.holdsRow(row, k, width) }
+    return row.map { it.at(scale) }
 }
 
 internal data class NotedRow(val name: Line, val beside: List<Line>, val isStacked: Boolean) {
@@ -237,13 +277,14 @@ internal data class NotedRow(val name: Line, val beside: List<Line>, val isStack
         private const val STACKED_SP = 10f
         private const val GAP_DP = 6f
 
-        fun of(room: TextRoom, names: List<String>, label: String, notes: List<Line>, width: Float): NotedRow {
+        fun of(room: TextRoom, names: List<String>, label: String?, notes: List<Line>, width: Float): NotedRow {
             val name = { text: String -> Line(text, HomeTitle.NAME_SP, Tone.Ink, bold = true) }
             val stacked = { text: String, note: Line ->
-                NotedRow(name(text), listOf(Line(label, STACKED_SP), note.copy(sp = STACKED_SP)), true)
+                if (label == null) NotedRow(name(text), listOf(note), false)
+                else NotedRow(name(text), listOf(Line(label, STACKED_SP), note.copy(sp = STACKED_SP)), true)
             }
             val forms =
-                names.map { NotedRow(name(it), listOf(Line("$label · ", HEAD_SP), notes[0]), false) } +
+                names.map { NotedRow(name(it), listOfNotNull(label?.let { l -> Line("$l · ", HEAD_SP) }, notes[0]), false) } +
                     names.map { stacked(it, notes[0]) } +
                     stacked(names.last(), notes.last()) +
                     stacked(names.last(), notes.last()).let { it.copy(name = it.name.copy(canCut = true)) }

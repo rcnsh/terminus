@@ -416,10 +416,8 @@ struct BoardLayout: View {
                     }
                     let other = first.flatMap { WidgetSwap.offer(all, v.swap, now: v.now, onScreen: [$0.stop.code]) }
                     HStack(spacing: 6) {
-                        if v.old, let from = v.origin.label {
-                            LabelledNotes(v: v, from: from, inks: sky, size: 12)
-                        } else if v.old, let at = v.fetchedAt {
-                            small(L("Nearby") + " · " + L("Times may be old · %@", v.clock(at)), sky.late, 12, bold: true)
+                        if first != nil, !v.notes.isEmpty {
+                            LabelledNotes(v: v, from: v.origin.label ?? L("Nearby"), inks: sky, size: 12)
                         } else {
                             small(
                                 [v.origin.label ?? L("Nearby"), first.flatMap(v.walk)].compactMap { $0 }.joined(separator: " · "),

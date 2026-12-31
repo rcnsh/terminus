@@ -3,7 +3,6 @@ package sh.rcn.terminus.phone
 import android.content.res.Configuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BoardRow
@@ -31,6 +30,18 @@ import sh.rcn.terminus.widget.oldNotes
 import sh.rcn.terminus.widget.subLines
 import sh.rcn.terminus.widget.timeRowHolds
 import sh.rcn.terminus.widgetsDrawnFor
+
+internal val List<Line>.words: String
+    get() = joinToString("") { it.text }
+
+internal fun List<List<Line>>.words(): String = joinToString("\n") { it.words }
+
+internal fun estimatedRoom(font: Float): TextRoom {
+    val dp = { sp: Float -> if (sp > 12f) minOf(sp * font, 12f * font + (sp - 12f) * 1.25f) else sp * font }
+    return TextRoom(dp) { text, sp, bold ->
+        text.sumOf { if (it.code > 0x2E80) 1.0 else if (bold) 0.58 else 0.54 }.toFloat() * dp(sp)
+    }
+}
 
 class NearbyWidgetMatrixTest {
     init {
@@ -75,12 +86,7 @@ class NearbyWidgetMatrixTest {
         return NearbyView.of(true, NearbyReply(listOf(stop), from), null, fetched, error, 0, now)
     }
 
-    private fun room(font: Float): TextRoom {
-        val dp = { sp: Float -> if (sp > 12f) minOf(sp * font, 12f * font + (sp - 12f) * 1.25f) else sp * font }
-        return TextRoom(dp) { text, sp, bold ->
-            text.sumOf { if (it.code > 0x2E80) 1.0 else if (bold) 0.58 else 0.54 }.toFloat() * dp(sp)
-        }
-    }
+    private fun room(font: Float) = estimatedRoom(font)
 
     private fun each(sizes: List<Pair<Float, Float>>, check: (at: String, w: Float, h: Float, room: TextRoom, zh: Boolean) -> Unit) {
         for (zh in listOf(false, true)) {
@@ -124,10 +130,12 @@ class NearbyWidgetMatrixTest {
                 val text = BarText.of(phone, room, w, h, v, shown, now)
                 val across = w - (if (home) 8f else 4f) - 38f
                 val column = across / shown.size - 16f - (shown.size - 1)
-                val head = text.head?.let { room.tall(11f * text.words) } ?: 0f
+                val head = text.heads.size * room.tall(11f * text.words)
                 assertTrue(at, head + text.columnsTall <= h)
-                if (home) assertTrue(at, text.head!!.startsWith(v.home!!.label) && room.holds(text.head, 11f * text.words, across - 16f))
-                else assertNull(at, text.head)
+                if (home) {
+                    val words = text.heads.single().words
+                    assertTrue(at, words.startsWith(v.home!!.label) && room.holds(words, 11f * text.words, across - 16f))
+                } else assertTrue(at, text.heads.isEmpty())
                 shown.forEachIndexed { i, b ->
                     val under = text.under[i]
                     assertTrue(at, room.timeRowHolds(phone, b, text.time, column))
@@ -148,16 +156,17 @@ class NearbyWidgetMatrixTest {
                 val at = "$state, home=$home, $size"
                 val v = view(zh, home, rows)
                 val b = v.buses(now).first()
-                val text = MiniText.of(phone, room, w, h, v, b, now, ticks = true)
-                val small = listOfNotNull(text.head, text.name, text.under).size
+                val text = MiniText.of(phone, room, w, h, v, b, now)
+                val small = text.heads.size + if (text.under == null) 0 else 1
                 assertTrue(at, 8f + room.digitsTall(20f * text.time) + small * room.tall(11f * text.words) <= h)
                 assertTrue(at, room.timeRowHolds(phone, b, text.time, w - 24f))
                 if (b.first) assertTrue(at, text.under!!.text in day(b, zh))
                 if (home) {
-                    assertTrue(at, text.head.startsWith(v.home!!.label) && room.holds(text.head, 11f * text.words, w - 24f))
-                    if (h > 100f) assertTrue(at, names[1] in text.head || text.name == names[1])
+                    val words = text.heads[0].words
+                    assertTrue(at, words.startsWith(v.home!!.label) && room.holds(words, 11f * text.words, w - 24f))
+                    if (h > 100f) assertTrue(at, names[1] in text.heads.words())
                 } else {
-                    assertEquals(at, names[0], text.head)
+                    assertEquals(at, names[0], text.heads.words())
                     val main = (if (b.first) subLines(phone, b, now)[0] else nextLine(b, listOf(b))) to 11f
                     val (fits) = wholeOnMain(room, 8f + room.tall(11f) + room.digitsTall(20f), listOf(main), w - 24f, h)
                     if (fits) assertTrue(at, text.under != null)
@@ -204,6 +213,83 @@ class NearbyWidgetMatrixTest {
                 check("$error, $size", w, room, v.home!!.label, notes)
             }
         }
+
+    private val warned =
+        mapOf(
+            "old" to (now - 200_000 to null),
+            "offline" to (now to "Offline"),
+            "old and offline" to (now - 200_000 to "Offline"),
+            "a long error" to (now to "Unexpected response from terminus"),
+            "updating" to (now to UPDATING),
+        )
+
+    private fun eachWarned(
+        sizes: List<Pair<Float, Float>>,
+        check: (at: String, w: Float, h: Float, room: TextRoom, v: NearbyView) -> Unit,
+    ) =
+        each(sizes) { size, w, h, room, zh ->
+            for ((state, rows) in withBuses) for ((why, asked) in warned) for (home in listOf(false, true)) {
+                val v = view(zh, home, rows, asked.first, asked.second)
+                if (headNotes(phone, v, v.buses(now), v.old(now)).isNotEmpty()) check("$why, $state, home=$home, $size", w, h, room, v)
+                else assertTrue("$why, $state", asked.second == null && v.buses(now).all { it.first })
+            }
+        }
+
+    private fun saysBoth(at: String, v: NearbyView, heads: List<List<Line>>, room: TextRoom, width: Float) {
+        val notes = headNotes(phone, v, v.buses(now), v.old(now))
+        assertTrue("$at: $heads", heads.any { row -> notes.any { it.text == row.last().text && it.tone == row.last().tone } })
+        v.home?.let { assertTrue("$at: $heads", heads.words().startsWith(it.label)) }
+        for (row in heads) if (row.none { it.canCut }) {
+            assertTrue("$at: $row", row.map { room.wide(it.text, it.sp, it.bold) }.sum() <= width)
+        }
+    }
+
+    @Test
+    fun aBarSaysItsTimesAreOldBesideTheLabelAndTheDay() =
+        eachWarned(bars) { at, w, h, room, v ->
+            val shown = v.buses(now).take(2)
+            val text = BarText.of(phone, room, w, h, v, shown, now)
+            saysBoth(at, v, text.heads, room, w - 62f)
+            assertTrue(at, text.heads.size * room.tall(11f * text.words) + text.columnsTall <= h)
+            shown.forEachIndexed { i, b -> if (b.first) assertTrue(at, text.under[i].last().text in subLines(phone, b, now)) }
+        }
+
+    @Test
+    fun aSmallWidgetSaysItsTimesAreOldBesideTheLabelAndTheDay() =
+        eachWarned(minis) { at, w, h, room, v ->
+            val b = v.buses(now).first()
+            val text = MiniText.of(phone, room, w, h, v, b, now)
+            saysBoth(at, v, text.heads, room, w - 24f)
+            val small = text.heads.size + if (text.under == null) 0 else 1
+            assertTrue(at, 8f + room.digitsTall(20f * text.time) + small * room.tall(11f * text.words) <= h)
+            if (b.first) assertTrue(at, text.under!!.text in subLines(phone, b, now))
+        }
+
+    @Test
+    fun aWarningCostsTheStopsNameBeforeTheLaterTimes() {
+        fun bar(w: Float, h: Float, font: Float, home: Boolean = true): Pair<String, List<String>> {
+            val v = view(zh = false, home, withBuses.getValue("two live"), now - 200_000)
+            val text = BarText.of(phone, room(font), w, h, v, v.buses(now), now)
+            return text.heads.words() to text.under[0].map { it.text }
+        }
+        val whole = listOf("Next University Hall", "then 12:00, 12:12")
+        assertEquals("Near home · PGP Foyer · Times may be old · 11:46" to whole, bar(373f, 100f, 1f))
+        assertEquals("Times may be old · 11:46" to whole, bar(373f, 100f, 1f, home = false))
+        assertEquals("Near home · PGP Foyer\nTimes may be old · 11:46" to listOf("Next University Hall", "then 12:00"), bar(220f, 102f, 1f))
+        assertEquals("Near home · PGP Foyer · Times may be old" to whole.take(1), bar(300f, 60f, 1f))
+        assertEquals("Near home · Times may be old" to whole.take(1), bar(373f, 100f, 2f))
+        assertEquals("Near home · Times may be old" to emptyList<String>(), bar(300f, 60f, 2f))
+    }
+
+    @Test
+    fun aSmallWidgetWithRoomKeepsTheStopAndTheNextStopBesideAWarning() {
+        val v = view(zh = false, home = true, withBuses.getValue("two live"), now - 200_000)
+        for (font in listOf(0.85f, 1f, 1.3f, 2f)) {
+            val text = MiniText.of(phone, room(font), 110f, 102f, v, v.buses(now).first(), now)
+            assertEquals("Near home\nPGP Foyer\nTimes may be old", text.heads.words())
+            assertEquals("Next University Hall", text.under?.text)
+        }
+    }
 
     @Test
     fun aHeaderKeepsTheLabelBesideAWarning() = eachNoted { size, w, room, label, notes ->

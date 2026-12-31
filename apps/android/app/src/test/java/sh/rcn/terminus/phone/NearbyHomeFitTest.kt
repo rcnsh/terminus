@@ -1,7 +1,6 @@
 package sh.rcn.terminus.phone
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BoardRow
@@ -56,7 +55,7 @@ class NearbyHomeFitTest {
         BarText.of(phone, room(font), w, h, v, v.buses(night).take(2), night)
 
     private fun mini(v: NearbyView, w: Float, h: Float, font: Float = 1f) =
-        MiniText.of(phone, room(font), w, h, v, v.buses(night).first(), night, ticks = true)
+        MiniText.of(phone, room(font), w, h, v, v.buses(night).first(), night)
 
     private fun inEachLanguage(check: (zh: Boolean) -> Unit) {
         for (zh in listOf(false, true)) {
@@ -73,7 +72,7 @@ class NearbyHomeFitTest {
     fun aHomeBarWithOneServiceSaysItsFirstBusIsTomorrow() {
         val v = board(home = true, zh = false, first("D2", morning))
         val text = bar(v, 373f, 100f)
-        assertEquals("Near home · PGP Foyer", text.head)
+        assertEquals("Near home · PGP Foyer", text.heads.words())
         assertEquals(listOf("Next TCOMS", "First bus tomorrow"), text.under.single().map { it.text })
         assertEquals(1f to 1f, text.time to text.words)
     }
@@ -85,7 +84,7 @@ class NearbyHomeFitTest {
         for ((w, h) in bars) for (font in fonts) for (v in listOf(one, two)) {
             val at = "$w x $h at $font, zh=$zh"
             val text = bar(v, w, h, font)
-            assertTrue(at, text.head!!.startsWith(v.home!!.label))
+            assertTrue(at, text.heads.words().startsWith(v.home!!.label))
             assertTrue(at, text.under[0].last().text in if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow"))
             if (v === two)
                 assertTrue(at, text.under[1].last().text in if (zh) listOf("星期一首班车", "星期一") else listOf("First bus Monday", "Monday"))
@@ -97,17 +96,17 @@ class NearbyHomeFitTest {
     fun aHomeBarKeepsTheLaterTimesOfEveryBus() {
         val v = board(home = true, zh = false, live("D2", 240), live("A2", 420))
         val text = bar(v, 373f, 100f)
-        assertEquals("Near home · PGP Foyer", text.head)
+        assertEquals("Near home · PGP Foyer", text.heads.words())
         assertEquals(listOf("then 12:04, 12:15", "then 12:07, 12:18"), text.under.map { it.last().text })
         val short = bar(v, 220f, 50f)
-        assertEquals("Near home · PGP Foyer", short.head)
+        assertEquals("Near home · PGP Foyer", short.heads.words())
         assertEquals(listOf(listOf("Next TCOMS"), listOf("Next TCOMS")), short.under.map { u -> u.map { it.text } })
     }
 
     @Test
     fun aBarMeasuredFromHereHasNoLabel() {
         val text = bar(board(home = false, zh = false, live("D2", 240)), 373f, 100f)
-        assertNull(text.head)
+        assertTrue(text.heads.isEmpty())
         assertEquals(listOf("Next TCOMS", "then 12:04, 12:15"), text.under.single().map { it.text })
     }
 
@@ -117,10 +116,10 @@ class NearbyHomeFitTest {
         for ((w, h) in listOf(110f to 50f, 110f to 102f, 160f to 102f)) for (font in fonts) {
             val at = "$w x $h at $font, zh=$zh"
             val text = mini(v, w, h, font)
-            assertTrue(at, text.head.startsWith(v.home!!.label))
-            assertTrue(at, room(font).holds(text.head, 11f * text.words, w - 24f))
+            assertTrue(at, text.heads.words().startsWith(v.home!!.label))
+            assertTrue(at, room(font).holds(text.heads[0].words, 11f * text.words, w - 24f))
             assertTrue(at, text.under!!.text in if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow"))
-            if (h > 100f) assertTrue(at, "PGP Foyer" in text.head || text.name == "PGP Foyer")
+            if (h > 100f) assertTrue(at, "PGP Foyer" in text.heads.words())
         }
     }
 
