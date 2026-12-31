@@ -71,10 +71,11 @@ func theAutomaticStartIsReadLeniently(_ json: String, _ expected: String?) throw
     app.addPlace(code: old.code, label: old.label)
     #expect(app.added == [com3, old])
     app.places = [Place(key: "lt", label: "utsrc-lt50")]
-    app.addPlace(code: "LT50", label: "LT50")
-    #expect(app.added == [com3, old])
     let rows = PlacePicker.choices("utsrc-lt50", end: .to, model: app).map(\.end)
-    #expect(rows == [.place(key: "lt")])
+    #expect(rows == [.place(key: "lt"), .code("LT50", label: "LT50")])
+    app.go(to: .code("LT50", label: "LT50"))
+    #expect(app.target.trip?.to == .code("LT50", label: "LT50"))
+    #expect(app.added.map(\.code) == ["LT50", "COM3"])
 }
 
 @MainActor @Test func bothEndsOfferFavouritesAndOnlyTheStartIsAutomatic() throws {

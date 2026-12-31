@@ -1049,7 +1049,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun savedAs(end: Target.End): Target.End {
         if (end !is Target.Code) return end
-        return Destinations.favourite(_state.value.places, end.label, otherCodes(end))?.let { Target.SavedPlace(it.key) } ?: end
+        return Destinations.favourite(_state.value.places, end.label)?.let { Target.SavedPlace(it.key) } ?: end
     }
 
     private fun otherCodes(end: Target.Code): List<String> =

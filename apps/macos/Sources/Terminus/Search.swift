@@ -212,9 +212,7 @@ struct PlacePicker: View {
         }
         let places = SearchRank.rank(model.places, query) { SearchRank.Key(kind: "place", code: "", label: $0.label, aliases: []) }
         let named = Set(end == .to ? places.map { $0.label.lowercased() } : [])
-        let found = rankDestinations(model.destinations, query).filter { d in
-            !([name(of: d)] + d.codes).contains { named.contains($0.lowercased()) }
-        }
+        let found = rankDestinations(model.destinations, query).filter { !named.contains(name(of: $0).lowercased()) }
         return Array((places.map(saved) + found.map { choice($0, model: model) }).prefix(8))
     }
 

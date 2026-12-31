@@ -41,7 +41,7 @@ import {
 } from './profile.js';
 import { SearchBox } from './search-box.js';
 import { Band } from './sky.js';
-import { pickedStop } from './search.js';
+import { pickedStop, placeNamed } from './search.js';
 
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
 const FULL_DAYS = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
@@ -101,11 +101,9 @@ export function StopSelect({ value, onChange, blank, ...props }) {
 function resolveWhere(picked, text) {
   if (picked) return picked;
   const c = campus.get();
-  const typed = text.trim();
-  const lower = typed.toLowerCase();
-  const hit = c?.destinations?.find((d) => [d.code, d.label, ...(d.codes ?? [])].some((name) => name.toLowerCase() === lower));
-  if (hit) return hit.kind === 'landmark' ? hit.code : hit.stopCode;
-  const code = typed.toUpperCase();
+  const hit = placeNamed(c?.destinations ?? [], text);
+  if (hit) return pickedStop(hit);
+  const code = text.trim().toUpperCase();
   return c?.stops.some((s) => s.code === code) ? code : null;
 }
 

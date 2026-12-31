@@ -56,9 +56,9 @@ class DestinationsTest {
         assertEquals(listOf(com3, lt50), Destinations.add(listOf(com3, lt50, old), lt50, places, codes))
         assertEquals(listOf(com3, old), Destinations.add(listOf(com3, old), old, places))
         val saved = places + Place("lt", "utsrc-lt50")
-        assertEquals("lt", Destinations.favourite(saved, "LT50", codes)?.key)
-        assertEquals(listOf(com3), Destinations.add(listOf(com3), lt50, saved, codes))
-        assertEquals(null, Destinations.favourite(places, "LT50", codes))
+        assertEquals(null, Destinations.favourite(saved, "LT50"))
+        assertEquals("lt", Destinations.favourite(saved, "UTSRC-LT50")?.key)
+        assertEquals(listOf(lt50, com3), Destinations.add(listOf(com3, old), lt50, saved, codes))
     }
 
     @Test

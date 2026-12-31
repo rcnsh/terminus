@@ -13,6 +13,7 @@ import { beforeOpening, FIRST_BUS_LEAD_S } from '../src/answer/departures.ts';
 import { GRAPH as REAL, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { haversineM } from '../src/geo.ts';
 import { withLang } from '../src/i18n.ts';
+import { landmark } from '../src/answer/landmarks.ts';
 import { venueAt, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
 
 const GRAPH = graphJson;
@@ -468,6 +469,12 @@ test('search lists each place once, and every name and code of a merged one stil
   }
   const merged = dest.filter((d) => d.codes).map((d) => d.code);
   assert.deepEqual(merged.sort(), ['E3A-05-04', 'EW2-04-02', 'LT35', 'LT36', 'LT50', 'LT51', 'LT52', 'LT53']);
+});
+
+test('no code of a merged place is a stop or food court, so no favourite is ever saved to one of its codes', () => {
+  const stops = new Set(realGraph.stops.map((s) => s.code));
+  for (const d of buildDestinations(realGraph).filter((x) => x.codes))
+    for (const code of [d.code, ...d.codes]) assert.ok(!stops.has(code) && landmark(code) === null, code);
 });
 
 test('a merged place is reached by the shorter of its walks, from the same stops', () => {

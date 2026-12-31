@@ -853,8 +853,8 @@ final class AppModel {
     }
 
     func addPlace(code: String, label: String) {
+        guard places.named(label) == nil else { return }
         let others = destinations.otherCodes(of: code)
-        guard places.named(label, or: others) == nil else { return }
         let rest = added.filter { !others.contains($0.code) }
         let next = rest.contains { $0.code == code } ? rest : Array(([AddedPlace(code: code, label: label)] + rest).prefix(Self.maxAdded))
         if next != added { added = next }
@@ -1109,7 +1109,7 @@ final class AppModel {
     func go(to end: TripEnd) {
         var to = end
         if case .code(let code, let label) = end {
-            if let fav = places.named(label, or: destinations.otherCodes(of: code)) {
+            if let fav = places.named(label) {
                 to = .place(key: fav.key)
             } else {
                 addPlace(code: code, label: label)

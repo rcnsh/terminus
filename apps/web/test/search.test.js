@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 import { web } from './_web.mjs';
 
-const { busesTabIndex, grouped, rank, results, samePlace, score } = await web('account/search.js');
+const { busesTabIndex, grouped, placeNamed, rank, results, samePlace, score } = await web('account/search.js');
 
 const FIXTURE = JSON.parse(fs.readFileSync(new URL('../../../fixtures/search.json', import.meta.url), 'utf8'));
 const ids = (list) => list.map((d) => `${d.kind}:${d.code}`);
@@ -122,4 +122,25 @@ test('the fixture covers what the other apps need to get right', () => {
   );
   assert.ok(index.some((d) => d.code.includes('_')) && index.some((d) => d.code.includes('-')) && index.some((d) => / {2}/.test(d.label)));
   for (const q of [...queries, ...FIXTURE.busesTab.queries]) assert.ok(q.why, `"${q.q}" says why`);
+});
+
+test('an exact name is a code or a label first, then another code, then an alias that only one place has', () => {
+  const index = [
+    { code: 'FOOD', label: 'Frontier', stopCode: 'FOOD', kind: 'landmark', aliases: ['canteen'] },
+    { code: 'Frontier', label: 'Frontier Room', stopCode: 'BIZ2', kind: 'room', aliases: ['lt50', 'canteen'] },
+    { code: 'LT19', label: 'Lecture Theatre 19', stopCode: 'S17', kind: 'building', aliases: ['lecture theater 19', 'old-50'] },
+    { code: 'LT50', label: 'Lecture Theatre 50', stopCode: 'UTOWN', kind: 'building', aliases: ['utsrc-lt50'], codes: ['OLD-50'] },
+  ];
+  const found = (name) => placeNamed(index, name)?.code;
+  for (const [name, code] of [
+    ['frontier', 'FOOD'],
+    ['Lecture Theater 19', 'LT19'],
+    [' lt50 ', 'LT50'],
+    ['old-50', 'LT50'],
+    ['UTSRC-LT50', 'LT50'],
+    ['canteen', undefined],
+    ['lecture', undefined],
+    ['', undefined],
+  ])
+    assert.equal(found(name), code, name);
 });

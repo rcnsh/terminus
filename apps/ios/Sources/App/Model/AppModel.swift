@@ -561,11 +561,10 @@ final class AppModel {
     func select(_ picked: Target, search options: SearchOptions = .init()) {
         var t = picked
         if case .code(let code, let label) = picked {
-            let others = destinations.otherCodes(of: code)
-            if let p = places.named(label, or: others) {
+            if let p = places.named(label) {
                 t = .place(key: p.key)
             } else {
-                setAdded(Added(code: code, label: label).joining(added, replacing: others))
+                setAdded(Added(code: code, label: label).joining(added, replacing: destinations.otherCodes(of: code)))
             }
         }
         showTarget(t, options)

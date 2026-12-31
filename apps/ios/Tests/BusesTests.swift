@@ -354,8 +354,8 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(lt50.joining([com3, lt50, old], replacing: others), [com3, lt50])
         XCTAssertEqual(old.joining([com3, old], replacing: []), [com3, old])
         let favourites = [Place(key: "a", label: "Gym"), Place(key: "b", label: "utsrc-lt50")]
-        XCTAssertEqual(favourites.named("LT50", or: others)?.key, "b")
-        XCTAssertNil(favourites.named("LT50", or: []))
+        XCTAssertNil(favourites.named("LT50"))
+        XCTAssertEqual(favourites.named("UTSRC-LT50")?.key, "b")
     }
 
     func testLineItemsPutBusesAtAndBetweenStops() throws {

@@ -58,12 +58,10 @@ object Destinations {
         return (saved + added).distinctBy { it.label.lowercase() }
     }
 
-    fun favourite(places: List<Place>, label: String, codes: List<String> = emptyList()): Place? = places.find { p ->
-        (codes + label).any { it.equals(p.label, ignoreCase = true) }
-    }
+    fun favourite(places: List<Place>, label: String): Place? = places.find { it.label.equals(label, ignoreCase = true) }
 
     fun add(added: List<Dest>, dest: Dest, places: List<Place>, codes: List<String> = emptyList()): List<Dest> {
-        if (favourite(places, dest.label, codes) != null) return added
+        if (favourite(places, dest.label) != null) return added
         val rest = added.filterNot { it.id in codes.map(::stopId) }
         return if (rest.any { it.id == dest.id }) rest else (listOf(dest) + rest).take(MAX_ADDED)
     }

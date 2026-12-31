@@ -140,9 +140,7 @@ const LT50 = {
   codes: ['UTSRC-LT50'],
 };
 
-async function pickLT50(list, me = {}, typed = 'utsrc-lt50') {
-  const stored = { 'added-places': JSON.stringify(list) };
-  const app = await openApp({ me: { onboarding: null, ...A, ...me }, stored, held: ['/api/campus'] });
+async function searchLT50(app, typed = 'utsrc-lt50') {
   $('.chip-search').click();
   await drawn();
   await app.asked.find((x) => /campus/.test(x.path) && !x.done)?.answer({ stops: [], residences: [], destinations: [LT50] });
@@ -152,7 +150,11 @@ async function pickLT50(list, me = {}, typed = 'utsrc-lt50') {
   await drawn();
   box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await drawn();
-  return app;
+}
+
+async function pickLT50(list) {
+  const stored = { 'added-places': JSON.stringify(list) };
+  await searchLT50(await openApp({ me: { onboarding: null, ...A }, stored }));
 }
 
 test('a place saved under its other code is replaced, not listed twice, when it is searched for again', async () => {
@@ -164,4 +166,13 @@ test('a place saved under its other code is replaced, not listed twice, when it 
 test('a place saved under both codes is left with the one searched for, in its place', async () => {
   await pickLT50([PLACE, { to: 'LT50', label: 'LT50' }, { to: 'UTSRC-LT50', label: 'UTSRC-LT50' }]);
   assert.deepEqual(chips(), ['COM3', 'LT50']);
+});
+
+test('a place that is searched for is asked for itself, not for a favourite named after its other code', async () => {
+  const app = await openApp({ me: { onboarding: null, ...A } });
+  await app.next()[0].answer({ ...CARD, places: [{ key: 'lt', label: 'UTSRC-LT50' }] });
+  await searchLT50(app, 'lecture theatre 50');
+  const { to, place } = app.next().at(-1).query;
+  assert.deepEqual([to, place], ['LT50', undefined]);
+  assert.deepEqual(isKept().list, [{ to: 'LT50', label: 'LT50' }]);
 });

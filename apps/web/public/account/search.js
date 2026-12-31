@@ -81,6 +81,17 @@ export function results(query, { source, suggestions, pinned = () => [] }) {
 
 export const pickedText = (d) => (d.kind === 'room' || d.label === d.code ? d.code : d.label);
 
+export function placeNamed(dests, name) {
+  const typed = name.trim().toLowerCase();
+  const isTyped = (n) => n.toLowerCase() === typed;
+  const byAlias = dests.filter((d) => d.aliases?.some(isTyped));
+  return (
+    dests.find((d) => isTyped(d.code) || isTyped(d.label)) ??
+    dests.find((d) => d.codes?.some(isTyped)) ??
+    (byAlias.length === 1 ? byAlias[0] : undefined)
+  );
+}
+
 export const pickedStop = (d) => (d.kind === 'landmark' ? d.code : d.stopCode);
 
 export function busesTabIndex(c) {

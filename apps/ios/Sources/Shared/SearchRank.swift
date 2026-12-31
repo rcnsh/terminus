@@ -69,7 +69,5 @@ extension [Destination] {
 }
 
 extension [Place] {
-    func named(_ label: String, or codes: [String]) -> Place? {
-        first { place in ([label] + codes).contains { place.label.caseInsensitiveCompare($0) == .orderedSame } }
-    }
+    func named(_ label: String) -> Place? { first { $0.label.caseInsensitiveCompare(label) == .orderedSame } }
 }

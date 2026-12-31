@@ -290,12 +290,9 @@ function claimAdded() {
   const list = readAdded();
   if (owner && list.length && was?.tag !== owner.tag) keepAdded(list);
 }
-function favouriteNamed(label, codes = []) {
-  const names = [label, ...codes].map((n) => n.toLowerCase());
-  return places.get().find((p) => names.includes(p.label.toLowerCase()));
-}
+const favouriteNamed = (label) => places.get().find((p) => p.label.toLowerCase() === label.toLowerCase());
 function addPlace(to, label, codes = []) {
-  if (favouriteNamed(label, codes)) return;
+  if (favouriteNamed(label)) return;
   const list = added.get();
   const rest = list.filter((x) => !codes.includes(x.to));
   const next = rest.some((x) => x.to === to) ? rest : [{ to, label }, ...rest].slice(0, ADDED_MAX);
@@ -511,7 +508,7 @@ function setEnds(part) {
 function endOf(d) {
   if (d.kind === 'place') return { kind: 'place', key: d.key, label: d.label };
   const label = d.kind === 'stop' || d.kind === 'landmark' ? d.label : d.code;
-  const fav = favouriteNamed(label, d.codes);
+  const fav = favouriteNamed(label);
   return fav ? { kind: 'place', key: fav.key, label: fav.label } : { kind: 'stop', to: d.code, label };
 }
 
