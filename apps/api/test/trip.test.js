@@ -948,7 +948,7 @@ test('with every class today skipped, the day is free and "next" is not a skippe
   await signal(phone, { kind: 'skipped', trip: FIRST });
   const a = await (await signal(phone, { kind: 'skipped', trip: SECOND })).json();
   assert.equal(a.mode, 'free');
-  assert.equal(a.label, 'No more classes today');
+  assert.equal(a.label, 'No more campus trips today');
   assert.doesNotMatch(a.detail, /today/, 'the same classes next week, not today’s skipped ones');
   assert.match(a.detail, /Thu 3 Sep/);
   assert.equal(a.card.actions.at(-1).id, 'reset', 'the last skip can still be undone');

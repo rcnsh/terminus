@@ -90,8 +90,13 @@ final class SettingsModel {
         case .slow: if free { put(L("Saving…"), for: nil, .progress) }
         case .saved(let saved, let before): followSaved(saved, was: before)
         case .settled: if free { dismissMessage() }
-        case .failed(let error): put(L("Not saved. %@", failureMessage(error)), for: 4, .failure)
-        case .turnedAway(let why): say(why.said)
+        case .failed(let error):
+            let text = L("Not saved. %@", failureMessage(error))
+            put(text, for: 4, .failure)
+            if placing { app.say(text) }
+        case .turnedAway(let why):
+            say(why.said)
+            if placing { app.say(why.said) }
         case .rejected(let token):
             guard token == app.token else { return }
             reset()
@@ -100,6 +105,7 @@ final class SettingsModel {
     }
 
     private func followSaved(_ saved: ProfileDoc, was before: ProfileDoc?) {
+        if !placing, saved.unplaced != before?.unplaced { Task { await app.timetableChanged() } }
         let local = Prefs.shared.lang
         if [saved.lang, profile?.lang].contains(local) {
             Shared.defaults.set(saved.lang, forKey: Self.langNoted)
@@ -213,6 +219,7 @@ final class SettingsModel {
         importing = false
         imported = nil
         sharedLink = nil
+        choosing = nil
         pairCode = nil
         leaving = nil
         nearestStop.cancel()
@@ -317,6 +324,32 @@ final class SettingsModel {
     }
 
     func place(_ u: Unplaced, to: String) { edit { $0.resolve(u, to: to) } }
+
+    var choosing: Unplaced?
+    private(set) var placing = false
+
+    func chooseStop(_ lesson: Lesson) async {
+        guard let token = app.token, !placing else { return }
+        func pending() -> Unplaced? { profile?.unplaced.first { $0.lesson == lesson } }
+        if pending() == nil { await loadProfile(quietly: true) }
+        guard token == app.token else { return }
+        guard let row = pending() else {
+            guard profile != nil else { return app.say(L("Couldn't reach terminus. Check your connection and try again.")) }
+            app.say(ProfileDoc.Refusals.classChanged.said)
+            return await app.timetableChanged()
+        }
+        Task { await loadCampus() }
+        choosing = row
+    }
+
+    func placeChosen(_ row: Unplaced, to: String) async {
+        guard !placing else { return }
+        placing = true
+        defer { placing = false }
+        place(row, to: to)
+        await saver.flush()
+        if profile?.unplaced.contains(row) == false { await app.timetableChanged() }
+    }
 
     func skip(_ u: Unplaced) { edit { $0.resolve(u, to: nil) } }
 

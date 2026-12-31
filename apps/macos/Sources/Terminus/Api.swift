@@ -69,6 +69,7 @@ struct NextAnswer: Decodable {
         let gone: Bool
         let primaryDetail: String?
         let compare: Compare?
+        let choose: ChooseStop?
         let h12: Bool?
 
         static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
@@ -76,7 +77,7 @@ struct NextAnswer: Decodable {
         enum CodingKeys: String, CodingKey {
             case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, primaryDetail, compare, fromNus, reasons, h12
+            case title, heading, remindAt, journey, ride, gone, primaryDetail, compare, fromNus, reasons, choose, h12
         }
 
         init(from d: Decoder) throws {
@@ -111,6 +112,7 @@ struct NextAnswer: Decodable {
             gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) == true
             primaryDetail = try? c.decodeIfPresent(String.self, forKey: .primaryDetail)
             compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
+            choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)
             h12 = try? c.decodeIfPresent(Bool.self, forKey: .h12)
         }
     }
@@ -673,10 +675,11 @@ struct DayPlan: Decodable {
         let leave: Leave?
         let onBus: OnBus?
         let removable: Bool?
+        let choose: ChooseStop?
         var id: String { key }
 
         enum CodingKeys: String, CodingKey {
-            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable
+            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable, choose
         }
 
         init(from d: Decoder) throws {
@@ -693,6 +696,7 @@ struct DayPlan: Decodable {
             leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
             onBus = try? c.decodeIfPresent(OnBus.self, forKey: .onBus)
             removable = c.bool(.removable)
+            choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)
         }
     }
 
@@ -888,6 +892,14 @@ struct Api {
 
     func saveProfile(_ profile: Data, ifMatch: String?) async throws -> (Data, String?) {
         try await sendTagged("PUT", "/api/me/profile", json: profile, ifMatch: ifMatch)
+    }
+
+    @MainActor
+    func place(_ lesson: Lesson, at stop: String) async throws -> Bool {
+        let wire = ProfileWire(fetch: { _ in try await taggedProfile() }, save: { try await saveProfile($1, ifMatch: $2) })
+        let landed = try await wire.land([{ $0.place(lesson, at: stop) }], on: nil, for: token ?? "")
+        guard let landed else { throw CancellationError() }
+        return landed.refused.isEmpty
     }
 
     @MainActor

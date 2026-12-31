@@ -169,6 +169,33 @@ test('a complete import that only adds needs no confirmation, and counts every c
   );
 });
 
+test('the classes a preview says need a stop are the lessons Now and Today ask about, and a chosen stop settles both', async (t) => {
+  const w = await world();
+  t.mock.method(Date, 'now', () => Date.parse('2026-08-27T10:30:00+08:00'));
+  const get = async (path) => (await send(w.env, path, { cookie: w.cookie })).json();
+  const asked = async () => {
+    const [{ card }, { items }] = [await get('/api/me/next'), await get('/api/me/day')];
+    return [card.choose?.lesson, ...items.map((i) => i.choose?.lesson)];
+  };
+  const query = 'CS1010S=SEM:1';
+  const lesson = { module: 'CS1010S', venue: 'E-Hybrid_B', day: 4, arriveByMin: 660, endMin: 780 };
+  const needs = [{ name: 'CS1010S', when: 'Thu 11:00–13:00', where: 'E-Hybrid_B' }];
+
+  assert.deepEqual(group(await w.preview(query), 'needsStop').classes, needs);
+  const [{ weeks, ...saved }] = (await w.import(query)).profile.unresolved;
+  assert.deepEqual([saved, weeks], [lesson, [3, 4, 5]]);
+  assert.deepEqual(await asked(), [lesson, lesson]);
+
+  await w.edit(({ unresolved: [u] }) => ({ unresolved: [{ ...u, skipped: true }] }));
+  assert.equal(group(await w.preview(query), 'needsStop'), undefined);
+  assert.deepEqual(await asked(), [undefined]);
+
+  const { module, ...slot } = lesson;
+  await w.edit(() => ({ unresolved: [], trips: [{ ...slot, weeks, to: 'CLB', label: `${module} @ ${lesson.venue}` }] }));
+  assert.deepEqual(kinds(await w.preview(query)), ['kept 1']);
+  assert.deepEqual(await asked(), [undefined, undefined]);
+});
+
 test('an incomplete import needs confirmation even when it only adds', async () => {
   for (const [query, kind, text] of [
     ['CS1010S=LAB:1&XX9999=LEC:1', 'missing', /XX9999/],

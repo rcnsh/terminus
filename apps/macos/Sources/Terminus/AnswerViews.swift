@@ -32,6 +32,7 @@ struct AnswerDetail: View {
                         .foregroundStyle(.secondary)
                 } else if a.isFree {
                     NextClass(answer: a)
+                    if let choose = a.card?.choose { ChooseStopMenu(choose: choose).buttonStyle(.borderedProminent) }
                     Row(icon: "location", text: L("Buses near you are under Nearby.")).foregroundStyle(.secondary)
                 } else if a.isClassPlan {
                     if let c = a.card?.catch {
@@ -837,6 +838,7 @@ private struct TodayRow: View {
                 if let line = item.line { Text(line).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
+            if let choose = item.choose { ChooseStopMenu(choose: choose, title: item.title).buttonStyle(.bordered) }
             if item.removable == true {
                 Button {
                     onRemove(item)
@@ -854,7 +856,7 @@ private struct TodayRow: View {
         .opacity(past ? (contrast == .increased ? 0.7 : 0.5) : 1)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: item.choose == nil ? .combine : .contain)
         .accessibilityValue(status)
         .accessibilityActions {
             if item.removable == true { Button(L("Remove from today")) { onRemove(item) } }

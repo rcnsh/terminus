@@ -237,7 +237,7 @@ extension TokenStoreTests {
     let expected = [
         "riding": ("Next class · GEA1000 @ UTown", "On the R2"), "arrived": ("COM 3", "You're here"),
         "class-started": ("Next class · GEA1000 @ UTown", "Leave by 09:00"), "rest": ("Off hours", "Day starts 10:00"),
-        "free": ("Today", "No classes today"), "last-bus-warning": ("Heading home", "D2 · 22:44"),
+        "free": ("Today", "No campus trips today"), "last-bus-warning": ("Heading home", "D2 · 22:44"),
     ]
     app.updated = parseISODate("2026-08-27T15:29:00Z")
     let night = parseISODate("2026-08-27T15:30:00Z")!

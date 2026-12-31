@@ -42,7 +42,7 @@
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "没有课",
+    "glance": "没有行程",
     "line": "今天不在学校 · 下一节：CS2030 @ COM1，明天 10:00",
     "actions": [
       {

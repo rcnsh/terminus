@@ -151,14 +151,14 @@ struct Header: View {
         if model.showNearby { return L("Nearby") }
         guard let a else { return L("Next bus") }
         if a.mode == "rest" { return L("Off hours") }
-        if a.isFree { return L("Today") }
+        if a.isFree { return a.card?.choose == nil ? L("Today") : a.card?.heading ?? L("Today") }
         if !old, let p = a.card?.phaseText, let d = a.dest { return "\(p) · \(d.label)" }
         if let h = a.card?.heading { return h }
         return L("Next bus")
     }
 
     private func status(_ a: NextAnswer?) -> String? {
-        if a?.isFree == true { return L("Nothing to catch") }
+        if a?.isFree == true { return a?.card?.choose == nil ? L("Nothing to catch") : nil }
         if a?.arrived == true { return L("You're there") }
         if let e = model.error ?? (!model.showNearby && a?.refreshFailed == true ? model.answerError : nil) { return e }
         let when = updatedAt

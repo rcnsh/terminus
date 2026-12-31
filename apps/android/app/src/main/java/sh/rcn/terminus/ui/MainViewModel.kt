@@ -942,6 +942,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.destinations.isNotEmpty() || destinationsLoad.loading) loadDestinations()
     }
 
+    fun timetableChanged() {
+        if (store.token == null || store.needsSetup) return
+        newList()
+        load(restart = true)
+    }
+
     private fun dayDue() =
         _state.value.day == null || System.currentTimeMillis() - store.dayFetchedAt > DAY_MAX_AGE_MS || store.dayLang != L.header()
 
