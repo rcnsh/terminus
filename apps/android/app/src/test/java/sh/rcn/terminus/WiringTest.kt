@@ -177,6 +177,14 @@ class WiringTest {
     }
 
     @Test
+    fun nowOffersLocationUntilItIsAllowed() {
+        val now = source("ui/MainScreen")
+        assertTrue("val location = rememberLocationAsk { vm.load() }" in now)
+        assertTrue("location.recheck()\n            whileCardShows(" in now)
+        assertTrue("if (!location.allowed) LocationCard(stringResource(R.string.location_ask), location, place)" in now)
+    }
+
+    @Test
     fun setupMovesOnFromAnySavedTimetableAndNeverAsksForAStop() {
         val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
         val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")

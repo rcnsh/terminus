@@ -171,6 +171,7 @@ internal fun MainScreen(
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val location = rememberLocationAsk { vm.load() }
     val minute = minutely()
     val sending = vm.sending.collectAsStateWithLifecycle()
     val now = ServerClock.now()
@@ -199,6 +200,7 @@ internal fun MainScreen(
 
     LaunchedEffect(state.generation) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            location.recheck()
             whileCardShows(vm.launch.takeAskedAhead(), load = { waiting -> vm.load(waiting = waiting) }) {
                 maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs())
             }
@@ -259,6 +261,7 @@ internal fun MainScreen(
                 }
             }
         }
+        if (!location.allowed) LocationCard(stringResource(R.string.location_ask), location, place)
     }
     var timing by rememberSaveable(state.generation) { mutableStateOf(false) }
     if (timing) {

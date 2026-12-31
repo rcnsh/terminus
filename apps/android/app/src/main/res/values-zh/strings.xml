@@ -208,6 +208,7 @@
     <string name="left_ago">%1$d 分钟前已开走</string>
     <string name="live_notification">实时行程通知</string>
     <string name="loading">正在加载…</string>
+    <string name="location_ask">使用定位，路线就会从离你最近的车站开始。</string>
     <string name="location_text">找到离你最近的车站</string>
     <string name="min_walk">步行 %1$d 分钟</string>
     <string name="min_walk_comma">，步行 %1$d 分钟</string>
