@@ -5,7 +5,7 @@ import { dropTimers, pass, timersOf, turns } from './_clock.mjs';
 import { web } from './_web.mjs';
 
 const { LIST_MS, PLAN, keepNow } = await web('app/now.js');
-const { forgetPressed, press } = await web('app/pressed.js');
+const { forgetPressed, press, stamp } = await web('app/pressed.js');
 const { setClockPref } = await web('account/dom.js');
 setClockPref('24');
 
@@ -42,13 +42,13 @@ function open({ known = null, coming = false, wide = false, launch = true, early
   let keptGate = null;
   const ask = (what, params, handle) =>
     new Promise((ok, fail) => {
-      const one = { what, params, early: handle, at: Date.now(), done: false };
+      const one = { what, params, early: handle, at: Date.now(), stamp: stamp(), done: false };
       const finish = async (settle, x) => {
         one.done = true;
         settle(x);
         await turns(20);
       };
-      one.answer = (data, more = {}) => finish(ok, { data: structuredClone(data), cached: null, asked: one.at, owner: OWNER, ...more });
+      one.answer = (data, more = {}) => finish(ok, { data: structuredClone(data), cached: null, asked: one.stamp, owner: OWNER, ...more });
       one.fails = (err = new TypeError('offline')) => finish(fail, err);
       at.asked.push(one);
     });

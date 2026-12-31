@@ -453,6 +453,8 @@ test('a choice that fails while another tab is open is said there once, and not 
   await speech.all();
   await steps(app)[0].fails();
   await app.next().at(-1).answer(CARD);
+  await drawn();
+  assert.equal(toastSaid(), NOT_CHANGED, 'on screen as well as spoken');
   assert.deepEqual(await speech.all(), [NOT_CHANGED]);
   await openTab('now');
   assert.equal($('#tab-now').hidden, false);

@@ -48,8 +48,9 @@ final class WatchModel {
     private var waitingCode: WatchHandoff.Code?
     private(set) var pairError: String?
     private var session = 0
-    private var placeChoices: [String: Int] = [:]
-    private var shownAsked: [Target: ContinuousClock.Instant] = [:]
+    private var cards = CardOrder()
+    private var reachedAt = Date.distantPast
+    private var lostAt = Date.distantPast
     private(set) var lang = Lang.pref
 
     init() {
@@ -91,54 +92,47 @@ final class WatchModel {
         defer { if gen == session { loading = false } }
         let loc = await WatchLocation.fix()
         guard !isWhenBack || !Task.isCancelled else { return }
-        let asked = ContinuousClock.now
+        let asked = CardOrder.next()
         switch v {
         case .plan:
             let before = Lang.pref
             let drawn = WatchPlan.Drawn()
-            let refreshed = await WatchPlan.refresh()
+            let refreshed = await WatchPlan.refresh(after: max(lostAt, choice?.lostAt ?? .distantPast))
             guard gen == session, !isWhenBack || !Task.isCancelled else { return }
             if TokenStore.read() != token { return syncSignedOut() }
-            plan = WidgetStore.plan()?.0
+            if case .missed(let e, let asked) = refreshed { notReached(e, asked: asked, isWhenBack: isWhenBack) }
+            showKept()
             if view == v { error = WidgetStore.error }
-            switch refreshed {
-            case .missed(let e): notReached(e, isWhenBack: isWhenBack)
-            case .kept(let asked):
-                reached()
-                shownAsked[.plan] = asked
-                if let plan { choice = choice?.heard(plan, on: .plan, asked: asked) }
-            case .unchanged: break
-            }
             if Lang.pref != before { lang = Lang.pref }
             if WatchPlan.Drawn() != drawn { WatchPlan.redraw() }
         case .nearby:
             do {
                 let (stops, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
-                reached()
+                reached(asked)
                 guard view == v else { return }
                 nearby = stops
                 nearbyFromHome = !stops.isEmpty && (loc == nil || !Api.takesPlace(acc: loc?.acc))
                 nearbyAt = ServerClock.now
                 error = nil
             } catch {
-                handle(error, token: token, gen: gen, on: v, isWhenBack: isWhenBack)
+                handle(error, asked: asked, token: token, gen: gen, on: v, isWhenBack: isWhenBack)
             }
         case .place(let key, _):
-            let choices = placeChoices[key]
+            let target = Target.place(key: key)
             do {
-                let a = try await Api(token: token).next(.place(key: key), lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
+                let a = try await Api(token: token).next(target, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
-                reached()
-                guard choices == placeChoices[key] else { return }
+                reached(asked)
+                guard cards.takes(asked, on: target) else { return }
                 placeAnswers[key] = a
-                shownAsked[.place(key: key)] = asked
                 if view == v { error = nil }
-                choice = choice?.heard(a, on: .place(key: key), asked: asked)
+                hear(a, on: target, asked: asked)
             } catch {
                 let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
-                if gen == session, choices == placeChoices[key], !cancelled { placeAnswers[key]?.refreshFailed = true }
-                handle(error, token: token, gen: gen, on: v, isWhenBack: isWhenBack)
+                let isNews = cards.isNews(asked, on: target)
+                if gen == session, isNews, !cancelled { placeAnswers[key]?.refreshFailed = true }
+                handle(error, asked: asked, token: token, gen: gen, on: isNews ? v : nil, isWhenBack: isWhenBack)
             }
         }
     }
@@ -169,30 +163,38 @@ final class WatchModel {
         }
     }
 
-    private func handle(_ e: Error, token: String, gen: Int, on v: View, isWhenBack: Bool = false) {
+    private func handle(_ e: Error, asked: Date, token: String, gen: Int, on v: View?, isWhenBack: Bool = false) {
         guard gen == session else { return }
         if let e = e as? ApiError, e.status == 401 {
             WatchSession.rejected(token)
             syncSignedOut()
         } else if !(e is CancellationError), (e as? URLError)?.code != .cancelled {
-            notReached(e, isWhenBack: isWhenBack)
+            notReached(e, asked: asked, isWhenBack: isWhenBack)
             if view == v { error = failureMessage(e, otherwise: L("Offline")) }
         }
     }
 
     private static let noConnection: Set<URLError.Code> = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
 
-    private func reached() {
+    private func reached(_ asked: Date) {
+        guard asked > lostAt else { return }
+        reachedAt = max(reachedAt, asked)
+        stopWaiting()
+    }
+
+    private func stopWaiting() {
         link = .up
         whenBack?.cancel()
         whenBack = nil
     }
 
-    private func notReached(_ e: Error, isWhenBack: Bool = false) {
+    private func notReached(_ e: Error, asked: Date, isWhenBack: Bool = false) {
         let code = (e as? URLError)?.code
-        guard code != .cancelled, !(e is CancellationError) else { return }
+        guard code != .cancelled, !(e is CancellationError), asked > max(reachedAt, lostAt) else { return }
         link = code.map(Self.noConnection.contains) == true ? .down : .up
-        if !isWhenBack, link == .down || code == .networkConnectionLost { refreshWhenBack() }
+        guard link == .down || code == .networkConnectionLost else { return }
+        lostAt = asked
+        if !isWhenBack { refreshWhenBack() }
     }
 
     private func refreshWhenBack() {
@@ -216,64 +218,85 @@ final class WatchModel {
         choice = one
         Task {
             let loc = WidgetStore.location
-            let pressed = ContinuousClock.now
             do {
                 let ended = try await one.settled(
                     by: {
                         let a = try await Api(token: token).step(trip: trip, to: to, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                        if gen == session { show(a, on: target, asked: pressed) }
+                        if gen == session { show(a, on: target, savedBy: one) }
                         return a
                     },
                     readBack: {
                         guard gen == session else { throw CancellationError() }
-                        let (check, asked) = (WidgetStore.checking(token), ContinuousClock.now)
+                        let asked = CardOrder.next()
                         do {
                             let a = try await Api(token: token, fast: true).next(target, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                            if gen == session, isNews(target, asked: asked) { show(a, on: target, asked: asked) }
+                            if gen == session { show(a, on: target, asked: asked) }
                             return a
                         } catch {
-                            if gen == session, isNews(target, asked: asked) { couldNotCheck(target, error, check) }
+                            if gen == session { couldNotCheck(target, error, WidgetStore.checking(token, asked: asked)) }
                             throw error
                         }
                     }, checking: { if gen == session { choice = $0 } })
-                guard gen == session else { return }
-                (choice, signalling) = (.ended(ended, over: choice), false)
+                guard gen == session, one.isStillSent(as: choice) else { return }
+                (choice, signalling) = (ended, false)
             } catch {
                 guard gen == session else { return }
                 (choice, signalling) = (nil, false)
-                handle(error, token: token, gen: gen, on: v)
+                handle(error, asked: one.asked, token: token, gen: gen, on: v)
             }
         }
     }
 
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
 
-    private func isNews(_ target: Target, asked: ContinuousClock.Instant) -> Bool { shownAsked[target].map { $0 < asked } ?? true }
+    private func hear(_ a: NextAnswer, on target: Target, asked: Date) {
+        let was = choice
+        choice = was?.heard(a, on: target, asked: asked)
+        if was?.isSending == true, choice?.isSending != true { signalling = false }
+    }
 
-    private func show(_ a: NextAnswer, on target: Target, asked: ContinuousClock.Instant) {
-        reached()
-        shownAsked[target] = asked
+    private func showKept() {
+        plan = WidgetStore.plan()?.0
+        guard let plan, WidgetStore.askedAt > lostAt else { return }
+        reached(WidgetStore.askedAt)
+        hear(plan, on: .plan, asked: WidgetStore.askedAt)
+    }
+
+    private func show(_ a: NextAnswer, on target: Target, savedBy one: BusChoice) {
+        reached(one.asked)
         if case .place(let key) = target {
-            placeChoices[key, default: 0] += 1
-            placeAnswers[key] = a
+            if cards.takes(save: one.asked, on: target).place != nil { placeAnswers[key] = a }
         } else {
-            WidgetStore.pressCards += 1
             WidgetStore.keep(a)
-            plan = a
+            plan = WidgetStore.plan()?.0
             WatchPlan.redraw()
+        }
+    }
+
+    private func show(_ a: NextAnswer, on target: Target, asked: Date) {
+        reached(asked)
+        if case .place(let key) = target {
+            guard cards.takes(asked, on: target) else { return }
+            placeAnswers[key] = a
+            hear(a, on: target, asked: asked)
+        } else {
+            let isKept = WidgetStore.keep(a, asked: asked)
+            showKept()
+            if isKept { WatchPlan.redraw() }
         }
     }
 
     private func couldNotCheck(_ target: Target, _ e: Error, _ check: WidgetStore.Check) {
         guard (e as? ApiError)?.status != 401 else { return }
-        notReached(e)
+        notReached(e, asked: check.asked)
         let said = failureMessage(e, otherwise: L("Offline"))
         if case .place(let key) = target {
+            guard cards.isNews(check.asked, on: target) else { return }
             placeAnswers[key]?.refreshFailed = true
         } else {
             WidgetStore.failed(check, saying: said)
-            WidgetStore.pressCards += 1
-            plan = WidgetStore.plan()?.0 ?? plan
+            showKept()
+            guard check.asked > WidgetStore.askedAt else { return }
         }
         if view.target == target { error = said }
     }
@@ -321,14 +344,13 @@ final class WatchModel {
         session += 1
         signalling = false
         choice = nil
-        reached()
+        stopWaiting()
         paired = true
         signedOutReason = nil
         lang = Lang.pref
         view = .plan
         plan = nil
         placeAnswers = [:]
-        shownAsked = [:]
         nearby = nil
         nearbyFromHome = false
         error = nil
@@ -349,13 +371,12 @@ final class WatchModel {
         session += 1
         signalling = false
         choice = nil
-        reached()
+        stopWaiting()
         paired = false
         signedOutReason = WatchSession.signedOutReason
         view = .plan
         plan = nil
         placeAnswers = [:]
-        shownAsked = [:]
         nearby = nil
         nearbyFromHome = false
         error = nil
@@ -364,7 +385,7 @@ final class WatchModel {
 
     func reopened() {
         if paired && TokenStore.read() == nil { syncSignedOut() }
-        if paired { plan = WidgetStore.plan()?.0 ?? plan }
+        if paired, WidgetStore.plan() != nil { showKept() }
         if lang != Lang.pref { lang = Lang.pref }
     }
 

@@ -145,7 +145,7 @@ for (const name of ['Preview', 'Peek'])
       assert.equal(big(box), 'After the press');
     });
 
-test('a reply to a press that something newer was asked after is asked for again, not shown', async (t) => {
+test('a reply to a press that something newer was asked after is shown, then asked for again', async (t) => {
   const box = await previewed(t);
   pressIn(box, 'Not going');
   await settle();
@@ -156,7 +156,7 @@ test('a reply to a press that something newer was asked after is asked for again
   const asked = calls.next.length;
   calls.pressed.at(-1).answer(plain('Before the save'));
   await settle();
-  assert.equal(big(box), 'After the save');
+  assert.equal(big(box), 'Before the save');
   assert.equal(calls.next.length, asked + 1);
   calls.next.at(-1).answer(plain('After both'));
   await settle();
@@ -293,3 +293,61 @@ test('the account page marks a kept card as saved times', async (t) => {
   assert.equal(page.saved(), null);
   assert.equal(page.isLocked(), false);
 });
+
+const ORDERS = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
+const named = (name, isChosen) => {
+  const a = isChosen ? CHOSEN : GOLDEN;
+  const actions = [{ id: 'skipped', label: 'Not going', trip: 'a' }];
+  return JSON.parse(JSON.stringify({ ...a, card: { ...a.card, actions } }).replaceAll('GEA1000', `[${name}]`));
+};
+const said = (page) => {
+  const buses = page.box.querySelector('.buses')?.textContent ?? '';
+  const note = page.note() ?? '';
+  if (buses.includes('Saving…')) return 'saving';
+  if (buses.includes('Checking…')) return 'checking';
+  if (note.startsWith("Couldn't change")) return 'failed';
+  if (note.startsWith('Not confirmed')) return 'unsure';
+  if (note) return 'refused';
+  const [bus] = [...page.box.querySelectorAll('.bus-row')].filter((r) => r.getAttribute('aria-pressed') === 'true');
+  return page.isLocked() && bus.textContent.includes(TAPPED.journey.bus.board) ? null : 'saved';
+};
+const isBlank = (line) => /^(refresh|newer) fails/.test(line);
+
+for (const order of ORDERS.filter((o) => !o.some(isBlank)))
+  test(`account cards in order: ${order.map((x) => x.split(':')[0]).join(', ')}`, async (t) => {
+    const page = await comparing(t);
+    await page.again(named('first', false));
+    const out = {};
+    const asks = {
+      save: () => page.tap(),
+      button: async () => {
+        pressIn(page.box, 'Not going');
+        await settle();
+      },
+      read: async () => {
+        saves.set((n) => n + 1);
+        await settle();
+      },
+    };
+    for (const line of order) {
+      const [event, then] = line.split(': ');
+      const [name, how] = event.split(' ');
+      if (how === 'asked') {
+        await (asks[name] ?? asks.read)();
+        out[name] = (asks[name] ? calls.pressed : calls.next).at(-1);
+        continue;
+      }
+      const one = name === 'again' ? calls.next.at(-1) : out[name];
+      if (how === 'chosen' || how === 'old') one.answer(named(name, how === 'chosen'));
+      else if (how === 'refused') one.answer({ error: 'That bus has gone' }, 409);
+      else one.fails();
+      await settle();
+      if (how === 'lost') out.check = calls.next.at(-1);
+      const [shown, state, lock] = then.split(', ');
+      assert.deepEqual(
+        [/\[(\w+)\]/.exec(page.box.textContent)?.[1], said(page) ?? state, page.isLocked() ? 'shut' : 'open'],
+        [shown, state, lock],
+        line,
+      );
+    }
+  });

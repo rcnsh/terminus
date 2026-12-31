@@ -173,6 +173,7 @@ final class AppModel {
         set { todayState.removed = newValue }
     }
     var undoing: Set<String> { todayState.undoing }
+    private var cards = CardOrder()
     private(set) var signalling = false
     private(set) var choice: BusChoice?
     private(set) var link = Wire.up
@@ -689,22 +690,23 @@ final class AppModel {
 
     private func ask(_ t: Target, from place: CLLocation?, token: String, dayAsked: Bool = false, isSecond: Bool = false) async {
         let gen = session
-        let mine = todayState.askForCard()
-        let asked = ContinuousClock.now
-        let check = WidgetStore.checking(token)
+        let asked = CardOrder.next()
+        let check = WidgetStore.checking(token, asked: asked)
         let options = search
         func isNews() -> Bool {
-            gen == session && !Task.isCancelled && (t == .plan || search == options) && todayState.isNews(card: mine, for: t)
+            gen == session && !Task.isCancelled && (t == .plan || search == options) && cards.isNews(asked, on: t)
         }
         do {
             let a = try await Api(token: token).next(
                 t, lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: place?.acc, search: options)
             if gen == session { checkToken() }
-            guard isNews() else { return }
-            todayState.took(card: mine, for: t)
+            guard isNews(), cards.takes(asked, on: t) else {
+                if gen == session, !Task.isCancelled, cards.asksAgain(afterDropping: asked, on: t) { askAgain() }
+                return
+            }
             if t == .plan {
                 let before = answers[.plan]
-                keep(a)
+                keep(a, asked: asked)
                 let changed = before.map { $0.dest?.label != a.dest?.label || $0.phase != a.phase } ?? false
                 cardCame(from: place)
                 if !dayAsked, changed || dayDue(from: place) {
@@ -719,7 +721,7 @@ final class AppModel {
             error = nil
             updateRequired = false
             link = link.fresh
-            choice = choice?.heard(a, on: t, asked: asked)
+            hear(a, on: t, asked: asked)
             Task { await SettingsModel.shared.prepare() }
             if ticketDue || RestoreTicket.replacingFor == token {
                 ticketDue = false
@@ -864,7 +866,7 @@ final class AppModel {
         placed.stopFollowing()
         signalling = true
         error = nil
-        let (gen, mine, asked) = (session, pressed(), ContinuousClock.now)
+        let (gen, mine, asked) = (session, pressed(), CardOrder.next())
         Task {
             defer { if gen == session { signalling = false } }
             do {
@@ -883,7 +885,7 @@ final class AppModel {
                     for key in todayState.keysPressed(on: day?.date) { markKept(key, on: day?.date) }
                 default: break
                 }
-                applyPlan(a, from: mine, asked: asked)
+                applyPlan(a, asked: asked)
                 await loadDay()
             } catch {
                 guard gen == session else { return }
@@ -901,13 +903,12 @@ final class AppModel {
         placed.stopFollowing()
         signalling = true
         error = nil
-        let (gen, mine, options, asked) = (session, pressed(), search, ContinuousClock.now)
+        let (gen, options) = (session, search)
         let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
         let one = BusChoice(target: t, trip: trip, to: to, was: answers[t]?.card?.compare?.chosen)
         choice = one
         Task {
-            defer { if gen == session { signalling = false } }
             do {
                 let ended = try await one.settled(
                     by: {
@@ -915,29 +916,38 @@ final class AppModel {
                             trip: trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                         if gen == session {
                             if t == .plan {
-                                applyPlan(a, from: mine, asked: asked)
-                            } else if search == SearchOptions() {
+                                applyPlan(a, asked: one.asked)
+                            } else if search == SearchOptions(), cards.takes(save: one.asked, on: t) != nil {
                                 showOther(a, for: t)
                             }
                         }
                         return a
                     }, readBack: { try await readBack(t, from: loc, token: token, search: options) },
                     checking: { if gen == session { choice = $0 } })
-                guard gen == session else { return }
-                choice = .ended(ended, over: choice)
+                guard gen == session, one.isStillSent(as: choice) else { return }
+                choice = ended
                 if choice == nil { await loadDay() }
+                if gen == session { signalling = false }
             } catch {
                 guard gen == session else { return }
                 choice = nil
+                signalling = false
                 rejected(token)
             }
         }
     }
 
+    private func hear(_ a: NextAnswer, on t: Target, asked: Date) {
+        let was = choice
+        choice = was?.heard(a, on: t, asked: asked)
+        guard was?.isSending == true, choice?.isSending != true else { return }
+        signalling = false
+        if choice == nil { Task { await loadDay() } }
+    }
+
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
 
     private func showOther(_ a: NextAnswer, for t: Target) {
-        todayState.replacedCard(for: t)
         answers[t] = a
         places = a.places
         fetchedAt = Date()
@@ -946,14 +956,17 @@ final class AppModel {
 
     private func readBack(_ t: Target, from loc: CLLocation?, token: String, search options: SearchOptions) async throws -> NextAnswer {
         let gen = session
-        let mine = todayState.askForCard()
-        let check = WidgetStore.checking(token)
-        func isNews() -> Bool { gen == session && (t == .plan || search == options) && todayState.isNews(card: mine, for: t) }
+        let asked = CardOrder.next()
+        let check = WidgetStore.checking(token, asked: asked)
+        func isNews() -> Bool { gen == session && (t == .plan || search == options) && cards.isNews(asked, on: t) }
         do {
             let a = try await Api(token: token, fast: true).next(
                 t, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc, search: options)
-            guard isNews() else { return a }
-            if t == .plan { showPlan(a) } else { showOther(a, for: t) }
+            guard isNews(), cards.takes(asked, on: t) else {
+                if gen == session, cards.asksAgain(afterDropping: asked, on: t) { askAgain() }
+                return a
+            }
+            if t == .plan { showPlan(a, at: asked, asked: asked) } else { showOther(a, for: t) }
             error = nil
             link = link.fresh
             return a
@@ -989,7 +1002,7 @@ final class AppModel {
         guard let token, let removal = todayState.remove(item) else { return }
         placed.stopFollowing()
         KeptDay.holdRow(item.key, on: removal.date)
-        let (gen, asked) = (session, ContinuousClock.now)
+        let (gen, asked) = (session, CardOrder.next())
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "skipped", trip: item.key)
@@ -997,7 +1010,7 @@ final class AppModel {
                 countLists()
                 todayState.removalTaken(removal)
                 markKept(item.key, on: removal.date)
-                applyPlan(a, from: removal.press, asked: asked)
+                applyPlan(a, asked: asked)
             } catch {
                 guard gen == session else { return }
                 if let failed = todayState.removalFailed(removal), failed.isShown, !failed.wasPutBack { todayState.sayFailed(removal) }
@@ -1037,7 +1050,7 @@ final class AppModel {
         guard let token, let undo = todayState.undoRemoval() else { return }
         placed.stopFollowing()
         markKept(undo.key, on: undo.date)
-        let (gen, asked) = (session, ContinuousClock.now)
+        let (gen, asked) = (session, CardOrder.next())
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "reset", trip: undo.key)
@@ -1045,7 +1058,7 @@ final class AppModel {
                 countLists()
                 todayState.undoTaken(undo)
                 markKept(undo.key, on: undo.date)
-                applyPlan(a, from: undo.press, asked: asked)
+                applyPlan(a, asked: asked)
             } catch {
                 guard gen == session else { return }
                 if todayState.undoFailed(undo) { self.error = L("Couldn't put it back. Try again.") }
@@ -1059,36 +1072,38 @@ final class AppModel {
         if removed?.id == note.id { removed = nil }
     }
 
-    private func keep(_ a: NextAnswer) {
-        guard token != nil else { return }
-        Shared.lastAnswer = a.raw
+    private func keep(_ a: NextAnswer, asked: Date) {
+        guard token != nil, WidgetStore.keep(a, asked: asked) else { return }
         KeptClock.keep()
-        TripSync.answered(a)
+        TripSync.follow(a)
     }
 
     func pressed() -> Int { todayState.press() }
 
-    func isNewestCard(from press: Int) -> Bool {
-        guard todayState.takesCard(fromPress: press) else { return false }
-        WidgetStore.pressCards += 1
-        return true
+    func takesPlan(save asked: Date) -> Date? {
+        let save = cards.takes(save: asked, on: .plan)
+        if save.asksAgain { askAgain() }
+        return save.place
     }
 
-    private func applyPlan(_ a: NextAnswer, from press: Int, asked: ContinuousClock.Instant) {
-        guard isNewestCard(from: press) else { return }
-        showPlan(a, asked: asked)
+    private func askAgain() {
+        guard onScreen, !inSetup else { return }
+        Task { await load(restart: true, waiting: false) }
     }
 
-    func showPlan(_ a: NextAnswer, asked: ContinuousClock.Instant? = nil) {
-        todayState.replacedCard(for: .plan)
+    private func applyPlan(_ a: NextAnswer, asked: Date) {
+        if let place = takesPlan(save: asked) { showPlan(a, at: place, asked: asked) }
+    }
+
+    func showPlan(_ a: NextAnswer, at place: Date, asked: Date) {
         if target == .plan { error = nil }
         (cardFrom, dayWaiting) = (nil, nil)
         answers[.plan] = a
         places = a.places
-        keep(a)
+        keep(a, asked: place)
         fetchedAt = Date()
         answeredAt["plan"] = Date()
-        if let asked { choice = choice?.heard(a, on: .plan, asked: asked) }
+        hear(a, on: .plan, asked: asked)
     }
 
     func languageChanged() {

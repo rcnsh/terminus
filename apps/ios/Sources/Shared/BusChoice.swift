@@ -3,14 +3,15 @@ import SwiftUI
 struct BusChoice: Equatable, Sendable {
     enum State: Equatable, Sendable {
         case saving
-        case checking(since: ContinuousClock.Instant)
+        case checking(since: Date)
         case failed(String?)
-        case unsure(since: ContinuousClock.Instant)
+        case unsure(since: Date)
     }
 
     let target: Target
     let trip: String
     let to: StepTarget?
+    var asked = CardOrder.next()
     var was: StepTarget?
     var state = State.saving
 
@@ -30,7 +31,7 @@ struct BusChoice: Equatable, Sendable {
         return list.trip != trip || StepTarget.isSame(list.chosen, to) ? nil : turned(.failed(nil))
     }
 
-    func heard(_ a: NextAnswer, on target: Target, asked: ContinuousClock.Instant) -> BusChoice? {
+    func heard(_ a: NextAnswer, on target: Target, asked: Date) -> BusChoice? {
         guard state != .saving, target == self.target else { return self }
         guard let list = a.card?.compare, list.trip == trip else {
             if case .unsure(let since) = state, asked > since { return nil }
@@ -44,19 +45,26 @@ struct BusChoice: Equatable, Sendable {
         }
     }
 
-    static func ended(_ ended: BusChoice?, over now: BusChoice?) -> BusChoice? { now?.isSending == true ? ended : now }
+    func isStillSent(as now: BusChoice?) -> Bool { now?.asked == asked && now?.isSending == true }
+
+    var lostAt: Date? {
+        switch state {
+        case .checking(let since), .unsure(let since): since
+        case .saving, .failed: nil
+        }
+    }
 
     @MainActor func settled(
         by step: () async throws -> NextAnswer, readBack: () async throws -> NextAnswer, checking: (BusChoice) -> Void
     ) async throws -> BusChoice? {
-        let since: ContinuousClock.Instant
+        let since: Date
         do {
             return judged(by: try await step())
         } catch let e as ApiError where e.status < 500 {
             guard e.status != 401 else { throw e }
             return turned(.failed(e.message))
         } catch {
-            since = .now
+            since = CardOrder.next()
             checking(turned(.checking(since: since)))
         }
         do {

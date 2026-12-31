@@ -86,6 +86,15 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         }
         one?.answer(body)
     }
+    static func requests(_ path: String) -> [ObjectIdentifier] {
+        lock.withLock { state.waiting.filter { $0.path == path }.map { ObjectIdentifier($0) } }
+    }
+    static func release(_ request: ObjectIdentifier, saying body: String?) {
+        let one = lock.withLock {
+            state.waiting.firstIndex { ObjectIdentifier($0) == request }.map { state.waiting.remove(at: $0) }
+        }
+        one?.answer(body)
+    }
     static func waiting(_ path: String) -> Int { lock.withLock { state.waiting.filter { $0.path == path }.count } }
 
     private var token: String { String((request.value(forHTTPHeaderField: "authorization") ?? "").dropFirst("Bearer ".count)) }

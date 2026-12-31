@@ -136,6 +136,8 @@ export function keepNow({ ask, place, clock, page, on }) {
     on.places(data);
   }
 
+  const isNews = (dest, { asked }) => seenKey(dest) === seenKey(to.get()) && !(seen.get(seenKey(dest))?.asked > asked);
+
   function isRemoved(dest, { data, asked }) {
     const key = data?.card?.actions?.find((x) => x.id === 'skipped')?.trip ?? data?.steps?.trip ?? data?.card?.step?.trip;
     const date = sgtDate(Date.parse(data?.asOf ?? 0));
@@ -255,6 +257,7 @@ export function keepNow({ ask, place, clock, page, on }) {
 
   async function refreshNow({ timed, waiting, launch, early: earlyAsked }) {
     const mine = ++generation;
+    const account = drops;
     stopFollowing();
     stopMark();
     if (inTime(to.get()) !== to.get()) to.set(inTime);
@@ -282,9 +285,9 @@ export function keepNow({ ask, place, clock, page, on }) {
       const followed = fresh ? followFix({ mine, dest, sent, sentAt, fresh, answers, heldDay }) : Promise.resolve();
       const { next, failure } = await nextAsked;
       if (failure?.message === 'signed out') return stopFollowing();
-      if (mine !== generation) return;
       const live = next?.cached === null;
-      if (live && !answers.second) showAnswer(dest, next);
+      if (live && account === drops && isNews(dest, next)) showAnswer(dest, next);
+      if (mine !== generation) return;
       if (live) followed.then(() => mine === generation && on.settled());
       if (live && isDayHeld) return;
       heldDay.send();
@@ -385,19 +388,27 @@ export function keepNow({ ask, place, clock, page, on }) {
 
   function took(dest, { data, from, owner }) {
     const key = seenKey(dest);
-    if (from < (pressAnswers.get(key)?.from ?? 0)) return;
+    if (from < (pressAnswers.get(key)?.from ?? 0)) return false;
     pressAnswers.set(key, { from, data, cached: clock.now(), asked: stamp(), owner });
     seen.set(key, pressAnswers.get(key));
     if (key === seenKey(to.get())) card.set({ a: data });
+    return true;
   }
 
   async function readBack(dest) {
-    const mine = ++generation;
+    const account = drops;
+    const asked = stamp();
+    generation++;
     stopFollowing();
-    const next = await askNext(dest, await place.soon());
-    if (next.cached !== null) throw new Error('only a kept card');
-    if (mine === generation && dest === to.get()) showAnswer(dest, next);
-    return next.data;
+    try {
+      const next = await askNext(dest, await place.soon());
+      if (next.cached !== null) throw new Error('only a kept card');
+      if (account === drops && isNews(dest, next)) showAnswer(dest, next);
+      return next.data;
+    } catch (err) {
+      if (account === drops && isNews(dest, { asked })) card.set((c) => (c.a ? { ...c, failed: true } : c));
+      throw err;
+    }
   }
 
   return {

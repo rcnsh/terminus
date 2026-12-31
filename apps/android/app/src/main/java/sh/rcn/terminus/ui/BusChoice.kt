@@ -21,6 +21,7 @@ data class BusChoice(
     val to: StepTarget?,
     val was: StepTarget? = null,
     val state: State = State.Saving,
+    val press: Int = 0,
 ) {
     sealed interface State {
         data object Saving : State
@@ -37,6 +38,8 @@ data class BusChoice(
 
     val lost: Boolean
         get() = !sending
+
+    fun isStillSent(now: BusChoice?) = now?.press == press && now.sending
 
     fun judged(answer: NextAnswer): BusChoice? {
         val list = answer.card?.compare

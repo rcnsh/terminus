@@ -29,17 +29,22 @@ enum WidgetStore {
         set { d.set(newValue?.rawValue, forKey: "widget.drawnFailed") }
     }
 
-    struct Check {
-        fileprivate let token: String
-        fileprivate let presses: Int
-        fileprivate let answerAt: Date?
-
-        fileprivate var isNewest: Bool {
-            TokenStore.read() == token && WidgetStore.pressCards == presses && WidgetStore.answerAt == answerAt
+    private(set) static var askedAt: Date {
+        get {
+            let at = d.object(forKey: "widget.askedAt") as? Date ?? .distantPast
+            return at.timeIntervalSinceNow > 1 ? .distantPast : at
         }
+        set { d.set(newValue, forKey: "widget.askedAt") }
     }
 
-    static func checking(_ token: String) -> Check { Check(token: token, presses: pressCards, answerAt: answerAt) }
+    struct Check {
+        fileprivate let token: String
+        let asked: Date
+
+        fileprivate var isNewest: Bool { TokenStore.read() == token && asked > WidgetStore.askedAt }
+    }
+
+    static func checking(_ token: String, asked: Date = CardOrder.next()) -> Check { Check(token: token, asked: asked) }
 
     static func failed(_ check: Check, saying problem: String? = nil) {
         guard check.isNewest else { return }
@@ -55,11 +60,6 @@ enum WidgetStore {
         if drawnFailed == .fully { drawnFailed = .partly }
     }
 
-    static var pressCards: Int {
-        get { d.integer(forKey: "widget.pressCards") }
-        set { d.set(newValue, forKey: "widget.pressCards") }
-    }
-
     static func plan() -> (NextAnswer, Date)? {
         guard let data = Shared.lastAnswer, var a = try? NextAnswer.decode(data) else { return nil }
         a.refreshFailed = refreshFailed
@@ -73,9 +73,13 @@ enum WidgetStore {
         return day
     }
 
-    static func keep(_ a: NextAnswer, at: Date = Date()) {
+    @discardableResult
+    static func keep(_ a: NextAnswer, asked: Date = CardOrder.next(), at: Date = Date()) -> Bool {
+        guard asked > askedAt else { return false }
         Shared.lastAnswer = a.raw
+        askedAt = asked
         confirmed(at: at)
+        return true
     }
 
     static let recent: TimeInterval = 15
@@ -94,9 +98,7 @@ enum WidgetStore {
         do {
             let a = try await Api(token: token, fast: true).next(.plan, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
             guard TokenStore.read() == token else { return nil }
-            guard check.presses == pressCards else { return plan()?.0 }
-            keep(a)
-            return a
+            return keep(a, asked: check.asked) ? a : plan()?.0
         } catch let e as ApiError {
             if e.status == 401 { refused(token) } else { failed(check, saying: e.message) }
         } catch is DecodingError {
@@ -275,6 +277,7 @@ enum WidgetStore {
         NearbyShared.forget()
         Owner.files.forget()
         answerAt = nil
+        d.removeObject(forKey: "widget.askedAt")
         error = nil
         failedAt = nil
         drawnFailed = nil

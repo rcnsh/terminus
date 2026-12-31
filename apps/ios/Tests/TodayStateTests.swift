@@ -241,29 +241,22 @@ struct TodayStateTests {
         #expect(!failed.isShown && state.shown == "abc")
     }
 
-    @Test func onlyTheNewestListAndCardAreTaken() throws {
+    @Test func onlyTheNewestListIsTaken() throws {
         var state = try opened()
         let (older, newer) = (state.ask(), state.ask())
         let lists = [newer, older].map { state.takesList(asked: $0) }
-        let (first, second) = (state.press(), state.press())
-        let cards = [second, first].map { state.takesCard(fromPress: $0) }
-        #expect(lists == [true, false] && cards == [true, false])
-        let (plan, place) = (state.askForCard(), state.askForCard())
-        state.replacedCard(for: .plan)
-        #expect(!state.isNews(card: plan, for: .plan) && state.isNews(card: place, for: .place(key: "home")))
-        let next = state.askForCard()
-        #expect(state.isNews(card: next, for: .plan))
+        #expect(lists == [true, false])
     }
 
     @Test func theNextAccountStartsCleanWithoutTakingLateReplies() throws {
         var state = try opened()
         let (list, removal) = (state.ask(), try state.remove("b"))
-        let before = [state.takesList(asked: list), state.takesCard(fromPress: removal.press)]
+        let before = state.takesList(asked: list)
         state.forgetAccount()
         let failed = state.removalFailed(removal)
         #expect(state.day == nil && state.removed == nil && failed == nil)
-        let after = [state.takesList(asked: list), state.takesCard(fromPress: removal.press)]
-        #expect(before == [true, true] && after == [false, false])
+        let after = state.takesList(asked: list)
+        #expect(before && !after)
         let (nextList, nextPress) = (state.ask(), state.press())
         #expect(nextList > list && nextPress > removal.press)
     }

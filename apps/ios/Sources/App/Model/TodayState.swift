@@ -73,9 +73,6 @@ struct TodayState {
     private var skipped: Skipped?
 
     private var presses = 0
-    private var newestCardPress = 0
-    private var cardsAsked = 0
-    private var newestCard: [Target: Int] = [:]
     private var notes = 0
 
     init(unansweredUndo: UnansweredUndo) { self.unansweredUndo = unansweredUndo }
@@ -85,9 +82,6 @@ struct TodayState {
         next.listsAsked = listsAsked
         next.newestList = newestList
         next.presses = presses
-        next.newestCardPress = newestCardPress
-        next.cardsAsked = cardsAsked
-        next.newestCard = newestCard
         next.notes = notes
         self = next
     }
@@ -98,23 +92,6 @@ extension TodayState {
         presses += 1
         return presses
     }
-
-    mutating func takesCard(fromPress press: Int) -> Bool {
-        guard press > newestCardPress else { return false }
-        newestCardPress = press
-        return true
-    }
-
-    mutating func askForCard() -> Int {
-        cardsAsked += 1
-        return cardsAsked
-    }
-
-    func isNews(card: Int, for target: Target) -> Bool { card > newestCard[target, default: 0] }
-
-    mutating func took(card: Int, for target: Target) { newestCard[target] = card }
-
-    mutating func replacedCard(for target: Target) { took(card: askForCard(), for: target) }
 }
 
 extension TodayState {

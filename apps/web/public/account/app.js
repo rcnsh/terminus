@@ -265,23 +265,47 @@ function Welcome({ isRemoved }) {
 
 const latest = store({ a: null, failed: false });
 let asks = 0;
+let shown = 0;
+let saved = 0;
+const stamp = () => ++asks;
 const wire = keepLink();
 const choice = keepChoice({
   async send(one) {
+    const asked = stamp();
     const a = await stepTo(one);
-    asks++;
-    showLatest(a);
+    showSaved(a, asked);
     return a;
   },
-  readBack: () => readLatest(),
-  stamp: () => asks,
+  async readBack() {
+    const n = stamp();
+    try {
+      return await readLatest(n);
+    } catch (err) {
+      if (n > shown) wire.old();
+      throw err;
+    }
+  },
+  stamp,
   unread: wire.old,
 });
 const picks = { ...choice, link: wire.link };
 
-function showLatest(a) {
+function showLatest(a, place) {
+  shown = place;
   if (a?.walkSpeedMs) walkSpeed.set(a.walkSpeedMs);
   latest.set({ a, failed: false });
+}
+
+function showSaved(a, asked) {
+  const isCrossed = asks > asked;
+  const isNewest = asked > saved;
+  if (isNewest) {
+    saved = asked;
+    showLatest(a, stamp());
+    wire.fresh();
+  }
+  if (isCrossed) loadLatest();
+  return isNewest;
 }
 
 function showKept(kept) {
@@ -289,15 +313,14 @@ function showKept(kept) {
   wire.old();
 }
 
-async function readLatest() {
-  const n = ++asks;
+async function readLatest(n = stamp()) {
   const { data: a, isKept } = await apiTagged(`/api/me/next${hour12() ? '?h12=1' : ''}`);
   if (isKept) {
-    if (n === asks) showKept(a);
+    if (n > shown) showKept(a);
     return null;
   }
-  if (n === asks) {
-    showLatest(a);
+  if (n > shown) {
+    showLatest(a, n);
     wire.fresh();
     choice.heard(a, n);
   }
@@ -305,25 +328,22 @@ async function readLatest() {
 }
 
 async function loadLatest() {
-  const n = asks + 1;
+  const n = stamp();
   try {
-    await readLatest();
+    await readLatest(n);
   } catch {
     if (n === asks) latest.set(({ a }) => ({ a: navigator.onLine === false ? a : null, failed: true }));
   }
 }
 
-async function showPressed(asked) {
-  const n = asks;
-  const a = await asked.catch((err) => {
+async function showPressed(pressed) {
+  const asked = stamp();
+  const a = await pressed.catch((err) => {
     if (err.replied) return null;
     throw err;
   });
-  if (!a || n !== asks) return loadLatest();
-  asks++;
-  showLatest(a);
-  wire.fresh();
-  choice.heard(a, asks);
+  if (!a) return loadLatest();
+  if (showSaved(a, asked)) choice.heard(a, asked);
 }
 
 export function Preview() {

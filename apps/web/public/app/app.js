@@ -799,8 +799,8 @@ async function outcomeOf(asked, one = null) {
     return 'gone';
   }
   if (one) settle(one, isTaken || isOver);
-  if (a && !isAdjusted(to)) {
-    current.took(to, { data: a, from, owner: accountNamed() });
+  if (a && !isAdjusted(to) && current.took(to, { data: a, from, owner: accountNamed() })) {
+    wire.fresh();
     choice.heard(a, from);
   }
   if (!one) return isTaken ? 'taken' : 'failed';
@@ -828,7 +828,7 @@ async function sendChoice(one) {
   choiceFor = dest;
   const data = await stepTo(one, await placeKnown());
   if (!isAccountNow(account)) throw movedOn({ isOtherAccount: true });
-  if (!isAdjusted(dest)) current.took(dest, { data, from, owner: accountNamed() });
+  if (!isAdjusted(dest) && current.took(dest, { data, from, owner: accountNamed() })) wire.fresh();
   refresh();
   return data;
 }

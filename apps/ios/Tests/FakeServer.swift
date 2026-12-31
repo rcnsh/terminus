@@ -74,6 +74,17 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     static func waiting(_ line: String) -> Int { state.withLock { $0.waiting.filter { $0.line == line }.count } }
 
+    static func requests(_ line: String) -> [ObjectIdentifier] {
+        state.withLock { $0.waiting.filter { $0.line == line }.map { ObjectIdentifier($0) } }
+    }
+
+    static func release(_ request: ObjectIdentifier) {
+        let one = state.withLock { s in
+            s.waiting.firstIndex { ObjectIdentifier($0) == request }.map { s.waiting.remove(at: $0) }
+        }
+        one?.answer()
+    }
+
     static func release(_ line: String, nth n: Int) {
         let one = state.withLock { s in
             let ours = s.waiting.indices.filter { s.waiting[$0].line == line }

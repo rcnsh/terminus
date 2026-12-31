@@ -59,8 +59,8 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
 
 @Test func aLostChoiceIsSettledByACardThatShowsItOrOneAskedForLater() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
-    let now = ContinuousClock.now
-    let (early, late) = (now - .seconds(1), now + .seconds(1))
+    let now = Date()
+    let (early, late) = (now - 1, now + 1)
     var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
     #expect(choice.heard(try answer(0), on: .plan, asked: late) == choice, "a choice still being saved is left alone")
     for state in [BusChoice.State.checking(since: now), .unsure(since: now)] {
@@ -73,19 +73,35 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     }
 }
 
-@Test func aReadBackDecidesOnlyAChoiceNoCardHasSettled() throws {
+@Test func aReadBackDecidesOnlyItsOwnChoiceWhileItIsStillSent() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
-    let one = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to, state: .checking(since: .now))
-    let failed = one.judged(by: try answer(nil))
-    #expect(BusChoice.ended(failed, over: one) == failed)
-    #expect(BusChoice.ended(nil, over: one) == nil)
-    #expect(BusChoice.ended(failed, over: nil) == nil)
-    #expect(BusChoice.ended(nil, over: failed) == failed)
+    let sent = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
+    var checking = sent
+    checking.state = .checking(since: .now)
+    #expect(sent.isStillSent(as: checking))
+    #expect(!sent.isStillSent(as: nil))
+    #expect(!sent.isStillSent(as: checking.judged(by: try answer(nil))), "a card has settled it")
+    #expect(!sent.isStillSent(as: BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)), "the same bus chosen again")
+}
+
+@Test func everyRequestHasItsOwnPlaceInTheOrder() {
+    let asked = (0..<1_000).map { _ in CardOrder.next() }
+    #expect(zip(asked, asked.dropFirst()).allSatisfy { $0 < $1 })
+    var cards = CardOrder()
+    let (read, save, later) = (asked[0], asked[1], asked[2])
+    let landed = cards.takes(save: save, on: .plan)
+    #expect(landed.place.map { $0 > later } == true && !landed.asksAgain, "a save belongs where its reply landed")
+    #expect(!cards.isNews(later, on: .plan))
+    let asksAgain = [read, later, later].map { cards.asksAgain(afterDropping: $0, on: .plan) }
+    #expect(asksAgain == [false, true, false], "once, and only for a card asked for during the save")
+    let crossed = cards.takes(save: read, on: .plan)
+    #expect(crossed.place == nil && crossed.asksAgain, "the save asked for later wins")
+    #expect(cards.isNews(read, on: .place(key: "home")))
 }
 
 @Test func aFailureEndsWithTheFirstCardThatShowsTheChoice() throws {
     let list = try #require(try answer(nil).card?.compare)
-    let early = ContinuousClock.now - .seconds(1)
+    let early = Date(timeIntervalSinceNow: -1)
     let lost = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, state: .failed(nil))
     #expect(lost.heard(try answer(0), on: .plan, asked: early) == nil)
     #expect(lost.heard(try answer(nil), on: .plan, asked: early) == lost)

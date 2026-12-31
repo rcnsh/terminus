@@ -251,7 +251,7 @@ private enum PairServer {
         }
     }
 
-    @Test(arguments: ["answer", "press", "account"]) func aLateFailureLeavesWhatCameSinceAlone(since: String) async throws {
+    @Test(arguments: ["answer", "account"]) func aLateFailureLeavesWhatCameSinceAlone(since: String) async throws {
         try await signedInWatch { _ in
             Kept.forget()
             defer { Kept.forget() }
@@ -262,7 +262,6 @@ private enum PairServer {
             #expect(await until { PairServer.waiting == 1 })
             switch since {
             case "answer": WidgetStore.keep(newer)
-            case "press": WidgetStore.pressCards += 1
             default:
                 let at = WidgetStore.answerAt
                 TokenStore.save("next-token")
@@ -792,14 +791,11 @@ private enum PairServer {
             #expect(await until { model.choice?.isChecking == true && PairServer.asked(next).count == 3 })
             PairServer.loseLast(next)
             #expect(await until { model.choice?.isUnsure == true })
-            let joined = Task { await model.load() }
-            #expect(await !until(for: 20) { PairServer.waiting > 1 })
+            let later = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 2 })
             PairServer.arrive(next)
             await early.value
-            await joined.value
             #expect(model.choice?.isUnsure == true)
-            let later = Task { await model.load() }
-            #expect(await until { PairServer.waiting == 1 })
             PairServer.reply(next, card("01:14"))
             PairServer.arrive(next)
             await later.value
@@ -850,7 +846,7 @@ private enum PairServer {
         }
     }
 
-    @Test func aRefreshThatJoinsAnEarlierOneIsAsOldAsThatOne() async throws {
+    @Test func aRefreshAfterALostChoiceDoesNotWaitForAnEarlierOne() async throws {
         try await signedInWatch { model in
             Kept.forget()
             defer { Kept.forget() }
@@ -865,17 +861,46 @@ private enum PairServer {
             #expect(await until { PairServer.waiting == 2 })
             PairServer.lose(step)
             #expect(await until { model.choice?.isChecking == true && PairServer.asked(next).count == 3 })
-            let joined = Task { await model.load() }
-            #expect(await !until(for: 20) { PairServer.waiting > 2 })
+            let later = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 3 })
             PairServer.arrive(next)
             await early.value
-            await joined.value
             #expect(model.choice?.isChecking == true)
             PairServer.reply(next, onNext("01:14"))
-            PairServer.arrive(next)
-            #expect(await until { !model.signalling })
+            PairServer.arriveLast(next)
+            await later.value
             #expect(model.choice == nil)
+            #expect(!model.signalling, "nothing waits for the read-back it overtook")
+            PairServer.reply(next, onNext(nil))
+            PairServer.arrive(next)
+            #expect(await !until(for: 10) { model.choice != nil })
             #expect(model.plan?.card?.compare?.rows.first(where: \.selected)?.label == "01:14")
+        }
+    }
+
+    @Test(arguments: [true, false]) func aCardTheComplicationFetchedSinceTheLossCountsAsReached(isSaved: Bool) async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            PairServer.reply(next, onNext(nil))
+            await model.load()
+            PairServer.hold(next)
+            PairServer.hold(step)
+            model.choose(try #require(model.plan?.card?.compare?.rows[0].to), trip: "class")
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(step)
+            #expect(await until { model.choice?.isChecking == true && PairServer.waiting == 1 })
+            PairServer.lose(next)
+            #expect(await until { model.choice?.isUnsure == true && !model.signalling })
+            #expect(model.savedTimes == .offline)
+            let asked = PairServer.asked(next).count
+            WidgetStore.error = nil
+            WidgetStore.keep(try NextAnswer.decode(Data(onNext(isSaved ? "01:14" : nil).utf8)))
+            await model.load()
+            #expect(PairServer.asked(next).count == asked, "a card this new is not asked for again")
+            #expect(model.savedTimes == nil)
+            #expect(model.choice?.state == (isSaved ? nil : .failed(nil)))
+            #expect(model.whenBack == nil)
         }
     }
 
@@ -917,6 +942,78 @@ private enum PairServer {
             #expect(TokenStore.read() == "new-token")
             #expect(model.paired)
             #expect(await until { PairServer.asked(logout) == ["old-token"] })
+        }
+    }
+}
+
+extension PairServer {
+    static func requests(_ ask: String) -> [UUID] { state.withLock { $0.waiting.filter { $0.ask == ask }.map(\.id) } }
+
+    static func answer(_ id: UUID, _ status: Int, _ body: String) {
+        state.withLock { s in
+            s.waiting.removeAll { $0.id == id }
+            s.replies[id] = Reply(status: status, body: body, code: .timedOut)
+        }
+    }
+}
+
+@MainActor private final class WatchCards: OrderedCards {
+    private var model: WatchModel
+    private let view: WatchModel.View
+
+    init(_ model: WatchModel, on view: WatchModel.View) { (self.model, self.view) = (model, view) }
+
+    let asksAgain = false
+    let landing = Duration.milliseconds(25)
+    private var trip: String { view == .plan ? "class" : "place:home" }
+
+    var seen: String {
+        CardOrders.seen(model.answer, model.choice, isOpen: !model.signalling && model.savedTimes == nil && model.choice?.isSending != true)
+    }
+
+    private func ask(_ name: String) -> String { name == "save" ? step : view == .plan ? next : favourite }
+
+    func waiting(_ name: String) -> [UUID] { PairServer.requests(ask(name)) }
+
+    func begin() async throws {
+        let left = waiting("save") + waiting("again")
+        for request in left { PairServer.answer(request, 0, "") }
+        if !left.isEmpty { try await Task.sleep(for: landing * 2) }
+        Kept.forget()
+        model = WatchModel()
+        model.choose(view)
+        PairServer.hold(step)
+        PairServer.hold(ask("first"))
+        try await press("first")
+        for _ in 0..<500 where waiting("first").isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        try answer("first", try #require(waiting("first").first), "old")
+        for _ in 0..<500 where model.loading { try await Task.sleep(for: .milliseconds(2)) }
+    }
+
+    func press(_ name: String) async throws {
+        if name == "save" {
+            let list = try #require(model.answer?.card?.compare)
+            model.choose(list.rows[0].to, trip: try #require(list.trip))
+        } else {
+            WidgetStore.answerAt = Date(timeIntervalSinceNow: -60)
+            Task { [model] in await model.load() }
+        }
+    }
+
+    func answer(_ name: String, _ request: UUID, _ how: String) throws {
+        let body = how == "refused" ? #"{"error":"no"}"# : try CardOrders.card(name, chosen: how == "chosen", trip: trip)
+        PairServer.answer(request, ["refused": 409, "lost": 0, "fails": 0][how] ?? 200, body)
+    }
+}
+
+@MainActor extension WatchTests {
+    @Test(arguments: [WatchModel.View.plan, .place(key: "home", label: "Home")])
+    func everyCardIsPlacedByWhenItWasAskedFor(on view: WatchModel.View) async throws {
+        try await signedInWatch { model in
+            defer { Kept.forget() }
+            let orders = try CardOrders.all().filter { !$0.contains { $0.hasPrefix("button") } }
+            let wrong = try await CardOrders.wrong(on: WatchCards(model, on: view), in: orders)
+            #expect(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
         }
     }
 }
