@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import graphJson from './fixtures/graph.json' with { type: 'json' };
 import realGraph from '../data/stops.json' with { type: 'json' };
 import venuesJson from '../data/venues.json' with { type: 'json' };
+import roomsJson from '../data/rooms.json' with { type: 'json' };
 
 import { buildCampusMap, buildDestinations, friendlyLabel, ROUTE_COLORS, shapeFor } from '../src/map/campus.ts';
 import { boardAsOf, boardAt, indexGraph, markNext, towardsFrom } from '../src/answer/resolve.ts';
@@ -12,6 +13,8 @@ import { beforeOpening, FIRST_BUS_LEAD_S } from '../src/answer/departures.ts';
 import { GRAPH as REAL, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { haversineM } from '../src/geo.ts';
 import { withLang } from '../src/i18n.ts';
+import { landmark } from '../src/answer/landmarks.ts';
+import { venueAt, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
 
 const GRAPH = graphJson;
 
@@ -476,16 +479,83 @@ test('each stop lists the services that call there', () => {
   for (const s of map.stops) assert.ok(s.services.length > 0, `${s.code} has no services`);
 });
 
-test('search lists each place once: LT3 is a building and a room of the same name, I3-0336 a room in two cases', () => {
+const placeRows = (dest, ...codes) => {
+  const wanted = new Set(codes);
+  return dest.filter((d) => d.kind !== 'stop' && (wanted.has(d.code) || d.codes?.some((c) => wanted.has(c))));
+};
+
+test('search lists each place once, and every name and code of a merged one still finds it', () => {
   const dest = buildDestinations(realGraph);
-  const seen = new Map();
-  for (const d of dest) {
-    const k = `${d.code}|${d.label}`.toUpperCase();
-    assert.ok(!seen.has(k), `${d.code} "${d.label}" is listed as a ${seen.get(k)} and a ${d.kind}`);
-    seen.set(k, d.kind);
+  const seen = new Set();
+  for (const d of dest.filter((x) => x.kind === 'building' || x.kind === 'room'))
+    for (const code of [d.code, ...(d.codes ?? [])].map((c) => c.toUpperCase())) {
+      assert.ok(!seen.has(code), `${code} is listed twice`);
+      seen.add(code);
+    }
+  for (const code of Object.keys(roomsJson.rooms)) assert.ok(seen.has(code.toUpperCase()), `${code} is not listed`);
+  for (const [codes, code, label, aliases] of [
+    [['LT19'], 'LT19', 'Lecture Theatre 19', ['lecture theater 19']],
+    [['LT6'], 'LT6', 'Lecture Theatre 6', undefined],
+    [['LT13'], 'LT13', 'Lecture Theatre 13', ['nus theatrette (lecture theatre 13)']],
+    [['LT35', 'LT35-01-01'], 'LT35', 'Lecture Theatre 35', ['lt35-01-01']],
+    [['LT36', 'LT36-01-01'], 'LT36', 'Lecture Theatre 36', ['lt36-01-01']],
+    [['LT50', 'UTSRC-LT50'], 'LT50', 'Lecture Theatre 50', ['utsrc-lt50', 'lecture theater 50']],
+    [['LT51', 'UTSRC-LT51'], 'LT51', 'Lecture Theatre 51', ['utsrc-lt51']],
+    [['LT52', 'UTSRC-LT52'], 'LT52', 'Lecture Theatre 52', ['utsrc-lt52']],
+    [['LT53', 'UTSRC-LT53'], 'LT53', 'Lecture Theatre 53', ['utsrc-lt53', 'lecture theater 53']],
+    [['E3A-05-04', 'E3A-0504'], 'E3A-05-04', 'Heat Treatment', ['e3a-0504']],
+    [['EW2-04-02', 'EW2-0402'], 'EW2-04-02', 'Chemical & Biomolecular Engineering UG Lab', ['ew2-0402']],
+  ]) {
+    const rows = placeRows(dest, ...codes);
+    assert.equal(rows.length, 1, codes.join(' and '));
+    const [d] = rows;
+    assert.deepEqual([d.code, d.label, d.aliases, d.codes ?? []], [code, label, aliases, codes.filter((c) => c !== code)]);
   }
-  assert.equal(dest.filter((d) => d.code === 'LT3').length, 1);
-  assert.ok(dest.some((d) => d.code === 'I3-0336'));
+  const merged = dest.filter((d) => d.codes).map((d) => d.code);
+  assert.deepEqual(merged.sort(), ['E3A-05-04', 'EW2-04-02', 'LT35', 'LT36', 'LT50', 'LT51', 'LT52', 'LT53']);
+});
+
+test('no code of a merged place is a stop or food court, so no favourite is ever saved to one of its codes', () => {
+  const stops = new Set(realGraph.stops.map((s) => s.code));
+  for (const d of buildDestinations(realGraph).filter((x) => x.codes))
+    for (const code of [d.code, ...d.codes]) assert.ok(!stops.has(code) && landmark(code) === null, code);
+});
+
+test('a merged place is reached by the shorter of its walks, from the same stops', () => {
+  for (const d of buildDestinations(realGraph).filter((x) => x.codes))
+    for (const code of d.codes) {
+      const [kept, other] = [venueStops(d.code), venueStops(code)];
+      assert.deepEqual(Object.keys(kept.walkM).sort(), Object.keys(other.walkM).sort(), `${d.code} and ${code}`);
+      assert.ok(kept.walkM[kept.to] <= other.walkM[other.to], `${d.code} and ${code}`);
+      assert.equal(d.walkM, kept.walkM[kept.to], d.code);
+      assert.equal(d.stopCode, kept.to, d.code);
+      assert.deepEqual(venueAt(d.code), venueAt(code), `${d.code} and ${code}`);
+    }
+  for (const theatre of ['LT50', 'LT51', 'LT52', 'LT53']) {
+    const [d] = placeRows(buildDestinations(realGraph), theatre);
+    assert.equal(d.walkM, roomsJson.rooms[`UTSRC-${theatre}`].m, `${theatre}: the routed walk`);
+    assert.equal(venueToStop(`UTSRC-${theatre}`).m, d.walkM, `${theatre}: the same walk under either code`);
+  }
+});
+
+test('places that only share a stop, a name, a building or a position stay apart', () => {
+  const dest = buildDestinations(realGraph);
+  for (const [a, b, why] of [
+    ['LT19', 'SR_LT19', 'the seminar room at LT19'],
+    ['LT1', 'Y-LT1', 'Lecture Theatre 1 at Saga'],
+    ['LT37', 'LT37-03-07A', 'nothing says this room is the theatre'],
+    ['COM1-0204', 'S17-0405', 'both are Seminar Room 2'],
+    ['BIZ1-0202', 'BIZ1-0302', 'one above the other'],
+    ['MD1-08-01B', 'MD1-0801AB', 'the second is two rooms'],
+    ['FRONTIER-FOOD', 'Frontier', 'a food court and a room at Business'],
+  ])
+    assert.deepEqual(new Set(placeRows(dest, a, b).map((d) => d.code)), new Set([a, b]), why);
+  for (const code of ['LT27', 'LT13', 'AS5', 'COM3'])
+    assert.deepEqual(
+      dest.filter((d) => d.code === code).map((d) => d.kind),
+      ['stop', 'building'],
+      code,
+    );
 });
 
 test('code-unit order lists residences as localeCompare did, for the real data', async () => {

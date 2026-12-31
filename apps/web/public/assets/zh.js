@@ -72,6 +72,7 @@ window.TERMINUS_ZH = {
   'Follow this browser': '跟随浏览器',
   'Follows your timetable': '跟着你的课表走',
   'Food & places': '餐饮和地点',
+  'Places': '地点',
   'For the NUS internal shuttle': '适用于 NUS 校园巴士',
   'For your own scripts and projects. See the <a href="/docs">API docs</a>; send the key in the <code>x-api-key</code> header.':
     '用于你自己的脚本和项目。请看 <a href="/docs">API 文档</a>；在 <code>x-api-key</code> 请求头里发送密钥。',

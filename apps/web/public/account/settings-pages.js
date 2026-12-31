@@ -100,14 +100,19 @@ export function StopSelect({ value, onChange, blank, ...props }) {
   `;
 }
 
+export function placeNamed(dests, name) {
+  const typed = name.trim().toLowerCase();
+  const having = (names) => dests.filter((d) => names(d)?.some((n) => n.toLowerCase() === typed));
+  const [first, ...others] = having((d) => d.aliases);
+  return having((d) => [d.code, d.label])[0] ?? having((d) => d.codes)[0] ?? (others.length ? undefined : first);
+}
+
 function resolveWhere(picked, text) {
   if (picked) return picked;
   const c = campus.get();
-  const typed = text.trim();
-  const lower = typed.toLowerCase();
-  const hit = c?.destinations?.find((d) => d.code.toLowerCase() === lower || d.label.toLowerCase() === lower);
-  if (hit) return hit.kind === 'landmark' ? hit.code : hit.stopCode;
-  const code = typed.toUpperCase();
+  const hit = placeNamed(c?.destinations ?? [], text);
+  if (hit) return pickedStop(hit);
+  const code = text.trim().toUpperCase();
   return c?.stops.some((s) => s.code === code) ? code : null;
 }
 

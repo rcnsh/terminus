@@ -14,6 +14,24 @@ const codesByUpper = (table: Record<string, unknown>) => new Map(Object.keys(tab
 const VENUE_CODES = codesByUpper(VENUES.venues);
 const ROOM_CODES = codesByUpper(ROOMS.rooms);
 
+const THEATRE = /^(?:LT|LECTURE THEAT(?:RE|ER) )(\d+[A-Z]?)$/;
+
+export function theatreOf(code: string, name: string): string | null {
+  const number = THEATRE.exec(name.toUpperCase())?.[1];
+  const theatre = `LT${number}`;
+  return number && code.toUpperCase().split('-').includes(theatre) ? theatre : null;
+}
+
+const ROUTED_THEATRES = new Map<string, VenueEntry>();
+for (const [room, { name, stop, m, lat, lon }] of Object.entries(ROOMS.rooms)) {
+  const theatre = theatreOf(room, name);
+  const listed = theatre && VENUES.venues[theatre];
+  const own = VENUES.venues[room];
+  if (!listed || !own || listed.lat !== undefined || lat === undefined) continue;
+  if ([listed, own].some((v) => v.stop !== stop || v.stops)) continue;
+  for (const code of [theatre, room.toUpperCase()]) ROUTED_THEATRES.set(code, { stop, m, lat, lon });
+}
+
 const LESSON_TYPES: Record<string, string> = {
   LEC: 'Lecture',
   TUT: 'Tutorial',
@@ -102,8 +120,9 @@ export function venueStops(venue: string): { to: string; also: string[]; walkM: 
 }
 
 function venueEntry(venue: string): VenueEntry | null {
-  const code = VENUE_CODES.get(venue.trim().toUpperCase()) ?? venueBuilding(venue);
-  return code ? VENUES.venues[code] : null;
+  const typed = venue.trim().toUpperCase();
+  const code = VENUE_CODES.get(typed) ?? venueBuilding(venue);
+  return ROUTED_THEATRES.get(typed) ?? (code ? VENUES.venues[code] : null);
 }
 
 export function venueBuilding(venue: string): string | null {

@@ -54,6 +54,21 @@ import XCTest
         XCTAssertFalse(planQuery.contains("arriveBy="))
     }
 
+    func testAPickedPlaceIsAskedForItselfNotForAFavouriteNamedAfterItsOtherCode() async {
+        let card = #"{"label":"D2","mode":"trip","places":[{"key":"lt","label":"UTSRC-LT50"}]}"#
+        FakeServer.reply(FakeServer.next, .init(body: card))
+        await app.load(restart: true)
+        app.loadDestinations()
+        await FakeServer.until("the campus") { app.destinations.otherCodes(of: "LT50") == ["UTSRC-LT50"] }
+        XCTAssertEqual(app.places.map(\.label), ["UTSRC-LT50"])
+        FakeServer.forget()
+        app.select(.code("LT50", label: "LT50"))
+        await FakeServer.quiet()
+        XCTAssertEqual(app.target, .code("LT50", label: "LT50"))
+        XCTAssertTrue(FakeServer.asked(FakeServer.next).last?.query?.contains("to=LT50") == true)
+        XCTAssertEqual(app.added.map(\.code), ["LT50"])
+    }
+
     func testMissingStartKeepsTheDestinationAndDeadlineWithoutRefreshingNext() async {
         let town = Target.code("UTOWN", label: "UTown")
         let by = soonOnCampus()

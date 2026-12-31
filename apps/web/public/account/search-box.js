@@ -1,7 +1,7 @@
 import { html, useEffect, useId, useLayoutEffect, useRef, useState } from '../assets/ui.js';
 import { t } from './dom.js';
 import { walkSpeed } from './profile.js';
-import { groupKey, groupOf, grouped, metaOf, pickedText, results } from './search.js';
+import { grouped, metaOf, pickedText, results } from './search.js';
 
 const COUNT_AFTER_MS = 500;
 
@@ -26,7 +26,8 @@ export function SearchBox({
   const wrap = useRef(null);
   const list = useRef(null);
 
-  const items = open ? grouped(results(text, { source, suggestions, pinned })) : [];
+  const groups = open ? grouped(results(text, { source, suggestions, pinned })) : [];
+  const items = groups.flatMap((g) => g.rows);
   const shown = open && (items.length > 0 || text.trim() !== '');
 
   if (ctl) {
@@ -90,10 +91,9 @@ export function SearchBox({
     onKeyDown?.(e);
   };
 
-  const groups = [];
-  items.forEach((d, i) => {
-    if (groups.at(-1)?.kind !== groupKey(d)) groups.push({ kind: groupKey(d), name: groupOf(d), rows: [] });
-    groups.at(-1).rows.push(html`
+  const option = (d) => {
+    const i = items.indexOf(d);
+    return html`
       <li
         id=${`${listId}-${i}`}
         key=${`${d.kind}-${d.code}`}
@@ -108,8 +108,8 @@ export function SearchBox({
         <span class="search-title">${d.label}</span>
         <span class="search-meta">${metaOf(d, stopName, walkSpeed.get())}</span>
       </li>
-    `);
-  });
+    `;
+  };
   const count =
     !shown || !text.trim() ? '' : items.length === 0 ? empty : items.length === 1 ? t('1 result') : t('{0} results', items.length);
   const [said, setSaid] = useState('');
@@ -145,7 +145,7 @@ export function SearchBox({
             ? groups.map(
                 (g) => html`<li role="group" aria-label=${g.name} key=${`g-${g.kind}`}>
                 <div class="search-group" aria-hidden="true">${g.name}</div>
-                <ul class="search-sub" role="none">${g.rows}</ul>
+                <ul class="search-sub" role="none">${g.rows.map(option)}</ul>
               </li>`,
               )
             : html`<li class="search-empty" role="none">${empty}</li>`

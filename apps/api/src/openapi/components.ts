@@ -887,6 +887,11 @@ export function components(): Record<string, unknown> {
                 detail: { type: 'string', description: 'Landmarks only: what it is, in the request’s language, e.g. "Food court".' },
                 walkM: { type: 'integer', description: 'Metres on foot from `stopCode`, along campus paths. Absent for a stop.' },
                 aliases: { type: 'array', items: { type: 'string' }, description: 'Other names people search for, lower case.' },
+                codes: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  description: 'Other codes for the same place, where it has any. One saved earlier still works as `to`.',
+                },
               },
             },
           },

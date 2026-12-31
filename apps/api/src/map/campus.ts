@@ -8,6 +8,7 @@ import { lineVia } from '../answer/via.ts';
 import { type Tagged, tagged } from '../http.ts';
 import { listOf, m } from '../i18n.ts';
 import { median } from '../median.ts';
+import { theatreOf, venueAt, venueStops, venueToStop } from '../timetable/nusmods.ts';
 import type { Graph } from '../types.ts';
 
 const VENUES = venuesJson as { venues: Record<string, { stop: string; m: number }> };
@@ -170,6 +171,7 @@ export interface Destination {
   detail?: string;
   walkM?: number;
   aliases?: string[];
+  codes?: string[];
 }
 
 const ALIASES: Record<string, string[]> = {
@@ -196,6 +198,52 @@ function aliasesFor(code: string): string[] | undefined {
   return out.length ? out : undefined;
 }
 
+const placeKey = (d: Destination): string => theatreOf(d.code, d.label) ?? d.code.toUpperCase().replace(/[\s\-_]+/g, '');
+const nameKey = (d: Destination): string => theatreOf(d.code, d.label) ?? d.label.toUpperCase();
+
+function samePlace(a: Destination, b: Destination): boolean {
+  if (placeKey(a) !== placeKey(b)) return false;
+  if (a.code.toUpperCase() !== b.code.toUpperCase() && nameKey(a) !== nameKey(b)) return false;
+  const stops = (d: Destination) =>
+    Object.keys(venueStops(d.code)?.walkM ?? {})
+      .sort()
+      .join();
+  if (stops(a) !== stops(b)) return false;
+  const [p, q] = [venueAt(a.code), venueAt(b.code)];
+  return !p || !q || (p.lat === q.lat && p.lon === q.lon);
+}
+
+const routedM = (d: Destination): number => venueToStop(d.code)?.m ?? Infinity;
+
+function mergePlaces(listed: Destination, other: Destination): Destination {
+  const { code, stopCode, walkM } = routedM(other) < routedM(listed) ? other : listed;
+  const own = [code, listed.label].map((n) => n.toLowerCase());
+  const names = [listed.code, other.code, other.label, ...(listed.aliases ?? [])].map((n) => n.toLowerCase());
+  const aliases = [...new Set(names)].filter((n) => !own.includes(n));
+  const codes = [...(listed.codes ?? []), listed.code, other.code].filter((c) => c.toUpperCase() !== code.toUpperCase());
+  return {
+    ...listed,
+    code,
+    stopCode,
+    walkM,
+    ...(aliases.length ? { aliases } : {}),
+    ...(codes.length ? { codes } : {}),
+  };
+}
+
+function withoutRepeats(places: Destination[]): Destination[] {
+  const out: Destination[] = [];
+  const at = new Map<string, number[]>();
+  for (const place of places) {
+    const key = placeKey(place);
+    const seen = at.get(key) ?? [];
+    const same = seen.find((i) => samePlace(out[i], place));
+    if (same === undefined) at.set(key, [...seen, out.push(place) - 1]);
+    else out[same] = mergePlaces(out[same], place);
+  }
+  return out;
+}
+
 export function buildDestinations(graph: Graph): Destination[] {
   const stops = new Set(graph.stops.map((s) => s.code));
   const out: Destination[] = [];
@@ -217,24 +265,16 @@ export function buildDestinations(graph: Graph): Destination[] {
       aliases: lm.aliases,
     });
   }
-  const entry = (code: string, label: string) => `${code}|${label}`.toUpperCase();
-  const listed = new Set(out.map((d) => entry(d.code, d.label)));
-  const named = new Set<string>();
+  const places: Destination[] = [];
   for (const [code, v] of Object.entries(VENUES.venues).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0))) {
     const label = friendlyLabel(code);
-    if (!label || !stops.has(v.stop) || named.has(`${label}|${v.stop}`) || listed.has(entry(code, label))) continue;
-    named.add(`${label}|${v.stop}`);
-    listed.add(entry(code, label));
+    if (!label || !stops.has(v.stop)) continue;
     const aliases = aliasesFor(code);
-    out.push({ code, label, stopCode: v.stop, kind: 'building', walkM: v.m, ...(aliases ? { aliases } : {}) });
+    places.push({ code, label, stopCode: v.stop, kind: 'building', walkM: venueToStop(code)?.m ?? v.m, ...(aliases ? { aliases } : {}) });
   }
-  for (const [code, r] of Object.entries(ROOMS.rooms)) {
-    const label = r.name || code;
-    if (!stops.has(r.stop) || listed.has(entry(code, label))) continue;
-    listed.add(entry(code, label));
-    out.push({ code, label, stopCode: r.stop, kind: 'room', walkM: r.m });
-  }
-  return out;
+  for (const [code, r] of Object.entries(ROOMS.rooms))
+    if (stops.has(r.stop)) places.push({ code, label: r.name || code, stopCode: r.stop, kind: 'room', walkM: r.m });
+  return [...out, ...withoutRepeats(places)];
 }
 
 const ATTRIBUTION =
