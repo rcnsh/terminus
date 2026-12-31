@@ -184,6 +184,7 @@
       "walkEndText": "步行 1 分钟",
       "arriveText": "09:13 到达",
       "arriveWhere": "从 IT 步行 1 分钟",
+      "backup": null,
       "backupText": null,
       "summary": "步行到 PGP · 09:06 的 R2"
     },
@@ -250,6 +251,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "09:13 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:06 的 R2"
           }
@@ -296,6 +298,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "09:19 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:09 的 A1"
           }
@@ -342,6 +345,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "09:25 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:18 的 R2"
           }
@@ -388,6 +392,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "09:29 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:19 的 A1"
           }
@@ -434,6 +439,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 09:37 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:30 的 R2"
           }
@@ -480,6 +486,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:41 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:31 的 A1"
           }
@@ -526,6 +533,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 09:49 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:42 的 R2"
           }
@@ -572,6 +580,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:53 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:43 的 A1"
           }
@@ -618,6 +627,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 10:01 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:54 的 R2"
           }
@@ -664,6 +674,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 10:05 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:55 的 A1"
           }
@@ -710,13 +721,15 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 10:13 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 10:06 的 R2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 09:06",
     "heading": "去 LT3",

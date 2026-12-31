@@ -153,6 +153,7 @@
       "walkEndText": null,
       "arriveText": "09:15 到达",
       "arriveWhere": "在 UTown",
+      "backup": null,
       "backupText": null,
       "summary": "在 COM 3 搭 09:03 的 D2"
     },
@@ -219,6 +220,7 @@
             "walkEndText": null,
             "arriveText": "09:15 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 COM 3 搭 09:03 的 D2"
           }
@@ -265,6 +267,7 @@
             "walkEndText": null,
             "arriveText": "09:25 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 COM 3 搭 09:13 的 D2"
           }
@@ -311,6 +314,7 @@
             "walkEndText": null,
             "arriveText": "约 09:37 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 COM 3 搭约 09:25 的 D2"
           }
@@ -357,6 +361,7 @@
             "walkEndText": null,
             "arriveText": "约 09:49 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 COM 3 搭约 09:37 的 D2"
           }
@@ -403,6 +408,7 @@
             "walkEndText": null,
             "arriveText": "约 10:01 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 COM 3 搭约 09:49 的 D2"
           }
@@ -449,13 +455,15 @@
             "walkEndText": null,
             "arriveText": "约 10:13 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 COM 3 搭约 10:01 的 D2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "D2 · 09:03",
     "heading": "去 UTown",

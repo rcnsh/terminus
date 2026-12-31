@@ -112,6 +112,7 @@
       "walkEndText": null,
       "arriveText": "Arrive ~09:55 · 4 min early",
       "arriveWhere": "at College Gr",
+      "backup": null,
       "backupText": null,
       "summary": "arrive ~09:55 · P ~09:42 at Kent Vale"
     },

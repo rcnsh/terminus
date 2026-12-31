@@ -265,6 +265,7 @@
       "walkEndText": null,
       "arriveText": "09:55 到达 · 早到 4 分钟",
       "arriveWhere": "在 College Gr",
+      "backup": null,
       "backupText": null,
       "summary": "09:55 到达 · 在 PGP 搭 09:23 的 K · 在 Kent Vale 换乘 P"
     },
@@ -357,6 +358,7 @@
             "walkEndText": null,
             "arriveText": "09:35 到达 · 早到 24 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:35 到达 · 在 PGP 搭 09:06 的 R2 · 在 Kent Vale 换乘 P"
           }
@@ -421,6 +423,7 @@
             "walkEndText": null,
             "arriveText": "09:46 到达 · 早到 14 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:46 到达 · 在 PGP 搭 09:08 的 K · 在 KR MRT 换乘 P"
           }
@@ -485,6 +488,7 @@
             "walkEndText": null,
             "arriveText": "09:46 到达 · 早到 14 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:46 到达 · 在 PGP 搭 09:09 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -549,6 +553,7 @@
             "walkEndText": null,
             "arriveText": "09:55 到达 · 早到 4 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:55 到达 · 在 PGP 搭 09:18 的 R2 · 在 Kent Vale 换乘 P"
           }
@@ -613,6 +618,7 @@
             "walkEndText": null,
             "arriveText": "10:06 到达 · 约迟到 6 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "10:06 到达 · 在 PGP 搭 09:19 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -673,6 +679,7 @@
             "walkEndText": null,
             "arriveText": "09:55 到达 · 早到 4 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:55 到达 · 在 PGP 搭 09:23 的 K · 在 Kent Vale 换乘 P"
           }
@@ -737,6 +744,7 @@
             "walkEndText": null,
             "arriveText": "约 10:06 到达 · 约迟到 6 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:06 到达 · 在 PGP 搭约 09:31 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -801,6 +809,7 @@
             "walkEndText": null,
             "arriveText": "约 10:07 到达 · 约迟到 8 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:07 到达 · 在 PGP 搭约 09:35 的 K · 在 Kent Vale 换乘 P"
           }
@@ -865,6 +874,7 @@
             "walkEndText": null,
             "arriveText": "约 10:18 到达 · 约迟到 18 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:18 到达 · 在 PGP 搭约 09:43 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -929,13 +939,15 @@
             "walkEndText": null,
             "arriveText": "约 10:19 到达 · 约迟到 20 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:19 到达 · 在 PGP 搭约 09:47 的 K · 在 Kent Vale 换乘 P"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 09:06",
     "heading": "下一节课 · GEH1001 @ CG",

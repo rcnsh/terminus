@@ -1428,6 +1428,7 @@ export function components(): Record<string, unknown> {
                       'arriveStop',
                       'slack',
                       'live',
+                      'backup',
                       'why',
                       'change',
                       'title',
@@ -1479,6 +1480,7 @@ export function components(): Record<string, unknown> {
                       },
                       slack: { type: ['string', 'null'], description: 'A class only: "3 min early", "2 min late".' },
                       live: { type: 'boolean', description: 'The bus’s time is live, not an estimate.' },
+                      backup: { type: 'null', deprecated: true, description: 'Always null. Use the rows in Compare buses.' },
                       why: { type: ['string', 'null'], description: 'On foot: why not a bus ("D1 would be 16 min"). Null with a bus.' },
                       change: {
                         type: ['object', 'null'],
@@ -1609,7 +1611,7 @@ export function components(): Record<string, unknown> {
                     type: ['object', 'null'],
                     description:
                       'Every bus the rider could take for this trip, for Compare buses. Looking changes nothing. To choose, send the row’s `to` with `trip` to POST /api/me/step. Null when there is nothing to compare.',
-                    required: ['trip', 'rows', 'choice', 'reset'],
+                    required: ['trip', 'rows', 'choice', 'reset', 'backup'],
                     properties: {
                       trip: { type: ['string', 'null'], example: '4:600:UTOWN' },
                       rows: {
@@ -1618,6 +1620,7 @@ export function components(): Record<string, unknown> {
                         description: 'In the order they leave, with the bus on the card among them.',
                         items: { $ref: '#/components/schemas/BusRow' },
                       },
+                      backup: { type: 'null', deprecated: true, description: 'Always null. Use the rows in Compare buses.' },
                       choice: {
                         type: ['string', 'null'],
                         example: 'Your choice',

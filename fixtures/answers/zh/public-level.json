@@ -159,6 +159,7 @@
       "walkEndText": null,
       "arriveText": "09:15 到达",
       "arriveWhere": "在 Opp KR MRT",
+      "backup": null,
       "backupText": null,
       "summary": "在 IT 搭 09:06 的 A2"
     },
@@ -225,6 +226,7 @@
             "walkEndText": null,
             "arriveText": "09:15 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭 09:06 的 A2"
           }
@@ -271,6 +273,7 @@
             "walkEndText": null,
             "arriveText": "09:25 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭 09:16 的 A2"
           }
@@ -318,6 +321,7 @@
             "walkEndText": null,
             "arriveText": "约 09:30 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:25 的 95 ($)"
           }
@@ -364,6 +368,7 @@
             "walkEndText": null,
             "arriveText": "约 09:37 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:28 的 A2"
           }
@@ -411,6 +416,7 @@
             "walkEndText": null,
             "arriveText": "约 09:48 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:43 的 95 ($)"
           }
@@ -457,6 +463,7 @@
             "walkEndText": null,
             "arriveText": "约 10:01 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:52 的 A2"
           }
@@ -504,6 +511,7 @@
             "walkEndText": null,
             "arriveText": "约 10:06 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 10:01 的 95 ($)"
           }
@@ -550,13 +558,15 @@
             "walkEndText": null,
             "arriveText": "约 10:13 到达",
             "arriveWhere": "在 Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 10:04 的 A2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "A2 · 09:06",
     "heading": "去 Opp KR MRT",

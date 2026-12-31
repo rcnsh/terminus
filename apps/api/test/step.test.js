@@ -132,9 +132,9 @@ test('a comparison names no bus outside its rows', async () => {
   clock(ms('2026-08-26T22:00:00Z'));
   const { card } = await next(phone);
   assert.equal(card.compare.rows[0].journey.bus.svc, 'D2');
-  assert.deepEqual(Object.keys(card.compare).sort(), ['choice', 'reset', 'rows', 'trip']);
+  assert.deepEqual(Object.keys(card.compare).sort(), ['backup', 'choice', 'reset', 'rows', 'trip']);
   assert.equal(card.journey.backupText, null);
-  assert.equal('backup' in card.journey, false);
+  assert.equal(card.journey.backup, null);
 });
 
 test('comparing earlier and later departures leaves the recommendation, Today and reminders alone', async () => {

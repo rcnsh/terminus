@@ -111,6 +111,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 00:34 · ~5 min late",
       "arriveWhere": "at COM 3",
+      "backup": null,
       "backupText": "Services ended for the night",
       "summary": "arrive 00:34 · 15 min walk · Services ended for the night"
     },

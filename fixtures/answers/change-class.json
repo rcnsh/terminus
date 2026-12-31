@@ -265,6 +265,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:55 · 4 min early",
       "arriveWhere": "at College Gr",
+      "backup": null,
       "backupText": null,
       "summary": "arrive 09:55 · K 09:23 at PGP · change at Kent Vale to P"
     },
@@ -357,6 +358,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:35 · 24 min early",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 09:35 · R2 09:06 at PGP · change at Kent Vale to P"
           }
@@ -421,6 +423,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:46 · 14 min early",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 09:46 · K 09:08 at PGP · change at KR MRT to P"
           }
@@ -485,6 +488,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:46 · 14 min early",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 09:46 · A1 09:09 at PGP · change at KR MRT to P"
           }
@@ -549,6 +553,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:55 · 4 min early",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 09:55 · R2 09:18 at PGP · change at Kent Vale to P"
           }
@@ -613,6 +618,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 10:06 · ~6 min late",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 10:06 · A1 09:19 at PGP · change at KR MRT to P"
           }
@@ -673,6 +679,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:55 · 4 min early",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 09:55 · K 09:23 at PGP · change at Kent Vale to P"
           }
@@ -737,6 +744,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:06 · ~6 min late",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~10:06 · A1 ~09:31 at PGP · change at KR MRT to P"
           }
@@ -801,6 +809,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:07 · ~8 min late",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~10:07 · K ~09:35 at PGP · change at Kent Vale to P"
           }
@@ -865,6 +874,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:18 · ~18 min late",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~10:18 · A1 ~09:43 at PGP · change at KR MRT to P"
           }
@@ -929,13 +939,15 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:19 · ~20 min late",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~10:19 · K ~09:47 at PGP · change at Kent Vale to P"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 09:06",
     "heading": "Next class · GEH1001 @ CG",

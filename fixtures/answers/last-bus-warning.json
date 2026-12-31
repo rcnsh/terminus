@@ -153,6 +153,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 22:53",
       "arriveWhere": "at UTown",
+      "backup": null,
       "backupText": null,
       "summary": "D2 22:44 at PGP"
     },

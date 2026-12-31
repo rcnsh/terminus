@@ -205,6 +205,7 @@
       "walkEndText": null,
       "arriveText": "10:03 到达 · 约迟到 4 分钟",
       "arriveWhere": "在 UTown",
+      "backup": null,
       "backupText": null,
       "summary": "10:03 到达 · 在 PGP 搭 09:54 的 R2"
     },

@@ -523,6 +523,8 @@ test('the detail keeps the crossing directions and names no other bus', async ()
     assert.ok(detail.includes(crossing));
     assert.ok(!detail.includes('A2'));
     assert.equal('primaryDetail' in card, false);
+    assert.equal(card.compare.backup, null);
+    for (const row of card.compare.rows) assert.equal(row.journey.backup, null);
     assert.equal('goNow' in card, false);
   }
 });

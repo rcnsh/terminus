@@ -195,6 +195,7 @@
       "walkEndText": null,
       "arriveText": "09:13 到达",
       "arriveWhere": "在 PGP",
+      "backup": null,
       "backupText": null,
       "summary": "步行到 AS 5 · 09:09 的 A1"
     },
@@ -261,6 +262,7 @@
             "walkEndText": null,
             "arriveText": "09:13 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 09:09 的 A1"
           }
@@ -307,6 +309,7 @@
             "walkEndText": null,
             "arriveText": "09:17 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 09:14 的 D2"
           }
@@ -353,6 +356,7 @@
             "walkEndText": null,
             "arriveText": "09:23 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 09:19 的 A1"
           }
@@ -399,6 +403,7 @@
             "walkEndText": null,
             "arriveText": "约 09:29 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 09:26 的 D2"
           }
@@ -445,6 +450,7 @@
             "walkEndText": null,
             "arriveText": "约 09:35 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 09:31 的 A1"
           }
@@ -491,6 +497,7 @@
             "walkEndText": null,
             "arriveText": "约 09:41 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 09:38 的 D2"
           }
@@ -537,6 +544,7 @@
             "walkEndText": null,
             "arriveText": "约 09:47 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 09:43 的 A1"
           }
@@ -583,6 +591,7 @@
             "walkEndText": null,
             "arriveText": "约 09:53 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 09:50 的 D2"
           }
@@ -629,6 +638,7 @@
             "walkEndText": null,
             "arriveText": "约 09:59 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 09:55 的 A1"
           }
@@ -675,6 +685,7 @@
             "walkEndText": null,
             "arriveText": "约 10:05 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 10:02 的 D2"
           }
@@ -721,13 +732,15 @@
             "walkEndText": null,
             "arriveText": "约 10:11 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 10:07 的 A1"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "A1 · 09:09",
     "heading": "回家",

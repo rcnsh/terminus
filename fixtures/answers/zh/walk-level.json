@@ -140,6 +140,7 @@
       "walkEndText": null,
       "arriveText": "09:30 到达",
       "arriveWhere": "在 UTown",
+      "backup": null,
       "backupText": null,
       "summary": "在 PGP 搭 09:21 的 D2"
     },
@@ -206,6 +207,7 @@
             "walkEndText": null,
             "arriveText": "09:30 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭 09:21 的 D2"
           }
@@ -252,6 +254,7 @@
             "walkEndText": null,
             "arriveText": "约 09:42 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 09:33 的 D2"
           }
@@ -298,6 +301,7 @@
             "walkEndText": null,
             "arriveText": "约 09:54 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 09:45 的 D2"
           }
@@ -344,6 +348,7 @@
             "walkEndText": null,
             "arriveText": "约 10:06 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 09:57 的 D2"
           }
@@ -390,6 +395,7 @@
             "walkEndText": null,
             "arriveText": "约 10:18 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 10:09 的 D2"
           }
@@ -436,13 +442,15 @@
             "walkEndText": null,
             "arriveText": "约 10:30 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 10:21 的 D2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "D2 · 09:21",
     "heading": "去 UTown",

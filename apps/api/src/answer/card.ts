@@ -47,6 +47,7 @@ export interface Compare {
   rows: BusRow[];
   choice: string | null;
   reset: string | null;
+  backup: null;
 }
 
 export interface TripView {
@@ -100,6 +101,7 @@ export interface Journey {
   arriveStop: string | null;
   slack: string | null;
   live: boolean;
+  backup: null;
   why: string | null;
   change: JourneyChange | null;
 
@@ -298,6 +300,7 @@ function compareOf(a: MeAnswer, card: BaseCard, journey: Journey | null, trip: T
     rows,
     choice: isChosen ? m().yourChoice : null,
     reset: isChosen ? m().useRecommendation : null,
+    backup: null,
   };
 }
 
@@ -437,6 +440,7 @@ type Steps = Omit<
   | 'walkEndText'
   | 'arriveText'
   | 'arriveWhere'
+  | 'backup'
   | 'backupText'
   | 'summary'
   | 'change'
@@ -476,6 +480,7 @@ function worded(a: MeAnswer, card: BaseCard, h12: boolean, phase: Phase, j: Step
     walkEndText: j.walkEnd ? m().walkToStop(j.walkEnd) : null,
     arriveText,
     arriveWhere: j.walkEnd ? m().walkFrom(j.walkEnd, j.toStop) : m().atStop(j.toStop),
+    backup: null,
     backupText: j.bus ? null : j.why,
     summary: summaryOf(j, isClass),
   };

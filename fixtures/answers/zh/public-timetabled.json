@@ -150,6 +150,7 @@
       "walkEndText": null,
       "arriveText": "约 09:34 到达",
       "arriveWhere": "在 College Gr",
+      "backup": null,
       "backupText": null,
       "summary": "在 IT 搭约 09:04 的 151 ($)"
     },
@@ -216,6 +217,7 @@
             "walkEndText": null,
             "arriveText": "约 09:34 到达",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:04 的 151 ($)"
           }
@@ -263,6 +265,7 @@
             "walkEndText": null,
             "arriveText": "约 09:48 到达",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:18 的 151 ($)"
           }
@@ -310,6 +313,7 @@
             "walkEndText": null,
             "arriveText": "约 10:02 到达",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:32 的 151 ($)"
           }
@@ -357,6 +361,7 @@
             "walkEndText": null,
             "arriveText": "约 10:16 到达",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 09:46 的 151 ($)"
           }
@@ -404,13 +409,15 @@
             "walkEndText": null,
             "arriveText": "约 10:30 到达",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "在 IT 搭约 10:00 的 151 ($)"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "151 · 约 09:04",
     "heading": "去 College Gr",

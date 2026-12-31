@@ -193,6 +193,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:10",
       "arriveWhere": "at KR MRT",
+      "backup": null,
       "backupText": null,
       "summary": "Walk to PGP · A1 09:09"
     },
@@ -259,6 +260,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:10",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · A1 09:09"
           }
@@ -305,6 +307,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:15",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 09:14"
           }
@@ -351,6 +354,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:20",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · A1 09:19"
           }
@@ -397,6 +401,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:27",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:26"
           }
@@ -443,6 +448,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:32",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · A1 ~09:31"
           }
@@ -489,6 +495,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:39",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:38"
           }
@@ -535,6 +542,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:44",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · A1 ~09:43"
           }
@@ -581,6 +589,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:51",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:50"
           }
@@ -627,6 +636,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:56",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · A1 ~09:55"
           }
@@ -673,6 +683,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:03",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~10:02"
           }
@@ -719,13 +730,15 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:08",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · A1 ~10:07"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "A1 · 09:09",
     "heading": "Going to KR MRT",

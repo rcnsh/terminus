@@ -111,6 +111,7 @@
       "walkEndText": null,
       "arriveText": "00:34 到达 · 约迟到 5 分钟",
       "arriveWhere": "在 COM 3",
+      "backup": null,
       "backupText": "今晚已停运",
       "summary": "00:34 到达 · 步行 15 分钟 · 今晚已停运"
     },

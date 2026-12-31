@@ -169,6 +169,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 12:48 · ~3 min late",
       "arriveWhere": "at COM 3",
+      "backup": null,
       "backupText": "D1 would be 10 min",
       "summary": "arrive 12:48 · 3 min walk · D1 would be 10 min"
     },

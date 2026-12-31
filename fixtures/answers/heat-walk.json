@@ -99,6 +99,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:12",
       "arriveWhere": "at KR MRT",
+      "backup": null,
       "backupText": "D2 would be 16 min",
       "summary": "13 min walk · D2 would be 16 min"
     },

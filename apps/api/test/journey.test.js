@@ -87,7 +87,7 @@ test('a planned trip home shows the planned bus and names no other', async () =>
   const j = cardFor({ ...answer, leave: planned }).journey;
   assert.equal(j.bus.svc, 'D2');
   assert.equal(j.backupText, null);
-  assert.equal('backup' in j, false);
+  assert.equal(j.backup, null);
 });
 
 test('a kept plan that changes buses never gives the change stop as where you get off', async () => {

@@ -216,6 +216,7 @@
       "walkEndText": "步行 2 分钟",
       "arriveText": "约 09:53 到达 · 早到 7 分钟",
       "arriveWhere": "从 UTown 步行 2 分钟",
+      "backup": null,
       "backupText": null,
       "summary": "约 09:53 到达 · 在 PGP 搭约 09:42 的 R2"
     },
@@ -289,6 +290,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "09:17 到达 · 早到 43 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "09:17 到达 · 在 PGP 搭 09:06 的 R2"
           }
@@ -335,6 +337,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "09:25 到达 · 早到 35 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "09:25 到达 · 在 PGP 搭 09:14 的 D2"
           }
@@ -381,6 +384,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "09:29 到达 · 早到 31 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "09:29 到达 · 在 PGP 搭 09:18 的 R2"
           }
@@ -427,6 +431,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:37 到达 · 早到 23 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 09:37 到达 · 在 PGP 搭约 09:26 的 D2"
           }
@@ -473,6 +478,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:41 到达 · 早到 19 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 09:41 到达 · 在 PGP 搭约 09:30 的 R2"
           }
@@ -519,6 +525,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:49 到达 · 早到 11 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 09:49 到达 · 在 PGP 搭约 09:38 的 D2"
           }
@@ -561,6 +568,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:53 到达 · 早到 7 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 09:53 到达 · 在 PGP 搭约 09:42 的 R2"
           }
@@ -607,6 +615,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 10:01 到达 · 约迟到 1 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:01 到达 · 在 PGP 搭约 09:50 的 D2"
           }
@@ -653,6 +662,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 10:05 到达 · 约迟到 5 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:05 到达 · 在 PGP 搭约 09:54 的 R2"
           }
@@ -699,6 +709,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 10:13 到达 · 约迟到 13 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:13 到达 · 在 PGP 搭约 10:02 的 D2"
           }
@@ -745,13 +756,15 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 10:17 到达 · 约迟到 17 分钟",
             "arriveWhere": "从 UTown 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:17 到达 · 在 PGP 搭约 10:06 的 R2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 09:06",
     "heading": "下一节课 · GEA1000 @ UTown",

@@ -183,6 +183,7 @@
       "walkEndText": "3 min walk",
       "arriveText": "Arrive 09:12",
       "arriveWhere": "3 min walk from Opp NUSS",
+      "backup": null,
       "backupText": null,
       "summary": "Walk to PGP · R2 09:06"
     },
@@ -249,6 +250,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive 09:12",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 09:06"
           }
@@ -295,6 +297,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive 09:24",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 09:18"
           }
@@ -341,6 +344,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~09:36",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~09:30"
           }
@@ -387,6 +391,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~09:48",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~09:42"
           }
@@ -433,6 +438,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~10:00",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~09:54"
           }
@@ -479,13 +485,15 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~10:12",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~10:06"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 09:06",
     "heading": "Going to The Deck",

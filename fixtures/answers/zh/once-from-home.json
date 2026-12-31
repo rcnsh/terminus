@@ -210,6 +210,7 @@
       "walkEndText": "步行 3 分钟",
       "arriveText": "11:59 到达 · 刚好赶上",
       "arriveWhere": "从 Opp HSSML 步行 3 分钟",
+      "backup": null,
       "backupText": null,
       "summary": "11:59 到达 · 在 PGP 搭 11:55 的 R2"
     },
@@ -276,6 +277,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "11:59 到达 · 刚好赶上",
             "arriveWhere": "从 Opp HSSML 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "11:59 到达 · 在 PGP 搭 11:55 的 R2"
           }
@@ -322,6 +324,7 @@
             "walkEndText": null,
             "arriveText": "12:06 到达 · 约迟到 6 分钟",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "12:06 到达 · 在 PGP Foyer 搭 12:03 的 D2"
           }
@@ -368,6 +371,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "12:11 到达 · 约迟到 12 分钟",
             "arriveWhere": "从 Opp HSSML 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "12:11 到达 · 在 PGP 搭 12:07 的 R2"
           }
@@ -414,13 +418,15 @@
             "walkEndText": null,
             "arriveText": "约 12:18 到达 · 约迟到 18 分钟",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "约 12:18 到达 · 在 PGP Foyer 搭约 12:15 的 D2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 11:55",
     "heading": "去 COM 3",

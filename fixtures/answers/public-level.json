@@ -159,6 +159,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:15",
       "arriveWhere": "at Opp KR MRT",
+      "backup": null,
       "backupText": null,
       "summary": "A2 09:06 at IT"
     },
@@ -225,6 +226,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:15",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 09:06 at IT"
           }
@@ -271,6 +273,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:25",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 09:16 at IT"
           }
@@ -318,6 +321,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:30",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "95 ($) ~09:25 at IT"
           }
@@ -364,6 +368,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:37",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 ~09:28 at IT"
           }
@@ -411,6 +416,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:48",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "95 ($) ~09:43 at IT"
           }
@@ -457,6 +463,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:01",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 ~09:52 at IT"
           }
@@ -504,6 +511,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:06",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "95 ($) ~10:01 at IT"
           }
@@ -550,13 +558,15 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:13",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 ~10:04 at IT"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "A2 · 09:06",
     "heading": "Going to Opp KR MRT",

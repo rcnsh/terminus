@@ -90,6 +90,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 23:37",
       "arriveWhere": "at PGP",
+      "backup": null,
       "backupText": "Services ended for the night",
       "summary": "27 min walk · Services ended for the night"
     },

@@ -183,6 +183,7 @@
       "walkEndText": "步行 3 分钟",
       "arriveText": "09:12 到达",
       "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+      "backup": null,
       "backupText": null,
       "summary": "步行到 PGP · 09:06 的 R2"
     },
@@ -249,6 +250,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "09:12 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:06 的 R2"
           }
@@ -295,6 +297,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "09:24 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:18 的 R2"
           }
@@ -341,6 +344,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 09:36 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:30 的 R2"
           }
@@ -387,6 +391,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 09:48 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:42 的 R2"
           }
@@ -433,6 +438,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 10:00 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:54 的 R2"
           }
@@ -479,13 +485,15 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 10:12 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 10:06 的 R2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 09:06",
     "heading": "去 The Deck",

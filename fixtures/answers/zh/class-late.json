@@ -205,6 +205,7 @@
       "walkEndText": null,
       "arriveText": "09:15 到达 · 约迟到 11 分钟",
       "arriveWhere": "在 UTown",
+      "backup": null,
       "backupText": null,
       "summary": "09:15 到达 · 在 PGP 搭 09:06 的 R2"
     },
@@ -271,6 +272,7 @@
             "walkEndText": null,
             "arriveText": "09:15 到达 · 约迟到 11 分钟",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "09:15 到达 · 在 PGP 搭 09:06 的 R2"
           }
@@ -317,13 +319,15 @@
             "walkEndText": null,
             "arriveText": "09:23 到达 · 约迟到 19 分钟",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "09:23 到达 · 在 PGP 搭 09:14 的 D2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "R2 · 09:06",
     "heading": "下一节课 · GEA1000 @ UTown",

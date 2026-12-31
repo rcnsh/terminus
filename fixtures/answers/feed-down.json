@@ -152,6 +152,7 @@
       "walkEndText": null,
       "arriveText": "Arrive ~09:57",
       "arriveWhere": "at UTown",
+      "backup": null,
       "backupText": null,
       "summary": "Walk to PGP · D2 ~09:35"
     },
@@ -225,6 +226,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:33",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:11"
           }
@@ -271,6 +273,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:45",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:23"
           }
@@ -313,6 +316,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:57",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:35"
           }
@@ -359,13 +363,15 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:09",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:47"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "D2 · no times",
     "heading": "Next class · GEA1000 @ UTown",

@@ -169,6 +169,7 @@
       "walkEndText": null,
       "arriveText": "12:48 到达 · 约迟到 3 分钟",
       "arriveWhere": "在 COM 3",
+      "backup": null,
       "backupText": "搭 D1 要 10 分钟",
       "summary": "12:48 到达 · 步行 3 分钟 · 搭 D1 要 10 分钟"
     },

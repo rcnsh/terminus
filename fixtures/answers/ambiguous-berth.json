@@ -153,6 +153,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:15",
       "arriveWhere": "at UTown",
+      "backup": null,
       "backupText": null,
       "summary": "D2 09:03 at COM 3"
     },
@@ -219,6 +220,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:15",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "D2 09:03 at COM 3"
           }
@@ -265,6 +267,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:25",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "D2 09:13 at COM 3"
           }
@@ -311,6 +314,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:37",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "D2 ~09:25 at COM 3"
           }
@@ -357,6 +361,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:49",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "D2 ~09:37 at COM 3"
           }
@@ -403,6 +408,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:01",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "D2 ~09:49 at COM 3"
           }
@@ -449,13 +455,15 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:13",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "D2 ~10:01 at COM 3"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "D2 · 09:03",
     "heading": "Going to UTown",

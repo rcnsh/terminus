@@ -181,6 +181,7 @@
       "walkEndText": null,
       "arriveText": "09:09 到达",
       "arriveWhere": "在 COM 3",
+      "backup": null,
       "backupText": null,
       "summary": "在 Opp KR MRT 搭 09:05 的 D2"
     },
@@ -247,6 +248,7 @@
             "walkEndText": null,
             "arriveText": "09:09 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:05 的 D2"
           }
@@ -293,6 +295,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "09:15 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:08 的 A2"
           }
@@ -339,6 +342,7 @@
             "walkEndText": null,
             "arriveText": "09:19 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:15 的 D2"
           }
@@ -385,6 +389,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "09:25 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:18 的 A2"
           }
@@ -431,6 +436,7 @@
             "walkEndText": null,
             "arriveText": "约 09:31 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:27 的 D2"
           }
@@ -477,6 +483,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "约 09:37 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:30 的 A2"
           }
@@ -523,6 +530,7 @@
             "walkEndText": null,
             "arriveText": "约 09:43 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:39 的 D2"
           }
@@ -569,6 +577,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "约 09:49 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:42 的 A2"
           }
@@ -615,6 +624,7 @@
             "walkEndText": null,
             "arriveText": "约 09:55 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:51 的 D2"
           }
@@ -661,6 +671,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "约 10:01 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:54 的 A2"
           }
@@ -707,13 +718,15 @@
             "walkEndText": null,
             "arriveText": "约 10:07 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 10:03 的 D2"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "D2 · 09:05",
     "heading": "去 COM 3",

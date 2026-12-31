@@ -193,6 +193,7 @@
       "walkEndText": null,
       "arriveText": "09:10 到达",
       "arriveWhere": "在 KR MRT",
+      "backup": null,
       "backupText": null,
       "summary": "步行到 PGP · 09:09 的 A1"
     },
@@ -259,6 +260,7 @@
             "walkEndText": null,
             "arriveText": "09:10 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:09 的 A1"
           }
@@ -305,6 +307,7 @@
             "walkEndText": null,
             "arriveText": "09:15 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:14 的 D2"
           }
@@ -351,6 +354,7 @@
             "walkEndText": null,
             "arriveText": "09:20 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:19 的 A1"
           }
@@ -397,6 +401,7 @@
             "walkEndText": null,
             "arriveText": "约 09:27 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:26 的 D2"
           }
@@ -443,6 +448,7 @@
             "walkEndText": null,
             "arriveText": "约 09:32 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:31 的 A1"
           }
@@ -489,6 +495,7 @@
             "walkEndText": null,
             "arriveText": "约 09:39 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:38 的 D2"
           }
@@ -535,6 +542,7 @@
             "walkEndText": null,
             "arriveText": "约 09:44 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:43 的 A1"
           }
@@ -581,6 +589,7 @@
             "walkEndText": null,
             "arriveText": "约 09:51 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:50 的 D2"
           }
@@ -627,6 +636,7 @@
             "walkEndText": null,
             "arriveText": "约 09:56 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:55 的 A1"
           }
@@ -673,6 +683,7 @@
             "walkEndText": null,
             "arriveText": "约 10:03 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 10:02 的 D2"
           }
@@ -719,13 +730,15 @@
             "walkEndText": null,
             "arriveText": "约 10:08 到达",
             "arriveWhere": "在 KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 10:07 的 A1"
           }
         }
       ],
       "choice": null,
-      "reset": null
+      "reset": null,
+      "backup": null
     },
     "title": "A1 · 09:09",
     "heading": "去 KR MRT",
