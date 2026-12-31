@@ -480,7 +480,6 @@ window.TERMINUS_ZH = {
   '3 min walk': '步行 3 分钟',
   '1 min walk': '步行 1 分钟',
   '10 min ride': '乘车 10 分钟',
-  'Or go now: D2 at 09:37 from PGP': '或现在走：在 PGP 搭 09:37 的 D2',
   'When you need to be out the door to catch the bus.': '你什么时候该出门，才赶得上巴士。',
   'Recess': '休息周',
   'in 9 min': '9 分钟后',

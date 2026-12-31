@@ -46,7 +46,7 @@ struct AnswerDetail: View {
                 } else if a.card?.upcoming != nil {
                     NextClass(answer: a)
                 } else if let j = a.card?.journey {
-                    JourneyRows(journey: j, showsBackup: a.card?.compare == nil)
+                    JourneyRows(journey: j)
                 } else {
                     Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.saidDetail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
@@ -182,7 +182,6 @@ struct AnswerDetail: View {
 
     struct JourneyRows: View {
         let journey: NextAnswer.Journey
-        let showsBackup: Bool
 
         struct Step: Equatable {
             let icon: String
@@ -191,7 +190,7 @@ struct AnswerDetail: View {
             var quiet = false
         }
 
-        nonisolated static func steps(_ j: NextAnswer.Journey, showsBackup: Bool = true) -> [Step] {
+        nonisolated static func steps(_ j: NextAnswer.Journey) -> [Step] {
             let join = { (parts: [String?]) in parts.compactMap { $0 }.joined(separator: " · ") }
             let named = { (bus: NextAnswer.Journey.Bus) in
                 let name = busName(bus.svc, paid: bus.paid)
@@ -208,13 +207,13 @@ struct AnswerDetail: View {
             }
             if let end = j.walkEndText { out.append(Step(icon: "figure.walk", text: end)) }
             if let arrive = j.arriveText { out.append(Step(icon: "flag.checkered", text: join([arrive, j.arriveWhere]))) }
-            if showsBackup, let backup = j.backupText { out.append(Step(icon: "bus", text: backup, quiet: true)) }
+            if let backup = j.backupText { out.append(Step(icon: "bus", text: backup, quiet: true)) }
             return out
         }
 
         var body: some View {
             Text(journey.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-            ForEach(Array(Self.steps(journey, showsBackup: showsBackup).enumerated()), id: \.offset) { _, s in
+            ForEach(Array(Self.steps(journey).enumerated()), id: \.offset) { _, s in
                 Row(icon: s.icon, text: s.text).fontWeight(s.bold ? .semibold : nil).foregroundStyle(s.quiet ? .secondary : .primary)
             }
         }

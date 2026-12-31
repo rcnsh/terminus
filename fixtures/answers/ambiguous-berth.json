@@ -144,12 +144,6 @@
       "arriveStop": "09:15",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "D1",
-        "color": "#ec4fa0",
-        "stop": "COM 3",
-        "board": "~09:05"
-      },
       "why": null,
       "change": null,
       "title": "To UTown",
@@ -160,7 +154,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:15",
       "arriveWhere": "at UTown",
-      "backupText": "Or D1 at ~09:05 from COM 3",
+      "backupText": null,
       "summary": "D2 09:03 at COM 3"
     },
     "fromNus": true,
@@ -216,12 +210,6 @@
             "arriveStop": "09:15",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "D1",
-              "color": "#ec4fa0",
-              "stop": "COM 3",
-              "board": "~09:05"
-            },
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -232,7 +220,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:15",
             "arriveWhere": "at UTown",
-            "backupText": "Or D1 at ~09:05 from COM 3",
+            "backupText": null,
             "summary": "D2 09:03 at COM 3"
           }
         },
@@ -268,7 +256,6 @@
             "arriveStop": "09:25",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -315,7 +302,6 @@
             "arriveStop": "~09:37",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -362,7 +348,6 @@
             "arriveStop": "~09:49",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -409,7 +394,6 @@
             "arriveStop": "~10:01",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -456,7 +440,6 @@
             "arriveStop": "~10:13",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -473,8 +456,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": "Or D1 at ~09:05 from COM 3"
+      "reset": null
     },
     "primaryDetail": "COM 3 · right here · UTown in ~16 min · walking 18 min · direction unconfirmed",
     "title": "D2 · 09:03",

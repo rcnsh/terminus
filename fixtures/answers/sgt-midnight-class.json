@@ -102,7 +102,6 @@
       "arriveStop": "00:34",
       "slack": "~5 min late",
       "live": false,
-      "backup": null,
       "why": "Services ended for the night",
       "change": null,
       "title": "To CS2030 @ COM1 · starts 00:30",

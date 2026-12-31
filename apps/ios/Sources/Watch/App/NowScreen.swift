@@ -244,7 +244,7 @@ struct CardGround: View {
                 }
             case .journey(let a, let j):
                 Steps(answer: a, journey: j, now: now).padding(.top, 4)
-                if a.card?.compare == nil, let backup = j.backupText {
+                if let backup = j.backupText {
                     Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(Color.muted)
                 }
                 Small(answer: a, quality: j.bus != nil && !j.live)

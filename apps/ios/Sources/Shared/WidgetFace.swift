@@ -243,9 +243,7 @@ struct WidgetFace {
                 svc: bus.svc, color: bus.color, paid: bus.paid,
                 text: ([L("from %@", bus.stop) + " " + bus.board] + (there.isEmpty ? [] : [there])).joined(separator: " → "))
         } else {
-            leg = j.backupText.map {
-                WidgetLeg(svc: j.backup?.svc, color: j.backup?.color, paid: j.backup?.paid ?? false, text: $0)
-            }
+            leg = j.backupText.map { WidgetLeg(svc: nil, color: nil, paid: false, text: $0) }
         }
         return WidgetFace(
             heading: j.title,

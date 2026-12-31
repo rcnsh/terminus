@@ -196,7 +196,6 @@
       "arriveStop": "09:15",
       "slack": "约迟到 11 分钟",
       "live": true,
-      "backup": null,
       "why": null,
       "change": null,
       "title": "去 GEA1000 @ UTown · 09:05 开始",
@@ -263,7 +262,6 @@
             "arriveStop": "09:15",
             "slack": "约迟到 11 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 09:05 开始",
@@ -310,7 +308,6 @@
             "arriveStop": "09:23",
             "slack": "约迟到 19 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 09:05 开始",
@@ -327,8 +324,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": null
+      "reset": null
     },
     "title": "R2 · 09:06",
     "heading": "下一节课 · GEA1000 @ UTown",

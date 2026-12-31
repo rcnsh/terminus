@@ -81,7 +81,6 @@
       "arriveStop": "23:37",
       "slack": null,
       "live": false,
-      "backup": null,
       "why": "Services ended for the night",
       "change": null,
       "title": "Heading home",

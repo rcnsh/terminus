@@ -160,7 +160,6 @@
       "arriveStop": "12:48",
       "slack": "~3 min late",
       "live": false,
-      "backup": null,
       "why": "D1 would be 10 min",
       "change": null,
       "title": "To COM 3 · arrive by 12:46",

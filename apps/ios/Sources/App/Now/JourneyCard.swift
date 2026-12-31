@@ -48,7 +48,7 @@ struct JourneyGround: View {
         VStack(alignment: .leading, spacing: 0) {
             RoadLine(journey: j, now: now, live: a.saysLive(at: now))
             StepsLine(answer: a, journey: j, now: now).padding(.top, 18)
-            if a.card?.compare == nil, let backup = j.backupText {
+            if let backup = j.backupText {
                 Label {
                     Text(backup)
                 } icon: {

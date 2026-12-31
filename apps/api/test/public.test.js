@@ -396,8 +396,6 @@ test('an account with publicBuses on gets public buses on /me/next and /me/nearb
   assert.equal(on.bus.paid, true);
   assert.equal(on.card.journey.bus.svc, '95');
   assert.equal(on.card.journey.bus.paid, true);
-  assert.equal(on.card.journey.backup.svc, 'A2');
-  assert.equal(on.card.journey.backup.paid, undefined);
   assert.match(on.card.leaveVia, /\b95 \(\$\) at /);
   const nearby = await get(`/api/me/nearby?lat=${AT_IT.lat}&lon=${AT_IT.lon}`);
   const it = nearby.stops.find((s) => s.stop.code === 'IT');

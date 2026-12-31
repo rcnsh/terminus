@@ -81,12 +81,13 @@ test('a plan kept before it carried walk and ride times still has a journey', as
   assert.equal(j.toStop, 'UTown');
 });
 
-test('a planned trip home shows the planned bus, with the headline bus as its backup', async () => {
+test('a planned trip home shows the planned bus and names no other', async () => {
   const answer = await load('place');
   const planned = { ...answer.leave, svc: 'D2', board: '2026-08-27T01:14:00Z', at: '2026-08-27T01:08:00Z', walkS: 300, rideS: 120 };
   const j = cardFor({ ...answer, leave: planned }).journey;
   assert.equal(j.bus.svc, 'D2');
-  assert.equal(j.backup.svc, 'A1');
+  assert.equal(j.backupText, null);
+  assert.equal('backup' in j, false);
 });
 
 test('a kept plan that changes buses never gives the change stop as where you get off', async () => {

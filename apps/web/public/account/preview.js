@@ -2,7 +2,7 @@ import { announce, focusSoon, html, useEffect, useId, useInterval, useRef, useSt
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
 import { toast } from './profile.js';
-import { Badge, Journey, JourneySkeleton, StepSkeleton, backup, named, spokenJourney, startsAt, walkText } from './journey.js';
+import { Badge, Journey, JourneySkeleton, StepSkeleton, named, spokenJourney, startsAt, walkText } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
@@ -318,7 +318,7 @@ const OldCard = ({ a, sky, failed, j = a.card?.journey, children }) => html`
       <h2 class="big">${a.card?.title ?? a.label}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
-    ${!failed && html`<${JourneySkeleton} j=${j && { ...j, backupText: backup(a, j) }} sky=${sky} print=${Boolean(a.card?.estimate)} steps=${!j} />`}
+    ${!failed && html`<${JourneySkeleton} j=${j} sky=${sky} print=${Boolean(a.card?.estimate)} steps=${!j} />`}
     ${children}
   </div>
 `;
@@ -371,7 +371,6 @@ function Buses({ list, rows, open, onSend, placeOf }) {
       `,
       )}
       ${list.reset && !rows.some((r) => r.recommended && !r.selected) && html`<button type="button" class="btn small ghost" disabled=${busy} onClick=${() => choose(null)}>${list.reset}</button>`}
-      ${list.backup && html`<p class="detail">${list.backup}</p>`}
     </div>
   `;
 }
@@ -384,7 +383,7 @@ export function Card({ a, onSend, onChoice, onPlace = null, placeOf = null, chip
   const open = show === trip;
   const rows = list?.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > serverNow()) ?? [];
   useRedrawAt(Math.min(...rows.map((r) => Date.parse(r.leaveAt)).filter((at) => at > serverNow())));
-  const hasSteps = rows.length > 1 || Boolean(list?.reset ?? list?.backup);
+  const hasSteps = rows.length > 1 || Boolean(list?.reset);
   const skips = html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
   const steps =
     hasSteps &&

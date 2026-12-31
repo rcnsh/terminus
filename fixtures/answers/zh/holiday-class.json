@@ -138,12 +138,6 @@
       "arriveStop": "约 09:57",
       "slack": "早到 3 分钟",
       "live": false,
-      "backup": {
-        "svc": "D2",
-        "color": "#8e44c9",
-        "stop": "PGP",
-        "board": "约 09:06"
-      },
       "why": null,
       "change": null,
       "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -154,7 +148,7 @@
       "walkEndText": null,
       "arriveText": "约 09:57 到达 · 早到 3 分钟",
       "arriveWhere": "在 UTown",
-      "backupText": "或现在走：在 PGP 搭约 09:06 的 D2",
+      "backupText": null,
       "summary": "约 09:57 到达 · 在 PGP 搭约 09:35 的 D2"
     },
     "reasons": [
@@ -217,7 +211,6 @@
             "arriveStop": "约 09:33",
             "slack": "早到 27 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -264,7 +257,6 @@
             "arriveStop": "约 09:45",
             "slack": "早到 15 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -307,12 +299,6 @@
             "arriveStop": "约 09:57",
             "slack": "早到 3 分钟",
             "live": false,
-            "backup": {
-              "svc": "D2",
-              "color": "#8e44c9",
-              "stop": "PGP",
-              "board": "约 09:06"
-            },
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -323,7 +309,7 @@
             "walkEndText": null,
             "arriveText": "约 09:57 到达 · 早到 3 分钟",
             "arriveWhere": "在 UTown",
-            "backupText": "或现在走：在 PGP 搭约 09:06 的 D2",
+            "backupText": null,
             "summary": "约 09:57 到达 · 在 PGP 搭约 09:35 的 D2"
           }
         },
@@ -359,7 +345,6 @@
             "arriveStop": "约 10:09",
             "slack": "约迟到 9 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -376,8 +361,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": null
+      "reset": null
     },
     "title": "D2 · 约 09:06",
     "heading": "下一节课 · GEA1000 @ UTown",

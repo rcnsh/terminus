@@ -283,14 +283,11 @@ class AnswerTest {
         val json = goldenJson("class-bus")
         val journey = json.getJSONObject("card").getJSONObject("journey")
         journey.put("title", JSONObject.NULL).put("place", JSONObject.NULL).put("toStop", JSONObject.NULL)
-        journey.getJSONObject("backup").put("stop", JSONObject.NULL).put("board", JSONObject.NULL)
         json.getJSONObject("card").put("upcoming", JSONObject("""{"when":null,"title":"CS2030 at 13:00","where":null,"off":null}"""))
         val c = NextAnswer.parse(json).card!!
         assertEquals("", c.journey!!.text.title)
         assertEquals("", c.journey.text.place)
         assertEquals("", c.journey.toStop)
-        assertEquals("", c.journey.backup!!.stop)
-        assertEquals("", c.journey.backup.board)
         assertEquals(Upcoming("", "CS2030 at 13:00", "", null), c.upcoming)
     }
 
@@ -413,7 +410,6 @@ class AnswerTest {
         assertEquals("UTown", j.toStop)
         assertEquals("9 min early", j.slack)
         assertEquals(ms("2026-08-27T01:42:00Z"), j.boardAtMs)
-        assertEquals("09:06", j.backup?.board)
     }
 
     @Test
@@ -453,7 +449,7 @@ class AnswerTest {
         assertNull(JourneyText.leaveTime(a, j, at))
         assertEquals("by 09:03", JourneyText.by(a, j, at - 45_000))
         assertNull(JourneyText.by(a, j, at))
-        assertEquals("Or D2 at 09:14 from PGP", j.text.backup)
+        assertNull(j.text.backup)
         assertEquals("Arrive 09:10", j.text.arrive)
     }
 
@@ -527,13 +523,12 @@ class AnswerTest {
     }
 
     @Test
-    fun theBackupIsSaidOnlyWhenNoRowIsThatBus() {
-        for (name in listOf("class-bus", "place", "before-first-bus")) {
-            assertNotNull(golden(name).card!!.journey!!.text.backup)
-            assertNull(name, golden(name).card!!.compare!!.backup)
+    fun onlyAWalkSaysWhyUnderTheJourney() {
+        for (name in listOf("class-bus", "place", "before-first-bus", "home-headway", "walk-level")) {
+            assertNull(name, golden(name).card!!.journey!!.text.backup)
         }
-        assertEquals("Or D2 at ~09:06 from UTown", golden("home-headway").card!!.compare!!.backup)
-        for (name in listOf("class-bus", "before-first-bus", "home-headway")) assertNull(name, KeptCard.aged(golden(name)).card!!.compare)
+        assertNull(golden("home-headway").card!!.compare)
+        for (name in listOf("class-bus", "before-first-bus")) assertNull(name, KeptCard.aged(golden(name)).card!!.compare)
         for (name in listOf("class-walk", "heat-walk", "after-last-bus")) {
             assertNotNull(name, golden(name).card!!.journey!!.text.backup)
             assertNull(name, golden(name).card!!.compare)
@@ -563,7 +558,6 @@ class AnswerTest {
         assertEquals(compare.rows - first, compare.open(first.leaveAtMs)!!.rows)
         val last = compare.rows.mapNotNull { it.leaveAtMs }.max()
         assertNull(compare.open(last))
-        assertEquals("the backup stays", listOf(compare.shown), compare.copy(backup = "Or D2").open(last)!!.rows)
         assertNotNull("the way back stays", compare.copy(reset = "Use recommendation").open(last))
     }
 

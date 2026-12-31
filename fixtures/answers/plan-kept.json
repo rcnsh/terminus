@@ -155,7 +155,6 @@
       "arriveStop": "~09:15",
       "slack": "~1 min late",
       "live": false,
-      "backup": null,
       "why": null,
       "change": null,
       "title": "To GEA1000 @ UTown · starts 09:15",
@@ -221,7 +220,6 @@
             "arriveStop": "~09:15",
             "slack": "~1 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 09:15",
@@ -268,7 +266,6 @@
             "arriveStop": "09:27",
             "slack": "~13 min late",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 09:15",
@@ -285,8 +282,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": null
+      "reset": null
     },
     "title": "D2 · ~09:06",
     "heading": "Next class · GEA1000 @ UTown",

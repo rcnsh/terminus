@@ -57,7 +57,7 @@ export const arriveWhere = (j) => j.arriveWhere;
 export const walkText = (j) => j.walkText;
 export const walkEndText = (j) => j.walkEndText;
 export const rideText = (j) => j.rideText;
-export const backup = (a, j) => (a.card.compare ? null : j.backupText);
+export const backup = (j) => j.backupText;
 
 export function busIn(j, now) {
   if (!j.boardAt) return null;
@@ -131,7 +131,7 @@ export function Journey({ a, sky = false, lead = null, steps = null }) {
 const place = (j) => j.place ?? j.to.split(' @ ')[0];
 
 function Steps({ a, j, now, late, top }) {
-  const b = backup(a, j);
+  const b = backup(j);
   const under = [by(a, j, now), j.slack].filter(Boolean).join(' · ');
   const crowd = crowdOf(a);
   const soon = busIn(j, now);
@@ -190,7 +190,7 @@ const LinePoint = ({ time, dot, line = null, color = null, below = '', late = fa
   </li>
 `;
 
-const ANY_TRIP = { walk: true, bus: true, backupText: true };
+const ANY_TRIP = { walk: true, bus: true };
 
 const pointsOf = (j) =>
   [

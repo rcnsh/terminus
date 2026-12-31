@@ -144,12 +144,6 @@
       "arriveStop": "09:15",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "D1",
-        "color": "#ec4fa0",
-        "stop": "COM 3",
-        "board": "约 09:05"
-      },
       "why": null,
       "change": null,
       "title": "去 UTown",
@@ -160,7 +154,7 @@
       "walkEndText": null,
       "arriveText": "09:15 到达",
       "arriveWhere": "在 UTown",
-      "backupText": "或在 COM 3 搭约 09:05 的 D1",
+      "backupText": null,
       "summary": "在 COM 3 搭 09:03 的 D2"
     },
     "fromNus": true,
@@ -216,12 +210,6 @@
             "arriveStop": "09:15",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "D1",
-              "color": "#ec4fa0",
-              "stop": "COM 3",
-              "board": "约 09:05"
-            },
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -232,7 +220,7 @@
             "walkEndText": null,
             "arriveText": "09:15 到达",
             "arriveWhere": "在 UTown",
-            "backupText": "或在 COM 3 搭约 09:05 的 D1",
+            "backupText": null,
             "summary": "在 COM 3 搭 09:03 的 D2"
           }
         },
@@ -268,7 +256,6 @@
             "arriveStop": "09:25",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -315,7 +302,6 @@
             "arriveStop": "约 09:37",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -362,7 +348,6 @@
             "arriveStop": "约 09:49",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -409,7 +394,6 @@
             "arriveStop": "约 10:01",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -456,7 +440,6 @@
             "arriveStop": "约 10:13",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -473,8 +456,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": "或在 COM 3 搭约 09:05 的 D1"
+      "reset": null
     },
     "primaryDetail": "COM 3 · 就在这里 · 约 16 分钟到 UTown · 步行要 18 分钟 · 方向未确认",
     "title": "D2 · 09:03",

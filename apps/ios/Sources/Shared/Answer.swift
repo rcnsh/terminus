@@ -336,7 +336,6 @@ struct Journey: Decodable, Sendable {
     let arriveStop: String?
     let slack: String?
     let live: Bool
-    let backup: Bus?
     let change: Change?
     let title: String
     let place: String
@@ -349,7 +348,7 @@ struct Journey: Decodable, Sendable {
     let backupText: String?
 
     enum CodingKeys: String, CodingKey {
-        case leave, walk, bus, boardAt, off, toStop, arrive, walkEnd, arriveStop, slack, live, backup, change
+        case leave, walk, bus, boardAt, off, toStop, arrive, walkEnd, arriveStop, slack, live, change
         case title
         case place, byText, walkText, rideText, walkEndText, arriveText, arriveWhere, backupText
     }
@@ -375,7 +374,6 @@ struct Journey: Decodable, Sendable {
         arriveStop = c.string(.arriveStop)
         slack = c.string(.slack)
         live = c.bool(.live) ?? false
-        backup = try? c.decodeIfPresent(Bus.self, forKey: .backup)
         change = bus == nil ? nil : try? c.decodeIfPresent(Change.self, forKey: .change)
         title = c.string(.title) ?? ""
         place = c.string(.place) ?? ""

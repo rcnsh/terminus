@@ -225,17 +225,6 @@ private fun ComparisonContent(offer: Offer, close: () -> Boolean, choose: (BusRo
     val footer: @Composable () -> Unit = {
         if (compare.offersReset)
             TextButton(onClick = { choose(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(compare.reset.orEmpty()) }
-        compare.backup?.let { text ->
-            HorizontalDivider()
-            Row(
-                Modifier.padding(start = 10.dp, top = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_bus), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            }
-        }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         if (!scrollHeader) header()

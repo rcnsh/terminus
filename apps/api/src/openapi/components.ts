@@ -1434,7 +1434,6 @@ export function components(): Record<string, unknown> {
                       'arriveStop',
                       'slack',
                       'live',
-                      'backup',
                       'why',
                       'change',
                       'title',
@@ -1486,10 +1485,6 @@ export function components(): Record<string, unknown> {
                       },
                       slack: { type: ['string', 'null'], description: 'A class only: "3 min early", "2 min late".' },
                       live: { type: 'boolean', description: 'The bus’s time is live, not an estimate.' },
-                      backup: {
-                        oneOf: [{ $ref: '#/components/schemas/JourneyBus' }, { type: 'null' }],
-                        description: 'Another bus: the next one for a trip, or for a class the sooner bus to go now on.',
-                      },
                       why: { type: ['string', 'null'], description: 'On foot: why not a bus ("D1 would be 16 min"). Null with a bus.' },
                       change: {
                         type: ['object', 'null'],
@@ -1588,9 +1583,8 @@ export function components(): Record<string, unknown> {
                       },
                       backupText: {
                         type: ['string', 'null'],
-                        example: 'Or go now: R2 at 09:06 from PGP',
-                        description:
-                          'The other way: for a class the sooner bus to go now on ("Or go now: R2 at 09:06 from PGP", with ", off at Ventus" when it gets you off at a stop other than the class’s own, on one bus), for a trip the other bus ("Or A1 at 09:09 from PGP"), on foot `why`. A public bus is "95 ($)". Null with none.',
+                        example: 'D1 would be 16 min',
+                        description: 'On foot: `why`. Null with a bus.',
                       },
                       summary: {
                         type: 'string',
@@ -1621,7 +1615,7 @@ export function components(): Record<string, unknown> {
                     type: ['object', 'null'],
                     description:
                       'Every bus the rider could take for this trip, for Compare buses. Looking changes nothing. To choose, send the row’s `to` with `trip` to POST /api/me/step. Null when there is nothing to compare.',
-                    required: ['trip', 'rows', 'choice', 'reset', 'backup'],
+                    required: ['trip', 'rows', 'choice', 'reset'],
                     properties: {
                       trip: { type: ['string', 'null'], example: '4:600:UTOWN' },
                       rows: {
@@ -1642,18 +1636,12 @@ export function components(): Record<string, unknown> {
                         description:
                           'The button that sends null to follow the recommendation again, set whenever `choice` is. Leave it out when a visible row other than the selected one is recommended, since choosing that row does the same.',
                       },
-                      backup: {
-                        type: ['string', 'null'],
-                        example: 'Or go now: R2 at 09:06 from PGP',
-                        description:
-                          'The other bus from `journey.backupText`, when no row is that bus. While there is a comparison, show it there and leave it off the card.',
-                      },
                     },
                   },
                   primaryDetail: {
                     type: 'string',
                     example: 'Opp KR MRT · cross the road · COM 3 in ~10 min',
-                    description: '`detail` without the other bus. Say it in place of `detail` where the comparison shows that bus.',
+                    description: '`detail` without the other bus. Say it in place of `detail` while there is a comparison.',
                   },
                   upcoming: {
                     type: ['object', 'null'],

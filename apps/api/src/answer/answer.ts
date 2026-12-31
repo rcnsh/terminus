@@ -194,10 +194,8 @@ export function withSteps(
   const own = leave ? (leave.svc ? leave : null) : headline;
   const result = stepFrom({ ...step, own, all, lastArriveMs, nowMs });
   if (!result.steps) return result;
-  const alt = answer.altBus && pickAlt(f.options);
-  const alternate = alt ? departureOf(all, alt) : null;
   const { steps, choices, selected } = result;
-  const options = { steps, choices: { ...choices, headline: headline?.bus ?? null, alternate: alternate?.bus ?? null } };
+  const options = { steps, choices: { ...choices, headline: headline?.bus ?? null } };
   if (!selected) return options;
   const { bus: _bus, ...picked } = selected;
   if (f.arriveBy && picked.endWalkS && picked.arrive) {

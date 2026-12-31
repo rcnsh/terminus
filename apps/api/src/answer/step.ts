@@ -22,7 +22,6 @@ export interface Choices {
   shown: string | null;
   recommended: string | null;
   headline?: string | null;
-  alternate?: string | null;
 }
 
 export const latestArrival = (classAt: number) => classAt + STEP.lateMaxS * 1000;

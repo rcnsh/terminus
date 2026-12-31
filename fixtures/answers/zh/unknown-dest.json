@@ -204,12 +204,6 @@
       "arriveStop": "约 09:51",
       "slack": "早到 9 分钟",
       "live": false,
-      "backup": {
-        "svc": "R2",
-        "color": "#34a853",
-        "stop": "PGP",
-        "board": "09:06"
-      },
       "why": null,
       "change": null,
       "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -220,7 +214,7 @@
       "walkEndText": null,
       "arriveText": "约 09:51 到达 · 早到 9 分钟",
       "arriveWhere": "在 UTown",
-      "backupText": "或现在走：在 PGP 搭 09:06 的 R2",
+      "backupText": null,
       "summary": "约 09:51 到达 · 在 PGP 搭约 09:42 的 R2"
     },
     "reasons": [
@@ -283,7 +277,6 @@
             "arriveStop": "09:15",
             "slack": "早到 45 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -330,7 +323,6 @@
             "arriveStop": "09:23",
             "slack": "早到 37 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -377,7 +369,6 @@
             "arriveStop": "09:27",
             "slack": "早到 33 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -424,7 +415,6 @@
             "arriveStop": "约 09:35",
             "slack": "早到 25 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -471,7 +461,6 @@
             "arriveStop": "约 09:39",
             "slack": "早到 21 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -518,7 +507,6 @@
             "arriveStop": "约 09:47",
             "slack": "早到 13 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -561,12 +549,6 @@
             "arriveStop": "约 09:51",
             "slack": "早到 9 分钟",
             "live": false,
-            "backup": {
-              "svc": "R2",
-              "color": "#34a853",
-              "stop": "PGP",
-              "board": "09:06"
-            },
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -577,7 +559,7 @@
             "walkEndText": null,
             "arriveText": "约 09:51 到达 · 早到 9 分钟",
             "arriveWhere": "在 UTown",
-            "backupText": "或现在走：在 PGP 搭 09:06 的 R2",
+            "backupText": null,
             "summary": "约 09:51 到达 · 在 PGP 搭约 09:42 的 R2"
           }
         },
@@ -613,7 +595,6 @@
             "arriveStop": "约 09:59",
             "slack": "早到 1 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -660,7 +641,6 @@
             "arriveStop": "约 10:03",
             "slack": "约迟到 4 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -707,7 +687,6 @@
             "arriveStop": "约 10:11",
             "slack": "约迟到 12 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -754,7 +733,6 @@
             "arriveStop": "约 10:15",
             "slack": "约迟到 16 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 10:00 开始",
@@ -771,8 +749,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": null
+      "reset": null
     },
     "title": "R2 · 09:06",
     "heading": "下一节课 · GEA1000 @ UTown",

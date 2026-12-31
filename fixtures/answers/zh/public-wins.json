@@ -152,12 +152,6 @@
       "arriveStop": "09:07",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "A2",
-        "color": "#d9a000",
-        "stop": "IT",
-        "board": "09:15"
-      },
       "why": null,
       "change": null,
       "title": "去 Opp KR MRT",
@@ -168,7 +162,7 @@
       "walkEndText": null,
       "arriveText": "09:07 到达",
       "arriveWhere": "在 Opp KR MRT",
-      "backupText": "或在 IT 搭 09:15 的 A2",
+      "backupText": null,
       "summary": "在 IT 搭 09:02 的 95 ($)"
     },
     "reasons": [
@@ -224,12 +218,6 @@
             "arriveStop": "09:07",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "A2",
-              "color": "#d9a000",
-              "stop": "IT",
-              "board": "09:15"
-            },
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -240,7 +228,7 @@
             "walkEndText": null,
             "arriveText": "09:07 到达",
             "arriveWhere": "在 Opp KR MRT",
-            "backupText": "或在 IT 搭 09:15 的 A2",
+            "backupText": null,
             "summary": "在 IT 搭 09:02 的 95 ($)"
           }
         },
@@ -276,7 +264,6 @@
             "arriveStop": "09:24",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -324,7 +311,6 @@
             "arriveStop": "约 09:25",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -371,7 +357,6 @@
             "arriveStop": "09:34",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -419,7 +404,6 @@
             "arriveStop": "约 09:43",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -466,7 +450,6 @@
             "arriveStop": "约 09:58",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -514,7 +497,6 @@
             "arriveStop": "约 10:01",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -561,7 +543,6 @@
             "arriveStop": "约 10:10",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 Opp KR MRT",
@@ -578,8 +559,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": null
+      "reset": null
     },
     "primaryDetail": "IT · 就在这里 · 约 7 分钟到 Opp KR MRT · 拥挤程度：低 · 公共巴士",
     "title": "95 · 09:02",

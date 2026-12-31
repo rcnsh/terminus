@@ -21,6 +21,8 @@ class SpokenTest {
     private val hhmm = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Singapore"))
     private val clock = { ms: Long -> hhmm.format(Instant.ofEpochMilli(ms)) }
 
+    private fun otherBus(a: NextAnswer) = a.detail.removePrefix(a.card!!.primaryDetail!!).also { assertTrue(it.isNotBlank()) }
+
     private fun before(a: NextAnswer) = minOf((a.leaveAtMs ?: a.departsAtMs!!) - 6 * 60_000, (a.card?.staleAtMs ?: Long.MAX_VALUE) - 60_000)
 
     @Test
@@ -63,11 +65,11 @@ class SpokenTest {
     }
 
     @Test
-    fun spokenTripsKeepTheirDirectionsAndLeaveDistinctBackupsForTheSheet() {
-        for (name in listOf("landmark", "zh/landmark", "heat-bus", "public-level", "home-headway")) {
+    fun spokenTripsKeepTheirDirectionsAndLeaveTheOtherBusForTheSheet() {
+        for (name in listOf("landmark", "zh/landmark", "heat-bus", "public-level")) {
             val a = golden(name)
             val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
-            assertFalse(said, said.contains(a.card!!.journey!!.backup!!.svc))
+            assertFalse(said, said.contains(otherBus(a)))
             if (name == "heat-bus") assertTrue(said, said.contains("walking 13 min"))
         }
     }
@@ -92,7 +94,7 @@ class SpokenTest {
             val a = golden(name)
             val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
             assertTrue(said, said.contains(word))
-            assertFalse(said, said.contains(a.card!!.journey!!.backup!!.svc))
+            assertFalse(said, said.contains(otherBus(a)))
         }
     }
 

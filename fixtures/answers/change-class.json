@@ -238,12 +238,6 @@
       "arriveStop": "09:55",
       "slack": "4 min early",
       "live": true,
-      "backup": {
-        "svc": "R2",
-        "color": "#34a853",
-        "stop": "PGP",
-        "board": "09:06"
-      },
       "why": null,
       "change": {
         "from": "Kent Vale",
@@ -272,7 +266,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:55 · 4 min early",
       "arriveWhere": "at College Gr",
-      "backupText": "Or go now: R2 at 09:06 from PGP",
+      "backupText": null,
       "summary": "arrive 09:55 · K 09:23 at PGP · change at Kent Vale to P"
     },
     "fromNus": true,
@@ -336,7 +330,6 @@
             "arriveStop": "09:35",
             "slack": "24 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -401,7 +394,6 @@
             "arriveStop": "09:46",
             "slack": "14 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -466,7 +458,6 @@
             "arriveStop": "09:46",
             "slack": "14 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -531,7 +522,6 @@
             "arriveStop": "09:55",
             "slack": "4 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -596,7 +586,6 @@
             "arriveStop": "10:06",
             "slack": "~6 min late",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -657,12 +646,6 @@
             "arriveStop": "09:55",
             "slack": "4 min early",
             "live": true,
-            "backup": {
-              "svc": "R2",
-              "color": "#34a853",
-              "stop": "PGP",
-              "board": "09:06"
-            },
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -691,7 +674,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:55 · 4 min early",
             "arriveWhere": "at College Gr",
-            "backupText": "Or go now: R2 at 09:06 from PGP",
+            "backupText": null,
             "summary": "arrive 09:55 · K 09:23 at PGP · change at Kent Vale to P"
           }
         },
@@ -727,7 +710,6 @@
             "arriveStop": "~10:06",
             "slack": "~6 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -792,7 +774,6 @@
             "arriveStop": "~10:07",
             "slack": "~8 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -857,7 +838,6 @@
             "arriveStop": "~10:18",
             "slack": "~18 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -922,7 +902,6 @@
             "arriveStop": "~10:19",
             "slack": "~20 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -957,8 +936,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": null
+      "reset": null
     },
     "title": "R2 · 09:06",
     "heading": "Next class · GEH1001 @ CG",

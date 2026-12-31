@@ -141,12 +141,6 @@
       "arriveStop": "~09:34",
       "slack": null,
       "live": false,
-      "backup": {
-        "svc": "P",
-        "color": "#8a939c",
-        "stop": "Opp UHC",
-        "board": "~09:11"
-      },
       "why": null,
       "change": null,
       "title": "To College Gr",
@@ -157,7 +151,7 @@
       "walkEndText": null,
       "arriveText": "Arrive ~09:34",
       "arriveWhere": "at College Gr",
-      "backupText": "Or P at ~09:11 from Opp UHC",
+      "backupText": null,
       "summary": "151 ($) ~09:04 at IT"
     },
     "reasons": [
@@ -213,12 +207,6 @@
             "arriveStop": "~09:34",
             "slack": null,
             "live": false,
-            "backup": {
-              "svc": "P",
-              "color": "#8a939c",
-              "stop": "Opp UHC",
-              "board": "~09:11"
-            },
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -229,7 +217,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:34",
             "arriveWhere": "at College Gr",
-            "backupText": "Or P at ~09:11 from Opp UHC",
+            "backupText": null,
             "summary": "151 ($) ~09:04 at IT"
           }
         },
@@ -266,7 +254,6 @@
             "arriveStop": "~09:48",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -314,7 +301,6 @@
             "arriveStop": "~10:02",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -362,7 +348,6 @@
             "arriveStop": "~10:16",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -410,7 +395,6 @@
             "arriveStop": "~10:30",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -427,8 +411,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": "Or P at ~09:11 from Opp UHC"
+      "reset": null
     },
     "primaryDetail": "IT · right here · College Gr in ~34 min · crowding: low · public bus · estimated",
     "title": "151 · ~09:04",

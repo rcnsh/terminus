@@ -218,16 +218,6 @@ class NowDayTest {
         assertTrue("a list asked for before midnight and answered after", ".withoutEarlierDay(ServerClock.now())" in landed)
     }
 
-    @Test
-    fun confirmingABusWithDifferentComparisonTextKeepsTheJourneyOnScreen() {
-        val journey = fresh.card!!.journey!!
-        val displayed = journey.withoutBackup()
-        val confirmed = journey.copy(backup = journey.bus, text = journey.text.copy(backup = "Another bus"))
-        assertEquals(displayed, confirmed.withoutBackup())
-        assertFalse(displayed == confirmed.copy(arrive = "10:05").withoutBackup())
-        assertFalse(displayed == confirmed.copy(live = !journey.live).withoutBackup())
-    }
-
     @Test fun anotherAccountStartsWithNoListTime() = assertEquals(null, reopened(card, listMin = 20).withoutAccount().dayAt)
 
     @Test fun aNewAccountsDayIsWaitedFor() = assertEquals(Today.Waiting, UiState(paired = true).withoutAccount().today)

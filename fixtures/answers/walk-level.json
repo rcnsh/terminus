@@ -131,12 +131,6 @@
       "arriveStop": "09:30",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "R2",
-        "color": "#34a853",
-        "stop": "PGP",
-        "board": "~09:05"
-      },
       "why": null,
       "change": null,
       "title": "To UTown",
@@ -147,7 +141,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:30",
       "arriveWhere": "at UTown",
-      "backupText": "Or R2 at ~09:05 from PGP",
+      "backupText": null,
       "summary": "D2 09:21 at PGP"
     },
     "fromNus": true,
@@ -203,12 +197,6 @@
             "arriveStop": "09:30",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "R2",
-              "color": "#34a853",
-              "stop": "PGP",
-              "board": "~09:05"
-            },
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -219,7 +207,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:30",
             "arriveWhere": "at UTown",
-            "backupText": "Or R2 at ~09:05 from PGP",
+            "backupText": null,
             "summary": "D2 09:21 at PGP"
           }
         },
@@ -255,7 +243,6 @@
             "arriveStop": "~09:42",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -302,7 +289,6 @@
             "arriveStop": "~09:54",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -349,7 +335,6 @@
             "arriveStop": "~10:06",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -396,7 +381,6 @@
             "arriveStop": "~10:18",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -443,7 +427,6 @@
             "arriveStop": "~10:30",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To UTown",
@@ -460,8 +443,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": "Or R2 at ~09:05 from PGP"
+      "reset": null
     },
     "primaryDetail": "PGP · right here · UTown in ~31 min · walking 29 min",
     "title": "D2 · 09:21",

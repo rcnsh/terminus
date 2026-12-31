@@ -207,12 +207,6 @@
       "arriveStop": "~09:51",
       "slack": "7 min early",
       "live": false,
-      "backup": {
-        "svc": "R2",
-        "color": "#34a853",
-        "stop": "PGP",
-        "board": "09:06"
-      },
       "why": null,
       "change": null,
       "title": "To GEA1000 @ UTown · starts 10:00",
@@ -223,7 +217,7 @@
       "walkEndText": "2 min walk",
       "arriveText": "Arrive ~09:53 · 7 min early",
       "arriveWhere": "2 min walk from UTown",
-      "backupText": "Or go now: R2 at 09:06 from PGP",
+      "backupText": null,
       "summary": "arrive ~09:53 · R2 ~09:42 at PGP"
     },
     "reasons": [
@@ -286,7 +280,6 @@
             "arriveStop": "09:15",
             "slack": "43 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -333,7 +326,6 @@
             "arriveStop": "09:23",
             "slack": "35 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -380,7 +372,6 @@
             "arriveStop": "09:27",
             "slack": "31 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -427,7 +418,6 @@
             "arriveStop": "~09:35",
             "slack": "23 min early",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -474,7 +464,6 @@
             "arriveStop": "~09:39",
             "slack": "19 min early",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -521,7 +510,6 @@
             "arriveStop": "~09:47",
             "slack": "11 min early",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -564,12 +552,6 @@
             "arriveStop": "~09:51",
             "slack": "7 min early",
             "live": false,
-            "backup": {
-              "svc": "R2",
-              "color": "#34a853",
-              "stop": "PGP",
-              "board": "09:06"
-            },
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -580,7 +562,7 @@
             "walkEndText": "2 min walk",
             "arriveText": "Arrive ~09:53 · 7 min early",
             "arriveWhere": "2 min walk from UTown",
-            "backupText": "Or go now: R2 at 09:06 from PGP",
+            "backupText": null,
             "summary": "arrive ~09:53 · R2 ~09:42 at PGP"
           }
         },
@@ -616,7 +598,6 @@
             "arriveStop": "~09:59",
             "slack": "~1 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -663,7 +644,6 @@
             "arriveStop": "~10:03",
             "slack": "~5 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -710,7 +690,6 @@
             "arriveStop": "~10:11",
             "slack": "~13 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -757,7 +736,6 @@
             "arriveStop": "~10:15",
             "slack": "~17 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -774,8 +752,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": null
+      "reset": null
     },
     "title": "R2 · 09:06",
     "heading": "Next class · GEA1000 @ UTown",

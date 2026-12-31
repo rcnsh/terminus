@@ -107,8 +107,8 @@ func everyGoldenAnswerDecodes(name: String) throws {
     let leaves = try #require(shown.leaveAt)
     #expect(shown.leaveText(at: leaves) == L("Now"))
     #expect(compare.open(at: .distantFuture) == nil)
-    let backup = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("home-headway.json")))
-    #expect(backup.card?.compare?.open(at: .distantFuture)?.backup == "Or D2 at ~09:06 from UTown")
+    let alone = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("home-headway.json")))
+    #expect(alone.card?.compare == nil, "one bus and nothing to undo is no comparison")
 }
 
 @Test func aChoiceCanBeUndoneUnlessAnotherVisibleRowDoesIt() throws {
@@ -574,7 +574,7 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(j.walkText == "5 min walk")
     #expect(j.rideText == "10 min ride")
     #expect(j.arriveText == "Arrive ~09:51 · 9 min early")
-    #expect(j.backupText == "Or go now: R2 at 09:06 from PGP")
+    #expect(j.backupText == nil)
     #expect(j.bus?.svc == "R2")
     let odd = try goldenEdited("class-bus") { o in
         editCard(&o) { c in

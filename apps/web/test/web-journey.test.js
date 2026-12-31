@@ -32,7 +32,7 @@ const LINES = {
   rideText: (a, j) => J.rideText(j),
   arriveText: (a, j) => J.arrive(j),
   arriveWhere: (a, j) => J.arriveWhere(j),
-  backupText: (a, j) => J.backup(a, j),
+  backupText: (a, j) => J.backup(j),
 };
 
 const android = {
@@ -102,7 +102,7 @@ test("every line the server sent is shown as it is, even when it's nothing", () 
     const j = a.card.journey;
     for (const [key, show] of Object.entries(LINES)) {
       if (j[key] === undefined) continue;
-      assert.equal(show(a, j), key === 'backupText' && a.card.compare ? null : j[key], `${lang}/${name} ${key}`);
+      assert.equal(show(a, j), j[key], `${lang}/${name} ${key}`);
     }
     if (j.byText !== undefined && a.leave?.at)
       assert.equal(J.by(a, j, Date.parse(a.leave.at) - 60_000), j.byText, `${lang}/${name} byText`);

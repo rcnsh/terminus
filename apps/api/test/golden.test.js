@@ -512,7 +512,7 @@ for (const [name, [profile, path, opts = {}]] of Object.entries(CASES))
     });
   }
 
-test('comparing the backup keeps the original crossing directions in the spoken recommendation', async () => {
+test('a comparison keeps the original crossing directions in the spoken recommendation', async () => {
   const [profile, path, opts] = CASES['cross-road'];
   for (const [lang, crossing] of [
     ['en', 'cross the road'],

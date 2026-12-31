@@ -141,12 +141,6 @@
       "arriveStop": "约 09:34",
       "slack": null,
       "live": false,
-      "backup": {
-        "svc": "P",
-        "color": "#8a939c",
-        "stop": "Opp UHC",
-        "board": "约 09:11"
-      },
       "why": null,
       "change": null,
       "title": "去 College Gr",
@@ -157,7 +151,7 @@
       "walkEndText": null,
       "arriveText": "约 09:34 到达",
       "arriveWhere": "在 College Gr",
-      "backupText": "或在 Opp UHC 搭约 09:11 的 P",
+      "backupText": null,
       "summary": "在 IT 搭约 09:04 的 151 ($)"
     },
     "reasons": [
@@ -213,12 +207,6 @@
             "arriveStop": "约 09:34",
             "slack": null,
             "live": false,
-            "backup": {
-              "svc": "P",
-              "color": "#8a939c",
-              "stop": "Opp UHC",
-              "board": "约 09:11"
-            },
             "why": null,
             "change": null,
             "title": "去 College Gr",
@@ -229,7 +217,7 @@
             "walkEndText": null,
             "arriveText": "约 09:34 到达",
             "arriveWhere": "在 College Gr",
-            "backupText": "或在 Opp UHC 搭约 09:11 的 P",
+            "backupText": null,
             "summary": "在 IT 搭约 09:04 的 151 ($)"
           }
         },
@@ -266,7 +254,6 @@
             "arriveStop": "约 09:48",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 College Gr",
@@ -314,7 +301,6 @@
             "arriveStop": "约 10:02",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 College Gr",
@@ -362,7 +348,6 @@
             "arriveStop": "约 10:16",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 College Gr",
@@ -410,7 +395,6 @@
             "arriveStop": "约 10:30",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 College Gr",
@@ -427,8 +411,7 @@
         }
       ],
       "choice": null,
-      "reset": null,
-      "backup": "或在 Opp UHC 搭约 09:11 的 P"
+      "reset": null
     },
     "primaryDetail": "IT · 就在这里 · 约 34 分钟到 College Gr · 拥挤程度：低 · 公共巴士 · 估计",
     "title": "151 · 约 09:04",

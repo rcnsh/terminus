@@ -92,9 +92,8 @@ struct Compare: Decodable, Hashable, Sendable {
     private(set) var rows: [BusRow]
     let choice: String?
     let reset: String?
-    let backup: String?
 
-    enum CodingKeys: String, CodingKey { case trip, rows, choice, reset, backup }
+    enum CodingKeys: String, CodingKey { case trip, rows, choice, reset }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -102,7 +101,6 @@ struct Compare: Decodable, Hashable, Sendable {
         rows = c.lenientList(BusRow.self, forKey: .rows) ?? []
         choice = c.string(.choice)
         reset = c.string(.reset)
-        backup = c.string(.backup)
         guard rows.filter(\.selected).count == 1 else {
             throw DecodingError.dataCorruptedError(forKey: .rows, in: c, debugDescription: "one bus is the one shown")
         }
@@ -111,7 +109,7 @@ struct Compare: Decodable, Hashable, Sendable {
     func open(at now: Date) -> Compare? {
         var left = self
         left.rows = rows.filter { $0.isOpen(at: now) }
-        return left.rows.count > 1 || reset != nil || backup != nil ? left : nil
+        return left.rows.count > 1 || reset != nil ? left : nil
     }
 
     var offeredReset: String? { rows.contains { $0.recommended && !$0.selected } ? nil : reset }
@@ -209,9 +207,6 @@ struct BusRows: View {
                     .disabled(busy)
                     .padding(.top, 6)
                     .accessibilityIdentifier("recommendedBus")
-            }
-            if let backup = compare.backup {
-                Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -66,9 +66,8 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
                 }
             }
         }
-    val face = if (answer.card?.compare != null) journey.withoutBackup() else journey
     Steps(
-        face,
+        journey,
         now,
         KeptCard.standing(answer, now).live(journey),
         JourneyText.leaveIn(answer, journey, now),
@@ -80,8 +79,6 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
         lead,
     )
 }
-
-internal fun Journey.withoutBackup(): Journey = copy(backup = null, text = text.copy(backup = null))
 
 @Composable
 private fun JourneyTiming(timing: String, late: Boolean, status: Int?, crowd: String?) {
