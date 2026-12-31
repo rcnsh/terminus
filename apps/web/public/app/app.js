@@ -63,6 +63,7 @@ import {
   stillAsking,
   whileOn,
 } from '/account/active-account.js';
+import { keepChoice, keepLink, stepTo } from '/account/choice.js';
 import { Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, useRedrawAt } from '/account/preview.js';
 import { isStale, midnightAfter } from '/account/freshness.js';
 import { JourneySkeleton, named } from '/account/journey.js';
@@ -179,7 +180,9 @@ const current = keepNow({
       if (!isConfirmed()) askWho().catch(() => {});
       for (const metric of CARD_WAITS) dropTiming(metric);
     },
-    fresh() {
+    fresh(data, asked) {
+      wire.fresh();
+      choice.heard(data, asked);
       endTiming('launch_fresh_card');
       endTiming('onboarding_first_card');
       hasFreshCard = true;
@@ -194,6 +197,9 @@ const current = keepNow({
   },
 });
 const { to: target, card, updated, finding, banner, day, dayAt, side } = current;
+const wire = keepLink();
+const choice = keepChoice({ send: sendChoice, readBack: () => current.readBack(choiceFor), stamp, unread: wire.old });
+const picks = { ...choice, link: wire.link };
 const refresh = () => current.refresh();
 let hasFreshCard = false;
 const undo = store(null);
@@ -758,6 +764,7 @@ onAccountDropped(() => {
   undo.set(null);
   dropUntrue();
   closeSearch();
+  choice.dropped();
   current.dropped();
   meAsked = null;
   nearbyAsked++;
@@ -806,6 +813,17 @@ async function answered(asked, action = null) {
   if (!one && outcome === 'failed') return asked;
   if (outcome === 'failed') sayLost(one);
   if (one || outcome === 'taken') refresh();
+}
+
+let choiceFor = PLAN;
+async function sendChoice(one) {
+  const [from, dest, account] = [stamp(), target.get(), accountNow()];
+  choiceFor = dest;
+  const data = await stepTo(one, await placeKnown());
+  if (!isAccountNow(account)) throw movedOn({ isOtherAccount: true });
+  if (!isAdjusted(dest)) current.took(dest, { data, from, owner: accountNamed() });
+  refresh();
+  return data;
 }
 
 const UNDO_MS = 20_000;
@@ -1506,7 +1524,7 @@ function CardArea() {
   useSkyFromBars(!a && !c.offline && Boolean(c.loading));
   useNowSky(useSkyPhase());
   const body = a
-    ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} placeOf=${placeKnown} />`
+    ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} picks=${picks} />`
     : c.offline && !isOldOffline(c, today())
       ? html`<${InSky} sky><${OfflineCard} ...${offline} /><//>`
       : c.loading

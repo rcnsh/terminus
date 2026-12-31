@@ -327,7 +327,7 @@ struct NowGround: View {
 
     @ViewBuilder private func comparison(_ a: NextAnswer) -> some View {
         if let list = a.card?.compare?.open(at: now) {
-            CompareButton(choice: list.choice) { compare(a.comparisonKey) }.disabled(app.signalling)
+            CompareButton(compare: list, busy: app.signalling, choice: app.choice) { compare(a.comparisonKey) }
         }
     }
 }

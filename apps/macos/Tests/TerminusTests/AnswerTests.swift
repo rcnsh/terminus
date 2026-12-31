@@ -125,13 +125,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     #expect(onFoot.contains { $0.text == "D1 would be 13 min" })
 }
 
-@Test func aTappedBusIsMarkedInPlaceOfTheSelectedOne() throws {
-    let compare = try #require(try golden("class-bus").card?.compare)
-    let tapped = try #require(compare.rows.first { !$0.selected })
-    #expect(compare.rows.filter { BusRows.marks($0, picked: nil) } == compare.rows.filter(\.selected))
-    #expect(compare.rows.filter { BusRows.marks($0, picked: tapped.id) } == [tapped])
-}
-
 @Test func aChoiceCanBeUndoneUnlessAnotherVisibleRowDoesIt() throws {
     let chosen = { (own: Bool, other: Bool) in
         try goldenEdited("class-bus") { json in

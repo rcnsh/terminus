@@ -22,6 +22,7 @@ export interface Choices {
   shown: string | null;
   recommended: string | null;
   headline?: string | null;
+  chosen?: StepTarget | null;
 }
 
 export const latestArrival = (classAt: number) => classAt + STEP.lateMaxS * 1000;
@@ -55,7 +56,7 @@ export function stepsPastLeave(
   if (!rows.length && !moved) return none;
   return {
     steps: { trip: step.trip, earlier: null, later: targetOf(rows[0]), moved },
-    choices: { ...fresh, rows, shown: null, recommended: moved ? (fresh?.recommended ?? null) : null },
+    choices: { ...fresh, rows, shown: null, recommended: moved ? (fresh?.recommended ?? null) : null, chosen: moved ? step.target : null },
   };
 }
 
@@ -133,6 +134,7 @@ export function stepFrom(f: StepInput): Stepped {
       rows: withRow([...run(earlier, from, earlierThan).reverse(), from, ...run(later, from, laterThan)], shown),
       shown: shown.bus,
       recommended: recommended?.bus ?? null,
+      chosen: selected ? f.target! : null,
     },
     selected,
   };

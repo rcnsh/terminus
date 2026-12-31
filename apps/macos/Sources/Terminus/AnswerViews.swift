@@ -14,7 +14,10 @@ struct AnswerDetail: View {
     var undoShownFor: String? = nil
     var old = false
     var onAction: (CardAction) -> Void = { _ in }
+    var choice: BusChoice? = nil
+    var saved: SavedTimes? = nil
     var onChoose: (StepTarget?, String) -> Void = { _, _ in }
+    var onForget: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -52,9 +55,14 @@ struct AnswerDetail: View {
                 }
                 if !old, !a.isFree, let compare = a.card?.compare?.open(at: now) {
                     let expanded = comparing == a.comparisonKey
-                    CompareButton(choice: compare.choice, expanded: expanded) { comparing = expanded ? nil : a.comparisonKey }
+                    let mine = choice?.trip == compare.trip ? choice : nil
+                    CompareButton(compare: compare, busy: busy, choice: mine, expanded: expanded) {
+                        comparing = expanded ? nil : a.comparisonKey
+                        if expanded { onForget() }
+                    }
                     if expanded {
-                        BusRows(compare: compare, now: now, busy: busy) { to in
+                        if let saved { SavedTimesNote(saved: saved, compare: compare, choice: mine) }
+                        BusRows(compare: compare, now: now, busy: busy, choice: mine, saved: saved) { to in
                             if let trip = compare.trip { onChoose(to, trip) }
                         }
                     }

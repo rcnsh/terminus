@@ -78,13 +78,6 @@ import sh.rcn.terminus.widget.WidgetModes
 import sh.rcn.terminus.widget.forgetWidgets
 import sh.rcn.terminus.widget.redrawWidgets
 
-data class PendingBus(val target: Target, val trip: String, val row: BusRow)
-
-data class Sending(val bus: PendingBus? = null) {
-    fun busFor(target: Target, answer: NextAnswer?): BusRow? =
-        bus?.takeIf { it.target == target && it.trip == answer?.card?.compare?.trip }?.row
-}
-
 data class UiState(
     val paired: Boolean = false,
     val generation: Int = 0,
@@ -355,8 +348,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val state: StateFlow<UiState> = _state
 
-    private val _sending = MutableStateFlow<Sending?>(null)
-    val sending: StateFlow<Sending?> = _sending
+    private val _sending = MutableStateFlow(false)
+    val sending: StateFlow<Boolean> = _sending
+
+    private val _choice = MutableStateFlow<BusChoice?>(null)
+    val choice: StateFlow<BusChoice?> = _choice
+
+    private val wire = LinkWatch(app)
+    val link: StateFlow<Link> = wire.link
+
+    override fun onCleared() = wire.stop()
 
     private val fixes =
         object : Fixes {
@@ -691,7 +692,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         doubted.clear()
         dropSecondAsks()
         _state.update { it.copy(loading = false, nearbyLoading = false, reportSending = false) }
-        _sending.value = null
+        _sending.value = false
+        _choice.value = null
     }
 
     private suspend fun rejected(e: ApiError, token: String): Boolean = e.status == 401 && Session.rejected(getApplication(), token)
@@ -727,12 +729,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     removeFromToday(it)
                     return
                 }
-        if (_sending.value != null) return
+        if (_sending.value) return
         val place = place(action, token)
         if (action.id == "reset") _state.update { it.withoutFailure(action.trip) }
-        send(token, Target.Plan, taken = { took(action, place, token) }, fails = { stillMatters(place, token) }) { api, _ ->
-            api.signal(action.id, action.trip)
-        }
+        send(token, taken = { took(action, place, token) }, fails = { stillMatters(place, token) }) { it.signal(action.id, action.trip) }
     }
 
     private fun place(action: CardAction, token: String): Int? {
@@ -758,71 +758,135 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun choose(trip: String, row: BusRow?) {
         val token = store.token ?: return
-        if (_sending.value != null) return
         val target = _state.value.target
-        val waiting = _state.value.answer?.card?.phase == "waiting"
-        val drawn = row?.takeIf { !waiting && it.leaveAtMs != null && it.leaveAtMs > ServerClock.now() }
-        send(token, target, bus = drawn?.let { PendingBus(target, trip, it) }) { api, _ -> api.step(trip, row?.to, fixes.known()) }
-    }
-
-    private fun send(
-        token: String,
-        target: Target,
-        bus: PendingBus? = null,
-        taken: () -> Unit = {},
-        fails: () -> Boolean = { true },
-        call: suspend (Api, Application) -> org.json.JSONObject,
-    ) {
-        if (_sending.value != null) return
+        if (_sending.value || SavedTimes.of(link.value, _state.value.answer, _state.value.error) != null) return
         dropSecondAsks()
         val press = order.asked()
         val lang = L.header()
-        _sending.value = Sending(bus)
+        val place = fixes.known()
+        val one = BusChoice(target, trip, row?.to)
+        _choice.value = one
+        _sending.value = true
+        viewModelScope.launch(account) {
+            val api = Api(token, hour12 = hour12(getApplication()))
+            try {
+                val json = api.step(trip, row?.to, place)
+                val said = NextAnswer.parse(json)
+                pressed(json, target, token, press, lang)
+                _choice.value = one.judged(said)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ApiError && rejected(e, token)) return@launch
+                if (e is ApiError && e.status < 500) _choice.value = one.copy(state = BusChoice.State.Failed(e.message))
+                else {
+                    _choice.value = one.copy(state = BusChoice.State.Checking)
+                    _choice.value = readBack(one, token, place)
+                }
+            }
+            _sending.value = false
+        }
+    }
+
+    private suspend fun readBack(one: BusChoice, token: String, place: Fix?): BusChoice? {
+        val ctx = getApplication<Application>()
+        val ask = order.asked()
+        val askedAtMs = System.currentTimeMillis()
+        try {
+            val json = Api(token, fast = true, hour12 = hour12(ctx)).nextJson(one.target, place?.lat, place?.lon, place?.accM)
+            val judged = one.judged(NextAnswer.parse(json))
+            if (order.askTakes(one.target, ask)) {
+                wire.fresh()
+                if (one.target == Target.Plan) applyPlan(ctx, json, token, askedAtMs) else showOther(json, one.target)
+            }
+            if (judged == null) choiceTaken(json, one.target, token)
+            return judged
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiError && rejected(e, token)) return null
+            keepFailure(one.target, token, ask, askedAtMs)
+            val said = if (e is ApiError) e.message else L.s(R.string.offline)
+            _state.update { if (order.isOld(one.target, ask)) it else it.refreshFailed(one.target).copy(error = said) }
+            return one.copy(state = BusChoice.State.Unsure(order.asked()))
+        }
+    }
+
+    fun forgetChoice() = _choice.update { it?.takeIf(BusChoice::sending) }
+
+    private fun heard(target: Target, ask: Int, answer: NextAnswer) {
+        wire.fresh()
+        _choice.update { it?.heard(target, ask, answer) }
+    }
+
+    private fun showOther(json: org.json.JSONObject, target: Target) {
+        val now = System.currentTimeMillis()
+        val answer = NextAnswer.parse(json)
+        answeredAt[target] = now
+        _state.update {
+            it.copy(
+                answers = it.answers + (target to answer),
+                rawAnswers = it.rawAnswers + (target to json.toString()),
+                fetchedAt = now,
+                error = null,
+            )
+        }
+    }
+
+    private fun choiceTaken(json: org.json.JSONObject, target: Target, token: String) {
+        if (target == Target.Plan) newList()
+        redrawLater(getApplication()) { if (target != Target.Plan) WidgetModes.applyChoice(getApplication(), target, token, json) }
+    }
+
+    private fun pressed(json: org.json.JSONObject, target: Target, token: String, press: Int, lang: String) {
+        val ctx = getApplication<Application>()
+        val now = System.currentTimeMillis()
+        val plan = target == Target.Plan
+        if (!order.pressTakes(target, press)) {
+            askPlan(token)
+            return newList()
+        }
+        if (plan) {
+            val answer = store.saveAnswer(json, now, sentWith = token) ?: return
+            Refresher.scheduleNext(ctx, answer, now)
+            answeredAt[target] = now
+            _state.update {
+                it.copy(
+                    answers = it.answers + (target to answer),
+                    rawAnswers = it.rawAnswers + (target to json.toString()),
+                    fetchedAt = now,
+                )
+            }
+        } else showOther(json, target)
+        if (lang != L.header()) if (plan) askPlan(token) else load(restart = true, waiting = false)
+        if (plan || lang == L.header()) choiceTaken(json, target, token) else redrawLater(ctx)
+    }
+
+    private fun send(token: String, taken: () -> Unit, fails: () -> Boolean, call: suspend (Api) -> org.json.JSONObject) {
+        dropSecondAsks()
+        val press = order.asked()
+        val lang = L.header()
+        _sending.value = true
         _state.update { it.copy(error = null) }
         viewModelScope.launch(account) {
-            val ctx = getApplication<Application>()
             try {
-                val json = onceTaken(taken) { call(Api(token, hour12 = hour12(ctx)), ctx) }
-                val now = System.currentTimeMillis()
-                val plan = target == Target.Plan
-                if (!order.pressTakes(target, press)) {
-                    _sending.value = null
-                    askPlan(token)
-                    return@launch newList()
-                }
-                val answer =
-                    (if (plan) store.saveAnswer(json, now, sentWith = token) else NextAnswer.parse(json))
-                        ?: run {
-                            _sending.value = null
-                            return@launch
-                        }
-                if (plan) Refresher.scheduleNext(ctx, answer, now)
-                answeredAt[target] = now
-                _state.update {
-                    it.copy(
-                        answers = it.answers + (target to answer),
-                        rawAnswers = it.rawAnswers + (target to json.toString()),
-                        fetchedAt = now,
-                    )
-                }
-                _sending.value = null
-                if (lang != L.header()) if (plan) askPlan(token) else load(restart = true, waiting = false)
-                if (plan) newList()
-                redrawLater(ctx) { if (!plan && lang == L.header()) WidgetModes.applyChoice(ctx, target, token, json) }
+                val json = onceTaken(taken) { call(Api(token, hour12 = hour12(getApplication()))) }
+                pressed(json, Target.Plan, token, press, lang)
+                _sending.value = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
                 if (rejected(e, token)) return@launch
                 val matters = fails()
                 _state.update { it.copy(error = e.message.takeIf { matters }) }
-                _sending.value = null
+                _sending.value = false
             } catch (e: ParseError) {
                 _state.update { it.copy(error = L.s(R.string.unexpected_answer)) }
-                _sending.value = null
+                _sending.value = false
             } catch (e: Exception) {
                 val matters = fails()
                 _state.update { it.copy(error = if (matters) L.s(R.string.offline) else null) }
-                _sending.value = null
+                _sending.value = false
             }
         }
     }
@@ -1001,8 +1065,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val askedAtMs = System.currentTimeMillis()
             try {
                 val json = Api(token, hour12 = hour12(ctx)).nextJson(Target.Plan, at?.lat, at?.lon, at?.accM)
-                if (order.askTakes(Target.Plan, ask)) applyPlan(ctx, json, token, askedAtMs)
-                else if (order.askedDuringPress(Target.Plan, ask)) askPlan(token)
+                if (order.askTakes(Target.Plan, ask)) {
+                    applyPlan(ctx, json, token, askedAtMs)
+                    heard(Target.Plan, ask, NextAnswer.parse(json))
+                } else if (order.askedDuringPress(Target.Plan, ask)) askPlan(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1221,6 +1287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     updateRequired = false,
                 )
             }
+            heard(s.target, ask, answer)
             if (plan) redrawLater(ctx)
             return true
         } catch (e: CancellationException) {

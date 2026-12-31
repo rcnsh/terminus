@@ -288,7 +288,12 @@ body.app .add-form { scroll-margin-bottom: calc(var(--tabbar-h) + env(safe-area-
 .bus-heads span:last-child { text-align: right; }
 .buses > .detail { padding: 0 10px; }
 .bus-row { width: 100%; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
-.bus-row:hover { background: var(--surface-2); }
+.bus-row:not([aria-disabled="true"]):hover { background: var(--surface-2); }
+.buses [aria-disabled="true"] { cursor: default; }
+.buses .btn[aria-disabled="true"] { opacity: 0.55; }
+.bus-row.tried { box-shadow: inset 0 0 0 2px var(--accent); }
+.choice-note { margin: 6px 10px 10px; font-size: 0.9rem; font-weight: 600; line-height: 1.4; color: var(--bad); }
+.saved-times { display: grid; gap: 2px; margin-bottom: 8px; padding: 12px 14px; border-radius: 14px; background: var(--chosen); font-size: 0.9rem; line-height: 1.4; }
 .bus-row[aria-pressed="true"] { background: var(--chosen); cursor: default; }
 .bus-row > span { display: grid; align-content: start; justify-items: start; gap: 2px; min-width: 0; }
 .bus-row > span:nth-of-type(3) { justify-items: end; text-align: right; }

@@ -387,7 +387,7 @@ data class WalkTo(val name: String, val lat: Double, val lon: Double) {
     fun mapsUri(): android.net.Uri = "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking".toUri()
 }
 
-data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String?, val reset: String?) {
+data class Compare(val trip: String?, val rows: List<BusRow>, val chosen: StepTarget?, val choice: String?, val reset: String?) {
     val shown: BusRow
         get() = rows.first { it.selected }
 
@@ -407,6 +407,7 @@ data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String
             return Compare(
                     o.optStringOrNull("trip"),
                     (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { lenient { BusRow.parse(it) } } },
+                    o.optJSONObject("chosen")?.let(StepTarget::parse),
                     o.optStringOrNull("choice"),
                     o.optStringOrNull("reset"),
                 )
@@ -422,7 +423,6 @@ data class BusRow(
     val recommended: Boolean,
     val leaveAtMs: Long?,
     val late: Boolean,
-    val stale: Boolean,
     val onward: String?,
     val journey: Journey,
 ) {
@@ -437,7 +437,6 @@ data class BusRow(
                     o.optBoolean("recommended", false),
                     o.optStringOrNull("leaveAt")?.let(::parseInstant),
                     o.optBoolean("late", false),
-                    o.optBoolean("stale", false),
                     o.optStringOrNull("onward"),
                     journey,
                 )
@@ -446,12 +445,15 @@ data class BusRow(
     }
 }
 
-data class StepTarget(val svc: String, val stop: String, val json: String) {
+data class StepTarget(val svc: String, val stop: String, val boardMs: Long, val json: String) {
     companion object {
+        fun same(a: StepTarget?, b: StepTarget?): Boolean = a?.svc == b?.svc && a?.stop == b?.stop && a?.boardMs == b?.boardMs
+
         fun parse(o: JSONObject): StepTarget? =
             StepTarget(
                 o.optStringOrNull("svc") ?: return null,
                 o.optStringOrNull("stop") ?: return null,
+                o.optStringOrNull("board")?.let(::parseInstant) ?: return null,
                 o.toString(),
             )
     }

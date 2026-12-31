@@ -87,6 +87,34 @@ test('the list draws every bus from the journey its choice then shows, and looki
   }
 });
 
+test('a card read back after a lost reply says which choice is in force, as it was sent', async () => {
+  const { phone, mac, next, step } = await setup();
+  const a = await next(phone);
+  const { trip, chosen } = a.card.compare;
+  assert.equal(chosen, null);
+  const [early, late] = [sides(a).earlier.at(-1).to, sides(a).later[0].to];
+  await step(phone, trip, late);
+  for (const who of [phone, mac]) assert.deepEqual((await next(who)).card.compare.chosen, late);
+  await step(mac, trip, early);
+  assert.deepEqual((await next(phone)).card.compare.chosen, early, 'another device chose since');
+  await step(phone, trip, null);
+  assert.equal((await next(mac)).card.compare.chosen, null);
+});
+
+test('a choice is still the one that was sent once its bus runs later or is the recommended one', async () => {
+  const bus = (minutes) => [{ name: 'D2', arrivalTime: String(minutes), nextArrivalTime: String(minutes + 12) }];
+  const feed = { PGP: bus(20) };
+  const { phone, next, step } = await setup(PROFILE, feed);
+  const a = await next(phone);
+  const { to } = [...sides(a).earlier, ...sides(a).later][0];
+  const picked = await (await step(phone, a.card.compare.trip, to)).json();
+  assert.deepEqual(picked.card.compare.chosen, to);
+  const own = targetOf(a.leave);
+  const best = await (await step(phone, a.card.compare.trip, own)).json();
+  assert.equal(shown(best).to, null);
+  assert.deepEqual(best.card.compare.chosen, own);
+});
+
 test('a stale row carries its own status even on a live card', async () => {
   const { phone, next } = await setup();
   const answer = await next(phone);
@@ -132,7 +160,7 @@ test('a comparison names no bus outside its rows', async () => {
   clock(ms('2026-08-26T22:00:00Z'));
   const { card } = await next(phone);
   assert.equal(card.compare.rows[0].journey.bus.svc, 'D2');
-  assert.deepEqual(Object.keys(card.compare).sort(), ['backup', 'choice', 'reset', 'rows', 'trip']);
+  assert.deepEqual(Object.keys(card.compare).sort(), ['backup', 'choice', 'chosen', 'reset', 'rows', 'trip']);
   assert.equal(card.journey.backupText, null);
   assert.equal(card.journey.backup, null);
 });
@@ -484,7 +512,10 @@ test("a plan kept past its leave-by offers the answer's bus as the later one, un
   assert.equal(past({ ...hour, at: iso(T + 60 * MIN + 1000) }), null);
   assert.equal(stepsPastLeave(plan, undefined, step, T + MIN, null).steps, null, 'a walk: none');
   const chosen = { trip: 'k', target: targetOf(leaveOf(plan)) };
-  const back = { steps: { trip: 'k', earlier: null, later: null, moved: true }, choices: { rows: [], shown: null, recommended: null } };
+  const back = {
+    steps: { trip: 'k', earlier: null, later: null, moved: true },
+    choices: { rows: [], shown: null, recommended: null, chosen: chosen.target },
+  };
   assert.deepEqual(stepsPastLeave(plan, undefined, chosen, T + MIN, null), back, 'a walk instead of a chosen bus: the way back');
   assert.deepEqual(stepsPastLeave(plan, undefined, chosen, T - MIN, null), back, 'a chosen bus is one before its leave-by too');
   const { leave: _leave, ...boarding } = plan;

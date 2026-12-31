@@ -82,7 +82,8 @@ struct Main: View {
                         failed: model.searchError ?? model.answerError ?? model.error,
                         undoShownFor: model.removed?.key,
                         old: model.isOld(answer, at: model.clock),
-                        onAction: model.signal, onChoose: { model.choose($0, trip: $1) }
+                        onAction: model.signal, choice: model.choice, saved: model.savedTimes,
+                        onChoose: { model.choose($0, trip: $1) }, onForget: model.forgetChoice
                     ).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }

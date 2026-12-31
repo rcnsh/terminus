@@ -130,7 +130,7 @@ export function keepNow({ ask, place, clock, page, on }) {
       fetchedAt = clock.now();
       fetchedFor = seenKey(dest);
       atMarks(data);
-      on.fresh();
+      on.fresh(data, asked);
     } else on.old();
     updated.set(updatedAt(cached === null ? clock.serverNow() : onServerClock(cached)));
     on.places(data);
@@ -391,6 +391,15 @@ export function keepNow({ ask, place, clock, page, on }) {
     if (key === seenKey(to.get())) card.set({ a: data });
   }
 
+  async function readBack(dest) {
+    const mine = ++generation;
+    stopFollowing();
+    const next = await askNext(dest, await place.soon());
+    if (next.cached !== null) throw new Error('only a kept card');
+    if (mine === generation && dest === to.get()) showAnswer(dest, next);
+    return next.data;
+  }
+
   return {
     to: view(to),
     card: view(card),
@@ -422,6 +431,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     },
     pressing: stopFollowing,
     took,
+    readBack,
     async pressedElsewhere() {
       const dest = to.get();
       const shown = seen.get(seenKey(dest));

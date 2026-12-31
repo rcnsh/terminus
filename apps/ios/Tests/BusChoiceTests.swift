@@ -1,0 +1,177 @@
+import XCTest
+
+@testable import Terminus
+
+@MainActor final class BusChoiceTests: XCTestCase {
+    private let step = "POST /api/me/step"
+    private let app = AppModel.shared
+
+    override func setUp() async throws {
+        app.clearLocal()
+        FakeServer.start(FakeServer.account)
+        FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
+        await FakeServer.untilNowIsUp { app.signedIn(token: "test-token") }
+        await FakeServer.quiet()
+        FakeServer.forget()
+    }
+
+    override func tearDown() async throws {
+        for line in [step, FakeServer.next] {
+            FakeServer.fail(line, nil)
+            FakeServer.release(line)
+        }
+        app.linkChanged(isUp: true)
+        await FakeServer.signOut()
+    }
+
+    private func card(_ chosen: Int?) throws -> String {
+        let file = fixtures.appendingPathComponent("answers/class-bus.json")
+        var o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var card = try XCTUnwrap(o["card"] as? [String: Any])
+        var compare = try XCTUnwrap(card["compare"] as? [String: Any])
+        var rows = try XCTUnwrap(compare["rows"] as? [[String: Any]])
+        if let chosen {
+            for i in rows.indices { rows[i]["selected"] = i == chosen }
+            compare["chosen"] = rows[chosen]["to"]
+        }
+        compare["rows"] = rows
+        card["compare"] = compare
+        o["card"] = card
+        return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
+    }
+
+    private var list: Compare? { app.plan?.card?.compare }
+    private var selected: Int? { list?.rows.firstIndex(where: \.selected) }
+
+    private func tap(_ row: Int?) throws {
+        let list = try XCTUnwrap(list)
+        app.choose(row.map { list.rows[$0].to } ?? nil, trip: try XCTUnwrap(list.trip))
+    }
+
+    private func settled() async { await FakeServer.until("settled") { !app.signalling } }
+
+    private func lost(_ row: Int, savedAs chosen: Int?) async throws {
+        FakeServer.fail(step, .networkConnectionLost)
+        FakeServer.reply(FakeServer.next, .init(body: try card(chosen)))
+        try tap(row)
+        await settled()
+    }
+
+    func testAChoiceStaysOnTheServersBusUntilItAnswers() async throws {
+        FakeServer.reply(step, .init(body: try card(0)))
+        FakeServer.hold(step)
+        try tap(0)
+        XCTAssertEqual(app.choice?.state, .saving)
+        XCTAssertNil(list?.chosen)
+        XCTAssertEqual(app.choice?.row(in: try XCTUnwrap(list).rows), list?.rows[0])
+        await FakeServer.until("sent") { FakeServer.waiting(step) == 1 }
+        try tap(1)
+        FakeServer.release(step)
+        await settled()
+        XCTAssertNil(app.choice)
+        XCTAssertEqual(selected, 0)
+        XCTAssertEqual(FakeServer.asked(step).count, 1, "a second tap is not sent")
+        XCTAssertTrue(FakeServer.asked(FakeServer.next).isEmpty, "nothing is read back")
+    }
+
+    func testALostReplyToASavedChoiceIsShownAsSaved() async throws {
+        try await lost(0, savedAs: 0)
+        XCTAssertNil(app.choice)
+        XCTAssertEqual(selected, 0)
+        XCTAssertEqual(FakeServer.asked(step).count, 1)
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 1)
+    }
+
+    func testAServerErrorIsReadBackToo() async throws {
+        FakeServer.reply(step, .init(status: 500, body: "{}"))
+        FakeServer.reply(FakeServer.next, .init(body: try card(0)))
+        try tap(0)
+        await settled()
+        XCTAssertNil(app.choice)
+        XCTAssertEqual(selected, 0)
+    }
+
+    func testALostChoiceNamesTheBusStillSelected() async throws {
+        try await lost(0, savedAs: nil)
+        XCTAssertEqual(app.choice?.state, .failed(nil))
+        XCTAssertEqual(app.choice?.said(over: list), "Couldn't change buses. D2 at 9:38 is selected.")
+        XCTAssertNil(app.error)
+        app.forgetChoice()
+        XCTAssertNil(app.choice)
+    }
+
+    func testAChoiceMadeElsewhereMeanwhileIsTheOneNamed() async throws {
+        try await lost(0, savedAs: 1)
+        XCTAssertEqual(app.choice?.state, .failed(nil))
+        XCTAssertEqual(selected, 1)
+    }
+
+    func testARefusalSaysWhyAndIsNotReadBack() async throws {
+        FakeServer.reply(step, .init(status: 409, body: #"{"error":"That bus has gone"}"#))
+        try tap(0)
+        await settled()
+        XCTAssertEqual(app.choice?.state, .failed("That bus has gone."))
+        XCTAssertNil(app.error)
+        XCTAssertTrue(FakeServer.asked(FakeServer.next).isEmpty)
+    }
+
+    func testAChoiceThatCannotBeReadBackIsUnconfirmedUntilALaterCard() async throws {
+        for saved in [0, nil] {
+            FakeServer.fail(step, .timedOut)
+            FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+            try tap(0)
+            await settled()
+            XCTAssertEqual(app.choice?.isUnsure, true)
+            XCTAssertEqual(app.savedTimes, .offline)
+            let sent = FakeServer.asked(step).count
+            try tap(1)
+            XCTAssertFalse(app.signalling, "nothing is chosen from saved times")
+            FakeServer.fail(FakeServer.next, nil)
+            FakeServer.fail(step, nil)
+            FakeServer.reply(FakeServer.next, .init(body: try card(saved)))
+            await app.load(restart: true)
+            XCTAssertEqual(app.choice?.state, saved == nil ? .failed(nil) : nil)
+            XCTAssertNil(app.savedTimes)
+            XCTAssertEqual(FakeServer.asked(step).count, sent, "a choice is never sent again")
+            app.forgetChoice()
+            FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
+            await app.load(restart: true)
+        }
+    }
+
+    func testNothingIsSentOfflineNorWhenTheConnectionReturns() async throws {
+        app.linkChanged(isUp: false)
+        XCTAssertEqual(app.savedTimes, .offline)
+        try tap(0)
+        XCTAssertNil(app.choice)
+        FakeServer.hold(FakeServer.next)
+        app.linkChanged(isUp: true)
+        XCTAssertEqual(app.savedTimes, .old, "until the times are fresh")
+        await FakeServer.until("asked again") { FakeServer.waiting(FakeServer.next) == 1 }
+        FakeServer.release(FakeServer.next)
+        await FakeServer.until("fresh") { app.savedTimes == nil }
+        XCTAssertTrue(FakeServer.asked(step).isEmpty)
+    }
+
+    func testACardAskedForBeforeTheChoiceDoesNotReplaceItsReply() async throws {
+        FakeServer.hold(FakeServer.next)
+        let old = Task { await app.load(restart: true) }
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 }
+        FakeServer.reply(step, .init(body: try card(0)))
+        try tap(0)
+        await settled()
+        FakeServer.release(FakeServer.next)
+        await old.value
+        XCTAssertEqual(selected, 0)
+        XCTAssertNil(app.choice)
+    }
+
+    func testSigningOutDropsAChoiceBeingSaved() async throws {
+        FakeServer.hold(step)
+        try tap(0)
+        await FakeServer.until("sent") { FakeServer.waiting(step) == 1 }
+        app.clearLocal()
+        XCTAssertNil(app.choice)
+        XCTAssertFalse(app.signalling)
+    }
+}

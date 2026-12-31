@@ -581,6 +581,8 @@ final class AppModel {
     }
 
     var signalling = false
+    private(set) var choice: BusChoice?
+    var savedTimes: SavedTimes? { .of(link, refreshFailed: shown?.refreshFailed ?? false, error: error) }
 
     func removeFromToday(_ item: DayPlan.Item) {
         guard day?.items.contains(where: { $0.key == item.key }) == true, let token = sameToken(),
@@ -636,31 +638,64 @@ final class AppModel {
     }
 
     func choose(_ to: StepTarget?, trip: String) {
-        guard !signalling, let token = sameToken() else { return }
+        guard !signalling, savedTimes == nil, let token = sameToken() else { return }
         signalling = true
         dropSecond()
-        let (t, here) = (target, Here(locator.useKnown()))
-        let step = { (api: Api) in try await api.step(trip: trip, to: to, lat: here.lat, lon: here.lon, acc: here.acc) }
+        let (t, here, gen, api) = (target, Here(locator.useKnown()), session, Api(token: token))
+        let one = BusChoice(target: t, trip: trip, to: to)
+        choice = one
         Task {
-            defer { signalling = false }
-            if t == .plan {
-                await send(token: token, from: here, step)
-            } else {
-                let gen = session
-                do {
-                    let api = Api(token: token)
-                    let a = try await step(api)
-                    guard gen == session else { return }
-                    todayState.replacedCard(for: t)
-                    otherAnswers[t] = a
-                    updated = ServerClock.now
-                    error = nil
-                    await askDay(api, planFrom ?? here).value
-                } catch {
-                    guard gen == session, !refused(error, token) else { return }
-                    self.error = failureMessage(error, otherwise: L("Offline"))
-                }
+            do {
+                let ended = try await one.settled(
+                    by: {
+                        let (mine, notes) = (todayState.press(), lostNotes)
+                        let a = try await api.step(trip: trip, to: to, lat: here.lat, lon: here.lon, acc: here.acc)
+                        guard gen == session else { return a }
+                        if t == .plan {
+                            stillAnswers(askedAt: notes)
+                            if !overtaken(mine) { took(a, from: here, token: token, answersAButton: here.fix == nil) }
+                        } else {
+                            showOther(a, for: t)
+                        }
+                        updated = ServerClock.now
+                        error = nil
+                        return a
+                    }, readBack: { try await readBack(t, api, here, token: token) },
+                    checking: { if gen == session { choice = $0 } })
+                signalling = false
+                guard gen == session else { return }
+                choice = ended
+                if ended == nil { await askDay(api, t == .plan ? here : planFrom ?? here).value }
+            } catch {
+                signalling = false
+                guard gen == session else { return }
+                choice = nil
+                _ = refused(error, token)
             }
+        }
+    }
+
+    func forgetChoice() { if choice?.isLost == true { choice = nil } }
+
+    private func showOther(_ a: NextAnswer, for t: Target) {
+        todayState.replacedCard(for: t)
+        otherAnswers[t] = a
+    }
+
+    private func readBack(_ t: Target, _ api: Api, _ here: Here, token: String) async throws -> NextAnswer {
+        let (gen, notes, card) = (session, lostNotes, todayState.askForCard())
+        do {
+            let a = try await next(t, api, here, card: card, second: false)
+            guard gen == session, todayState.isNews(card: card, for: t) else { return a }
+            stillAnswers(askedAt: notes)
+            if t == .plan { took(a, from: here, token: token) } else { showOther(a, for: t) }
+            link = link.fresh
+            updated = ServerClock.now
+            error = nil
+            return a
+        } catch {
+            if gen == session, (error as? ApiError)?.status != 401 { self.error = failureMessage(error, otherwise: L("Offline")) }
+            throw error
         }
     }
 
@@ -677,7 +712,7 @@ final class AppModel {
 
     @discardableResult
     private func send(
-        token: String, from here: Here = Here(nil), showingError: Bool = true, _ request: (Api) async throws -> NextAnswer
+        token: String, showingError: Bool = true, _ request: (Api) async throws -> NextAnswer
     ) async -> String? {
         let gen = session
         dropSecond()
@@ -687,10 +722,10 @@ final class AppModel {
             let a = try await request(api)
             guard gen == session else { return nil }
             stillAnswers(askedAt: notes)
-            if !overtaken(mine) { took(a, from: here, token: token, answersAButton: here.fix == nil) }
+            if !overtaken(mine) { took(a, from: Here(nil), token: token, answersAButton: true) }
             updated = ServerClock.now
             error = nil
-            await askDay(api, here).value
+            await askDay(api, Here(nil)).value
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -1001,6 +1036,7 @@ final class AppModel {
         removeFailed = nil
         reporting = false
         reported = nil
+        choice = nil
         error = nil
         answerError = nil
         notSaved = nil
@@ -1479,7 +1515,7 @@ final class AppModel {
     }
 
     private func ask(_ api: Api, _ mine: Flight, _ here: Here, located: Bool, second: Bool = false) async -> Fetch {
-        let (gen, notes) = (session, lostNotes)
+        let (gen, notes, asked) = (session, lostNotes, ContinuousClock.now)
         let (lat, lon, acc) = (here.lat, here.lon, here.acc)
         loading = true
         defer { loading = false }
@@ -1497,7 +1533,10 @@ final class AppModel {
                     let a = try await next(mine.target, api, here, card: card, second: second)
                     guard gen == session else { return .skipped }
                     let wanted = mine.target == target || !mine.target.isSearch
-                    if wanted, todayState.isNews(card: card, for: mine.target) { otherAnswers[mine.target] = a }
+                    if wanted, todayState.isNews(card: card, for: mine.target) {
+                        otherAnswers[mine.target] = a
+                        choice = choice?.heard(a, on: mine.target, asked: asked)
+                    }
                     if mine.target == target { searchError = nil }
                 } catch let e as ApiError where e.status == 400 && mine.target.isSearch {
                     guard gen == session else { return .skipped }
@@ -1523,6 +1562,7 @@ final class AppModel {
                     rerun = rerun ?? false
                 } else if let token = api.token {
                     took(p, from: here, token: token)
+                    choice = choice?.heard(p, on: .plan, asked: asked)
                 }
                 Marks.shown(.launchFreshCard)
                 let newPlaces = p.places ?? []
@@ -1535,6 +1575,7 @@ final class AppModel {
             if answerError != nil { answerError = nil }
             if updateRequired { updateRequired = false }
             serverWait = nil
+            link = link.fresh
             updated = ServerClock.now
             catchUpClock()
             if !holdsDay, !dayToo, dayDue || behind { askDay(api, listFrom) }
@@ -1696,7 +1737,8 @@ final class AppModel {
     }
 
     private let pathMonitor = NWPathMonitor()
-    private(set) var online = true
+    private(set) var link = Wire.up
+    var online: Bool { link != .down }
 
     private func observeNetwork() {
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -1704,8 +1746,8 @@ final class AppModel {
             Timings.on(path)
             Task { @MainActor in
                 guard let self else { return }
-                if up && !self.online { self.kick(waiting: self.popoverOpen) }
-                self.online = up
+                self.link = self.link.heard(up: up)
+                if self.link == .back { self.kick(waiting: self.popoverOpen) }
             }
         }
         pathMonitor.start(queue: .global(qos: .utility))

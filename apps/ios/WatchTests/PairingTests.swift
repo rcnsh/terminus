@@ -52,6 +52,7 @@ private enum PairServer {
     static func answerPairing(_ status: Int, _ body: String) { answer(pairing, Reply(status: status, body: body)) }
     static func reply(_ ask: String, _ body: String) { state.withLock { $0.bodies[ask] = body } }
     static func refuse(_ ask: String) { answer(ask, Reply(status: 401, body: "{}")) }
+    static func refuse(_ ask: String, saying why: String) { answer(ask, Reply(status: 409, body: #"{"error":"\#(why)"}"#)) }
     static func hold(_ ask: String) { state.withLock { _ = $0.held.insert(ask) } }
     static func lose(_ ask: String) { answer(ask, Reply(status: unreached, body: "")) }
     static func arrive(_ ask: String) { answer(ask, Reply(status: 200, body: body(ask))) }
@@ -563,15 +564,83 @@ private enum PairServer {
         }
     }
 
-    @Test func aChoiceThatFailsSaysSoOnItsCard() async throws {
+    private func comparing(_ chosen: String?) -> String {
+        let row = { (board: String) in
+            let to = #"{"svc":"D2","stop":"PGP","board":"2026-08-27T\#(board):00Z"}"#
+            return #"{"label":"\#(board)","to":\#(to),"selected":\#(board == chosen ?? "01:38"),"recommended":\#(board == "01:38"),"#
+                + #""leaveAt":"2036-08-27T00:00:00Z","journey":{"bus":{"svc":"D2","stop":"PGP","board":"\#(board)"}}}"#
+        }
+        let to = chosen.map { #"{"svc":"D2","stop":"PGP","board":"2026-08-27T\#($0):00Z"}"# } ?? "null"
+        let rows = ["01:14", "01:38", "01:50"].map(row).joined(separator: ",")
+        return #"{"label":"Home","mode":"trip","places":[],"card":{"kind":"trip","title":"Home","#
+            + #""compare":{"trip":"place:home","chosen":\#(to),"rows":[\#(rows)]}}}"#
+    }
+
+    @Test func aLostChoiceIsReadBackBeforeItIsSaidToHaveFailed() async throws {
+        for saved in [true, false] {
+            try await signedInWatch { model in
+                PairServer.reply(favourite, comparing(nil))
+                model.choose(home)
+                await model.load()
+                let list = try #require(model.answer?.card?.compare)
+                PairServer.hold(step)
+                model.choose(list.rows[0].to, trip: "place:home")
+                #expect(await until { PairServer.waiting == 1 })
+                #expect(model.choice?.state == .saving)
+                #expect(model.answer?.card?.compare?.chosen == nil)
+                PairServer.reply(favourite, comparing(saved ? "01:14" : nil))
+                PairServer.lose(step)
+                #expect(await until { !model.signalling })
+                #expect(model.choice?.state == (saved ? nil : .failed(nil)))
+                #expect(model.answer?.card?.compare?.rows.first(where: \.selected)?.label == (saved ? "01:14" : "01:38"))
+                #expect(model.error == nil)
+                #expect(PairServer.asked(step).count == 1)
+            }
+        }
+    }
+
+    @Test func aChoiceThatCannotBeReadBackIsUnconfirmedUntilACardComes() async throws {
+        try await signedInWatch { model in
+            PairServer.reply(favourite, comparing(nil))
+            model.choose(home)
+            await model.load()
+            let to = try #require(model.answer?.card?.compare?.rows[0].to)
+            PairServer.hold(step)
+            PairServer.hold(favourite)
+            model.choose(to, trip: "place:home")
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(step)
+            #expect(await until { model.choice?.state == .checking && PairServer.waiting == 1 })
+            PairServer.lose(favourite)
+            #expect(await until { !model.signalling })
+            #expect(model.choice?.isUnsure == true)
+            #expect(model.savedTimes == .offline)
+            model.choose(to, trip: "place:home")
+            #expect(PairServer.asked(step).count == 1)
+            PairServer.reply(favourite, comparing("01:14"))
+            let again = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.arrive(favourite)
+            await again.value
+            #expect(model.choice == nil)
+            #expect(model.savedTimes == nil)
+            #expect(PairServer.asked(step).count == 1)
+        }
+    }
+
+    @Test func aRefusedChoiceSaysWhyBesideItself() async throws {
         try await signedInWatch { model in
             PairServer.hold(step)
             model.choose(home)
             model.choose(nil, trip: "place:home")
             #expect(await until { PairServer.waiting == 1 })
-            PairServer.lose(step)
+            PairServer.refuse(step, saying: "That bus has gone")
             #expect(await until { !model.signalling })
-            #expect(model.error == L("Offline"))
+            #expect(model.choice?.state == .failed("That bus has gone."))
+            #expect(model.error == nil)
+            #expect(PairServer.asked(next).isEmpty)
+            model.forgetChoice()
+            #expect(model.choice == nil)
         }
     }
 

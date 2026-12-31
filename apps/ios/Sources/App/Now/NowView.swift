@@ -227,10 +227,18 @@ struct NowView: View {
         .sheet(isPresented: $reporting) { ReportSheet() }
         .sheet(isPresented: $choosingTime) { ArrivalSheet(time: app.search.arriveBy ?? soonOnCampus()) }
         .compareSheet($comparing) {
-            CompareSheet(key: $0, answer: app.answer, busy: app.signalling) { app.choose($0, trip: $1) }
-                .presentationDetents(width == .narrow ? [.medium, .large] : [.large])
-                .presentationBackground(Color.page)
-                .centredSheet()
+            CompareSheet(key: $0, answer: app.answer, busy: app.signalling, choice: app.choice, saved: app.savedTimes) {
+                app.choose($0, trip: $1)
+            }
+            .presentationDetents(width == .narrow ? [.medium, .large] : [.large])
+            .presentationBackground(Color.page)
+            .centredSheet()
+        }
+        .onChange(of: comparing == nil) { _, isClosed in if isClosed { app.forgetChoice() } }
+        .onChange(of: app.choice) { _, choice in
+            if let choice, choice.isLost, comparing == nil {
+                app.say(choice.said(over: app.answers[choice.target]?.card?.compare), for: 6)
+            }
         }
         .overlay(alignment: .top) { NoteView(text: app.note) }
     }

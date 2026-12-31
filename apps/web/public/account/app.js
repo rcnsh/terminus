@@ -22,6 +22,7 @@ import {
   unreachable,
   wasPairedHere,
 } from './dom.js';
+import { keepChoice, keepLink, stepTo } from './choice.js';
 import { Card, Message, Report } from './preview.js';
 import {
   Toast,
@@ -264,19 +265,42 @@ function Welcome({ isRemoved }) {
 
 const latest = store({ a: null, failed: false });
 let asks = 0;
+const wire = keepLink();
+const choice = keepChoice({
+  async send(one) {
+    const a = await stepTo(one);
+    asks++;
+    showLatest(a);
+    return a;
+  },
+  readBack: () => readLatest(),
+  stamp: () => asks,
+  unread: wire.old,
+});
+const picks = { ...choice, link: wire.link };
 
 function showLatest(a) {
   if (a?.walkSpeedMs) walkSpeed.set(a.walkSpeedMs);
   latest.set({ a, failed: false });
 }
 
-async function loadLatest() {
+async function readLatest() {
   const n = ++asks;
+  const a = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
+  if (n === asks) {
+    showLatest(a);
+    wire.fresh();
+    choice.heard(a, n);
+  }
+  return a;
+}
+
+async function loadLatest() {
+  const n = asks + 1;
   try {
-    const a = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
-    if (n === asks) showLatest(a);
+    await readLatest();
   } catch {
-    if (n === asks) latest.set({ a: null, failed: true });
+    if (n === asks) latest.set(({ a }) => ({ a: navigator.onLine === false ? a : null, failed: true }));
   }
 }
 
@@ -298,12 +322,16 @@ export function Preview() {
     loadLatest();
   }, [saved]);
   useInterval(() => document.visibilityState === 'visible' && loadLatest(), 60_000);
+  useEffect(() => {
+    window.addEventListener('online', loadLatest);
+    return () => window.removeEventListener('online', loadLatest);
+  }, []);
   return html`
     <section class="side-preview">
       <p class="eyebrow">${t('Your widget right now')}</p>
       ${
         a
-          ? html`<${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips />`
+          ? html`<${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} picks=${picks} chips />`
           : failed
             ? html`<${Message} text=${t('Preview unavailable right now.')}><button type="button" class="link-btn" onClick=${loadLatest}>${t('Try again')}</button><//>`
             : html`<${Message} text="…" quiet />`
@@ -325,7 +353,7 @@ export function Peek() {
   if (!a) return null;
   return html`
     <div class=${open ? 'peek open' : 'peek'} onClick=${(e) => e.target === e.currentTarget && setOpen(false)}>
-      ${open && html`<div class="peek-card"><${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips /></div>`}
+      ${open && html`<div class="peek-card"><${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} picks=${picks} chips /></div>`}
       <button type="button" class="peek-bar" aria-expanded=${open} onClick=${() => setOpen(!open)}>
         <span class="peek-text"><span class="eyebrow">${t('Your widget right now')}</span><span class="peek-title">${a.card?.line ?? a.card?.title ?? a.label}</span></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${open ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'} /></svg>

@@ -10,8 +10,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import sh.rcn.terminus.ui.marked
-import sh.rcn.terminus.ui.previewing
+import sh.rcn.terminus.ui.BusChoice
+import sh.rcn.terminus.ui.Link
+import sh.rcn.terminus.ui.SavedTimes
 import sh.rcn.terminus.ui.reportReasons
 import sh.rcn.terminus.ui.withoutLocalUndo
 import sh.rcn.terminus.widget.Refresher
@@ -559,13 +560,27 @@ class AnswerTest {
     }
 
     @Test
-    fun aTappedRowIsMarkedInPlaceOfTheSelectedOne() {
-        val rows = golden("class-bus").card!!.compare!!.rows
-        val tapped = rows.first { !it.selected }
-        assertEquals(rows.filter { it.selected }, rows.filter { it.marked(null) })
-        assertEquals(listOf(tapped), rows.filter { it.marked(tapped) })
-        val refreshed = rows.map { it.copy(label = it.label + " ", late = !it.late) }
-        assertEquals("a refresh keeps the mark", listOf(refreshed[rows.indexOf(tapped)]), refreshed.filter { it.marked(tapped) })
+    fun aTappedRowIsFoundAgainAfterItsTimesMove() {
+        val compare = golden("class-bus").card!!.compare!!
+        val tapped = compare.rows.first { !it.selected }
+        val choice = BusChoice(Target.Plan, compare.trip!!, tapped.to)
+        fun moved(by: Long) = compare.rows.map { it.copy(to = it.to?.copy(boardMs = it.to.boardMs + by)) }
+        assertEquals(tapped, choice.rowIn(compare.rows))
+        assertEquals(0, moved(90_000).indexOf(choice.rowIn(moved(90_000))))
+        assertNull("another bus of the service is not it", choice.rowIn(compare.rows - tapped))
+        assertNull("the recommended row is the selected one", choice.copy(to = null).rowIn(compare.rows))
+    }
+
+    @Test
+    fun timesAreSavedWhileOfflineAndUntilTheyAreFreshAgain() {
+        val fresh = golden("class-bus")
+        assertNull(SavedTimes.of(Link.Up, fresh, null))
+        assertEquals(SavedTimes.Offline, SavedTimes.of(Link.Down, fresh, null))
+        assertEquals(SavedTimes.Old, SavedTimes.of(Link.Back, fresh, null))
+        assertEquals(SavedTimes.Old, SavedTimes.of(Link.Up, fresh.copy(refreshFailed = true), null))
+        assertEquals(SavedTimes.Offline, SavedTimes.of(Link.Up, fresh.copy(refreshFailed = true), "Offline"))
+        assertEquals(Link.Down, Link.Down.fresh())
+        assertEquals(Link.Up, Link.Back.fresh())
     }
 
     @Test
@@ -578,18 +593,6 @@ class AnswerTest {
         val last = compare.rows.mapNotNull { it.leaveAtMs }.max()
         assertNull(compare.open(last))
         assertNotNull("the way back stays", compare.copy(reset = "Use recommendation").open(last))
-    }
-
-    @Test
-    fun aChosenBusIsShownFromItsOwnRow() {
-        val answer = golden("class-bus")
-        val row = answer.card!!.compare!!.rows.last().copy(late = true, stale = true)
-        val drawn = answer.previewing(row)
-        assertEquals(row.leaveAtMs, drawn.leaveAtMs)
-        assertEquals(row.journey, drawn.card!!.journey)
-        assertTrue(drawn.leaveLate)
-        assertEquals(R.string.journey_stale, drawn.journeyStatus())
-        assertFalse(answer.leaveLate)
     }
 
     @Test

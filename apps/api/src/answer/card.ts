@@ -45,6 +45,7 @@ export interface BusRow {
 export interface Compare {
   trip: string | null;
   rows: BusRow[];
+  chosen: StepTarget | null;
   choice: string | null;
   reset: string | null;
   backup: null;
@@ -298,6 +299,7 @@ function compareOf(a: MeAnswer, card: BaseCard, journey: Journey | null, trip: T
   return {
     trip: a.steps?.trip ?? trip.key,
     rows,
+    chosen: isChosen ? (choices?.chosen ?? null) : null,
     choice: isChosen ? m().yourChoice : null,
     reset: isChosen ? m().useRecommendation : null,
     backup: null,

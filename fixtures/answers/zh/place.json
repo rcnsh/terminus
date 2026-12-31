@@ -736,6 +736,7 @@
           }
         }
       ],
+      "chosen": null,
       "choice": null,
       "reset": null,
       "backup": null

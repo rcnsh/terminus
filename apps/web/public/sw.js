@@ -37,6 +37,7 @@ const SHELL_FILES = [
   '/vendor/preact-10.29.8/htm.mjs',
   '/account/dom.js',
   '/account/preview.js',
+  '/account/choice.js',
   '/account/journey.js',
   '/account/freshness.js',
   '/account/sky.js',

@@ -1,4 +1,5 @@
 import CoreLocation
+import Network
 import SwiftUI
 import UIKit
 
@@ -173,6 +174,9 @@ final class AppModel {
     }
     var undoing: Set<String> { todayState.undoing }
     private(set) var signalling = false
+    private(set) var choice: BusChoice?
+    private(set) var link = Wire.up
+    var savedTimes: SavedTimes? { .of(link, refreshFailed: answer?.refreshFailed ?? false, error: error) }
     private(set) var updateRequired = Outdated.required
     private var answeredAt: [String: Date] = [:]
 
@@ -218,6 +222,7 @@ final class AppModel {
         let restores = token == nil && TokenStore.gone && RestoreTicket.read() != nil
         if !restores { openAccount(token) }
         reopenOnWelcome()
+        watchLink()
         if restores {
             restoring = .asking
             Task { await restore() }
@@ -458,6 +463,7 @@ final class AppModel {
         setupSaves = nil
         note = nil
         signalling = false
+        choice = nil
         askingMe = false
         checkKeptTicket = false
         todayState.forgetAccount()
@@ -681,6 +687,7 @@ final class AppModel {
     private func ask(_ t: Target, from place: CLLocation?, token: String, dayAsked: Bool = false, isSecond: Bool = false) async {
         let gen = session
         let mine = todayState.askForCard()
+        let asked = ContinuousClock.now
         let check = WidgetStore.checking(token)
         let options = search
         func isNews() -> Bool {
@@ -708,6 +715,8 @@ final class AppModel {
             fetchedAt = Date()
             error = nil
             updateRequired = false
+            link = link.fresh
+            choice = choice?.heard(a, on: t, asked: asked)
             Task { await SettingsModel.shared.prepare() }
             if ticketDue || RestoreTicket.replacingFor == token {
                 ticketDue = false
@@ -885,39 +894,86 @@ final class AppModel {
     }
 
     func choose(_ to: StepTarget?, trip: String) {
-        guard let token, !signalling else { return }
+        guard let token, !signalling, savedTimes == nil else { return }
         placed.stopFollowing()
         signalling = true
         error = nil
-        let (gen, mine) = (session, pressed())
+        let (gen, mine, options) = (session, pressed(), search)
         let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
+        let one = BusChoice(target: t, trip: trip, to: to)
+        choice = one
         Task {
-            defer { if gen == session { signalling = false } }
             do {
-                let a = try await Api(token: token).step(
-                    trip: trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+                let ended = try await one.settled(
+                    by: {
+                        let a = try await Api(token: token).step(
+                            trip: trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+                        if gen == session {
+                            if t == .plan { applyPlan(a, from: mine) } else if search == SearchOptions() { showOther(a, for: t) }
+                        }
+                        return a
+                    }, readBack: { try await readBack(t, from: loc, token: token, search: options) },
+                    checking: { if gen == session { choice = $0 } })
                 guard gen == session else { return }
-                if t == .plan {
-                    applyPlan(a, from: mine)
-                } else {
-                    guard search == SearchOptions() else { return }
-                    todayState.replacedCard(for: t)
-                    answers[t] = a
-                    places = a.places
-                    fetchedAt = Date()
-                    answeredAt[key(t)] = Date()
-                }
-                await loadDay()
+                (choice, signalling) = (ended, false)
+                if ended == nil { await loadDay() }
             } catch {
                 guard gen == session else { return }
-                switch error {
-                case let e as ApiError where e.status == 401: rejected(token)
-                case let e as ApiError: self.error = e.message
-                default: self.error = L("Offline")
-                }
+                (choice, signalling) = (nil, false)
+                rejected(token)
             }
         }
+    }
+
+    func forgetChoice() { if choice?.isLost == true { choice = nil } }
+
+    private func showOther(_ a: NextAnswer, for t: Target) {
+        todayState.replacedCard(for: t)
+        answers[t] = a
+        places = a.places
+        fetchedAt = Date()
+        answeredAt[key(t)] = Date()
+    }
+
+    private func readBack(_ t: Target, from loc: CLLocation?, token: String, search options: SearchOptions) async throws -> NextAnswer {
+        let gen = session
+        let mine = todayState.askForCard()
+        let check = WidgetStore.checking(token)
+        func isNews() -> Bool { gen == session && (t == .plan || search == options) && todayState.isNews(card: mine, for: t) }
+        do {
+            let a = try await Api(token: token, fast: true).next(
+                t, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc, search: options)
+            guard isNews() else { return a }
+            if t == .plan { showPlan(a) } else { showOther(a, for: t) }
+            error = nil
+            link = link.fresh
+            return a
+        } catch {
+            guard isNews(), (error as? ApiError)?.status != 401 else { throw error }
+            self.error = failureMessage(error, otherwise: L("Offline"))
+            answers[t]?.refreshFailed = true
+            if t == .plan {
+                WidgetStore.failed(check)
+                WidgetReload.redrawIfFailureChanged()
+            }
+            throw error
+        }
+    }
+
+    private let wire = NWPathMonitor()
+
+    private func watchLink() {
+        wire.pathUpdateHandler = { path in
+            let isUp = path.status == .satisfied
+            Task { @MainActor [weak self] in self?.linkChanged(isUp: isUp) }
+        }
+        wire.start(queue: .global(qos: .utility))
+    }
+
+    func linkChanged(isUp: Bool) {
+        link = link.heard(up: isUp)
+        if link == .back, paired, !inSetup, onScreen { Task { await load(restart: true, waiting: false) } }
     }
 
     func removeFromToday(_ item: DayPlan.Item) {

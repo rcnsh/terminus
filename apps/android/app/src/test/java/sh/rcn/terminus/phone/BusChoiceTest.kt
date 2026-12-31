@@ -1,0 +1,257 @@
+package sh.rcn.terminus.phone
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sh.rcn.terminus.BusRow
+import sh.rcn.terminus.Compare
+import sh.rcn.terminus.StepTarget
+import sh.rcn.terminus.Target
+import sh.rcn.terminus.ui.BusChoice
+import sh.rcn.terminus.ui.Link
+import sh.rcn.terminus.ui.SavedTimes
+
+class BusChoiceTest {
+    private val p = RealPhone()
+    private val lost = Reply(0, "", lost = true)
+
+    @After fun close() = close(p.vm)
+
+    private val compare: Compare
+        get() = p.vm.state.value.answer!!.card!!.compare!!
+
+    private val rows: List<BusRow>
+        get() = compare.rows.filter { !it.selected }
+
+    private val said
+        get() = p.vm.choice.value?.said(compare)
+
+    private fun card(chosen: StepTarget?): JSONObject =
+        p.srv.card().apply {
+            val list = getJSONObject("card").getJSONObject("compare")
+            list.put("chosen", chosen?.let { JSONObject(it.json) } ?: JSONObject.NULL)
+            if (chosen == null) return@apply
+            val all = list.getJSONArray("rows")
+            for (i in 0 until all.length()) {
+                val row = all.getJSONObject(i)
+                val to = row.optJSONObject("to")?.let(StepTarget::parse)
+                row.put("selected", StepTarget.same(to, chosen))
+            }
+        }
+
+    private fun FakeConn.gets(reply: Reply) {
+        this.reply.complete(reply)
+        Net.settle()
+    }
+
+    private fun FakeConn.says(json: JSONObject) = gets(Reply(200, json.toString(), headers = p.srv.headers()))
+
+    private fun steps() = Net.open().filter { it.path == "/api/me/step" }
+
+    private fun taps(row: BusRow?): FakeConn {
+        p.vm.choose(compare.trip!!, row)
+        Net.settle()
+        return steps().single()
+    }
+
+    private fun polls(): FakeConn {
+        val before = p.cards()
+        p.vm.load(restart = true)
+        Net.settle()
+        return p.cards().single { it !in before }
+    }
+
+    private fun wire(link: Link) {
+        val watch = p.vm.javaClass.getDeclaredField("wire").apply { isAccessible = true }.get(p.vm)
+        @Suppress("UNCHECKED_CAST")
+        (watch.javaClass.getDeclaredField("_link").apply { isAccessible = true }.get(watch) as MutableStateFlow<Link>).value = link
+    }
+
+    private fun nothingIsSent() {
+        assertTrue("a choice is never sent again", steps().isEmpty())
+    }
+
+    @Test
+    fun aChoiceStaysOnTheServersBusUntilTheServerAnswers() {
+        val bus = rows.first()
+        val step = taps(bus)
+        assertEquals(BusChoice.State.Saving, p.vm.choice.value!!.state)
+        assertTrue(p.vm.sending.value)
+        assertTrue("the bus the server knows of stays selected", compare.shown.recommended)
+        assertEquals(bus, p.vm.choice.value!!.rowIn(compare.rows))
+        step.says(card(bus.to))
+        assertNull(p.vm.choice.value)
+        assertFalse(p.vm.sending.value)
+        assertEquals(bus.to, compare.shown.to)
+        assertTrue("a choice the server answered is not read back", p.cards().isEmpty())
+    }
+
+    @Test
+    fun aSecondTapDuringASaveIsNotSent() {
+        val (first, second) = rows
+        val step = taps(first)
+        p.vm.choose(compare.trip!!, second)
+        Net.settle()
+        assertEquals(first.to!!.json, steps().single().body.getJSONObject("to").toString())
+        step.says(card(first.to))
+        nothingIsSent()
+        assertEquals(first.to, compare.shown.to)
+    }
+
+    @Test
+    fun aRefusedChoiceSaysWhyAndIsNotReadBack() {
+        taps(rows.first()).gets(Reply(409, """{"error":"That bus has gone."}"""))
+        assertEquals(BusChoice.State.Failed("That bus has gone."), p.vm.choice.value!!.state)
+        assertTrue(said!!, said!!.startsWith("That bus has gone. ") && said!!.endsWith("is selected."))
+        assertTrue(p.cards().isEmpty())
+        assertFalse(p.vm.sending.value)
+        assertNull("the card's own error line is for other failures", p.vm.state.value.error)
+    }
+
+    @Test
+    fun aLostReplyIsReadBackBeforeAnythingIsSaid() {
+        for (reply in listOf(lost, Reply(500, "{}"), Reply(200, "{"))) {
+            val bus = rows.first()
+            taps(bus).gets(reply)
+            assertEquals(BusChoice.State.Checking, p.vm.choice.value!!.state)
+            assertTrue("no second choice until the first is known", p.vm.sending.value)
+            p.cards().single().says(card(bus.to))
+            assertNull("it was saved after all", p.vm.choice.value)
+            assertEquals(bus.to, compare.shown.to)
+            nothingIsSent()
+            p.answerAll()
+            polls().says(card(null))
+            p.answerAll()
+        }
+    }
+
+    @Test
+    fun aLostChoiceThatWasNeverSavedNamesTheBusStillSelected() {
+        taps(rows.first()).gets(lost)
+        p.cards().single().says(card(null))
+        assertEquals(BusChoice.State.Failed(), p.vm.choice.value!!.state)
+        val bus = compare.shown.journey.bus!!
+        assertEquals("Couldn't change buses. ${bus.svc} at ${bus.board} is selected.", said)
+        nothingIsSent()
+        p.vm.forgetChoice()
+        assertNull(p.vm.choice.value)
+    }
+
+    @Test
+    fun aChoiceMadeElsewhereMeanwhileIsTheOneNamed() {
+        val (mine, theirs) = rows
+        taps(mine).gets(lost)
+        p.cards().single().says(card(theirs.to))
+        assertTrue(p.vm.choice.value!!.lost)
+        assertEquals(theirs.to, compare.shown.to)
+        assertTrue(said!!, "${theirs.journey.bus!!.svc} at ${theirs.journey.bus.board} is selected." in said!!)
+    }
+
+    @Test
+    fun aChoiceThatCannotBeReadBackIsUnconfirmedUntilALaterCardSettlesIt() {
+        for (saved in listOf(true, false)) {
+            val bus = rows.first()
+            val early = polls()
+            taps(bus).gets(lost)
+            p.cards().single { it !== early }.gets(lost)
+            assertTrue(p.vm.choice.value!!.state is BusChoice.State.Unsure)
+            assertEquals("Not confirmed yet. Checking again soon.", said)
+            assertEquals(
+                "no more choices from old times",
+                SavedTimes.Offline,
+                p.vm.state.value.let { SavedTimes.of(p.vm.link.value, it.answer, it.error) },
+            )
+            early.says(card(null))
+            assertTrue("a card asked for before proves nothing", p.vm.choice.value!!.state is BusChoice.State.Unsure)
+            p.answerAll()
+            polls().says(card(bus.to.takeIf { saved }))
+            assertEquals(if (saved) null else BusChoice.State.Failed(), p.vm.choice.value?.state)
+            nothingIsSent()
+            p.vm.forgetChoice()
+            p.answerAll()
+            polls().says(card(null))
+            p.answerAll()
+        }
+    }
+
+    @Test
+    fun nothingIsSentWhileOfflineNorAfterwards() {
+        wire(Link.Down)
+        p.vm.choose(compare.trip!!, rows.first())
+        Net.settle()
+        nothingIsSent()
+        assertNull(p.vm.choice.value)
+        wire(Link.Back)
+        p.vm.choose(compare.trip!!, rows.first())
+        Net.settle()
+        nothingIsSent()
+        polls().says(card(null))
+        assertEquals("a fresh card opens the choice again", Link.Up, p.vm.link.value)
+        nothingIsSent()
+        taps(rows.first()).says(card(rows.first().to))
+    }
+
+    @Test
+    fun timesWhoseRefreshFailedAreNotChosenFromUntilOneSucceeds() {
+        polls().gets(lost)
+        p.answerAll()
+        p.vm.choose(compare.trip!!, rows.first())
+        Net.settle()
+        nothingIsSent()
+        polls().says(card(null))
+        taps(rows.first()).says(card(rows.first().to))
+    }
+
+    @Test
+    fun aCardAskedForBeforeTheChoiceDoesNotUndoItOnScreen() {
+        val old = polls()
+        val bus = rows.first()
+        taps(bus).says(card(bus.to))
+        old.says(card(null))
+        assertEquals(bus.to, compare.shown.to)
+        assertNull(p.vm.choice.value)
+    }
+
+    @Test
+    fun theWayBackToTheRecommendedBusFollowsTheSameRules() {
+        val bus = rows.first()
+        taps(bus).says(card(bus.to))
+        p.answerAll()
+        taps(null).gets(lost)
+        p.cards().single().says(card(bus.to))
+        assertEquals(BusChoice.State.Failed(), p.vm.choice.value!!.state)
+        taps(null).gets(lost)
+        p.cards().single().says(card(null))
+        assertNull(p.vm.choice.value)
+        assertTrue(compare.shown.recommended)
+    }
+
+    @Test
+    fun signingOutDropsAChoiceStillBeingSaved() {
+        taps(rows.first())
+        p.vm.signedOut()
+        Net.settle()
+        assertNull(p.vm.choice.value)
+        assertFalse(p.vm.sending.value)
+    }
+
+    @Test
+    fun aFavouritesLostChoiceIsReadBackFromItsOwnCard() {
+        val gym = Target.SavedPlace("gym")
+        p.vm.select(gym)
+        Net.settle()
+        p.cards().single().says(card(null))
+        val bus = rows.first()
+        taps(bus).gets(lost)
+        val asked = p.cards().single()
+        assertTrue(asked.url.query, "gym" in asked.url.query)
+        asked.says(card(bus.to))
+        assertNull(p.vm.choice.value)
+        assertEquals(bus.to, compare.shown.to)
+    }
+}

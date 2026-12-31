@@ -1,0 +1,138 @@
+import SwiftUI
+
+struct BusChoice: Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        case saving, checking
+        case failed(String?)
+        case unsure(since: ContinuousClock.Instant)
+    }
+
+    let target: Target
+    let trip: String
+    let to: StepTarget?
+    var state = State.saving
+
+    var isSending: Bool { state == .saving || state == .checking }
+    var isLost: Bool { !isSending }
+    var isUnsure: Bool { if case .unsure = state { true } else { false } }
+
+    private func turned(_ state: State) -> BusChoice {
+        var turned = self
+        turned.state = state
+        return turned
+    }
+
+    func judged(by a: NextAnswer) -> BusChoice? {
+        guard let list = a.card?.compare else { return to == nil ? nil : turned(.failed(nil)) }
+        return list.trip != trip || StepTarget.isSame(list.chosen, to) ? nil : turned(.failed(nil))
+    }
+
+    func heard(_ a: NextAnswer, on target: Target, asked: ContinuousClock.Instant) -> BusChoice? {
+        guard case .unsure(let since) = state, target == self.target, asked > since else { return self }
+        return a.card?.compare == nil ? nil : judged(by: a)
+    }
+
+    @MainActor func settled(
+        by step: () async throws -> NextAnswer, readBack: () async throws -> NextAnswer, checking: (BusChoice) -> Void
+    ) async throws -> BusChoice? {
+        do {
+            return judged(by: try await step())
+        } catch let e as ApiError where e.status < 500 {
+            guard e.status != 401 else { throw e }
+            return turned(.failed(e.message))
+        } catch {
+            checking(turned(.checking))
+        }
+        do {
+            return judged(by: try await readBack())
+        } catch let e as ApiError where e.status == 401 {
+            throw e
+        } catch {
+            return turned(.unsure(since: .now))
+        }
+    }
+
+    private static let sameBusS: TimeInterval = 180
+
+    func row(in rows: [BusRow]) -> BusRow? {
+        let others = rows.filter { !$0.selected }
+        guard let to else { return others.first(where: \.recommended) }
+        func off(_ row: BusRow) -> TimeInterval {
+            guard let row = row.to, row.svc == to.svc, row.stop == to.stop, let a = row.board, let b = to.board else { return .infinity }
+            return abs(a.timeIntervalSince(b))
+        }
+        return others.filter { off($0) <= Self.sameBusS }.min { off($0) < off($1) }
+    }
+
+    func said(over list: Compare?) -> String {
+        switch state {
+        case .saving: L("Saving…")
+        case .checking: L("Checking…")
+        case .unsure: L("Not confirmed yet. Checking again soon.")
+        case .failed(let why): Self.withSelected(why ?? L("Couldn't change buses."), over: list)
+        }
+    }
+
+    static func withSelected(_ said: String, over list: Compare?) -> String {
+        guard let bus = list?.rows.first(where: \.selected)?.bus else { return said }
+        return L("%@ %@ at %@ is selected.", said, bus.svc, bus.board)
+    }
+}
+
+enum Wire: Equatable, Sendable {
+    case up, down, back
+
+    var fresh: Wire { self == .down ? .down : .up }
+    func heard(up: Bool) -> Wire { up ? (self == .down ? .back : self) : .down }
+}
+
+enum SavedTimes: Equatable, Sendable {
+    case offline, old
+
+    static func of(_ link: Wire, refreshFailed: Bool, error: String?) -> SavedTimes? {
+        if link == .down || (refreshFailed && error == L("Offline")) { return .offline }
+        return link == .back || refreshFailed ? .old : nil
+    }
+
+    var title: String { self == .offline ? L("Offline · saved times") : L("Saved times") }
+
+    func said(over list: Compare, choice: BusChoice?) -> String {
+        choice?.isUnsure == true ? L("Can't change buses.") : BusChoice.withSelected(L("Can't change buses."), over: list)
+    }
+}
+
+struct SavedTimesNote: View {
+    let saved: SavedTimes
+    let compare: Compare
+    let choice: BusChoice?
+    var titleOnly = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(saved.title).font(.subheadline.weight(.semibold))
+            if !titleOnly { Text(saved.said(over: compare, choice: choice)).font(.footnote) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, titleOnly ? 6 : 10)
+        .background(Color.brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(saved.title + ". " + saved.said(over: compare, choice: choice))
+        .accessibilityIdentifier("savedTimes")
+    }
+}
+
+struct ChoiceNote: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.bad)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("choiceNote")
+    }
+}

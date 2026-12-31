@@ -50,6 +50,9 @@ struct NowScreen: View {
                     .padding(.horizontal, 6)
                     .padding(.top, 10)
                 }
+                .onChange(of: model.choice) { _, choice in
+                    if choice?.isLost == true, comparing == nil { scroller.scrollTo("compare", anchor: .bottom) }
+                }
                 .clearUnderClock()
                 .mask {
                     VStack(spacing: 0) {
@@ -90,8 +93,11 @@ struct NowScreen: View {
             }
         }
         .compareSheet($comparing) {
-            CompareSheet(key: $0, answer: model.answer, busy: model.signalling) { model.choose($0, trip: $1) }
+            CompareSheet(key: $0, answer: model.answer, busy: model.signalling, choice: model.choice, saved: model.savedTimes) {
+                model.choose($0, trip: $1)
+            }
         }
+        .onChange(of: comparing == nil) { _, isClosed in if isClosed { model.forgetChoice() } }
     }
 
     private var skyLeft: Double {
@@ -225,7 +231,7 @@ struct CardGround: View {
 
     @ViewBuilder private func comparison(_ a: NextAnswer) -> some View {
         if let list = a.card?.compare?.open(at: now) {
-            CompareButton(choice: list.choice) { compare(a.comparisonKey) }.disabled(model.signalling)
+            CompareButton(compare: list, busy: model.signalling, choice: model.choice) { compare(a.comparisonKey) }.id("compare")
         }
     }
 

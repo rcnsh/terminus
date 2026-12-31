@@ -1708,7 +1708,7 @@ export function components(): Record<string, unknown> {
                     type: ['object', 'null'],
                     description:
                       'Every bus the rider could take for this trip, for Compare buses. Looking changes nothing. To choose, send the row’s `to` with `trip` to POST /api/me/step. Null when there is nothing to compare.',
-                    required: ['trip', 'rows', 'choice', 'reset', 'backup'],
+                    required: ['trip', 'rows', 'chosen', 'choice', 'reset', 'backup'],
                     properties: {
                       trip: { type: ['string', 'null'], example: '4:600:UTOWN' },
                       rows: {
@@ -1718,6 +1718,11 @@ export function components(): Record<string, unknown> {
                         items: { $ref: '#/components/schemas/BusRow' },
                       },
                       backup: { type: 'null', deprecated: true, description: 'Always null. Use the rows in Compare buses.' },
+                      chosen: {
+                        oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }],
+                        description:
+                          'The `to` of the choice in force, as it was sent. Null while the card follows the recommendation. When a reply to POST /api/me/step is lost, compare this with what was sent to see whether it was saved.',
+                      },
                       choice: {
                         type: ['string', 'null'],
                         example: 'Your choice',

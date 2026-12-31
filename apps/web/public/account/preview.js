@@ -1,5 +1,6 @@
-import { announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
+import { announce, focusSoon, html, store, useEffect, useId, useInterval, useRef, useState, useStore } from '../assets/ui.js';
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
+import { isSending, rowOf } from './choice.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
 import { toast } from './profile.js';
 import { Badge, Journey, JourneySkeleton, StepSkeleton, named, spokenJourney, startsAt, walkText } from './journey.js';
@@ -322,11 +323,6 @@ const OldCard = ({ a, sky, failed, j = a.card?.journey, children }) => html`
   </div>
 `;
 
-const stepTo = async (body, placeOf) => {
-  const q = String(new URLSearchParams({ ...(await placeOf?.()), ...(hour12() && { h12: '1' }) }));
-  return api(`/api/me/step${q && `?${q}`}`, { method: 'POST', body });
-};
-
 const leaves = (r, j) => ((!r.leaveAt || Date.parse(r.leaveAt) > serverNow()) && j.leave) || t('Now');
 const spokenBus = (r, j) =>
   sentences([
@@ -345,36 +341,75 @@ const More = ({ parts }) => {
   return text && html`<small class="more">${text}</small>`;
 };
 
-function Buses({ list, rows, open, onSend, placeOf }) {
-  const [busy, setBusy] = useState(false);
-  const choose = async (to) => {
-    setBusy(true);
-    await sayFailed(() => onSend(stepTo({ trip: list.trip, to }, placeOf)));
-    setBusy(false);
-  };
+const NO_PICKS = { tried: store(null), link: store(null), choose: () => {}, forget: () => {} };
+const PENDING = { saving: 'Saving…', checking: 'Checking…' };
+
+function sayChoice({ state, why }, rows) {
+  if (state === 'unsure') return t('Not confirmed yet. Checking again soon.');
+  return withSelected(why ?? t("Couldn't change buses."), rows);
+}
+
+function withSelected(said, rows) {
+  const { bus } = rows.find((r) => r.selected).journey;
+  return t('{0} {1} at {2} is selected.', said, named(bus), bus.board);
+}
+
+function ChoiceNote({ text, isOutside = false }) {
+  const note = useRef(null);
+  useEffect(() => {
+    if (!note.current.getClientRects().length) return;
+    if (isOutside) return void toast(text, { error: true });
+    note.current.scrollIntoView({ block: 'nearest' });
+    announce(text, { again: true });
+  }, [text]);
+  return html`<p class="choice-note" ref=${note}>${text}</p>`;
+}
+
+function SavedTimes({ link, isUnsure, rows }) {
+  const text = isUnsure ? t("Can't change buses.") : withSelected(t("Can't change buses."), rows);
+  const title = link === 'offline' ? t('Offline · saved times') : t('Saved times');
+  useEffect(() => announce(`${title}. ${text}`), [title]);
+  return html`<div class="saved-times"><strong>${title}</strong><span>${text}</span></div>`;
+}
+
+function Buses({ list, rows, choice, busy, link, onChoose }) {
+  const isOff = busy || Boolean(link);
+  const tried = choice && rowOf(rows, choice);
+  const pending = isSending(choice) ? t(PENDING[choice.state]) : null;
+  const note = choice && !pending ? html`<${ChoiceNote} text=${sayChoice(choice, rows)} />` : null;
+  const reset = list.reset && !rows.some((r) => r.recommended && !r.selected);
+  const isReset = Boolean(reset && choice && !choice.to);
+  const choose = (to) => isOff || onChoose({ trip: list.trip, to });
   const same = (of) => (rows.every((r) => of(r) === of(rows[0])) ? of(rows[0]) : null);
   const stop = same((r) => r.journey.bus.stop);
   const walk = stop && same((r) => walkText(r.journey));
   return html`
-    <div class="buses" role="group" aria-label=${t('Compare buses')} hidden=${!open}>
+    <div class="buses" role="group" aria-label=${t('Compare buses')}>
+      ${link && html`<${SavedTimes} link=${link} isUnsure=${choice?.state === 'unsure'} rows=${rows} />`}
+      ${!tried && !isReset && note}
       ${walk && html`<p class="detail">${walk}</p>`}
       <div class="bus-heads" aria-hidden="true"><span>${t('Leave')}</span><span>${stop}</span><span>${t('Arrive')}</span></div>
-      ${rows.map(
-        ({ journey: j, ...r }) => html`
-        <button type="button" class="bus-row" aria-pressed=${r.selected} aria-label=${spokenBus(r, j)} disabled=${busy} onClick=${() => !r.selected && choose(r.to)}>
-          <span><strong>${leaves(r, j)}</strong><small>${r.label}</small></span>
+      ${rows.map((r) => {
+        const j = r.journey;
+        const label = (r === tried && pending) || r.label;
+        return html`
+        <button type="button" class=${r === tried && pending ? 'bus-row tried' : 'bus-row'} aria-pressed=${r.selected} aria-busy=${r === tried && Boolean(pending)} aria-label=${spokenBus({ ...r, label }, j)} aria-disabled=${isOff} onClick=${() => !r.selected && choose(r.to)}>
+          <span><strong>${leaves(r, j)}</strong><small>${label}</small></span>
           <span><strong><${Badge} bus=${j.bus} /> ${j.bus.board}</strong></span>
           <span class=${r.late ? 'late' : ''}><strong>${j.arrive}</strong><small>${j.slack}</small></span>
           <${More} parts=${[!stop && j.bus.stop, !walk && walkText(j), r.onward]} />
         </button>
-      `,
-      )}
-      ${list.reset && !rows.some((r) => r.recommended && !r.selected) && html`<button type="button" class="btn small ghost" disabled=${busy} onClick=${() => choose(null)}>${list.reset}</button>`}
+        ${r === tried && note}
+      `;
+      })}
+      ${reset && html`<button type="button" class="btn small ghost" aria-disabled=${isOff} aria-busy=${isReset && Boolean(pending)} onClick=${() => choose(null)}>${(isReset && pending) || list.reset}</button>${isReset && note}`}
     </div>
   `;
 }
 
-export function Card({ a, onSend, onChoice, onPlace = null, placeOf = null, chips = false, sky = false, failed = false }) {
+export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky = false, failed = false, picks = NO_PICKS }) {
+  const choice = useStore(picks.tried);
+  const cut = useStore(picks.link);
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
   const [show, expand] = useState(null);
   const list = a.card?.compare;
@@ -383,17 +418,26 @@ export function Card({ a, onSend, onChoice, onPlace = null, placeOf = null, chip
   const rows = list?.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > serverNow()) ?? [];
   useRedrawAt(Math.min(...rows.map((r) => Date.parse(r.leaveAt)).filter((at) => at > serverNow())));
   const hasSteps = rows.length > 1 || Boolean(list?.reset);
+  const link = cut ?? (failed || a.refreshFailed ? 'saved' : null);
+  const mine = hasSteps && choice?.trip === trip ? choice : null;
+  const isLost = mine !== null && !isSending(mine);
+  const showBuses = () => {
+    if (open) picks.forget();
+    expand(open ? null : trip);
+  };
   const skips = html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
+  const beside = !open && isSending(mine) ? t(PENDING[mine.state]) : list?.choice;
   const steps =
     hasSteps &&
     html`
     <div class="step-row">
       <div class="compare">
-        <button type="button" class="btn small ghost" aria-expanded=${open} onClick=${() => expand(open ? null : trip)}>${t('Compare buses')}${list.choice && html`<small>${list.choice}</small>`}${chevron}</button>
+        <button type="button" class="btn small ghost" aria-expanded=${open} onClick=${showBuses}>${t('Compare buses')}${beside && html`<small>${beside}</small>`}${chevron}</button>
       </div>
       ${skips}
     </div>
-    <${Buses} list=${list} rows=${rows} open=${open} onSend=${onSend} placeOf=${placeOf} />
+    ${isLost && !open && html`<${ChoiceNote} text=${sayChoice(mine, rows)} isOutside />`}
+    ${open && html`<${Buses} list=${list} rows=${rows} choice=${mine} busy=${isSending(choice)} link=${link} onChoose=${picks.choose} />`}
   `;
   const actionsBut = (hasSkips) => html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} hasSkips=${hasSkips} />`;
   const actions = actionsBut(!hasSteps);
