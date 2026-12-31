@@ -1,5 +1,5 @@
 {
-  "label": "No classes today",
+  "label": "No campus trips today",
   "detail": "Next: CS2030 @ COM1, tomorrow 10:00",
   "alt": null,
   "stop": {
@@ -43,8 +43,8 @@
     "tripId": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "No classes",
-    "line": "No classes today · Next: CS2030 @ COM1, tomorrow 10:00",
+    "glance": "No trips",
+    "line": "No campus trips today · Next: CS2030 @ COM1, tomorrow 10:00",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-08-27T10:00:00Z",
@@ -63,7 +63,7 @@
     },
     "step": null,
     "compare": null,
-    "title": "No classes today",
+    "title": "No campus trips today",
     "heading": null,
     "remindAt": null
   },

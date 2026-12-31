@@ -747,7 +747,8 @@ export function paths(): Record<string, unknown> {
           'The next bus for you, ready to display. With no `place` or `to`, the destination comes from your timetable:\n\n' +
           '- before your first class: that class, from home\n' +
           '- between classes: the next one, from the previous room unless a return home was recorded\n' +
-          '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
+          '- no campus trips today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
+          '- none left, and a class today that has no stop: `mode: free` with `card.choose`, to choose its stop\n' +
           '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
           'To show other buses for the same trip, use `card.compare`. Looking changes nothing. To choose one, send its `to` to POST /api/me/step. ' +
           'A search with `to` or `place` starts at the supplied location, the last class or commitment today, or home, in that order. Override it with `from` or `fromPlace`. A deadline plans this search only and creates no timetable entry or reminder. ' +
@@ -879,7 +880,8 @@ export function paths(): Record<string, unknown> {
           'in place of a leave-by; between two buses of a change it has neither, only the `line`. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
           'a usual time or a one-off), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
-          'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. `note` says why a day has no classes.',
+          'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. ' +
+          'A class with no stop yet is a `lesson` in its place by time: no origin, no leave time, never `next`, and `choose` to pick its stop. `note` says why a day has nothing in it.',
         operationId: 'meDay',
         parameters: [...coordParams, h12Param, langParam],
         responses: {
@@ -894,23 +896,20 @@ export function paths(): Record<string, unknown> {
                   type: 'array',
                   items: {
                     type: 'object',
-                    required: [
-                      'kind',
-                      'key',
-                      'label',
-                      'title',
-                      'line',
-                      'status',
-                      'from',
-                      'fromName',
-                      'to',
-                      'toName',
-                      'startsAt',
-                      'endsAt',
-                      'removable',
-                    ],
+                    required: ['kind', 'key', 'label', 'title', 'line', 'status', 'startsAt', 'endsAt', 'removable'],
                     properties: {
-                      kind: { type: 'string', enum: ['class'], example: 'class' },
+                      kind: {
+                        type: 'string',
+                        enum: ['class', 'lesson'],
+                        example: 'class',
+                        description:
+                          '`class` is a trip. `lesson` is only information: it has `reason` and `choose`, and no `from`, `to`, `leave` or `timing`.',
+                      },
+                      reason: { type: 'string', enum: ['stop'], description: 'Why a `lesson` is not a trip. `stop`: it has no stop yet.' },
+                      choose: {
+                        oneOf: [{ $ref: '#/components/schemas/ChooseStop' }, { type: 'null' }],
+                        description: 'On a `lesson`: the button that picks its stop. Null once the class is over.',
+                      },
                       key: { type: 'string', example: '4:600:UTOWN', description: 'The trip’s key, for POST /api/me/signal.' },
                       label: { type: 'string' },
                       title: {

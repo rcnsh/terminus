@@ -185,7 +185,7 @@ struct WidgetFace {
         if answer.arrived || answer.mode == "rest" || answer.isFree {
             let next = card?.upcoming
             return WidgetFace(
-                heading: card?.phaseText,
+                heading: card?.phaseText ?? (card?.choose == nil ? nil : card?.heading),
                 headline: answer.label,
                 sub: problem ?? (next == nil && !answer.detail.isEmpty ? answer.detail : nil),
                 tile: next.map { WidgetTile(label: $0.when, title: $0.title, place: $0.where.isEmpty ? nil : $0.where) }

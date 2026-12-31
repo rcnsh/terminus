@@ -1,5 +1,5 @@
 {
-  "label": "今天没有课",
+  "label": "今天没有校园行程",
   "detail": "休息周 · 下一节：GEA1000 @ UTown，9 月 29 日（周二）10:00",
   "alt": null,
   "stop": {
@@ -43,8 +43,8 @@
     "tripId": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "没有课",
-    "line": "今天没有课 · 休息周",
+    "glance": "没有行程",
+    "line": "今天没有校园行程 · 休息周",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-09-22T10:00:00Z",
@@ -63,7 +63,7 @@
     },
     "step": null,
     "compare": null,
-    "title": "今天没有课",
+    "title": "今天没有校园行程",
     "heading": null,
     "remindAt": null
   },

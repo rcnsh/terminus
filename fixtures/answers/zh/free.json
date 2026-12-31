@@ -1,5 +1,5 @@
 {
-  "label": "今天没有课",
+  "label": "今天没有校园行程",
   "detail": "下一节：CS2030 @ COM1，明天 10:00",
   "alt": null,
   "stop": {
@@ -43,8 +43,8 @@
     "tripId": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "没有课",
-    "line": "今天没有课 · 下一节：CS2030 @ COM1，明天 10:00",
+    "glance": "没有行程",
+    "line": "今天没有校园行程 · 下一节：CS2030 @ COM1，明天 10:00",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-08-27T10:00:00Z",
@@ -63,7 +63,7 @@
     },
     "step": null,
     "compare": null,
-    "title": "今天没有课",
+    "title": "今天没有校园行程",
     "heading": null,
     "remindAt": null
   },
