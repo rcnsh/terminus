@@ -135,7 +135,7 @@ private enum PairServer {
         let model = WatchModel()
         try await run(model)
         PairServer.connectionReturns()
-        #expect(await until { PairServer.parked == 0 })
+        await model.whenBack?.value
         #expect(await until { !SignOuts.waiting })
     }
 
@@ -535,6 +535,7 @@ private enum PairServer {
             #expect(model.paired)
             #expect(!model.signalling)
             #expect(await until { PairServer.asked(logout) == ["old-token"] })
+            #expect(await !until(for: 20) { !PairServer.asked(next).filter { $0 == "old-token" }.isEmpty })
         }
     }
 
@@ -775,7 +776,7 @@ private enum PairServer {
             PairServer.loseLast(next)
             #expect(await until { model.choice?.isUnsure == true })
             let joined = Task { await model.load() }
-            await Task.yield()
+            #expect(await !until(for: 20) { PairServer.waiting > 1 })
             PairServer.arrive(next)
             await early.value
             await joined.value

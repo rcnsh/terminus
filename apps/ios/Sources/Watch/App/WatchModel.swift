@@ -40,7 +40,7 @@ final class WatchModel {
     private(set) var signalling = false
     private(set) var choice: BusChoice?
     private(set) var link = Wire.up
-    private var whenBack: Task<Void, Never>?
+    private(set) var whenBack: Task<Void, Never>?
     var savedTimes: SavedTimes? { .of(link, answer, choice: choice, on: view.target) }
     private(set) var pairing = false
     private var redeeming = false
@@ -96,7 +96,7 @@ final class WatchModel {
             let drawn = WatchPlan.Drawn()
             let answerAt = WidgetStore.answerAt
             let missed = await WatchPlan.refresh(waits: waits)
-            guard gen == session else { return }
+            guard gen == session, !waits || !Task.isCancelled else { return }
             if TokenStore.read() != token { return syncSignedOut() }
             plan = WidgetStore.plan()?.0
             if view == v { error = WidgetStore.error }
@@ -218,6 +218,7 @@ final class WatchModel {
                         return a
                     },
                     readBack: {
+                        guard gen == session else { throw CancellationError() }
                         let check = WidgetStore.checking(token)
                         do {
                             let a = try await Api(token: token, fast: true).next(target, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
