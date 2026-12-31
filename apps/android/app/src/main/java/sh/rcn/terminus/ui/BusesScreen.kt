@@ -1365,11 +1365,10 @@ private fun StoppedRowView(
     }
 }
 
-@Composable
 internal fun destination(row: BoardRow): String? =
     when {
         row.towards.isNotEmpty() -> row.towards.last()
-        row.endsHere -> stringResource(R.string.buses_ends_here)
+        row.endsHere -> L.s(R.string.buses_ends_here)
         else -> row.toText
     }
 

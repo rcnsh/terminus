@@ -343,7 +343,9 @@ body.on-map > .nav, body.on-map #tab-now { display: none; }
   color: var(--muted);
   font-size: 0.85rem;
   text-align: center;
+  transition: opacity 0.15s;
 }
+.map-top > .map-status.yields { opacity: 0; pointer-events: none; }
 .map-stops { display: flex; gap: 6px; max-width: 100%; }
 .map-stops select { width: auto; min-width: 0; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
 .map-stops .btn { flex: none; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }

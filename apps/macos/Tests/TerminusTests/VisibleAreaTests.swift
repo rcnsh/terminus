@@ -41,16 +41,35 @@ private struct AreaCase: Decodable, CustomTestStringConvertible {
     }
 }
 
-private struct AreaCases: Decodable { let cases: [AreaCase] }
+private struct CountCase: Decodable, CustomTestStringConvertible {
+    let name: String
+    let size: [Double]
+    let covers: [[Double]]
+    let count: [Double]
+    let bounds: [[Double]]
+    let point: [Double]
+    let stop: String
+    let text: Double
+    let minZoom: Double
+    let gives: AreaCase.Camera
+    let yields: Bool
 
-private let areaCases = try! JSONDecoder().decode(
+    var testDescription: String { name }
+}
+
+private struct AreaCases: Decodable {
+    let cases: [AreaCase]
+    let counts: [CountCase]
+}
+
+private let shared = try! JSONDecoder().decode(
     AreaCases.self,
     from: Data(
         contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
             "../../../../fixtures/visible-area.json"))
-).cases
+)
 
-@Test(arguments: areaCases) private func theCameraKeepsWhatIsChosenInView(_ c: AreaCase) {
+@Test(arguments: shared.cases) private func theCameraKeepsWhatIsChosenInView(_ c: AreaCase) {
     let got = c.answer
     guard let want = c.gives?.camera else {
         #expect(got == nil)
@@ -59,4 +78,16 @@ private let areaCases = try! JSONDecoder().decode(
     #expect(got != nil)
     guard let got else { return }
     #expect(abs(got.lat - want.lat) < 1e-6 && abs(got.lon - want.lon) < 1e-6 && abs(got.zoom - want.zoom) < 1e-4)
+}
+
+@Test(arguments: shared.counts) private func theBusCountGivesWayToTheNameOnlyWhereThereIsNoRoomForBoth(_ c: CountCase) throws {
+    func rect(_ r: [Double]) -> CGRect { CGRect(x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1]) }
+    let area = VisibleArea(size: CGSize(width: c.size[0], height: c.size[1]), covers: c.covers.map(rect))
+    let mark = Marked(lat: c.point[1], lon: c.point[0], keep: .named(c.stop, text: c.text))
+    let got = area.beside(rect(c.count), from: MapCamera(lat: 0, lon: 0, zoom: 13), mark: mark) {
+        $0.fit(c.bounds.flatMap { $0 }, minZoom: c.minZoom, mark: mark)
+    }
+    let (to, want) = (try #require(got.to), c.gives.camera)
+    #expect(abs(to.lat - want.lat) < 1e-6 && abs(to.lon - want.lon) < 1e-6 && abs(to.zoom - want.zoom) < 1e-4)
+    #expect(got.countYields == c.yields)
 }

@@ -33,6 +33,7 @@ final class MapModel {
     var busesStale = false
     private var heardAt: Date?
     var busStatus: BusStatus?
+    var countYields = false
     var sheet: Sheet?
     var board: StopBoard?
     var boardFailed = false
@@ -307,19 +308,26 @@ struct MapWindow: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let campus = map.campus {
-                VStack(spacing: 8) {
+                VStack(spacing: 0) {
                     Pills(campus: campus, selected: map.selected) { map.choose($0) }
-                    if let refused = map.refused {
-                        StatusChip(text: refused.text).announced(refused.text)
-                    } else if let status = map.busStatus {
-                        StatusChip(text: status.text(map.selected ?? ""))
-                            .announced(status.text(map.selected ?? ""), when: [map.selected ?? "", status.heard])
+                    VStack(spacing: 0) {
+                        Group {
+                            if let refused = map.refused {
+                                StatusChip(text: refused.text).announced(refused.text)
+                            } else if let status = map.busStatus {
+                                StatusChip(text: status.text(map.selected ?? ""))
+                                    .opacity(map.countYields ? 0 : 1)
+                                    .announced(status.text(map.selected ?? ""), when: [map.selected ?? "", status.heard])
+                            }
+                            if map.downloading {
+                                StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+                            } else if map.downloadFailed {
+                                StatusChip(text: L("The street map hasn’t downloaded yet. Routes and stops are still available."))
+                            }
+                        }
+                        .padding(.top, 8)
                     }
-                    if map.downloading {
-                        StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-                    } else if map.downloadFailed {
-                        StatusChip(text: L("The street map hasn’t downloaded yet. Routes and stops are still available."))
-                    }
+                    .onMap { cover.notes = $0.size }
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
@@ -1056,14 +1064,20 @@ struct MapCover: Equatable {
     static let space = "map"
 
     var top: CGFloat = 0
+    var notes = CGSize.zero
     var card = CGRect.zero
     var buttons = CGRect.zero
 
     var left: CGFloat { card.maxX }
 
+    func count(_ size: CGSize) -> CGRect? {
+        guard notes.height > 0 else { return nil }
+        return CGRect(x: (size.width - notes.width) / 2, y: top - notes.height, width: notes.width, height: notes.height)
+    }
+
     func area(_ size: CGSize, credit: CGRect) -> VisibleArea {
         let (w, h) = (size.width, size.height)
-        var covers = [CGRect(x: 0, y: 0, width: w, height: top)]
+        var covers = [CGRect(x: 0, y: 0, width: w, height: top - notes.height)]
         if card != .zero { covers.append(CGRect(x: 0, y: card.minY, width: card.maxX, height: h - card.minY)) }
         if buttons != .zero { covers.append(CGRect(x: buttons.minX, y: buttons.minY, width: w - buttons.minX, height: h - buttons.minY)) }
         covers.append(CGRect(x: 0, y: credit.minY, width: credit.maxX, height: h - credit.minY))
@@ -1176,6 +1190,7 @@ struct CampusMapView: NSViewRepresentable {
         private struct Followed: Equatable {
             let turn: Int
             let area: VisibleArea
+            let count: CGRect?
         }
 
         init(map: MapModel, campus: CampusMap) {
@@ -1437,10 +1452,11 @@ struct CampusMapView: NSViewRepresentable {
             guard let view, view.bounds.width > 100, view.bounds.height > 100, (map.sheet == nil) == (cover.card == .zero) else { return }
             guard let aim = map.aim else {
                 followed = nil
+                yieldCount(false)
                 return
             }
             let area = cover.area(view.bounds.size, credit: Self.credit(of: view))
-            let now = Followed(turn: map.aimTurn, area: area)
+            let now = Followed(turn: map.aimTurn, area: area, count: cover.count(view.bounds.size))
             guard now != followed else { return }
             let was = followed
             followed = now
@@ -1448,12 +1464,18 @@ struct CampusMapView: NSViewRepresentable {
             limitZoom(view)
             let from = goal ?? MapCamera(lat: view.centerCoordinate.latitude, lon: view.centerCoordinate.longitude, zoom: view.zoomLevel)
             let glide = was?.area.size == area.size || (was == nil && arrived != nil)
-            let to = area.camera(
-                for: aim, on: campus, open: map.openStop.flatMap(campus.stop), from: from, least: view.minimumZoomLevel,
-                arriving: arrived != now.turn)
+            let open = map.openStop.flatMap(campus.stop)
+            let (to, yields) = area.beside(now.count, from: from, mark: open.map(Marked.init)) {
+                $0.camera(for: aim, on: campus, open: open, from: from, least: view.minimumZoomLevel, arriving: arrived != now.turn)
+            }
+            yieldCount(yields)
             arrived = now.turn
             guard let to else { return keepOnMap() }
             move(view, to: to, animated: glide && !still)
+        }
+
+        private func yieldCount(_ yields: Bool) {
+            Task { [map] in if map.countYields != yields { map.countYields = yields } }
         }
 
         private func move(_ view: MLNMapView, to: MapCamera, animated: Bool) {

@@ -124,6 +124,29 @@ extension KeepOnMapTests {
         #expect(view.style?.layers.last?.identifier == "stop-on-name")
     }
 
+    @Test func aLineChosenWithAStopOpenLeavesRoomForTheNameOfThatStop() async throws {
+        let (w, view, c) = try await window(zoom: 14, lat: 1.30, lon: 103.78)
+        defer { close(w, view, c) }
+        let utown = MapStop(code: "UTOWN", name: "UTown", lat: 1.3042, lon: 103.7745, services: ["D2"])
+        let route = MapRoute(svc: "D2", color: "#8e44ad", line: [[103.7702, 1.2911], [103.7853, 1.3042]])
+        c.campus = CampusMap(stops: [utown], routes: ["D2": route], core: ["UTOWN"])
+        c.still = true
+        c.map.sheet = .stop("UTOWN")
+        c.map.choose("D2")
+        c.cover = MapCover(top: 90, notes: CGSize(width: 110, height: 32), card: CGRect(x: 16, y: 250, width: 200, height: 130))
+        c.resized()
+        let size = view.bounds.size
+        let area = c.cover.area(size, credit: CampusMapView.Coordinator.credit(of: view))
+        #expect(area.covers.first == CGRect(x: 0, y: 0, width: size.width, height: 58), "the map beside the bus count is free")
+        #expect(c.cover.count(size) == CGRect(x: (size.width - 110) / 2, y: 58, width: 110, height: 32))
+        let want = area.beside(c.cover.count(size), from: MapCamera(lat: 1.3, lon: 103.78, zoom: 14), mark: Marked(utown)) {
+            $0.fit(route.bounds, minZoom: view.minimumZoomLevel, mark: Marked(utown))
+        }
+        let to = try #require(want.to)
+        #expect(abs(view.centerCoordinate.latitude - to.lat) < 1e-5 && abs(view.centerCoordinate.longitude - to.lon) < 1e-5)
+        #expect(abs(area.fit(route.bounds, minZoom: view.minimumZoomLevel).lat - to.lat) > 1e-4, "not where the line alone goes")
+    }
+
     @Test func theCornerKeptForTheCreditIsTheOneItIsIn() async throws {
         let (w, view, c) = try await window(zoom: 15, lat: 1.30, lon: 103.78)
         defer { close(w, view, c) }

@@ -8,6 +8,7 @@ struct MapTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var onScreen = false
     @State private var topCover: CGFloat = 0
+    @State private var notes = CGSize.zero
     @State private var wide = false
     @State private var bottom: CGFloat = 800
     @State private var under = EdgeInsets()
@@ -136,28 +137,37 @@ struct MapTab: View {
     private var cover: MapCover {
         let size = map.sheet == nil ? nil : SheetOnShow.shared.size
         return MapCover(
-            top: topCover, sheet: size?.whole ?? 0, floats: wide, buttons: map.sheet == nil || wide,
+            top: topCover, notes: notes, sheet: size?.whole ?? 0, floats: wide, buttons: map.sheet == nil || wide,
             bars: UIEdgeInsets(top: 0, left: under.leading, bottom: under.bottom, right: under.trailing),
             settled: map.sheet == nil || size != nil)
     }
 
     private func top(_ campus: CampusMap) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             Pills(campus: campus, selected: map.selected) { map.choose($0) }
-            Group {
-                if let status = map.busStatus, let svc = map.selected {
-                    StatusChip(text: status.text(svc))
-                        .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
+            VStack(spacing: 0) {
+                Group {
+                    if let status = map.busStatus, let svc = map.selected {
+                        StatusChip(text: status.text(svc))
+                            .opacity(map.countYields ? 0 : 1)
+                            .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
+                    }
+                    if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
+                    if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
+                    if map.downloading {
+                        StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+                    } else if map.downloadFailed {
+                        StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
+                    }
                 }
-                if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
-                if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
-                if map.downloading {
-                    StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-                } else if map.downloadFailed {
-                    StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
-                }
+                .multilineTextAlignment(.center)
+                .padding(.top, 8)
             }
-            .multilineTextAlignment(.center)
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                notes = $0
+            }
         }
         .padding(.horizontal, 8)
         .padding(.top, tabsAbove ? -12 : 8)

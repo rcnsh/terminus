@@ -290,6 +290,8 @@ internal class SheetRest {
 internal class MapCover {
     var height by mutableIntStateOf(0)
     var top by mutableIntStateOf(0)
+    var notes by mutableStateOf(IntSize.Zero)
+    var countYields by mutableStateOf(false)
     var left by mutableIntStateOf(0)
     var inset by mutableIntStateOf(0)
     var credit by mutableIntStateOf(0)
@@ -347,7 +349,7 @@ internal class MapCover {
             val foot = h - inset.dps()
             val under = foot - lift.dps()
             val covers = buildList {
-                if (top > 0) add(Cover(0.0, 0.0, w, top.dps()))
+                if (top > notes.height) add(Cover(0.0, 0.0, w, (top - notes.height).dps()))
                 if (inset > 0) add(Cover(0.0, foot, w, h))
                 if (sheet > 0) add(Cover(0.0, h - sheet.dps(), w, h))
                 if (left > 0) add(Cover(0.0, foot - floatTop.dps(), left.dps(), h))
@@ -358,6 +360,14 @@ internal class MapCover {
                 if (button.height > 0) add(Cover(w - button.width.dps(), under - credit.dps() - button.height.dps(), w, under))
             }
             VisibleArea(w, h, covers)
+        }
+
+    fun count(density: Density, size: DpSize): Cover? =
+        with(density) {
+            val side = notes.width.toDp().value / 2.0
+            val middle = size.width.value / 2.0
+            if (notes.height == 0) null
+            else Cover(middle - side, (top - notes.height).toDp().value.toDouble(), middle + side, top.toDp().value.toDouble())
         }
 }
 
@@ -502,11 +512,15 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, bottomInse
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Pills(campus, ui.selected, actions.choose)
-                ui.busStatus?.let { BusStatusLine(it, ui.selected.orEmpty()) }
-                if (ui.busesStale) StatusChip(stringResource(R.string.map_buses_stale))
-                when {
-                    ui.downloading -> StatusChip(stringResource(R.string.map_downloading), busy = true)
-                    ui.downloadFailed -> StatusChip(stringResource(R.string.map_download_failed))
+                Column(Modifier.onSizeChanged { cover.notes = it }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    ui.busStatus?.let {
+                        Box(Modifier.drawWithContent { if (!cover.countYields) drawContent() }) { BusStatusLine(it, ui.selected.orEmpty()) }
+                    }
+                    if (ui.busesStale) StatusChip(stringResource(R.string.map_buses_stale))
+                    when {
+                        ui.downloading -> StatusChip(stringResource(R.string.map_downloading), busy = true)
+                        ui.downloadFailed -> StatusChip(stringResource(R.string.map_download_failed))
+                    }
                 }
             }
             sliding.AnimatedVisibility(
@@ -985,7 +999,7 @@ private fun Modifier.noticeTouch(cover: MapCover) =
         }
     }
 
-private data class Frame(val size: DpSize, val aim: MapAim?, val area: VisibleArea, val opening: Boolean)
+private data class Frame(val size: DpSize, val aim: MapAim?, val area: VisibleArea, val count: Cover?, val opening: Boolean)
 
 private suspend fun keepInView(state: MapState, cover: MapCover, density: Density, ui: () -> MapUi) {
     var last: Frame? = null
@@ -994,7 +1008,13 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
     snapshotFlow {
         val now = ui()
         state.viewport?.size?.let { size ->
-            Frame(size, now.aim, cover.area(density, size), now.showsSheet() && cover.sheetShown == 0 && cover.left == 0)
+            Frame(
+                size,
+                now.aim,
+                cover.area(density, size),
+                cover.count(density, size),
+                now.showsSheet() && cover.sheetShown == 0 && cover.left == 0,
+            )
         }
     }
         .filterNotNull()
@@ -1007,6 +1027,7 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
             if (aim == null) {
                 goal = null
                 cover.started = true
+                cover.countYields = false
                 return@collectLatest
             }
             if (was?.aim?.turn != aim.turn) {
@@ -1015,7 +1036,14 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
             }
             if (f.opening) return@collectLatest
             val from = goal ?: state.cameraPosition.let { MapCamera(it.center.latitude, it.center.longitude, it.zoom) }
-            val to = f.area.cameraFor(aim, ui(), from, cover, density, arrived) ?: goal ?: return@collectLatest
+            val text = with(density) { NAME_SIZE.toDp().value.toDouble() }
+            val now = ui()
+            val framed =
+                f.area.beside(f.count, from, now.openMark(text)) {
+                    cameraFor(aim, now, from, cover.leastZoom(density, width, height), text, arrived)
+                }
+            cover.countYields = framed.countYields
+            val to = framed.to ?: goal ?: return@collectLatest
             goal = to
             val glide = cover.started && was?.size == f.size && ValueAnimator.areAnimatorsEnabled()
             cover.loosened {
@@ -1028,18 +1056,18 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
         }
 }
 
-private fun VisibleArea.cameraFor(aim: MapAim, ui: MapUi, from: MapCamera, cover: MapCover, density: Density, arrived: Int): MapCamera? {
+private fun CampusMap.marked(code: String, text: Double) = stop(code)?.let { Marked(it.lat, it.lon, Keep.named(it.name, text)) }
+
+private fun MapUi.openMark(text: Double) = (sheet as? MapSheet.Stop)?.let { campus?.marked(it.code, text) }
+
+internal fun VisibleArea.cameraFor(aim: MapAim, ui: MapUi, from: MapCamera, least: Double, text: Double, arrived: Int): MapCamera? {
     fun point(lat: Double, lon: Double, close: Boolean, keep: Keep) =
         if (close && arrived != aim.turn) centre(lat, lon, max(from.zoom, CLOSE_ZOOM), keep) else show(lat, lon, from, keep)
     val campus = ui.campus ?: return null
-    val text = with(density) { NAME_SIZE.toDp().value.toDouble() }
-    fun marked(code: String) = campus.stop(code)?.let { Marked(it.lat, it.lon, Keep.named(it.name, text)) }
-    val least = cover.leastZoom(density, width, height)
     return when (aim) {
         is MapAim.Campus -> fit(campus.coreExtent(ui.core), least)
-        is MapAim.Line ->
-            campus.routes[aim.svc]?.let { fit(it.bounds(), least, mark = (ui.sheet as? MapSheet.Stop)?.let { s -> marked(s.code) }) }
-        is MapAim.Stop -> marked(aim.code)?.let { point(it.lat, it.lon, aim.close, it.keep) }
+        is MapAim.Line -> campus.routes[aim.svc]?.let { fit(it.bounds(), least, mark = ui.openMark(text)) }
+        is MapAim.Stop -> campus.marked(aim.code, text)?.let { point(it.lat, it.lon, aim.close, it.keep) }
         is MapAim.Bus -> point(aim.lat, aim.lon, aim.close, Keep.MARK)
     }
 }
@@ -1809,16 +1837,7 @@ private fun NextBus(summary: StopSummary, ui: MapUi, campus: CampusMap) {
     val ctx = LocalContext.current
     val h12 = remember { hour12(ctx) }
     val stopped = row?.takeIf { !it.running }?.let { Stopped.of(running = false, it.stopped, it.resumesAtMs, ticking()) }
-    val time =
-        when {
-            !summary.servedHere -> stringResource(R.string.map_not_here)
-            row == null -> stringResource(boardNote(ui) ?: if (summary.svc == null) R.string.no_buses_due else R.string.map_no_times)
-            stopped != null -> stopped.lines(h12).first
-            row.etaS == null -> stringResource(if (row.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet)
-            else -> row.eta ?: eta(row.etaS, row.quality)
-        }
-    val said = row?.etaS?.let { Spoken.eta(it, row.quality) } ?: time
-    val to = row?.let { destination(it) }
+    val words = summary.words(boardNote(ui), stopped?.lines(h12)?.first)
     Row(
         Modifier.padding(end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1828,13 +1847,30 @@ private fun NextBus(summary: StopSummary, ui: MapUi, campus: CampusMap) {
             SvcChip(it, row?.color?.let(::parseColor) ?: campus.routes[it]?.color ?: 0xFF8A939CL, paid = row?.paid == true, small = true)
         }
         Text(
-            listOfNotNull(to, time).joinToString(" · "),
+            words.shown,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             color = if (row == null) c.onSurfaceVariant else c.onSurface,
-            modifier = Modifier.semantics { contentDescription = listOfNotNull(to, said).joinToString(L.s(R.string.clause_sep)) },
+            modifier = Modifier.semantics { contentDescription = words.said },
         )
     }
+}
+
+internal class SummaryWords(val shown: String, val said: String)
+
+internal fun StopSummary.words(note: Int?, stopped: String?): SummaryWords {
+    val r = row
+    val time =
+        when {
+            !servedHere -> L.s(R.string.map_not_here)
+            r == null -> L.s(note ?: if (svc == null) R.string.map_buses_here else R.string.map_no_times)
+            stopped != null -> stopped
+            r.etaS == null -> L.s(if (r.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet)
+            else -> r.eta ?: eta(r.etaS, r.quality)
+        }
+    val said = r?.etaS?.let { Spoken.eta(it, r.quality) } ?: time
+    val to = r?.let(::destination)
+    return SummaryWords(listOfNotNull(to, time).joinToString(" · "), listOfNotNull(to, said).joinToString(L.s(R.string.clause_sep)))
 }
 
 private fun boardNote(ui: MapUi): Int? {

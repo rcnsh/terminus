@@ -6,9 +6,9 @@ import { buildCampusMap } from '../../api/src/map/campus.ts';
 import { GRAPH } from '../../api/src/answer/graph.ts';
 import { web } from './_web.mjs';
 
-const { MARK, centrePoint, fitBounds, freeRects, namedMark, showPoint } = await web('app/visible.js');
+const { MARK, besideCount, centrePoint, fitBounds, freeRects, namedMark, showPoint } = await web('app/visible.js');
 
-const { cases } = JSON.parse(fs.readFileSync(new URL('../../../fixtures/visible-area.json', import.meta.url), 'utf8'));
+const { cases, counts } = JSON.parse(fs.readFileSync(new URL('../../../fixtures/visible-area.json', import.meta.url), 'utf8'));
 const rect = ([left, top, right, bottom]) => ({ left, top, right, bottom });
 const near = (a, b, by) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 
@@ -47,6 +47,23 @@ test('every shared case puts the camera where every client puts it', () => {
     const shown = boxAt(at, c.name.startsWith('large text') ? MARK : keep);
     assert.ok(inside(shown, size), `${c.name}: all of the marker is on the map`);
     for (const k of covers) assert.ok(apart(shown, k) >= -0.1, `${c.name}: nothing covers the marker or its name`);
+  }
+});
+
+test('every shared case with a bus count shows the name of the open stop, and the count where there is room for both', () => {
+  for (const c of counts) {
+    const [width, height] = c.size;
+    const size = { width, height };
+    const mark = { at: c.point, keep: namedMark(c.stop, c.text) };
+    const fit = (covers) => fitBounds(size, covers, c.bounds, { ...c, mark });
+    const { to, yields } = besideCount(size, c.covers.map(rect), rect(c.count), null, mark, fit);
+    near(to.center[0], c.gives.center[0], 1e-6);
+    near(to.center[1], c.gives.center[1], 1e-6);
+    near(to.zoom, c.gives.zoom, 1e-4);
+    assert.equal(yields, c.yields, c.name);
+    const shown = boxAt(pxOf(size, to, c.point), mark.keep);
+    assert.ok(inside(shown, size), c.name);
+    for (const k of [...c.covers, ...(yields ? [] : [c.count])]) assert.ok(apart(shown, rect(k)) >= -0.1, `${c.name}: name covered`);
   }
 });
 

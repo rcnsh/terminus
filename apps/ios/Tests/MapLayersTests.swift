@@ -131,6 +131,39 @@ private final class StillSaysPan: MLNMapView {
         }
     }
 
+    func testALineChosenWithAStopOpenLeavesRoomForTheNameOfThatStop() async throws {
+        let map = MapModel()
+        let utown = MapStop(code: "UTOWN", name: "UTown", lat: 1.3042, lon: 103.7745, services: ["D2"])
+        let route = MapRoute(svc: "D2", color: "#8e44ad", line: [[103.7702, 1.2911], [103.7853, 1.3042]])
+        let c = CampusMapView.Coordinator(map: map, campus: CampusMap(stops: [utown], routes: ["D2": route], core: ["UTOWN"]))
+        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784))
+        view.delegate = c
+        c.view = view
+        c.still = true
+        c.resized()
+        map.showStop("UTOWN")
+        map.choose("D2")
+        for (width, yields) in [(116.0, false), (300, true)] {
+            c.cover = MapCover(top: 95, notes: CGSize(width: width, height: 41), sheet: 509, buttons: false)
+            c.follow()
+            let area = c.cover.area(view.bounds.size, credit: view.attributionButton.bounds.size)
+            let to = try XCTUnwrap(view.moves.last)
+            let want = area.beside(c.cover.count(view.bounds.size), from: MapCamera(lat: 1.3, lon: 103.77, zoom: 13), mark: Marked(utown)) {
+                $0.fit(route.bounds, minZoom: view.minimumZoomLevel, mark: Marked(utown))
+            }
+            XCTAssertEqual(to.at.latitude, try XCTUnwrap(want.to).lat, accuracy: 1e-6)
+            XCTAssertEqual(to.at.longitude, try XCTUnwrap(want.to).lon, accuracy: 1e-6)
+            XCTAssertNotEqual(to.at.latitude, area.fit(route.bounds, minZoom: view.minimumZoomLevel).lat, accuracy: 1e-6)
+            for _ in 0..<100 where map.countYields != yields { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(map.countYields, yields, "a count \(width) wide")
+        }
+        c.mapView(view, regionWillChangeWith: .gesturePan, animated: false)
+        c.follow()
+        for _ in 0..<100 where map.countYields { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(map.countYields, "back once the rider moves the map")
+        map.choose(nil)
+    }
+
     func testOnlyTheRidersOwnPanStopsTheMapFollowingTheStop() {
         let map = MapModel()
         let stops = [

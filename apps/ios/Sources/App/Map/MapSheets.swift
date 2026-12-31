@@ -455,33 +455,16 @@ struct StopSheet: View {
 
     private func nextBus(_ next: StopSummary) -> some View {
         let row = next.row
-        let to = row.flatMap(BusWords.destination)
-        let time = time(next)
+        let words = next.words(note: note, now: ServerClock.now)
         return HStack(spacing: 12) {
             if let svc = next.svc ?? row?.svc {
                 BusChip(svc: svc, color: mapColor(row?.color ?? campus.color(svc)), paid: row?.paid ?? false, size: .small)
             }
-            Text(verbatim: [to, time.text].compactMap { $0 }.joined(separator: " · "))
+            Text(verbatim: words.shown)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(row == nil ? Color.muted : Color.ink)
-                .accessibilityLabel([to, time.said].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel(words.said)
         }
-    }
-
-    private func time(_ next: StopSummary) -> (text: String, said: String) {
-        guard next.servedHere else { return (L("Doesn't stop here"), L("Doesn't stop here")) }
-        guard let row = next.row else {
-            let why = note ?? (next.svc == nil ? L("No buses due") : L("No times right now"))
-            return (why, why)
-        }
-        if let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: ServerClock.now) {
-            return (stopped.lines.0, stopped.lines.0)
-        }
-        guard let eta = row.etaText else {
-            let none = row.quality == "unknown" ? L("No live times") : L("No time yet")
-            return (none, none)
-        }
-        return (eta, BusWords.spoken(row.etaS, quality: row.quality) ?? eta)
     }
 
     @ViewBuilder private var rows: some View {

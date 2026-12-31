@@ -66,18 +66,19 @@ test.beforeEach(() => setNow(NINE));
 
 const watched = [];
 const PHONE = { width: 390, height: 784 };
-const laid = { map: PHONE, sheet: 0, top: 54 };
+const laid = { map: PHONE, sheet: 0, top: 54, count: null };
 const watchers = new Map();
 const boxOf = (el) => {
   const { width, height } = laid.map;
   if (el.id === 'map' || el.classList.contains('map-tab')) return [0, 0, width, height];
   if (el.classList.contains('map-sheet')) return [0, height - laid.sheet, width, height];
+  if (el.classList.contains('map-status')) return laid.count ?? [0, 0, 0, 0];
   if (el.parentElement?.classList.contains('map-top')) return [0, 10, width, laid.top];
   return [0, 0, 0, 0];
 };
 
 function layOut() {
-  Object.assign(laid, { map: PHONE, sheet: 0, top: 54 });
+  Object.assign(laid, { map: PHONE, sheet: 0, top: 54, count: null });
   watchers.clear();
   const at = HTMLElement.prototype;
   at.getBoundingClientRect = function () {
@@ -564,12 +565,68 @@ test('the summary is the row the Worker calls next, wherever it is in the list',
   close();
 });
 
-test('a stop where nothing is left to board says no bus is due', async (t) => {
+test('a stop with buses but none to board points at its list, and one with none says none is due', async (t) => {
   t.mock.property(ANSWERS, '/api/arrivals', { available: true, board: [{ ...BOARD.board[0], next: undefined, towards: [] }] });
   const { map, close } = await openMap();
   await tapStop(map);
   for (let i = 0; i < 5; i++) await drawn();
+  assert.equal(words(unfold()), 'Buses hereShow arrivals');
+  ANSWERS['/api/arrivals'].board = [];
+  await pass(15_000);
+  await drawn();
   assert.match(words(unfold()), /^No buses due/);
+  close();
+});
+
+test('a chosen service that ends at the stop says so', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, board: [{ ...BOARD.board[0], next: undefined, towards: [] }] });
+  const { map, close } = await openMap();
+  await tapStop(map);
+  pill().click();
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.equal(words(unfold()), 'D2Ends here · 5 minShow arrivals');
+  close();
+});
+
+const nameBox = (map, stop) => {
+  const { x, y } = pxOf(map, stop);
+  const half = Math.max(16, (stop.name.length * 0.66 * 14) / 2);
+  return { left: x - half, top: y - 19 - 14, right: x + half, bottom: y + 16 };
+};
+const isOver = (a, [left, top, right, bottom]) => a.left < right && a.right > left && a.top < bottom && a.bottom > top;
+
+test('a line chosen with a stop open leaves room for the name of that stop', async () => {
+  const { map, close } = await openMap();
+  await tapStop(map, UTOWN);
+  sheetIs(200);
+  pill().click();
+  await drawn();
+  const box = nameBox(map, UTOWN);
+  assert.ok(box.top >= laid.top && box.left >= 0, JSON.stringify(box));
+  close();
+});
+
+test('the bus count and the name of the open stop are both seen where there is room, and the name where there is not', async () => {
+  const { map, close } = await openMap();
+  await tapStop(map, UTOWN);
+  pill().click();
+  const count = () => document.querySelector('.map-status');
+  for (const [size, sheet, at, yields] of [
+    [PHONE, 300, [137, 62, 253, 95], false],
+    [{ width: 568, height: 260 }, 130, [226, 62, 342, 95], false],
+    [{ width: 320, height: 508 }, 246, [102, 62, 218, 95], true],
+  ]) {
+    Object.assign(laid, { map: size, count: at });
+    sheetIs(sheet);
+    map.resize();
+    await drawn();
+    assert.equal(isOver(nameBox(map, UTOWN), laid.count), yields, JSON.stringify(nameBox(map, UTOWN)));
+    assert.equal(count().classList.contains('yields'), yields);
+    assert.ok(count().textContent, 'a screen reader still hears it');
+  }
+  map.fire('movestart', byHand('mousedown'));
+  await drawn();
+  assert.equal(count().classList.contains('yields'), false, 'back once the rider moves the map');
   close();
 });
 

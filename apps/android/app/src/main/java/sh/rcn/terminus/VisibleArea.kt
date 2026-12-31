@@ -24,6 +24,10 @@ data class Cover(val left: Double, val top: Double, val right: Double, val botto
 
     fun misses(o: Cover) = o.left >= right || o.right <= left || o.top >= bottom || o.bottom <= top
 
+    fun meet(o: Cover) = Cover(max(left, o.left), max(top, o.top), min(right, o.right), min(bottom, o.bottom))
+
+    fun nearest(p: Pair<Double, Double>) = p.first.coerceIn(left, right) to p.second.coerceIn(top, bottom)
+
     fun inside(k: Keep, by: Double = 0.0): Cover? =
         Cover(left + k.left + by, top + k.top + by, right - k.right - by, bottom - k.bottom - by).takeIf { it.width >= 0 && it.height >= 0 }
 }
@@ -47,6 +51,8 @@ data class Keep(val left: Double, val top: Double, val right: Double, val bottom
 
 data class Marked(val lat: Double, val lon: Double, val keep: Keep)
 
+data class Framed(val to: MapCamera?, val countYields: Boolean)
+
 data class VisibleArea(val width: Double, val height: Double, val covers: List<Cover>) {
     fun show(lat: Double, lon: Double, camera: MapCamera, keep: Keep = Keep.MARK): MapCamera? {
         val (x, y) = px(lat, lon, camera)
@@ -54,11 +60,7 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
         val kept = listOf(keep, Keep.MARK).firstOrNull { k -> rooms.any { it.inside(k, AIR) != null } }
         fun nearest(by: Double): Pair<Double, Double> =
             if (kept == null) rooms.largest().middle()
-            else
-                rooms
-                    .mapNotNull { it.inside(kept, by) }
-                    .map { x.coerceIn(it.left, it.right) to y.coerceIn(it.top, it.bottom) }
-                    .minBy { (toX, toY) -> hypot(toX - x, toY - y) }
+            else rooms.mapNotNull { it.inside(kept, by) }.map { it.nearest(x to y) }.minBy { (toX, toY) -> hypot(toX - x, toY - y) }
         val (nearX, nearY) = nearest(0.0)
         if (hypot(nearX - x, nearY - y) < 0.5) return null
         val (toX, toY) = nearest(AIR)
@@ -85,13 +87,36 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
 
         fun middle(from: List<Edge>, to: List<Edge>, world: Double) =
             (from.minOf { it.at * world - it.by } + to.maxOf { it.at * world + it.by }) / 2 / world
+
+        fun spare(from: List<Edge>, to: List<Edge>, room: Double, world: Double) =
+            (room - to.maxOf { it.at * world + it.by } + from.minOf { it.at * world - it.by }) / 2
+    }
+
+    private fun showsName(mark: Marked, camera: MapCamera): Boolean {
+        val (x, y) = px(mark.lat, mark.lon, camera)
+        val name = Cover(x - mark.keep.left, y - mark.keep.top, x + mark.keep.right, y + mark.keep.bottom)
+        return name.left >= -TOUCH &&
+            name.top >= -TOUCH &&
+            name.right <= width + TOUCH &&
+            name.bottom <= height + TOUCH &&
+            covers.none { c -> name.meet(c).let { it.width > TOUCH && it.height > TOUCH } }
+    }
+
+    fun beside(count: Cover?, from: MapCamera, mark: Marked?, camera: VisibleArea.() -> MapCamera?): Framed {
+        if (count == null) return Framed(camera(), false)
+        val with = copy(covers = covers + count)
+        val to = with.camera()
+        if (mark == null || with.showsName(mark, to ?: from)) return Framed(to, false)
+        val without = camera()
+        val best = if (showsName(mark, without ?: from)) without else to
+        return Framed(best, !copy(covers = listOf(count)).showsName(mark, best ?: from))
     }
 
     fun fit(bounds: DoubleArray, minZoom: Double, maxZoom: Double = LINE_MAX_ZOOM, mark: Marked? = null): MapCamera {
         val rooms = rooms()
-        fun best(margin: Double, keep: Keep?): Fit? =
+        fun best(margin: Double, keep: Keep?, holding: Keep? = keep): Fit? =
             rooms
-                .filter { keep == null || it.inside(keep) != null }
+                .filter { holding == null || it.inside(holding) != null }
                 .map { r ->
                     val across = min(margin, r.width / 4)
                     val down = min(margin, r.height / 4)
@@ -108,21 +133,43 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
                     )
                 }
                 .maxByOrNull { it.zoom }
-        val tries =
-            if (mark == null) listOf(best(MARGIN, null))
-            else listOf(best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, Keep.MARK))
-        val whole = tries.firstOrNull { it != null && it.zoom >= minZoom }
-        val fit = whole ?: checkNotNull(best(TIGHT, null))
-        val zoom = fit.zoom.coerceAtLeast(minZoom).coerceAtMost(maxZoom)
-        val world = world(zoom)
-        val (px, py) = fit.room.middle()
-        val to = cameraWith(fit.middle(fit.west, fit.east, world), fit.middle(fit.north, fit.south, world), px, py, zoom)
-        if (whole != null || mark == null) return to
-        val keeps = if (fit.zoom < minZoom) listOf(mark.keep, Keep.MARK) else listOf(Keep.MARK)
-        val inner = keeps.firstNotNullOfOrNull { fit.room.inside(it) } ?: return to
-        val (x, y) = px(mark.lat, mark.lon, to)
-        return cameraWith(x(mark.lon), y(mark.lat), x.coerceIn(inner.left, inner.right), y.coerceIn(inner.top, inner.bottom), zoom)
+        fun centred(fit: Fit): MapCamera {
+            val zoom = fit.zoom.coerceAtLeast(minZoom).coerceAtMost(maxZoom)
+            val world = world(zoom)
+            val (px, py) = fit.room.middle()
+            return cameraWith(fit.middle(fit.west, fit.east, world), fit.middle(fit.north, fit.south, world), px, py, zoom)
+        }
+        fun Fit?.whole() = this?.takeIf { it.zoom >= minZoom }
+        val alone = checkNotNull(best(TIGHT, null))
+        if (mark == null) return centred(best(MARGIN, null).whole() ?: alone)
+        (best(MARGIN, mark.keep).whole() ?: best(TIGHT, mark.keep).whole())?.let {
+            return centred(it)
+        }
+        if (alone.whole() == null) {
+            for (keep in listOf(mark.keep, Keep.MARK)) {
+                val fit = best(TIGHT, null, keep) ?: continue
+                val to = centred(fit)
+                return aimed(mark, checkNotNull(fit.room.inside(keep)).nearest(px(mark.lat, mark.lon, to)), to.zoom)
+            }
+            return centred(alone)
+        }
+        val bare = best(TIGHT, Keep.MARK).whole()
+        val fit = bare ?: alone
+        val to = centred(fit)
+        val p = px(mark.lat, mark.lon, to)
+        val near = fit.room.inside(Keep.MARK)?.nearest(p) ?: p
+        val across = fit.spare(fit.west, fit.east, fit.room.width, world(to.zoom))
+        val down = fit.spare(fit.north, fit.south, fit.room.height, world(to.zoom))
+        val reach =
+            if (bare != null) Cover(p.first - across, p.second - down, p.first + across, p.second + down)
+            else Cover(p.first - across, near.second, p.first + across, near.second)
+        val spots = free().mapNotNull { r -> r.inside(mark.keep)?.meet(reach)?.takeIf { it.width >= 0 && it.height >= 0 } }
+        val spot = spots.map { it.nearest(near) }.minByOrNull { (x, y) -> hypot(x - near.first, y - near.second) }
+        return aimed(mark, spot ?: near, to.zoom)
     }
+
+    private fun aimed(mark: Marked, at: Pair<Double, Double>, zoom: Double) =
+        cameraWith(x(mark.lon), y(mark.lat), at.first, at.second, zoom)
 
     private fun px(lat: Double, lon: Double, camera: MapCamera): Pair<Double, Double> {
         val world = world(camera.zoom)
@@ -161,6 +208,7 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
         const val MARGIN = 24.0
         private const val AIR = 8.0
         private const val TIGHT = 4.0
+        private const val TOUCH = 0.5
         private const val TILE = 512.0
         private const val LINE_MAX_ZOOM = 16.5
 

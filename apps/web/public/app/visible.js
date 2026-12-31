@@ -40,6 +40,13 @@ export function freeRects({ width, height }, covers) {
   return free.length ? free : [whole];
 }
 
+const overlap = (a, b) => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+
 const areaOf = (r) => (r.right - r.left) * (r.bottom - r.top);
 
 function rooms(size, covers) {
@@ -99,6 +106,26 @@ const between = (from, to, room) => {
   return Math.min(...most);
 };
 
+function isNameClear(size, covers, camera, { at, keep }) {
+  const { x, y } = pxOf(size, camera, at);
+  const name = { left: x - keep.left, top: y - keep.top, right: x + keep.right, bottom: y + keep.bottom };
+  const isOver = (c) =>
+    Math.min(name.right, c.right) - Math.max(name.left, c.left) > 0.5 && Math.min(name.bottom, c.bottom) - Math.max(name.top, c.top) > 0.5;
+  return (
+    name.left >= -0.5 && name.top >= -0.5 && name.right <= size.width + 0.5 && name.bottom <= size.height + 0.5 && !covers.some(isOver)
+  );
+}
+
+export function besideCount(size, covers, count, camera, mark, cameraFor) {
+  if (!count) return { to: cameraFor(covers), yields: false };
+  const all = [...covers, count];
+  const to = cameraFor(all);
+  if (!mark || isNameClear(size, all, to ?? camera, mark)) return { to, yields: false };
+  const without = cameraFor(covers);
+  const best = isNameClear(size, covers, without ?? camera, mark) ? without : to;
+  return { to: best, yields: !isNameClear(size, [count], best ?? camera, mark) };
+}
+
 export function fitBounds(size, covers, [[west, south], [east, north]], { minZoom, maxZoom, mark = null }) {
   const free = rooms(size, covers);
   const edges = (r, margin, keep) => {
@@ -113,25 +140,54 @@ export function fitBounds(size, covers, [[west, south], [east, north]], { minZoo
       bottom: [{ at: yOf(south), by: down }, ...(keep ? [{ at: y, by: keep.bottom }] : [])],
     };
   };
-  const best = (margin, keep) =>
+  const best = (margin, keep, holding = keep) =>
     free
-      .filter((r) => !keep || isReal(shrunk(r, keep, 0)))
+      .filter((r) => !holding || isReal(shrunk(r, holding, 0)))
       .map((r) => {
         const e = edges(r, margin, keep);
         const world = Math.min(between(e.left, e.right, r.right - r.left), between(e.top, e.bottom, r.bottom - r.top));
         return { r, e, zoom: world > 0 ? Math.log2(world / TILE) : -Infinity };
       })
       .reduce((a, b) => (a && a.zoom >= b.zoom ? a : b), null);
-  const tries = mark ? [best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, MARK)] : [best(MARGIN, null)];
-  const whole = tries.find((t) => t?.zoom >= minZoom);
-  const { r, e, zoom } = whole ?? best(TIGHT, null);
-  const at = Math.min(maxZoom, Math.max(minZoom, zoom));
-  const world = worldOf(at);
-  const middleOf = (from, to) =>
-    (Math.min(...from.map((a) => a.at * world - a.by)) + Math.max(...to.map((b) => b.at * world + b.by))) / 2 / world;
-  const to = cameraWith(size, [lonOf(middleOf(e.left, e.right)), latOf(middleOf(e.top, e.bottom))], middle(r), at);
-  if (whole || !mark) return to;
-  const keeps = zoom < minZoom ? [mark.keep, MARK] : [MARK];
-  const inner = keeps.map((k) => shrunk(r, k, 0)).find(isReal);
-  return inner ? cameraWith(size, mark.at, nearest(pxOf(size, to, mark.at), [inner]), at) : to;
+  const centred = ({ r, e, zoom }) => {
+    const at = Math.min(maxZoom, Math.max(minZoom, zoom));
+    const world = worldOf(at);
+    const ends = (from, to) => [Math.min(...from.map((a) => a.at * world - a.by)), Math.max(...to.map((b) => b.at * world + b.by))];
+    const [first, last] = ends(e.left, e.right);
+    const [highest, lowest] = ends(e.top, e.bottom);
+    const to = cameraWith(size, [lonOf((first + last) / 2 / world), latOf((highest + lowest) / 2 / world)], middle(r), at);
+    return { to, across: (r.right - r.left - (last - first)) / 2, down: (r.bottom - r.top - (lowest - highest)) / 2 };
+  };
+  const holding = (t, keep) => {
+    const { to } = centred(t);
+    return cameraWith(size, mark.at, nearest(pxOf(size, to, mark.at), [shrunk(t.r, keep, 0)]), to.zoom);
+  };
+  const alone = best(TIGHT, null);
+  if (!mark) {
+    const roomy = best(MARGIN, null);
+    return centred(roomy.zoom >= minZoom ? roomy : alone).to;
+  }
+  const named = [best(MARGIN, mark.keep), best(TIGHT, mark.keep)].find((t) => t?.zoom >= minZoom);
+  if (named) return centred(named).to;
+  if (alone.zoom < minZoom) {
+    for (const keep of [mark.keep, MARK]) {
+      const t = best(TIGHT, null, keep);
+      if (t) return holding(t, keep);
+    }
+    return centred(alone).to;
+  }
+  const bare = best(TIGHT, MARK);
+  const t = bare?.zoom >= minZoom ? bare : alone;
+  const { to, across, down } = centred(t);
+  const p = pxOf(size, to, mark.at);
+  const inner = shrunk(t.r, MARK, 0);
+  const near = isReal(inner) ? nearest(p, [inner]) : p;
+  const reach =
+    t === bare
+      ? { left: p.x - across, right: p.x + across, top: p.y - down, bottom: p.y + down }
+      : { left: p.x - across, right: p.x + across, top: near.y, bottom: near.y };
+  const spots = freeRects(size, covers)
+    .map((f) => overlap(shrunk(f, mark.keep, 0), reach))
+    .filter(isReal);
+  return cameraWith(size, mark.at, spots.length ? nearest(near, spots) : near, to.zoom);
 }
