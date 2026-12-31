@@ -91,7 +91,7 @@ data class NextAnswer(
             val places = o.optJSONArray("places") ?: JSONArray()
             return NextAnswer(
                 label = o.getString("label"),
-                detail = o.optStringOrNull("detail").orEmpty(),
+                detail = o.optJSONObject("card")?.optStringOrNull("primaryDetail") ?: o.optStringOrNull("detail").orEmpty(),
                 quality = o.optString("quality", "unknown"),
                 asOf = o.optStringOrNull("asOf").orEmpty(),
                 mode = o.optString("mode", "trip"),

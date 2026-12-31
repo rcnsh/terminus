@@ -62,7 +62,6 @@ struct NextAnswer: Decodable, Sendable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         label = try c.decode(String.self, forKey: .label)
-        detail = c.string(.detail) ?? ""
         quality = c.string(.quality) ?? "unknown"
         asOf = c.string(.asOf)
         mode = c.string(.mode) ?? "trip"
@@ -76,6 +75,7 @@ struct NextAnswer: Decodable, Sendable {
         leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
         bus = try? c.decodeIfPresent(Bus.self, forKey: .bus)
         card = try? c.decodeIfPresent(Card.self, forKey: .card)
+        detail = card?.primaryDetail ?? c.string(.detail) ?? ""
         walkSpeedMs = (try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)).flatMap { $0 }
     }
 
@@ -155,6 +155,7 @@ struct Card: Decodable, Sendable {
     let ride: Ride?
     let gone: Bool
     let walkTo: WalkTo?
+    let primaryDetail: String?
     let compare: Compare?
     let fromNus: Bool
     let reasons: [String]?
@@ -164,7 +165,7 @@ struct Card: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, notice, upcoming
-        case title, heading, remindAt, journey, ride, gone, walkTo, compare, fromNus, reasons
+        case title, heading, remindAt, journey, ride, gone, walkTo, primaryDetail, compare, fromNus, reasons
     }
 
     init(from d: Decoder) throws {
@@ -198,6 +199,7 @@ struct Card: Decodable, Sendable {
         ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
         gone = c.bool(.gone) ?? false
         walkTo = try? c.decodeIfPresent(WalkTo.self, forKey: .walkTo)
+        primaryDetail = c.string(.primaryDetail)
         compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
     }
 }

@@ -72,6 +72,11 @@ func goldenNames() -> [String] {
     #expect(recommended.contains("KR MRT"))
     #expect(!recommended.contains("or D2"), "the backup is in the list")
     var card = try #require(json["card"] as? [String: Any])
+    card["primaryDetail"] = detail
+    json["card"] = card
+    json["detail"] = detail + " · or D2 in 14 min"
+    let legacy = try NextAnswer.decode(JSONSerialization.data(withJSONObject: json))
+    #expect(Spoken.summary(legacy, now: now) == recommended)
     var compare = try #require(card["compare"] as? [String: Any])
     var rows = try #require(compare["rows"] as? [[String: Any]])
     rows[0]["selected"] = false

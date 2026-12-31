@@ -25,6 +25,15 @@ internal fun goldenJson(name: String): JSONObject {
 internal fun golden(name: String): NextAnswer = NextAnswer.parse(goldenJson(name))
 
 class AnswerTest {
+    @Test
+    fun olderCardsPreferTheDetailWithoutAnotherBus() {
+        val json = goldenJson("place")
+        val detail = json.getString("detail")
+        json.getJSONObject("card").put("primaryDetail", detail)
+        json.put("detail", "$detail · or D2 in 14 min")
+        assertEquals(detail, NextAnswer.parse(json).detail)
+    }
+
     init {
         TestStrings.install()
     }
