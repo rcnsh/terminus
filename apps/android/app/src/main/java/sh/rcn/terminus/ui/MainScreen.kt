@@ -125,6 +125,7 @@ import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.BusTimes
 import sh.rcn.terminus.LeaveAlerts
+import sh.rcn.terminus.Lesson
 import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.Pull
@@ -168,6 +169,7 @@ internal fun MainScreen(
     profile: ProfileDoc?,
     nowAgain: SharedFlow<Unit>,
     insets: PaddingValues,
+    onChooseStop: (Lesson) -> Unit,
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -412,6 +414,7 @@ internal fun MainScreen(
                                         vm::signal,
                                         busy = sending,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
+                                        onChooseStop = onChooseStop,
                                         coming = shownCard.takeIf { leaving },
                                     )
                                 }
@@ -495,7 +498,7 @@ internal fun MainScreen(
                         state.day?.let { day ->
                             val old = todayOldNow(state.dayAt, state.nextAnswer)
                             Box(Modifier.nowPart(AFTER_CARD + 1)) {
-                                DayTimeline(day, old, state.removed, vm::removeFromToday, vm::undoRemove, vm::dismissRemoved)
+                                DayTimeline(day, old, state.removed, vm::removeFromToday, vm::undoRemove, vm::dismissRemoved, onChooseStop)
                             }
                         }
                     }

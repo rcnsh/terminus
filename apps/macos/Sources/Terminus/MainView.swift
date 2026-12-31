@@ -48,6 +48,11 @@ struct Main: View {
                 .announced(notSaved)
             }
 
+            if let placeFailed = model.placeFailed {
+                Banner(icon: "exclamationmark.triangle.fill", tint: Color.bad, text: placeFailed) { EmptyView() }
+                    .announced(placeFailed)
+            }
+
             if model.wantsSetup {
                 Banner(icon: "house.fill", tint: Color.brand, text: L("Add where you live and your timetable")) {
                     Button(L("Set up")) {
@@ -119,6 +124,7 @@ struct Main: View {
 
             Search(model: model)
         }
+        .environment(model)
     }
 }
 

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.KeptCard
+import sh.rcn.terminus.Lesson
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Ride
@@ -76,6 +77,7 @@ internal fun AnswerCard(
     onAction: (CardAction) -> Unit = {},
     busy: Boolean,
     onPlace: (String) -> Unit = {},
+    onChooseStop: (Lesson) -> Unit = {},
     coming: NextAnswer? = null,
 ) {
     val answer = if (old) given?.let(KeptCard::aged) else given
@@ -103,7 +105,7 @@ internal fun AnswerCard(
                 return@Column
             }
             if (answer.mode == "rest" || answer.isFree || answer.arrived) {
-                DayDone(answer, aged, onPlace)
+                DayDone(answer, aged, onPlace, onChooseStop)
                 Actions(answer, onAction, busy)
                 return@Column
             }
@@ -396,12 +398,22 @@ internal fun ClassPlan(answer: NextAnswer) {
 }
 
 @Composable
-private fun DayDone(answer: NextAnswer, aged: String?, onPlace: (String) -> Unit) {
+private fun DayDone(answer: NextAnswer, aged: String?, onPlace: (String) -> Unit, onChooseStop: (Lesson) -> Unit) {
     val c = MaterialTheme.colorScheme
     val upcoming = answer.card?.upcoming
+    val choose = answer.card?.choose
     val sub = aged ?: upcoming?.off ?: answer.detail.takeIf { upcoming == null && it.isNotEmpty() }
     val places = answer.places.isNotEmpty()
     SkyHead(72.dp) {
+        if (choose != null)
+            answer.card.heading?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
         Text(
             answer.label,
             color = MaterialTheme.colorScheme.run { if (aged != null) onSurfaceVariant else onSurface },
@@ -418,6 +430,7 @@ private fun DayDone(answer: NextAnswer, aged: String?, onPlace: (String) -> Unit
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+        choose?.let { InkButton(it.label, { onChooseStop(it.lesson) }, Modifier.padding(top = 14.dp), icon = R.drawable.ic_pin) }
         upcoming?.let { UpcomingCard(it) }
     }
     SkyGround()

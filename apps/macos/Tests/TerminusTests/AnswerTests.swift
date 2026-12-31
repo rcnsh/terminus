@@ -461,7 +461,7 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(card.actions == nil)
     #expect(card.late == nil)
     #expect(card.kind == "free")
-    #expect(card.glance == "No classes")
+    #expect(card.glance == "No trips")
 }
 
 @Test(arguments: ["teleport", "nearby"]) func aMissingOrUnknownKindIsATrip(_ other: String) throws {

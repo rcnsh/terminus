@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { nextFor } from '../src/answer/next.ts';
+import { blankAnswer } from '../src/answer/format.ts';
+import { DEFAULT_PROFILE, classKey } from '../src/timetable/profile.ts';
+import { GRAPH } from '../src/answer/graph.ts';
+import { indexGraph } from '../src/answer/resolve.ts';
+
+const MIDNIGHT = Date.parse('2026-08-27T00:00:00+08:00');
+const at = (minute) => MIDNIGHT + minute * 60_000;
+const clock = (ms) => new Date(ms + 8 * 3_600_000).toISOString().slice(11, 16);
+const stopAt = (code) => {
+  const { lat, lon } = indexGraph(GRAPH).byCode.get(code);
+  return { lat, lon };
+};
+const NOWHERE = { lat: null, lon: null };
+const HOME = { stops: ['PGP'] };
+const RIDERS = {
+  'on campus': { home: HOME, here: stopAt('UTOWN') },
+  'at home': { home: HOME, here: stopAt('PGP') },
+  'no location': { home: HOME, here: NOWHERE },
+  'on campus with no home': { home: null, here: stopAt('UTOWN') },
+  'no home or location': { home: null, here: NOWHERE },
+};
+
+const BUS = { quality: 'live', stop: { code: 'UTOWN', name: 'UTown', confidence: 1 } };
+const deps = {
+  collectArrivals: async () => new Map(),
+  answerFor: async (_env, _ctx, _input, _label, now) => ({ ...blankAnswer(now, 'A bus', ''), ...BUS }),
+};
+const ctx = { waitUntil() {}, passThroughOnException() {} };
+
+const lesson = (arriveByMin, endMin, more) => ({ module: `GE${arriveByMin}`, venue: 'E-Hybrid_B', day: 4, arriveByMin, endMin, ...more });
+const placed = (arriveByMin) => ({
+  day: 4,
+  arriveByMin,
+  endMin: arriveByMin + 60,
+  to: 'COM3',
+  label: `CS${arriveByMin} @ COM3`,
+  venue: '',
+});
+const LESSONS = {
+  'twice before the day starts': [lesson(300, 420), lesson(330, 390)],
+  'at midday': [lesson(660, 780)],
+  'over the end of the day': [lesson(1050, 1170)],
+  'in the evening': [lesson(1200, 1320)],
+  'in the evening, to midnight': [lesson(1290, 1440)],
+  'in the morning and evening': [lesson(480, 600), lesson(1200, 1320)],
+  'overlapping in the evening': [lesson(1140, 1320), lesson(1200, 1260)],
+  'skipped in the evening': [lesson(1200, 1320, { skipped: true })],
+};
+const AROUND = {
+  'nothing else': () => [],
+  'a trip before': ([first]) => [placed(Math.max(120, first.arriveByMin - 180))],
+  'a trip after': ([first]) => [placed(Math.min(1380, first.endMin + 30))],
+  'trips before and after': ([first]) => [placed(Math.max(120, first.arriveByMin - 180)), placed(Math.min(1380, first.endMin + 30))],
+};
+
+const DAYS = {
+  '': () => null,
+  ', trips marked not going': (trips) => ({ trips: Object.fromEntries(trips.map((c) => [classKey(c), { kind: 'skipped', at: at(-60) }])) }),
+  ', not on campus today': (trips) => ({ trips: { [classKey(trips[0])]: { kind: 'skipped', at: at(-60), away: true } } }),
+};
+
+function shown({ mode, dest, label, detail, arrived, refreshAt, card }, trip) {
+  const words = mode === 'trip' && !arrived ? [] : [label, detail, card.upcoming];
+  return { label, refreshAt: Date.parse(refreshAt), plan: JSON.stringify([mode, dest, trip.key, arrived, card.choose, words]) };
+}
+
+const days = [];
+for (const [when, unresolved] of Object.entries(LESSONS))
+  for (const [around, tripsFor] of Object.entries(AROUND))
+    for (const [where, { home, here }] of Object.entries(RIDERS))
+      for (const [marked, dayFor] of Object.entries(DAYS)) {
+        if (marked && around !== 'trips before and after') continue;
+        const manual = tripsFor(unresolved);
+        const profile = { ...DEFAULT_PROFILE, home, unresolved, manual };
+        days.push({ name: `${when}, ${around}, ${where}${marked}`, here, rider: { userId: 'u', profile, day: dayFor(manual) } });
+      }
+
+test('whenever a plan changes only because time passed, every earlier answer said to ask again by then', async () => {
+  const late = [];
+  for (const { name, here, rider } of days) {
+    const ask = { at: here, place: null, to: null, h12: false };
+    let was = null;
+    let told = 0;
+    for (let minute = 0; minute < 1440; minute++) {
+      const { body, trip } = await nextFor({}, ctx, deps, rider, ask, at(minute));
+      const now = shown(body, trip);
+      if (was && now.plan !== was.plan) {
+        if (told > at(minute)) late.push(`${name}: ${clock(at(minute))} "${was.label}" to "${now.label}", told ${clock(told)}`);
+        told = 0;
+      }
+      told = Math.max(told, now.refreshAt);
+      was = now;
+    }
+  }
+  assert.deepEqual(late, []);
+});

@@ -1,5 +1,5 @@
 {
-  "label": "No classes today",
+  "label": "No campus trips today",
   "detail": "Deepavali (Observed) · Next: GEA1000 @ UTown, tomorrow 10:00",
   "alt": null,
   "stop": {
@@ -42,8 +42,8 @@
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "No classes",
-    "line": "No classes today · Deepavali (Observed)",
+    "glance": "No trips",
+    "line": "No campus trips today · Deepavali (Observed)",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-11-09T10:00:00Z",
@@ -62,7 +62,7 @@
     },
     "step": null,
     "compare": null,
-    "title": "No classes today",
+    "title": "No campus trips today",
     "heading": null,
     "remindAt": null
   },

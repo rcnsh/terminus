@@ -149,6 +149,7 @@ data class Card(
     val compare: Compare? = null,
     val fromNus: Boolean = false,
     val reasons: List<String>? = null,
+    val choose: ChooseStop? = null,
 ) {
     companion object {
         fun parse(o: JSONObject) =
@@ -188,6 +189,7 @@ data class Card(
                 heading = o.optStringOrNull("heading"),
                 remindAtMs = o.optStringOrNull("remindAt")?.let(::parseInstant),
                 compare = o.optJSONObject("compare")?.let { lenient { Compare.parse(it) } },
+                choose = o.optJSONObject("choose")?.let { lenient { ChooseStop.parse(it) } },
             )
     }
 }
@@ -205,6 +207,26 @@ internal inline fun <T> parsing(read: () -> T): T =
     } catch (e: org.json.JSONException) {
         throw ParseError(e.message ?: "unexpected answer", e)
     }
+
+data class Lesson(val module: String, val venue: String, val day: Int, val arriveByMin: Int, val endMin: Int?)
+
+data class ChooseStop(val label: String, val lesson: Lesson) {
+    companion object {
+        fun parse(o: JSONObject): ChooseStop {
+            val l = o.getJSONObject("lesson")
+            return ChooseStop(
+                o.getString("label"),
+                Lesson(
+                    l.getString("module"),
+                    l.getString("venue"),
+                    l.getInt("day"),
+                    l.getInt("arriveByMin"),
+                    if (l.has("endMin")) l.getInt("endMin") else null,
+                ),
+            )
+        }
+    }
+}
 
 data class Upcoming(val whenText: String, val title: String, val where: String, val off: String?) {
     companion object {
@@ -486,6 +508,7 @@ data class DayItem(
     val removable: Boolean = false,
     val line: String? = null,
     val paid: Boolean = false,
+    val choose: ChooseStop? = null,
 )
 
 data class OnBus(val arriveMs: Long?)
@@ -516,6 +539,7 @@ data class DayPlan(val items: List<DayItem>, val date: String? = null) {
                             removable = x.optBoolean("removable", false),
                             line = x.optStringOrNull("line"),
                             paid = leave?.optBoolean("paid", false) ?: false,
+                            choose = x.optJSONObject("choose")?.let { lenient { ChooseStop.parse(it) } },
                         )
                     },
                 date = o.optStringOrNull("date"),

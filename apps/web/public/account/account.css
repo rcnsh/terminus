@@ -510,6 +510,8 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .confirm-inner { padding: 24px; }
 .confirm-dialog h2 { margin: 0; font: 600 1.3rem/1.25 var(--display); }
 .confirm-dialog p { margin: 10px 0 0; color: var(--muted); }
+.confirm-dialog select { margin-top: 18px; min-height: 48px; }
+.confirm-dialog p.form-error { color: var(--bad); }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
 .confirm-actions .btn { min-height: 48px; }
 .btn.danger { background: #dc2626; color: #fff; }
@@ -541,8 +543,11 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 
 .done-panel { position: relative; overflow: hidden; padding: 28px 22px 24px; border-radius: 28px; background: var(--surface-2); }
 .done-panel.night { padding-top: 104px; color: #f2efeb; background: linear-gradient(#121a33, #181a30, #1c1b26); }
-.done-label { position: relative; font: 800 2.35rem/1.1 var(--display); letter-spacing: -0.02em; }
+.done-label { position: relative; overflow-wrap: anywhere; font: 800 min(2.35rem, 15vw)/1.1 var(--display); letter-spacing: -0.02em; }
 .done-detail { position: relative; margin-top: 8px; color: var(--muted); }
+.done-panel .where { position: relative; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.choose-stop { position: relative; margin-top: 18px; min-height: 48px; }
+.choose-stop svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .done-panel.night .done-detail { color: #c9c3bd; }
 .night-sky { position: absolute; inset: 0; pointer-events: none; }
 .night-sky .star { position: absolute; width: 2.6px; height: 2.6px; border-radius: 50%; background: #fff; }

@@ -1,5 +1,5 @@
 {
-  "label": "No more classes today",
+  "label": "No more campus trips today",
   "detail": "Next: CS2030 @ COM1, tomorrow 10:00",
   "alt": null,
   "stop": {
@@ -42,8 +42,8 @@
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "No classes",
-    "line": "No more classes today · Next: CS2030 @ COM1, tomorrow 10:00",
+    "glance": "No trips",
+    "line": "No more campus trips today · Next: CS2030 @ COM1, tomorrow 10:00",
     "actions": [
       {
         "id": "reset",
@@ -68,7 +68,7 @@
     },
     "step": null,
     "compare": null,
-    "title": "No more classes today",
+    "title": "No more campus trips today",
     "heading": null,
     "remindAt": null
   },
