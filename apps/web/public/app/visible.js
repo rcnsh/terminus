@@ -122,12 +122,9 @@ export function fitBounds(size, covers, [[west, south], [east, north]], { minZoo
         return { r, e, zoom: world > 0 ? Math.log2(world / TILE) : -Infinity };
       })
       .reduce((a, b) => (a && a.zoom >= b.zoom ? a : b), null);
-  const tries = [
-    ...(mark ? [best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, MARK)] : [best(MARGIN, null)]),
-    best(TIGHT, null),
-  ].filter(Boolean);
-  const whole = tries.find((t) => t.zoom >= minZoom);
-  const { r, e, zoom } = whole ?? tries.at(-1);
+  const tries = mark ? [best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, MARK)] : [best(MARGIN, null)];
+  const whole = tries.find((t) => t?.zoom >= minZoom);
+  const { r, e, zoom } = whole ?? best(TIGHT, null);
   const at = Math.min(maxZoom, Math.max(minZoom, zoom));
   const world = worldOf(at);
   const middleOf = (from, to) =>

@@ -127,11 +127,11 @@ struct VisibleArea: Equatable {
 
     func fit(_ bounds: [Double], minZoom: Double, maxZoom: Double = lineMaxZoom, mark: Marked? = nil) -> MapCamera {
         let levels: [(Double, Keep?)] =
-            mark.map { [(Self.margin, $0.keep), (Self.tight, $0.keep), (Self.tight, .mark), (Self.tight, nil)] }
-            ?? [(Self.margin, nil), (Self.tight, nil)]
+            mark.map { [(Self.margin, $0.keep), (Self.tight, $0.keep), (Self.tight, .mark)] }
+            ?? [(Self.margin, nil)]
         let tries = levels.compactMap { fits(bounds, margin: $0.0, mark: mark, keep: $0.1) }
         let whole = tries.first { $0.zoom >= minZoom }
-        let best = whole ?? tries[tries.count - 1]
+        let best = whole ?? fits(bounds, margin: Self.tight, mark: nil, keep: nil)!
         let zoom = min(max(best.zoom, minZoom), maxZoom)
         let world = Self.world(zoom)
         let to = look(

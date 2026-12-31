@@ -109,10 +109,10 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
                 }
                 .maxByOrNull { it.zoom }
         val tries =
-            if (mark == null) listOfNotNull(best(MARGIN, null), best(TIGHT, null))
-            else listOfNotNull(best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, Keep.MARK), best(TIGHT, null))
-        val whole = tries.firstOrNull { it.zoom >= minZoom }
-        val fit = whole ?: tries.last()
+            if (mark == null) listOf(best(MARGIN, null))
+            else listOf(best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, Keep.MARK))
+        val whole = tries.firstOrNull { it != null && it.zoom >= minZoom }
+        val fit = whole ?: checkNotNull(best(TIGHT, null))
         val zoom = fit.zoom.coerceAtLeast(minZoom).coerceAtMost(maxZoom)
         val world = world(zoom)
         val (px, py) = fit.room.middle()
