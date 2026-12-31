@@ -172,14 +172,22 @@ class WiringTest {
     }
 
     @Test
-    fun aTappedBusShowsAsChosenBeforeTheSheetCloses() {
+    fun aTappedBusShowsAsChosenWhileTheSheetClosesAtOnce() {
         val sheet = source("ui/BusComparison")
         assertTrue("&& choose(row)) picked = row" in sheet)
-        assertTrue("panel.offer === shown && close(hold)" in sheet)
+        assertTrue("panel.offer === shown && close()" in sheet)
         assertTrue("if (trip != null) vm.choose(trip, row)" in sheet)
+        assertTrue(
+            "a sheet caught as it closes lets the rider choose again",
+            "LaunchedEffect(closing) { if (!closing) picked = null }" in sheet,
+        )
         val drawer = source("ui/WarmSheet")
         assertTrue("if (closing != null || !sheet.modal" in drawer)
-        assertTrue("delay(holdMs)\n                            drawer.hide()" in drawer)
+        assertTrue(
+            "closing = latest.value\n                    sheet.closing = true\n                    scope.launch {\n                        try {\n                            drawer.hide()" in
+                drawer
+        )
+        assertTrue("closing = null\n                            sheet.closing = false\n" in drawer)
         assertTrue("selected = row.marked(picked)," in sheet)
         assertTrue("row.marked(picked),\n            if (row.selected) leave else row.journey.leave," in sheet)
     }

@@ -68,8 +68,6 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
 
-internal const val PICK_SHOWN_MS = 220L
-
 private val BusRow.boarding
     get() = Triple(journey.bus?.svc, journey.bus?.stop, journey.boardAtMs)
 
@@ -92,9 +90,8 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
         panel.offer?.let { offer ->
             key(generation, offer.compare.trip, offer.answer.destLabel, offer.answer.classAtMs) {
                 WarmSheet(panel.sheet, offer, offer.busy) { shown, close ->
-                    ComparisonContent(shown, panel.sheet.modal, { close(0L) }) { row ->
-                        val hold = if (row == null) 0L else PICK_SHOWN_MS
-                        val trip = shown.compare.trip?.takeIf { !shown.busy && panel.offer === shown && close(hold) }
+                    ComparisonContent(shown, panel.sheet.closing, close) { row ->
+                        val trip = shown.compare.trip?.takeIf { !shown.busy && panel.offer === shown && close() }
                         if (trip != null) vm.choose(trip, row)
                         trip != null
                     }
@@ -154,10 +151,10 @@ internal fun BusComparison(answer: NextAnswer, busy: Boolean, turn: Int = 0) {
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun ComparisonContent(offer: Offer, open: Boolean, close: () -> Boolean, choose: (BusRow?) -> Boolean) {
+private fun ComparisonContent(offer: Offer, closing: Boolean, close: () -> Boolean, choose: (BusRow?) -> Boolean) {
     val (answer, compare, leave, busy) = offer
     var picked by remember { mutableStateOf<BusRow?>(null) }
-    LaunchedEffect(open) { if (!open) picked = null }
+    LaunchedEffect(closing) { if (!closing) picked = null }
     val rows = compare.rows
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (rows.indexOfFirst { it.selected } - 2).coerceAtLeast(0))

@@ -177,8 +177,6 @@ struct BusRows: View {
     @State private var picked: BusRow.ID?
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let pickShown: Duration = .milliseconds(220)
-
     nonisolated static func marks(_ row: BusRow, picked: BusRow.ID?) -> Bool { picked.map { $0 == row.id } ?? row.selected }
 
     private func marked(_ row: BusRow) -> Bool { Self.marks(row, picked: picked) }
@@ -341,6 +339,7 @@ struct BusRows: View {
                                     guard closing == nil, let trip = compare.trip else { return }
                                     closing = compare
                                     choose(to, trip)
+                                    dismiss()
                                 }
                                 #if os(iOS)
                                     .padding(.horizontal, 10)
@@ -356,11 +355,6 @@ struct BusRows: View {
                         guard closing == nil else { return }
                         if let live { held = live } else { dismiss() }
                     }
-                }
-                .task(id: closing != nil) {
-                    guard closing != nil else { return }
-                    try? await Task.sleep(for: BusRows.pickShown)
-                    if !Task.isCancelled { dismiss() }
                 }
                 .navigationTitle(L("Compare buses"))
                 .navigationBarTitleDisplayMode(.inline)

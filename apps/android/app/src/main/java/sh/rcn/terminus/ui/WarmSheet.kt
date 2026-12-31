@@ -57,12 +57,14 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal class WarmSheetState {
     val opener = FocusRequester()
     var modal by mutableStateOf(false)
+        internal set
+
+    var closing by mutableStateOf(false)
         internal set
 
     internal var pageHasFocus = false
@@ -92,7 +94,7 @@ internal fun <T : Any> WarmSheet(
     sheet: WarmSheetState,
     current: T,
     busy: Boolean,
-    content: @Composable (T, close: (Long) -> Boolean) -> Unit,
+    content: @Composable (T, close: () -> Boolean) -> Unit,
 ) {
     var closing by remember { mutableStateOf<T?>(null) }
     val shown = closing ?: current
@@ -107,21 +109,23 @@ internal fun <T : Any> WarmSheet(
         onDispose {
             sheet.show = null
             sheet.modal = false
+            sheet.closing = false
         }
     }
     SideEffect { sheet.modal = visible }
-    val close: (Long) -> Boolean =
+    val close: () -> Boolean =
         remember(sheet, drawer, scope) {
-            { holdMs ->
+            {
                 if (closing != null || !sheet.modal || drawer.targetValue == SheetValue.Hidden) false
                 else {
                     closing = latest.value
+                    sheet.closing = true
                     scope.launch {
                         try {
-                            delay(holdMs)
                             drawer.hide()
                         } finally {
                             closing = null
+                            sheet.closing = false
                         }
                     }
                     true
@@ -146,22 +150,27 @@ internal fun <T : Any> WarmSheet(
             if (!sheet.pageHasFocus && input.inputMode == InputMode.Keyboard) sheet.opener.requestFocus()
         }
     }
-    val shade = animateFloatAsState(if (opening) 0.32f else 0f, label = "sheet scrim")
+    val shade =
+        animateFloatAsState(
+            if (opening) 0.32f else 0f,
+            if (opening) spring() else MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "sheet scrim",
+        )
     if (visible) {
-        BackHandler { close(0L) }
+        BackHandler { close() }
         Box(
             Modifier.fillMaxSize()
                 .drawBehind { drawRect(colors.scrim, alpha = shade.value) }
                 .clearAndSetSemantics {}
                 .focusProperties { canFocus = false }
-                .clickable(interactionSource = null, indication = null, role = Role.Button) { close(0L) }
+                .clickable(interactionSource = null, indication = null, role = Role.Button) { close() }
         )
     }
     Box(
         Modifier.fillMaxSize()
             .statusBarsPadding()
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
-            .onKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyUp && close(0L) }
+            .onKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyUp && close() }
             .focusRequester(inside)
             .focusProperties {
                 canFocus = false
