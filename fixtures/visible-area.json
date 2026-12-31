@@ -303,7 +303,7 @@
       "gives": {
         "center": [
           103.7745,
-          1.3009399
+          1.3007254
         ],
         "zoom": 15
       }
@@ -748,6 +748,482 @@
           1.3038603
         ],
         "zoom": 16.5
+      }
+    },
+    {
+      "name": "a named stop near the bottom edge moves up with its name",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "camera": {
+        "center": [
+          103.7745,
+          1.3103
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7745,
+          1.3073327
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a stop whose name the floating sheet would cut moves out from it",
+      "does": "show",
+      "size": [
+        834,
+        1210
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          834,
+          130
+        ],
+        [
+          0,
+          680,
+          376,
+          1210
+        ],
+        [
+          766,
+          1070,
+          834,
+          1210
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "camera": {
+        "center": [
+          103.77517,
+          1.30995
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7746266,
+          1.30995
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a stop whose name the pills would cut moves down",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          95
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "camera": {
+        "center": [
+          103.7745,
+          1.29205
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7745,
+          1.2981984
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a stop in view with its name stays",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          95
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "stop": "Raffles Hall",
+      "text": 14,
+      "camera": {
+        "center": [
+          103.7745,
+          1.3036
+        ],
+        "zoom": 15
+      },
+      "gives": null
+    },
+    {
+      "name": "large text with no room for the name: the marker alone",
+      "does": "show",
+      "size": [
+        320,
+        508
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          320,
+          200
+        ],
+        [
+          0,
+          290,
+          320,
+          508
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "stop": "Raffles Hall",
+      "text": 44,
+      "camera": {
+        "center": [
+          103.7745,
+          1.3103
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7745,
+          1.3038574
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a named stop opened by name is centred with its name",
+      "does": "centre",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "zoom": 17,
+      "gives": {
+        "center": [
+          103.7745,
+          1.3032814
+        ],
+        "zoom": 17
+      }
+    },
+    {
+      "name": "a line with the marked stop at its end keeps the name clear",
+      "does": "fit",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          95
+        ],
+        [
+          0,
+          640,
+          390,
+          784
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3042
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2968599
+        ],
+        "zoom": 13.95901
+      }
+    },
+    {
+      "name": "a line with the marked stop at its left end",
+      "does": "fit",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          95
+        ],
+        [
+          0,
+          640,
+          390,
+          784
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "point": [
+        103.7702,
+        1.2975
+      ],
+      "stop": "Raffles Hall",
+      "text": 14,
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.7768772,
+          1.2964435
+        ],
+        "zoom": 13.80119
+      }
+    },
+    {
+      "name": "a line and a marked stop off it are both in view",
+      "does": "fit",
+      "size": [
+        1192,
+        860
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          1192,
+          95
+        ],
+        [
+          16,
+          340,
+          376,
+          844
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "point": [
+        103.769,
+        1.3064
+      ],
+      "stop": "Kent Vale",
+      "text": 14,
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.7728089,
+          1.2999311
+        ],
+        "zoom": 14.97468
+      }
+    },
+    {
+      "name": "large text on a small phone: the line keeps the marker without its name",
+      "does": "fit",
+      "size": [
+        320,
+        508
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          320,
+          95
+        ],
+        [
+          0,
+          290,
+          320,
+          508
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3042
+      ],
+      "stop": "Raffles Hall",
+      "text": 40,
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2934954
+        ],
+        "zoom": 13.19698
+      }
+    },
+    {
+      "name": "a Chinese name is as wide as it is long",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "stop": "大学城站",
+      "text": 14,
+      "camera": {
+        "center": [
+          103.78195,
+          1.3036
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7778259,
+          1.3036
+        ],
+        "zoom": 15
       }
     }
   ]

@@ -31,7 +31,7 @@ import {
 } from '/account/profile.js';
 import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
-import { centrePoint, fitBounds, showPoint } from '/app/visible.js';
+import { MARK, NAME_LIFT, centrePoint, fitBounds, namedMark, showPoint } from '/app/visible.js';
 
 const BUSES_MS = 5_000;
 const BUSES_MAX_MS = 60_000;
@@ -51,6 +51,7 @@ export const BOUNDS = [
 const FIRST_PADDING = { top: 70, bottom: 30, left: 30, right: 30 };
 const CLOSE_ZOOM = 17;
 const LINE_MAX_ZOOM = 16.5;
+const NAME_SIZE = 14;
 const BESIDE = '(min-width: 700px)';
 
 const campusData = store(null);
@@ -106,6 +107,7 @@ function openSheet(what) {
     opener = f && f !== document.body && !f.closest('.map-sheet') ? f : null;
   }
   sheet.set(what);
+  markStop();
   if (what) aimAt(spotOf(what));
   else if (aim?.at) aimAt(null);
   if (!what && was) {
@@ -117,7 +119,7 @@ function openSheet(what) {
 
 function spotOf(what) {
   const s = what.stop ? campusData.get()?.stops.find((x) => x.code === what.stop) : (glides.get(what.bus)?.to ?? shown.get().get(what.bus));
-  return s?.lat == null ? null : { at: [s.lon, s.lat] };
+  return s?.lat == null ? null : { at: [s.lon, s.lat], keep: what.stop ? namedMark(s.name, NAME_SIZE) : MARK };
 }
 
 function openClose(what) {
@@ -164,6 +166,7 @@ let fit = null;
 
 const pageInk = () => (isDark() ? '#f2efeb' : '#1c1917');
 const pagePaper = () => (isDark() ? '#1a1816' : '#ffffff');
+const pageBrand = () => (isDark() ? '#fb923c' : '#c2410c');
 const edgeOf = () => (isDark() ? pagePaper() : '#57534e');
 
 async function getJSON(path, timeoutMs) {
@@ -276,7 +279,7 @@ async function build(container) {
     framed = '';
     reframe(0, goal);
   });
-  for (const layer of ['stops', 'stop-names', 'buses']) {
+  for (const layer of ['stops', 'stop-on', 'stop-names', 'stop-on-name', 'buses']) {
     map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
   }
@@ -464,6 +467,30 @@ function addLayers() {
     },
     paint: { 'text-color': ink, 'text-halo-color': paper, 'text-halo-width': 2.5 },
   });
+  map.addLayer({
+    id: 'stop-on',
+    type: 'circle',
+    source: 'stops',
+    filter: isStop('=='),
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 9, 16, 11.5, 18, 14],
+      'circle-color': pageBrand(),
+      'circle-stroke-color': paper,
+      'circle-stroke-width': 2,
+    },
+  });
+  map.addLayer({
+    id: 'stop-on-dot',
+    type: 'circle',
+    source: 'stops',
+    filter: isStop('=='),
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 3, 16, 4, 18, 5],
+      'circle-color': ink,
+      'circle-stroke-color': paper,
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 2.5, 18, 4],
+    },
+  });
   if (!map.hasImage('stop-mark')) map.addImage('stop-mark', { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4) });
   map.addLayer({
     id: 'stop-marks',
@@ -508,7 +535,24 @@ function addLayers() {
   map.addLayer({ ...bus('bus-on', 'bus-on'), filter: ['==', ['get', 'id'], ''] });
   map.addLayer(bus('buses', 'bus'));
   map.addLayer(bus('bus-heading', 'heading'));
+  map.addLayer({
+    id: 'stop-on-name',
+    type: 'symbol',
+    source: 'stops',
+    filter: isStop('=='),
+    layout: {
+      'text-field': ['get', 'name'],
+      'text-font': ['Noto Sans Medium'],
+      'text-size': NAME_SIZE,
+      'text-anchor': 'bottom',
+      'text-offset': [0, -NAME_LIFT / NAME_SIZE],
+      'text-max-width': 20,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': ink, 'text-halo-color': paper, 'text-halo-width': 3 },
+  });
   highlight();
+  markStop();
   dim(dimmed);
   markOpen(openBus);
   drawBuses(frameAt(performance.now()));
@@ -569,6 +613,14 @@ function dim(on) {
   for (const id of ['buses', 'bus-heading', 'bus-on']) map.setPaintProperty(id, 'icon-opacity', on ? 0.4 : 1);
 }
 
+const isStop = (is) => [is, ['get', 'code'], sheet.get()?.stop ?? ''];
+
+function markStop() {
+  if (!map?.getLayer('stop-on')) return;
+  for (const id of ['stop-on', 'stop-on-dot', 'stop-on-name']) map.setFilter(id, isStop('=='));
+  map.setFilter('stop-names', isStop('!='));
+}
+
 function highlight() {
   if (!map?.getLayer('routes')) return;
   const svc = selected.get();
@@ -627,12 +679,18 @@ function reframe(duration = 600, headed = null) {
 }
 
 function cameraFor(what, size, covers, under) {
-  if (what.bounds) return fitBounds(size, covers, what.bounds, { minZoom: leastZoom(size, under), maxZoom: LINE_MAX_ZOOM });
+  if (what.bounds) {
+    const open = sheet.get();
+    const mark = open?.stop ? spotOf(open) : null;
+    return fitBounds(size, covers, what.bounds, { minZoom: leastZoom(size, under), maxZoom: LINE_MAX_ZOOM, mark });
+  }
   const c = map.getCenter();
   const from = goal ?? { center: [c.lng, c.lat], zoom: map.getZoom() };
   const { zoom } = what;
   what.zoom = null;
-  return zoom ? centrePoint(size, covers, what.at, Math.max(from.zoom, zoom)) : showPoint(size, covers, from, what.at);
+  return zoom
+    ? centrePoint(size, covers, what.at, Math.max(from.zoom, zoom), what.keep)
+    : showPoint(size, covers, from, what.at, what.keep);
 }
 
 function reach(size, under) {
@@ -877,7 +935,7 @@ function onClick(e) {
     if (d <= r && (!best || d < best.d)) best = { f, d };
   }
   if (!best) {
-    const [name] = map.queryRenderedFeatures(around(4), { layers: ['stop-names'] });
+    const [name] = map.queryRenderedFeatures(around(4), { layers: ['stop-on-name', 'stop-on', 'stop-names'] });
     if (name) best = { f: name };
   }
   if (!best) return openSheet(null);
@@ -1118,11 +1176,12 @@ function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box })
 
 function Summary({ stop, board, svc }) {
   const rows = board?.list ?? [];
-  const r = svc ? rows.find((x) => x.svc === svc) : (rows.find((x) => x.running !== false) ?? rows[0]);
+  const r = rows.find((x) => (svc ? x.svc === svc : x.next));
   if (!board)
     return html`<span class="sum-bus" aria-hidden="true"><span class="svc-tag bt-chip sk"></span><${Bar} w="7rem" /></span><span class="sr-only">${t('Checking…')}</span>`;
   if (!r) {
-    const words = svc && !stop.services.includes(svc) ? t('Doesn’t stop here') : (board.text ?? t('No times right now'));
+    const words =
+      svc && !stop.services.includes(svc) ? t('Doesn’t stop here') : (board.text ?? t(svc ? 'No times right now' : 'No buses due'));
     return html`<span class="sum-bus">${svc && html`<${Chip} svc=${svc} cls="bt-chip" />`}<span class="sum-to">${words}</span></span>`;
   }
   const when =

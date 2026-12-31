@@ -21,41 +21,124 @@ enum MapAim: Equatable {
     }
 }
 
+struct Keep: Equatable {
+    static let nameSize = 14.0
+    static let nameLift = 19.0
+    static let mark = Keep(left: 16, top: 16, right: 16, bottom: 16)
+    private static let spare = 4.0
+    private static let letter = 0.66
+    private static let wideFrom: UInt32 = 0x2E80
+
+    let left: Double
+    let top: Double
+    let right: Double
+    let bottom: Double
+
+    static func named(_ name: String, text: Double = nameSize) -> Keep {
+        let wide = name.unicodeScalars.reduce(0) { $0 + ($1.value >= wideFrom ? 1 : letter) } * text
+        let side = max(mark.left, wide / 2 + spare)
+        return Keep(left: side, top: nameLift + 1.3 * text, right: side, bottom: mark.bottom)
+    }
+}
+
+struct Marked: Equatable {
+    let lat: Double
+    let lon: Double
+    let keep: Keep
+
+    init(lat: Double, lon: Double, keep: Keep) { (self.lat, self.lon, self.keep) = (lat, lon, keep) }
+    init(_ stop: MapStop) { self.init(lat: stop.lat, lon: stop.lon, keep: .named(stop.name)) }
+}
+
 struct VisibleArea: Equatable {
     static let margin = 24.0
-    private static let marker = 12.0
+    private static let air = 8.0
     private static let tight = 4.0
-    private static let tile = 512.0
+    fileprivate static let tile = 512.0
     private static let lineMaxZoom = 16.5
 
     let size: CGSize
     let covers: [CGRect]
 
-    func show(lat: Double, lon: Double, from camera: MapCamera) -> MapCamera? {
+    func show(lat: Double, lon: Double, from camera: MapCamera, keep: Keep = .mark) -> MapCamera? {
         let world = Self.world(camera.zoom)
         let at = CGPoint(
             x: size.width / 2 + (Self.x(lon) - Self.x(camera.lon)) * world, y: size.height / 2 + (Self.y(lat) - Self.y(camera.lat)) * world)
-        let near = nearest(at, margin: Self.marker)
-        guard hypot(near.x - at.x, near.y - at.y) >= 0.5 else { return nil }
-        return look(x: Self.x(lon), y: Self.y(lat), at: nearest(at, margin: Self.margin), zoom: camera.zoom)
-    }
-
-    func centre(lat: Double, lon: Double, zoom: Double) -> MapCamera {
-        look(x: Self.x(lon), y: Self.y(lat), at: Self.largest(rooms).centre, zoom: zoom)
-    }
-
-    func fit(_ bounds: [Double], minZoom: Double, maxZoom: Double = lineMaxZoom) -> MapCamera {
-        let (west, east) = (Self.x(bounds[0]), Self.x(bounds[2]))
-        let (south, north) = (Self.y(bounds[1]), Self.y(bounds[3]))
         let rooms = rooms
-        func best(_ margin: Double) -> (room: CGRect, zoom: Double) {
-            rooms.map { $0.inside(margin) }
-                .map { ($0, log2(min($0.width / (east - west), $0.height / (south - north)) / Self.tile)) }
-                .max { $0.1 < $1.1 }!
+        func within(_ keep: Keep, _ by: Double) -> [CGRect] { rooms.compactMap { $0.inside(keep, by) } }
+        let kept = [keep, .mark].first { !within($0, Self.air).isEmpty }
+        func nearest(_ by: Double) -> CGPoint {
+            let near = (kept.map { within($0, by) } ?? []).map { r in
+                CGPoint(x: min(max(at.x, r.minX), r.maxX), y: min(max(at.y, r.minY), r.maxY))
+            }
+            return near.min { hypot($0.x - at.x, $0.y - at.y) < hypot($1.x - at.x, $1.y - at.y) } ?? Self.largest(rooms).centre
         }
-        var (room, zoom) = best(Self.margin)
-        if zoom < minZoom { (room, zoom) = best(Self.tight) }
-        return look(x: (west + east) / 2, y: (south + north) / 2, at: room.centre, zoom: min(max(zoom, minZoom), maxZoom))
+        let near = nearest(0)
+        guard hypot(near.x - at.x, near.y - at.y) >= 0.5 else { return nil }
+        return look(x: Self.x(lon), y: Self.y(lat), at: nearest(Self.air), zoom: camera.zoom)
+    }
+
+    func centre(lat: Double, lon: Double, zoom: Double, keep: Keep = .mark) -> MapCamera {
+        let room = Self.largest(rooms)
+        let inner = room.inside(keep, 0) ?? room.inside(.mark, 0) ?? room
+        return look(x: Self.x(lon), y: Self.y(lat), at: inner.centre, zoom: zoom)
+    }
+
+    private struct Edge {
+        let at: Double
+        let by: Double
+    }
+
+    private struct Fit {
+        let room: CGRect
+        let west: [Edge]
+        let east: [Edge]
+        let north: [Edge]
+        let south: [Edge]
+
+        var zoom: Double {
+            let world = min(Self.world(west, east, room.width), Self.world(north, south, room.height))
+            return world > 0 ? log2(world / VisibleArea.tile) : -.infinity
+        }
+
+        private static func world(_ from: [Edge], _ to: [Edge], _ room: Double) -> Double {
+            from.flatMap { a in to.filter { $0.at > a.at }.map { (room - a.by - $0.by) / ($0.at - a.at) } }.min() ?? .infinity
+        }
+
+        static func middle(_ from: [Edge], _ to: [Edge], _ world: Double) -> Double {
+            let first = from.map { $0.at * world - $0.by }.min() ?? 0
+            let last = to.map { $0.at * world + $0.by }.max() ?? 0
+            return (first + last) / 2 / world
+        }
+    }
+
+    private func fits(_ bounds: [Double], margin: Double, mark: Marked?, keep: Keep?) -> Fit? {
+        rooms.filter { r in keep.map { r.inside($0, 0) != nil } ?? true }
+            .map { r in
+                let (across, down) = (min(margin, r.width / 4), min(margin, r.height / 4))
+                func edges(_ end: Double, _ by: Double, _ at: Double?, _ kept: Double?) -> [Edge] {
+                    guard let at, let kept else { return [Edge(at: end, by: by)] }
+                    return [Edge(at: end, by: by), Edge(at: at, by: kept)]
+                }
+                let (x, y) = (mark.map { Self.x($0.lon) }, mark.map { Self.y($0.lat) })
+                return Fit(
+                    room: r,
+                    west: edges(Self.x(bounds[0]), across, x, keep?.left), east: edges(Self.x(bounds[2]), across, x, keep?.right),
+                    north: edges(Self.y(bounds[3]), down, y, keep?.top), south: edges(Self.y(bounds[1]), down, y, keep?.bottom))
+            }
+            .max { $0.zoom < $1.zoom }
+    }
+
+    func fit(_ bounds: [Double], minZoom: Double, maxZoom: Double = lineMaxZoom, mark: Marked? = nil) -> MapCamera {
+        let levels: [(Double, Keep?)] =
+            mark.map { [(Self.margin, $0.keep), (Self.tight, $0.keep), (Self.tight, .mark), (Self.tight, nil)] }
+            ?? [(Self.margin, nil), (Self.tight, nil)]
+        let tries = levels.compactMap { fits(bounds, margin: $0.0, mark: mark, keep: $0.1) }
+        let best = tries.first { $0.zoom >= minZoom } ?? tries[tries.count - 1]
+        let zoom = min(max(best.zoom, minZoom), maxZoom)
+        let world = Self.world(zoom)
+        return look(
+            x: Fit.middle(best.west, best.east, world), y: Fit.middle(best.north, best.south, world), at: best.room.centre, zoom: zoom)
     }
 
     var free: [CGRect] {
@@ -77,13 +160,6 @@ struct VisibleArea: Equatable {
 
     private static func largest(_ rooms: [CGRect]) -> CGRect { rooms.max { $0.width * $0.height < $1.width * $1.height }! }
 
-    private func nearest(_ at: CGPoint, margin: Double) -> CGPoint {
-        rooms.map { free in
-            let r = free.inside(margin)
-            return CGPoint(x: min(max(at.x, r.minX), r.maxX), y: min(max(at.y, r.minY), r.maxY))
-        }.min { hypot($0.x - at.x, $0.y - at.y) < hypot($1.x - at.x, $1.y - at.y) }!
-    }
-
     private func look(x: Double, y: Double, at: CGPoint, zoom: Double) -> MapCamera {
         let world = Self.world(zoom)
         return MapCamera(
@@ -99,15 +175,17 @@ struct VisibleArea: Equatable {
 extension VisibleArea {
     static let closeZoom = 17.0
 
-    func camera(for aim: MapAim, on campus: CampusMap, from: MapCamera, least: Double, arriving: Bool) -> MapCamera? {
-        func point(_ lat: Double, _ lon: Double, _ close: Bool) -> MapCamera? {
-            close && arriving ? centre(lat: lat, lon: lon, zoom: max(from.zoom, Self.closeZoom)) : show(lat: lat, lon: lon, from: from)
+    func camera(for aim: MapAim, on campus: CampusMap, open: MapStop?, from: MapCamera, least: Double, arriving: Bool) -> MapCamera? {
+        func point(_ lat: Double, _ lon: Double, _ close: Bool, _ keep: Keep) -> MapCamera? {
+            close && arriving
+                ? centre(lat: lat, lon: lon, zoom: max(from.zoom, Self.closeZoom), keep: keep)
+                : show(lat: lat, lon: lon, from: from, keep: keep)
         }
         switch aim {
         case .campus: return fit(campus.coreBounds, minZoom: least)
-        case .line(let svc): return campus.routes[svc].map { fit($0.bounds, minZoom: least) }
-        case .stop(let code, let close): return campus.stop(code).flatMap { point($0.lat, $0.lon, close) }
-        case .spot(let lat, let lon, let close): return point(lat, lon, close)
+        case .line(let svc): return campus.routes[svc].map { fit($0.bounds, minZoom: least, mark: open.map(Marked.init)) }
+        case .stop(let code, let close): return campus.stop(code).flatMap { point($0.lat, $0.lon, close, Marked($0).keep) }
+        case .spot(let lat, let lon, let close): return point(lat, lon, close, .mark)
         }
     }
 }
@@ -115,7 +193,10 @@ extension VisibleArea {
 extension CGRect {
     fileprivate var centre: CGPoint { CGPoint(x: midX, y: midY) }
 
-    fileprivate func inside(_ margin: Double) -> CGRect { insetBy(dx: min(margin, width / 4), dy: min(margin, height / 4)) }
+    fileprivate func inside(_ k: Keep, _ by: Double) -> CGRect? {
+        let (w, h) = (width - k.left - k.right - 2 * by, height - k.top - k.bottom - 2 * by)
+        return w >= 0 && h >= 0 ? CGRect(x: minX + k.left + by, y: minY + k.top + by, width: w, height: h) : nil
+    }
 
     fileprivate func cut(by c: CGRect) -> [CGRect] {
         if c.minX >= maxX || c.maxX <= minX || c.minY >= maxY || c.maxY <= minY { return [self] }

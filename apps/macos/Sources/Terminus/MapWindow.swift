@@ -1061,12 +1061,12 @@ struct MapCover: Equatable {
 
     var left: CGFloat { card.maxX }
 
-    func area(_ size: CGSize, credit: CGSize) -> VisibleArea {
+    func area(_ size: CGSize, credit: CGRect) -> VisibleArea {
         let (w, h) = (size.width, size.height)
         var covers = [CGRect(x: 0, y: 0, width: w, height: top)]
         if card != .zero { covers.append(CGRect(x: 0, y: card.minY, width: card.maxX, height: h - card.minY)) }
         if buttons != .zero { covers.append(CGRect(x: buttons.minX, y: buttons.minY, width: w - buttons.minX, height: h - buttons.minY)) }
-        covers.append(CGRect(x: w - credit.width, y: h - credit.height, width: credit.width, height: credit.height))
+        covers.append(CGRect(x: 0, y: credit.minY, width: credit.maxX, height: h - credit.minY))
         return VisibleArea(size: size, covers: covers.filter { $0.width > 0 && $0.height > 0 })
     }
 }
@@ -1160,7 +1160,7 @@ struct CampusMapView: NSViewRepresentable {
         private var drawnCampus: CampusMap?
         private var drawnStretch: Data?
         private var drawnMe: Data?
-        private var applied: (selected: String?, dark: Bool, stretch: Bool, bus: String?, stale: Bool)?
+        private var applied: (selected: String?, dark: Bool, stretch: Bool, bus: String?, stale: Bool, stop: String?)?
         private var zoomedSteps = 0
         private var framedMe = false
         private var framed = false
@@ -1310,7 +1310,8 @@ struct CampusMapView: NSViewRepresentable {
                 style.removeLayer(bg)
             }
             let look = MapLayers.Look(
-                paper: paper, ink: ink, edge: paper, edgeAlpha: 1, ring: Self.ringImage(ink), heading: Self.headingImage())
+                paper: paper, ink: ink, edge: paper, edgeAlpha: 1, brand: NSColor(rgb: dark ? 0xFB923C : 0xC2410C),
+                ring: Self.ringImage(ink), heading: Self.headingImage())
             MapLayers.build(style, campus: campus, look: look, labelsOwnSource: false)
             drawnCampus = campus
         }
@@ -1330,9 +1331,10 @@ struct CampusMapView: NSViewRepresentable {
             let stretchData = MapGeoJson.stretch(color: color, path: path, open?.stretch)
             let stretchOn = stretchData != MapGeoJson.empty
             let stale = map.busesStale
-            let now = (selected, dark, stretchOn, open?.id, stale)
+            let now = (selected, dark, stretchOn, open?.id, stale, map.openStop)
             if applied == nil || applied! != now {
                 applied = now
+                MapLayers.mark(style, stop: map.openStop)
                 (style.layer(withIdentifier: "route-casing") as? MLNLineStyleLayer)?.lineOpacity = NSExpression(
                     forConstantValue: selected == nil ? 0.9 : 0.3)
                 (style.layer(withIdentifier: "routes") as? MLNLineStyleLayer)?.lineOpacity = NSExpression(
@@ -1426,13 +1428,18 @@ struct CampusMapView: NSViewRepresentable {
             }
         }
 
+        static func credit(of view: MLNMapView) -> CGRect {
+            let r = view.attributionView.frame.insetBy(dx: -8, dy: -8)
+            return view.isFlipped ? r : CGRect(x: r.minX, y: view.bounds.height - r.maxY, width: r.width, height: r.height)
+        }
+
         private func follow() {
             guard let view, view.bounds.width > 100, view.bounds.height > 100, (map.sheet == nil) == (cover.card == .zero) else { return }
             guard let aim = map.aim else {
                 followed = nil
                 return
             }
-            let area = cover.area(view.bounds.size, credit: view.attributionView.frame.insetBy(dx: -8, dy: -8).size)
+            let area = cover.area(view.bounds.size, credit: Self.credit(of: view))
             let now = Followed(turn: map.aimTurn, area: area)
             guard now != followed else { return }
             let was = followed
@@ -1441,7 +1448,9 @@ struct CampusMapView: NSViewRepresentable {
             limitZoom(view)
             let from = goal ?? MapCamera(lat: view.centerCoordinate.latitude, lon: view.centerCoordinate.longitude, zoom: view.zoomLevel)
             let glide = was?.area.size == area.size || (was == nil && arrived != nil)
-            let to = area.camera(for: aim, on: campus, from: from, least: view.minimumZoomLevel, arriving: arrived != now.turn)
+            let to = area.camera(
+                for: aim, on: campus, open: map.openStop.flatMap(campus.stop), from: from, least: view.minimumZoomLevel,
+                arriving: arrived != now.turn)
             arrived = now.turn
             guard let to else { return keepOnMap() }
             move(view, to: to, animated: glide && !still)
@@ -1512,7 +1521,7 @@ struct CampusMapView: NSViewRepresentable {
                 map.open(bus: id)
                 return
             }
-            let codes = view.visibleFeatures(at: near.insetBy(dx: -4, dy: -4), styleLayerIdentifiers: ["stops", "stop-names"]).compactMap {
+            let codes = view.visibleFeatures(at: near.insetBy(dx: -4, dy: -4), styleLayerIdentifiers: MapLayers.tappedStops).compactMap {
                 $0.attribute(forKey: "code") as? String
             }
             let at = view.convert(p, toCoordinateFrom: view)

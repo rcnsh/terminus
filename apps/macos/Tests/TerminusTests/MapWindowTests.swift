@@ -103,6 +103,39 @@ extension KeepOnMapTests {
         return (w, view, c)
     }
 
+    @Test func theOpenStopIsMarkedUntilAnotherIsOpenedOrItsCardCloses() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        func marked() -> [String?] {
+            ["stop-on", "stop-on-dot", "stop-on-name", "stop-names"].map {
+                (view.style?.layer(withIdentifier: $0) as? MLNVectorStyleLayer)?.predicate?.predicateFormat
+            }
+        }
+        func marks(_ code: String) -> [String?] { Array(repeating: "code == \"\(code)\"", count: 3) + ["code != \"\(code)\""] }
+        #expect(marked() == marks(""))
+        for code in ["W", "E"] {
+            c.map.sheet = .stop(code)
+            c.apply()
+            #expect(marked() == marks(code), "with a line shown too")
+        }
+        c.map.sheet = nil
+        c.apply()
+        #expect(marked() == marks(""))
+        #expect(view.style?.layers.last?.identifier == "stop-on-name")
+    }
+
+    @Test func theCornerKeptForTheCreditIsTheOneItIsIn() async throws {
+        let (w, view, c) = try await window(zoom: 15, lat: 1.30, lon: 103.78)
+        defer { close(w, view, c) }
+        let drawn = view.attributionView.convert(view.attributionView.bounds, to: nil)
+        let size = view.bounds.size
+        let credit = CGRect(x: drawn.minX, y: size.height - drawn.maxY, width: drawn.width, height: drawn.height)
+        #expect(credit.midX < size.width / 2 && credit.midY > size.height / 2)
+        let covers = MapCover(top: 40).area(size, credit: CampusMapView.Coordinator.credit(of: view)).covers
+        #expect(covers.contains { $0.contains(credit) })
+        #expect(!covers.contains { $0.contains(CGPoint(x: size.width - 4, y: size.height - 4)) }, "the other corner is free")
+    }
+
     private func answer(_ c: CampusMapView.Coordinator, lat: Double, lon: Double) throws {
         c.map.buses = [LiveBus(id: "1", lat: lat, lon: lon)]
         c.map.busAnswers += 1
@@ -215,8 +248,9 @@ extension KeepOnMapTests {
         let drawn = style.layers.map(\.identifier).drop { $0 != "route-casing" }
         #expect(
             Array(drawn) == [
-                "route-casing", "routes", "route-on", "stretch-casing", "stretch", "stops", "stop-names", "stop-marks", "me-halo", "me",
-                "bus-on", "buses", "bus-heading",
+                "route-casing", "routes", "route-on", "stretch-casing", "stretch", "stops", "stop-names", "stop-marks", "stop-on",
+                "stop-on-dot", "me-halo", "me",
+                "bus-on", "buses", "bus-heading", "stop-on-name",
             ])
         #expect(style.source(withIdentifier: "stop-labels") == nil)
         for id in ["stop-names", "stop-marks"] {

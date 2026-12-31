@@ -443,9 +443,12 @@ private func merc(_ lat: Double) -> Double { (1 - log(tan(.pi / 4 + lat * .pi / 
     func board(_ rows: String) throws -> Board {
         try JSONDecoder().decode(Board.self, from: Data(#"{"stop":{"code":"UTOWN"},"board":[\#(rows)]}"#.utf8))
     }
-    let two = try? board(#"{"svc":"D1","etaS":60},{"svc":"D2","etaS":300}"#)
+    let two = try? board(#"{"svc":"R1","etaS":30,"towards":[]},{"svc":"D1","etaS":60,"next":true},{"svc":"D2","etaS":300}"#)
     let next = StopSummary.of(stop, board: two, selected: nil, following: false)
-    #expect(next.row?.svc == "D1" && next.svc == nil && next.services == 2)
+    #expect(next.row?.svc == "D1" && next.svc == nil && next.services == 3, "the row the server calls next, wherever it is")
+    #expect(
+        StopSummary.of(stop, board: try? board(#"{"svc":"R1","etaS":30,"towards":[]}"#), selected: nil, following: false).row == nil,
+        "nothing left to board")
     #expect(StopSummary.of(stop, board: two, selected: "D2", following: false).row?.svc == "D2")
     #expect(StopSummary.of(stop, board: two, selected: "K", following: false).row?.svc == "D1", "another line says nothing of this stop")
     let passing = StopSummary.of(stop, board: two, selected: "K", following: true)

@@ -127,7 +127,7 @@ struct CampusMapView: UIViewRepresentable {
         var shown = true
         var loaded = false
         var cover = MapCover()
-        var applied: (selected: String?, stretch: Bool, bus: String?, stale: Bool)?
+        var applied: (selected: String?, stretch: Bool, bus: String?, stale: Bool, stop: String?)?
 
         private var slides = Slides()
         private var slidesFor: String?
@@ -291,7 +291,8 @@ struct CampusMapView: UIViewRepresentable {
 
         private func build(_ style: MLNStyle) {
             let look = MapLayers.Look(
-                paper: paper, ink: ink, edge: edge, edgeAlpha: edgeAlpha, ring: Self.ringImage(ink), heading: Self.headingImage())
+                paper: paper, ink: ink, edge: edge, edgeAlpha: edgeAlpha, brand: UIColor(rgb: dark ? 0xFB923C : 0xC2410C),
+                ring: Self.ringImage(ink), heading: Self.headingImage())
             MapLayers.build(style, campus: campus, look: look, labelsOwnSource: true)
             drawnCampus = campus
         }
@@ -308,9 +309,10 @@ struct CampusMapView: UIViewRepresentable {
             let stretchData = MapGeoJson.stretch(color: color, path: path, open?.stretch)
             let stretchOn = stretchData != MapGeoJson.empty
             let stale = map.busesStale
-            let now = (selected, stretchOn, open?.id, stale)
+            let now = (selected, stretchOn, open?.id, stale, map.openStop)
             if applied == nil || applied! != now {
                 applied = now
+                MapLayers.mark(style, stop: map.openStop)
                 (style.layer(withIdentifier: "route-casing") as? MLNLineStyleLayer)?.lineOpacity = NSExpression(
                     forConstantValue: (selected == nil ? 0.9 : 0.3) * edgeAlpha)
                 (style.layer(withIdentifier: "routes") as? MLNLineStyleLayer)?.lineOpacity = NSExpression(
@@ -426,7 +428,9 @@ struct CampusMapView: UIViewRepresentable {
             limitZoom(view)
             let from = goal ?? MapCamera(lat: view.centerCoordinate.latitude, lon: view.centerCoordinate.longitude, zoom: view.zoomLevel)
             let glide = was?.area.size == area.size || (was == nil && arrived != nil)
-            let to = area.camera(for: aim, on: campus, from: from, least: view.minimumZoomLevel, arriving: arrived != now.turn)
+            let to = area.camera(
+                for: aim, on: campus, open: map.openStop.flatMap(campus.stop), from: from, least: view.minimumZoomLevel,
+                arriving: arrived != now.turn)
             arrived = now.turn
             guard let to else { return keepOnMap() }
             move(view, to: to, animated: glide && !still)
@@ -469,7 +473,7 @@ struct CampusMapView: UIViewRepresentable {
                 return
             }
             let stopRect = CGRect(x: p.x - 22, y: p.y - 22, width: 44, height: 44)
-            let codes = view.visibleFeatures(in: stopRect, styleLayerIdentifiers: ["stops", "stop-names"]).compactMap {
+            let codes = view.visibleFeatures(in: stopRect, styleLayerIdentifiers: MapLayers.tappedStops).compactMap {
                 $0.attribute(forKey: "code") as? String
             }
             let at = view.convert(p, toCoordinateFrom: view)

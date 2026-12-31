@@ -190,7 +190,9 @@ import org.maplibre.compose.expressions.dsl.feature
 import org.maplibre.compose.expressions.dsl.image
 import org.maplibre.compose.expressions.dsl.interpolate
 import org.maplibre.compose.expressions.dsl.linear
+import org.maplibre.compose.expressions.dsl.neq
 import org.maplibre.compose.expressions.dsl.switch
+import org.maplibre.compose.expressions.dsl.textOffset
 import org.maplibre.compose.expressions.dsl.zoom
 import org.maplibre.compose.expressions.value.IconRotationAlignment
 import org.maplibre.compose.expressions.value.LineCap
@@ -226,7 +228,9 @@ import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.BusStrip
 import sh.rcn.terminus.CampusMap
 import sh.rcn.terminus.Cover
+import sh.rcn.terminus.HandPan
 import sh.rcn.terminus.Ink
+import sh.rcn.terminus.Keep
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.LiveBus
@@ -235,6 +239,7 @@ import sh.rcn.terminus.MapCamera
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.MapStop
+import sh.rcn.terminus.Marked
 import sh.rcn.terminus.PanLimit
 import sh.rcn.terminus.PhoneLetters
 import sh.rcn.terminus.Quiet
@@ -254,6 +259,7 @@ import sh.rcn.terminus.runningFirst
 private const val NEAR_CAMPUS_DEG = 0.027
 
 private const val CLOSE_ZOOM = 17.0
+private val NAME_SIZE = 14.sp
 
 private fun Long.color() = Color(this.toInt())
 
@@ -291,6 +297,7 @@ private class MapCover {
     var button by mutableStateOf(IntSize.Zero)
     var logo by mutableIntStateOf(0)
     var info by mutableIntStateOf(0)
+    var stacked by mutableStateOf(false)
     var creditRoom by mutableIntStateOf(0)
 
     var sheetShown by mutableIntStateOf(0)
@@ -310,7 +317,7 @@ private class MapCover {
     var started by mutableStateOf(false)
 
     var moving by mutableIntStateOf(0)
-    var touched = false
+    val hand = HandPan()
 
     suspend fun loosened(move: suspend () -> Unit) {
         moving++
@@ -340,8 +347,8 @@ private class MapCover {
                 if (sheet > 0) add(Cover(0.0, h - sheet.dps(), w, h))
                 if (left > 0) add(Cover(0.0, foot - floatTop.dps(), left.dps(), h))
                 if (credit > 0) {
-                    if (logo > 0) add(Cover(0.0, under - credit.dps(), left.dps() + logo.dps(), under))
-                    add(Cover(w - info.dps(), under - credit.dps(), w, under))
+                    if (!stacked && logo > 0) add(Cover(0.0, under - credit.dps(), left.dps() + logo.dps(), under))
+                    add(Cover(w - (if (stacked) maxOf(logo, info) else info).dps(), under - credit.dps(), w, under))
                 }
                 if (button.height > 0) add(Cover(w - button.width.dps(), under - credit.dps() - button.height.dps(), w, under))
             }
@@ -604,6 +611,8 @@ private fun CampusMapView(
     val busSize = interpolate(linear(), zoom(), 13 to const(0.64f), 17 to const(1f))
     val busOpacity = const(if (ui.busesStale) 0.4f else 1f)
     val selected = ui.selected
+    val marked = (ui.sheet as? MapSheet.Stop)?.code.orEmpty()
+    val brand = MaterialTheme.colorScheme.primary
     PhoneLetters.use(ctx)
     val state =
         rememberMapState(baseStyle = BaseStyle.Json(style)) {
@@ -664,6 +673,21 @@ private fun CampusMapView(
                 campus.nearest(codes, position?.latitude, position?.longitude)?.let(actions.openStop)
                 ClickResult.Consume
             }
+            SymbolLayer(
+                id = "stop-on-reach",
+                source = stopSource,
+                filter = feature["code"].asString() eq const(marked),
+                textField = feature["name"].asString(),
+                textFont = const(listOf("Noto Sans Medium")),
+                textSize = const(NAME_SIZE),
+                textAnchor = const(SymbolAnchor.Bottom),
+                textOffset = textOffset(0.dp, (-Keep.NAME_LIFT).dp),
+                textMaxWidth = const(20.em),
+                textAllowOverlap = const(true),
+                textOpacity = const(0f),
+                hitPadding = 4.dp,
+                onClick = openNearestStop,
+            )
             val onRoute = if (selected == null) const(true) else feature["services"].asString().contains(" $selected ")
             CircleLayer(
                 id = "stops",
@@ -680,6 +704,7 @@ private fun CampusMapView(
             SymbolLayer(
                 id = "stop-names",
                 source = stopSource,
+                filter = feature["code"].asString() neq const(marked),
                 minZoom = 15f,
                 textField = feature["name"].asString(),
                 textFont = const(listOf("Noto Sans Medium")),
@@ -704,6 +729,24 @@ private fun CampusMapView(
                 iconAllowOverlap = const(true),
                 iconOpacity = const(0f),
             )
+            CircleLayer(
+                id = "stop-on",
+                source = stopSource,
+                filter = feature["code"].asString() eq const(marked),
+                radius = interpolate(linear(), zoom(), 13 to const(9.dp), 16 to const(11.5.dp), 18 to const(14.dp)),
+                color = const(brand),
+                strokeColor = const(paper),
+                strokeWidth = const(2.dp),
+            )
+            CircleLayer(
+                id = "stop-on-dot",
+                source = stopSource,
+                filter = feature["code"].asString() eq const(marked),
+                radius = interpolate(linear(), zoom(), 13 to const(3.dp), 16 to const(4.dp), 18 to const(5.dp)),
+                color = const(ink),
+                strokeColor = const(paper),
+                strokeWidth = interpolate(linear(), zoom(), 13 to const(2.5.dp), 18 to const(4.dp)),
+            )
             CircleLayer(id = "me-halo", source = meSource, radius = const(14.dp), color = const(Color(0xFF2B7BF3)), opacity = const(0.18f))
             CircleLayer(
                 id = "me",
@@ -718,6 +761,21 @@ private fun CampusMapView(
                 slides,
                 now,
                 actions.openBus,
+            )
+            SymbolLayer(
+                id = "stop-on-name",
+                source = stopSource,
+                filter = feature["code"].asString() eq const(marked),
+                textField = feature["name"].asString(),
+                textFont = const(listOf("Noto Sans Medium")),
+                textSize = const(NAME_SIZE),
+                textColor = const(ink),
+                textHaloColor = const(paper),
+                textHaloWidth = const(3.dp),
+                textAnchor = const(SymbolAnchor.Bottom),
+                textOffset = textOffset(0.dp, (-Keep.NAME_LIFT).dp),
+                textMaxWidth = const(20.em),
+                textAllowOverlap = const(true),
             )
         }
 
@@ -801,12 +859,12 @@ private fun CampusMapView(
                     .padding(MapOverlay.Spacing)
             ) {
                 val stacked = maxWidth < CREDIT_BESIDE_LOGO
+                cover.stacked = stacked
                 val spacing = with(density) { MapOverlay.Spacing.roundToPx() }
                 cover.creditRoom = with(density) { (if (stacked) STACKED_ROOM else CREDIT_ROOM).roundToPx() }
                 val sides = WindowInsets.safeDrawing.asPaddingValues()
                 val start = with(density) { sides.calculateLeftPadding(LayoutDirection.Ltr).roundToPx() } + spacing
                 val end = with(density) { sides.calculateRightPadding(LayoutDirection.Ltr).roundToPx() } + spacing
-                val info = with(density) { CREDIT_BUTTON.roundToPx() }
                 val lift by
                     animateIntAsState(
                         cover.lift,
@@ -828,9 +886,8 @@ private fun CampusMapView(
                             aboveCredit()
                         }
                         if (stacked)
-                            MaplibreLogo(Modifier.padding(bottom = 8.dp).onSizeChanged { cover.info = end + maxOf(it.width, info) })
-                        else SideEffect { cover.info = end + info }
-                        Credit()
+                            MaplibreLogo(Modifier.padding(bottom = 8.dp).onSizeChanged { cover.logo = end + it.width })
+                        Box(Modifier.onSizeChanged { cover.info = end + it.width }) { Credit() }
                     }
                 }
             }
@@ -911,7 +968,7 @@ private suspend fun firstView(state: MapState, campus: CampusMap, ctx: Context, 
 
 private suspend fun watchHand(state: MapState, cover: MapCover, movedByHand: () -> Unit) {
     snapshotFlow { state.cameraMoveReason to state.cameraPosition }
-        .collect { (reason, _) -> if (reason == CameraMoveReason.Gesture && cover.touched) movedByHand() }
+        .collect { (reason, _) -> if (cover.hand.endsAim(reason == CameraMoveReason.Gesture)) movedByHand() }
 }
 
 private fun Modifier.noticeTouch(cover: MapCover) =
@@ -919,7 +976,7 @@ private fun Modifier.noticeTouch(cover: MapCover) =
         awaitPointerEventScope {
             while (true) {
                 val type = awaitPointerEvent(PointerEventPass.Initial).type
-                if (type == PointerEventType.Press || type == PointerEventType.Scroll) cover.touched = true
+                if (type == PointerEventType.Press || type == PointerEventType.Scroll) cover.hand.touch()
             }
         }
     }
@@ -950,7 +1007,7 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
             }
             if (was?.aim?.turn != aim.turn) {
                 goal = null
-                cover.touched = false
+                cover.hand.newAim()
             }
             if (f.opening) return@collectLatest
             val from = goal ?: state.cameraPosition.let { MapCamera(it.center.latitude, it.center.longitude, it.zoom) }
@@ -968,15 +1025,17 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
 }
 
 private fun VisibleArea.cameraFor(aim: MapAim, ui: MapUi, from: MapCamera, cover: MapCover, density: Density, arrived: Int): MapCamera? {
-    fun point(lat: Double, lon: Double, close: Boolean) =
-        if (close && arrived != aim.turn) centre(lat, lon, max(from.zoom, CLOSE_ZOOM)) else show(lat, lon, from)
+    fun point(lat: Double, lon: Double, close: Boolean, keep: Keep) =
+        if (close && arrived != aim.turn) centre(lat, lon, max(from.zoom, CLOSE_ZOOM), keep) else show(lat, lon, from, keep)
     val campus = ui.campus ?: return null
+    val text = with(density) { NAME_SIZE.toDp().value.toDouble() }
+    fun marked(code: String) = campus.stop(code)?.let { Marked(it.lat, it.lon, Keep.named(it.name, text)) }
     val least = cover.leastZoom(density, width, height)
     return when (aim) {
         is MapAim.Campus -> fit(campus.coreExtent(ui.core), least)
-        is MapAim.Line -> campus.routes[aim.svc]?.let { fit(it.bounds(), least) }
-        is MapAim.Stop -> campus.stop(aim.code)?.let { point(it.lat, it.lon, aim.close) }
-        is MapAim.Bus -> point(aim.lat, aim.lon, aim.close)
+        is MapAim.Line -> campus.routes[aim.svc]?.let { fit(it.bounds(), least, mark = (ui.sheet as? MapSheet.Stop)?.let { s -> marked(s.code) }) }
+        is MapAim.Stop -> marked(aim.code)?.let { point(it.lat, it.lon, aim.close, it.keep) }
+        is MapAim.Bus -> point(aim.lat, aim.lon, aim.close, Keep.MARK)
     }
 }
 
@@ -1748,7 +1807,7 @@ private fun NextBus(summary: StopSummary, ui: MapUi, campus: CampusMap) {
     val time =
         when {
             !summary.servedHere -> stringResource(R.string.map_not_here)
-            row == null -> stringResource(boardNote(ui) ?: R.string.map_no_times)
+            row == null -> stringResource(boardNote(ui) ?: if (summary.svc == null) R.string.no_buses_due else R.string.map_no_times)
             stopped != null -> stopped.lines(h12).first
             row.etaS == null -> stringResource(if (row.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet)
             else -> row.eta ?: eta(row.etaS, row.quality)

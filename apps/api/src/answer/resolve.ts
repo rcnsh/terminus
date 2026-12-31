@@ -18,7 +18,7 @@ import { ROUTE_COLORS } from '../map/campus.ts';
 import { haversineM } from '../geo.ts';
 import { isPublic, publicRideS, rideMetres, svcName } from './public.ts';
 import { buildingStops, footM, stopFootM } from './walk.ts';
-import { approxQ, etaText, footS } from './format.ts';
+import { approxQ, etaText, footS, minsShown } from './format.ts';
 import { listOf, m } from '../i18n.ts';
 import { viaFrom } from './via.ts';
 import { type Departure, FIRST_BUS_LEAD_S, type ServiceBoard, nextDeparture, serviceBoard } from './departures.ts';
@@ -398,6 +398,7 @@ export interface BoardRow {
   quality: Quality;
   ambiguousBerth: boolean;
   paid?: true;
+  next?: true;
   later: { etaS: number; quality: Quality; eta: string }[];
   color: string | null;
   towards: string[];
@@ -593,6 +594,19 @@ export function boardAt(
       a.svc.localeCompare(b.svc),
   );
   return out;
+}
+
+export function markNext(board: BoardRow[]): BoardRow[] {
+  const shown = (r: BoardRow) => (r.etaS === null ? Infinity : minsShown(r.etaS, r.quality));
+  const sooner = (a: BoardRow, b: BoardRow) => {
+    if (shown(a) !== shown(b)) return shown(a) < shown(b);
+    if (a.paid !== b.paid) return !a.paid;
+    return (a.etaS ?? Infinity) < (b.etaS ?? Infinity);
+  };
+  const boards = board.filter((r) => r.running && r.towards.length > 0);
+  if (!boards.length) return board;
+  const next = boards.reduce((best, r) => (sooner(r, best) ? r : best));
+  return board.map((r) => (r === next ? { ...r, next: true } : r));
 }
 
 const SURE: Quality[] = ['unknown', 'scheduled', 'stale', 'live'];

@@ -9,7 +9,7 @@ import sh.rcn.terminus.ui.MapViewModel
 
 class MapStopTest {
     private val board =
-        """{"stop": {"code": "COM3", "name": "COM 3"}, "board": [{"svc": "D2", "etaS": 120, "quality": "live", "later": []}], "available": true}"""
+        """{"stop": {"code": "COM3", "name": "COM 3"}, "board": [{"svc": "D2", "etaS": 120, "quality": "live", "later": [], "next": true}], "available": true}"""
 
     private fun map(test: StopsPhone.(MapViewModel) -> Unit) = phone {
         val map = MapViewModel(app)
@@ -31,7 +31,7 @@ class MapStopTest {
         map.showStop("COM3", bus)
         gets(map, 200, board)
         map.openStop("COM3")
-        assertEquals(listOf("D2"), map.state.value.board?.rows?.map { it.svc })
+        assertEquals(listOf("D2" to true), map.state.value.board?.rows?.map { it.svc to it.next })
         assertEquals(MapSheet.Stop("COM3", bus), map.state.value.sheet)
     }
 

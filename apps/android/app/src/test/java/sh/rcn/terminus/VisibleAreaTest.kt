@@ -26,13 +26,15 @@ class VisibleAreaTest {
             val size = c.getJSONArray("size").doubles()
             val area = VisibleArea(size[0], size[1], c.getJSONArray("covers").arrays().map { Cover(it[0], it[1], it[2], it[3]) })
             val point = c.optJSONArray("point")?.doubles()
+            val keep = if (c.has("stop")) Keep.named(c.getString("stop"), c.getDouble("text")) else Keep.MARK
             val got =
                 when (c.getString("does")) {
-                    "show" -> area.show(point!![1], point[0], camera(c.getJSONObject("camera")))
-                    "centre" -> area.centre(point!![1], point[0], c.getDouble("zoom"))
+                    "show" -> area.show(point!![1], point[0], camera(c.getJSONObject("camera")), keep)
+                    "centre" -> area.centre(point!![1], point[0], c.getDouble("zoom"), keep)
                     else -> {
                         val (sw, ne) = c.getJSONArray("bounds").arrays()
-                        area.fit(sw + ne, c.getDouble("minZoom"), c.getDouble("maxZoom"))
+                        val mark = if (c.has("stop")) Marked(point!![1], point[0], keep) else null
+                        area.fit(sw + ne, c.getDouble("minZoom"), c.getDouble("maxZoom"), mark)
                     }
                 }
             if (c.isNull("gives")) {

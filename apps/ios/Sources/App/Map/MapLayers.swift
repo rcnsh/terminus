@@ -18,6 +18,7 @@ import MapLibre
         let ink: MapColor
         let edge: MapColor
         let edgeAlpha: Double
+        let brand: MapColor
         let ring: MapImage
         let heading: MapImage
     }
@@ -39,6 +40,15 @@ import MapLibre
             NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in true }
         #else
             UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { _ in }
+        #endif
+    }
+
+    private static func above(_ ems: Double) -> NSValue {
+        #if os(macOS)
+            var up = CGVector(dx: 0, dy: ems)
+            return NSValue(bytes: &up, objCType: "{CGVector=dd}")
+        #else
+            return NSValue(cgVector: CGVector(dx: 0, dy: -ems))
         #endif
     }
 
@@ -64,6 +74,15 @@ import MapLibre
         l.iconOffset = E(["get", "offset"])
         l.iconAllowsOverlap = NSExpression(forConstantValue: true)
         return l
+    }
+
+    static let tappedStops: Set = ["stops", "stop-names", "stop-on", "stop-on-name"]
+
+    static func mark(_ style: MLNStyle, stop code: String?) {
+        for id in ["stop-on", "stop-on-dot", "stop-on-name"] {
+            (style.layer(withIdentifier: id) as? MLNVectorStyleLayer)?.predicate = NSPredicate(format: "code == %@", code ?? "")
+        }
+        (style.layer(withIdentifier: "stop-names") as? MLNVectorStyleLayer)?.predicate = NSPredicate(format: "code != %@", code ?? "")
     }
 
     static func redraw(_ style: MLNStyle, campus: CampusMap) {
@@ -124,6 +143,19 @@ import MapLibre
         marks.iconOpacity = NSExpression(forConstantValue: 0)
         style.addLayer(marks)
 
+        let ringed = MLNCircleStyleLayer(identifier: "stop-on", source: stops)
+        ringed.circleRadius = zoomed(13, 9, 16, 11.5, 18, 14)
+        ringed.circleColor = NSExpression(forConstantValue: look.brand)
+        ringed.circleStrokeColor = NSExpression(forConstantValue: look.paper)
+        ringed.circleStrokeWidth = NSExpression(forConstantValue: 2)
+        style.addLayer(ringed)
+        let centre = MLNCircleStyleLayer(identifier: "stop-on-dot", source: stops)
+        centre.circleRadius = zoomed(13, 3, 16, 4, 18, 5)
+        centre.circleColor = NSExpression(forConstantValue: look.ink)
+        centre.circleStrokeColor = NSExpression(forConstantValue: look.paper)
+        centre.circleStrokeWidth = zoomed(13, 2.5, 18, 4)
+        style.addLayer(centre)
+
         let halo = MLNCircleStyleLayer(identifier: "me-halo", source: me)
         halo.circleRadius = NSExpression(forConstantValue: 14)
         halo.circleColor = NSExpression(forConstantValue: meBlue)
@@ -145,6 +177,19 @@ import MapLibre
             l.iconIgnoresPlacement = NSExpression(forConstantValue: id == "bus-heading")
             style.addLayer(l)
         }
+        let name = MLNSymbolStyleLayer(identifier: "stop-on-name", source: labels)
+        name.text = E(["get", "name"])
+        name.textFontNames = NSExpression(forConstantValue: ["Noto Sans Medium"])
+        name.textFontSize = NSExpression(forConstantValue: Keep.nameSize)
+        name.textColor = NSExpression(forConstantValue: look.ink)
+        name.textHaloColor = NSExpression(forConstantValue: look.paper)
+        name.textHaloWidth = NSExpression(forConstantValue: 3)
+        name.textAnchor = NSExpression(forConstantValue: "bottom")
+        name.textOffset = NSExpression(forConstantValue: above(Keep.nameLift / Keep.nameSize))
+        name.maximumTextWidth = NSExpression(forConstantValue: 20)
+        name.textAllowsOverlap = NSExpression(forConstantValue: true)
+        style.addLayer(name)
+        mark(style, stop: nil)
         style.setImage(look.ring, forName: "bus-on")
         style.setImage(look.heading, forName: "heading")
     }

@@ -22,8 +22,11 @@ const FAKE_MAP = `export class Map {
   getZoom() { return this.zoom ?? 15; }
   resize() { for (const type of ['movestart', 'move', 'resize', 'moveend']) this.fire(type); }
   setStyle(style) { this.style = style; }
-  setFilter() {} setPaintProperty() {}
-  getLayer() {} hasImage() {} addImage() {} getPadding() { return {}; } loaded() { return false; } once() {} setMaxBounds() {} isSourceLoaded() { return false; }
+  addSource() {} setPaintProperty() {} setLayoutProperty() {}
+  addLayer(layer) { (this.layers ??= []).push(layer); }
+  setFilter(id, filter) { const layer = this.getLayer(id); if (layer) layer.filter = filter; }
+  getLayer(id) { return this.layers?.find((l) => l.id === id); }
+  hasImage() {} addImage() {} getPadding() { return {}; } loaded() { return false; } once() {} setMaxBounds() {} isSourceLoaded() { return false; }
 }
 export class NavigationControl {}
 export class Protocol {}
@@ -64,7 +67,7 @@ test.beforeEach(() => setNow(NINE));
 const watched = [];
 const PHONE = { width: 390, height: 784 };
 const laid = { map: PHONE, sheet: 0, top: 54 };
-const watchers = new Set();
+const watchers = new Map();
 const boxOf = (el) => {
   const { width, height } = laid.map;
   if (el.id === 'map' || el.classList.contains('map-tab')) return [0, 0, width, height];
@@ -103,8 +106,8 @@ function layOut() {
     constructor(f) {
       this.f = f;
     }
-    observe() {
-      watchers.add(this.f);
+    observe(el) {
+      watchers.set(this.f, el);
       this.f();
     }
     disconnect() {
@@ -115,7 +118,8 @@ function layOut() {
 
 function sheetIs(height) {
   laid.sheet = height;
-  for (const f of watchers) f();
+  const sheet = document.querySelector('.map-sheet');
+  for (const [f, el] of watchers) if (el === sheet) f();
 }
 
 async function openMap() {
@@ -378,7 +382,14 @@ const tapStop = (map, stop = PGP) =>
   tapOn(map, { ...STOP_UNDER_TAP, geometry: { coordinates: [stop.lon, stop.lat] }, properties: { code: stop.code } });
 const BOARD = {
   available: true,
-  board: ['D2', 'A1', 'K'].map((svc, i) => ({ svc, etaS: 60 * (i + 5), quality: 'live', towards: ['COM 3'], later: [] })),
+  board: ['D2', 'A1', 'K'].map((svc, i) => ({
+    svc,
+    etaS: 60 * (i + 5),
+    quality: 'live',
+    towards: ['COM 3'],
+    later: [],
+    ...(i === 0 && { next: true }),
+  })),
 };
 const pill = () => document.querySelector('.map-pills button');
 const unfold = () => document.querySelector('.map-sheet [aria-expanded]');
@@ -535,5 +546,88 @@ test('a window that changes size part way through a move still ends with the sto
   map.centre = [PGP.lon, 1.296];
   map.resize();
   assert.ok(isClear(map, PGP), JSON.stringify(pxOf(map, PGP)));
+  close();
+});
+
+test('the summary is the row the Worker calls next, wherever it is in the list', async (t) => {
+  const [D2, A1, K] = BOARD.board;
+  const paid = { ...K, svc: '151', paid: true, next: true };
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, board: [{ ...D2, next: undefined, towards: [] }, A1, paid] });
+  const { map, close } = await openMap();
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.match(words(unfold()), /^151\$COM 3 · 7 min/);
+  unfold().click();
+  await drawn();
+  const order = [...document.querySelectorAll('.sheet-board .bt-row .svc-tag')].map(words);
+  assert.deepEqual(order, ['D2', 'A1', '151$'], 'the open list keeps its order');
+  close();
+});
+
+test('a stop where nothing is left to board says no bus is due', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, board: [{ ...BOARD.board[0], next: undefined, towards: [] }] });
+  const { map, close } = await openMap();
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.match(words(unfold()), /^No buses due/);
+  close();
+});
+
+const marked = (map) => {
+  const [on, dot, name] = ['stop-on', 'stop-on-dot', 'stop-on-name'].map((id) => map.getLayer(id).filter);
+  assert.deepEqual([dot, name], [on, on], 'the marker and its name go together');
+  assert.equal(on[0], '==');
+  assert.deepEqual(map.getLayer('stop-names').filter, ['!=', ...on.slice(1)], 'its everyday name gives way');
+  return on[2];
+};
+
+test('the open stop is marked until another is chosen or its sheet closes, a line shown or not', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+  const { map, close } = await openMap();
+  map.fire('style.load');
+  assert.equal(marked(map), '');
+  await tapStop(map);
+  assert.equal(marked(map), 'PGP');
+  pill().click();
+  await drawn();
+  assert.equal(marked(map), 'PGP', 'with a line shown');
+  await tapStop(map, UTOWN);
+  assert.equal(marked(map), 'UTOWN');
+  map.layers = [];
+  map.fire('style.load');
+  assert.equal(marked(map), 'UTOWN', 'after the theme changes');
+  await tapOn(map, null);
+  assert.equal(marked(map), '');
+  close();
+});
+
+test('the marker stands above the other stops, and its name above every label and bus', async () => {
+  const { map, close } = await openMap();
+  map.fire('style.load');
+  const order = map.layers.map((l) => l.id);
+  assert.equal(order.at(-1), 'stop-on-name');
+  assert.ok(order.indexOf('stop-on') > order.indexOf('stops'));
+  assert.ok(order.indexOf('stop-on-dot') > order.indexOf('stop-on'));
+  const name = map.getLayer('stop-on-name');
+  assert.equal(name.minzoom, undefined, 'at every zoom');
+  assert.equal(name.layout['text-allow-overlap'], true);
+  close();
+});
+
+test('a stop whose name the sheet would cut moves clear with its name', async () => {
+  const { map, close } = await openMap();
+  sheetIs(200);
+  await tapStop(map);
+  sheetIs(200);
+  await drawn();
+  map.eases = [];
+  map.fire('movestart', byHand('mousedown'));
+  await tapOn(map, null);
+  const left = laid.map.width / 2 - 25;
+  map.centre = [UTOWN.lon + (left / (512 * 2 ** 15)) * 360, UTOWN.lat];
+  await tapStop(map, UTOWN);
+  await drawn();
+  assert.equal(map.eases.length, 1, 'the dot was clear but its name was not');
+  assert.ok(pxOf(map, UTOWN).x >= ('University Town'.length * 0.6 * 14) / 2, JSON.stringify(pxOf(map, UTOWN)));
   close();
 });

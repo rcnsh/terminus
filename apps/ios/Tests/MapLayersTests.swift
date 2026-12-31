@@ -49,8 +49,8 @@ private final class StillSaysPan: MLNMapView {
         XCTAssertEqual(
             Array(drawn),
             [
-                "route-casing", "routes", "route-on", "stretch-casing", "stretch", "stops", "stop-names", "stop-marks", "me-halo", "me",
-                "bus-on", "buses", "bus-heading",
+                "route-casing", "routes", "route-on", "stretch-casing", "stretch", "stops", "stop-names", "stop-marks", "stop-on",
+                "stop-on-dot", "me-halo", "me", "bus-on", "buses", "bus-heading", "stop-on-name",
             ])
         XCTAssertNotNil(style.source(withIdentifier: "stop-labels"))
         for id in ["stop-names", "stop-marks"] {
@@ -61,6 +61,8 @@ private final class StillSaysPan: MLNMapView {
             let casing = try XCTUnwrap(style.layer(withIdentifier: id) as? MLNLineStyleLayer)
             XCTAssertEqual(sRGB(casing.lineColor.constantValue as? UIColor), edge, "\(id), dark \(dark)")
         }
+        let ring = try XCTUnwrap(style.layer(withIdentifier: "stop-on") as? MLNCircleStyleLayer)
+        XCTAssertEqual(sRGB(ring.circleColor.constantValue as? UIColor), dark ? [0xFB, 0x92, 0x3C, 255] : [0xC2, 0x41, 0x0C, 255])
         let stretchCasing = try XCTUnwrap(style.layer(withIdentifier: "stretch-casing") as? MLNLineStyleLayer)
         XCTAssertEqual(try XCTUnwrap(stretchCasing.lineOpacity.constantValue as? Double), dark ? 1 : 0.6, accuracy: 0.001)
         for name in ["stop-mark", "bus-on", "heading", "bus"] { XCTAssertNotNil(style.image(forName: name), name) }
@@ -97,6 +99,35 @@ private final class StillSaysPan: MLNMapView {
             c.campus = campus("PGP", "D2")
             c.apply()
             await draws("PGP", "D2")
+        }
+    }
+
+    func testTheOpenStopIsMarkedUntilAnotherIsOpenedOrItsSheetCloses() async throws {
+        let stops = ["UTOWN", "PGP"].map { MapStop(code: $0, name: $0, lat: 1.3, lon: 103.77, services: ["D2"]) }
+        try await withStyle { view in
+            let map = MapModel()
+            let c = CampusMapView.Coordinator(map: map, campus: CampusMap(stops: stops, routes: [:], core: []))
+            c.view = view
+            c.mapView(view, didFinishLoading: try XCTUnwrap(view.style))
+            func marks(_ code: String, line: UInt = #line) {
+                for id in ["stop-on", "stop-on-dot", "stop-on-name", "stop-names"] {
+                    let predicate = (view.style?.layer(withIdentifier: id) as? MLNVectorStyleLayer)?.predicate
+                    XCTAssertEqual(predicate?.predicateFormat, "code \(id == "stop-names" ? "!=" : "==") \"\(code)\"", id, line: line)
+                }
+            }
+            marks("")
+            map.showStop("UTOWN")
+            c.apply()
+            marks("UTOWN")
+            map.choose("D2")
+            c.apply()
+            marks("UTOWN")
+            map.showStop("PGP")
+            c.apply()
+            marks("PGP")
+            map.closeSheet()
+            c.apply()
+            marks("")
         }
     }
 

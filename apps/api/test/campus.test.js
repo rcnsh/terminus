@@ -6,7 +6,7 @@ import realGraph from '../data/stops.json' with { type: 'json' };
 import venuesJson from '../data/venues.json' with { type: 'json' };
 
 import { buildCampusMap, buildDestinations, friendlyLabel, ROUTE_COLORS, shapeFor } from '../src/map/campus.ts';
-import { boardAsOf, boardAt, indexGraph, towardsFrom } from '../src/answer/resolve.ts';
+import { boardAsOf, boardAt, indexGraph, markNext, towardsFrom } from '../src/answer/resolve.ts';
 import { serviceResumesAt, stoppedReason } from '../src/answer/hours.ts';
 import { beforeOpening, FIRST_BUS_LEAD_S } from '../src/answer/departures.ts';
 import { GRAPH as REAL, GRAPH_PUBLIC } from '../src/answer/graph.ts';
@@ -260,6 +260,50 @@ test('boardAt: a public bus has no colour of its own and still says where it goe
     );
     assert.ok(!r.svc.includes('/'), 'shown by its number, not its route key');
   }
+});
+
+const row = (svc, etaS, more = {}) => ({
+  svc,
+  etaS,
+  quality: etaS === null ? 'unknown' : 'live',
+  running: true,
+  towards: ['UTown'],
+  ...more,
+});
+const nextOf = (...rows) => {
+  const marked = markNext(rows);
+  assert.deepEqual(
+    marked.map((r) => r.svc),
+    rows.map((r) => r.svc),
+    'the order is as it was',
+  );
+  assert.deepEqual(
+    marked.map(({ next: _, ...r }) => r),
+    rows,
+    'and nothing else changes',
+  );
+  return marked.filter((r) => r.next).map((r) => r.svc);
+};
+
+test('markNext: the soonest bus a rider can board, not one that ends here or has stopped', () => {
+  assert.deepEqual(nextOf(row('K', 240, { towards: [] }), row('D2', 600), row('D1', 420)), ['D1']);
+  assert.deepEqual(nextOf(row('A1', null, { running: false, quality: 'ended' }), row('D2', 600)), ['D2']);
+  assert.deepEqual(nextOf(row('K', 240, { towards: [] }), row('A1', null, { running: false, quality: 'ended' })), []);
+  assert.deepEqual(nextOf(), []);
+});
+
+test('markNext: a bus with no time only when no other has one', () => {
+  assert.deepEqual(nextOf(row('A1', null), row('95', 180, { paid: true })), ['95']);
+  assert.deepEqual(nextOf(row('A1', null), row('D2', null), row('95', null, { paid: true })), ['A1']);
+  assert.deepEqual(nextOf(row('95', null, { paid: true }), row('A1', null)), ['A1']);
+});
+
+test('markNext: a public bus leads when it is sooner, and a shuttle in the same minute', () => {
+  assert.deepEqual(nextOf(row('A1', 840), row('95', 120, { paid: true })), ['95']);
+  assert.deepEqual(nextOf(row('A1', 149), row('95', 100, { paid: true })), ['A1'], 'both read 2 min');
+  assert.deepEqual(nextOf(row('A1', 151), row('95', 149, { paid: true })), ['95'], '3 min and 2 min');
+  assert.deepEqual(nextOf(row('A1', 30, { quality: 'scheduled' }), row('95', 60, { paid: true })), ['A1'], 'both read 1 min');
+  assert.deepEqual(nextOf(row('A1', 149), row('D2', 100)), ['D2'], 'two shuttles go by the second');
 });
 
 const sgtAt = (day, h, m = 0) => Date.UTC(2026, 9, day, h - 8, m);

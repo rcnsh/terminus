@@ -21,6 +21,8 @@ private struct AreaCase: Decodable, CustomTestStringConvertible {
     let bounds: [[Double]]?
     let minZoom: Double?
     let gives: Camera?
+    let stop: String?
+    let text: Double?
 
     var testDescription: String { name }
 
@@ -28,10 +30,13 @@ private struct AreaCase: Decodable, CustomTestStringConvertible {
         let area = VisibleArea(
             size: CGSize(width: size[0], height: size[1]),
             covers: covers.map { CGRect(x: $0[0], y: $0[1], width: $0[2] - $0[0], height: $0[3] - $0[1]) })
+        let keep = stop.map { Keep.named($0, text: text!) } ?? .mark
         switch does {
-        case "show": return area.show(lat: point![1], lon: point![0], from: camera!.camera)
-        case "centre": return area.centre(lat: point![1], lon: point![0], zoom: zoom!)
-        default: return area.fit(bounds!.flatMap { $0 }, minZoom: minZoom!)
+        case "show": return area.show(lat: point![1], lon: point![0], from: camera!.camera, keep: keep)
+        case "centre": return area.centre(lat: point![1], lon: point![0], zoom: zoom!, keep: keep)
+        default:
+            return area.fit(
+                bounds!.flatMap { $0 }, minZoom: minZoom!, mark: stop.map { _ in Marked(lat: point![1], lon: point![0], keep: keep) })
         }
     }
 }

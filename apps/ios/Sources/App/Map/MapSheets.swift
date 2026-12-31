@@ -471,7 +471,7 @@ struct StopSheet: View {
     private func time(_ next: StopSummary) -> (text: String, said: String) {
         guard next.servedHere else { return (L("Doesn't stop here"), L("Doesn't stop here")) }
         guard let row = next.row else {
-            let why = note ?? L("No times right now")
+            let why = note ?? (next.svc == nil ? L("No buses due") : L("No times right now"))
             return (why, why)
         }
         if let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: ServerClock.now) {
