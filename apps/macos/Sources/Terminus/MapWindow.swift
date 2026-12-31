@@ -39,10 +39,9 @@ final class MapModel {
     var me: Spot?
     var downloading = false
     var downloadFailed = false
-    var recentre = 0 { didSet { Marks.mapMoved() } }
-    var zoomSteps = 0 { didSet { Marks.mapMoved() } }
-    var focus: Spot?
-    var focusCount = 0 { didSet { Marks.mapMoved() } }
+    private(set) var aim: MapAim? = .campus
+    private(set) var aimTurn = 0
+    private(set) var zoomSteps = 0
     @ObservationIgnored var drawnBy: CampusMapView.Coordinator?
 
     enum Refusal: Equatable { case signedOut, outdated }
@@ -148,6 +147,32 @@ final class MapModel {
         busStatus = selected == nil ? nil : .finding
         if case .bus = sheet { sheet = nil }
         if case .stop(let code, _?) = sheet { sheet = .stop(code) }
+        if let selected { head(for: .line(selected)) } else { head(for: openStop.map { .stop($0) }) }
+    }
+
+    private func head(for aim: MapAim?) {
+        self.aim = aim
+        aimTurn += 1
+    }
+
+    func backToCampus() {
+        Marks.mapMoved()
+        head(for: .campus)
+    }
+
+    func movedByHand() {
+        Marks.mapMoved()
+        if aim != nil { aim = nil }
+    }
+
+    func zoom(by steps: Int) {
+        zoomSteps += steps
+        movedByHand()
+    }
+
+    func closeSheet() {
+        sheet = nil
+        if aim?.ofSheet == true { aim = nil }
     }
 
     nonisolated static func pollDelay(base: TimeInterval, failures: Int, quiet: TimeInterval) -> TimeInterval {
@@ -183,7 +208,7 @@ final class MapModel {
         heardAt = Date()
         busAnswers += 1
         busStatus = !list.available ? .unavailable : list.stale ? .stale : list.buses.isEmpty ? .noneRunning : .running(list.buses.count)
-        if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { sheet = nil }
+        if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { closeSheet() }
         if buses.isEmpty { Marks.gaveUp(.mapFirstBus) }
         return false
     }
@@ -194,23 +219,27 @@ final class MapModel {
             boardFailed = false
         }
         sheet = .stop(code, from: from)
+        head(for: .stop(code))
     }
 
-    func open(bus id: String) { sheet = .bus(Sheet.Bus(id: id)) }
+    func open(bus id: String) {
+        sheet = .bus(Sheet.Bus(id: id))
+        head(for: buses.first { $0.id == id }.map { .spot(lat: $0.lat, lon: $0.lon) })
+    }
 
     func pick(stop: MapStop, from: Sheet.Bus? = nil) {
         open(stop: stop.code, from: from)
-        focus = Spot(lat: stop.lat, lon: stop.lon)
-        focusCount += 1
+        Marks.mapMoved()
+        head(for: .stop(stop.code, close: true))
     }
 
     func back() {
         if case .stop(_, let from?) = sheet, let bus = buses.first(where: { $0.id == from.id }) {
             sheet = .bus(from)
-            focus = Spot(lat: bus.lat, lon: bus.lon)
-            focusCount += 1
+            Marks.mapMoved()
+            head(for: .spot(lat: bus.lat, lon: bus.lon, close: true))
         } else {
-            sheet = nil
+            closeSheet()
         }
         board = nil
         boardFailed = false
@@ -251,6 +280,7 @@ struct MapWindow: View {
     @State private var shown = 0
     @State private var closed = false
     @State private var reopened = 0
+    @State private var cover = MapCover()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -263,9 +293,10 @@ struct MapWindow: View {
             } else if let campus = map.campus, let style = map.style {
                 CampusMapView(
                     map: map, campus: campus, style: style, dark: scheme == .dark, still: reduceMotion,
+                    cover: cover,
                     drawn: .init(
                         selected: map.selected, buses: map.buses, answers: map.busAnswers, stale: map.busesStale, sheet: map.sheet,
-                        me: map.me, recentre: map.recentre, zoomSteps: map.zoomSteps, focusCount: map.focusCount)
+                        me: map.me, aimTurn: map.aimTurn, zoomSteps: map.zoomSteps)
                 )
                 .id(reopened)
             } else if map.failed {
@@ -294,6 +325,7 @@ struct MapWindow: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
                 .frame(maxWidth: .infinity)
+                .onMap { cover.top = $0.maxY }
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -307,7 +339,7 @@ struct MapWindow: View {
                             let was = map.openBusSheet
                             BusCard(
                                 bus: bus, svc: svc, hex: campus.color(svc), stop: BusCard.stop(for: bus, svc: svc, in: campus),
-                                campus: campus, show: { map.pick(stop: $0, from: $1) }, close: { map.sheet = nil },
+                                campus: campus, show: { map.pick(stop: $0, from: $1) }, close: { map.closeSheet() },
                                 open: was?.stops ?? false, all: was?.all ?? false
                             )
                             .id(bus.id)
@@ -315,6 +347,8 @@ struct MapWindow: View {
                     }
                 }
                 .frame(width: 320)
+                .onMap { cover.card = $0 }
+                .onDisappear { cover.card = .zero }
                 .padding(16)
                 .padding(.bottom, 12)
             }
@@ -322,10 +356,12 @@ struct MapWindow: View {
         .overlay(alignment: .bottomTrailing) {
             if let campus = map.campus {
                 MapControls(map: map, campus: campus)
+                    .onMap { cover.buttons = $0 }
                     .padding(.trailing, 14)
                     .padding(.bottom, 36)
             }
         }
+        .coordinateSpace(.named(MapCover.space))
         .frame(minWidth: 560, minHeight: 440)
         .background(WindowReader { if window !== $0 { window = $0 } })
         .onExitCommand { map.back() }
@@ -487,28 +523,28 @@ private struct MapControls: View {
                 .control(L("Find a %@ bus", svc))
             }
             Button {
-                map.zoomSteps += 1
+                map.zoom(by: 1)
             } label: {
                 Image(systemName: "plus")
             }
             .keyboardShortcut("+")
             .control(L("Zoom in"))
             .background {
-                Button("") { map.zoomSteps += 1 }
+                Button("") { map.zoom(by: 1) }
                     .keyboardShortcut("=")
                     .opacity(0)
                     .focusable(false)
                     .accessibilityHidden(true)
             }
             Button {
-                map.zoomSteps -= 1
+                map.zoom(by: -1)
             } label: {
                 Image(systemName: "minus")
             }
             .keyboardShortcut("-")
             .control(L("Zoom out"))
             Button {
-                map.recentre += 1
+                map.backToCampus()
             } label: {
                 Image(systemName: "building.columns")
             }
@@ -920,7 +956,7 @@ struct StopCard: View {
             title: stop.name,
             sub: stop.longName.flatMap { $0 == stop.name ? nil : $0 },
             announce: stop.name,
-            close: { map.sheet = nil },
+            close: { map.closeSheet() },
             footer: AnyView(footer)
         ) {
             CardTile(fill: Color.secondary.opacity(0.18)) {
@@ -1016,12 +1052,42 @@ struct StopCard: View {
 
 private let nearCampusDeg = 0.027
 
+struct MapCover: Equatable {
+    static let space = "map"
+
+    var top: CGFloat = 0
+    var card = CGRect.zero
+    var buttons = CGRect.zero
+
+    var left: CGFloat { card.maxX }
+
+    func area(_ size: CGSize, credit: CGSize) -> VisibleArea {
+        let (w, h) = (size.width, size.height)
+        var covers = [CGRect(x: 0, y: 0, width: w, height: top)]
+        if card != .zero { covers.append(CGRect(x: 0, y: card.minY, width: card.maxX, height: h - card.minY)) }
+        if buttons != .zero { covers.append(CGRect(x: buttons.minX, y: buttons.minY, width: w - buttons.minX, height: h - buttons.minY)) }
+        covers.append(CGRect(x: w - credit.width, y: h - credit.height, width: credit.width, height: credit.height))
+        return VisibleArea(size: size, covers: covers.filter { $0.width > 0 && $0.height > 0 })
+    }
+}
+
+extension View {
+    fileprivate func onMap(_ placed: @escaping (CGRect) -> Void) -> some View {
+        onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(MapCover.space))
+        } action: {
+            placed($0)
+        }
+    }
+}
+
 struct CampusMapView: NSViewRepresentable {
     let map: MapModel
     let campus: CampusMap
     let style: URL
     let dark: Bool
     let still: Bool
+    var cover = MapCover()
     let drawn: Drawn
 
     struct Drawn: Equatable {
@@ -1031,9 +1097,8 @@ struct CampusMapView: NSViewRepresentable {
         let stale: Bool
         let sheet: MapModel.Sheet?
         let me: MapModel.Spot?
-        let recentre: Int
+        let aimTurn: Int
         let zoomSteps: Int
-        let focusCount: Int
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(map: map, campus: campus) }
@@ -1041,8 +1106,7 @@ struct CampusMapView: NSViewRepresentable {
     func makeNSView(context: Context) -> MLNMapView {
         let view = SizedMapView(frame: .zero, styleURL: style)
         view.sized = { [weak coordinator = context.coordinator] in
-            coordinator?.frameCampus()
-            coordinator?.keepOnMap()
+            coordinator?.resized()
         }
         view.delegate = context.coordinator
         view.compass.isHidden = true
@@ -1065,6 +1129,7 @@ struct CampusMapView: NSViewRepresentable {
         c.campus = campus
         c.dark = dark
         c.still = still
+        c.cover = cover
         if c.styleURL != style {
             c.styleURL = style
             c.loaded = false
@@ -1086,6 +1151,7 @@ struct CampusMapView: NSViewRepresentable {
         var dark = false
         var still = false
         var loaded = false
+        var cover = MapCover()
 
         private var slides = Slides()
         private var slidesFor: String?
@@ -1095,16 +1161,22 @@ struct CampusMapView: NSViewRepresentable {
         private var drawnStretch: Data?
         private var drawnMe: Data?
         private var applied: (selected: String?, dark: Bool, stretch: Bool, bus: String?, stale: Bool)?
-        private var recentred = 0
         private var zoomedSteps = 0
-        private var focused = 0
-        private var framedLine: String?
         private var framedMe = false
         private var framed = false
+        private var followed: Followed?
+        private var goal: MapCamera?
+        private var flight = 0
+        private var arrived: Int?
         private var streets = false
         private var busesDrawn = false
         private var cameraMoves = false
         private var left: (at: CLLocationCoordinate2D, zoom: Double)?
+
+        private struct Followed: Equatable {
+            let turn: Int
+            let area: VisibleArea
+        }
 
         init(map: MapModel, campus: CampusMap) {
             self.map = map
@@ -1115,10 +1187,8 @@ struct CampusMapView: NSViewRepresentable {
         }
 
         private func carryOn(from was: Coordinator) {
-            recentred = was.recentred
             zoomedSteps = was.zoomedSteps
-            focused = was.focused
-            framedLine = was.framedLine
+            arrived = was.arrived
             framedMe = was.framedMe
             left = was.framed ? was.view.map { ($0.centerCoordinate, $0.zoomLevel) } : was.left
         }
@@ -1171,7 +1241,11 @@ struct CampusMapView: NSViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, shouldChangeFrom oldCamera: MLNMapCamera, to newCamera: MLNMapCamera) -> Bool {
             let allowed = allows(mapView, from: oldCamera, to: newCamera)
-            if allowed { Marks.mapMoved() }
+            if allowed {
+                flight += 1
+                goal = nil
+                map.movedByHand()
+            }
             return allowed
         }
 
@@ -1201,8 +1275,8 @@ struct CampusMapView: NSViewRepresentable {
         private var adjusting = false
 
         func keepOnMap() {
-            guard !adjusting, let view, view.bounds.width > 0, view.bounds.height > 0 else { return }
-            view.minimumZoomLevel = max(13, PanLimit.minZoom(width: view.bounds.width, height: view.bounds.height))
+            guard !adjusting, goal == nil, let view, view.bounds.width > 0, view.bounds.height > 0 else { return }
+            limitZoom(view)
             let box = centreBox(view, zoom: view.zoomLevel)
             let c = view.centerCoordinate
             guard offBy(c, box) > 1e-9 else { return }
@@ -1214,8 +1288,13 @@ struct CampusMapView: NSViewRepresentable {
             view.setCamera(camera, withDuration: 0.3, animationTimingFunction: nil)
         }
 
+        private func limitZoom(_ view: MLNMapView) {
+            view.minimumZoomLevel = max(13, PanLimit.minZoom(width: view.bounds.width, height: view.bounds.height))
+        }
+
         private func centreBox(_ view: MLNMapView, zoom: Double) -> [Double] {
-            PanLimit.centre(width: view.bounds.width, height: view.bounds.height, zoom: zoom)
+            let under = cover.card == .zero ? 0 : view.bounds.height - cover.card.minY
+            return PanLimit.centre(width: view.bounds.width, height: view.bounds.height, zoom: zoom, left: cover.left, bottom: under)
         }
 
         private func offBy(_ c: CLLocationCoordinate2D, _ box: [Double]) -> Double {
@@ -1331,24 +1410,67 @@ struct CampusMapView: NSViewRepresentable {
             return w.isVisible && !w.isMiniaturized && w.occlusionState.contains(.visible)
         }
 
+        func resized() {
+            frameCampus()
+            follow()
+            keepOnMap()
+        }
+
         func frameCampus() {
             guard !framed, let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
             framed = true
             if let left {
                 view.zoomLevel = left.zoom
                 view.setCenter(left.at, animated: false)
+                map.movedByHand()
+            }
+        }
+
+        private func follow() {
+            guard let view, view.bounds.width > 100, view.bounds.height > 100, (map.sheet == nil) == (cover.card == .zero) else { return }
+            guard let aim = map.aim else {
+                followed = nil
                 return
             }
-            fit(view, campus.coreBounds, NSEdgeInsets(top: 90, left: 24, bottom: 24, right: 24), animated: false)
+            let area = cover.area(view.bounds.size, credit: view.attributionView.frame.insetBy(dx: -8, dy: -8).size)
+            let now = Followed(turn: map.aimTurn, area: area)
+            guard now != followed else { return }
+            let was = followed
+            followed = now
+            if was?.turn != now.turn, goal != nil { stop(view) }
+            limitZoom(view)
+            let from = goal ?? MapCamera(lat: view.centerCoordinate.latitude, lon: view.centerCoordinate.longitude, zoom: view.zoomLevel)
+            let glide = was?.area.size == area.size || (was == nil && arrived != nil)
+            let to = area.camera(for: aim, on: campus, from: from, least: view.minimumZoomLevel, arriving: arrived != now.turn)
+            arrived = now.turn
+            guard let to else { return keepOnMap() }
+            move(view, to: to, animated: glide && !still)
         }
 
-        private func fit(_ view: MLNMapView, _ b: [Double], _ pad: NSEdgeInsets, animated: Bool) {
-            view.setVisibleCoordinateBounds(bounds(b), edgePadding: pad, animated: animated, completionHandler: {})
+        private func move(_ view: MLNMapView, to: MapCamera, animated: Bool) {
+            flight += 1
+            let mine = flight
+            let at = CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon)
+            goal = to
+            guard animated else {
+                view.zoomLevel = to.zoom
+                view.setCenter(at, animated: false)
+                goal = nil
+                return keepOnMap()
+            }
+            let camera = MLNMapCamera(
+                lookingAtCenter: at, altitude: MLNAltitudeForZoomLevel(to.zoom, 0, to.lat, view.bounds.size), pitch: 0, heading: 0)
+            view.setCamera(camera, withDuration: 0.3, animationTimingFunction: CAMediaTimingFunction(name: .easeOut)) { [weak self] in
+                guard let self, mine == flight else { return }
+                goal = nil
+                keepOnMap()
+            }
         }
 
-        private func bounds(_ b: [Double]) -> MLNCoordinateBounds {
-            MLNCoordinateBounds(
-                sw: CLLocationCoordinate2D(latitude: b[1], longitude: b[0]), ne: CLLocationCoordinate2D(latitude: b[3], longitude: b[2]))
+        private func stop(_ view: MLNMapView) {
+            flight += 1
+            goal = nil
+            view.setCenter(view.centerCoordinate, animated: false)
         }
 
         fileprivate func frame() {
@@ -1359,36 +1481,24 @@ struct CampusMapView: NSViewRepresentable {
 
         private func camera() {
             guard let view else { return }
-            let pad = NSEdgeInsets(top: 100, left: 40, bottom: 40, right: 40)
-            if map.recentre != recentred {
-                recentred = map.recentre
-                fit(view, campus.coreBounds, pad, animated: !still)
-            }
             if map.zoomSteps != zoomedSteps {
                 let to = view.zoomLevel + Double(map.zoomSteps - zoomedSteps)
                 zoomedSteps = map.zoomSteps
+                flight += 1
+                goal = nil
                 view.setZoomLevel(min(max(to, view.minimumZoomLevel), view.maximumZoomLevel), animated: !still)
             }
-            if map.focusCount != focused, let f = map.focus {
-                focused = map.focusCount
-                let d = 0.0015
-                fit(view, [f.lon - d, f.lat - d, f.lon + d, f.lat + d], pad, animated: !still)
-            }
-            if map.selected != framedLine {
-                framedLine = map.selected
-                if let r = map.selected.flatMap({ campus.routes[$0] }) {
-                    fit(view, r.bounds, pad, animated: !still)
-                }
-            }
+            follow()
             if !framedMe, let me = map.me {
                 framedMe = true
-                if map.selected == nil,
+                if map.aim == .campus,
                     let near = campus.stops.min(by: {
                         pow($0.lat - me.lat, 2) + pow($0.lon - me.lon, 2) < pow($1.lat - me.lat, 2) + pow($1.lon - me.lon, 2)
                     }),
                     abs(near.lat - me.lat) < nearCampusDeg, abs(near.lon - me.lon) < nearCampusDeg
                 {
-                    view.zoomLevel = 17
+                    map.movedByHand()
+                    view.zoomLevel = VisibleArea.closeZoom
                     view.setCenter(CLLocationCoordinate2D(latitude: near.lat, longitude: near.lon), animated: false)
                 }
             }
@@ -1409,7 +1519,7 @@ struct CampusMapView: NSViewRepresentable {
             if let code = campus.nearest(codes, lat: at.latitude, lon: at.longitude) {
                 map.open(stop: code)
             } else {
-                map.sheet = nil
+                map.closeSheet()
             }
         }
 

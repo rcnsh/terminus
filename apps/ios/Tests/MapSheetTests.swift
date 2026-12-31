@@ -23,6 +23,7 @@ private let arrivals = "GET /api/arrivals"
     }
 
     override func tearDown() async throws {
+        if map.selected != nil { map.choose(nil) }
         map.closeSheet()
         Locator.shared = real
         await FakeServer.signOut()
@@ -92,5 +93,59 @@ private let arrivals = "GET /api/arrivals"
         XCTAssertEqual(map.sheetsOpened, before)
         map.open(stop: "COM3")
         XCTAssertEqual(map.sheetsOpened, before + 1)
+    }
+
+    func testChoosingAServiceFoldsTheStopAndKeepsIt() {
+        map.unfold(true)
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true))
+        map.choose("D2")
+        XCTAssertEqual(map.sheet, .stop("COM3", line: true))
+        XCTAssertEqual(map.aim, .line("D2"))
+        map.unfold(true)
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true, line: true))
+        XCTAssertEqual(map.aim, .line("D2"), "its arrivals open over the same line")
+        XCTAssertNotNil(map.board)
+        map.choose("D2")
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true))
+        XCTAssertEqual(map.aim, .stop("COM3"))
+    }
+
+    func testTappingTheOpenStopAgainShowsItWithoutAsking() {
+        map.unfold(true)
+        map.movedByHand()
+        XCTAssertNil(map.aim)
+        let turn = map.aimTurn
+        map.open(stop: "COM3")
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true))
+        XCTAssertEqual(map.aim, .stop("COM3"))
+        XCTAssertEqual(map.aimTurn, turn + 1)
+        XCTAssertNotNil(map.board)
+    }
+
+    func testAnotherStopStartsFoldedAndTakesTheAim() {
+        map.unfold(true)
+        let turn = map.aimTurn
+        map.open(stop: "UTOWN")
+        XCTAssertEqual(map.sheet, .stop("UTOWN"))
+        XCTAssertEqual(map.aim, .stop("UTOWN"))
+        XCTAssertGreaterThan(map.aimTurn, turn)
+    }
+
+    func testTheRidersOwnMoveOutlastsRefreshesAndUnfolding() async {
+        map.movedByHand()
+        await map.refreshBoard()
+        map.unfold(true)
+        map.unfold(false)
+        XCTAssertNil(map.aim)
+    }
+
+    func testClosingTheSheetKeepsTheLineInView() {
+        map.closeSheet()
+        XCTAssertNil(map.aim)
+        map.open(stop: "COM3")
+        map.choose("D2")
+        defer { map.choose("D2") }
+        map.closeSheet()
+        XCTAssertEqual(map.aim, .line("D2"))
     }
 }

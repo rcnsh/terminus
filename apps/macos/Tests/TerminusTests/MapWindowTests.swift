@@ -112,7 +112,7 @@ extension KeepOnMapTests {
 
     @Test func movingTheMapByAButtonEndsTheWaitForABus() async throws {
         let moves: [(MapModel) -> Void] = [
-            { $0.zoomSteps += 1 }, { $0.zoomSteps -= 1 }, { $0.recentre += 1 },
+            { $0.zoom(by: 1) }, { $0.zoom(by: -1) }, { $0.backToCampus() },
             { $0.pick(stop: MapStop(code: "COM3", name: "COM3", lat: 1.3, lon: 103.78, services: [])) },
         ]
         let (w, view, c) = try await picking()
@@ -169,7 +169,7 @@ extension KeepOnMapTests {
         let (w, view, c) = try await picking()
         defer { close(w, view, c) }
         c.frameCampus()
-        c.map.zoomSteps += 1
+        c.map.zoom(by: 1)
         c.apply()
         try await spin(0.2)
         view.setCenter(CLLocationCoordinate2D(latitude: 1.301, longitude: 103.781), animated: false)

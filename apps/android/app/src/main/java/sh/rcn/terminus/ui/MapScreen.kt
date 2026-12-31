@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
-import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -112,6 +113,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -141,6 +145,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -151,21 +156,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import kotlin.math.tan
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
@@ -175,9 +173,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.compose.camera.CameraAnimation
-import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraMoveReason
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
@@ -216,23 +212,26 @@ import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.RenderStats
 import org.maplibre.compose.map.StyleLoadState
 import org.maplibre.compose.map.rememberMapState
+import org.maplibre.compose.overlay.AttributionDefaults
 import org.maplibre.compose.overlay.ExpandingAttributionButton
 import org.maplibre.compose.overlay.MapOverlay
 import org.maplibre.compose.overlay.MaplibreLogo
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
-import org.maplibre.compose.util.DpPadding
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.BusStrip
 import sh.rcn.terminus.CampusMap
+import sh.rcn.terminus.Cover
 import sh.rcn.terminus.Ink
+import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.LiveBus
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.MapCamera
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.MapStop
@@ -242,24 +241,19 @@ import sh.rcn.terminus.Quiet
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Slides
+import sh.rcn.terminus.Spoken
+import sh.rcn.terminus.StopSummary
+import sh.rcn.terminus.Stopped
+import sh.rcn.terminus.VisibleArea
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
+import sh.rcn.terminus.hour12
+import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.runningFirst
 
 private const val NEAR_CAMPUS_DEG = 0.027
 
-private fun corePadding(top: Dp = 0.dp, left: Dp = 0.dp, bottom: Dp = 0.dp) =
-    DpPadding(left = MARGIN + left, top = MARGIN + topCover(top), right = MARGIN, bottom = MARGIN + bottom)
-
-private fun topCover(top: Dp) = if (top > 0.dp) top else 72.dp
-
-private val MARGIN = 24.dp
-
-private val LINE_MARGIN = 40.dp
-
-private val CORNER = 100.dp
-
-private const val CAMPUS = "*"
+private const val CLOSE_ZOOM = 17.0
 
 private fun Long.color() = Color(this.toInt())
 
@@ -270,6 +264,8 @@ internal fun creditLift(height: Int, top: Int, inset: Int, sheet: Int, room: Int
 
 private val CREDIT_ROOM = 56.dp
 private val STACKED_ROOM = 88.dp
+private val CREDIT_BUTTON = 48.dp
+private val MARKER_ROOM = (2 * VisibleArea.MARGIN).dp
 
 private val SHEET_USABLE = 240.dp
 
@@ -278,27 +274,43 @@ internal fun sheetMax(clear: Dp, room: Dp): Dp = (clear - room).coerceIn(120.dp,
 private val CREDIT_BESIDE_LOGO = 280.dp
 private const val NARROW_MAP = 320f
 
-private class MapCover(framing: MutableState<String?>) {
+private class SheetRest {
+    var rows by mutableStateOf(0 to 0)
+    var foot by mutableStateOf(0 to 0)
+
+    val toGo: Int
+        get() = rows.second - rows.first + foot.second - foot.first
+}
+
+private class MapCover {
     var height by mutableIntStateOf(0)
     var top by mutableIntStateOf(0)
-    var sheet by mutableIntStateOf(0)
     var left by mutableIntStateOf(0)
-
-    var floatTop by mutableIntStateOf(0)
-
     var inset by mutableIntStateOf(0)
+    var credit by mutableIntStateOf(0)
+    var button by mutableStateOf(IntSize.Zero)
+    var logo by mutableIntStateOf(0)
+    var info by mutableIntStateOf(0)
+    var creditRoom by mutableIntStateOf(0)
 
-    var framing by framing
+    var sheetShown by mutableIntStateOf(0)
+    var sheetMost by mutableIntStateOf(0)
+    var floatShown by mutableIntStateOf(0)
+    val rest = SheetRest()
 
-    var campusOnly: Boolean
-        get() = framing == CAMPUS
-        set(v) {
-            framing = if (v) CAMPUS else null
-        }
+    val sheet: Int
+        get() = if (sheetShown == 0) 0 else minOf(sheetShown + rest.toGo, sheetMost)
+
+    val floatTop: Int
+        get() = if (floatShown == 0) 0 else floatShown + rest.toGo
+
+    val lift: Int
+        get() = creditLift(height, top, inset, sheet, creditRoom)
 
     var started by mutableStateOf(false)
 
     var moving by mutableIntStateOf(0)
+    var touched = false
 
     suspend fun loosened(move: suspend () -> Unit) {
         moving++
@@ -315,26 +327,29 @@ private class MapCover(framing: MutableState<String?>) {
     val loose: Boolean
         get() = !started || moving > 0
 
-    fun padding(density: Density) = with(density) { corePadding(top.toDp(), left.toDp(), inset.toDp()) }
-
-    fun linePadding(density: Density, size: DpSize?, bounds: DoubleArray): DpPadding =
+    fun area(density: Density, size: DpSize): VisibleArea =
         with(density) {
-            val top = LINE_MARGIN + topCover(top.toDp())
-            val foot = LINE_MARGIN + inset.toDp()
-            if (left == 0) {
-                val clear = LINE_MARGIN + maxOf(sheet, inset).toDp()
-                val roomy = size == null || size.height - top - clear >= size.height / 3
-                return DpPadding(LINE_MARGIN, top, LINE_MARGIN, if (sheet > 0 && roomy) clear else foot + CORNER)
+            fun Int.dps() = toDp().value.toDouble()
+            val w = size.width.value.toDouble()
+            val h = size.height.value.toDouble()
+            val foot = h - inset.dps()
+            val under = foot - lift.dps()
+            val covers = buildList {
+                if (top > 0) add(Cover(0.0, 0.0, w, top.dps()))
+                if (inset > 0) add(Cover(0.0, foot, w, h))
+                if (sheet > 0) add(Cover(0.0, h - sheet.dps(), w, h))
+                if (left > 0) add(Cover(0.0, foot - floatTop.dps(), left.dps(), h))
+                if (credit > 0) {
+                    if (logo > 0) add(Cover(0.0, under - credit.dps(), left.dps() + logo.dps(), under))
+                    add(Cover(w - info.dps(), under - credit.dps(), w, under))
+                }
+                if (button.height > 0) add(Cover(w - button.width.dps(), under - credit.dps() - button.height.dps(), w, under))
             }
-            val beside = DpPadding(LINE_MARGIN + left.toDp(), top, LINE_MARGIN, foot + CORNER)
-            val above = DpPadding(LINE_MARGIN, top, LINE_MARGIN, foot + floatTop.toDp())
-            if (size == null) return beside
-            val wide = bounds[2] - bounds[0]
-            val tall = mercator(bounds[3]) - mercator(bounds[1])
-            fun scale(p: DpPadding) = minOf((size.width - p.left - p.right).value / wide, (size.height - p.top - p.bottom).value / tall)
-            if (scale(above) > scale(beside)) above else beside
+            VisibleArea(w, h, covers)
         }
 }
+
+private val LocalSheetRest = compositionLocalOf { SheetRest() }
 
 private val LocalSheetInset = compositionLocalOf { 0.dp }
 
@@ -384,41 +399,24 @@ internal fun MapScreen(
     MapLayout(
         ui,
         dark,
-        MapActions(map::choose, map::openStop, map::openBus, map::closeSheet, onGoThere, places, onShowList, map::showStop),
-        home = map.homeTaps,
+        MapActions(
+            choose = map::choose,
+            openStop = map::openStop,
+            openBus = map::openBus,
+            closeSheet = map::closeSheet,
+            unfold = map::unfold,
+            movedByHand = map::movedByHand,
+            recentre = map::recentre,
+            goThere = onGoThere,
+            places = places,
+            showList = onShowList,
+            showStop = map::showStop,
+        ),
         bottomInset = bottomInset,
     )
 }
 
-@OptIn(FlowPreview::class)
-private suspend fun MapState.centreOn(lat: Double, lon: Double, cover: MapCover, density: Density) {
-    withFrameNanos {}
-    var moved = false
-    withTimeoutOrNull(CENTRE_FOLLOW_MS) {
-        snapshotFlow { Triple(cover.top, cover.sheet, cover.left) }
-            .debounce { if (moved) 200L else 0L }
-            .takeWhile { !moved || cameraMoveReason != CameraMoveReason.Gesture }
-            .collectLatest { (top, sheet, left) ->
-                moved = true
-                val view = viewport ?: awaitViewport()
-                val h = view.size.height.value.toDouble()
-                val (topDp, sheetDp) = with(density) { top.toDp().value.toDouble() to maxOf(sheet, cover.inset).toDp().value.toDouble() }
-                val zoom = max(view.cameraPosition.zoom, 17.0)
-                val up = h / 2 - (topDp + h - sheetDp) / 2
-                val right = with(density) { left.toDp().value.toDouble() } / 2
-                val target =
-                    Position(
-                        longitude = lon - right * 360 / (512 * 2.0.pow(zoom)),
-                        latitude = lat - up * 360 / (512 * 2.0.pow(zoom)) * cos(Math.toRadians(lat)),
-                    )
-                animateCamera(CameraUpdate(center = target, zoom = zoom), CameraAnimation.Ease.Standard)
-            }
-    }
-}
-
 private val FLOAT_GAP = 16.dp
-
-private const val CENTRE_FOLLOW_MS = 2_500L
 
 private suspend fun Lifecycle.every(ms: Long, block: suspend () -> Unit) =
     repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -433,6 +431,9 @@ internal class MapActions(
     val openStop: (String) -> Unit,
     val openBus: (String) -> Unit,
     val closeSheet: () -> Unit,
+    val unfold: (Boolean) -> Unit,
+    val movedByHand: () -> Unit,
+    val recentre: () -> Unit,
     val goThere: (code: String, name: String) -> Unit,
     val places: PlacesForMap,
     val showList: (svc: String?, stop: String?) -> Unit,
@@ -448,13 +449,10 @@ private const val MORE_AFTER_MS = 60
 private val SHEET_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 @Composable
-internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow<Unit>, bottomInset: Dp = 0.dp) {
+internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, bottomInset: Dp = 0.dp) {
     val campus = ui.campus
     val style = ui.style
-    var recentre by remember { mutableIntStateOf(0) }
-    LaunchedEffect(home) { home.collect { recentre++ } }
-    val framing = rememberSaveable { mutableStateOf<String?>(CAMPUS) }
-    val cover = remember { MapCover(framing) }
+    val cover = remember { MapCover() }
     val floats = Widths.floatingSheet(LocalWindowDp.current)
     val narrow = LocalWindowDp.current < NARROW_MAP
     val density = LocalDensity.current
@@ -463,17 +461,17 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
     val sliding = updateTransition(open, label = "sheet")
     cover.inset = with(density) { bottomInset.roundToPx() }
     LaunchedEffect(ui.sheet == null, floats) {
-        if (ui.sheet == null || floats) cover.sheet = 0
+        if (ui.sheet == null || floats) cover.sheetShown = 0
         if (ui.sheet == null || !floats) {
             cover.left = 0
-            cover.floatTop = 0
+            cover.floatShown = 0
         }
     }
     Box(Modifier.fillMaxSize().onSizeChanged { cover.height = it.height }) {
         when {
             campus != null && style != null ->
-                CampusMapView(ui, campus, style, dark, actions, recentre, cover) {
-                    if (floats || !(sliding.currentState && sliding.targetState)) RecentreButton { recentre++ }
+                CampusMapView(ui, campus, style, dark, actions, cover) {
+                    if (floats || !(sliding.currentState && sliding.targetState)) RecentreButton(actions.recentre)
                 }
             ui.failed ->
                 Text(
@@ -517,22 +515,25 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                                 .onSizeChanged {
                                     if (!sheets.open) return@onSizeChanged
                                     cover.left = it.width + gap
-                                    cover.floatTop = it.height + gap * 2
+                                    cover.floatShown = it.height + gap * 2
                                 }
-                        else Modifier.outOfReach(!open).fillMaxWidth().onSizeChanged { if (sheets.open) cover.sheet = it.height }
+                        else Modifier.outOfReach(!open).fillMaxWidth().onSizeChanged { if (sheets.open) cover.sheetShown = it.height }
                     ) {
                         val room = with(density) { (cover.height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
+                        val most =
+                            sheetMax(
+                                clear = with(density) { (cover.height - cover.top).toDp() },
+                                room = (if (narrow) STACKED_ROOM else CREDIT_ROOM) + MARKER_ROOM,
+                            )
+                        cover.sheetMost = with(density) { most.roundToPx() }
                         CompositionLocalProvider(
                             LocalSheetRoom provides if (floats) room.coerceAtLeast(120.dp) else null,
-                            LocalSheetMax provides
-                                sheetMax(
-                                    clear = with(density) { (cover.height - cover.top).toDp() },
-                                    room = if (narrow) STACKED_ROOM else CREDIT_ROOM,
-                                ),
+                            LocalSheetMax provides most,
                             LocalSheetInset provides if (floats) 0.dp else bottomInset,
+                            LocalSheetRest provides cover.rest,
                         ) {
                             when (val sheet = drawn.sheet) {
-                                is MapSheet.Stop -> campus.stop(sheet.code)?.let { StopSheet(it, drawn, campus, actions) }
+                                is MapSheet.Stop -> campus.stop(sheet.code)?.let { StopSheet(it, sheet, drawn, campus, actions) }
                                 is MapSheet.Bus ->
                                     drawn.openBus()?.let { bus ->
                                         val svc = drawn.selected.orEmpty()
@@ -569,7 +570,6 @@ private fun CampusMapView(
     style: String,
     dark: Boolean,
     actions: MapActions,
-    recentre: Int,
     cover: MapCover,
     aboveCredit: @Composable () -> Unit,
 ) {
@@ -724,56 +724,15 @@ private fun CampusMapView(
     MapDrawn(state)
     BusesDrawn(state, ui.buses)
 
+    val latest by rememberUpdatedState(ui)
     var framed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state) {
-        try {
-            if (!framed) {
-                framed = true
-                firstView(state, ui, campus, ctx, cover)
-            }
-        } finally {
-            if (!cover.campusOnly) cover.started = true
+        if (!framed) {
+            framed = true
+            if (ui.aim == MapAim.Campus()) firstView(state, campus, ctx, cover, actions.movedByHand)
         }
-        launch { snapshotFlow { state.cameraMoveReason }.collect { if (it == CameraMoveReason.Gesture) cover.campusOnly = false } }
-        refitFrame(state, ui, campus, cover, density)
-    }
-    LaunchedEffect(ui.focus) {
-        val stop = ui.focus?.let { campus.stop(it) } ?: return@LaunchedEffect
-        cover.campusOnly = false
-        cover.loosened { state.centreOn(stop.lat, stop.lon, cover, density) }
-    }
-    LaunchedEffect(ui.focusBus) {
-        val bus = ui.focusBus?.let { id -> ui.buses.firstOrNull { it.id == id } } ?: return@LaunchedEffect
-        cover.campusOnly = false
-        cover.loosened { state.centreOn(bus.lat, bus.lon, cover, density) }
-    }
-    LaunchedEffect(recentre) {
-        if (recentre == 0) return@LaunchedEffect
-        cover.campusOnly = false
-        cover.loosened {
-            state.animateCameraToBounds(
-                box(campus.coreExtent(ui.core)),
-                CameraFit(fitPadding = cover.padding(density)),
-                animation = CameraAnimation.Ease.Standard,
-            )
-        }
-        cover.campusOnly = true
-    }
-    var framedLine by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(selected) {
-        if (selected == framedLine) return@LaunchedEffect
-        framedLine = selected
-        if (cover.framing != CAMPUS) cover.framing = null
-        val r = selected?.let { campus.routes[it] } ?: return@LaunchedEffect
-        cover.framing = null
-        cover.loosened {
-            state.animateCameraToBounds(
-                box(r.bounds()),
-                CameraFit(fitPadding = cover.linePadding(density, state.viewport?.size, r.bounds())),
-                animation = CameraAnimation.Ease.Standard,
-            )
-        }
-        cover.framing = selected
+        launch { watchHand(state, cover, actions.movedByHand) }
+        keepInView(state, cover, density) { latest }
     }
 
     val mapLabel = stringResource(R.string.a11y_map)
@@ -793,7 +752,7 @@ private fun CampusMapView(
                     }
                 val (west, south) =
                     with(density) { cover.left.toDp().value.toDouble() to (cover.floatTop + cover.sheet).toDp().value.toDouble() }
-                val min = max(13.0, PanLimit.minZoom(w, h, west, south))
+                val min = cover.leastZoom(density, w, h)
                 val zoom = floor(max(min, view.cameraPosition.zoom) * 16) / 16
                 CameraConstraints {
                     minZoom = min
@@ -805,7 +764,7 @@ private fun CampusMapView(
     MaplibreMap(
         state = state,
         modifier =
-            Modifier.fillMaxSize().semantics {
+            Modifier.fillMaxSize().noticeTouch(cover).semantics {
                 contentDescription = mapLabel
                 customActions =
                     listOf(
@@ -842,22 +801,36 @@ private fun CampusMapView(
                     .padding(MapOverlay.Spacing)
             ) {
                 val stacked = maxWidth < CREDIT_BESIDE_LOGO
-                val room = with(density) { (if (stacked) STACKED_ROOM else CREDIT_ROOM).roundToPx() }
+                val spacing = with(density) { MapOverlay.Spacing.roundToPx() }
+                cover.creditRoom = with(density) { (if (stacked) STACKED_ROOM else CREDIT_ROOM).roundToPx() }
+                val sides = WindowInsets.safeDrawing.asPaddingValues()
+                val start = with(density) { sides.calculateLeftPadding(LayoutDirection.Ltr).roundToPx() } + spacing
+                val end = with(density) { sides.calculateRightPadding(LayoutDirection.Ltr).roundToPx() } + spacing
+                val info = with(density) { CREDIT_BUTTON.roundToPx() }
                 val lift by
                     animateIntAsState(
-                        creditLift(cover.height, cover.top, cover.inset, cover.sheet, room),
+                        cover.lift,
                         tween(SHEET_IN_MS, easing = SHEET_EASING),
                         label = "credit",
                     )
                 Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().offset { IntOffset(0, -lift) },
+                    Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .offset { IntOffset(0, -lift) }
+                        .onSizeChanged {
+                            cover.credit = it.height - cover.button.height + spacing
+                        },
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    if (!stacked) MaplibreLogo()
+                    if (!stacked) Box(Modifier.onSizeChanged { cover.logo = start + it.width }) { MaplibreLogo() }
                     Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
-                        aboveCredit()
-                        if (stacked) MaplibreLogo(Modifier.padding(bottom = 8.dp))
-                        ExpandingAttributionButton()
+                        Box(Modifier.onSizeChanged { cover.button = IntSize(if (it.width > 0) end + it.width else 0, it.height) }) {
+                            aboveCredit()
+                        }
+                        if (stacked)
+                            MaplibreLogo(Modifier.padding(bottom = 8.dp).onSizeChanged { cover.info = end + maxOf(it.width, info) })
+                        else SideEffect { cover.info = end + info }
+                        Credit()
                     }
                 }
             }
@@ -924,43 +897,91 @@ private suspend fun MapState.draws(ids: Set<String>): Boolean {
 
 private fun hasStreets(style: BaseStyle): Boolean = style is BaseStyle.Json && MapFiles.hasStreets(style.json)
 
-private suspend fun firstView(state: MapState, ui: MapUi, campus: CampusMap, ctx: Context, cover: MapCover) {
-    if (ui.focus != null) {
-        cover.campusOnly = false
-        return
-    }
+private suspend fun firstView(state: MapState, campus: CampusMap, ctx: Context, cover: MapCover, movedByHand: () -> Unit) {
     val at = Locator.lastKnown(ctx) ?: return
     val near =
         campus.stops
             .minByOrNull { (it.lat - at.latitude) * (it.lat - at.latitude) + (it.lon - at.longitude) * (it.lon - at.longitude) }
             ?.takeIf { abs(it.lat - at.latitude) < NEAR_CAMPUS_DEG && abs(it.lon - at.longitude) < NEAR_CAMPUS_DEG } ?: return
-    cover.campusOnly = false
-    cover.loosened { state.setCameraPosition(CameraPosition(center = Position(longitude = near.lon, latitude = near.lat), zoom = 17.0)) }
+    movedByHand()
+    cover.loosened {
+        state.setCameraPosition(CameraPosition(center = Position(longitude = near.lon, latitude = near.lat), zoom = CLOSE_ZOOM))
+    }
 }
 
-private suspend fun refitFrame(state: MapState, ui: MapUi, campus: CampusMap, cover: MapCover, density: Density) {
+private suspend fun watchHand(state: MapState, cover: MapCover, movedByHand: () -> Unit) {
+    snapshotFlow { state.cameraMoveReason to state.cameraPosition }
+        .collect { (reason, _) -> if (reason == CameraMoveReason.Gesture && cover.touched) movedByHand() }
+}
+
+private fun Modifier.noticeTouch(cover: MapCover) =
+    pointerInput(cover) {
+        awaitPointerEventScope {
+            while (true) {
+                val type = awaitPointerEvent(PointerEventPass.Initial).type
+                if (type == PointerEventType.Press || type == PointerEventType.Scroll) cover.touched = true
+            }
+        }
+    }
+
+private data class Frame(val size: DpSize, val aim: MapAim?, val area: VisibleArea, val opening: Boolean)
+
+private suspend fun keepInView(state: MapState, cover: MapCover, density: Density, ui: () -> MapUi) {
+    var last: Frame? = null
+    var arrived = 0
+    var goal: MapCamera? = null
     snapshotFlow {
+        val now = ui()
         state.viewport?.size?.let { size ->
-            val line = cover.framing?.takeIf { it != CAMPUS }?.let { campus.routes[it]?.bounds() }
-            Frame(size, cover.framing, cover.padding(density), line?.let { cover.linePadding(density, size, it) })
+            Frame(size, now.aim, cover.area(density, size), now.showsSheet() && cover.sheetShown == 0 && cover.left == 0)
         }
     }
         .filterNotNull()
         .filter { it.size.width.value > 0 && it.size.height.value > 0 }
         .distinctUntilChanged()
         .collectLatest { f ->
-            val framing = f.framing ?: return@collectLatest
-            val (bounds, padding) =
-                if (framing == CAMPUS) campus.coreExtent(ui.core) to f.campus
-                else (campus.routes[framing]?.bounds() ?: return@collectLatest) to (f.line ?: return@collectLatest)
-            cover.loosened { state.fitCameraToBounds(box(bounds), CameraFit(fitPadding = padding)) }
+            val was = last
+            last = f
+            val aim = f.aim
+            if (aim == null) {
+                goal = null
+                cover.started = true
+                return@collectLatest
+            }
+            if (was?.aim?.turn != aim.turn) {
+                goal = null
+                cover.touched = false
+            }
+            if (f.opening) return@collectLatest
+            val from = goal ?: state.cameraPosition.let { MapCamera(it.center.latitude, it.center.longitude, it.zoom) }
+            val to = f.area.cameraFor(aim, ui(), from, cover, density, arrived) ?: goal ?: return@collectLatest
+            goal = to
+            val glide = cover.started && was?.size == f.size && ValueAnimator.areAnimatorsEnabled()
+            cover.loosened {
+                val at = Position(longitude = to.lon, latitude = to.lat)
+                if (glide) state.animateCamera(CameraUpdate(center = at, zoom = to.zoom), CameraAnimation.Ease.Standard)
+                else state.setCameraPosition(CameraPosition(center = at, zoom = to.zoom))
+            }
+            arrived = aim.turn
             cover.started = true
         }
 }
 
-private data class Frame(val size: DpSize, val framing: String?, val campus: DpPadding, val line: DpPadding?)
+private fun VisibleArea.cameraFor(aim: MapAim, ui: MapUi, from: MapCamera, cover: MapCover, density: Density, arrived: Int): MapCamera? {
+    fun point(lat: Double, lon: Double, close: Boolean) =
+        if (close && arrived != aim.turn) centre(lat, lon, max(from.zoom, CLOSE_ZOOM)) else show(lat, lon, from)
+    val campus = ui.campus ?: return null
+    val least = cover.leastZoom(density, width, height)
+    return when (aim) {
+        is MapAim.Campus -> fit(campus.coreExtent(ui.core), least)
+        is MapAim.Line -> campus.routes[aim.svc]?.let { fit(it.bounds(), least) }
+        is MapAim.Stop -> campus.stop(aim.code)?.let { point(it.lat, it.lon, aim.close) }
+        is MapAim.Bus -> point(aim.lat, aim.lon, aim.close)
+    }
+}
 
-private fun mercator(lat: Double) = Math.toDegrees(ln(tan(Math.PI / 4 + Math.toRadians(lat) / 2)))
+private fun MapCover.leastZoom(density: Density, width: Double, height: Double): Double =
+    with(density) { max(13.0, PanLimit.minZoom(width, height, left.toDp().value.toDouble(), (floatTop + sheet).toDp().value.toDouble())) }
 
 private class BusLook(
     val svc: String,
@@ -1130,6 +1151,7 @@ private fun MapSheetFrame(
     val scope = rememberCoroutineScope()
     val showing by rememberUpdatedState(focusKey)
     val room = LocalSheetRoom.current
+    val rest = LocalSheetRest.current
     val tight = room == null && LocalSheetMax.current - LocalSheetInset.current < SHEET_USABLE
     val y = { (if (dragging) Fling.rubber(dragged, lift) else settle.value).let { if (room != null) it.coerceAtLeast(0f) else it } }
     LaunchedEffect(focusKey) {
@@ -1154,7 +1176,7 @@ private fun MapSheetFrame(
         shadowElevation = 8.dp,
     ) {
         Column(Modifier.padding(bottom = LocalSheetInset.current)) {
-            Column(Modifier.weight(1f, fill = false).growingScroll()) {
+            Column(Modifier.weight(1f, fill = false).growingScroll(rest)) {
                 Column(
                     Modifier.draggable(
                         drag,
@@ -1217,7 +1239,14 @@ private fun MapSheetFrame(
                 body()
                 if (footer == null) Spacer(Modifier.height(16.dp)) else if (tight) SheetFooter(footer)
             }
-            if (footer != null && !tight) SheetFooter(footer)
+            Column(
+                Modifier.fillMaxWidth()
+                    .onSizeChanged { rest.foot = rest.foot.copy(first = it.height) }
+                    .animateContentSize(tween(SHEET_IN_MS, easing = SHEET_EASING))
+                    .onSizeChanged { rest.foot = rest.foot.copy(second = it.height) }
+            ) {
+                if (footer != null && !tight) SheetFooter(footer)
+            }
         }
     }
 }
@@ -1234,7 +1263,7 @@ private fun SheetFooter(content: @Composable RowScope.() -> Unit) {
 }
 
 @Composable
-private fun Modifier.growingScroll(): Modifier {
+private fun Modifier.growingScroll(rest: SheetRest): Modifier {
     val scroll = rememberScrollState()
     var content by remember { mutableIntStateOf(0) }
     val end by remember { derivedStateOf { maxOf(0, content - scroll.viewportSize) } }
@@ -1246,7 +1275,9 @@ private fun Modifier.growingScroll(): Modifier {
             }
     }
     return fillMaxWidth()
+        .onSizeChanged { rest.rows = rest.rows.copy(first = it.height) }
         .animateContentSize(tween(SHEET_IN_MS, easing = SHEET_EASING))
+        .onSizeChanged { rest.rows = rest.rows.copy(second = it.height) }
         .layout { scroller, room ->
             val drawn = scroller.measure(room.copy(minHeight = room.maxHeight))
             layout(drawn.width, minOf(content, drawn.height)) { drawn.place(0, 0) }
@@ -1570,12 +1601,42 @@ internal class PlacesForMap(
 private const val PEEK_ROWS = 3
 
 @Composable
-private fun StopSheet(stop: MapStop, ui: MapUi, campus: CampusMap, actions: MapActions) {
+private fun StopSheet(stop: MapStop, sheet: MapSheet.Stop, ui: MapUi, campus: CampusMap, actions: MapActions) {
     val places = actions.places
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
     var all by remember(stop.code) { mutableStateOf(false) }
     var folded by remember(stop.code) { mutableStateOf(false) }
+    val beside = LocalSheetRoom.current != null
+    val open = beside || sheet.open
+    val foot: @Composable RowScope.() -> Unit = {
+        Button(onClick = { actions.goThere(stop.code, stop.name) }, modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.map_go_there))
+        }
+        OutlinedIconButton(
+            onClick = {
+                val uri = "https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lon}&travelmode=walking".toUri()
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            }
+        ) {
+            Icon(painterResource(R.drawable.ic_walk), contentDescription = stringResource(R.string.map_walking_directions))
+        }
+        val saved = places.savedAs(stop.code) != null
+        val full = !saved && places.full()
+        OutlinedIconButton(
+            onClick = { if (saved) places.remove(stop.code) else places.save(stop.code, stop.name) },
+            enabled = saved || !full,
+        ) {
+            Icon(
+                painterResource(if (saved) R.drawable.ic_star_filled else R.drawable.ic_star),
+                contentDescription =
+                    stringResource(
+                        if (saved) R.string.map_remove_place else if (full) R.string.map_places_full else R.string.map_save_place
+                    ),
+                tint = if (saved) c.primary else LocalContentColor.current,
+            )
+        }
+    }
     MapSheetFrame(
         paneName = stop.name,
         focusKey = stop.code,
@@ -1585,98 +1646,207 @@ private fun StopSheet(stop: MapStop, ui: MapUi, campus: CampusMap, actions: MapA
         lead = {
             SheetTile(c.surfaceVariant, null) { Icon(painterResource(R.drawable.ic_pin), contentDescription = null, tint = c.onSurface) }
         },
-        footer = {
-            Button(onClick = { actions.goThere(stop.code, stop.name) }, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.map_go_there))
+        handle =
+            if (beside) null
+            else
+                ({ up ->
+                    val next = up ?: !sheet.open
+                    (next != sheet.open).also { if (it) actions.unfold(next) }
+                }),
+        footer = foot.takeIf { open || !sheet.line },
+    ) {
+        if (beside) SectionBand(stringResource(R.string.map_buses_here))
+        else UnfoldRow(StopSummary.of(stop, ui.board, ui.selected, sheet.line), sheet, ui, campus) { actions.unfold(!sheet.open) }
+        FadingRows(open) {
+            StopRows(stop, ui, campus, actions, peek = beside, all, folded) { now ->
+                folded = all
+                all = now
             }
-            OutlinedIconButton(
-                onClick = {
-                    val uri = "https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lon}&travelmode=walking".toUri()
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                }
-            ) {
-                Icon(painterResource(R.drawable.ic_walk), contentDescription = stringResource(R.string.map_walking_directions))
-            }
-            val saved = places.savedAs(stop.code) != null
-            val full = !saved && places.full()
-            OutlinedIconButton(
-                onClick = { if (saved) places.remove(stop.code) else places.save(stop.code, stop.name) },
-                enabled = saved || !full,
-            ) {
+        }
+    }
+}
+
+@Composable
+private fun UnfoldRow(summary: StopSummary, sheet: MapSheet.Stop, ui: MapUi, campus: CampusMap, onToggle: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth()
+            .heightIn(min = if (sheet.open) 44.dp else 56.dp)
+            .background(if (sheet.open) c.surfaceContainerHigh else c.surface)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics {
+                if (sheet.open)
+                    collapse {
+                        onToggle()
+                        true
+                    }
+                else
+                    expand {
+                        onToggle()
+                        true
+                    }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (sheet.open)
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.map_buses_here),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
                 Icon(
-                    painterResource(if (saved) R.drawable.ic_star_filled else R.drawable.ic_star),
-                    contentDescription =
-                        stringResource(
-                            if (saved) R.string.map_remove_place else if (full) R.string.map_places_full else R.string.map_save_place
-                        ),
-                    tint = if (saved) c.primary else LocalContentColor.current,
+                    painterResource(R.drawable.ic_chevron),
+                    contentDescription = null,
+                    tint = c.onSurfaceVariant,
+                    modifier = Modifier.rotate(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f),
                 )
             }
+        else {
+            HorizontalDivider(Modifier.align(Alignment.TopCenter), color = c.outlineVariant)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                NextBus(summary, ui, campus)
+                Text(
+                    if (sheet.line || summary.services < 2) stringResource(R.string.map_show_arrivals)
+                    else stringResource(R.string.map_all_services, summary.services),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Credit() {
+    val c = MaterialTheme.colorScheme
+    ExpandingAttributionButton(
+        toggleButton = { toggle ->
+            IconButton(onClick = toggle, modifier = Modifier.size(CREDIT_BUTTON)) {
+                Icon(AttributionDefaults.icon(), contentDescription = AttributionDefaults.contentDescription(), tint = c.onSurface)
+            }
         },
+        expandedStyle = AttributionDefaults.expandedStyle().copy(containerColor = c.surface, contentColor = c.onSurface),
+    )
+}
+
+@Composable
+private fun NextBus(summary: StopSummary, ui: MapUi, campus: CampusMap) {
+    val c = MaterialTheme.colorScheme
+    val row = summary.row
+    val svc = summary.svc ?: row?.svc
+    val ctx = LocalContext.current
+    val h12 = remember { hour12(ctx) }
+    val stopped = row?.takeIf { !it.running }?.let { Stopped.of(running = false, it.stopped, it.resumesAtMs, ticking()) }
+    val time =
+        when {
+            !summary.servedHere -> stringResource(R.string.map_not_here)
+            row == null -> stringResource(boardNote(ui) ?: R.string.map_no_times)
+            stopped != null -> stopped.lines(h12).first
+            row.etaS == null -> stringResource(if (row.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet)
+            else -> row.eta ?: eta(row.etaS, row.quality)
+        }
+    val said = row?.etaS?.let { Spoken.eta(it, row.quality) } ?: time
+    val to = row?.let { destination(it) }
+    Row(
+        Modifier.padding(end = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        SectionBand(stringResource(R.string.map_buses_here))
-        val board = ui.board
-        val note =
-            when {
-                ui.boardFailed -> R.string.map_times_need_connection
-                ui.boardError -> R.string.map_times_failed
-                board == null -> R.string.refreshing
-                board.rows.isEmpty() -> if (board.available) R.string.no_buses_due else R.string.map_no_times
-                else -> null
-            }
-        if (note != null || board == null) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(note ?: R.string.refreshing), color = c.onSurfaceVariant)
-                if (note != R.string.refreshing) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (svc in stop.services) SvcTag(svc, campus.routes[svc]?.color?.color() ?: Color.Gray) {
-                            if (ui.selected != svc) actions.choose(svc)
-                        }
+        svc?.let {
+            SvcChip(it, row?.color?.let(::parseColor) ?: campus.routes[it]?.color ?: 0xFF8A939CL, paid = row?.paid == true, small = true)
+        }
+        Text(
+            listOfNotNull(to, time).joinToString(" · "),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (row == null) c.onSurfaceVariant else c.onSurface,
+            modifier = Modifier.semantics { contentDescription = listOfNotNull(to, said).joinToString(L.s(R.string.clause_sep)) },
+        )
+    }
+}
+
+private fun boardNote(ui: MapUi): Int? {
+    val board = ui.board
+    return when {
+        ui.boardFailed -> R.string.map_times_need_connection
+        ui.boardError -> R.string.map_times_failed
+        board == null -> R.string.refreshing
+        board.rows.isEmpty() -> if (board.available) R.string.no_buses_due else R.string.map_no_times
+        else -> null
+    }
+}
+
+@Composable
+private fun ColumnScope.StopRows(
+    stop: MapStop,
+    ui: MapUi,
+    campus: CampusMap,
+    actions: MapActions,
+    peek: Boolean,
+    all: Boolean,
+    folded: Boolean,
+    onAll: (Boolean) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val board = ui.board
+    val note = boardNote(ui)
+    if (note != null || board == null) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(note ?: R.string.refreshing), color = c.onSurfaceVariant)
+            if (note != R.string.refreshing) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (svc in stop.services) SvcTag(svc, campus.routes[svc]?.color?.color() ?: Color.Gray) {
+                        if (ui.selected != svc) actions.choose(svc)
                     }
                 }
             }
-        } else {
-            val rows = runningFirst(board.rows)
-            val more = rows.size - PEEK_ROWS
-            val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
-            val part: @Composable (List<BoardRow>, Boolean) -> Unit = { some, dividerFirst ->
-                BoardRows(
-                    some,
-                    colors,
-                    compact = true,
-                    dividerFirst = dividerFirst,
-                    clickLabel = { stringResource(R.string.on_the_map, it) },
-                    picked = Picked(ui.selected),
-                ) {
-                    actions.choose(if (ui.selected == it.svc) null else it.svc)
+        }
+    } else {
+        val rows = runningFirst(board.rows)
+        val more = if (peek) rows.size - PEEK_ROWS else 0
+        val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
+        val part: @Composable (List<BoardRow>, Boolean) -> Unit = { some, dividerFirst ->
+            BoardRows(
+                some,
+                colors,
+                compact = true,
+                dividerFirst = dividerFirst,
+                clickLabel = { stringResource(R.string.on_the_map, it) },
+                picked = Picked(ui.selected),
+            ) {
+                actions.choose(if (ui.selected == it.svc) null else it.svc)
+            }
+        }
+        part(if (more > 1) rows.take(PEEK_ROWS) else rows, false)
+        if (more > 1) {
+            val button = Modifier.padding(start = 4.dp)
+            val fewer = stringResource(R.string.map_show_fewer)
+            FadingRows(all, tween(EXTRA_FADE_MS, easing = SetupMotion.Ease)) {
+                part(rows.drop(PEEK_ROWS), true)
+                if (!all) {
+                    HorizontalDivider(color = c.outlineVariant)
+                    TextButton(onClick = {}, modifier = button) { Text(fewer) }
                 }
             }
-            part(if (more > 1) rows.take(PEEK_ROWS) else rows, false)
-            if (more > 1) {
-                val button = Modifier.padding(start = 4.dp)
-                val fewer = stringResource(R.string.map_show_fewer)
-                FadingRows(all, tween(EXTRA_FADE_MS, easing = SetupMotion.Ease)) {
-                    part(rows.drop(PEEK_ROWS), true)
-                    if (!all) {
-                        HorizontalDivider(color = c.outlineVariant)
-                        TextButton(onClick = {}, modifier = button) { Text(fewer) }
-                    }
-                }
-                HorizontalDivider(color = c.outlineVariant)
-                val label = remember(all) { Animatable(if (folded && !all) 0f else 1f) }
-                LaunchedEffect(label) { label.animateTo(1f, tween(MORE_FADE_MS, delayMillis = MORE_AFTER_MS, easing = SetupMotion.Ease)) }
-                TextButton(
-                    onClick = {
-                        folded = all
-                        all = !all
-                    },
-                    modifier = button,
-                ) {
-                    Text(
-                        if (all) fewer else stringResource(R.string.map_show_more, more),
-                        modifier = Modifier.graphicsLayer { alpha = label.value },
-                    )
-                }
+            HorizontalDivider(color = c.outlineVariant)
+            val label = remember(all) { Animatable(if (folded && !all) 0f else 1f) }
+            LaunchedEffect(label) { label.animateTo(1f, tween(MORE_FADE_MS, delayMillis = MORE_AFTER_MS, easing = SetupMotion.Ease)) }
+            TextButton(
+                onClick = { onAll(!all) },
+                modifier = button,
+            ) {
+                Text(
+                    if (all) fewer else stringResource(R.string.map_show_more, more),
+                    modifier = Modifier.graphicsLayer { alpha = label.value },
+                )
             }
         }
     }

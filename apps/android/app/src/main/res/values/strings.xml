@@ -40,6 +40,9 @@
     <string name="map_show_more">Show %1$d more</string>
     <string name="map_show_more_stops">Show %1$d more stops</string>
     <string name="map_show_fewer">Show fewer</string>
+    <string name="map_all_services">All %1$d services</string>
+    <string name="map_show_arrivals">Show arrivals</string>
+    <string name="map_not_here">Doesn\'t stop here</string>
     <string name="map_times_need_connection">Live times need a connection.</string>
     <string name="map_times_failed">Couldn\'t load the times. Trying again.</string>
     <string name="map_walking_directions">Walking directions</string>

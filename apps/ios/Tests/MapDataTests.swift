@@ -417,29 +417,40 @@ private func merc(_ lat: Double) -> Double { (1 - log(tan(.pi / 4 + lat * .pi / 
     #expect(MapModel.pollDelay(base: 15, failures: 0, quiet: 0) == 15)
 }
 
-@Test func aLineIsFittedBesideAFloatingSheetAndTheButtons() {
-    let p = LineRoom.padding(
-        cover: UIEdgeInsets(top: 186, left: 376, bottom: 0, right: 0), buttons: CGSize(width: 56, height: 0),
-        in: CGSize(width: 1210, height: 834))
-    #expect(p == UIEdgeInsets(top: 210, left: 400, bottom: 40, right: 80))
+@Test func theMapKnowsWhatItsSheetButtonsAndCreditCover() {
+    let credit = CGSize(width: 22, height: 22)
+    let bars = UIEdgeInsets(top: 0, left: 0, bottom: 83, right: 0)
+    let phone = CGSize(width: 402, height: 874)
+    #expect(
+        MapCover(top: 120, bars: bars).area(phone, credit: credit).covers == [
+            CGRect(x: 0, y: 0, width: 402, height: 120), CGRect(x: 0, y: 791, width: 402, height: 83),
+            CGRect(x: 346, y: 677, width: 56, height: 197), CGRect(x: 0, y: 761, width: 38, height: 113),
+        ])
+    #expect(
+        MapCover(top: 120, sheet: 250, buttons: false, bars: bars).area(phone, credit: credit).covers == [
+            CGRect(x: 0, y: 0, width: 402, height: 120), CGRect(x: 0, y: 791, width: 402, height: 83),
+            CGRect(x: 0, y: 541, width: 402, height: 333), CGRect(x: 0, y: 511, width: 38, height: 363),
+        ], "the credit stands on the sheet")
+    #expect(
+        MapCover(top: 120, sheet: 400, floats: true).area(CGSize(width: 1210, height: 834), credit: credit).covers == [
+            CGRect(x: 0, y: 0, width: 1210, height: 120), CGRect(x: 0, y: 418, width: 376, height: 416),
+            CGRect(x: 1154, y: 720, width: 56, height: 114), CGRect(x: 0, y: 804, width: 414, height: 30),
+        ], "and beside a floating one")
 }
 
-@Test func theButtonsKeepTheirRoomAboveTheBarsTheMapRunsUnder() {
-    let phone = LineRoom.padding(
-        cover: UIEdgeInsets(top: 120, left: 0, bottom: 83, right: 0), buttons: CGSize(width: 0, height: 114),
-        bars: UIEdgeInsets(top: 0, left: 0, bottom: 83, right: 0), in: CGSize(width: 402, height: 874))
-    #expect(phone == UIEdgeInsets(top: 144, left: 40, bottom: 83 + 114 + 24, right: 40))
-    let duo = LineRoom.padding(
-        cover: UIEdgeInsets(top: 60, left: 0, bottom: 20, right: 28), buttons: CGSize(width: 56, height: 0),
-        bars: UIEdgeInsets(top: 0, left: 0, bottom: 20, right: 28), in: CGSize(width: 951, height: 669))
-    #expect(duo == UIEdgeInsets(top: 84, left: 40, bottom: 44, right: 28 + 56 + 24))
-}
-
-@Test func aQuarterOfEachWayStaysFreeHoweverMuchIsCovered() {
-    let size = CGSize(width: 402, height: 874)
-    let p = LineRoom.padding(cover: UIEdgeInsets(top: 210, left: 0, bottom: 580, right: 0), buttons: .zero, in: size)
-    #expect(abs(p.top + p.bottom - size.height * 0.75) < 0.001)
-    #expect(p.top < p.bottom, "each side keeps its share")
+@Test func aStopsSummaryNamesItsNextBusOrTheChosenOne() {
+    let stop = MapStop(code: "UTOWN", name: "UTown", lat: 1.3036, lon: 103.7745, services: ["D1", "D2", "R1"])
+    func board(_ rows: String) throws -> Board {
+        try JSONDecoder().decode(Board.self, from: Data(#"{"stop":{"code":"UTOWN"},"board":[\#(rows)]}"#.utf8))
+    }
+    let two = try? board(#"{"svc":"D1","etaS":60},{"svc":"D2","etaS":300}"#)
+    let next = StopSummary.of(stop, board: two, selected: nil, following: false)
+    #expect(next.row?.svc == "D1" && next.svc == nil && next.services == 2)
+    #expect(StopSummary.of(stop, board: two, selected: "D2", following: false).row?.svc == "D2")
+    #expect(StopSummary.of(stop, board: two, selected: "K", following: false).row?.svc == "D1", "another line says nothing of this stop")
+    let passing = StopSummary.of(stop, board: two, selected: "K", following: true)
+    #expect(!passing.servedHere && passing.svc == "K" && passing.row == nil)
+    #expect(StopSummary.of(stop, board: nil, selected: nil, following: false).services == 3, "its own services until the times arrive")
 }
 
 @Test func theDeviceIsNamedAsItIs() async {

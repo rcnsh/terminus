@@ -12,13 +12,14 @@ const FAKE_MAP = `export class Map {
   addControl(control) { if (control.onAdd) this.getContainer().append(control.onAdd(this)); }
   jumpTo(to) { this.jumps.push(to); }
   flyTo(to) { this.flights.push(to); }
-  easeTo(to) { this.eases.push(to); }
-  cameraForBounds() { return this.camera; }
+  easeTo(to) { this.eases.push(to); this.centre = to.center; this.zoom = to.zoom; }
+  stop() { this.stops = (this.stops ?? 0) + 1; }
+  getCenter() { return { lng: this.centre?.[0] ?? 103.7745, lat: this.centre?.[1] ?? 1.3036 }; }
   getCanvas() { return { style: {}, focus() {} }; }
   getSource() { return { setData() {} }; }
   queryRenderedFeatures() { return this.under ?? []; }
   project() { return { x: 0, y: 0 }; }
-  getZoom() { return 15; }
+  getZoom() { return this.zoom ?? 15; }
   resize() { for (const type of ['movestart', 'move', 'resize', 'moveend']) this.fire(type); }
   setStyle(style) { this.style = style; }
   setFilter() {} setPaintProperty() {}
@@ -48,7 +49,7 @@ const CAMPUS = {
     },
   },
 };
-const ANSWERS = { '/api/campus': CAMPUS, '/api/me/profile': PROFILE };
+const ANSWERS = { '/api/campus': CAMPUS, '/api/me/profile': PROFILE, '/api/arrivals': { available: true, board: [] } };
 const AT_PGP = [{ center: [PGP.lon, PGP.lat], zoom: 17 }];
 const BUS = { id: 'b1', lat: PGP.lat, lon: PGP.lon, moving: true, heading: 0, nextStop: { code: 'PGP', name: 'PGP' }, upcoming: [] };
 const BUS_UNDER_TAP = {
@@ -61,6 +62,62 @@ const STOP_UNDER_TAP = { layer: { id: 'stops' }, geometry: { coordinates: [PGP.l
 test.beforeEach(() => setNow(NINE));
 
 const watched = [];
+const PHONE = { width: 390, height: 784 };
+const laid = { map: PHONE, sheet: 0, top: 54 };
+const watchers = new Set();
+const boxOf = (el) => {
+  const { width, height } = laid.map;
+  if (el.id === 'map' || el.classList.contains('map-tab')) return [0, 0, width, height];
+  if (el.classList.contains('map-sheet')) return [0, height - laid.sheet, width, height];
+  if (el.parentElement?.classList.contains('map-top')) return [0, 10, width, laid.top];
+  return [0, 0, 0, 0];
+};
+
+function layOut() {
+  Object.assign(laid, { map: PHONE, sheet: 0, top: 54 });
+  watchers.clear();
+  const at = HTMLElement.prototype;
+  at.getBoundingClientRect = function () {
+    const [left, top, right, bottom] = boxOf(this);
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  };
+  for (const [name, of] of [
+    ['offsetLeft', (b) => b[0]],
+    ['offsetTop', (b) => b[1]],
+    ['offsetWidth', (b) => b[2] - b[0]],
+    ['offsetHeight', (b) => b[3] - b[1]],
+  ])
+    Object.defineProperty(at, name, {
+      configurable: true,
+      get() {
+        return of(boxOf(this));
+      },
+    });
+  Object.defineProperty(at, 'offsetParent', {
+    configurable: true,
+    get() {
+      return this.closest('.map-tab');
+    },
+  });
+  globalThis.ResizeObserver = class {
+    constructor(f) {
+      this.f = f;
+    }
+    observe() {
+      watchers.add(this.f);
+      this.f();
+    }
+    disconnect() {
+      watchers.delete(this.f);
+    }
+  };
+}
+
+function sheetIs(height) {
+  laid.sheet = height;
+  for (const f of watchers) f();
+}
+
 async function openMap() {
   const { load } = visit('https://terminus.run/app/#map', '<div id="root" class="map-tab"></div>');
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -72,6 +129,7 @@ async function openMap() {
   const { MapTab } = await load('app/map.js');
   const { html, render } = await load('assets/ui.js');
   globalThis.fakeMap = null;
+  layOut();
   const pen = new Proxy({}, { get: () => () => ({}) });
   Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
   const root = document.getElementById('root');
@@ -159,13 +217,14 @@ for (const [did, act] of [
 for (const [did, act] of [WHEEL_NOTCH, BOX_ZOOM]) {
   test(`a service’s line is fitted again when the window changes size, until you ${did}`, async () => {
     const { map, close } = await openMap();
-    map.camera = { center: [PGP.lon, PGP.lat], zoom: 15 };
     document.querySelector('.map-pills button').click();
     await drawn();
     assert.equal(map.eases.length, 1, 'the line is fitted when picked');
+    laid.map = { width: 700, height: 390 };
     map.resize();
     assert.equal(map.eases.length, 2);
     act(map);
+    laid.map = PHONE;
     map.resize();
     assert.equal(map.eases.length, 2);
     close();
@@ -299,5 +358,182 @@ test('a star on a stop past the limit of favourites says they are full and sends
   await drawn();
   assert.equal(document.querySelector('[role="alert"]').textContent, "You can't add more favourites. Remove one in Settings first.");
   assert.deepEqual(puts, []);
+  close();
+});
+
+const pxOf = (map, { lon, lat }) => {
+  const world = 512 * 2 ** map.getZoom();
+  const y = (v) => (1 - Math.log(Math.tan(Math.PI / 4 + (v * Math.PI) / 360)) / Math.PI) / 2;
+  const c = map.getCenter();
+  return {
+    x: laid.map.width / 2 + ((lon - c.lng) / 360) * world,
+    y: laid.map.height / 2 + (y(lat) - y(c.lat)) * world,
+  };
+};
+const isClear = (map, at) => {
+  const { x, y } = pxOf(map, at);
+  return x >= 0 && x <= laid.map.width && y >= laid.top && y <= laid.map.height - laid.sheet;
+};
+const tapStop = (map, stop = PGP) =>
+  tapOn(map, { ...STOP_UNDER_TAP, geometry: { coordinates: [stop.lon, stop.lat] }, properties: { code: stop.code } });
+const BOARD = {
+  available: true,
+  board: ['D2', 'A1', 'K'].map((svc, i) => ({ svc, etaS: 60 * (i + 5), quality: 'live', towards: ['COM 3'], later: [] })),
+};
+const pill = () => document.querySelector('.map-pills button');
+const unfold = () => document.querySelector('.map-sheet [aria-expanded]');
+const words = (el) => el.textContent.replace(/\s+/g, ' ').trim();
+
+test('a stop the sheet would cover moves just clear of it, and one in view leaves the map alone', async () => {
+  const { map, close } = await openMap();
+  map.centre = [PGP.lon, 1.296];
+  await tapStop(map);
+  sheetIs(200);
+  await drawn();
+  assert.ok(isClear(map, PGP), JSON.stringify(pxOf(map, PGP)));
+  assert.equal(map.eases.length, 1);
+  assert.equal(map.eases[0].zoom, 15, 'the zoom is the rider’s');
+  map.eases = [];
+  await tapOn(map, null);
+  map.centre = [UTOWN.lon, UTOWN.lat];
+  await tapStop(map, UTOWN);
+  await drawn();
+  assert.deepEqual(map.eases, []);
+  close();
+});
+
+test('the sheet growing over the stop moves the map, unless the rider has moved it since', async () => {
+  const { map, close } = await openMap();
+  map.centre = [PGP.lon, PGP.lat];
+  await tapStop(map);
+  sheetIs(200);
+  await drawn();
+  assert.equal(map.eases.length, 0);
+  sheetIs(480);
+  assert.equal(map.eases.length, 1);
+  assert.ok(isClear(map, PGP));
+  map.fire('movestart', byHand('mousedown'));
+  map.centre = [PGP.lon, 1.31];
+  sheetIs(200);
+  sheetIs(500);
+  assert.equal(map.eases.length, 1);
+  close();
+});
+
+test('arrivals that come later move nothing the rider has moved', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+  const { map, close } = await openMap();
+  await tapStop(map);
+  sheetIs(200);
+  await drawn();
+  map.fire('movestart', byHand('mousedown'));
+  map.eases = [];
+  for (const height of [210, 230, 260]) {
+    await pass(15_000);
+    await drawn();
+    sheetIs(height);
+  }
+  assert.deepEqual(map.eases, []);
+  close();
+});
+
+test('a new selection stops the move the last one began', async () => {
+  const { map, close } = await openMap();
+  await tapStop(map);
+  sheetIs(200);
+  await drawn();
+  const before = map.stops;
+  pill().click();
+  assert.equal(map.stops, before + 1);
+  pill().click();
+  assert.equal(map.stops, before + 2);
+  close();
+});
+
+test('a compact sheet says the next bus, opens on every service, and folds again with the stop kept', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+  const { map, close } = await openMap();
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.equal(words(unfold()), 'D2COM 3 · 5 minAll 3 services');
+  assert.equal(unfold().getAttribute('aria-expanded'), 'false');
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
+  assert.ok(document.querySelector('.sheet-foot'), 'its actions are at hand');
+  const button = unfold();
+  button.focus();
+  button.click();
+  await drawn();
+  assert.equal(unfold(), button, 'the same button, so focus stays');
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 3);
+  button.click();
+  await drawn();
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
+  assert.equal(document.querySelector('.map-sheet h2').textContent, 'PGP');
+  close();
+});
+
+test('a service chosen with a stop open leaves its summary, and the arrivals one tap away', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+  const { map, close } = await openMap();
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  unfold().click();
+  await drawn();
+  pill().click();
+  await drawn();
+  assert.equal(words(unfold()), 'D2COM 3 · 5 minShow arrivals');
+  assert.equal(document.querySelector('.sheet-foot'), null);
+  sheetIs(150);
+  await drawn();
+  assert.ok(isClear(map, PGP) && isClear(map, UTOWN), 'the whole line');
+  unfold().click();
+  await drawn();
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 3);
+  sheetIs(480);
+  assert.ok(isClear(map, PGP) && isClear(map, UTOWN), 'still the whole line');
+  close();
+});
+
+test('a service that does not stop here says so', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, board: [BOARD.board[1]] });
+  t.mock.property(ANSWERS, '/api/campus', { ...CAMPUS, stops: [{ ...PGP, services: ['A1'] }, UTOWN] });
+  const { map, close } = await openMap();
+  await tapStop(map);
+  pill().click();
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.equal(words(unfold()), 'D2Doesn’t stop hereShow arrivals');
+  close();
+});
+
+test('selecting, opening and folding a stop asks for its arrivals once', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+  const { map, close } = await openMap();
+  const asked = [];
+  const plain = globalThis.fetch;
+  globalThis.fetch = (path, init) => {
+    asked.push(new URL(path, location.href).pathname);
+    return plain(path, init);
+  };
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  unfold().click();
+  await drawn();
+  unfold().click();
+  await drawn();
+  assert.equal(asked.filter((p) => p === '/api/arrivals').length, 1);
+  assert.equal(asked.filter((p) => p === '/api/buses').length, 0);
+  close();
+});
+
+test('a window that changes size part way through a move still ends with the stop in view', async () => {
+  const { map, close } = await openMap();
+  map.centre = [PGP.lon, 1.296];
+  await tapStop(map);
+  sheetIs(200);
+  await drawn();
+  map.centre = [PGP.lon, 1.296];
+  map.resize();
+  assert.ok(isClear(map, PGP), JSON.stringify(pxOf(map, PGP)));
   close();
 });

@@ -1,0 +1,754 @@
+{
+  "cases": [
+    {
+      "name": "a phone with a compact sheet: a stop near the bottom edge moves up just above it",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ],
+        [
+          0,
+          552,
+          390,
+          590
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.7745,
+          1.3103
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7745,
+          1.3065175
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a stop already in view stays where it is",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.7745,
+          1.3036
+        ],
+        "zoom": 15
+      },
+      "gives": null
+    },
+    {
+      "name": "a stop close to an edge but whole stays where it is",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.77065,
+          1.3036
+        ],
+        "zoom": 15
+      },
+      "gives": null
+    },
+    {
+      "name": "a stop under the pills moves down",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.7745,
+          1.29583
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7745,
+          1.296864
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a stop under a corner button moves the short way out",
+      "does": "show",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          334,
+          640,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.77117,
+          1.31021
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7720324,
+          1.31021
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a wide map: a stop under the floating sheet comes out beside or above it",
+      "does": "show",
+      "size": [
+        1192,
+        860
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          1192,
+          95
+        ],
+        [
+          16,
+          340,
+          376,
+          844
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.783,
+          1.30725
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7787057,
+          1.30725
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a wide map: a stop above the floating sheet stays",
+      "does": "show",
+      "size": [
+        1192,
+        860
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          1192,
+          95
+        ],
+        [
+          16,
+          600,
+          376,
+          844
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.783,
+          1.3036
+        ],
+        "zoom": 15
+      },
+      "gives": null
+    },
+    {
+      "name": "almost no room: the stop goes to the middle of what is left",
+      "does": "show",
+      "size": [
+        320,
+        508
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          320,
+          100
+        ],
+        [
+          0,
+          140,
+          320,
+          508
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.7745,
+          1.3036
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7745,
+          1.3009399
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "everything covered: as if nothing were",
+      "does": "show",
+      "size": [
+        320,
+        508
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          320,
+          508
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "camera": {
+        "center": [
+          103.7745,
+          1.33
+        ],
+        "zoom": 15
+      },
+      "gives": {
+        "center": [
+          103.7745,
+          1.308534
+        ],
+        "zoom": 15
+      }
+    },
+    {
+      "name": "a stop opened by name is centred above the sheet",
+      "does": "centre",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          54
+        ],
+        [
+          0,
+          590,
+          390,
+          784
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "zoom": 17,
+      "gives": {
+        "center": [
+          103.7745,
+          1.3032246
+        ],
+        "zoom": 17
+      }
+    },
+    {
+      "name": "a stop opened by name is centred beside the floating sheet",
+      "does": "centre",
+      "size": [
+        1192,
+        860
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          1192,
+          95
+        ],
+        [
+          16,
+          340,
+          376,
+          844
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3036
+      ],
+      "zoom": 17,
+      "gives": {
+        "center": [
+          103.7734915,
+          1.3038547
+        ],
+        "zoom": 17
+      }
+    },
+    {
+      "name": "a line on a phone with nothing open clears the corner buttons",
+      "does": "fit",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          95
+        ],
+        [
+          334,
+          640,
+          390,
+          784
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2965686
+        ],
+        "zoom": 13.95901
+      }
+    },
+    {
+      "name": "a line fits between the status line and the compact sheet",
+      "does": "fit",
+      "size": [
+        390,
+        784
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          390,
+          95
+        ],
+        [
+          0,
+          640,
+          390,
+          784
+        ],
+        [
+          0,
+          602,
+          390,
+          640
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2957299
+        ],
+        "zoom": 13.95901
+      }
+    },
+    {
+      "name": "a line on a small phone",
+      "does": "fit",
+      "size": [
+        320,
+        508
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          320,
+          95
+        ],
+        [
+          0,
+          350,
+          320,
+          508
+        ],
+        [
+          0,
+          312,
+          320,
+          350
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2937355
+        ],
+        "zoom": 13.14665
+      }
+    },
+    {
+      "name": "too little room for the usual margin: a smaller one",
+      "does": "fit",
+      "size": [
+        320,
+        508
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          320,
+          95
+        ],
+        [
+          0,
+          290,
+          320,
+          508
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2933417
+        ],
+        "zoom": 13.29267
+      }
+    },
+    {
+      "name": "a line beside a floating sheet",
+      "does": "fit",
+      "size": [
+        1192,
+        860
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          1192,
+          95
+        ],
+        [
+          16,
+          340,
+          376,
+          844
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.7740536,
+          1.2985837
+        ],
+        "zoom": 15.12612
+      }
+    },
+    {
+      "name": "a wide line above a low floating sheet",
+      "does": "fit",
+      "size": [
+        1192,
+        860
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          1192,
+          95
+        ],
+        [
+          16,
+          660,
+          376,
+          844
+        ]
+      ],
+      "bounds": [
+        [
+          103.7683,
+          1.291
+        ],
+        [
+          103.8178,
+          1.3255
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.7809328,
+          1.3113108
+        ],
+        "zoom": 13.41324
+      }
+    },
+    {
+      "name": "a short wide window",
+      "does": "fit",
+      "size": [
+        756,
+        390
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          756,
+          95
+        ],
+        [
+          16,
+          104,
+          376,
+          374
+        ],
+        [
+          700,
+          250,
+          756,
+          390
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.7689964,
+          1.3002481
+        ],
+        "zoom": 13.64969
+      }
+    },
+    {
+      "name": "a short line is not zoomed past the closest",
+      "does": "fit",
+      "size": [
+        1192,
+        860
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          1192,
+          95
+        ]
+      ],
+      "bounds": [
+        [
+          103.774,
+          1.303
+        ],
+        [
+          103.775,
+          1.304
+        ]
+      ],
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.7745,
+          1.3038603
+        ],
+        "zoom": 16.5
+      }
+    }
+  ]
+}

@@ -11,12 +11,12 @@ final class MapModel {
             var stops = false
             var all = false
         }
-        case stop(String, from: Bus? = nil)
+        case stop(String, from: Bus? = nil, open: Bool = false, line: Bool = false)
         case bus(Bus)
 
         var subject: String {
             switch self {
-            case .stop(let code, _): "stop:\(code)"
+            case .stop(let code, _, _, _): "stop:\(code)"
             case .bus(let b): "bus:\(b.id)"
             }
         }
@@ -56,10 +56,8 @@ final class MapModel {
     var me: Spot?
     var downloading = false
     var downloadFailed = false
-    var recentre = 0
-    var focus: Spot?
-    var focusCount = 0
-    var locateCount = 0
+    private(set) var aim: MapAim? = .campus
+    private(set) var aimTurn = 0
     var notice: String?
     var noticeUndo: (() -> Void)?
     @ObservationIgnored private var noticeID = 0
@@ -85,9 +83,8 @@ final class MapModel {
     private var look: (dark: Bool, zh: Bool)?
     private var wanted: (dark: Bool, zh: Bool)?
     private var opening = false
-    private var pendingFocus: String?
 
-    var openStop: String? { if case .stop(let c, _) = sheet { c } else { nil } }
+    var openStop: String? { if case .stop(let c, _, _, _) = sheet { c } else { nil } }
     var openBus: LiveBus? { if case .bus(let b) = sheet { buses.first { $0.id == b.id } } else { nil } }
 
     private var app: AppModel { AppModel.shared }
@@ -149,7 +146,12 @@ final class MapModel {
         busStatus = selected == nil ? nil : .finding
         if selected == nil || app.tab != .map { Timings.drop(.mapBus) } else { Timings.begin(.mapBus) }
         if case .bus = sheet { sheet = nil }
-        if case .stop(let code, _?) = sheet { sheet = .stop(code) }
+        var under: String?
+        if case .stop(let code, _, let open, _) = sheet {
+            under = code
+            sheet = .stop(code, open: open && selected == nil, line: selected != nil)
+        }
+        if let selected { head(for: .line(selected)) } else if let under { head(for: .stop(under)) } else { aim = nil }
     }
 
     func show(_ svc: String) {
@@ -159,7 +161,21 @@ final class MapModel {
     func home() {
         if selected != nil { choose(nil) }
         closeSheet()
-        recentre += 1
+        backToCampus()
+    }
+
+    func backToCampus() {
+        Timings.drop(.mapBus)
+        head(for: .campus)
+    }
+
+    func movedByHand() {
+        if aim != nil { aim = nil }
+    }
+
+    private func head(for aim: MapAim?) {
+        self.aim = aim
+        aimTurn += 1
     }
 
     nonisolated static func pollDelay(base: TimeInterval, failures: Int, quiet: TimeInterval) -> TimeInterval {
@@ -183,7 +199,7 @@ final class MapModel {
             busAnswers += 1
             busStatus = !list.available ? .unavailable : list.buses.isEmpty ? .noneRunning : .running(list.buses.count)
             if buses.isEmpty { Timings.drop(.mapBus) }
-            if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { sheet = nil }
+            if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { closeSheet() }
             return false
         } catch let e as ApiError where e.status == 401 {
             app.rejected(token)
@@ -198,44 +214,36 @@ final class MapModel {
     }
 
     func open(stop code: String, from: Sheet.Bus? = nil) {
-        if openStop != code {
+        if case .stop(code, let was, let open, _) = sheet {
+            sheet = .stop(code, from: from ?? was, open: open)
+        } else {
             board = nil
             boardFailed = false
             boardError = false
+            sheet = .stop(code, from: from)
         }
-        sheet = .stop(code, from: from)
+        head(for: .stop(code))
     }
 
-    func open(bus id: String) { sheet = .bus(Sheet.Bus(id: id)) }
-
-    var sheetSpot: Spot? {
-        switch sheet {
-        case .stop(let code, _): campus?.stop(code).map { Spot(lat: $0.lat, lon: $0.lon) }
-        case .bus(let b): buses.first { $0.id == b.id }.map { Spot(lat: $0.lat, lon: $0.lon) }
-        case nil: nil
-        }
+    func open(bus id: String) {
+        sheet = .bus(Sheet.Bus(id: id))
+        head(for: spot(ofBus: id).map { .spot(lat: $0.lat, lon: $0.lon) })
     }
+
+    func unfold(_ open: Bool) {
+        if case .stop(let code, let from, _, let line) = sheet { sheet = .stop(code, from: from, open: open, line: line) }
+    }
+
+    private func spot(ofBus id: String) -> Spot? { buses.first { $0.id == id }.map { Spot(lat: $0.lat, lon: $0.lon) } }
 
     func showStop(_ code: String, from: Sheet.Bus? = nil) {
         if let campus, campus.stop(code) == nil { return }
         open(stop: code, from: from)
-        if let stop = campus?.stop(code) {
-            focus = Spot(lat: stop.lat, lon: stop.lon)
-            focusCount += 1
-        } else {
-            pendingFocus = code
-        }
+        head(for: .stop(code, close: true))
     }
 
     private func campusArrived() {
-        guard let code = pendingFocus else { return }
-        pendingFocus = nil
-        guard let stop = campus?.stop(code) else {
-            if openStop == code { closeSheet() }
-            return
-        }
-        focus = Spot(lat: stop.lat, lon: stop.lon)
-        focusCount += 1
+        if let code = openStop, let campus, campus.stop(code) == nil { closeSheet() }
     }
 
     func closeSheet(ifShowing shown: Sheet?) {
@@ -245,13 +253,13 @@ final class MapModel {
 
     func closeSheet() {
         sheet = nil
+        if aim?.ofSheet == true { aim = nil }
     }
 
     func back() {
-        if case .stop(_, let from?) = sheet, let bus = buses.first(where: { $0.id == from.id }) {
+        if case .stop(_, let from?, _, _) = sheet, let spot = spot(ofBus: from.id) {
             sheet = .bus(from)
-            focus = Spot(lat: bus.lat, lon: bus.lon)
-            focusCount += 1
+            head(for: .spot(lat: spot.lat, lon: spot.lon, close: true))
         } else {
             closeSheet()
         }
@@ -311,8 +319,10 @@ final class MapModel {
             say(L("Couldn't get your location."))
             return
         }
-        me = Spot(lat: at.coordinate.latitude, lon: at.coordinate.longitude)
-        locateCount += 1
+        let spot = Spot(lat: at.coordinate.latitude, lon: at.coordinate.longitude)
+        me = spot
+        Timings.drop(.mapBus)
+        head(for: .spot(lat: spot.lat, lon: spot.lon, close: true))
     }
 
     func say(_ text: String, undo: (() -> Void)? = nil, for seconds: Double? = nil) {

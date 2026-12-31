@@ -3,6 +3,17 @@ import XCTest
 
 @testable import Terminus
 
+private final class StillSaysPan: MLNMapView {
+    var moves: [(at: CLLocationCoordinate2D, zoom: Double)] = []
+
+    override func setCenter(
+        _ at: CLLocationCoordinate2D, zoomLevel: Double, direction: CLLocationDirection, animated: Bool, completionHandler: (() -> Void)?
+    ) {
+        moves.append((at, zoomLevel))
+        delegate?.mapView?(self, regionWillChangeWith: .gesturePan, animated: animated)
+    }
+}
+
 @MainActor final class MapLayersTests: XCTestCase {
     private func sRGB(_ color: UIColor?) -> [Double] {
         var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
@@ -87,5 +98,36 @@ import XCTest
             c.apply()
             await draws("PGP", "D2")
         }
+    }
+
+    func testOnlyTheRidersOwnPanStopsTheMapFollowingTheStop() {
+        let map = MapModel()
+        let stops = [
+            MapStop(code: "UTOWN", name: "UTown", lat: 1.3036, lon: 103.7744, services: ["D2"]),
+            MapStop(code: "PGP", name: "PGP", lat: 1.2917, lon: 103.7804, services: ["D2"]),
+        ]
+        let c = CampusMapView.Coordinator(map: map, campus: CampusMap(stops: stops, routes: [:], core: ["UTOWN", "PGP"]))
+        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        view.delegate = c
+        c.view = view
+        c.still = true
+        c.resized()
+        XCTAssertEqual(map.aim, .campus)
+        map.showStop("UTOWN")
+        c.cover = MapCover(top: 80, sheet: 200)
+        c.follow()
+        XCTAssertEqual(map.aim, .stop("UTOWN", close: true))
+        c.cover = MapCover(top: 80, sheet: 420)
+        let before = view.moves.count
+        c.follow()
+        XCTAssertEqual(map.aim, .stop("UTOWN", close: true))
+        XCTAssertGreaterThan(view.moves.count, before)
+
+        c.mapView(view, regionWillChangeWith: .gesturePan, animated: false)
+        XCTAssertNil(map.aim)
+        let moved = view.moves.count
+        c.cover = MapCover(top: 80, sheet: 200)
+        c.follow()
+        XCTAssertEqual(view.moves.count, moved)
     }
 }

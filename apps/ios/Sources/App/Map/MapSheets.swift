@@ -13,6 +13,8 @@ private struct ExtraRow: Transition {
 
 let mapSheetFloatsFrom: CGFloat = 700
 let mapSheetWidth: CGFloat = 360
+let mapSheetGap: CGFloat = 16
+private let mapSheetLeaves: CGFloat = 96
 
 extension EnvironmentValues {
     @Entry var mapSheetFloats = false
@@ -22,6 +24,7 @@ extension EnvironmentValues {
 struct SheetSize: Equatable {
     var rows: CGFloat
     var footer: CGFloat
+    var whole: CGFloat { rows + footer }
 
     func rows(withFooter own: CGFloat?) -> CGFloat {
         max(0, rows + footer - (own.map { footer > 0 ? footer : $0 } ?? 0))
@@ -116,6 +119,7 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
                     }
             }
         }
+        .animation(reduceMotion ? nil : Motion.drawer(280), value: footerShown)
         .modifier(FadesIn(on: before != nil))
         .onChange(of: size) { _, size in
             if onShow.owner == id, !gone { onShow.size = size }
@@ -133,7 +137,7 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
         .mask(alignment: .bottom) {
             let shadow: CGFloat = givesWayTo == nil ? 60 : 0
             shape
-                .frame(height: (givesWayTo ?? size.rows + size.footer) + 2 * shadow)
+                .frame(height: (givesWayTo ?? size.whole) + 2 * shadow)
                 .padding(.horizontal, -shadow)
                 .offset(y: shadow)
         }
@@ -159,13 +163,13 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
 
     private var givesWayTo: CGFloat? {
         guard contentHeight != nil, onShow.owner != id, let size = onShow.size else { return nil }
-        return size.rows + size.footer
+        return size.whole
     }
 
     private var maxHeight: CGFloat {
         if floats { return max(80, room - (footerShown ? footerHeight : 0)) }
         let h = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.bounds.height ?? 800
-        return min(460, h * 0.5)
+        return max(120, min(460, h * 0.5, room + 32 - mapSheetLeaves - (footerShown ? footerHeight : 0)))
     }
 
     private var scrolled: some View {
@@ -310,25 +314,32 @@ private struct SheetTile<Content: View>: View {
 
 private struct SectionBand: View {
     let text: String
-    var open = true
-    var toggle: (() -> Void)? = nil
+
+    var body: some View { BandLabel(text: text).accessibilityAddTraits(.isHeader) }
+}
+
+private struct FoldButton<Label: View>: View {
+    let open: Bool
+    let toggle: () -> Void
+    @ViewBuilder let label: () -> Label
 
     var body: some View {
-        if let toggle {
-            Button(action: toggle) { band }
-                .buttonStyle(.plain)
-                .accessibilityValue(open ? L("Expanded") : L("Collapsed"))
-                .accessibilityIdentifier("map.sheet.band")
-        } else {
-            band.accessibilityAddTraits(.isHeader)
-        }
+        Button(action: toggle, label: label)
+            .buttonStyle(.plain)
+            .accessibilityValue(open ? L("Expanded") : L("Collapsed"))
+            .accessibilityIdentifier("map.sheet.band")
     }
+}
 
-    private var band: some View {
+private struct BandLabel: View {
+    let text: String
+    var open: Bool? = nil
+
+    var body: some View {
         HStack(spacing: 4) {
             Text(text).font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
             Spacer(minLength: 6)
-            if toggle != nil {
+            if let open {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.muted)
@@ -350,8 +361,10 @@ struct StopSheet: View {
     let back: Bool
     @State private var all = false
     @State private var kept: Board?
+    @State private var mode = (open: false, line: false)
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mapSheetFloats) private var beside
 
     private var givenWay: Bool { map.openStop.map { $0 != stop.code } ?? false }
     private var board: Board? { givenWay ? kept : map.board }
@@ -361,7 +374,16 @@ struct StopSheet: View {
             title: stop.name,
             sub: stop.longName.flatMap { $0 == stop.name ? nil : $0 },
             close: { [shown = map.sheet] in map.closeSheet(ifShowing: shown) },
-            back: back ? { map.back() } : nil
+            back: back ? { map.back() } : nil,
+            handle: beside
+                ? nil
+                : { want in
+                    let next = want ?? !open
+                    guard next != open else { return false }
+                    map.unfold(next)
+                    return true
+                },
+            footerShown: open || !line
         ) {
             SheetTile(fill: Color.surface2) {
                 Image(systemName: "mappin.and.ellipse")
@@ -373,13 +395,93 @@ struct StopSheet: View {
             EmptyView()
         } content: {
             VStack(alignment: .leading, spacing: 0) {
-                SectionBand(text: L("Buses here"))
-                rows.animation(reduceMotion ? nil : Motion.ease(150), value: board == nil)
+                if beside {
+                    SectionBand(text: L("Buses here"))
+                } else {
+                    FoldButton(open: open) {
+                        map.unfold(!open)
+                    } label: {
+                        if open { BandLabel(text: L("Buses here"), open: true) } else { summary }
+                    }
+                }
+                if open {
+                    rows.animation(reduceMotion ? nil : Motion.ease(150), value: board == nil).transition(.opacity)
+                }
             }
+            .clipped()
+            .animation(reduceMotion ? nil : Motion.drawer(280), value: open)
         } footer: {
             footer
         }
         .onChange(of: map.board, initial: true) { _, board in if !givenWay { kept = board } }
+        .onChange(of: map.sheet, initial: true) { mode = shown }
+    }
+
+    private var open: Bool { beside || shown.open }
+    private var line: Bool { !beside && shown.line }
+    private var shown: (open: Bool, line: Bool) {
+        if case .stop(stop.code, _, let open, let line) = map.sheet { (open, line) } else { mode }
+    }
+
+    private var summary: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let next = StopSummary.of(stop, board: board?.aged(ServerClock.now), selected: map.selected, following: line)
+            VStack(spacing: 0) {
+                Divider().overlay(Color.line)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        nextBus(next).fixedSize()
+                        Spacer(minLength: 0)
+                        more(next).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        nextBus(next)
+                        more(next)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+        }
+    }
+
+    private func more(_ next: StopSummary) -> some View {
+        Text(line || next.services < 2 ? L("Show arrivals") : L("All %@ services", "\(next.services)"))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.brand)
+    }
+
+    private func nextBus(_ next: StopSummary) -> some View {
+        let row = next.row
+        let to = row.flatMap(BusWords.destination)
+        let time = time(next)
+        return HStack(spacing: 12) {
+            if let svc = next.svc ?? row?.svc {
+                BusChip(svc: svc, color: mapColor(row?.color ?? campus.color(svc)), paid: row?.paid ?? false, size: .small)
+            }
+            Text(verbatim: [to, time.text].compactMap { $0 }.joined(separator: " · "))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(row == nil ? Color.muted : Color.ink)
+                .accessibilityLabel([to, time.said].compactMap { $0 }.joined(separator: ", "))
+        }
+    }
+
+    private func time(_ next: StopSummary) -> (text: String, said: String) {
+        guard next.servedHere else { return (L("Doesn't stop here"), L("Doesn't stop here")) }
+        guard let row = next.row else {
+            let why = note ?? L("No times right now")
+            return (why, why)
+        }
+        if let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: ServerClock.now) {
+            return (stopped.lines.0, stopped.lines.0)
+        }
+        guard let eta = row.etaText else {
+            let none = row.quality == "unknown" ? L("No live times") : L("No time yet")
+            return (none, none)
+        }
+        return (eta, BusWords.spoken(row.etaS, quality: row.quality) ?? eta)
     }
 
     @ViewBuilder private var rows: some View {
@@ -406,7 +508,7 @@ struct StopSheet: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 if let board = board?.aged(ServerClock.now) {
                     let sorted = board.rows.filter(\.running) + board.rows.filter { !$0.running }
-                    let more = sorted.count - peekRows
+                    let more = beside ? sorted.count - peekRows : 0
                     let shown = all || more <= 1 ? sorted : Array(sorted.prefix(peekRows))
                     VStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
@@ -663,8 +765,10 @@ struct BusSheet: View {
         } content: {
             if strip.any {
                 VStack(alignment: .leading, spacing: 0) {
-                    SectionBand(text: L("Stops ahead"), open: open) {
+                    FoldButton(open: open) {
                         withAnimation(reduceMotion ? nil : Motion.drawer(280)) { open.toggle() }
+                    } label: {
+                        BandLabel(text: L("Stops ahead"), open: open)
                     }
                     if open {
                         VStack(alignment: .leading, spacing: 0) {
