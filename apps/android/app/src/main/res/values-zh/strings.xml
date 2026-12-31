@@ -175,6 +175,7 @@
     <string name="arrive_by_time">%1$s 前到达</string>
     <string name="clear_arrive_by">清除到达时间</string>
     <string name="group_buildings">建筑</string>
+    <string name="group_mixed_places">地点</string>
     <string name="group_places">餐饮和地点</string>
     <string name="group_rooms">教室</string>
     <string name="group_stops">车站</string>

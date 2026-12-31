@@ -178,6 +178,7 @@
     <string name="arrive_by_time">Arrive by %1$s</string>
     <string name="clear_arrive_by">Clear arrival time</string>
     <string name="group_buildings">Buildings</string>
+    <string name="group_mixed_places">Places</string>
     <string name="group_places">Food &amp; places</string>
     <string name="group_rooms">Rooms</string>
     <string name="group_stops">Stops</string>

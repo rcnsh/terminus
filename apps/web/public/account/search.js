@@ -11,8 +11,11 @@ const GROUP = {
   landmark: t('Food & places'),
   building: t('Buildings'),
   room: t('Rooms'),
+  places: t('Places'),
 };
 const MAX = 8;
+const PLACE_KINDS = ['landmark', 'building', 'room'];
+const SHORT_LIST = 3;
 
 const norm = (s) => s.toLowerCase().replace(/[\s\-_]+/g, '');
 
@@ -21,9 +24,9 @@ export function score(d, query) {
   if (!q) return -1;
   const names = [d.code.toLowerCase(), d.label.toLowerCase(), ...(d.aliases ?? []).map((a) => a.toLowerCase())];
   const nq = norm(q);
-  const code = nq ? norm(d.code) : null;
-  if (names.some((n) => n === q) || code === nq) return 0;
-  if (names.some((n) => n.startsWith(q)) || (code !== null && code.startsWith(nq))) return 1;
+  const codes = nq ? [d.code, ...(d.codes ?? [])].map(norm) : [];
+  if (names.some((n) => n === q) || codes.includes(nq)) return 0;
+  if (names.some((n) => n.startsWith(q)) || codes.some((c) => c.startsWith(nq))) return 1;
   if (names.some((n) => n.split(/[\s()·,/&-]+/).some((w) => w && w.startsWith(q)))) return 2;
   if (names.some((n) => n.includes(q))) return 3;
   return -1;
@@ -42,9 +45,6 @@ export function rank(dests, query) {
 
 const walkMin = (m, speedMs) => Math.max(1, Math.round(m / speedMs / 60));
 
-export const groupOf = (d) => GROUP[d.kind] ?? t('Other places');
-export const groupKey = (d) => (Object.hasOwn(GROUP, d.kind) ? d.kind : '?');
-
 export function metaOf(d, stopName, speedMs = 1.3) {
   if (d.kind === 'timetable' || d.kind === 'service') return d.detail;
   if (d.kind === 'stop') return t('Bus stop');
@@ -57,13 +57,16 @@ export function metaOf(d, stopName, speedMs = 1.3) {
 }
 
 export function grouped(list) {
+  const isPlace = (d) => PLACE_KINDS.includes(d.kind);
+  const places = list.filter(isPlace);
+  const isShared = places.length <= SHORT_LIST && new Set(places.map((d) => d.kind)).size > 1;
   const groups = new Map();
   for (const d of list) {
-    const k = groupKey(d);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(d);
+    const kind = isShared && isPlace(d) ? 'places' : Object.hasOwn(GROUP, d.kind) ? d.kind : '?';
+    if (!groups.has(kind)) groups.set(kind, { kind, name: GROUP[kind] ?? t('Other places'), rows: [] });
+    groups.get(kind).rows.push(d);
   }
-  return [...groups.values()].flat();
+  return [...groups.values()];
 }
 
 export const samePlace = (pin, d) =>

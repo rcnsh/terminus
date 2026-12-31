@@ -6,8 +6,23 @@ enum SearchRank {
         let code: String
         let label: String
         let aliases: [String]
+        var codes: [String] = []
     }
     static let kinds = ["timetable", "place", "class", "service", "stop", "landmark", "building", "room"]
+
+    private static let places: Set = ["landmark", "building", "room"]
+    private static let shortList = 3
+
+    static func headed<T>(_ ranked: [T], kind: (T) -> String) -> [(heading: String, rows: [T])] {
+        let found = ranked.map(kind).filter(places.contains)
+        let shared = found.count <= shortList && Set(found).count > 1
+        var out: [(heading: String, rows: [T])] = []
+        for item in ranked {
+            let heading = shared && places.contains(kind(item)) ? "places" : kind(item)
+            if let i = out.firstIndex(where: { $0.heading == heading }) { out[i].rows.append(item) } else { out.append((heading, [item])) }
+        }
+        return out
+    }
 
     static func rank<T>(_ all: [T], _ query: String, max: Int = 8, key: (T) -> Key) -> [T] {
         let trimmed = query.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
@@ -22,9 +37,9 @@ enum SearchRank {
         func contains(_ a: String, _ p: String) -> Bool { a.range(of: p, options: .literal) != nil }
         func score(_ k: Key) -> Int {
             let names = [k.code.lowercased(), k.label.lowercased()] + k.aliases.map { $0.lowercased() }
-            let code: String? = nq.isEmpty ? nil : norm(k.code)
-            if names.contains(where: { same($0, q) }) || code.map({ same($0, nq) }) == true { return 0 }
-            if names.contains(where: { starts($0, q) }) || code.map({ starts($0, nq) }) == true { return 1 }
+            let codes = nq.isEmpty ? [] : ([k.code] + k.codes).map(norm)
+            if names.contains(where: { same($0, q) }) || codes.contains(where: { same($0, nq) }) { return 0 }
+            if names.contains(where: { starts($0, q) }) || codes.contains(where: { starts($0, nq) }) { return 1 }
             if names.contains(where: { words($0).contains { starts($0, q) } }) { return 2 }
             if names.contains(where: { contains($0, q) }) { return 3 }
             return -1
@@ -47,4 +62,12 @@ enum SearchRank {
             .prefix(max)
             .map(\.t)
     }
+}
+
+extension [Destination] {
+    func otherCodes(of code: String) -> [String] { first { $0.code == code && !$0.codes.isEmpty }?.codes ?? [] }
+}
+
+extension [Place] {
+    func named(_ label: String) -> Place? { first { $0.label.caseInsensitiveCompare(label) == .orderedSame } }
 }
