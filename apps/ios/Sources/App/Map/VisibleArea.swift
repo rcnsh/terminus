@@ -21,12 +21,20 @@ enum MapAim: Equatable {
     }
 }
 
+struct Free {
+    let left: Double
+    let right: Double
+    let bottom: Double
+}
+
 struct Keep: Equatable {
     static let nameSize = 14.0
     static let nameLift = 19.0
     static let mark = Keep(left: 16, top: 16, right: 16, bottom: 16)
     private static let spare = 4.0
     private static let touch = 1.0
+    private static let edge = 8.0
+    private static let gap = 4.0
     private static let letter = 0.66
     private static let wideFrom: UInt32 = 0x2E80
 
@@ -41,7 +49,7 @@ struct Keep: Equatable {
         return Keep(left: side, top: nameLift + 1.3 * text, right: side, bottom: mark.bottom)
     }
 
-    func isUnder(_ box: CGRect, at p: CGPoint) -> Bool {
+    private func isUnder(_ box: CGRect, at p: CGPoint) -> Bool {
         let name = CGRect(x: p.x - left, y: p.y - top, width: left + right, height: top - Self.nameLift)
         let mark = Self.mark
         let marker = CGRect(x: p.x - mark.left, y: p.y - mark.top, width: mark.left + mark.right, height: mark.top + mark.bottom)
@@ -49,6 +57,19 @@ struct Keep: Equatable {
             let over = $0.intersection(box)
             return over.width > Self.touch && over.height > Self.touch
         }
+    }
+
+    func stepAside(_ box: CGRect, at p: CGPoint, free: Free) -> CGSize? {
+        guard isUnder(box, at: p) else { return nil }
+        let left = free.left + Self.edge - box.minX
+        let spots = [
+            CGSize(width: left, height: 0), CGSize(width: free.right - Self.edge - box.maxX, height: 0),
+            CGSize(width: max(0, left), height: p.y + Self.mark.bottom + Self.gap - box.minY),
+        ]
+        return spots.first {
+            let to = box.offsetBy(dx: $0.width, dy: $0.height)
+            return to.maxX <= free.right && to.maxY <= free.bottom && !isUnder(to, at: p)
+        } ?? .zero
     }
 }
 

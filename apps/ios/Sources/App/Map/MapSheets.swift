@@ -521,8 +521,7 @@ struct StopSheet: View {
     }
 
     private var note: String? {
-        if map.boardFailed, !givenWay { return L("Live times need a connection.") }
-        if map.boardError, !givenWay { return L("Couldn't load the times. Trying again.") }
+        if !givenWay, let lost = map.timesLost(folded: !open) { return lost }
         guard let board else { return L("Refreshing") }
         if board.rows.isEmpty { return board.available ? L("No buses due") : L("No times right now") }
         return nil

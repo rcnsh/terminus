@@ -47,7 +47,8 @@ private struct CountCase: Decodable, CustomTestStringConvertible {
     let at: [Double]
     let stop: String
     let text: Double
-    let hides: Bool
+    let free: [Double]
+    let aside: [Double]?
 
     var testDescription: String { name }
 }
@@ -75,7 +76,9 @@ private let shared = try! JSONDecoder().decode(
     #expect(abs(got.lat - want.lat) < 1e-6 && abs(got.lon - want.lon) < 1e-6 && abs(got.zoom - want.zoom) < 1e-4)
 }
 
-@Test(arguments: shared.counts) private func theBusCountIsOverTheMarkerOrItsName(_ c: CountCase) {
+@Test(arguments: shared.counts) private func theWordsStepAsideFromTheMarkerAndItsName(_ c: CountCase) {
     let count = CGRect(x: c.count[0], y: c.count[1], width: c.count[2] - c.count[0], height: c.count[3] - c.count[1])
-    #expect(Keep.named(c.stop, text: c.text).isUnder(count, at: CGPoint(x: c.at[0], y: c.at[1])) == c.hides)
+    let aside = Keep.named(c.stop, text: c.text).stepAside(
+        count, at: CGPoint(x: c.at[0], y: c.at[1]), free: Free(left: c.free[0], right: c.free[1], bottom: c.free[2]))
+    #expect(aside == c.aside.map { CGSize(width: $0[0], height: $0[1]) })
 }

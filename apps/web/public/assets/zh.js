@@ -363,6 +363,7 @@ window.TERMINUS_ZH = {
   "You can't add more favourites. Remove one in Settings first.": '收藏已满。请先在设置中移除一个。',
   'Walking directions': '步行路线',
   'Live times need a connection.': '实时时间需要联网。',
+  "Couldn't load the times. Trying again.": '无法加载时间，正在重试。',
   'Now': '现在',
   'Map': '地图',
   'Campus map': '校园地图',

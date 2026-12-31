@@ -3,6 +3,8 @@ const MARGIN = 24;
 const TIGHT = 4;
 const AIR = 8;
 const TOUCH = 1;
+const EDGE = 8;
+const GAP = 4;
 export const NAME_LIFT = 19;
 const LETTER = 0.66;
 const WIDE_FROM = 0x2e80;
@@ -78,7 +80,7 @@ function nearest(p, rects) {
     .reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a));
 }
 
-export function isNameUnder(box, { x, y }, keep) {
+function isNameUnder(box, { x, y }, keep) {
   const name = { left: x - keep.left, top: y - keep.top, right: x + keep.right, bottom: y - NAME_LIFT };
   const marker = { left: x - MARK.left, top: y - MARK.top, right: x + MARK.right, bottom: y + MARK.bottom };
   return [name, marker].some(
@@ -86,6 +88,21 @@ export function isNameUnder(box, { x, y }, keep) {
       Math.min(r.right, box.right) - Math.max(r.left, box.left) > TOUCH &&
       Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > TOUCH,
   );
+}
+
+export function stepAside(box, at, keep, free) {
+  if (!isNameUnder(box, at, keep)) return null;
+  const left = free.left + EDGE - box.left;
+  const spots = [
+    { x: left, y: 0 },
+    { x: free.right - EDGE - box.right, y: 0 },
+    { x: Math.max(0, left), y: at.y + MARK.bottom + GAP - box.top },
+  ];
+  const isClear = ({ x, y }) => {
+    const to = { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y };
+    return to.right <= free.right && to.bottom <= free.bottom && !isNameUnder(to, at, keep);
+  };
+  return spots.find(isClear) ?? { x: 0, y: 0 };
 }
 
 export function showPoint(size, covers, camera, at, keep = MARK) {

@@ -33,10 +33,14 @@ final class MapModel {
     var busesStale = false
     private var heardAt: Date?
     var busStatus: BusStatus?
-    var countHides = false
+    var aside: CGSize?
+    var saysOnlyACount: Bool { if case .running = busStatus { refused == nil && !downloading && !downloadFailed } else { false } }
+    var wordsFade: Bool { aside != nil && saysOnlyACount }
+    var wordsMove: CGSize { saysOnlyACount ? .zero : aside ?? .zero }
     var sheet: Sheet?
     var board: StopBoard?
     var boardFailed = false
+    var boardAt: Date?
     var me: Spot?
     var downloading = false
     var downloadFailed = false
@@ -251,6 +255,7 @@ final class MapModel {
         guard let code = openStop, let q = code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), mayAsk() else {
             return false
         }
+        if let boardAt, Date().timeIntervalSince(boardAt) > 30 { board = nil }
         let token = app.currentToken()
         var b: StopBoard?
         do {
@@ -264,8 +269,16 @@ final class MapModel {
         }
         guard code == openStop else { return false }
         board = b
+        boardAt = Date()
         boardFailed = b == nil
         return b == nil
+    }
+
+    func note(online: Bool) -> String {
+        if let refused { return refused.text }
+        if boardFailed { return online ? L("Couldn't load the times. Trying again.") : L("Live times need a connection.") }
+        guard let board else { return L("Refreshing") }
+        return board.available ? L("No buses due") : L("No times right now")
     }
 
     func locate(_ app: AppModel) async {
@@ -311,19 +324,12 @@ struct MapWindow: View {
                 VStack(spacing: 8) {
                     Pills(campus: campus, selected: map.selected) { map.choose($0) }
                         .background { StatusChip(text: " ").hidden().onMap { cover.countLine = $0.height } }
-                    if let refused = map.refused {
-                        StatusChip(text: refused.text).announced(refused.text)
-                    } else if let status = map.busStatus {
-                        StatusChip(text: status.text(map.selected ?? ""))
-                            .opacity(map.countHides ? 0 : 1)
-                            .announced(status.text(map.selected ?? ""), when: [map.selected ?? "", status.heard])
-                            .onMap { cover.count = $0 }
-                            .onDisappear { cover.count = .zero }
-                    }
-                    if map.downloading {
-                        StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-                    } else if map.downloadFailed {
-                        StatusChip(text: L("The street map hasn’t downloaded yet. Routes and stops are still available."))
+                    if map.refused != nil || map.busStatus != nil || map.downloading || map.downloadFailed {
+                        words
+                            .opacity(map.wordsFade ? 0 : 1)
+                            .offset(map.wordsMove)
+                            .onMap { cover.words = $0 }
+                            .onDisappear { cover.words = .zero }
                     }
                 }
                 .multilineTextAlignment(.center)
@@ -413,6 +419,24 @@ struct MapWindow: View {
             while !Task.isCancelled {
                 if visible { await map.locate(app) }
                 try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    private var words: some View {
+        VStack(spacing: 8) {
+            if let refused = map.refused {
+                StatusChip(text: refused.text).announced(refused.text)
+            } else if let status = map.busStatus {
+                StatusChip(text: status.text(map.selected ?? ""))
+                    .announced(status.text(map.selected ?? ""), when: [map.selected ?? "", status.heard])
+                    .onMap { cover.countShown = $0.height }
+                    .onDisappear { cover.countShown = 0 }
+            }
+            if map.downloading {
+                StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+            } else if map.downloadFailed {
+                StatusChip(text: L("The street map hasn’t downloaded yet. Routes and stops are still available."))
             }
         }
     }
@@ -1008,7 +1032,7 @@ struct StopCard: View {
             .padding(.top, 4)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text(note).foregroundStyle(.secondary)
+                Text(map.note(online: app.online)).foregroundStyle(.secondary)
                 if map.board != nil || map.boardFailed || map.refused != nil {
                     HStack(spacing: 5) {
                         ForEach(stop.services, id: \.self) { svc in
@@ -1026,13 +1050,6 @@ struct StopCard: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
-    }
-
-    private var note: String {
-        if let refused = map.refused { return refused.text }
-        if map.boardFailed { return app.online ? L("No times right now") : L("Live times need a connection.") }
-        guard let board = map.board else { return L("Refreshing") }
-        return board.available ? L("No buses due") : L("No times right now")
     }
 
     @ViewBuilder private var footer: some View {
@@ -1061,14 +1078,15 @@ struct MapCover: Equatable {
     static let space = "map"
 
     var top: CGFloat = 0
-    var count = CGRect.zero
+    var countShown: CGFloat = 0
+    var words = CGRect.zero
     var countLine: CGFloat = 0
     var card = CGRect.zero
     var buttons = CGRect.zero
 
     var left: CGFloat { card.maxX }
 
-    var topRoom: CGFloat { count == .zero ? top : top - count.height + countLine }
+    var topRoom: CGFloat { countShown == 0 ? top : top - countShown + countLine }
 
     func area(_ size: CGSize, credit: CGRect) -> VisibleArea {
         let (w, h) = (size.width, size.height)
@@ -1468,13 +1486,14 @@ struct CampusMapView: NSViewRepresentable {
 
         private func giveWay() {
             guard !cameraMoves, goal == nil, let view else { return }
-            var hides = false
-            if cover.count != .zero, let open = map.openStop.flatMap(campus.stop) {
+            var aside: CGSize?
+            if cover.words != .zero, let open = map.openStop.flatMap(campus.stop) {
                 let p = view.convert(CLLocationCoordinate2D(latitude: open.lat, longitude: open.lon), toPointTo: view)
                 let at = view.isFlipped ? p : CGPoint(x: p.x, y: view.bounds.height - p.y)
-                hides = Marked(open).keep.isUnder(cover.count, at: at)
+                let free = Free(left: cover.left, right: view.bounds.width, bottom: view.bounds.height)
+                aside = Marked(open).keep.stepAside(cover.words, at: at, free: free)
             }
-            Task { [map] in if map.countHides != hides { map.countHides = hides } }
+            Task { [map] in if map.aside != aside { map.aside = aside } }
         }
 
         private func move(_ view: MLNMapView, to: MapCamera, animated: Bool) {

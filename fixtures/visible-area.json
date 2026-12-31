@@ -1430,7 +1430,15 @@
       ],
       "stop": "UTown",
       "text": 14,
-      "hides": true
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": [
+        129,
+        0
+      ]
     },
     {
       "name": "a name that only touches the bus count",
@@ -1446,7 +1454,12 @@
       ],
       "stop": "UTown",
       "text": 14,
-      "hides": false
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": null
     },
     {
       "name": "a name just beside the bus count",
@@ -1462,7 +1475,12 @@
       ],
       "stop": "UTown",
       "text": 14,
-      "hides": false
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": null
     },
     {
       "name": "a marker under the bus count, its name above it",
@@ -1478,7 +1496,15 @@
       ],
       "stop": "UTown",
       "text": 14,
-      "hides": true
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": [
+        129,
+        0
+      ]
     },
     {
       "name": "a marker beside the bus count, its long name above it",
@@ -1494,7 +1520,12 @@
       ],
       "stop": "Opp NUSS",
       "text": 14,
-      "hides": false
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": null
     },
     {
       "name": "large text brings the name under the bus count",
@@ -1510,7 +1541,15 @@
       ],
       "stop": "UTown",
       "text": 28,
-      "hides": true
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": [
+        129,
+        0
+      ]
     },
     {
       "name": "the same place at the usual text size",
@@ -1526,7 +1565,12 @@
       ],
       "stop": "UTown",
       "text": 14,
-      "hides": false
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": null
     },
     {
       "name": "a wider bus count reaches the name",
@@ -1542,7 +1586,15 @@
       ],
       "stop": "UTown",
       "text": 14,
-      "hides": true
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": [
+        82,
+        0
+      ]
     },
     {
       "name": "a Chinese name under the bus count",
@@ -1558,7 +1610,183 @@
       ],
       "stop": "大学城站",
       "text": 14,
-      "hides": true
+      "free": [
+        0,
+        390,
+        500
+      ],
+      "aside": [
+        129,
+        0
+      ]
+    },
+    {
+      "name": "a message with room to its right",
+      "count": [
+        171,
+        62,
+        397,
+        95
+      ],
+      "at": [
+        220,
+        111
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "free": [
+        0,
+        568,
+        130
+      ],
+      "aside": [
+        163,
+        0
+      ]
+    },
+    {
+      "name": "a message with room to its left",
+      "count": [
+        171,
+        62,
+        397,
+        95
+      ],
+      "at": [
+        400,
+        111
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "free": [
+        0,
+        568,
+        130
+      ],
+      "aside": [
+        -163,
+        0
+      ]
+    },
+    {
+      "name": "a message as wide as the map goes under the marker",
+      "count": [
+        65,
+        62,
+        325,
+        95
+      ],
+      "at": [
+        200,
+        111
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "free": [
+        0,
+        390,
+        275
+      ],
+      "aside": [
+        0,
+        69
+      ]
+    },
+    {
+      "name": "a message with no room above the sheet stays",
+      "count": [
+        65,
+        62,
+        325,
+        95
+      ],
+      "at": [
+        200,
+        111
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "free": [
+        0,
+        390,
+        150
+      ],
+      "aside": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "a message beside a floating sheet",
+      "count": [
+        292,
+        62,
+        552,
+        95
+      ],
+      "at": [
+        500,
+        111
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "free": [
+        376,
+        844,
+        390
+      ],
+      "aside": [
+        284,
+        0
+      ]
+    },
+    {
+      "name": "a message beside a floating sheet goes under the marker, clear of the sheet",
+      "count": [
+        220,
+        62,
+        480,
+        95
+      ],
+      "at": [
+        460,
+        111
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "free": [
+        376,
+        700,
+        390
+      ],
+      "aside": [
+        164,
+        69
+      ]
+    },
+    {
+      "name": "a message with too little map beside a floating sheet stays",
+      "count": [
+        165,
+        58,
+        395,
+        90
+      ],
+      "at": [
+        380,
+        107
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "free": [
+        336,
+        560,
+        440
+      ],
+      "aside": [
+        0,
+        0
+      ]
     }
   ]
 }

@@ -1,9 +1,13 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -68,48 +72,118 @@ class MapCoverTest {
         val rooms =
             (said.map { it.length * 5 to 90 } + (200 to 110)).map { (half, bottom) ->
                 cover.top = bottom
-                cover.count = IntRect(205 - half, 49, 205 + half, bottom)
+                cover.words = IntRect(205 - half, 49, 205 + half, bottom)
+                cover.countShown = bottom - 49
                 area() to cover.lift
             }
         assertEquals(1, rooms.toSet().size)
         assertEquals(Cover(0.0, 0.0, 411.0, 90.0), area().covers.first())
         cover.top = 49
-        cover.count = IntRect(205, 49, 205, 49)
+        cover.words = IntRect(205, 49, 205, 49)
+        cover.countShown = 0
         assertEquals("no line, so no count", Cover(0.0, 0.0, 411.0, 49.0), area().covers.first())
     }
 
     @Test
     fun theBusCountHidesWhileTheNameOfTheOpenStopIsUnderIt() {
         val size = DpSize(411.dp, 860.dp)
-        cover.count = IntRect(150, 49, 261, 90)
+        cover.words = IntRect(150, 49, 261, 90)
         fun hides(x: Double, y: Double): Boolean {
             val (lon, lat) = seen(x, y)
-            return cover.hidesCount(Density(1f), size, Marked(lat, lon, Keep.named("UTown", 14.0)), camera)
+            return cover.wordsAside(Density(1f), size, Marked(lat, lon, Keep.named("UTown", 14.0)), camera) != null
         }
         assertTrue(hides(140.0, 111.0))
         assertFalse("beside it", hides(110.0, 111.0))
         assertFalse("below it", hides(205.0, 140.0))
-        assertFalse("no stop open", cover.hidesCount(Density(1f), size, null, camera))
-        cover.count = IntRect.Zero
+        assertFalse("no stop open", cover.wordsAside(Density(1f), size, null, camera) != null)
+        cover.words = IntRect.Zero
         assertFalse("no count", hides(140.0, 111.0))
     }
 
     @Test
     fun theBusCountOnlyHidesOrComesBackOnceTheMapIsStill() = runBlocking {
-        val said = mutableListOf<Boolean>()
+        val here = 72.0 to 0.0
+        val said = mutableListOf<Pair<Double, Double>?>()
         flow {
             for (step in 0 until 20) {
-                emit(CountLook(camera.copy(zoom = 14 + step / 100.0), moving = false, hides = step % 2 == 0))
+                emit(CountLook(camera.copy(zoom = 14 + step / 100.0), moving = false, aside = here.takeIf { step % 2 == 0 }))
                 delay(16)
             }
-            emit(CountLook(camera, moving = true, hides = true))
+            emit(CountLook(camera, moving = true, aside = here))
             delay(300)
-            emit(CountLook(camera, moving = false, hides = true))
+            emit(CountLook(camera, moving = false, aside = here))
             delay(300)
-            emit(CountLook(camera, moving = false, hides = false))
+            emit(CountLook(camera, moving = false, aside = null))
         }
             .onceStill { said += it }
-        assertEquals(listOf(true, false), said)
+        assertEquals(listOf(here, null), said)
+    }
+
+    private fun isDrawn(ui: MapUi): Boolean {
+        var drawn = false
+        val scope =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ContentDrawScope::class.java)) { _, method, _ ->
+                check(method.name == "drawContent") { method.name }
+                drawn = true
+                null
+            }
+        (scope as ContentDrawScope).drawWords(cover, ui)
+        return drawn
+    }
+
+    @Test
+    fun aHiddenCountIsNotDrawnAndAMessageStepsAsideInstead() {
+        val count = MapUi(busStatus = BusStatus.Running(3))
+        val messages =
+            listOf(
+                count.copy(busStatus = BusStatus.NoneRunning),
+                count.copy(busStatus = BusStatus.Unavailable),
+                count.copy(busesStale = true),
+                count.copy(downloadFailed = true),
+            )
+        for (ui in messages + count) {
+            assertTrue(isDrawn(ui))
+            assertEquals(IntOffset.Zero, cover.shift(ui, Density(2f)))
+        }
+        cover.aside = 72.0 to 5.0
+        assertFalse(isDrawn(count))
+        assertEquals(IntOffset.Zero, cover.shift(count, Density(2f)))
+        for (ui in messages) {
+            assertTrue("$ui", isDrawn(ui))
+            assertEquals(IntOffset(144, 10), cover.shift(ui, Density(2f)))
+        }
+    }
+
+    @Test
+    fun aMirroredScreenMirrorsWhatCoversTheMap() {
+        val size = DpSize(840.dp, 700.dp)
+        cover.apply {
+            height = 700
+            sheetShown = 0
+            beside = 376
+            floatShown = 432
+            logo = 90
+            button = IntSize(60, 48)
+            creditMeasured(width = 157, edge = 8)
+            words = IntRect(300, 49, 540, 90)
+        }
+        val usual = cover.area(Density(1f), size)
+        cover.rtl = true
+        val mirrored = cover.area(Density(1f), size)
+        val sheet = Cover(0.0, 188.0, 376.0, 700.0)
+        assertTrue("$usual", sheet in usual.covers)
+        assertTrue("$mirrored", sheet.copy(left = 464.0, right = 840.0) in mirrored.covers)
+        assertEquals(usual.covers.map { Cover(840 - it.right, it.top, 840 - it.left, it.bottom) }, mirrored.covers)
+
+        val world = 512 * 16384.0
+        fun stop(x: Double, y: Double) = VisibleSpot(camera.lon + (x - 420) * 360 / world, camera.lat - (y - 350) * 360 / world)
+        val behind = stop(700.0, 500.0)
+        val clear = stop(200.0, 400.0)
+        assertNotNull("a stop behind the sheet moves", mirrored.show(behind.lat, behind.lon, camera))
+        assertNull("and one beside it stays", mirrored.show(clear.lat, clear.lon, camera))
+        val name = stop(420.0, 111.0)
+        val aside = cover.wordsAside(Density(1f), size, Marked(name.lat, name.lon, Keep.named("UTown", 14.0)), camera)
+        assertEquals("on the side without the sheet", 8.0 - 300, aside!!.first, 1e-9)
     }
 
     @Test

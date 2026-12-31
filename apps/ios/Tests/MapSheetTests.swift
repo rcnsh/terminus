@@ -36,6 +36,75 @@ private let arrivals = "GET /api/arrivals"
         XCTAssertNotNil(map.board)
     }
 
+    private func summary() -> String {
+        let stop = MapStop(code: "COM3", name: "COM 3", lat: 1.2949, lon: 103.7737, services: ["D2"])
+        return StopSummary.of(stop, board: map.board, selected: "D2", following: true).words(note: map.timesLost(folded: true), now: Date())
+            .shown
+    }
+
+    func testTimesThatCouldNotBeRefreshedGoUntilTheyCanBe() async {
+        let good = FakeServer.Reply(body: #"{"stop":{"code":"COM3"},"board":[{"svc":"D2","etaS":120,"quality":"live"}]}"#)
+        let (offline, failed) = ("Live times need a connection.", "Couldn't load the times. Trying again.")
+        for (says, code, reply) in [
+            (offline, URLError.Code.notConnectedToInternet, good), (offline, .timedOut, good), (failed, nil, .init(status: 503)),
+            (failed, nil, .init(body: "<html>")),
+        ] as [(String, URLError.Code?, FakeServer.Reply)] {
+            FakeServer.reply(arrivals, good)
+            FakeServer.fail(arrivals, nil)
+            await map.refreshBoard()
+            XCTAssertNil(map.timesLost(folded: false))
+            XCTAssertTrue(summary().contains("2 min"), summary())
+            FakeServer.reply(arrivals, reply)
+            FakeServer.fail(arrivals, code)
+            let isLost = await map.refreshBoard()
+            XCTAssertTrue(isLost)
+            XCTAssertNil(map.board)
+            XCTAssertEqual(summary(), "Couldn't update")
+            XCTAssertEqual(map.timesLost(folded: false), says, "the open sheet says why")
+        }
+        FakeServer.reply(arrivals, good)
+        FakeServer.fail(arrivals, nil)
+        await map.refreshBoard()
+        XCTAssertNil(map.timesLost(folded: false))
+        XCTAssertTrue(summary().contains("2 min"), "back with the next answer")
+    }
+
+    func testAnAnswerThatFailsAfterAnotherStopWasOpenedSaysNothingAboutThatOne() async {
+        for (code, reply) in [
+            (URLError.Code.notConnectedToInternet, FakeServer.Reply()), (nil, .init(status: 503)), (nil, .init(body: "<html>")),
+        ] as [(URLError.Code?, FakeServer.Reply)] {
+            map.open(stop: "COM3")
+            FakeServer.hold(arrivals)
+            let asking = Task { await map.refreshBoard() }
+            await FakeServer.until("asked") { FakeServer.waiting(arrivals) == 1 }
+            map.open(stop: "UTOWN")
+            FakeServer.reply(arrivals, reply)
+            FakeServer.fail(arrivals, code)
+            FakeServer.release(arrivals)
+            _ = await asking.value
+            XCTAssertNil(map.timesLost(folded: false))
+            XCTAssertNil(map.board)
+        }
+    }
+
+    func testOnlyACountFadesAndAMessageStepsAside() {
+        defer { (map.busStatus, map.busesStale, map.aside) = (nil, false, nil) }
+        let by = CGSize(width: 72, height: 5)
+        for status in [MapModel.BusStatus.running(3), .noneRunning, .unavailable, .finding] {
+            map.busStatus = status
+            map.aside = nil
+            XCTAssertFalse(map.wordsFade)
+            XCTAssertEqual(map.wordsMove, .zero)
+            map.aside = by
+            XCTAssertEqual(map.wordsFade, status == .running(3))
+            XCTAssertEqual(map.wordsMove, status == .running(3) ? .zero : by)
+        }
+        map.busStatus = .running(3)
+        map.busesStale = true
+        XCTAssertFalse(map.wordsFade, "the count stays with a message beside it")
+        XCTAssertEqual(map.wordsMove, by)
+    }
+
     func testAnotherStopStartsWithNoBuses() {
         XCTAssertNotNil(map.board)
         map.closeSheet()

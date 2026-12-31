@@ -7,7 +7,8 @@ private let nearCampusDeg = 0.027
 
 struct MapCover: Equatable {
     var top: CGFloat = 0
-    var count = CGRect.zero
+    var countShown: CGFloat = 0
+    var words = CGRect.zero
     var countLine: CGFloat = 0
     var sheet: CGFloat = 0
     var floats = false
@@ -41,7 +42,11 @@ struct MapCover: Equatable {
         return VisibleArea(size: size, covers: covers.filter { $0.width > 0 && $0.height > 0 })
     }
 
-    var topRoom: CGFloat { count == .zero ? top : top - count.height + countLine }
+    var topRoom: CGFloat { countShown == 0 ? top : top - countShown + countLine }
+
+    func free(_ size: CGSize) -> Free {
+        Free(left: left, right: size.width - bars.right, bottom: size.height - bars.bottom - (floats ? 0 : sheet))
+    }
 
     static let creditGap = 8.0
     var creditCorner: CGPoint { CGPoint(x: left + Self.creditGap, y: bars.bottom + Self.creditGap + (floats ? 0 : sheet)) }
@@ -450,12 +455,12 @@ struct CampusMapView: UIViewRepresentable {
 
         private func giveWay() {
             guard !moving, goal == nil, let view else { return }
-            var hides = false
-            if cover.count != .zero, let open = map.openStop.flatMap(campus.stop) {
+            var aside: CGSize?
+            if cover.words != .zero, let open = map.openStop.flatMap(campus.stop) {
                 let at = view.convert(CLLocationCoordinate2D(latitude: open.lat, longitude: open.lon), toPointTo: view)
-                hides = Marked(open).keep.isUnder(cover.count, at: at)
+                aside = Marked(open).keep.stepAside(cover.words, at: at, free: cover.free(view.bounds.size))
             }
-            Task { [map] in if map.countHides != hides { map.countHides = hides } }
+            Task { [map] in if map.aside != aside { map.aside = aside } }
         }
 
         private func move(_ view: MLNMapView, to: MapCamera, animated: Bool) {

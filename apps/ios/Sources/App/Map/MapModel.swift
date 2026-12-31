@@ -42,7 +42,12 @@ final class MapModel {
     var busAnswers = 0
     var busesStale = false
     var busStatus: BusStatus?
-    var countHides = false
+    var aside: CGSize?
+    var saysOnlyACount: Bool {
+        if case .running = busStatus { !busesStale && notice == nil && !downloading && !downloadFailed } else { false }
+    }
+    var wordsFade: Bool { aside != nil && saysOnlyACount }
+    var wordsMove: CGSize { saysOnlyACount ? .zero : aside ?? .zero }
     var sheet: Sheet? {
         didSet {
             if oldValue == nil, sheet != nil { sheetsOpened += 1 }
@@ -54,6 +59,11 @@ final class MapModel {
     var board: Board?
     var boardFailed = false
     var boardError = false
+    func timesLost(folded: Bool) -> String? {
+        guard boardFailed || boardError else { return nil }
+        if folded { return L("Couldn't update") }
+        return boardFailed ? L("Live times need a connection.") : L("Couldn't load the times. Trying again.")
+    }
     var me: Spot?
     var downloading = false
     var downloadFailed = false
@@ -289,18 +299,21 @@ final class MapModel {
                 boardError = false
                 return false
             default:
+                board = nil
                 boardError = true
                 boardFailed = false
                 return true
             }
         } catch is DecodingError {
             if code == openStop {
+                board = nil
                 boardError = true
                 boardFailed = false
             }
             return true
         } catch {
             if Task.isCancelled || code != openStop { return false }
+            board = nil
             boardFailed = true
             boardError = false
             return true

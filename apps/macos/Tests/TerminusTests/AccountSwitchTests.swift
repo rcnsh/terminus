@@ -507,6 +507,42 @@ extension TokenStoreTests {
         #expect(FakeServer.changes(from: tokenB) == [])
     }
 
+    @MainActor @Test func aCardsTimesGoWhenTheyCannotBeRefreshedOrGetOld() async throws {
+        let (app, _) = try await settingsOfA()
+        defer { quit(app) }
+        let path = "/api/arrivals"
+        let map = MapModel()
+        for token in [tokenA, tokenB] {
+            FakeServer.answer(path, to: token, with: #"{"available":true,"board":[{"svc":"D2","etaS":120,"quality":"live"}]}"#)
+        }
+        map.open(stop: "COM3")
+        await map.refreshBoard(app: app)
+        #expect(map.board?.rows.map(\.svc) == ["D2"])
+        FakeServer.answer(path, status: 503)
+        #expect(await map.refreshBoard(app: app))
+        #expect(map.board == nil)
+        #expect(map.note(online: true) == "Couldn't load the times. Trying again.")
+        #expect(map.note(online: false) == "Live times need a connection.")
+        FakeServer.answer(path, status: 200)
+        await map.refreshBoard(app: app)
+        #expect(map.board?.rows.count == 1 && !map.boardFailed, "back with the next answer")
+
+        for (age, kept) in [(15.0, true), (60.0, false)] {
+            FakeServer.hold(path)
+            map.boardAt = Date(timeIntervalSinceNow: -age)
+            let asking = Task { await map.refreshBoard(app: app) }
+            await until { FakeServer.waiting(path) == 1 }
+            #expect((map.board != nil) == kept, "\(age) s old")
+            if !kept {
+                map.open(stop: "UTOWN")
+                FakeServer.answer(path, status: 503)
+            }
+            FakeServer.release(path)
+            _ = await asking.value
+        }
+        #expect(map.board == nil && !map.boardFailed, "a late failure is not this stop's")
+    }
+
     @MainActor @Test func theMapNoticesAnotherAccountsTokenToo() async throws {
         let (app, _) = try await settingsOfA()
         defer { quit(app) }

@@ -133,7 +133,7 @@ extension KeepOnMapTests {
         c.map.sheet = .stop("UTOWN")
         c.map.choose("D2")
         c.cover = MapCover(
-            top: 90, count: CGRect(x: 245, y: 58, width: 110, height: 32), countLine: 32,
+            top: 90, countShown: 32, words: CGRect(x: 245, y: 58, width: 110, height: 32), countLine: 32,
             card: CGRect(x: 16, y: 250, width: 200, height: 130))
         c.resized()
         return (w, view, c, utown, route)
@@ -157,8 +157,8 @@ extension KeepOnMapTests {
             return CGPoint(x: p.x, y: view.isFlipped ? p.y : view.bounds.height - p.y)
         }
         func settles(_ hidden: Bool) async throws -> Bool {
-            for _ in 0..<100 where c.map.countHides != hidden { try await Task.sleep(for: .milliseconds(10)) }
-            return c.map.countHides == hidden
+            for _ in 0..<100 where (c.map.aside != nil) != hidden { try await Task.sleep(for: .milliseconds(10)) }
+            return (c.map.aside != nil) == hidden
         }
         c.mapView(view, didFinishLoading: try #require(view.style))
         let was = view.centerCoordinate
@@ -168,13 +168,30 @@ extension KeepOnMapTests {
             (CGRect(x: 200, y: 58, width: 200, height: 32), false), (CGRect(x: 100, y: 58, width: 400, height: 49), false),
             (CGRect(x: name.x - 60, y: name.y - 45, width: 120, height: 32), true), (CGRect(x: 270, y: 58, width: 60, height: 32), false),
         ] {
-            c.cover.count = count
+            c.cover.words = count
+            c.cover.countShown = count.height
             c.cover.top = 58 + count.height
             c.apply()
             #expect(c.cover.topRoom == 90)
             #expect(try await settles(hides), "\(count)")
             #expect(view.centerCoordinate.latitude == was.latitude && view.centerCoordinate.longitude == was.longitude)
         }
+    }
+
+    @Test func onlyACountFadesAndAMessageStepsAside() {
+        let map = MapModel()
+        let by = CGSize(width: 72, height: 5)
+        for status in [MapModel.BusStatus.running(3), .noneRunning, .unavailable, .offline, .stale, .finding] {
+            map.busStatus = status
+            map.aside = nil
+            #expect(!map.wordsFade && map.wordsMove == .zero)
+            map.aside = by
+            #expect(map.wordsFade == (status == .running(3)))
+            #expect(map.wordsMove == (status == .running(3) ? .zero : by))
+        }
+        map.busStatus = .running(3)
+        map.downloadFailed = true
+        #expect(!map.wordsFade && map.wordsMove == by, "a message with the count keeps both")
     }
 
     @Test func theCornerKeptForTheCreditIsTheOneItIsIn() async throws {

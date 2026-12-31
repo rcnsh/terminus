@@ -28,8 +28,10 @@ data class Cover(val left: Double, val top: Double, val right: Double, val botto
         Cover(left + k.left + by, top + k.top + by, right - k.right - by, bottom - k.bottom - by).takeIf { it.width >= 0 && it.height >= 0 }
 }
 
+data class Free(val left: Double, val right: Double, val bottom: Double)
+
 data class Keep(val left: Double, val top: Double, val right: Double, val bottom: Double) {
-    fun isUnder(box: Cover, at: Pair<Double, Double>): Boolean {
+    private fun isUnder(box: Cover, at: Pair<Double, Double>): Boolean {
         val (x, y) = at
         val name = Cover(x - left, y - top, x + right, y - NAME_LIFT)
         val marker = Cover(x - MARK.left, y - MARK.top, x + MARK.right, y + MARK.bottom)
@@ -38,9 +40,21 @@ data class Keep(val left: Double, val top: Double, val right: Double, val bottom
         }
     }
 
+    fun stepAside(box: Cover, at: Pair<Double, Double>, free: Free): Pair<Double, Double>? {
+        if (!isUnder(box, at)) return null
+        val edge = free.left + EDGE - box.left
+        val spots = listOf(edge to 0.0, free.right - EDGE - box.right to 0.0, max(0.0, edge) to at.second + MARK.bottom + GAP - box.top)
+        return spots.firstOrNull { (x, y) ->
+            val to = Cover(box.left + x, box.top + y, box.right + x, box.bottom + y)
+            to.right <= free.right && to.bottom <= free.bottom && !isUnder(to, at)
+        } ?: (0.0 to 0.0)
+    }
+
     companion object {
         const val NAME_LIFT = 19.0
         private const val TOUCH = 1.0
+        private const val EDGE = 8.0
+        private const val GAP = 4.0
         private const val SPARE = 4.0
         private const val LETTER = 0.66
         private const val WIDE_FROM = 0x2E80

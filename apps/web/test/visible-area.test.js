@@ -6,7 +6,7 @@ import { buildCampusMap } from '../../api/src/map/campus.ts';
 import { GRAPH } from '../../api/src/answer/graph.ts';
 import { web } from './_web.mjs';
 
-const { MARK, centrePoint, fitBounds, freeRects, isNameUnder, namedMark, showPoint } = await web('app/visible.js');
+const { MARK, centrePoint, fitBounds, freeRects, namedMark, showPoint, stepAside } = await web('app/visible.js');
 
 const { cases, counts } = JSON.parse(fs.readFileSync(new URL('../../../fixtures/visible-area.json', import.meta.url), 'utf8'));
 const rect = ([left, top, right, bottom]) => ({ left, top, right, bottom });
@@ -50,9 +50,12 @@ test('every shared case puts the camera where every client puts it', () => {
   }
 });
 
-test('every shared case says whether the bus count is over the marker or its name', () => {
-  for (const { name, count, at, stop, text, hides } of counts)
-    assert.equal(isNameUnder(rect(count), { x: at[0], y: at[1] }, namedMark(stop, text)), hides, name);
+test('every shared case says whether the words under the pills cover the marker or its name, and where they go', () => {
+  for (const { name, count, at, stop, text, free, aside } of counts) {
+    const [left, right, bottom] = free;
+    const to = stepAside(rect(count), { x: at[0], y: at[1] }, namedMark(stop, text), { left, right, bottom });
+    assert.deepEqual(to && [to.x, to.y], aside, name);
+  }
 });
 
 test('with a stop open, the whole line, the marker and its name are clear at every size', () => {

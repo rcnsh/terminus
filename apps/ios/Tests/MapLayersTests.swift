@@ -166,7 +166,7 @@ private final class StillSaysPan: MLNMapView {
         let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784))
         let (map, c) = onTheMap(view, utown, line: d2)
         func cover(_ count: CGRect) -> MapCover {
-            MapCover(top: count.maxY, count: count, countLine: 33, sheet: 480, buttons: false)
+            MapCover(top: count.maxY, countShown: count.height, words: count, countLine: 33, sheet: 480, buttons: false)
         }
         c.cover = cover(CGRect(x: 137, y: 62, width: 116, height: 33))
         c.follow()
@@ -198,12 +198,13 @@ private final class StillSaysPan: MLNMapView {
         let wanted = area.fit(MapRoute(svc: "D2", color: "", line: line).bounds, minZoom: view.minimumZoomLevel, mark: Marked(west))
         func at() -> CGPoint { view.convert(CLLocationCoordinate2D(latitude: west.lat, longitude: west.lon), toPointTo: view) }
         func settles(_ hidden: Bool, _ why: String, line: UInt = #line) async throws {
-            for _ in 0..<100 where map.countHides != hidden { try await Task.sleep(for: .milliseconds(10)) }
-            XCTAssertEqual(map.countHides, hidden, why, line: line)
+            for _ in 0..<100 where (map.aside != nil) != hidden { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(map.aside != nil, hidden, why, line: line)
         }
         func count(at x: CGFloat) {
             c.cover = bare
-            c.cover.count = CGRect(x: x - 20, y: at().y - 45, width: 40, height: 33)
+            c.cover.words = CGRect(x: x - 20, y: at().y - 45, width: 40, height: 33)
+            c.cover.countShown = 33
             c.cover.top = 95
             c.cover.countLine = 33
             c.follow()
@@ -219,7 +220,7 @@ private final class StillSaysPan: MLNMapView {
         c.mapView(view, regionWillChangeWith: .gesturePan, animated: false)
         count(at: at().x - shift)
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertTrue(map.countHides, "nothing changes on the way")
+        XCTAssertNotNil(map.aside, "nothing changes on the way")
         c.mapView(view, regionDidChangeAnimated: false)
         try await settles(false, "back once there is room")
         map.choose(nil)

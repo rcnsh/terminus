@@ -27,9 +27,9 @@ object PanLimit {
             log2((height - south) / (TILE * (y(EXTENT[1]) - y(EXTENT[3])))),
         )
 
-    fun centre(width: Double, height: Double, zoom: Double, west: Double = 0.0, south: Double = 0.0): DoubleArray {
+    fun centre(width: Double, height: Double, zoom: Double, west: Double = 0.0, south: Double = 0.0, east: Double = 0.0): DoubleArray {
         val world = TILE * 2.0.pow(zoom)
-        val (w, e) = inset(x(EXTENT[0]) - west / world, x(EXTENT[2]), width / 2 / world)
+        val (w, e) = inset(x(EXTENT[0]) - west / world, x(EXTENT[2]) + east / world, width / 2 / world)
         val (top, bottom) = inset(y(EXTENT[3]), y(EXTENT[1]) + south / world, height / 2 / world)
         return doubleArrayOf(lon(w), lat(bottom), lon(e), lat(top))
     }

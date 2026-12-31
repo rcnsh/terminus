@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { NINE, PROFILE, drawn, fakePlace, fixAt, openApp, setNow, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
@@ -46,6 +47,8 @@ registerHooks({
       : next(spec, ctx),
 });
 
+const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
+
 const PGP = { code: 'PGP', name: 'PGP', lat: 1.29, lon: 103.78, services: ['D2'] };
 const UTOWN = { code: 'UTOWN', name: 'University Town', lat: 1.3036, lon: 103.7745, services: ['D2'] };
 const CAMPUS = {
@@ -60,7 +63,12 @@ const CAMPUS = {
     },
   },
 };
-const ANSWERS = { '/api/campus': CAMPUS, '/api/me/profile': PROFILE, '/api/arrivals': { available: true, board: [] } };
+const ANSWERS = {
+  '/api/campus': CAMPUS,
+  '/api/me/profile': PROFILE,
+  '/api/arrivals': { available: true, board: [] },
+  '/api/buses': undefined,
+};
 const AT_PGP = [{ center: [PGP.lon, PGP.lat], zoom: 17 }];
 const BUS = { id: 'b1', lat: PGP.lat, lon: PGP.lon, moving: true, heading: 0, nextStop: { code: 'PGP', name: 'PGP' }, upcoming: [] };
 const BUS_UNDER_TAP = {
@@ -516,6 +524,88 @@ test('a service chosen with a stop open leaves its summary, and the arrivals one
   close();
 });
 
+for (const [lang, short, offline, failed] of [
+  ['en', "Couldn't update", 'Live times need a connection.', "Couldn't load the times. Trying again."],
+  ['zh', '无法更新', '实时时间需要联网。', '无法加载时间，正在重试。'],
+])
+  test(`times that could not be refreshed go, small sheet and open, until they can be (${lang})`, async (t) => {
+    t.after(() => {
+      useLang('en');
+      delete navigator.onLine;
+    });
+    t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+    const { map, close } = await openMap();
+    useLang(lang);
+    await tapStop(map);
+    for (let i = 0; i < 5; i++) await drawn();
+    const works = globalThis.fetch;
+    const answer = async (how) => {
+      globalThis.fetch = async (path) => (path.startsWith('/api/arrivals') ? how() : works(path));
+      await pass(15_000);
+      for (let i = 0; i < 5; i++) await drawn();
+    };
+    const seen = () => words(unfold());
+    const usual = seen();
+    assert.match(usual, /5/);
+    for (const [how, isOnline, says] of [
+      [() => Promise.reject(new TypeError('Failed to fetch')), false, offline],
+      [() => Promise.reject(new TypeError('Failed to fetch')), true, failed],
+      [() => new Response('', { status: 503 }), true, failed],
+    ]) {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: isOnline });
+      await answer(how);
+      assert.ok(seen().startsWith(short), seen());
+      unfold().click();
+      await drawn();
+      assert.equal(document.querySelector('.sheet-note .hint').textContent, says);
+      assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
+      unfold().click();
+      await answer(() => Response.json(BOARD));
+      assert.equal(seen(), usual, 'an answer brings them back');
+    }
+    close();
+  });
+
+test('an answer that fails or comes after another stop was opened says nothing about that one', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+  const { map, close } = await openMap();
+  const works = globalThis.fetch;
+  for (const late of [() => new Response('', { status: 503 }), () => Response.json({ available: true, board: [] })]) {
+    let reply;
+    globalThis.fetch = (path) => (path === '/api/arrivals?stop=PGP&stopped=1' ? new Promise((r) => (reply = r)) : works(path));
+    await tapStop(map, PGP);
+    await drawn();
+    await tapStop(map, UTOWN);
+    for (let i = 0; i < 5; i++) await drawn();
+    const usual = words(unfold());
+    assert.match(usual, /5 min/);
+    reply(late());
+    for (let i = 0; i < 5; i++) await drawn();
+    assert.equal(words(unfold()), usual);
+  }
+  close();
+});
+
+test('a tab come back to after a while shows no old times while it asks again', async (t) => {
+  t.mock.property(ANSWERS, '/api/arrivals', BOARD);
+  const { map, close } = await openMap();
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.match(words(unfold()), /5 min/);
+  const isHidden = (value) => Object.defineProperty(document, 'hidden', { configurable: true, value });
+  t.after(() => delete document.hidden);
+  isHidden(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await pass(60_000);
+  const works = globalThis.fetch;
+  globalThis.fetch = (path) => (path.startsWith('/api/arrivals') ? new Promise(() => {}) : works(path));
+  isHidden(false);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await drawn();
+  assert.doesNotMatch(words(unfold()), /5 min/);
+  close();
+});
+
 test('a service that does not stop here says so', async (t) => {
   t.mock.property(ANSWERS, '/api/arrivals', { available: true, board: [BOARD.board[1]] });
   t.mock.property(ANSWERS, '/api/campus', { ...CAMPUS, stops: [{ ...PGP, services: ['A1'] }, UTOWN] });
@@ -624,7 +714,7 @@ const buses = (n) => ({ available: true, buses: Array.from({ length: n }, (_, i)
 
 test('a change in the bus count never moves the map', async (t) => {
   t.after(() => {
-    delete ANSWERS['/api/buses'];
+    ANSWERS['/api/buses'] = undefined;
     useLang('en');
   });
   const says = {
@@ -662,7 +752,16 @@ test('a change in the bus count never moves the map', async (t) => {
   assert.deepEqual(cameras[0], cameras[1]);
 });
 
-test('the bus count hides while the name of the open stop is under it, and only once the map is still', async () => {
+const seenAt = (map, stop, x, y) => {
+  const now = map.project([stop.lon, stop.lat]);
+  const world = 512 * 2 ** map.getZoom();
+  const { lng, lat } = map.getCenter();
+  const at = (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2 + (now.y - y) / world;
+  map.centre = [lng + ((now.x - x) / world) * 360, (Math.atan(Math.sinh(Math.PI * (1 - 2 * at))) * 180) / Math.PI];
+};
+
+test('the bus count hides while the name of the open stop is under it, and only once the map is still', async (t) => {
+  t.mock.property(ANSWERS, '/api/buses', buses(3));
   const { map, close } = await openMap();
   await tapStop(map, UTOWN);
   pill().click();
@@ -673,17 +772,10 @@ test('the bus count hides while the name of the open stop is under it, and only 
     assert.ok(busCount().textContent, 'a screen reader still hears it');
     return busCount().classList.contains('hides');
   };
-  const seenAt = (x, y) => {
-    const now = map.project([UTOWN.lon, UTOWN.lat]);
-    const world = 512 * 2 ** map.getZoom();
-    const { lng, lat } = map.getCenter();
-    const at = (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2 + (now.y - y) / world;
-    map.centre = [lng + ((now.x - x) / world) * 360, (Math.atan(Math.sinh(Math.PI * (1 - 2 * at))) * 180) / Math.PI];
-  };
   map.fire('moveend');
   assert.equal(await isHidden(), false, 'the camera made room');
 
-  seenAt(195, 111);
+  seenAt(map, UTOWN, 195, 111);
   assert.equal(await isHidden(), false, 'nothing changes until the map says it has stopped');
   map.moving = true;
   countIs(countAt(120));
@@ -691,8 +783,9 @@ test('the bus count hides while the name of the open stop is under it, and only 
   map.moving = false;
   map.fire('moveend');
   assert.equal(await isHidden(), true, 'where the map ended up counts, not where it was sent');
+  assert.ok(!busCount().style.transform, 'a count has nowhere to go');
 
-  seenAt(60, 111);
+  seenAt(map, UTOWN, 60, 111);
   map.fire('movestart', byHand('mousedown'));
   assert.equal(await isHidden(), true);
   map.fire('moveend');
@@ -700,6 +793,69 @@ test('the bus count hides while the name of the open stop is under it, and only 
   countIs([20, laid.top + 8, 370, laid.top + 41]);
   assert.equal(await isHidden(), true, 'a wider count reaches the name');
   close();
+});
+
+test('another stop opened where the map need not move brings the bus count back', async (t) => {
+  t.mock.property(ANSWERS, '/api/buses', buses(3));
+  const { map, close } = await openMap();
+  await tapStop(map, UTOWN);
+  pill().click();
+  await drawn();
+  countIs(countAt(116));
+  map.fire('movestart', byHand('mousedown'));
+  map.zoom = 14;
+  seenAt(map, UTOWN, 195, 111);
+  map.fire('moveend');
+  await drawn();
+  assert.ok(busCount().classList.contains('hides'));
+  const eases = map.eases.length;
+  await tapStop(map, PGP);
+  await drawn();
+  assert.equal(map.eases.length, eases, 'the map had no need to move');
+  assert.ok(!busCount().classList.contains('hides'));
+  close();
+});
+
+test('a message that is not a count never fades: it steps aside from the name', async (t) => {
+  const { map, close } = await openMap();
+  t.after(() => (ANSWERS['/api/buses'] = undefined));
+  for (const [answer, words] of [
+    [buses(0), 'No D2 buses running right now.'],
+    [{ available: false, buses: [] }, 'Live buses aren’t available right now.'],
+    [{ available: true, stale: true, buses: [BUS] }, 'Bus positions may be out of date'],
+  ]) {
+    ANSWERS['/api/buses'] = answer;
+    await tapStop(map, UTOWN);
+    pill().click();
+    await drawn();
+    map.fire('movestart', byHand('mousedown'));
+    seenAt(map, UTOWN, 60, 111);
+    countIs(countAt(230));
+    map.fire('moveend');
+    await drawn();
+    assert.equal(busCount().textContent, words);
+    assert.ok(!busCount().classList.contains('hides'), words);
+    assert.equal(busCount().style.transform, 'translate(72px, 0px)', `${words} at the free edge`);
+    seenAt(map, UTOWN, 195, 111);
+    map.fire('moveend');
+    await drawn();
+    assert.equal(busCount().style.transform, 'translate(0px, 69px)', `${words} under the marker`);
+    seenAt(map, UTOWN, 195, 300);
+    map.fire('moveend');
+    await drawn();
+    assert.ok(!busCount().style.transform, `${words} back in its place`);
+    pill().click();
+    await drawn();
+  }
+  close();
+});
+
+test('the styles fade a hidden count, and keep one line for it whatever it says', () => {
+  const css = read('app/app.css');
+  const rule = (name) => new RegExp(`\\n${name} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+  assert.match(rule('\\.map-status\\.hides'), /opacity: 0;/);
+  const [, down] = /padding: (\d+)px/.exec(rule('\\.map-status'));
+  assert.match(rule('\\.map-top > \\.map-note'), new RegExp(`[^-]height: calc\\(1lh \\+ ${2 * down}px\\)`));
 });
 
 const marked = (map) => {

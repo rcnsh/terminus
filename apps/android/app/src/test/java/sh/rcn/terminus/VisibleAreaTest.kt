@@ -13,14 +13,16 @@ class VisibleAreaTest {
     private val cases = shared.getJSONArray("cases")
 
     @Test
-    fun everySharedCaseSaysWhetherTheBusCountIsOverTheMarkerOrItsName() {
+    fun everySharedCaseSaysWhetherTheWordsCoverTheMarkerOrItsNameAndWhereTheyGo() {
         val counts = shared.getJSONArray("counts")
         for (i in 0 until counts.length()) {
             val c = counts.getJSONObject(i)
             val (left, top, right, bottom) = c.getJSONArray("count").doubles().toList()
             val (x, y) = c.getJSONArray("at").doubles().toList()
             val keep = Keep.named(c.getString("stop"), c.getDouble("text"))
-            assertEquals(c.getString("name"), c.getBoolean("hides"), keep.isUnder(Cover(left, top, right, bottom), x to y))
+            val free = c.getJSONArray("free").doubles().let { Free(it[0], it[1], it[2]) }
+            val aside = c.optJSONArray("aside")?.doubles()?.let { it[0] to it[1] }
+            assertEquals(c.getString("name"), aside, keep.stepAside(Cover(left, top, right, bottom), x to y, free))
         }
     }
 

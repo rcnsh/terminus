@@ -8,7 +8,8 @@ struct MapTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var onScreen = false
     @State private var topCover: CGFloat = 0
-    @State private var count = CGRect.zero
+    @State private var countShown: CGFloat = 0
+    @State private var said = CGRect.zero
     @State private var countLine: CGFloat = 0
     @State private var wide = false
     @State private var bottom: CGFloat = 800
@@ -138,7 +139,8 @@ struct MapTab: View {
     private var cover: MapCover {
         let size = map.sheet == nil ? nil : SheetOnShow.shared.size
         return MapCover(
-            top: topCover, count: count, countLine: countLine, sheet: size?.whole ?? 0, floats: wide, buttons: map.sheet == nil || wide,
+            top: topCover, countShown: countShown, words: said, countLine: countLine, sheet: size?.whole ?? 0, floats: wide,
+            buttons: map.sheet == nil || wide,
             bars: UIEdgeInsets(top: 0, left: under.leading, bottom: under.bottom, right: under.trailing),
             settled: map.sheet == nil || size != nil)
     }
@@ -154,27 +156,18 @@ struct MapTab: View {
                             countLine = $0
                         }
                 }
-            Group {
-                if let status = map.busStatus, let svc = map.selected {
-                    StatusChip(text: status.text(svc))
-                        .opacity(map.countHides ? 0 : 1)
-                        .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .global)
-                        } action: {
-                            count = $0
-                        }
-                        .onDisappear { count = .zero }
-                }
-                if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
-                if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
-                if map.downloading {
-                    StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-                } else if map.downloadFailed {
-                    StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
-                }
+            if map.busStatus != nil || map.busesStale || map.notice != nil || map.downloading || map.downloadFailed {
+                words
+                    .multilineTextAlignment(.center)
+                    .opacity(map.wordsFade ? 0 : 1)
+                    .offset(map.wordsMove)
+                    .onGeometryChange(for: CGRect.self) {
+                        $0.frame(in: .global)
+                    } action: {
+                        said = $0
+                    }
+                    .onDisappear { said = .zero }
             }
-            .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 8)
         .padding(.top, tabsAbove ? -12 : 8)
@@ -183,6 +176,28 @@ struct MapTab: View {
             $0.frame(in: .global).maxY
         } action: {
             topCover = $0
+        }
+    }
+
+    private var words: some View {
+        VStack(spacing: 8) {
+            if let status = map.busStatus, let svc = map.selected {
+                StatusChip(text: status.text(svc))
+                    .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        countShown = $0
+                    }
+                    .onDisappear { countShown = 0 }
+            }
+            if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
+            if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
+            if map.downloading {
+                StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+            } else if map.downloadFailed {
+                StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
+            }
         }
     }
 

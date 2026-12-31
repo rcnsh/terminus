@@ -27,6 +27,7 @@ import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.MapPhone
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Seen
+import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Wait
@@ -81,6 +82,9 @@ data class MapUi(
     val downloading: Boolean = false,
     val downloadFailed: Boolean = false,
 )
+
+internal val MapUi.saysOnlyACount
+    get() = busStatus is BusStatus.Running && !busesStale && !downloading && !downloadFailed
 
 private fun MapUi.withoutSheet() = copy(sheet = null, board = null, aim = aim.takeIf { it is MapAim.Campus || it is MapAim.Line })
 
@@ -338,7 +342,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         fun open() = (_state.value.sheet as? MapSheet.Stop)?.code == code
         try {
-            val board = Api(token).board(code, publicBuses)
+            val board = Api(token).board(code, publicBuses).copy(gotMs = ServerClock.now())
             if (open()) _state.update { it.copy(board = board, boardFailed = false, boardError = false) }
         } catch (e: CancellationException) {
             throw e
@@ -350,12 +354,12 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                         _state.update {
                             it.copy(board = Board(code, "", null, false, emptyList(), null), boardFailed = false, boardError = false)
                         }
-                else -> if (open()) _state.update { it.copy(boardError = true, boardFailed = false) }
+                else -> if (open()) _state.update { it.copy(board = null, boardError = true, boardFailed = false) }
             }
         } catch (e: ParseError) {
-            if (open()) _state.update { it.copy(boardError = true, boardFailed = false) }
+            if (open()) _state.update { it.copy(board = null, boardError = true, boardFailed = false) }
         } catch (e: Exception) {
-            if (open()) _state.update { it.copy(boardFailed = true, boardError = false) }
+            if (open()) _state.update { it.copy(board = null, boardFailed = true, boardError = false) }
         }
     }
 

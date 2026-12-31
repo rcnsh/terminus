@@ -31,12 +31,13 @@ import {
 } from '/account/profile.js';
 import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
-import { MARK, NAME_LIFT, centrePoint, fitBounds, isNameUnder, namedMark, showPoint } from '/app/visible.js';
+import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
 const BUSES_MS = 5_000;
 const BUSES_MAX_MS = 60_000;
 export const busesWaitMs = (fails, quiet = 0) => Math.max(quiet, Math.min(BUSES_MAX_MS, BUSES_MS * 2 ** fails));
 const ARRIVALS_MS = 15_000;
+const ARRIVALS_OLD_MS = 2 * ARRIVALS_MS;
 export const slideMs = (m) => Math.max(1_000, Math.min(4_000, (m / 100) * 1_000));
 const SLIDE_MAX_M = 1_500;
 const STALE_MS = 15_000;
@@ -57,7 +58,7 @@ const BESIDE = '(min-width: 700px)';
 const campusData = store(null);
 const selected = store(null);
 const status = store(null);
-const countHides = store(false);
+const aside = store(null);
 const sheet = store(null);
 let opener = null;
 let aim = null;
@@ -654,7 +655,7 @@ function choose(svc) {
   if (map) paintBus();
   status.set(null);
   if (!svc) return;
-  status.set(t('Finding {0} buses…', svc));
+  say(t('Finding {0} buses…', svc));
   pollBuses();
 }
 
@@ -689,11 +690,16 @@ function openMark() {
 function giveWay() {
   if (!map || !framed || map.isMoving()) return;
   const mark = openMark();
-  const count = document.querySelector('.map-status')?.getBoundingClientRect();
-  if (!mark || !count) return void countHides.set(false);
-  const box = map.getContainer().getBoundingClientRect();
-  const { x, y } = map.project(mark.at);
-  countHides.set(isNameUnder(count, { x: x + box.left, y: y + box.top }, mark.keep));
+  const says = document.querySelector('.map-status');
+  if (!mark || !says) return void aside.set(null);
+  const { size, sheet: under, onMap } = coversOnMap();
+  const { across, beside } = reach(size, under);
+  const free = { left: beside, right: size.width, bottom: size.height - across };
+  aside.set(stepAside(onMap(atRest(says)), map.project(mark.at), mark.keep, free));
+}
+
+function say(text, isCount = false) {
+  if (text !== status.get()?.text) status.set({ text, isCount });
 }
 
 function cameraFor(what, size, covers, under) {
@@ -756,7 +762,7 @@ function coversOnMap() {
   const el = document.querySelector('.map-sheet:not(.leaving)');
   const under = el && seen(el) ? onMap(atRest(el)) : null;
   if (under) covers.push(under);
-  return { size, covers, sheet: under };
+  return { size, covers, sheet: under, onMap };
 }
 
 let busFails = 0;
@@ -784,10 +790,10 @@ async function pollOnce(svc) {
     const data = await getJSON(`/api/buses?svc=${encodeURIComponent(svc)}`, BUSES_TIMEOUT_MS);
     if (svc !== selected.get()) return 'moved on';
     const old = data.available && data.stale === true;
-    if (!data.available) status.set(t('Live buses aren’t available right now.'));
-    else if (old) status.set(t('Bus positions may be out of date'));
-    else if (!data.buses.length) status.set(t('No {0} buses running right now.', svc));
-    else status.set(data.buses.length === 1 ? t('1 bus on {0}', svc) : t('{0} buses on {1}', data.buses.length, svc));
+    if (!data.available) say(t('Live buses aren’t available right now.'));
+    else if (old) say(t('Bus positions may be out of date'));
+    else if (!data.buses.length) say(t('No {0} buses running right now.', svc));
+    else say(data.buses.length === 1 ? t('1 bus on {0}', svc) : t('{0} buses on {1}', data.buses.length, svc), true);
     if (data.available && !old && data.buses.length) endTiming('map_first_bus');
     else dropTiming('map_first_bus');
     dim(old);
@@ -797,7 +803,7 @@ async function pollOnce(svc) {
     if (err.message === 'signed out') return 'signed out';
     if (svc !== selected.get()) return 'moved on';
     dropTiming('map_first_bus');
-    status.set(navigator.onLine ? t('Live buses aren’t available right now.') : t('Live buses need a connection.'));
+    say(navigator.onLine ? t('Live buses aren’t available right now.') : t('Live buses need a connection.'));
     if (Date.now() - lastAnswer > STALE_MS) dim(true);
     return 'failed';
   }
@@ -1034,15 +1040,17 @@ function StopList() {
 
 function Status() {
   const svc = useStore(selected);
-  const text = useStore(status);
-  const hides = useStore(countHides);
+  const { text, isCount } = useStore(status) ?? {};
+  const by = useStore(aside);
   const box = useRef(null);
   useEffect(() => {
     const sized = new ResizeObserver(giveWay);
     sized.observe(box.current);
     return () => sized.disconnect();
   }, []);
-  return html`<div class=${svc ? 'map-note' : 'sr-only'}><div class=${text ? `map-status${hides ? ' hides' : ''}` : ''} role="status" ref=${box}>${text ?? ''}</div></div>`;
+  useEffect(giveWay, [text]);
+  const moved = by && !isCount ? { transform: `translate(${Math.round(by.x)}px, ${Math.round(by.y)}px)` } : null;
+  return html`<div class=${svc ? 'map-note' : 'sr-only'}><div class=${text ? `map-status${by && isCount ? ' hides' : ''}` : ''} style=${moved} role="status" ref=${box}>${text ?? ''}</div></div>`;
 }
 
 const DRAG = { start: 12, open: 24, close: 96, flick: 0.8 };
@@ -1203,8 +1211,8 @@ function Summary({ stop, board, svc }) {
   if (!board)
     return html`<span class="sum-bus" aria-hidden="true"><span class="svc-tag bt-chip sk"></span><${Bar} w="7rem" /></span><span class="sr-only">${t('Checking…')}</span>`;
   if (!r) {
-    const words =
-      svc && !stop.services.includes(svc) ? t('Doesn’t stop here') : (board.text ?? t(svc ? 'No times right now' : 'Buses here'));
+    const note = board.isLost ? t("Couldn't update") : board.text;
+    const words = svc && !stop.services.includes(svc) ? t('Doesn’t stop here') : (note ?? t(svc ? 'No times right now' : 'Buses here'));
     return html`<span class="sum-bus">${svc && html`<${Chip} svc=${svc} cls="bt-chip" />`}<span class="sum-to">${words}</span></span>`;
   }
   const when =
@@ -1383,6 +1391,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
     if (!active || !known) return;
     let timer = null;
     let gone = false;
+    let heardAt = 0;
     const again = () => {
       clearTimeout(timer);
       if (!gone && !document.hidden) timer = setTimeout(load, ARRIVALS_MS);
@@ -1392,14 +1401,19 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       if (!gone && !document.hidden) load();
     };
     const load = async () => {
+      if (Date.now() - heardAt > ARRIVALS_OLD_MS) setBoard((was) => (was?.list ? null : was));
       try {
         const data = await getJSON(`/api/arrivals?stop=${encodeURIComponent(code)}${pub ? '&public=1' : ''}&stopped=1`);
         if (gone) return;
         const list = data.available ? data.board : [];
+        heardAt = Date.now();
         setBoard(list.length ? { list } : { text: data.available ? t('No buses due') : t('No times right now') });
       } catch (err) {
         if (gone || err.message === 'signed out') return;
-        setBoard({ text: navigator.onLine ? t('No times right now') : t('Live times need a connection.') });
+        setBoard({
+          text: navigator.onLine ? t("Couldn't load the times. Trying again.") : t('Live times need a connection.'),
+          isLost: true,
+        });
       }
       again();
     };
