@@ -38,8 +38,8 @@ PORT=8790 STUB_HOURS=real STUB_NOW=2026-10-07T13:30:00Z CLASS_IN_MIN=20 node app
 | `STUB_ADMIN=empty` | Empty dashboard instead of sample data. Open `/admin/` with token `dev`. |
 
 Fake NUSMods modules have a Monday lab, Tuesday online tutorial, Wednesday
-lecture (at Duke-NUS for GMS modules) and Thursday hybrid seminar. Try `XX9999` for a missing module or
-`DOWN1000` for a 502. Public buses include both live and timetable rows.
+lecture (at Duke-NUS for GMS modules) and Thursday hybrid seminar. Try `XX9999` for a missing module,
+`DOWN1000` for a 502 or `BIG1000=WS:1` for more classes than a profile holds. Public buses include both live and timetable rows.
 
 **External calls.** If `.private/fcm-service-account.json` exists, Android
 pushes can reach real devices. Web Push uses a fresh key on each run.
@@ -64,6 +64,7 @@ cached answers and feed gates.
 | POST | `freeze`, `thaw`, `skip?min=N` | Hold, resume or advance time |
 | POST | `at?t=<ISO>`, `hours?real=1`, `reset` | Set time, use real hours, or restore startup clock and hours and any `TEST…` code that was used |
 | POST | `class?in=N` | Move the test class |
+| POST | `nusmods?moved=1` | Move the fake modules' lab to Friday, as if NUSMods changed after a preview. `moved=0` or `reset` puts it back. |
 | POST | `timelapse?minutes=N` | Name the stub's service date for the recorder, then advance and record fake buses. Count its calls with `feeds`. |
 | GET | `session` | Sign the browser in as the test rider and open the app |
 | POST | `session` | Create a test session for a debug client. Keep its token private. |

@@ -901,6 +901,103 @@ export function components(): Record<string, unknown> {
           },
         ],
       },
+      ImportPreview: {
+        type: 'object',
+        description: 'What importing a link would do to the saved timetable, worded for the rider. Nothing has been saved.',
+        required: ['review', 'needsConfirmation', 'title', 'action', 'term', 'groups'],
+        properties: {
+          review: {
+            type: 'string',
+            pattern: '^[0-9a-f]{24}(\\.[0-9a-f]{24}){2}$',
+            description:
+              'Stands for this link, what NUSMods answered and the timetable it was compared with. Send it unchanged to POST /api/me/import/apply.',
+          },
+          needsConfirmation: {
+            type: 'boolean',
+            description:
+              'Ask the rider before applying. True when a saved class would be removed or changed, or when the import is incomplete: a module or class NUSMods does not have, or a class that cannot be saved. False when every class in the link is accounted for and classes are only added. A class that needs a stop, is online or is outside the shuttle network is reported in its own group, so it is accounted for and does not make an import incomplete.',
+          },
+          title: { type: 'string', description: 'The heading of the confirmation.' },
+          action: { type: 'string', description: 'The label of the button that applies it.' },
+          term: { type: 'string', description: 'The semester the classes were read for, in words.' },
+          groups: {
+            type: 'array',
+            description:
+              'In the order to show them, without empty ones. A saved or imported class is in one group only. Classes are counted, not modules, except in `missing`.',
+            items: {
+              type: 'object',
+              required: ['kind', 'count', 'title', 'text', 'classes'],
+              properties: {
+                kind: {
+                  type: 'string',
+                  enum: [
+                    'missing',
+                    'notFound',
+                    'dropped',
+                    'removed',
+                    'changed',
+                    'added',
+                    'needsStop',
+                    'online',
+                    'outsideNetwork',
+                    'kept',
+                    'manual',
+                  ],
+                  description:
+                    '`missing`: modules NUSMods has no classes for that semester. `notFound`: classes in the link that NUSMods does not list. `dropped`: classes that cannot be saved, saved ones included: over a profile limit, or with teaching weeks the profile cannot hold. `removed`: saved classes the link does not have, all of them when it is for another semester. `changed`: saved classes that move or change, by hand ones included when their end time follows the lesson. `needsStop`: every class still to be given a stop, new or saved. `online`: online or without a venue. `kept`: imported classes that stay as they are, with their chosen stops and skips. `manual`: classes added by hand that stay as they are.',
+                },
+                count: { type: 'integer', minimum: 1 },
+                title: { type: 'string' },
+                text: { type: ['string', 'null'], description: 'A line under the title, such as the modules concerned.' },
+                classes: {
+                  type: 'array',
+                  description: 'The classes counted. Empty for the groups that are only counted or named in `text`.',
+                  items: {
+                    type: 'object',
+                    required: ['name', 'when', 'where'],
+                    properties: {
+                      name: { type: 'string' },
+                      when: { type: 'string' },
+                      where: { type: ['string', 'null'], description: 'The venue, with the stop if the rider chose it.' },
+                      note: { type: 'string', description: 'What it was before a change, or that it is skipped.' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        example: {
+          review: '0f3a5c7e9b1d2f4a6c8e0b1d.1b2c3d4e5f60718293a4b5c6.a1b2c3d4e5f6a7b8c9d0e1f2',
+          needsConfirmation: true,
+          title: 'Replace imported classes?',
+          action: 'Replace',
+          term: 'Sem 1 2026/27',
+          groups: [
+            {
+              kind: 'missing',
+              count: 1,
+              title: '1 module not found',
+              text: 'XX9999 has no classes in Sem 1 2026/27',
+              classes: [],
+            },
+            {
+              kind: 'removed',
+              count: 1,
+              title: 'Remove 1 class',
+              text: 'MA2001',
+              classes: [{ name: 'MA2001', when: 'Wed 09:00–11:00', where: 'LT19' }],
+            },
+            {
+              kind: 'kept',
+              count: 1,
+              title: 'Keep 1 class',
+              text: 'CS1010S',
+              classes: [{ name: 'CS1010S', when: 'Mon 10:00–12:00', where: 'COM3-0120' }],
+            },
+          ],
+        },
+      },
       Unresolved: {
         type: 'object',
         description: 'A class whose venue matched no nearby stop.',
@@ -1831,6 +1928,10 @@ export function components(): Record<string, unknown> {
             description: 'On a refused search, the requested favourite keys that no longer exist.',
           },
           update: { type: 'boolean', description: 'True with a 426: the app must be updated before it is served again.' },
+          preview: {
+            $ref: '#/components/schemas/ImportPreview',
+            description: 'With a 409 from POST /api/me/import/apply: what the link would do now, to review again.',
+          },
           otherAccount: {
             type: 'boolean',
             description: 'True with a 412 about `x-terminus-account`: the request is not for the account this session is signed in to.',

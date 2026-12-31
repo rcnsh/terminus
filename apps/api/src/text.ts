@@ -13,3 +13,8 @@ export function fromStored(json: string): unknown {
   const value: unknown = JSON.parse(json);
   return /\\ud[89a-f]/i.test(json) ? wellFormed(value) : value;
 }
+
+// oxlint-disable-next-line no-control-regex
+const GAPS = /[\s\x00-\x1f\x7f]+/g;
+
+export const oneLine = (text: string): string => wholeText(text).replace(GAPS, ' ').trim();
