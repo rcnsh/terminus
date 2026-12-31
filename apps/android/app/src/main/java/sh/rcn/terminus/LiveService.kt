@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import kotlinx.coroutines.CoroutineScope
@@ -145,6 +146,8 @@ class LiveService : Service() {
         private val showing = Any()
         val TRIP_PHASES = setOf("due", "heading", "waiting", "riding", "missed")
 
+        internal fun staysOnSwipe(sdk: Int = Build.VERSION.SDK_INT) = sdk != Build.VERSION_CODES.TIRAMISU
+
         internal fun mayStart(ctx: Context): Boolean {
             val store = Store(ctx)
             if (!store.liveUpdates || !store.paired || !LeaveAlerts.canNotify(ctx, CHANNEL)) return false
@@ -248,7 +251,7 @@ class LiveService : Service() {
             val b =
                 Notification.Builder(ctx, CHANNEL)
                     .setSmallIcon(Icon.createWithResource(ctx, R.drawable.ic_bus))
-                    .setOngoing(true)
+                    .setOngoing(staysOnSwipe())
                     .setOnlyAlertOnce(true)
                     .setContentIntent(open)
                     .setCategory(Notification.CATEGORY_STATUS)

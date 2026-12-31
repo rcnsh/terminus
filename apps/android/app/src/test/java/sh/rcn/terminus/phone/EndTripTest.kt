@@ -135,6 +135,12 @@ class EndTripTest {
         assertTrue(starts())
     }
 
+    @Test
+    fun android13IsNotToldToRefuseASwipe() {
+        assertFalse(LiveService.staysOnSwipe(33))
+        for (sdk in listOf(31, 32, 34, 37)) assertTrue("$sdk", LiveService.staysOnSwipe(sdk))
+    }
+
     private companion object {
         const val TODAY = "2026-08-27/4:600:UTOWN"
         const val NEXT = "2026-08-27/4:840:COM3"
