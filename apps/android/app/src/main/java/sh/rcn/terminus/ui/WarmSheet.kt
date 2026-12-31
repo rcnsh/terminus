@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal class WarmSheetState {
@@ -87,7 +88,12 @@ internal fun BehindSheet(sheet: WarmSheetState, active: Boolean, page: @Composab
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun <T : Any> WarmSheet(sheet: WarmSheetState, current: T, busy: Boolean, content: @Composable (T, close: () -> Boolean) -> Unit) {
+internal fun <T : Any> WarmSheet(
+    sheet: WarmSheetState,
+    current: T,
+    busy: Boolean,
+    content: @Composable (T, close: (Long) -> Boolean) -> Unit,
+) {
     var closing by remember { mutableStateOf<T?>(null) }
     val shown = closing ?: current
     val latest = rememberUpdatedState(current)
@@ -104,14 +110,15 @@ internal fun <T : Any> WarmSheet(sheet: WarmSheetState, current: T, busy: Boolea
         }
     }
     SideEffect { sheet.modal = visible }
-    val close: () -> Boolean =
+    val close: (Long) -> Boolean =
         remember(sheet, drawer, scope) {
-            {
-                if (closing != null || !sheet.modal) false
+            { holdMs ->
+                if (closing != null || !sheet.modal || drawer.targetValue == SheetValue.Hidden) false
                 else {
                     closing = latest.value
                     scope.launch {
                         try {
+                            delay(holdMs)
                             drawer.hide()
                         } finally {
                             closing = null
@@ -141,20 +148,20 @@ internal fun <T : Any> WarmSheet(sheet: WarmSheetState, current: T, busy: Boolea
     }
     val shade = animateFloatAsState(if (opening) 0.32f else 0f, label = "sheet scrim")
     if (visible) {
-        BackHandler { close() }
+        BackHandler { close(0L) }
         Box(
             Modifier.fillMaxSize()
                 .drawBehind { drawRect(colors.scrim, alpha = shade.value) }
                 .clearAndSetSemantics {}
                 .focusProperties { canFocus = false }
-                .clickable(interactionSource = null, indication = null, role = Role.Button) { close() }
+                .clickable(interactionSource = null, indication = null, role = Role.Button) { close(0L) }
         )
     }
     Box(
         Modifier.fillMaxSize()
             .statusBarsPadding()
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
-            .onKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyUp && close() }
+            .onKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyUp && close(0L) }
             .focusRequester(inside)
             .focusProperties {
                 canFocus = false

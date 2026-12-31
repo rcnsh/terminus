@@ -21,9 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import sh.rcn.terminus.Locator
 import sh.rcn.terminus.R
+import sh.rcn.terminus.terminusPrefs
+
+private const val LOCATION_BLOCKED = "location_blocked"
 
 internal class LocationAsk(
     val allowed: Boolean,
@@ -40,6 +44,12 @@ internal data class LocationDialog(
     val unanswered: Boolean = false,
     val blocked: Boolean = false,
 ) {
+    val confirmedBlocked: Boolean
+        get() = blocked && (!shown || rationaleBefore)
+
+    fun rechecked(allowed: Boolean, rationale: Boolean, known: Boolean): LocationDialog =
+        if (asking) this else copy(blocked = !allowed && !rationale && (known || (blocked && !confirmedBlocked)))
+
     fun asked(rationale: Boolean) = copy(asking = true, rationaleBefore = rationale, shown = false)
 
     fun paused() = if (asking) copy(shown = true) else this
@@ -64,15 +74,24 @@ internal data class LocationDialog(
 @Composable
 internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): LocationAsk {
     val ctx = LocalContext.current
+    val prefs = remember(ctx) { terminusPrefs(ctx) }
     val answered by rememberUpdatedState(onAnswered)
     var allowed by remember { mutableStateOf(Locator.hasForeground(ctx)) }
     var dialog by rememberSaveable(stateSaver = LocationDialog.Saver) { mutableStateOf(LocationDialog()) }
     val activity = ctx as? android.app.Activity
     val rationale = { activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true }
+    val recheck = {
+        allowed = Locator.hasForeground(ctx)
+        val known = prefs.getBoolean(LOCATION_BLOCKED, false)
+        val explain = rationale()
+        if (known && (allowed || explain)) prefs.edit { remove(LOCATION_BLOCKED) }
+        dialog = dialog.rechecked(allowed, explain, known)
+    }
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             allowed = Locator.hasForeground(ctx)
             dialog = dialog.answered(allowed, rationale())
+            prefs.edit { putBoolean(LOCATION_BLOCKED, dialog.confirmedBlocked) }
             answered(allowed)
         }
     LifecycleResumeEffect(Unit) { onPauseOrDispose { dialog = dialog.paused() } }
@@ -84,7 +103,7 @@ internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): Locati
             launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         },
         openSettings = { ctx.openAppSettings() },
-        recheck = { allowed = Locator.hasForeground(ctx) },
+        recheck = recheck,
     )
 }
 

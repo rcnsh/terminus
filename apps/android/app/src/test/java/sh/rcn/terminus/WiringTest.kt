@@ -174,17 +174,20 @@ class WiringTest {
     @Test
     fun aTappedBusShowsAsChosenBeforeTheSheetCloses() {
         val sheet = source("ui/BusComparison")
-        val pick = sheet.substringAfter("val pick = { row: BusRow ->").substringBefore("\n    }\n")
-        assertEquals(
-            listOf("picked = row", "scope.launch {", "delay(PICK_SHOWN_MS)", "if (!send(row)) picked = null", "}"),
-            pick.trim().lines().map { it.trim() },
-        )
+        assertTrue("&& choose(row)) picked = row" in sheet)
+        assertTrue("panel.offer === shown && close(hold)" in sheet)
+        assertTrue("if (trip != null) vm.choose(trip, row)" in sheet)
+        val drawer = source("ui/WarmSheet")
+        assertTrue("if (closing != null || !sheet.modal" in drawer)
+        assertTrue("delay(holdMs)\n                            drawer.hide()" in drawer)
         assertTrue("selected = row.marked(picked)," in sheet)
         assertTrue("row.marked(picked),\n            if (row.selected) leave else row.journey.leave," in sheet)
     }
 
     @Test
     fun nowOffersLocationUntilItIsAllowed() {
+        assertFalse("location.ask()" in source("ui/NearbyScreen"))
+        assertTrue("TextButton(onClick = location.ask)" in source("ui/LocationAsk"))
         val now = source("ui/MainScreen")
         assertTrue("val location = rememberLocationAsk { vm.load() }" in now)
         assertTrue("location.recheck()\n            whileCardShows(" in now)

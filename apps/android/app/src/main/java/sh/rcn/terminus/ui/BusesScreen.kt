@@ -297,7 +297,7 @@ private fun Home(
     state: BusesUi,
     vm: BusesViewModel,
     main: MainViewModel,
-    location: LocationAsk?,
+    location: LocationAsk,
     nearbyActive: Boolean,
     query: String,
     onQuery: (String) -> Unit,

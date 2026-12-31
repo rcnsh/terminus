@@ -38,8 +38,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -63,7 +61,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Compare
 import sh.rcn.terminus.NextAnswer
@@ -95,8 +92,9 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
         panel.offer?.let { offer ->
             key(generation, offer.compare.trip, offer.answer.destLabel, offer.answer.classAtMs) {
                 WarmSheet(panel.sheet, offer, offer.busy) { shown, close ->
-                    ComparisonContent(shown, panel.sheet.modal, close) { row ->
-                        val trip = shown.compare.trip?.takeIf { !shown.busy && panel.offer === shown && close() }
+                    ComparisonContent(shown, panel.sheet.modal, { close(0L) }) { row ->
+                        val hold = if (row == null) 0L else PICK_SHOWN_MS
+                        val trip = shown.compare.trip?.takeIf { !shown.busy && panel.offer === shown && close(hold) }
                         if (trip != null) vm.choose(trip, row)
                         trip != null
                     }
@@ -158,17 +156,8 @@ internal fun BusComparison(answer: NextAnswer, busy: Boolean, turn: Int = 0) {
 @OptIn(ExperimentalMaterial3Api::class)
 private fun ComparisonContent(offer: Offer, open: Boolean, close: () -> Boolean, choose: (BusRow?) -> Boolean) {
     val (answer, compare, leave, busy) = offer
-    val scope = rememberCoroutineScope()
-    val send by rememberUpdatedState(choose)
     var picked by remember { mutableStateOf<BusRow?>(null) }
     LaunchedEffect(open) { if (!open) picked = null }
-    val pick = { row: BusRow ->
-        picked = row
-        scope.launch {
-            delay(PICK_SHOWN_MS)
-            if (!send(row)) picked = null
-        }
-    }
     val rows = compare.rows
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (rows.indexOfFirst { it.selected } - 2).coerceAtLeast(0))
@@ -240,7 +229,8 @@ private fun ComparisonContent(offer: Offer, open: Boolean, close: () -> Boolean,
                 enabled = picked == null && (row.selected || !busy),
                 role = Role.RadioButton,
                 onClick = {
-                    if (row.selected) close() else if (row.leaveAtMs != null && ServerClock.now() < row.leaveAtMs) pick(row)
+                    if (row.selected) close()
+                    else if (row.leaveAtMs != null && ServerClock.now() < row.leaveAtMs && choose(row)) picked = row
                 },
             ),
         )

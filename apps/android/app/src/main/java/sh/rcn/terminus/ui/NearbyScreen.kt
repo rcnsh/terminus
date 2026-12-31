@@ -13,10 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,33 +36,13 @@ import sh.rcn.terminus.Waits
 import sh.rcn.terminus.widget.clock
 
 @Composable
-internal fun rememberNearbyLocation(vm: MainViewModel, active: Boolean): LocationAsk? {
-    val ctx = LocalContext.current
-    var asked by rememberSaveable { mutableStateOf(false) }
-    var waiting by rememberSaveable { mutableStateOf(false) }
-    val location = rememberLocationAsk {
-        if (active && !waiting) vm.loadNearby(restart = true)
-        waiting = false
-    }
-    if (active) {
-        LaunchedEffect(Unit) {
-            if (!asked && !Locator.hasForeground(ctx)) {
-                waiting = true
-                location.ask()
-            }
-            asked = true
-        }
-    }
-    return location.takeUnless { waiting || !asked }
+internal fun rememberNearbyLocation(vm: MainViewModel, active: Boolean): LocationAsk = rememberLocationAsk { allowed ->
+    if (active && allowed) vm.loadNearby(restart = true)
 }
 
 @Composable
-internal fun NearbyBoards(state: UiState, vm: MainViewModel, location: LocationAsk?, act: NearbyActions, chosen: String?, active: Boolean) {
+internal fun NearbyBoards(state: UiState, vm: MainViewModel, location: LocationAsk, act: NearbyActions, chosen: String?, active: Boolean) {
     val ctx = LocalContext.current
-    if (location == null) {
-        NearbyList(null, true, act, chosen)
-        return
-    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     if (active) {
         DisposableEffect(vm) {
