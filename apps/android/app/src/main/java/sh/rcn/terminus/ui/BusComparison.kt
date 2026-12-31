@@ -92,7 +92,7 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
     val link by vm.link.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalComparison provides panel) { BehindSheet(panel.sheet, active, content) }
-    WhenSaved(choice) { panel.sheet.close() }
+    LaunchedEffect(panel) { panel.choice.eachSaved { panel.sheet.close() } }
     WhenClosed(panel.sheet.modal, vm::forgetChoice)
     if (active)
         panel.offer?.let { offer ->
@@ -111,12 +111,11 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
         }
 }
 
-@Composable
-private fun WhenSaved(choice: BusChoice?, then: () -> Unit) {
-    var sending by remember { mutableStateOf(false) }
-    LaunchedEffect(choice) {
-        if (sending && choice == null) then()
-        sending = choice?.sending == true
+internal suspend fun StateFlow<BusChoice?>.eachSaved(then: () -> Unit) {
+    var sending = false
+    collect {
+        if (sending && it == null) then()
+        sending = it?.sending == true
     }
 }
 

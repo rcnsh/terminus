@@ -1,6 +1,9 @@
 package sh.rcn.terminus.phone
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -15,6 +18,7 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.ui.BusChoice
 import sh.rcn.terminus.ui.Link
 import sh.rcn.terminus.ui.SavedTimes
+import sh.rcn.terminus.ui.eachSaved
 
 class BusChoiceTest {
     private val p = RealPhone()
@@ -89,6 +93,21 @@ class BusChoiceTest {
         assertFalse(p.vm.sending.value)
         assertEquals(bus.to, compare.shown.to)
         assertTrue("a choice the server answered is not read back", p.cards().isEmpty())
+    }
+
+    @Test
+    fun theSheetClosesOnlyForAChoiceTheServerSaved() {
+        var closed = 0
+        val sheet = CoroutineScope(Dispatchers.Unconfined).launch { p.vm.choice.eachSaved { closed++ } }
+        taps(rows.first()).gets(Reply(409, """{"error":"That bus has gone"}"""))
+        p.vm.forgetChoice()
+        assertEquals("a refused choice leaves it open", 0, closed)
+        val bus = rows.first()
+        val step = taps(bus)
+        assertEquals("a choice still being saved leaves it open", 0, closed)
+        step.says(card(bus.to))
+        assertEquals(1, closed)
+        sheet.cancel()
     }
 
     @Test
