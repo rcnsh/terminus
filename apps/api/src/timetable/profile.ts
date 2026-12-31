@@ -507,24 +507,27 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
     keep(u);
   }
   const choices: VenueChoice[] = [];
+  const refused: Unresolved[] = [];
+  const combined = ([first, ...rest]: Unresolved[]): VenueChoice => {
+    const row = { ...first };
+    for (const other of rest) row.weeks = combineWeeks(row.weeks, other.weeks);
+    return row;
+  };
   for (const [key, group] of groups) {
-    const row: VenueChoice = { ...group[0] };
-    for (const other of group.slice(1)) row.weeks = combineWeeks(row.weeks, other.weeks);
-    if (skipped.has(key)) {
-      choices.push({ ...row, skipped: true });
-      continue;
-    }
     const placed = group.flatMap((u) => {
-      const saved = placement(previous, u);
+      const saved = skipped.has(key) ? undefined : placement(previous, u);
       return saved ? [{ ...saved, weeks: u.weeks }] : [];
     });
-    if (placed.length !== group.length) choices.push(row);
-    else if (placed.every((c) => c.to === placed[0].to && c.chosenStop === placed[0].chosenStop))
-      trips.push({ ...placed[0], weeks: row.weeks });
+    if (placed.length !== group.length) {
+      const readable = group.filter((u) => venueChoices([u]) !== null);
+      refused.push(...group.filter((u) => !readable.includes(u)));
+      if (readable.length) choices.push({ ...combined(readable), ...(skipped.has(key) ? { skipped: true } : {}) });
+    } else if (placed.every((c) => c.to === placed[0].to && c.chosenStop === placed[0].chosenStop))
+      trips.push({ ...placed[0], weeks: combined(group).weeks });
     else trips.push(...placed);
   }
   trips.sort((a, b) => a.day - b.day || a.arriveByMin - b.arriveByMin || a.to.localeCompare(b.to));
-  return { trips, manual, choices };
+  return { trips, manual, choices, refused };
 }
 
 function atChosenStop(trip: TimetableClass): TimetableClass {

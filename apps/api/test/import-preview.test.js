@@ -5,7 +5,8 @@ import { installGlobals, makeDurableObjects, makeEnv, makeFetch } from './_stubs
 import { makeD1 } from './_d1.mjs';
 import { cookieFor, phoneOn, send, userOf } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
-import { PROFILE_LIMITS } from '../src/timetable/profile.ts';
+import { importPreview } from '../src/accounts/importing.ts';
+import { DEFAULT_PROFILE, PROFILE_LIMITS } from '../src/timetable/profile.ts';
 
 const WEEKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 const row = (lessonType, day, startTime, venue, more = {}) => ({
@@ -254,6 +255,20 @@ test('changed classes say what they were, and need confirmation', async () => {
   });
 });
 
+test('a change of teaching weeks is said beside a new time, room or need for a stop', async () => {
+  const w = await fourEntries();
+  const noteFor = async (day, venue, kind) => {
+    w.modules.CS1010S = mod([row('Laboratory', day, '1000', venue, { weeks: [1, 3] })]);
+    return group(await w.preview(OLD), kind).classes[0].note;
+  };
+  const both = 'Was Mon 10:00–12:00 · COM3-0120, in different weeks';
+  assert.equal(await noteFor('Monday', 'LT19', 'changed'), both);
+  assert.equal(await noteFor('Tuesday', 'COM3-0120', 'changed'), both);
+  assert.equal(await noteFor('Monday', 'NOWHERE', 'needsStop'), both);
+  await w.edit(() => ({ lang: 'zh' }));
+  assert.equal(await noteFor('Monday', 'LT19', 'changed'), '原为周一 10:00–12:00 · COM3-0120，上课周次不同');
+});
+
 test('a class that moves to a room without a stop is asked about once, under the stops to choose', async () => {
   const w = await fourEntries();
   w.modules.CS1010S = mod([row('Laboratory', 'Monday', '1000', 'NOWHERE')]);
@@ -317,6 +332,28 @@ test('a timetable edited on another device after the preview is not overwritten,
   assert.equal(group(stale.preview, 'manual').count, 2);
   const done = await w.apply(PDF, stale.preview.review);
   assert.deepEqual([done.status, done.profile.manual.length], [200, 2]);
+});
+
+test('a class skipped on another device after the preview stops the import', async () => {
+  const w = await world();
+  await w.import('CS1010S=LAB:1,SEM:1');
+  const p = await w.preview('CS1010S=SEM:1');
+  await w.edit((profile) => ({ unresolved: profile.unresolved.map((u) => ({ ...u, skipped: true })) }));
+  const before = w.stored();
+  const stale = await w.apply('CS1010S=SEM:1', p.review);
+  assert.equal(stale.status, 409);
+  assert.match(stale.error, /^your timetable changed/);
+  assert.deepEqual(w.stored(), before);
+});
+
+test('a plan that loses a skip asks, and does not call the class kept', async () => {
+  const term = { acadYear: '2026/2027', semester: 1 };
+  const seminar = { module: 'CS1010S', venue: 'E-Hybrid_B', day: 4, arriveByMin: 660, endMin: 780 };
+  const result = { trips: [], unresolved: [seminar], term, missing: [], notFound: [], failed: [], online: 0, outsideNetwork: 0 };
+  const profile = { ...DEFAULT_PROFILE, term, unresolved: [{ ...seminar, skipped: true }] };
+  const p = await importPreview({ profile, result, next: { ...profile, unresolved: [seminar] }, dropped: [] }, false);
+  assert.deepEqual([p.needsConfirmation, kinds(p)], [true, ['needsStop 1']]);
+  assert.equal(group(p, 'needsStop').classes[0].note, 'Now needs a stop');
 });
 
 test('NUSMods answering differently after the preview saves nothing', async () => {
@@ -481,6 +518,32 @@ test('classes over the limit are listed, saved ones are not listed twice, and ap
   assert.equal(profile.trips.length, PROFILE_LIMITS.trips);
 });
 
+test('a class with teaching weeks the profile cannot hold is reported, and takes no other class with it', async () => {
+  const w = await world();
+  const odd = { weeks: { start: '2026-08-13', end: '2026-11-12', weekInterval: 12 } };
+  const seminar = (day, venue, more) => row('Seminar-Style Module Class', day, '1000', venue, more);
+  w.modules.MA2001 = mod([seminar('Tuesday', 'E-Hybrid_A')]);
+  w.modules.PC1101 = mod([seminar('Thursday', 'E-Hybrid_B', odd)]);
+  w.modules.FE5214 = mod([seminar('Friday', 'E-Hybrid_C', { weeks: [1, 3] }), seminar('Friday', 'E-Hybrid_C', odd)]);
+  const query = 'CS1010S=LAB:1&MA2001=SEM:1&PC1101=SEM:1&FE5214=SEM:1';
+  const p = await w.preview(query);
+  assert.deepEqual([p.needsConfirmation, p.title], [true, 'Import an incomplete timetable?']);
+  assert.deepEqual(kinds(p), ['dropped 2', 'added 1', 'needsStop 2']);
+  assert.deepEqual([group(p, 'dropped').title, group(p, 'dropped').text], ['2 classes cannot be saved', 'PC1101 and FE5214']);
+  const done = await w.apply(query, p.review);
+  const read = await (await send(w.env, '/api/me/profile', { cookie: w.cookie })).json();
+  assert.deepEqual(
+    read.unresolved.map((u) => [u.module, u.weeks]),
+    [
+      ['MA2001', WEEKS],
+      ['FE5214', [1, 3]],
+    ],
+  );
+  assert.deepEqual([done.unresolved, done.profile], [read.unresolved, read]);
+  assert.equal((await w.apply(query, p.review)).alreadyApplied, true);
+  assert.equal((await w.call('/api/me/import', { share: LINK(query) })).dropped, 2);
+});
+
 test('an import that would take the profile over its size is refused at the preview', async () => {
   const w = await world();
   const full = Array.from({ length: 63 }, (_, i) => ({ ...MEETING, arriveByMin: 600 + i, label: '课'.repeat(58) }));
@@ -506,6 +569,8 @@ test('in Chinese, with the account’s language and clock over the request’s',
     ],
   );
   assert.match(group(p, 'kept').classes[0].when, /^周一 .*10:00/);
+  const long = await w.preview('GEA1000=LEC:1&XX9999=LEC:1&XX9998=LEC:1&XX9997=LEC:1');
+  assert.equal(group(long, 'missing').text, 'XX9999、XX9998 和 XX9997 在 2026/27 第 1 学期没有课');
   await w.edit(() => ({ manual: [] }));
   const stale = await w.apply(PDF, p.review);
   assert.match(stale.error, /^你查看这次导入后/);

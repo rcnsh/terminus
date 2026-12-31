@@ -1418,7 +1418,7 @@ export function paths(): Record<string, unknown> {
                   type: 'integer',
                   minimum: 1,
                   description:
-                    'Classes beyond `limits.trips` across matched and unresolved lessons, or unresolved lessons left out to fit the profile size limit. Matched classes take priority.',
+                    'Classes beyond `limits.trips` across matched and unresolved lessons, or unresolved lessons left out to fit the profile size limit or because the profile cannot hold their teaching weeks. Matched classes take priority.',
                 },
               },
             }),

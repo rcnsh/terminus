@@ -4,7 +4,7 @@ import { landmark } from '../answer/landmarks.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { clockMin } from '../clock.ts';
 import { shortDigest } from '../http.ts';
-import { m } from '../i18n.ts';
+import { listOf, m } from '../i18n.ts';
 import { oneLine, wholeText } from '../text.ts';
 import { termName } from '../timetable/calendar.ts';
 import type { ImportResult, TimetableClass } from '../timetable/nusmods.ts';
@@ -23,7 +23,7 @@ const encoder = new TextEncoder();
 const bytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
 
 export function planImport(profile: Profile, result: ImportResult, share: string): ImportPlan {
-  const { trips, manual, choices } = importedLessons(profile, result);
+  const { trips, manual, choices, refused } = importedLessons(profile, result);
   const next: Profile = {
     ...profile,
     trips: trips.slice(0, PROFILE_LIMITS.trips),
@@ -53,7 +53,8 @@ export function planImport(profile: Profile, result: ImportResult, share: string
     if (!next.unresolved.length && !next.trips.length) throw new ProfileTooBig();
   }
   if (bytes(next) > PROFILE_LIMITS.bytes) throw new ProfileTooBig();
-  return { profile, result, next, dropped: [...trips.slice(next.trips.length), ...choices.slice(next.unresolved.length)] };
+  const dropped = [...trips.slice(next.trips.length), ...choices.slice(next.unresolved.length), ...refused];
+  return { profile, result, next, dropped };
 }
 
 const asSaved = (profile: Profile): Profile => readProfile(JSON.parse(JSON.stringify(profile)), GRAPH);
@@ -188,7 +189,7 @@ export interface ImportPreview {
 function listed(names: string[]): string {
   const unique = [...new Set(names)];
   const last = unique.pop() ?? '';
-  return unique.length ? m().listAnd(unique.join(', '), last) : last;
+  return unique.length ? m().listAnd(listOf(unique), last) : last;
 }
 
 export async function importPreview(plan: ImportPlan, clientH12: boolean): Promise<ImportPreview> {
@@ -206,11 +207,16 @@ export async function importPreview(plan: ImportPlan, clientH12: boolean): Promi
     if (!row.venue) return stopName(row.to);
     return row.chosen ? `${row.venue} · ${stopName(row.to)}` : row.venue;
   };
-  const noteFor = ({ row, was }: Change): string | null => {
-    if (!was || isSame(row, was)) return row.skipped ? m().importSkipped : null;
+  const changeOf = (row: Row, was: Row): string | null => {
     if (when(row) !== when(was) || where(row) !== where(was)) return m().importWas([when(was), where(was)].filter(Boolean).join(' · '));
     if (needsStop(row) !== needsStop(was)) return needsStop(row) ? m().importNowNeedsStop : m().importNowHasStop;
-    return row.weeks === was.weeks ? m().importWas(was.label) : m().importOtherWeeks;
+    return row.label === was.label ? null : m().importWas(was.label);
+  };
+  const noteFor = ({ row, was }: Change): string | null => {
+    if (!was || isSame(row, was)) return row.skipped ? m().importSkipped : null;
+    const change = changeOf(row, was);
+    if (row.weeks === was.weeks) return change;
+    return change ? m().importAndOtherWeeks(change) : m().importOtherWeeks;
   };
   const classOf = (change: Change): ImportClass => {
     const note = noteFor(change);

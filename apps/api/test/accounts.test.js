@@ -1878,7 +1878,7 @@ test('import: conflicting manual and imported stops cannot claim the same change
   const saved = { term, manual: [row], trips: [{ ...row, to: 'KV', chosenStop: true }], unresolved: [] };
   const unresolved = [{ ...base, module: 'CS2030', endMin: 780 }];
   const result = importedLessons(saved, { term, trips: [], unresolved });
-  assert.deepEqual(result, { manual: [row], trips: [], choices: unresolved });
+  assert.deepEqual(result, { manual: [row], trips: [], choices: unresolved, refused: [] });
 });
 
 test('import: a skip between two ambiguous placements survives a profile reload', () => {
