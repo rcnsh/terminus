@@ -94,7 +94,15 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(app.steppers["home.walk"].waitForExistence(timeout: 5))
     }
 
+    private func continueAfterImport(_ app: XCUIApplication) {
+        XCTAssertTrue(app.descendants(matching: .any)["classes.week"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["classes.summary"].exists)
+        app.buttons["setup.next"].tap()
+        XCTAssertTrue(app.staticTexts["classes.summary"].waitForExistence(timeout: 5))
+    }
+
     func testStartThroughSetup() {
+        stubPost("/__stub/at?t=2026-10-09T01:26:00Z")
         let app = XCUIApplication.terminus(lang: "en", theme: "light")
         app.launch()
         start(app)
@@ -120,7 +128,7 @@ final class OnboardingUITests: XCTestCase {
         link.tap()
         link.typeText("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1&FE5214=SEM:1&GMS1000=LEC:1")
         app.buttons["setup.next"].tap()
-        XCTAssertTrue(app.staticTexts["classes.summary"].waitForExistence(timeout: 15))
+        continueAfterImport(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
         XCTAssertTrue(
             app.buttons["alerts.notify"].waitForExistence(timeout: 5) || app.descendants(matching: .any)["alerts.notify.done"].exists)
@@ -194,7 +202,7 @@ final class OnboardingUITests: XCTestCase {
             link.tap()
             link.typeText("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1&XX9999=LEC:1")
             app.buttons["setup.next"].tap()
-            XCTAssertTrue(app.staticTexts["classes.summary"].waitForExistence(timeout: 15))
+            continueAfterImport(app)
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
             XCTAssertTrue(
                 app.buttons["alerts.notify"].waitForExistence(timeout: 5) || app.descendants(matching: .any)["alerts.notify.done"].exists)

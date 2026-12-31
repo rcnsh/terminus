@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,6 +92,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -388,7 +390,13 @@ private fun Home(
                     verticalAlignment = Alignment.Top,
                     key = { BusSection.entries[it].name },
                 ) { page ->
-                    Column(Modifier.column().heightIn(min = toScreenEnd).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                    Column(
+                        Modifier.column()
+                            .sectionScroll(scroll, sectionsTop)
+                            .heightIn(min = toScreenEnd)
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 24.dp)
+                    ) {
                         when (BusSection.entries[page]) {
                             BusSection.Nearby ->
                                 NearbyBoards(
@@ -425,6 +433,16 @@ private fun Home(
             }
             StatusStrip(phase, top, scroll)
         }
+    }
+}
+
+internal fun sectionOffset(scroll: Int, top: Int, height: Int, viewport: Int): Int =
+    (scroll - (top + height - viewport).coerceAtLeast(0)).coerceAtLeast(0)
+
+private fun Modifier.sectionScroll(scroll: ScrollState, top: Int): Modifier = layout { measurable, constraints ->
+    val page = measurable.measure(constraints)
+    layout(page.width, page.height) {
+        page.place(0, sectionOffset(scroll.value, top, page.height, scroll.viewportSize))
     }
 }
 

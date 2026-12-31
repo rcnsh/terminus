@@ -321,6 +321,7 @@ struct BusRows: View {
         let busy: Bool
         let choose: (StepTarget?, String) -> Void
         @State private var held: Compare?
+        @State private var closing: Compare?
         @Environment(\.dismiss) private var dismiss
 
         private func current(at now: Date) -> Compare? {
@@ -335,14 +336,11 @@ struct BusRows: View {
                     let live = current(at: now)
                     ScrollViewReader { scroller in
                         ScrollView {
-                            if let compare = live ?? held {
-                                BusRows(compare: compare, now: now, busy: busy || live == nil) { to in
-                                    guard let trip = compare.trip else { return }
+                            if let compare = closing ?? live ?? held {
+                                BusRows(compare: compare, now: now, busy: closing != nil || busy || live == nil) { to in
+                                    guard closing == nil, let trip = compare.trip else { return }
+                                    closing = compare
                                     choose(to, trip)
-                                    Task {
-                                        try? await Task.sleep(for: BusRows.pickShown)
-                                        dismiss()
-                                    }
                                 }
                                 #if os(iOS)
                                     .padding(.horizontal, 10)
@@ -355,8 +353,14 @@ struct BusRows: View {
                         }
                     }
                     .onChange(of: live, initial: true) { _, live in
+                        guard closing == nil else { return }
                         if let live { held = live } else { dismiss() }
                     }
+                }
+                .task(id: closing != nil) {
+                    guard closing != nil else { return }
+                    try? await Task.sleep(for: BusRows.pickShown)
+                    if !Task.isCancelled { dismiss() }
                 }
                 .navigationTitle(L("Compare buses"))
                 .navigationBarTitleDisplayMode(.inline)
