@@ -165,6 +165,13 @@ class WiringTest {
     }
 
     @Test
+    fun aSegmentShowsKeyboardFocusWithoutATouchRipple() {
+        val segment = source("ui/BusesScreen").substringAfter("private fun Modifier.segment(").substringBefore("\n}\n")
+        assertTrue("interactionSource = touches, indication = null" in segment)
+        assertTrue("if (focused) Modifier.border(" in segment)
+    }
+
+    @Test
     fun aTappedBusShowsAsChosenBeforeTheSheetCloses() {
         val sheet = source("ui/BusComparison")
         val pick = sheet.substringAfter("val pick = { row: BusRow ->").substringBefore("\n    }\n")

@@ -19,6 +19,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1108,10 +1110,16 @@ private fun Modifier.segments(): Modifier =
 private fun DrawScope.pill(color: Color, left: Float, right: Float) =
     drawRoundRect(color, Offset(left, 0f), Size(right - left, size.height), CornerRadius(10.dp.toPx()))
 
-private fun Modifier.segment(selected: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier =
-    clip(RoundedCornerShape(10.dp))
-        .selectable(selected = selected, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
+@Composable
+private fun Modifier.segment(selected: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier {
+    val touches = remember { MutableInteractionSource() }
+    val focused by touches.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    return clip(shape)
+        .selectable(selected = selected, interactionSource = touches, indication = null, role = Role.Tab, onClick = onClick)
+        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
         .padding(vertical = 9.dp, horizontal = side)
+}
 
 @Composable
 private fun SegmentText(text: String, on: Boolean, maxLines: Int) {
