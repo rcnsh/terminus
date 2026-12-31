@@ -292,10 +292,12 @@ function claimAdded() {
   if (owner && list.length && was?.tag !== owner.tag) keepAdded(list);
 }
 const favouriteNamed = (label) => places.get().find((p) => p.label.toLowerCase() === label.toLowerCase());
-function addPlace(to, label) {
+function addPlace(to, label, codes = []) {
+  if (favouriteNamed(label)) return;
   const list = added.get();
-  if (list.some((x) => x.to === to) || favouriteNamed(label)) return;
-  keepAdded([{ to, label }, ...list].slice(0, ADDED_MAX));
+  const rest = list.filter((x) => !codes.includes(x.to));
+  const next = rest.some((x) => x.to === to) ? rest : [{ to, label }, ...rest].slice(0, ADDED_MAX);
+  if (next.length !== list.length || next[0] !== list[0]) keepAdded(next);
 }
 const focusChosen = () => focusSoon(() => document.querySelector('.app-chips button[aria-pressed="true"]'));
 
@@ -515,7 +517,7 @@ function goSomewhere(d) {
   const ends = draft.get();
   const end = endOf(d);
   focusChosen();
-  if (end.kind === 'stop') addPlace(end.to, end.label);
+  if (end.kind === 'stop') addPlace(end.to, end.label, d.codes);
   choose(withEnds(end.kind === 'place' ? { kind: 'place', key: end.key } : end, ends));
 }
 

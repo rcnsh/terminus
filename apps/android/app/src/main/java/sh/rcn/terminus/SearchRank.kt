@@ -9,7 +9,13 @@ object SearchRank {
     private val GAPS = Regex("[$WS\\-_]+")
     private val WORDS = Regex("[$WS()·,/&-]+")
 
-    data class Key(val kind: String, val code: String, val label: String, val aliases: List<String> = emptyList())
+    data class Key(
+        val kind: String,
+        val code: String,
+        val label: String,
+        val aliases: List<String> = emptyList(),
+        val codes: List<String> = emptyList(),
+    )
 
     private fun kindRank(kind: String): Int = KINDS.indexOf(kind).let { if (it < 0) KINDS.size else it }
 
@@ -22,10 +28,10 @@ object SearchRank {
         if (q.isEmpty()) return -1
         val names = listOf(key.code.lowercase(), key.label.lowercase()) + key.aliases.map { it.lowercase() }
         val nq = norm(q)
-        val code = if (nq.isNotEmpty()) norm(key.code) else null
+        val codes = if (nq.isNotEmpty()) (listOf(key.code) + key.codes).map(::norm) else emptyList()
         return when {
-            names.any { it == q } || code == nq -> 0
-            names.any { it.startsWith(q) } || (code != null && code.startsWith(nq)) -> 1
+            names.any { it == q } || nq in codes -> 0
+            names.any { it.startsWith(q) } || codes.any { it.startsWith(nq) } -> 1
             names.any { n -> n.split(WORDS).any { it.isNotEmpty() && it.startsWith(q) } } -> 2
             names.any { it.contains(q) } -> 3
             else -> -1
@@ -44,6 +50,15 @@ object SearchRank {
             .sortedWith(compareBy({ it.third }, { kindRank(it.second.kind) }, { it.second.label.length }))
             .take(max)
             .map { it.first }
+    }
+
+    private val PLACES = setOf("landmark", "building", "room")
+    private const val SHORT_LIST = 3
+
+    fun <T> headed(ranked: List<T>, kind: (T) -> String): List<Pair<String, List<T>>> {
+        val places = ranked.map(kind).filter { it in PLACES }
+        val shared = places.size <= SHORT_LIST && places.distinct().size > 1
+        return ranked.groupBy { item -> kind(item).let { if (shared && it in PLACES) "places" else it } }.toList()
     }
 
     fun <T, K> grouped(ranked: List<T>, kind: (T) -> K): List<T> = ranked.groupBy(kind).values.flatten()
