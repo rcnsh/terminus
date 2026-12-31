@@ -796,8 +796,8 @@ test('setPushToken keeps the language an iPhone registered in, and forgets it wi
 test("setPushToken keeps an iPhone's clock; the Trip object's card takes 12-hour times from any iPhone, not the latest", async () => {
   const { env, db } = await setup([{}, {}]);
   const clock = (h) => db._db.prepare('SELECT push_h12 FROM sessions WHERE token_hash = ?').get(h).push_h12;
-  await setPushToken(db, 'h0', `apns:${HEX}`, 'en', null, null, null, true);
-  await setPushToken(db, 'h1', `apns:${HEX2}`, 'en', null, null, null, false);
+  await setPushToken(db, 'h0', `apns:${HEX}`, 'en', null, null, true);
+  await setPushToken(db, 'h1', `apns:${HEX2}`, 'en', null, null, false);
   assert.deepEqual([clock('h0'), clock('h1')], [1, 0]);
   const seen = (h, at) => db._db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(at, h);
   seen('h0', 10);

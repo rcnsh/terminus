@@ -198,11 +198,11 @@ gone. Review the fixture diff after intentional changes and run the
    an activity on one phone must not bring it back at the next wake
    or prevent another phone starting. The phone also registers every trip
    it `ended`, since a rider can end one before any wake has seen it.
+   Each list replaces that phone's last one, so an empty list clears it.
    With the next class at the same place, the first wake can find it
    arrived. An activity left from the trip before doesn't count as shown
    for it. If the rider goes back out, starts wait one wake, since the
    app that reported it may be starting its own.
-   Each list replaces that phone's last one, so an empty list clears it.
    Retry failed starts alone at the trip's later wakes.
 3. Deliver updates to the activity token with the live activity topic.
    Timestamps order them. Use priority 10 for the alarm's phase

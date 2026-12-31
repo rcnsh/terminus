@@ -8,7 +8,7 @@ import { serviceAccount } from './_keys.mjs';
 import { cookieFor, phoneOn, send } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
-import { endOfDayMs, noteEnded, sgtDate } from '../src/answer/trip.ts';
+import { TRIP_TIMEOUT_MS, endOfDayMs, noteEnded, sgtDate } from '../src/answer/trip.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
 import { remindUser } from '../src/push/push.ts';
 import { GRAPH } from '../src/answer/graph.ts';
@@ -1128,6 +1128,67 @@ test('an iPhone that clears its ended trips gets its Live Activity by push again
   assert.deepEqual(starts(apple), ['ef'.repeat(40)]);
 });
 
+for (const [fault, answer] of [
+  ['fails', async () => new Response('no', { status: 500 })],
+  ['never answers', () => new Promise(() => {})],
+]) {
+  const withoutLists = async (t, TRIPS, send) => {
+    const { get } = TRIPS;
+    let asked;
+    const isAsked = new Promise((done) => {
+      asked = done;
+    });
+    TRIPS.get = (id) => ({
+      fetch: (input, init) => {
+        if (!String(input).endsWith('/ended')) return get(id).fetch(input, init);
+        asked();
+        return answer();
+      },
+    });
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const sent = send();
+      await isAsked;
+      await new Promise((done) => setImmediate(done));
+      t.mock.timers.tick(TRIP_TIMEOUT_MS);
+      return (await sent).status;
+    } finally {
+      t.mock.timers.reset();
+      TRIPS.get = get;
+    }
+  };
+  const rowOf = (env) => {
+    const sql = "SELECT push_token, push_alerts, live_token, start_token FROM sessions WHERE name = 'Pixel'";
+    return { ...env.DB._db.prepare(sql).get() };
+  };
+  const plain = { token: APNS, alerts: true, live: true, activity: false };
+
+  test(`a new iPhone gets its leave alert though the Trip object ${fault} when asked to keep its ended trips`, async (t) => {
+    const { apple, wrap, extra } = await fakeApple();
+    const { env, call, phone, next, wakeUntil, TRIPS } = await setup({ push: false, wrap, extra });
+    const register = (body) => call('/api/me/push', { method: 'POST', token: phone, body });
+    assert.equal(await withoutLists(t, TRIPS, () => register({ ...plain, ended: [] })), 500, 'the app sends it all again');
+    assert.deepEqual(rowOf(env), { push_token: APNS, push_alerts: 1, live_token: null, start_token: null });
+    await next(phone);
+    await wakeUntil(() => apple.some((p) => p.type === 'alert' && p.body.phase === 'due'));
+    assert.equal((await register({ ...plain, ended: [] })).status, 200);
+    assert.deepEqual(rowOf(env), { push_token: APNS, push_alerts: 1, live_token: null, start_token: null });
+  });
+
+  test(`an iPhone keeps its new alert setting, and gets no start for the trip it ended, though the Trip object ${fault}`, async (t) => {
+    const { env, apple, register, phone, card, TRIPS, wakeUntil } = await twoIphones();
+    await register(phone, { token: LIVE });
+    const ending = { ...plain, alerts: false, ended: [card.tripId] };
+    assert.equal(await withoutLists(t, TRIPS, () => register(phone, ending)), 500);
+    assert.deepEqual(rowOf(env), { push_token: APNS, push_alerts: 0, live_token: LIVE, start_token: START });
+    await wakeUntil(() => starts(apple).length > 0);
+    assert.deepEqual(starts(apple), ['34'.repeat(40)], 'only the other iPhone');
+    for (let i = 0; i < 2; i++) assert.equal((await register(phone, ending)).status, 200);
+    assert.deepEqual(rowOf(env), { push_token: APNS, push_alerts: 0, live_token: null, start_token: START });
+    assert.deepEqual(Object.values(stored(TRIPS).get('ended')), [[card.tripId]]);
+  });
+}
+
 test('the ended list an iPhone sends is its whole list, and however long it is the other iPhone keeps its own', async () => {
   const { register, mac, card, end, TRIPS } = await twoIphones();
   const [day] = card.tripId.split('/');
@@ -1297,7 +1358,7 @@ test('a class first seen under way still gets its one Live Activity with the app
 const isoAt = (h, min) => new Date(at(h, min)).toISOString();
 const ON_D2 = { svc: 'D2', stop: 'UTown', stopCode: 'UTOWN', rideS: 720, estimated: false, located: true, seen: true };
 
-for (const [phase, title, plan] of [
+for (const [phase, title, plan, sound] of [
   ['riding', 'On the bus', { ...ON_D2, board: isoAt(11, 15), arrive: isoAt(11, 27), off: 'COM3', alightCode: 'COM3' }],
   [
     'waiting',
@@ -1320,6 +1381,20 @@ for (const [phase, title, plan] of [
       },
     },
   ],
+  [
+    'missed',
+    "Missed it. Here's the next way there.",
+    {
+      ...ON_D2,
+      seen: undefined,
+      board: isoAt(11, 34),
+      arrive: isoAt(11, 46),
+      off: 'COM3',
+      alightCode: 'COM3',
+      missed: { ...ON_D2, board: isoAt(11, 14), arrive: isoAt(11, 26), off: 'COM3', alightCode: 'COM3' },
+    },
+    'default',
+  ],
 ])
   test(`a class first seen ${phase}, as another device left its plan, still gets its Live Activity`, async () => {
     const { apple, first } = await secondClassUnderWay({
@@ -1333,7 +1408,7 @@ for (const [phase, title, plan] of [
     });
     assert.equal(first, phase);
     const [start] = apple.filter((p) => p.url.endsWith('ef'.repeat(40)));
-    assert.deepEqual([start.body.aps['content-state'].phase, start.body.aps.alert.title, start.body.aps.sound], [phase, title, undefined]);
+    assert.deepEqual([start.body.aps['content-state'].phase, start.body.aps.alert.title, start.body.aps.sound], [phase, title, sound]);
   });
 
 test('a class first seen under way is not started on an iPhone that ended it', async () => {
@@ -1456,6 +1531,28 @@ const [MINE, OTHER] = ['ef'.repeat(40), '34'.repeat(40)];
 
 test('a class at the same place as the one before gets its Live Activity one wake after the rider goes back out', async () => {
   assert.deepEqual(await samePlaceDay(), [MINE, OTHER]);
+});
+
+test('a class already due as the one before it ends in arrival gets its Live Activity at that wake', async () => {
+  const { apple, call, cookie, mac, TRIPS, clock } = await twoIphones();
+  const soon = { day: 4, arriveByMin: 635, endMin: 695, to: 'COM3', label: 'CS2030 @ COM3', venue: '' };
+  await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, manual: [...PROFILE.manual, soon] } });
+  const pushed = () => stored(TRIPS).get('pushed');
+  const wake = async (ms) => {
+    clock(ms);
+    stored(TRIPS).set('wakeAt', ms);
+    await TRIPS.fireAlarms();
+  };
+  const there = GRAPH.stops.find((s) => s.code === 'UTOWN');
+  clock(at(9, 58));
+  await call(`/api/me/next?lat=${there.lat}&lon=${there.lon}`, { token: mac });
+  await wake(at(9, 58));
+  assert.deepEqual([pushed().key, pushed().phase], ['4:600:UTOWN', 'arrived']);
+  apple.length = 0;
+  await wake(at(10, 15));
+  assert.equal(pushed().key, '4:635:COM3');
+  assert.ok(['due', 'heading'].includes(pushed().phase), pushed().phase);
+  assert.deepEqual(starts(apple), [MINE, OTHER]);
 });
 
 test('a class at the same place gets no second Live Activity on the iPhone whose app started one on going back out', async () => {

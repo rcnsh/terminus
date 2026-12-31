@@ -72,7 +72,7 @@ import { importPreview, isApplied, isReview, isSameTimetable, listed, planImport
 import { getProfile, pinnable, readProfile } from './profiles.ts';
 import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, noteEnded, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
-import { pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
+import { clearLiveToken, pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { isTripId } from '../answer/card.ts';
 import { MAX_DAY_TRIPS } from '../push/tripdo.ts';
@@ -703,10 +703,12 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       const h12 = typeof body?.h12 === 'boolean' ? body.h12 : null;
       const isToday = (id: string) => id.startsWith(`${sgtDate(nowMs)}/`);
       const ended = Array.isArray(body?.ended) ? body.ended.filter(isTripId).filter(isToday).slice(-MAX_DAY_TRIPS) : null;
+      if (t.kind === 'device')
+        await setPushToken(db, session.tokenHash, formatApnsToken(t), await pushLang(db, session.user.id), alerts, live, h12);
       if (ended) await noteEnded(env, session.user.id, { session: session.tokenHash, trips: ended }, nowMs);
       if (t.kind === 'live') await setLiveToken(db, session.tokenHash, formatApnsToken(t));
       else if (t.kind === 'start') await setStartToken(db, session.tokenHash, formatApnsToken(t));
-      else await setPushToken(db, session.tokenHash, formatApnsToken(t), await pushLang(db, session.user.id), alerts, live, activity, h12);
+      else if (activity === false) await clearLiveToken(db, session.tokenHash);
       return json({ ok: true });
     }
     if (!token || token.length > MAX_PUSH_TOKEN || token.startsWith(WEB_PREFIX))

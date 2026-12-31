@@ -577,7 +577,6 @@ export async function setPushToken(
   lang: Lang | null = null,
   alerts: boolean | null = null,
   live: boolean | null = null,
-  activity: boolean | null = null,
   h12: boolean | null = null,
 ): Promise<void> {
   const stmts = [];
@@ -601,11 +600,14 @@ export async function setPushToken(
           .bind(tokenHash),
   );
   if (pushToken && live === false) stmts.push(db.prepare('UPDATE sessions SET start_token = NULL WHERE token_hash = ?').bind(tokenHash));
-  if (pushToken && activity === false) stmts.push(db.prepare('UPDATE sessions SET live_token = NULL WHERE token_hash = ?').bind(tokenHash));
   await db.batch(stmts);
 }
 
 const flag = (b: boolean | null) => (b === null ? null : b ? 1 : 0);
+
+export async function clearLiveToken(db: D1Database, tokenHash: string): Promise<void> {
+  await db.prepare('UPDATE sessions SET live_token = NULL WHERE token_hash = ?').bind(tokenHash).run();
+}
 
 export async function setLiveToken(db: D1Database, tokenHash: string, liveToken: string): Promise<void> {
   await db.batch([
