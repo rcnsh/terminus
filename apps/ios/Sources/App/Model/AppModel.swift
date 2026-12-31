@@ -176,7 +176,7 @@ final class AppModel {
     private(set) var signalling = false
     private(set) var choice: BusChoice?
     private(set) var link = Wire.up
-    var savedTimes: SavedTimes? { .of(link, refreshFailed: answer?.refreshFailed ?? false, error: error) }
+    var savedTimes: SavedTimes? { .of(link, answer, choice: choice, on: target) }
     private(set) var updateRequired = Outdated.required
     private var answeredAt: [String: Date] = [:]
 
@@ -861,7 +861,7 @@ final class AppModel {
         placed.stopFollowing()
         signalling = true
         error = nil
-        let (gen, mine) = (session, pressed())
+        let (gen, mine, asked) = (session, pressed(), ContinuousClock.now)
         Task {
             defer { if gen == session { signalling = false } }
             do {
@@ -880,7 +880,7 @@ final class AppModel {
                     for key in todayState.keysPressed(on: day?.date) { markKept(key, on: day?.date) }
                 default: break
                 }
-                applyPlan(a, from: mine)
+                applyPlan(a, from: mine, asked: asked)
                 await loadDay()
             } catch {
                 guard gen == session else { return }
@@ -898,29 +898,34 @@ final class AppModel {
         placed.stopFollowing()
         signalling = true
         error = nil
-        let (gen, mine, options) = (session, pressed(), search)
+        let (gen, mine, options, asked) = (session, pressed(), search, ContinuousClock.now)
         let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
-        let one = BusChoice(target: t, trip: trip, to: to)
+        let one = BusChoice(target: t, trip: trip, to: to, was: answers[t]?.card?.compare?.chosen)
         choice = one
         Task {
+            defer { if gen == session { signalling = false } }
             do {
                 let ended = try await one.settled(
                     by: {
                         let a = try await Api(token: token).step(
                             trip: trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                         if gen == session {
-                            if t == .plan { applyPlan(a, from: mine) } else if search == SearchOptions() { showOther(a, for: t) }
+                            if t == .plan {
+                                applyPlan(a, from: mine, asked: asked)
+                            } else if search == SearchOptions() {
+                                showOther(a, for: t)
+                            }
                         }
                         return a
                     }, readBack: { try await readBack(t, from: loc, token: token, search: options) },
                     checking: { if gen == session { choice = $0 } })
                 guard gen == session else { return }
-                (choice, signalling) = (ended, false)
+                choice = ended
                 if ended == nil { await loadDay() }
             } catch {
                 guard gen == session else { return }
-                (choice, signalling) = (nil, false)
+                choice = nil
                 rejected(token)
             }
         }
@@ -981,7 +986,7 @@ final class AppModel {
         guard let token, let removal = todayState.remove(item) else { return }
         placed.stopFollowing()
         KeptDay.holdRow(item.key, on: removal.date)
-        let gen = session
+        let (gen, asked) = (session, ContinuousClock.now)
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "skipped", trip: item.key)
@@ -989,7 +994,7 @@ final class AppModel {
                 countLists()
                 todayState.removalTaken(removal)
                 markKept(item.key, on: removal.date)
-                applyPlan(a, from: removal.press)
+                applyPlan(a, from: removal.press, asked: asked)
             } catch {
                 guard gen == session else { return }
                 if let failed = todayState.removalFailed(removal), failed.isShown, !failed.wasPutBack { todayState.sayFailed(removal) }
@@ -1029,7 +1034,7 @@ final class AppModel {
         guard let token, let undo = todayState.undoRemoval() else { return }
         placed.stopFollowing()
         markKept(undo.key, on: undo.date)
-        let gen = session
+        let (gen, asked) = (session, ContinuousClock.now)
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "reset", trip: undo.key)
@@ -1037,7 +1042,7 @@ final class AppModel {
                 countLists()
                 todayState.undoTaken(undo)
                 markKept(undo.key, on: undo.date)
-                applyPlan(a, from: undo.press)
+                applyPlan(a, from: undo.press, asked: asked)
             } catch {
                 guard gen == session else { return }
                 if todayState.undoFailed(undo) { self.error = L("Couldn't put it back. Try again.") }
@@ -1066,12 +1071,12 @@ final class AppModel {
         return true
     }
 
-    private func applyPlan(_ a: NextAnswer, from press: Int) {
+    private func applyPlan(_ a: NextAnswer, from press: Int, asked: ContinuousClock.Instant) {
         guard isNewestCard(from: press) else { return }
-        showPlan(a)
+        showPlan(a, asked: asked)
     }
 
-    func showPlan(_ a: NextAnswer) {
+    func showPlan(_ a: NextAnswer, asked: ContinuousClock.Instant? = nil) {
         todayState.replacedCard(for: .plan)
         if target == .plan { error = nil }
         (cardFrom, dayWaiting) = (nil, nil)
@@ -1080,6 +1085,7 @@ final class AppModel {
         keep(a)
         fetchedAt = Date()
         answeredAt["plan"] = Date()
+        if let asked { choice = choice?.heard(a, on: .plan, asked: asked) }
     }
 
     func languageChanged() {

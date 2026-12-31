@@ -12,7 +12,7 @@
     <string name="compare_locked">Can\'t change buses.</string>
     <string name="compare_failed">Couldn\'t change buses.</string>
     <string name="compare_selected">%1$s %2$s at %3$s is selected.</string>
-    <string name="compare_unsure">Not confirmed yet. Checking again soon.</string>
+    <string name="compare_unsure">Not confirmed yet. Checking again when the times refresh.</string>
     <string name="close">Close</string>
     <string name="map_arriving">Arriving</string>
     <string name="map_bus_at">At %1$s</string>

@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BusRow
@@ -75,6 +76,8 @@ class BusChoiceTest {
         @Suppress("UNCHECKED_CAST")
         (watch.javaClass.getDeclaredField("_link").apply { isAccessible = true }.get(watch) as MutableStateFlow<Link>).value = link
     }
+
+    private fun savedTimes() = p.vm.state.value.let { SavedTimes.of(p.vm.link.value, it.answer, p.vm.choice.value, it.target) }
 
     private fun nothingIsSent() {
         assertTrue("a choice is never sent again", steps().isEmpty())
@@ -162,6 +165,41 @@ class BusChoiceTest {
     }
 
     @Test
+    fun aChoiceSavedLateEndsItsOwnFailure() {
+        for (readBack in listOf(true, false)) {
+            val bus = rows.first()
+            if (readBack) {
+                taps(bus).gets(lost)
+                p.cards().single().says(card(null))
+            } else taps(bus).says(card(null))
+            val failed = p.vm.choice.value
+            assertEquals(BusChoice.State.Failed(), failed!!.state)
+            p.answerAll()
+            polls().says(card(null))
+            assertSame(failed, p.vm.choice.value)
+            p.answerAll()
+            polls().says(card(bus.to))
+            assertNull(p.vm.choice.value)
+            assertEquals(bus.to, compare.shown.to)
+            p.answerAll()
+            polls().says(card(null))
+            p.answerAll()
+        }
+    }
+
+    @Test
+    fun aRefusalStaysUntilTheChoiceInForceChanges() {
+        val (mine, theirs) = rows
+        taps(mine).gets(Reply(409, """{"error":"That bus has gone."}"""))
+        p.answerAll()
+        polls().says(card(null))
+        assertEquals(BusChoice.State.Failed("That bus has gone."), p.vm.choice.value!!.state)
+        p.answerAll()
+        polls().says(card(theirs.to))
+        assertNull(p.vm.choice.value)
+    }
+
+    @Test
     fun aChoiceMadeElsewhereMeanwhileIsTheOneNamed() {
         val (mine, theirs) = rows
         taps(mine).gets(lost)
@@ -179,14 +217,18 @@ class BusChoiceTest {
             taps(bus).gets(lost)
             p.cards().single { it !== early }.gets(lost)
             assertTrue(p.vm.choice.value!!.state is BusChoice.State.Unsure)
-            assertEquals("Not confirmed yet. Checking again soon.", said)
+            assertEquals("Not confirmed yet. Checking again when the times refresh.", said)
             assertEquals(
                 "no more choices from old times",
-                SavedTimes.Offline,
-                p.vm.state.value.let { SavedTimes.of(p.vm.link.value, it.answer, it.error) },
+                SavedTimes.Old,
+                savedTimes(),
             )
             early.says(card(null))
             assertTrue("a card asked for before proves nothing", p.vm.choice.value!!.state is BusChoice.State.Unsure)
+            assertEquals("nor does it open the choice again", SavedTimes.Old, savedTimes())
+            p.vm.choose(compare.trip!!, rows.last())
+            Net.settle()
+            nothingIsSent()
             p.answerAll()
             polls().says(card(bus.to.takeIf { saved }))
             assertEquals(if (saved) null else BusChoice.State.Failed(), p.vm.choice.value?.state)
@@ -219,6 +261,7 @@ class BusChoiceTest {
     fun timesWhoseRefreshFailedAreNotChosenFromUntilOneSucceeds() {
         polls().gets(lost)
         p.answerAll()
+        assertEquals("the phone still reports a connection", SavedTimes.Old, savedTimes())
         p.vm.choose(compare.trip!!, rows.first())
         Net.settle()
         nothingIsSent()

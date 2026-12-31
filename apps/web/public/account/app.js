@@ -284,9 +284,18 @@ function showLatest(a) {
   latest.set({ a, failed: false });
 }
 
+function showKept(kept) {
+  latest.set(({ a }) => ({ a: { ...(a ?? kept), refreshFailed: true }, failed: false }));
+  wire.old();
+}
+
 async function readLatest() {
   const n = ++asks;
-  const a = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
+  const { data: a, isKept } = await apiTagged(`/api/me/next${hour12() ? '?h12=1' : ''}`);
+  if (isKept) {
+    if (n === asks) showKept(a);
+    return null;
+  }
   if (n === asks) {
     showLatest(a);
     wire.fresh();
@@ -313,6 +322,8 @@ async function showPressed(asked) {
   if (!a || n !== asks) return loadLatest();
   asks++;
   showLatest(a);
+  wire.fresh();
+  choice.heard(a, asks);
 }
 
 export function Preview() {

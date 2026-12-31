@@ -180,6 +180,10 @@ class WiringTest {
         assertTrue("enabled = row.selected || canChoose," in sheet)
         assertTrue("TextButton(onClick = { choose(null) }, enabled = canChoose," in sheet)
         assertTrue("LostChoiceNotice(vm, snackbars)" in source("ui/MainActivity"))
+        assertEquals("a note speaks once per failure", 2, sheet.split("{ if (speaks) liveRegion = LiveRegionMode.Polite }").size - 1)
+        assertFalse("{ liveRegion" in sheet)
+        assertTrue("remember(choice) { SaidOnce(over = choice != null && choice === told) }" in sheet)
+        assertTrue("the card leaves it to the snackbar", "ChoiceNote(it.said(compare), it, null," in sheet)
         assertTrue("if (closing != null || !sheet.modal" in source("ui/WarmSheet"))
     }
 

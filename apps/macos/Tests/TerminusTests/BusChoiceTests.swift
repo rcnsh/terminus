@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -6,7 +7,7 @@ import Testing
 private let step = "/api/me/step"
 private let next = "/api/me/next"
 
-private func card(_ chosen: Int?) throws -> String {
+private func card(_ chosen: Int?, at board: String? = nil) throws -> String {
     var dir = URL(fileURLWithPath: #filePath)
     for _ in 0..<5 { dir.deleteLastPathComponent() }
     let file = dir.appendingPathComponent("fixtures/answers/class-bus.json")
@@ -18,13 +19,22 @@ private func card(_ chosen: Int?) throws -> String {
         for i in rows.indices { rows[i]["selected"] = i == chosen }
         compare["chosen"] = rows[chosen]["to"]
     }
+    if let board, let i = rows.firstIndex(where: { $0["selected"] as? Bool == true }) {
+        var journey = try #require(rows[i]["journey"] as? [String: Any])
+        var bus = try #require(journey["bus"] as? [String: Any])
+        bus["board"] = board
+        journey["bus"] = bus
+        rows[i]["journey"] = journey
+    }
     compare["rows"] = rows
     card["compare"] = compare
     o["card"] = card
     return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
 }
 
-private func answer(_ chosen: Int?) throws -> NextAnswer { try JSONDecoder().decode(NextAnswer.self, from: Data(card(chosen).utf8)) }
+private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswer {
+    try JSONDecoder().decode(NextAnswer.self, from: Data(card(chosen, at: board).utf8))
+}
 
 @Test func aTappedBusIsFoundAgainAfterItsTimesMove() throws {
     let list = try #require(try answer(nil).card?.compare)
@@ -59,14 +69,95 @@ private func answer(_ chosen: Int?) throws -> NextAnswer { try JSONDecoder().dec
     #expect(choice.heard(try answer(nil), on: .plan, asked: now + .seconds(1))?.state == .failed(nil))
 }
 
-@Test func timesAreSavedWhileOfflineAndUntilTheyAreFresh() {
-    #expect(SavedTimes.of(.up, refreshFailed: false, error: nil) == nil)
-    #expect(SavedTimes.of(.down, refreshFailed: false, error: nil) == .offline)
-    #expect(SavedTimes.of(.back, refreshFailed: false, error: nil) == .old)
-    #expect(SavedTimes.of(.up, refreshFailed: true, error: "Server trouble.") == .old)
-    #expect(SavedTimes.of(.up, refreshFailed: true, error: L("Offline")) == .offline)
+@Test func aFailureEndsWithTheFirstCardThatShowsTheChoice() throws {
+    let list = try #require(try answer(nil).card?.compare)
+    let early = ContinuousClock.now - .seconds(1)
+    let lost = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, state: .failed(nil))
+    #expect(lost.heard(try answer(0), on: .plan, asked: early) == nil)
+    #expect(lost.heard(try answer(nil), on: .plan, asked: early) == lost)
+    #expect(lost.heard(try answer(1), on: .plan, asked: early) == lost, "another bus is the one named")
+    #expect(lost.heard(try answer(0), on: .place(key: "home"), asked: early) == lost)
+    let refused = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, state: .failed("That bus has gone."))
+    #expect(refused.heard(try answer(nil), on: .plan, asked: early) == refused)
+    #expect(refused.heard(try answer(1), on: .plan, asked: early) == nil, "another choice is in force now")
+    let after = BusChoice(
+        target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, was: list.rows[1].to, state: .failed("That bus has gone."))
+    #expect(after.heard(try answer(1), on: .plan, asked: early) == after)
+    #expect(after.heard(try answer(nil), on: .plan, asked: early) == nil)
+}
+
+@Test func timesAreSavedWhileOfflineAndUntilTheyAreFresh() throws {
+    let fresh = try answer(nil)
+    var old = fresh
+    old.refreshFailed = true
+    #expect(SavedTimes.of(.up, fresh, choice: nil, on: .plan) == nil)
+    #expect(SavedTimes.of(.down, fresh, choice: nil, on: .plan) == .offline)
+    #expect(SavedTimes.of(.back, fresh, choice: nil, on: .plan) == .old)
+    #expect(SavedTimes.of(.up, old, choice: nil, on: .plan) == .old, "one failed refresh is not a phone without a connection")
+    #expect(SavedTimes.of(.down, old, choice: nil, on: .plan) == .offline)
+    var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: nil, state: .unsure(since: .now))
+    #expect(SavedTimes.of(.up, fresh, choice: choice, on: .plan) == .old)
+    #expect(SavedTimes.of(.up, fresh, choice: choice, on: .place(key: "home")) == nil)
+    choice.state = .failed(nil)
+    #expect(SavedTimes.of(.up, fresh, choice: choice, on: .plan) == nil)
     #expect(Wire.up.heard(up: true) == .up && Wire.down.heard(up: true) == .back && Wire.back.heard(up: true) == .back)
     #expect(Wire.back.fresh == .up && Wire.down.fresh == .down)
+}
+
+@MainActor @Observable private final class Listener {
+    var compare: Compare
+    var choice: BusChoice?
+    var expanded = true
+    var heard: [String] = []
+
+    init(_ compare: Compare) { self.compare = compare }
+}
+
+private struct Listened: View {
+    let on: Listener
+
+    var body: some View {
+        VStack {
+            CompareButton(compare: on.compare, busy: false, choice: on.choice, expanded: on.expanded) {}
+            if on.expanded { BusRows(compare: on.compare, now: .now, busy: false, choice: on.choice) { _ in } }
+        }
+        .environment(\.speak) { on.heard.append($0) }
+    }
+}
+
+@MainActor @Test(arguments: [true, false]) func aFailureIsSpokenOnceHoweverOftenTheSelectedBusMoves(_ expanded: Bool) async throws {
+    let list = try #require(try answer(nil).card?.compare)
+    let on = Listener(list)
+    on.expanded = expanded
+    let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 500, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: Listened(on: on))
+    window.orderFront(nil)
+    defer { window.close() }
+    func drawn() async {
+        window.contentView?.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+    await drawn()
+    let trip = try #require(list.trip)
+    var said: [String] = []
+    for board in ["~09:43", "~09:44"] {
+        on.choice = BusChoice(target: .plan, trip: trip, to: list.rows[0].to)
+        await drawn()
+        on.heard = []
+        on.choice?.state = .failed(nil)
+        said = [try #require(on.choice).said(over: on.compare)]
+        await until(within: 5) { !on.heard.isEmpty }
+        #expect(on.heard == said)
+        on.compare = try #require(try answer(nil, at: board).card?.compare)
+        await drawn()
+        #expect(on.choice?.said(over: on.compare).contains(board) == true)
+        on.expanded.toggle()
+        await drawn()
+        on.expanded.toggle()
+        await drawn()
+        #expect(on.heard == said)
+    }
 }
 
 extension TokenStoreTests {
@@ -120,6 +211,49 @@ extension TokenStoreTests {
         #expect(FakeServer.asked.filter { $0 == step }.count == 1)
     }
 
+    @MainActor @Test(arguments: [500, 200]) func aChoiceSavedLateEndsItsOwnFailure(_ status: Int) async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        FakeServer.answer(step, to: FakeServer.token, with: try card(nil))
+        FakeServer.answer(step, status: status)
+        try choose(0, in: app)
+        await until(within: 5) { !app.signalling }
+        let failed = app.choice
+        #expect(failed?.state == .failed(nil))
+        await app.refresh(waiting: false)
+        #expect(app.choice == failed)
+        FakeServer.answer(next, to: FakeServer.token, with: try card(0))
+        await app.refresh(waiting: false)
+        #expect(app.choice == nil)
+        #expect(app.plan?.card?.compare?.rows.firstIndex(where: \.selected) == 0)
+    }
+
+    @MainActor @Test func aNewerCardDoesNotUnlockTheBusesOfAnUnconfirmedChoice() async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        FakeServer.answer(step, status: 503)
+        FakeServer.hold(next)
+        try choose(0, in: app)
+        await until(within: 5) { app.choice?.state == .checking && FakeServer.waiting(next) == 1 }
+        let newer = Task { await app.refresh(waiting: false) }
+        await until(within: 5) { FakeServer.waiting(next) == 2 }
+        FakeServer.releaseNth(1, next, saying: try card(nil))
+        _ = await newer.value
+        FakeServer.answer(next, status: 503)
+        FakeServer.release(next)
+        await until(within: 5) { !app.signalling }
+        #expect(app.choice?.isUnsure == true)
+        #expect(app.plan?.refreshFailed == false)
+        #expect(app.savedTimes == .old)
+        try choose(1, in: app)
+        #expect(!app.signalling)
+        #expect(FakeServer.asked.filter { $0 == step }.count == 1)
+        FakeServer.answer(next, status: 200)
+        await app.refresh(waiting: false)
+        #expect(app.choice?.state == .failed(nil))
+        #expect(app.savedTimes == nil)
+    }
+
     @MainActor @Test func aRefusedChoiceIsKeptBesideItselfUntilTheListIsClosed() async throws {
         let app = try await comparing()
         defer { quit(app) }
@@ -131,7 +265,15 @@ extension TokenStoreTests {
             return
         }
         #expect(app.error == nil)
+        await app.refresh(waiting: false)
+        #expect(app.choice != nil)
         app.forgetChoice()
         #expect(app.choice == nil)
+        try choose(0, in: app)
+        await until(within: 5) { !app.signalling }
+        #expect(app.choice != nil)
+        FakeServer.answer(next, to: FakeServer.token, with: try card(1))
+        await app.refresh(waiting: false)
+        #expect(app.choice == nil, "the choice in force has changed")
     }
 }

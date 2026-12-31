@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { $, CARD, DAY, NINE, cardText, openApp, setNow } from './_app.mjs';
 import { settle } from './_dom.mjs';
+import { pass } from './_clock.mjs';
 import { refreshed } from './_world.mjs';
+import { web } from './_web.mjs';
 
 const LIST = CARD.card.compare;
 const FIRST = LIST.rows.findIndex((r) => r.selected);
@@ -41,7 +43,7 @@ const comeBack = async () => {
   await refreshed();
 };
 const NOT_CHANGED = "Couldn't change buses. R2 at ~09:42 is selected.";
-const UNSURE = 'Not confirmed yet. Checking again soon.';
+const UNSURE = 'Not confirmed yet. Checking again when the times refresh.';
 const OFFLINE = "Offline · saved timesCan't change buses. R2 at ~09:42 is selected.";
 
 async function comparing(card = CARD, options = {}) {
@@ -230,6 +232,116 @@ test('an answer that follows another bus than the one sent is not taken as saved
   await tap(rowFor(A));
   await steps(app)[0].answer(CARD);
   assert.equal(note(), NOT_CHANGED);
+});
+
+const keptAt = () => ({ headers: { 'x-terminus-cached': String(Date.now()) } });
+const lostAndUnchanged = async (app) => {
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  await app.next().at(-1).answer(CARD);
+  assert.equal(note(), NOT_CHANGED);
+};
+const cardComes = async (app, card, more) => {
+  await refreshed();
+  await app.next().at(-1).answer(card, more);
+};
+const movedTo = (board) =>
+  withList({
+    ...LIST,
+    rows: LIST.rows.map((r, i) => (i === FIRST ? { ...r, journey: { ...r.journey, bus: { ...r.journey.bus, board } } } : r)),
+  });
+
+test('a choice saved after it was read back takes its note away for good', async () => {
+  const app = await comparing();
+  await lostAndUnchanged(app);
+  await cardComes(app, CARD);
+  assert.equal(note(), NOT_CHANGED, 'a card without the choice changes nothing');
+  await cardComes(app, following(A));
+  assert.equal(note(), null);
+  assert.match(pressed().textContent, /~09:50/);
+  await cardComes(app, CARD);
+  assert.equal(note(), null, 'and it does not come back');
+});
+
+test('a choice stored by a reply whose card does not hold it takes its note away when a card does', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await steps(app)[0].answer(CARD);
+  assert.equal(note(), NOT_CHANGED);
+  await app.next().at(-1).answer(following(A));
+  assert.equal(note(), null);
+});
+
+test('a refusal stays until the choice changes', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await steps(app)[0].answer({ error: 'too many bus choices today' }, { status: 409 });
+  await cardComes(app, CARD);
+  assert.equal(note(), 'Too many bus choices today. R2 at ~09:42 is selected.');
+  await cardComes(app, following(B));
+  assert.equal(note(), null);
+});
+
+test('a kept card is no read-back and does not open the choice again', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  await app.next().at(-1).answer(CARD, keptAt());
+  assert.equal(note(), UNSURE);
+  assert.ok(isLocked());
+  await cardComes(app, CARD, keptAt());
+  assert.equal(note(), UNSURE);
+  assert.ok(isLocked());
+  await cardComes(app, CARD);
+  assert.equal(note(), NOT_CHANGED);
+  assert.equal(isLocked(), false);
+});
+
+test('a card asked for before the read-back failed settles nothing and keeps the buses locked', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  const back = app.next().at(-1);
+  await refreshed();
+  const early = app.next().at(-1);
+  assert.notEqual(early, back);
+  await back.fails();
+  assert.equal(note(), UNSURE);
+  await early.answer(CARD);
+  assert.equal(note(), UNSURE);
+  assert.ok(isLocked());
+  await cardComes(app, following(A));
+  assert.equal(note(), null);
+  assert.equal(isLocked(), false);
+});
+
+test('a failure is said once, however often the selected bus moves', async () => {
+  const { toastText } = await web('account/profile.js');
+  const speaker = () => document.querySelector('body > .sr-only[role="status"]');
+  const app = await comparing();
+  await lostAndUnchanged(app);
+  await pass(60);
+  assert.equal(speaker().textContent, NOT_CHANGED);
+  speaker().textContent = '';
+  await cardComes(app, movedTo('~09:43'));
+  await pass(60);
+  assert.match(note(), /~09:43/);
+  assert.equal(speaker().textContent, '');
+  await tap(opener());
+  await tap(opener());
+  await tap(rowFor(A));
+  await tap(opener());
+  await steps(app).at(-1).fails();
+  await app.next().at(-1).answer(CARD);
+  assert.equal(toastSaid(), NOT_CHANGED);
+  toastText.set(null);
+  await settle(20);
+  await cardComes(app, movedTo('~09:44'));
+  assert.match(note(), /~09:44/);
+  assert.equal(toastText.get(), null);
+  await tap(opener());
+  await pass(60);
+  assert.equal(speaker().textContent, '', 'nor when the list is opened again');
 });
 
 test('the list closed while saving still says when the choice was lost', async () => {

@@ -582,7 +582,7 @@ final class AppModel {
 
     var signalling = false
     private(set) var choice: BusChoice?
-    var savedTimes: SavedTimes? { .of(link, refreshFailed: shown?.refreshFailed ?? false, error: error) }
+    var savedTimes: SavedTimes? { .of(link, shown, choice: choice, on: target) }
 
     func removeFromToday(_ item: DayPlan.Item) {
         guard day?.items.contains(where: { $0.key == item.key }) == true, let token = sameToken(),
@@ -642,9 +642,10 @@ final class AppModel {
         signalling = true
         dropSecond()
         let (t, here, gen, api) = (target, Here(locator.useKnown()), session, Api(token: token))
-        let one = BusChoice(target: t, trip: trip, to: to)
+        let one = BusChoice(target: t, trip: trip, to: to, was: shown?.card?.compare?.chosen)
         choice = one
         Task {
+            defer { signalling = false }
             do {
                 let ended = try await one.settled(
                     by: {
@@ -662,12 +663,10 @@ final class AppModel {
                         return a
                     }, readBack: { try await readBack(t, api, here, token: token) },
                     checking: { if gen == session { choice = $0 } })
-                signalling = false
                 guard gen == session else { return }
                 choice = ended
                 if ended == nil { await askDay(api, t == .plan ? here : planFrom ?? here).value }
             } catch {
-                signalling = false
                 guard gen == session else { return }
                 choice = nil
                 _ = refused(error, token)
@@ -718,11 +717,14 @@ final class AppModel {
         dropSecond()
         do {
             let api = Api(token: token)
-            let (mine, notes) = (todayState.press(), lostNotes)
+            let (mine, notes, asked) = (todayState.press(), lostNotes, ContinuousClock.now)
             let a = try await request(api)
             guard gen == session else { return nil }
             stillAnswers(askedAt: notes)
-            if !overtaken(mine) { took(a, from: Here(nil), token: token, answersAButton: true) }
+            if !overtaken(mine) {
+                took(a, from: Here(nil), token: token, answersAButton: true)
+                choice = choice?.heard(a, on: .plan, asked: asked)
+            }
             updated = ServerClock.now
             error = nil
             await askDay(api, Here(nil)).value

@@ -17,7 +17,10 @@ registerHooks({
 const calls = { next: [], pressed: [] };
 const deferred = () => {
   const d = {};
-  d.promise = new Promise((resolve) => (d.answer = (body, status = 200) => resolve(Response.json(body, { status }))));
+  d.promise = new Promise((resolve, reject) => {
+    d.answer = (body, status = 200, headers = {}) => resolve(Response.json(body, { status, headers }));
+    d.fails = () => reject(new TypeError('offline'));
+  });
   return d;
 };
 globalThis.fetch = async (input) => {
@@ -171,3 +174,85 @@ for (const button of ['Not going', 'Undo'])
     assert.equal(big(box), 'Before the press');
     assert.ok([...box.querySelectorAll('button')].every((x) => !x.textContent.includes(button) || !x.disabled));
   });
+
+const LIST = GOLDEN.card.compare;
+const AT = LIST.rows.findIndex((r) => r.selected);
+const TAPPED = LIST.rows[AT + 1];
+const CHOSEN = {
+  ...GOLDEN,
+  card: { ...GOLDEN.card, compare: { ...LIST, chosen: TAPPED.to, rows: LIST.rows.map((r) => ({ ...r, selected: r === TAPPED })) } },
+};
+const KEPT = { 'x-terminus-cached': '1' };
+
+async function comparing(t) {
+  const box = await previewed(t);
+  saves.set((n) => n + 1);
+  await settle();
+  calls.next.at(-1).answer(GOLDEN);
+  await settle();
+  box.querySelector('.compare button').click();
+  await settle();
+  const again = async (body, headers) => {
+    saves.set((n) => n + 1);
+    await settle();
+    calls.next.at(-1).answer(body, 200, headers);
+    await settle();
+  };
+  const rows = () => [...box.querySelectorAll('.bus-row')];
+  return {
+    box,
+    again,
+    tap: async () => {
+      rows()
+        .find((x) => x.textContent.includes(TAPPED.journey.bus.board))
+        .click();
+      await settle();
+    },
+    note: () => box.querySelector('.choice-note')?.textContent ?? null,
+    saved: () => box.querySelector('.saved-times')?.textContent ?? null,
+    isLocked: () => rows().every((x) => x.getAttribute('aria-disabled') === 'true'),
+  };
+}
+
+test('the account page takes no kept card for a read-back, nor opens the choice for one', async (t) => {
+  const page = await comparing(t);
+  await page.tap();
+  calls.pressed.at(-1).fails();
+  await settle();
+  calls.next.at(-1).answer(GOLDEN, 200, KEPT);
+  await settle();
+  assert.match(page.note(), /^Not confirmed yet/);
+  assert.ok(page.isLocked());
+  await page.again(GOLDEN, KEPT);
+  assert.match(page.note(), /^Not confirmed yet/);
+  assert.ok(page.isLocked());
+  await page.again(CHOSEN);
+  assert.equal(page.note(), null);
+  assert.equal(page.isLocked(), false);
+});
+
+test('the reply to another button settles a choice that was not confirmed', async (t) => {
+  const page = await comparing(t);
+  await page.tap();
+  calls.pressed.at(-1).fails();
+  await settle();
+  calls.next.at(-1).fails();
+  await settle();
+  assert.match(page.note(), /^Not confirmed yet/);
+  pressIn(page.box, 'Not going');
+  await settle();
+  calls.pressed.at(-1).answer(CHOSEN);
+  await settle();
+  assert.equal(page.note(), null);
+  assert.equal(page.isLocked(), false);
+});
+
+test('the account page marks a kept card as saved times', async (t) => {
+  const page = await comparing(t);
+  await page.again(GOLDEN, KEPT);
+  assert.match(page.saved(), /^Saved times/);
+  assert.ok(page.isLocked());
+  await page.again(GOLDEN);
+  assert.equal(page.saved(), null);
+  assert.equal(page.isLocked(), false);
+});

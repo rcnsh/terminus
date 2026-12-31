@@ -15,6 +15,7 @@ private enum PairServer {
     private struct Reply: Sendable {
         let status: Int
         let body: String
+        var code = URLError.Code.notConnectedToInternet
     }
 
     private struct State: Sendable {
@@ -25,6 +26,8 @@ private enum PairServer {
         var held: Set<String> = [pairing]
         var waiting: [(id: UUID, ask: String)] = []
         var replies: [UUID: Reply] = [:]
+        var isBack = false
+        var parked = 0
     }
 
     private static let state = Mutex(State())
@@ -54,13 +57,17 @@ private enum PairServer {
     static func refuse(_ ask: String) { answer(ask, Reply(status: 401, body: "{}")) }
     static func refuse(_ ask: String, saying why: String) { answer(ask, Reply(status: 409, body: #"{"error":"\#(why)"}"#)) }
     static func hold(_ ask: String) { state.withLock { _ = $0.held.insert(ask) } }
-    static func lose(_ ask: String) { answer(ask, Reply(status: unreached, body: "")) }
+    static func lose(_ ask: String, _ code: URLError.Code = .notConnectedToInternet) {
+        answer(ask, Reply(status: unreached, body: "", code: code))
+    }
     static func loseLast(_ ask: String) {
         state.withLock { s in
             guard let i = s.waiting.lastIndex(where: { $0.ask == ask }) else { return }
             s.replies[s.waiting.remove(at: i).id] = Reply(status: unreached, body: "")
         }
     }
+    static var parked: Int { state.withLock { $0.parked } }
+    static func connectionReturns() { state.withLock { ($0.isBack, $0.held) = (true, []) } }
     static func arrive(_ ask: String) { answer(ask, Reply(status: 200, body: body(ask))) }
 
     @Sendable static func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
@@ -77,9 +84,16 @@ private enum PairServer {
             return holds
         }
         let reply = holds ? try await held(id) : Reply(status: 200, body: body(ask))
-        guard reply.status != unreached else { throw URLError(.notConnectedToInternet) }
+        guard reply.status != unreached else { throw URLError(reply.code) }
         let http = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: nil)!
         return (Data(reply.body.utf8), http)
+    }
+
+    @Sendable static func loadWhenBack(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        state.withLock { $0.parked += 1 }
+        defer { state.withLock { $0.parked -= 1 } }
+        while !state.withLock({ $0.isBack }) { try await Task.sleep(for: .milliseconds(10)) }
+        return try await load(request)
     }
 
     private static func held(_ id: UUID) async throws -> Reply {
@@ -107,16 +121,21 @@ private enum PairServer {
     }
 
     private func signedInWatch(_ run: (WatchModel) async throws -> Void) async throws {
-        let real = Api.load
+        let (real, realWhenBack) = (Api.load, Api.loadWhenBack)
         PairServer.start()
         Api.load = PairServer.load
+        Api.loadWhenBack = PairServer.loadWhenBack
         defer {
             TokenStore.clear()
             WatchSession.out = nil
             Api.load = real
+            Api.loadWhenBack = realWhenBack
         }
         try #require(TokenStore.save("old-token"))
-        try await run(WatchModel())
+        let model = WatchModel()
+        try await run(model)
+        PairServer.connectionReturns()
+        #expect(await until { PairServer.parked == 0 })
         #expect(await until { !SignOuts.waiting })
     }
 
@@ -617,10 +636,10 @@ private enum PairServer {
             #expect(await until { PairServer.waiting == 1 })
             PairServer.lose(step)
             #expect(await until { model.choice?.state == .checking && PairServer.waiting == 1 })
-            PairServer.lose(favourite)
+            PairServer.lose(favourite, .timedOut)
             #expect(await until { !model.signalling })
             #expect(model.choice?.isUnsure == true)
-            #expect(model.savedTimes == .offline)
+            #expect(model.savedTimes == .old)
             model.choose(to, trip: "place:home")
             #expect(PairServer.asked(step).count == 1)
             PairServer.reply(favourite, comparing("01:14"))
@@ -631,6 +650,108 @@ private enum PairServer {
             #expect(model.choice == nil)
             #expect(model.savedTimes == nil)
             #expect(PairServer.asked(step).count == 1)
+        }
+    }
+
+    private func offlineOnHome(_ model: WatchModel, savedAs chosen: String?) async throws {
+        PairServer.reply(favourite, comparing(nil))
+        model.choose(home)
+        await model.load()
+        let to = try #require(model.answer?.card?.compare?.rows[0].to)
+        PairServer.hold(step)
+        PairServer.hold(favourite)
+        model.choose(to, trip: "place:home")
+        #expect(await until { PairServer.waiting == 1 })
+        PairServer.lose(step)
+        #expect(await until { model.choice?.state == .checking && PairServer.waiting == 1 })
+        PairServer.lose(favourite)
+        #expect(await until { !model.signalling })
+        #expect(await until { PairServer.parked == 1 })
+        PairServer.reply(favourite, comparing(chosen))
+    }
+
+    @Test(arguments: ["01:14", nil]) func theWatchRefreshesOnceWhenTheConnectionReturns(_ chosen: String?) async throws {
+        try await signedInWatch { model in
+            try await offlineOnHome(model, savedAs: chosen)
+            #expect(model.choice?.isUnsure == true)
+            #expect(model.savedTimes == .offline)
+            #expect(!model.loading)
+            let asked = PairServer.asked(next).count
+            PairServer.connectionReturns()
+            #expect(await until { model.savedTimes == nil })
+            #expect(model.choice?.state == (chosen == nil ? .failed(nil) : nil))
+            #expect(model.error == nil)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(PairServer.asked(next).count == asked + 1)
+            #expect(PairServer.asked(step).count == 1)
+            #expect(PairServer.parked == 0)
+        }
+    }
+
+    @Test func aRefreshThatGetsThroughFirstReplacesTheWaitingOne() async throws {
+        try await signedInWatch { model in
+            try await offlineOnHome(model, savedAs: "01:14")
+            let asked = PairServer.asked(next).count
+            let poll = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.arrive(favourite)
+            await poll.value
+            #expect(model.choice == nil && model.savedTimes == nil)
+            #expect(await until { PairServer.parked == 0 })
+            #expect(PairServer.asked(next).count == asked + 1)
+        }
+    }
+
+    @Test func nextRefreshesOnceWhenTheConnectionReturns() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            PairServer.hold(next)
+            let first = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(next)
+            await first.value
+            #expect(model.savedTimes == .offline)
+            #expect(await until { PairServer.parked == 1 })
+            PairServer.reply(next, card("Home"))
+            PairServer.connectionReturns()
+            #expect(await until { model.plan != nil && model.savedTimes == nil })
+            #expect(PairServer.asked(next).count == 2)
+        }
+    }
+
+    @Test(arguments: [URLError.Code.timedOut, .cannotConnectToHost]) func oneFailedRefreshOnAWorkingConnectionIsNotOffline(
+        _ code: URLError.Code
+    ) async throws {
+        try await signedInWatch { model in
+            PairServer.reply(favourite, comparing(nil))
+            model.choose(home)
+            await model.load()
+            PairServer.hold(favourite)
+            let poll = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(favourite, code)
+            await poll.value
+            #expect(model.savedTimes == .old)
+            #expect(PairServer.parked == 0)
+        }
+    }
+
+    @Test func aChoiceSavedLateEndsItsOwnFailure() async throws {
+        try await signedInWatch { model in
+            PairServer.reply(favourite, comparing(nil))
+            PairServer.reply(step, comparing(nil))
+            model.choose(home)
+            await model.load()
+            model.choose(try #require(model.answer?.card?.compare?.rows[0].to), trip: "place:home")
+            #expect(await until { !model.signalling })
+            let failed = model.choice
+            #expect(failed?.state == .failed(nil))
+            await model.load()
+            #expect(model.choice == failed)
+            PairServer.reply(favourite, comparing("01:14"))
+            await model.load()
+            #expect(model.choice == nil)
         }
     }
 

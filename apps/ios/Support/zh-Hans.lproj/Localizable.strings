@@ -58,7 +58,7 @@
 "Next: %@ · %@ stops to go" = "下一站：%@ · 还有 %@ 站";
 "Next: %@, where you get off" = "下一站：%@，在这里下车";
 "No service today" = "今天不运行";
-"Not confirmed yet. Checking again soon." = "尚未确认，稍后会再次检查。";
+"Not confirmed yet. Checking again when the times refresh." = "尚未确认，时间刷新时会再次检查。";
 "Not going" = "不去了";
 "Not running yet" = "尚未开始运行";
 "Now" = "现在";

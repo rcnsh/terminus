@@ -450,7 +450,7 @@ window.TERMINUS_ZH = {
   "Can't change buses.": '现在不能更换班次。',
   "Couldn't change buses.": '未能更换班次。',
   '{0} {1} at {2} is selected.': '{0}当前选择的是 {1}（{2}）。',
-  'Not confirmed yet. Checking again soon.': '尚未确认，稍后会再次检查。',
+  'Not confirmed yet. Checking again when the times refresh.': '尚未确认，时间刷新时会再次检查。',
   'Plan a trip': '规划行程',
   "Tell us what's wrong, or what you'd like": '告诉我们哪里有问题，或你想要什么',
   'Classes': '课',

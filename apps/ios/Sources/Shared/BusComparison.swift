@@ -146,6 +146,7 @@ struct CompareButton: View {
     let choice: BusChoice?
     var expanded: Bool?
     let action: () -> Void
+    @Environment(\.speak) private var speak
 
     private var mine: BusChoice? { choice?.trip == compare.trip ? choice : nil }
     private var isSending: Bool { mine?.isSending == true }
@@ -157,6 +158,7 @@ struct CompareButton: View {
             if let lost { ChoiceNote(text: lost) }
         }
         .padding(.top, 8)
+        .onChange(of: mine?.state) { if expanded == false, let lost { speak(lost) } }
     }
 
     private var button: some View {
@@ -204,6 +206,7 @@ struct BusRows: View {
     var saved: SavedTimes? = nil
     let choose: (StepTarget?) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.speak) private var speak
 
     static let topNote = "choiceNote.top"
 
@@ -262,7 +265,7 @@ struct BusRows: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: pending ?? lost) { _, said in if let said { AccessibilityNotification.Announcement(said).post() } }
+        .onChange(of: choice?.state) { if let said = pending ?? lost { speak(said) } }
     }
 
     private var stacked: Bool {

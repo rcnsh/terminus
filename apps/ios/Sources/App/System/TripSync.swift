@@ -116,14 +116,14 @@ import WidgetKit
         guard let token = AppModel.shared.token, AppModel.shared.accountSince.map({ $0 <= shownAt }) ?? true,
             OfflineDay.sgtDate(shownAt.addingTimeInterval(ServerClock.skew)) == OfflineDay.sgtDate(now)
         else { return }
-        let (press, date) = (AppModel.shared.pressed(), AppModel.shared.listDate)
+        let (press, date, asked) = (AppModel.shared.pressed(), AppModel.shared.listDate, ContinuousClock.now)
         do {
             let a = try await Api(token: token, fast: true).signal(kind: "skipped", trip: trip)
             guard TokenStore.read() == token else { return }
             AppModel.shared.leaveOut(trip, on: date, press: press)
             guard AppModel.shared.isNewestCard(from: press) else { return }
             Reminders.clear()
-            AppModel.shared.showPlan(a)
+            AppModel.shared.showPlan(a, asked: asked)
         } catch {
         }
     }

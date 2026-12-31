@@ -81,6 +81,7 @@ private data class Offer(val answer: NextAnswer, val compare: Compare, val leave
 private class ComparisonPanel(val choice: StateFlow<BusChoice?>) {
     val sheet = WarmSheetState()
     var offer by mutableStateOf<Offer?>(null)
+    var told: BusChoice? = null
 }
 
 private val LocalComparison = staticCompositionLocalOf<ComparisonPanel> { error("Missing comparison host") }
@@ -101,7 +102,8 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
                     ComparisonContent(
                         shown,
                         choice?.takeIf { it.trip == shown.compare.trip },
-                        SavedTimes.of(link, shown.answer, state.error),
+                        SavedTimes.of(link, shown.answer, choice, state.target),
+                        panel.told,
                         { close() },
                     ) { row ->
                         shown.compare.trip?.takeIf { panel.offer === shown }?.let { vm.choose(it, row) }
@@ -134,6 +136,7 @@ internal fun LostChoiceNotice(vm: MainViewModel, notices: SnackbarHostState) {
     val choice by vm.choice.collectAsStateWithLifecycle()
     LaunchedEffect(choice) {
         val lost = choice?.takeIf { it.lost && !panel.sheet.modal } ?: return@LaunchedEffect
+        panel.told = lost
         val list = vm.state.value.answers[lost.target]?.card?.compare
         notices.showSnackbar(Notice(lost.said(list), duration = SnackbarDuration.Long, error = true))
     }
@@ -189,19 +192,28 @@ internal fun BusComparison(answer: NextAnswer, busy: Boolean, turn: Int = 0) {
             }
             Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(20.dp), tint = colors.primary)
         }
-        mine?.takeIf { it.lost }?.let { ChoiceNote(it.said(compare), Modifier.padding(bottom = 8.dp)) }
+        mine?.takeIf { it.lost }?.let { ChoiceNote(it.said(compare), it, null, Modifier.padding(bottom = 8.dp)) }
     }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun ComparisonContent(offer: Offer, choice: BusChoice?, saved: SavedTimes?, close: () -> Unit, choose: (BusRow?) -> Unit) {
+private fun ComparisonContent(
+    offer: Offer,
+    choice: BusChoice?,
+    saved: SavedTimes?,
+    told: BusChoice?,
+    close: () -> Unit,
+    choose: (BusRow?) -> Unit,
+) {
     val (answer, compare, leave, busy) = offer
     val rows = compare.rows
     val tried = choice?.rowIn(rows)
     val resets = compare.offersReset && choice != null && choice.to == null
     val pending = choice?.takeIf { it.sending }?.said(compare)
     val lost = choice?.takeIf { it.lost }?.said(compare)
+    val lostOnce = remember(choice) { SaidOnce(over = choice != null && choice === told) }
+    val savedOnce = remember(saved) { SaidOnce() }
     val canChoose = !busy && saved == null
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (rows.indexOfFirst { it.selected } - 2).coerceAtLeast(0))
@@ -212,8 +224,10 @@ private fun ComparisonContent(offer: Offer, choice: BusChoice?, saved: SavedTime
     val starts = answer.classAtMs?.let { stringResource(answer.startsRes, clock(LocalContext.current, it)) }
     val scrollHeader = windowShort() || LocalDensity.current.fontScale > 1.5f
     val status: @Composable () -> Unit = {
-        saved?.let { SavedTimesNote(it, compare, unsure = choice?.state is BusChoice.State.Unsure) }
-        lost?.takeIf { tried == null && !resets }?.let { ChoiceNote(it, Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) }
+        saved?.let { SavedTimesNote(it, compare, unsure = choice?.state is BusChoice.State.Unsure, savedOnce) }
+        lost
+            ?.takeIf { tried == null && !resets }
+            ?.let { ChoiceNote(it, choice, lostOnce, Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) }
     }
     val header: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
@@ -261,7 +275,7 @@ private fun ComparisonContent(offer: Offer, choice: BusChoice?, saved: SavedTime
             HorizontalDivider()
         }
     }
-    LaunchedEffect(lost) {
+    LaunchedEffect(choice) {
         val at = rows.indexOf(tried).takeIf { lost != null && it >= 0 } ?: return@LaunchedEffect
         val item = at + if (scrollHeader) 2 else 0
         if (list.layoutInfo.totalItemsCount > 0 && list.layoutInfo.visibleItemsInfo.none { it.index == item }) list.scrollToItem(item)
@@ -289,14 +303,14 @@ private fun ComparisonContent(offer: Offer, choice: BusChoice?, saved: SavedTime
                 },
             ),
         )
-        if (row === tried) lost?.let { ChoiceNote(it, Modifier.padding(horizontal = 10.dp).padding(bottom = 12.dp)) }
+        if (row === tried) lost?.let { ChoiceNote(it, choice, lostOnce, Modifier.padding(horizontal = 10.dp).padding(bottom = 12.dp)) }
     }
     val footer: @Composable () -> Unit = {
         if (compare.offersReset) {
             TextButton(onClick = { choose(null) }, enabled = canChoose, modifier = Modifier.fillMaxWidth()) {
                 Text(pending.takeIf { resets } ?: compare.reset.orEmpty())
             }
-            lost?.takeIf { resets }?.let { ChoiceNote(it, Modifier.padding(horizontal = 10.dp)) }
+            lost?.takeIf { resets }?.let { ChoiceNote(it, choice, lostOnce, Modifier.padding(horizontal = 10.dp)) }
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
@@ -320,19 +334,21 @@ private fun ComparisonContent(offer: Offer, choice: BusChoice?, saved: SavedTime
 }
 
 @Composable
-private fun SavedTimesNote(saved: SavedTimes, compare: Compare, unsure: Boolean) {
+private fun SavedTimesNote(saved: SavedTimes, compare: Compare, unsure: Boolean, once: SaidOnce) {
     val colors = MaterialTheme.colorScheme
     val cant = stringResource(R.string.compare_locked)
+    val said = if (unsure) cant else withSelected(cant, compare)
+    val speaks = once.speaks(said)
     Column(
         Modifier.fillMaxWidth()
             .padding(bottom = 12.dp)
             .background(colors.primaryContainer, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .semantics(mergeDescendants = true) { if (speaks) liveRegion = LiveRegionMode.Polite }
     ) {
         Text(stringResource(saved.title), color = colors.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
         Text(
-            if (unsure) cant else withSelected(cant, compare),
+            said,
             color = colors.onPrimaryContainer,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -340,12 +356,14 @@ private fun SavedTimesNote(saved: SavedTimes, compare: Compare, unsure: Boolean)
 }
 
 @Composable
-private fun ChoiceNote(text: String, modifier: Modifier) {
+private fun ChoiceNote(text: String, choice: BusChoice?, once: SaidOnce?, modifier: Modifier) {
     val view = remember { BringIntoViewRequester() }
-    LaunchedEffect(text) { view.bringIntoView() }
+    val speaks = once?.speaks(text) == true
+    LaunchedEffect(choice) { view.bringIntoView() }
+    DisposableEffect(once) { onDispose { once?.end() } }
     Text(
         text,
-        Modifier.bringIntoViewRequester(view).then(modifier).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        Modifier.bringIntoViewRequester(view).then(modifier).fillMaxWidth().semantics { if (speaks) liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.SemiBold,

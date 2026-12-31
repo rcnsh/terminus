@@ -15,7 +15,13 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Target
 
-data class BusChoice(val target: Target, val trip: String, val to: StepTarget?, val state: State = State.Saving) {
+data class BusChoice(
+    val target: Target,
+    val trip: String,
+    val to: StepTarget?,
+    val was: StepTarget? = null,
+    val state: State = State.Saving,
+) {
     sealed interface State {
         data object Saving : State
 
@@ -39,9 +45,17 @@ data class BusChoice(val target: Target, val trip: String, val to: StepTarget?, 
     }
 
     fun heard(on: Target, asked: Int, answer: NextAnswer): BusChoice? {
-        val since = (state as? State.Unsure)?.since ?: return this
-        if (on != target || asked <= since) return this
-        return if (answer.card?.compare == null) null else judged(answer)
+        if (sending || on != target) return this
+        val list = answer.card?.compare
+        if (state is State.Unsure)
+            return when {
+                asked <= state.since -> this
+                list == null -> null
+                else -> judged(answer)
+            }
+        if (list == null || list.trip != trip) return this
+        val overtaken = state != State.Failed() && !StepTarget.same(list.chosen, was)
+        return if (StepTarget.same(list.chosen, to) || overtaken) null else this
     }
 
     fun rowIn(rows: List<BusRow>): BusRow? {
@@ -85,12 +99,28 @@ internal enum class SavedTimes(val title: Int) {
     Old(R.string.compare_saved);
 
     companion object {
-        fun of(link: Link, answer: NextAnswer?, error: String?): SavedTimes? =
-            when {
-                link == Link.Down || answer?.refreshFailed == true && error == L.s(R.string.offline) -> Offline
-                link == Link.Back || answer?.refreshFailed == true -> Old
+        fun of(link: Link, answer: NextAnswer?, choice: BusChoice?, target: Target): SavedTimes? {
+            val unsure = choice?.state is BusChoice.State.Unsure && choice.target == target && choice.trip == answer?.card?.compare?.trip
+            return when {
+                link == Link.Down -> Offline
+                link == Link.Back || answer?.refreshFailed == true || unsure -> Old
                 else -> null
             }
+        }
+    }
+}
+
+internal class SaidOnce(private var over: Boolean = false) {
+    private var first: String? = null
+
+    fun speaks(text: String): Boolean {
+        if (first == null) first = text
+        if (text != first) over = true
+        return !over
+    }
+
+    fun end() {
+        over = true
     }
 }
 

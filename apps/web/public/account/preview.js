@@ -345,7 +345,7 @@ const NO_PICKS = { tried: store(null), link: store(null), choose: () => {}, forg
 const PENDING = { saving: 'Saving…', checking: 'Checking…' };
 
 function sayChoice({ state, why }, rows) {
-  if (state === 'unsure') return t('Not confirmed yet. Checking again soon.');
+  if (state === 'unsure') return t('Not confirmed yet. Checking again when the times refresh.');
   return withSelected(why ?? t("Couldn't change buses."), rows);
 }
 
@@ -354,14 +354,19 @@ function withSelected(said, rows) {
   return t('{0} {1} at {2} is selected.', said, named(bus), bus.board);
 }
 
-function ChoiceNote({ text, isOutside = false }) {
+const told = new WeakSet();
+
+function ChoiceNote({ choice, rows, isOutside = false }) {
   const note = useRef(null);
+  const text = sayChoice(choice, rows);
   useEffect(() => {
     if (!note.current.getClientRects().length) return;
-    if (isOutside) return void toast(text, { error: true });
-    note.current.scrollIntoView({ block: 'nearest' });
-    announce(text, { again: true });
-  }, [text]);
+    if (!isOutside) note.current.scrollIntoView({ block: 'nearest' });
+    if (told.has(choice)) return;
+    told.add(choice);
+    if (isOutside) toast(text, { error: true });
+    else announce(text, { again: true });
+  }, [choice]);
   return html`<p class="choice-note" ref=${note}>${text}</p>`;
 }
 
@@ -376,10 +381,10 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
   const isOff = busy || Boolean(link);
   const tried = choice && rowOf(rows, choice);
   const pending = isSending(choice) ? t(PENDING[choice.state]) : null;
-  const note = choice && !pending ? html`<${ChoiceNote} text=${sayChoice(choice, rows)} />` : null;
+  const note = choice && !pending ? html`<${ChoiceNote} choice=${choice} rows=${rows} />` : null;
   const reset = list.reset && !rows.some((r) => r.recommended && !r.selected);
   const isReset = Boolean(reset && choice && !choice.to);
-  const choose = (to) => isOff || onChoose({ trip: list.trip, to });
+  const choose = (to) => isOff || onChoose({ trip: list.trip, to, was: list.chosen });
   const same = (of) => (rows.every((r) => of(r) === of(rows[0])) ? of(rows[0]) : null);
   const stop = same((r) => r.journey.bus.stop);
   const walk = stop && same((r) => walkText(r.journey));
@@ -418,8 +423,8 @@ export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky =
   const rows = list?.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > serverNow()) ?? [];
   useRedrawAt(Math.min(...rows.map((r) => Date.parse(r.leaveAt)).filter((at) => at > serverNow())));
   const hasSteps = rows.length > 1 || Boolean(list?.reset);
-  const link = cut ?? (failed || a.refreshFailed ? 'saved' : null);
   const mine = hasSteps && choice?.trip === trip ? choice : null;
+  const link = cut ?? (failed || a.refreshFailed || mine?.state === 'unsure' ? 'saved' : null);
   const isLost = mine !== null && !isSending(mine);
   const showBuses = () => {
     if (open) picks.forget();
@@ -436,7 +441,7 @@ export function Card({ a, onSend, onChoice, onPlace = null, chips = false, sky =
       </div>
       ${skips}
     </div>
-    ${isLost && !open && html`<${ChoiceNote} text=${sayChoice(mine, rows)} isOutside />`}
+    ${isLost && !open && html`<${ChoiceNote} choice=${mine} rows=${rows} isOutside />`}
     ${open && html`<${Buses} list=${list} rows=${rows} choice=${mine} busy=${isSending(choice)} link=${link} onChoose=${picks.choose} />`}
   `;
   const actionsBut = (hasSkips) => html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} hasSkips=${hasSkips} />`;

@@ -4,6 +4,7 @@ import SwiftUI
 struct NowScreen: View {
     @Environment(WatchModel.self) private var model
     @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.speak) private var speak
     @State private var band: CGFloat = 160
     @State private var down: CGFloat = 0
     @State private var clock: CGFloat = 0
@@ -51,7 +52,9 @@ struct NowScreen: View {
                     .padding(.top, 10)
                 }
                 .onChange(of: model.choice) { _, choice in
-                    if choice?.isLost == true, comparing == nil { scroller.scrollTo("compare", anchor: .bottom) }
+                    guard let choice, choice.isLost, comparing == nil else { return }
+                    scroller.scrollTo("compare", anchor: .bottom)
+                    speak(choice.said(over: model.answer?.card?.compare))
                 }
                 .clearUnderClock()
                 .mask {

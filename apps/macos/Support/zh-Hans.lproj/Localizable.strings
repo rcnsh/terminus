@@ -426,7 +426,7 @@
 "Can't change buses." = "现在不能更换班次。";
 "Couldn't change buses." = "未能更换班次。";
 "%@ %@ at %@ is selected." = "%1$@当前选择的是 %2$@（%3$@）。";
-"Not confirmed yet. Checking again soon." = "尚未确认，稍后会再次检查。";
+"Not confirmed yet. Checking again when the times refresh." = "尚未确认，时间刷新时会再次检查。";
 "1 class needs a stop" = "有 1 节课需要选择车站";
 "%@ classes need a stop" = "有 %@ 节课需要选择车站";
 "You can choose stops later in Settings → Timetable." = "稍后可在“设置”→“课表”中选择车站。";

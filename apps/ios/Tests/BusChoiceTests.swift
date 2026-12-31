@@ -113,6 +113,11 @@ import XCTest
         XCTAssertEqual(app.choice?.state, .failed("That bus has gone."))
         XCTAssertNil(app.error)
         XCTAssertTrue(FakeServer.asked(FakeServer.next).isEmpty)
+        await app.load(restart: true)
+        XCTAssertNotNil(app.choice)
+        FakeServer.reply(FakeServer.next, .init(body: try card(1)))
+        await app.load(restart: true)
+        XCTAssertNil(app.choice, "the choice in force has changed")
     }
 
     func testAChoiceThatCannotBeReadBackIsUnconfirmedUntilALaterCard() async throws {
@@ -122,7 +127,7 @@ import XCTest
             try tap(0)
             await settled()
             XCTAssertEqual(app.choice?.isUnsure, true)
-            XCTAssertEqual(app.savedTimes, .offline)
+            XCTAssertEqual(app.savedTimes, .old, "the phone still reports a connection")
             let sent = FakeServer.asked(step).count
             try tap(1)
             XCTAssertFalse(app.signalling, "nothing is chosen from saved times")
@@ -137,6 +142,45 @@ import XCTest
             FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
             await app.load(restart: true)
         }
+    }
+
+    func testAChoiceSavedLateEndsItsOwnFailure() async throws {
+        for status in [500, 200] {
+            FakeServer.reply(step, .init(status: status, body: try card(nil)))
+            FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
+            try tap(0)
+            await settled()
+            let failed = app.choice
+            XCTAssertEqual(failed?.state, .failed(nil))
+            await app.load(restart: true)
+            XCTAssertEqual(app.choice, failed)
+            FakeServer.reply(FakeServer.next, .init(body: try card(0)))
+            await app.load(restart: true)
+            XCTAssertNil(app.choice)
+            XCTAssertEqual(selected, 0)
+            FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
+            await app.load(restart: true)
+        }
+    }
+
+    func testTheReplyToAnotherButtonEndsAFailureToo() async throws {
+        try await lost(0, savedAs: nil)
+        XCTAssertEqual(app.choice?.state, .failed(nil))
+        FakeServer.reply("POST /api/me/signal", .init(body: try card(0)))
+        app.signal(CardAction(id: "left", label: "", trip: try XCTUnwrap(list?.trip)))
+        await settled()
+        XCTAssertEqual(selected, 0)
+        XCTAssertNil(app.choice)
+    }
+
+    func testOneFailedRefreshOnAWorkingConnectionIsNotOffline() async throws {
+        FakeServer.fail(FakeServer.next, .timedOut)
+        await app.load(restart: true)
+        XCTAssertEqual(app.savedTimes, .old)
+        try tap(0)
+        XCTAssertNil(app.choice)
+        app.linkChanged(isUp: false)
+        XCTAssertEqual(app.savedTimes, .offline)
     }
 
     func testNothingIsSentOfflineNorWhenTheConnectionReturns() async throws {

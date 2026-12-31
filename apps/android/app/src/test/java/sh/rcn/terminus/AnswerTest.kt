@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.ui.BusChoice
 import sh.rcn.terminus.ui.Link
+import sh.rcn.terminus.ui.SaidOnce
 import sh.rcn.terminus.ui.SavedTimes
 import sh.rcn.terminus.ui.reportReasons
 import sh.rcn.terminus.ui.withoutLocalUndo
@@ -572,13 +573,51 @@ class AnswerTest {
     }
 
     @Test
+    fun aFailureEndsWithTheFirstCardThatShowsTheChoice() {
+        val answer = golden("class-bus")
+        val list = answer.card!!.compare!!
+        val (mine, theirs) = list.rows.filter { !it.selected }
+        fun shows(to: StepTarget?) = answer.copy(card = answer.card.copy(compare = list.copy(chosen = to)))
+        val lost = BusChoice(Target.Plan, list.trip!!, mine.to, state = BusChoice.State.Failed())
+        assertNull(lost.heard(Target.Plan, 0, shows(mine.to)))
+        assertEquals(lost, lost.heard(Target.Plan, 0, shows(null)))
+        assertEquals(lost, lost.heard(Target.Plan, 0, shows(theirs.to)))
+        assertEquals(lost, lost.heard(Target.SavedPlace("gym"), 0, shows(mine.to)))
+        val refused = lost.copy(state = BusChoice.State.Failed("That bus has gone."))
+        assertEquals(refused, refused.heard(Target.Plan, 0, shows(null)))
+        assertNull("another choice is in force now", refused.heard(Target.Plan, 0, shows(theirs.to)))
+        val after = refused.copy(was = theirs.to)
+        assertEquals(after, after.heard(Target.Plan, 0, shows(theirs.to)))
+        assertNull(after.heard(Target.Plan, 0, shows(null)))
+    }
+
+    @Test
+    fun aFailureIsSaidOnceHoweverOftenItsTimeMoves() {
+        val once = SaidOnce()
+        assertTrue(once.speaks("R2 at 09:42 is selected."))
+        assertTrue(once.speaks("R2 at 09:42 is selected."))
+        assertFalse(once.speaks("R2 at 09:43 is selected."))
+        assertFalse("nor when the time moves back", once.speaks("R2 at 09:42 is selected."))
+        assertFalse("nor what the snackbar has said", SaidOnce(over = true).speaks("R2 at 09:42 is selected."))
+        val gone = SaidOnce()
+        assertTrue(gone.speaks("R2 at 09:42 is selected."))
+        gone.end()
+        assertFalse(gone.speaks("R2 at 09:42 is selected."))
+    }
+
+    @Test
     fun timesAreSavedWhileOfflineAndUntilTheyAreFreshAgain() {
         val fresh = golden("class-bus")
-        assertNull(SavedTimes.of(Link.Up, fresh, null))
-        assertEquals(SavedTimes.Offline, SavedTimes.of(Link.Down, fresh, null))
-        assertEquals(SavedTimes.Old, SavedTimes.of(Link.Back, fresh, null))
-        assertEquals(SavedTimes.Old, SavedTimes.of(Link.Up, fresh.copy(refreshFailed = true), null))
-        assertEquals(SavedTimes.Offline, SavedTimes.of(Link.Up, fresh.copy(refreshFailed = true), "Offline"))
+        assertNull(SavedTimes.of(Link.Up, fresh, null, Target.Plan))
+        assertEquals(SavedTimes.Offline, SavedTimes.of(Link.Down, fresh, null, Target.Plan))
+        assertEquals(SavedTimes.Old, SavedTimes.of(Link.Back, fresh, null, Target.Plan))
+        val failed = fresh.copy(refreshFailed = true)
+        assertEquals("one failed refresh is not a lost connection", SavedTimes.Old, SavedTimes.of(Link.Up, failed, null, Target.Plan))
+        assertEquals(SavedTimes.Offline, SavedTimes.of(Link.Down, failed, null, Target.Plan))
+        val unsure = BusChoice(Target.Plan, fresh.card!!.compare!!.trip!!, null, state = BusChoice.State.Unsure(1))
+        assertEquals(SavedTimes.Old, SavedTimes.of(Link.Up, fresh, unsure, Target.Plan))
+        assertNull(SavedTimes.of(Link.Up, fresh, unsure, Target.SavedPlace("gym")))
+        assertNull(SavedTimes.of(Link.Up, fresh, unsure.copy(state = BusChoice.State.Failed()), Target.Plan))
         assertEquals(Link.Down, Link.Down.fresh())
         assertEquals(Link.Up, Link.Back.fresh())
     }

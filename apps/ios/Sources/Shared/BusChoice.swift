@@ -10,6 +10,7 @@ struct BusChoice: Equatable, Sendable {
     let target: Target
     let trip: String
     let to: StepTarget?
+    var was: StepTarget?
     var state = State.saving
 
     var isSending: Bool { state == .saving || state == .checking }
@@ -28,8 +29,15 @@ struct BusChoice: Equatable, Sendable {
     }
 
     func heard(_ a: NextAnswer, on target: Target, asked: ContinuousClock.Instant) -> BusChoice? {
-        guard case .unsure(let since) = state, target == self.target, asked > since else { return self }
-        return a.card?.compare == nil ? nil : judged(by: a)
+        guard isLost, target == self.target else { return self }
+        let list = a.card?.compare
+        if case .unsure(let since) = state {
+            guard asked > since else { return self }
+            return list == nil ? nil : judged(by: a)
+        }
+        guard let list, list.trip == trip else { return self }
+        let isOvertaken = state != .failed(nil) && !StepTarget.isSame(list.chosen, was)
+        return StepTarget.isSame(list.chosen, to) || isOvertaken ? nil : self
     }
 
     @MainActor func settled(
@@ -68,7 +76,7 @@ struct BusChoice: Equatable, Sendable {
         switch state {
         case .saving: L("Saving…")
         case .checking: L("Checking…")
-        case .unsure: L("Not confirmed yet. Checking again soon.")
+        case .unsure: L("Not confirmed yet. Checking again when the times refresh.")
         case .failed(let why): Self.withSelected(why ?? L("Couldn't change buses."), over: list)
         }
     }
@@ -89,9 +97,10 @@ enum Wire: Equatable, Sendable {
 enum SavedTimes: Equatable, Sendable {
     case offline, old
 
-    static func of(_ link: Wire, refreshFailed: Bool, error: String?) -> SavedTimes? {
-        if link == .down || (refreshFailed && error == L("Offline")) { return .offline }
-        return link == .back || refreshFailed ? .old : nil
+    static func of(_ link: Wire, _ answer: NextAnswer?, choice: BusChoice?, on target: Target?) -> SavedTimes? {
+        if link == .down { return .offline }
+        let isUnsure = choice?.isUnsure == true && choice?.target == target && choice?.trip == answer?.card?.compare?.trip
+        return link == .back || answer?.refreshFailed == true || isUnsure ? .old : nil
     }
 
     var title: String { self == .offline ? L("Offline · saved times") : L("Saved times") }
@@ -99,6 +108,10 @@ enum SavedTimes: Equatable, Sendable {
     func said(over list: Compare, choice: BusChoice?) -> String {
         choice?.isUnsure == true ? L("Can't change buses.") : BusChoice.withSelected(L("Can't change buses."), over: list)
     }
+}
+
+extension EnvironmentValues {
+    @Entry var speak: @MainActor @Sendable (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
 }
 
 struct SavedTimesNote: View {

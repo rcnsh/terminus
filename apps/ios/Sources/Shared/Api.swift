@@ -31,12 +31,14 @@ struct Api: Sendable {
 
     let token: String?
     var fast = false
+    var waits = false
     var lang: String?
     private let server: String
 
-    init(token: String?, fast: Bool = false, lang: String? = nil) {
+    init(token: String?, fast: Bool = false, waits: Bool = false, lang: String? = nil) {
         self.token = token
         self.fast = fast
+        self.waits = waits
         self.lang = lang
         server = token.flatMap(TokenStore.home) ?? Api.base
     }
@@ -357,7 +359,7 @@ struct Api: Sendable {
         let data: Data
         let resp: URLResponse
         do {
-            (data, resp) = try await Self.load(urlRequest())
+            (data, resp) = try await (waits ? Self.loadWhenBack : Self.load)(urlRequest())
         } catch {
             logged(nil, error)
             throw error
@@ -366,7 +368,7 @@ struct Api: Sendable {
         let status = http?.statusCode ?? 0
         logged(http?.statusCode, nil)
         if let http {
-            ServerClock.observe(http, sent: started)
+            if !waits { ServerClock.observe(http, sent: started) }
             seen?(http)
             #if TERMINUS_APP
                 TimingSender.shared.answered(
@@ -396,11 +398,18 @@ struct Api: Sendable {
 
     nonisolated(unsafe) static var load: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
 
-    nonisolated(unsafe) static var session: URLSession = {
+    nonisolated(unsafe) static var loadWhenBack: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+        try await waitingSession.data(for: $0)
+    }
+
+    nonisolated(unsafe) static var session = made(waits: false)
+    private static let waitingSession = made(waits: true)
+
+    private static func made(waits: Bool) -> URLSession {
         let c = URLSessionConfiguration.default
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
-        c.waitsForConnectivity = false
+        c.waitsForConnectivity = waits
         return URLSession(configuration: c)
-    }()
+    }
 }

@@ -795,7 +795,10 @@ async function outcomeOf(asked, one = null) {
     return 'gone';
   }
   if (one) settle(one, isTaken || isOver);
-  if (a && !isAdjusted(to)) current.took(to, { data: a, from, owner: accountNamed() });
+  if (a && !isAdjusted(to)) {
+    current.took(to, { data: a, from, owner: accountNamed() });
+    choice.heard(a, from);
+  }
   if (!one) return isTaken ? 'taken' : 'failed';
   dropUntrue();
   if (isTaken) return 'taken';
