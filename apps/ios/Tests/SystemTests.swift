@@ -291,16 +291,32 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
 }
 
 @Test func anActivityThatWentWasDismissedOnlyIfThePlanStillHasItsTrip() throws {
-    let plan = try answer("missed").0
+    let (plan, now) = try answer("missed")
     let trip = try #require(plan.card?.tripId)
-    let waiting = LiveTrip.settle(gone: ["a": trip], plan: nil)
+    let waiting = LiveTrip.settle(gone: ["a": trip], plan: nil, now: now)
     #expect(waiting.dismissed == nil, "no plan yet says whether the trip is still on")
     #expect(waiting.unsettled == ["a": trip])
-    #expect(LiveTrip.settle(gone: ["a": trip], plan: plan).dismissed == trip)
-    let skipped = LiveTrip.settle(gone: ["a": "2026-08-27/4:555:UTOWN"], plan: plan)
+    #expect(LiveTrip.settle(gone: ["a": trip], plan: plan, now: now).dismissed == trip)
+    let skipped = LiveTrip.settle(gone: ["a": "2026-08-27/4:555:UTOWN"], plan: plan, now: now)
     #expect(skipped.dismissed == nil, "the plan has moved on, as after a skip on another device")
     #expect(skipped.unsettled.isEmpty, "and the trip starts again if it is restored")
-    #expect(LiveTrip.settle(gone: [:], plan: plan).dismissed == nil)
+    #expect(LiveTrip.settle(gone: [:], plan: plan, now: now).dismissed == nil)
+}
+
+@Test func anUndecidedActivityIsForgottenWhenItsServiceDayIsOver() throws {
+    let gone = ["a": "2026-08-26/home:evening"]
+    func left(_ name: String?, _ time: String) throws -> [String: String] {
+        let now = try #require(parseISODate(time + ":00+08:00"))
+        return LiveTrip.settle(gone: gone, plan: try name.map { try answer($0).0 }, now: now).unsettled
+    }
+    for time in ["2026-08-26T23:30", "2026-08-27T00:30", "2026-08-27T05:30"] {
+        #expect(try left("rest", time) == gone, "the trip home is the same one until the morning")
+        #expect(try left(nil, time) == gone)
+    }
+    #expect(try left("free", "2026-08-26T12:00") == gone)
+    #expect(try left("free", "2026-08-27T09:00") == [:], "the next day has begun")
+    #expect(try left("rest", "2026-08-27T20:00") == [:])
+    #expect(try left(nil, "2026-08-27T20:00") == [:])
 }
 
 @MainActor @Test func anAppUpdateOrARestartIsNoDismissal() {

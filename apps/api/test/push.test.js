@@ -1147,6 +1147,41 @@ test('no wake after midnight starts the evening trip home, so its id from the da
   assert.equal(starts(apple).length, 2, 'the same wakes start the morning class on both');
 });
 
+test('a class that needs a stop ends the live update it replaces and starts none, and choosing its stop starts its own', async () => {
+  const { apple, call, cookie, register, phone, card, wakeUntil, TRIPS, clock } = await twoIphones();
+  const lesson = { module: 'GEA1000', venue: 'E-Hybrid_B', day: 4, arriveByMin: 720, endMin: 780 };
+  const save = (change) => call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, ...change } });
+  await save({ unresolved: [lesson] });
+  await register(phone, { token: LIVE });
+  await wakeUntil(() => starts(apple).length > 0);
+  assert.equal(stored(TRIPS).get('pushed').key, card.tripId.split('/')[1]);
+  apple.length = 0;
+
+  await call('/api/me/signal', { method: 'POST', token: phone, body: { kind: 'skipped', trip: stored(TRIPS).get('pushed').key } });
+  const wake = async (ms) => {
+    clock(ms);
+    stored(TRIPS).set('wakeAt', ms);
+    await TRIPS.fireAlarms();
+  };
+  await wake(Date.now() + 60_000);
+  const asked = await (await call('/api/me/next', { token: phone })).json();
+  assert.deepEqual([asked.card.tripId, asked.card.choose.lesson.module], [null, 'GEA1000']);
+  assert.deepEqual(
+    apple.filter((p) => p.type === 'liveactivity').map((p) => [p.url.slice(-64), p.body.aps.event]),
+    [['cd'.repeat(32), 'end']],
+  );
+  for (const minutes of [0, 5, 10]) {
+    await wake(at(11, minutes));
+    assert.equal(stored(TRIPS).get('pushed').key, null);
+  }
+  assert.deepEqual(starts(apple), []);
+
+  await save({ manual: [...PROFILE.manual, { day: 4, arriveByMin: 720, endMin: 780, to: 'UTOWN', label: 'GEA1000 @ UTown', venue: '' }] });
+  await call('/api/me/next', { token: phone });
+  await wakeUntil(() => starts(apple).length > 0);
+  assert.equal(stored(TRIPS).get('pushed').key, '4:720:UTOWN');
+});
+
 test('a Live Activity ended on the phone no longer counts as running: its token goes when the phone says so', async () => {
   const { apple, wrap, extra } = await fakeApple();
   const { env, call, phone } = await setup({ push: false, wrap, extra });

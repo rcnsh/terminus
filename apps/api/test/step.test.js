@@ -373,6 +373,24 @@ test('a trip home across midnight keeps its id until the morning, planned or ask
   assert.deepEqual(ids, [evening, evening, evening, ['2026-08-28/home:evening', '2026-08-28/place:_home']]);
 });
 
+test('a class that needs a stop has no trip, and the trip home keeps its id either side of it', async () => {
+  const lesson = { module: 'GEA1000', venue: 'E-Hybrid_B', day: THU, arriveByMin: 1200, endMin: 1260 };
+  const { phone, next, clock } = await setup({ ...PROFILE, manual: [], unresolved: [lesson] });
+  const seen = [];
+  for (const at of ['18:10', '18:40', '20:30', '21:05']) {
+    clock(ms(`2026-08-27T${at}:00+08:00`));
+    const [here, nowhere, home] = await Promise.all(
+      ['?lat=1.292&lon=103.772', '', '?lat=1.292&lon=103.772&place=_home'].map((q) => next(phone, q)),
+    );
+    assert.equal(nowhere.card.tripId, null, 'the trip home needs a position');
+    assert.equal(home.card.tripId, '2026-08-27/place:_home');
+    seen.push([here.card.tripId, here.card.choose ? here.card.phase : 'trip']);
+  }
+  const home = ['2026-08-27/home:evening', 'trip'];
+  const needsStop = [null, 'idle'];
+  assert.deepEqual(seen, [home, needsStop, needsStop, home]);
+});
+
 test('with no class today, the evening trip home stays on the bus stepped to', async () => {
   const { phone, next, step, clock } = await setup({ ...PROFILE, manual: [] });
   clock(Date.parse('2026-08-27T13:00:00Z'));

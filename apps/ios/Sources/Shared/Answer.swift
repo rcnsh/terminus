@@ -7,6 +7,7 @@ struct Place: Decodable, Hashable, Sendable {
 
 struct NextAnswer: Decodable, Sendable {
     var refreshFailed = false
+    var placed = false
 
     struct Dest: Decodable, Sendable {
         let label: String

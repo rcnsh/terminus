@@ -4,6 +4,7 @@ import UIKit
 
 @MainActor enum LiveTrip {
     nonisolated static let lingerS: TimeInterval = 10 * 60
+    nonisolated static let nightS: TimeInterval = 12 * 3600
 
     nonisolated static func onScreen(_ state: ActivityState) -> Bool { state == .active || state == .stale }
 
@@ -122,9 +123,14 @@ import UIKit
         set { RunningTrips.save(newValue) }
     }
 
-    nonisolated static func settle(gone: [String: String], plan: NextAnswer?) -> (dismissed: String?, unsettled: [String: String]) {
-        guard let plan else { return (nil, gone) }
-        return (plan.card?.tripId.flatMap { gone.values.contains($0) ? $0 : nil }, [:])
+    nonisolated static func settle(
+        gone: [String: String], plan: NextAnswer?, now: Date = ServerClock.now
+    ) -> (dismissed: String?, unsettled: [String: String]) {
+        if let trip = plan?.card?.tripId { return (gone.values.contains(trip) ? trip : nil, [:]) }
+        if let plan, plan.placed, plan.card?.choose == nil { return (nil, [:]) }
+        let isNight = plan.map { $0.mode == "rest" } ?? true
+        let day = OfflineDay.sgtDate(isNight ? now.addingTimeInterval(-nightS) : now)
+        return (nil, gone.filter { $0.value >= day })
     }
 
     private static func noteGone(plan: NextAnswer? = nil) {
