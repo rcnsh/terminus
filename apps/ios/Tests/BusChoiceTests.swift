@@ -37,6 +37,7 @@ import XCTest
         compare["rows"] = rows
         card["compare"] = compare
         o["card"] = card
+        o["asOf"] = Date().ISO8601Format()
         return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
     }
 
@@ -249,11 +250,11 @@ import XCTest
 
     func testTheBusesOpenForTheNextAccount() async throws {
         let checked = try JSONDecoder().decode(Me.self, from: Data(#"{"devices":1}"#.utf8))
-        let leaving: [String: @MainActor (AppModel) -> Void] = [
-            "pairing": { XCTAssertTrue($0.pairedWith("second-token", account: checked)) },
-            "sign-in": { _ = $0.signedIn(token: "second-token") },
-            "sign-out": { $0.signOut() },
-            "removed elsewhere": { $0.rejected("test-token") },
+        let leaving: [(String, @MainActor (AppModel) -> Void)] = [
+            ("pairing", { XCTAssertTrue($0.pairedWith("second-token", account: checked)) }),
+            ("sign-in", { _ = $0.signedIn(token: "second-token") }),
+            ("sign-out", { $0.signOut() }),
+            ("removed elsewhere", { $0.rejected("test-token") }),
         ]
         for (name, leaves) in leaving {
             for moment in ["reply", "lost reply", "read-back"] {
