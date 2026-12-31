@@ -144,6 +144,34 @@ import XCTest
         }
     }
 
+    func testANewerCardOnScreenDecidesOverTheReadBackItOvertook() async throws {
+        for (saved, readBackFails) in [(0, false), (0, true), (nil, false), (nil, true)] as [(Int?, Bool)] {
+            FakeServer.fail(step, .timedOut)
+            FakeServer.hold(FakeServer.next)
+            try tap(0)
+            await FakeServer.until("read back") { FakeServer.waiting(FakeServer.next) == 1 }
+            XCTAssertEqual(app.choice?.isChecking, true)
+            let newer = Task { await app.load(restart: true) }
+            await FakeServer.until("newer asked") { FakeServer.waiting(FakeServer.next) == 2 }
+            FakeServer.reply(FakeServer.next, .init(body: try card(saved)))
+            FakeServer.release(FakeServer.next, nth: 1)
+            await newer.value
+            let settled = app.choice
+            XCTAssertEqual(settled?.state, saved == nil ? .failed(nil) : nil)
+            FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
+            if readBackFails { FakeServer.fail(FakeServer.next, .timedOut) }
+            FakeServer.release(FakeServer.next)
+            await self.settled()
+            XCTAssertEqual(app.choice, settled)
+            XCTAssertEqual(list?.chosen, saved == nil ? nil : list?.rows[0].to)
+            XCTAssertNil(app.error)
+            XCTAssertNil(app.savedTimes)
+            FakeServer.fail(FakeServer.next, nil)
+            app.forgetChoice()
+            await app.load(restart: true)
+        }
+    }
+
     func testAChoiceSavedLateEndsItsOwnFailure() async throws {
         for status in [500, 200] {
             FakeServer.reply(step, .init(status: status, body: try card(nil)))

@@ -184,8 +184,8 @@ const CHOSEN = {
 };
 const KEPT = { 'x-terminus-cached': '1' };
 
-async function comparing(t) {
-  const box = await previewed(t);
+async function comparing(t, Part = app.Preview) {
+  const box = await previewed(t, Part);
   saves.set((n) => n + 1);
   await settle();
   calls.next.at(-1).answer(GOLDEN);
@@ -229,6 +229,43 @@ test('the account page takes no kept card for a read-back, nor opens the choice 
   await page.again(CHOSEN);
   assert.equal(page.note(), null);
   assert.equal(page.isLocked(), false);
+});
+
+test('the account page judges a lost choice by a newer card, not by a read-back that lands after it', async (t) => {
+  for (const [card, said] of [
+    [CHOSEN, null],
+    [GOLDEN, /^Couldn't change buses\./],
+  ]) {
+    const page = await comparing(t);
+    await page.tap();
+    calls.pressed.at(-1).fails();
+    await settle();
+    const back = calls.next.at(-1);
+    await page.again(card);
+    back.answer(GOLDEN);
+    await settle();
+    if (said) assert.match(page.note(), said);
+    else assert.equal(page.note(), null);
+    assert.equal(page.isLocked(), false);
+  }
+});
+
+test('a failure shown in the open preview bar is not said again for the card laid out nowhere', async (t) => {
+  const real = Element.prototype.getClientRects;
+  Element.prototype.getClientRects = function () {
+    return this.closest('.peek') ? [{}] : [];
+  };
+  t.after(() => (Element.prototype.getClientRects = real));
+  const page = await comparing(t, app.Peek);
+  await page.tap();
+  calls.pressed.at(-1).fails();
+  await settle();
+  calls.next.at(-1).answer(GOLDEN);
+  await settle();
+  await new Promise((done) => setTimeout(done, 150));
+  assert.match(page.note(), /^Couldn't change buses\./);
+  assert.equal(document.querySelectorAll('.choice-note').length, 2);
+  assert.equal(toastText.get(), null);
 });
 
 test('the reply to another button settles a choice that was not confirmed', async (t) => {

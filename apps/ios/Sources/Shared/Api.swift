@@ -31,14 +31,12 @@ struct Api: Sendable {
 
     let token: String?
     var fast = false
-    var waits = false
     var lang: String?
     private let server: String
 
-    init(token: String?, fast: Bool = false, waits: Bool = false, lang: String? = nil) {
+    init(token: String?, fast: Bool = false, lang: String? = nil) {
         self.token = token
         self.fast = fast
-        self.waits = waits
         self.lang = lang
         server = token.flatMap(TokenStore.home) ?? Api.base
     }
@@ -359,7 +357,7 @@ struct Api: Sendable {
         let data: Data
         let resp: URLResponse
         do {
-            (data, resp) = try await (waits ? Self.loadWhenBack : Self.load)(urlRequest())
+            (data, resp) = try await Self.load(urlRequest())
         } catch {
             logged(nil, error)
             throw error
@@ -368,7 +366,7 @@ struct Api: Sendable {
         let status = http?.statusCode ?? 0
         logged(http?.statusCode, nil)
         if let http {
-            if !waits { ServerClock.observe(http, sent: started) }
+            ServerClock.observe(http, sent: started)
             seen?(http)
             #if TERMINUS_APP
                 TimingSender.shared.answered(
@@ -392,6 +390,13 @@ struct Api: Sendable {
         }
         if token != nil, Outdated.gated(method, path) { Outdated.served() }
         return data
+    }
+
+    func waitForConnection() async throws {
+        guard let url = URL(string: server + "/manifest.webmanifest") else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "HEAD"
+        _ = try await Self.loadWhenBack(req)
     }
 
     static let inFlight = Mutex(0)

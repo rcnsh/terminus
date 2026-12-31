@@ -924,8 +924,8 @@ final class AppModel {
                     }, readBack: { try await readBack(t, from: loc, token: token, search: options) },
                     checking: { if gen == session { choice = $0 } })
                 guard gen == session else { return }
-                choice = ended
-                if ended == nil { await loadDay() }
+                choice = .ended(ended, over: choice)
+                if choice == nil { await loadDay() }
             } catch {
                 guard gen == session else { return }
                 choice = nil

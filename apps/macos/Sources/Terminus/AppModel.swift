@@ -695,8 +695,8 @@ final class AppModel {
                     }, readBack: { try await readBack(t, api, here, token: token) },
                     checking: { if gen == session { choice = $0 } })
                 guard gen == session else { return }
-                choice = ended
-                if ended == nil { await askDay(api, t == .plan ? here : planFrom ?? here).value }
+                choice = .ended(ended, over: choice)
+                if choice == nil { await askDay(api, t == .plan ? here : planFrom ?? here).value }
             } catch {
                 guard gen == session else { return }
                 choice = nil
@@ -724,7 +724,9 @@ final class AppModel {
             error = nil
             return a
         } catch {
-            if gen == session, (error as? ApiError)?.status != 401 { self.error = failureMessage(error, otherwise: L("Offline")) }
+            if gen == session, todayState.isNews(card: card, for: t), (error as? ApiError)?.status != 401 {
+                self.error = failureMessage(error, otherwise: L("Offline"))
+            }
             throw error
         }
     }

@@ -49,6 +49,7 @@ final class WatchModel {
     private(set) var pairError: String?
     private var session = 0
     private var placeChoices: [String: Int] = [:]
+    private var shownAsked: [Target: ContinuousClock.Instant] = [:]
     private(set) var lang = Lang.pref
 
     init() {
@@ -80,37 +81,39 @@ final class WatchModel {
         error = nil
     }
 
-    func load() async { await load(waits: false) }
+    func load() async { await load(isWhenBack: false) }
 
-    private func load(waits: Bool) async {
+    private func load(isWhenBack: Bool) async {
         guard paired, let token = TokenStore.read() else { return }
         let gen = session
         let v = view
-        if !waits { loading = true }
-        defer { if gen == session, !waits { loading = false } }
+        loading = true
+        defer { if gen == session { loading = false } }
         let loc = await WatchLocation.fix()
+        guard !isWhenBack || !Task.isCancelled else { return }
         let asked = ContinuousClock.now
         switch v {
         case .plan:
             let before = Lang.pref
             let drawn = WatchPlan.Drawn()
-            let answerAt = WidgetStore.answerAt
-            let missed = await WatchPlan.refresh(waits: waits)
-            guard gen == session, !waits || !Task.isCancelled else { return }
+            let refreshed = await WatchPlan.refresh()
+            guard gen == session, !isWhenBack || !Task.isCancelled else { return }
             if TokenStore.read() != token { return syncSignedOut() }
             plan = WidgetStore.plan()?.0
             if view == v { error = WidgetStore.error }
-            if let missed {
-                notReached(missed, waited: waits)
-            } else if let plan, WidgetStore.answerAt != answerAt {
+            switch refreshed {
+            case .missed(let e): notReached(e, isWhenBack: isWhenBack)
+            case .kept(let asked):
                 reached()
-                choice = choice?.heard(plan, on: .plan, asked: asked)
+                shownAsked[.plan] = asked
+                if let plan { choice = choice?.heard(plan, on: .plan, asked: asked) }
+            case .unchanged: break
             }
             if Lang.pref != before { lang = Lang.pref }
             if WatchPlan.Drawn() != drawn { WatchPlan.redraw() }
         case .nearby:
             do {
-                let (stops, _) = try await Api(token: token, waits: waits).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
+                let (stops, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
                 reached()
                 guard view == v else { return }
@@ -119,22 +122,23 @@ final class WatchModel {
                 nearbyAt = ServerClock.now
                 error = nil
             } catch {
-                handle(error, token: token, gen: gen, on: v, waited: waits)
+                handle(error, token: token, gen: gen, on: v, isWhenBack: isWhenBack)
             }
         case .place(let key, _):
             let choices = placeChoices[key]
             do {
-                let a = try await Api(token: token, waits: waits).next(.place(key: key), lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
+                let a = try await Api(token: token).next(.place(key: key), lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
                 reached()
                 guard choices == placeChoices[key] else { return }
                 placeAnswers[key] = a
+                shownAsked[.place(key: key)] = asked
                 if view == v { error = nil }
                 choice = choice?.heard(a, on: .place(key: key), asked: asked)
             } catch {
                 let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
                 if gen == session, choices == placeChoices[key], !cancelled { placeAnswers[key]?.refreshFailed = true }
-                handle(error, token: token, gen: gen, on: v, waited: waits)
+                handle(error, token: token, gen: gen, on: v, isWhenBack: isWhenBack)
             }
         }
     }
@@ -165,13 +169,13 @@ final class WatchModel {
         }
     }
 
-    private func handle(_ e: Error, token: String, gen: Int, on v: View, waited: Bool = false) {
+    private func handle(_ e: Error, token: String, gen: Int, on v: View, isWhenBack: Bool = false) {
         guard gen == session else { return }
         if let e = e as? ApiError, e.status == 401 {
             WatchSession.rejected(token)
             syncSignedOut()
         } else if !(e is CancellationError), (e as? URLError)?.code != .cancelled {
-            notReached(e, waited: waited)
+            notReached(e, isWhenBack: isWhenBack)
             if view == v { error = failureMessage(e, otherwise: L("Offline")) }
         }
     }
@@ -184,17 +188,19 @@ final class WatchModel {
         whenBack = nil
     }
 
-    private func notReached(_ e: Error, waited: Bool = false) {
+    private func notReached(_ e: Error, isWhenBack: Bool = false) {
         let code = (e as? URLError)?.code
         guard code != .cancelled, !(e is CancellationError) else { return }
         link = code.map(Self.noConnection.contains) == true ? .down : .up
-        if !waited, link == .down || code == .networkConnectionLost { refreshWhenBack() }
+        if !isWhenBack, link == .down || code == .networkConnectionLost { refreshWhenBack() }
     }
 
     private func refreshWhenBack() {
         whenBack?.cancel()
         whenBack = Task {
-            await load(waits: true)
+            if let token = TokenStore.read(), (try? await Api(token: token).waitForConnection()) != nil, !Task.isCancelled {
+                await load(isWhenBack: true)
+            }
             if !Task.isCancelled { whenBack = nil }
         }
     }
@@ -210,28 +216,28 @@ final class WatchModel {
         choice = one
         Task {
             let loc = WidgetStore.location
+            let pressed = ContinuousClock.now
             do {
                 let ended = try await one.settled(
                     by: {
                         let a = try await Api(token: token).step(trip: trip, to: to, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                        if gen == session { show(a, on: target) }
+                        if gen == session { show(a, on: target, asked: pressed) }
                         return a
                     },
                     readBack: {
                         guard gen == session else { throw CancellationError() }
-                        let check = WidgetStore.checking(token)
+                        let (check, asked) = (WidgetStore.checking(token), ContinuousClock.now)
                         do {
                             let a = try await Api(token: token, fast: true).next(target, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                            if gen == session { show(a, on: target) }
+                            if gen == session, isNews(target, asked: asked) { show(a, on: target, asked: asked) }
                             return a
                         } catch {
-                            if gen == session { couldNotCheck(target, error, check) }
+                            if gen == session, isNews(target, asked: asked) { couldNotCheck(target, error, check) }
                             throw error
                         }
                     }, checking: { if gen == session { choice = $0 } })
                 guard gen == session else { return }
-                (choice, signalling) = (ended, false)
-                if ended?.isUnsure == true, whenBack != nil { refreshWhenBack() }
+                (choice, signalling) = (.ended(ended, over: choice), false)
             } catch {
                 guard gen == session else { return }
                 (choice, signalling) = (nil, false)
@@ -242,8 +248,11 @@ final class WatchModel {
 
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
 
-    private func show(_ a: NextAnswer, on target: Target) {
+    private func isNews(_ target: Target, asked: ContinuousClock.Instant) -> Bool { shownAsked[target].map { $0 < asked } ?? true }
+
+    private func show(_ a: NextAnswer, on target: Target, asked: ContinuousClock.Instant) {
         reached()
+        shownAsked[target] = asked
         if case .place(let key) = target {
             placeChoices[key, default: 0] += 1
             placeAnswers[key] = a
@@ -319,6 +328,7 @@ final class WatchModel {
         view = .plan
         plan = nil
         placeAnswers = [:]
+        shownAsked = [:]
         nearby = nil
         nearbyFromHome = false
         error = nil
@@ -345,6 +355,7 @@ final class WatchModel {
         view = .plan
         plan = nil
         placeAnswers = [:]
+        shownAsked = [:]
         nearby = nil
         nearbyFromHome = false
         error = nil

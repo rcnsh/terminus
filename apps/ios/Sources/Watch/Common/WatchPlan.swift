@@ -20,18 +20,23 @@ enum WatchPlan {
         await refresh()
     }
 
-    private static let fetching = Mutex<Task<(any Error)?, Never>?>(nil)
+    enum Refreshed: Sendable {
+        case kept(asked: ContinuousClock.Instant)
+        case missed(any Error)
+        case unchanged
+    }
+
+    private static let fetching = Mutex<Task<Refreshed, Never>?>(nil)
 
     @discardableResult
-    static func refresh(waits: Bool = false) async -> (any Error)? {
-        if let (_, at) = WidgetStore.plan(), -at.timeIntervalSinceNow < WidgetStore.recent, WidgetStore.error == nil { return nil }
-        if waits { return await fetch(waits: true) }
+    static func refresh() async -> Refreshed {
+        if let (_, at) = WidgetStore.plan(), -at.timeIntervalSinceNow < WidgetStore.recent, WidgetStore.error == nil { return .unchanged }
         let task = fetching.withLock { t in
             if let t { return t }
             let new = Task {
-                let missed = await fetch()
+                let refreshed = await fetch()
                 fetching.withLock { $0 = nil }
-                return missed
+                return refreshed
             }
             t = new
             return new
@@ -39,33 +44,33 @@ enum WatchPlan {
         return await task.value
     }
 
-    private static func fetch(waits: Bool = false) async -> (any Error)? {
-        guard let token = TokenStore.read() else { return nil }
+    private static func fetch() async -> Refreshed {
+        guard let token = TokenStore.read() else { return .unchanged }
+        let asked = ContinuousClock.now
         let loc = WidgetStore.location
         let presses = WidgetStore.pressCards
         let check = WidgetStore.checking(token)
         let written = Mutex<String?>(nil)
         do {
-            let a = try await Api(token: token, fast: inExtension, waits: waits).next(.plan, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc) {
-                r in
+            let a = try await Api(token: token, fast: inExtension).next(.plan, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc) { r in
                 written.withLock { $0 = r.value(forHTTPHeaderField: "content-language") }
             }
-            guard TokenStore.read() == token, presses == WidgetStore.pressCards else { return nil }
+            guard TokenStore.read() == token, presses == WidgetStore.pressCards else { return .unchanged }
             WidgetStore.keep(a)
             follow(written.withLock { $0 })
-            return nil
+            return .kept(asked: asked)
         } catch let e as ApiError where e.status == 401 {
             WatchSession.rejected(token)
-            return nil
+            return .unchanged
         } catch let e as ApiError {
             WidgetStore.failed(check, saying: e.message)
-            return e
+            return .missed(e)
         } catch is DecodingError {
             WidgetStore.failed(check, saying: L("Unexpected response from terminus"))
-            return nil
+            return .unchanged
         } catch {
             if !Task.isCancelled { WidgetStore.failed(check, saying: L("Offline")) }
-            return error
+            return .missed(error)
         }
     }
 

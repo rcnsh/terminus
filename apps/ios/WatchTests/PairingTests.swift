@@ -10,6 +10,7 @@ private let next = "GET /api/me/next"
 private let favourite = "GET /api/me/next?place"
 private let nearby = "GET /api/me/nearby"
 private let step = "POST /api/me/step"
+private let signal = "HEAD /manifest.webmanifest"
 
 private enum PairServer {
     private struct Reply: Sendable {
@@ -21,6 +22,7 @@ private enum PairServer {
     private struct State: Sendable {
         var asked: [(line: String, token: String?)] = []
         var stepBody: Data?
+        var lats: [String?] = []
         var languages: [String?] = []
         var bodies: [String: String] = [:]
         var held: Set<String> = [pairing]
@@ -38,6 +40,7 @@ private enum PairServer {
 
     static var languages: [String?] { state.withLock { $0.languages } }
     static var stepBody: Data? { state.withLock { $0.stepBody } }
+    static var lats: [String?] { state.withLock { $0.lats } }
     static var waiting: Int { state.withLock { $0.waiting.count } }
     static func asked(_ line: String) -> [String?] { state.withLock { $0.asked.filter { $0.line == line }.map(\.token) } }
 
@@ -60,12 +63,14 @@ private enum PairServer {
     static func lose(_ ask: String, _ code: URLError.Code = .notConnectedToInternet) {
         answer(ask, Reply(status: unreached, body: "", code: code))
     }
-    static func loseLast(_ ask: String) {
+    private static func answerLast(_ ask: String, _ reply: Reply) {
         state.withLock { s in
             guard let i = s.waiting.lastIndex(where: { $0.ask == ask }) else { return }
-            s.replies[s.waiting.remove(at: i).id] = Reply(status: unreached, body: "")
+            s.replies[s.waiting.remove(at: i).id] = reply
         }
     }
+    static func loseLast(_ ask: String) { answerLast(ask, Reply(status: unreached, body: "")) }
+    static func arriveLast(_ ask: String) { answerLast(ask, Reply(status: 200, body: body(ask))) }
     static var parked: Int { state.withLock { $0.parked } }
     static func connectionReturns() { state.withLock { ($0.isBack, $0.held) = (true, []) } }
     static func arrive(_ ask: String) { answer(ask, Reply(status: 200, body: body(ask))) }
@@ -79,6 +84,10 @@ private enum PairServer {
             s.asked.append((line, token))
             s.languages.append(request.value(forHTTPHeaderField: "accept-language"))
             if line == step { s.stepBody = request.httpBody }
+            if line == next {
+                let query = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }
+                s.lats.append(query?.first { $0.name == "lat" }?.value)
+            }
             let holds = s.held.contains(ask)
             if holds { s.waiting.append((id, ask)) }
             return holds
@@ -636,7 +645,7 @@ private enum PairServer {
             model.choose(to, trip: "place:home")
             #expect(await until { PairServer.waiting == 1 })
             PairServer.lose(step)
-            #expect(await until { model.choice?.state == .checking && PairServer.waiting == 1 })
+            #expect(await until { model.choice?.isChecking == true && PairServer.waiting == 1 })
             PairServer.lose(favourite, .timedOut)
             #expect(await until { !model.signalling })
             #expect(model.choice?.isUnsure == true)
@@ -664,7 +673,7 @@ private enum PairServer {
         model.choose(to, trip: "place:home")
         #expect(await until { PairServer.waiting == 1 })
         PairServer.lose(step)
-        #expect(await until { model.choice?.state == .checking && PairServer.waiting == 1 })
+        #expect(await until { model.choice?.isChecking == true && PairServer.waiting == 1 })
         PairServer.lose(favourite)
         #expect(await until { !model.signalling })
         #expect(await until { PairServer.parked == 1 })
@@ -683,6 +692,7 @@ private enum PairServer {
             #expect(model.choice?.state == (chosen == nil ? .failed(nil) : nil))
             #expect(model.error == nil)
             try await Task.sleep(for: .milliseconds(200))
+            #expect(PairServer.asked(signal) == [nil], "one light request, without the account")
             #expect(PairServer.asked(next).count == asked + 1)
             #expect(PairServer.asked(step).count == 1)
             #expect(PairServer.parked == 0)
@@ -700,13 +710,18 @@ private enum PairServer {
             #expect(model.choice == nil && model.savedTimes == nil)
             #expect(await until { PairServer.parked == 0 })
             #expect(PairServer.asked(next).count == asked + 1)
+            #expect(PairServer.asked(signal).isEmpty)
         }
     }
 
-    @Test func nextRefreshesOnceWhenTheConnectionReturns() async throws {
+    @Test func nextRefreshesOnceFromWhereTheRiderIsWhenTheConnectionReturns() async throws {
         try await signedInWatch { model in
             Kept.forget()
-            defer { Kept.forget() }
+            defer {
+                Kept.forget()
+                WidgetStore.forgetLocation()
+            }
+            WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: Date())
             PairServer.hold(next)
             let first = Task { await model.load() }
             #expect(await until { PairServer.waiting == 1 })
@@ -715,9 +730,11 @@ private enum PairServer {
             #expect(model.savedTimes == .offline)
             #expect(await until { PairServer.parked == 1 })
             PairServer.reply(next, card("Home"))
+            WidgetStore.saveLocation(lat: 1.3049, lon: 103.7734, acc: 10, at: Date())
             PairServer.connectionReturns()
             #expect(await until { model.plan != nil && model.savedTimes == nil })
-            #expect(PairServer.asked(next).count == 2)
+            #expect(PairServer.lats == ["1.2927", "1.3049"])
+            #expect(PairServer.asked(signal).count == 1)
         }
     }
 
@@ -772,7 +789,7 @@ private enum PairServer {
             model.choose(to, trip: "class")
             #expect(await until { PairServer.waiting == 2 })
             PairServer.lose(step)
-            #expect(await until { model.choice?.state == .checking && PairServer.asked(next).count == 3 })
+            #expect(await until { model.choice?.isChecking == true && PairServer.asked(next).count == 3 })
             PairServer.loseLast(next)
             #expect(await until { model.choice?.isUnsure == true })
             let joined = Task { await model.load() }
@@ -787,6 +804,78 @@ private enum PairServer {
             PairServer.arrive(next)
             await later.value
             #expect(model.choice == nil)
+        }
+    }
+
+    private func onNext(_ chosen: String?) -> String { comparing(chosen).replacingOccurrences(of: "place:home", with: "class") }
+
+    private func losing(_ model: WatchModel, on view: WatchModel.View, _ ask: String, _ card: (String?) -> String) async throws {
+        PairServer.reply(ask, card(nil))
+        model.choose(view)
+        await model.load()
+        let list = try #require(model.answer?.card?.compare)
+        WidgetStore.answerAt = Date(timeIntervalSinceNow: -60)
+        PairServer.hold(step)
+        PairServer.hold(ask)
+        model.choose(list.rows[0].to, trip: try #require(list.trip))
+        #expect(await until { PairServer.waiting == 1 })
+        PairServer.lose(step)
+        #expect(await until { model.choice?.isChecking == true && PairServer.waiting == 1 })
+    }
+
+    @Test(arguments: ["01:14", nil], [true, false])
+    func aNewerCardOnScreenDecidesOverTheReadBackItOvertook(_ saved: String?, _ readBackFails: Bool) async throws {
+        for (view, ask, card) in [(home, favourite, comparing), (.plan, next, onNext)] as [(WatchModel.View, String, (String?) -> String)] {
+            try await signedInWatch { model in
+                Kept.forget()
+                defer { Kept.forget() }
+                try await losing(model, on: view, ask, card)
+                let newer = Task { await model.load() }
+                #expect(await until { PairServer.waiting == 2 })
+                PairServer.reply(ask, card(saved))
+                PairServer.arriveLast(ask)
+                await newer.value
+                let settled = model.choice
+                #expect(settled?.state == (saved == nil ? .failed(nil) : nil))
+                PairServer.reply(ask, card(nil))
+                if readBackFails { PairServer.lose(ask) } else { PairServer.arrive(ask) }
+                #expect(await until { !model.signalling })
+                #expect(model.choice == settled)
+                #expect(model.answer?.card?.compare?.rows.first(where: \.selected)?.label == saved ?? "01:38")
+                #expect(model.error == nil)
+                #expect(model.savedTimes == nil)
+                #expect(PairServer.parked == 0)
+                #expect(PairServer.asked(step).count == 1)
+            }
+        }
+    }
+
+    @Test func aRefreshThatJoinsAnEarlierOneIsAsOldAsThatOne() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            PairServer.reply(next, onNext(nil))
+            await model.load()
+            WidgetStore.answerAt = Date(timeIntervalSinceNow: -60)
+            PairServer.hold(next)
+            let early = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.hold(step)
+            model.choose(try #require(model.plan?.card?.compare?.rows[0].to), trip: "class")
+            #expect(await until { PairServer.waiting == 2 })
+            PairServer.lose(step)
+            #expect(await until { model.choice?.isChecking == true && PairServer.asked(next).count == 3 })
+            let joined = Task { await model.load() }
+            #expect(await !until(for: 20) { PairServer.waiting > 2 })
+            PairServer.arrive(next)
+            await early.value
+            await joined.value
+            #expect(model.choice?.isChecking == true)
+            PairServer.reply(next, onNext("01:14"))
+            PairServer.arrive(next)
+            #expect(await until { !model.signalling })
+            #expect(model.choice == nil)
+            #expect(model.plan?.card?.compare?.rows.first(where: \.selected)?.label == "01:14")
         }
     }
 

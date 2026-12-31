@@ -25,7 +25,7 @@ data class BusChoice(
     sealed interface State {
         data object Saving : State
 
-        data object Checking : State
+        data class Checking(val since: Int) : State
 
         data class Failed(val why: String? = null) : State
 
@@ -33,7 +33,7 @@ data class BusChoice(
     }
 
     val sending: Boolean
-        get() = state == State.Saving || state == State.Checking
+        get() = state == State.Saving || state is State.Checking
 
     val lost: Boolean
         get() = !sending
@@ -45,17 +45,16 @@ data class BusChoice(
     }
 
     fun heard(on: Target, asked: Int, answer: NextAnswer): BusChoice? {
-        if (sending || on != target) return this
+        if (state == State.Saving || on != target) return this
         val list = answer.card?.compare
-        if (state is State.Unsure)
-            return when {
-                asked <= state.since -> this
-                list == null -> null
-                else -> judged(answer)
-            }
-        if (list == null || list.trip != trip) return this
-        val overtaken = state != State.Failed() && !StepTarget.same(list.chosen, was)
-        return if (StepTarget.same(list.chosen, to) || overtaken) null else this
+        if (list == null || list.trip != trip) return if (state is State.Unsure && asked > state.since) null else this
+        if (StepTarget.same(list.chosen, to)) return null
+        return when (state) {
+            State.Saving -> this
+            is State.Checking -> if (asked > state.since) copy(state = State.Failed()) else this
+            is State.Unsure -> if (asked > state.since) copy(state = State.Failed()) else this
+            is State.Failed -> if (state.why == null || StepTarget.same(list.chosen, was)) this else null
+        }
     }
 
     fun rowIn(rows: List<BusRow>): BusRow? {
@@ -69,7 +68,7 @@ data class BusChoice(
     fun said(list: Compare?): String =
         when (state) {
             State.Saving -> L.s(R.string.saving)
-            State.Checking -> L.s(R.string.checking)
+            is State.Checking -> L.s(R.string.checking)
             is State.Unsure -> L.s(R.string.compare_unsure)
             is State.Failed -> withSelected(state.why ?: L.s(R.string.compare_failed), list)
         }

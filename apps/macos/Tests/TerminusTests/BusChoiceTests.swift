@@ -57,16 +57,30 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     #expect(back.judged(by: try answer(0))?.state == .failed(nil))
 }
 
-@Test func onlyALaterCardOfTheSameTripSettlesAnUnconfirmedChoice() throws {
+@Test func aLostChoiceIsSettledByACardThatShowsItOrOneAskedForLater() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
     let now = ContinuousClock.now
+    let (early, late) = (now - .seconds(1), now + .seconds(1))
     var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
-    #expect(choice.heard(try answer(0), on: .plan, asked: now) == choice, "a choice still being sent is left alone")
-    choice.state = .unsure(since: now)
-    #expect(choice.heard(try answer(0), on: .plan, asked: now - .seconds(1)) == choice)
-    #expect(choice.heard(try answer(0), on: .place(key: "home"), asked: now + .seconds(1)) == choice)
-    #expect(choice.heard(try answer(0), on: .plan, asked: now + .seconds(1)) == nil)
-    #expect(choice.heard(try answer(nil), on: .plan, asked: now + .seconds(1))?.state == .failed(nil))
+    #expect(choice.heard(try answer(0), on: .plan, asked: late) == choice, "a choice still being saved is left alone")
+    for state in [BusChoice.State.checking(since: now), .unsure(since: now)] {
+        choice.state = state
+        #expect(choice.heard(try answer(0), on: .plan, asked: early) == nil)
+        #expect(choice.heard(try answer(nil), on: .plan, asked: early) == choice, "it was asked for before the choice was lost")
+        #expect(choice.heard(try answer(0), on: .place(key: "home"), asked: late) == choice)
+        #expect(choice.heard(try answer(0), on: .plan, asked: late) == nil)
+        #expect(choice.heard(try answer(nil), on: .plan, asked: late)?.state == .failed(nil))
+    }
+}
+
+@Test func aReadBackDecidesOnlyAChoiceNoCardHasSettled() throws {
+    let to = try #require(try answer(nil).card?.compare?.rows[0].to)
+    let one = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to, state: .checking(since: .now))
+    let failed = one.judged(by: try answer(nil))
+    #expect(BusChoice.ended(failed, over: one) == failed)
+    #expect(BusChoice.ended(nil, over: one) == nil)
+    #expect(BusChoice.ended(failed, over: nil) == nil)
+    #expect(BusChoice.ended(nil, over: failed) == failed)
 }
 
 @Test func aFailureEndsWithTheFirstCardThatShowsTheChoice() throws {
@@ -228,30 +242,29 @@ extension TokenStoreTests {
         #expect(app.plan?.card?.compare?.rows.firstIndex(where: \.selected) == 0)
     }
 
-    @MainActor @Test func aNewerCardDoesNotUnlockTheBusesOfAnUnconfirmedChoice() async throws {
+    @MainActor @Test(arguments: [0, nil], [200, 503])
+    func aNewerCardOnScreenDecidesOverTheReadBackItOvertook(_ found: Int?, _ status: Int) async throws {
         let app = try await comparing()
         defer { quit(app) }
         FakeServer.answer(step, status: 503)
         FakeServer.hold(next)
         try choose(0, in: app)
-        await until(within: 5) { app.choice?.state == .checking && FakeServer.waiting(next) == 1 }
+        await until(within: 5) { app.choice?.isChecking == true && FakeServer.waiting(next) == 1 }
         let newer = Task { await app.refresh(waiting: false) }
         await until(within: 5) { FakeServer.waiting(next) == 2 }
-        FakeServer.releaseNth(1, next, saying: try card(nil))
+        FakeServer.releaseNth(1, next, saying: try card(found))
         _ = await newer.value
-        FakeServer.answer(next, status: 503)
+        let settled = app.choice
+        #expect(settled?.state == (found == 0 ? nil : .failed(nil)))
+        FakeServer.answer(next, to: FakeServer.token, with: try card(nil))
+        FakeServer.answer(next, status: status)
         FakeServer.release(next)
         await until(within: 5) { !app.signalling }
-        #expect(app.choice?.isUnsure == true)
-        #expect(app.plan?.refreshFailed == false)
-        #expect(app.savedTimes == .old)
-        try choose(1, in: app)
-        #expect(!app.signalling)
-        #expect(FakeServer.asked.filter { $0 == step }.count == 1)
-        FakeServer.answer(next, status: 200)
-        await app.refresh(waiting: false)
-        #expect(app.choice?.state == .failed(nil))
+        #expect(app.choice == settled)
+        #expect(app.plan?.card?.compare?.rows.firstIndex(where: \.selected) == found ?? 6)
+        #expect(app.error == nil)
         #expect(app.savedTimes == nil)
+        #expect(FakeServer.asked.filter { $0 == step }.count == 1)
     }
 
     @MainActor @Test func aRefusedChoiceIsKeptBesideItselfUntilTheListIsClosed() async throws {

@@ -29,7 +29,7 @@ export function rowOf(rows, { to }) {
 
 export function keepChoice({ send, readBack, stamp, unread }) {
   const tried = store(null);
-  let unsureSince = 0;
+  let since = 0;
 
   async function choose({ trip, to, was = null }) {
     if (isSending(tried.get())) return;
@@ -44,13 +44,13 @@ export function keepChoice({ send, readBack, stamp, unread }) {
       if (!isMine()) return;
       if (err.isOtherAccount) return tried.set(null);
       if (err.status && err.status < 500) return turn({ state: 'failed', why: err.message });
+      since = stamp();
       turn({ state: 'checking' });
       a = await readBack().catch(() => null);
     }
     if (!isMine()) return;
     if (a) return tried.set(judged(one, a));
     unread();
-    unsureSince = stamp();
     turn({ state: 'unsure' });
   }
 
@@ -60,10 +60,10 @@ export function keepChoice({ send, readBack, stamp, unread }) {
     heard(a, asked) {
       const one = tried.get();
       const list = a.card?.compare;
-      if (!one || isSending(one) || list?.trip !== one.trip) return;
-      if (one.state === 'unsure') return void (asked > unsureSince && tried.set(judged(one, a)));
-      const isOvertaken = one.why !== null && !isSameTarget(list.chosen, one.was);
-      if (isSameTarget(list.chosen, one.to) || isOvertaken) tried.set(null);
+      if (!one || one.state === 'saving' || list?.trip !== one.trip) return;
+      if (isSameTarget(list.chosen, one.to)) return void tried.set(null);
+      if (one.state !== 'failed') return void (asked > since && tried.set(judged(one, a)));
+      if (one.why !== null && !isSameTarget(list.chosen, one.was)) tried.set(null);
     },
     forget: () => isSending(tried.get()) || tried.set(null),
     dropped: () => tried.set(null),

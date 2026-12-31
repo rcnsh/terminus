@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -781,15 +782,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (e is ApiError && rejected(e, token)) return@launch
                 if (e is ApiError && e.status < 500) _choice.value = one.copy(state = BusChoice.State.Failed(e.message))
                 else {
-                    _choice.value = one.copy(state = BusChoice.State.Checking)
-                    _choice.value = readBack(one, token, place)
+                    val since = order.asked()
+                    _choice.value = one.copy(state = BusChoice.State.Checking(since))
+                    val ended = readBack(one, since, token, place)
+                    val settled = _choice.updateAndGet { if (it?.sending == true) ended else it }
+                    val shown = _state.value.rawAnswers[target]
+                    if (settled == null && shown != null && store.token == token) choiceTaken(org.json.JSONObject(shown), target, token)
                 }
             }
             _sending.value = false
         }
     }
 
-    private suspend fun readBack(one: BusChoice, token: String, place: Fix?): BusChoice? {
+    private suspend fun readBack(one: BusChoice, since: Int, token: String, place: Fix?): BusChoice? {
         val ctx = getApplication<Application>()
         val ask = order.asked()
         val askedAtMs = System.currentTimeMillis()
@@ -800,7 +805,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 wire.fresh()
                 if (one.target == Target.Plan) applyPlan(ctx, json, token, askedAtMs) else showOther(json, one.target)
             }
-            if (judged == null) choiceTaken(json, one.target, token)
             return judged
         } catch (e: CancellationException) {
             throw e
@@ -809,7 +813,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             keepFailure(one.target, token, ask, askedAtMs)
             val said = if (e is ApiError) e.message else L.s(R.string.offline)
             _state.update { if (order.isOld(one.target, ask)) it else it.refreshFailed(one.target).copy(error = said) }
-            return one.copy(state = BusChoice.State.Unsure(order.asked()))
+            return one.copy(state = BusChoice.State.Unsure(since))
         }
     }
 

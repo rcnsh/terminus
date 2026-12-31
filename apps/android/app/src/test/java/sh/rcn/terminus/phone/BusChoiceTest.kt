@@ -140,12 +140,35 @@ class BusChoiceTest {
         for (reply in listOf(lost, Reply(500, "{}"), Reply(200, "{"))) {
             val bus = rows.first()
             taps(bus).gets(reply)
-            assertEquals(BusChoice.State.Checking, p.vm.choice.value!!.state)
+            assertTrue(p.vm.choice.value!!.state is BusChoice.State.Checking)
             assertTrue("no second choice until the first is known", p.vm.sending.value)
             p.cards().single().says(card(bus.to))
             assertNull("it was saved after all", p.vm.choice.value)
             assertEquals(bus.to, compare.shown.to)
             nothingIsSent()
+            p.answerAll()
+            polls().says(card(null))
+            p.answerAll()
+        }
+    }
+
+    @Test
+    fun aNewerCardOnScreenDecidesOverTheReadBackItOvertook() {
+        for (saved in listOf(true, false)) for (readBack in listOf(Reply(200, card(null).toString(), headers = p.srv.headers()), lost)) {
+            val bus = rows.first()
+            taps(bus).gets(lost)
+            val back = p.cards().single()
+            polls().says(card(bus.to.takeIf { saved }))
+            val settled = if (saved) null else BusChoice.State.Failed()
+            assertEquals(settled, p.vm.choice.value?.state)
+            back.gets(readBack)
+            assertEquals(settled, p.vm.choice.value?.state)
+            assertEquals(bus.to.takeIf { saved }, compare.chosen)
+            assertFalse(p.vm.sending.value)
+            assertNull(savedTimes())
+            assertNull(p.vm.state.value.error)
+            nothingIsSent()
+            p.vm.forgetChoice()
             p.answerAll()
             polls().says(card(null))
             p.answerAll()

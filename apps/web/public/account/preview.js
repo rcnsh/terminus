@@ -365,12 +365,17 @@ function ChoiceNote({ choice, rows, isOutside = false }) {
   const note = useRef(null);
   const text = sayChoice(choice, rows);
   useEffect(() => {
-    if (!note.current.getClientRects().length) return;
-    if (!isOutside) note.current.scrollIntoView({ block: 'nearest' });
-    if (told.has(choice)) return;
-    told.add(choice);
-    if (isOutside) toast(text, { error: true });
-    else announce(text, { again: true });
+    const isShown = note.current.getClientRects().length > 0;
+    const isBeside = isShown && !isOutside;
+    if (isBeside) note.current.scrollIntoView({ block: 'nearest' });
+    const say = () => {
+      if (told.has(choice)) return;
+      told.add(choice);
+      if (isBeside) announce(text, { again: true });
+      else toast(text, { error: true });
+    };
+    if (isShown) say();
+    else queueMicrotask(say);
   }, [choice]);
   return html`<p class="choice-note" ref=${note}>${text}</p>`;
 }

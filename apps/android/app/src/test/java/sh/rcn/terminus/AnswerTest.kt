@@ -607,6 +607,24 @@ class AnswerTest {
     }
 
     @Test
+    fun aLostChoiceIsSettledByACardThatShowsItOrOneAskedForLater() {
+        val answer = golden("class-bus")
+        val list = answer.card!!.compare!!
+        val mine = list.rows.first { !it.selected }
+        fun shows(to: StepTarget?) = answer.copy(card = answer.card.copy(compare = list.copy(chosen = to)))
+        val saving = BusChoice(Target.Plan, list.trip!!, mine.to)
+        assertEquals("a choice still being saved is left alone", saving, saving.heard(Target.Plan, 2, shows(mine.to)))
+        for (state in listOf(BusChoice.State.Checking(1), BusChoice.State.Unsure(1))) {
+            val choice = saving.copy(state = state)
+            assertNull(choice.heard(Target.Plan, 0, shows(mine.to)))
+            assertEquals("it was asked for before the choice was lost", choice, choice.heard(Target.Plan, 0, shows(null)))
+            assertEquals(choice, choice.heard(Target.SavedPlace("gym"), 2, shows(mine.to)))
+            assertNull(choice.heard(Target.Plan, 2, shows(mine.to)))
+            assertEquals(BusChoice.State.Failed(), choice.heard(Target.Plan, 2, shows(null))?.state)
+        }
+    }
+
+    @Test
     fun aFailureIsSaidOnceHoweverOftenItsTimeMoves() {
         val once = SaidOnce()
         assertTrue(once.speaks("R2 at 09:42 is selected."))

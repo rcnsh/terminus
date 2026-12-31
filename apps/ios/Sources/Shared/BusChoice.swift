@@ -2,7 +2,8 @@ import SwiftUI
 
 struct BusChoice: Equatable, Sendable {
     enum State: Equatable, Sendable {
-        case saving, checking
+        case saving
+        case checking(since: ContinuousClock.Instant)
         case failed(String?)
         case unsure(since: ContinuousClock.Instant)
     }
@@ -13,7 +14,8 @@ struct BusChoice: Equatable, Sendable {
     var was: StepTarget?
     var state = State.saving
 
-    var isSending: Bool { state == .saving || state == .checking }
+    var isChecking: Bool { if case .checking = state { true } else { false } }
+    var isSending: Bool { state == .saving || isChecking }
     var isLost: Bool { !isSending }
     var isUnsure: Bool { if case .unsure = state { true } else { false } }
 
@@ -29,34 +31,40 @@ struct BusChoice: Equatable, Sendable {
     }
 
     func heard(_ a: NextAnswer, on target: Target, asked: ContinuousClock.Instant) -> BusChoice? {
-        guard isLost, target == self.target else { return self }
-        let list = a.card?.compare
-        if case .unsure(let since) = state {
-            guard asked > since else { return self }
-            return list == nil ? nil : judged(by: a)
+        guard state != .saving, target == self.target else { return self }
+        guard let list = a.card?.compare, list.trip == trip else {
+            if case .unsure(let since) = state, asked > since { return nil }
+            return self
         }
-        guard let list, list.trip == trip else { return self }
-        let isOvertaken = state != .failed(nil) && !StepTarget.isSame(list.chosen, was)
-        return StepTarget.isSame(list.chosen, to) || isOvertaken ? nil : self
+        if StepTarget.isSame(list.chosen, to) { return nil }
+        switch state {
+        case .saving: return self
+        case .checking(let since), .unsure(let since): return asked > since ? turned(.failed(nil)) : self
+        case .failed(let why): return why == nil || StepTarget.isSame(list.chosen, was) ? self : nil
+        }
     }
+
+    static func ended(_ ended: BusChoice?, over now: BusChoice?) -> BusChoice? { now?.isSending == true ? ended : now }
 
     @MainActor func settled(
         by step: () async throws -> NextAnswer, readBack: () async throws -> NextAnswer, checking: (BusChoice) -> Void
     ) async throws -> BusChoice? {
+        let since: ContinuousClock.Instant
         do {
             return judged(by: try await step())
         } catch let e as ApiError where e.status < 500 {
             guard e.status != 401 else { throw e }
             return turned(.failed(e.message))
         } catch {
-            checking(turned(.checking))
+            since = .now
+            checking(turned(.checking(since: since)))
         }
         do {
             return judged(by: try await readBack())
         } catch let e as ApiError where e.status == 401 {
             throw e
         } catch {
-            return turned(.unsure(since: .now))
+            return turned(.unsure(since: since))
         }
     }
 

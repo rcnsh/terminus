@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, cardText, openApp, setNow } from './_app.mjs';
+import { $, CARD, DAY, NINE, cardText, drawn, openApp, setNow } from './_app.mjs';
 import { settle } from './_dom.mjs';
 import { pass } from './_clock.mjs';
 import { refreshed } from './_world.mjs';
-import { web } from './_web.mjs';
 
 const LIST = CARD.card.compare;
 const FIRST = LIST.rows.findIndex((r) => r.selected);
@@ -297,26 +296,183 @@ test('a kept card is no read-back and does not open the choice again', async () 
   assert.equal(isLocked(), false);
 });
 
-test('a card asked for before the read-back failed settles nothing and keeps the buses locked', async () => {
-  const app = await comparing();
+const overtaken = async (app, card) => {
   await tap(rowFor(A));
   await steps(app)[0].fails();
   const back = app.next().at(-1);
   await refreshed();
-  const early = app.next().at(-1);
-  assert.notEqual(early, back);
-  await back.fails();
-  assert.equal(note(), UNSURE);
-  await early.answer(CARD);
-  assert.equal(note(), UNSURE);
-  assert.ok(isLocked());
-  await cardComes(app, following(A));
+  const newer = app.next().at(-1);
+  assert.notEqual(newer, back);
+  if (card) await newer.answer(card);
+  return { back, newer };
+};
+
+test('a read-back that lands after a newer card does not call the choice in force a failure', async () => {
+  const app = await comparing();
+  const { back } = await overtaken(app, following(A));
   assert.equal(note(), null);
+  assert.match(pressed().textContent, /~09:50/);
+  await back.answer(CARD);
+  assert.equal(note(), null);
+  assert.equal(toastSaid(), null);
+  assert.match(pressed().textContent, /~09:50/);
   assert.equal(isLocked(), false);
 });
 
+test('a newer card without the choice says it failed, whatever the read-back says later', async () => {
+  for (const late of [(x) => x.answer(CARD), (x) => x.fails()]) {
+    const app = await comparing();
+    const { back } = await overtaken(app, CARD);
+    assert.equal(note(), NOT_CHANGED);
+    await late(back);
+    assert.equal(note(), NOT_CHANGED);
+    assert.equal(saved(), null);
+    assert.equal(isLocked(), false);
+  }
+});
+
+test('a read-back that lands before the newer card asked for leaves the last word to that card', async () => {
+  const app = await comparing();
+  const { back, newer } = await overtaken(app);
+  await back.answer(CARD);
+  assert.equal(note(), NOT_CHANGED);
+  await newer.answer(following(A));
+  assert.equal(note(), null);
+  assert.match(pressed().textContent, /~09:50/);
+});
+
+test('a card asked for after a read-back that failed settles the choice', async () => {
+  for (const [card, said] of [
+    [CARD, NOT_CHANGED],
+    [following(A), null],
+  ]) {
+    const app = await comparing();
+    const { back, newer } = await overtaken(app);
+    await back.fails();
+    assert.equal(note(), UNSURE);
+    assert.ok(isLocked());
+    await newer.answer(card);
+    assert.equal(note(), said);
+    assert.equal(isLocked(), false);
+  }
+});
+
+const removal = (app) => app.signals().at(-1);
+const removes = () => tap($('#tab-now .remove-today'));
+
+test('the reply to a button pressed before the choice was lost settles nothing and keeps the buses locked', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await removes();
+  await steps(app)[0].fails();
+  await app.next().at(-1).fails();
+  assert.equal(note(), UNSURE);
+  await removal(app).answer(CARD);
+  assert.equal(note(), UNSURE);
+  assert.ok(isLocked());
+});
+
+test('the reply to a button pressed before the choice was lost settles it when it shows the choice', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await removes();
+  await steps(app)[0].fails();
+  await app.next().at(-1).fails();
+  await removal(app).answer(following(A));
+  assert.equal(note(), null);
+  assert.match(pressed().textContent, /~09:50/);
+});
+
+test('a card that comes while the choice is saving does not call it a failure', async () => {
+  const app = await comparing();
+  await lostAndUnchanged(app);
+  await tap(rowFor(A));
+  await cardComes(app, CARD);
+  assert.equal(note(), null);
+  assert.match(rowFor(A).textContent, /Saving…/);
+  await steps(app).at(-1).answer(following(A));
+  assert.match(pressed().textContent, /~09:50/);
+});
+
+test('the reply to another button that shows the choice takes its note away', async () => {
+  const app = await comparing();
+  await lostAndUnchanged(app);
+  await removes();
+  await removal(app).answer(following(A));
+  assert.equal(note(), null);
+  assert.match(pressed().textContent, /~09:50/);
+});
+
+test('a stored choice missing from its reply keeps its note when another bus was chosen before', async () => {
+  const app = await comparing(following(B));
+  await tap(rowFor(A));
+  await steps(app)[0].answer(following(B));
+  assert.equal(note(), "Couldn't change buses. R2 at ~09:54 is selected.");
+  await cardComes(app, CARD);
+  assert.equal(note(), NOT_CHANGED);
+  await cardComes(app, following(A));
+  assert.equal(note(), null);
+});
+
+const closeToast = async () => {
+  if (toastSaid()) await tap($('.toast-close'));
+};
+const speaks = async () => {
+  const speaker = document.querySelector('body > .sr-only[role="status"]');
+  const all = async () => {
+    await drawn();
+    await pass(60);
+    const said = [speaker.textContent, toastSaid()].filter(Boolean);
+    speaker.textContent = '';
+    await closeToast();
+    return said;
+  };
+  await all();
+  return { all };
+};
+const openTab = async (name) => {
+  await tap($(`.tabbar a[data-tab="${name}"]`));
+  await pass(400);
+  await drawn();
+};
+const laysOutHidden = (t) => {
+  const real = Element.prototype.getClientRects;
+  Element.prototype.getClientRects = function () {
+    return this.closest('[hidden]') ? [] : [{}];
+  };
+  t.after(() => (Element.prototype.getClientRects = real));
+};
+
+test('a choice that fails while another tab is open is said there once, and not again on Now', async (t) => {
+  const app = await comparing();
+  laysOutHidden(t);
+  const speech = await speaks();
+  await tap(rowFor(A));
+  await openTab('buses');
+  assert.ok($('#tab-now').hidden);
+  await speech.all();
+  await steps(app)[0].fails();
+  await app.next().at(-1).answer(CARD);
+  assert.deepEqual(await speech.all(), [NOT_CHANGED]);
+  await openTab('now');
+  assert.equal($('#tab-now').hidden, false);
+  assert.equal(note(), NOT_CHANGED);
+  assert.deepEqual(await speech.all(), []);
+});
+
+test('a failure said beside its bus is not said again when the list is closed', async () => {
+  const app = await comparing();
+  const speech = await speaks();
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  await app.next().at(-1).answer(CARD);
+  assert.deepEqual(await speech.all(), [NOT_CHANGED]);
+  await cardComes(app, withList({ ...LIST, rows: LIST.rows.filter((r) => r !== A) }));
+  assert.equal(note(), NOT_CHANGED);
+  assert.deepEqual(await speech.all(), [], 'nor when its row goes and the note moves');
+});
+
 test('a failure is said once, however often the selected bus moves', async () => {
-  const { toastText } = await web('account/profile.js');
   const speaker = () => document.querySelector('body > .sr-only[role="status"]');
   const app = await comparing();
   await lostAndUnchanged(app);
@@ -334,11 +490,10 @@ test('a failure is said once, however often the selected bus moves', async () =>
   await steps(app).at(-1).fails();
   await app.next().at(-1).answer(CARD);
   assert.equal(toastSaid(), NOT_CHANGED);
-  toastText.set(null);
-  await settle(20);
+  await closeToast();
   await cardComes(app, movedTo('~09:44'));
   assert.match(note(), /~09:44/);
-  assert.equal(toastText.get(), null);
+  assert.equal(toastSaid(), null);
   await tap(opener());
   await pass(60);
   assert.equal(speaker().textContent, '', 'nor when the list is opened again');
