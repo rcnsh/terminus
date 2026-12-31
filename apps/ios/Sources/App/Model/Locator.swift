@@ -88,13 +88,15 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         private struct BetterFix: PlaceSource {
             let locator: Locator
 
+            var known: CLLocation? { locator.known }
+
             func now() async -> (known: CLLocation?, new: Task<CLLocation?, Never>?) {
                 (nil, Task { await locator.fix(maxAge: 0, wait: locator.longest) })
             }
 
             func graceFix() async -> CLLocation? { await locator.fix(maxAge: 0, wait: locator.grace) }
 
-            func soonFix() async -> CLLocation? { await graceFix() }
+            func soonFix() async -> CLLocation? { await graceFix() ?? known }
         }
 
         func now() async -> (known: CLLocation?, new: Task<CLLocation?, Never>?) {

@@ -13,7 +13,7 @@ private let nearby = "GET /api/me/nearby"
 private let step = "POST /api/me/step"
 
 private final class HeldPlace: CLLocationManager, @unchecked Sendable {
-    let held: CLLocation
+    var held: CLLocation?
 
     init(accuracy: CLLocationAccuracy, age: TimeInterval) {
         held = CLLocation(
@@ -469,6 +469,26 @@ private enum PairServer {
             model.choose(.nearby)
             await model.load()
             #expect(PairServer.queries.map { $0?.contains("lat=") ?? false } == [isSent])
+        }
+    }
+
+    @Test func aFirstCoarseFixThatComesLateIsSentByTheNextLoad() async throws {
+        let real = Locator.shared
+        defer {
+            Locator.shared = real
+            WidgetStore.forgetLocation()
+        }
+        let place = HeldPlace(accuracy: 2_000, age: 0)
+        let late = place.held
+        place.held = nil
+        Locator.shared = Locator(manager: place, grace: .milliseconds(50))
+        try await signedInWatch { model in
+            PairServer.reply(nearby, #"{"origin":{"kind":"here"},"stops":[]}"#)
+            model.choose(.nearby)
+            await model.load()
+            place.held = late
+            await model.load()
+            #expect(PairServer.queries.map { $0?.contains("lat=") ?? false } == [false, true])
         }
     }
 

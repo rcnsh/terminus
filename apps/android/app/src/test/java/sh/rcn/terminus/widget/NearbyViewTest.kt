@@ -62,6 +62,19 @@ class NearbyViewTest {
         }
     }
 
+    @Test
+    fun aBoardKeptWithoutItsOriginIsSpokenAsNearby() {
+        val v = NearbyView.of(true, NearbyReply(listOf(stop), null, isPlaced = false), null, fetched, null, 0, fetched)
+        assertEquals("Nearby. At PGP: D2 3 min, A1 about 8 min.", nearbySpoken(phone, v, after(40)))
+        assertEquals("Nearby. The times at PGP are old.", nearbySpoken(phone, v, after(3_600)))
+        TestStrings.install("values-zh")
+        try {
+            assertEquals("附近。PGP 的时间已过时。", nearbySpoken(phone, v, after(3_600)))
+        } finally {
+            TestStrings.install()
+        }
+    }
+
     private fun after(seconds: Int) = fetched + seconds * 1000L
 
     private fun spoken(seconds: Int, vararg stops: NearbyStop = arrayOf(stop)) = nearbySpoken(phone, view(*stops), after(seconds))

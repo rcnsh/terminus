@@ -108,7 +108,7 @@ private let token = "nearby-token"
     func testWithNoHomeAWidgetSaysWhatIsWrongWithTheLocation() async {
         defer { WidgetStore.hasOnlyApproximate = false }
         FakeServer.reply(nearby, .init(status: 400, body: #"{"error":"no"}"#))
-        let (off, rough) = ("Turn on location, or set a home", "Location is approximate. Set a home")
+        let (off, rough) = ("Turn on location, or set a home", "Set a home. Location is approximate")
         WidgetStore.hasOnlyApproximate = false
         var said = await NearbyShared.refresh(tapped: true)
         XCTAssertEqual(said, off)

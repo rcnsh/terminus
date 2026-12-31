@@ -30,7 +30,7 @@ class PlacedAskTest {
     }
 
     private class Phone(private val scope: CoroutineScope, var known: Fix?, val allowed: Boolean = true) : Fixes {
-        val fix = CompletableDeferred<Fix?>()
+        var fix = CompletableDeferred<Fix?>()
         var searches = 0
         val sent = mutableListOf<Fix?>()
         val finding = mutableListOf<Boolean>()
@@ -125,6 +125,25 @@ class PlacedAskTest {
             fix.complete(here)
             rest()
             assertEquals(listOf(here), sent)
+        }
+    }
+
+    @Test
+    fun aFirstCoarseFixThatComesLateIsSentByTheNextRefresh() {
+        for (precise in listOf(false, true)) on(null) {
+            requireUsable = precise
+            start(WaitForFix.WithNoPlace)
+            rest()
+            delay(90)
+            known = vague
+            fix.complete(vague)
+            rest()
+            assertEquals("not asked again for it", listOf<Fix?>(null), sent)
+            fix = CompletableDeferred()
+            start(WaitForFix.Always)
+            rest()
+            delay(90)
+            assertEquals(listOf(null, vague), sent)
         }
     }
 

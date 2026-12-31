@@ -561,8 +561,9 @@ async function placeForNearby({ timed, opening, state, mine }) {
   const { sent, fresh } = await placeNow(null, true);
   if (sent || !fresh || mine !== nearbyAsked) return { sent, fresh };
   nearbyFinding.set(true);
-  const soon = await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, FIX_GRACE_MS, null))]);
-  return { sent: soon, fresh: soon ? null : fresh };
+  const soon = await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, FIX_GRACE_MS))]);
+  if (soon) return { sent: soon, fresh: null };
+  return { sent: (await mayLocate()) ? fixToSend(soon, lastFix, Date.now()) : null, fresh };
 }
 
 function askNearby(fix, sentAt = Date.now()) {

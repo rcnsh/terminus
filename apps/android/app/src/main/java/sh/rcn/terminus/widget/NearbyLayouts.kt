@@ -71,6 +71,7 @@ internal class NearbyView(
     val error: String?,
     val page: Int = 0,
     val home: NearHome? = null,
+    val isPlaced: Boolean = true,
 ) {
     val first: NearbyStop?
         get() = stops?.firstOrNull()
@@ -130,6 +131,7 @@ internal class NearbyView(
                 error,
                 page,
                 reply?.home,
+                reply?.isPlaced ?: true,
             )
     }
 }
@@ -784,10 +786,14 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
     val first = v.first ?: return L.s(R.string.a11y_nearby_none, v.error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
     val buses = v.buses(now).take(3)
     val old = v.old(now)
-    val at = if (v.home == null) R.string.a11y_nearby else R.string.a11y_near_home
+    val (at, oldAt) =
+        when {
+            v.home != null -> R.string.a11y_near_home to R.string.a11y_near_home_old
+            v.isPlaced -> R.string.a11y_nearby to R.string.a11y_nearby_old
+            else -> R.string.a11y_nearby_unplaced to R.string.a11y_nearby_unplaced_old
+        }
     if (buses.isEmpty()) {
-        return if (old) L.s(if (v.home == null) R.string.a11y_nearby_old else R.string.a11y_near_home_old, first.name)
-        else L.s(at, first.name, L.s(R.string.a11y_no_buses))
+        return if (old) L.s(oldAt, first.name) else L.s(at, first.name, L.s(R.string.a11y_no_buses))
     }
     val comma = L.s(R.string.clause_sep)
     val due =

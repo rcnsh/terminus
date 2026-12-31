@@ -1320,7 +1320,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         boards.start(if (waiting) WaitForFix.WithNoPlace else WaitForFix.Always) { place, _ -> loadNearbyFrom(token, place) }
     }
 
-    private suspend fun loadNearbyFrom(token: String, place: Fix?): Boolean {
+    internal suspend fun loadNearbyFrom(token: String, place: Fix?): Boolean {
         val ctx = getApplication<Application>()
         val failed = { why: String? ->
             noStops()

@@ -161,7 +161,7 @@ enum NearbyShared {
             return signedOutHere
         } catch let e as ApiError {
             let isRough = loc != nil || WidgetStore.hasOnlyApproximate
-            let noStart = isRough ? L("Location is approximate. Set a home") : L("Turn on location, or set a home")
+            let noStart = isRough ? L("Set a home. Location is approximate") : L("Turn on location, or set a home")
             problem = e.status == 400 ? noStart : e.message
         } catch is DecodingError {
             problem = L("Unexpected response from terminus")

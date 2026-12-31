@@ -392,6 +392,28 @@ private let farM = 200.0
         XCTAssertEqual(latitudes(sentTo: Self.nearbyLine).last, .some(nil))
     }
 
+    func testACoarseFixAlreadyHeldIsSentWhenTheWaitForABetterOneRunsOut() async {
+        gps.held = fix(acc: 3_000, ago: 180)
+        nearby.onScreen = true
+        await nearby.load(waiting: false)
+        assertSent([0], on: Self.nearbyLine, "a refresh")
+        await nearby.load()
+        assertSent([0, 0], on: Self.nearbyLine, "an opening")
+        gps.arrive(fix(metresAway: 300))
+        await FakeServer.until("asked again for the better one") { sent(Self.nearbyLine).count == 3 }
+        assertSent([0, 0, 300], on: Self.nearbyLine, "a better fix after the wait")
+    }
+
+    func testAFirstCoarseFixThatComesLateIsSentByTheNextRefresh() async {
+        nearby.onScreen = true
+        await nearby.load()
+        gps.arrive(fix(acc: 3_000))
+        await FakeServer.quiet(for: 0.15)
+        assertSent([nil], on: Self.nearbyLine, "not asked again for it")
+        await nearby.load(waiting: false)
+        assertSent([nil, 0], on: Self.nearbyLine, "the next refresh")
+    }
+
     func testAFailedReplyKeepsTheLabelWithItsStops() async throws {
         FakeServer.reply(Self.nearbyLine, try golden("nearby-home"))
         await nearby.load(restart: true)

@@ -2,6 +2,7 @@ import CoreLocation
 import Observation
 
 @MainActor protocol PlaceSource {
+    var known: CLLocation? { get }
     func now() async -> (known: CLLocation?, new: Task<CLLocation?, Never>?)
     func graceFix() async -> CLLocation?
     func soonFix() async -> CLLocation?
@@ -108,7 +109,7 @@ final class PlacedAsk {
                 finding = true
                 place = await places.graceFix()
                 if id == loadID { finding = false }
-                if place != nil { new = nil }
+                if place != nil { new = nil } else { place = places.known }
             }
         }
         guard id == loadID, !Task.isCancelled else { return }

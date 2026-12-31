@@ -75,6 +75,8 @@
     <string name="a11y_loading_word">Loading</string>
     <string name="a11y_nearby">Buses near you. At %1$s: %2$s.</string>
     <string name="a11y_nearby_old">Buses near you. The times at %1$s are old.</string>
+    <string name="a11y_nearby_unplaced">Nearby. At %1$s: %2$s.</string>
+    <string name="a11y_nearby_unplaced_old">Nearby. The times at %1$s are old.</string>
     <string name="a11y_near_home">Buses near home. At %1$s: %2$s.</string>
     <string name="a11y_near_home_old">Buses near home. The times at %1$s are old.</string>
     <string name="nearby_swap">Show %1$s instead</string>
@@ -367,7 +369,7 @@
     <string name="tuesday_short">Tue</string>
     <string name="turn_off">Turn off</string>
     <string name="turn_on_location">Turn on location, or set a home</string>
-    <string name="approximate_set_home">Location is approximate. Set a home</string>
+    <string name="approximate_set_home">Set a home. Location is approximate</string>
     <string name="last_things">Turn these on?</string>
     <string name="undo">Undo</string>
     <string name="unexpected_answer">Unexpected response from terminus</string>

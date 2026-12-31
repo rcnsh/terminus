@@ -13,6 +13,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.Api
+import sh.rcn.terminus.Fix
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.widget.NearbyShared
@@ -113,9 +115,36 @@ class NearbyOriginTest {
         }
         assertEquals("Turn on location, or set a home.", says())
         p.app.denied = setOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        assertEquals("Location is approximate. Set a home.", says())
+        assertEquals("Set a home. Location is approximate.", says())
         service.cancel()
         close(p.vm)
+    }
+
+    private fun placesSent(p: RealPhone, ask: suspend (Fix) -> Unit): List<Boolean> {
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val onlyOld = Fix(1.3039, 103.7746, 436.0, ageMs = 320_000)
+        val coarse = Fix(1.3039, 103.7746, 2_000.0)
+        val sent =
+            listOf(onlyOld, coarse).map { fix ->
+                service.launch { ask(fix) }
+                Net.settle()
+                boards().single().let { c -> "lat=" in c.url.query.orEmpty().also { c.gets(here) } }
+            }
+        service.cancel()
+        close(p.vm)
+        return sent
+    }
+
+    @Test
+    fun theAppLeavesOutAFixThatOnlyGrewOldAndSendsACoarseOne() {
+        val p = RealPhone()
+        assertEquals(listOf(false, true), placesSent(p) { p.vm.loadNearbyFrom("A", it) })
+    }
+
+    @Test
+    fun aWidgetLeavesOutAFixThatOnlyGrewOldAndSendsACoarseOne() {
+        val p = RealPhone()
+        assertEquals(listOf(false, true), placesSent(p) { NearbyShared.boardsFrom(p.app, Api("A"), it) })
     }
 
     @Test

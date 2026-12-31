@@ -621,6 +621,21 @@ extension TokenStoreTests {
         }
     }
 
+    @MainActor @Test func aFirstCoarseFixThatComesLateIsSentByTheNextRefresh() async {
+        let fake = FakePlace(after: .milliseconds(300))
+        let app = await launched(from: Locator(standIn: fake, longestS: 0.6, nearbyS: 0.1))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil && !app.finding }
+        fake.comes = place(accuracy: 900)
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil && !app.finding }
+        #expect(FakeServer.latitudes("/api/me/nearby") == [nil], "not asked again for it")
+        fake.comes = nil
+        await app.refresh(waiting: false)
+        #expect(FakeServer.latitudes("/api/me/nearby") == [nil, sent(0)])
+    }
+
     @MainActor @Test func theHomeLabelStaysUntilTheStopsForThePlaceArrive() async throws {
         let goldens = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../fixtures/answers").standardized
         let golden = { (name: String) in try String(contentsOf: goldens.appendingPathComponent(name), encoding: .utf8) }

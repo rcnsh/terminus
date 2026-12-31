@@ -88,7 +88,7 @@
 "Timetable" = "课表";
 "To %@" = "去 %@";
 "Turn on location, or set a home" = "请打开定位，或设置家附近的车站";
-"Location is approximate. Set a home" = "只有大致位置，请设置家附近的车站";
+"Set a home. Location is approximate" = "请先设置家。只有大致位置";
 "under a minute" = "不到 1 分钟";
 "Unexpected response from terminus" = "terminus 返回了无法识别的内容";
 "Update terminus to keep using it." = "请更新 terminus 以继续使用。";
