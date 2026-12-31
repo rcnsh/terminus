@@ -863,6 +863,7 @@ async function removeFromToday(it) {
 const choosing = store(null);
 async function chooseStop(lesson) {
   const account = accountNow();
+  const opener = document.activeElement;
   const isHeld = profile.get() !== null;
   const [pages] = await Promise.all([
     importAgain('/account/settings-pages.js'),
@@ -870,7 +871,8 @@ async function chooseStop(lesson) {
     loadCampus(),
   ]);
   if (!isAccountNow(account)) return;
-  if (pages.isPending(lesson)) return choosing.set({ lesson, Dialog: pages.ChooseStopDialog, opener: document.activeElement });
+  if (pages.isPlacing(lesson)) return toast(t('Saving…'));
+  if (pages.isPending(lesson)) return choosing.set({ lesson, Dialog: pages.ChooseStopDialog, opener });
   pages.sayClassChanged();
   refresh();
 }
@@ -883,9 +885,12 @@ function Choosing() {
     c &&
     html`<${c.Dialog}
       lesson=${c.lesson}
-      onClose=${() => {
+      onClose=${(isSent) => {
         choosing.set(null);
-        focusSoon(() => (c.opener?.isConnected ? c.opener : document.getElementById('today-title')));
+        focusSoon(
+          () => (!isSent && c.opener !== document.body && c.opener?.isConnected ? c.opener : document.getElementById('today-title')),
+          { preventScroll: isSent },
+        );
       }}
     />`
   );

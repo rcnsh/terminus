@@ -685,6 +685,8 @@ const placeVenue = (e, u, to) => editVenue(e, u, pendingVenues, placeIn(u, to));
 
 const findPending = (doc, u) => pendingVenues(doc).find((v) => lessonKey(u) === lessonKey(v));
 export const isPending = (u) => Boolean(findPending(profile.get(), u));
+let placing = null;
+export const isPlacing = (u) => placing === lessonKey(u);
 
 export function ChooseStopDialog({ lesson, onClose }) {
   const dialog = useRef(null);
@@ -702,6 +704,7 @@ export function ChooseStopDialog({ lesson, onClose }) {
     if (!to || isSaving) return;
     setIsSaving(true);
     setError('');
+    placing = lessonKey(lesson);
     let isMissed = false;
     try {
       await saveNow((doc) => {
@@ -712,19 +715,23 @@ export function ChooseStopDialog({ lesson, onClose }) {
       if (isMissed) sayClassChanged();
       close();
     } catch (err) {
-      setError(notSavedText(err));
-      setIsSaving(false);
+      if (dialog.current?.open) {
+        setError(notSavedText(err));
+        setIsSaving(false);
+      } else if (!err.isOtherAccount) toast(notSavedText(err), { error: true });
+    } finally {
+      placing = null;
     }
   };
   return html`
-    <dialog class="confirm-dialog" ref=${dialog} aria-labelledby="choose-title" aria-describedby="choose-when" onClose=${onClose} onClick=${(e) => e.target === e.currentTarget && close()}>
+    <dialog class="confirm-dialog" ref=${dialog} aria-labelledby="choose-title" aria-describedby="choose-when" onClose=${() => onClose(isSaving)} onClick=${(e) => e.target === e.currentTarget && close()}>
       <form class="confirm-inner" onSubmit=${save}>
         <h2 id="choose-title">${`${lesson.module} @ ${lesson.venue}`}</h2>
         <p id="choose-when">${`${FULL_DAYS[lesson.day]} ${lesson.endMin ? clockSpan(lesson.arriveByMin, lesson.endMin) : clockMin(lesson.arriveByMin)}`}</p>
         <${StopSelect} value=${to} blank=${t('Choose a stop')} aria-label=${t('Stop for {0}', lesson.module)} disabled=${isSaving} onChange=${setTo} />
         ${error && html`<p class="form-error" role="alert">${error}</p>`}
         <div class="confirm-actions">
-          <button type="button" class="btn ghost" onClick=${close}>${t('Cancel')}</button>
+          <button type="button" class="btn ghost" onClick=${close}>${isSaving ? t('Close') : t('Cancel')}</button>
           <button type="submit" class="btn accent" disabled=${!to || isSaving}>${isSaving ? t('Saving…') : t('Done')}</button>
         </div>
       </form>

@@ -1678,7 +1678,8 @@ export function components(): Record<string, unknown> {
                       },
                       off: {
                         type: ['string', 'null'],
-                        description: 'Why today has no campus trips, when it is a break ("Recess week", a holiday).',
+                        description:
+                          'A line to show above it: why today has no campus trips, when it is a break ("Recess week", a holiday), or that your classes still need stops.',
                       },
                     },
                   },

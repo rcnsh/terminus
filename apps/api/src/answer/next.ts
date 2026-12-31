@@ -233,23 +233,16 @@ function freeAnswer(
   const noneScheduled = !profile.trips.length && !profile.manual.length && !profile.usual.length && !profile.once.length;
   const pending = noneScheduled && nextClass(profile, nowMs, skipped) !== null;
   const empty = noneScheduled && !profile.unresolved.length;
-  const label = away
-    ? m().notOnCampus
-    : pending
-      ? m().chooseStops
-      : empty
-        ? m().noTimetableYet
-        : hadClasses
-          ? m().noMoreTripsToday
-          : m().noTripsToday;
+  const label = away ? m().notOnCampus : empty ? m().noTimetableYet : hadClasses ? m().noMoreTripsToday : m().noTripsToday;
   const detail = pending ? m().chooseStopsHint : empty ? m().addTimetableHint : restDetail(profile, nowMs, h12, skipped);
+  const coming = empty ? null : upcoming(profile, nowMs, h12, skipped);
   return {
     ...blankAnswer(nowMs, label, detail),
     quality: 'ended',
     mode: 'free',
     dest: null,
     places,
-    upcoming: empty || pending ? null : upcoming(profile, nowMs, h12, skipped),
+    upcoming: pending && coming ? { ...coming, off: coming.off ?? detail } : coming,
   };
 }
 

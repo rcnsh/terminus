@@ -72,7 +72,13 @@ for (const [from, selector, next, list] of [
 ])
   test(`${from} opens that very lesson, and the choice brings the new journey back to Now`, async () => {
     const { app, pressing } = await opened({ next, list });
-    await pressing($(`#tab-now ${selector}`));
+    const button = $(`#tab-now ${selector}`);
+    button.focus();
+    await pressing(button);
+    dialog().querySelector('.confirm-actions .ghost').click();
+    await drawn();
+    assert.equal(document.activeElement, button, 'Cancel goes back to the button');
+    await pressing(button);
     assert.match(dialog().textContent, /HSI1000 @ E-Hybrid_B.*Thursday 11:00–13:00/);
     await refreshed();
     const [lateNext, lateDay] = [app.next().at(-1), app.day().at(-1)];
@@ -86,6 +92,8 @@ for (const [from, selector, next, list] of [
     await put.answer(put.body, { headers: { etag: '"2"' } });
     await settle(30);
     assert.equal(dialog(), null);
+    await drawn();
+    assert.equal(document.activeElement.id, 'today-title');
     assert.equal(app.next().length, asked + 1, 'one new card');
     await app.day().at(-1).answer(PLACED);
     await app.next().at(-1).answer(CARD);
@@ -108,6 +116,31 @@ test('a choice that could not be saved says so in the dialog and keeps it open',
   assert.equal(dialog().querySelector('[type="submit"]').disabled, false);
   assert.match(cardText(), /needs a stop/);
 });
+
+for (const [how, close] of [
+  ['its button', () => dialog().querySelector('.confirm-actions .ghost').click()],
+  ['a click outside', () => dialog().dispatchEvent(new Event('click'))],
+  ['another tab', () => dispatchEvent(new Event('hashchange'))],
+])
+  test(`a dialog closed by ${how} while it saves still says that the choice was not saved`, async () => {
+    const { app, pressing } = await opened();
+    await pressing($('#tab-now .choose-stop'));
+    await pick('CLB');
+    assert.equal(dialog().querySelector('.confirm-actions .ghost').textContent, 'Close');
+    close();
+    await drawn();
+    assert.equal(dialog(), null);
+    await pressing($('#tab-now .choose-stop'));
+    assert.equal(dialog(), null);
+    assert.equal($('.toast').textContent, 'Saving…', 'still on its way');
+    await profileAsks(app, 'PUT')[0].answer({ error: 'busy' }, { status: 503 });
+    for (const x of profileAsks(app, 'GET')) if (!x.done) await x.answer(doc());
+    await settle(30);
+    assert.match($('.toast').textContent, /^Not saved\. Busy\./);
+    assert.match(cardText(), /needs a stop/);
+    await pressing($('#tab-now .choose-stop'));
+    assert.ok(dialog(), 'it can be chosen again');
+  });
 
 test('a class placed on another device meanwhile opens nothing and asks for the new day', async () => {
   const { app, pressing } = await opened({ saved: doc([OTHER]) });

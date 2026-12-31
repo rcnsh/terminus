@@ -1762,9 +1762,9 @@ test('import: a timetable with only pending venues points to stop selection', as
   const { profile } = await importing(env, cookie);
   const next = async () => (await call(env, '/api/me/next', { cookie })).json();
   const body = await next();
-  assert.equal(body.label, 'Choose your stops');
+  assert.equal(body.label, 'No campus trips today');
   assert.match(body.detail, /Settings → Timetable/);
-  assert.equal(body.card.glance, 'Set up');
+  assert.equal(body.card.glance, 'No trips');
   profile.unresolved[0].skipped = true;
   assert.equal((await call(env, '/api/me/profile', { method: 'PUT', cookie, body: profile })).status, 200);
   assert.doesNotMatch((await next()).detail, /choose.*stop/i);

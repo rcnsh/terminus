@@ -692,7 +692,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     const from = slotOf(a.label, m().dayStarts);
     glance = from ? m().fromGlance(compact(from)) : m().doneToday;
   }
-  if (card.kind === 'free') glance = a.label === m().noTimetableYet || a.label === m().chooseStops ? m().setUp : m().noTrips;
+  if (card.kind === 'free') glance = a.label === m().noTimetableYet ? m().setUp : m().noTrips;
   if (a.needsStop) {
     glance = m().needsStop;
     line = `${a.label} · ${m().startsShort(clockMin(a.needsStop.choose.lesson.arriveByMin, h12))}`;

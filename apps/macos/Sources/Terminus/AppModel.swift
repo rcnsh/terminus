@@ -636,8 +636,13 @@ final class AppModel {
         }
     }
 
+    func saved(isUnplacedChanged: Bool) {
+        Task { if isUnplacedChanged { await timetableChanged() } else { await refresh(waiting: false) } }
+    }
+
     func timetableChanged() async {
-        if plan?.card?.choose != nil || day?.items.contains(where: { $0.choose != nil }) == true { dayFetched = nil }
+        dayAsking?.task.cancel()
+        (dayFetched, dayAsking, dayWaiting, dayAhead) = (nil, nil, nil, nil)
         _ = await refresh(waiting: false)
     }
 

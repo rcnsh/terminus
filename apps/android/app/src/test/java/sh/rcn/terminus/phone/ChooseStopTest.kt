@@ -143,4 +143,32 @@ class ChooseStopTest {
         assertNull(state.choosing)
         assertEquals(SaveNote.NotSaved(L.s(R.string.cant_reach)), state.saveNote)
     }
+
+    @Test
+    fun aSheetClosedWhileItSavesStillSaysTheStopWasNotSaved() = phone {
+        opens(profile(row("GEA1000")))
+        vm.placeChosen("CLB")
+        vm.closeChoice()
+        Net.settle()
+        vm.chooseStop(lesson)
+        Net.settle()
+        assertTrue("still on its way", state.choosing?.saving == true)
+        vm.closeChoice()
+        answers("PUT", Reply(0, "", lost = true))
+        answers("GET", Reply(0, "", lost = true))
+        assertNull(state.choosing)
+        assertEquals(SaveNote.NotSaved(L.s(R.string.not_saved, L.s(R.string.cant_reach))), state.saveNote)
+    }
+
+    @Test
+    fun aClassMovedElsewhereAfterTheSheetClosedIsSaid() = phone {
+        opens(profile(row("GEA1000")))
+        vm.placeChosen("CLB")
+        vm.closeChoice()
+        Net.settle()
+        answers("PUT", Reply(412, "{}"))
+        gives("GET", profile(row("HSI1000")))
+        asked("PUT").singleOrNull()?.let { gives("PUT", it.body.toString()) }
+        assertEquals(SaveNote.NotSaved(L.s(R.string.class_changed_elsewhere)), state.saveNote)
+    }
 }

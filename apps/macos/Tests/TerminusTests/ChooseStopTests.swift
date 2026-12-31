@@ -78,4 +78,59 @@ extension TokenStoreTests {
         #expect(app.placeFailed == "A class was changed on another device. Check it and try again.")
         #expect(app.plan?.card?.choose == nil)
     }
+
+    @MainActor @Test func aDayAskedForBeforeTheStopWasChosenDoesNotBringTheLessonBack() async throws {
+        let app = try await asking(unresolved("HSI1000"))
+        defer { quit(app) }
+        FakeServer.answer(day, to: FakeServer.token, with: try golden("day-needs-stop"))
+        FakeServer.hold(day)
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until { FakeServer.waiting(day) == 1 }
+        let before = days()
+        FakeServer.answer(next, to: FakeServer.token, with: try golden("class-bus"))
+        app.place(lesson, at: "CLB")
+        await until(within: 5) { app.placing == nil && days() == before + 1 }
+        FakeServer.answer(day, to: FakeServer.token, with: try golden("day"))
+        FakeServer.release(day)
+        await until(within: 5) { app.day?.items.contains { $0.key == "4:600:UTOWN" } == true }
+        #expect(app.day?.items.allSatisfy { $0.choose == nil } == true)
+    }
+
+    @MainActor @Test func aStopNotSavedWhileThePopoverIsHiddenIsSaidWhenItOpens() async throws {
+        let app = try await asking(unresolved("HSI1000"))
+        defer { quit(app) }
+        app.popoverOpen = true
+        FakeServer.hold(profile)
+        FakeServer.answer("PUT \(profile)", status: 400)
+        app.place(lesson, at: "CLB")
+        await until { FakeServer.waiting(profile) == 1 }
+        app.popoverOpen = false
+        FakeServer.release(profile)
+        await until { app.placing == nil }
+        app.popoverOpen = true
+        #expect(app.placeFailed?.hasPrefix("Not saved. ") == true)
+    }
+
+    @MainActor @Test func aSkippedClassRestoredInSettingsIsAskedForInTodayAtOnce() async throws {
+        let app = await launched()
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil && !app.loading }
+        let skipped = unresolved("HSI1000").replacingOccurrences(of: #""endMin":780"#, with: #""endMin":780,"skipped":true"#)
+        FakeServer.answer(profile, to: FakeServer.token, with: skipped)
+        FakeServer.answer("/api/campus", to: FakeServer.token, with: try golden("../setup/campus-en"))
+        let setup = SetupModel(app: app)
+        setup.onSaved = { app.saved(isUnplacedChanged: $0) }
+        await setup.load()
+        let row = try #require(setup.skippedClasses.first)
+        let before = days()
+        FakeServer.answer(profile, to: FakeServer.token, with: unresolved("HSI1000"))
+        setup.restore(row)
+        await until(within: 5) { !setup.saving && days() == before + 1 }
+        setup.setPace("fast")
+        setup.sendNow()
+        let cards = FakeServer.asked.filter { $0 == next }.count
+        await until { !setup.saving && FakeServer.asked.filter { $0 == next }.count > cards }
+        #expect(days() == before + 1)
+    }
 }

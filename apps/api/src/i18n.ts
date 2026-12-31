@@ -236,7 +236,6 @@ const en = {
 
   youreHome: "You're home",
   noTimetableYet: 'No timetable yet',
-  chooseStops: 'Choose your stops',
   chooseStopsHint: 'Add stops for your classes in Settings → Timetable.',
   classNeedsStop: ((module: string) => `${module} needs a stop`) as Fn<[string]>,
   chooseAStop: 'Choose a stop',
@@ -513,7 +512,6 @@ const zh: Msgs = {
 
   youreHome: '你已到家',
   noTimetableYet: '还没有课表',
-  chooseStops: '选择车站',
   chooseStopsHint: '请在“设置”→“课表”中为课程选择车站。',
   classNeedsStop: (module) => zs`${module}需要选择车站`,
   chooseAStop: '选择车站',

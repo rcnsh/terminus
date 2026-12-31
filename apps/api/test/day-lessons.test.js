@@ -224,6 +224,30 @@ test('an evening class with no stop is asked about past the usual hours, and ove
   assert.equal((await s.next(ON_CAMPUS)).dest.why, 'home', 'the way home after midnight comes first');
 });
 
+test('a class under way keeps the card from the way home until it ends', async () => {
+  const s = await student({ unresolved: [{ ...SEMINAR, arriveByMin: 990, endMin: 1110 }] }, at(THU, '18:05'));
+  const ON_CAMPUS = '?lat=1.303876&lon=103.774621&acc=10';
+  assert.equal((await s.next(ON_CAMPUS)).label, 'GEA1000 needs a stop');
+  s.to(at(THU, '18:30'));
+  assert.equal((await s.next(ON_CAMPUS)).dest.why, 'home');
+});
+
+test('with only classes that need stops and none today, the day has no campus trips and says to add stops', async () => {
+  const s = await student({ trips: [], unresolved: [{ ...SEMINAR, weeks: [3, 4, 7] }] }, at(TUE, '10:30'));
+  const a = await s.next();
+  const hint = 'Add stops for your classes in Settings → Timetable.';
+  assert.deepEqual([a.label, a.detail, a.card.glance], ['No campus trips today', hint, 'No trips']);
+  assert.deepEqual(a.card.upcoming, { when: 'Thursday', title: 'GEA1000 at 11:00', where: 'Needs a stop', off: hint });
+  const zh = await s.next('', 'zh-CN');
+  assert.deepEqual([zh.label, zh.detail, zh.card.glance], ['今天没有校园行程', '请在“设置”→“课表”中为课程选择车站。', '没有行程']);
+  assert.deepEqual([zh.card.upcoming.where, zh.card.upcoming.off], ['需要选择车站', zh.detail]);
+  s.to(at('2026-09-22', '10:30'));
+  assert.equal((await s.next()).card.upcoming.off, 'Recess week');
+  s.to(at('2026-10-06', '10:30'));
+  const over = await s.next();
+  assert.deepEqual([over.label, over.detail, over.card.upcoming], ['No campus trips today', 'No campus trips coming up', null]);
+});
+
 test('Tuesday 13:30 with only an online tutorial: no campus trips, and Wednesday’s lecture with its stop', async () => {
   const s = await student({}, at(TUE, '13:30'));
   const a = await s.next();
