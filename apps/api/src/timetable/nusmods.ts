@@ -22,16 +22,15 @@ export function theatreOf(code: string, name: string): string | null {
   return number && code.toUpperCase().split('-').includes(theatre) ? theatre : null;
 }
 
-const THEATRE_ROOMS = new Map<string, string>();
-for (const [room, { name, stop }] of Object.entries(ROOMS.rooms)) {
+const ROUTED_THEATRES = new Map<string, VenueEntry>();
+for (const [room, { name, stop, m, lat, lon }] of Object.entries(ROOMS.rooms)) {
   const theatre = theatreOf(room, name);
   const listed = theatre && VENUES.venues[theatre];
-  if (listed && listed.lat === undefined && listed.stop === stop && VENUES.venues[room]?.stop === stop) THEATRE_ROOMS.set(theatre, room);
+  const own = VENUES.venues[room];
+  if (!listed || !own || listed.lat !== undefined || lat === undefined) continue;
+  if ([listed, own].some((v) => v.stop !== stop || v.stops)) continue;
+  for (const code of [theatre, room.toUpperCase()]) ROUTED_THEATRES.set(code, { stop, m, lat, lon });
 }
-const positioned = (venue: string): string => {
-  const code = venue.trim().toUpperCase();
-  return THEATRE_ROOMS.get(code) ?? code;
-};
 
 const LESSON_TYPES: Record<string, string> = {
   LEC: 'Lecture',
@@ -121,8 +120,9 @@ export function venueStops(venue: string): { to: string; also: string[]; walkM: 
 }
 
 function venueEntry(venue: string): VenueEntry | null {
-  const code = VENUE_CODES.get(positioned(venue)) ?? venueBuilding(venue);
-  return code ? VENUES.venues[code] : null;
+  const typed = venue.trim().toUpperCase();
+  const code = VENUE_CODES.get(typed) ?? venueBuilding(venue);
+  return ROUTED_THEATRES.get(typed) ?? (code ? VENUES.venues[code] : null);
 }
 
 export function venueBuilding(venue: string): string | null {
@@ -144,7 +144,7 @@ export function venueLabel(venue: string): string {
 }
 
 export function venueAt(venue: string): { lat: number; lon: number } | null {
-  const room = ROOM_CODES.get(positioned(venue));
+  const room = ROOM_CODES.get(venue.trim().toUpperCase());
   for (const e of [room ? ROOMS.rooms[room] : null, venueEntry(venue)])
     if (e?.lat !== undefined && e.lon !== undefined) return { lat: e.lat, lon: e.lon };
   return null;

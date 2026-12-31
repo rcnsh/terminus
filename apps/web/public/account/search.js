@@ -24,9 +24,9 @@ export function score(d, query) {
   if (!q) return -1;
   const names = [d.code.toLowerCase(), d.label.toLowerCase(), ...(d.aliases ?? []).map((a) => a.toLowerCase())];
   const nq = norm(q);
-  const code = nq ? norm(d.code) : null;
-  if (names.some((n) => n === q) || code === nq) return 0;
-  if (names.some((n) => n.startsWith(q)) || (code !== null && code.startsWith(nq))) return 1;
+  const codes = nq ? [d.code, ...(d.codes ?? [])].map(norm) : [];
+  if (names.some((n) => n === q) || codes.includes(nq)) return 0;
+  if (names.some((n) => n.startsWith(q)) || codes.some((c) => c.startsWith(nq))) return 1;
   if (names.some((n) => n.split(/[\s()·,/&-]+/).some((w) => w && w.startsWith(q)))) return 2;
   if (names.some((n) => n.includes(q))) return 3;
   return -1;

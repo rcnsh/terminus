@@ -56,6 +56,7 @@ class SearchTest {
                     x.getString("stopCode"),
                     x.getString("kind"),
                     aliases = x.optJSONArray("aliases").strings(),
+                    codes = x.optJSONArray("codes").strings(),
                 )
             }
         }

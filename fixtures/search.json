@@ -7,10 +7,10 @@
   "rules": {
     "query": "Trim leading and trailing whitespace (JavaScript trim(): spaces, tabs, newlines, Unicode spaces), then lower-case it: that is q. An empty q has no results (the Buses tab shows its suggestions instead: see busesTab.rules).",
     "names": "Each entry's names are its code, its label and each alias, all lower-cased. Aliases are lower case from /campus but are lower-cased anyway.",
-    "normalise": "norm(s): lower-case, then remove every run of whitespace, hyphens (-) and underscores (_). Only the code and the query are normalised, and only for the code checks in scores 0 and 1. When norm(q) is empty (the query was only hyphens or underscores), the code checks are skipped.",
+    "normalise": "norm(s): lower-case, then remove every run of whitespace, hyphens (-) and underscores (_). Only the code, the other codes of the same place (`codes`) and the query are normalised, and only for the code checks in scores 0 and 1. When norm(q) is empty (the query was only hyphens or underscores), the code checks are skipped.",
     "score": [
-      "0 exact: q equals a name, or norm(code) equals norm(q).",
-      "1 starts with: a name starts with q, or norm(code) starts with norm(q).",
+      "0 exact: q equals a name, or norm(code) or the norm of one of its codes equals norm(q).",
+      "1 starts with: a name starts with q, or norm(code) or the norm of one of its codes starts with norm(q).",
       "2 a word starts with: a name split on runs of whitespace and ( ) · , / & - has a non-empty word starting with q. Underscores, apostrophes and dots do not split.",
       "3 contains: a name contains q.",
       "Otherwise no match. The first that holds is the score; labels and aliases are never normalised, so their spaces must match as typed."
@@ -185,13 +185,26 @@
         "label": "Lecture Theatre 50",
         "stopCode": "UTOWN",
         "kind": "building",
-        "walkM": 207,
+        "walkM": 262,
         "aliases": [
           "utsrc-lt50",
           "lecture theater 50"
         ],
         "codes": [
           "UTSRC-LT50"
+        ]
+      },
+      {
+        "code": "LT35",
+        "label": "Lecture Theatre 35",
+        "stopCode": "LT27",
+        "kind": "building",
+        "walkM": 338,
+        "aliases": [
+          "lt35-01-01"
+        ],
+        "codes": [
+          "LT35-01-01"
         ]
       },
       {
@@ -312,9 +325,10 @@
         "expect": [
           "building:LT27",
           "building:LT19",
-          "building:LT50"
+          "building:LT50",
+          "building:LT35"
         ],
-        "why": "Trimmed, then \"lecture\" starts three labels of one length (1): in the order of the index."
+        "why": "Trimmed, then \"lecture\" starts four labels of one length (1): in the order of the index."
       },
       {
         "q": "com3",
@@ -437,7 +451,8 @@
         "expect": [
           "building:LT27",
           "building:LT19",
-          "building:LT50"
+          "building:LT50",
+          "building:LT35"
         ],
         "why": "Starts a word of each label (2)."
       },
@@ -446,7 +461,8 @@
         "expect": [
           "building:LT27",
           "building:LT19",
-          "building:LT50"
+          "building:LT50",
+          "building:LT35"
         ],
         "why": "Inside each label (3)."
       },
@@ -548,9 +564,10 @@
         "expect": [
           "stop:KR-MRT",
           "stop:KR-MRT-OPP",
-          "building:LT50"
+          "building:LT50",
+          "building:LT35"
         ],
-        "why": "Only a hyphen: nothing to match a code by once normalised, so only the plain rules apply: inside \"kr-mrt\", \"kr-mrt-opp\" and the alias \"utsrc-lt50\" (3). One character, so no rooms."
+        "why": "Only a hyphen: nothing to match a code by once normalised, so only the plain rules apply: inside \"kr-mrt\", \"kr-mrt-opp\" and the aliases \"utsrc-lt50\" and \"lt35-01-01\" (3). One character, so no rooms."
       },
       {
         "q": "--",
@@ -632,6 +649,55 @@
           "building:LT50"
         ],
         "why": "The other code of the same theatre is kept as an alias (0)."
+      },
+      {
+        "q": "utsrc lt50",
+        "expect": [
+          "building:LT50"
+        ],
+        "why": "Spaced: normalised, exact on the other code (0), as the listed code would be."
+      },
+      {
+        "q": "utsrclt50",
+        "expect": [
+          "building:LT50"
+        ],
+        "why": "Joined: the same (0)."
+      },
+      {
+        "q": "UTSRC_LT50",
+        "expect": [
+          "building:LT50"
+        ],
+        "why": "With an underscore, in capitals: the same (0)."
+      },
+      {
+        "q": "utsrclt",
+        "expect": [
+          "building:LT50"
+        ],
+        "why": "Normalised, starts the other code \"utsrclt50\" (1)."
+      },
+      {
+        "q": "lt35-01-01",
+        "expect": [
+          "building:LT35"
+        ],
+        "why": "The other code of the theatre, as an alias (0)."
+      },
+      {
+        "q": "lt35 01 01",
+        "expect": [
+          "building:LT35"
+        ],
+        "why": "Spaced: normalised, exact on the other code (0)."
+      },
+      {
+        "q": "lt350101",
+        "expect": [
+          "building:LT35"
+        ],
+        "why": "Joined: the same (0)."
       },
       {
         "q": "seminar",

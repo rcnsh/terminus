@@ -12,7 +12,9 @@ import {
   venueStops,
   venueToStop,
 } from '../src/timetable/nusmods.ts';
+import { GRAPH } from '../src/answer/graph.ts';
 import { resolveTo } from '../src/answer/next.ts';
+import { haversineM } from '../src/geo.ts';
 import { termsForImport } from '../src/timetable/calendar.ts';
 
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?EC1101E=TUT:W11,LEC:2&MA1100=LEC:1&hidden=PC1101';
@@ -190,10 +192,12 @@ test('venueAt: the room itself from the room map, else its building, else nothin
 });
 
 test('every code in the venue and room tables finds its own entry, however it is typed', () => {
-  const roomOf = { LT50: 'UTSRC-LT50', LT51: 'UTSRC-LT51', LT52: 'UTSRC-LT52', LT53: 'UTSRC-LT53' };
+  const routed = Object.fromEntries(
+    ['LT50', 'LT51', 'LT52', 'LT53'].flatMap((t) => [t, `UTSRC-${t}`].map((code) => [code, roomsJson.rooms[`UTSRC-${t}`]])),
+  );
   for (const code of Object.keys(venuesJson.venues))
     for (const typed of [code, code.toUpperCase(), ` ${code.toLowerCase()} `]) {
-      const v = venuesJson.venues[roomOf[code] ?? code];
+      const v = routed[code] ?? venuesJson.venues[code];
       assert.deepEqual(venueToStop(typed), { stop: v.stop, m: v.m }, typed);
       assert.deepEqual(venueStops(typed).walkM, v.stops ?? { [v.stop]: v.m }, typed);
       if (!code.includes('-')) assert.equal(venueBuilding(typed), code, typed);
@@ -204,12 +208,16 @@ test('every code in the venue and room tables finds its own entry, however it is
   assert.equal(roomsJson.rooms['WT-Lab'].stop, 'IT', 'the destination search agrees');
 });
 
-test('LT50 to LT53 have no position of their own, so they take the walk and position of the room they are, and keep their name', () => {
+test('LT50 to LT53 take the position and routed walk of the room they are, under either code, and keep their name', () => {
   for (const theatre of ['LT50', 'LT51', 'LT52', 'LT53']) {
-    assert.equal(venuesJson.venues[theatre].lat, undefined);
-    assert.deepEqual(venueStops(theatre), venueStops(`UTSRC-${theatre}`));
-    assert.deepEqual(venueAt(theatre), venueAt(`UTSRC-${theatre}`));
-    assert.ok(venueAt(theatre));
+    const { stop, m, lat, lon } = roomsJson.rooms[`UTSRC-${theatre}`];
+    const { lat: stopLat, lon: stopLon } = GRAPH.stops.find((s) => s.code === stop);
+    assert.ok(m > haversineM(lat, lon, stopLat, stopLon) * 1.1, `${theatre}: ${m} m is a path, not a straight line`);
+    for (const code of [theatre, `UTSRC-${theatre}`]) {
+      assert.deepEqual(venueStops(code), { to: stop, also: [], walkM: { [stop]: m } }, code);
+      assert.deepEqual(venueToStop(code), { stop, m }, code);
+      assert.deepEqual(venueAt(code), { lat, lon }, code);
+    }
     assert.deepEqual(resolveTo(theatre), { to: 'UTOWN', label: theatre, venue: theatre });
   }
   assert.equal(theatreOf('Y-LT1', roomsJson.rooms['Y-LT1'].name), null, 'the theatre at Saga is not LT1');

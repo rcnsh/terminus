@@ -13,7 +13,7 @@ import { beforeOpening, FIRST_BUS_LEAD_S } from '../src/answer/departures.ts';
 import { GRAPH as REAL, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { haversineM } from '../src/geo.ts';
 import { withLang } from '../src/i18n.ts';
-import { venueAt, venueStops } from '../src/timetable/nusmods.ts';
+import { venueAt, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
 
 const GRAPH = graphJson;
 
@@ -480,6 +480,11 @@ test('a merged place is reached by the shorter of its walks, from the same stops
       assert.equal(d.stopCode, kept.to, d.code);
       assert.deepEqual(venueAt(d.code), venueAt(code), `${d.code} and ${code}`);
     }
+  for (const theatre of ['LT50', 'LT51', 'LT52', 'LT53']) {
+    const [d] = placeRows(buildDestinations(realGraph), theatre);
+    assert.equal(d.walkM, roomsJson.rooms[`UTSRC-${theatre}`].m, `${theatre}: the routed walk`);
+    assert.equal(venueToStop(`UTSRC-${theatre}`).m, d.walkM, `${theatre}: the same walk under either code`);
+  }
 });
 
 test('places that only share a stop, a name, a building or a position stay apart', () => {

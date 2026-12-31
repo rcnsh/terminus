@@ -6,6 +6,7 @@ enum SearchRank {
         let code: String
         let label: String
         let aliases: [String]
+        var codes: [String] = []
     }
     static let kinds = ["timetable", "place", "class", "service", "stop", "landmark", "building", "room"]
 
@@ -36,9 +37,9 @@ enum SearchRank {
         func contains(_ a: String, _ p: String) -> Bool { a.range(of: p, options: .literal) != nil }
         func score(_ k: Key) -> Int {
             let names = [k.code.lowercased(), k.label.lowercased()] + k.aliases.map { $0.lowercased() }
-            let code: String? = nq.isEmpty ? nil : norm(k.code)
-            if names.contains(where: { same($0, q) }) || code.map({ same($0, nq) }) == true { return 0 }
-            if names.contains(where: { starts($0, q) }) || code.map({ starts($0, nq) }) == true { return 1 }
+            let codes = nq.isEmpty ? [] : ([k.code] + k.codes).map(norm)
+            if names.contains(where: { same($0, q) }) || codes.contains(where: { same($0, nq) }) { return 0 }
+            if names.contains(where: { starts($0, q) }) || codes.contains(where: { starts($0, nq) }) { return 1 }
             if names.contains(where: { words($0).contains { starts($0, q) } }) { return 2 }
             if names.contains(where: { contains($0, q) }) { return 3 }
             return -1

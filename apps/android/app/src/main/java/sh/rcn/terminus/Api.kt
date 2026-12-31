@@ -618,7 +618,7 @@ data class Destination(
 )
 
 fun rankDestinations(all: List<Destination>, query: String, max: Int = SearchRank.MAX): List<Destination> =
-    SearchRank.rank(all, query, max) { SearchRank.Key(it.kind, it.code, it.label, it.aliases) }
+    SearchRank.rank(all, query, max) { SearchRank.Key(it.kind, it.code, it.label, it.aliases, it.codes) }
 
 val Destination.id: String
     get() = "$kind:$code"

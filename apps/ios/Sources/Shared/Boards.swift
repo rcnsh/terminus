@@ -360,7 +360,9 @@ struct Destination: Decodable, Hashable, Sendable {
 }
 
 func rankDestinations(_ all: [Destination], _ query: String, max: Int = 8) -> [Destination] {
-    SearchRank.rank(all, query, max: max) { SearchRank.Key(kind: $0.kind, code: $0.code, label: $0.label, aliases: $0.aliases) }
+    SearchRank.rank(all, query, max: max) {
+        SearchRank.Key(kind: $0.kind, code: $0.code, label: $0.label, aliases: $0.aliases, codes: $0.codes)
+    }
 }
 
 struct Campus: Decodable, Sendable {

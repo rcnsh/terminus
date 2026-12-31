@@ -9,7 +9,13 @@ object SearchRank {
     private val GAPS = Regex("[$WS\\-_]+")
     private val WORDS = Regex("[$WS()·,/&-]+")
 
-    data class Key(val kind: String, val code: String, val label: String, val aliases: List<String> = emptyList())
+    data class Key(
+        val kind: String,
+        val code: String,
+        val label: String,
+        val aliases: List<String> = emptyList(),
+        val codes: List<String> = emptyList(),
+    )
 
     private fun kindRank(kind: String): Int = KINDS.indexOf(kind).let { if (it < 0) KINDS.size else it }
 
@@ -22,10 +28,10 @@ object SearchRank {
         if (q.isEmpty()) return -1
         val names = listOf(key.code.lowercase(), key.label.lowercase()) + key.aliases.map { it.lowercase() }
         val nq = norm(q)
-        val code = if (nq.isNotEmpty()) norm(key.code) else null
+        val codes = if (nq.isNotEmpty()) (listOf(key.code) + key.codes).map(::norm) else emptyList()
         return when {
-            names.any { it == q } || code == nq -> 0
-            names.any { it.startsWith(q) } || (code != null && code.startsWith(nq)) -> 1
+            names.any { it == q } || nq in codes -> 0
+            names.any { it.startsWith(q) } || codes.any { it.startsWith(nq) } -> 1
             names.any { n -> n.split(WORDS).any { it.isNotEmpty() && it.startsWith(q) } } -> 2
             names.any { it.contains(q) } -> 3
             else -> -1
