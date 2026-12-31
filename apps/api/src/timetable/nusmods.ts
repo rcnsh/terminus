@@ -184,6 +184,8 @@ export function shareModules(share: ShareUrl): string[] {
 
 type ModuleFetch = { status: 'ok'; timetable: TimetableRow[] } | { status: 'missing' } | { status: 'failed' };
 
+export const fetchLatest: FetchLike = (input, init) => fetch(input, { ...init, cache: 'no-cache' });
+
 async function fetchModule(fetchImpl: FetchLike, apiBase: string, ay: string, module: string, semester: number): Promise<ModuleFetch> {
   try {
     const res = await called('other', () =>

@@ -75,7 +75,7 @@ import { readsDayRows } from '../answer/triprow.ts';
 import { pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
-import { ImportInputError, type ShareUrl, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
+import { ImportInputError, type ShareUrl, fetchLatest, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { termName } from '../timetable/calendar.ts';
 import { isDate, loadCalendar } from '../timetable/calendarsync.ts';
 import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, nearbyRow } from '../answer/resolve.ts';
@@ -347,10 +347,10 @@ function shareIn(body: Record<string, unknown> | null): ShareLink | Response {
   return parsed.selections.length ? { share, parsed } : json({ error: 'no modules found in that link' }, 400);
 }
 
-async function readTimetable({ parsed }: ShareLink, nowMs: number): Promise<ReadableImport | Response> {
+async function readTimetable({ parsed }: ShareLink, nowMs: number, fetchImpl?: typeof fetch): Promise<ReadableImport | Response> {
   let r;
   try {
-    r = withReadableWeeks(await resolveTrips(parsed, nowMs));
+    r = withReadableWeeks(await resolveTrips(parsed, nowMs, fetchImpl));
   } catch (err) {
     if (err instanceof ImportInputError) return json({ error: err.message }, 400);
     throw err;
@@ -507,7 +507,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const review = body?.review;
     if (!isReview(review)) return json({ error: 'send share and the review from the preview of that link' }, 400);
     if (await isApplied(saved, link.share, review)) return appliedReply(saved, row?.updated ?? null, true, nowMs);
-    const found = await readTimetable(link, nowMs);
+    const found = await readTimetable(link, nowMs, fetchLatest);
     if (found instanceof Response) return found;
     const changed = await changeProfile(db, userId, GRAPH, nowMs, async (profile, version) => {
       if (await isApplied(profile, link.share, review)) return appliedReply(profile, version, true, nowMs);

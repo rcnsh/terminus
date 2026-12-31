@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { installGlobals, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
 import { cookieFor, phoneOn, send, userOf } from './_caller.mjs';
+import { workerd } from './_workerd.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { importPreview } from '../src/accounts/importing.ts';
 import { DEFAULT_PROFILE, PROFILE_LIMITS } from '../src/timetable/profile.ts';
+import { fetchLatest, parseShareUrl, resolveTrips } from '../src/timetable/nusmods.ts';
 
 const WEEKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 const row = (lessonType, day, startTime, venue, more = {}) => ({
@@ -39,16 +41,33 @@ const catalogue = () => ({
   GMS1000: mod([row('Lecture', 'Friday', '1400', 'DUKE-04-18')]),
 });
 
-async function world() {
+function edgeCached(origin) {
+  const kept = new Map();
+  return async (input, init = {}) => {
+    const { cache, cf = {} } = init;
+    if (cache && cache !== 'no-cache' && cache !== 'no-store') throw new TypeError(`Unsupported cache mode: ${cache}`);
+    if (cache === 'no-store' && cf.cacheTtl)
+      throw new TypeError(`CacheTtl: ${cf.cacheTtl}, is not compatible with cache: no-store header.`);
+    const url = String(input?.url ?? input);
+    const hit = kept.get(url);
+    if (hit && !cache && Date.now() < hit.until) return hit.res.clone();
+    const res = await origin(input, init);
+    if (cache !== 'no-store' && cf.cacheTtl && res.status < 500)
+      kept.set(url, { res: res.clone(), until: Date.now() + cf.cacheTtl * 1000 });
+    return res;
+  };
+}
+
+async function world({ edge = (origin) => origin } = {}) {
   const w = { modules: catalogue(), down: [], fetches: 0 };
   const feed = makeFetch();
-  installGlobals(async (input, init) => {
+  const nusmods = edge(async (input) => {
     const code = /api\.nusmods\.com\/v2\/[^/]+\/modules\/([^.]+)\.json/.exec(String(input?.url ?? input))?.[1];
-    if (!code) return feed(input, init);
     w.fetches++;
     if (w.down.includes(code)) return new Response('bad gateway', { status: 502 });
     return w.modules[code] ? Response.json(w.modules[code]) : new Response('not found', { status: 404 });
   });
+  installGlobals((input, init) => (String(input?.url ?? input).includes('api.nusmods.com') ? nusmods : feed)(input, init));
   w.env = { ...makeEnv(), DB: makeD1(), TRIPS: makeDurableObjects(Trip) };
   w.cookie = await cookieFor(w.env);
   w.id = await userOf(w.env, w.cookie);
@@ -73,8 +92,8 @@ async function world() {
   return w;
 }
 
-async function fourEntries() {
-  const w = await world();
+async function fourEntries(opts) {
+  const w = await world(opts);
   await w.edit(() => ({ manual: [MEETING] }));
   await w.import(OLD);
   return w;
@@ -383,6 +402,65 @@ test('NUSMods answering differently after the preview saves nothing', async () =
     assert.notEqual(stale.preview.review, p.review);
     assert.deepEqual(w.stored(), before);
   }
+});
+
+test('applying asks NUSMods past the copy the preview left at the edge, and the new preview can be applied', async () => {
+  const w = await fourEntries({ edge: edgeCached });
+  const first = await w.preview(PDF);
+  const before = w.stored();
+  w.modules.CS1010S = mod([row('Laboratory', 'Friday', '1000', 'COM3-0120')]);
+  w.fetches = 0;
+  assert.equal((await w.preview(PDF)).review, first.review, 'a preview may show the copy at the edge');
+  assert.equal(w.fetches, 0);
+
+  const stale = await w.apply(PDF, first.review);
+  assert.equal(stale.status, 409);
+  assert.match(stale.error, /^what this link imports changed/);
+  assert.equal(group(stale.preview, 'changed').classes[0].when, 'Fri 10:00–12:00');
+  assert.deepEqual(w.stored(), before);
+  assert.equal(w.fetches, 2, 'one request a module');
+
+  assert.equal((await w.preview(PDF)).review, stale.preview.review, 'the next preview is not the old copy');
+  assert.equal(w.fetches, 2);
+  const done = await w.apply(PDF, stale.preview.review);
+  assert.deepEqual([done.status, done.alreadyApplied, done.profile.trips[0].day], [200, false, 5]);
+  assert.equal(w.fetches, 4);
+  assert.equal((await w.apply(PDF, stale.preview.review)).alreadyApplied, true);
+  assert.equal(w.fetches, 4, 'a repeat asks nothing');
+});
+
+test('NUSMods failing when applying saves nothing, even with a good copy at the edge', async () => {
+  const w = await fourEntries({ edge: edgeCached });
+  const { review } = await w.preview(PDF);
+  const before = w.stored();
+  w.down = ['CS1010S'];
+  const res = await w.apply(PDF, review);
+  assert.deepEqual([res.status, res.failed], [502, ['CS1010S']]);
+  assert.deepEqual(w.stored(), before);
+});
+
+test('the one-shot import still reads the copy at the edge', async () => {
+  const w = await world({ edge: edgeCached });
+  await w.preview(OLD);
+  w.fetches = 0;
+  assert.equal((await w.call('/api/me/import', { share: LINK(OLD) })).status, 200);
+  assert.equal(w.fetches, 0);
+});
+
+test('workerd accepts how applying asks NUSMods, under the deployed compatibility settings', async (t) => {
+  let asked;
+  installGlobals(async (_, { signal: _signal, ...init }) => {
+    asked = init;
+    return Response.json(catalogue().MA2001);
+  });
+  await resolveTrips(parseShareUrl(LINK('MA2001=LEC:1')), Date.now(), fetchLatest);
+  const get = await workerd(t, {
+    'main.js': `export default { async fetch(req) {
+      if (new URL(req.url).hostname === 'nusmods.test') return Response.json(req.headers.get('cache-control'));
+      return fetch('http://nusmods.test/', ${JSON.stringify(asked)}).catch((err) => Response.json(String(err)));
+    } };`,
+  });
+  assert.equal(JSON.parse((await get('/', [])).body), 'no-cache');
 });
 
 test('the language, the clock, home and a favourite can change between the preview and applying it', async () => {

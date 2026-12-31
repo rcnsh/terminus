@@ -1462,7 +1462,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Apply a previewed import',
         description:
-          'Reads the link again and saves the import only if it is exactly what was previewed, onto the same saved timetable. If another device changed the timetable meanwhile, or NUSMods answers differently, nothing is saved and the 409 carries a new `preview` to review. Other settings, such as the language, can change in between. ' +
+          'Asks NUSMods about the link again, where a preview may use an answer up to a day old, and saves the import only if it is exactly what was previewed, onto the same saved timetable. If another device changed the timetable meanwhile, or NUSMods answers differently, nothing is saved and the 409 carries a new `preview` to review. Other settings, such as the language, can change in between. ' +
           'After a lost reply, send the same request again: `alreadyApplied` is then true and nothing is written twice. It is also true when the timetable already matched the preview.',
         operationId: 'meImportApply',
         parameters: [h12Param, langParam],
