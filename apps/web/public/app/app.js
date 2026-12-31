@@ -204,7 +204,6 @@ const choice = keepChoice({
   readBack: () => current.readBack(choiceFor),
   shown: () => card.get().a,
   stamp,
-  unread: wire.old,
 });
 const picks = { ...choice, link: wire.link };
 const refresh = () => current.refresh();

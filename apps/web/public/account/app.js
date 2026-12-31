@@ -286,7 +286,6 @@ const choice = keepChoice({
   },
   shown: () => latest.get().a,
   stamp,
-  unread: wire.old,
 });
 const picks = { ...choice, link: wire.link };
 

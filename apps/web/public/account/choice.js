@@ -29,7 +29,7 @@ export function rowOf(rows, { to }) {
 
 const isShown = (one, a) => a?.card?.compare?.trip === one.trip && isSameTarget(a.card.compare.chosen, one.to);
 
-export function keepChoice({ send, readBack, shown, stamp, unread }) {
+export function keepChoice({ send, readBack, shown, stamp }) {
   const tried = store(null);
   let since = 0;
 
@@ -56,7 +56,6 @@ export function keepChoice({ send, readBack, shown, stamp, unread }) {
       if (!isMine()) return;
     }
     if (a) return tried.set(judged(one, a));
-    unread();
     turn({ state: 'unsure' });
   }
 

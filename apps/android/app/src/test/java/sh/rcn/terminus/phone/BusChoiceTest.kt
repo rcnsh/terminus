@@ -178,6 +178,61 @@ class BusChoiceTest {
         }
     }
 
+    private fun widgetSaves(json: JSONObject) {
+        Thread.sleep(2)
+        val now = System.currentTimeMillis()
+        Store(p.app).saveAnswer(json, now, sentWith = "A", askedAtMs = now)
+        Thread.sleep(2)
+    }
+
+    private fun theWidgetsCardDecides(bus: StepTarget?, saved: Boolean) {
+        assertEquals("the card the widget saved is shown", bus.takeIf { saved }, compare.chosen)
+        assertEquals(if (saved) null else BusChoice.State.Failed(), p.vm.choice.value?.state)
+        assertFalse(p.vm.sending.value)
+        assertNull(savedTimes())
+        nothingIsSent()
+    }
+
+    @Test
+    fun aNewerCardTheWidgetSavedDecidesOverTheReadBack() {
+        for (saved in listOf(true, false)) {
+            val bus = rows.first()
+            taps(bus).gets(lost)
+            val back = p.cards().single()
+            widgetSaves(card(bus.to.takeIf { saved }))
+            back.says(card(bus.to.takeIf { !saved }))
+            theWidgetsCardDecides(bus.to, saved)
+            p.vm.forgetChoice()
+            p.answerAll()
+            polls().says(card(null))
+            p.answerAll()
+        }
+    }
+
+    @Test
+    fun aNewerCardTheWidgetSavedDecidesOverTheCardAskedForAgain() {
+        for (saved in listOf(true, false)) {
+            val item = p.vm.state.value.day!!.items.first()
+            p.vm.removeFromToday(item)
+            Net.settle()
+            val button = p.signals().single()
+            val bus = rows.first()
+            taps(bus).gets(lost)
+            val back = p.cards().single()
+            button.says(card(null))
+            back.says(card(null))
+            assertTrue(p.vm.choice.value?.state is BusChoice.State.Unsure)
+            val again = p.cards().single()
+            widgetSaves(card(bus.to.takeIf { saved }))
+            again.says(card(bus.to.takeIf { !saved }))
+            theWidgetsCardDecides(bus.to, saved)
+            p.vm.forgetChoice()
+            p.answerAll()
+            polls().says(card(null))
+            p.answerAll()
+        }
+    }
+
     @Test
     fun aLostChoiceThatWasNeverSavedNamesTheBusStillSelected() {
         taps(rows.first()).gets(lost)

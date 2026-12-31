@@ -809,14 +809,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val askedAtMs = System.currentTimeMillis()
         try {
             val json = Api(token, fast = true, hour12 = hour12(ctx)).nextJson(one.target, place?.lat, place?.lon, place?.accM)
-            val answer = NextAnswer.parse(json)
             if (!order.askTakes(one.target, ask)) {
                 if (order.asksAgain(one.target, ask)) askPlan(token)
                 return one.copy(state = BusChoice.State.Unsure(since))
             }
-            if (one.target == Target.Plan) applyPlan(ctx, json, token, askedAtMs) else showOther(json, one.target)
-            heard(one.target, ask, answer)
-            return one.judged(answer)
+            val shown = if (one.target == Target.Plan) applyPlan(ctx, json, token, askedAtMs) else showOther(json, one.target)
+            if (shown == null) return one.copy(state = BusChoice.State.Unsure(since))
+            heard(one.target, ask, shown)
+            return one.judged(shown)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -847,7 +847,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         choiceTaken(org.json.JSONObject(_state.value.rawAnswers[target] ?: return), target, token)
     }
 
-    private fun showOther(json: org.json.JSONObject, target: Target) {
+    private fun showOther(json: org.json.JSONObject, target: Target): NextAnswer {
         val now = System.currentTimeMillis()
         val answer = NextAnswer.parse(json)
         answeredAt[target] = now
@@ -859,6 +859,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 error = null,
             )
         }
+        return answer
     }
 
     private fun choiceTaken(json: org.json.JSONObject, target: Target, token: String) {
@@ -951,7 +952,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 store.taken(gone.place, token)
                 val crossed = order.crossedPress(Target.Plan, press)
                 val takes = json != null && order.pressTakes(Target.Plan, press)
-                if (takes && applyPlan(ctx, json, token)) settles(Target.Plan, press, NextAnswer.parse(json))
+                if (takes) applyPlan(ctx, json, token)?.let { settles(Target.Plan, press, it) }
                 if (json != null && (crossed || lang != L.header())) askPlan(token)
             } catch (e: CancellationException) {
                 throw e
@@ -992,7 +993,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 showKept(token)
                 val crossed = order.crossedPress(Target.Plan, press)
                 val takes = json != null && order.pressTakes(Target.Plan, press)
-                if (takes && applyPlan(ctx, json, token)) settles(Target.Plan, press, NextAnswer.parse(json)) else redrawLater(ctx)
+                val shown = if (takes) applyPlan(ctx, json, token) else null
+                if (shown != null) settles(Target.Plan, press, shown) else redrawLater(ctx)
                 if (json != null && (crossed || lang != L.header())) askPlan(token)
             } catch (e: CancellationException) {
                 throw e
@@ -1010,9 +1012,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissRemoved(key: String) = _state.update { if (it.removed?.item?.key == key) it.copy(removed = null) else it }
 
-    private fun applyPlan(ctx: Application, json: org.json.JSONObject, token: String, askedAtMs: Long? = null): Boolean {
+    private fun applyPlan(ctx: Application, json: org.json.JSONObject, token: String, askedAtMs: Long? = null): NextAnswer? {
         val now = System.currentTimeMillis()
-        val answer = store.saveAnswer(json, now, sentWith = token, askedAtMs = askedAtMs ?: now) ?: return false
+        val answer = store.saveAnswer(json, now, sentWith = token, askedAtMs = askedAtMs ?: now) ?: return null
         val (raw, at) = store.answerKept() ?: (json.toString() to now)
         Refresher.scheduleNext(ctx, answer, at)
         redrawLater(ctx)
@@ -1024,7 +1026,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 fetchedAt = at,
             )
         }
-        return true
+        return answer
     }
 
     private var dayJob: Job? = null
@@ -1113,8 +1115,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val json = Api(token, hour12 = hour12(ctx)).nextJson(Target.Plan, at?.lat, at?.lon, at?.accM)
                 if (order.askTakes(Target.Plan, ask)) {
-                    applyPlan(ctx, json, token, askedAtMs)
-                    heard(Target.Plan, ask, NextAnswer.parse(json))
+                    applyPlan(ctx, json, token, askedAtMs)?.let { heard(Target.Plan, ask, it) }
                 } else if (order.asksAgain(Target.Plan, ask)) askPlan(token)
             } catch (e: CancellationException) {
                 throw e

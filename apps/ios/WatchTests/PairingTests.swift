@@ -922,6 +922,21 @@ private enum PairServer {
         }
     }
 
+    @Test(arguments: [true, false]) func aNewerCardTheComplicationKeptDecidesOverTheReadBack(isSaved: Bool) async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            try await losing(model, on: .plan, next, onNext)
+            WidgetStore.keep(try NextAnswer.decode(Data(onNext(isSaved ? "01:14" : nil).utf8)))
+            PairServer.reply(next, onNext(isSaved ? nil : "01:14"))
+            PairServer.arrive(next)
+            #expect(await until { !model.signalling })
+            #expect(model.plan?.card?.compare?.chosen == nil ? !isSaved : isSaved)
+            #expect(model.choice?.state == (isSaved ? nil : .failed(nil)))
+            #expect(model.savedTimes == nil)
+        }
+    }
+
     @Test(arguments: [-3_600.0, 0, 3_600]) func freshCardsOpenTheBusesHoweverTheClockWasSet(by shift: TimeInterval) async throws {
         try await signedInWatch { model in
             Kept.forget()

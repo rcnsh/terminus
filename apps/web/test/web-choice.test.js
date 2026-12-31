@@ -193,6 +193,18 @@ for (const wasSaved of [true, false])
     assert.equal(steps(app).length, 1, 'the choice is never sent again');
   });
 
+test('closing the list and opening it again does not unlock a choice that is unconfirmed', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  await app.next().at(-1).fails();
+  assert.equal(note(), UNSURE);
+  await tap(opener());
+  await tap(opener());
+  assert.equal(rows().length, LIST.rows.length);
+  assert.equal(isLocked(), true);
+});
+
 test('a card asked for before the choice was lost does not settle it', async () => {
   const app = await comparing();
   await tap(rowFor(A));
@@ -355,6 +367,19 @@ test('a newer card without the choice says it failed, whatever the read-back say
     assert.equal(note(), NOT_CHANGED);
     await late(back);
     assert.equal(note(), NOT_CHANGED);
+    assert.equal(saved(), null);
+    assert.equal(isLocked(), false);
+  }
+});
+
+test('fresh times for the next trip stay open when the read-back they overtook lands or fails', async () => {
+  for (const late of [(x) => x.answer(CARD), (x) => x.fails()]) {
+    const app = await comparing();
+    const { back } = await overtaken(app, withList({ ...LIST, trip: 'the next trip' }));
+    await late(back);
+    await tap(opener());
+    assert.equal(rows().length, LIST.rows.length);
+    assert.equal(note(), null);
     assert.equal(saved(), null);
     assert.equal(isLocked(), false);
   }

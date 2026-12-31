@@ -173,6 +173,25 @@ import XCTest
         }
     }
 
+    func testTheChoiceAgreesWithTheCardShownWhenTheWidgetSavedANewerOne() async throws {
+        for (byWidget, readBack) in [(0, nil), (nil, 0)] as [(Int?, Int?)] {
+            FakeServer.fail(step, .timedOut)
+            FakeServer.hold(FakeServer.next)
+            try tap(0)
+            await FakeServer.until("read back") { FakeServer.waiting(FakeServer.next) == 1 }
+            XCTAssertTrue(WidgetStore.keep(try NextAnswer.decode(Data(try card(byWidget).utf8))))
+            FakeServer.reply(FakeServer.next, .init(body: try card(readBack)))
+            FakeServer.release(FakeServer.next)
+            await settled()
+            XCTAssertEqual(app.choice?.state, selected == 0 ? nil : .failed(nil))
+            XCTAssertNil(app.savedTimes)
+            XCTAssertEqual(WidgetStore.plan()?.0.card?.compare?.chosen == nil, byWidget == nil, "the widget keeps the newer card")
+            app.forgetChoice()
+            FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
+            await app.load(restart: true)
+        }
+    }
+
     func testAChoiceSavedLateEndsItsOwnFailure() async throws {
         for status in [500, 200] {
             FakeServer.reply(step, .init(status: status, body: try card(nil)))
