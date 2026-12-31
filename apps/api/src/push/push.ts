@@ -524,8 +524,7 @@ export async function fcmError(res: Response): Promise<{ tokenGone: boolean; cod
 export interface Audience {
   devices: number;
   lives: number;
-  liveSessions: string[];
-  liveTokens: string[];
+  live: { session: string; token: string }[];
   iphoneLang: Lang | null;
   iphoneH12: boolean;
 }
@@ -537,8 +536,7 @@ interface AudienceRow {
   lang: string | null;
   iphones: number | null;
   h12: number | null;
-  liveSessions: string | null;
-  liveTokens: string | null;
+  live: string | null;
 }
 
 export const audienceQuery = (db: D1Database, userId: string): D1PreparedStatement =>
@@ -550,22 +548,23 @@ export const audienceQuery = (db: D1Database, userId: string): D1PreparedStateme
        (SELECT push_lang FROM sessions WHERE user_id = ? AND push_token LIKE 'apns:%' ORDER BY last_seen DESC LIMIT 1) AS lang,
        SUM(push_token LIKE 'apns:%') AS iphones,
        MAX(CASE WHEN push_token LIKE 'apns:%' THEN push_h12 END) AS h12,
-       GROUP_CONCAT(CASE WHEN live_token IS NOT NULL THEN token_hash END) AS liveSessions,
-       GROUP_CONCAT(live_token) AS liveTokens
+       GROUP_CONCAT(token_hash || ' ' || live_token) AS live
      FROM sessions WHERE user_id = ? AND (push_token IS NOT NULL OR live_token IS NOT NULL)`,
     )
     .bind(userId, userId);
 
 export function audienceFrom(env: Env, { results }: D1Result): Audience {
-  const none: Audience = { devices: 0, lives: 0, liveSessions: [], liveTokens: [], iphoneLang: null, iphoneH12: false };
+  const none: Audience = { devices: 0, lives: 0, live: [], iphoneLang: null, iphoneH12: false };
   const [r] = results as AudienceRow[];
   if (!r || !pushEnabled(env)) return none;
   if (!apnsEnabled(env)) return { ...none, devices: r.others ?? 0 };
   return {
     devices: r.n,
     lives: r.lives ?? 0,
-    liveSessions: r.liveSessions ? r.liveSessions.split(',') : [],
-    liveTokens: r.liveTokens ? r.liveTokens.split(',') : [],
+    live: (r.live?.split(',') ?? []).map((pair) => {
+      const [session, token] = pair.split(' ') as [string, string];
+      return { session, token };
+    }),
     iphoneLang: r.iphones ? (r.lang === 'zh' ? 'zh' : 'en') : null,
     iphoneH12: r.h12 === 1,
   };

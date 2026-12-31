@@ -374,19 +374,21 @@ export class Trip {
 
     const live = liveActivityState(card.answer);
     const shown = typeof last?.started === 'object' && last.started.key === card.key ? last.started : null;
-    const running = new Map(await Promise.all(audience.liveTokens.map(async (token) => [await shortDigest(token), token] as const)));
-    const showing = card.answer.card.phase === 'idle' ? [] : audience.liveSessions;
+    const { phase } = card.answer.card;
+    const running = await Promise.all(audience.live.map(async (on) => ({ ...on, tag: await shortDigest(on.token) })));
+    const noted = new Set(last?.started?.tokens);
+    const showing = running.filter(({ tag }) => LIVE_PHASES.has(phase) || (phase === 'arrived' && !noted.has(tag)));
     const started: Started | undefined = card.key
       ? {
           key: card.key,
-          sessions: [...new Set([...(shown?.sessions ?? []), ...showing])],
-          tokens: [...new Set([...(shown?.tokens ?? []), ...running.keys()])],
+          sessions: [...new Set([...(shown?.sessions ?? []), ...showing.map((on) => on.session)])],
+          tokens: [...new Set([...(shown?.tokens ?? []), ...running.map((on) => on.tag)])],
           ...(shown && !shown.retry ? {} : { retry: true }),
         }
       : last?.started;
     const now: Pushed = {
       key: card.key,
-      phase: card.answer.card.phase,
+      phase,
       at: nowMs,
       ...(card.answer.card.gone ? { gone: true } : {}),
       live: JSON.stringify(live),
@@ -401,7 +403,8 @@ export class Trip {
     const { answerIn, clockChosen } = card;
     let unsent = false;
     const urgent = now.phase === 'due' || now.phase === 'missed';
-    const startLive = LIVE_PHASES.has(now.phase) && apnsEnabled(env) && card.key !== null;
+    const isBackOut = last?.phase === 'arrived' && last.key === now.key;
+    const startLive = LIVE_PHASES.has(now.phase) && !isBackOut && apnsEnabled(env) && card.key !== null;
     if (!changed && last && now.started?.retry && startLive) {
       const out = await retryLiveStart(
         env,
@@ -414,7 +417,7 @@ export class Trip {
     }
     if (changed) {
       const isNextTrip = now.phase === 'idle' && card.key !== null && last?.started?.key === last?.key && last?.key !== card.key;
-      const seen = (last?.started?.tokens ?? []).flatMap((tag) => running.get(tag) ?? []);
+      const seen = running.filter(({ tag }) => noted.has(tag)).map((on) => on.token);
       const before =
         isNextTrip && last?.live && seen.length ? { state: JSON.parse(last.live) as LiveActivityState, tokens: new Set(seen) } : undefined;
       const out = await nudgeUser(

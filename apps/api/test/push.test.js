@@ -1421,6 +1421,57 @@ test('a class another device was first to find under way is started at the next 
   assert.equal(mine(apple), 1);
 });
 
+async function samePlaceDay({ onArrived = async () => {}, onBackOut = async () => {} } = {}) {
+  const rider = await twoIphones();
+  const { apple, call, cookie, register, phone, TRIPS, clock, alarm } = rider;
+  const again = { day: 4, arriveByMin: 660, endMin: 720, to: 'UTOWN', label: 'CS2030 @ UTOWN', venue: '' };
+  await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, manual: [...PROFILE.manual, again] } });
+  await register(phone, { token: LIVE });
+  const pushed = () => stored(TRIPS).get('pushed');
+  while (pushed()?.key !== '4:660:UTOWN') {
+    clock(alarm());
+    await TRIPS.fireAlarms();
+  }
+  const wake = async (ms) => {
+    clock(ms);
+    stored(TRIPS).set('wakeAt', ms);
+    await TRIPS.fireAlarms();
+    return pushed().phase;
+  };
+  assert.equal(pushed().phase, 'arrived', 'the rider is already there');
+  await onArrived({ ...rider, wake });
+  apple.length = 0;
+  const far = GRAPH.stops.find((s) => s.code === 'KR-MRT');
+  clock(at(10, 40));
+  await call(`/api/me/next?lat=${far.lat}&lon=${far.lon}`, { token: rider.mac });
+  assert.ok(['due', 'heading'].includes(await wake(at(10, 40))));
+  assert.deepEqual(starts(apple), [], 'the app that said so may be starting its own');
+  await onBackOut(rider);
+  await wake(at(10, 42));
+  await wake(at(10, 44));
+  return starts(apple);
+}
+
+const [MINE, OTHER] = ['ef'.repeat(40), '34'.repeat(40)];
+
+test('a class at the same place as the one before gets its Live Activity one wake after the rider goes back out', async () => {
+  assert.deepEqual(await samePlaceDay(), [MINE, OTHER]);
+});
+
+test('a class at the same place gets no second Live Activity on the iPhone whose app started one on going back out', async () => {
+  const onBackOut = ({ register, phone }) => register(phone, { token: `apnsla:${'bb'.repeat(32)}` });
+  assert.deepEqual(await samePlaceDay({ onBackOut }), [OTHER]);
+});
+
+test('a class at the same place gets no second Live Activity once its own has ended on arrival', async () => {
+  const onArrived = async ({ register, phone, clock, wake }) => {
+    clock(at(10, 24));
+    await register(phone, { token: `apnsla:${'bb'.repeat(32)}` });
+    assert.equal(await wake(at(10, 24)), 'arrived');
+  };
+  assert.deepEqual(await samePlaceDay({ onArrived }), [OTHER]);
+});
+
 test('a Live Activity whose trip and the next both went before any wake is moved on to the trip after them, not ended', async () => {
   const { apple, call, cookie, register, phone, mac, card, wakeUntil, TRIPS } = await twoIphones();
   const profile = (...minutes) => ({
