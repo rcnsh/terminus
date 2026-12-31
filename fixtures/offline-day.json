@@ -9,6 +9,9 @@
     "arrives, or until the class starts when it has no arrival time), noLeave",
     "(a class with no leave-by time to show, or one whose bus has arrived),",
     "home (a trip home). null: nothing to show.",
+    "needsStop: the same for a day (answers/day-needs-stop.json) with a class",
+    "that has no stop. without: the keys of items taken out first. lesson: that",
+    "class, only with no trip left to show, until it ends.",
     "edit: the entry in edits whose fields replace those of the first item."
   ],
   "day": "kept-3.12/day.json",
@@ -56,5 +59,17 @@
     { "edit": "rideWithoutArrival", "at": "2026-08-27T02:10:00Z", "key": "4:600:UTOWN", "step": "noLeave" },
     { "edit": "rideUnreadableArrival", "at": "2026-08-27T01:59:00Z", "key": "4:600:UTOWN", "step": "onBus" },
     { "edit": "rideUnreadableArrival", "at": "2026-08-27T02:01:00Z", "key": "4:600:UTOWN", "step": "noLeave" }
-  ]
+  ],
+  "needsStop": {
+    "day": "answers/day-needs-stop.json",
+    "cases": [
+      { "at": "2026-08-27T01:00:00Z", "key": "4:600:UTOWN", "step": "leaveBy" },
+      { "at": "2026-08-27T03:30:00Z", "key": "4:840:COM3", "step": "leaveBy" },
+      { "at": "2026-08-27T06:20:00Z", "key": null, "step": null },
+      { "without": ["4:840:COM3"], "at": "2026-08-27T02:10:00Z", "key": "4:600:UTOWN", "step": "leaveNow" },
+      { "without": ["4:840:COM3"], "at": "2026-08-27T02:20:00Z", "key": "lesson:4:660:780:HSI1000:E-Hybrid_B", "step": "lesson" },
+      { "without": ["4:840:COM3"], "at": "2026-08-27T04:59:00Z", "key": "lesson:4:660:780:HSI1000:E-Hybrid_B", "step": "lesson" },
+      { "without": ["4:840:COM3"], "at": "2026-08-27T05:00:00Z", "key": null, "step": null }
+    ]
+  }
 }

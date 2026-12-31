@@ -2,6 +2,7 @@ package sh.rcn.terminus
 
 import java.io.File
 import java.time.Instant
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,12 +30,22 @@ class OfflineDayTest {
     @Test
     fun theDayPlanGivesTheNextThingAtEachMoment() {
         assertEquals("2026-08-27", day.date)
-        val cases = spec.getJSONArray("cases")
+        checkCases(spec.getJSONArray("cases"), day)
+    }
+
+    private val needsStop = spec.getJSONObject("needsStop")
+    private val lessonDay = DayPlan.parse(JSONObject(File(dir, needsStop.getString("day")).readText()))
+
+    @Test fun aClassWithNoStopIsShownOnlyOnceNoTripIsLeft() = checkCases(needsStop.getJSONArray("cases"), lessonDay)
+
+    private fun checkCases(cases: JSONArray, kept: DayPlan) {
         for (i in 0 until cases.length()) {
             val c = cases.getJSONObject(i)
             val edit = c.optStringOrNull("edit")
             val at = "${edit ?: "as kept"} ${c.getString("at")}"
-            val got = OfflineDay.next(edit?.let(::edited) ?: day, ms(c.getString("at")))
+            val without = c.optJSONArray("without").stringList()
+            val shown = edit?.let(::edited) ?: kept.copy(items = kept.items.filter { it.key !in without })
+            val got = OfflineDay.next(shown, ms(c.getString("at")))
             if (c.isNull("key")) {
                 assertNull(at, got)
                 continue
@@ -47,6 +58,7 @@ class OfflineDayTest {
                     "onBus" -> OfflineDay.Step.OnBus
                     "noLeave" -> OfflineDay.Step.NoLeave
                     "home" -> OfflineDay.Step.Home
+                    "lesson" -> OfflineDay.Step.Lesson
                     else -> error("no such step: $name")
                 }
             assertEquals(at, step, got?.step)
@@ -109,6 +121,14 @@ class OfflineDayTest {
         val open = { it: DayItem -> it.copy(line = "On the R2 · Off at UTown", onBus = OnBus(null)) }
         val edited = day.copy(items = listOf(open(day.items.first()).copy(leaveAtMs = null)))
         assertEquals(start, OfflineDay.nextChangeAt(edited, ms("2026-08-27T01:45:00Z")))
+    }
+
+    @Test
+    fun aClassWithNoStopSaysSoOfflineUntilItEnds() {
+        val alone = lessonDay.copy(items = lessonDay.items.filter { it.kind == "lesson" })
+        val now = ms("2026-08-27T02:30:00Z")
+        assertEquals(OfflineDay.Lines("starts 11:00", "HSI1000", "Needs a stop"), OfflineDay.lines(OfflineDay.next(alone, now)!!, sgt))
+        assertEquals(ms("2026-08-27T05:00:00Z"), OfflineDay.nextChangeAt(alone, now))
     }
 
     @Test

@@ -56,7 +56,7 @@ async function walk(seed, { clocks, days, accounts }) {
   const mark = () => `${W.who[0]}-${today()}`;
   const marked = (body) =>
     JSON.parse(
-      JSON.stringify(body).replaceAll(/GEA1000|CS2030|Home(?=, from)|No more classes today/g, (x) => `${x} ${mark()} v${reached()}`),
+      JSON.stringify(body).replaceAll(/GEA1000|CS2030|Home(?=, from)|No more campus trips today/g, (x) => `${x} ${mark()} v${reached()}`),
     );
   const markOf = (selector) => /\b[AB]-\d{4}-\d\d-\d\d/.exec(document.querySelector(selector)?.textContent ?? '')?.[0] ?? null;
   const isListOld = () => rows().length > 0 && markOf('#tab-now .today-list') !== mark();

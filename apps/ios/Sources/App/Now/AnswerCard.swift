@@ -259,7 +259,9 @@ struct DayDoneHead: View {
 
     var body: some View {
         let upcoming = answer.card?.upcoming
+        let choose = answer.card?.choose
         let sub = answer.doneSub
+        if choose != nil, let heading = answer.card?.heading { Text(heading).foregroundStyle(inks.muted).arrives(3) }
         Text(answer.label)
             .font(.system(size: 44 * scale, weight: .heavy))
             .tracking(-1)
@@ -269,6 +271,7 @@ struct DayDoneHead: View {
             .accessibilityIdentifier("now.label")
             .arrives(3)
         if let sub { Text(sub).font(.body).foregroundStyle(inks.muted).padding(.top, 4).arrives(4) }
+        if let choose { ChooseStopButton(choose: choose).padding(.top, 14).arrives(5) }
         if let upcoming { UpcomingCard(upcoming: upcoming).arrives(5) }
     }
 }

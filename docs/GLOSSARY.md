@@ -227,7 +227,7 @@ _Avoid_: hostel, dorm
 The hours a user is about, from day start to day end; outside them terminus is at rest.
 
 **Free day**:
-A day with no classes left to get to.
+A day with no campus trips left to make.
 _Avoid_: rest day, day off
 
 **Rest**:

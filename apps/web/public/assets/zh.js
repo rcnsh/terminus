@@ -179,7 +179,7 @@ window.TERMINUS_ZH = {
     '你已离线，且尚未保存任何内容。恢复联网后会自动更新。',
   "You're offline. This will update when you're back online.": '你已离线。恢复联网后会自动更新。',
   'Not on campus today': '今天不在学校',
-  'No more classes today': '今天没别的课了',
+  'No more campus trips today': '今天没有其他校园行程了',
   'The last update saved here is from another day.': '这里保存的上次更新不是今天的。',
   "You're offline. Showing the update from {0}.": '你已离线。显示的是 {0} 的更新内容。',
   'Slow connection. Showing the update from {0}.': '网络较慢。显示的是 {0} 的更新内容。',

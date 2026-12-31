@@ -599,6 +599,7 @@ private fun Tabs(
         if (t == Tab.Settings && tab == Tab.Settings) settingsAgain.tryEmit(Unit)
         if (t == Tab.Map && tab == Tab.Map) map.home()
     }
+    LaunchedEffect(acct.unplacedSaved) { if (account.takeUnplacedSaved()) vm.timetableChanged() }
     LaunchedEffect(acct.profile) { favourites.checkUndo(account.state.value.profile) }
     LaunchedEffect(acct.saveNote) {
         val note = acct.saveNote as? SaveNote.NotSaved ?: return@LaunchedEffect
@@ -612,6 +613,7 @@ private fun Tabs(
         snackbars.showSnackbar(Notice(said, duration = SnackbarDuration.Long, error = true))
         vm.forgetFailedPair()
     }
+    acct.choosing?.let { ChooseStopSheet(it, acct.campus?.destinations.orEmpty(), account::placeChosen, account::closeChoice) }
     val rail = width.rail
     val side = trailing()
     Scaffold(
@@ -750,7 +752,7 @@ private fun Tabs(
                                 Tab.Now ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         if (state.askedAt != null) MapAheadOfTime(map)
-                                        MainScreen(state, vm, acct.profile, nowAgain, insets = inner)
+                                        MainScreen(state, vm, acct.profile, nowAgain, insets = inner, onChooseStop = account::chooseStop)
                                     }
                             }
                         }

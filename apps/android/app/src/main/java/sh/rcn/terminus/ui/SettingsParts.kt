@@ -161,7 +161,13 @@ internal fun LineButton(
 }
 
 @Composable
-internal fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun InkButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: Int? = null,
+) {
     val c = MaterialTheme.colorScheme
     Button(
         onClick = onClick,
@@ -175,6 +181,7 @@ internal fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = M
                 disabledContentColor = c.background,
             ),
     ) {
+        icon?.let { Icon(painterResource(it), contentDescription = null, Modifier.padding(end = 8.dp).size(18.dp)) }
         Text(text)
     }
 }

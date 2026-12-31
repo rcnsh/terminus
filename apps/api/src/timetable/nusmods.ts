@@ -174,7 +174,7 @@ export const MAX_MODULES = 15;
 export const MODULE_CODE = /^[A-Z]{2,4}\d{4}[A-Z]{0,3}$/;
 const OFF_CAMPUS_M = 1500;
 export const outsideNetwork = (venue: string) => /^DUKE(?:NUS(?:-|$)|-?\d{1,2}-)/i.test(venue.trim());
-const HYBRID_VENUE = /^E-HYBRID(?:_|$)/i;
+export const HYBRID_VENUE = /^E-HYBRID(?:_|$)/i;
 const ONLINE_VENUE = /^(E-LEARN|ONLINE|TBA|ZOOM)/;
 const FETCH_TIMEOUT_MS = 8000;
 

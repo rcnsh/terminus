@@ -1035,6 +1035,12 @@ final class AppModel {
         Task { await reload() }
     }
 
+    func timetableChanged() async {
+        guard paired, !inSetup else { return }
+        (dayFetched, dayAsking) = (nil, nil)
+        await reload()
+    }
+
     func reload() async {
         await load(restart: true)
         if !placed.following || target != .plan, dayDue(from: Locator.shared.known) {

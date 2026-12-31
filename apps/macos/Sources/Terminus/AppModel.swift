@@ -162,7 +162,7 @@ final class AppModel {
                 if answerOnItsWay { hurry() } else { kick() }
                 if !paired { Task { await Api.warmUp() } }
             } else {
-                notSaved = nil
+                (notSaved, placeFailed) = (nil, nil)
                 Updater.shared.popoverClosed()
             }
         }
@@ -615,6 +615,37 @@ final class AppModel {
         }
     }
 
+    private(set) var placing: Lesson?
+    private(set) var placeFailed: String?
+
+    func place(_ lesson: Lesson, at stop: String) {
+        guard placing == nil, let token = sameToken() else { return }
+        (placing, placeFailed) = (lesson, nil)
+        let gen = session
+        Task {
+            defer { placing = nil }
+            do {
+                let isPlaced = try await Api(token: token).place(lesson, at: stop)
+                guard gen == session else { return }
+                if !isPlaced { placeFailed = L("A class was changed on another device. Check it and try again.") }
+                await timetableChanged()
+            } catch {
+                guard gen == session, !refused(error, token) else { return }
+                placeFailed = L("Not saved. %@", failureMessage(error))
+            }
+        }
+    }
+
+    func saved(isUnplacedChanged: Bool) {
+        Task { if isUnplacedChanged { await timetableChanged() } else { await refresh(waiting: false) } }
+    }
+
+    func timetableChanged() async {
+        dayAsking?.task.cancel()
+        (dayFetched, dayAsking, dayWaiting, dayAhead) = (nil, nil, nil, nil)
+        _ = await refresh(waiting: false)
+    }
+
     func undoRemove() {
         guard removed != nil, let token = sameToken(), let undo = todayState.undoRemoval() else { return }
         removedTask?.cancel()
@@ -1003,7 +1034,7 @@ final class AppModel {
         reported = nil
         error = nil
         answerError = nil
-        notSaved = nil
+        (notSaved, placeFailed) = (nil, nil)
         LeaveNotifier.shared.clearLeave()
     }
 
@@ -1176,7 +1207,7 @@ final class AppModel {
     }
 
     func loadDestinations() {
-        guard destinations.isEmpty else { return }
+        guard !isSnapshot, destinations.isEmpty else { return }
         Task {
             let copy = try? await CampusStore.shared.load(self, token: currentToken()) { [weak self] in
                 if let d = $0.destinations { self?.destinations = d }

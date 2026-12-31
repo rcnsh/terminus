@@ -1,4 +1,4 @@
-import { announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
+import { Icon, announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
 import { toast } from './profile.js';
@@ -74,7 +74,7 @@ function spoken(a, now) {
   const c = a.card;
   if (isStale(a)) return null;
   if (a.mode === 'rest' || a.mode === 'free' || a.arrived)
-    return sentences([a.label, c?.upcoming ? `${c.upcoming.when} ${c.upcoming.title}` : a.detail]);
+    return sentences([c?.choose ? `${c.heading} ${a.label}` : a.label, c?.upcoming ? `${c.upcoming.when} ${c.upcoming.title}` : a.detail]);
   if (c?.journey) return spokenJourney(a, now);
   if (c?.kind === 'class') {
     const head = c.phase !== 'waiting' && now >= Date.parse(a.leave.at) ? t('Leave now') : c.leaveBy;
@@ -163,7 +163,7 @@ async function sayFailed(work) {
   }
 }
 
-function Busy({ onClick, class: cls, children, disabled = false, ...props }) {
+export function Busy({ onClick, class: cls, children, disabled = false, ...props }) {
   const [busy, setBusy] = useState(false);
   return html`
     <button
@@ -275,16 +275,21 @@ const UpcomingCard = ({ u }) => html`
   </div>
 `;
 
-function DayDone({ a, night, sky, onPlace, children }) {
+const PIN = '<path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>';
+
+function DayDone({ a, night, sky, onPlace, onChooseStop, children }) {
   const places = onPlace ? (a.places ?? []) : [];
   const u = a.card?.upcoming ?? null;
   const sub = u ? u.off : a.detail || null;
+  const ask = onChooseStop && !fromEarlierDay(a) && a.card?.choose;
   return html`
     <div class=${sky ? 'widget day-done open' : 'widget day-done'}>
       <div class=${sky ? 'done-panel sky-head' : night ? 'done-panel night' : 'done-panel'}>
         ${sky ? html`<${Celestial} />` : night && html`<${NightSky} />`}
+        ${a.card?.choose && html`<div class="where">${a.card.heading}</div>`}
         <h2 class="done-label">${a.label}</h2>
         ${sub && html`<div class="done-detail">${sub}</div>`}
+        ${ask && html`<${Busy} class="btn choose-stop" onClick=${() => onChooseStop(ask.lesson)}><${Icon} paths=${PIN} />${ask.label}<//>`}
         ${sky && u && html`<${UpcomingCard} u=${u} />`}
       </div>
       ${sky && html`<${Horizon} />`}
@@ -374,7 +379,17 @@ function Buses({ list, rows, open, onSend, placeOf }) {
   `;
 }
 
-export function Card({ a, onSend, onChoice, onPlace = null, placeOf = null, chips = false, sky = false, failed = false }) {
+export function Card({
+  a,
+  onSend,
+  onChoice,
+  onPlace = null,
+  onChooseStop = null,
+  placeOf = null,
+  chips = false,
+  sky = false,
+  failed = false,
+}) {
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
   const [show, expand] = useState(null);
   const list = a.card?.compare;
@@ -403,7 +418,7 @@ export function Card({ a, onSend, onChoice, onPlace = null, placeOf = null, chip
       hasSteps && !failed ? html`<div class="step-row"><${StepSkeleton} />${skips}</div>${actions}` : actionsBut(true)
     }${row}<//>`;
   if (a.mode === 'rest' || a.mode === 'free' || a.arrived)
-    return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace}>${actionsBut(true)}${row}<//>`;
+    return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace} onChooseStop=${onChooseStop}>${actionsBut(true)}${row}<//>`;
   if (a.card?.journey) {
     return html`<div class="widget"><${Journey} a=${a} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} />${actions}${row}</div>`;
   }

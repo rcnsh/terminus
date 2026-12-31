@@ -3,7 +3,7 @@ import { sgt } from '../config.ts';
 import { cutText, oneLine, wholeText } from '../text.ts';
 import type { Timing } from '../types.ts';
 import type { DayRecord } from '../answer/trip.ts';
-import type { Upcoming } from '../answer/card.ts';
+import type { ChooseStop, Upcoming } from '../answer/card.ts';
 import { isoSeconds } from '../answer/format.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { PACES, type Pace } from '../answer/walk.ts';
@@ -576,6 +576,28 @@ export function classesOn(profile: Profile, atMs: number): TimetableClass[] {
   ].sort((a, b) => a.arriveByMin - b.arriveByMin);
 }
 
+const lessonEndMin = (u: Unresolved) => Math.min(1440, lessonEnd(u) ?? u.arriveByMin + DEFAULT_CLASS_MIN);
+
+export function unplacedOn(profile: Profile, atMs: number): Unresolved[] {
+  const { day } = sgt(atMs);
+  return profile.unresolved
+    .filter((u) => !u.skipped && u.day === day && importedClassRuns(u.weeks, profile.term, atMs))
+    .sort((a, b) => a.arriveByMin - b.arriveByMin);
+}
+
+export function unplacedLeft(profile: Profile, nowMs: number): Unresolved[] {
+  const { minutes } = sgt(nowMs);
+  return unplacedOn(profile, nowMs).filter((u) => lessonEndMin(u) > minutes);
+}
+
+export const unplacedKey = (u: Unresolved): string => ['lesson', u.day, u.arriveByMin, u.endMin ?? '', u.module, u.venue].join(':');
+
+export const unplacedTimes = (u: Unresolved) => ({ startMin: u.arriveByMin, endMin: lessonEndMin(u) });
+
+export function chooseStopFor({ module, venue, day, arriveByMin, endMin }: Unresolved): ChooseStop {
+  return { label: m().chooseAStop, lesson: { module, venue, day, arriveByMin, ...(endMin === undefined ? {} : { endMin }) } };
+}
+
 export type ReimportReason = 'ended';
 
 export function reimportReason(profile: Profile, nowMs: number): ReimportReason | null {
@@ -707,13 +729,14 @@ export function restSide(profile: Profile, nowMs: number): { side: 'before' | 'a
   return null;
 }
 
-export function planChangesAt(profile: Profile, nowMs: number): number {
+export function planChangesAt(profile: Profile, nowMs: number, lessonMovesMin?: number): number {
   const t = sgt(nowMs);
   const midnight = nowMs - (t.minutes * 60_000 + (nowMs % 60_000));
   const today = classesOn(profile, nowMs);
   const start = Math.max(0, Math.min(profile.dayStartMin, ...today.map((x) => x.arriveByMin - MORNING_LEAD_MIN)));
   const end = dayEndMin(profile, nowMs);
   const marks = [start, end, ...today.flatMap((x) => [x.arriveByMin, x.arriveByMin + LATE_GRACE_MIN])];
+  if (lessonMovesMin !== undefined) marks.push(lessonMovesMin);
   const next = marks.filter((m) => m > t.minutes && m < 1440).sort((a, b) => a - b)[0];
   return midnight + (next ?? 1440) * 60_000;
 }
@@ -726,15 +749,24 @@ export function restLabel(profile: Profile, nowMs: number, h12 = false): string 
 
 const LOOKAHEAD_DAYS = 120;
 
+type Coming = Pick<TimetableClass, 'day' | 'arriveByMin' | 'label' | 'venue'> & { to: string | null; key: string };
+
+function comingOn(profile: Profile, atMs: number): Coming[] {
+  return [
+    ...classesOn(profile, atMs).map((c) => ({ ...c, key: classKey(c) })),
+    ...unplacedOn(profile, atMs).map((u) => ({ ...u, label: u.module, to: null, key: unplacedKey(u) })),
+  ].sort((a, b) => a.arriveByMin - b.arriveByMin);
+}
+
 export function nextClass(
   profile: Profile,
   nowMs: number,
   skipped: ReadonlySet<string> = NO_DAY_STATE.skipped,
-): { trip: TimetableClass; daysAhead: number } | null {
+): { trip: Coming; daysAhead: number } | null {
   const t = sgt(nowMs);
   for (let ahead = 0; ahead <= LOOKAHEAD_DAYS; ahead++) {
-    const found = classesOn(profile, nowMs + ahead * 86_400_000).find(
-      (x) => ahead > 0 || (x.arriveByMin > t.minutes && !skipped.has(classKey(x))),
+    const found = comingOn(profile, nowMs + ahead * 86_400_000).find(
+      (x) => ahead > 0 || (x.arriveByMin > t.minutes && !skipped.has(x.key)),
     );
     if (found) return { trip: found, daysAhead: ahead };
   }
@@ -753,10 +785,10 @@ export function restDetail(profile: Profile, nowMs: number, h12 = false, skipped
   const n = nextClass(profile, nowMs, skipped);
   const off = classesOn(profile, nowMs).length ? null : dayOffReason(nowMs);
   if (!n)
-    return profile.trips.length || profile.manual.length
+    return profile.trips.length || profile.manual.length || profile.unresolved.length
       ? off
-        ? `${off} · ${m().noClassesComing}`
-        : m().noClassesComing
+        ? `${off} · ${m().noTripsComing}`
+        : m().noTripsComing
       : m().nothingOnTimetable;
   const when =
     n.daysAhead === 0
@@ -790,11 +822,16 @@ export function upcomingClass(
           : shortDate(day);
   const name = n.trip.label.split(' @ ')[0];
   const venue = n.trip.venue?.trim();
-  const stop = stopName((venue && venueToStop(venue)?.stop) || n.trip.to);
+  const stop = n.trip.to && stopName((venue && venueToStop(venue)?.stop) || n.trip.to);
+  const where = !stop
+    ? m().needsStop
+    : venue && venue.toUpperCase() !== n.trip.to!.toUpperCase()
+      ? m().atVenueGetOff(venue, stop)
+      : m().atPlace(stop);
   return {
     when,
     title: m().classAt(name, clockMin(n.trip.arriveByMin, h12)),
-    where: venue && venue.toUpperCase() !== n.trip.to.toUpperCase() ? m().atVenueGetOff(venue, stop) : m().atPlace(stop),
+    where,
     off: classesOn(profile, nowMs).length ? null : dayOffReason(nowMs),
   };
 }

@@ -37,6 +37,7 @@ internal class ProfileSaver(
     private var version: String? = null
     private var owner: String? = null
     private val pending = mutableListOf<ProfileChange>()
+    private var sent = emptyList<ProfileChange>()
 
     var held = false
 
@@ -88,6 +89,11 @@ internal class ProfileSaver(
         while (true) (sending ?: timer ?: return).join()
     }
 
+    suspend fun settled(change: ProfileChange) {
+        while (change in pending) (sending ?: timer ?: return).join()
+        if (change in sent) sending?.join()
+    }
+
     fun clear() {
         timer?.cancel()
         timer = null
@@ -114,6 +120,7 @@ internal class ProfileSaver(
         val base = confirmed ?: return
         val changes = pending.toList()
         pending.clear()
+        sent = changes
         val from = version
         events.sent()
         sending = saves.launch {
