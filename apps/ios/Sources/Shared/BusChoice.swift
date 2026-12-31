@@ -3,9 +3,9 @@ import SwiftUI
 struct BusChoice: Equatable, Sendable {
     enum State: Equatable, Sendable {
         case saving
-        case checking(since: Date)
+        case checking(since: CardOrder.Place)
         case failed(String?)
-        case unsure(since: Date)
+        case unsure(since: CardOrder.Place)
     }
 
     let target: Target
@@ -31,7 +31,7 @@ struct BusChoice: Equatable, Sendable {
         return list.trip != trip || StepTarget.isSame(list.chosen, to) ? nil : turned(.failed(nil))
     }
 
-    func heard(_ a: NextAnswer, on target: Target, asked: Date) -> BusChoice? {
+    func heard(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) -> BusChoice? {
         guard state != .saving, target == self.target else { return self }
         guard let list = a.card?.compare, list.trip == trip else {
             if case .unsure(let since) = state, asked > since { return nil }
@@ -47,28 +47,33 @@ struct BusChoice: Equatable, Sendable {
 
     func isStillSent(as now: BusChoice?) -> Bool { now?.asked == asked && now?.isSending == true }
 
-    var lostAt: Date? {
+    var lostAt: CardOrder.Place? {
         switch state {
         case .checking(let since), .unsure(let since): since
         case .saving, .failed: nil
         }
     }
 
+    func isShown(on a: NextAnswer?) -> Bool {
+        guard let list = a?.card?.compare else { return false }
+        return list.trip == trip && StepTarget.isSame(list.chosen, to)
+    }
+
     @MainActor func settled(
-        by step: () async throws -> NextAnswer, readBack: () async throws -> NextAnswer, checking: (BusChoice) -> Void
+        by step: () async throws -> NextAnswer?, readBack: () async throws -> NextAnswer?, shown: () -> NextAnswer?,
+        checking: (BusChoice) -> Void
     ) async throws -> BusChoice? {
-        let since: Date
         do {
-            return judged(by: try await step())
+            if let a = try await step() { return judged(by: a) }
+            if isShown(on: shown()) { return nil }
         } catch let e as ApiError where e.status < 500 {
             guard e.status != 401 else { throw e }
-            return turned(.failed(e.message))
-        } catch {
-            since = CardOrder.next()
-            checking(turned(.checking(since: since)))
-        }
+            return isShown(on: shown()) ? nil : turned(.failed(e.message))
+        } catch {}
+        let since = CardOrder.next()
+        checking(turned(.checking(since: since)))
         do {
-            return judged(by: try await readBack())
+            return try await readBack().map(judged) ?? turned(.unsure(since: since))
         } catch let e as ApiError where e.status == 401 {
             throw e
         } catch {

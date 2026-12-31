@@ -39,6 +39,11 @@ data class BusChoice(
     val lost: Boolean
         get() = !sending
 
+    fun isShown(on: NextAnswer?): Boolean {
+        val list = on?.card?.compare ?: return false
+        return list.trip == trip && StepTarget.same(list.chosen, to)
+    }
+
     fun isStillSent(now: BusChoice?) = now?.press == press && now.sending
 
     fun judged(answer: NextAnswer): BusChoice? {

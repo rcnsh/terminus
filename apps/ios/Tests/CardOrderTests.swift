@@ -10,11 +10,13 @@ import XCTest
     let asksAgain = true
     let landing = Duration.milliseconds(6)
 
-    var seen: String {
-        CardOrders.seen(app.plan, app.choice, isOpen: !app.signalling && app.savedTimes == nil && app.choice?.isSending != true)
-    }
+    var card: NextAnswer? { app.plan }
+    var choice: BusChoice? { app.choice }
+    var isOpen: Bool { !app.signalling && app.savedTimes == nil && app.choice?.isSending != true }
 
-    private func line(_ name: String) -> String { ["save": Self.step, "button": Self.signal][name] ?? FakeServer.next }
+    private func line(_ name: String) -> String {
+        ["save": Self.step, "second": Self.step, "button": Self.signal][name] ?? FakeServer.next
+    }
 
     func waiting(_ name: String) -> [ObjectIdentifier] { FakeServer.requests(line(name)) }
 
@@ -23,7 +25,7 @@ import XCTest
         FakeServer.reply(FakeServer.day, .init(body: #"{"date":"\#(OfflineDay.sgtDate(Date()))","items":[\#(row)]}"#))
         for line in [Self.step, Self.signal, FakeServer.next] {
             FakeServer.fail(line, nil)
-            FakeServer.reply(line, .init(body: try CardOrders.card("first", chosen: false)))
+            FakeServer.reply(line, .init(body: try CardOrders.card("first", "old")))
             FakeServer.release(line)
         }
         await FakeServer.until("idle") { !app.signalling }
@@ -35,9 +37,9 @@ import XCTest
 
     func press(_ name: String) async throws {
         switch name {
-        case "save":
+        case "save", "second":
             guard let list = app.plan?.card?.compare, let trip = list.trip else { throw CancellationError() }
-            app.choose(list.rows[0].to, trip: trip)
+            app.choose(list.rows[name == "save" ? 0 : 2].to, trip: trip)
         case "button": app.removeFromToday(try XCTUnwrap(app.day?.items.first))
         default: Task { await app.load(restart: true) }
         }
@@ -47,7 +49,7 @@ import XCTest
         let line = line(name)
         FakeServer.fail(line, how == "lost" || how == "fails" ? .networkConnectionLost : nil)
         let refused = FakeServer.Reply(status: 409, body: #"{"error":"no"}"#)
-        FakeServer.reply(line, how == "refused" ? refused : .init(body: try CardOrders.card(name, chosen: how == "chosen")))
+        FakeServer.reply(line, how == "refused" ? refused : .init(body: try CardOrders.card(name, how)))
         FakeServer.release(request)
         FakeServer.fail(line, nil)
     }

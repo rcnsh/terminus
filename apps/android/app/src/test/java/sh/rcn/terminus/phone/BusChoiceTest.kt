@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -14,7 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Compare
+import sh.rcn.terminus.Session
 import sh.rcn.terminus.StepTarget
+import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.ui.BusChoice
 import sh.rcn.terminus.ui.Link
@@ -317,12 +320,48 @@ class BusChoiceTest {
     }
 
     @Test
-    fun signingOutDropsAChoiceStillBeingSaved() {
-        taps(rows.first())
-        p.vm.signedOut()
-        Net.settle()
-        assertNull(p.vm.choice.value)
-        assertFalse(p.vm.sending.value)
+    fun theBusesOpenForTheNextAccount() {
+        val leaving =
+            mapOf<String, (RealPhone) -> Unit>(
+                "sign-out" to { it.vm.signedOut() },
+                "removed elsewhere" to { runBlocking { Session.rejected(it.app, "A") } },
+                "pairing" to { Store(it.app).pairWith("B") },
+            )
+        for ((name, leaves) in leaving) for (moment in listOf("reply", "lost reply", "read-back")) {
+            val why = "$name, before the $moment"
+            val phone = RealPhone()
+            val list = phone.vm.state.value.answer!!.card!!.compare!!
+            val bus = list.rows.first { !it.selected }
+            phone.vm.choose(list.trip!!, bus)
+            Net.settle()
+            val step = steps().single()
+            if (moment == "read-back") step.gets(lost)
+            val back = phone.cards().singleOrNull()
+            assertEquals(why, moment == "read-back", back != null)
+            leaves(phone)
+            Net.settle()
+            assertNull(why, phone.vm.choice.value)
+            assertFalse(why, phone.vm.sending.value)
+            when (moment) {
+                "reply" -> step.says(card(bus.to))
+                "lost reply" -> step.gets(lost)
+                else -> back!!.says(card(bus.to))
+            }
+            assertNull(why, phone.vm.choice.value)
+            assertFalse(why, phone.vm.sending.value)
+            if (name == "pairing") {
+                phone.vm.load(restart = true)
+                Net.settle()
+                phone.answerAll()
+                phone.vm.choose(phone.vm.state.value.answer!!.card!!.compare!!.trip!!, bus)
+                Net.settle()
+                assertTrue(why, phone.vm.sending.value)
+                steps().single().says(card(bus.to))
+                assertFalse(why, phone.vm.sending.value)
+                assertEquals(why, bus.to, phone.vm.state.value.answer!!.card!!.compare!!.chosen)
+            } else assertFalse(why, phone.vm.state.value.paired)
+            close(phone.vm)
+        }
     }
 
     @Test

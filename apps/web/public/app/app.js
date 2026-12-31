@@ -199,7 +199,13 @@ const current = keepNow({
 });
 const { to: target, card, updated, finding, banner, day, dayAt, side } = current;
 const wire = keepLink();
-const choice = keepChoice({ send: sendChoice, readBack: () => current.readBack(choiceFor), stamp, unread: wire.old });
+const choice = keepChoice({
+  send: sendChoice,
+  readBack: () => current.readBack(choiceFor),
+  shown: () => card.get().a,
+  stamp,
+  unread: wire.old,
+});
 const picks = { ...choice, link: wire.link };
 const refresh = () => current.refresh();
 let hasFreshCard = false;
@@ -828,9 +834,10 @@ async function sendChoice(one) {
   choiceFor = dest;
   const data = await stepTo(one, await placeKnown());
   if (!isAccountNow(account)) throw movedOn({ isOtherAccount: true });
-  if (!isAdjusted(dest) && current.took(dest, { data, from, owner: accountNamed() })) wire.fresh();
-  refresh();
-  return data;
+  const isDrawn = !isAdjusted(dest) && current.took(dest, { data, from, owner: accountNamed() });
+  if (isDrawn) wire.fresh();
+  if (isDrawn || choice.isShown(one)) refresh();
+  return isDrawn ? data : null;
 }
 
 const UNDO_MS = 20_000;

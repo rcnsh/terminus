@@ -2,33 +2,46 @@ import Foundation
 import os
 
 struct CardOrder {
+    struct Place: Comparable, Sendable {
+        static let start = Place(ns: 0)
+
+        let ns: UInt64
+
+        static func < (a: Place, b: Place) -> Bool { a.ns < b.ns }
+    }
+
     private struct Save {
-        let asked: Date
-        let landed: Date
+        let asked: Place
+        let landed: Place
         var isAskedAgain: Bool
     }
 
-    private var shown: [Target: Date] = [:]
+    private var shown: [Target: Place] = [:]
     private var saves: [Target: Save] = [:]
 
-    private static let last = OSAllocatedUnfairLock(initialState: Date.distantPast)
+    private static let last = OSAllocatedUnfairLock(initialState: Place.start)
+    private static let slackNs: UInt64 = 1_000_000_000
 
-    static func next() -> Date {
+    static var sinceBootNs: UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) }
+
+    static func next() -> Place {
         last.withLock { last in
-            last = max(Date(), last.addingTimeInterval(0.000_001))
+            last = Place(ns: max(sinceBootNs, last.ns + 1))
             return last
         }
     }
 
-    func isNews(_ asked: Date, on target: Target) -> Bool { shown[target].map { asked > $0 } ?? true }
+    static func isFromAnEarlierBoot(_ place: Place) -> Bool { place.ns > sinceBootNs + slackNs }
 
-    mutating func takes(_ asked: Date, on target: Target) -> Bool {
+    func isNews(_ asked: Place, on target: Target) -> Bool { shown[target].map { asked > $0 } ?? true }
+
+    mutating func takes(_ asked: Place, on target: Target) -> Bool {
         guard isNews(asked, on: target) else { return false }
         shown[target] = asked
         return true
     }
 
-    mutating func takes(save asked: Date, on target: Target) -> (place: Date?, asksAgain: Bool) {
+    mutating func takes(save asked: Place, on target: Target) -> (place: Place?, asksAgain: Bool) {
         let crossed = saves[target].map { asked < $0.landed } ?? false
         if let newest = saves[target], asked < newest.asked {
             saves[target]?.isAskedAgain = true
@@ -40,7 +53,7 @@ struct CardOrder {
         return (landed, crossed)
     }
 
-    mutating func asksAgain(afterDropping asked: Date, on target: Target) -> Bool {
+    mutating func asksAgain(afterDropping asked: Place, on target: Target) -> Bool {
         guard let save = saves[target], !save.isAskedAgain, save.asked < asked, asked < save.landed else { return false }
         saves[target]?.isAskedAgain = true
         return true

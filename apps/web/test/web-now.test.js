@@ -1018,6 +1018,22 @@ test('a kept card read for the last account is not drawn for the next', async ()
   assert.equal(at.title(), null);
 });
 
+test('a read-back for the last account that fails does not mark the kept card of the next', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  const readBack = at.now.readBack(PLAN).catch(() => null);
+  await turns(20);
+  const old = at.next().at(-1);
+  at.now.dropped();
+  at.keep(PLAN, copyOf(titled('Kept for the next account')));
+  at.now.choose(PLAN);
+  await turns(20);
+  assert.equal(at.title(), 'Kept for the next account');
+  await old.fails();
+  await readBack;
+  assert.equal(Boolean(at.card().failed), false);
+});
+
 test('the next account is asked for its own list at the first half minute', async () => {
   const at = await opened({ known: fix(HERE) });
   await settled(at);
@@ -1120,3 +1136,27 @@ for (const missing of ['dorm', 'kr']) {
     assert.equal(latOf(at.next().at(-1)), HERE);
   });
 }
+
+for (const [name, asks] of [
+  ['a refresh', (at) => at.now.refresh()],
+  ['a read-back', (at) => at.now.readBack(PLAN)],
+])
+  for (const ends of ['answers', 'fails'])
+    test(`${name} for the last account that ${ends} after the next one opens the same page leaves its card alone`, async () => {
+      const at = await opened({ known: fix(HERE) });
+      await settled(at);
+      const asked = asks(at)?.catch(() => null);
+      await turns(20);
+      const old = at.next().at(-1);
+      assert.equal(old.done, false);
+      at.now.dropped();
+      if (ends === 'answers') await old.answer(titled('For the last account'));
+      assert.equal(at.title(), null);
+      at.now.refresh();
+      await turns(20);
+      await at.next().at(-1).answer(titled('For the next account'));
+      if (ends === 'fails') await old.fails();
+      await asked;
+      assert.equal(at.title(), 'For the next account');
+      assert.equal(Boolean(at.card().failed), false);
+    });

@@ -369,7 +369,7 @@
                 let to = compare.rows.first { !$0.selected }?.to
                 let states: [(String, BusChoice.State?, SavedTimes?)] = [
                     ("list", nil, nil), ("offline", nil, .offline), ("saving", .saving, nil), ("failed", .failed(nil), nil),
-                    ("unsure", .unsure(since: .now), .offline),
+                    ("unsure", .unsure(since: CardOrder.next()), .offline),
                 ]
                 for (name, state, saved) in states {
                     let choice = state.map { BusChoice(target: .plan, trip: trip, to: to, state: $0) }

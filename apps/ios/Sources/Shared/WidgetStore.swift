@@ -29,22 +29,22 @@ enum WidgetStore {
         set { d.set(newValue?.rawValue, forKey: "widget.drawnFailed") }
     }
 
-    private(set) static var askedAt: Date {
+    private(set) static var askedAt: CardOrder.Place {
         get {
-            let at = d.object(forKey: "widget.askedAt") as? Date ?? .distantPast
-            return at.timeIntervalSinceNow > 1 ? .distantPast : at
+            let place = CardOrder.Place(ns: d.object(forKey: "widget.askedAt") as? UInt64 ?? 0)
+            return CardOrder.isFromAnEarlierBoot(place) ? .start : place
         }
-        set { d.set(newValue, forKey: "widget.askedAt") }
+        set { d.set(newValue.ns, forKey: "widget.askedAt") }
     }
 
     struct Check {
         fileprivate let token: String
-        let asked: Date
+        let asked: CardOrder.Place
 
         fileprivate var isNewest: Bool { TokenStore.read() == token && asked > WidgetStore.askedAt }
     }
 
-    static func checking(_ token: String, asked: Date = CardOrder.next()) -> Check { Check(token: token, asked: asked) }
+    static func checking(_ token: String, asked: CardOrder.Place = CardOrder.next()) -> Check { Check(token: token, asked: asked) }
 
     static func failed(_ check: Check, saying problem: String? = nil) {
         guard check.isNewest else { return }
@@ -74,7 +74,7 @@ enum WidgetStore {
     }
 
     @discardableResult
-    static func keep(_ a: NextAnswer, asked: Date = CardOrder.next(), at: Date = Date()) -> Bool {
+    static func keep(_ a: NextAnswer, asked: CardOrder.Place = CardOrder.next(), at: Date = Date()) -> Bool {
         guard asked > askedAt else { return false }
         Shared.lastAnswer = a.raw
         askedAt = asked
@@ -84,12 +84,14 @@ enum WidgetStore {
 
     static let recent: TimeInterval = 15
 
+    static func isRecent(_ at: Date) -> Bool { (0..<recent).contains(-at.timeIntervalSinceNow) }
+
     static func refreshPlan(force: Bool = false) async -> NextAnswer? {
         guard let token = TokenStore.read() else {
             error = nil
             return nil
         }
-        if !force, let (a, at) = plan(), -at.timeIntervalSinceNow < recent, error == nil || error == WidgetFace.updating {
+        if !force, let (a, at) = plan(), isRecent(at), error == nil || error == WidgetFace.updating {
             error = nil
             return a
         }

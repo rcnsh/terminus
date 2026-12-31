@@ -27,7 +27,9 @@ export function rowOf(rows, { to }) {
   return near.sort((a, b) => off(a) - off(b))[0] ?? null;
 }
 
-export function keepChoice({ send, readBack, stamp, unread }) {
+const isShown = (one, a) => a?.card?.compare?.trip === one.trip && isSameTarget(a.card.compare.chosen, one.to);
+
+export function keepChoice({ send, readBack, shown, stamp, unread }) {
   const tried = store(null);
   let since = 0;
 
@@ -37,18 +39,22 @@ export function keepChoice({ send, readBack, stamp, unread }) {
     tried.set(one);
     const isMine = () => tried.get() === one;
     const turn = (more) => tried.set((one = { ...one, ...more }));
-    let a;
+    let a = null;
     try {
       a = await send(one);
+      if (!isMine()) return;
+      if (!a && isShown(one, shown())) return tried.set(null);
     } catch (err) {
       if (!isMine()) return;
       if (err.isOtherAccount) return tried.set(null);
-      if (err.status && err.status < 500) return turn({ state: 'failed', why: err.message });
+      if (err.status && err.status < 500) return isShown(one, shown()) ? tried.set(null) : turn({ state: 'failed', why: err.message });
+    }
+    if (!a) {
       since = stamp();
       turn({ state: 'checking' });
       a = await readBack().catch(() => null);
+      if (!isMine()) return;
     }
-    if (!isMine()) return;
     if (a) return tried.set(judged(one, a));
     unread();
     turn({ state: 'unsure' });
@@ -56,6 +62,7 @@ export function keepChoice({ send, readBack, stamp, unread }) {
 
   return {
     tried,
+    isShown: (one) => isShown(one, shown()),
     choose,
     heard(a, asked) {
       const one = tried.get();

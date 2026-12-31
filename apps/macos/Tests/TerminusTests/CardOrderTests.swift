@@ -16,11 +16,11 @@ private let day = "/api/me/day"
     let asksAgain = true
     let landing = Duration.milliseconds(6)
 
-    var seen: String {
-        CardOrders.seen(app.plan, app.choice, isOpen: !app.signalling && app.savedTimes == nil && app.choice?.isSending != true)
-    }
+    var card: NextAnswer? { app.plan }
+    var choice: BusChoice? { app.choice }
+    var isOpen: Bool { !app.signalling && app.savedTimes == nil && app.choice?.isSending != true }
 
-    private func path(_ name: String) -> String { ["save": step, "button": signal][name] ?? next }
+    private func path(_ name: String) -> String { ["save": step, "second": step, "button": signal][name] ?? next }
 
     func waiting(_ name: String) -> [ObjectIdentifier] { FakeServer.requests(path(name)) }
 
@@ -28,7 +28,7 @@ private let day = "/api/me/day"
         let row = #"{"kind":"class","key":"k","label":"L","title":"L","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
         FakeServer.answer(day, to: FakeServer.token, with: #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(row)]}"#)
         for path in [step, next, signal] {
-            FakeServer.answer(path, to: FakeServer.token, with: try CardOrders.card("first", chosen: false))
+            FakeServer.answer(path, to: FakeServer.token, with: try CardOrders.card("first", "old"))
             FakeServer.answer(path, status: 200)
             FakeServer.release(path)
         }
@@ -41,9 +41,9 @@ private let day = "/api/me/day"
 
     func press(_ name: String) async throws {
         switch name {
-        case "save":
+        case "save", "second":
             let list = try #require(app.plan?.card?.compare)
-            app.choose(list.rows[0].to, trip: try #require(list.trip))
+            app.choose(list.rows[name == "save" ? 0 : 2].to, trip: try #require(list.trip))
         case "button": app.removeFromToday(try #require(app.day?.items.first))
         default: Task { await app.refresh(waiting: false) }
         }
@@ -51,7 +51,7 @@ private let day = "/api/me/day"
 
     func answer(_ name: String, _ request: ObjectIdentifier, _ how: String) throws {
         FakeServer.answer(path(name), status: ["refused": 409, "lost": 503, "fails": 503][how] ?? 200)
-        FakeServer.release(request, saying: how == "refused" ? #"{"error":"no"}"# : try CardOrders.card(name, chosen: how == "chosen"))
+        FakeServer.release(request, saying: how == "refused" ? #"{"error":"no"}"# : try CardOrders.card(name, how))
         FakeServer.answer(path(name), status: 200)
     }
 }

@@ -15,7 +15,9 @@ import Foundation
     func answer(_ name: String, _ request: Request, _ how: String) throws
     var asksAgain: Bool { get }
     var landing: Duration { get }
-    var seen: String { get }
+    var card: NextAnswer? { get }
+    var choice: BusChoice? { get }
+    var isOpen: Bool { get }
 }
 
 enum CardOrders {
@@ -31,15 +33,15 @@ enum CardOrders {
         try JSONDecoder().decode([[String]].self, from: Data(contentsOf: fixtures.appendingPathComponent("card-orders.json")))
     }
 
-    static func card(_ name: String, chosen: Bool, trip: String? = nil) throws -> String {
+    static func card(_ name: String, _ how: String, trip: String? = nil) throws -> String {
         let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/class-bus.json"))
         var o = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         var card = o["card"] as! [String: Any]
         var compare = card["compare"] as! [String: Any]
         var rows = compare["rows"] as! [[String: Any]]
-        if chosen {
-            for i in rows.indices { rows[i]["selected"] = i == 0 }
-            compare["chosen"] = rows[0]["to"]
+        if let row = tapped[how] {
+            for i in rows.indices { rows[i]["selected"] = i == row }
+            compare["chosen"] = rows[row]["to"]
         }
         if let trip { compare["trip"] = trip }
         compare["rows"] = rows
@@ -51,72 +53,137 @@ enum CardOrders {
             .replacingOccurrences(of: "GEA1000", with: "[\(name)]")
     }
 
-    static func seen(_ a: NextAnswer?, _ choice: BusChoice?, isOpen: Bool) -> String {
-        let label = a?.dest?.label ?? ""
-        let shown = label.split(separator: "]").first?.split(separator: "[").last.map(String.init) ?? "nothing"
-        let said =
-            switch choice?.state {
-            case nil: "saved"
-            case .saving: "saving"
-            case .checking: "checking"
-            case .unsure: "unsure"
-            case .failed(let why): why == nil ? "failed" : "refused"
+    static let tapped = ["chosen": 0, "second": 2]
+
+    struct Read: Equatable {
+        let shown: String
+        let said: String
+        let isOpen: Bool
+        let row: Int?
+
+        @MainActor init(_ client: some OrderedCards) {
+            let label = client.card?.dest?.label ?? ""
+            shown = label.split(separator: "]").first?.split(separator: "[").last.map(String.init) ?? "nothing"
+            said =
+                switch client.choice?.state {
+                case nil: "saved"
+                case .saving: "saving"
+                case .checking: "checking"
+                case .unsure: "unsure"
+                case .failed(let why): why == nil ? "failed" : "refused"
+                }
+            isOpen = client.isOpen
+            row = client.card?.card?.compare?.rows.firstIndex(where: \.selected)
+        }
+
+        var line: String { "\(shown), \(said), \(isOpen ? "open" : "shut")" }
+    }
+
+    struct Rider {
+        private var asked = ["first": 0]
+        private var tapped: Int?
+        private var last: Read
+        private(set) var faults: [String] = []
+
+        init(_ first: Read) { last = first }
+
+        mutating func sent(_ name: String) {
+            asked[name] = asked.count
+            if let row = ["save": 0, "second": 2][name] { tapped = row }
+        }
+
+        mutating func reads(_ now: Read, after event: String) {
+            func fault(_ what: String) { faults.append("\(what) after \(event)") }
+            if ["failed", "refused"].contains(now.said), now.row == tapped { fault("NOT CHANGED OVER ITS OWN BUS") }
+            if ["saving", "checking", "unsure"].contains(last.said), now.said == "saved", now.row != tapped {
+                fault("CHANGED OVER ANOTHER BUS")
             }
-        return "\(shown), \(said), \(isOpen ? "open" : "shut")"
+            let isSave = ["save", "second", "button"].contains(now.shown)
+            let wasSave = ["save", "second", "button"].contains(last.shown)
+            if now.shown != last.shown, !isSave || wasSave, (asked[now.shown] ?? 0) < (asked[last.shown] ?? 0) { fault("OLDER CARD") }
+            last = now
+        }
+
+        mutating func ends(_ now: Read) {
+            if now.shown != "fresh" { faults.append("NO FRESH CARD") }
+            if !now.isOpen { faults.append("LOCKED UNDER A FRESH CARD") }
+            if !["saved", "failed", "refused"].contains(now.said) { faults.append("UNCONFIRMED UNDER A FRESH CARD") }
+        }
     }
 
     @MainActor static func wrong(on client: some OrderedCards, in orders: [[String]]) async throws -> [String] {
         var wrong: [String] = []
         for order in orders {
-            if let line = try await run(order, on: client) {
-                wrong.append("\(order.map { $0.prefix { $0 != ":" } }.joined(separator: ", ")) | \(line)")
-            }
+            let name = order.map { $0.prefix { $0 != ":" } }.joined(separator: ", ")
+            wrong += try await run(order, on: client).map { "\(name) | \($0)" }
         }
         return wrong
     }
 
-    @MainActor private static func until(_ done: () -> Bool) async -> Bool {
-        for _ in 0..<500 {
+    @MainActor private static func until(for tries: Int, _ done: () -> Bool) async -> Bool {
+        for _ in 0..<tries {
             if done() { return true }
             try? await Task.sleep(for: .milliseconds(2))
         }
         return done()
     }
 
-    @MainActor private static func run<Client: OrderedCards>(_ order: [String], on client: Client) async throws -> String? {
+    @MainActor private static func run<Client: OrderedCards>(_ order: [String], on client: Client) async throws -> [String] {
         try await client.begin()
-        guard await until({ client.seen == "first, saved, open" }) else { return "starts as \(client.seen)" }
+        guard await until(for: 500, { Read(client).line == "first, saved, open" }) else { return ["starts as \(Read(client).line)"] }
         var out: [String: Client.Request] = [:]
-        var last = ""
+        var rider = Rider(Read(client))
+        var (off, last): (String?, String) = (nil, "")
         func next(_ name: String) async -> Bool {
-            await until {
+            let isOnItsWay = await until(for: off == nil ? 500 : 20) {
                 out[name] = client.waiting(name).first { !out.values.contains($0) }
                 return out[name] != nil
             }
+            if isOnItsWay { rider.sent(name) }
+            return isOnItsWay
         }
         for line in order {
             let parts = line.components(separatedBy: ": ")
             let event = parts[0].split(separator: " ").map(String.init)
             if event[1] == "asked" {
-                do { try await client.press(event[0]) } catch { return "\(event[0]) cannot be pressed on \(client.seen)" }
-                guard await next(event[0]) else { return "\(event[0]) was not sent" }
+                do { try await client.press(event[0]) } catch { off = off ?? "\(event[0]) cannot be pressed on \(Read(client).line)" }
+                if await !next(event[0]) { off = off ?? "\(event[0]) was not sent" }
                 continue
             }
             if event[0] == "again" {
                 guard client.asksAgain else { continue }
-                guard await next("again") else { return "did not ask again" }
+                if await !next("again") { off = off ?? "did not ask again" }
             }
-            guard let request = out.removeValue(forKey: event[0]) else { return "\(event[0]) is not on its way" }
+            guard let request = out.removeValue(forKey: event[0]) else {
+                off = off ?? "\(event[0]) is not on its way"
+                continue
+            }
             try client.answer(event[0], request, event[1])
-            if event[1] == "lost" { guard await next("check") else { return "was not read back" } }
             try await Task.sleep(for: client.landing)
-            let wanted = parts[1].replacingOccurrences(of: ", again", with: "")
-            guard await until({ client.seen == wanted }) else { return "\(line) => \(client.seen)" }
-            last = wanted
+            last = parts[1].replacingOccurrences(of: ", again", with: "")
+            if off == nil, await !until(for: 500, { Read(client).line == last }) { off = "\(line) => \(Read(client).line)" }
+            rider.reads(Read(client), after: parts[0])
+            let isCheckSent = last.contains("checking") && (event[1] == "lost" || ["save", "second"].contains(event[0]))
+            if isCheckSent, await !next(order.contains("second asked") && event[0] == "second" ? "recheck" : "check") {
+                off = off ?? "was not read back"
+            }
         }
         try await Task.sleep(for: client.landing * 2)
-        guard client.seen == last else { return "ends as \(client.seen)" }
-        let extra = client.waiting("again").count
-        return extra == 0 ? nil : "\(extra) more asked for"
+        if off == nil, Read(client).line != last, client.asksAgain { off = "ends as \(Read(client).line)" }
+        let left = client.waiting("again")
+        if !left.isEmpty { off = off ?? "\(left.count) more asked for" }
+        for request in left { try client.answer("again", request, "fails") }
+        try await Task.sleep(for: client.landing)
+        try await client.press("fresh")
+        let now = order.lastIndex { $0.contains(" chosen:") || $0.contains(" second:") }.map {
+            order[$0].contains(" chosen:") ? "chosen" : "second"
+        }
+        if await next("fresh"), let request = out["fresh"] {
+            try client.answer("fresh", request, now ?? "old")
+            _ = await until(for: 100) { Read(client).shown == "fresh" && Read(client).isOpen }
+            rider.reads(Read(client), after: "fresh")
+        }
+        rider.ends(Read(client))
+        return (off.map { [$0] } ?? []) + rider.faults
     }
 }

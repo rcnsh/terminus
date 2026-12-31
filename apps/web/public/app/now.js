@@ -403,7 +403,8 @@ export function keepNow({ ask, place, clock, page, on }) {
     try {
       const next = await askNext(dest, await place.soon());
       if (next.cached !== null) throw new Error('only a kept card');
-      if (account === drops && isNews(dest, next)) showAnswer(dest, next);
+      if (account !== drops || !isNews(dest, next)) return null;
+      showAnswer(dest, next);
       return next.data;
     } catch (err) {
       if (account === drops && isNews(dest, { asked })) card.set((c) => (c.a ? { ...c, failed: true } : c));

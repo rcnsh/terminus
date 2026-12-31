@@ -510,40 +510,58 @@ private enum PairServer {
         }
     }
 
-    @Test func theButtonsWorkAgainAfterASignOutDuringAChoice() async throws {
-        for signsOut in [true, false] {
-            try await signedInWatch { model in
-                PairServer.hold(step)
-                model.choose(nil, trip: "place:home")
-                #expect(await until { PairServer.waiting == 1 })
-                #expect(model.signalling)
-                if signsOut {
-                    model.signOut()
-                    PairServer.arrive(step)
-                    #expect(await until { PairServer.asked(logout) == ["old-token"] })
-                } else {
-                    PairServer.refuse(step)
-                }
-                #expect(await until { !model.paired })
-                #expect(!model.signalling)
-            }
-        }
-    }
-
-    @Test func theButtonsWorkAgainAfterAPairingDuringAChoice() async throws {
+    @Test(arguments: ["sign-out", "removed elsewhere", "pairing"], ["reply", "lost reply", "read-back"])
+    func theBusesOpenForTheNextAccount(after leaving: String, before moment: String) async throws {
         try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            PairServer.reply(next, onNext(nil))
+            await model.load()
             PairServer.hold(step)
-            model.choose(nil, trip: "place:home")
+            model.choose(try #require(model.plan?.card?.compare?.rows[0].to), trip: "class")
             #expect(await until { PairServer.waiting == 1 })
-            let paired = Task { await model.redeem(code("ABC234")) }
-            #expect(await until { PairServer.waiting == 2 })
-            PairServer.answerPairing(200, #"{"token":"new-token"}"#)
-            await paired.value
+            if moment == "read-back" {
+                PairServer.hold(next)
+                PairServer.lose(step, .timedOut)
+                #expect(await until { model.choice?.isChecking == true && PairServer.waiting == 1 })
+            }
+            var pairing: Task<Void, Never>?
+            switch leaving {
+            case "sign-out": model.signOut()
+            case "removed elsewhere":
+                WatchSession.rejected("old-token")
+                model.syncSignedOut()
+            default:
+                pairing = Task { await model.redeem(code("ABC234")) }
+                #expect(await until { PairServer.waiting == 2 })
+                PairServer.answerPairing(200, #"{"token":"new-token"}"#)
+                #expect(await until { TokenStore.read() == "new-token" && PairServer.asked(next).contains("new-token") })
+            }
+            #expect(!model.signalling && model.choice == nil)
+            switch moment {
+            case "reply":
+                PairServer.reply(step, onNext("01:14"))
+                PairServer.arrive(step)
+            case "lost reply": PairServer.lose(step, .timedOut)
+            default: PairServer.arrive(next)
+            }
+            #expect(await !until(for: 10) { model.signalling || model.choice != nil })
+            #expect(model.savedTimes == nil)
+            #expect(PairServer.asked(next).filter { $0 == "old-token" }.count == (moment == "read-back" ? 2 : 1))
+            guard leaving == "pairing" else { return #expect(!model.paired) }
+            if moment == "read-back" {
+                #expect(await until { PairServer.waiting == 1 })
+                PairServer.arrive(next)
+            }
+            await pairing?.value
+            #expect(await until { model.plan?.card?.compare != nil })
+            model.choose(try #require(model.plan?.card?.compare?.rows[0].to), trip: "class")
+            #expect(model.signalling)
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.reply(step, onNext("01:14"))
             PairServer.arrive(step)
-            #expect(model.paired)
-            #expect(!model.signalling)
-            #expect(await until { PairServer.asked(logout) == ["old-token"] })
-            #expect(await !until(for: 20) { !PairServer.asked(next).filter { $0 == "old-token" }.isEmpty })
+            #expect(await until { !model.signalling })
+            #expect(model.choice == nil)
         }
     }
 
@@ -904,6 +922,50 @@ private enum PairServer {
         }
     }
 
+    @Test(arguments: [-3_600.0, 0, 3_600]) func freshCardsOpenTheBusesHoweverTheClockWasSet(by shift: TimeInterval) async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            func clockIsSet() { WidgetStore.answerAt = WidgetStore.answerAt?.addingTimeInterval(-shift) }
+            PairServer.reply(next, onNext(nil))
+            await model.load()
+            PairServer.hold(next)
+            PairServer.hold(step)
+            model.choose(try #require(model.plan?.card?.compare?.rows[0].to), trip: "class")
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(step)
+            #expect(await until { model.choice?.isChecking == true && PairServer.waiting == 1 })
+            PairServer.lose(next)
+            #expect(await until { model.choice?.isUnsure == true && !model.signalling })
+            #expect(model.savedTimes == .offline)
+            clockIsSet()
+            for (count, chosen) in ["01:14", nil].enumerated() {
+                let fresh = Task { await model.load() }
+                #expect(await until { PairServer.waiting == 1 }, "refresh \(count + 1) is asked for")
+                PairServer.reply(next, onNext(chosen))
+                PairServer.arrive(next)
+                await fresh.value
+                #expect(model.savedTimes == nil && model.choice == nil)
+                #expect(model.plan?.card?.compare?.rows.first(where: \.selected)?.label == chosen ?? "01:38")
+                WidgetStore.answerAt = Date(timeIntervalSinceNow: -60)
+                if shift < 0 { clockIsSet() }
+            }
+        }
+    }
+
+    @Test func aCardKeptBeforeARestartDoesNotHoldBackNewerOnes() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            let ahead = CardOrder.Place(ns: CardOrder.sinceBootNs + 3_600_000_000_000)
+            WidgetStore.keep(try NextAnswer.decode(Data(onNext(nil).utf8)), asked: ahead, at: Date(timeIntervalSinceNow: -60))
+            PairServer.reply(next, onNext("01:14"))
+            await model.load()
+            #expect(model.plan?.card?.compare?.rows.first(where: \.selected)?.label == "01:14")
+            #expect(WidgetStore.askedAt > .start)
+        }
+    }
+
     @Test func aRefusedChoiceSaysWhyBesideItself() async throws {
         try await signedInWatch { model in
             PairServer.hold(step)
@@ -967,11 +1029,11 @@ extension PairServer {
     let landing = Duration.milliseconds(25)
     private var trip: String { view == .plan ? "class" : "place:home" }
 
-    var seen: String {
-        CardOrders.seen(model.answer, model.choice, isOpen: !model.signalling && model.savedTimes == nil && model.choice?.isSending != true)
-    }
+    var card: NextAnswer? { model.answer }
+    var choice: BusChoice? { model.choice }
+    var isOpen: Bool { !model.signalling && model.savedTimes == nil && model.choice?.isSending != true }
 
-    private func ask(_ name: String) -> String { name == "save" ? step : view == .plan ? next : favourite }
+    private func ask(_ name: String) -> String { name == "save" || name == "second" ? step : view == .plan ? next : favourite }
 
     func waiting(_ name: String) -> [UUID] { PairServer.requests(ask(name)) }
 
@@ -991,9 +1053,9 @@ extension PairServer {
     }
 
     func press(_ name: String) async throws {
-        if name == "save" {
+        if name == "save" || name == "second" {
             let list = try #require(model.answer?.card?.compare)
-            model.choose(list.rows[0].to, trip: try #require(list.trip))
+            model.choose(list.rows[name == "save" ? 0 : 2].to, trip: try #require(list.trip))
         } else {
             WidgetStore.answerAt = Date(timeIntervalSinceNow: -60)
             Task { [model] in await model.load() }
@@ -1001,7 +1063,7 @@ extension PairServer {
     }
 
     func answer(_ name: String, _ request: UUID, _ how: String) throws {
-        let body = how == "refused" ? #"{"error":"no"}"# : try CardOrders.card(name, chosen: how == "chosen", trip: trip)
+        let body = how == "refused" ? #"{"error":"no"}"# : try CardOrders.card(name, how, trip: trip)
         PairServer.answer(request, ["refused": 409, "lost": 0, "fails": 0][how] ?? 200, body)
     }
 }

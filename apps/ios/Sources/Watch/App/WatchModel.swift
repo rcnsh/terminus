@@ -49,8 +49,8 @@ final class WatchModel {
     private(set) var pairError: String?
     private var session = 0
     private var cards = CardOrder()
-    private var reachedAt = Date.distantPast
-    private var lostAt = Date.distantPast
+    private var reachedAt = CardOrder.Place.start
+    private var lostAt = CardOrder.Place.start
     private(set) var lang = Lang.pref
 
     init() {
@@ -65,6 +65,10 @@ final class WatchModel {
         case .nearby: nil
         case .place(let key, _): placeAnswers[key]
         }
+    }
+
+    private func shown(on target: Target) -> NextAnswer? {
+        if case .place(let key) = target { placeAnswers[key] } else { plan }
     }
 
     var shows: NowShows {
@@ -97,7 +101,7 @@ final class WatchModel {
         case .plan:
             let before = Lang.pref
             let drawn = WatchPlan.Drawn()
-            let refreshed = await WatchPlan.refresh(after: max(lostAt, choice?.lostAt ?? .distantPast))
+            let refreshed = await WatchPlan.refresh(after: max(lostAt, choice?.lostAt ?? .start))
             guard gen == session, !isWhenBack || !Task.isCancelled else { return }
             if TokenStore.read() != token { return syncSignedOut() }
             if case .missed(let e, let asked) = refreshed { notReached(e, asked: asked, isWhenBack: isWhenBack) }
@@ -163,7 +167,7 @@ final class WatchModel {
         }
     }
 
-    private func handle(_ e: Error, asked: Date, token: String, gen: Int, on v: View?, isWhenBack: Bool = false) {
+    private func handle(_ e: Error, asked: CardOrder.Place, token: String, gen: Int, on v: View?, isWhenBack: Bool = false) {
         guard gen == session else { return }
         if let e = e as? ApiError, e.status == 401 {
             WatchSession.rejected(token)
@@ -176,7 +180,7 @@ final class WatchModel {
 
     private static let noConnection: Set<URLError.Code> = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
 
-    private func reached(_ asked: Date) {
+    private func reached(_ asked: CardOrder.Place) {
         guard asked > lostAt else { return }
         reachedAt = max(reachedAt, asked)
         stopWaiting()
@@ -188,7 +192,7 @@ final class WatchModel {
         whenBack = nil
     }
 
-    private func notReached(_ e: Error, asked: Date, isWhenBack: Bool = false) {
+    private func notReached(_ e: Error, asked: CardOrder.Place, isWhenBack: Bool = false) {
         let code = (e as? URLError)?.code
         guard code != .cancelled, !(e is CancellationError), asked > max(reachedAt, lostAt) else { return }
         link = code.map(Self.noConnection.contains) == true ? .down : .up
@@ -222,21 +226,22 @@ final class WatchModel {
                 let ended = try await one.settled(
                     by: {
                         let a = try await Api(token: token).step(trip: trip, to: to, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                        if gen == session { show(a, on: target, savedBy: one) }
-                        return a
+                        guard gen == session else { return a }
+                        return show(a, on: target, savedBy: one) ? a : nil
                     },
                     readBack: {
                         guard gen == session else { throw CancellationError() }
                         let asked = CardOrder.next()
                         do {
                             let a = try await Api(token: token, fast: true).next(target, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                            if gen == session { show(a, on: target, asked: asked) }
-                            return a
+                            guard gen == session else { return a }
+                            return show(a, on: target, asked: asked) ? a : nil
                         } catch {
                             if gen == session { couldNotCheck(target, error, WidgetStore.checking(token, asked: asked)) }
                             throw error
                         }
-                    }, checking: { if gen == session { choice = $0 } })
+                    }, shown: { shown(on: target) },
+                    checking: { if gen == session { choice = $0 } })
                 guard gen == session, one.isStillSent(as: choice) else { return }
                 (choice, signalling) = (ended, false)
             } catch {
@@ -249,7 +254,7 @@ final class WatchModel {
 
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
 
-    private func hear(_ a: NextAnswer, on target: Target, asked: Date) {
+    private func hear(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) {
         let was = choice
         choice = was?.heard(a, on: target, asked: asked)
         if was?.isSending == true, choice?.isSending != true { signalling = false }
@@ -262,27 +267,31 @@ final class WatchModel {
         hear(plan, on: .plan, asked: WidgetStore.askedAt)
     }
 
-    private func show(_ a: NextAnswer, on target: Target, savedBy one: BusChoice) {
+    private func show(_ a: NextAnswer, on target: Target, savedBy one: BusChoice) -> Bool {
         reached(one.asked)
         if case .place(let key) = target {
-            if cards.takes(save: one.asked, on: target).place != nil { placeAnswers[key] = a }
+            guard cards.takes(save: one.asked, on: target).place != nil else { return false }
+            placeAnswers[key] = a
         } else {
             WidgetStore.keep(a)
             plan = WidgetStore.plan()?.0
             WatchPlan.redraw()
         }
+        return true
     }
 
-    private func show(_ a: NextAnswer, on target: Target, asked: Date) {
+    private func show(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) -> Bool {
         reached(asked)
         if case .place(let key) = target {
-            guard cards.takes(asked, on: target) else { return }
+            guard cards.takes(asked, on: target) else { return false }
             placeAnswers[key] = a
             hear(a, on: target, asked: asked)
+            return true
         } else {
             let isKept = WidgetStore.keep(a, asked: asked)
             showKept()
             if isKept { WatchPlan.redraw() }
+            return isKept
         }
     }
 

@@ -22,14 +22,14 @@ enum WatchPlan {
 
     enum Refreshed: Sendable {
         case asked
-        case missed(any Error, asked: Date)
+        case missed(any Error, asked: CardOrder.Place)
     }
 
-    private static let fetching = Mutex<(asked: Date, task: Task<Refreshed, Never>)?>(nil)
+    private static let fetching = Mutex<(asked: CardOrder.Place, task: Task<Refreshed, Never>)?>(nil)
 
     @discardableResult
-    static func refresh(after: Date = .distantPast) async -> Refreshed {
-        if let (_, at) = WidgetStore.plan(), -at.timeIntervalSinceNow < WidgetStore.recent, WidgetStore.error == nil,
+    static func refresh(after: CardOrder.Place = .start) async -> Refreshed {
+        if let (_, at) = WidgetStore.plan(), WidgetStore.isRecent(at), WidgetStore.error == nil,
             WidgetStore.askedAt > after
         {
             return .asked
@@ -48,7 +48,7 @@ enum WatchPlan {
         return await task.value
     }
 
-    private static func fetch(_ asked: Date) async -> Refreshed {
+    private static func fetch(_ asked: CardOrder.Place) async -> Refreshed {
         guard let token = TokenStore.read() else { return .asked }
         let loc = WidgetStore.location
         let check = WidgetStore.checking(token, asked: asked)

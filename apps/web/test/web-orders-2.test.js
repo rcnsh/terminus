@@ -1,3 +1,3 @@
-import { takesCardsInOrder } from './_orders.mjs';
+import { takesCardsInOrder } from './_app-orders.mjs';
 
 takesCardsInOrder(1, 4);

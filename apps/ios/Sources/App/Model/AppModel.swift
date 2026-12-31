@@ -914,15 +914,16 @@ final class AppModel {
                     by: {
                         let a = try await Api(token: token).step(
                             trip: trip, to: to, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
-                        if gen == session {
-                            if t == .plan {
-                                applyPlan(a, asked: one.asked)
-                            } else if search == SearchOptions(), cards.takes(save: one.asked, on: t) != nil {
-                                showOther(a, for: t)
-                            }
-                        }
+                        guard gen == session else { return a }
+                        if t == .plan { return applyPlan(a, asked: one.asked, choosing: one) ? a : nil }
+                        guard search == SearchOptions(), cards.takes(save: one.asked, on: t).place != nil else { return nil }
+                        showOther(a, for: t)
                         return a
-                    }, readBack: { try await readBack(t, from: loc, token: token, search: options) },
+                    },
+                    readBack: {
+                        guard gen == session else { throw CancellationError() }
+                        return try await readBack(t, from: loc, token: token, search: options)
+                    }, shown: { answers[t] },
                     checking: { if gen == session { choice = $0 } })
                 guard gen == session, one.isStillSent(as: choice) else { return }
                 choice = ended
@@ -937,7 +938,7 @@ final class AppModel {
         }
     }
 
-    private func hear(_ a: NextAnswer, on t: Target, asked: Date) {
+    private func hear(_ a: NextAnswer, on t: Target, asked: CardOrder.Place) {
         let was = choice
         choice = was?.heard(a, on: t, asked: asked)
         guard was?.isSending == true, choice?.isSending != true else { return }
@@ -954,7 +955,7 @@ final class AppModel {
         answeredAt[key(t)] = Date()
     }
 
-    private func readBack(_ t: Target, from loc: CLLocation?, token: String, search options: SearchOptions) async throws -> NextAnswer {
+    private func readBack(_ t: Target, from loc: CLLocation?, token: String, search options: SearchOptions) async throws -> NextAnswer? {
         let gen = session
         let asked = CardOrder.next()
         let check = WidgetStore.checking(token, asked: asked)
@@ -964,7 +965,7 @@ final class AppModel {
                 t, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc, search: options)
             guard isNews(), cards.takes(asked, on: t) else {
                 if gen == session, cards.asksAgain(afterDropping: asked, on: t) { askAgain() }
-                return a
+                return nil
             }
             if t == .plan { showPlan(a, at: asked, asked: asked) } else { showOther(a, for: t) }
             error = nil
@@ -1072,7 +1073,7 @@ final class AppModel {
         if removed?.id == note.id { removed = nil }
     }
 
-    private func keep(_ a: NextAnswer, asked: Date) {
+    private func keep(_ a: NextAnswer, asked: CardOrder.Place) {
         guard token != nil, WidgetStore.keep(a, asked: asked) else { return }
         KeptClock.keep()
         TripSync.follow(a)
@@ -1080,9 +1081,10 @@ final class AppModel {
 
     func pressed() -> Int { todayState.press() }
 
-    func takesPlan(save asked: Date) -> Date? {
+    func takesPlan(save asked: CardOrder.Place, choosing one: BusChoice? = nil) -> CardOrder.Place? {
         let save = cards.takes(save: asked, on: .plan)
-        if save.asksAgain { askAgain() }
+        let isReadBack = save.place == nil && one?.isShown(on: plan) == false
+        if save.asksAgain, !isReadBack { askAgain() }
         return save.place
     }
 
@@ -1091,11 +1093,14 @@ final class AppModel {
         Task { await load(restart: true, waiting: false) }
     }
 
-    private func applyPlan(_ a: NextAnswer, asked: Date) {
-        if let place = takesPlan(save: asked) { showPlan(a, at: place, asked: asked) }
+    @discardableResult
+    private func applyPlan(_ a: NextAnswer, asked: CardOrder.Place, choosing one: BusChoice? = nil) -> Bool {
+        guard let place = takesPlan(save: asked, choosing: one) else { return false }
+        showPlan(a, at: place, asked: asked)
+        return true
     }
 
-    func showPlan(_ a: NextAnswer, at place: Date, asked: Date) {
+    func showPlan(_ a: NextAnswer, at place: CardOrder.Place, asked: CardOrder.Place) {
         if target == .plan { error = nil }
         (cardFrom, dayWaiting) = (nil, nil)
         answers[.plan] = a

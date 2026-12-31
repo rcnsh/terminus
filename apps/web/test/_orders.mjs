@@ -1,81 +1,103 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { $, CARD, DAY, NINE, cardText, openApp, setNow } from './_app.mjs';
-import { settle } from './_dom.mjs';
-import { refreshed } from './_world.mjs';
 
-const ORDERS = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
-const LIST = CARD.card.compare;
-const FIRST = LIST.rows.findIndex((r) => r.selected);
-const TAPPED = LIST.rows[FIRST + 1];
-const cardOf = (name, isChosen) => {
-  const compare = { ...LIST, chosen: TAPPED.to, rows: LIST.rows.map((r) => ({ ...r, selected: r === TAPPED })) };
-  const card = isChosen ? { ...CARD, card: { ...CARD.card, compare } } : CARD;
+export const ORDERS = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
+export const nameOf = (order) => order.map((x) => x.split(':')[0]).join(', ');
+
+const TAPS = { save: 1, second: 2 };
+const BUSES = { chosen: 1, second: 2 };
+
+export function compared(answer, name, how) {
+  const list = answer.card.compare;
+  const first = list.rows.findIndex((r) => r.selected);
+  const row = BUSES[how] && list.rows[first + BUSES[how]];
+  const compare = row ? { ...list, chosen: row.to, rows: list.rows.map((r) => ({ ...r, selected: r === row })) } : list;
+  const card = { ...answer, card: { ...answer.card, compare } };
   return JSON.parse(JSON.stringify(card).replaceAll('GEA1000', `[${name}]`));
-};
-const rows = () => [...document.querySelectorAll('.app-card .bus-row')];
-const press = async (el) => {
-  el.click();
-  await settle(20);
-};
-const choiceNow = () => {
-  const [bus] = rows().filter((r) => r.getAttribute('aria-pressed') === 'true');
-  const isTapped = bus.textContent.includes(TAPPED.journey.bus.board);
-  const note = $('.app-card .choice-note')?.textContent ?? '';
-  const text = $('.app-card .buses')?.textContent ?? '';
-  if (text.includes('Saving…')) return 'saving';
-  if (text.includes('Checking…')) return 'checking';
-  if (note.startsWith("Couldn't change")) return 'failed';
-  if (note.startsWith('Not confirmed')) return 'unsure';
-  if (note) return 'refused';
-  return isTapped && !isOpen() ? null : 'saved';
-};
-const isOpen = () => rows().every((r) => r.getAttribute('aria-disabled') !== 'true');
+}
 
-const listsEnd = async (app, isLost) => {
-  for (const one of app.day()) if (!one.done) await (isLost ? one.fails() : one.answer(DAY));
-};
+export function readFrom(box, answer) {
+  const { rows } = answer.card.compare;
+  const first = rows.findIndex((r) => r.selected);
+  const buttons = [...box.querySelectorAll('.bus-row')];
+  const board = (i) => rows[first + i].journey.bus.board;
+  const at = buttons.find((r) => r.getAttribute('aria-pressed') === 'true')?.textContent ?? '';
+  const buses = box.querySelector('.buses')?.textContent ?? '';
+  const note = box.querySelector('.choice-note')?.textContent ?? '';
+  const said = () => {
+    if (buses.includes('Saving…')) return 'saving';
+    if (buses.includes('Checking…')) return 'checking';
+    if (note.startsWith("Couldn't change")) return 'failed';
+    if (note.startsWith('Not confirmed')) return 'unsure';
+    return note ? 'refused' : 'saved';
+  };
+  return {
+    shown: /\[(\w+)\]/.exec(box.textContent)?.[1],
+    said: said(),
+    isOpen: buttons.length > 0 && buttons.every((r) => r.getAttribute('aria-disabled') !== 'true'),
+    bus: [1, 2].find((i) => at.includes(board(i))) ?? 0,
+    tap: (name) => buttons.find((r) => r.textContent.includes(board(TAPS[name]))),
+  };
+}
 
-export function takesCardsInOrder(part, parts) {
-  test.afterEach(() => setNow(NINE));
+const lineOf = ({ shown, said, isOpen }) => `${shown}, ${said}, ${isOpen ? 'open' : 'shut'}`;
+const isSaveOf = (name) => ['save', 'second', 'button'].includes(name);
 
-  for (const order of ORDERS.filter((_, i) => i % parts === part))
-    test(`cards in order: ${order.map((x) => x.split(':')[0]).join(', ')}`, async () => {
-      const app = await openApp();
-      await app.day()[0].answer(DAY);
-      await app.next()[0].answer(cardOf('first', false));
-      await press($('.app-card .compare button'));
-      const out = {};
-      const asks = {
-        save: () => press(rows().find((r) => r.textContent.includes(TAPPED.journey.bus.board))),
-        button: () => press($('#tab-now .remove-today')),
-        refresh: refreshed,
-        newer: refreshed,
-      };
-      const outNow = (name) =>
-        ({ save: app.asked.filter((x) => x.path === '/api/me/step'), button: app.signals() })[name]?.at(-1) ?? app.next().at(-1);
-      for (const line of order) {
-        const [event, then] = line.split(': ');
-        const [name, how] = event.split(' ');
-        if (how === 'asked') {
-          await asks[name]();
-          out[name] = outNow(name);
-          continue;
-        }
-        const one = name === 'again' ? app.next().at(-1) : out[name];
-        assert.equal(one.done, false, `${name} is on its way`);
-        if (how === 'chosen' || how === 'old') await one.answer(cardOf(name, how === 'chosen'));
-        else if (how === 'refused') await one.answer({ error: 'That bus has gone' }, { status: 409 });
-        else await one.fails();
-        if (how === 'lost') out.check = app.next().at(-1);
-        if (['refresh', 'newer', 'again'].includes(name)) await listsEnd(app, how === 'fails');
-        const [shown, choice, lock] = then.split(', ');
-        assert.deepEqual(
-          [/\[(\w+)\]/.exec(cardText())?.[1], choiceNow() ?? choice, isOpen() ? 'open' : 'shut'],
-          [shown, choice, lock],
-          line,
-        );
-      }
-    });
+export async function faultsIn(order, page) {
+  const asked = { first: 0 };
+  const out = {};
+  const faults = [];
+  let count = 0;
+  let tapped = 0;
+  let off = null;
+  let last = page.read();
+  const sent = (name, one) => {
+    out[name] = one;
+    asked[name] = ++count;
+    if (TAPS[name]) tapped = TAPS[name];
+  };
+  const reads = (event) => {
+    const now = page.read();
+    if (['failed', 'refused'].includes(now.said) && now.bus === tapped) faults.push(`NOT CHANGED OVER ITS OWN BUS after ${event}`);
+    if (['saving', 'checking', 'unsure'].includes(last.said) && now.said === 'saved' && now.bus !== tapped)
+      faults.push(`CHANGED OVER ANOTHER BUS after ${event}`);
+    if (now.shown !== last.shown && (!isSaveOf(now.shown) || isSaveOf(last.shown)) && asked[now.shown] < asked[last.shown])
+      faults.push(`OLDER CARD after ${event}`);
+    last = now;
+    return now;
+  };
+  for (const line of order) {
+    const [event, then] = line.split(': ');
+    const [name, how] = event.split(' ');
+    if (how === 'asked') {
+      const one = await page.press(name);
+      if (one) sent(name, one);
+      else off ??= `${name} was not sent`;
+      continue;
+    }
+    if (name === 'again') sent(name, page.newest());
+    const one = out[name];
+    if (!one || one.done) {
+      off ??= `${name} is not on its way`;
+      continue;
+    }
+    const before = page.newest();
+    await page.answer(one, name, how);
+    const now = reads(event);
+    const wanted = then.replace(', again', '');
+    const hidden = now.said === 'saved' && now.bus === tapped && !now.isOpen;
+    if (lineOf(now) !== wanted && !(hidden && wanted.startsWith(`${now.shown}, `) && wanted.endsWith('shut')))
+      off ??= `${line} => ${lineOf(now)}`;
+    if (wanted.includes('checking') && (how === 'lost' || TAPS[name])) {
+      if (page.newest() === before) off ??= 'was not read back';
+      else sent(name === 'second' ? 'recheck' : 'check', page.newest());
+    }
+  }
+  const now = order.findLast((x) => / (chosen|second):/.test(x));
+  sent('fresh', await page.press('fresh'));
+  await page.answer(out.fresh, 'fresh', now ? / (\w+):/.exec(now)[1] : 'old');
+  const end = reads('fresh');
+  if (end.shown !== 'fresh') faults.push('NO FRESH CARD');
+  if (!end.isOpen) faults.push('LOCKED UNDER A FRESH CARD');
+  if (!['saved', 'failed', 'refused'].includes(end.said)) faults.push('UNCONFIRMED UNDER A FRESH CARD');
+  return [...(off ? [off] : []), ...faults];
 }

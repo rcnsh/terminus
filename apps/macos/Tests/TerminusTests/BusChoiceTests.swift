@@ -59,8 +59,7 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
 
 @Test func aLostChoiceIsSettledByACardThatShowsItOrOneAskedForLater() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
-    let now = Date()
-    let (early, late) = (now - 1, now + 1)
+    let (early, now, late) = (CardOrder.next(), CardOrder.next(), CardOrder.next())
     var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
     #expect(choice.heard(try answer(0), on: .plan, asked: late) == choice, "a choice still being saved is left alone")
     for state in [BusChoice.State.checking(since: now), .unsure(since: now)] {
@@ -77,11 +76,39 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
     let sent = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
     var checking = sent
-    checking.state = .checking(since: .now)
+    checking.state = .checking(since: CardOrder.next())
     #expect(sent.isStillSent(as: checking))
     #expect(!sent.isStillSent(as: nil))
     #expect(!sent.isStillSent(as: checking.judged(by: try answer(nil))), "a card has settled it")
     #expect(!sent.isStillSent(as: BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)), "the same bus chosen again")
+}
+
+@Test func theOrderKeepsNoClockThatCanBeSet() {
+    let sinceBoot = { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) }
+    let (before, place, after) = (sinceBoot(), CardOrder.next(), sinceBoot())
+    #expect(before <= place.ns && place.ns <= after + 1_000)
+    #expect(!CardOrder.isFromAnEarlierBoot(place))
+    #expect(CardOrder.isFromAnEarlierBoot(.init(ns: after + 3_600_000_000_000)))
+}
+
+@Test func aSaveThatIsNotShownIsReadBackUnlessTheCardShownHasIt() async throws {
+    let to = try #require(try answer(nil).card?.compare?.rows[0].to)
+    let one = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
+    for (shown, back, state) in [
+        (0, nil, nil), (nil, 0, nil), (nil, 1, .failed(nil)),
+    ] as [(Int?, Int?, BusChoice.State?)] {
+        var reads = 0
+        let ended = try await one.settled(
+            by: { nil },
+            readBack: {
+                reads += 1
+                return try answer(back)
+            }, shown: { try? answer(shown) }, checking: { _ in })
+        #expect(ended?.state == state)
+        #expect(reads == (shown == 0 ? 0 : 1))
+    }
+    let undrawn = try await one.settled(by: { nil }, readBack: { nil }, shown: { nil }, checking: { _ in })
+    #expect(undrawn?.isUnsure == true)
 }
 
 @Test func everyRequestHasItsOwnPlaceInTheOrder() {
@@ -101,7 +128,7 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
 
 @Test func aFailureEndsWithTheFirstCardThatShowsTheChoice() throws {
     let list = try #require(try answer(nil).card?.compare)
-    let early = Date(timeIntervalSinceNow: -1)
+    let early = CardOrder.next()
     let lost = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, state: .failed(nil))
     #expect(lost.heard(try answer(0), on: .plan, asked: early) == nil)
     #expect(lost.heard(try answer(nil), on: .plan, asked: early) == lost)
@@ -125,7 +152,7 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     #expect(SavedTimes.of(.back, fresh, choice: nil, on: .plan) == .old)
     #expect(SavedTimes.of(.up, old, choice: nil, on: .plan) == .old, "one failed refresh is not a phone without a connection")
     #expect(SavedTimes.of(.down, old, choice: nil, on: .plan) == .offline)
-    var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: nil, state: .unsure(since: .now))
+    var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: nil, state: .unsure(since: CardOrder.next()))
     #expect(SavedTimes.of(.up, fresh, choice: choice, on: .plan) == .old)
     #expect(SavedTimes.of(.up, fresh, choice: choice, on: .place(key: "home")) == nil)
     choice.state = .failed(nil)
@@ -304,5 +331,85 @@ extension TokenStoreTests {
         FakeServer.answer(next, to: FakeServer.token, with: try card(1))
         await app.refresh(waiting: false)
         #expect(app.choice == nil, "the choice in force has changed")
+    }
+
+    private enum Leaving: CaseIterable { case pairing, signOut, removedElsewhere, replacedOnDisk }
+    private enum Moment: CaseIterable { case beforeTheReply, beforeALostReply, duringTheReadBack }
+
+    @MainActor private func leaves(_ app: AppModel, by leaving: Leaving) async {
+        let (before, second) = (app.session, FakeServer.token + "-b")
+        switch leaving {
+        case .pairing:
+            FakeServer.answer("/api/me", to: second, with: #"{"devices":2}"#)
+            FakeServer.answer("/api/pair", to: "", with: #"{"activate":true,"token":"\#(second)"}"#)
+            app.pair("TEST67")
+        case .signOut: app.unpair()
+        case .removedElsewhere: app.rejected(FakeServer.token)
+        case .replacedOnDisk:
+            #expect(TokenStore.write(second))
+            _ = app.currentToken()
+        }
+        await until { app.session > before }
+    }
+
+    @MainActor @Test(arguments: Leaving.allCases, Moment.allCases)
+    private func theBusesOpenForTheNextAccount(_ leaving: Leaving, _ moment: Moment) async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        let second = FakeServer.token + "-b"
+        FakeServer.answer(next, to: second, with: try card(nil))
+        FakeServer.answer(step, to: second, with: try card(1))
+        FakeServer.hold(step)
+        try choose(0, in: app)
+        await until { FakeServer.waiting(step) == 1 }
+        if moment == .duringTheReadBack {
+            FakeServer.hold(next)
+            FakeServer.answer(step, status: 503)
+            FakeServer.releaseNth(0, step, saying: "{}")
+            await until { app.choice?.isChecking == true && FakeServer.waiting(next) == 1 }
+        }
+        let asked = FakeServer.senders(next).filter { $0 == FakeServer.token }.count
+        await leaves(app, by: leaving)
+        #expect(!app.signalling && app.choice == nil)
+        if moment == .duringTheReadBack {
+            FakeServer.releaseNth(0, next, saying: try card(0))
+        } else {
+            FakeServer.answer(step, status: moment == .beforeALostReply ? 503 : 200)
+            FakeServer.releaseNth(0, step, saying: try card(0))
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!app.signalling && app.choice == nil && app.savedTimes == nil)
+        #expect(FakeServer.senders(next).filter { $0 == FakeServer.token }.count == asked, "nothing more is asked for the last account")
+        FakeServer.answer(step, status: 200)
+        FakeServer.release(step)
+        FakeServer.release(next)
+        guard [.pairing, .replacedOnDisk].contains(leaving) else { return #expect(app.plan == nil) }
+        await until { !app.loading }
+        await app.refresh(waiting: false)
+        await until { app.plan?.card?.compare != nil }
+        try choose(1, in: app)
+        await until { !app.signalling }
+        #expect(app.choice == nil)
+        #expect(app.plan?.card?.compare?.rows.firstIndex(where: \.selected) == 1)
+    }
+
+    @MainActor @Test func theLastAccountsButtonDoesNotUnlockTheNextOnesBuses() async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        let (signal, second) = ("/api/me/signal", FakeServer.token + "-b")
+        FakeServer.answer(next, to: second, with: try card(nil))
+        FakeServer.hold(signal, step)
+        app.signal(CardAction(id: "away", label: "", trip: "a-trip"))
+        await until { FakeServer.waiting(signal) == 1 }
+        await leaves(app, by: .replacedOnDisk)
+        await app.refresh(waiting: false)
+        await until { app.plan?.card?.compare != nil && !app.loading }
+        try choose(0, in: app)
+        await until { FakeServer.waiting(step) == 1 }
+        FakeServer.release(signal)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(app.signalling)
+        FakeServer.release(step)
+        await until { !app.signalling }
     }
 }

@@ -273,8 +273,7 @@ const choice = keepChoice({
   async send(one) {
     const asked = stamp();
     const a = await stepTo(one);
-    showSaved(a, asked);
-    return a;
+    return showSaved(a, asked, one) ? a : null;
   },
   async readBack() {
     const n = stamp();
@@ -285,6 +284,7 @@ const choice = keepChoice({
       throw err;
     }
   },
+  shown: () => latest.get().a,
   stamp,
   unread: wire.old,
 });
@@ -296,7 +296,7 @@ function showLatest(a, place) {
   latest.set({ a, failed: false });
 }
 
-function showSaved(a, asked) {
+function showSaved(a, asked, one = null) {
   const isCrossed = asks > asked;
   const isNewest = asked > saved;
   if (isNewest) {
@@ -304,7 +304,7 @@ function showSaved(a, asked) {
     showLatest(a, stamp());
     wire.fresh();
   }
-  if (isCrossed) loadLatest();
+  if (isCrossed && (isNewest || !one || choice.isShown(one))) loadLatest();
   return isNewest;
 }
 
@@ -319,11 +319,10 @@ async function readLatest(n = stamp()) {
     if (n > shown) showKept(a);
     return null;
   }
-  if (n > shown) {
-    showLatest(a, n);
-    wire.fresh();
-    choice.heard(a, n);
-  }
+  if (n < shown) return null;
+  showLatest(a, n);
+  wire.fresh();
+  choice.heard(a, n);
   return a;
 }
 

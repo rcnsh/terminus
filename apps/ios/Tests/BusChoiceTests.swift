@@ -246,4 +246,54 @@ import XCTest
         XCTAssertNil(app.choice)
         XCTAssertFalse(app.signalling)
     }
+
+    func testTheBusesOpenForTheNextAccount() async throws {
+        let checked = try JSONDecoder().decode(Me.self, from: Data(#"{"devices":1}"#.utf8))
+        let leaving: [String: @MainActor (AppModel) -> Void] = [
+            "pairing": { XCTAssertTrue($0.pairedWith("second-token", account: checked)) },
+            "sign-in": { _ = $0.signedIn(token: "second-token") },
+            "sign-out": { $0.signOut() },
+            "removed elsewhere": { $0.rejected("test-token") },
+        ]
+        for (name, leaves) in leaving {
+            for moment in ["reply", "lost reply", "read-back"] {
+                let why = "\(name), before the \(moment)"
+                app.clearLocal()
+                await FakeServer.quiet()
+                FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
+                await FakeServer.untilNowIsUp { app.signedIn(token: "test-token") }
+                await FakeServer.until("a list") { self.list != nil }
+                await FakeServer.quiet()
+                FakeServer.hold(step)
+                try tap(0)
+                await FakeServer.until("sent") { FakeServer.waiting(self.step) == 1 }
+                if moment == "read-back" {
+                    FakeServer.hold(FakeServer.next)
+                    FakeServer.fail(step, .networkConnectionLost)
+                    FakeServer.release(step)
+                    await FakeServer.until("checking") { self.app.choice?.isChecking == true && FakeServer.waiting(FakeServer.next) == 1 }
+                }
+                FakeServer.forget()
+                leaves(app)
+                XCTAssertFalse(app.signalling, why)
+                FakeServer.reply(step, .init(body: try card(0)))
+                FakeServer.fail(step, moment == "lost reply" ? .networkConnectionLost : nil)
+                FakeServer.release(step)
+                FakeServer.release(FakeServer.next)
+                await FakeServer.quiet()
+                XCTAssertFalse(app.signalling, why)
+                XCTAssertNil(app.choice, why)
+                XCTAssertNil(app.savedTimes, why)
+                XCTAssertFalse(FakeServer.asked(with: "test-token").contains(FakeServer.next), why)
+                FakeServer.fail(step, nil)
+                guard name == "pairing" || name == "sign-in" else { continue }
+                await FakeServer.until("the next account's list") { self.list != nil }
+                XCTAssertNil(list?.chosen, why)
+                try tap(0)
+                XCTAssertTrue(app.signalling, why)
+                await settled()
+                XCTAssertEqual(selected, 0, why)
+            }
+        }
+    }
 }

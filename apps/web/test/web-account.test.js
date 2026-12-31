@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import fs from 'node:fs';
 
 import { page, settle } from './_dom.mjs';
+import { ORDERS, compared, faultsIn, nameOf, readFrom } from './_orders.mjs';
 import { web } from './_web.mjs';
 
 let offline = false;
@@ -294,60 +295,34 @@ test('the account page marks a kept card as saved times', async (t) => {
   assert.equal(page.isLocked(), false);
 });
 
-const ORDERS = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
-const named = (name, isChosen) => {
-  const a = isChosen ? CHOSEN : GOLDEN;
-  const actions = [{ id: 'skipped', label: 'Not going', trip: 'a' }];
-  return JSON.parse(JSON.stringify({ ...a, card: { ...a.card, actions } }).replaceAll('GEA1000', `[${name}]`));
-};
-const said = (page) => {
-  const buses = page.box.querySelector('.buses')?.textContent ?? '';
-  const note = page.note() ?? '';
-  if (buses.includes('Saving…')) return 'saving';
-  if (buses.includes('Checking…')) return 'checking';
-  if (note.startsWith("Couldn't change")) return 'failed';
-  if (note.startsWith('Not confirmed')) return 'unsure';
-  if (note) return 'refused';
-  const [bus] = [...page.box.querySelectorAll('.bus-row')].filter((r) => r.getAttribute('aria-pressed') === 'true');
-  return page.isLocked() && bus.textContent.includes(TAPPED.journey.bus.board) ? null : 'saved';
-};
-const isBlank = (line) => /^(refresh|newer) fails/.test(line);
+const isBlank = (line) => /^(refresh|newer|again) fails/.test(line);
+const WITH_SKIP = { ...GOLDEN, card: { ...GOLDEN.card, actions: [{ id: 'skipped', label: 'Not going', trip: 'a' }] } };
 
 for (const order of ORDERS.filter((o) => !o.some(isBlank)))
-  test(`account cards in order: ${order.map((x) => x.split(':')[0]).join(', ')}`, async (t) => {
+  test(`account cards in order: ${nameOf(order)}`, async (t) => {
     const page = await comparing(t);
-    await page.again(named('first', false));
-    const out = {};
-    const asks = {
-      save: () => page.tap(),
-      button: async () => {
-        pressIn(page.box, 'Not going');
-        await settle();
-      },
-      read: async () => {
-        saves.set((n) => n + 1);
-        await settle();
-      },
-    };
-    for (const line of order) {
-      const [event, then] = line.split(': ');
-      const [name, how] = event.split(' ');
-      if (how === 'asked') {
-        await (asks[name] ?? asks.read)();
-        out[name] = (asks[name] ? calls.pressed : calls.next).at(-1);
-        continue;
-      }
-      const one = name === 'again' ? calls.next.at(-1) : out[name];
-      if (how === 'chosen' || how === 'old') one.answer(named(name, how === 'chosen'));
-      else if (how === 'refused') one.answer({ error: 'That bus has gone' }, 409);
-      else one.fails();
+    await page.again(compared(WITH_SKIP, 'first', 'old'));
+    const read = () => readFrom(page.box, GOLDEN);
+    const sentBy = async (list, act) => {
+      const before = list.length;
+      act();
       await settle();
-      if (how === 'lost') out.check = calls.next.at(-1);
-      const [shown, state, lock] = then.split(', ');
-      assert.deepEqual(
-        [/\[(\w+)\]/.exec(page.box.textContent)?.[1], said(page) ?? state, page.isLocked() ? 'shut' : 'open'],
-        [shown, state, lock],
-        line,
-      );
-    }
+      return list[before] ?? null;
+    };
+    const faults = await faultsIn(order, {
+      read,
+      newest: () => calls.next.at(-1),
+      press(name) {
+        if (name === 'save' || name === 'second') return sentBy(calls.pressed, () => read().tap(name).click());
+        if (name === 'button') return sentBy(calls.pressed, () => pressIn(page.box, 'Not going'));
+        return sentBy(calls.next, () => saves.set((n) => n + 1));
+      },
+      async answer(one, name, how) {
+        if (how === 'refused') one.answer({ error: 'That bus has gone' }, 409);
+        else if (how === 'lost' || how === 'fails') one.fails();
+        else one.answer(compared(WITH_SKIP, name, how));
+        await settle();
+      },
+    });
+    assert.deepEqual(faults, []);
   });

@@ -41,6 +41,8 @@ const comeBack = async () => {
   setOnline(true);
   await refreshed();
 };
+const removal = (app) => app.signals().at(-1);
+const removes = () => tap($('#tab-now .remove-today'));
 const NOT_CHANGED = "Couldn't change buses. R2 at ~09:42 is selected.";
 const UNSURE = 'Not confirmed yet. Checking again when the times refresh.';
 const OFFLINE = "Offline · saved timesCan't change buses. R2 at ~09:42 is selected.";
@@ -205,6 +207,33 @@ test('a card asked for before the choice was lost does not settle it', async () 
   assert.match(pressed().textContent, /~09:50/);
 });
 
+test('a choice saved after the connection came back opens the buses at once', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await goOffline();
+  assert.match(saved(), /^Offline/);
+  setOnline(true);
+  dispatchEvent(new Event('online'));
+  await settle(20);
+  assert.match(saved(), /^Saved times/);
+  await steps(app)[0].answer(following(A));
+  assert.equal(app.next().at(-1).done, false, 'nothing else has come');
+  assert.equal(saved(), null);
+  assert.equal(isLocked(), false);
+  assert.match(pressed().textContent, /~09:50/);
+});
+
+test('a save that an answer to a later button overtook does not say the bus it shows was not chosen', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await removes();
+  await removal(app).answer(following(A));
+  await steps(app)[0].answer(CARD);
+  assert.equal(note(), null);
+  assert.match(pressed().textContent, /~09:50/);
+  assert.equal(isLocked(), false);
+});
+
 test('a card and a list asked for before a choice do not undo it when they land after', async () => {
   const app = await comparing();
   await refreshed();
@@ -356,9 +385,6 @@ test('a card asked for after a read-back that failed settles the choice', async 
     assert.equal(isLocked(), false);
   }
 });
-
-const removal = (app) => app.signals().at(-1);
-const removes = () => tap($('#tab-now .remove-today'));
 
 test('the reply to a button pressed before the choice was lost settles nothing and keeps the buses locked', async () => {
   const app = await comparing();
