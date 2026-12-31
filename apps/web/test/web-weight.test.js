@@ -6,7 +6,7 @@ import { PUBLIC, importsOf, read, web } from './_web.mjs';
 import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const MOST = {
-  '/app/': { files: 39, js: 266, css: 123 },
+  '/app/': { files: 39, js: 267, css: 123 },
   '/': { files: 18, js: 69, css: 28 },
   '/account/': { files: 26, js: 151, css: 66 },
 };
