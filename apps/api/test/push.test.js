@@ -1247,6 +1247,125 @@ test('a class that comes up because another device skipped the one before it sti
   assert.ok(starts(apple).includes('ef'.repeat(40)));
 });
 
+async function secondClassUnderWay({ wrap, onIdle = async () => {}, h = 11, min = 45 } = {}) {
+  const rider = await twoIphones({ wrap });
+  const { apple, call, cookie, register, phone, TRIPS, clock, alarm } = rider;
+  await call('/api/me/profile', { method: 'PUT', cookie, body: TWO_CLASSES });
+  await register(phone, { token: LIVE });
+  while (alarm() < at(11, 0)) {
+    clock(alarm());
+    await TRIPS.fireAlarms();
+  }
+  assert.deepEqual([stored(TRIPS).get('pushed').key, stored(TRIPS).get('pushed').phase], ['4:720:COM3', 'idle']);
+  await onIdle(rider);
+  apple.length = 0;
+  const wake = async (ms) => {
+    clock(ms);
+    stored(TRIPS).set('wakeAt', ms);
+    await TRIPS.fireAlarms();
+    return stored(TRIPS).get('pushed').phase;
+  };
+  const first = await wake(at(h, min));
+  return { ...rider, wake, first, second: `${sgtDate(Date.now())}/4:720:COM3` };
+}
+
+const mine = (apple) => starts(apple).filter((to) => to === 'ef'.repeat(40)).length;
+
+test('a class first seen under way still gets its one Live Activity with the app closed, without a second alert or a sound', async () => {
+  for (const [lang, title] of [
+    ['en', 'On your way'],
+    ['zh', '在路上'],
+  ]) {
+    const { apple, wake, first, second } = await secondClassUnderWay({
+      onIdle: ({ env }) => env.DB._db.prepare('UPDATE sessions SET push_lang = ?').run(lang),
+    });
+    assert.equal(first, 'heading', 'no wake saw it due');
+    const [start] = apple.filter((p) => p.url.endsWith('ef'.repeat(40)));
+    assert.equal(start.body.aps['content-state'].trip, second);
+    assert.equal(start.body.aps.alert.title, title);
+    assert.equal(start.body.aps.sound, undefined);
+    assert.deepEqual(
+      apple.filter((p) => p.url.endsWith('ab'.repeat(32))).map((p) => p.type),
+      ['background'],
+      'the Live Activity says it, so no alert says it again',
+    );
+    for (const ms of [at(11, 50), at(11, 55), at(12, 5)]) await wake(ms);
+    assert.equal(mine(apple), 1);
+  }
+});
+
+test('a class first seen from the bus, as another device left its plan, still gets its Live Activity', async () => {
+  const iso = (ms) => new Date(ms).toISOString();
+  const { apple, first } = await secondClassUnderWay({
+    min: 20,
+    onIdle: async ({ next, mac, TRIPS, clock }) => {
+      clock(at(11, 19));
+      await next(mac);
+      const day = stored(TRIPS).get('day');
+      const bus = { svc: 'D2', stop: 'UTown', stopCode: 'UTOWN', off: 'COM3', alightCode: 'COM3', rideS: 720 };
+      const plan = { ...bus, board: iso(at(11, 15)), arrive: iso(at(11, 27)), estimated: false, located: true, seen: true };
+      stored(TRIPS).set('day', { ...day, plans: { ...day.plans, '4:720:COM3': plan } });
+    },
+  });
+  assert.equal(first, 'riding');
+  const [start] = apple.filter((p) => p.url.endsWith('ef'.repeat(40)));
+  assert.deepEqual(
+    [start.body.aps['content-state'].phase, start.body.aps.alert.title, start.body.aps.sound],
+    ['riding', 'On the bus', undefined],
+  );
+});
+
+test('a class first seen under way is not started on an iPhone that ended it', async () => {
+  const { apple } = await secondClassUnderWay({ onIdle: ({ end }) => end(`${sgtDate(Date.now())}/4:720:COM3`) });
+  assert.equal(mine(apple), 0);
+  assert.equal(starts(apple).length, 1, 'the other iPhone still gets it');
+});
+
+test('a class that was due gets no second start once it is under way', async () => {
+  const { apple, wake, first } = await secondClassUnderWay({ min: 40 });
+  assert.equal(first, 'due');
+  for (const ms of [at(11, 45), at(11, 50), at(11, 55), at(12, 5)]) await wake(ms);
+  assert.equal(mine(apple), 1);
+});
+
+test('a start refused while a class was due is tried once at each later wake until it goes, and never again', async () => {
+  let isDown = true;
+  let tries = 0;
+  const wrap = (f) => async (input, init) => {
+    if (String(typeof input === 'string' ? input : input.url).endsWith('ef'.repeat(40))) {
+      tries++;
+      if (isDown) return Response.json({ reason: 'BadExpirationDate' }, { status: 400 });
+    }
+    return f(input, init);
+  };
+  const { apple, wake, first } = await secondClassUnderWay({ wrap, min: 40 });
+  assert.equal(first, 'due');
+  apple.length = 0;
+  assert.equal(await wake(at(11, 45)), 'heading');
+  assert.equal(tries, 2);
+  assert.ok(
+    apple.some((p) => p.type === 'alert' && p.url.endsWith('ab'.repeat(32))),
+    'with no Live Activity to say it, the alert does',
+  );
+  isDown = false;
+  for (const ms of [at(11, 50), at(11, 55), at(12, 5)]) await wake(ms);
+  assert.equal(tries, 3);
+  assert.equal(mine(apple), 1);
+});
+
+test('a class another device was first to find under way is started at the next wake', async () => {
+  const { apple, wake, TRIPS } = await secondClassUnderWay({
+    onIdle: async ({ TRIPS, clock }) => {
+      clock(at(11, 44));
+      await tripUpdate(TRIPS, { pushed: { key: '4:720:COM3', phase: 'heading', at: at(11, 44) } });
+    },
+  });
+  assert.equal(stored(TRIPS).get('pushed').phase, 'heading');
+  assert.ok(!apple.some((p) => p.type === 'alert'), 'the change itself was already told');
+  await wake(at(11, 50));
+  assert.equal(mine(apple), 1);
+});
+
 test('a next class ended ahead of time is not started when the Live Activity before it ends', async () => {
   const { live } = await twoClassDay({
     onWake: async ({ end }, { key, phase }) => {

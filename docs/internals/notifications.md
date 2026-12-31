@@ -184,17 +184,21 @@ alighting point, times, freshness, lateness and whether the bus has
 gone. Review the fixture diff after intentional changes and run the
 [APNs tests](../../apps/api/test/apns.test.js) and phone tests together.
 
-1. At due or missed, a phone with a start token and no running activity
-   can get a start in its own language. Use `TripAttributes`, a trip
-   identifier, the initial state and Apple's required alert. It sounds
-   if the phone's leave alerts and the trip's reminders are both on.
+1. From due until arrival, a phone with a start token and no running
+   activity can get a start in its own language. That is usually at due,
+   but a live bus can be earlier than the timetable said, and the first
+   wake may then find the rider already on the way. Use `TripAttributes`,
+   a trip identifier, the initial state and Apple's required alert. At
+   due or missed it sounds if the phone's leave alerts and the trip's
+   reminders are both on. Later it is silent and replaces the passive
+   alert.
    `input-push-token: 1` asks iOS 18 for the new update token.
 2. Record sessions started or already running for this trip. Ending
    an activity on one phone must not bring it back at the next wake
    or prevent another phone starting. The phone also registers every trip
    it `ended`, since a rider can end one before any wake has seen it.
    Each list replaces that phone's last one, so an empty list clears it.
-   Retry failed starts alone while still due or missed.
+   Retry failed starts alone at the trip's later wakes.
 3. Deliver updates to the activity token with the live activity topic.
    Timestamps order them. Use priority 10 for the alarm's phase
    changes and 5 otherwise. The card supplies the stale date.

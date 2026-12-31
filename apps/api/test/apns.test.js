@@ -858,6 +858,6 @@ test('a Live Activity started by push makes a sound, first try and retry alike',
   const first = started();
   assert.deepEqual([first.event, first.sound], ['start', 'default']);
   assert.ok(first.alert.title, 'Apple still wants the words');
-  await retryLiveStart(env, 'u1', { answer: due, lang: 'en', startedFor: new Set() }, NOW);
+  await retryLiveStart(env, 'u1', { answer: due, urgent: true, lang: 'en', startedFor: new Set() }, NOW);
   assert.equal(started().sound, 'default', 'the retry');
 });

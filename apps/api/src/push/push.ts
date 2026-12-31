@@ -153,7 +153,7 @@ export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: n
             return a ? { state: liveActivityState(a), event: ending ? 'end' : 'update', urgent: Boolean(nudge.phaseChanged) } : null;
           }
         : null,
-      start: answer && nudge.startLive && !ending ? startFrom(worded, nowMs) : null,
+      start: answer && nudge.startLive && !ending ? startFrom(worded, nudge.urgent, nowMs) : null,
       startedFor: nudge.startedFor,
       urgent: nudge.urgent,
       collapse: 'card',
@@ -164,17 +164,22 @@ export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: n
   );
 }
 
-function startFrom(worded: Wordings['worded'], nowMs: number): NonNullable<Delivery['start']> {
+function startFrom(worded: Wordings['worded'], urgent: boolean, nowMs: number): NonNullable<Delivery['start']> {
   return (w, alerts) => {
     const a = worded(w);
-    return a ? liveStartPush(liveActivityState(a), liveActivityTrip(a), cardWords(a.card), alerts, Math.floor(nowMs / 1000)) : null;
+    return a
+      ? liveStartPush(liveActivityState(a), liveActivityTrip(a), cardWords(a.card), alerts && urgent, Math.floor(nowMs / 1000))
+      : null;
   };
 }
 
 export async function retryLiveStart(
   env: Env,
   userId: string,
-  nudge: Pick<Nudge, 'lang' | 'answerIn' | 'clockChosen'> & { answer: MeAnswer & { card: Card }; startedFor: ReadonlySet<string> },
+  nudge: Pick<Nudge, 'urgent' | 'lang' | 'answerIn' | 'clockChosen'> & {
+    answer: MeAnswer & { card: Card };
+    startedFor: ReadonlySet<string>;
+  },
   nowMs: number,
 ): Promise<Delivered> {
   const { worded, prepare } = wordings(nudge.answer, nudge);
@@ -185,10 +190,10 @@ export async function retryLiveStart(
       web: null,
       fcm: {},
       prepare,
-      start: startFrom(worded, nowMs),
+      start: startFrom(worded, nudge.urgent, nowMs),
       startedFor: nudge.startedFor,
       onlyStart: true,
-      urgent: true,
+      urgent: nudge.urgent,
       collapse: 'card',
       ttlS: 600,
     },
@@ -361,11 +366,23 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
       const iphone = looksApns(token);
       const live =
         r.live_token && !msg.onlyStart ? (msg.live?.(wordingOf(r), r.live_token, iphone && r.start_token !== null) ?? null) : null;
+      const start =
+        !msg.onlyLive && !r.live_token && r.start_token && iphone && !msg.startedFor?.has(r.token_hash)
+          ? (msg.start?.(wordingOf(r), r.push_alerts !== 0) ?? null)
+          : null;
+      let isStarted = false;
+      if (start && r.start_token) {
+        const res = await toStartToken(env, apns, r.start_token, start, nowMs);
+        isStarted = res === 'sent';
+        if (isStarted) (out.started ??= []).push(r.token_hash);
+        else if (res === 'failed') out.startFailed = (out.startFailed ?? 0) + 1;
+        await count(res, () => forgetStart(r.token_hash));
+      }
       if (!msg.onlyLive && !msg.onlyStart && token) {
         const res = token.startsWith(WEB_PREFIX)
           ? await toBrowser(env, token, msg, nowMs)
           : iphone
-            ? await toIphone(env, apns, token, wordingOf(r), live !== null, r.push_alerts !== 0, msg, nowMs)
+            ? await toIphone(env, apns, token, wordingOf(r), live !== null || isStarted, r.push_alerts !== 0, msg, nowMs)
             : a
               ? await toAndroid(env, a, fcm, token, msg, nowMs)
               : 'skip';
@@ -375,16 +392,6 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
         const res = await toLiveActivity(env, apns, r.live_token, live, nowMs);
         await count(res, () => forgetLive(r.token_hash, r.live_token!));
         if (res === 'sent' && live.event === 'end') await forgetLive(r.token_hash, r.live_token!);
-      }
-      const start =
-        !msg.onlyLive && !r.live_token && r.start_token && iphone && !msg.startedFor?.has(r.token_hash)
-          ? (msg.start?.(wordingOf(r), r.push_alerts !== 0) ?? null)
-          : null;
-      if (start && r.start_token) {
-        const res = await toStartToken(env, apns, r.start_token, start, nowMs);
-        if (res === 'sent') (out.started ??= []).push(r.token_hash);
-        else if (res === 'failed') out.startFailed = (out.startFailed ?? 0) + 1;
-        await count(res, () => forgetStart(r.token_hash));
       }
     } catch (err) {
       console.error('push failed', err instanceof Error ? err.message : typeof err);

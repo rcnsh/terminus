@@ -1,6 +1,7 @@
 import { loadCalendar } from '../timetable/calendarsync.ts';
 import type { Env } from '../types.ts';
 import {
+  type Phase,
   type Plan,
   type DayRecord,
   type EndedOn,
@@ -30,6 +31,7 @@ export const MAX_DAY_PLANS = 40;
 export const MAX_DAY_REVS = 64;
 export const MAX_ENDED_SESSIONS = 16;
 
+const LIVE_PHASES: ReadonlySet<string> = new Set<Phase>(['due', 'heading', 'waiting', 'riding', 'missed']);
 const MIN_WAKE_GAP_MS = 30_000;
 const MAX_RETRY_GAP_MS = 8 * 60_000;
 const ROW_TIMEOUT_MS = 1_000;
@@ -379,7 +381,7 @@ export class Trip {
           key: card.key,
           sessions: [...new Set([...(shown?.sessions ?? []), ...showing])],
           tokens: [...new Set([...(shown?.tokens ?? []), ...running.keys()])],
-          ...(shown?.retry ? { retry: true } : {}),
+          ...(shown && !shown.retry ? {} : { retry: true }),
         }
       : last?.started;
     const now: Pushed = {
@@ -398,19 +400,19 @@ export class Trip {
       (last ? last.key !== now.key || last.phase !== now.phase || Boolean(last.gone) !== Boolean(now.gone) : now.phase !== 'idle');
     const { answerIn, clockChosen } = card;
     let unsent = false;
-    if (!changed && last && now.started?.retry && (now.phase === 'due' || now.phase === 'missed') && apnsEnabled(env)) {
+    const urgent = now.phase === 'due' || now.phase === 'missed';
+    const startLive = LIVE_PHASES.has(now.phase) && apnsEnabled(env) && card.key !== null;
+    if (!changed && last && now.started?.retry && startLive) {
       const out = await retryLiveStart(
         env,
         userId,
-        { answer: card.answer, lang, answerIn, clockChosen, startedFor: await this.shownOrEnded(live.trip, now.started) },
+        { answer: card.answer, urgent, lang, answerIn, clockChosen, startedFor: await this.shownOrEnded(live.trip, now.started) },
         nowMs,
       );
       now.started = withStarts(now.started, out);
       await note({ ...last, started: now.started }, out.started?.length || out.startFailed ? 'nudge' : 'live');
     }
     if (changed) {
-      const urgent = now.phase === 'due' || now.phase === 'missed';
-      const startLive = urgent && apnsEnabled(env) && card.key !== null;
       const isNextTrip = now.phase === 'idle' && card.key !== null && last?.started?.key === last?.key && last?.key !== card.key;
       const seen = (last?.started?.tokens ?? []).flatMap((tag) => running.get(tag) ?? []);
       const before =
