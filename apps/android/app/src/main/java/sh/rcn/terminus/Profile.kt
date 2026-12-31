@@ -31,7 +31,10 @@ data class Limits(
     }
 }
 
-data class Unplaced(val module: String, val venue: String, val day: Int, val arriveByMin: Int, val endMin: Int?, val offCampus: Boolean)
+data class Unplaced(val module: String, val venue: String, val day: Int, val arriveByMin: Int, val endMin: Int?, val offCampus: Boolean) {
+    val lesson
+        get() = Lesson(module, venue, day, arriveByMin, endMin)
+}
 
 private fun JSONArray.unplaced(i: Int, skipped: Boolean): Unplaced? {
     val u = getJSONObject(i)

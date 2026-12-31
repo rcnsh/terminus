@@ -124,7 +124,7 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
   color: var(--muted);
   margin: 0 0 8px;
 }
-.today-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.today-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; container: today / inline-size; }
 .today-item { display: grid; grid-template-columns: 5.5em 1fr auto; gap: 8px; align-items: baseline; }
 .today-item .at { font-variant-numeric: tabular-nums; color: var(--ink); }
 .today-item .what { display: grid; gap: 2px; min-width: 0; }
@@ -139,7 +139,9 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
 .remove-today { background: none; border: 0; color: var(--muted); font: inherit; font-size: 1.1rem; line-height: 1; padding: 6px 10px; margin: -6px -10px -6px 0; border-radius: 8px; cursor: pointer; }
 .remove-today:hover { color: var(--bad); }
 .today-item.removed, .today-item.removed .at { color: var(--muted); }
+.today-item .choose-today { padding: 6px 8px; margin: -6px -8px -6px 0; color: var(--accent); font-weight: 600; }
 .today-item .undo-today { padding: 6px 8px; margin: -6px -8px -6px 0; color: var(--accent); font-weight: 600; }
+@container today (max-width: 16rem) { .today-item .choose-today { grid-column: 2; justify-self: start; margin: -6px 0 0 -8px; text-align: left; } }
 
 body.on-buses > .nav { display: none; }
 .buses-tab { max-width: 560px; padding-bottom: 32px; }
@@ -581,7 +583,7 @@ body.sky-night .celestial .night-sky { display: block; }
 .sky-head .night-sky .moon { top: 6px; right: 30px; width: var(--moon); height: var(--moon);
   -webkit-mask: radial-gradient(44.6% 44.6% at 76% 28%, transparent 97%, #000 100%); mask: radial-gradient(44.6% 44.6% at 76% 28%, transparent 97%, #000 100%); }
 .day-done.open .done-panel { --room: 72px; --moon: 44px; overflow: visible; padding: calc(var(--room) + var(--stretch, 0px)) 0 0; border-radius: 0; background: none; }
-.day-done.open .done-label { font-size: 2.9rem; letter-spacing: -0.03em; }
+.day-done.open .done-label { font-size: min(2.9rem, 15vw); letter-spacing: -0.03em; }
 .horizon { width: calc(2 * var(--half)); height: 115px; margin: 10px calc(50% - var(--half)) 0; }
 body.sky-dawn .horizon .sun.dawn, body.sky-golden .horizon .sun.golden, body.sky-dusk .horizon .sun.dusk { display: inline; }
 .horizon.low .sun { display: none !important; }

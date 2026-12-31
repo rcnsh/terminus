@@ -135,9 +135,24 @@ class AnswerTest {
     fun aDayWithoutClassesIsFreeWithNoBus() {
         val a = golden("free")
         assertTrue(a.isFree)
-        assertEquals("No classes today", a.label)
+        assertEquals("No campus trips today", a.label)
         assertNull(a.departsAtMs)
-        assertEquals("No classes", a.card!!.glance)
+        assertEquals("No trips", a.card!!.glance)
+        assertNull(a.card.choose)
+    }
+
+    @Test
+    fun aClassWithNoStopComesWithTheChoiceToOpen() {
+        val lesson = Lesson("HSI1000", "E-Hybrid_B", 4, 660, 780)
+        val a = golden("needs-stop")
+        assertTrue(a.isFree)
+        assertEquals(listOf("Thu · 11:00", "HSI1000 needs a stop"), listOf(a.card!!.heading, a.label))
+        assertEquals(ChooseStop("Choose a stop", lesson), a.card.choose)
+        assertEquals(ChooseStop("选择车站", lesson), golden("zh/needs-stop").card!!.choose)
+        val row = DayPlan.parse(goldenJson("day-needs-stop")).items.single { it.kind == "lesson" }
+        assertEquals(listOf("HSI1000", "Needs a stop", "later"), listOf(row.title, row.line, row.status))
+        assertEquals(lesson, row.choose?.lesson)
+        assertFalse(row.removable)
     }
 
     @Test

@@ -125,8 +125,11 @@ struct CardHead: View {
                 Text(lines.big).font(.title3.weight(.bold))
                 if let how = lines.how { Text(how).font(.footnote) }
             case .dayDone(let a):
+                if a.card?.choose != nil, let head = a.card?.heading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
                 Text(a.label).font(.title2.weight(.heavy)).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("now.label")
-                if let sub = a.doneSub { Text(sub).font(.footnote).foregroundStyle(inks.muted) }
+                if let sub = a.card?.choose == nil ? a.doneSub : L("Choose a stop on your iPhone.") {
+                    Text(sub).font(.footnote).foregroundStyle(inks.muted)
+                }
             case .journey(let a, let j):
                 Lead(answer: a, now: now)
                 Text(j.title).font(.footnote).foregroundStyle(inks.muted)

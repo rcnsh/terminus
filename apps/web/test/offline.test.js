@@ -18,6 +18,15 @@ test('offline: the day plan gives the next thing at each moment', () => {
   }
 });
 
+test('offline: a class with no stop is shown only once no trip is left, until it ends', () => {
+  const noStop = JSON.parse(fs.readFileSync(new URL(spec.needsStop.day, FIXTURES), 'utf8'));
+  for (const c of spec.needsStop.cases) {
+    const items = noStop.items.filter((i) => !c.without?.includes(i.key));
+    const got = offlineNext({ ...noStop, items }, Date.parse(c.at));
+    assert.deepEqual(got && [got.item.key, got.step], c.key && [c.key, c.step], c.at);
+  }
+});
+
 test('offline: what was done or taken off when the plan was fetched stays that way', () => {
   const at = Date.parse('2026-08-27T01:00:00Z');
   const first = day.items[0];

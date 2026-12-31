@@ -4,7 +4,7 @@ enum OfflineDay {
     static let classGrace: TimeInterval = 15 * 60
     static let homeFor: TimeInterval = 60 * 60
 
-    enum Step: String { case leaveBy, leaveNow, onBus, noLeave, home }
+    enum Step: String { case leaveBy, leaveNow, onBus, noLeave, home, lesson }
 
     struct Pick {
         let item: DayPlan.Item
@@ -21,6 +21,7 @@ enum OfflineDay {
 
     static func next(_ day: DayPlan?, now: Date) -> Pick? {
         guard let day, day.date == sgtDate(now) else { return nil }
+        var lesson: Pick?
         for item in day.items where item.status != "done" && item.status != "skipped" {
             guard let starts = item.starts else { continue }
             if item.kind == "class" {
@@ -29,9 +30,10 @@ enum OfflineDay {
             }
             let end = item.endsAt.flatMap(parseISODate) ?? starts.addingTimeInterval(homeFor)
             if now >= end { continue }
-            return Pick(item: item, step: .home)
+            if item.kind != "lesson" { return Pick(item: item, step: .home) }
+            lesson = lesson ?? Pick(item: item, step: .lesson)
         }
-        return nil
+        return lesson
     }
 
     private static func offAt(_ item: DayPlan.Item, starts: Date) -> Date? {
@@ -68,8 +70,8 @@ enum OfflineDay {
         let item = p.item
         let starts = item.starts.map(campusTime) ?? ""
         if p.step == .home { return Lines(head: starts, big: item.title, how: nil) }
-        if p.step == .onBus || p.step == .noLeave {
-            return Lines(head: L("starts %@", starts), big: item.title, how: p.step == .onBus ? item.line : nil)
+        if p.step == .onBus || p.step == .noLeave || p.step == .lesson {
+            return Lines(head: L("starts %@", starts), big: item.title, how: p.step == .noLeave ? nil : item.line)
         }
         let at = item.leave.flatMap { parseISODate($0.at) }
         let big = p.step == .leaveBy && at != nil ? L("Leave by %@", L("~%@", campusTime(at!))) : L("Leave now")

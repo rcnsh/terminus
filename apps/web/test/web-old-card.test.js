@@ -92,8 +92,8 @@ for (const [name, title, points] of [
   ['change-riding', 'On the R2', 3],
   ['arrived', "You're here", 3],
   ['home', "You're home", 3],
-  ['free', 'No classes today', 3],
-  ['skipped-undo', 'No more classes today', 3],
+  ['free', 'No campus trips today', 3],
+  ['skipped-undo', 'No more campus trips today', 3],
   ['rest', 'Day starts 10:00', 3],
 ])
   test(`an old card reads as old whatever it was, kept from before or aged on an open page: ${name}`, async () => {
@@ -296,8 +296,8 @@ test('the plan standing in for the card moves on by itself, and asks for nothing
     [76, /CS2030.*Leave by/, /GEA1000/],
     [161, /CS2030.*Leave now/, /Leave by/],
     [196, /Home/, /CS2030/],
-    [309, /Home/, /No more classes/],
-    [311, /No more classes today/, /Home/],
+    [309, /Home/, /No more campus trips/],
+    [311, /No more campus trips today/, /Home/],
   ]) {
     await pass(minutes(min - gone));
     gone = min;

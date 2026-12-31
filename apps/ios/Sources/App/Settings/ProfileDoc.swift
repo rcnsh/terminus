@@ -160,6 +160,11 @@ struct ProfileDoc: @unchecked Sendable {
         json["unresolved"] = rows
     }
 
+    mutating func place(_ lesson: Lesson, at stop: String) {
+        guard let row = unplaced.first(where: { $0.lesson == lesson }) else { return refused.formUnion(.classChanged) }
+        resolve(row, to: stop)
+    }
+
     var classes: [ClassEntry] {
         let all =
             trips.enumerated().map { ClassEntry(imported: true, index: $0.offset, trip: $0.element) }
@@ -379,6 +384,7 @@ struct Unplaced: Hashable, Identifiable, Sendable {
     let endMin: Int?
     let offCampus: Bool
     var id: Self { self }
+    var lesson: Lesson { Lesson(module: module, venue: venue, day: day, arriveByMin: arriveByMin, endMin: endMin) }
 
     init?(_ row: [String: Any], skipped: Bool = false) {
         guard (row["skipped"] as? Bool ?? false) == skipped, let module = row["module"] as? String, let venue = row["venue"] as? String,
