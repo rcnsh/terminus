@@ -278,8 +278,8 @@ const nextOf = (...rows) => {
     'the order is as it was',
   );
   assert.deepEqual(
-    marked.map(({ next: _, ...r }) => r),
-    rows,
+    marked,
+    rows.map((r, i) => (marked[i].next ? { ...r, next: true } : r)),
     'and nothing else changes',
   );
   return marked.filter((r) => r.next).map((r) => r.svc);
