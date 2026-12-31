@@ -7,10 +7,11 @@ import XCTest
     private let keys = ["push.apns", "push.live", "push.start", "push.sent", "push.sentAt", "push.for", EndedTrips.key] + RunningTrips.keys
     private var before: [String: Any] = [:]
     private var live = false
-    private let evening = OfflineDay.sgtDate(ServerClock.now) + "/home:evening"
+    private let evening = "2026-08-26/home:evening"
 
     override func setUp() async throws {
         try XCTSkipUnless(LiveTrip.supported && LiveTrip.allowed)
+        setClock("2026-08-26T20:31:00+08:00")
         live = TripPrefs.liveActivity
         await FakeServer.signIn()
         for k in keys {
@@ -26,14 +27,17 @@ import XCTest
 
     override func tearDown() async throws {
         await FakeServer.signOut()
+        ServerClock.assume(skew: 0)
         TripPrefs.liveActivity = live
         for k in keys { d.removeObject(forKey: k) }
         for (k, v) in before { d.set(v, forKey: k) }
     }
 
+    private func setClock(_ time: String) { ServerClock.assume(skew: parseISODate(time)!.timeIntervalSinceNow) }
+
     private func plan(_ name: String, placed: Bool, acc: Double = 10) async throws {
         let body = try String(contentsOf: fixtures.appendingPathComponent("answers/\(name).json"), encoding: .utf8)
-        FakeServer.reply(FakeServer.next, .init(body: body.replacingOccurrences(of: "2026-08-26/home:evening", with: evening)))
+        FakeServer.reply(FakeServer.next, .init(body: body))
         let at = placed ? (1.292, 103.772) : nil
         let answer = try await Api(token: "test-token").next(.plan, lat: at?.0, lon: at?.1, acc: at.map { _ in acc })
         await LiveTrip.update(answer)
@@ -94,6 +98,17 @@ import XCTest
         XCTAssertEqual(RunningTrips.load(), ["swiped": evening])
         try await plan("evening-home", placed: true)
         XCTAssertTrue(EndedTrips.has(evening))
+        XCTAssertEqual(told().count, 1)
+    }
+
+    func testAfterMidnightAClassThatNeedsAStopStillLeavesTheTripHomeUndecided() async throws {
+        setClock("2026-08-27T00:30:00+08:00")
+        for placed in [false, true] {
+            try await plan("needs-stop", placed: placed)
+            XCTAssertEqual(RunningTrips.load(), ["swiped": evening], "the trip home keeps the evening's date until the morning")
+        }
+        try await plan("evening-home", placed: true)
+        XCTAssertEqual(EndedTrips.all().keys.sorted(), [evening])
         XCTAssertEqual(told().count, 1)
     }
 }

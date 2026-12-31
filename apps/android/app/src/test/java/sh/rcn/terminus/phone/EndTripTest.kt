@@ -1,6 +1,10 @@
 package sh.rcn.terminus.phone
 
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +21,7 @@ class EndTripTest {
         get() = ServerClock.now()
 
     init {
+        setClock(Instant.parse("2026-08-27T01:00:00Z"))
         Net.install()
         forgetStatics()
         store.pairWith("A")
@@ -24,7 +29,12 @@ class EndTripTest {
         store.leaveAlerts = true
     }
 
-    private fun iso(ms: Long) = java.time.Instant.ofEpochMilli(ms).toString()
+    @After fun realClock() = setClock(Instant.now())
+
+    private fun setClock(at: Instant) =
+        ServerClock.observe(DateTimeFormatter.RFC_1123_DATE_TIME.format(at.atOffset(ZoneOffset.UTC)), System.currentTimeMillis())
+
+    private fun iso(ms: Long) = Instant.ofEpochMilli(ms).toString()
 
     private fun trip(id: String?, phase: String = "heading", change: JSONObject.() -> Unit = {}): JSONObject =
         goldenJson("class-bus").apply {

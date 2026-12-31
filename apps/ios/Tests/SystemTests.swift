@@ -312,11 +312,13 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     for time in ["2026-08-26T23:30", "2026-08-27T00:30", "2026-08-27T05:30"] {
         #expect(try left("rest", time) == gone, "the trip home is the same one until the morning")
         #expect(try left(nil, time) == gone)
+        #expect(try left("needs-stop", time) == gone)
     }
     #expect(try left("free", "2026-08-26T12:00") == gone)
     #expect(try left("free", "2026-08-27T09:00") == [:], "the next day has begun")
     #expect(try left("rest", "2026-08-27T20:00") == [:])
     #expect(try left(nil, "2026-08-27T20:00") == [:])
+    #expect(try left("needs-stop", "2026-08-27T12:30") == [:])
 }
 
 @MainActor @Test func anAppUpdateOrARestartIsNoDismissal() {

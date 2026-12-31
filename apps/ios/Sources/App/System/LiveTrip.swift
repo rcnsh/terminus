@@ -128,7 +128,7 @@ import UIKit
     ) -> (dismissed: String?, unsettled: [String: String]) {
         if let trip = plan?.card?.tripId { return (gone.values.contains(trip) ? trip : nil, [:]) }
         if let plan, plan.placed, plan.card?.choose == nil { return (nil, [:]) }
-        let isNight = plan.map { $0.mode == "rest" } ?? true
+        let isNight = plan.map { $0.mode == "rest" || $0.card?.choose != nil } ?? true
         let day = OfflineDay.sgtDate(isNight ? now.addingTimeInterval(-nightS) : now)
         return (nil, gone.filter { $0.value >= day })
     }
