@@ -339,6 +339,58 @@ test('with no class today, a favourite or a stop stays on the bus stepped to', a
   }
 });
 
+test('a trip keeps its id through a changed bus and every phase, and the same class a week later has another', async () => {
+  const { phone, next, step, signal, clock } = await setup();
+  const a = await next(phone);
+  const { tripId } = a.card;
+  assert.equal(tripId, `2026-08-27/${FIRST}`);
+  await step(phone, FIRST, a.card.step.later, 'later');
+  const later = await next(phone);
+  assert.equal(later.card.step.moved, true);
+  assert.equal(later.card.tripId, tripId);
+  clock(ms(later.leave.at) + 1_000);
+  const heading = await next(phone);
+  assert.deepEqual([heading.card.phase, heading.card.tripId], ['heading', tripId]);
+  const { svc, stopCode, board } = heading.leave;
+  clock(ms(board) + 240_000);
+  const riding = await next(phone, onRideQuery(svc, stopCode, 'UTOWN', rideLength(svc, stopCode, 'UTOWN') - 300));
+  assert.deepEqual([riding.card.phase, riding.card.actions, riding.card.tripId], ['riding', [], tripId]);
+  await signal(phone, { kind: 'skipped', trip: FIRST });
+  assert.equal((await next(phone)).card.tripId, null, 'no trip left');
+  clock(FROZEN_NOW + 7 * 86_400_000);
+  assert.equal((await next(phone)).card.tripId, `2026-09-03/${FIRST}`);
+});
+
+test('a trip home across midnight keeps its id until the morning, planned or asked for, and the next evening has another', async () => {
+  const { phone, next, clock } = await setup({ ...PROFILE, manual: [] });
+  const ids = [];
+  for (const at of ['2026-08-27T15:58:00Z', '2026-08-27T16:02:00Z', '2026-08-27T20:00:00Z', '2026-08-28T13:00:00Z']) {
+    clock(Date.parse(at));
+    const answers = [await next(phone, '?lat=1.292&lon=103.772'), await next(phone, '?lat=1.292&lon=103.772&place=_home')];
+    ids.push(answers.map((a) => a.card.tripId));
+  }
+  const evening = ['2026-08-27/home:evening', '2026-08-27/place:_home'];
+  assert.deepEqual(ids, [evening, evening, evening, ['2026-08-28/home:evening', '2026-08-28/place:_home']]);
+});
+
+test('a class that needs a stop has no trip, and the trip home keeps its id either side of it', async () => {
+  const lesson = { module: 'GEA1000', venue: 'E-Hybrid_B', day: THU, arriveByMin: 1200, endMin: 1260 };
+  const { phone, next, clock } = await setup({ ...PROFILE, manual: [], unresolved: [lesson] });
+  const seen = [];
+  for (const at of ['18:10', '18:40', '20:30', '21:05']) {
+    clock(ms(`2026-08-27T${at}:00+08:00`));
+    const [here, nowhere, home] = await Promise.all(
+      ['?lat=1.292&lon=103.772', '', '?lat=1.292&lon=103.772&place=_home'].map((q) => next(phone, q)),
+    );
+    assert.equal(nowhere.card.tripId, null, 'the trip home needs a position');
+    assert.equal(home.card.tripId, '2026-08-27/place:_home');
+    seen.push([here.card.tripId, here.card.choose ? here.card.phase : 'trip']);
+  }
+  const home = ['2026-08-27/home:evening', 'trip'];
+  const needsStop = [null, 'idle'];
+  assert.deepEqual(seen, [home, needsStop, needsStop, home]);
+});
+
 test('with no class today, the evening trip home stays on the bus stepped to', async () => {
   const { phone, next, step, clock } = await setup({ ...PROFILE, manual: [] });
   clock(Date.parse('2026-08-27T13:00:00Z'));

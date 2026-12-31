@@ -361,7 +361,7 @@
     <string name="try_again">重试</string>
     <string name="tuesday">星期二</string>
     <string name="tuesday_short">周二</string>
-    <string name="turn_off">关闭</string>
+    <string name="end_trip_update">结束本次行程更新</string>
     <string name="turn_on_location">请打开定位，或设置家附近的车站</string>
     <string name="last_things">要开启这些吗？</string>
     <string name="undo">撤销</string>

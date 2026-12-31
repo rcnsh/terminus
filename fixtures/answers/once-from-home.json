@@ -159,6 +159,7 @@
     "catchLine": "Catch the 11:55 R2 at PGP, off at Opp HSSML · arrive 11:59, just in time",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:720:COM3",
     "phase": "heading",
     "phaseText": "On your way",
     "glance": "R2 11:55",

@@ -177,6 +177,20 @@ private fun List<Said>.unknownTo(number: Int, day: String?): List<Said> {
     return filter { it in left || (!it.off && skips.any { skip -> skip.date == it.date && skip.place < it.place }) }
 }
 
+private const val ENDED_FOR_MS = 24 * 60 * 60_000L
+
+internal fun SharedPreferences.endedTrips(now: Long): Map<String, Long> =
+    getString(Store.KEY_ENDED, null)
+        ?.let { runCatching { JSONObject(it) }.getOrNull() }
+        ?.let { kept -> kept.keys().asSequence().associateWith { kept.optLong(it) } }
+        ?.filterValues { now - it < ENDED_FOR_MS }
+        .orEmpty()
+
+internal fun SharedPreferences.endTrip(tripId: String, now: Long) {
+    val kept = endedTrips(now) + (tripId to now)
+    edit(commit = true) { putString(Store.KEY_ENDED, JSONObject(kept).toString()) }
+}
+
 internal fun SharedPreferences.forgetSession(then: SharedPreferences.Editor.() -> Unit = {}) {
     val texts = Store.OUTLASTS_SESSION + all.keys.filter { it.startsWith(Store.KEY_TOKEN_AT) || it.startsWith(Store.KEY_LOGOUT) }
     val keep = texts.associateWith { getString(it, null) }
@@ -530,6 +544,13 @@ class Store(context: Context) {
         get() = prefs.getBoolean(KEY_LIVE, false)
         set(value) = prefs.edit { putBoolean(KEY_LIVE, value) }
 
+    fun endTrip(tripId: String, now: Long = ServerClock.now()) = synchronized(Store) { prefs.endTrip(tripId, now) }
+
+    fun hasEnded(answer: NextAnswer?, now: Long = ServerClock.now()): Boolean =
+        answer?.card?.tripId?.let { it in prefs.endedTrips(now) } == true
+
+    fun forgetEnded() = synchronized(Store) { prefs.edit { remove(KEY_ENDED) } }
+
     var needsSetup: Boolean
         get() = prefs.getBoolean(KEY_NEEDS_SETUP, false)
         set(value) =
@@ -738,6 +759,7 @@ class Store(context: Context) {
         private const val KEY_PUSH_FOR = "push-for"
         private const val KEY_PUSH_HEARD = "push-heard-at"
         private const val KEY_REFRESH_FAILS = "refresh-failures"
+        internal const val KEY_ENDED = "live-ended"
         private const val KEY_LIVE_WAKE_OWED = "live-wake-owed"
         private const val KEY_REFRESH_ALARM = "refresh-alarm-at"
         private const val KEY_ASKED = "answer-asked"
