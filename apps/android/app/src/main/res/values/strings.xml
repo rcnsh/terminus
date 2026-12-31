@@ -64,6 +64,7 @@
     <string name="nearby_next_buses">Next buses · %1$s</string>
     <string name="nearby_first">First bus</string>
     <string name="nearby_first_tomorrow">First bus tomorrow</string>
+    <string name="nearby_tomorrow">Tomorrow</string>
     <string name="nearby_first_on">First bus %1$s</string>
     <string name="nearby_first_spoken">No buses now. First buses: %1$s</string>
     <string name="nearby_page_next">More buses</string>

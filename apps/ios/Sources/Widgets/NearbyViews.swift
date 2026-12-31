@@ -87,10 +87,17 @@ private struct NearbySky: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if beside != nil {
                         HStack(spacing: 6) {
-                            Text(verbatim: v.title).font(.system(size: 17, weight: .bold)).foregroundStyle(sky.ink).lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .standInHidden()
-                            HeadWords(v: v, inks: sky, walk: false).standInHidden()
+                            if let from = v.origin.label, v.warning == nil, v.error != WidgetFace.updating {
+                                ViewThatFits(in: .horizontal) {
+                                    headline(v.title, sky) { PlaceWords(v: v, inks: sky, now: true, place: from).fixedSize() }
+                                    headline(v.title, sky) { PlaceWords(v: v, inks: sky, now: false, place: from).fixedSize() }
+                                    headline(v.shortTitle, sky) { PlaceWords(v: v, inks: sky, now: true, place: from).fixedSize() }
+                                    headline(v.shortTitle, sky) { PlaceWords(v: v, inks: sky, now: false, place: from).fixedSize() }
+                                    headline(v.shortTitle, sky) { small(from, sky.muted, 12).fixedSize() }
+                                }
+                            } else {
+                                headline(v.title, sky) { HeadWords(v: v, inks: sky, walk: false).standInHidden() }
+                            }
                             if v.refresh { RefreshButton(slot: v.slot, inks: sky, side: 24) }
                         }
                         .frame(height: 30)
@@ -134,6 +141,15 @@ private struct NearbySky: View {
         }
         .accessibilityElement(children: .contain)
     }
+
+    private func headline(_ name: String, _ inks: Inks, @ViewBuilder words: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            Text(verbatim: name).font(.system(size: 17, weight: .bold)).foregroundStyle(inks.ink).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .standInHidden()
+            words()
+        }
+    }
 }
 
 private struct HeadWords: View {
@@ -147,14 +163,31 @@ private struct HeadWords: View {
         } else if let warning = v.warning {
             small(warning, inks.late, 12)
         } else if let first = v.first {
-            HStack(spacing: 0) {
-                if let now = v.nowText { NowClock(time: now, inks: inks, label: walk || v.origin == .here) }
-                if let place = v.origin.label ?? (walk ? v.walk(first) : nil) {
-                    small((v.nowText == nil ? "" : " · ") + place, inks.muted, 12)
+            if let from = v.origin.label {
+                ViewThatFits(in: .horizontal) {
+                    PlaceWords(v: v, inks: inks, now: true, place: from)
+                    PlaceWords(v: v, inks: inks, now: false, place: from)
+                    small(from, inks.muted, 12).minimumScaleFactor(0.7)
                 }
+            } else {
+                PlaceWords(v: v, inks: inks, now: true, place: walk ? v.walk(first) : nil)
             }
         } else {
             small(L("Nearby"), inks.muted, 12)
+        }
+    }
+}
+
+private struct PlaceWords: View {
+    let v: NearbyModel
+    let inks: Inks
+    let now: Bool
+    let place: String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if let time = v.nowText { NowClock(time: time, inks: inks, label: now) }
+            if let place { small((v.nowText == nil ? "" : " · ") + place, inks.muted, 12) }
         }
     }
 }

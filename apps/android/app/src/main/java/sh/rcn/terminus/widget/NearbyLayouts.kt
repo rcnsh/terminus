@@ -148,6 +148,9 @@ private val PAD = 14.dp
 
 private const val SKY_DP = 72f
 private const val CHIPS_SKY_DP = 94f
+private const val SKY_HEAD_DP = 34f
+private const val SWAP_DP = 34f
+private const val REFRESH_DP = 32f
 
 @Composable
 internal fun NearbyLayout(look: WidgetLook, w: Float, h: Float, v: NearbyView, c: NearbyControls) {
@@ -160,8 +163,8 @@ internal fun NearbyLayout(look: WidgetLook, w: Float, h: Float, v: NearbyView, c
     val skyH = if (sides != null) sidesSky else if (chipsOnTop) CHIPS_SKY_DP else SKY_DP
     val fit = sides ?: NearbyFit.of(w, h, skyH)
     when (fit.kind) {
-        NearbyFit.Kind.MINI -> NearbyMini(look, v, now)
-        NearbyFit.Kind.BAR -> NearbyBar(look, v, now, c)
+        NearbyFit.Kind.MINI -> NearbyMini(look, w, h, v, now)
+        NearbyFit.Kind.BAR -> NearbyBar(look, w, h, v, now, c)
         else -> NearbySky(look, w, h, skyH, fit, v, c, now, beside.takeIf { sides != null }, newcomer)
     }
 }
@@ -183,7 +186,7 @@ private fun SkeletonRows(rows: Int, inks: Inks) {
     }
 }
 
-private fun title(v: NearbyView): String =
+internal fun title(v: NearbyView): String =
     when {
         !v.paired -> "terminus"
         else -> v.first?.let { it.longName ?: it.name } ?: L.s(R.string.chip_nearby)
@@ -192,64 +195,87 @@ private fun title(v: NearbyView): String =
 internal fun homeTitle(v: NearbyView): String? = v.home?.let { home -> v.first?.let { "${home.label} · ${it.name}" } }
 
 @Composable
-private fun NearbyMini(look: WidgetLook, v: NearbyView, now: Long) {
+private fun NearbyMini(look: WidgetLook, w: Float, h: Float, v: NearbyView, now: Long) {
+    val ctx = LocalContext.current
     val ink = look.ground
     val buses = v.buses(now)
     val old = v.old(now)
+    val b = buses.firstOrNull()
+    val text = b?.let { MiniText.of(ctx, TextRoom.of(ctx), w, h, v, it, now, ticks = !old) }
+    val small = 11.sp * (text?.scale ?: 1f)
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(GlanceModifier.defaultWeight()) {
-                Small(homeTitle(v) ?: title(v), if (old && buses.isNotEmpty()) ink.late else ink.muted, 11.sp)
+                Small(text?.head ?: homeTitle(v) ?: title(v), if (old && b != null) ink.late else ink.muted, small)
             }
-            if (!old && buses.isNotEmpty()) Box(GlanceModifier.padding(start = 6.dp)) { NowClock(ink.muted, ink.muted, 11f, label = false) }
+            if (text?.clock == true)
+                Box(GlanceModifier.padding(start = 6.dp)) { NowClock(ink.muted, ink.muted, small.value, label = false) }
         }
-        val b = buses.firstOrNull()
-        if (b == null) {
+        text?.name?.let { Small(it, if (old) ink.late else ink.muted, small) }
+        if (b == null || text == null) {
             if (v.checking) Box(GlanceModifier.padding(top = 4.dp)) { HeadlineBar(L.s(R.string.checking), ink, 16.sp, 90.dp) }
             else {
-                val said = if (old) oldWords(LocalContext.current, v) else v.problem(now, buses, button = false).orEmpty()
+                val said = if (old) oldWords(ctx, v) else v.problem(now, buses, button = false).orEmpty()
                 Small(said, if (old) ink.late else ink.ink, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 2.dp))
             }
             return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Badge(b.svc, b.color, b.paid)
-            Spacer(GlanceModifier.width(7.dp))
-            TimeText(b, ink, old, 20.sp)
+            Badge(b.svc, b.color, b.paid, scale = text.scale)
+            Spacer(GlanceModifier.width(BADGE_GAP_DP.dp))
+            TimeText(b, ink, old, 20.sp * text.scale)
         }
-        if (b.first) Small(firstLabel(b), ink.muted, 11.sp) else Small(nextLine(b, buses.take(1)), ink.ink, 11.sp)
+        text.under?.let { Small(it.text, if (it.strong) ink.ink else ink.muted, it.sp.sp) }
     }
 }
 
 @Composable
-private fun NearbyBar(look: WidgetLook, v: NearbyView, now: Long, c: NearbyControls) {
+private fun NearbyBar(look: WidgetLook, w: Float, h: Float, v: NearbyView, now: Long, c: NearbyControls) {
+    val ctx = LocalContext.current
     val ink = look.ground
     val buses = v.buses(now)
     val old = v.old(now)
-    Row(GlanceModifier.fillMaxSize().padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    val start = if (v.home == null) BarText.START_DP else BarText.HOME_START_DP
+    Row(GlanceModifier.fillMaxSize().padding(start = start.dp, end = BarText.END_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         val shown = buses.take(2)
         if (shown.isEmpty()) {
             Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
-                if (old) Small(oldWords(LocalContext.current, v), ink.late, 11.sp) else Small(homeTitle(v) ?: title(v), ink.muted, 11.sp)
+                if (old) Small(oldWords(ctx, v), ink.late, 11.sp) else Small(homeTitle(v) ?: title(v), ink.muted, 11.sp)
                 if (v.checking) HeadlineBar(L.s(R.string.checking), ink, 16.sp, 120.dp)
                 else Small(v.problem(now, buses).orEmpty(), ink.ink, 13.sp, lines = 2)
             }
         } else {
-            shown.forEachIndexed { i, b ->
-                if (i > 0) VRule(ink, 12.dp)
-                Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Badge(b.svc, b.color, b.paid)
-                        Spacer(GlanceModifier.width(7.dp))
-                        TimeText(b, ink, old, 20.sp)
+            val text = BarText.of(ctx, TextRoom.of(ctx), w, h, v, shown, now)
+            val columns = GlanceModifier.fillMaxWidth()
+            Column(GlanceModifier.defaultWeight()) {
+                text.head?.let { Small(it, ink.muted, 11.sp * text.scale, modifier = GlanceModifier.padding(horizontal = 8.dp)) }
+                Row(
+                    if (text.head == null) columns.fillMaxHeight() else columns.height(text.columnsTall.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    shown.forEachIndexed { i, b ->
+                        if (i > 0) VRule(ink, if (text.head == null) 12.dp else 4.dp)
+                        BarBus(b, text.under[i], text.scale, ink, old, GlanceModifier.defaultWeight().padding(horizontal = 8.dp))
                     }
-                    Small(nextLine(b, shown), ink.ink, 12.sp, modifier = GlanceModifier.padding(top = 2.dp))
-                    Small(homeTitle(v).takeIf { i == 0 } ?: subLine(LocalContext.current, b), ink.muted, 11.sp)
                 }
             }
-            if (shown.size == 1) Spacer(GlanceModifier.defaultWeight())
         }
         c.refresh?.let { RefreshButton(it, ink, 28.dp) }
+    }
+}
+
+@Composable
+private fun BarBus(b: StopBus, under: List<Line>, scale: Float, ink: Inks, old: Boolean, modifier: GlanceModifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Badge(b.svc, b.color, b.paid, scale = scale)
+            Spacer(GlanceModifier.width(BADGE_GAP_DP.dp))
+            TimeText(b, ink, old, 20.sp * scale)
+        }
+        under.forEach {
+            if (it.strong) Small(it.text, ink.ink, it.sp.sp, modifier = GlanceModifier.padding(top = NEXT_GAP_DP.dp))
+            else Small(it.text, ink.muted, it.sp.sp)
+        }
     }
 }
 
@@ -278,6 +304,16 @@ private fun NearbySky(
     val moon = Offset(110f, 20f).takeIf { w >= 300f && beside == null }
     val bitmap = skyBitmap(ctx, look, w, skyH, 15f / 92f, Road(stop = true, shuttle = false), moon = moon)
     val other = v.first?.takeIf { beside == null }?.let { NearbySwap.offer(v.all.orEmpty(), v.swap, now, listOf(it.code)) }
+    val swapW = if (other != null) SWAP_DP else 0f
+    val buttons = swapW + if (c.refresh != null) REFRESH_DP else 0f
+    val home =
+        v.home
+            ?.takeIf { beside != null || c.chips.isNotEmpty() }
+            ?.let { at ->
+                val names = listOfNotNull(title(v), v.first?.name)
+                val room = w - 2 * PAD.value - if (c.chips.isEmpty()) buttons else swapW
+                HomeTitle.of(TextRoom.of(ctx), names, at.label, shortClock(ctx, now), room)
+            }
     val swap: (@Composable () -> Unit)? = other?.let { o -> { SwapButton(o, v.all!!.first().code, sky) } }
     Box(GlanceModifier.fillMaxSize()) {
         SkyImage(bitmap, skyH.dp)
@@ -290,26 +326,36 @@ private fun NearbySky(
                     }
                     Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(GlanceModifier.defaultWeight()) {
-                            Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp), maxLines = 1)
+                            Text(
+                                home?.name ?: title(v),
+                                style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = HomeTitle.NAME_SP.sp),
+                                maxLines = 1,
+                            )
                         }
-                        HeadWords(v, shown, old, sky, walk = false)
+                        HeadWords(v, shown, old, sky, walk = false, home?.words)
                         swap?.invoke()
                     }
                 } else if (beside != null) {
                     Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(GlanceModifier.defaultWeight()) {
-                            Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp), maxLines = 1)
+                            Text(
+                                home?.name ?: title(v),
+                                style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = HomeTitle.NAME_SP.sp),
+                                maxLines = 1,
+                            )
                         }
-                        Box(GlanceModifier.padding(start = 6.dp)) { HeadWords(v, shown, old, sky, walk = false) }
+                        Box(GlanceModifier.padding(start = 6.dp)) { HeadWords(v, shown, old, sky, walk = false, home?.words) }
                         c.refresh?.let { RefreshButton(it, sky, 24.dp) }
                     }
                 } else {
+                    val words = v.home?.let { homeWords(TextRoom.of(ctx), it.label, shortClock(ctx, now), w - 2 * PAD.value - buttons) }
                     Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(GlanceModifier.defaultWeight()) { HeadWords(v, shown, old, sky, walk = true) }
+                        Box(GlanceModifier.defaultWeight()) { HeadWords(v, shown, old, sky, walk = true, words) }
                         swap?.invoke()
                         c.refresh?.let { RefreshButton(it, sky, 24.dp) }
                     }
-                    Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp), maxLines = 1)
+                    if (words == HomeWords.UnderTitle) TitleOverHome(v, sky, w - 2 * PAD.value, skyH - SKY_HEAD_DP)
+                    else Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp), maxLines = 1)
                 }
             }
             val message = v.problem(now, buses + besideBuses)
@@ -335,6 +381,16 @@ private fun NearbySky(
             }
         }
     }
+}
+
+@Composable
+private fun TitleOverHome(v: NearbyView, inks: Inks, w: Float, h: Float) {
+    val label = v.home?.label ?: return
+    val room = TextRoom.of(LocalContext.current)
+    val scale = homeUnderTitleScale(room, label, w, h)
+    val name = room.best(listOfNotNull(title(v), v.first?.name), UNDER_TITLE_SP * scale, w, bold = true)
+    Text(name, style = TextStyle(color = inks.ink, fontWeight = FontWeight.Bold, fontSize = UNDER_TITLE_SP.sp * scale), maxLines = 1)
+    Small(label, inks.ink, 11.sp * scale)
 }
 
 @Composable
@@ -527,7 +583,7 @@ private fun Tiles(
 }
 
 @Composable
-private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: Inks, walk: Boolean) {
+private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: Inks, walk: Boolean, home: HomeWords? = null) {
     val ctx = LocalContext.current
     val first = v.first
     val place = v.home?.label ?: first?.takeIf { walk }?.walkWords
@@ -536,9 +592,11 @@ private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: I
         v.error != null && (buses.isNotEmpty() || old) -> Small(v.error, inks.late, 12.sp)
         old -> Small(oldWords(ctx, v), inks.late, 12.sp)
         first == null -> Small(L.s(R.string.chip_nearby), inks.muted, 12.sp)
+        home == HomeWords.UnderTitle -> {}
+        home == HomeWords.Label -> Small(place.orEmpty(), inks.muted, 12.sp)
         else ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NowClock(inks.muted, inks.ink, 12f, label = walk || v.home == null)
+                NowClock(inks.muted, inks.ink, 12f, label = if (home == null) walk || v.home == null else home == HomeWords.NowAndClock)
                 place?.let { Small(" · $it", inks.muted, 12.sp) }
             }
     }
@@ -722,29 +780,34 @@ private fun HRule(inks: Inks) {
     }
 }
 
-private fun timeText(ctx: Context, b: StopBus): String = (if (b.live || b.first) "" else "~") + shortClock(ctx, b.atMs)
+internal fun timeText(ctx: Context, b: StopBus): String = (if (b.live || b.first) "" else "~") + shortClock(ctx, b.atMs)
 
 private fun subLine(ctx: Context, b: StopBus): String = if (b.first) firstLabel(b) else laterLine(ctx, b)
 
-private fun firstLabel(b: StopBus): String {
+internal fun subLines(ctx: Context, b: StopBus, now: Long): List<String> =
+    if (b.first) listOf(firstLabel(b, now), firstLabel(b, now, short = true)) else listOf(laterLine(ctx, b), laterLine(ctx, b, most = 1))
+
+private fun firstLabel(b: StopBus, now: Long = System.currentTimeMillis(), short: Boolean = false): String {
     val zone = java.time.ZoneId.of(CAMPUS_ZONE)
     fun day(ms: Long) = java.time.Instant.ofEpochMilli(ServerClock.fromDevice(ms)).atZone(zone).toLocalDate()
     val on = day(b.atMs)
-    val days = java.time.temporal.ChronoUnit.DAYS.between(day(System.currentTimeMillis()), on)
+    val days = java.time.temporal.ChronoUnit.DAYS.between(day(now), on)
     return when {
         days <= 0L -> L.s(R.string.nearby_first)
-        days == 1L -> L.s(R.string.nearby_first_tomorrow)
+        days == 1L -> L.s(if (short) R.string.nearby_tomorrow else R.string.nearby_first_tomorrow)
+        short -> sh.rcn.terminus.dayName(on.dayOfWeek.value % 7)
         else -> L.s(R.string.nearby_first_on, sh.rcn.terminus.dayName(on.dayOfWeek.value % 7))
     }
 }
 
-private fun nextLine(b: StopBus, shown: List<StopBus>): String {
+internal fun nextLine(b: StopBus, shown: List<StopBus>): String {
     val next = b.next ?: return if (b.endsHere) L.s(R.string.buses_ends_here) else ""
     return NearbyBoard.endIfNeeded(b, shown)?.let { L.s(R.string.nearby_next_to, next, it) } ?: L.s(R.string.nearby_next, next)
 }
 
-private fun laterLine(ctx: Context, b: StopBus): String =
-    if (b.later.isEmpty()) "" else L.s(R.string.nearby_then, b.later.take(2).joinToString(L.s(R.string.list_sep)) { shortClock(ctx, it) })
+private fun laterLine(ctx: Context, b: StopBus, most: Int = 2): String =
+    if (b.later.isEmpty()) ""
+    else L.s(R.string.nearby_then, b.later.take(most).joinToString(L.s(R.string.list_sep)) { shortClock(ctx, it) })
 
 @Composable
 internal fun SwapButton(other: NearbyStop, nearest: String, inks: Inks, side: Dp = 26.dp) =

@@ -383,6 +383,17 @@ private let farM = 200.0
         XCTAssertEqual(nearby.stops?.map(\.walkS), [235, 300])
     }
 
+    func testLiveStopsWithoutAnOriginClaimNoWalk() async throws {
+        nearby.onScreen = true
+        gps.held = fix()
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try golden("nearby-list").body.utf8)) as? [String: Any])
+        old["origin"] = nil
+        FakeServer.reply(Self.nearbyLine, .init(body: String(decoding: try JSONSerialization.data(withJSONObject: old), as: UTF8.self)))
+        await nearby.load(restart: true)
+        XCTAssertNil(nearby.home)
+        XCTAssertEqual(nearby.stops?.map(\.walkS), [nil, nil])
+    }
+
     func testAFixThatWearsOutIsLeftOutAndACoarseOneIsSent() async {
         XCTAssertFalse(fix(ago: 140).isWornOut)
         XCTAssertTrue(fix(ago: 180).isWornOut)

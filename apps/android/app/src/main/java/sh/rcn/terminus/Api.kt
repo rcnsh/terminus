@@ -1412,15 +1412,13 @@ data class NearHome(val label: String, val text: String, val why: String) {
 
 data class NearbyReply(val stops: List<NearbyStop>, val home: NearHome?, val isPlaced: Boolean = true) {
     companion object {
-        fun parse(json: JSONObject) = NearbyReply(parseNearby(json), NearHome.parse(json), json.has("origin"))
-
-        fun kept(json: String?): NearbyReply? = json?.let {
-            runCatching {
-                val reply = parse(JSONObject(it))
-                if (reply.isPlaced) reply else reply.copy(stops = reply.stops.map { s -> s.copy(walkS = null) })
-            }
-                .getOrNull()
+        fun parse(json: JSONObject): NearbyReply {
+            val isPlaced = json.has("origin")
+            val stops = parseNearby(json)
+            return NearbyReply(if (isPlaced) stops else stops.map { it.copy(walkS = null) }, NearHome.parse(json), isPlaced)
         }
+
+        fun kept(json: String?): NearbyReply? = json?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }
     }
 }
 

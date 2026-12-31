@@ -97,7 +97,7 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         let longName: String?
     }
     let stop: Stop
-    let walkS: Int?
+    var walkS: Int?
     var available: Bool
     var board: [BoardRow]
     let opposite: String?

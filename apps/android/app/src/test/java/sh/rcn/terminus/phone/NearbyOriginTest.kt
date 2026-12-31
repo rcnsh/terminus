@@ -148,6 +148,17 @@ class NearbyOriginTest {
     }
 
     @Test
+    fun liveBoardsWithoutAnOriginClaimNoWalk() {
+        val p = RealPhone()
+        p.vm.loadNearby()
+        Net.settle()
+        boards().single().gets(JSONObject(here).apply { remove("origin") }.toString())
+        assertNull(p.vm.state.value.nearHome)
+        assertEquals(listOf(null, null), p.walks())
+        close(p.vm)
+    }
+
+    @Test
     fun aBoardKeptWithoutItsOriginClaimsNoWalk() {
         val old = JSONObject(here).apply { remove("origin") }.toString()
         assertEquals(listOf(null, null), NearbyReply.kept(old)!!.stops.map { it.walkWords })

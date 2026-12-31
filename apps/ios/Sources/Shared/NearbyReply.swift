@@ -18,9 +18,11 @@ struct NearbyReply: Decodable, Sendable {
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
-        stops = try c.decode([NearbyStop].self, forKey: .stops)
         let kind = (try? c.decode(Kind.self, forKey: .origin))?.kind
         isPlaced = kind != nil
+        var stops = try c.decode([NearbyStop].self, forKey: .stops)
+        if kind == nil { for i in stops.indices { stops[i].walkS = nil } }
+        self.stops = stops
         home = kind == "home" ? try? c.decode(NearHome.self, forKey: .origin) : nil
     }
 }

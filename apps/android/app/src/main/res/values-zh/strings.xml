@@ -63,6 +63,7 @@
     <string name="nearby_next_buses">%1$s · 下一班巴士</string>
     <string name="nearby_first">首班车</string>
     <string name="nearby_first_tomorrow">明天首班车</string>
+    <string name="nearby_tomorrow">明天</string>
     <string name="nearby_first_on">%1$s首班车</string>
     <string name="nearby_first_spoken">现在没有巴士。首班车：%1$s</string>
     <string name="nearby_page_next">更多巴士</string>

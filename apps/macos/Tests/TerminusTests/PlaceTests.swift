@@ -666,6 +666,18 @@ extension TokenStoreTests {
         #expect(title() == "Departures near you")
     }
 
+    @MainActor @Test func liveStopsWithoutAnOriginClaimNoWalk() async {
+        let app = await launched(from: Locator(standIn: FakePlace(), longestS: 0.5, nearbyS: 0.1))
+        defer { quit(app) }
+        FakeServer.answer(
+            "/api/me/nearby", from: nil, with: #"{"stops":[{"stop":{"code":"PGP","name":"PGP"},"walkS":235,"available":true,"board":[]}]}"#)
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil && !app.finding }
+        #expect(app.nearHome == nil)
+        #expect(app.nearby?.map(\.walkS) == [nil])
+    }
+
     @MainActor @Test func nearbyWithAFixInTimeAsksOnce() async {
         let fake = FakePlace()
         let app = await launched(from: Locator(standIn: fake, longestS: 0.5, nearbyS: 0.3))

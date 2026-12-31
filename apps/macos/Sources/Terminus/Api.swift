@@ -440,7 +440,7 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         let name: String
     }
     let stop: Stop
-    let walkS: Int?
+    var walkS: Int?
     let available: Bool
     let board: [BoardRow]
     var id: String { stop.code }
