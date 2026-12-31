@@ -94,7 +94,7 @@ import XCTest
     func testALostChoiceNamesTheBusStillSelected() async throws {
         try await lost(0, savedAs: nil)
         XCTAssertEqual(app.choice?.state, .failed(nil))
-        XCTAssertEqual(app.choice?.said(over: list), "Couldn't change buses. D2 at 9:38 is selected.")
+        XCTAssertEqual(app.choice?.said(over: list), "Couldn't change buses. R2 at ~09:42 is selected.")
         XCTAssertNil(app.error)
         app.forgetChoice()
         XCTAssertNil(app.choice)

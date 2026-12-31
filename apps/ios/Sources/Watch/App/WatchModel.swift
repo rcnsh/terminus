@@ -223,6 +223,7 @@ final class WatchModel {
             placeAnswers[key]?.refreshFailed = true
         } else {
             WidgetStore.failed(check, saying: said)
+            WidgetStore.pressCards += 1
             plan = WidgetStore.plan()?.0 ?? plan
         }
         if view.target == target { error = said }

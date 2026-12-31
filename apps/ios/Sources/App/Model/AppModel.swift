@@ -964,9 +964,9 @@ final class AppModel {
     private let wire = NWPathMonitor()
 
     private func watchLink() {
-        wire.pathUpdateHandler = { path in
+        wire.pathUpdateHandler = { [weak self] path in
             let isUp = path.status == .satisfied
-            Task { @MainActor [weak self] in self?.linkChanged(isUp: isUp) }
+            Task { @MainActor in self?.linkChanged(isUp: isUp) }
         }
         wire.start(queue: .global(qos: .utility))
     }

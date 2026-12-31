@@ -55,6 +55,12 @@ private enum PairServer {
     static func refuse(_ ask: String, saying why: String) { answer(ask, Reply(status: 409, body: #"{"error":"\#(why)"}"#)) }
     static func hold(_ ask: String) { state.withLock { _ = $0.held.insert(ask) } }
     static func lose(_ ask: String) { answer(ask, Reply(status: unreached, body: "")) }
+    static func loseLast(_ ask: String) {
+        state.withLock { s in
+            guard let i = s.waiting.lastIndex(where: { $0.ask == ask }) else { return }
+            s.replies[s.waiting.remove(at: i).id] = Reply(status: unreached, body: "")
+        }
+    }
     static func arrive(_ ask: String) { answer(ask, Reply(status: 200, body: body(ask))) }
 
     @Sendable static func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
@@ -625,6 +631,40 @@ private enum PairServer {
             #expect(model.choice == nil)
             #expect(model.savedTimes == nil)
             #expect(PairServer.asked(step).count == 1)
+        }
+    }
+
+    @Test func aCardAskedForBeforeALostChoiceDoesNotSettleIt() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            let card = { (chosen: String?) in comparing(chosen).replacingOccurrences(of: "place:home", with: "class") }
+            PairServer.reply(next, card(nil))
+            await model.load()
+            let to = try #require(model.plan?.card?.compare?.rows[0].to)
+            WidgetStore.error = L("Unexpected response from terminus")
+            PairServer.hold(next)
+            let early = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.hold(step)
+            model.choose(to, trip: "class")
+            #expect(await until { PairServer.waiting == 2 })
+            PairServer.lose(step)
+            #expect(await until { model.choice?.state == .checking && PairServer.asked(next).count == 3 })
+            PairServer.loseLast(next)
+            #expect(await until { model.choice?.isUnsure == true })
+            let joined = Task { await model.load() }
+            await Task.yield()
+            PairServer.arrive(next)
+            await early.value
+            await joined.value
+            #expect(model.choice?.isUnsure == true)
+            let later = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.reply(next, card("01:14"))
+            PairServer.arrive(next)
+            await later.value
+            #expect(model.choice == nil)
         }
     }
 
