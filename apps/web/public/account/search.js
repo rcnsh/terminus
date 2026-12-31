@@ -83,13 +83,9 @@ export const pickedText = (d) => (d.kind === 'room' || d.label === d.code ? d.co
 
 export function placeNamed(dests, name) {
   const typed = name.trim().toLowerCase();
-  const isTyped = (n) => n.toLowerCase() === typed;
-  const byAlias = dests.filter((d) => d.aliases?.some(isTyped));
-  return (
-    dests.find((d) => isTyped(d.code) || isTyped(d.label)) ??
-    dests.find((d) => d.codes?.some(isTyped)) ??
-    (byAlias.length === 1 ? byAlias[0] : undefined)
-  );
+  const having = (names) => dests.filter((d) => names(d)?.some((n) => n.toLowerCase() === typed));
+  const [first, ...others] = having((d) => d.aliases);
+  return having((d) => [d.code, d.label])[0] ?? having((d) => d.codes)[0] ?? (others.length ? undefined : first);
 }
 
 export const pickedStop = (d) => (d.kind === 'landmark' ? d.code : d.stopCode);
