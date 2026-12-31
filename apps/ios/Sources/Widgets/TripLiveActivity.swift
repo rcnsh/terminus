@@ -47,7 +47,9 @@ struct TripLiveActivity: Widget {
                             Text(verbatim: context.isStale ? L("Times may have changed. Open terminus to check.") : s.line)
                                 .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                             Spacer(minLength: 0)
-                            if s.phase != "arrived" { TurnOffButton(ink: .white, chip: Color.white.opacity(0.16)) }
+                            if s.phase != "arrived", let trip = s.trip {
+                                EndTripButton(trip: trip, ink: .white, chip: Color.white.opacity(0.16))
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,7 +176,7 @@ private struct LockScreenTrip: View {
     var body: some View {
         let s = state
         let count = stale ? nil : s.countdown(phoneNow: Date(), skew: ServerClock.skew)
-        let turnOff = s.phase != "arrived"
+        let trip = s.phase == "arrived" ? nil : s.trip
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -184,7 +186,7 @@ private struct LockScreenTrip: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if turnOff { TurnOffButton(ink: Color.ink, chip: Color.surface2).hidden() }
+                if let trip { EndTripButton(trip: trip, ink: Color.ink, chip: Color.surface2).hidden() }
             }
             HStack(alignment: .center, spacing: 10) {
                 TripBadge(state: s, size: 18)
@@ -216,7 +218,7 @@ private struct LockScreenTrip: View {
         .padding(16)
         .accessibilityElement(children: .combine)
         .overlay(alignment: .topTrailing) {
-            if turnOff { TurnOffButton(ink: Color.ink, chip: Color.surface2).padding(16) }
+            if let trip { EndTripButton(trip: trip, ink: Color.ink, chip: Color.surface2).padding(16) }
         }
     }
 
@@ -229,13 +231,14 @@ private struct LockScreenTrip: View {
     }
 }
 
-private struct TurnOffButton: View {
+private struct EndTripButton: View {
+    let trip: String
     let ink: Color
     let chip: Color
 
     var body: some View {
-        Button(intent: TurnOffLiveIntent()) {
-            Text(verbatim: L("Turn off"))
+        Button(intent: EndTripUpdateIntent(trip: trip)) {
+            Text(verbatim: L("End update"))
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
                 .fixedSize()
@@ -245,7 +248,8 @@ private struct TurnOffButton: View {
                 .background(chip, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("live.turnOff")
+        .accessibilityLabel(L("End this trip update"))
+        .accessibilityIdentifier("live.end")
     }
 }
 

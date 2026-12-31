@@ -269,6 +269,12 @@ export interface TripUpdate {
   pushed?: { key: string | null; phase: string; gone?: boolean; at: number };
 }
 
+export interface EndedOn {
+  session: string;
+  trips: string[];
+  deleteAt: number;
+}
+
 export function tripRev(day: DayRecord | null, key: string): number {
   return day?.revs?.[key] ?? 0;
 }
@@ -405,6 +411,13 @@ export async function updateTrip(
   const res = await post(s, 'update', { ...u, user: userId, date: sgtDate(nowMs), deleteAt: endOfDayMs(nowMs) } satisfies TripUpdate);
   if (!res.ok) throw new Error(`trip update failed: ${res.status}`);
   return timed('trip', () => res.json<DayRecord>());
+}
+
+export async function noteEnded(env: Env, userId: string, on: Omit<EndedOn, 'deleteAt'>, nowMs: number): Promise<void> {
+  const s = stub(env, userId);
+  if (!s) return;
+  const res = await post(s, 'ended', { ...on, deleteAt: endOfDayMs(nowMs) } satisfies EndedOn);
+  if (!res.ok) throw new Error(`ended trips not saved: ${res.status}`);
 }
 
 export async function clearTrip(env: Env, userId: string, tries = 2): Promise<void> {

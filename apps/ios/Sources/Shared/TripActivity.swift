@@ -8,6 +8,7 @@ struct TripAttributes: Sendable {
     var trip: String
 
     struct ContentState: Codable, Hashable, Sendable {
+        var trip: String?
         var phase: String
         var phaseText: String?
         var headline: String
@@ -93,6 +94,7 @@ extension TripAttributes.ContentState {
         let arrive = if let ride { ride.arrive } else if let leave { leave.arrive } else { a.bus?.arrive }
         let rough = leave.map { $0.estimated == true || $0.stale == true } ?? (a.bus?.estimated == true)
         return Self(
+            trip: card.tripId,
             phase: card.phase,
             phaseText: card.phaseText,
             headline: card.title ?? a.label,

@@ -89,7 +89,10 @@ class WiringTest {
         assertFalse("only draw shows it", "notify(" in run)
         val draw = live.substringAfter("private fun draw(").substringBefore("override fun onDestroy()")
         assertTrue("val answer = showable(kept, now)" in draw)
-        assertTrue("store.liveWakeOwed = answer == null\n            return null" in draw.substringBefore("notify("))
+        assertTrue("store.liveWakeOwed = answer == null || ended\n            return null" in draw.substringBefore("notify("))
+        val show = draw.substringAfter("private fun show(").substringBefore("notify(")
+        assertTrue("a refresh that lands after the trip was ended draws nothing", "if (store.hasEnded(answer)) return false" in show)
+        assertTrue("synchronized(showing)" in show && "synchronized(showing)" in live.substringAfter("fun endTrip("))
         assertTrue("LiveService.showable(store.lastAnswer()?.first" in source("widget/Refresher").substringAfter("class RefreshReceiver"))
     }
 

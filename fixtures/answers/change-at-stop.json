@@ -65,6 +65,7 @@
     "catchLine": "Catch the ~09:42 P at Kent Vale · arrive ~09:55, 4 min early",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:600:CG",
     "phase": "waiting",
     "phaseText": "At the stop",
     "glance": "P ~09:42",

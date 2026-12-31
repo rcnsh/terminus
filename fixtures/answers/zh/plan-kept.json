@@ -113,6 +113,7 @@
     "catchLine": "在 PGP 搭约 09:06 的 D2 · 约 09:15 到达，约迟到 1 分钟",
     "late": true,
     "estimate": null,
+    "tripId": "2026-08-27/4:555:UTOWN",
     "phase": "heading",
     "phaseText": "在路上",
     "glance": "D2 约 09:06",

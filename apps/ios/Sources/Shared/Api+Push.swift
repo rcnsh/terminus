@@ -27,12 +27,17 @@ extension Api {
         return "\(prefix):\(hex)" + (apnsSandbox ? ":sandbox" : "")
     }
 
-    func registerPush(apple token: String, alerts: Bool? = nil, live: Bool? = nil, activity: Bool? = nil, h12: Bool? = nil) async throws {
+    func registerPush(
+        apple token: String, alerts: Bool? = nil, live: Bool? = nil, activity: Bool? = nil, h12: Bool? = nil, ended: [String]? = nil
+    )
+        async throws
+    {
         var body: [String: Any] = ["token": token, "platform": "ios"]
         if let alerts { body["alerts"] = alerts }
         if let live { body["live"] = live }
         if let activity { body["activity"] = activity }
         if let h12 { body["h12"] = h12 }
+        if let ended { body["ended"] = ended }
         _ = try await send("POST", "/api/me/push", json: JSONSerialization.data(withJSONObject: body))
     }
 }

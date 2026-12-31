@@ -164,7 +164,7 @@ clock that counts sleep so stale positions jump on wake.
 [TripSync](Sources/App/System/TripSync.swift) reconciles widgets, reminders
 and the Live Activity after a fetch. Keep push completion on the main actor.
 [LiveIntents](Sources/Widgets/LiveIntents.swift) also belongs to the app
-target because Turn off runs there. [SystemTests](Tests/SystemTests.swift)
+target because End update runs there. [SystemTests](Tests/SystemTests.swift)
 checks the activity against [server fixtures](../../fixtures/live-activity.json)
 so alternating updates agree. See [notifications](../../docs/internals/notifications.md).
 

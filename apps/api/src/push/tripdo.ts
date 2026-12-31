@@ -1,8 +1,10 @@
 import { loadCalendar } from '../timetable/calendarsync.ts';
 import type { Env } from '../types.ts';
 import {
+  type Phase,
   type Plan,
   type DayRecord,
+  type EndedOn,
   type TripUpdate,
   endOfDayMs,
   missOnly,
@@ -20,13 +22,16 @@ import { scopeCache } from '../feeds/edgecache.ts';
 import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
+import { shortDigest } from '../http.ts';
 import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
 
 export const MAX_DAY_TRIPS = 32;
 export const MAX_DAY_PLANS = 40;
 export const MAX_DAY_REVS = 64;
+export const MAX_ENDED_SESSIONS = 16;
 
+const LIVE_PHASES: ReadonlySet<string> = new Set<Phase>(['due', 'heading', 'waiting', 'riding', 'missed']);
 const MIN_WAKE_GAP_MS = 30_000;
 const MAX_RETRY_GAP_MS = 8 * 60_000;
 const ROW_TIMEOUT_MS = 1_000;
@@ -50,12 +55,16 @@ interface Unsure {
 interface Started {
   key: string;
   sessions: string[];
+  tokens?: string[];
   retry?: boolean;
 }
 
 function withStarts(s: Started, out: Delivered): Started {
-  return { key: s.key, sessions: [...new Set([...s.sessions, ...(out.started ?? [])])], ...(out.startFailed ? { retry: true } : {}) };
+  const { retry: _tried, ...rest } = s;
+  return { ...rest, sessions: [...new Set([...s.sessions, ...(out.started ?? [])])], ...(out.startFailed ? { retry: true } : {}) };
 }
+
+type Ended = Record<string, string[]>;
 
 interface LastWake {
   at: number;
@@ -127,6 +136,11 @@ export class Trip {
 
     if (req.method === 'POST' && url.pathname === '/update') {
       return Response.json(await this.update((await req.json()) as TripUpdate));
+    }
+
+    if (req.method === 'POST' && url.pathname === '/ended') {
+      await this.noteEnded((await req.json()) as EndedOn);
+      return Response.json({ ok: true });
     }
 
     return new Response('not found', { status: 404 });
@@ -215,6 +229,18 @@ export class Trip {
     if (changed) await this.putDay(next);
     await this.arm(u.deleteAt);
     return next;
+  }
+
+  private async noteEnded({ session, trips, deleteAt }: EndedOn): Promise<void> {
+    const { [session]: was = [], ...others } = (await this.storage.get<Ended>('ended')) ?? {};
+    if (JSON.stringify(was) === JSON.stringify(trips)) return;
+    await this.storage.put('ended', trips.length ? newest({ ...others, [session]: trips }, MAX_ENDED_SESSIONS) : others);
+    await this.arm(deleteAt);
+  }
+
+  private async shownOrEnded(trip: string | null, started?: Started): Promise<ReadonlySet<string>> {
+    const ended = Object.entries((await this.storage.get<Ended>('ended')) ?? {});
+    return new Set([...(started?.sessions ?? []), ...ended.filter(([, trips]) => trip !== null && trips.includes(trip)).map(([s]) => s)]);
   }
 
   async alarm(): Promise<void> {
@@ -348,16 +374,21 @@ export class Trip {
 
     const live = liveActivityState(card.answer);
     const shown = typeof last?.started === 'object' && last.started.key === card.key ? last.started : null;
+    const { phase } = card.answer.card;
+    const running = await Promise.all(audience.live.map(async (on) => ({ ...on, tag: await shortDigest(on.token) })));
+    const noted = new Set(last?.started?.tokens);
+    const showing = running.filter(({ tag }) => LIVE_PHASES.has(phase) || (phase === 'arrived' && !noted.has(tag)));
     const started: Started | undefined = card.key
       ? {
           key: card.key,
-          sessions: [...new Set([...(shown?.sessions ?? []), ...audience.liveSessions])],
-          ...(shown?.retry ? { retry: true } : {}),
+          sessions: [...new Set([...(shown?.sessions ?? []), ...showing.map((on) => on.session)])],
+          tokens: [...new Set([...(shown?.tokens ?? []), ...running.map((on) => on.tag)])],
+          ...(shown && !shown.retry ? {} : { retry: true }),
         }
       : last?.started;
     const now: Pushed = {
       key: card.key,
-      phase: card.answer.card.phase,
+      phase,
       at: nowMs,
       ...(card.answer.card.gone ? { gone: true } : {}),
       live: JSON.stringify(live),
@@ -371,19 +402,24 @@ export class Trip {
       (last ? last.key !== now.key || last.phase !== now.phase || Boolean(last.gone) !== Boolean(now.gone) : now.phase !== 'idle');
     const { answerIn, clockChosen } = card;
     let unsent = false;
-    if (!changed && last && now.started?.retry && (now.phase === 'due' || now.phase === 'missed') && apnsEnabled(env)) {
+    const urgent = now.phase === 'due' || now.phase === 'missed';
+    const isBackOut = last?.phase === 'arrived' && last.key === now.key;
+    const startLive = LIVE_PHASES.has(now.phase) && !isBackOut && apnsEnabled(env) && card.key !== null;
+    if (!changed && last && now.started?.retry && startLive) {
       const out = await retryLiveStart(
         env,
         userId,
-        { answer: card.answer, lang, answerIn, clockChosen, startedFor: new Set(now.started.sessions) },
+        { answer: card.answer, urgent, lang, answerIn, clockChosen, startedFor: await this.shownOrEnded(live.trip, now.started) },
         nowMs,
       );
       now.started = withStarts(now.started, out);
       await note({ ...last, started: now.started }, out.started?.length || out.startFailed ? 'nudge' : 'live');
     }
     if (changed) {
-      const urgent = now.phase === 'due' || now.phase === 'missed';
-      const startLive = urgent && apnsEnabled(env) && card.key !== null;
+      const isNextTrip = now.phase === 'idle' && card.key !== null && last?.started?.key === last?.key && last?.key !== card.key;
+      const seen = running.filter(({ tag }) => noted.has(tag)).map((on) => on.token);
+      const before =
+        isNextTrip && last?.live && seen.length ? { state: JSON.parse(last.live) as LiveActivityState, tokens: new Set(seen) } : undefined;
       const out = await nudgeUser(
         env,
         userId,
@@ -392,7 +428,8 @@ export class Trip {
           lang,
           phaseChanged: isUnsure || last?.phase !== now.phase,
           startLive,
-          startedFor: new Set(now.started?.sessions),
+          startedFor: await this.shownOrEnded(live.trip, now.started),
+          before,
         }),
         nowMs,
       );

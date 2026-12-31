@@ -117,6 +117,7 @@ struct Api: Sendable {
         seen: ((HTTPURLResponse) -> Void)? = nil
     ) async throws -> NextAnswer {
         var q = target == .plan || search.origin == nil ? Self.coords(lat, lon, acc) : []
+        let placed = !q.isEmpty && Self.takesPlace(acc: acc)
         switch target {
         case .plan: break
         case .place(let key): q.append(URLQueryItem(name: "place", value: key))
@@ -133,7 +134,9 @@ struct Api: Sendable {
             }
         }
         let asked = Date()
-        return try NextAnswer.decode(try await send("GET", "/api/me/next", query: q + Self.h12, seen: seen), asked: asked)
+        var a = try NextAnswer.decode(try await send("GET", "/api/me/next", query: q + Self.h12, seen: seen), asked: asked)
+        a.placed = placed
+        return a
     }
 
     func signal(_ action: CardAction) async throws -> NextAnswer {
@@ -156,8 +159,10 @@ struct Api: Sendable {
             if let acc, acc.isFinite { body["acc"] = Int(acc.rounded()) }
         }
         let asked = Date()
-        return try NextAnswer.decode(
+        var a = try NextAnswer.decode(
             try await send("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
+        a.placed = body["lat"] != nil && Self.takesPlace(acc: acc)
+        return a
     }
 
     func day(lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> (DayPlan, Data, lang: String) {

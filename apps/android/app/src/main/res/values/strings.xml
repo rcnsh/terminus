@@ -361,7 +361,7 @@
     <string name="try_again">Try again</string>
     <string name="tuesday">Tuesday</string>
     <string name="tuesday_short">Tue</string>
-    <string name="turn_off">Turn off</string>
+    <string name="end_trip_update">End this trip update</string>
     <string name="turn_on_location">Turn on location, or set a home</string>
     <string name="last_things">Turn these on?</string>
     <string name="undo">Undo</string>
