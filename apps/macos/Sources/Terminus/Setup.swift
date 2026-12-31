@@ -647,12 +647,7 @@ struct SetupView: View {
     private func advance() {
         guard !setup.importing else { return }
         if pending {
-            Task {
-                await setup.importTimetable(link)
-                if step == 1, setup.imported != nil, !pending {
-                    step += 1
-                }
-            }
+            Task { await setup.importTimetable(link) }
         } else if step + 1 >= steps {
             finish()
         } else {

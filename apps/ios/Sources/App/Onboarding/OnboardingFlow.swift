@@ -365,7 +365,7 @@ private struct SetupBar: View {
                 if last {
                     model.finish()
                 } else if pending {
-                    Task { await model.importAndContinue() }
+                    Task { await model.importTimetable() }
                 } else {
                     model.next()
                 }

@@ -376,10 +376,6 @@ final class OnboardingModel {
         }
     }
 
-    func importAndContinue() async {
-        if await importTimetable() { next() }
-    }
-
     func refreshAlerts() async {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         notificationsRefused = status == .denied

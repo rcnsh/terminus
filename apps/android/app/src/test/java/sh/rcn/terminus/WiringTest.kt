@@ -185,10 +185,11 @@ class WiringTest {
     }
 
     @Test
-    fun setupMovesOnFromAnySavedTimetableAndNeverAsksForAStop() {
+    fun setupShowsAnImportedTimetableUntilContinueAndNeverAsksForAStop() {
         val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
-        val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")
-        assertEquals(listOf("waiting = false", "if (state.imported != null) next()"), read.trim().lines().map { it.trim() })
+        assertTrue("next = { if (pending) account.import(link) else next() }," in step)
+        assertEquals("only Continue and I'll do this later move on", 2, Regex("\\bnext\\(\\)|= next\\b").findAll(step).count())
+        assertTrue("Week(classes, state.campus, added)" in step)
         assertFalse("WherePicker(" in source("ui/Onboarding"))
     }
 
