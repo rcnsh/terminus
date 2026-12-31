@@ -17,10 +17,13 @@ import org.junit.Test
 import sh.rcn.terminus.CampusMap
 import sh.rcn.terminus.Cover
 import sh.rcn.terminus.Keep
+import sh.rcn.terminus.L
 import sh.rcn.terminus.MapCamera
 import sh.rcn.terminus.MapRoute
 import sh.rcn.terminus.MapStop
 import sh.rcn.terminus.Marked
+import sh.rcn.terminus.R
+import sh.rcn.terminus.TestStrings
 
 class MapCoverTest {
     private val cover =
@@ -54,10 +57,18 @@ class MapCoverTest {
     @Test
     fun aChangeInTheBusCountNeverMovesTheMap() {
         cover.countLine = 41
+        val said =
+            listOf("values", "values-zh").flatMap { language ->
+                TestStrings.install(language)
+                listOf(L.s(R.string.map_no_buses, "D2"), L.s(R.string.map_one_bus, "D2")) +
+                    listOf(3, 12).map { L.s(R.string.map_buses, it, "D2") }
+            }
+        TestStrings.install()
+        assertEquals(8, said.toSet().size)
         val rooms =
-            listOf(IntRect(152, 49, 259, 90), IntRect(147, 49, 264, 90), IntRect(143, 49, 268, 90), IntRect(8, 49, 403, 110)).map {
-                cover.top = it.bottom
-                cover.count = it
+            (said.map { it.length * 5 to 90 } + (200 to 110)).map { (half, bottom) ->
+                cover.top = bottom
+                cover.count = IntRect(205 - half, 49, 205 + half, bottom)
                 area() to cover.lift
             }
         assertEquals(1, rooms.toSet().size)

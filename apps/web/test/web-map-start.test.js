@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { NINE, PROFILE, drawn, fakePlace, fixAt, openApp, setNow, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
+import { useLang } from './_web.mjs';
 
 const FAKE_MAP = `export class Map {
   constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.jumps = []; this.flights = []; this.eases = []; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
@@ -622,34 +623,43 @@ const countAt = (width) => [(laid.map.width - width) / 2, laid.top + 8, (laid.ma
 const buses = (n) => ({ available: true, buses: Array.from({ length: n }, (_, i) => ({ ...BUS, id: `b${i}` })) });
 
 test('a change in the bus count never moves the map', async (t) => {
-  ANSWERS['/api/buses'] = buses(3);
-  t.after(() => delete ANSWERS['/api/buses']);
-  const { map, close } = await openMap();
-  await tapStop(map, UTOWN);
-  sheetIs(500);
-  pill().click();
-  await drawn();
-  map.fire('moveend');
-  const [eases, stops] = [map.eases.length, map.stops];
-  assert.ok(eases, 'the line was framed');
-  for (const [n, says, width] of [
-    [0, 'No D2 buses running right now.', 230],
-    [1, '1 bus on D2', 90],
-    [3, '3 buses on D2', 116],
-    [12, '12 buses on D2', 124],
-  ]) {
-    ANSWERS['/api/buses'] = buses(n);
-    await pass(5_000);
+  t.after(() => {
+    delete ANSWERS['/api/buses'];
+    useLang('en');
+  });
+  const says = {
+    en: { 0: 'No D2 buses running right now.', 1: '1 bus on D2', 3: '3 buses on D2', 12: '12 buses on D2' },
+    zh: { 0: 'D2 现在没有巴士在运行。', 1: 'D2 有 1 辆巴士', 3: 'D2 有 3 辆巴士', 12: 'D2 有 12 辆巴士' },
+  };
+  const cameras = [];
+  for (const lang of ['en', 'zh']) {
+    ANSWERS['/api/buses'] = buses(3);
+    const { map, close } = await openMap();
+    useLang(lang);
+    await tapStop(map, UTOWN);
+    sheetIs(500);
+    pill().click();
     await drawn();
-    assert.equal(busCount().textContent, says);
-    for (const box of [countAt(width), [0, laid.top + 8, 390, laid.top + 63], null]) {
-      countIs(box);
-      sheetIs(500);
+    map.fire('moveend');
+    const [eases, stops] = [map.eases.length, map.stops];
+    assert.ok(eases, 'the line was framed');
+    cameras.push(map.eases.at(-1));
+    for (const n of [0, 1, 3, 12]) {
+      ANSWERS['/api/buses'] = buses(n);
+      await pass(5_000);
       await drawn();
+      const words = says[lang][n];
+      assert.equal(busCount().textContent, words);
+      for (const box of [countAt(24 + words.length * (lang === 'zh' ? 11 : 7)), [0, laid.top + 8, 390, laid.top + 63], null]) {
+        countIs(box);
+        sheetIs(500);
+        await drawn();
+      }
     }
+    assert.deepEqual([map.eases.length, map.stops], [eases, stops], lang);
+    close();
   }
-  assert.deepEqual([map.eases.length, map.stops], [eases, stops]);
-  close();
+  assert.deepEqual(cameras[0], cameras[1]);
 });
 
 test('the bus count hides while the name of the open stop is under it, and only once the map is still', async () => {
