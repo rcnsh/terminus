@@ -270,6 +270,12 @@ test('boards from home say so and why, until the boards for the place arrive', a
   assert.deepEqual([signs(), walks()], [['UTown'], ['4 min walk']]);
 });
 
+test('a reply that names no origin claims no walk', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  await app.nearby()[0].answer({ stops: FROM_HERE.stops });
+  assert.deepEqual([homeLabel(), signs(), walks()], [null, ['UTown'], []]);
+});
+
 test('a late reply from home never replaces the boards for the place', async () => {
   const { place, app } = await open();
   await pass(1_700);

@@ -591,7 +591,7 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
   const show = ({ stops, origin }) => {
     if (!stops?.length) return none(t('No campus bus stops near you.'));
     nearbyAt = Date.now();
-    nearby.set({ stops, home: origin?.kind === 'home' ? origin : null });
+    nearby.set({ stops: origin ? stops : stops.map((s) => ({ ...s, walkS: null })), home: origin?.kind === 'home' ? origin : null });
     nearbyUpdated.set(updatedAt(serverNow()));
   };
   nearbyPending++;
