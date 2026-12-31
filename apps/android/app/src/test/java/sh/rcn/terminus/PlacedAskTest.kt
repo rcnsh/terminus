@@ -18,6 +18,17 @@ class PlacedAskTest {
 
     private fun Fix.aged(ms: Long) = copy(ageMs = ms)
 
+    @Test
+    fun onlyAFixThatWasGoodWhenTakenWearsOut() {
+        fun fix(own: Double, ageS: Int) = Fix(1.0, 103.0, Math.round(own + ageS * 1.3).toDouble(), ageS * 1_000L)
+        assertFalse(fix(12.0, 140).wornOut)
+        assertTrue(fix(12.0, 180).wornOut)
+        assertTrue(fix(200.0, 1).wornOut)
+        assertFalse("coarse in itself", fix(2_000.0, 0).wornOut)
+        assertFalse("coarse and old", fix(2_000.0, 300).wornOut)
+        assertFalse(Fix(1.0, 103.0, null, 300_000).wornOut)
+    }
+
     private class Phone(private val scope: CoroutineScope, var known: Fix?, val allowed: Boolean = true) : Fixes {
         val fix = CompletableDeferred<Fix?>()
         var searches = 0

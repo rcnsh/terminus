@@ -8,7 +8,7 @@ private let token = "nearby-token"
 @MainActor final class NearbySharedTests: XCTestCase {
     override func setUp() async throws {
         AppModel.shared.clearLocal()
-        FakeServer.start([nearby: .init(body: #"{"stops":[]}"#)])
+        FakeServer.start([nearby: .init(body: #"{"origin":{"kind":"here"},"stops":[]}"#)])
         TokenStore.save(token)
         NearbyShared.forget()
         WidgetStore.forgetLocation()
@@ -65,6 +65,71 @@ private let token = "nearby-token"
         FakeServer.reply(nearby, .init(body: home))
         await NearbyShared.refresh(tapped: false)
         XCTAssertEqual(NearbyShared.board()?.origin.label, "Near home")
+    }
+
+    private func golden(_ name: String) throws -> String {
+        try String(contentsOf: fixtures.appendingPathComponent("answers/\(name).json"), encoding: .utf8)
+    }
+
+    func testALateWidgetReplyDoesNotReplaceANewerBoardFromTheApp() async throws {
+        FakeServer.hold(nearby)
+        let widget = Task { await NearbyShared.refresh(tapped: true) }
+        await FakeServer.until("the widget has asked") { FakeServer.waiting(nearby) == 1 }
+        TripSync.nearbyFetched(Data(try golden("nearby-list").utf8), token: token, placed: true, asked: Date())
+        FakeServer.reply(nearby, .init(body: try golden("nearby-home")))
+        FakeServer.release(nearby)
+        _ = await widget.value
+        XCTAssertEqual(NearbyShared.board()?.origin, .here)
+        XCTAssertTrue(NearbyShared.placed)
+        XCTAssertNil(NearbyShared.error)
+    }
+
+    func testALaterAskReplacesTheBoardTheAppKept() async throws {
+        TripSync.nearbyFetched(Data(try golden("nearby-list").utf8), token: token, placed: true, asked: Date())
+        FakeServer.reply(nearby, .init(body: try golden("nearby-home")))
+        await NearbyShared.refresh(tapped: true)
+        XCTAssertEqual(NearbyShared.board()?.origin.label, "Near home")
+    }
+
+    func testAClockSetBackDoesNotBlockNewBoards() throws {
+        let board = Data(try golden("nearby-list").utf8)
+        NearbyShared.keep(board, sentWith: token, placed: true, asked: Date(timeIntervalSinceNow: 3_600))
+        XCTAssertTrue(NearbyShared.keep(board, sentWith: token, placed: true, asked: Date()))
+    }
+
+    func testABoardKeptWithoutItsOriginClaimsNoPlace() throws {
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try golden("nearby-list").utf8)) as? [String: Any])
+        old["origin"] = nil
+        NearbyShared.keep(try JSONSerialization.data(withJSONObject: old), sentWith: token, placed: true, asked: Date())
+        XCTAssertEqual(NearbyShared.board()?.origin, .unknown)
+        XCTAssertNil(NearbyShared.board()?.origin.label)
+    }
+
+    func testWithNoHomeAWidgetSaysWhatIsWrongWithTheLocation() async {
+        defer { WidgetStore.hasOnlyApproximate = false }
+        FakeServer.reply(nearby, .init(status: 400, body: #"{"error":"no"}"#))
+        let (off, rough) = ("Turn on location, or set a home", "Location is approximate. Set a home")
+        WidgetStore.hasOnlyApproximate = false
+        var said = await NearbyShared.refresh(tapped: true)
+        XCTAssertEqual(said, off)
+        WidgetStore.hasOnlyApproximate = true
+        said = await NearbyShared.refresh(tapped: true)
+        XCTAssertEqual(said, rough)
+        WidgetStore.hasOnlyApproximate = false
+        stand(acc: 3_000)
+        said = await NearbyShared.refresh(tapped: true)
+        XCTAssertEqual(said, rough)
+    }
+
+    func testAFixThatWasOldWhenKeptIsLeftOutNotCalledApproximate() async {
+        let now = Date()
+        WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10 + 300 * 1.3, at: now.addingTimeInterval(-300), savedAt: now)
+        XCTAssertNil(WidgetStore.nearbyLocation)
+        XCTAssertNotNil(WidgetStore.location, "Now asks as before")
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(latitudes(sentTo: nearby).last, .some(nil))
+        stand(acc: 3_000)
+        XCTAssertNotNil(WidgetStore.nearbyLocation, "coarse in itself")
     }
 
     func testAChipAsksNothingWithinAMinuteOfTheLastBoardAndATapDoes() async {

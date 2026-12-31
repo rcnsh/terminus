@@ -152,6 +152,9 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             self.reduced = reduced
             self.settle(s)
+            #if TERMINUS_APP
+                WidgetStore.hasOnlyApproximate = self.approximate
+            #endif
         }
     }
 
@@ -171,4 +174,6 @@ extension CLLocation {
     func accAt(_ now: Date) -> Double? {
         horizontalAccuracy >= 0 ? horizontalAccuracy + max(0, now.timeIntervalSince(timestamp)) * 1.3 : nil
     }
+
+    var isWornOut: Bool { Api.takesPlace(acc: accAt(timestamp)) && !Api.takesPlace(acc: acc) }
 }

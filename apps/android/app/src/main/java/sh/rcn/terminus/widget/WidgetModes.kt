@@ -275,7 +275,7 @@ object WidgetModes {
         val api = Api(token, fast = true, hour12 = hour12(ctx))
         val result = runCatching {
             when (mode) {
-                Mode.Nearby -> api.nearbyJson(loc?.latitude, loc?.longitude, Locator.accOf(loc), stopped = true).also(::parseNearby)
+                Mode.Nearby -> NearbyShared.boardsFrom(ctx, api, loc?.let(Locator::fixOf)).also(::parseNearby)
                 is Mode.To -> api.nextJson(mode.target, loc?.latitude, loc?.longitude, Locator.accOf(loc)).also(NextAnswer::parse)
                 Mode.Timetable -> JSONObject()
             }
@@ -305,7 +305,6 @@ object WidgetModes {
                     it[MODE_FAILED] = true
                     it[MODE_ERROR] =
                         when {
-                            e is ApiError && e.status == 400 && mode == Mode.Nearby -> L.s(R.string.turn_on_location)
                             e is ApiError -> e.message ?: L.s(R.string.couldnt_load)
                             e is ParseError -> L.s(R.string.unexpected_answer)
                             else -> L.s(R.string.offline)

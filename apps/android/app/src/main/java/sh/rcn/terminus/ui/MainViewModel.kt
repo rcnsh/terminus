@@ -1322,7 +1322,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         try {
             val askedAt = SystemClock.uptimeMillis()
-            val reply = Api(token, hour12 = hour12(ctx)).nearby(place?.lat, place?.lon, place?.accM)
+            val from = place?.takeUnless { it.wornOut }
+            val reply = Api(token, hour12 = hour12(ctx)).nearby(from?.lat, from?.lon, from?.accM)
             val now = System.currentTimeMillis()
             nearbyAnsweredAt = now
             Waits.answered(askedAt, Seen(Wait.TabFresh, Tab.Buses.name))

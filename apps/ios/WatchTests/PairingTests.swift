@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import SwiftUI
 import Testing
@@ -11,6 +12,21 @@ private let favourite = "GET /api/me/next?place"
 private let nearby = "GET /api/me/nearby"
 private let step = "POST /api/me/step"
 
+private final class HeldPlace: CLLocationManager, @unchecked Sendable {
+    let held: CLLocation
+
+    init(accuracy: CLLocationAccuracy, age: TimeInterval) {
+        held = CLLocation(
+            coordinate: .init(latitude: 1.3039, longitude: 103.7746), altitude: 0, horizontalAccuracy: accuracy, verticalAccuracy: 1,
+            timestamp: Date(timeIntervalSinceNow: -age))
+        super.init()
+    }
+
+    override var location: CLLocation? { held }
+    override var authorizationStatus: CLAuthorizationStatus { .authorizedWhenInUse }
+    override func requestLocation() { delegate?.locationManager?(self, didFailWithError: CLError(.locationUnknown)) }
+}
+
 private enum PairServer {
     private struct Reply: Sendable {
         let status: Int
@@ -20,6 +36,7 @@ private enum PairServer {
     private struct State: Sendable {
         var asked: [(line: String, token: String?)] = []
         var stepBody: Data?
+        var queries: [String?] = []
         var languages: [String?] = []
         var bodies: [String: String] = [:]
         var held: Set<String> = [pairing]
@@ -34,6 +51,7 @@ private enum PairServer {
     static func start() { state.withLock { $0 = State() } }
 
     static var languages: [String?] { state.withLock { $0.languages } }
+    static var queries: [String?] { state.withLock { $0.queries } }
     static var stepBody: Data? { state.withLock { $0.stepBody } }
     static var waiting: Int { state.withLock { $0.waiting.count } }
     static func asked(_ line: String) -> [String?] { state.withLock { $0.asked.filter { $0.line == line }.map(\.token) } }
@@ -64,6 +82,7 @@ private enum PairServer {
         let ask = line == next && request.url?.query?.contains("place=") == true ? favourite : line
         let holds = state.withLock { s in
             s.asked.append((line, token))
+            if line == nearby { s.queries.append(request.url?.query) }
             s.languages.append(request.value(forHTTPHeaderField: "accept-language"))
             if line == step { s.stepBody = request.httpBody }
             let holds = s.held.contains(ask)
@@ -434,6 +453,22 @@ private enum PairServer {
             PairServer.lose(nearby)
             await stops.value
             #expect(model.error == nil)
+        }
+    }
+
+    @Test(arguments: [(10.0, 300.0, false), (10.0, 90.0, true), (3_000.0, 300.0, true)])
+    func aFixThatOnlyGrewOldIsLeftOutOfNearby(accuracy: Double, age: TimeInterval, isSent: Bool) async throws {
+        let real = Locator.shared
+        defer {
+            Locator.shared = real
+            WidgetStore.forgetLocation()
+        }
+        Locator.shared = Locator(manager: HeldPlace(accuracy: accuracy, age: age), grace: .milliseconds(50))
+        try await signedInWatch { model in
+            PairServer.reply(nearby, #"{"origin":{"kind":"here"},"stops":[]}"#)
+            model.choose(.nearby)
+            await model.load()
+            #expect(PairServer.queries.map { $0?.contains("lat=") ?? false } == [isSent])
         }
     }
 

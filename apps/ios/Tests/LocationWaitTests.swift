@@ -383,6 +383,15 @@ private let farM = 200.0
         XCTAssertEqual(nearby.stops?.map(\.walkS), [235, 300])
     }
 
+    func testAFixThatWearsOutIsLeftOutAndACoarseOneIsSent() async {
+        XCTAssertFalse(fix(ago: 140).isWornOut)
+        XCTAssertTrue(fix(ago: 180).isWornOut)
+        XCTAssertFalse(fix(acc: 3_000, ago: 180).isWornOut)
+        gps.held = fix(ago: 180)
+        await nearby.load(restart: true)
+        XCTAssertEqual(latitudes(sentTo: Self.nearbyLine).last, .some(nil))
+    }
+
     func testAFailedReplyKeepsTheLabelWithItsStops() async throws {
         FakeServer.reply(Self.nearbyLine, try golden("nearby-home"))
         await nearby.load(restart: true)

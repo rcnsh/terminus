@@ -70,7 +70,9 @@ final class NearbyTabModel {
         let gen = app.session
         asks += 1
         let mine = asks
+        let place = place.flatMap { $0.isWornOut ? nil : $0 }
         let acc = place?.acc
+        let asked = Date()
         func isNews() -> Bool { gen == app.session && !Task.isCancelled && mine > newestShown }
         do {
             let (reply, data) = try await Api(token: token).nearby(
@@ -79,7 +81,7 @@ final class NearbyTabModel {
             guard isNews() else { return }
             newestShown = mine
             let located = place != nil && Api.takesPlace(acc: acc)
-            TripSync.nearbyFetched(data, token: token, placed: located)
+            TripSync.nearbyFetched(data, token: token, placed: located, asked: asked)
             stops = reply.stops
             home = reply.home
             fetchedAt = clock()

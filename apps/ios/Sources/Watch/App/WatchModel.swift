@@ -100,7 +100,8 @@ final class WatchModel {
             nearbyAsks += 1
             let mine = nearbyAsks
             do {
-                let (reply, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
+                let from = loc.flatMap { $0.isWornOut ? nil : $0 }
+                let (reply, _) = try await Api(token: token).nearby(lat: from?.lat, lon: from?.lon, acc: from?.acc)
                 guard gen == session, view == v, mine > nearbyShown else { return }
                 nearbyShown = mine
                 nearby = reply.stops

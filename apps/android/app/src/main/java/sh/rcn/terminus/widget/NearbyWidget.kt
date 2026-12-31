@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
+import sh.rcn.terminus.Fix
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Locator
@@ -112,6 +113,17 @@ class NearbyRefreshAction : ActionCallback {
 internal object NearbyShared {
     private const val REFETCH_MS = 60_000L
 
+    suspend fun boardsFrom(ctx: Context, api: Api, fix: Fix?): JSONObject {
+        val from = fix?.takeUnless { it.wornOut }
+        return try {
+            api.nearbyJson(from?.lat, from?.lon, from?.accM, stopped = true)
+        } catch (e: ApiError) {
+            if (e.status != 400) throw e
+            val roughly = from != null || (Locator.hasForeground(ctx) && !Locator.hasPrecise(ctx))
+            throw ApiError(400, L.s(if (roughly) R.string.approximate_set_home else R.string.turn_on_location))
+        }
+    }
+
     private val asked = AtomicLong()
     private var newestKept = 0L
 
@@ -161,16 +173,14 @@ internal object NearbyShared {
             val number = asked.incrementAndGet()
             val error =
                 try {
-                    val json =
-                        Api(token, fast = tapped, hour12 = hour12(ctx))
-                            .nearbyJson(loc?.latitude, loc?.longitude, Locator.accOf(loc), stopped = true)
+                    val json = boardsFrom(ctx, Api(token, fast = tapped, hour12 = hour12(ctx)), loc?.let(Locator::fixOf))
                     keep(store, json, token, number)
                     null
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: ApiError) {
                     if (e.status == 401 && sh.rcn.terminus.Session.rejected(ctx, token)) return
-                    if (e.status == 400) L.s(R.string.turn_on_location) else e.message ?: L.s(R.string.couldnt_load)
+                    e.message ?: L.s(R.string.couldnt_load)
                 } catch (e: ParseError) {
                     L.s(R.string.unexpected_answer)
                 } catch (e: Exception) {

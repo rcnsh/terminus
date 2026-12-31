@@ -22,12 +22,12 @@ enum NearbyShared {
     }
 
     enum Origin: Equatable, Sendable {
-        case here, lastPlace
+        case here, lastPlace, unknown
         case home(NearHome)
 
         var label: String? {
             switch self {
-            case .here: nil
+            case .here, .unknown: nil
             case .lastPlace: L("Last location")
             case .home(let home): home.label
             }
@@ -36,6 +36,7 @@ enum NearbyShared {
         var near: String {
             switch self {
             case .here: L("Buses near you")
+            case .unknown: L("Nearby")
             case .lastPlace: L("Buses near your last location")
             case .home: L("Buses near home")
             }
@@ -47,17 +48,31 @@ enum NearbyShared {
         set { d.set(newValue, forKey: "nearby.lastPlace") }
     }
 
+    private static var asked: Date? {
+        get { d.object(forKey: "nearby.asked") as? Date }
+        set { d.set(newValue, forKey: "nearby.asked") }
+    }
+
+    private static func isOvertaken(_ mine: Date) -> Bool { asked.map { $0 > mine && $0 <= Date() } ?? false }
+
     static func reply() -> NearbyReply? { Shared.lastNearby.flatMap { try? JSONDecoder().decode(NearbyReply.self, from: $0) } }
 
     static func stops() -> [NearbyStop]? { reply()?.stops }
 
     static func board() -> (stops: [NearbyStop], origin: Origin)? {
-        reply().map { r in (r.stops, r.home.map(Origin.home) ?? (fromLastPlace ? .lastPlace : .here)) }
+        reply().map { r in
+            guard r.isPlaced else { return (r.stops, .unknown) }
+            return (r.stops, r.home.map(Origin.home) ?? (fromLastPlace ? .lastPlace : .here))
+        }
     }
 
     @discardableResult
-    static func keep(_ data: Data, sentWith token: String, placed: Bool, fromLastPlace: Bool = false, at: Date = Date()) -> Bool {
-        guard TokenStore.read() == token, (try? JSONDecoder().decode(NearbyReply.self, from: data)) != nil else { return false }
+    static func keep(
+        _ data: Data, sentWith token: String, placed: Bool, fromLastPlace: Bool = false, asked mine: Date, at: Date = Date()
+    ) -> Bool {
+        guard TokenStore.read() == token, !isOvertaken(mine), (try? JSONDecoder().decode(NearbyReply.self, from: data)) != nil
+        else { return false }
+        asked = mine
         Shared.lastNearby = data
         fetchedAt = at
         self.placed = placed
@@ -137,14 +152,17 @@ enum NearbyShared {
     ) async -> String? {
         var problem: String?
         let fromLastPlace = isPlace(loc) && !isPlace(WidgetStore.location)
+        let asked = Date()
         do {
             let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc, stopped: true)
-            if isNewest() { keep(data, sentWith: token, placed: isPlace(loc), fromLastPlace: fromLastPlace) }
+            if isNewest() { keep(data, sentWith: token, placed: isPlace(loc), fromLastPlace: fromLastPlace, asked: asked) }
         } catch let e as ApiError where e.status == 401 {
             WidgetStore.refused(token)
             return signedOutHere
         } catch let e as ApiError {
-            problem = e.status == 400 ? L("Turn on location, or set a home") : e.message
+            let isRough = loc != nil || WidgetStore.hasOnlyApproximate
+            let noStart = isRough ? L("Location is approximate. Set a home") : L("Turn on location, or set a home")
+            problem = e.status == 400 ? noStart : e.message
         } catch is DecodingError {
             problem = L("Unexpected response from terminus")
         } catch {
@@ -157,6 +175,7 @@ enum NearbyShared {
     static func forget() {
         asking.withLock { $0 = nil }
         Shared.lastNearby = nil
+        asked = nil
         fetchedAt = nil
         placed = false
         fromLastPlace = false

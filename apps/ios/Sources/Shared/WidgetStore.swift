@@ -115,12 +115,25 @@ enum WidgetStore {
     }
 
     static var location: (lat: Double, lon: Double, acc: Double?)? {
-        guard let kept = nearbyLocation else { return nil }
+        guard let kept = keptLocation else { return nil }
         let since = (d.object(forKey: "widget.loc.savedAt") ?? d.object(forKey: "widget.loc.at")) as? Date ?? .distantPast
         return (kept.lat, kept.lon, (kept.acc ?? 0) + max(0, -since.timeIntervalSinceNow) * Api.accPerS)
     }
 
     static var nearbyLocation: (lat: Double, lon: Double, acc: Double?)? {
+        guard let kept = keptLocation else { return nil }
+        guard let acc = kept.acc, !Api.takesPlace(acc: acc), let at = d.object(forKey: "widget.loc.at") as? Date,
+            let savedAt = d.object(forKey: "widget.loc.savedAt") as? Date
+        else { return kept }
+        return Api.takesPlace(acc: acc - max(0, savedAt.timeIntervalSince(at)) * Api.accPerS) ? nil : kept
+    }
+
+    static var hasOnlyApproximate: Bool {
+        get { d.bool(forKey: "location.approximate") }
+        set { d.set(newValue, forKey: "location.approximate") }
+    }
+
+    private static var keptLocation: (lat: Double, lon: Double, acc: Double?)? {
         guard Kept.isMine, let at = d.object(forKey: "widget.loc.at") as? Date else { return nil }
         guard -at.timeIntervalSinceNow < 2 * 3600 else {
             forgetLocation()

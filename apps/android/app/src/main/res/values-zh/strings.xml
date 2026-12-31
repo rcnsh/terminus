@@ -364,6 +364,7 @@
     <string name="tuesday_short">周二</string>
     <string name="turn_off">关闭</string>
     <string name="turn_on_location">请打开定位，或设置家附近的车站</string>
+    <string name="approximate_set_home">只有大致位置，请设置家附近的车站</string>
     <string name="last_things">要开启这些吗？</string>
     <string name="undo">撤销</string>
     <string name="unexpected_answer">terminus 返回了无法识别的内容</string>

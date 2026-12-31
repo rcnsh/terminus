@@ -1,5 +1,6 @@
 package sh.rcn.terminus.phone
 
+import android.Manifest
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,5 +99,29 @@ class NearbyOriginTest {
         assertEquals("Near home", NearbyReply.kept(Store(p.app).nearbyJson)!!.home!!.label)
         service.cancel()
         close(p.vm)
+    }
+
+    @Test
+    fun aWidgetWithNoHomeSaysWhatIsWrongWithTheLocation() {
+        val p = RealPhone()
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun says(): String? {
+            service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = true) }
+            Net.settle()
+            boards().single().gets("""{"error":"turn on location, or add a home stop in Settings"}""", status = 400)
+            return Store(p.app).nearbyError
+        }
+        assertEquals("Turn on location, or set a home.", says())
+        p.app.denied = setOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        assertEquals("Location is approximate. Set a home.", says())
+        service.cancel()
+        close(p.vm)
+    }
+
+    @Test
+    fun aBoardKeptWithoutItsOriginClaimsNoWalk() {
+        val old = JSONObject(here).apply { remove("origin") }.toString()
+        assertEquals(listOf(null, null), NearbyReply.kept(old)!!.stops.map { it.walkWords })
+        assertEquals(listOf("4 min walk", "5 min walk"), NearbyReply.kept(here)!!.stops.map { it.walkWords })
     }
 }

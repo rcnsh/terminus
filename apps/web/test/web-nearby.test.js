@@ -371,6 +371,23 @@ for (const state of ['prompt', null]) {
   });
 }
 
+test('allowed, and the last fix only grows old: polls send no place, never an approximate one', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  await startPolls(app);
+  let answered = await answerAll(app);
+  while (Date.now() - NINE < minutes(5)) {
+    await everyHalfMinute();
+    await pass(30_000);
+    answered = await answerAll(app, answered);
+  }
+  const accs = app.nearby().map((x) => x.query.acc);
+  assert.ok(
+    accs.filter(Boolean).every((acc) => Number(acc) <= MAX_FIX_ACC_M),
+    `a precise fix never becomes an approximate one: ${accs}`,
+  );
+  assert.ok(accs.includes(undefined), 'the old fix is left out');
+});
+
 test('allowed once, and still reported as not decided: polls ask with the last fix until it is too old, and the boards go 2 min later', async () => {
   const { place, app } = await open({ state: 'prompt' });
   await startPolls(app);

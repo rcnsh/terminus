@@ -1480,14 +1480,14 @@ final class AppModel {
 
     private func ask(_ api: Api, _ mine: Flight, _ here: Here, located: Bool, second: Bool = false) async -> Fetch {
         let (gen, notes) = (session, lostNotes)
-        let (lat, lon, acc) = (here.lat, here.lon, here.acc)
         loading = true
         defer { loading = false }
         var planCard: Int?
         do {
             let onPlan = !mine.nearby && mine.target == .plan
             if mine.nearby {
-                let n = try await api.nearby(lat: lat, lon: lon, acc: acc)
+                let from = here.isWornOut ? Here(nil) : here
+                let n = try await api.nearby(lat: from.lat, lon: from.lon, acc: from.acc)
                 guard gen == session else { return .skipped }
                 nearby = n.stops
                 nearHome = n.home

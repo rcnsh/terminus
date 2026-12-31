@@ -608,6 +608,19 @@ extension TokenStoreTests {
         #expect(FakeServer.latitudes("/api/me/nearby") == [nil, sent(0)])
     }
 
+    @MainActor @Test func nearbyLeavesOutAFixThatOnlyGrewOldButSendsACoarseOne() async {
+        for (held, sends) in [(place(age: 300), nil), (place(accuracy: 900), sent(0))] as [(CLLocation, String?)] {
+            let app = await launched(from: Locator(standIn: FakePlace(held: held), longestS: 0.3, nearbyS: 0.1))
+            await until { app.plan != nil && !app.finding }
+            #expect(FakeServer.latitudes("/api/me/next").first == sent(0), "Now asks as before")
+            app.popoverOpen = true
+            app.selectNearby()
+            await until { app.nearby != nil }
+            #expect(FakeServer.latitudes("/api/me/nearby") == [sends])
+            quit(app)
+        }
+    }
+
     @MainActor @Test func theHomeLabelStaysUntilTheStopsForThePlaceArrive() async throws {
         let goldens = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../fixtures/answers").standardized
         let golden = { (name: String) in try String(contentsOf: goldens.appendingPathComponent(name), encoding: .utf8) }

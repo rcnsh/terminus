@@ -1388,7 +1388,14 @@ data class NearbyReply(val stops: List<NearbyStop>, val home: NearHome?) {
     companion object {
         fun parse(json: JSONObject) = NearbyReply(parseNearby(json), NearHome.parse(json))
 
-        fun kept(json: String?): NearbyReply? = json?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }
+        fun kept(json: String?): NearbyReply? = json?.let {
+            runCatching {
+                val kept = JSONObject(it)
+                val reply = parse(kept)
+                if (kept.has("origin")) reply else reply.copy(stops = reply.stops.map { s -> s.copy(walkS = null) })
+            }
+                .getOrNull()
+        }
     }
 }
 
