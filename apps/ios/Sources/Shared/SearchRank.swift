@@ -9,6 +9,20 @@ enum SearchRank {
     }
     static let kinds = ["timetable", "place", "class", "service", "stop", "landmark", "building", "room"]
 
+    private static let places: Set = ["landmark", "building", "room"]
+    private static let shortList = 3
+
+    static func headed<T>(_ ranked: [T], kind: (T) -> String) -> [(heading: String, rows: [T])] {
+        let found = ranked.map(kind).filter(places.contains)
+        let shared = found.count <= shortList && Set(found).count > 1
+        var out: [(heading: String, rows: [T])] = []
+        for item in ranked {
+            let heading = shared && places.contains(kind(item)) ? "places" : kind(item)
+            if let i = out.firstIndex(where: { $0.heading == heading }) { out[i].rows.append(item) } else { out.append((heading, [item])) }
+        }
+        return out
+    }
+
     static func rank<T>(_ all: [T], _ query: String, max: Int = 8, key: (T) -> Key) -> [T] {
         let trimmed = query.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
         let q = trimmed.lowercased()
@@ -46,5 +60,15 @@ enum SearchRank {
             }
             .prefix(max)
             .map(\.t)
+    }
+}
+
+extension [Destination] {
+    func otherCodes(of code: String) -> [String] { first { $0.code == code && !$0.codes.isEmpty }?.codes ?? [] }
+}
+
+extension [Place] {
+    func named(_ label: String, or codes: [String]) -> Place? {
+        first { place in ([label] + codes).contains { place.label.caseInsensitiveCompare($0) == .orderedSame } }
     }
 }

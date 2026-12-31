@@ -468,10 +468,11 @@ struct Destination: Decodable, Hashable {
     let aliases: [String]?
     let stops: [String]?
     let detail: String?
+    let codes: [String]
 
     var goesTo: String { kind == "landmark" ? code : stopCode }
 
-    enum CodingKeys: String, CodingKey { case code, label, stopCode, kind, walkM, aliases, stops, detail }
+    enum CodingKeys: String, CodingKey { case code, label, stopCode, kind, walkM, aliases, stops, detail, codes }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -483,6 +484,7 @@ struct Destination: Decodable, Hashable {
         aliases = c.lenientList(String.self, forKey: .aliases)
         stops = c.lenientList(String.self, forKey: .stops)
         detail = try? c.decodeIfPresent(String.self, forKey: .detail)
+        codes = c.lenientList(String.self, forKey: .codes) ?? []
     }
 }
 

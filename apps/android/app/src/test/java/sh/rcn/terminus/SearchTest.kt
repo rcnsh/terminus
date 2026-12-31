@@ -27,15 +27,16 @@ class SearchTest {
             )
         fun results(query: String) = elsewhereResults(shortcuts, profile, campus, query)
         fun keys(query: String) = results(query).first.map { it.place.key }
+        fun found(query: String) = results(query).second.flatMap { it.second }.map { it.code }
         assertEquals(listOf("_home"), keys(" home "))
         assertEquals(listOf("_home"), keys("pgp"))
         assertEquals(shortcuts.take(2).map { it.key }, keys("UTown"))
         assertEquals(keys("UTown"), keys("University Town"))
         assertEquals(listOf(shortcuts.last().key), keys("Gym"))
         assertEquals(keys("Gym"), keys("UHall"))
-        assertEquals(listOf("GYM1"), results("Gym").second.map { it.code })
-        assertEquals(listOf("UHALL"), results("UHall").second.map { it.code })
-        assertEquals(emptyList<Destination>(), results("UTown").second)
+        assertEquals(listOf("GYM1"), found("Gym"))
+        assertEquals(listOf("UHALL"), found("UHall"))
+        assertEquals(emptyList<String>(), found("UTown"))
         assertEquals(emptyList<String>(), keys("GYM1"))
         assertEquals(listOf(shortcuts.last()), elsewhereResults(shortcuts, null, emptyList(), "gym").first.map { it.place })
     }
@@ -45,28 +46,45 @@ class SearchTest {
 
     private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { getString(it) }
 
+    private val index =
+        spec.getJSONObject("destinations").getJSONArray("index").let { a ->
+            (0 until a.length()).map { i ->
+                val x = a.getJSONObject(i)
+                Destination(
+                    x.getString("code"),
+                    x.getString("label"),
+                    x.getString("stopCode"),
+                    x.getString("kind"),
+                    aliases = x.optJSONArray("aliases").strings(),
+                )
+            }
+        }
+
     @Test
     fun theDestinationSearchRanksEveryCaseAsTheWebDoes() {
         val d = spec.getJSONObject("destinations")
-        val index =
-            d.getJSONArray("index").let { a ->
-                (0 until a.length()).map { i ->
-                    val x = a.getJSONObject(i)
-                    Destination(
-                        x.getString("code"),
-                        x.getString("label"),
-                        x.getString("stopCode"),
-                        x.getString("kind"),
-                        aliases = x.optJSONArray("aliases").strings(),
-                    )
-                }
-            }
         val queries = d.getJSONArray("queries")
         for (i in 0 until queries.length()) {
             val c = queries.getJSONObject(i)
             val q = c.getString("q")
             val got = rankDestinations(index, q, d.getInt("limit")).map { "${it.kind}:${it.code}" }
             assertEquals("\"$q\": ${c.optString("why")}", c.getJSONArray("expect").strings(), got)
+        }
+    }
+
+    @Test
+    fun theResultsStandUnderTheSharedHeadings() {
+        val queries = spec.getJSONObject("headings").getJSONArray("queries")
+        for (i in 0 until queries.length()) {
+            val c = queries.getJSONObject(i)
+            val q = c.getString("q")
+            val want = c.getJSONArray("expect").let { a -> (0 until a.length()).map { a.getJSONArray(it) } }
+            val got = elsewhereResults(emptyList(), null, index, q).second
+            assertEquals(
+                "\"$q\": ${c.optString("why")}",
+                want.map { it.getString(0) to it.getJSONArray(1).strings() },
+                got.map { (heading, rows) -> heading to rows.map { "${it.kind}:${it.code}" } },
+            )
         }
     }
 

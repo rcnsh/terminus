@@ -46,5 +46,14 @@ object SearchRank {
             .map { it.first }
     }
 
+    private val PLACES = setOf("landmark", "building", "room")
+    private const val SHORT_LIST = 3
+
+    fun <T> headed(ranked: List<T>, kind: (T) -> String): List<Pair<String, List<T>>> {
+        val places = ranked.map(kind).filter { it in PLACES }
+        val shared = places.size <= SHORT_LIST && places.distinct().size > 1
+        return ranked.groupBy { item -> kind(item).let { if (shared && it in PLACES) "places" else it } }.toList()
+    }
+
     fun <T, K> grouped(ranked: List<T>, kind: (T) -> K): List<T> = ranked.groupBy(kind).values.flatten()
 }

@@ -323,6 +323,41 @@ final class BusesTests: XCTestCase {
         }
     }
 
+    func testDestinationSearchMatchesTheSharedCasesAndHeadings() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../fixtures/search.json")
+        let all = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let search = all["destinations"] as! [String: Any]
+        let index = try JSONDecoder().decode([Destination].self, from: JSONSerialization.data(withJSONObject: search["index"]!))
+        for q in search["queries"] as! [[String: Any]] {
+            let query = q["q"] as! String
+            XCTAssertEqual(rankDestinations(index, query).map(\.kindCode), q["expect"] as! [String], "\(query): \(q["why"] ?? "")")
+        }
+        for q in (all["headings"] as! [String: Any])["queries"] as! [[String: Any]] {
+            let query = q["q"] as! String
+            let got = SearchRank.headed(rankDestinations(index, query), kind: \.kind).map {
+                [$0.heading, $0.rows.map(\.kindCode)] as NSArray
+            }
+            XCTAssertEqual(got as NSArray, q["expect"] as! NSArray, "\(query): \(q["why"] ?? "")")
+        }
+    }
+
+    func testAPlaceSavedUnderItsOtherCodeIsNotListedTwice() throws {
+        let json = #"[{"code":"LT50","label":"Lecture Theatre 50","stopCode":"UTOWN","kind":"building","codes":["UTSRC-LT50"]}]"#
+        let index = try JSONDecoder().decode([Destination].self, from: Data(json.utf8))
+        let others = index.otherCodes(of: "LT50")
+        XCTAssertEqual(others, ["UTSRC-LT50"])
+        XCTAssertEqual(index.otherCodes(of: "UTSRC-LT50"), [])
+        let com3 = AppModel.Added(code: "COM3", label: "COM3")
+        let old = AppModel.Added(code: "UTSRC-LT50", label: "UTSRC-LT50")
+        let lt50 = AppModel.Added(code: "LT50", label: "LT50")
+        XCTAssertEqual(lt50.joining([com3, old], replacing: others), [lt50, com3])
+        XCTAssertEqual(lt50.joining([com3, lt50, old], replacing: others), [com3, lt50])
+        XCTAssertEqual(old.joining([com3, old], replacing: []), [com3, old])
+        let favourites = [Place(key: "a", label: "Gym"), Place(key: "b", label: "utsrc-lt50")]
+        XCTAssertEqual(favourites.named("LT50", or: others)?.key, "b")
+        XCTAssertNil(favourites.named("LT50", or: []))
+    }
+
     func testLineItemsPutBusesAtAndBetweenStops() throws {
         let json = """
             {"svc":"D2","stops":[{"code":"A","name":"A"},{"code":"B","name":"B"},{"code":"C","name":"C"}],

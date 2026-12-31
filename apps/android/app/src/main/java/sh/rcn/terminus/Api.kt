@@ -614,6 +614,7 @@ data class Destination(
     val aliases: List<String> = emptyList(),
     val stops: List<String> = emptyList(),
     val detail: String? = null,
+    val codes: List<String> = emptyList(),
 )
 
 fun rankDestinations(all: List<Destination>, query: String, max: Int = SearchRank.MAX): List<Destination> =
@@ -1325,6 +1326,7 @@ private fun parseDestination(d: JSONObject) =
         aliases = d.optJSONArray("aliases").stringList(),
         stops = d.optJSONArray("stops").stringList(),
         detail = d.optStringOrNull("detail"),
+        codes = d.optJSONArray("codes").stringList(),
     )
 
 internal fun parseInstant(s: String): Long? = runCatching { java.time.Instant.parse(s).toEpochMilli() }.getOrNull()

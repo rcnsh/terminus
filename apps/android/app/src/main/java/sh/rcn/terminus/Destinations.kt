@@ -13,7 +13,7 @@ internal fun elsewhereResults(
     profile: ProfileDoc?,
     campus: List<Destination>,
     query: String,
-): Pair<List<SavedMatch>, List<Destination>> {
+): Pair<List<SavedMatch>, List<Pair<String, List<Destination>>>> {
     val saved = profile?.places.orEmpty().associate { it.key to it.to }
     val matches = places.map { place ->
         val codes = if (place.key == HOME_PLACE) profile?.homeStops.orEmpty() else listOfNotNull(saved[place.key])
@@ -31,7 +31,7 @@ internal fun elsewhereResults(
         rankDestinations(campus, query).filterNot { d ->
             shortcuts.any { it.place.key != HOME_PLACE && it.place.label.equals(d.label, ignoreCase = true) && d in it.destinations }
         }
-    return shortcuts to SearchRank.grouped(results) { it.kind }
+    return shortcuts to SearchRank.headed(results) { it.kind }
 }
 
 object Destinations {
@@ -58,9 +58,14 @@ object Destinations {
         return (saved + added).distinctBy { it.label.lowercase() }
     }
 
-    fun add(added: List<Dest>, dest: Dest, places: List<Place>): List<Dest> {
-        if (added.any { it.id == dest.id } || places.any { it.label.equals(dest.label, ignoreCase = true) }) return added
-        return (listOf(dest) + added).take(MAX_ADDED)
+    fun favourite(places: List<Place>, label: String, codes: List<String> = emptyList()): Place? = places.find { p ->
+        (codes + label).any { it.equals(p.label, ignoreCase = true) }
+    }
+
+    fun add(added: List<Dest>, dest: Dest, places: List<Place>, codes: List<String> = emptyList()): List<Dest> {
+        if (favourite(places, dest.label, codes) != null) return added
+        val rest = added.filterNot { it.id in codes.map(::stopId) }
+        return if (rest.any { it.id == dest.id }) rest else (listOf(dest) + rest).take(MAX_ADDED)
     }
 
     fun parseAdded(raw: String?): List<Dest> = runCatching {

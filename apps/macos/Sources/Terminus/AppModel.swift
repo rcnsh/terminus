@@ -853,11 +853,11 @@ final class AppModel {
     }
 
     func addPlace(code: String, label: String) {
-        if added.contains(where: { $0.code == code }) || places.contains(where: { $0.label.caseInsensitiveCompare(label) == .orderedSame })
-        {
-            return
-        }
-        added = Array(([AddedPlace(code: code, label: label)] + added).prefix(Self.maxAdded))
+        let others = destinations.otherCodes(of: code)
+        guard places.named(label, or: others) == nil else { return }
+        let rest = added.filter { !others.contains($0.code) }
+        let next = rest.contains { $0.code == code } ? rest : Array(([AddedPlace(code: code, label: label)] + rest).prefix(Self.maxAdded))
+        if next != added { added = next }
     }
 
     func removeAdded(_ p: AddedPlace) {
@@ -1109,7 +1109,7 @@ final class AppModel {
     func go(to end: TripEnd) {
         var to = end
         if case .code(let code, let label) = end {
-            if let fav = places.first(where: { $0.label.caseInsensitiveCompare(label) == .orderedSame }) {
+            if let fav = places.named(label, or: destinations.otherCodes(of: code)) {
                 to = .place(key: fav.key)
             } else {
                 addPlace(code: code, label: label)

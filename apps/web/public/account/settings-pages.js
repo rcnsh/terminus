@@ -103,7 +103,7 @@ function resolveWhere(picked, text) {
   const c = campus.get();
   const typed = text.trim();
   const lower = typed.toLowerCase();
-  const hit = c?.destinations?.find((d) => d.code.toLowerCase() === lower || d.label.toLowerCase() === lower);
+  const hit = c?.destinations?.find((d) => [d.code, d.label, ...(d.codes ?? [])].some((name) => name.toLowerCase() === lower));
   if (hit) return hit.kind === 'landmark' ? hit.code : hit.stopCode;
   const code = typed.toUpperCase();
   return c?.stops.some((s) => s.code === code) ? code : null;

@@ -130,3 +130,38 @@ test('an answer that names the account first brings its places, so a search then
   assert.deepEqual(chips(), [KENT.label, 'PGP']);
   assert.deepEqual(isKept().list, [NEW_PLACE, OLD]);
 });
+
+const LT50 = {
+  kind: 'building',
+  code: 'LT50',
+  label: 'Lecture Theatre 50',
+  stopCode: 'UTOWN',
+  aliases: ['utsrc-lt50'],
+  codes: ['UTSRC-LT50'],
+};
+
+async function pickLT50(list, me = {}, typed = 'utsrc-lt50') {
+  const stored = { 'added-places': JSON.stringify(list) };
+  const app = await openApp({ me: { onboarding: null, ...A, ...me }, stored, held: ['/api/campus'] });
+  $('.chip-search').click();
+  await drawn();
+  await app.asked.find((x) => /campus/.test(x.path) && !x.done)?.answer({ stops: [], residences: [], destinations: [LT50] });
+  const box = $('.where-box input');
+  box.value = typed;
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  await drawn();
+  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await drawn();
+  return app;
+}
+
+test('a place saved under its other code is replaced, not listed twice, when it is searched for again', async () => {
+  await pickLT50([PLACE, { to: 'UTSRC-LT50', label: 'UTSRC-LT50' }]);
+  assert.deepEqual(chips(), ['LT50', 'COM3']);
+  assert.deepEqual(isKept().list, [{ to: 'LT50', label: 'LT50' }, PLACE]);
+});
+
+test('a place saved under both codes is left with the one searched for, in its place', async () => {
+  await pickLT50([PLACE, { to: 'LT50', label: 'LT50' }, { to: 'UTSRC-LT50', label: 'UTSRC-LT50' }]);
+  assert.deepEqual(chips(), ['COM3', 'LT50']);
+});

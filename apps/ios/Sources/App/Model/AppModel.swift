@@ -190,6 +190,10 @@ final class AppModel {
         let label: String
         var id: String { code }
         static let max = 5
+        func joining(_ list: [Added], replacing codes: [String]) -> [Added] {
+            let rest = list.filter { !codes.contains($0.code) }
+            return rest.contains { $0.code == code } ? rest : Array(([self] + rest).prefix(Self.max))
+        }
         static func load() -> [Added] {
             Shared.defaults.data(forKey: "added").flatMap { try? JSONDecoder().decode([Added].self, from: $0) } ?? []
         }
@@ -556,13 +560,13 @@ final class AppModel {
 
     func select(_ picked: Target, search options: SearchOptions = .init()) {
         var t = picked
-        if case .code(_, let label) = picked, let p = places.first(where: { $0.label.caseInsensitiveCompare(label) == .orderedSame }) {
-            t = .place(key: p.key)
-        }
-        if case .code(let code, let label) = t, !added.contains(where: { $0.code == code }),
-            !places.contains(where: { $0.label.caseInsensitiveCompare(label) == .orderedSame })
-        {
-            setAdded(Array(([Added(code: code, label: label)] + added).prefix(Added.max)))
+        if case .code(let code, let label) = picked {
+            let others = destinations.otherCodes(of: code)
+            if let p = places.named(label, or: others) {
+                t = .place(key: p.key)
+            } else {
+                setAdded(Added(code: code, label: label).joining(added, replacing: others))
+            }
         }
         showTarget(t, options)
     }

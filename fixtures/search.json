@@ -171,6 +171,30 @@
         "walkM": 40
       },
       {
+        "code": "LT19",
+        "label": "Lecture Theatre 19",
+        "stopCode": "COM3",
+        "kind": "building",
+        "walkM": 168,
+        "aliases": [
+          "lecture theater 19"
+        ]
+      },
+      {
+        "code": "LT50",
+        "label": "Lecture Theatre 50",
+        "stopCode": "UTOWN",
+        "kind": "building",
+        "walkM": 207,
+        "aliases": [
+          "utsrc-lt50",
+          "lecture theater 50"
+        ],
+        "codes": [
+          "UTSRC-LT50"
+        ]
+      },
+      {
         "code": "E4A",
         "label": "Engineering Block E4A",
         "stopCode": "KR-MRT",
@@ -199,6 +223,13 @@
         "stopCode": "KR-MRT",
         "kind": "building",
         "walkM": 90
+      },
+      {
+        "code": "SR_LT19",
+        "label": "Seminar Room at LT19",
+        "stopCode": "COM3",
+        "kind": "room",
+        "walkM": 170
       },
       {
         "code": "COM1-0203",
@@ -279,9 +310,11 @@
       {
         "q": "  Lecture   ",
         "expect": [
-          "building:LT27"
+          "building:LT27",
+          "building:LT19",
+          "building:LT50"
         ],
-        "why": "Trimmed, then \"lecture\" starts a label (1)."
+        "why": "Trimmed, then \"lecture\" starts three labels of one length (1): in the order of the index."
       },
       {
         "q": "com3",
@@ -339,7 +372,7 @@
           "building:SDE3",
           "landmark:FINEFOOD"
         ],
-        "why": "One character: no rooms. Starts with \"c\" (1, CLB by code, UHC by its alias \"clinic\", E4A and SDE3 by \"cde\"), then FINEFOOD by the word \"court\" (2). Eight at most, so the ones that only contain \"c\" (3: TECHNO, AS1, LT27) are cut. CLB and UHC tie on everything and keep the index order."
+        "why": "One character: no rooms. Starts with \"c\" (1, CLB by code, UHC by its alias \"clinic\", E4A and SDE3 by \"cde\"), then FINEFOOD by the word \"court\" (2). Eight at most, so the ones that only contain \"c\" (3: TECHNO, AS1, the lecture theatres) are cut. CLB and UHC tie on everything and keep the index order."
       },
       {
         "q": "co",
@@ -402,16 +435,20 @@
       {
         "q": "theatre",
         "expect": [
-          "building:LT27"
+          "building:LT27",
+          "building:LT19",
+          "building:LT50"
         ],
-        "why": "Starts a word of the label (2)."
+        "why": "Starts a word of each label (2)."
       },
       {
         "q": "eatr",
         "expect": [
-          "building:LT27"
+          "building:LT27",
+          "building:LT19",
+          "building:LT50"
         ],
-        "why": "Inside the label (3)."
+        "why": "Inside each label (3)."
       },
       {
         "q": "cde",
@@ -510,9 +547,10 @@
         "q": "-",
         "expect": [
           "stop:KR-MRT",
-          "stop:KR-MRT-OPP"
+          "stop:KR-MRT-OPP",
+          "building:LT50"
         ],
-        "why": "Only a hyphen: nothing to match a code by once normalised, so only the plain rules apply: inside \"kr-mrt\" and \"kr-mrt-opp\" (3). One character, so no rooms."
+        "why": "Only a hyphen: nothing to match a code by once normalised, so only the plain rules apply: inside \"kr-mrt\", \"kr-mrt-opp\" and the alias \"utsrc-lt50\" (3). One character, so no rooms."
       },
       {
         "q": "--",
@@ -533,9 +571,76 @@
           "stop:CLB",
           "stop:UHC",
           "building:LT27",
-          "building:E4A"
+          "building:LT19",
+          "building:LT50"
         ],
         "why": "One character: no rooms. Starts (1), then a word starts (2), then contains (3), each by kind then label length."
+      },
+      {
+        "q": "lt19",
+        "expect": [
+          "building:LT19",
+          "room:SR_LT19"
+        ],
+        "why": "One row for the theatre, exact on its code (0). The seminar room there is a place of its own: \"lt19\" is a word of its label (2)."
+      },
+      {
+        "q": "LT 19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "Normalised, exact on the theatre's code (0). Labels are not normalised, so the seminar room does not match."
+      },
+      {
+        "q": "lecture theatre 19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "Exact on the label (0)."
+      },
+      {
+        "q": "lecture theater 19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "The other spelling is kept as an alias of the one row (0)."
+      },
+      {
+        "q": "SR_LT19",
+        "expect": [
+          "room:SR_LT19"
+        ],
+        "why": "The seminar room by its own code (0), and nothing else."
+      },
+      {
+        "q": "sr lt19",
+        "expect": [
+          "room:SR_LT19"
+        ],
+        "why": "Normalised, exact on the seminar room's code (0)."
+      },
+      {
+        "q": "lt50",
+        "expect": [
+          "building:LT50"
+        ],
+        "why": "Exact on the code (0)."
+      },
+      {
+        "q": "utsrc-lt50",
+        "expect": [
+          "building:LT50"
+        ],
+        "why": "The other code of the same theatre is kept as an alias (0)."
+      },
+      {
+        "q": "seminar",
+        "expect": [
+          "room:COM1-0203",
+          "room:SR_LT19",
+          "room:E4A-0405"
+        ],
+        "why": "Starts two rooms' labels (1), the shorter first, then a word of the third (2)."
       },
       {
         "q": "zzz",
@@ -920,6 +1025,185 @@
         "q": "zzz",
         "expect": [],
         "why": "No match."
+      }
+    ]
+  },
+  "headings": {
+    "rules": [
+      "The results on Now stand under headings, one for each kind, in the order of each kind's best result. Rows keep their order inside a heading.",
+      "Landmarks, buildings and rooms share one heading, \"places\", when at least two of those kinds are found and there are at most three of them together. Other kinds never join it.",
+      "The Mac shows an icon on each row in place of headings."
+    ],
+    "queries": [
+      {
+        "q": "lt19",
+        "expect": [
+          [
+            "places",
+            [
+              "building:LT19",
+              "room:SR_LT19"
+            ]
+          ]
+        ],
+        "why": "A building and a room: one heading, not two with a row each."
+      },
+      {
+        "q": "SR_LT19",
+        "expect": [
+          [
+            "room",
+            [
+              "room:SR_LT19"
+            ]
+          ]
+        ],
+        "why": "One kind: its own heading."
+      },
+      {
+        "q": "lt27",
+        "expect": [
+          [
+            "stop",
+            [
+              "stop:LT27"
+            ]
+          ],
+          [
+            "building",
+            [
+              "building:LT27"
+            ]
+          ]
+        ],
+        "why": "A stop is not a place in this sense: it keeps its heading, and the one building keeps its own."
+      },
+      {
+        "q": "com3",
+        "expect": [
+          [
+            "stop",
+            [
+              "stop:COM3"
+            ]
+          ],
+          [
+            "building",
+            [
+              "building:COM3"
+            ]
+          ]
+        ],
+        "why": "As lt27."
+      },
+      {
+        "q": "techno",
+        "expect": [
+          [
+            "landmark",
+            [
+              "landmark:TECHNO"
+            ]
+          ]
+        ],
+        "why": "One landmark: its own heading."
+      },
+      {
+        "q": "co",
+        "expect": [
+          [
+            "stop",
+            [
+              "stop:COM3"
+            ]
+          ],
+          [
+            "building",
+            [
+              "building:COM3",
+              "building:COM1"
+            ]
+          ],
+          [
+            "room",
+            [
+              "room:COM1-0203"
+            ]
+          ],
+          [
+            "landmark",
+            [
+              "landmark:FINEFOOD"
+            ]
+          ]
+        ],
+        "why": "Five results: a stop, then two buildings, a room and a landmark, which are four places and so too many to share a heading."
+      },
+      {
+        "q": "utown",
+        "expect": [
+          [
+            "stop",
+            [
+              "stop:UTOWN"
+            ]
+          ],
+          [
+            "room",
+            [
+              "room:UT-AUD1"
+            ]
+          ]
+        ],
+        "why": "A stop, then its own kind for the one room."
+      },
+      {
+        "q": "com1",
+        "expect": [
+          [
+            "places",
+            [
+              "building:COM1",
+              "room:COM1-0203"
+            ]
+          ]
+        ],
+        "why": "A building, and a room in it: together, in rank order."
+      },
+      {
+        "q": "ine",
+        "expect": [
+          [
+            "places",
+            [
+              "landmark:FINEFOOD",
+              "building:E4A",
+              "room:E4A-0405"
+            ]
+          ]
+        ],
+        "why": "A landmark, a building and a room: all three under the one heading."
+      },
+      {
+        "q": "rt",
+        "expect": [
+          [
+            "stop",
+            [
+              "stop:AS5",
+              "stop:KR-MRT",
+              "stop:KR-MRT-OPP"
+            ]
+          ],
+          [
+            "places",
+            [
+              "landmark:FINEFOOD",
+              "building:AS1"
+            ]
+          ]
+        ],
+        "why": "The stops keep their heading beside the shared one."
       }
     ]
   }

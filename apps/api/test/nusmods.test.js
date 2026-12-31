@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import roomsJson from '../data/rooms.json' with { type: 'json' };
 import venuesJson from '../data/venues.json' with { type: 'json' };
-import { parseShareUrl, resolveTrips, venueAt, venueBuilding, venueLabel, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
+import {
+  parseShareUrl,
+  resolveTrips,
+  theatreOf,
+  venueAt,
+  venueBuilding,
+  venueLabel,
+  venueStops,
+  venueToStop,
+} from '../src/timetable/nusmods.ts';
 import { resolveTo } from '../src/answer/next.ts';
 import { termsForImport } from '../src/timetable/calendar.ts';
 
@@ -181,8 +190,10 @@ test('venueAt: the room itself from the room map, else its building, else nothin
 });
 
 test('every code in the venue and room tables finds its own entry, however it is typed', () => {
-  for (const [code, v] of Object.entries(venuesJson.venues))
+  const roomOf = { LT50: 'UTSRC-LT50', LT51: 'UTSRC-LT51', LT52: 'UTSRC-LT52', LT53: 'UTSRC-LT53' };
+  for (const code of Object.keys(venuesJson.venues))
     for (const typed of [code, code.toUpperCase(), ` ${code.toLowerCase()} `]) {
+      const v = venuesJson.venues[roomOf[code] ?? code];
       assert.deepEqual(venueToStop(typed), { stop: v.stop, m: v.m }, typed);
       assert.deepEqual(venueStops(typed).walkM, v.stops ?? { [v.stop]: v.m }, typed);
       if (!code.includes('-')) assert.equal(venueBuilding(typed), code, typed);
@@ -191,6 +202,19 @@ test('every code in the venue and room tables finds its own entry, however it is
     if (r.lat !== undefined) assert.deepEqual(venueAt(code), { lat: r.lat, lon: r.lon }, code);
   assert.equal(venueToStop('WT-Lab').stop, 'IT');
   assert.equal(roomsJson.rooms['WT-Lab'].stop, 'IT', 'the destination search agrees');
+});
+
+test('LT50 to LT53 have no position of their own, so they take the walk and position of the room they are, and keep their name', () => {
+  for (const theatre of ['LT50', 'LT51', 'LT52', 'LT53']) {
+    assert.equal(venuesJson.venues[theatre].lat, undefined);
+    assert.deepEqual(venueStops(theatre), venueStops(`UTSRC-${theatre}`));
+    assert.deepEqual(venueAt(theatre), venueAt(`UTSRC-${theatre}`));
+    assert.ok(venueAt(theatre));
+    assert.deepEqual(resolveTo(theatre), { to: 'UTOWN', label: theatre, venue: theatre });
+  }
+  assert.equal(theatreOf('Y-LT1', roomsJson.rooms['Y-LT1'].name), null, 'the theatre at Saga is not LT1');
+  assert.equal(theatreOf('SR_LT19', roomsJson.rooms.SR_LT19.name), null);
+  assert.notDeepEqual(venueAt('Y-LT1'), venueAt('LT1'));
 });
 
 test('a destination is called by its building, or by the room’s own name when its code starts with none', () => {
