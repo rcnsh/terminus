@@ -49,17 +49,13 @@ import WidgetKit
         Reminders.forget()
         Kept.forget()
         shown = nil
+        EndedTrips.forget()
         Task { await LiveTrip.endAll() }
         WidgetCenter.shared.reloadAllTimelines()
     }
 
     static func prefsChanged() {
         Task { await applyPrefs() }
-    }
-
-    static func liveTurnedOff() async {
-        TripPrefs.liveActivity = false
-        await applyPrefs()
     }
 
     private static func applyPrefs() async {

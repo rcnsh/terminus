@@ -191,6 +191,7 @@
     "catchLine": "在 PGP 搭 09:23 的 K，在 Kent Vale 换乘 P · 09:55 到达，早到 4 分钟",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:600:CG",
     "phase": "idle",
     "phaseText": null,
     "glance": "09:17 出发",

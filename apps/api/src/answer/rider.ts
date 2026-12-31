@@ -48,7 +48,7 @@ interface Answered {
   answerIn: AnswerIn;
 }
 
-export type WakeNudge = Pick<Nudge, 'urgent' | 'lang' | 'phaseChanged' | 'startLive' | 'startedFor'>;
+export type WakeNudge = Pick<Nudge, 'urgent' | 'lang' | 'phaseChanged' | 'startLive' | 'startedFor' | 'before'>;
 
 export function nudgeOf(a: Answered, wake: WakeNudge = { urgent: false }): Nudge {
   return {

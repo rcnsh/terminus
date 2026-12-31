@@ -114,6 +114,7 @@
     "catchLine": null,
     "late": false,
     "estimate": null,
+    "tripId": null,
     "phase": "idle",
     "phaseText": null,
     "glance": "A2 09:06",

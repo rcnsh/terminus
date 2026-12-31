@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor final class PushTests: XCTestCase {
     private var d: UserDefaults { Shared.defaults }
-    private let keys = ["push.apns", "push.live", "push.start", "push.sent", "push.sentAt", "push.for"]
+    private let keys = ["push.apns", "push.live", "push.start", "push.sent", "push.sentAt", "push.for", EndedTrips.key]
     private var before: [String: Any] = [:]
     private var live = false
     private var alerts = false
@@ -109,6 +109,46 @@ import XCTest
         TripPrefs.liveActivity = true
         await Push.send()
         XCTAssertEqual(sent(), ["apns:aa", "apnsstart:bb"])
+    }
+
+    func testAnEndedTripReachesTheServerEvenWhenTheFirstTryFails() async {
+        await Push.send()
+        EndedTrips.add("2026-08-27/4:600:UTOWN")
+        FakeServer.reply(FakeServer.push, .init(status: 500))
+        await Push.send()
+        FakeServer.forget()
+        FakeServer.reply(FakeServer.push, .init())
+        await Push.send()
+        XCTAssertEqual(sent(), ["apns:aa"])
+        let body = FakeServer.asked(FakeServer.push).first?.body?.replacingOccurrences(of: "\\/", with: "/")
+        XCTAssertTrue(body?.contains(#""ended":["2026-08-27/4:600:UTOWN"]"#) == true, body ?? "")
+        FakeServer.forget()
+        await Push.send()
+        XCTAssertEqual(sent(), [])
+    }
+
+    func testTheWholeListOfEndedTripsGoesEachTimeAndAnEmptyOneClearsTheServers() async {
+        let trip = "2026-08-27/4:600:UTOWN"
+        func lists() -> [String: [String]] {
+            FakeServer.asked(FakeServer.push).reduce(into: [:]) { lists, asked in
+                let body = asked.body.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+                guard let token = body?["token"] as? String else { return }
+                lists[token] = body?["ended"] as? [String]
+            }
+        }
+        await Push.send()
+        XCTAssertEqual(lists(), ["apns:aa": []], "only the device's own registration has the list")
+        FakeServer.forget()
+        EndedTrips.add(trip)
+        await Push.send()
+        XCTAssertEqual(lists(), ["apns:aa": [trip]])
+        FakeServer.forget()
+        EndedTrips.forget()
+        await Push.send()
+        XCTAssertEqual(lists(), ["apns:aa": []])
+        FakeServer.forget()
+        await Push.send()
+        XCTAssertEqual(sent(), [])
     }
 
     func testATokenThatFailedGoesAgainAlone() async {

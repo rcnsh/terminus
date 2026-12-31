@@ -150,6 +150,7 @@
     "catchLine": null,
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-26/home:evening",
     "phase": "due",
     "phaseText": "该出发了",
     "glance": "09:03 出发",

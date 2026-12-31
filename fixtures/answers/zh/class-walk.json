@@ -122,6 +122,7 @@
     "catchLine": "走过去 · 09:57 到达，早到 3 分钟",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:600:COM3",
     "phase": "idle",
     "phaseText": null,
     "glance": "09:53 出发",

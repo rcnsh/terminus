@@ -176,8 +176,9 @@ export function backgroundPush(data: Record<string, string>, expiresS: number): 
 }
 
 export const LIVE_DISMISS_S = 10 * 60;
+export const LIVE_LONGEST_S = 12 * 60 * 60;
 
-export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS: number, urgent: boolean): ApnsPush {
+export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS: number, urgent: boolean, atOnce = false): ApnsPush {
   return {
     type: 'liveactivity',
     payload: {
@@ -186,11 +187,11 @@ export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS
         event,
         'content-state': state,
         ...(state.staleAt !== null && event === 'update' ? { 'stale-date': state.staleAt } : {}),
-        ...(event === 'end' ? { 'dismissal-date': nowS + LIVE_DISMISS_S } : {}),
+        ...(event === 'end' ? { 'dismissal-date': atOnce ? nowS - 60 : nowS + LIVE_DISMISS_S } : {}),
       },
     },
     priority: urgent ? 10 : 5,
-    expiresS: nowS + 15 * 60,
+    expiresS: nowS + (atOnce ? LIVE_LONGEST_S : 15 * 60),
   };
 }
 
@@ -236,6 +237,7 @@ export function apnsRequest(topic: string, token: ApnsToken, push: ApnsPush, jwt
 }
 
 export interface LiveActivityState {
+  trip: string | null;
   phase: Phase;
   phaseText: string | null;
   headline: string;
@@ -272,6 +274,7 @@ export function liveActivityState(a: MeAnswer & { card: Card }): LiveActivitySta
   const svc = ride?.svc ?? j?.bus?.svc ?? leave?.svc ?? null;
   const onBoard = card.phase === 'riding' || card.phase === 'arrived';
   return {
+    trip: card.tripId,
     phase: card.phase,
     phaseText: card.phaseText,
     headline: card.title,

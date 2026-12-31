@@ -40,6 +40,7 @@
     "catchLine": null,
     "late": false,
     "estimate": null,
+    "tripId": null,
     "phase": "idle",
     "phaseText": null,
     "glance": "没有行程",

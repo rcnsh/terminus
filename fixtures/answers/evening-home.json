@@ -150,6 +150,7 @@
     "catchLine": null,
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-26/home:evening",
     "phase": "due",
     "phaseText": "Time to get going",
     "glance": "Leave 09:03",

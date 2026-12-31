@@ -729,6 +729,10 @@ export function restSide(profile: Profile, nowMs: number): { side: 'before' | 'a
   return null;
 }
 
+export function restDay(profile: Profile, nowMs: number): string {
+  return sgtDate(restSide(profile, nowMs)?.side === 'before' ? nowMs - 86_400_000 : nowMs);
+}
+
 export function planChangesAt(profile: Profile, nowMs: number, lessonMovesMin?: number): number {
   const t = sgt(nowMs);
   const midnight = nowMs - (t.minutes * 60_000 + (nowMs % 60_000));

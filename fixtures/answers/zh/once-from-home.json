@@ -159,6 +159,7 @@
     "catchLine": "在 PGP 搭 11:55 的 R2，在 Opp HSSML 下车 · 11:59 到达，刚好赶上",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:720:COM3",
     "phase": "heading",
     "phaseText": "在路上",
     "glance": "R2 11:55",

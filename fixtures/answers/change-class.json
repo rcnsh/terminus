@@ -191,6 +191,7 @@
     "catchLine": "Catch the 09:23 K at PGP, change at Kent Vale to P · arrive 09:55, 4 min early",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:600:CG",
     "phase": "idle",
     "phaseText": null,
     "glance": "Leave 09:17",

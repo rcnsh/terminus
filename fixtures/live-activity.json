@@ -1,5 +1,6 @@
 {
   "assumed-riding": {
+    "trip": "2026-08-27/4:555:UTOWN",
     "phase": "riding",
     "phaseText": "On the bus",
     "headline": "On the D2",
@@ -19,6 +20,7 @@
     "staleAt": 1787793300
   },
   "bus-gone": {
+    "trip": "2026-08-27/4:555:UTOWN",
     "phase": "heading",
     "phaseText": "If you missed it, here's the next way there.",
     "headline": "D2 · 09:16",
@@ -38,6 +40,7 @@
     "staleAt": 1787793300
   },
   "change-at-stop": {
+    "trip": "2026-08-27/4:600:CG",
     "phase": "waiting",
     "phaseText": "At the stop",
     "headline": "P · ~09:42",
@@ -57,6 +60,7 @@
     "staleAt": 1787794950
   },
   "change-riding-second": {
+    "trip": "2026-08-27/4:600:CG",
     "phase": "riding",
     "phaseText": "On the bus",
     "headline": "On the P",
@@ -76,6 +80,7 @@
     "staleAt": 1787795910
   },
   "change-riding": {
+    "trip": "2026-08-27/4:600:CG",
     "phase": "riding",
     "phaseText": "On the bus",
     "headline": "On the R2",
@@ -95,6 +100,7 @@
     "staleAt": 1787795100
   },
   "class-late": {
+    "trip": "2026-08-27/4:545:UTOWN",
     "phase": "heading",
     "phaseText": "On your way",
     "headline": "R2 · 09:06",
@@ -114,6 +120,7 @@
     "staleAt": 1787792700
   },
   "class-started": {
+    "trip": "2026-08-27/4:530:UTOWN",
     "phase": "heading",
     "phaseText": "On your way",
     "headline": "R2 · 09:06",
@@ -133,6 +140,7 @@
     "staleAt": 1787792700
   },
   "evening-home": {
+    "trip": "2026-08-26/home:evening",
     "phase": "due",
     "phaseText": "Time to get going",
     "headline": "A1 · 09:09",
@@ -152,6 +160,7 @@
     "staleAt": 1787792970
   },
   "home-headway": {
+    "trip": "2026-08-27/place:_home",
     "phase": "waiting",
     "phaseText": "At the stop",
     "headline": "R1 · ~09:06",
@@ -171,6 +180,7 @@
     "staleAt": 1787792820
   },
   "last-bus-warning": {
+    "trip": "2026-08-27/home:evening",
     "phase": "waiting",
     "phaseText": "At the stop",
     "headline": "D2 · 22:44",
@@ -190,6 +200,7 @@
     "staleAt": 1787841870
   },
   "missed": {
+    "trip": "2026-08-27/4:600:UTOWN",
     "phase": "missed",
     "phaseText": "Missed it. Here's the next way there.",
     "headline": "R2 · 09:54",
@@ -209,6 +220,7 @@
     "staleAt": 1787795670
   },
   "once-from-home": {
+    "trip": "2026-08-27/4:720:COM3",
     "phase": "heading",
     "phaseText": "On your way",
     "headline": "R2 · 11:55",
@@ -228,6 +240,7 @@
     "staleAt": 1787802930
   },
   "once-in-building": {
+    "trip": "2026-08-27/4:766:COM3",
     "phase": "heading",
     "phaseText": "On your way",
     "headline": "Walk · 3 min",
@@ -247,6 +260,7 @@
     "staleAt": 1787806860
   },
   "plan-kept": {
+    "trip": "2026-08-27/4:555:UTOWN",
     "phase": "heading",
     "phaseText": "On your way",
     "headline": "D2 · ~09:06",
@@ -266,6 +280,7 @@
     "staleAt": 1787792910
   },
   "riding": {
+    "trip": "2026-08-27/4:600:UTOWN",
     "phase": "riding",
     "phaseText": "On the bus",
     "headline": "On the R2",
@@ -285,6 +300,7 @@
     "staleAt": 1787796000
   },
   "sgt-midnight-class": {
+    "trip": "2026-08-28/5:30:COM3",
     "phase": "heading",
     "phaseText": "On your way",
     "headline": "No bus · walk 15 min",
