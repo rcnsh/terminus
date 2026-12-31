@@ -73,6 +73,7 @@ export default defineConfig(({ mode }) => {
 			compatibilityDate: "2025-01-15",
 			compatibilityFlags: [
 				"nodejs_compat",
+				"cache_no_cache_enabled",
 			],
 			entrypoint: "src/index.ts",
 			workersDev: false,

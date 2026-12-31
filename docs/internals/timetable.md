@@ -16,7 +16,8 @@ affect the NUSMods view. Special terms `st-i` and `st-ii` are semesters
 
 `resolveTrips` validates up to 15 distinct module codes before requesting
 module JSON from the NUSMods API. The Worker asks for a day's edge caching
-and allows eight seconds per fetch. A link gives a semester but no year.
+and allows eight seconds per fetch. Applying a previewed import asks the
+edge to check its copy with NUSMods first. A link gives a semester but no year.
 `termsForImport` prefers a current or upcoming occurrence and can fall
 back to the last one. Only if **every** module is missing does the
 resolver try that second term. Never combine successful rows from two
@@ -43,7 +44,7 @@ A failed fetch returns 502. If there are neither resolved trips nor
 unresolved venues, the import returns 422 without saving. Missing
 modules alone need not prevent a save. Even a list of only unresolved
 venues can replace the imported trips with an empty list. Check
-[the save path](../../apps/api/src/accounts/me.ts) as well as
+[the save path](../../apps/api/src/accounts/importing.ts) as well as
 [import tests](../../apps/api/test/nusmods.test.js) before
 changing the interpretation of a link.
 

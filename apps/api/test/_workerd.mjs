@@ -5,6 +5,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire, stripTypeScriptTypes } from 'node:module';
 
+import defineSite from '../cloudflare.config.ts';
+
 const from = (file, name) => createRequire(file).resolve(name);
 
 function binary() {
@@ -18,6 +20,7 @@ export const source = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(`..
 export async function workerd(t, modules) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terminus-workerd-'));
   const names = Object.keys(modules);
+  const { compatibilityDate, compatibilityFlags } = defineSite({ mode: 'beta' }).worker;
   for (const name of names) fs.writeFileSync(path.join(dir, name), modules[name]);
   fs.writeFileSync(
     path.join(dir, 'config.capnp'),
@@ -25,7 +28,9 @@ export async function workerd(t, modules) {
 const config :Workerd.Config = (
   services = [(name = "main", worker = (
     modules = [${names.map((n) => `(name = "${n}", esModule = embed "${n}")`).join(', ')}],
-    compatibilityDate = "2025-01-15",
+    compatibilityDate = "${compatibilityDate}",
+    compatibilityFlags = ${JSON.stringify(compatibilityFlags)},
+    globalOutbound = "main",
   ))],
   sockets = [(name = "http", address = "127.0.0.1:0", http = (), service = "main")],
 );`,

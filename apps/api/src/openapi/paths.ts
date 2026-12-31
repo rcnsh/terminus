@@ -22,6 +22,24 @@ const TOO_BIG = errorResponse(
   { error: 'that is too much to save: remove some classes or favourites, or shorten their names, then try again' },
 );
 
+const IMPORT_NOTHING = errorResponse(
+  'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network, online, without a venue or with teaching weeks the profile cannot hold. `missing` lists the modules NUSMods has none for.',
+  {
+    error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
+    missing: ['CS9999'],
+  },
+);
+const IMPORTS_429 = {
+  ...errorResponse('Too many imports from this account this minute (each can ask NUSMods for 15 modules), or too many requests.'),
+  headers: RETRY_AFTER,
+};
+const NUSMODS_DOWN = errorResponse('NUSMods did not answer for some modules (`failed`), so nothing was changed. Try again in a minute.', {
+  error: 'NUSMods didn’t respond for CS2030. Nothing was changed. Try again in a minute.',
+  failed: ['CS2030'],
+});
+const BAD_LINK = 'Not a NUSMods share link, no modules in it, more than 15, or a code that is not a module.';
+const SHARE_LINK = { type: 'string', format: 'uri', maxLength: 2000 };
+
 const ANSWERED_ACCOUNT = {
   'x-terminus-account': {
     description: 'The `accountTag` of the account this answer is for. Sent only when the request is signed in by the cookie.',
@@ -1428,7 +1446,7 @@ export function paths(): Record<string, unknown> {
                   type: 'integer',
                   minimum: 1,
                   description:
-                    'Classes beyond `limits.trips` across matched and unresolved lessons, or unresolved lessons left out to fit the profile size limit. Matched classes take priority.',
+                    'Classes beyond `limits.trips` across matched and unresolved lessons, unresolved lessons left out to fit the profile size limit, or lessons with teaching weeks the profile cannot hold. Matched classes take priority.',
                 },
               },
             }),
@@ -1436,24 +1454,90 @@ export function paths(): Record<string, unknown> {
               ETag: { description: 'The profile’s new version, for `If-Match` on PUT /api/me/profile.', schema: { type: 'string' } },
             },
           },
-          '400': errorResponse('Not a NUSMods share link, no modules in it, more than 15, or a code that is not a module.'),
+          '400': errorResponse(BAD_LINK),
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
           '413': TOO_BIG,
-          '422': errorResponse(
-            'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network, online or without a venue. `missing` lists the modules NUSMods has none for.',
-            {
-              error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
-              missing: ['CS9999'],
-            },
-          ),
-          '429': {
-            ...errorResponse('Too many imports from this account this minute (each can ask NUSMods for 15 modules), or too many requests.'),
-            headers: RETRY_AFTER,
+          '422': IMPORT_NOTHING,
+          '429': IMPORTS_429,
+          '502': NUSMODS_DOWN,
+        },
+      },
+    },
+    '/api/me/import/preview': {
+      post: {
+        tags: ['Account'],
+        summary: 'Preview a NUSMods import',
+        description:
+          'What importing a share link would add, change, remove and keep, compared with the saved timetable by the rules the import itself follows. Saves nothing. Show it when `needsConfirmation` is true, then send its `review` to POST /api/me/import/apply. A preview needs no cancelling.',
+        operationId: 'meImportPreview',
+        parameters: [h12Param, langParam],
+        requestBody: jsonBody(
+          { type: 'object', required: ['share'], properties: { share: SHARE_LINK } },
+          { share: 'https://nusmods.com/timetable/sem-1/share?CS1010S=LAB:1&XX9999=LEC:1' },
+        ),
+        responses: {
+          '200': ok({ $ref: '#/components/schemas/ImportPreview' }),
+          '400': errorResponse(BAD_LINK),
+          '413': TOO_BIG,
+          '422': IMPORT_NOTHING,
+          '429': IMPORTS_429,
+          '502': NUSMODS_DOWN,
+        },
+      },
+    },
+    '/api/me/import/apply': {
+      post: {
+        tags: ['Account'],
+        summary: 'Apply a previewed import',
+        description:
+          'Asks NUSMods about the link again, where a preview may use an answer up to a day old, and saves the import only if it is exactly what was previewed, onto the same saved timetable. If another device changed the timetable meanwhile, or NUSMods answers differently, nothing is saved and the 409 carries a new `preview` to review. Other settings, such as the language, can change in between. ' +
+          'After a lost reply, send the same request again: `alreadyApplied` is then true and nothing is written twice. It is also true when the timetable already matched the preview.',
+        operationId: 'meImportApply',
+        parameters: [h12Param, langParam],
+        requestBody: jsonBody(
+          {
+            type: 'object',
+            required: ['share', 'review'],
+            properties: { share: SHARE_LINK, review: { $ref: '#/components/schemas/ImportPreview/properties/review' } },
           },
-          '502': errorResponse('NUSMods did not answer for some modules (`failed`), so nothing was changed. Try again in a minute.', {
-            error: 'NUSMods didn’t respond for CS2030. Nothing was changed. Try again in a minute.',
-            failed: ['CS2030'],
-          }),
+          {
+            share: 'https://nusmods.com/timetable/sem-1/share?CS1010S=LAB:1&XX9999=LEC:1',
+            review: '0f3a5c7e9b1d2f4a6c8e0b1d.1b2c3d4e5f60718293a4b5c6.a1b2c3d4e5f6a7b8c9d0e1f2',
+          },
+        ),
+        responses: {
+          '200': {
+            ...ok({
+              type: 'object',
+              required: ['alreadyApplied', 'profile', 'unresolved', 'term', 'needsReimport', 'reimportReason'],
+              properties: {
+                alreadyApplied: { type: 'boolean', description: 'The saved timetable was already this import, so nothing was written.' },
+                profile: { $ref: '#/components/schemas/Profile' },
+                unresolved: {
+                  type: 'array',
+                  description: 'The classes still to be given a stop: `profile.unresolved` without the skipped ones.',
+                  items: { $ref: '#/components/schemas/Unresolved' },
+                },
+                term: { type: ['string', 'null'], example: 'Sem 1 2026/27', description: 'The semester the timetable is for, in words.' },
+                needsReimport: {
+                  type: 'boolean',
+                  description: 'As on GET /api/me, after this import: true when the link was for a semester that has ended.',
+                },
+                reimportReason: { type: ['string', 'null'], example: null },
+              },
+            }),
+            headers: {
+              ETag: { description: 'The profile’s version, for `If-Match` on PUT /api/me/profile.', schema: { type: 'string' } },
+            },
+          },
+          '400': errorResponse(`${BAD_LINK} Or no \`review\` from a preview.`),
+          '409': errorResponse(
+            'The timetable or the import is not the one that was reviewed: nothing was saved, and `preview` is what the link would do now. Without `preview`, other devices kept saving the profile meanwhile; try again.',
+          ),
+          '413': TOO_BIG,
+          '422': IMPORT_NOTHING,
+          '429': IMPORTS_429,
+          '502': NUSMODS_DOWN,
         },
       },
     },
