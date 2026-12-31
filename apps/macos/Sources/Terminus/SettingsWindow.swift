@@ -114,7 +114,7 @@ struct SettingsWindow: View {
             app.settingsPane = nil
         }
         .task {
-            setup.onSaved = { Task { _ = await app.refresh(waiting: false) } }
+            setup.onSaved = { Task { _ = await app.timetableChanged() } }
             await setup.load(new: app.takeNewAccount())
             await setup.loadDevices()
             loaded = true

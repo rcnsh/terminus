@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { $, CARD, NINE, PROFILE, cardText, drawn, openApp, setNow } from './_app.mjs';
+import { CAMPUS } from './_campus.mjs';
+import { settle } from './_dom.mjs';
+import { refreshed } from './_world.mjs';
+import NEEDS from '../../../fixtures/answers/needs-stop.json' with { type: 'json' };
+import NEEDS_ZH from '../../../fixtures/answers/zh/needs-stop.json' with { type: 'json' };
+import LIST from '../../../fixtures/answers/day-needs-stop.json' with { type: 'json' };
+
+const [FIRST, LESSON] = LIST.items;
+const ALONE = { ...LIST, items: [LESSON] };
+const PLACED = { ...LIST, items: [{ ...FIRST, key: '4:660:CLB', title: 'HSI1000 @ E-Hybrid_B', to: 'CLB', startsAt: LESSON.startsAt }] };
+const HYBRID = { ...LESSON.choose.lesson, weeks: [3, 4, 5] };
+const OTHER = { ...HYBRID, venue: 'E-Hybrid_A', arriveByMin: 840, endMin: 900 };
+const doc = (unresolved = [OTHER, HYBRID]) => ({ ...PROFILE, manual: [], usual: [], once: [], home: null, unresolved });
+
+const dialog = () => $('dialog.confirm-dialog');
+const titles = () => [...document.querySelectorAll('#tab-now .today-item .title')].map((x) => x.textContent);
+const click = async (button) => {
+  button.click();
+  await settle(30);
+  await drawn();
+};
+const profileAsks = (app, method) => app.asked.filter((x) => x.path === '/api/me/profile' && x.method === method);
+
+async function opened({ next = NEEDS, list = ALONE, saved = doc(), lang = 'en' } = {}) {
+  setNow(NINE);
+  const app = await openApp({ held: ['/api/me/profile'], lang });
+  await app.day()[0].answer(list);
+  await app.next()[0].answer(next);
+  const pressing = async (button) => {
+    await click(button);
+    for (const x of app.asked) {
+      if (x.done) continue;
+      if (x.path === '/api/campus') await x.answer(CAMPUS);
+      if (x.path === '/api/me/profile' && x.method === 'GET') await x.answer(saved, { headers: { etag: '"1"' } });
+    }
+    await settle(30);
+    await drawn();
+  };
+  return { app, pressing };
+}
+
+async function pick(code) {
+  const select = dialog().querySelector('select');
+  select.value = code;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await drawn();
+  dialog()
+    .querySelector('form')
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle(30);
+  await drawn();
+}
+
+test('the card says which class needs a stop and when, in either language, and Today has its row', async () => {
+  await opened();
+  assert.match(cardText(), /Thu · 11:00.*HSI1000 needs a stop.*Choose where to get off for your hybrid class\./);
+  assert.equal($('#tab-now .choose-stop').textContent, 'Choose a stop');
+  assert.deepEqual(titles(), ['HSI1000']);
+  assert.equal($('#tab-now .choose-today').getAttribute('aria-label'), 'Choose a stop, HSI1000');
+  assert.equal($('#tab-now .remove-today'), null);
+  await opened({ next: NEEDS_ZH, lang: 'zh' });
+  assert.match(cardText(), /周四 · 11:00.*HSI1000 需要选择车站/);
+  assert.equal($('#tab-now .choose-stop').textContent, '选择车站');
+});
+
+for (const [from, selector, next, list] of [
+  ['the card', '.choose-stop', NEEDS, ALONE],
+  ['its row under a trip', '.choose-today', CARD, LIST],
+])
+  test(`${from} opens that very lesson, and the choice brings the new journey back to Now`, async () => {
+    const { app, pressing } = await opened({ next, list });
+    await pressing($(`#tab-now ${selector}`));
+    assert.match(dialog().textContent, /HSI1000 @ E-Hybrid_B.*Thursday 11:00–13:00/);
+    await refreshed();
+    const [lateNext, lateDay] = [app.next().at(-1), app.day().at(-1)];
+    await pick('CLB');
+    const [put] = profileAsks(app, 'PUT');
+    assert.deepEqual(put.body.unresolved, [OTHER]);
+    assert.deepEqual(put.body.trips, [
+      { day: 4, arriveByMin: 660, endMin: 780, weeks: [3, 4, 5], to: 'CLB', label: 'HSI1000 @ E-Hybrid_B', venue: 'E-Hybrid_B' },
+    ]);
+    const asked = app.next().length;
+    await put.answer(put.body, { headers: { etag: '"2"' } });
+    await settle(30);
+    assert.equal(dialog(), null);
+    assert.equal(app.next().length, asked + 1, 'one new card');
+    await app.day().at(-1).answer(PLACED);
+    await app.next().at(-1).answer(CARD);
+    assert.deepEqual(titles(), ['HSI1000 @ E-Hybrid_B']);
+    await lateDay.answer(list);
+    await lateNext.answer(NEEDS);
+    assert.deepEqual(titles(), ['HSI1000 @ E-Hybrid_B'], 'a list asked for before the choice changes nothing');
+    assert.doesNotMatch(cardText(), /needs a stop/);
+  });
+
+test('a choice that could not be saved says so in the dialog and keeps it open', async () => {
+  const { app, pressing } = await opened();
+  await pressing($('#tab-now .choose-stop'));
+  await pick('CLB');
+  await profileAsks(app, 'PUT')[0].answer({ error: 'busy' }, { status: 503 });
+  for (const x of profileAsks(app, 'GET')) if (!x.done) await x.answer(doc());
+  await settle(30);
+  assert.equal(dialog().querySelector('[role="alert"]').textContent, 'Not saved. Busy.');
+  assert.equal(dialog().querySelector('select').value, 'CLB');
+  assert.equal(dialog().querySelector('[type="submit"]').disabled, false);
+  assert.match(cardText(), /needs a stop/);
+});
+
+test('a class placed on another device meanwhile opens nothing and asks for the new day', async () => {
+  const { app, pressing } = await opened({ saved: doc([OTHER]) });
+  const asked = app.day().length;
+  await pressing($('#tab-now .choose-stop'));
+  assert.equal(dialog(), null);
+  assert.equal(app.day().length, asked + 1);
+  assert.match($('.toast').textContent, /changed on another device/);
+});

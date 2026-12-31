@@ -1,5 +1,5 @@
 {
-  "label": "今天没别的课了",
+  "label": "今天没有其他校园行程了",
   "detail": "下一节：CS2030 @ COM1，明天 10:00",
   "alt": null,
   "stop": {
@@ -42,8 +42,8 @@
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "没有课",
-    "line": "今天没别的课了 · 下一节：CS2030 @ COM1，明天 10:00",
+    "glance": "没有行程",
+    "line": "今天没有其他校园行程了 · 下一节：CS2030 @ COM1，明天 10:00",
     "actions": [
       {
         "id": "reset",
@@ -68,7 +68,7 @@
     },
     "step": null,
     "compare": null,
-    "title": "今天没别的课了",
+    "title": "今天没有其他校园行程了",
     "heading": null,
     "remindAt": null
   },

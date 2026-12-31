@@ -83,7 +83,7 @@ internal data class Face(
                 answer.arrived || answer.mode == "rest" || answer.isFree -> {
                     val next = card?.upcoming
                     Face(
-                        heading = answer.phaseText,
+                        heading = answer.phaseText ?: card?.heading.takeIf { card?.choose != null },
                         headline = answer.label,
                         sub = problem ?: answer.detail.takeIf { next == null && it.isNotEmpty() },
                         tile = next?.let { Tile(it.whenText, it.title, it.where.ifEmpty { null }) },

@@ -44,18 +44,22 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import sh.rcn.terminus.ChooseStop
 import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.L
+import sh.rcn.terminus.Lesson
 import sh.rcn.terminus.R
 import sh.rcn.terminus.widget.clock
 
@@ -67,6 +71,7 @@ internal fun DayTimeline(
     onRemove: (DayItem) -> Unit,
     onUndo: () -> Unit,
     onDismiss: (String) -> Unit,
+    onChooseStop: (Lesson) -> Unit,
 ) {
     val ctx = LocalContext.current
     val fmt = { ms: Long -> clock(ctx, ms) }
@@ -78,7 +83,7 @@ internal fun DayTimeline(
         Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
             TodayHeading()
             for (slot in slots.of(day.items, removed)) key(slot.key) {
-                Slot(slot, empty && slot.note == lastNote, old, fmt, onRemove, onUndo, onDismiss)
+                Slot(slot, empty && slot.note == lastNote, old, fmt, onRemove, onUndo, onDismiss, onChooseStop)
             }
         }
     }
@@ -96,6 +101,7 @@ private fun Slot(
     onRemove: (DayItem) -> Unit,
     onUndo: () -> Unit,
     onDismiss: (String) -> Unit,
+    onChooseStop: (Lesson) -> Unit,
 ) {
     var note by remember { mutableStateOf(slot.note) }
     if (slot.note != null && slot.note != note) note = slot.note
@@ -116,6 +122,12 @@ private fun Slot(
                     isNote -> note?.let { RemovedRow(it, live, fmt, onUndo, onDismiss) }
                     item.removable ->
                         Swipeable(item, live, onRemove) { DayRow(item, old, fmt) { RemoveButton(item) { if (live) onRemove(it) } } }
+                    item.choose != null -> {
+                        val under = LocalDensity.current.fontScale >= CHOOSE_UNDER_SCALE
+                        DayRow(item, old, fmt, under) {
+                            ChooseButton(item, item.choose, under) { if (live) onChooseStop(item.choose.lesson) }
+                        }
+                    }
                     else -> DayRow(item, old, fmt)
                 }
             }
@@ -168,6 +180,16 @@ private fun RemoveButton(item: DayItem, onRemove: (DayItem) -> Unit) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+private const val CHOOSE_UNDER_SCALE = 1.5f
+
+@Composable
+private fun ChooseButton(item: DayItem, choose: ChooseStop, under: Boolean, onClick: () -> Unit) {
+    val said = "${choose.label}, ${item.title}"
+    TextButton(onClick, Modifier.offset(x = if (under) (-12).dp else 12.dp)) {
+        Text(choose.label, modifier = Modifier.clearAndSetSemantics { contentDescription = said }, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -250,7 +272,13 @@ private fun Swipeable(item: DayItem, live: Boolean, onRemove: (DayItem) -> Unit,
 }
 
 @Composable
-private fun DayRow(item: DayItem, old: Boolean, fmt: (Long) -> String, end: (@Composable () -> Unit)? = null) {
+private fun DayRow(
+    item: DayItem,
+    old: Boolean,
+    fmt: (Long) -> String,
+    under: Boolean = false,
+    end: (@Composable () -> Unit)? = null,
+) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val past = item.status == "done"
     val ink = if (past || old) muted else MaterialTheme.colorScheme.onSurface
@@ -271,8 +299,9 @@ private fun DayRow(item: DayItem, old: Boolean, fmt: (Long) -> String, end: (@Co
                     color = ink,
                 )
                 item.line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+                if (under) end?.invoke()
             }
         }
-        end?.invoke()
+        if (!under) end?.invoke()
     }
 }

@@ -16,6 +16,7 @@ object OfflineDay {
         OnBus,
         NoLeave,
         Home,
+        Lesson,
     }
 
     data class Pick(val item: DayItem, val step: Step)
@@ -24,6 +25,7 @@ object OfflineDay {
 
     fun next(day: DayPlan?, now: Long): Pick? {
         if (day == null || day.date != sgtDate(now)) return null
+        var lesson: Pick? = null
         for (item in day.items) {
             if (item.status == "done") continue
             if (item.kind == "class") {
@@ -32,9 +34,10 @@ object OfflineDay {
             }
             val end = item.endsAtMs ?: (item.startsAtMs + HOME_FOR_MS)
             if (now >= end) continue
-            return Pick(item, Step.Home)
+            if (item.kind != "lesson") return Pick(item, Step.Home)
+            if (lesson == null) lesson = Pick(item, Step.Lesson)
         }
-        return null
+        return lesson
     }
 
     private fun classStep(item: DayItem, now: Long): Step {
@@ -72,7 +75,8 @@ object OfflineDay {
                 null,
             )
         val starts = L.s(R.string.starts_at, clock(item.startsAtMs))
-        if (p.step == Step.OnBus || p.step == Step.NoLeave) return Lines(starts, item.title, item.line?.takeIf { p.step == Step.OnBus })
+        if (p.step == Step.OnBus || p.step == Step.NoLeave || p.step == Step.Lesson)
+            return Lines(starts, item.title, item.line?.takeIf { p.step != Step.NoLeave })
         val at = item.leaveAtMs
         val big =
             if (p.step == Step.LeaveBy && at != null) L.s(R.string.leave_by, L.s(R.string.approx, clock(at))) else L.s(R.string.leave_now)

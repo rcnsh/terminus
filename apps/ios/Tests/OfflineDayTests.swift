@@ -9,13 +9,19 @@ let fixtures = URL(fileURLWithPath: #filePath)
 
 private struct Spec: Decodable {
     struct Case: Decodable {
+        let without: [String]?
         let edit: String?
         let at: String
         let key: String?
         let step: String?
     }
+    struct NeedsStop: Decodable {
+        let day: String
+        let cases: [Case]
+    }
     let day: String
     let cases: [Case]
+    let needsStop: NeedsStop
 }
 
 private func load() throws -> (Spec, DayPlan) {
@@ -49,9 +55,34 @@ private func edited(_ name: String) throws -> DayPlan {
     }
 }
 
+private func lessonDay(_ name: String, without gone: [String] = []) throws -> DayPlan {
+    var day = try JSONDecoder().decode(DayPlan.self, from: Data(contentsOf: fixtures.appendingPathComponent(name)))
+    day.items.removeAll { gone.contains($0.key) }
+    return day
+}
+
+@Test func aClassWithNoStopIsShownOnlyOnceNoTripIsLeft() throws {
+    let spec = try load().0.needsStop
+    for c in spec.cases {
+        let now = try #require(parseISODate(c.at))
+        let got = OfflineDay.next(try lessonDay(spec.day, without: c.without ?? []), now: now)
+        #expect(got?.item.key == c.key, "\(c.at)")
+        #expect(got?.step.rawValue == c.step, "\(c.at)")
+    }
+}
+
 private func pick(_ day: DayPlan, at iso: String) throws -> OfflineDay.Pick {
     let now = try #require(parseISODate(iso))
     return try #require(OfflineDay.next(day, now: now))
+}
+
+@MainActor @Test func aClassWithNoStopSaysSoOfflineUntilItEnds() throws {
+    Lang.pref = "en"
+    let day = try lessonDay("answers/day-needs-stop.json", without: ["4:600:UTOWN", "4:840:COM3"])
+    let now = "2026-08-27T02:30:00Z"
+    let lines = OfflineDay.lines(try pick(day, at: now))
+    #expect(lines.head.hasPrefix("starts ") && lines.big == "HSI1000" && lines.how == "Needs a stop")
+    #expect(OfflineDay.nextChange(day, now: parseISODate(now)!) == parseISODate("2026-08-27T05:00:00Z"))
 }
 
 @MainActor @Test func theLinesSayWhenToLeave() throws {

@@ -24,6 +24,7 @@ import {
   pendingText,
   pendingVenues,
   lists,
+  notSavedText,
   profile,
   ResidenceOptions,
   residenceFor,
@@ -545,7 +546,7 @@ export function weeksText(weeks) {
   return t('wk {0}', runs.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)).join(zh ? '，' : ', '));
 }
 
-const sayClassChanged = () => toast(t('A class was changed on another device. Check it and try again.'), { error: true });
+export const sayClassChanged = () => toast(t('A class was changed on another device. Check it and try again.'), { error: true });
 
 function changedRows(c, others, now) {
   const left = [...now];
@@ -668,19 +669,68 @@ function editVenue(e, u, listed, change) {
 const skipVenue = (e, u) => editVenue(e, u, pendingVenues, (row) => (row.skipped = true));
 const restoreVenue = (e, u) => editVenue(e, u, skippedVenues, (row) => delete row.skipped);
 
-const placeVenue = (e, u, to) =>
-  editVenue(e, u, pendingVenues, (row, doc) => {
-    doc.unresolved = doc.unresolved.filter((x) => x !== row);
-    doc.trips.push({
-      day: u.day,
-      arriveByMin: u.arriveByMin,
-      ...(u.endMin ? { endMin: u.endMin } : {}),
-      ...(row.weeks ? { weeks: row.weeks } : {}),
-      to,
-      label: `${u.module} @ ${/^E-Hybrid/i.test(u.venue) ? u.venue : u.venue.split('-')[0] || u.venue}`,
-      venue: u.venue,
-    });
+const placeIn = (u, to) => (row, doc) => {
+  doc.unresolved = doc.unresolved.filter((x) => x !== row);
+  doc.trips.push({
+    day: u.day,
+    arriveByMin: u.arriveByMin,
+    ...(u.endMin ? { endMin: u.endMin } : {}),
+    ...(row.weeks ? { weeks: row.weeks } : {}),
+    to,
+    label: `${u.module} @ ${/^E-Hybrid/i.test(u.venue) ? u.venue : u.venue.split('-')[0] || u.venue}`,
+    venue: u.venue,
   });
+};
+const placeVenue = (e, u, to) => editVenue(e, u, pendingVenues, placeIn(u, to));
+
+const findPending = (doc, u) => pendingVenues(doc).find((v) => lessonKey(u) === lessonKey(v));
+export const isPending = (u) => Boolean(findPending(profile.get(), u));
+
+export function ChooseStopDialog({ lesson, onClose }) {
+  const dialog = useRef(null);
+  const [to, setTo] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState('');
+  const close = () => dialog.current?.close();
+  useLayoutEffect(() => {
+    dialog.current.showModal();
+    addEventListener('hashchange', close);
+    return () => removeEventListener('hashchange', close);
+  }, []);
+  const save = async (e) => {
+    e.preventDefault();
+    if (!to || isSaving) return;
+    setIsSaving(true);
+    setError('');
+    let isMissed = false;
+    try {
+      await saveNow((doc) => {
+        const row = findPending(doc, lesson);
+        isMissed = !row;
+        if (row) placeIn(row, to)(row, doc);
+      });
+      if (isMissed) sayClassChanged();
+      close();
+    } catch (err) {
+      setError(notSavedText(err));
+      setIsSaving(false);
+    }
+  };
+  return html`
+    <dialog class="confirm-dialog" ref=${dialog} aria-labelledby="choose-title" aria-describedby="choose-when" onClose=${onClose} onClick=${(e) => e.target === e.currentTarget && close()}>
+      <form class="confirm-inner" onSubmit=${save}>
+        <h2 id="choose-title">${`${lesson.module} @ ${lesson.venue}`}</h2>
+        <p id="choose-when">${`${FULL_DAYS[lesson.day]} ${lesson.endMin ? clockSpan(lesson.arriveByMin, lesson.endMin) : clockMin(lesson.arriveByMin)}`}</p>
+        <${StopSelect} value=${to} blank=${t('Choose a stop')} aria-label=${t('Stop for {0}', lesson.module)} disabled=${isSaving} onChange=${setTo} />
+        ${error && html`<p class="form-error" role="alert">${error}</p>`}
+        <div class="confirm-actions">
+          <button type="button" class="btn ghost" onClick=${close}>${t('Cancel')}</button>
+          <button type="submit" class="btn accent" disabled=${!to || isSaving}>${isSaving ? t('Saving…') : t('Done')}</button>
+        </div>
+      </form>
+    </dialog>
+  `;
+}
 
 function VenueName({ u }) {
   return html`<span class="what"><strong>${`${u.module} @ ${u.venue}`}</strong><span>${`${DAYS[u.day]} ${clockMin(u.arriveByMin)}${u.offCampus ? t(' (off campus)') : ''}`}</span></span>`;

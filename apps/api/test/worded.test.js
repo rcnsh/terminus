@@ -85,7 +85,7 @@ test('the card title is the departure as a clock time, marked when it is an esti
   assert.equal(titleOf({ ...place, quality: 'stale' }, false), 'A1 · ~09:09', 'an old reading aged to now is no more exact than a guess');
   assert.equal(titleOf(await load('class-walk'), false), 'Walk · 3 min', 'no time to count down to: the label as it is');
   assert.equal(titleOf({ ...place, quality: 'unknown' }, false), place.label);
-  assert.equal(titleOf(await load('free'), false), 'No classes today');
+  assert.equal(titleOf(await load('free'), false), 'No campus trips today');
 });
 
 test("the card's crowd word is the headline bus's, not the first of its service on the board", async () => {
@@ -101,14 +101,18 @@ test("the card's crowd word is the headline bus's, not the first of its service 
 });
 
 test('the heading above the card says why you are going', async () => {
-  assert.equal(headingOf(await load('class-bus')), 'Next class · GEA1000 @ UTown');
-  assert.equal(headingOf(await load('place')), 'Going to KR MRT');
-  assert.equal(headingOf(await load('evening-home')), 'Heading home');
-  assert.equal(headingOf({ ...(await load('class-bus')), arrived: true }), 'GEA1000 @ UTown', 'in the class, it is not the next one');
-  assert.equal(headingOf(await load('arrived')), 'COM 3');
-  assert.equal(headingOf(await load('home')), 'Home');
-  assert.equal(headingOf(await load('free')), null);
-  assert.equal(headingOf(await load('nearby-list')), null);
+  assert.equal(headingOf(await load('class-bus'), false), 'Next class · GEA1000 @ UTown');
+  assert.equal(headingOf(await load('place'), false), 'Going to KR MRT');
+  assert.equal(headingOf(await load('evening-home'), false), 'Heading home');
+  assert.equal(
+    headingOf({ ...(await load('class-bus')), arrived: true }, false),
+    'GEA1000 @ UTown',
+    'in the class, it is not the next one',
+  );
+  assert.equal(headingOf(await load('arrived'), false), 'COM 3');
+  assert.equal(headingOf(await load('home'), false), 'Home');
+  assert.equal(headingOf(await load('free'), false), null);
+  assert.equal(headingOf(await load('nearby-list'), false), null);
 });
 
 test('the reminder goes five minutes before the leave-by, only for a class', async () => {

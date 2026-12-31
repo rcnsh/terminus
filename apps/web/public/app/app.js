@@ -63,7 +63,7 @@ import {
   stillAsking,
   whileOn,
 } from '/account/active-account.js';
-import { Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, useRedrawAt } from '/account/preview.js';
+import { Busy, Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, useRedrawAt } from '/account/preview.js';
 import { isStale, midnightAfter } from '/account/freshness.js';
 import { JourneySkeleton, named } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
@@ -77,6 +77,7 @@ import {
   profile,
   reloadProfile,
   sayLate,
+  saves,
   toast,
   toastText,
   walkSpeed,
@@ -859,6 +860,37 @@ async function removeFromToday(it) {
   if (outcome !== 'stranger') refresh();
 }
 
+const choosing = store(null);
+async function chooseStop(lesson) {
+  const account = accountNow();
+  const isHeld = profile.get() !== null;
+  const [pages] = await Promise.all([
+    importAgain('/account/settings-pages.js'),
+    isHeld ? reloadProfile().catch(() => {}) : loadProfile(),
+    loadCampus(),
+  ]);
+  if (!isAccountNow(account)) return;
+  if (pages.isPending(lesson)) return choosing.set({ lesson, Dialog: pages.ChooseStopDialog, opener: document.activeElement });
+  pages.sayClassChanged();
+  refresh();
+}
+const asksForStop = () => Boolean(card.get().a?.card?.choose || day.get()?.items.some((x) => x.choose));
+saves.subscribe(() => nowShown() && asksForStop() && refresh());
+
+function Choosing() {
+  const c = useStore(choosing);
+  return (
+    c &&
+    html`<${c.Dialog}
+      lesson=${c.lesson}
+      onClose=${() => {
+        choosing.set(null);
+        focusSoon(() => (c.opener?.isConnected ? c.opener : document.getElementById('today-title')));
+      }}
+    />`
+  );
+}
+
 const views = {};
 let switches = 0;
 let leaving = null;
@@ -1362,7 +1394,7 @@ function Where() {
 
 const OFF_TODAY = {
   away: () => t('Not on campus today'),
-  over: () => t('No more classes today'),
+  over: () => t('No more campus trips today'),
   removed: (label) => t('{0} removed from today', label?.split(' @ ')[0] ?? t('The trip home')),
 };
 
@@ -1371,10 +1403,10 @@ function OfflineCard({ item, step, label }) {
     const text = OFF_TODAY[step](label);
     return html`<div class="widget offline-plan"><h2 class="big">${text}</h2><${Say} text=${text} /></div>`;
   }
-  if (step === 'home' || step === 'noLeave' || step === 'onBus') {
+  if (step === 'home' || step === 'noLeave' || step === 'onBus' || step === 'lesson') {
     const at = clock(item.startsAt);
     const when = step === 'home' ? at : t('starts {0}', at);
-    const line = step === 'onBus' && item.line;
+    const line = (step === 'onBus' || step === 'lesson') && item.line;
     return html`
       <div class="widget offline-plan">
         <div class="where">${when}</div>
@@ -1506,7 +1538,7 @@ function CardArea() {
   useSkyFromBars(!a && !c.offline && Boolean(c.loading));
   useNowSky(useSkyPhase());
   const body = a
-    ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} placeOf=${placeKnown} />`
+    ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} onChooseStop=${chooseStop} placeOf=${placeKnown} />`
     : c.offline && !isOldOffline(c, today())
       ? html`<${InSky} sky><${OfflineCard} ...${offline} /><//>`
       : c.loading
@@ -1610,6 +1642,7 @@ function Today({ awaited = null }) {
               <span class="at">${clock(it.startsAt)}</span>
               <span class="what"><span class="title">${title}</span>${sub && html`<span class="sub">${sub}</span>`}</span>
               ${it.removable && takesPresses && html`<button type="button" class="remove-today" data-key=${it.key} aria-label=${t('Remove {0} from today', title)} onClick=${() => removeFromToday(it)}>×</button>`}
+              ${it.choose && takesPresses && html`<${Busy} class="linkish choose-today" aria-label=${`${it.choose.label}, ${title}`} onClick=${() => chooseStop(it.choose.lesson)}>${it.choose.label}<//>`}
             </li>
           `;
         })}
@@ -1833,6 +1866,7 @@ function App() {
     <main id="tab-settings" class="wrap settings-tab" hidden=${first !== 'settings'} ref=${keep('settings')}><${SettingsArea} /></main>
     <${PullToRefresh} enabled=${pullable} refresh=${pullTab} />
     ${!rail && html`<${TabBar} />`}
+    <${Choosing} />
     <${Toast} />
   `;
 }

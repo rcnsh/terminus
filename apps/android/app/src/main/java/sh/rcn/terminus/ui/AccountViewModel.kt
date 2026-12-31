@@ -33,6 +33,7 @@ import sh.rcn.terminus.ImportResult
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.Leaving
+import sh.rcn.terminus.Lesson
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.Me
 import sh.rcn.terminus.NewAccount
@@ -54,11 +55,14 @@ import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Tagged
 import sh.rcn.terminus.TokenNotKept
+import sh.rcn.terminus.Unplaced
 import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.readAccount
+
+data class Choosing(val row: Unplaced, val saving: Boolean = false, val error: String? = null)
 
 data class AccountState(
     val generation: Int = 0,
@@ -89,6 +93,8 @@ data class AccountState(
     val leaving: Leaving? = null,
     val setupDone: Boolean = false,
     val saveNote: SaveNote? = null,
+    val choosing: Choosing? = null,
+    val unplacedSaved: Int = 0,
 ) {
     val setupAnswers: Boolean
         get() =
@@ -462,8 +468,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                                 saveNote = if (it.saveNote is SaveNote.NotSaved && store.needsSetup) null else it.saveNote,
                                 langSaved = if (save.doc.lang != before?.lang) it.langSaved + 1 else it.langSaved,
                                 message = if (save.missed) L.s(R.string.class_changed_elsewhere) else it.message,
+                                unplacedSaved = if (save.doc.unplaced != before?.unplaced) it.unplacedSaved + 1 else it.unplacedSaved,
                             )
                         }
+                        if (save.missed && _state.value.choosing != null) notes.refused(L.s(R.string.class_changed_elsewhere))
                         if (save.placesFull) notes.refused(L.s(R.string.not_saved, L.s(R.string.map_places_full)))
                     }
 
@@ -558,6 +566,50 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun place(u: sh.rcn.terminus.Unplaced, to: String) = edit { it.resolve(u, to) }
+
+    private var unplacedTaken = 0
+
+    fun takeUnplacedSaved(): Boolean {
+        val now = _state.value.unplacedSaved
+        return (now > unplacedTaken).also { unplacedTaken = now }
+    }
+
+    private fun pending(lesson: Lesson) = _state.value.unplaced.firstOrNull { it.lesson == lesson }
+
+    fun chooseStop(lesson: Lesson) {
+        val token = store.token ?: return
+        viewModelScope.launch(account) {
+            if (pending(lesson) == null) readAccount(Reading(token))
+            if (store.token != token) return@launch
+            val row = pending(lesson)
+            if (row != null) {
+                _state.update { it.copy(choosing = Choosing(row)) }
+                return@launch loadCampus()
+            }
+            if (_state.value.profile == null) return@launch notes.refused(L.s(R.string.cant_reach))
+            notes.refused(L.s(R.string.class_changed_elsewhere))
+            _state.update { it.copy(unplacedSaved = it.unplacedSaved + 1) }
+        }
+    }
+
+    fun placeChosen(to: String) {
+        val row = _state.value.choosing?.takeUnless { it.saving }?.row ?: return
+        _state.update { it.copy(choosing = Choosing(row, saving = true)) }
+        place(row, to)
+        viewModelScope.launch(account) {
+            saver.settled()
+            _state.update {
+                val why = (it.saveNote as? SaveNote.NotSaved)?.why?.takeIf { _ -> row in it.unplaced }
+                when {
+                    it.choosing?.row != row -> it
+                    why != null -> it.copy(choosing = Choosing(row, error = why), saveNote = null)
+                    else -> it.copy(choosing = null)
+                }
+            }
+        }
+    }
+
+    fun closeChoice() = _state.update { it.copy(choosing = null) }
 
     fun skip(u: sh.rcn.terminus.Unplaced) = edit { it.resolve(u, null) }
 

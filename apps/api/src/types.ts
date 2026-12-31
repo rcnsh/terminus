@@ -148,6 +148,7 @@ export interface MeAnswer extends Answer {
   beforeClass?: true;
   walkSpeedMs?: number;
   upcoming?: import('./answer/card.ts').Upcoming | null;
+  needsStop?: { choose: import('./answer/card.ts').ChooseStop };
   card?: import('./answer/card.ts').Card;
 }
 

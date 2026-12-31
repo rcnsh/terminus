@@ -155,7 +155,8 @@ export function startProfile(doc, etag) {
   sendSave().catch(() => {});
 }
 
-const sayNotSaved = (err) => sayLost(err?.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
+export const notSavedText = (err) => (err?.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
+const sayNotSaved = (err) => sayLost(notSavedText(err));
 
 export const sayLate = (account, say) =>
   applyLate(account, () => {

@@ -1,5 +1,5 @@
 import type { Arrival, Boarding, BusLeg, Crowd, Dest, MeAnswer, Quality } from '../types.ts';
-import { clockAt, slackText } from '../clock.ts';
+import { clockAt, clockMin, slackText } from '../clock.ts';
 import { type Plan, type Phase, type Ride, type TripRecord, isHomeKey, offStop, rideOf } from './trip.ts';
 import type { Departing } from './leave.ts';
 import { type Change, DUE_MS, LEAVE_GAP_MS } from './phase.ts';
@@ -117,6 +117,19 @@ export interface Journey {
   summary: string;
 }
 
+export interface LessonRef {
+  module: string;
+  venue: string;
+  day: number;
+  arriveByMin: number;
+  endMin?: number;
+}
+
+export interface ChooseStop {
+  label: string;
+  lesson: LessonRef;
+}
+
 export interface Upcoming {
   when: string;
   title: string;
@@ -156,6 +169,7 @@ export interface Card {
   h12: boolean;
   journey: Journey | null;
   upcoming: Upcoming | null;
+  choose?: ChooseStop;
   step: CardStep | null;
   compare: Compare | null;
 }
@@ -194,7 +208,7 @@ function staleAtOf(a: MeAnswer, kind: CardKind): number | null {
 type PhaseKeys = 'phase' | 'phaseText' | 'glance' | 'line' | 'actions' | 'warning' | 'nextChangeAt' | 'ride' | 'gone' | 'walkTo';
 type BaseCard = Omit<
   Card,
-  PhaseKeys | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'step' | 'compare' | 'title' | 'heading' | 'remindAt'
+  PhaseKeys | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'choose' | 'step' | 'compare' | 'title' | 'heading' | 'remindAt'
 >;
 
 export function cardFor(
@@ -220,10 +234,11 @@ export function cardFor(
     ...(journey?.live && journey.bus && !journey.bus.paid && !journey.change?.bus.paid ? { fromNus: true as const } : {}),
     reasons: reasonsOf(a, card.kind, journey, trip.phase),
     upcoming: a.upcoming ?? null,
+    ...(a.needsStop ? { choose: a.needsStop.choose } : {}),
     step: stepOf(a, card.kind, trip),
     compare,
     title: titleOf(a, h12),
-    heading: headingOf(a),
+    heading: headingOf(a, h12),
     remindAt: remindAtOf(a, card.kind, trip, nowMs),
   };
 }
@@ -340,7 +355,8 @@ function onwardOf({ change: c, off, toStop, walkEndText }: Journey): string | nu
 
 const timedAt = (a: MeAnswer): boolean => Boolean(a.departsAt) && a.quality !== 'unknown' && a.quality !== 'ended';
 
-export function headingOf(a: MeAnswer): string | null {
+export function headingOf(a: MeAnswer, h12: boolean): string | null {
+  if (a.needsStop) return m().dayTime(a.needsStop.choose.lesson.day, clockMin(a.needsStop.choose.lesson.arriveByMin, h12));
   const d = a.dest;
   if (!d) return null;
   if (a.arrived && !a.beforeClass) return d.label;
@@ -676,7 +692,11 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     const from = slotOf(a.label, m().dayStarts);
     glance = from ? m().fromGlance(compact(from)) : m().doneToday;
   }
-  if (card.kind === 'free') glance = a.label === m().noTimetableYet || a.label === m().chooseStops ? m().setUp : m().noClasses;
+  if (card.kind === 'free') glance = a.label === m().noTimetableYet || a.label === m().chooseStops ? m().setUp : m().noTrips;
+  if (a.needsStop) {
+    glance = m().needsStop;
+    line = `${a.label} · ${m().startsShort(clockMin(a.needsStop.choose.lesson.arriveByMin, h12))}`;
+  }
   if (card.kind === 'setup') glance = a.label === m().locate ? m().locateGlance : m().setUp;
   if (card.kind === 'arrived' || phase === 'arrived') glance = a.dest?.why === 'home' ? m().home : m().youreThere;
   if (trip.key && l) {
