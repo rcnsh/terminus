@@ -111,6 +111,7 @@ const AT_IT = 'lat=1.297204&lon=103.772688';
 const AT_PGP_KR_END = 'lat=1.2915&lon=103.783';
 const AT_KR_MRT = 'lat=1.29482&lon=103.784413';
 const THU_DATE = '2026-08-27';
+const NO_STOP = { module: 'HSI1000', venue: 'E-Hybrid_B', day: THU, arriveByMin: 660, endMin: 780, weeks: [3, 4, 5] };
 
 const onceDay = { home: { stops: ['PGP'] }, manual: [{ ...cls(600, 'LT13', 'GEX1015 @ AS3'), endMin: 630 }], places };
 const IN_COM3 = 'lat=1.29474&lon=103.77395';
@@ -392,6 +393,16 @@ const CASES = {
   ],
   'holiday-nusmods': [nusmods(1, 2), '/api/me/next', { at: sgtAt('2026-11-09', '08:30'), feed: {} }],
   'nusmods-class': [nusmods(THU), '/api/me/next'],
+  'needs-stop': [{ ...nusmods(2), unresolved: [NO_STOP] }, '/api/me/next'],
+  'day-needs-stop': [
+    {
+      home: { stops: ['PGP'] },
+      manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown'), cls(840, 'COM3', 'CS2030 @ COM4', 'COM4')],
+      unresolved: [NO_STOP],
+      places,
+    },
+    '/api/me/day',
+  ],
   'nusmods-recess': [nusmods(2), '/api/me/next', { at: sgtAt('2026-09-22', '09:00') }],
   'nusmods-reading': [nusmods(2), '/api/me/next', { at: sgtAt('2026-11-17', '09:00') }],
   'nusmods-exams': [nusmods(2), '/api/me/next', { at: sgtAt('2026-11-24', '09:00') }],
@@ -475,6 +486,8 @@ const SAYS = {
   'holiday-class': 'Deepavali (observed) runs Sunday hours: no R2, so the first D2',
   'holiday-nusmods': 'on the holiday an imported Monday class does not run, says why, and Tuesday is next',
   'nusmods-class': 'an imported class on a Thursday in week 3 runs',
+  'needs-stop': 'a class at 11:00 with no stop yet, and no trip today: the card asks for its stop',
+  'day-needs-stop': 'a class with no stop between two trips: in time order, with its stop to choose and no leave-by',
   'nusmods-recess': 'an imported class off for the recess, said plainly',
   'nusmods-reading': 'an imported class off for reading week, said plainly',
   'nusmods-exams': 'an imported class off for the exams, said plainly',

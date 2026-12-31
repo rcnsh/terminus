@@ -52,6 +52,8 @@ struct DayTimeline: View {
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(L("Remove %@ from today", shortName(item)))
                                     .accessibilityIdentifier("remove.\(item.key)")
+                                } else if let choose = item.choose {
+                                    ChooseStopRow(choose: choose, title: item.title)
                                 }
                             }
                         }
@@ -104,12 +106,14 @@ private struct DayRow<End: View>: View {
     let item: DayPlan.Item
     let old: Bool
     @ViewBuilder var end: End
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 72
 
     var body: some View {
         let past = item.status == "done" || item.status == "skipped"
         let current = item.status == "next" || item.status == "now"
         let ink = past || old ? Color.muted : Color.ink
+        let isUnder = item.choose != nil && typeSize.isAccessibilitySize
         HStack(alignment: .center, spacing: 0) {
             HStack(alignment: .top, spacing: 8) {
                 Text(item.starts.map(campusTime) ?? "")
@@ -122,12 +126,13 @@ private struct DayRow<End: View>: View {
                         .foregroundStyle(ink)
                         .strikethrough(item.status == "skipped")
                     if let sub = subline { Text(sub).font(.footnote).foregroundStyle(Color.muted) }
+                    if isUnder { end }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 6)
-            .accessibilityElement(children: .combine)
-            end
+            .accessibilityElement(children: isUnder ? .contain : .combine)
+            if !isUnder { end }
         }
         .frame(minHeight: 48)
         .animation(nil, value: old)

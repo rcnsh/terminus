@@ -159,13 +159,14 @@ struct Card: Decodable, Sendable {
     let compare: Compare?
     let fromNus: Bool
     let reasons: [String]?
+    let choose: ChooseStop?
 
     static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
     enum CodingKeys: String, CodingKey {
         case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, notice, upcoming
-        case title, heading, remindAt, journey, ride, gone, walkTo, primaryDetail, compare, fromNus, reasons
+        case title, heading, remindAt, journey, ride, gone, walkTo, primaryDetail, compare, fromNus, reasons, choose
     }
 
     init(from d: Decoder) throws {
@@ -201,6 +202,7 @@ struct Card: Decodable, Sendable {
         walkTo = try? c.decodeIfPresent(WalkTo.self, forKey: .walkTo)
         primaryDetail = c.string(.primaryDetail)
         compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
+        choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)
     }
 }
 
@@ -441,10 +443,11 @@ struct DayPlan: Decodable, Sendable {
         let leave: Leave?
         let onBus: OnBus?
         let removable: Bool
+        let choose: ChooseStop?
         var id: String { key }
 
         enum CodingKeys: String, CodingKey {
-            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable
+            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable, choose
         }
 
         init(from d: Decoder) throws {
@@ -461,6 +464,7 @@ struct DayPlan: Decodable, Sendable {
             leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
             onBus = try? c.decodeIfPresent(OnBus.self, forKey: .onBus)
             removable = c.bool(.removable) ?? false
+            choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)
         }
 
         var starts: Date? { parseISODate(startsAt) }

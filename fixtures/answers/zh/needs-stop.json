@@ -1,0 +1,75 @@
+{
+  "label": "HSI1000 需要选择车站",
+  "detail": "为这节混合课选择下车的车站。",
+  "alt": null,
+  "stop": {
+    "code": "",
+    "name": "",
+    "confidence": 0
+  },
+  "quality": "ended",
+  "asOf": "2026-08-27T01:00:00.000Z",
+  "arrivals": [],
+  "mode": "free",
+  "dest": null,
+  "places": [
+    {
+      "key": "_home",
+      "label": "家"
+    },
+    {
+      "key": "mrt",
+      "label": "KR MRT"
+    },
+    {
+      "key": "deck",
+      "label": "The Deck"
+    }
+  ],
+  "refreshAt": "2026-08-27T05:00:00Z",
+  "walkSpeedMs": 1.3,
+  "card": {
+    "kind": "free",
+    "staleAt": "2026-08-27T05:00:00Z",
+    "crowd": null,
+    "quality": null,
+    "leaveBy": null,
+    "leaveVia": null,
+    "catch": null,
+    "arrive": null,
+    "catchLine": null,
+    "late": false,
+    "estimate": null,
+    "phase": "idle",
+    "phaseText": null,
+    "glance": "需要选择车站",
+    "line": "HSI1000 需要选择车站 · 11:00 开始",
+    "actions": [],
+    "warning": null,
+    "nextChangeAt": "2026-08-27T05:00:00Z",
+    "ride": null,
+    "gone": false,
+    "walkTo": null,
+    "notice": null,
+    "h12": false,
+    "journey": null,
+    "reasons": [],
+    "upcoming": null,
+    "choose": {
+      "label": "选择车站",
+      "lesson": {
+        "module": "HSI1000",
+        "venue": "E-Hybrid_B",
+        "day": 4,
+        "arriveByMin": 660,
+        "endMin": 780
+      }
+    },
+    "step": null,
+    "compare": null,
+    "title": "HSI1000 需要选择车站",
+    "heading": "周四 · 11:00",
+    "remindAt": null
+  },
+  "searchFrom": "PGP"
+}

@@ -1023,6 +1023,27 @@ export function components(): Record<string, unknown> {
           },
         },
       },
+      ChooseStop: {
+        type: 'object',
+        description:
+          'A class with no stop yet. Show `label` on a button that opens the stop choice for `lesson`, the row of `profile.unresolved` with the same five fields.',
+        required: ['label', 'lesson'],
+        properties: {
+          label: { type: 'string', example: 'Choose a stop' },
+          lesson: {
+            type: 'object',
+            required: ['module', 'venue', 'day', 'arriveByMin'],
+            example: { module: 'GEA1000', venue: 'E-Hybrid_B', day: 4, arriveByMin: 660, endMin: 780 },
+            properties: {
+              module: { type: 'string' },
+              venue: { type: 'string' },
+              day: { type: 'integer', minimum: 0, maximum: 6 },
+              arriveByMin: { type: 'integer' },
+              endMin: { type: 'integer' },
+            },
+          },
+        },
+      },
       Class: {
         type: 'object',
         required: ['day', 'arriveByMin', 'to', 'label'],
@@ -1321,7 +1342,8 @@ export function components(): Record<string, unknown> {
                 enum: ['trip', 'rest', 'free'],
                 description:
                   '`rest` outside your day hours: no bus, and `detail` names your next class. Show a rest state, not a bus. With a home stop set and a location on campus away from home, it is `trip` instead: the way home. ' +
-                  '`free` on a day with no classes, or none left to plan (and for a new account with no timetable yet): nothing to catch, so no bus in the headline; `card.upcoming` has the next class.',
+                  '`free` on a day with no campus trips, or none left to plan (and for a new account with no timetable yet): nothing to catch, so no bus in the headline; `card.upcoming` has the next class. ' +
+                  'With a class still to come or under way today that has no stop, `card.choose` asks for it instead.',
               },
               warning: {
                 type: ['string', 'null'],
@@ -1345,13 +1367,13 @@ export function components(): Record<string, unknown> {
                     type: 'string',
                     example: 'D2 · 09:42',
                     description:
-                      'The headline. With a bus to count down to, its service and departure as a clock time ("D2 · 09:42", "~09:42" for an estimate, Chinese "约 09:42"), which stays true until the bus leaves; otherwise `label` as it is ("Walk · 8 min", "No classes today").',
+                      'The headline. With a bus to count down to, its service and departure as a clock time ("D2 · 09:42", "~09:42" for an estimate, Chinese "约 09:42"), which stays true until the bus leaves; otherwise `label` as it is ("Walk · 8 min", "No campus trips today").',
                   },
                   heading: {
                     type: ['string', 'null'],
                     example: 'Next class · CS2030 @ COM1',
                     description:
-                      'The small line above the card, from `dest.why`: "Next class · X", "Heading home" or "Going to X" (Chinese "下一节课 · X", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. Null with no destination (`rest`, `free`).',
+                      'The small line above the card, from `dest.why`: "Next class · X", "Heading home" or "Going to X" (Chinese "下一节课 · X", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. With `choose`, when that class starts ("Thu · 11:00"). Null with no other destination (`rest`, `free`).',
                   },
                   remindAt: {
                     type: ['string', 'null'],
@@ -1753,13 +1775,20 @@ export function components(): Record<string, unknown> {
                       where: {
                         type: 'string',
                         example: 'At COM1 · get off at COM 3',
-                        description: 'The room and the stop to get off at, or the stop alone when the room is at it.',
+                        description:
+                          'The room and the stop to get off at, or the stop alone when the room is at it. "Needs a stop" for a class with none yet.',
                       },
                       off: {
                         type: ['string', 'null'],
-                        description: 'Why today has no classes, when it is a break ("Recess week", a holiday).',
+                        description:
+                          'A line to show above it: why today has no campus trips, when it is a break ("Recess week", a holiday), or that your classes still need stops.',
                       },
                     },
+                  },
+                  choose: {
+                    $ref: '#/components/schemas/ChooseStop',
+                    description:
+                      'On a `free` card led by a class with no stop yet: the button that picks its stop, under `heading` (its day and time). Left out otherwise.',
                   },
                 },
               },
@@ -1796,7 +1825,7 @@ export function components(): Record<string, unknown> {
                 type: 'string',
                 format: 'date-time',
                 description:
-                  'Planned answers only: the next moment the plan changes by itself (a class starts or ends, the day starts or ends). Refresh then, and when `departsAt` passes.',
+                  'Planned answers only: the next moment the plan changes by itself (a class starts, ends or comes near, the day starts or ends). Refresh then, and when `departsAt` passes.',
               },
               timing: {
                 oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],

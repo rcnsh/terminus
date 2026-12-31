@@ -1,6 +1,6 @@
 {
-  "label": "No classes today",
-  "detail": "Reading week · No classes coming up",
+  "label": "No campus trips today",
+  "detail": "Reading week · No campus trips coming up",
   "alt": null,
   "stop": {
     "code": "",
@@ -42,8 +42,8 @@
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
-    "glance": "No classes",
-    "line": "No classes today · Reading week",
+    "glance": "No trips",
+    "line": "No campus trips today · Reading week",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-11-17T10:00:00Z",
@@ -57,7 +57,7 @@
     "upcoming": null,
     "step": null,
     "compare": null,
-    "title": "No classes today",
+    "title": "No campus trips today",
     "heading": null,
     "remindAt": null
   },

@@ -55,6 +55,32 @@ class LateCardTest {
     }
 
     @Test
+    fun repliesAskedForBeforeAStopWasChosenDoNotReplaceTheNewOnes() {
+        val choose =
+            JSONObject("""{"label":"Choose a stop","lesson":{"module":"HSI1000","venue":"E-Hybrid_B","day":4,"arriveByMin":660}}""")
+        val asking = { json: JSONObject ->
+            json.apply { getJSONArray("items").getJSONObject(1).put("kind", "lesson").put("choose", choose) }
+        }
+        p.polls(due = true)
+        val oldDay = p.lists().single()
+        val oldCard = p.cards().single()
+        p.vm.timetableChanged()
+        Net.settle()
+        val newDay = p.lists().last()
+        val newCard = p.cards().last()
+        assertTrue("both are asked for again", newDay !== oldDay && newCard !== oldCard)
+        newCard.says(card("chosen"))
+        newDay.says(p.srv.list())
+        oldCard.says(card("needs a stop"))
+        oldDay.says(asking(p.srv.list()))
+        assertEquals(listOf("chosen", "chosen", "chosen"), listOf(shown(), raw(), kept()))
+        assertFalse(state.day!!.items.any { it.choose != null })
+        assertFalse(Store(p.app).lastDay()!!.first.items.any { it.choose != null })
+        p.answerAll()
+        close(p.vm)
+    }
+
+    @Test
     fun aCardAskedForBeforeAPressStillShowsUntilThePressIsAnswered() {
         val old = asksForACard()
         p.vm.signal(state.nextAnswer!!.card!!.actions.first { it.id == "away" })

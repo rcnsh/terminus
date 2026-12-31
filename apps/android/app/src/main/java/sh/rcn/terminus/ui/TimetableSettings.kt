@@ -175,7 +175,7 @@ internal fun PendingVenues(state: AccountState, account: AccountViewModel) {
 }
 
 @Composable
-private fun unplacedWhen(u: Unplaced, h12: Boolean) =
+internal fun unplacedWhen(u: Unplaced, h12: Boolean) =
     listOfNotNull(
             "${dayShort(u.day)} ${minuteClock(u.arriveByMin, h12)}",
             if (u.offCampus) stringResource(R.string.off_campus_venue) else null,

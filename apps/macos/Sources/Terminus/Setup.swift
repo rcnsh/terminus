@@ -49,7 +49,7 @@ final class SetupModel {
     var stale: Bool { owner != nil && owner != session() }
     private func current(_ s: Int) -> Bool { s == session() }
 
-    var onSaved: @MainActor () -> Void = {}
+    var onSaved: @MainActor (_ isUnplacedChanged: Bool) -> Void = { _ in }
 
     private let announces: Bool
     private var failureShows: Duration = .seconds(4)
@@ -312,10 +312,10 @@ final class SetupModel {
     private func heard(_ event: ProfileSaver.Event) {
         switch event {
         case .slow: saySaving()
-        case .saved:
+        case .saved(let saved, let before):
             message = nil
             importError = nil
-            onSaved()
+            onSaved(saved.unplaced != before?.unplaced)
         case .settled:
             slow?.cancel()
             slow = nil

@@ -5,14 +5,18 @@ import {
   LATE_GRACE_MIN,
   type Profile,
   classKey,
+  chooseStopFor,
   classStartMs,
   classesOn,
   endOf,
   restDetail,
   restSide,
   timingFor,
+  unplacedKey,
+  unplacedOn,
+  unplacedTimes,
 } from './profile.ts';
-import type { TimetableClass } from './nusmods.ts';
+import type { TimetableClass, Unresolved } from './nusmods.ts';
 import { TTL, WALK, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
@@ -27,29 +31,42 @@ import { shortDigest } from '../http.ts';
 import { edgeCache, inBackground } from '../timing.ts';
 import { paceSpeed } from '../answer/walk.ts';
 import { atHome } from '../answer/residences.ts';
+import type { ChooseStop } from '../answer/card.ts';
 import { m } from '../i18n.ts';
 
 export type DayStatus = 'done' | 'next' | 'later';
 
-export interface DayItem {
-  kind: 'class';
+interface DayEntry {
   key: string;
   label: string;
+  title: string;
+  line: string | null;
   status: DayStatus;
+  startsAt: string;
+  endsAt: string | null;
+  venue?: string;
+  removable: boolean;
+}
+
+export interface DayTrip extends DayEntry {
+  kind: 'class';
   from: string | null;
   fromName: string | null;
   to: string;
   toName: string;
-  startsAt: string;
-  endsAt: string | null;
-  venue?: string;
   leave?: Leave | null;
   onBus?: { svc: string; off: string | null; arrive: string | null; estimated: boolean } | null;
   timing?: Timing | null;
-  title: string;
-  line: string | null;
-  removable: boolean;
 }
+
+export interface DayLesson extends DayEntry {
+  kind: 'lesson';
+  reason: 'stop';
+  removable: false;
+  choose: ChooseStop | null;
+}
+
+export type DayItem = DayTrip | DayLesson;
 
 export interface DayPlan {
   date: string;
@@ -125,7 +142,7 @@ export async function dayPlan(
   const quiet = unlogged(deps);
   const quietLater = withKeptArrivals(quiet, TTL.laterArrivalsMs);
 
-  const items: DayItem[] = [];
+  const trips: DayTrip[] = [];
   let prev: TimetableClass | undefined;
   const pending: Array<Promise<void>> = [];
   let nextTaken = false;
@@ -140,7 +157,7 @@ export async function dayPlan(
     const { from, fromVenue, fromWalkS, walkAllS } = fromHome
       ? { from: homeStop, fromVenue: null, fromWalkS: undefined }
       : classOrigin(profile, prev, state, c);
-    const item: DayItem = {
+    const item: DayTrip = {
       kind: 'class',
       key,
       label: c.label,
@@ -162,7 +179,7 @@ export async function dayPlan(
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
     if (status === 'next' && !state.done.has(key) && !(fromHome && c.home)) pending.push(nextRow().catch(failed));
     else if (status === 'later' && from) pending.push(laterRow().catch(failed));
-    items.push(item);
+    trips.push(item);
     prev = c;
 
     async function nextRow(): Promise<void> {
@@ -227,22 +244,44 @@ export async function dayPlan(
     }
   }
   await Promise.all(pending);
-  for (const it of items) it.line ??= dayLine(it, h12);
+  for (const it of trips) it.line ??= dayLine(it, h12);
+
+  const lessons = state.away ? [] : unplacedOn(profile, nowMs);
+  const items = [...trips, ...lessons.map(lessonRow)].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   const r = restSide(profile, nowMs);
   const startMin = r?.startMin ?? Math.max(0, Math.min(profile.dayStartMin, ...classes.map((x) => x.arriveByMin - 90)));
-  const endMin = Math.max(profile.dayEndMin, ...classes.map((x) => endOf(x) + 45));
+  const endMin = Math.max(profile.dayEndMin, ...classes.map((x) => endOf(x) + 45), ...lessons.map((u) => unplacedTimes(u).endMin));
 
   return {
     date: sgtDate(nowMs),
     dayStart: at(startMin),
     dayEnd: at(Math.min(endMin, 1440)),
     items,
-    note: classes.length ? null : restDetail(profile, nowMs, h12),
+    note: items.length || classes.length ? null : restDetail(profile, nowMs, h12),
   };
+
+  function lessonRow(u: Unresolved): DayLesson {
+    const { startMin, endMin } = unplacedTimes(u);
+    const done = endMin <= t.minutes;
+    return {
+      kind: 'lesson',
+      reason: 'stop',
+      key: unplacedKey(u),
+      label: u.module,
+      title: u.module,
+      line: done ? null : m().needsStop,
+      status: done ? 'done' : 'later',
+      startsAt: at(startMin),
+      endsAt: at(endMin),
+      venue: u.venue,
+      removable: false,
+      choose: done ? null : chooseStopFor(u),
+    };
+  }
 }
 
-export function dayLine(it: DayItem, h12: boolean): string | null {
+export function dayLine(it: DayTrip, h12: boolean): string | null {
   if (it.status === 'done') return null;
   const at = (iso: string) => clockAt(Date.parse(iso), h12);
   if (it.onBus) {

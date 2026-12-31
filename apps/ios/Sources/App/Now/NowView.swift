@@ -225,6 +225,7 @@ struct NowView: View {
         }
         .timedCard { CardShown.of(app.leavingSkeleton ? nil : app.answer, now: ServerClock.now) }
         .sheet(isPresented: $reporting) { ReportSheet() }
+        .choosesStop()
         .sheet(isPresented: $choosingTime) { ArrivalSheet(time: app.search.arriveBy ?? soonOnCampus()) }
         .compareSheet($comparing) {
             CompareSheet(key: $0, answer: app.answer, busy: app.signalling) { app.choose($0, trip: $1) }
