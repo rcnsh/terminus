@@ -122,6 +122,7 @@
     "catchLine": "Walk there · arrive 09:57, 3 min early",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:600:COM3",
     "phase": "idle",
     "phaseText": null,
     "glance": "Leave 09:53",

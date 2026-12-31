@@ -329,11 +329,7 @@ internal fun AlarmManager.setWhileIdle(at: Long, pi: PendingIntent, wake: Boolea
 class LeaveReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            LeaveAlerts.ACTION_CHECK ->
-                finishAsync(context, Dispatchers.IO) {
-                    val answer = Refresher.refresh(context, fast = true, extras = false)
-                    if (answer?.card?.phase in LiveService.TRIP_PHASES) LiveService.start(context)
-                }
+            LeaveAlerts.ACTION_CHECK -> finishAsync(context, Dispatchers.IO) { LiveService.refreshThenStart(context) }
             LeaveAlerts.ACTION_POST -> LeaveAlerts.postDue(context)
             LeaveAlerts.ACTION_NOW -> LeaveAlerts.leaveNow(context)
             LeaveAlerts.ACTION_RIDE -> LeaveAlerts.redrawRide(context)

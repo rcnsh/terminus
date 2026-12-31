@@ -110,18 +110,19 @@ and [row-enabled tests](../../apps/api/test/push-rows-on.test.js).
 
 | Channel | Ordinary card change | Quiet cases |
 | --- | --- | --- |
-| Android | FCM data message with `kind: card` and phase. The app fetches its own card | Due and missed still use high priority so the live notification can start in the background. The app decides whether to display an alert |
+| Android | FCM data message with `kind: card` and phase. The app fetches its own card | Due and missed still use high priority so the live notification can start in the background. The app decides whether to display an alert, and keeps the live notification away for a trip the rider ended |
 | Browser | Encrypted Web Push with kind, phase, urgency and the account's tag | Skip idle cards |
 | iPhone | APNs alert with card wording, or an activity update | Background push when idle, alerts are off, or an activity already covers a non-urgent change |
 
 Card messages expire after ten minutes. FCM, Web Push and APNs alerts
 use the card collapse key or topic. APNs background pushes and Live
 Activity messages have no collapse ID, and an activity update or end
-expires after 15 minutes. A planned bus that has left without evidence of boarding
-must never generate another urgent "Leave now". The session token
-identifies the destination. Removing access to a session also removes
-its registration. Treat push credentials and subscription URLs as
-private data.
+expires after 15 minutes. The end of an activity for an earlier trip
+is kept for 12 hours, the longest Apple shows one. A planned bus that
+has left without evidence of boarding must never generate another urgent
+"Leave now". The session token identifies the destination. Removing
+access to a session also removes its registration. Treat push
+credentials and subscription URLs as private data.
 
 ### Android and browsers
 
@@ -183,21 +184,37 @@ alighting point, times, freshness, lateness and whether the bus has
 gone. Review the fixture diff after intentional changes and run the
 [APNs tests](../../apps/api/test/apns.test.js) and phone tests together.
 
-1. At due or missed, a phone with a start token and no running activity
-   can get a start in its own language. Use `TripAttributes`, a trip
-   identifier, the initial state and Apple's required alert. It sounds
-   if the phone's leave alerts and the trip's reminders are both on.
+1. From due until arrival, a phone with a start token and no running
+   activity can get a start in its own language. That is usually at due,
+   but a live bus can be earlier than the timetable said, and the first
+   wake may then find the rider already on the way. Use `TripAttributes`,
+   a trip identifier, the initial state and Apple's required alert. At
+   due or missed it sounds if the phone's leave alerts and the trip's
+   reminders are both on. Later it is silent. Send every phone's alert
+   before any start: a refused start pauses sending to Apple, and no
+   alert may wait on one.
    `input-push-token: 1` asks iOS 18 for the new update token.
 2. Record sessions started or already running for this trip. Ending
    an activity on one phone must not bring it back at the next wake
-   or prevent another phone starting. Retry failed starts alone while
-   still due or missed.
+   or prevent another phone starting. The phone also registers every trip
+   it `ended`, since a rider can end one before any wake has seen it.
+   Each list replaces that phone's last one, so an empty list clears it.
+   With the next class at the same place, the first wake can find it
+   arrived. An activity left from the trip before doesn't count as shown
+   for it. If the rider goes back out, starts wait one wake, since the
+   app that reported it may be starting its own.
+   Retry failed starts alone at the trip's later wakes.
 3. Deliver updates to the activity token with the live activity topic.
    Timestamps order them. Use priority 10 for the alarm's phase
    changes and 5 otherwise. The card supplies the stale date.
 4. End on arrival or when the trip disappears, with dismissal ten
-   minutes later. Forget an accepted end's activity token. Check it
-   still matches so a new activity survives a late response.
+   minutes later. When the next trip isn't due yet, end the old one and
+   dismiss it at once, so each trip gets its own activity and the phone
+   knows which one was swiped away. End only an activity a wake has seen
+   running for the old trip, since an open app can move to the next one
+   first. Any other, or one on a phone without a start token, is updated
+   to the next trip instead. Forget an accepted end's activity token.
+   Check it still matches so a new activity survives a late response.
 
 ### Apple delivery failures
 

@@ -1083,7 +1083,7 @@ export function paths(): Record<string, unknown> {
           'The web app gets the same as an encrypted payload `{kind, phase, urgent, account}`, only when there is something to show; `account` is the `accountTag` of the account it is for. ' +
           "An iPhone gets an alert with the card's words (`aps.alert` with `mutable-content: 1`, so its notification service extension may re-word it from /api/me/next, `interruption-level` time-sensitive when it's time to go, passive otherwise) and `kind` and `phase` beside `aps`; " +
           'when there is nothing to show (no trip), its Live Activity already shows a quiet change, or it registered with `alerts: false`, a background push (`content-available: 1`) with the same `kind` and `phase`. ' +
-          'Its Live Activity is sent `liveactivity` pushes, `event` `update` or `end` with the trip as `content-state`; with none running, one is started when the trip is due or missed (`event: start` to its `apnsstart:` token, once per trip and iPhone; see docs/internals/notifications.md). ' +
+          'Its Live Activity is sent `liveactivity` pushes, `event` `update` or `end` with the trip as `content-state`; one for an earlier trip ends when the next trip isn’t due yet, if the iPhone can start another by push. With none running, one is started once the trip is due (`event: start` to its `apnsstart:` token, once per trip and iPhone, and never for a trip in `ended`; see docs/internals/notifications.md). ' +
           "The week before a semester starts, a device whose account imported an older semester's timetable is sent the reminder to import the new one. " +
           "The Android app gets only `{kind: 'term'}` and fetches the words from GET /api/me/notice; the web app gets `{kind: 'term', title, body, zhTitle, zhBody}`, a notification to show as it is; an iPhone gets an alert in its language with the same fields beside `aps`. " +
           'A push address lives on one session; one the push service no longer knows is dropped.',
@@ -1117,6 +1117,13 @@ export function paths(): Record<string, unknown> {
                 type: 'boolean',
                 description:
                   'With an `apns:` token: whether this iPhone shows 12-hour times. Its notifications and Live Activity are worded so, unless the account chose a clock; left out, as the card pushed.',
+              },
+              ended: {
+                type: 'array',
+                maxItems: 32,
+                items: { type: 'string', example: '2026-08-27/4:600:UTOWN' },
+                description:
+                  'With an `apns:` token: the `card.tripId` of every trip whose Live Activity was ended or dismissed on this iPhone. None is started by push for them on this iPhone. It is the whole list and replaces the one this iPhone sent before, so an empty one clears it; left out, nothing changes. Only today’s are kept, until midnight.',
               },
               subscription: {
                 type: 'object',
@@ -1624,7 +1631,7 @@ export function paths(): Record<string, unknown> {
                     liveActivityStartPush: {
                       type: ['object', 'null'],
                       description:
-                        'An iPhone’s: the push address that starts its trip Live Activity when the trip is due or missed, while its Live Activity setting is on.',
+                        'An iPhone’s: the push address that starts its trip Live Activity once the trip is due, while its Live Activity setting is on.',
                       properties: { service: { type: 'string', enum: ['apple'] }, address: { type: 'string' } },
                     },
                     pushLanguage: {

@@ -243,8 +243,14 @@ test("a Live Activity's trip is the card's, as the app names it: its first butto
   assert.equal(liveActivityTrip({ ...a, card: { ...a.card, actions: [] }, timing: null }), 'trip');
 });
 
+test("a Live Activity's state names the trip the same way before the bus and on it", () => {
+  const trips = ['class-bus', 'missed', 'riding'].map((f) => liveActivityState(answer(f)).trip);
+  assert.deepEqual([...new Set(trips)], ['2026-08-27/4:600:UTOWN']);
+});
+
 test("the Live Activity's content-state comes from the card: before the bus, and on it", () => {
   assert.deepEqual(liveActivityState(answer('class-bus')), {
+    trip: '2026-08-27/4:600:UTOWN',
     phase: 'idle',
     phaseText: null,
     headline: 'R2 · 09:06',
@@ -619,7 +625,8 @@ test('time to go starts the Live Activity on an iPhone that can and has none run
   assert.equal(start.headers['apns-priority'], '10');
   assert.equal(start.body.aps.event, 'start');
   assert.equal(start.body.aps['attributes-type'], 'TripAttributes');
-  assert.deepEqual(start.body.aps.attributes, { trip: '4:600:UTOWN' }, 'the trip the app names it by');
+  assert.deepEqual(start.body.aps.attributes, { trip: '4:600:UTOWN' }, 'the trip apps already installed name it by');
+  assert.equal(start.body.aps['content-state'].trip, '2026-08-27/4:600:UTOWN');
   assert.equal(start.body.aps['content-state'].phase, 'due');
   assert.equal(start.body.aps['content-state'].line, zh.card.line, "in the iPhone's language");
   assert.equal(start.body.aps.alert.body, zh.card.line);
@@ -789,8 +796,8 @@ test('setPushToken keeps the language an iPhone registered in, and forgets it wi
 test("setPushToken keeps an iPhone's clock; the Trip object's card takes 12-hour times from any iPhone, not the latest", async () => {
   const { env, db } = await setup([{}, {}]);
   const clock = (h) => db._db.prepare('SELECT push_h12 FROM sessions WHERE token_hash = ?').get(h).push_h12;
-  await setPushToken(db, 'h0', `apns:${HEX}`, 'en', null, null, null, true);
-  await setPushToken(db, 'h1', `apns:${HEX2}`, 'en', null, null, null, false);
+  await setPushToken(db, 'h0', `apns:${HEX}`, 'en', null, null, true);
+  await setPushToken(db, 'h1', `apns:${HEX2}`, 'en', null, null, false);
   assert.deepEqual([clock('h0'), clock('h1')], [1, 0]);
   const seen = (h, at) => db._db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(at, h);
   seen('h0', 10);
@@ -851,6 +858,6 @@ test('a Live Activity started by push makes a sound, first try and retry alike',
   const first = started();
   assert.deepEqual([first.event, first.sound], ['start', 'default']);
   assert.ok(first.alert.title, 'Apple still wants the words');
-  await retryLiveStart(env, 'u1', { answer: due, lang: 'en', startedFor: new Set() }, NOW);
+  await retryLiveStart(env, 'u1', { answer: due, urgent: true, lang: 'en', startedFor: new Set() }, NOW);
   assert.equal(started().sound, 'default', 'the retry');
 });

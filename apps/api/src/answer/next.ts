@@ -14,6 +14,7 @@ import {
   classesOn,
   isResting,
   nextClass,
+  restDay,
   PROFILE_LIMITS,
   previousTrip,
   nextTripFor,
@@ -829,7 +830,8 @@ export async function planned(
       return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
     }
     const dest: Dest = { to: homeStop, label: m().home, why: 'home', from: prev?.to ?? null, fromVenue: prev?.venue || null };
-    return journey(dest, HOME_TRIP);
+    const { answer, trip } = await journey(dest, HOME_TRIP);
+    return { answer, trip: { ...trip, day: restDay(profile, nowMs) } };
   }
   if (placeKey || toRaw) {
     const target = placeKey ? (isHomeShortcut(ask) ? null : favourite(profile, placeKey)) : resolveTo(toRaw!);
@@ -867,7 +869,11 @@ export async function planned(
       const r = day?.trips['home:evening'];
       const shown = { ...answer, warning: lastBusWarning(answer, nowMs) };
       const { phase, changesAt, wakesAt } = await answerPhase(shown, r, at, nowMs);
-      return { answer: shown, trip: { key: 'home:evening', phase, rec: r, undo, changesAt, wakesAt }, lessonMovesMin: soonMin };
+      return {
+        answer: shown,
+        trip: { key: 'home:evening', day: restDay(profile, nowMs), phase, rec: r, undo, changesAt, wakesAt },
+        lessonMovesMin: soonMin,
+      };
     }
     if (lesson) return needsStop(lesson);
     const coming = state.away ? undefined : unplaced.find((u) => u.arriveByMin > minutes);

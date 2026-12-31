@@ -237,6 +237,13 @@ internal class App : Application() {
         return if (permission in denied) PackageManager.PERMISSION_DENIED else PackageManager.PERMISSION_GRANTED
     }
 
+    @Volatile var stoppedServices = 0
+
+    override fun stopService(name: android.content.Intent): Boolean {
+        stoppedServices++
+        return true
+    }
+
     override fun getPackageName() = "sh.rcn.terminus"
 
     override fun getFilesDir() = dir

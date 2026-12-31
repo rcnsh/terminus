@@ -176,8 +176,12 @@ class PushService : FirebaseMessagingService() {
         }
         val ctx = applicationContext
         if (message.data["kind"] != "card" || !Push.follows(ctx)) return
-        if (message.data["phase"] in LiveService.TRIP_PHASES && LiveService.start(ctx, force = true)) return
-        runBlocking { Refresher.refresh(ctx, fast = true, extras = false, force = true) }
+        val travelling = message.data["phase"] in LiveService.TRIP_PHASES
+        if (travelling && LiveService.start(ctx, force = true)) return
+        runBlocking {
+            if (travelling) LiveService.refreshThenStart(ctx, force = true)
+            else Refresher.refresh(ctx, fast = true, extras = false, force = true)
+        }
     }
 }
 

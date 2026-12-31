@@ -123,6 +123,7 @@
     "catchLine": "走过去 · 12:48 到达，约迟到 3 分钟",
     "late": true,
     "estimate": null,
+    "tripId": "2026-08-27/4:766:COM3",
     "phase": "heading",
     "phaseText": "在路上",
     "glance": "现在走",

@@ -631,6 +631,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.liveUpdates = on
         _state.update { it.copy(liveUpdates = on) }
         if (on) {
+            store.forgetEnded()
             Refresher.schedule(ctx)
             LiveService.start(ctx)
         } else {

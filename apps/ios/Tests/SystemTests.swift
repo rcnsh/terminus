@@ -77,7 +77,7 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: Any])
     let allowed: Set<String> = [
         "phase", "phaseText", "headline", "line", "glance", "to", "svc", "color", "stop", "off",
-        "leaveAt", "departAt", "arriveAt", "estimated", "gone", "late", "staleAt",
+        "leaveAt", "departAt", "arriveAt", "estimated", "gone", "late", "staleAt", "trip",
     ]
     #expect(Set(json.keys).isSubset(of: allowed))
     #expect(json["arriveAt"] is Int)
@@ -271,14 +271,71 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     #expect(start == "apnsstart:02" + tail)
 }
 
-@MainActor @Test func turnOffOnTheLiveActivityTurnsItOff() async throws {
+@MainActor @Test func endingTheLiveActivityEndsOnlyThatTrip() async throws {
     let (live, alerts) = (TripPrefs.liveActivity, TripPrefs.leaveAlerts)
-    defer { (TripPrefs.liveActivity, TripPrefs.leaveAlerts) = (live, alerts) }
+    defer {
+        (TripPrefs.liveActivity, TripPrefs.leaveAlerts) = (live, alerts)
+        EndedTrips.forget()
+    }
     TripPrefs.liveActivity = true
     TripPrefs.leaveAlerts = true
-    _ = try await TurnOffLiveIntent().perform()
-    #expect(!TripPrefs.liveActivity)
+    let (today, nextWeek) = ("2026-08-27/4:600:UTOWN", "2026-09-03/4:600:UTOWN")
+    _ = try await EndTripUpdateIntent(trip: today).perform()
+    #expect(TripPrefs.liveActivity)
     #expect(TripPrefs.leaveAlerts)
+    #expect(EndedTrips.has(today))
+    #expect(!EndedTrips.has(nextWeek))
+    let kept = try #require(EndedTrips.all()[today])
+    #expect(EndedTrips.has(today, now: kept.addingTimeInterval(23 * 3600)), "past midnight, on the same service day")
+    #expect(!EndedTrips.has(today, now: kept.addingTimeInterval(24 * 3600)))
+}
+
+@Test func anActivityThatWentWasDismissedOnlyIfThePlanStillHasItsTrip() throws {
+    let (plan, now) = try answer("missed")
+    let trip = try #require(plan.card?.tripId)
+    let waiting = LiveTrip.settle(gone: ["a": trip], plan: nil, now: now)
+    #expect(waiting.dismissed == nil, "no plan yet says whether the trip is still on")
+    #expect(waiting.unsettled == ["a": trip])
+    #expect(LiveTrip.settle(gone: ["a": trip], plan: plan, now: now).dismissed == trip)
+    let skipped = LiveTrip.settle(gone: ["a": "2026-08-27/4:555:UTOWN"], plan: plan, now: now)
+    #expect(skipped.dismissed == nil, "the plan has moved on, as after a skip on another device")
+    #expect(skipped.unsettled.isEmpty, "and the trip starts again if it is restored")
+    #expect(LiveTrip.settle(gone: [:], plan: plan, now: now).dismissed == nil)
+}
+
+@Test func anUndecidedActivityIsForgottenWhenItsServiceDayIsOver() throws {
+    let gone = ["a": "2026-08-26/home:evening"]
+    func left(_ name: String?, _ time: String) throws -> [String: String] {
+        let now = try #require(parseISODate(time + ":00+08:00"))
+        return LiveTrip.settle(gone: gone, plan: try name.map { try answer($0).0 }, now: now).unsettled
+    }
+    for time in ["2026-08-26T23:30", "2026-08-27T00:30", "2026-08-27T05:30"] {
+        #expect(try left("rest", time) == gone, "the trip home is the same one until the morning")
+        #expect(try left(nil, time) == gone)
+        #expect(try left("needs-stop", time) == gone)
+    }
+    #expect(try left("free", "2026-08-26T12:00") == gone)
+    #expect(try left("free", "2026-08-27T09:00") == [:], "the next day has begun")
+    #expect(try left("rest", "2026-08-27T20:00") == [:])
+    #expect(try left(nil, "2026-08-27T20:00") == [:])
+    #expect(try left("needs-stop", "2026-08-27T12:30") == [:])
+}
+
+@MainActor @Test func anAppUpdateOrARestartIsNoDismissal() {
+    let kept = RunningTrips.keys.map { ($0, Shared.defaults.object(forKey: $0)) }
+    defer { for (key, value) in kept { Shared.defaults.set(value, forKey: key) } }
+    let run = AppRun(build: "400", bootedAt: 1_788_000_000)
+    RunningTrips.save(["a": "today"], in: run)
+    #expect(RunningTrips.load(in: run) == ["a": "today"])
+    #expect(RunningTrips.load(in: AppRun(build: "400", bootedAt: 1_788_000_002)) == ["a": "today"], "the clock was corrected")
+    #expect(RunningTrips.load(in: AppRun(build: "401", bootedAt: run.bootedAt)) == [:], "iOS drops the activity when it updates the app")
+    #expect(RunningTrips.load(in: AppRun(build: "400", bootedAt: 1_788_003_600)) == [:], "the phone restarted")
+    #expect(AppRun.current.bootedAt > 0)
+}
+
+@Test func theActivityKeepsItsTripFromWaitingToRiding() throws {
+    let trips = try ["missed", "riding"].map { try #require(TripAttributes.ContentState.of(answer($0).0)).trip }
+    #expect(trips == ["2026-08-27/4:600:UTOWN", "2026-08-27/4:600:UTOWN"])
 }
 
 @Test func aSavedPlacesLinkOpensItsTab() {
