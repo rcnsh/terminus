@@ -117,11 +117,12 @@ and [row-enabled tests](../../apps/api/test/push-rows-on.test.js).
 Card messages expire after ten minutes. FCM, Web Push and APNs alerts
 use the card collapse key or topic. APNs background pushes and Live
 Activity messages have no collapse ID, and an activity update or end
-expires after 15 minutes. A planned bus that has left without evidence of boarding
-must never generate another urgent "Leave now". The session token
-identifies the destination. Removing access to a session also removes
-its registration. Treat push credentials and subscription URLs as
-private data.
+expires after 15 minutes. The end of an activity for an earlier trip
+is kept for 12 hours, the longest Apple shows one. A planned bus that
+has left without evidence of boarding must never generate another urgent
+"Leave now". The session token identifies the destination. Removing
+access to a session also removes its registration. Treat push
+credentials and subscription URLs as private data.
 
 ### Android and browsers
 
@@ -200,9 +201,11 @@ gone. Review the fixture diff after intentional changes and run the
 4. End on arrival or when the trip disappears, with dismissal ten
    minutes later. When the next trip isn't due yet, end the old one and
    dismiss it at once, so each trip gets its own activity and the phone
-   knows which one was swiped away. A phone without a start token keeps
-   its activity for the next trip instead. Forget an accepted end's activity token. Check it
-   still matches so a new activity survives a late response.
+   knows which one was swiped away. End only an activity a wake has seen
+   running for the old trip, since an open app can move to the next one
+   first. Any other, or one on a phone without a start token, is updated
+   to the next trip instead. Forget an accepted end's activity token.
+   Check it still matches so a new activity survives a late response.
 
 ### Apple delivery failures
 

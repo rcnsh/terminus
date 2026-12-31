@@ -21,6 +21,7 @@ import { scopeCache } from '../feeds/edgecache.ts';
 import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
+import { shortDigest } from '../http.ts';
 import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
 
@@ -52,15 +53,13 @@ interface Unsure {
 interface Started {
   key: string;
   sessions: string[];
+  tokens?: string[];
   retry?: boolean;
 }
 
 function withStarts(s: Started, out: Delivered): Started {
-  return { key: s.key, sessions: [...new Set([...s.sessions, ...(out.started ?? [])])], ...(out.startFailed ? { retry: true } : {}) };
-}
-
-function withoutOver(s: Started, out: Delivered): Started {
-  return { ...s, sessions: s.sessions.filter((session) => !out.over?.includes(session)) };
+  const { retry: _tried, ...rest } = s;
+  return { ...rest, sessions: [...new Set([...s.sessions, ...(out.started ?? [])])], ...(out.startFailed ? { retry: true } : {}) };
 }
 
 type Ended = Record<string, string[]>;
@@ -373,10 +372,13 @@ export class Trip {
 
     const live = liveActivityState(card.answer);
     const shown = typeof last?.started === 'object' && last.started.key === card.key ? last.started : null;
+    const running = new Map(await Promise.all(audience.liveTokens.map(async (token) => [await shortDigest(token), token] as const)));
+    const showing = card.answer.card.phase === 'idle' ? [] : audience.liveSessions;
     const started: Started | undefined = card.key
       ? {
           key: card.key,
-          sessions: [...new Set([...(shown?.sessions ?? []), ...audience.liveSessions])],
+          sessions: [...new Set([...(shown?.sessions ?? []), ...showing])],
+          tokens: [...new Set([...(shown?.tokens ?? []), ...running.keys()])],
           ...(shown?.retry ? { retry: true } : {}),
         }
       : last?.started;
@@ -409,8 +411,10 @@ export class Trip {
     if (changed) {
       const urgent = now.phase === 'due' || now.phase === 'missed';
       const startLive = urgent && apnsEnabled(env) && card.key !== null;
-      const isNextTrip = now.phase === 'idle' && card.key !== null && Boolean(last?.key) && last?.key !== card.key;
-      const before = isNextTrip && last?.live ? (JSON.parse(last.live) as LiveActivityState) : undefined;
+      const isNextTrip = now.phase === 'idle' && card.key !== null && last?.started?.key === last?.key && last?.key !== card.key;
+      const seen = (last?.started?.tokens ?? []).flatMap((tag) => running.get(tag) ?? []);
+      const before =
+        isNextTrip && last?.live && seen.length ? { state: JSON.parse(last.live) as LiveActivityState, tokens: new Set(seen) } : undefined;
       const out = await nudgeUser(
         env,
         userId,
@@ -425,7 +429,6 @@ export class Trip {
         nowMs,
       );
       if (startLive && now.started) now.started = withStarts(now.started, out);
-      if (before && now.started) now.started = withoutOver(now.started, out);
       if (out.sent > 0 || out.failed === 0) {
         await note(now, 'nudge');
       } else {

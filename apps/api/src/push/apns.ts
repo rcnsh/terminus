@@ -176,6 +176,7 @@ export function backgroundPush(data: Record<string, string>, expiresS: number): 
 }
 
 export const LIVE_DISMISS_S = 10 * 60;
+export const LIVE_LONGEST_S = 12 * 60 * 60;
 
 export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS: number, urgent: boolean, atOnce = false): ApnsPush {
   return {
@@ -190,7 +191,7 @@ export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS
       },
     },
     priority: urgent ? 10 : 5,
-    expiresS: nowS + 15 * 60,
+    expiresS: nowS + (atOnce ? LIVE_LONGEST_S : 15 * 60),
   };
 }
 

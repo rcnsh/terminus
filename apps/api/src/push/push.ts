@@ -46,7 +46,12 @@ export interface Nudge {
   phaseChanged?: boolean;
   startLive?: boolean;
   startedFor?: ReadonlySet<string>;
-  before?: LiveActivityState;
+  before?: LastTrip;
+}
+
+export interface LastTrip {
+  state: LiveActivityState;
+  tokens: ReadonlySet<string>;
 }
 
 function account(env: Env): ServiceAccount | null {
@@ -118,7 +123,6 @@ export interface Delivered {
   failed: number;
   started?: string[];
   startFailed?: number;
-  over?: string[];
 }
 
 export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: number, exceptTokenHash?: string): Promise<Delivered> {
@@ -143,8 +147,8 @@ export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: n
         return alertPush({ ...words, data, loudness, collapse: 'card', expiresS });
       },
       live: answer
-        ? (w, canStart) => {
-            if (nudge.before && canStart) return { state: nudge.before, event: 'end', urgent: true, atOnce: true };
+        ? (w, token, canStart) => {
+            if (canStart && nudge.before?.tokens.has(token)) return { state: nudge.before.state, event: 'end', urgent: true, atOnce: true };
             const a = worded(w) ?? (ending ? answer : null);
             return a ? { state: liveActivityState(a), event: ending ? 'end' : 'update', urgent: Boolean(nudge.phaseChanged) } : null;
           }
@@ -303,7 +307,7 @@ interface Delivery {
   fcm: Record<string, string>;
   prepare?: (wants: Wording[]) => Promise<void>;
   ios?: (w: Wording, hasLive: boolean, alerts: boolean) => ApnsPush | null;
-  live?: ((w: Wording, canStart: boolean) => LiveSend | null) | null;
+  live?: ((w: Wording, token: string, canStart: boolean) => LiveSend | null) | null;
   start?: ((w: Wording, alerts: boolean) => ApnsPush | null) | null;
   startedFor?: ReadonlySet<string>;
   onlyLive?: boolean;
@@ -355,7 +359,8 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
     try {
       const token = r.push_token ?? '';
       const iphone = looksApns(token);
-      const live = r.live_token && !msg.onlyStart ? (msg.live?.(wordingOf(r), iphone && r.start_token !== null) ?? null) : null;
+      const live =
+        r.live_token && !msg.onlyStart ? (msg.live?.(wordingOf(r), r.live_token, iphone && r.start_token !== null) ?? null) : null;
       if (!msg.onlyLive && !msg.onlyStart && token) {
         const res = token.startsWith(WEB_PREFIX)
           ? await toBrowser(env, token, msg, nowMs)
@@ -370,7 +375,6 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
         const res = await toLiveActivity(env, apns, r.live_token, live, nowMs);
         await count(res, () => forgetLive(r.token_hash, r.live_token!));
         if (res === 'sent' && live.event === 'end') await forgetLive(r.token_hash, r.live_token!);
-        if ((res === 'sent' || res === 'gone') && live.event === 'end') (out.over ??= []).push(r.token_hash);
       }
       const start =
         !msg.onlyLive && !r.live_token && r.start_token && iphone && !msg.startedFor?.has(r.token_hash)
@@ -512,6 +516,7 @@ export interface Audience {
   devices: number;
   lives: number;
   liveSessions: string[];
+  liveTokens: string[];
   iphoneLang: Lang | null;
   iphoneH12: boolean;
 }
@@ -524,6 +529,7 @@ interface AudienceRow {
   iphones: number | null;
   h12: number | null;
   liveSessions: string | null;
+  liveTokens: string | null;
 }
 
 export const audienceQuery = (db: D1Database, userId: string): D1PreparedStatement =>
@@ -535,13 +541,14 @@ export const audienceQuery = (db: D1Database, userId: string): D1PreparedStateme
        (SELECT push_lang FROM sessions WHERE user_id = ? AND push_token LIKE 'apns:%' ORDER BY last_seen DESC LIMIT 1) AS lang,
        SUM(push_token LIKE 'apns:%') AS iphones,
        MAX(CASE WHEN push_token LIKE 'apns:%' THEN push_h12 END) AS h12,
-       GROUP_CONCAT(CASE WHEN live_token IS NOT NULL THEN token_hash END) AS liveSessions
+       GROUP_CONCAT(CASE WHEN live_token IS NOT NULL THEN token_hash END) AS liveSessions,
+       GROUP_CONCAT(live_token) AS liveTokens
      FROM sessions WHERE user_id = ? AND (push_token IS NOT NULL OR live_token IS NOT NULL)`,
     )
     .bind(userId, userId);
 
 export function audienceFrom(env: Env, { results }: D1Result): Audience {
-  const none: Audience = { devices: 0, lives: 0, liveSessions: [], iphoneLang: null, iphoneH12: false };
+  const none: Audience = { devices: 0, lives: 0, liveSessions: [], liveTokens: [], iphoneLang: null, iphoneH12: false };
   const [r] = results as AudienceRow[];
   if (!r || !pushEnabled(env)) return none;
   if (!apnsEnabled(env)) return { ...none, devices: r.others ?? 0 };
@@ -549,6 +556,7 @@ export function audienceFrom(env: Env, { results }: D1Result): Audience {
     devices: r.n,
     lives: r.lives ?? 0,
     liveSessions: r.liveSessions ? r.liveSessions.split(',') : [],
+    liveTokens: r.liveTokens ? r.liveTokens.split(',') : [],
     iphoneLang: r.iphones ? (r.lang === 'zh' ? 'zh' : 'en') : null,
     iphoneH12: r.h12 === 1,
   };
