@@ -33,7 +33,7 @@ final class MapModel {
     var busesStale = false
     private var heardAt: Date?
     var busStatus: BusStatus?
-    var countYields = false
+    var countHides = false
     var sheet: Sheet?
     var board: StopBoard?
     var boardFailed = false
@@ -308,26 +308,23 @@ struct MapWindow: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let campus = map.campus {
-                VStack(spacing: 0) {
+                VStack(spacing: 8) {
                     Pills(campus: campus, selected: map.selected) { map.choose($0) }
-                    VStack(spacing: 0) {
-                        Group {
-                            if let refused = map.refused {
-                                StatusChip(text: refused.text).announced(refused.text)
-                            } else if let status = map.busStatus {
-                                StatusChip(text: status.text(map.selected ?? ""))
-                                    .opacity(map.countYields ? 0 : 1)
-                                    .announced(status.text(map.selected ?? ""), when: [map.selected ?? "", status.heard])
-                            }
-                            if map.downloading {
-                                StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-                            } else if map.downloadFailed {
-                                StatusChip(text: L("The street map hasn’t downloaded yet. Routes and stops are still available."))
-                            }
-                        }
-                        .padding(.top, 8)
+                        .background { StatusChip(text: " ").hidden().onMap { cover.countLine = $0.height } }
+                    if let refused = map.refused {
+                        StatusChip(text: refused.text).announced(refused.text)
+                    } else if let status = map.busStatus {
+                        StatusChip(text: status.text(map.selected ?? ""))
+                            .opacity(map.countHides ? 0 : 1)
+                            .announced(status.text(map.selected ?? ""), when: [map.selected ?? "", status.heard])
+                            .onMap { cover.count = $0 }
+                            .onDisappear { cover.count = .zero }
                     }
-                    .onMap { cover.notes = $0.size }
+                    if map.downloading {
+                        StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+                    } else if map.downloadFailed {
+                        StatusChip(text: L("The street map hasn’t downloaded yet. Routes and stops are still available."))
+                    }
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
@@ -1064,20 +1061,18 @@ struct MapCover: Equatable {
     static let space = "map"
 
     var top: CGFloat = 0
-    var notes = CGSize.zero
+    var count = CGRect.zero
+    var countLine: CGFloat = 0
     var card = CGRect.zero
     var buttons = CGRect.zero
 
     var left: CGFloat { card.maxX }
 
-    func count(_ size: CGSize) -> CGRect? {
-        guard notes.height > 0 else { return nil }
-        return CGRect(x: (size.width - notes.width) / 2, y: top - notes.height, width: notes.width, height: notes.height)
-    }
+    var topRoom: CGFloat { count == .zero ? top : top - count.height + countLine }
 
     func area(_ size: CGSize, credit: CGRect) -> VisibleArea {
         let (w, h) = (size.width, size.height)
-        var covers = [CGRect(x: 0, y: 0, width: w, height: top - notes.height)]
+        var covers = [CGRect(x: 0, y: 0, width: w, height: topRoom)]
         if card != .zero { covers.append(CGRect(x: 0, y: card.minY, width: card.maxX, height: h - card.minY)) }
         if buttons != .zero { covers.append(CGRect(x: buttons.minX, y: buttons.minY, width: w - buttons.minX, height: h - buttons.minY)) }
         covers.append(CGRect(x: 0, y: credit.minY, width: credit.maxX, height: h - credit.minY))
@@ -1190,7 +1185,6 @@ struct CampusMapView: NSViewRepresentable {
         private struct Followed: Equatable {
             let turn: Int
             let area: VisibleArea
-            let count: CGRect?
         }
 
         init(map: MapModel, campus: CampusMap) {
@@ -1291,6 +1285,7 @@ struct CampusMapView: NSViewRepresentable {
 
         func keepOnMap() {
             guard !adjusting, goal == nil, let view, view.bounds.width > 0, view.bounds.height > 0 else { return }
+            defer { giveWay() }
             limitZoom(view)
             let box = centreBox(view, zoom: view.zoomLevel)
             let c = view.centerCoordinate
@@ -1452,30 +1447,34 @@ struct CampusMapView: NSViewRepresentable {
             guard let view, view.bounds.width > 100, view.bounds.height > 100, (map.sheet == nil) == (cover.card == .zero) else { return }
             guard let aim = map.aim else {
                 followed = nil
-                yieldCount(false)
-                return
+                return giveWay()
             }
             let area = cover.area(view.bounds.size, credit: Self.credit(of: view))
-            let now = Followed(turn: map.aimTurn, area: area, count: cover.count(view.bounds.size))
-            guard now != followed else { return }
+            let now = Followed(turn: map.aimTurn, area: area)
+            guard now != followed else { return giveWay() }
             let was = followed
             followed = now
             if was?.turn != now.turn, goal != nil { stop(view) }
             limitZoom(view)
             let from = goal ?? MapCamera(lat: view.centerCoordinate.latitude, lon: view.centerCoordinate.longitude, zoom: view.zoomLevel)
             let glide = was?.area.size == area.size || (was == nil && arrived != nil)
-            let open = map.openStop.flatMap(campus.stop)
-            let (to, yields) = area.beside(now.count, from: from, mark: open.map(Marked.init)) {
-                $0.camera(for: aim, on: campus, open: open, from: from, least: view.minimumZoomLevel, arriving: arrived != now.turn)
-            }
-            yieldCount(yields)
+            let to = area.camera(
+                for: aim, on: campus, open: map.openStop.flatMap(campus.stop), from: from, least: view.minimumZoomLevel,
+                arriving: arrived != now.turn)
             arrived = now.turn
             guard let to else { return keepOnMap() }
             move(view, to: to, animated: glide && !still)
         }
 
-        private func yieldCount(_ yields: Bool) {
-            Task { [map] in if map.countYields != yields { map.countYields = yields } }
+        private func giveWay() {
+            guard !cameraMoves, goal == nil, let view else { return }
+            var hides = false
+            if cover.count != .zero, let open = map.openStop.flatMap(campus.stop) {
+                let p = view.convert(CLLocationCoordinate2D(latitude: open.lat, longitude: open.lon), toPointTo: view)
+                let at = view.isFlipped ? p : CGPoint(x: p.x, y: view.bounds.height - p.y)
+                hides = Marked(open).keep.isUnder(cover.count, at: at)
+            }
+            Task { [map] in if map.countHides != hides { map.countHides = hides } }
         }
 
         private func move(_ view: MLNMapView, to: MapCamera, animated: Bool) {

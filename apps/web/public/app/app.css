@@ -336,6 +336,7 @@ body.on-map > .nav, body.on-map #tab-now { display: none; }
 @media (forced-colors: active) {
   .map-pills button, .map-pills button[aria-pressed="true"] { border-color: Canvas; }
 }
+.map-top > .map-note { max-width: 100%; height: calc(1lh + 12px); font-size: 0.85rem; pointer-events: none; }
 .map-status {
   max-width: 100%;
   padding: 6px 12px;
@@ -345,7 +346,7 @@ body.on-map > .nav, body.on-map #tab-now { display: none; }
   text-align: center;
   transition: opacity 0.15s;
 }
-.map-top > .map-status.yields { opacity: 0; pointer-events: none; }
+.map-status.hides { opacity: 0; }
 .map-stops { display: flex; gap: 6px; max-width: 100%; }
 .map-stops select { width: auto; min-width: 0; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
 .map-stops .btn { flex: none; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }

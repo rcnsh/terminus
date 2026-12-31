@@ -42,7 +42,7 @@ final class MapModel {
     var busAnswers = 0
     var busesStale = false
     var busStatus: BusStatus?
-    var countYields = false
+    var countHides = false
     var sheet: Sheet? {
         didSet {
             if oldValue == nil, sheet != nil { sheetsOpened += 1 }

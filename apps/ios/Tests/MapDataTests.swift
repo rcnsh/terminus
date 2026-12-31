@@ -436,10 +436,6 @@ private func merc(_ lat: Double) -> Double { (1 - log(tan(.pi / 4 + lat * .pi / 
             CGRect(x: 0, y: 0, width: 1210, height: 120), CGRect(x: 0, y: 418, width: 376, height: 416),
             CGRect(x: 1154, y: 720, width: 56, height: 114), CGRect(x: 0, y: 804, width: 414, height: 30),
         ], "and beside a floating one")
-    let counted = MapCover(top: 120, notes: CGSize(width: 116, height: 40))
-    #expect(counted.area(phone, credit: credit).covers.first == CGRect(x: 0, y: 0, width: 402, height: 80))
-    #expect(counted.count(phone) == CGRect(x: 143, y: 80, width: 116, height: 40), "the bus count leaves the map beside it free")
-    #expect(MapCover(top: 120).count(phone) == nil)
 }
 
 @Test func aStopsSummaryNamesItsNextBusOrTheChosenOne() {

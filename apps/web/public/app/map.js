@@ -31,7 +31,7 @@ import {
 } from '/account/profile.js';
 import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
-import { MARK, NAME_LIFT, besideCount, centrePoint, fitBounds, namedMark, showPoint } from '/app/visible.js';
+import { MARK, NAME_LIFT, centrePoint, fitBounds, isNameUnder, namedMark, showPoint } from '/app/visible.js';
 
 const BUSES_MS = 5_000;
 const BUSES_MAX_MS = 60_000;
@@ -57,7 +57,7 @@ const BESIDE = '(min-width: 700px)';
 const campusData = store(null);
 const selected = store(null);
 const status = store(null);
-const countYields = store(false);
+const countHides = store(false);
 const sheet = store(null);
 let opener = null;
 let aim = null;
@@ -269,12 +269,12 @@ async function build(container) {
   map.on('click', onClick);
   const movedByHand = () => {
     aim = null;
-    countYields.set(false);
     isMapUsed = true;
   };
   map.on('movestart', (e) => {
     if (e.originalEvent) movedByHand();
   });
+  map.on('moveend', giveWay);
   map.on('wheel', movedByHand);
   map.on('boxzoomstart', movedByHand);
   map.on('resize', () => {
@@ -668,22 +668,17 @@ function aimAt(next) {
 
 function reframe(duration = 600, headed = null) {
   if (!map || !visible) return;
-  const { size, covers, sheet: under, count } = coversOnMap();
+  const { size, covers, sheet: under } = coversOnMap();
   if (!(size.width > 0 && size.height > 0)) return;
-  const now = JSON.stringify([size, covers, count]);
-  let to = null;
-  if (now !== framed) {
-    const best = aim ? besideCount(size, covers, count, cameraNow(), openMark(), (over) => cameraFor(aim, size, over, under)) : null;
-    if (aim) aim.zoom = null;
-    to = aim ? (best.to ?? headed) : null;
-    countYields.set(best?.yields ?? false);
-  }
+  const now = JSON.stringify([size, covers]);
+  const to = aim && now !== framed ? (cameraFor(aim, size, covers, under) ?? headed) : null;
   framed = now;
   if (to) {
     map.setMaxBounds(underSheet(size, under, to.zoom));
     map.easeTo({ ...to, duration });
     goal = to;
   } else if (!aim && !under) map.setMaxBounds(BOUNDS);
+  giveWay();
 }
 
 function openMark() {
@@ -691,16 +686,23 @@ function openMark() {
   return open?.stop ? spotOf(open) : null;
 }
 
-function cameraNow() {
-  const c = map.getCenter();
-  return goal ?? { center: [c.lng, c.lat], zoom: map.getZoom() };
+function giveWay() {
+  if (!map || !framed || map.isMoving()) return;
+  const mark = openMark();
+  const count = document.querySelector('.map-status')?.getBoundingClientRect();
+  if (!mark || !count) return void countHides.set(false);
+  const box = map.getContainer().getBoundingClientRect();
+  const { x, y } = map.project(mark.at);
+  countHides.set(isNameUnder(count, { x: x + box.left, y: y + box.top }, mark.keep));
 }
 
 function cameraFor(what, size, covers, under) {
   if (what.bounds)
     return fitBounds(size, covers, what.bounds, { minZoom: leastZoom(size, under), maxZoom: LINE_MAX_ZOOM, mark: openMark() });
-  const from = cameraNow();
+  const c = map.getCenter();
+  const from = goal ?? { center: [c.lng, c.lat], zoom: map.getZoom() };
   const { zoom } = what;
+  what.zoom = null;
   return zoom
     ? centrePoint(size, covers, what.at, Math.max(from.zoom, zoom), what.keep)
     : showPoint(size, covers, from, what.at, what.keep);
@@ -749,13 +751,12 @@ function coversOnMap() {
   });
   const over = (sel) => [...document.querySelectorAll(sel)].filter(seen).map((el) => onMap(el.getBoundingClientRect()));
   const covers = over('.map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl');
-  const top = Math.max(0, ...over('.map-top > :not(.map-status)').map((r) => r.bottom));
-  const [count = null] = over('.map-status');
+  const top = Math.max(0, ...over('.map-top > *').map((r) => r.bottom));
   if (top) covers.push({ left: 0, top: 0, right: size.width, bottom: top });
   const el = document.querySelector('.map-sheet:not(.leaving)');
   const under = el && seen(el) ? onMap(atRest(el)) : null;
   if (under) covers.push(under);
-  return { size, covers, sheet: under, count };
+  return { size, covers, sheet: under };
 }
 
 let busFails = 0;
@@ -1032,15 +1033,16 @@ function StopList() {
 }
 
 function Status() {
+  const svc = useStore(selected);
   const text = useStore(status);
-  const yields = useStore(countYields);
+  const hides = useStore(countHides);
   const box = useRef(null);
   useEffect(() => {
-    const sized = new ResizeObserver(() => reframe());
+    const sized = new ResizeObserver(giveWay);
     sized.observe(box.current);
     return () => sized.disconnect();
   }, []);
-  return html`<div class=${text ? `map-status${yields ? ' yields' : ''}` : 'sr-only'} role="status" ref=${box}>${text ?? ''}</div>`;
+  return html`<div class=${svc ? 'map-note' : 'sr-only'}><div class=${text ? `map-status${hides ? ' hides' : ''}` : ''} role="status" ref=${box}>${text ?? ''}</div></div>`;
 }
 
 const DRAG = { start: 12, open: 24, close: 96, flick: 0.8 };

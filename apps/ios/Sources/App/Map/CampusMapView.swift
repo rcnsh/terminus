@@ -7,7 +7,8 @@ private let nearCampusDeg = 0.027
 
 struct MapCover: Equatable {
     var top: CGFloat = 0
-    var notes = CGSize.zero
+    var count = CGRect.zero
+    var countLine: CGFloat = 0
     var sheet: CGFloat = 0
     var floats = false
     var buttons = true
@@ -24,7 +25,7 @@ struct MapCover: Equatable {
 
     func area(_ size: CGSize, credit: CGSize) -> VisibleArea {
         let (w, h, floor) = (size.width, size.height, size.height - bars.bottom)
-        var covers = [CGRect(x: 0, y: 0, width: w, height: top - notes.height)]
+        var covers = [CGRect(x: 0, y: 0, width: w, height: topRoom)]
         if bars.bottom > 0 { covers.append(CGRect(x: 0, y: floor, width: w, height: bars.bottom)) }
         if bars.left > 0 { covers.append(CGRect(x: 0, y: 0, width: bars.left, height: h)) }
         if bars.right > 0 { covers.append(CGRect(x: w - bars.right, y: 0, width: bars.right, height: h)) }
@@ -40,11 +41,7 @@ struct MapCover: Equatable {
         return VisibleArea(size: size, covers: covers.filter { $0.width > 0 && $0.height > 0 })
     }
 
-    func count(_ size: CGSize) -> CGRect? {
-        guard notes.height > 0 else { return nil }
-        let middle = (bars.left + size.width - bars.right) / 2
-        return CGRect(x: middle - notes.width / 2, y: top - notes.height, width: notes.width, height: notes.height)
-    }
+    var topRoom: CGFloat { count == .zero ? top : top - count.height + countLine }
 
     static let creditGap = 8.0
     var creditCorner: CGPoint { CGPoint(x: left + Self.creditGap, y: bars.bottom + Self.creditGap + (floats ? 0 : sheet)) }
@@ -150,13 +147,13 @@ struct CampusMapView: UIViewRepresentable {
         private var arrived: Int?
         private var keeping = false
         private var ours = false
+        private var moving = false
         fileprivate var settling: Task<Void, Never>?
         private var busesGivenAt: Date?
 
         private struct Followed: Equatable {
             let turn: Int
             let area: VisibleArea
-            let count: CGRect?
         }
 
         init(map: MapModel, campus: CampusMap) {
@@ -230,6 +227,7 @@ struct CampusMapView: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            moving = true
             if !ours, !reason.intersection([.gesturePan, .gesturePinch, .gestureZoomIn, .gestureZoomOut, .gestureOneFingerZoom]).isEmpty {
                 flight += 1
                 goal = nil
@@ -238,7 +236,10 @@ struct CampusMapView: UIViewRepresentable {
             }
         }
 
-        func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) { keepOnMap() }
+        func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            moving = false
+            keepOnMap()
+        }
 
         func resized() {
             guard let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
@@ -269,7 +270,10 @@ struct CampusMapView: UIViewRepresentable {
         func keepOnMap() {
             guard !keeping, goal == nil, let view, view.bounds.width > 0, view.bounds.height > 0 else { return }
             keeping = true
-            defer { keeping = false }
+            defer {
+                keeping = false
+                giveWay()
+            }
             limitZoom(view)
             let box = centreBox(view, zoom: view.zoomLevel)
             let c = view.centerCoordinate
@@ -425,30 +429,33 @@ struct CampusMapView: UIViewRepresentable {
             guard framed, cover.settled, let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
             guard let aim = map.aim else {
                 followed = nil
-                yieldCount(false)
-                return
+                return giveWay()
             }
             let area = cover.area(view.bounds.size, credit: view.attributionButton.bounds.size)
-            let now = Followed(turn: map.aimTurn, area: area, count: cover.count(view.bounds.size))
-            guard now != followed else { return }
+            let now = Followed(turn: map.aimTurn, area: area)
+            guard now != followed else { return giveWay() }
             let was = followed
             followed = now
             if was?.turn != now.turn, goal != nil { stop(view) }
             limitZoom(view)
             let from = goal ?? MapCamera(lat: view.centerCoordinate.latitude, lon: view.centerCoordinate.longitude, zoom: view.zoomLevel)
             let glide = was?.area.size == area.size || (was == nil && arrived != nil)
-            let open = map.openStop.flatMap(campus.stop)
-            let (to, yields) = area.beside(now.count, from: from, mark: open.map(Marked.init)) {
-                $0.camera(for: aim, on: campus, open: open, from: from, least: view.minimumZoomLevel, arriving: arrived != now.turn)
-            }
-            yieldCount(yields)
+            let to = area.camera(
+                for: aim, on: campus, open: map.openStop.flatMap(campus.stop), from: from, least: view.minimumZoomLevel,
+                arriving: arrived != now.turn)
             arrived = now.turn
             guard let to else { return keepOnMap() }
             move(view, to: to, animated: glide && !still)
         }
 
-        private func yieldCount(_ yields: Bool) {
-            Task { [map] in if map.countYields != yields { map.countYields = yields } }
+        private func giveWay() {
+            guard !moving, goal == nil, let view else { return }
+            var hides = false
+            if cover.count != .zero, let open = map.openStop.flatMap(campus.stop) {
+                let at = view.convert(CLLocationCoordinate2D(latitude: open.lat, longitude: open.lon), toPointTo: view)
+                hides = Marked(open).keep.isUnder(cover.count, at: at)
+            }
+            Task { [map] in if map.countHides != hides { map.countHides = hides } }
         }
 
         private func move(_ view: MLNMapView, to: MapCamera, animated: Bool) {

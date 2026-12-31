@@ -115,7 +115,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -144,10 +147,12 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -161,6 +166,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -290,8 +296,9 @@ internal class SheetRest {
 internal class MapCover {
     var height by mutableIntStateOf(0)
     var top by mutableIntStateOf(0)
-    var notes by mutableStateOf(IntSize.Zero)
-    var countYields by mutableStateOf(false)
+    var countLine by mutableIntStateOf(0)
+    var count by mutableStateOf(IntRect.Zero)
+    var countHides by mutableStateOf(false)
     var left by mutableIntStateOf(0)
     var inset by mutableIntStateOf(0)
     var credit by mutableIntStateOf(0)
@@ -318,8 +325,11 @@ internal class MapCover {
     val floatTop: Int
         get() = if (floatShown == 0) 0 else floatShown + rest.toGo
 
+    val topRoom: Int
+        get() = if (count.isEmpty) top else top - count.height + countLine
+
     val lift: Int
-        get() = creditLift(height, top, inset, sheet, creditRoom)
+        get() = creditLift(height, topRoom, inset, sheet, creditRoom)
 
     var started by mutableStateOf(false)
 
@@ -349,7 +359,7 @@ internal class MapCover {
             val foot = h - inset.dps()
             val under = foot - lift.dps()
             val covers = buildList {
-                if (top > notes.height) add(Cover(0.0, 0.0, w, (top - notes.height).dps()))
+                if (topRoom > 0) add(Cover(0.0, 0.0, w, topRoom.dps()))
                 if (inset > 0) add(Cover(0.0, foot, w, h))
                 if (sheet > 0) add(Cover(0.0, h - sheet.dps(), w, h))
                 if (left > 0) add(Cover(0.0, foot - floatTop.dps(), left.dps(), h))
@@ -362,12 +372,10 @@ internal class MapCover {
             VisibleArea(w, h, covers)
         }
 
-    fun count(density: Density, size: DpSize): Cover? =
+    fun countBox(density: Density): Cover? =
         with(density) {
-            val side = notes.width.toDp().value / 2.0
-            val middle = size.width.value / 2.0
-            if (notes.height == 0) null
-            else Cover(middle - side, (top - notes.height).toDp().value.toDouble(), middle + side, top.toDp().value.toDouble())
+            fun Int.dps() = toDp().value.toDouble()
+            if (count.isEmpty) null else Cover(count.left.dps(), count.top.dps() + CHIP_GAP.value, count.right.dps(), count.bottom.dps())
         }
 }
 
@@ -468,6 +476,7 @@ private const val ROWS_FADE_MS = 150
 private const val EXTRA_FADE_MS = 90
 private const val MORE_FADE_MS = 150
 private const val MORE_AFTER_MS = 60
+private const val SETTLED_MS = 100L
 private val SHEET_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 @Composable
@@ -489,7 +498,8 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, bottomInse
             cover.floatShown = 0
         }
     }
-    Box(Modifier.fillMaxSize().onSizeChanged { cover.height = it.height }) {
+    var frame by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(Modifier.fillMaxSize().onPlaced { frame = it }.onSizeChanged { cover.height = it.height }) {
         when {
             campus != null && style != null ->
                 CampusMapView(ui, campus, style, dark, actions, cover) {
@@ -512,15 +522,16 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, bottomInse
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Pills(campus, ui.selected, actions.choose)
-                Column(Modifier.onSizeChanged { cover.notes = it }, horizontalAlignment = Alignment.CenterHorizontally) {
+                OneLine { cover.countLine = it }
+                Box(Modifier.onPlaced { at -> frame?.let { cover.count = it.localBoundingBoxOf(at).roundToIntRect() } }) {
                     ui.busStatus?.let {
-                        Box(Modifier.drawWithContent { if (!cover.countYields) drawContent() }) { BusStatusLine(it, ui.selected.orEmpty()) }
+                        Box(Modifier.drawWithContent { if (!cover.countHides) drawContent() }) { BusStatusLine(it, ui.selected.orEmpty()) }
                     }
-                    if (ui.busesStale) StatusChip(stringResource(R.string.map_buses_stale))
-                    when {
-                        ui.downloading -> StatusChip(stringResource(R.string.map_downloading), busy = true)
-                        ui.downloadFailed -> StatusChip(stringResource(R.string.map_download_failed))
-                    }
+                }
+                if (ui.busesStale) StatusChip(stringResource(R.string.map_buses_stale))
+                when {
+                    ui.downloading -> StatusChip(stringResource(R.string.map_downloading), busy = true)
+                    ui.downloadFailed -> StatusChip(stringResource(R.string.map_download_failed))
                 }
             }
             sliding.AnimatedVisibility(
@@ -545,10 +556,10 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, bottomInse
                                 }
                         else Modifier.outOfReach(!open).fillMaxWidth().onSizeChanged { if (sheets.open) cover.sheetShown = it.height }
                     ) {
-                        val room = with(density) { (cover.height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
+                        val room = with(density) { (cover.height - cover.topRoom).toDp() } - FLOAT_GAP * 2 - bottomInset
                         val most =
                             sheetMax(
-                                clear = with(density) { (cover.height - cover.top).toDp() },
+                                clear = with(density) { (cover.height - cover.topRoom).toDp() },
                                 room = (if (narrow) STACKED_ROOM else CREDIT_ROOM) + MARKER_ROOM,
                             )
                         cover.sheetMost = with(density) { most.roundToPx() }
@@ -809,6 +820,7 @@ private fun CampusMapView(
             if (ui.aim == MapAim.Campus()) firstView(state, campus, ctx, cover, actions.movedByHand)
         }
         launch { watchHand(state, cover, actions.movedByHand) }
+        launch { countLooks(state, cover, density) { latest }.onceStill { cover.countHides = it } }
         keepInView(state, cover, density) { latest }
     }
 
@@ -999,7 +1011,7 @@ private fun Modifier.noticeTouch(cover: MapCover) =
         }
     }
 
-private data class Frame(val size: DpSize, val aim: MapAim?, val area: VisibleArea, val count: Cover?, val opening: Boolean)
+private data class Frame(val size: DpSize, val aim: MapAim?, val area: VisibleArea, val opening: Boolean)
 
 private suspend fun keepInView(state: MapState, cover: MapCover, density: Density, ui: () -> MapUi) {
     var last: Frame? = null
@@ -1008,13 +1020,7 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
     snapshotFlow {
         val now = ui()
         state.viewport?.size?.let { size ->
-            Frame(
-                size,
-                now.aim,
-                cover.area(density, size),
-                cover.count(density, size),
-                now.showsSheet() && cover.sheetShown == 0 && cover.left == 0,
-            )
+            Frame(size, now.aim, cover.area(density, size), now.showsSheet() && cover.sheetShown == 0 && cover.left == 0)
         }
     }
         .filterNotNull()
@@ -1027,7 +1033,6 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
             if (aim == null) {
                 goal = null
                 cover.started = true
-                cover.countYields = false
                 return@collectLatest
             }
             if (was?.aim?.turn != aim.turn) {
@@ -1037,13 +1042,8 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
             if (f.opening) return@collectLatest
             val from = goal ?: state.cameraPosition.let { MapCamera(it.center.latitude, it.center.longitude, it.zoom) }
             val text = with(density) { NAME_SIZE.toDp().value.toDouble() }
-            val now = ui()
-            val framed =
-                f.area.beside(f.count, from, now.openMark(text)) {
-                    cameraFor(aim, now, from, cover.leastZoom(density, width, height), text, arrived)
-                }
-            cover.countYields = framed.countYields
-            val to = framed.to ?: goal ?: return@collectLatest
+            val least = cover.leastZoom(density, f.area.width, f.area.height)
+            val to = f.area.cameraFor(aim, ui(), from, least, text, arrived) ?: goal ?: return@collectLatest
             goal = to
             val glide = cover.started && was?.size == f.size && ValueAnimator.areAnimatorsEnabled()
             cover.loosened {
@@ -1054,6 +1054,28 @@ private suspend fun keepInView(state: MapState, cover: MapCover, density: Densit
             arrived = aim.turn
             cover.started = true
         }
+}
+
+internal data class CountLook(val camera: MapCamera, val moving: Boolean, val hides: Boolean)
+
+private fun countLooks(state: MapState, cover: MapCover, density: Density, ui: () -> MapUi): Flow<CountLook> = snapshotFlow {
+    val size = state.viewport?.size
+    val text = with(density) { NAME_SIZE.toDp().value.toDouble() }
+    val camera = state.cameraPosition.let { MapCamera(it.center.latitude, it.center.longitude, it.zoom) }
+    CountLook(camera, cover.moving > 0, size != null && cover.hidesCount(density, size, ui().openMark(text), camera))
+}
+
+internal suspend fun Flow<CountLook>.onceStill(hide: (Boolean) -> Unit) = collectLatest {
+    if (it.moving) return@collectLatest
+    delay(SETTLED_MS)
+    hide(it.hides)
+}
+
+internal fun MapCover.hidesCount(density: Density, size: DpSize, open: Marked?, camera: MapCamera): Boolean {
+    val box = countBox(density) ?: return false
+    if (open == null) return false
+    val map = VisibleArea(size.width.value.toDouble(), size.height.value.toDouble(), emptyList())
+    return open.keep.isUnder(box, map.px(open.lat, open.lon, camera))
 }
 
 private fun CampusMap.marked(code: String, text: Double) = stop(code)?.let { Marked(it.lat, it.lon, Keep.named(it.name, text)) }
@@ -1180,9 +1202,19 @@ private fun BusStatusLine(status: BusStatus, svc: String) {
     StatusChip(text)
 }
 
+private val CHIP_GAP = 8.dp
+
+@Composable
+private fun OneLine(onHeight: (Int) -> Unit) {
+    Layout({ Box(Modifier.onSizeChanged { onHeight(it.height) }) { StatusChip(" ") } }) { chips, constraints ->
+        chips.forEach { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        layout(0, 0) {}
+    }
+}
+
 @Composable
 private fun StatusChip(text: String, busy: Boolean = false) {
-    FloatingBar(Modifier.padding(top = 8.dp)) {
+    FloatingBar(Modifier.padding(top = CHIP_GAP)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (busy) {
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)

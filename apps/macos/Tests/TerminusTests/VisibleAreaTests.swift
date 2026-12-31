@@ -43,16 +43,11 @@ private struct AreaCase: Decodable, CustomTestStringConvertible {
 
 private struct CountCase: Decodable, CustomTestStringConvertible {
     let name: String
-    let size: [Double]
-    let covers: [[Double]]
     let count: [Double]
-    let bounds: [[Double]]
-    let point: [Double]
+    let at: [Double]
     let stop: String
     let text: Double
-    let minZoom: Double
-    let gives: AreaCase.Camera
-    let yields: Bool
+    let hides: Bool
 
     var testDescription: String { name }
 }
@@ -80,14 +75,7 @@ private let shared = try! JSONDecoder().decode(
     #expect(abs(got.lat - want.lat) < 1e-6 && abs(got.lon - want.lon) < 1e-6 && abs(got.zoom - want.zoom) < 1e-4)
 }
 
-@Test(arguments: shared.counts) private func theBusCountGivesWayToTheNameOnlyWhereThereIsNoRoomForBoth(_ c: CountCase) throws {
-    func rect(_ r: [Double]) -> CGRect { CGRect(x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1]) }
-    let area = VisibleArea(size: CGSize(width: c.size[0], height: c.size[1]), covers: c.covers.map(rect))
-    let mark = Marked(lat: c.point[1], lon: c.point[0], keep: .named(c.stop, text: c.text))
-    let got = area.beside(rect(c.count), from: MapCamera(lat: 0, lon: 0, zoom: 13), mark: mark) {
-        $0.fit(c.bounds.flatMap { $0 }, minZoom: c.minZoom, mark: mark)
-    }
-    let (to, want) = (try #require(got.to), c.gives.camera)
-    #expect(abs(to.lat - want.lat) < 1e-6 && abs(to.lon - want.lon) < 1e-6 && abs(to.zoom - want.zoom) < 1e-4)
-    #expect(got.countYields == c.yields)
+@Test(arguments: shared.counts) private func theBusCountIsOverTheMarkerOrItsName(_ c: CountCase) {
+    let count = CGRect(x: c.count[0], y: c.count[1], width: c.count[2] - c.count[0], height: c.count[3] - c.count[1])
+    #expect(Keep.named(c.stop, text: c.text).isUnder(count, at: CGPoint(x: c.at[0], y: c.at[1])) == c.hides)
 }

@@ -18,7 +18,14 @@ const FAKE_MAP = `export class Map {
   getCanvas() { return { style: {}, focus() {} }; }
   getSource() { return { setData() {} }; }
   queryRenderedFeatures() { return this.under ?? []; }
-  project() { return { x: 0, y: 0 }; }
+  isMoving() { return this.moving ?? false; }
+  project([lon, lat]) {
+    const world = 512 * 2 ** this.getZoom();
+    const y = (v) => (1 - Math.log(Math.tan(Math.PI / 4 + (v * Math.PI) / 360)) / Math.PI) / 2;
+    const { width, height } = this.getContainer().getBoundingClientRect();
+    const { lng, lat: middle } = this.getCenter();
+    return { x: width / 2 + ((lon - lng) / 360) * world, y: height / 2 + (y(lat) - y(middle)) * world };
+  }
   getZoom() { return this.zoom ?? 15; }
   resize() { for (const type of ['movestart', 'move', 'resize', 'moveend']) this.fire(type); }
   setStyle(style) { this.style = style; }
@@ -73,6 +80,7 @@ const boxOf = (el) => {
   if (el.id === 'map' || el.classList.contains('map-tab')) return [0, 0, width, height];
   if (el.classList.contains('map-sheet')) return [0, height - laid.sheet, width, height];
   if (el.classList.contains('map-status')) return laid.count ?? [0, 0, 0, 0];
+  if (el.classList.contains('map-note')) return [0, laid.top, width, laid.top + 41];
   if (el.parentElement?.classList.contains('map-top')) return [0, 10, width, laid.top];
   return [0, 0, 0, 0];
 };
@@ -593,7 +601,6 @@ const nameBox = (map, stop) => {
   const half = Math.max(16, (stop.name.length * 0.66 * 14) / 2);
   return { left: x - half, top: y - 19 - 14, right: x + half, bottom: y + 16 };
 };
-const isOver = (a, [left, top, right, bottom]) => a.left < right && a.right > left && a.top < bottom && a.bottom > top;
 
 test('a line chosen with a stop open leaves room for the name of that stop', async () => {
   const { map, close } = await openMap();
@@ -602,31 +609,86 @@ test('a line chosen with a stop open leaves room for the name of that stop', asy
   pill().click();
   await drawn();
   const box = nameBox(map, UTOWN);
-  assert.ok(box.top >= laid.top && box.left >= 0, JSON.stringify(box));
+  assert.ok(box.top >= laid.top + 41 && box.left >= 0, JSON.stringify(box));
   close();
 });
 
-test('the bus count and the name of the open stop are both seen where there is room, and the name where there is not', async () => {
+const busCount = () => document.querySelector('.map-tab [role="status"]');
+const countIs = (box) => {
+  laid.count = box;
+  for (const [f, el] of watchers) if (el === busCount()) f();
+};
+const countAt = (width) => [(laid.map.width - width) / 2, laid.top + 8, (laid.map.width + width) / 2, laid.top + 41];
+const buses = (n) => ({ available: true, buses: Array.from({ length: n }, (_, i) => ({ ...BUS, id: `b${i}` })) });
+
+test('a change in the bus count never moves the map', async (t) => {
+  ANSWERS['/api/buses'] = buses(3);
+  t.after(() => delete ANSWERS['/api/buses']);
+  const { map, close } = await openMap();
+  await tapStop(map, UTOWN);
+  sheetIs(500);
+  pill().click();
+  await drawn();
+  map.fire('moveend');
+  const [eases, stops] = [map.eases.length, map.stops];
+  assert.ok(eases, 'the line was framed');
+  for (const [n, says, width] of [
+    [0, 'No D2 buses running right now.', 230],
+    [1, '1 bus on D2', 90],
+    [3, '3 buses on D2', 116],
+    [12, '12 buses on D2', 124],
+  ]) {
+    ANSWERS['/api/buses'] = buses(n);
+    await pass(5_000);
+    await drawn();
+    assert.equal(busCount().textContent, says);
+    for (const box of [countAt(width), [0, laid.top + 8, 390, laid.top + 63], null]) {
+      countIs(box);
+      sheetIs(500);
+      await drawn();
+    }
+  }
+  assert.deepEqual([map.eases.length, map.stops], [eases, stops]);
+  close();
+});
+
+test('the bus count hides while the name of the open stop is under it, and only once the map is still', async () => {
   const { map, close } = await openMap();
   await tapStop(map, UTOWN);
   pill().click();
-  const count = () => document.querySelector('.map-status');
-  for (const [size, sheet, at, yields] of [
-    [PHONE, 300, [137, 62, 253, 95], false],
-    [{ width: 568, height: 260 }, 130, [226, 62, 342, 95], false],
-    [{ width: 320, height: 508 }, 246, [102, 62, 218, 95], true],
-  ]) {
-    Object.assign(laid, { map: size, count: at });
-    sheetIs(sheet);
-    map.resize();
-    await drawn();
-    assert.equal(isOver(nameBox(map, UTOWN), laid.count), yields, JSON.stringify(nameBox(map, UTOWN)));
-    assert.equal(count().classList.contains('yields'), yields);
-    assert.ok(count().textContent, 'a screen reader still hears it');
-  }
-  map.fire('movestart', byHand('mousedown'));
   await drawn();
-  assert.equal(count().classList.contains('yields'), false, 'back once the rider moves the map');
+  countIs(countAt(116));
+  const isHidden = async () => {
+    await drawn();
+    assert.ok(busCount().textContent, 'a screen reader still hears it');
+    return busCount().classList.contains('hides');
+  };
+  const seenAt = (x, y) => {
+    const now = map.project([UTOWN.lon, UTOWN.lat]);
+    const world = 512 * 2 ** map.getZoom();
+    const { lng, lat } = map.getCenter();
+    const at = (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2 + (now.y - y) / world;
+    map.centre = [lng + ((now.x - x) / world) * 360, (Math.atan(Math.sinh(Math.PI * (1 - 2 * at))) * 180) / Math.PI];
+  };
+  map.fire('moveend');
+  assert.equal(await isHidden(), false, 'the camera made room');
+
+  seenAt(195, 111);
+  assert.equal(await isHidden(), false, 'nothing changes until the map says it has stopped');
+  map.moving = true;
+  countIs(countAt(120));
+  assert.equal(await isHidden(), false, 'nor when the count changes on the way');
+  map.moving = false;
+  map.fire('moveend');
+  assert.equal(await isHidden(), true, 'where the map ended up counts, not where it was sent');
+
+  seenAt(60, 111);
+  map.fire('movestart', byHand('mousedown'));
+  assert.equal(await isHidden(), true);
+  map.fire('moveend');
+  assert.equal(await isHidden(), false, 'back once there is room');
+  countIs([20, laid.top + 8, 370, laid.top + 41]);
+  assert.equal(await isHidden(), true, 'a wider count reaches the name');
   close();
 });
 

@@ -2,12 +2,17 @@ package sh.rcn.terminus.ui
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.CampusMap
 import sh.rcn.terminus.Cover
@@ -47,13 +52,53 @@ class MapCoverTest {
     }
 
     @Test
-    fun theBusCountCoversItselfAndNotTheMapBesideIt() {
-        cover.notes = IntSize(111, 41)
-        assertEquals(Cover(150.0, 49.0, 261.0, 90.0), cover.count(Density(1f), DpSize(411.dp, 860.dp)))
-        assertEquals(Cover(0.0, 0.0, 411.0, 49.0), area().covers.first())
-        cover.notes = IntSize.Zero
-        assertNull(cover.count(Density(1f), DpSize(411.dp, 860.dp)))
+    fun aChangeInTheBusCountNeverMovesTheMap() {
+        cover.countLine = 41
+        val rooms =
+            listOf(IntRect(152, 49, 259, 90), IntRect(147, 49, 264, 90), IntRect(143, 49, 268, 90), IntRect(8, 49, 403, 110)).map {
+                cover.top = it.bottom
+                cover.count = it
+                area() to cover.lift
+            }
+        assertEquals(1, rooms.toSet().size)
         assertEquals(Cover(0.0, 0.0, 411.0, 90.0), area().covers.first())
+        cover.top = 49
+        cover.count = IntRect(205, 49, 205, 49)
+        assertEquals("no line, so no count", Cover(0.0, 0.0, 411.0, 49.0), area().covers.first())
+    }
+
+    @Test
+    fun theBusCountHidesWhileTheNameOfTheOpenStopIsUnderIt() {
+        val size = DpSize(411.dp, 860.dp)
+        cover.count = IntRect(150, 49, 261, 90)
+        fun hides(x: Double, y: Double): Boolean {
+            val (lon, lat) = seen(x, y)
+            return cover.hidesCount(Density(1f), size, Marked(lat, lon, Keep.named("UTown", 14.0)), camera)
+        }
+        assertTrue(hides(140.0, 111.0))
+        assertFalse("beside it", hides(110.0, 111.0))
+        assertFalse("below it", hides(205.0, 140.0))
+        assertFalse("no stop open", cover.hidesCount(Density(1f), size, null, camera))
+        cover.count = IntRect.Zero
+        assertFalse("no count", hides(140.0, 111.0))
+    }
+
+    @Test
+    fun theBusCountOnlyHidesOrComesBackOnceTheMapIsStill() = runBlocking {
+        val said = mutableListOf<Boolean>()
+        flow {
+            for (step in 0 until 20) {
+                emit(CountLook(camera.copy(zoom = 14 + step / 100.0), moving = false, hides = step % 2 == 0))
+                delay(16)
+            }
+            emit(CountLook(camera, moving = true, hides = true))
+            delay(300)
+            emit(CountLook(camera, moving = false, hides = true))
+            delay(300)
+            emit(CountLook(camera, moving = false, hides = false))
+        }
+            .onceStill { said += it }
+        assertEquals(listOf(true, false), said)
     }
 
     @Test

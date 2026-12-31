@@ -131,37 +131,97 @@ private final class StillSaysPan: MLNMapView {
         }
     }
 
-    func testALineChosenWithAStopOpenLeavesRoomForTheNameOfThatStop() async throws {
+    private func onTheMap(_ view: MLNMapView, _ stop: MapStop, line: [[Double]]) -> (MapModel, CampusMapView.Coordinator) {
         let map = MapModel()
-        let utown = MapStop(code: "UTOWN", name: "UTown", lat: 1.3042, lon: 103.7745, services: ["D2"])
-        let route = MapRoute(svc: "D2", color: "#8e44ad", line: [[103.7735, 1.298], [103.7755, 1.3042]])
-        let c = CampusMapView.Coordinator(map: map, campus: CampusMap(stops: [utown], routes: ["D2": route], core: ["UTOWN"]))
-        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784))
+        let route = MapRoute(svc: "D2", color: "#8e44ad", line: line)
+        let c = CampusMapView.Coordinator(map: map, campus: CampusMap(stops: [stop], routes: ["D2": route], core: [stop.code]))
         view.delegate = c
         c.view = view
         c.still = true
         c.resized()
-        map.showStop("UTOWN")
+        map.showStop(stop.code)
         map.choose("D2")
-        for (width, yields) in [(116.0, false), (300, true)] {
-            c.cover = MapCover(top: 95, notes: CGSize(width: width, height: 41), sheet: 580, buttons: false)
-            c.follow()
-            let area = c.cover.area(view.bounds.size, credit: view.attributionButton.bounds.size)
-            let to = try XCTUnwrap(view.moves.last)
-            let want = area.beside(c.cover.count(view.bounds.size), from: MapCamera(lat: 1.3, lon: 103.77, zoom: 13), mark: Marked(utown)) {
-                $0.fit(route.bounds, minZoom: view.minimumZoomLevel, mark: Marked(utown))
-            }
-            XCTAssertEqual(to.at.latitude, try XCTUnwrap(want.to).lat, accuracy: 1e-6)
-            XCTAssertEqual(to.at.longitude, try XCTUnwrap(want.to).lon, accuracy: 1e-6)
-            XCTAssertNotEqual(to.at.latitude, area.fit(route.bounds, minZoom: view.minimumZoomLevel).lat, accuracy: 1e-6)
-            for _ in 0..<100 where map.countYields != yields { try await Task.sleep(for: .milliseconds(10)) }
-            XCTAssertEqual(want.countYields, yields)
-            XCTAssertEqual(map.countYields, yields, "a count \(width) wide")
-        }
-        c.mapView(view, regionWillChangeWith: .gesturePan, animated: false)
+        return (map, c)
+    }
+
+    private let utown = MapStop(code: "UTOWN", name: "UTown", lat: 1.3042, lon: 103.7745, services: ["D2"])
+    private let d2 = [[103.7702, 1.2911], [103.7853, 1.3042]]
+
+    func testALineChosenWithAStopOpenLeavesRoomForTheNameOfThatStop() throws {
+        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784))
+        let (map, c) = onTheMap(view, utown, line: d2)
+        c.cover = MapCover(top: 95, sheet: 200, buttons: false)
         c.follow()
-        for _ in 0..<100 where map.countYields { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertFalse(map.countYields, "back once the rider moves the map")
+        let area = c.cover.area(view.bounds.size, credit: view.attributionButton.bounds.size)
+        let bounds = MapRoute(svc: "D2", color: "", line: d2).bounds
+        let want = area.fit(bounds, minZoom: view.minimumZoomLevel, mark: Marked(utown))
+        let to = try XCTUnwrap(view.moves.last)
+        XCTAssertEqual(to.at.latitude, want.lat, accuracy: 1e-6)
+        XCTAssertEqual(to.at.longitude, want.lon, accuracy: 1e-6)
+        XCTAssertNotEqual(to.at.latitude, area.fit(bounds, minZoom: view.minimumZoomLevel).lat, accuracy: 1e-6)
+        map.choose(nil)
+    }
+
+    func testAChangeInTheBusCountNeverMovesTheMap() {
+        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784))
+        let (map, c) = onTheMap(view, utown, line: d2)
+        func cover(_ count: CGRect) -> MapCover {
+            MapCover(top: count.maxY, count: count, countLine: 33, sheet: 480, buttons: false)
+        }
+        c.cover = cover(CGRect(x: 137, y: 62, width: 116, height: 33))
+        c.follow()
+        let (moves, room) = (view.moves.count, c.cover.topRoom)
+        XCTAssertGreaterThan(moves, 0)
+        XCTAssertEqual(room, 95)
+        for count in [
+            CGRect(x: 80, y: 62, width: 230, height: 33), CGRect(x: 150, y: 62, width: 90, height: 33),
+            CGRect(x: 133, y: 62, width: 124, height: 33), CGRect(x: 8, y: 62, width: 374, height: 52),
+        ] {
+            c.cover = cover(count)
+            c.follow()
+            XCTAssertEqual(c.cover.topRoom, room, "\(count)")
+        }
+        XCTAssertEqual(view.moves.count, moves)
+        XCTAssertEqual(MapCover(top: 54, countLine: 33).topRoom, 54, "no line, so no count")
+        map.choose(nil)
+    }
+
+    func testTheBusCountHidesWhereTheNameReallyIsAndOnlyOnceTheMapIsStill() async throws {
+        let west = MapStop(code: "WEST", name: "West", lat: 1.305, lon: 103.76, services: ["D2"])
+        let line = [[103.76, 1.285], [103.762, 1.305]]
+        let view = MLNMapView(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
+        let (map, c) = onTheMap(view, west, line: line)
+        let bare = MapCover(top: 95, sheet: 440, buttons: false)
+        c.cover = bare
+        c.follow()
+        let area = bare.area(view.bounds.size, credit: view.attributionButton.bounds.size)
+        let wanted = area.fit(MapRoute(svc: "D2", color: "", line: line).bounds, minZoom: view.minimumZoomLevel, mark: Marked(west))
+        func at() -> CGPoint { view.convert(CLLocationCoordinate2D(latitude: west.lat, longitude: west.lon), toPointTo: view) }
+        func settles(_ hidden: Bool, _ why: String, line: UInt = #line) async throws {
+            for _ in 0..<100 where map.countHides != hidden { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(map.countHides, hidden, why, line: line)
+        }
+        func count(at x: CGFloat) {
+            c.cover = bare
+            c.cover.count = CGRect(x: x - 20, y: at().y - 45, width: 40, height: 33)
+            c.cover.top = 95
+            c.cover.countLine = 33
+            c.follow()
+        }
+        func short() -> Double { (wanted.lon - view.centerCoordinate.longitude) / 360 * 512 * pow(2, view.zoomLevel) }
+        for _ in 0..<200 where short() > -80 { try await Task.sleep(for: .milliseconds(10)) }
+        let shift = short()
+        XCTAssertLessThan(shift, -80, "the edge of the map stops it short")
+        count(at: at().x - shift)
+        try await settles(false, "the name never got there")
+        count(at: at().x)
+        try await settles(true, "the name is here")
+        c.mapView(view, regionWillChangeWith: .gesturePan, animated: false)
+        count(at: at().x - shift)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(map.countHides, "nothing changes on the way")
+        c.mapView(view, regionDidChangeAnimated: false)
+        try await settles(false, "back once there is room")
         map.choose(nil)
     }
 

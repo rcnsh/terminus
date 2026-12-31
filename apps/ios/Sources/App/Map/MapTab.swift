@@ -8,7 +8,8 @@ struct MapTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var onScreen = false
     @State private var topCover: CGFloat = 0
-    @State private var notes = CGSize.zero
+    @State private var count = CGRect.zero
+    @State private var countLine: CGFloat = 0
     @State private var wide = false
     @State private var bottom: CGFloat = 800
     @State private var under = EdgeInsets()
@@ -86,7 +87,7 @@ struct MapTab: View {
                     .frame(width: wide ? mapSheetWidth : nil)
                     .padding(wide ? mapSheetGap : 0)
                     .environment(\.mapSheetFloats, wide)
-                    .environment(\.mapSheetRoom, bottom - topCover - 32)
+                    .environment(\.mapSheetRoom, bottom - cover.topRoom - 32)
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: map.sheet == nil)
@@ -137,37 +138,43 @@ struct MapTab: View {
     private var cover: MapCover {
         let size = map.sheet == nil ? nil : SheetOnShow.shared.size
         return MapCover(
-            top: topCover, notes: notes, sheet: size?.whole ?? 0, floats: wide, buttons: map.sheet == nil || wide,
+            top: topCover, count: count, countLine: countLine, sheet: size?.whole ?? 0, floats: wide, buttons: map.sheet == nil || wide,
             bars: UIEdgeInsets(top: 0, left: under.leading, bottom: under.bottom, right: under.trailing),
             settled: map.sheet == nil || size != nil)
     }
 
     private func top(_ campus: CampusMap) -> some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             Pills(campus: campus, selected: map.selected) { map.choose($0) }
-            VStack(spacing: 0) {
-                Group {
-                    if let status = map.busStatus, let svc = map.selected {
-                        StatusChip(text: status.text(svc))
-                            .opacity(map.countYields ? 0 : 1)
-                            .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
-                    }
-                    if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
-                    if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
-                    if map.downloading {
-                        StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-                    } else if map.downloadFailed {
-                        StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
-                    }
+                .background {
+                    StatusChip(text: " ").hidden()
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            countLine = $0
+                        }
                 }
-                .multilineTextAlignment(.center)
-                .padding(.top, 8)
+            Group {
+                if let status = map.busStatus, let svc = map.selected {
+                    StatusChip(text: status.text(svc))
+                        .opacity(map.countHides ? 0 : 1)
+                        .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .global)
+                        } action: {
+                            count = $0
+                        }
+                        .onDisappear { count = .zero }
+                }
+                if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
+                if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
+                if map.downloading {
+                    StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+                } else if map.downloadFailed {
+                    StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
+                }
             }
-            .onGeometryChange(for: CGSize.self) {
-                $0.size
-            } action: {
-                notes = $0
-            }
+            .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 8)
         .padding(.top, tabsAbove ? -12 : 8)

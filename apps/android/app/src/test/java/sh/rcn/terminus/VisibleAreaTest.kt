@@ -12,6 +12,18 @@ class VisibleAreaTest {
         JSONObject(File(listOf("../../../fixtures", "../../fixtures").map(::File).first { it.isDirectory }, "visible-area.json").readText())
     private val cases = shared.getJSONArray("cases")
 
+    @Test
+    fun everySharedCaseSaysWhetherTheBusCountIsOverTheMarkerOrItsName() {
+        val counts = shared.getJSONArray("counts")
+        for (i in 0 until counts.length()) {
+            val c = counts.getJSONObject(i)
+            val (left, top, right, bottom) = c.getJSONArray("count").doubles().toList()
+            val (x, y) = c.getJSONArray("at").doubles().toList()
+            val keep = Keep.named(c.getString("stop"), c.getDouble("text"))
+            assertEquals(c.getString("name"), c.getBoolean("hides"), keep.isUnder(Cover(left, top, right, bottom), x to y))
+        }
+    }
+
     private fun JSONArray.doubles() = DoubleArray(length()) { getDouble(it) }
 
     private fun JSONArray.arrays() = (0 until length()).map { getJSONArray(it).doubles() }
@@ -45,30 +57,6 @@ class VisibleAreaTest {
             assertEquals(name, want.lat, got!!.lat, 1e-6)
             assertEquals(name, want.lon, got.lon, 1e-6)
             assertEquals(name, want.zoom, got.zoom, 1e-4)
-        }
-    }
-
-    @Test
-    fun theBusCountGivesWayToTheNameOnlyWhereThereIsNoRoomForBoth() {
-        val counts = shared.getJSONArray("counts")
-        for (i in 0 until counts.length()) {
-            val c = counts.getJSONObject(i)
-            val name = c.getString("name")
-            fun cover(d: DoubleArray) = Cover(d[0], d[1], d[2], d[3])
-            val size = c.getJSONArray("size").doubles()
-            val area = VisibleArea(size[0], size[1], c.getJSONArray("covers").arrays().map(::cover))
-            val (lon, lat) = c.getJSONArray("point").doubles().toList()
-            val mark = Marked(lat, lon, Keep.named(c.getString("stop"), c.getDouble("text")))
-            val (sw, ne) = c.getJSONArray("bounds").arrays()
-            val got =
-                area.beside(cover(c.getJSONArray("count").doubles()), MapCamera(0.0, 0.0, 13.0), mark) {
-                    fit(sw + ne, c.getDouble("minZoom"), c.getDouble("maxZoom"), mark)
-                }
-            val want = camera(c.getJSONObject("gives"))
-            assertEquals(name, want.lat, got.to!!.lat, 1e-6)
-            assertEquals(name, want.lon, got.to!!.lon, 1e-6)
-            assertEquals(name, want.zoom, got.to!!.zoom, 1e-4)
-            assertEquals(name, c.getBoolean("yields"), got.countYields)
         }
     }
 }
