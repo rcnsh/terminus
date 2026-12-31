@@ -56,6 +56,11 @@ function cameraWith(size, [lon, lat], px, zoom) {
   };
 }
 
+function pxOf(size, { center, zoom }, [lon, lat]) {
+  const world = worldOf(zoom);
+  return { x: size.width / 2 + (xOf(lon) - xOf(center[0])) * world, y: size.height / 2 + (yOf(lat) - yOf(center[1])) * world };
+}
+
 const shrunk = (r, k, by) => ({
   left: r.left + k.left + by,
   top: r.top + k.top + by,
@@ -73,11 +78,7 @@ function nearest(p, rects) {
 }
 
 export function showPoint(size, covers, camera, at, keep = MARK) {
-  const world = worldOf(camera.zoom);
-  const p = {
-    x: size.width / 2 + (xOf(at[0]) - xOf(camera.center[0])) * world,
-    y: size.height / 2 + (yOf(at[1]) - yOf(camera.center[1])) * world,
-  };
+  const p = pxOf(size, camera, at);
   const free = rooms(size, covers);
   const within = (k, by) => free.map((r) => shrunk(r, k, by)).filter(isReal);
   const kept = [keep, MARK].find((k) => within(k, AIR).length);
@@ -125,10 +126,13 @@ export function fitBounds(size, covers, [[west, south], [east, north]], { minZoo
     ...(mark ? [best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, MARK)] : [best(MARGIN, null)]),
     best(TIGHT, null),
   ].filter(Boolean);
-  const { r, e, zoom } = tries.find((t) => t.zoom >= minZoom) ?? tries.at(-1);
+  const whole = tries.find((t) => t.zoom >= minZoom);
+  const { r, e, zoom } = whole ?? tries.at(-1);
   const at = Math.min(maxZoom, Math.max(minZoom, zoom));
   const world = worldOf(at);
   const middleOf = (from, to) =>
     (Math.min(...from.map((a) => a.at * world - a.by)) + Math.max(...to.map((b) => b.at * world + b.by))) / 2 / world;
-  return cameraWith(size, [lonOf(middleOf(e.left, e.right)), latOf(middleOf(e.top, e.bottom))], middle(r), at);
+  const to = cameraWith(size, [lonOf(middleOf(e.left, e.right)), latOf(middleOf(e.top, e.bottom))], middle(r), at);
+  const inner = mark && !whole ? shrunk(r, MARK, 0) : null;
+  return inner && isReal(inner) ? cameraWith(size, mark.at, nearest(pxOf(size, to, mark.at), [inner]), at) : to;
 }

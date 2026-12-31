@@ -49,9 +49,7 @@ data class Marked(val lat: Double, val lon: Double, val keep: Keep)
 
 data class VisibleArea(val width: Double, val height: Double, val covers: List<Cover>) {
     fun show(lat: Double, lon: Double, camera: MapCamera, keep: Keep = Keep.MARK): MapCamera? {
-        val world = world(camera.zoom)
-        val x = width / 2 + (x(lon) - x(camera.lon)) * world
-        val y = height / 2 + (y(lat) - y(camera.lat)) * world
+        val (x, y) = px(lat, lon, camera)
         val rooms = rooms()
         val kept = listOf(keep, Keep.MARK).firstOrNull { k -> rooms.any { it.inside(k, AIR) != null } }
         fun nearest(by: Double): Pair<Double, Double> =
@@ -76,10 +74,14 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
     private class Edge(val at: Double, val by: Double)
 
     private class Fit(val room: Cover, val west: List<Edge>, val east: List<Edge>, val north: List<Edge>, val south: List<Edge>) {
-        val zoom = min(world(west, east, room.width), world(north, south, room.height)).let { if (it > 0) log2(it / TILE) else Double.NEGATIVE_INFINITY }
+        val zoom =
+            min(world(west, east, room.width), world(north, south, room.height)).let {
+                if (it > 0) log2(it / TILE) else Double.NEGATIVE_INFINITY
+            }
 
         private fun world(from: List<Edge>, to: List<Edge>, room: Double) =
-            from.flatMap { a -> to.filter { it.at > a.at }.map { b -> (room - a.by - b.by) / (b.at - a.at) } }.minOrNull() ?: Double.POSITIVE_INFINITY
+            from.flatMap { a -> to.filter { it.at > a.at }.map { b -> (room - a.by - b.by) / (b.at - a.at) } }.minOrNull()
+                ?: Double.POSITIVE_INFINITY
 
         fun middle(from: List<Edge>, to: List<Edge>, world: Double) =
             (from.minOf { it.at * world - it.by } + to.maxOf { it.at * world + it.by }) / 2 / world
@@ -109,11 +111,21 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
         val tries =
             if (mark == null) listOfNotNull(best(MARGIN, null), best(TIGHT, null))
             else listOfNotNull(best(MARGIN, mark.keep), best(TIGHT, mark.keep), best(TIGHT, Keep.MARK), best(TIGHT, null))
-        val fit = tries.firstOrNull { it.zoom >= minZoom } ?: tries.last()
+        val whole = tries.firstOrNull { it.zoom >= minZoom }
+        val fit = whole ?: tries.last()
         val zoom = fit.zoom.coerceAtLeast(minZoom).coerceAtMost(maxZoom)
         val world = world(zoom)
         val (px, py) = fit.room.middle()
-        return cameraWith(fit.middle(fit.west, fit.east, world), fit.middle(fit.north, fit.south, world), px, py, zoom)
+        val to = cameraWith(fit.middle(fit.west, fit.east, world), fit.middle(fit.north, fit.south, world), px, py, zoom)
+        val inner = fit.room.inside(Keep.MARK)
+        if (whole != null || mark == null || inner == null) return to
+        val (x, y) = px(mark.lat, mark.lon, to)
+        return cameraWith(x(mark.lon), y(mark.lat), x.coerceIn(inner.left, inner.right), y.coerceIn(inner.top, inner.bottom), zoom)
+    }
+
+    private fun px(lat: Double, lon: Double, camera: MapCamera): Pair<Double, Double> {
+        val world = world(camera.zoom)
+        return width / 2 + (x(lon) - x(camera.lon)) * world to height / 2 + (y(lat) - y(camera.lat)) * world
     }
 
     private fun List<Cover>.largest() = maxBy { it.width * it.height }

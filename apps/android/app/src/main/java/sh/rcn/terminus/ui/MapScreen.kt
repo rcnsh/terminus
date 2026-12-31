@@ -81,7 +81,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -280,7 +279,7 @@ internal fun sheetMax(clear: Dp, room: Dp): Dp = (clear - room).coerceIn(120.dp,
 private val CREDIT_BESIDE_LOGO = 280.dp
 private const val NARROW_MAP = 320f
 
-private class SheetRest {
+internal class SheetRest {
     var rows by mutableStateOf(0 to 0)
     var foot by mutableStateOf(0 to 0)
 
@@ -288,7 +287,7 @@ private class SheetRest {
         get() = rows.second - rows.first + foot.second - foot.first
 }
 
-private class MapCover {
+internal class MapCover {
     var height by mutableIntStateOf(0)
     var top by mutableIntStateOf(0)
     var left by mutableIntStateOf(0)
@@ -297,6 +296,8 @@ private class MapCover {
     var button by mutableStateOf(IntSize.Zero)
     var logo by mutableIntStateOf(0)
     var info by mutableIntStateOf(0)
+        private set
+
     var stacked by mutableStateOf(false)
     var creditRoom by mutableIntStateOf(0)
 
@@ -304,6 +305,10 @@ private class MapCover {
     var sheetMost by mutableIntStateOf(0)
     var floatShown by mutableIntStateOf(0)
     val rest = SheetRest()
+
+    fun creditMeasured(width: Int, edge: Int) {
+        info = edge + width
+    }
 
     val sheet: Int
         get() = if (sheetShown == 0) 0 else minOf(sheetShown + rest.toGo, sheetMost)
@@ -885,9 +890,8 @@ private fun CampusMapView(
                         Box(Modifier.onSizeChanged { cover.button = IntSize(if (it.width > 0) end + it.width else 0, it.height) }) {
                             aboveCredit()
                         }
-                        if (stacked)
-                            MaplibreLogo(Modifier.padding(bottom = 8.dp).onSizeChanged { cover.logo = end + it.width })
-                        Box(Modifier.onSizeChanged { cover.info = end + it.width }) { Credit() }
+                        if (stacked) MaplibreLogo(Modifier.padding(bottom = 8.dp).onSizeChanged { cover.logo = end + it.width })
+                        Box(Modifier.onSizeChanged { cover.creditMeasured(it.width, end) }) { Credit() }
                     }
                 }
             }
@@ -1033,7 +1037,8 @@ private fun VisibleArea.cameraFor(aim: MapAim, ui: MapUi, from: MapCamera, cover
     val least = cover.leastZoom(density, width, height)
     return when (aim) {
         is MapAim.Campus -> fit(campus.coreExtent(ui.core), least)
-        is MapAim.Line -> campus.routes[aim.svc]?.let { fit(it.bounds(), least, mark = (ui.sheet as? MapSheet.Stop)?.let { s -> marked(s.code) }) }
+        is MapAim.Line ->
+            campus.routes[aim.svc]?.let { fit(it.bounds(), least, mark = (ui.sheet as? MapSheet.Stop)?.let { s -> marked(s.code) }) }
         is MapAim.Stop -> marked(aim.code)?.let { point(it.lat, it.lon, aim.close, it.keep) }
         is MapAim.Bus -> point(aim.lat, aim.lon, aim.close, Keep.MARK)
     }

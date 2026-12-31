@@ -61,16 +61,12 @@ struct VisibleArea: Equatable {
     let covers: [CGRect]
 
     func show(lat: Double, lon: Double, from camera: MapCamera, keep: Keep = .mark) -> MapCamera? {
-        let world = Self.world(camera.zoom)
-        let at = CGPoint(
-            x: size.width / 2 + (Self.x(lon) - Self.x(camera.lon)) * world, y: size.height / 2 + (Self.y(lat) - Self.y(camera.lat)) * world)
+        let at = point(lat: lat, lon: lon, in: camera)
         let rooms = rooms
         func within(_ keep: Keep, _ by: Double) -> [CGRect] { rooms.compactMap { $0.inside(keep, by) } }
         let kept = [keep, .mark].first { !within($0, Self.air).isEmpty }
         func nearest(_ by: Double) -> CGPoint {
-            let near = (kept.map { within($0, by) } ?? []).map { r in
-                CGPoint(x: min(max(at.x, r.minX), r.maxX), y: min(max(at.y, r.minY), r.maxY))
-            }
+            let near = (kept.map { within($0, by) } ?? []).map { $0.nearest(to: at) }
             return near.min { hypot($0.x - at.x, $0.y - at.y) < hypot($1.x - at.x, $1.y - at.y) } ?? Self.largest(rooms).centre
         }
         let near = nearest(0)
@@ -134,11 +130,21 @@ struct VisibleArea: Equatable {
             mark.map { [(Self.margin, $0.keep), (Self.tight, $0.keep), (Self.tight, .mark), (Self.tight, nil)] }
             ?? [(Self.margin, nil), (Self.tight, nil)]
         let tries = levels.compactMap { fits(bounds, margin: $0.0, mark: mark, keep: $0.1) }
-        let best = tries.first { $0.zoom >= minZoom } ?? tries[tries.count - 1]
+        let whole = tries.first { $0.zoom >= minZoom }
+        let best = whole ?? tries[tries.count - 1]
         let zoom = min(max(best.zoom, minZoom), maxZoom)
         let world = Self.world(zoom)
-        return look(
+        let to = look(
             x: Fit.middle(best.west, best.east, world), y: Fit.middle(best.north, best.south, world), at: best.room.centre, zoom: zoom)
+        guard whole == nil, let mark, let inner = best.room.inside(.mark, 0) else { return to }
+        let at = inner.nearest(to: point(lat: mark.lat, lon: mark.lon, in: to))
+        return look(x: Self.x(mark.lon), y: Self.y(mark.lat), at: at, zoom: zoom)
+    }
+
+    private func point(lat: Double, lon: Double, in camera: MapCamera) -> CGPoint {
+        let world = Self.world(camera.zoom)
+        return CGPoint(
+            x: size.width / 2 + (Self.x(lon) - Self.x(camera.lon)) * world, y: size.height / 2 + (Self.y(lat) - Self.y(camera.lat)) * world)
     }
 
     var free: [CGRect] {
@@ -192,6 +198,8 @@ extension VisibleArea {
 
 extension CGRect {
     fileprivate var centre: CGPoint { CGPoint(x: midX, y: midY) }
+
+    fileprivate func nearest(to p: CGPoint) -> CGPoint { CGPoint(x: min(max(p.x, minX), maxX), y: min(max(p.y, minY), maxY)) }
 
     fileprivate func inside(_ k: Keep, _ by: Double) -> CGRect? {
         let (w, h) = (width - k.left - k.right - 2 * by, height - k.top - k.bottom - 2 * by)
