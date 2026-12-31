@@ -446,6 +446,7 @@ const CHANGES = [
   ['POST', '/api/me/keys', { name: 'My script' }],
   ['PUT', '/api/me/profile', { gapHours: 3 }],
   ['POST', '/api/me/import', { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' }],
+  ['POST', '/api/me/import/apply', { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1', review: 'x' }],
   ['POST', '/api/auth/logout'],
   ['POST', '/api/auth/anon/web', {}],
   ['POST', '/api/pair/web', { code: 'ABCDEF' }],

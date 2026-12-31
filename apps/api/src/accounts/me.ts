@@ -56,17 +56,19 @@ import {
   shortcuts,
   HOME_PLACE,
   HOME_TRIP,
-  importedLessons,
   rememberStops,
   classesOn,
   nameOr,
   parseProfile,
   reimportReason,
+  type ReadableImport,
+  withReadableWeeks,
 } from '../timetable/profile.ts';
 import { askOf, hour12, planned, resolveTo, searchAsk } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
+import { importPreview, isApplied, isReview, isSameTimetable, listed, planImport, reviewOf } from './importing.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
 import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
@@ -75,7 +77,7 @@ import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { isTripId } from '../answer/card.ts';
 import { MAX_DAY_TRIPS } from '../push/tripdo.ts';
 import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
-import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
+import { ImportInputError, type ShareUrl, fetchLatest, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { termName } from '../timetable/calendar.ts';
 import { isDate, loadCalendar } from '../timetable/calendarsync.ts';
 import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, nearbyRow } from '../answer/resolve.ts';
@@ -230,11 +232,11 @@ async function changeProfile(
   userId: string,
   graph: Graph,
   nowMs: number,
-  change: (p: Profile) => Profile | Response,
+  change: (p: Profile, version: number | null) => Profile | Response | Promise<Profile | Response>,
 ): Promise<{ profile: Profile; version: number } | Response> {
   for (let i = 0; i < PROFILE_TRIES; i++) {
     const row = await loadProfileRow(db, userId);
-    const next = change(await getProfile(db, userId, graph, row?.json ?? null));
+    const next = await change(await getProfile(db, userId, graph, row?.json ?? null), row?.updated ?? null);
     if (next instanceof Response) return next;
     const version = await saveProfileIf(db, userId, next, nowMs, row?.updated ?? null);
     if (version !== null) return { profile: next, version };
@@ -325,6 +327,63 @@ async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, web?: {
     profileVersion: versionTag(null),
   };
 }
+
+async function importsBusy(env: Env, key: string): Promise<Response | null> {
+  if (!(await refuses(env.RL_AUTH, key))) return null;
+  return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+}
+
+interface ShareLink {
+  share: string;
+  parsed: ShareUrl;
+}
+
+function shareIn(body: Record<string, unknown> | null): ShareLink | Response {
+  const share = typeof body?.share === 'string' ? body.share.trim() : '';
+  let parsed;
+  try {
+    parsed = parseShareUrl(share);
+  } catch {
+    return json({ error: 'not a valid NUSMods share link' }, 400);
+  }
+  return parsed.selections.length ? { share, parsed } : json({ error: 'no modules found in that link' }, 400);
+}
+
+async function readTimetable({ parsed }: ShareLink, nowMs: number, fetchImpl?: typeof fetch): Promise<ReadableImport | Response> {
+  let r;
+  try {
+    r = withReadableWeeks(await resolveTrips(parsed, nowMs, fetchImpl));
+  } catch (err) {
+    if (err instanceof ImportInputError) return json({ error: err.message }, 400);
+    throw err;
+  }
+  if (r.failed.length) return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
+  if (r.trips.length || r.unresolved.length) return r;
+  const term = termName(r.term);
+  const why = r.refused.length
+    ? m().linkUnreadableWeeks(listed(r.refused.map((u) => u.module)))
+    : r.missing.length
+      ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
+      : r.outsideNetwork
+        ? m().linkOutsideNetwork
+        : r.online
+          ? m().linkAllOnline
+          : m().linkNoClasses(term);
+  return json({ error: m().nothingImported(why), missing: r.missing }, 422);
+}
+
+const appliedReply = (profile: Profile, version: number | null, alreadyApplied: boolean, nowMs: number) =>
+  json(
+    {
+      alreadyApplied,
+      profile: profileReply(profile),
+      unresolved: profile.unresolved.filter((u) => !u.skipped),
+      term: profile.term ? termName(profile.term) : null,
+      ...reimportState(profile, nowMs),
+    },
+    200,
+    { etag: versionTag(version) },
+  );
 
 const ownProfile = (db: D1Database, { user, profile }: SessionInfo): Promise<Profile> =>
   getProfile(db, user.id, GRAPH, profile && profile.json);
@@ -427,76 +486,55 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile: changed.profile, row: session.day, asked });
     return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs)));
   },
-  'POST /api/me/import': async ({ env, req, nowMs, db, session }) => {
-    if (env.RL_AUTH && !(await env.RL_AUTH.limit({ key: `import:${session.user.id}` })).success) {
-      return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    }
+  'POST /api/me/import/preview': async ({ env, req, url, nowMs, db, session }) => {
+    await ownProfile(db, session);
+    const busy = await importsBusy(env, `import:${session.user.id}`);
+    if (busy) return busy;
+    const link = shareIn(await readJson(req));
+    if (link instanceof Response) return link;
+    const found = await readTimetable(link, nowMs);
+    if (found instanceof Response) return found;
+    const plan = planImport(await getProfile(db, session.user.id, GRAPH), found, link.share);
+    return json(await importPreview(plan, askOf(url).h12));
+  },
+  'POST /api/me/import/apply': async ({ env, req, url, nowMs, db, session }) => {
+    const userId = session.user.id;
+    const row = await loadProfileRow(db, userId);
+    const saved = await getProfile(db, userId, GRAPH, row?.json ?? null);
+    const busy = await importsBusy(env, `apply-import:${userId}`);
+    if (busy) return busy;
     const body = await readJson(req);
-    const share = typeof body?.share === 'string' ? body.share.trim() : '';
-    let parsed;
-    try {
-      parsed = parseShareUrl(share);
-    } catch {
-      return json({ error: 'not a valid NUSMods share link' }, 400);
-    }
-    if (share.length > PROFILE_LIMITS.share) return json({ error: 'not a valid NUSMods share link' }, 400);
-    if (!parsed.selections.length) return json({ error: 'no modules found in that link' }, 400);
-    let r;
-    try {
-      r = await resolveTrips(parsed, nowMs);
-    } catch (err) {
-      if (err instanceof ImportInputError) return json({ error: err.message }, 400);
-      throw err;
-    }
-    const term = termName(r.term);
-    if (r.failed.length) {
-      return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
-    }
-    if (!r.trips.length && !r.unresolved.length) {
-      const why = r.missing.length
-        ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
-        : r.outsideNetwork
-          ? m().linkOutsideNetwork
-          : r.online
-            ? m().linkAllOnline
-            : m().linkNoClasses(term);
-      return json({ error: m().nothingImported(why), missing: r.missing }, 422);
-    }
+    const link = shareIn(body);
+    if (link instanceof Response) return link;
+    const review = body?.review;
+    if (!isReview(review)) return json({ error: 'send share and the review from the preview of that link' }, 400);
+    if (await isApplied(saved, link.share, review)) return appliedReply(saved, row?.updated ?? null, true, nowMs);
+    const found = await readTimetable(link, nowMs, fetchLatest);
+    if (found instanceof Response) return found;
+    const changed = await changeProfile(db, userId, GRAPH, nowMs, async (profile, version) => {
+      if (await isApplied(profile, link.share, review)) return appliedReply(profile, version, true, nowMs);
+      const plan = planImport(profile, found, link.share);
+      const current = await reviewOf(plan);
+      if (current === review) return plan.next;
+      const error = isSameTimetable(current, review)
+        ? 'what this link imports changed after you checked it, so nothing was saved. Check it again'
+        : 'your timetable changed after you checked this import, so nothing was saved. Check it again';
+      return json({ error, preview: await importPreview(plan, askOf(url).h12) }, 409);
+    });
+    return changed instanceof Response ? changed : appliedReply(changed.profile, changed.version, false, nowMs);
+  },
+  'POST /api/me/import': async ({ env, req, nowMs, db, session }) => {
+    const busy = await importsBusy(env, `import:${session.user.id}`);
+    if (busy) return busy;
+    const link = shareIn(await readJson(req));
+    if (link instanceof Response) return link;
+    const r = await readTimetable(link, nowMs);
+    if (r instanceof Response) return r;
     let dropped = 0;
     const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
-      const { trips, manual, choices } = importedLessons(profile, r);
-      const next: Profile = {
-        ...profile,
-        trips: trips.slice(0, PROFILE_LIMITS.trips),
-        manual,
-        unresolved: [],
-        share,
-        term: r.term,
-      };
-      if (choices.length) {
-        const encoder = new TextEncoder();
-        const bytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
-        let room = PROFILE_LIMITS.bytes - bytes(profileReply(next));
-        for (const row of choices.slice(0, PROFILE_LIMITS.trips - next.trips.length)) {
-          const { module, venue, day, arriveByMin, endMin, weeks } = row;
-          const placed = {
-            day,
-            arriveByMin,
-            endMin,
-            weeks,
-            chosenStop: true,
-            venue,
-            label: `${module} @ ${venue}`,
-            to: 'X'.repeat(PROFILE_LIMITS.placeCode),
-          };
-          room -= Math.max(bytes({ ...row, skipped: true }), bytes(placed)) + 1;
-          if (room < 0) break;
-          next.unresolved.push(row);
-        }
-        if (!next.unresolved.length && !next.trips.length) return refuseTooBig(new ProfileTooBig());
-      }
-      dropped = trips.length - next.trips.length + choices.length - next.unresolved.length;
-      return next;
+      const plan = planImport(profile, r, link.share);
+      dropped = plan.dropped.length;
+      return plan.next;
     });
     if (changed instanceof Response) return changed;
     const { profile } = changed;
@@ -507,7 +545,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
         missing: r.missing,
         online: r.online,
         outsideNetwork: r.outsideNetwork,
-        term,
+        term: termName(r.term),
         ...reimportState(profile, nowMs),
         ...(dropped ? { dropped } : {}),
       },
