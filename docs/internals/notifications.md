@@ -190,14 +190,18 @@ gone. Review the fixture diff after intentional changes and run the
    `input-push-token: 1` asks iOS 18 for the new update token.
 2. Record sessions started or already running for this trip. Ending
    an activity on one phone must not bring it back at the next wake
-   or prevent another phone starting. The phone also registers each trip
+   or prevent another phone starting. The phone also registers every trip
    it `ended`, since a rider can end one before any wake has seen it.
+   Each list replaces that phone's last one, so an empty list clears it.
    Retry failed starts alone while still due or missed.
 3. Deliver updates to the activity token with the live activity topic.
    Timestamps order them. Use priority 10 for the alarm's phase
    changes and 5 otherwise. The card supplies the stale date.
 4. End on arrival or when the trip disappears, with dismissal ten
-   minutes later. Forget an accepted end's activity token. Check it
+   minutes later. When the next trip isn't due yet, end the old one and
+   dismiss it at once, so each trip gets its own activity and the phone
+   knows which one was swiped away. A phone without a start token keeps
+   its activity for the next trip instead. Forget an accepted end's activity token. Check it
    still matches so a new activity survives a late response.
 
 ### Apple delivery failures

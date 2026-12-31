@@ -127,6 +127,30 @@ import XCTest
         XCTAssertEqual(sent(), [])
     }
 
+    func testTheWholeListOfEndedTripsGoesEachTimeAndAnEmptyOneClearsTheServers() async {
+        let trip = "2026-08-27/4:600:UTOWN"
+        func lists() -> [String: [String]] {
+            FakeServer.asked(FakeServer.push).reduce(into: [:]) { lists, asked in
+                let body = asked.body.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+                guard let token = body?["token"] as? String else { return }
+                lists[token] = body?["ended"] as? [String]
+            }
+        }
+        await Push.send()
+        XCTAssertEqual(lists(), ["apns:aa": []], "only the device's own registration has the list")
+        FakeServer.forget()
+        EndedTrips.add(trip)
+        await Push.send()
+        XCTAssertEqual(lists(), ["apns:aa": [trip]])
+        FakeServer.forget()
+        EndedTrips.forget()
+        await Push.send()
+        XCTAssertEqual(lists(), ["apns:aa": []])
+        FakeServer.forget()
+        await Push.send()
+        XCTAssertEqual(sent(), [])
+    }
+
     func testATokenThatFailedGoesAgainAlone() async {
         FakeServer.reply(FakeServer.push, .init(status: 500))
         await Push.send()

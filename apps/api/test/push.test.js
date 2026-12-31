@@ -8,7 +8,7 @@ import { serviceAccount } from './_keys.mjs';
 import { cookieFor, phoneOn, send } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
-import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
+import { endOfDayMs, noteEnded, sgtDate } from '../src/answer/trip.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
 import { remindUser } from '../src/push/push.ts';
 import { GRAPH } from '../src/answer/graph.ts';
@@ -1013,7 +1013,8 @@ async function twoIphones(given = {}) {
   await register(rider.mac, { token: `apns:${'12'.repeat(32)}`, alerts: true, live: true });
   await register(rider.mac, { token: START_2 });
   const { card } = await rider.next(rider.phone);
-  const end = (trip = card.tripId) => register(rider.phone, { token: APNS, alerts: true, live: true, activity: false, ended: [trip] });
+  const end = (...trips) =>
+    register(rider.phone, { token: APNS, alerts: true, live: true, activity: false, ended: trips.length ? trips : [card.tripId] });
   return { ...rider, apple, register, card, end };
 }
 
@@ -1065,7 +1066,7 @@ test('a trip ended while its wake is working out the answer is not started by th
   const woke = TRIPS.fireAlarms();
   try {
     await feed.asked('the wake');
-    await tripUpdate(TRIPS, { ended: { session, trips: [card.tripId] } });
+    await noteEnded(env, stored(TRIPS).get('userId'), { session, trips: [card.tripId] }, Date.now());
   } finally {
     feed.release();
   }
@@ -1077,26 +1078,126 @@ test('a trip ended while its wake is working out the answer is not started by th
 test('ending one trip leaves the same class next week, and any other trip, to start as usual', async () => {
   const { apple, card, end, wakeUntil } = await twoIphones();
   const [day, key] = card.tripId.split('/');
-  await end(`${sgtDate(Date.parse(day) - 7 * 86_400_000)}/${key}`);
-  await end(`${day}/4:900:COM3`);
+  await end(`${sgtDate(Date.parse(day) - 7 * 86_400_000)}/${key}`, `${day}/4:900:COM3`);
   await wakeUntil(() => starts(apple).length > 0);
   assert.deepEqual(starts(apple).sort(), ['34'.repeat(40), 'ef'.repeat(40)]);
 });
 
 test('what an iPhone ended is kept by session until midnight, and a malformed list changes nothing', async () => {
   const { register, phone, card, end, TRIPS, clock } = await twoIphones();
-  for (const ended of ['x', [1, null, 'no-date', `${card.tripId}${'x'.repeat(300)}`], []])
+  const rows = () => [...(stored(TRIPS) ?? [])].filter(([key]) => key !== 'lastWake').length;
+  const before = rows();
+  for (const ended of [[], [1, null, 'no-date', `${card.tripId}${'x'.repeat(300)}`]])
     assert.equal((await register(phone, { token: APNS, ended })).status, 200);
-  assert.equal(stored(TRIPS).get('ended'), undefined);
-  await end();
+  assert.equal(rows(), before, 'nothing ended is nothing to keep');
   await end();
   const kept = stored(TRIPS).get('ended');
-  assert.deepEqual(Object.keys(kept), [card.tripId]);
-  assert.equal(kept[card.tripId].length, 1, 'once per session');
+  assert.deepEqual(Object.values(kept), [[card.tripId]]);
+  for (const ended of ['x', null, { 0: card.tripId }]) await register(phone, { token: APNS, ended });
+  await end();
+  assert.deepEqual(stored(TRIPS).get('ended'), kept);
   assert.equal(stored(TRIPS).get('day').ended, undefined, 'not part of the day other devices read');
   clock(stored(TRIPS).get('deleteAt'));
   await TRIPS.fireAlarms();
   assert.equal(stored(TRIPS).get('ended'), undefined);
+});
+
+test('an iPhone that clears its ended trips gets its Live Activity by push again, and the other iPhone keeps its own list', async () => {
+  const { env, apple, register, phone, mac, card, end, wakeUntil, TRIPS } = await twoIphones();
+  const other = { token: `apns:${'12'.repeat(32)}`, alerts: true, live: true };
+  await end();
+  await register(mac, { ...other, ended: [card.tripId] });
+  const lists = () => Object.values(stored(TRIPS).get('ended') ?? {});
+  assert.deepEqual(lists(), [[card.tripId], [card.tripId]]);
+
+  await register(phone, { token: APNS, alerts: true, live: true, activity: false });
+  await register(phone, { token: START });
+  assert.equal(lists().length, 2, 'a registration without the list leaves it as it was');
+
+  await register(phone, { token: APNS, alerts: true, live: true, activity: false, ended: [] });
+  assert.deepEqual(lists(), [[card.tripId]]);
+  const { token_hash: phoneSession } = env.DB._db.prepare("SELECT token_hash FROM sessions WHERE name = 'Pixel'").get();
+  assert.ok(!(phoneSession in stored(TRIPS).get('ended')), 'the other iPhone’s is the one left');
+  await wakeUntil(() => apple.some((p) => p.type === 'alert' && p.body.phase === 'due'));
+  assert.deepEqual(starts(apple), ['ef'.repeat(40)]);
+});
+
+test('the ended list an iPhone sends is its whole list, and however long it is the other iPhone keeps its own', async () => {
+  const { register, mac, card, end, TRIPS } = await twoIphones();
+  const [day] = card.tripId.split('/');
+  const many = Array.from({ length: 40 }, (_, i) => `${day}/4:${600 + i}:COM3`);
+  await register(mac, { token: `apns:${'12'.repeat(32)}`, ended: [card.tripId] });
+  await end(...many);
+  assert.deepEqual(Object.values(stored(TRIPS).get('ended')), [[card.tripId], many.slice(-32)]);
+  await end(many[0]);
+  assert.deepEqual(Object.values(stored(TRIPS).get('ended')), [[card.tripId], [many[0]]]);
+});
+
+const TWO_CLASSES = {
+  ...PROFILE,
+  manual: [...PROFILE.manual, { day: 4, arriveByMin: 720, endMin: 780, to: 'COM3', label: 'CS2030 @ COM3', venue: '' }],
+};
+
+async function twoClassDay({ onReady = () => {}, onWake = async () => {} } = {}) {
+  const rider = await twoIphones();
+  const { apple, call, cookie, register, phone, TRIPS, clock, alarm } = rider;
+  await call('/api/me/profile', { method: 'PUT', cookie, body: TWO_CLASSES });
+  await register(phone, { token: LIVE });
+  onReady(rider);
+  const [first, second] = ['600:UTOWN', '720:COM3'].map((key) => `${sgtDate(Date.now())}/4:${key}`);
+  const live = [];
+  while (alarm() < at(12, 0)) {
+    clock(alarm());
+    const from = apple.length;
+    await TRIPS.fireAlarms();
+    const { key, phase } = stored(TRIPS).get('pushed') ?? {};
+    for (const p of apple.slice(from).filter((p) => p.type === 'liveactivity')) {
+      const to = p.url.slice(-2);
+      if (to === 'cd' || to === 'ef') live.push({ to, event: p.body.aps.event, trip: p.body.aps['content-state'].trip, aps: p.body.aps });
+    }
+    await onWake(rider, { key, phase });
+  }
+  return { first, second, live };
+}
+
+test('with the app closed all day each class gets a Live Activity of its own, and none is moved on to the next class', async () => {
+  const { first, second, live } = await twoClassDay();
+  assert.deepEqual(
+    [...new Set(live.map((p) => `${p.to} ${p.event} ${p.trip}`))],
+    [`cd update ${first}`, `cd end ${first}`, `ef start ${second}`],
+  );
+  const [end] = live.filter((p) => p.event === 'end');
+  assert.ok(end.aps['dismissal-date'] < end.aps.timestamp, 'off the Lock Screen at once, as the app does it');
+});
+
+test('an iPhone that ended its own Live Activity as the next class came up still gets one for that class', async () => {
+  const { second, live } = await twoClassDay({
+    onWake: async ({ register, phone }, { key, phase }) => {
+      if (key === '4:720:COM3' && phase === 'idle')
+        await register(phone, { token: APNS, alerts: true, live: true, activity: false, ended: [] });
+    },
+  });
+  assert.deepEqual(
+    live.filter((p) => p.event === 'start').map((p) => p.trip),
+    [second],
+  );
+});
+
+test('an iPhone that can’t have a Live Activity started by push keeps the one it has for the next class', async () => {
+  const { second, live } = await twoClassDay({
+    onReady: ({ env }) => env.DB._db.prepare("UPDATE sessions SET start_token = NULL WHERE name = 'Pixel'").run(),
+  });
+  assert.deepEqual([...new Set(live.map((p) => p.event))], ['update']);
+  assert.equal(live.at(-1).trip, second);
+});
+
+test('a next class ended ahead of time is not started when the Live Activity before it ends', async () => {
+  const { live } = await twoClassDay({
+    onWake: async ({ end }, { key, phase }) => {
+      if (key === '4:720:COM3' && phase === 'idle') await end(`${sgtDate(Date.now())}/${key}`);
+    },
+  });
+  assert.deepEqual([...new Set(live.map((p) => p.event))], ['update', 'end']);
 });
 
 test('a phone that registers again the next morning does not bring back the trips it ended the day before', async () => {
@@ -1109,7 +1210,7 @@ test('a phone that registers again the next morning does not bring back the trip
   assert.equal(stored(TRIPS)?.get('ended'), undefined);
   const today = `${sgtDate(Date.now())}/5:600:UTOWN`;
   await register(phone, { token: APNS, ended: [card.tripId, today] });
-  assert.deepEqual(Object.keys(stored(TRIPS).get('ended')), [today]);
+  assert.deepEqual(Object.values(stored(TRIPS).get('ended')), [[today]]);
 });
 
 test('no wake after midnight starts the evening trip home, so its id from the day before is not needed', async () => {

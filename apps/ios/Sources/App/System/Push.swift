@@ -79,11 +79,11 @@ import UserNotifications
         var activity: Bool?
         var h12: Bool?
         var lang: String?
-        var ended: [String] = []
+        var ended: [String]?
 
         var key: String {
             ([token] + [alerts, live, activity, h12].map { $0.map(String.init) ?? "" }).joined(separator: "|")
-                + (lang.map { "|\($0)" } ?? "") + ended.map { "|\($0)" }.joined()
+                + (lang.map { "|\($0)" } ?? "") + (ended ?? []).map { "|\($0)" }.joined()
         }
     }
 

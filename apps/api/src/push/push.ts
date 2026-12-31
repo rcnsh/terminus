@@ -46,6 +46,7 @@ export interface Nudge {
   phaseChanged?: boolean;
   startLive?: boolean;
   startedFor?: ReadonlySet<string>;
+  before?: LiveActivityState;
 }
 
 function account(env: Env): ServiceAccount | null {
@@ -117,6 +118,7 @@ export interface Delivered {
   failed: number;
   started?: string[];
   startFailed?: number;
+  over?: string[];
 }
 
 export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: number, exceptTokenHash?: string): Promise<Delivered> {
@@ -141,7 +143,8 @@ export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: n
         return alertPush({ ...words, data, loudness, collapse: 'card', expiresS });
       },
       live: answer
-        ? (w) => {
+        ? (w, canStart) => {
+            if (nudge.before && canStart) return { state: nudge.before, event: 'end', urgent: true, atOnce: true };
             const a = worded(w) ?? (ending ? answer : null);
             return a ? { state: liveActivityState(a), event: ending ? 'end' : 'update', urgent: Boolean(nudge.phaseChanged) } : null;
           }
@@ -300,7 +303,7 @@ interface Delivery {
   fcm: Record<string, string>;
   prepare?: (wants: Wording[]) => Promise<void>;
   ios?: (w: Wording, hasLive: boolean, alerts: boolean) => ApnsPush | null;
-  live?: ((w: Wording) => LiveSend | null) | null;
+  live?: ((w: Wording, canStart: boolean) => LiveSend | null) | null;
   start?: ((w: Wording, alerts: boolean) => ApnsPush | null) | null;
   startedFor?: ReadonlySet<string>;
   onlyLive?: boolean;
@@ -352,7 +355,7 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
     try {
       const token = r.push_token ?? '';
       const iphone = looksApns(token);
-      const live = r.live_token && !msg.onlyStart ? (msg.live?.(wordingOf(r)) ?? null) : null;
+      const live = r.live_token && !msg.onlyStart ? (msg.live?.(wordingOf(r), iphone && r.start_token !== null) ?? null) : null;
       if (!msg.onlyLive && !msg.onlyStart && token) {
         const res = token.startsWith(WEB_PREFIX)
           ? await toBrowser(env, token, msg, nowMs)
@@ -367,6 +370,7 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
         const res = await toLiveActivity(env, apns, r.live_token, live, nowMs);
         await count(res, () => forgetLive(r.token_hash, r.live_token!));
         if (res === 'sent' && live.event === 'end') await forgetLive(r.token_hash, r.live_token!);
+        if ((res === 'sent' || res === 'gone') && live.event === 'end') (out.over ??= []).push(r.token_hash);
       }
       const start =
         !msg.onlyLive && !r.live_token && r.start_token && iphone && !msg.startedFor?.has(r.token_hash)
@@ -402,6 +406,7 @@ interface LiveSend {
   state: LiveActivityState;
   event: 'update' | 'end';
   urgent: boolean;
+  atOnce?: boolean;
 }
 
 async function toBrowser(env: Env, pushToken: string, msg: Delivery, nowMs: number): Promise<PushResult> {
@@ -437,7 +442,7 @@ async function toIphone(
 async function toLiveActivity(env: Env, run: ApnsRun, liveToken: string, live: LiveSend, nowMs: number): Promise<PushResult> {
   const token = parseApnsToken(liveToken);
   if (token?.kind !== 'live') return 'gone';
-  return sendApns(env, run, token, livePush(live.state, live.event, Math.floor(nowMs / 1000), live.urgent), nowMs);
+  return sendApns(env, run, token, livePush(live.state, live.event, Math.floor(nowMs / 1000), live.urgent, live.atOnce), nowMs);
 }
 
 async function toStartToken(env: Env, run: ApnsRun, startToken: string, push: ApnsPush, nowMs: number): Promise<PushResult> {

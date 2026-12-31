@@ -177,7 +177,7 @@ export function backgroundPush(data: Record<string, string>, expiresS: number): 
 
 export const LIVE_DISMISS_S = 10 * 60;
 
-export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS: number, urgent: boolean): ApnsPush {
+export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS: number, urgent: boolean, atOnce = false): ApnsPush {
   return {
     type: 'liveactivity',
     payload: {
@@ -186,7 +186,7 @@ export function livePush(state: LiveActivityState, event: 'update' | 'end', nowS
         event,
         'content-state': state,
         ...(state.staleAt !== null && event === 'update' ? { 'stale-date': state.staleAt } : {}),
-        ...(event === 'end' ? { 'dismissal-date': nowS + LIVE_DISMISS_S } : {}),
+        ...(event === 'end' ? { 'dismissal-date': atOnce ? nowS - 60 : nowS + LIVE_DISMISS_S } : {}),
       },
     },
     priority: urgent ? 10 : 5,

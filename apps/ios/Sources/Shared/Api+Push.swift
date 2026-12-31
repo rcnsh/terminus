@@ -28,7 +28,7 @@ extension Api {
     }
 
     func registerPush(
-        apple token: String, alerts: Bool? = nil, live: Bool? = nil, activity: Bool? = nil, h12: Bool? = nil, ended: [String] = []
+        apple token: String, alerts: Bool? = nil, live: Bool? = nil, activity: Bool? = nil, h12: Bool? = nil, ended: [String]? = nil
     )
         async throws
     {
@@ -37,7 +37,7 @@ extension Api {
         if let live { body["live"] = live }
         if let activity { body["activity"] = activity }
         if let h12 { body["h12"] = h12 }
-        if !ended.isEmpty { body["ended"] = ended }
+        if let ended { body["ended"] = ended }
         _ = try await send("POST", "/api/me/push", json: JSONSerialization.data(withJSONObject: body))
     }
 }
