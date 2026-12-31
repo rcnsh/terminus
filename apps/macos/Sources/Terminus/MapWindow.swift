@@ -1008,8 +1008,7 @@ struct StopCard: View {
             .tint(.brand)
         }
         Button(L("Walking directions")) {
-            let url = "https://maps.apple.com/?daddr=\(stop.lat),\(stop.lon)&dirflg=w"
-            if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+            if let u = WalkTo(name: stop.name, lat: stop.lat, lon: stop.lon).mapsURL { NSWorkspace.shared.open(u) }
         }
     }
 }

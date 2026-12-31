@@ -542,7 +542,8 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .done-detail { position: relative; margin-top: 8px; color: var(--muted); }
 .done-panel .where { position: relative; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
 .choose-stop { position: relative; margin-top: 18px; min-height: 48px; }
-.choose-stop svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.walk-go { margin-top: 18px; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
+.choose-stop svg, .walk-go svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .done-panel.night .done-detail { color: #c9c3bd; }
 .night-sky { position: absolute; inset: 0; pointer-events: none; }
 .night-sky .star { position: absolute; width: 2.6px; height: 2.6px; border-radius: 50%; background: #fff; }

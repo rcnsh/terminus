@@ -752,7 +752,16 @@ private fun Tabs(
                                 Tab.Now ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         if (state.askedAt != null) MapAheadOfTime(map)
-                                        MainScreen(state, vm, acct.profile, nowAgain, insets = inner, onChooseStop = account::chooseStop)
+                                        CompositionLocalProvider(LocalStopPage provides { openStops(BusRoute.Stop(it)) }) {
+                                            MainScreen(
+                                                state,
+                                                vm,
+                                                acct.profile,
+                                                nowAgain,
+                                                insets = inner,
+                                                onChooseStop = account::chooseStop,
+                                            )
+                                        }
                                     }
                             }
                         }

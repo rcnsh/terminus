@@ -434,18 +434,29 @@ private struct Directions: View {
     let answer: NextAnswer
 
     var body: some View {
+        let onFoot = answer.card?.onFoot
         if let w = answer.card?.walkTo {
-            Button {
-                let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: w.lat, longitude: w.lon)))
-                item.name = w.name
-                item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
-            } label: {
-                Text(L("Directions to %@", w.name)).multilineTextAlignment(.center)
+            button(onFoot?.button ?? L("Directions to %@", w.name)) {
+                open(w.name, w.lat, w.lon, [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
             }
-            .tint(.brand)
-            .padding(.top, 4)
-            .accessibilityIdentifier("directions")
+        } else if let onFoot {
+            button(onFoot.button) { open(onFoot.stop.name, onFoot.stop.lat, onFoot.stop.lon) }
         }
+    }
+
+    private func button(_ words: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(words).multilineTextAlignment(.center)
+        }
+        .tint(.brand)
+        .padding(.top, 4)
+        .accessibilityIdentifier("directions")
+    }
+
+    private func open(_ name: String, _ lat: Double, _ lon: Double, _ options: [String: Any]? = nil) {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)))
+        item.name = name
+        item.openInMaps(launchOptions: options)
     }
 }
 

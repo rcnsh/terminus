@@ -314,6 +314,7 @@ struct NowGround: View {
                 CardActions(answer: a).arrives(2)
             case .journey(let a, let j):
                 JourneyGround(answer: a, journey: j, now: now).arrives(0)
+                WalkButton(answer: a).arrives(1)
                 comparison(a).arrives(1)
                 CardActions(answer: a).arrives(2)
             case .classPlan(let a):
@@ -381,7 +382,7 @@ struct CardActions: View {
         let both = all.filter { $0.id == "skipped" || $0.id == "away" }
         let skips = both.count > 1 ? both : []
         let actions = all.filter { a in !skips.contains(a) }
-        let walkTo = answer.card?.walkTo
+        let walkTo = answer.card?.onFoot == nil ? answer.card?.walkTo : nil
         VStack(alignment: .leading, spacing: 8) {
             if let w = walkTo {
                 HStack(spacing: 8) {

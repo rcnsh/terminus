@@ -845,19 +845,25 @@ export function walkAllTheWayS(
   );
 }
 
-export function wholeWalk(graph: Graph, input: ResolveInput, fallbackFrom: Stop | null): { s: number; endS: number } | null {
+export interface WholeWalk {
+  s: number;
+  endS: number;
+  to: string;
+}
+
+export function wholeWalk(graph: Graph, input: ResolveInput, fallbackFrom: Stop | null): WholeWalk | null {
   if (!input.to) return null;
   const endOf = (code: string) => endWalkFromS(input, code);
-  let best: { s: number; endS: number } | null = null;
+  let best: WholeWalk | null = null;
   for (const code of [input.to, ...(input.toAlso ?? [])]) {
     const s = walkAllTheWayS(graph, input, fallbackFrom, code);
-    if (s !== null && (!best || s + endOf(code) < best.s + best.endS)) best = { s, endS: endOf(code) };
+    if (s !== null && (!best || s + endOf(code) < best.s + best.endS)) best = { s, endS: endOf(code), to: code };
   }
   const { lat, lon, destAt } = input;
   if (lat != null && lon != null && destAt && haversineM(lat, lon, destAt.lat, destAt.lon) <= WALK.maxRadiusM) {
     const room = { code: input.to, lat: destAt.lat, lon: destAt.lon } as Stop;
     const s = Math.round(footM(lat, lon, room) / (input.walkSpeedMs ?? WALK.speedMs));
-    if (!best || s < best.s + best.endS) best = { s, endS: 0 };
+    if (!best || s < best.s + best.endS) best = { s, endS: 0, to: input.to };
   }
   return best;
 }

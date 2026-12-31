@@ -1533,8 +1533,40 @@ export function components(): Record<string, unknown> {
                   walkTo: {
                     type: ['object', 'null'],
                     description:
-                      'Where to walk to now, for a maps app: the stop to catch the bus at, or the destination’s stop on foot. Null on the bus, at the stop, once there, and with nothing to catch.',
+                      'Where to walk to now, for a maps app: the stop to catch the bus at, or, on foot the whole way, the end of the walk itself (the home stop chosen, the room, the building, the food court). Null on the bus, at the stop, once there, with nothing to catch, and when the end of a walk has no known position.',
                     properties: { name: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' } },
+                  },
+                  onFoot: {
+                    type: 'object',
+                    description:
+                      'The whole trip is a walk. Absent when it takes a bus, even one with a walk as long, and when there is no trip.',
+                    required: ['headline', 'button', 'stop'],
+                    properties: {
+                      headline: {
+                        type: ['string', 'null'],
+                        example: 'Walk 24 min',
+                        description:
+                          'Show in place of "Leave now". Null when the walk has a time to be there by: count down to `leave.at`, then say "Leave now".',
+                      },
+                      button: {
+                        type: 'string',
+                        example: 'Walking directions to KR MRT',
+                        description:
+                          'The button under the card. It opens `walkTo` in a maps app, walking. Without `walkTo` it reads "Find a stop near E3-06-12" and opens `stop`.',
+                      },
+                      stop: {
+                        type: 'object',
+                        example: { code: 'KR-MRT', name: 'KR MRT', lat: 1.29482, lon: 103.784413 },
+                        description: 'The stop at or nearest the end of the walk. Show it when `walkTo` is null or no maps app opens.',
+                        required: ['code', 'name', 'lat', 'lon'],
+                        properties: {
+                          code: { type: 'string' },
+                          name: { type: 'string' },
+                          lat: { type: 'number' },
+                          lon: { type: 'number' },
+                        },
+                      },
+                    },
                   },
                   notice: { type: ['string', 'null'] },
                   h12: { type: 'boolean', description: 'The card’s times are 12-hour. Write any time you show yourself the same way.' },
@@ -1594,7 +1626,11 @@ export function components(): Record<string, unknown> {
                           'Where to get off, when that is across the road from the destination or, going to a stop, a stop nearby.',
                       },
                       to: { type: 'string', description: 'Where you are going ("GEA1000 @ UTown").' },
-                      toStop: { type: 'string', description: 'The stop you get off at ("UTown"), short enough for the end of a line.' },
+                      toStop: {
+                        type: 'string',
+                        description:
+                          'The stop you get off at ("UTown"), short enough for the end of a line. On foot the whole way, the end of the walk.',
+                      },
                       arrive: {
                         type: ['string', 'null'],
                         description: 'When you get there ("4:08 PM"): to the room or building itself when `walkEnd` is set.',

@@ -144,9 +144,19 @@
     "ride": null,
     "gone": false,
     "walkTo": {
-      "name": "COM 3",
-      "lat": 1.294431,
-      "lon": 103.775217
+      "name": "COM1",
+      "lat": 1.29487,
+      "lon": 103.77396
+    },
+    "onFoot": {
+      "headline": null,
+      "button": "Walking directions to COM1",
+      "stop": {
+        "code": "COM3",
+        "name": "COM 3",
+        "lat": 1.294431,
+        "lon": 103.775217
+      }
     },
     "notice": null,
     "h12": false,
@@ -158,7 +168,7 @@
       "ride": null,
       "off": null,
       "to": "CS2030 @ COM1",
-      "toStop": "COM 3",
+      "toStop": "COM1",
       "arrive": "09:57",
       "walkEnd": null,
       "arriveStop": "09:57",
@@ -173,7 +183,7 @@
       "rideText": null,
       "walkEndText": null,
       "arriveText": "Arrive 09:57 · 3 min early",
-      "arriveWhere": "at COM 3",
+      "arriveWhere": "at COM1",
       "backup": null,
       "backupText": "D1 would be 13 min",
       "summary": "arrive 09:57 · 3 min walk · D1 would be 13 min"
@@ -186,7 +196,7 @@
     "upcoming": null,
     "step": null,
     "compare": null,
-    "title": "Walk · 3 min",
+    "title": "Walk 3 min",
     "heading": "Next class · CS2030 @ COM1",
     "remindAt": "2026-08-27T01:48:32Z"
   },

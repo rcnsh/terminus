@@ -1,7 +1,17 @@
-import { Bar, Fill, MARK, html, useEffect, useState } from '../assets/ui.js';
+import { Bar, Fill, Icon, MARK, html, useEffect, useState } from '../assets/ui.js';
 import { clock, inkOn, sentences, serverNow, t } from './dom.js';
 import { journeyForDisplay } from './freshness.js';
 import { Celestial, Horizon } from './sky.js';
+
+export const WALKER =
+  '<circle cx="13" cy="4" r="2" fill="currentColor"/><path d="M12 8l-2 6-3 7M10 14l3 3v4M7 12l2-4h3l2 3 3 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+
+export function walkingTo(s) {
+  const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+  return apple
+    ? `https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=w`
+    : `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=walking`;
+}
 
 export function secondsToLeave(a, j, now) {
   if (a.card.phase === 'waiting') return null;
@@ -13,7 +23,7 @@ export function secondsToLeave(a, j, now) {
 export function leaveIn(a, j, now) {
   if (a.card.phase === 'waiting') return a.card.leaveBy ?? t('Leave now');
   const left = secondsToLeave(a, j, now);
-  if (left === null) return t('Leave now');
+  if (left === null) return a.card.onFoot?.headline ?? t('Leave now');
   if (left >= 120) return t('Leave in {0} min', Math.round(left / 60));
   if (left >= 60) return t('Leave in {0} min {1} s', Math.floor(left / 60), left % 60);
   return t('Leave in {0} s', Math.max(1, left));
@@ -31,7 +41,7 @@ function LeaveHead({ a, j, now, late }) {
   const text = leaveIn(a, j, now);
   const time = leaveTime(a, j, now);
   const at = time ? text.indexOf(time) : -1;
-  if (late || at < 0) return html`<h2 class=${`lead${late || (time ? '' : ' go')}`}>${text}</h2>`;
+  if (late || at < 0) return html`<h2 class=${`lead${late || (time || a.card.onFoot?.headline ? '' : ' go')}`}>${text}</h2>`;
   return html`<h2 class="lead">${text.slice(0, at)}<span class="go">${time}</span>${text.slice(at + time.length)}</h2>`;
 }
 
@@ -44,8 +54,11 @@ export function spokenJourney(a, now) {
       : left < 600
         ? t('Leave in {0} min', Math.max(1, Math.round(left / 60)))
         : (a.card.leaveBy ?? t('Leave in {0} min', Math.round(left / 300) * 5));
-  const bus = j.bus ? `${named(j.bus)} ${t('from {0}', j.bus.stop)} ${j.bus.board}` : walkText(j);
-  return sentences([to(a, j), head, bus, j.change?.changeText, j.change && secondBus(j.change), a.card.late ? arrive(j) : null]);
+  const saysWalk = Boolean(a.card.onFoot?.headline);
+  const walk = saysWalk ? backup(j) : walkText(j);
+  const how = j.bus ? `${named(j.bus)} ${t('from {0}', j.bus.stop)} ${j.bus.board}` : walk;
+  const arrival = a.card.late || saysWalk ? arrive(j) : null;
+  return sentences([to(a, j), head, how, j.change?.changeText, j.change && secondBus(j.change), arrival]);
 }
 
 export const by = (a, j, now) => (a.card.phase !== 'waiting' && a.leave && j.leave && now < Date.parse(a.leave.at) ? j.byText : null);
@@ -123,9 +136,17 @@ export function Journey({ a, sky = false, lead = null, steps = null }) {
       <${Steps} a=${a} j=${j} now=${now} late=${late} top=${top} />
       ${a.card.estimate && html`<div class="small-print">${a.card.estimate}</div>`}
       ${j.bus && !j.live && a.card.quality && html`<div class="note">${a.card.quality}</div>`}
+      ${a.card.onFoot && html`<${WalkButton} onFoot=${a.card.onFoot} to=${a.card.walkTo} />`}
       ${steps}
     </div>
   `;
+}
+
+function WalkButton({ onFoot, to: end }) {
+  const words = html`<${Icon} paths=${WALKER} />${onFoot.button}`;
+  return end
+    ? html`<a class="btn accent wide walk-go" href=${walkingTo(end)} target="_blank" rel="noopener">${words}</a>`
+    : html`<a class="btn accent wide walk-go" href=${`/app/#buses/stop/${encodeURIComponent(onFoot.stop.code)}`}>${words}</a>`;
 }
 
 const place = (j) => j.place ?? j.to.split(' @ ')[0];

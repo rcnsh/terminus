@@ -41,7 +41,7 @@ import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, mins, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
 import { atHome, residenceStops } from './residences.ts';
-import { searchWalk } from './search-walk.ts';
+import { searchWalk, walkEnd } from './search-walk.ts';
 import { walkLeave } from './leave.ts';
 import { PACES, type Pace, buildingStops, footM, paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
@@ -412,6 +412,7 @@ export async function tripAnswer(
       dest: destOf(dest),
       places,
       foot: { s, why: null },
+      walkTarget: walkEnd(dest.to, dest.trip.venue),
       arriveAt,
       departsAt: null,
       leave: walkLeave(s, classStartMs(dest.trip, nowMs), nowMs),
@@ -436,7 +437,7 @@ export async function tripAnswer(
     return { ...blankAnswer(nowMs, m().unmappedWalk, m().chooseNearStop), mode: 'trip', dest: destOf(dest), places };
   }
   if (walk) {
-    const { s, stop, name, target } = walk;
+    const { s, stop, name } = walk;
     const duration = mins(Math.max(45, s));
     const arriveAt = isoSeconds(nowMs + s * 1000);
     return {
@@ -445,7 +446,7 @@ export async function tripAnswer(
       quality: 'ended',
       stop: { code: stop.code, name: stop.name, confidence: 1 },
       foot: { s, why: null },
-      walkTarget: target,
+      walkTarget: walkEnd(dest.to, dest.venue),
       dest: { ...destOf(dest), label: name },
       places,
       arriveAt,
@@ -456,7 +457,7 @@ export async function tripAnswer(
   }
   const { input, walks } = tripInput(nowMs, profile, dest, at, step);
   const { venueWalkS, endWalkS } = walks;
-  const answer = await deps.answerFor(env, ctx, input, dest.label, nowMs);
+  const { footTo, ...answer } = await deps.answerFor(env, ctx, input, dest.label, nowMs);
   const offWalkS = offWalk(walks, busToCatch(answer)?.toCode);
   const onFoot = answer.foot && venueWalkS <= MAX_VENUE_WALK_S ? isoSeconds(nowMs + answer.foot.s * 1000) : null;
   const timing = !dest.trip
@@ -466,7 +467,8 @@ export async function tripAnswer(
       : timingFor(answer.arriveAt, dest.trip, offWalkS ?? venueWalkS, nowMs, h12, answer.bus?.estimated === true);
   const endWalkSOff = offWalkS ?? endWalkS;
   const endWalk = endWalkSOff > 0 ? { endWalk: { s: endWalkSOff, inLeave: input.arriveBy != null } } : {};
-  return { ...answer, mode: 'trip', dest: destOf(dest), timing, places, ...endWalk };
+  const walkTarget = answer.foot && walkEnd(dest.to, dest.trip?.venue || dest.venue, footTo);
+  return { ...answer, mode: 'trip', dest: destOf(dest), timing, places, ...endWalk, ...(walkTarget ? { walkTarget } : {}) };
 }
 
 function onCampus(lat: number, lon: number): boolean {

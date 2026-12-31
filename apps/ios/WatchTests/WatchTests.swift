@@ -61,6 +61,21 @@ func nextGoldens() -> [String] {
         #expect(g.countdownTo == nil)
     }
 
+    @Test(arguments: [("after-last-bus", "Walk 27 min", "27 min"), ("zh/after-last-bus", "步行 27 分钟", "27 分钟")])
+    func aTripThatIsAllWalkingShowsTheWalk(name: String, headline: String, big: String) throws {
+        Lang.pref = name.hasPrefix("zh") ? "zh" : "en"
+        defer { Lang.pref = "en" }
+        let (a, now) = try golden(name)
+        let g = Glance.of(paired: true, answer: a, error: nil, now: now)
+        #expect(g.headline == headline)
+        #expect(g.inline == headline)
+        #expect(g.big == big)
+        #expect(g.under == a.card?.journey?.arriveText)
+        #expect(g.symbol == "figure.walk")
+        let (bus, at) = try golden("class-bus")
+        #expect(Glance.of(paired: true, answer: bus, error: nil, now: at).symbol == "bus.fill")
+    }
+
     @Test func aLiveBusSaysLive() throws {
         let (a, now) = try golden("place")
         let g = Glance.of(paired: true, answer: a, error: nil, now: now)

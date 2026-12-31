@@ -67,6 +67,8 @@ struct NextAnswer: Decodable {
         let journey: Journey?
         let ride: Ride?
         let gone: Bool
+        let walkTo: WalkTo?
+        let onFoot: OnFoot?
         let primaryDetail: String?
         let compare: Compare?
         let choose: ChooseStop?
@@ -77,7 +79,7 @@ struct NextAnswer: Decodable {
         enum CodingKeys: String, CodingKey {
             case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, primaryDetail, compare, fromNus, reasons, choose, h12
+            case title, heading, remindAt, journey, ride, gone, walkTo, onFoot, primaryDetail, compare, fromNus, reasons, choose, h12
         }
 
         init(from d: Decoder) throws {
@@ -110,6 +112,8 @@ struct NextAnswer: Decodable {
             journey = try? c.decodeIfPresent(Journey.self, forKey: .journey)
             ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
             gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) == true
+            walkTo = try? c.decodeIfPresent(WalkTo.self, forKey: .walkTo)
+            onFoot = try? c.decodeIfPresent(OnFoot.self, forKey: .onFoot)
             primaryDetail = try? c.decodeIfPresent(String.self, forKey: .primaryDetail)
             compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
             choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)

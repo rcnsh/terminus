@@ -51,6 +51,7 @@ struct AnswerDetail: View {
                     Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.detail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
                 }
+                if !old { WalkButton(answer: a) }
                 if !old, !a.isFree, let compare = a.card?.compare?.open(at: now) {
                     let expanded = comparing == a.comparisonKey
                     CompareButton(choice: compare.choice, expanded: expanded) { comparing = expanded ? nil : a.comparisonKey }

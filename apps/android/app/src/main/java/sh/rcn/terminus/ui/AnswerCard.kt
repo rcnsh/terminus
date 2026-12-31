@@ -161,6 +161,7 @@ internal fun AnswerCard(
                 ) {
                     JourneyCard(answer, journey, lead)
                 }
+                WalkButton(answer.card, turn = 3)
                 BusComparison(confirmed ?: answer, busy, turn = 3)
                 Actions(answer, onAction, busy, turn = 4, pendingStop = preview?.journey?.bus?.stop)
                 return@Column
@@ -298,7 +299,7 @@ internal fun Actions(
     turn: Int = 1,
     pendingStop: String? = null,
 ) {
-    val walkTo = answer.card?.walkTo
+    val walkTo = answer.card?.takeIf { it.onFoot == null }?.walkTo
     val directions = walkTo?.name ?: pendingStop
     val all = answer.card?.actions.orEmpty()
     val skips = all.filter { it.id == "skipped" || it.id == "away" }.takeIf { directions != null || it.size > 1 }.orEmpty()
