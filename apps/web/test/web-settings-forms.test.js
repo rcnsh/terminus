@@ -10,7 +10,7 @@ Element.prototype.scrollIntoView = () => {};
 const { html, render } = await web('assets/ui.js');
 const { Settings } = await web('account/settings.js');
 const settingsPages = await web('account/settings-pages.js');
-const { Devices, Favourites, LinkField, Timetable, nusmodsLink } = settingsPages;
+const { Devices, Favourites, LinkField, Timetable, nusmodsLink, placeNamed } = settingsPages;
 const { dropAccount } = await web('account/active-account.js');
 const { campus, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
 
@@ -667,4 +667,64 @@ test('a favourite or class at a food court is suggested with the stops that serv
     ['Study', 'Food court · LT13 or AS 5 stop'],
   ]);
   render(null, root);
+});
+
+test('a class or favourite takes the exact name a place had before, typed without picking it, but not a name two places share', async () => {
+  const lt19 = { code: 'LT19', label: 'Lecture Theatre 19', stopCode: 'S17', kind: 'building', aliases: ['lecture theater 19', 'science'] };
+  const s17 = { code: 'S17', label: 'S17', stopCode: 'S17', kind: 'building', aliases: ['science'] };
+  const index = { stops: [{ code: 'S17', name: 'S17' }], destinations: [s17, lt19], residences: [] };
+  const type = async (el, value) => {
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+  };
+  const submit = async (form) => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(10);
+  };
+  await timetable({});
+  campus.set(index);
+  await click($('.add-row'));
+  const field = (name) => $(`.add-grid [name="${name}"]`);
+  await type(field('start'), '18:00');
+  await type(field('label'), 'Study');
+  await type(field('where'), 'science');
+  await submit($('.add-grid'));
+  assert.deepEqual(profile.get().manual, []);
+  assert.equal(field('where').validationMessage, 'Pick a stop, building or room from the list');
+  await type(field('where'), ' Lecture Theater 19 ');
+  await submit($('.add-grid'));
+  assert.deepEqual(
+    profile.get().manual.map((x) => [x.label, x.to]),
+    [['Study', 'S17']],
+  );
+  await draw(html`<${Favourites} />`);
+  await type($('#place-form input'), 'Lecture Theater 19');
+  await submit($('#place-form'));
+  assert.deepEqual(
+    profile.get().places.map((x) => x.to),
+    ['S17'],
+  );
+  render(null, root);
+});
+
+test('an exact name is a code or a label first, then another code, then an alias that only one place has', () => {
+  const index = [
+    { code: 'FOOD', label: 'Frontier', stopCode: 'FOOD', kind: 'landmark', aliases: ['canteen'] },
+    { code: 'Frontier', label: 'Frontier Room', stopCode: 'BIZ2', kind: 'room', aliases: ['lt50', 'canteen'] },
+    { code: 'LT19', label: 'Lecture Theatre 19', stopCode: 'S17', kind: 'building', aliases: ['lecture theater 19', 'old-50'] },
+    { code: 'LT50', label: 'Lecture Theatre 50', stopCode: 'UTOWN', kind: 'building', aliases: ['utsrc-lt50'], codes: ['OLD-50'] },
+  ];
+  const found = (name) => placeNamed(index, name)?.code;
+  for (const [name, code] of [
+    ['frontier', 'FOOD'],
+    ['Lecture Theater 19', 'LT19'],
+    [' lt50 ', 'LT50'],
+    ['old-50', 'LT50'],
+    ['UTSRC-LT50', 'LT50'],
+    ['canteen', undefined],
+    ['lecture', undefined],
+    ['', undefined],
+  ])
+    assert.equal(found(name), code, name);
 });

@@ -1046,16 +1046,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             is Target.SavedPlace ->
                 places.find { it.key == to.key }?.let { store.noteDestination(Destinations.Dest(Destinations.placeId(it.key), it.label)) }
             is Target.Code ->
-                setAdded(Destinations.add(store.addedPlaces, Destinations.Dest(Destinations.stopId(to.code), to.label), places))
+                setAdded(
+                    Destinations.add(store.addedPlaces, Destinations.Dest(Destinations.stopId(to.code), to.label), places, otherCodes(to))
+                )
             null -> {}
         }
         goTo(target)
     }
 
     private fun savedAs(end: Target.End): Target.End {
-        val label = (end as? Target.Code)?.label ?: return end
-        return _state.value.places.find { it.label.equals(label, ignoreCase = true) }?.let { Target.SavedPlace(it.key) } ?: end
+        if (end !is Target.Code) return end
+        return Destinations.favourite(_state.value.places, end.label)?.let { Target.SavedPlace(it.key) } ?: end
     }
+
+    private fun otherCodes(end: Target.Code): List<String> =
+        _state.value.destinations.firstOrNull { it.code == end.code && it.codes.isNotEmpty() }?.codes.orEmpty()
 
     fun search(to: Target.End, from: Target.End?) = select(to.planned(from, _state.value.target.arriveByMs))
 

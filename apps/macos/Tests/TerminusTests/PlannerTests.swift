@@ -52,6 +52,32 @@ func theAutomaticStartIsReadLeniently(_ json: String, _ expected: String?) throw
     #expect(a.searchFrom == expected)
 }
 
+@MainActor @Test func aPlaceSavedUnderItsOtherCodeIsNotListedTwice() throws {
+    let app = AppModel(snapshot: true)
+    let before = app.added
+    defer { app.added = before }
+    let lt50 = #"[{"code":"LT50","label":"Lecture Theatre 50","stopCode":"UTOWN","kind":"building","codes":["UTSRC-LT50"]}]"#
+    app.destinations = try JSONDecoder().decode([Destination].self, from: Data(lt50.utf8))
+    let old = AppModel.AddedPlace(code: "UTSRC-LT50", label: "UTSRC-LT50")
+    let com3 = AppModel.AddedPlace(code: "COM3", label: "COM3")
+    app.places = []
+    app.added = [com3, old]
+    app.addPlace(code: "LT50", label: "LT50")
+    #expect(app.added.map(\.code) == ["LT50", "COM3"])
+    app.added = [com3, AppModel.AddedPlace(code: "LT50", label: "LT50"), old]
+    app.addPlace(code: "LT50", label: "LT50")
+    #expect(app.added.map(\.code) == ["COM3", "LT50"])
+    app.added = [com3, old]
+    app.addPlace(code: old.code, label: old.label)
+    #expect(app.added == [com3, old])
+    app.places = [Place(key: "lt", label: "utsrc-lt50")]
+    let rows = PlacePicker.choices("utsrc-lt50", end: .to, model: app).map(\.end)
+    #expect(rows == [.place(key: "lt"), .code("LT50", label: "LT50")])
+    app.go(to: .code("LT50", label: "LT50"))
+    #expect(app.target.trip?.to == .code("LT50", label: "LT50"))
+    #expect(app.added.map(\.code) == ["LT50", "COM3"])
+}
+
 @MainActor @Test func bothEndsOfferFavouritesAndOnlyTheStartIsAutomatic() throws {
     let app = AppModel(snapshot: true)
     app.places = [Place(key: "mrt", label: "KR MRT"), Place(key: "gym", label: "Gym")]

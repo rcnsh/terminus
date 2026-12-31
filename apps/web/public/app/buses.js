@@ -18,7 +18,7 @@ import { clock, dropTiming, endTiming, hour12, send, serverNow, signedOut, t } f
 import { campus, loadCampus, profile, reloadProfile, togglePin } from '/account/profile.js';
 import { SearchBox } from '/account/search-box.js';
 import { Band, Celestial, Horizon } from '/account/sky.js';
-import { busesTabIndex, groupKey, groupOf, grouped, results } from '/account/search.js';
+import { busesTabIndex, grouped, results } from '/account/search.js';
 import {
   NEXT,
   PUSHPIN,
@@ -816,12 +816,8 @@ function Results() {
   const c = useStore(campus);
   const open = useStore(route);
   const dests = useMemo(() => busesTabIndex(c), [c]);
-  const found = grouped(results(q, { source: () => dests }));
-  const groups = [];
-  for (const d of found) {
-    if (groups.at(-1)?.kind !== groupKey(d)) groups.push({ kind: groupKey(d), name: groupOf(d), rows: [] });
-    groups.at(-1).rows.push(d);
-  }
+  const found = results(q, { source: () => dests });
+  const groups = grouped(found);
   const chosenNow = (d) =>
     d.kind === 'service' ? open.kind === 'line' && open.svc === d.code : open.kind === 'stop' && open.code === d.code;
   const row = (d) => {

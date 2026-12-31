@@ -1,8 +1,10 @@
 package sh.rcn.terminus.phone
 
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,6 +101,26 @@ class PlannerTest {
         assertTrue(next.asks().isEmpty())
         next.says(card("next"))
         assertEquals(Target.Plan, state.target)
+    }
+
+    @Test
+    fun aPickedPlaceIsAskedForItselfNotForAFavouriteNamedAfterItsOtherCode() {
+        val campus = File(p.app.filesDir, "map/campus-en.json")
+        campus.parentFile!!.mkdirs()
+        campus.writeText(File("../../../fixtures/setup/campus-en.json").readText())
+        try {
+            p.vm.loadDestinations()
+            Net.settle()
+        } finally {
+            campus.delete()
+        }
+        assertEquals(listOf("UTSRC-LT50"), state.destinations.single { it.code == "LT50" }.codes)
+        val favourite = JSONObject().put("key", "lt").put("label", "UTSRC-LT50")
+        asked { p.vm.load(restart = true) }.says(card("next").put("places", JSONArray().put(favourite)))
+        assertEquals(listOf("UTSRC-LT50"), state.places.map { it.label })
+        val lt50 = Target.Code("LT50", "LT50")
+        assertEquals("LT50", asked { p.vm.search(lt50, null) }.asks()["to"])
+        assertEquals(lt50, state.target)
     }
 
     private fun FakeConn.refused(key: String?) {
