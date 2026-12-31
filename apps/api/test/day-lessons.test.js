@@ -224,6 +224,15 @@ test('an evening class with no stop is asked about past the usual hours, and ove
   assert.equal((await s.next(ON_CAMPUS)).dest.why, 'home', 'the way home after midnight comes first');
 });
 
+test('the way home says to ask again when an evening class with no stop is near enough to take the card', async () => {
+  const s = await student({ trips: [], unresolved: [{ ...SEMINAR, arriveByMin: 1200, endMin: 1320 }] }, at(THU, '18:10'));
+  const ON_CAMPUS = '?lat=1.303876&lon=103.774621&acc=10';
+  const home = await s.next(ON_CAMPUS);
+  assert.deepEqual([home.dest.why, home.refreshAt], ['home', '2026-08-27T10:30:00Z']);
+  s.to(Date.parse(home.refreshAt));
+  assert.equal((await s.next(ON_CAMPUS)).label, 'GEA1000 needs a stop');
+});
+
 test('a class under way keeps the card from the way home until it ends', async () => {
   const s = await student({ unresolved: [{ ...SEMINAR, arriveByMin: 990, endMin: 1110 }] }, at(THU, '18:05'));
   const ON_CAMPUS = '?lat=1.303876&lon=103.774621&acc=10';

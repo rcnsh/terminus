@@ -1820,7 +1820,7 @@ export function components(): Record<string, unknown> {
                 type: 'string',
                 format: 'date-time',
                 description:
-                  'Planned answers only: the next moment the plan changes by itself (a class starts or ends, the day starts or ends). Refresh then, and when `departsAt` passes.',
+                  'Planned answers only: the next moment the plan changes by itself (a class starts, ends or comes near, the day starts or ends). Refresh then, and when `departsAt` passes.',
               },
               timing: {
                 oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],

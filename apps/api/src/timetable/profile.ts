@@ -729,14 +729,14 @@ export function restSide(profile: Profile, nowMs: number): { side: 'before' | 'a
   return null;
 }
 
-export function planChangesAt(profile: Profile, nowMs: number, lesson?: Unresolved): number {
+export function planChangesAt(profile: Profile, nowMs: number, lessonMovesMin?: number): number {
   const t = sgt(nowMs);
   const midnight = nowMs - (t.minutes * 60_000 + (nowMs % 60_000));
   const today = classesOn(profile, nowMs);
   const start = Math.max(0, Math.min(profile.dayStartMin, ...today.map((x) => x.arriveByMin - MORNING_LEAD_MIN)));
   const end = dayEndMin(profile, nowMs);
   const marks = [start, end, ...today.flatMap((x) => [x.arriveByMin, x.arriveByMin + LATE_GRACE_MIN])];
-  if (lesson) marks.push(lessonEndMin(lesson));
+  if (lessonMovesMin !== undefined) marks.push(lessonMovesMin);
   const next = marks.filter((m) => m > t.minutes && m < 1440).sort((a, b) => a - b)[0];
   return midnight + (next ?? 1440) * 60_000;
 }
