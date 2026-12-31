@@ -36,7 +36,7 @@ import UIKit
     }
 
     private static func apply(_ a: NextAnswer?) async {
-        noteGone()
+        noteGone(plan: a)
         dropOrphanToken()
         await endFinished()
         let all = Activity<TripAttributes>.activities.map(\.id)
@@ -118,20 +118,24 @@ import UIKit
     private static var ending: Set<String> = []
 
     private static var running: [String: String] {
-        get { d.dictionary(forKey: "live.running") as? [String: String] ?? [:] }
-        set { d.set(newValue, forKey: "live.running") }
+        get { RunningTrips.load() }
+        set { RunningTrips.save(newValue) }
     }
 
-    nonisolated static func dismissed(running: [String: String], left: Set<String>, allowed: Bool) -> Set<String> {
-        allowed ? Set(running.filter { !left.contains($0.key) }.values) : []
+    nonisolated static func settle(gone: [String: String], plan: NextAnswer?) -> (dismissed: String?, unsettled: [String: String]) {
+        guard let plan else { return (nil, gone) }
+        return (plan.card?.tripId.flatMap { gone.values.contains($0) ? $0 : nil }, [:])
     }
 
-    private static func noteGone() {
+    private static func noteGone(plan: NextAnswer? = nil) {
         let all = Activity<TripAttributes>.activities
-        let gone = dismissed(running: running, left: Set(all.filter { $0.activityState != .dismissed }.map(\.id)), allowed: allowed)
-        running = Dictionary(all.filter { onScreen($0.activityState) && !ending.contains($0.id) }.map { ($0.id, shownTrip($0)) }) { $1 }
-        gone.forEach { EndedTrips.add($0) }
-        if !gone.isEmpty { Push.sync() }
+        let left = Set(all.filter { $0.activityState != .dismissed }.map(\.id))
+        let (dismissed, unsettled) = settle(gone: allowed ? running.filter { !left.contains($0.key) } : [:], plan: plan)
+        let shown = all.filter { onScreen($0.activityState) && !ending.contains($0.id) }.map { ($0.id, shownTrip($0)) }
+        running = unsettled.merging(shown) { $1 }
+        guard let dismissed else { return }
+        EndedTrips.add(dismissed)
+        Push.sync()
     }
 
     private static func follow(_ activity: Activity<TripAttributes>) async {
@@ -223,5 +227,35 @@ import UIKit
             }
         }
         Task { await serially { await endFinished() } }
+    }
+}
+
+struct AppRun: Equatable {
+    var build: String
+    var bootedAt: Double
+
+    static var current: AppRun {
+        var boot = timeval()
+        var size = MemoryLayout<timeval>.stride
+        sysctlbyname("kern.boottime", &boot, &size, nil, 0)
+        return AppRun(build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "", bootedAt: Double(boot.tv_sec))
+    }
+
+    func continues(_ earlier: AppRun) -> Bool { build == earlier.build && abs(bootedAt - earlier.bootedAt) < 60 }
+}
+
+enum RunningTrips {
+    static let keys = ["live.running", "live.runningBuild", "live.runningBoot"]
+
+    static func load(in run: AppRun = .current) -> [String: String] {
+        let d = Shared.defaults
+        guard let build = d.string(forKey: keys[1]), run.continues(AppRun(build: build, bootedAt: d.double(forKey: keys[2]))) else {
+            return [:]
+        }
+        return d.dictionary(forKey: keys[0]) as? [String: String] ?? [:]
+    }
+
+    static func save(_ running: [String: String], in run: AppRun = .current) {
+        for (key, value) in zip(keys, [running, run.build, run.bootedAt] as [Any]) { Shared.defaults.set(value, forKey: key) }
     }
 }

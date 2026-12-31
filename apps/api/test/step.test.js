@@ -361,15 +361,16 @@ test('a trip keeps its id through a changed bus and every phase, and the same cl
   assert.equal((await next(phone)).card.tripId, `2026-09-03/${FIRST}`);
 });
 
-test('a trip home across midnight keeps its id until the morning, and the next evening has another', async () => {
+test('a trip home across midnight keeps its id until the morning, planned or asked for, and the next evening has another', async () => {
   const { phone, next, clock } = await setup({ ...PROFILE, manual: [] });
   const ids = [];
   for (const at of ['2026-08-27T15:58:00Z', '2026-08-27T16:02:00Z', '2026-08-27T20:00:00Z', '2026-08-28T13:00:00Z']) {
     clock(Date.parse(at));
-    ids.push((await next(phone, '?lat=1.292&lon=103.772')).card.tripId);
+    const answers = [await next(phone, '?lat=1.292&lon=103.772'), await next(phone, '?lat=1.292&lon=103.772&place=_home')];
+    ids.push(answers.map((a) => a.card.tripId));
   }
-  const evening = '2026-08-27/home:evening';
-  assert.deepEqual(ids, [evening, evening, evening, '2026-08-28/home:evening']);
+  const evening = ['2026-08-27/home:evening', '2026-08-27/place:_home'];
+  assert.deepEqual(ids, [evening, evening, evening, ['2026-08-28/home:evening', '2026-08-28/place:_home']]);
 });
 
 test('with no class today, the evening trip home stays on the bus stepped to', async () => {

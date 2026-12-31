@@ -811,7 +811,8 @@ export async function planned(
       return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
     }
     const dest: Dest = { to: homeStop, label: m().home, why: 'home', from: prev?.to ?? null, fromVenue: prev?.venue || null };
-    return journey(dest, HOME_TRIP);
+    const { answer, trip } = await journey(dest, HOME_TRIP);
+    return { answer, trip: { ...trip, day: restDay(profile, nowMs) } };
   }
   if (placeKey || toRaw) {
     const target = placeKey ? (isHomeShortcut(ask) ? null : favourite(profile, placeKey)) : resolveTo(toRaw!);

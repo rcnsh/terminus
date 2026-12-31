@@ -701,7 +701,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       const live = typeof body?.live === 'boolean' ? body.live : null;
       const activity = typeof body?.activity === 'boolean' ? body.activity : null;
       const h12 = typeof body?.h12 === 'boolean' ? body.h12 : null;
-      const ended = Array.isArray(body?.ended) ? body.ended.filter(isTripId).slice(-MAX_DAY_TRIPS) : [];
+      const isToday = (id: string) => id.startsWith(`${sgtDate(nowMs)}/`);
+      const ended = Array.isArray(body?.ended) ? body.ended.filter(isTripId).filter(isToday).slice(-MAX_DAY_TRIPS) : [];
       if (ended.length) await updateTrip(env, session.user.id, { ended: { session: session.tokenHash, trips: ended } }, nowMs);
       if (t.kind === 'live') await setLiveToken(db, session.tokenHash, formatApnsToken(t));
       else if (t.kind === 'start') await setStartToken(db, session.tokenHash, formatApnsToken(t));

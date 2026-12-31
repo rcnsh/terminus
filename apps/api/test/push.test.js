@@ -1099,6 +1099,54 @@ test('what an iPhone ended is kept by session until midnight, and a malformed li
   assert.equal(stored(TRIPS).get('ended'), undefined);
 });
 
+test('a phone that registers again the next morning does not bring back the trips it ended the day before', async () => {
+  const { register, phone, card, end, TRIPS, clock } = await twoIphones();
+  await end();
+  clock(stored(TRIPS).get('deleteAt'));
+  await TRIPS.fireAlarms();
+  clock(at(9, 0) + 23 * 3_600_000);
+  await end();
+  assert.equal(stored(TRIPS)?.get('ended'), undefined);
+  const today = `${sgtDate(Date.now())}/5:600:UTOWN`;
+  await register(phone, { token: APNS, ended: [card.tripId, today] });
+  assert.deepEqual(Object.keys(stored(TRIPS).get('ended')), [today]);
+});
+
+test('no wake after midnight starts the evening trip home, so its id from the day before is not needed', async () => {
+  const { apple, call, cookie, phone, end, TRIPS, clock } = await twoIphones();
+  const friday = { day: 5, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000 @ UTown', venue: '' };
+  await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, manual: [...PROFILE.manual, friday] } });
+  const onCampus = async () => (await call('/api/me/next?lat=1.292&lon=103.772', { token: phone })).json();
+  clock(at(23, 50));
+  const evening = (await onCampus()).card.tripId;
+  assert.equal(evening, `${sgtDate(Date.now())}/home:evening`);
+  await end(evening);
+  const userId = stored(TRIPS).get('userId');
+  assert.ok(userId);
+  const wake = async () => {
+    stored(TRIPS).set('userId', userId);
+    stored(TRIPS).set('deleteAt', endOfDayMs(Date.now()));
+    stored(TRIPS).set('wakeAt', Date.now());
+    await TRIPS.instances.values().next().value.alarm();
+    assert.equal(stored(TRIPS).get('lastWake').at, Date.now(), 'it woke');
+  };
+  clock(stored(TRIPS).get('deleteAt'));
+  await TRIPS.fireAlarms();
+  apple.length = 0;
+  for (const minutes of [2, 30, 120, 300]) {
+    clock(at(24, minutes));
+    assert.equal((await onCampus()).card.tripId, evening);
+    await wake();
+    assert.equal(stored(TRIPS).get('pushed')?.key ?? null, null, 'the wake sees no trip');
+  }
+  assert.deepEqual(starts(apple), []);
+  for (let m = 9 * 60; m < 9 * 60 + 50 && !starts(apple).length; m += 5) {
+    clock(at(24, m));
+    await wake();
+  }
+  assert.equal(starts(apple).length, 2, 'the same wakes start the morning class on both');
+});
+
 test('a Live Activity ended on the phone no longer counts as running: its token goes when the phone says so', async () => {
   const { apple, wrap, extra } = await fakeApple();
   const { env, call, phone } = await setup({ push: false, wrap, extra });

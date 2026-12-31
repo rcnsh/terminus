@@ -1096,7 +1096,7 @@ export function paths(): Record<string, unknown> {
                 maxItems: 32,
                 items: { type: 'string', example: '2026-08-27/4:600:UTOWN' },
                 description:
-                  'With an `apns:` token: the `card.tripId` of each trip whose Live Activity was ended or dismissed on this iPhone. None is started by push for them on this iPhone. Kept until midnight.',
+                  'With an `apns:` token: the `card.tripId` of each trip whose Live Activity was ended or dismissed on this iPhone. None is started by push for them on this iPhone. Only today’s are kept, until midnight.',
               },
               subscription: {
                 type: 'object',

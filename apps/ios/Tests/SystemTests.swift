@@ -290,11 +290,29 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     #expect(!EndedTrips.has(today, now: kept.addingTimeInterval(24 * 3600)))
 }
 
-@Test func anActivityThatWentWithoutTheAppEndingItWasDismissed() {
-    let running = ["a": "today", "b": "tonight"]
-    #expect(LiveTrip.dismissed(running: running, left: ["a", "b", "c"], allowed: true) == [])
-    #expect(LiveTrip.dismissed(running: running, left: ["b"], allowed: true) == ["today"])
-    #expect(LiveTrip.dismissed(running: running, left: [], allowed: false) == [], "Live Activities turned off in the phone's settings")
+@Test func anActivityThatWentWasDismissedOnlyIfThePlanStillHasItsTrip() throws {
+    let plan = try answer("missed").0
+    let trip = try #require(plan.card?.tripId)
+    let waiting = LiveTrip.settle(gone: ["a": trip], plan: nil)
+    #expect(waiting.dismissed == nil, "no plan yet says whether the trip is still on")
+    #expect(waiting.unsettled == ["a": trip])
+    #expect(LiveTrip.settle(gone: ["a": trip], plan: plan).dismissed == trip)
+    let skipped = LiveTrip.settle(gone: ["a": "2026-08-27/4:555:UTOWN"], plan: plan)
+    #expect(skipped.dismissed == nil, "the plan has moved on, as after a skip on another device")
+    #expect(skipped.unsettled.isEmpty, "and the trip starts again if it is restored")
+    #expect(LiveTrip.settle(gone: [:], plan: plan).dismissed == nil)
+}
+
+@MainActor @Test func anAppUpdateOrARestartIsNoDismissal() {
+    let kept = RunningTrips.keys.map { ($0, Shared.defaults.object(forKey: $0)) }
+    defer { for (key, value) in kept { Shared.defaults.set(value, forKey: key) } }
+    let run = AppRun(build: "400", bootedAt: 1_788_000_000)
+    RunningTrips.save(["a": "today"], in: run)
+    #expect(RunningTrips.load(in: run) == ["a": "today"])
+    #expect(RunningTrips.load(in: AppRun(build: "400", bootedAt: 1_788_000_002)) == ["a": "today"], "the clock was corrected")
+    #expect(RunningTrips.load(in: AppRun(build: "401", bootedAt: run.bootedAt)) == [:], "iOS drops the activity when it updates the app")
+    #expect(RunningTrips.load(in: AppRun(build: "400", bootedAt: 1_788_003_600)) == [:], "the phone restarted")
+    #expect(AppRun.current.bootedAt > 0)
 }
 
 @Test func theActivityKeepsItsTripFromWaitingToRiding() throws {
