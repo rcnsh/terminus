@@ -13,6 +13,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
+import { accountNow, isAccountNow } from './active-account.js';
 import { api, clockIn, endHere, forgetAccountHere, holdAccount, locale, locationError, serverNow, t, unpair } from './dom.js';
 import { CONTACT_MAX, contactIn } from './preview.js';
 import {
@@ -686,9 +687,10 @@ const placeVenue = (e, u, to) => editVenue(e, u, pendingVenues, placeIn(u, to));
 const findPending = (doc, u) => pendingVenues(doc).find((v) => lessonKey(u) === lessonKey(v));
 export const isPending = (u) => Boolean(findPending(profile.get(), u));
 const placing = new Set();
-export const isPlacing = (u) => placing.has(lessonKey(u));
+const placingKey = (u) => `${accountNow()}:${lessonKey(u)}`;
+export const isPlacing = (u) => placing.has(placingKey(u));
 
-export function ChooseStopDialog({ lesson, onClose }) {
+export function ChooseStopDialog({ account, lesson, onClose }) {
   const dialog = useRef(null);
   const [to, setTo] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -704,10 +706,11 @@ export function ChooseStopDialog({ lesson, onClose }) {
   }, [error]);
   const save = async (e) => {
     e.preventDefault();
-    if (!to || isSaving) return;
+    if (!to || isSaving || !isAccountNow(account)) return;
     setIsSaving(true);
     setError('');
-    placing.add(lessonKey(lesson));
+    const key = placingKey(lesson);
+    placing.add(key);
     let isMissed = false;
     try {
       await saveNow((doc) => {
@@ -718,13 +721,13 @@ export function ChooseStopDialog({ lesson, onClose }) {
       if (isMissed) sayClassChanged();
       close();
     } catch (err) {
-      if (err.isMoved) return close();
+      if (err.isMoved) return;
       if (dialog.current?.open) {
         setError(notSavedText(err));
         setIsSaving(false);
       } else toast(notSavedText(err), { error: true });
     } finally {
-      placing.delete(lessonKey(lesson));
+      placing.delete(key);
     }
   };
   return html`

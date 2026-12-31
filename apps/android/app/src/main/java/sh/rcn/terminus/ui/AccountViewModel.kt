@@ -602,10 +602,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val row = _state.value.choosing?.takeUnless { it.saving }?.row ?: return
         _state.update { it.copy(choosing = Choosing(row, saving = true)) }
         placing += row
-        place(row, to)
+        val change: ProfileChange = { it.resolve(row, to) }
+        edit(change = change)
         viewModelScope.launch(account) {
             try {
-                saver.settled()
+                saver.settled(change)
             } finally {
                 placing -= row
             }

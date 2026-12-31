@@ -770,6 +770,7 @@ onAccountDropped(() => {
   places.set([]);
   unsavedAdded = null;
   added.set([]);
+  endChoosing(true);
 });
 
 async function outcomeOf(asked, one = null) {
@@ -872,28 +873,25 @@ async function chooseStop(lesson) {
   ]);
   if (!isAccountNow(account)) return;
   if (pages.isPlacing(lesson)) return toast(t('Saving…'));
-  if (pages.isPending(lesson)) return choosing.set({ lesson, Dialog: pages.ChooseStopDialog, opener });
+  if (pages.isPending(lesson)) return choosing.set({ account, lesson, Dialog: pages.ChooseStopDialog, opener });
   pages.sayClassChanged();
   refresh();
 }
 const asksForStop = () => Boolean(card.get().a?.card?.choose || day.get()?.items.some((x) => x.choose));
 saves.subscribe(() => nowShown() && asksForStop() && refresh());
 
+function endChoosing(isOver) {
+  if (!choosing.get()) return;
+  const { opener } = choosing.get();
+  choosing.set(null);
+  focusSoon(() => (!isOver && opener !== document.body && opener?.isConnected ? opener : document.getElementById('today-title')), {
+    preventScroll: isOver,
+  });
+}
+
 function Choosing() {
   const c = useStore(choosing);
-  return (
-    c &&
-    html`<${c.Dialog}
-      lesson=${c.lesson}
-      onClose=${(isSent) => {
-        choosing.set(null);
-        focusSoon(
-          () => (!isSent && c.opener !== document.body && c.opener?.isConnected ? c.opener : document.getElementById('today-title')),
-          { preventScroll: isSent },
-        );
-      }}
-    />`
-  );
+  return c && html`<${c.Dialog} account=${c.account} lesson=${c.lesson} onClose=${endChoosing} />`;
 }
 
 const views = {};

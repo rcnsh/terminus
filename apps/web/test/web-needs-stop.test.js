@@ -42,17 +42,31 @@ async function opened({ next = NEEDS, list = ALONE, saved = doc(), lang = 'en', 
   return { app, pressing };
 }
 
-async function pick(code) {
-  const select = dialog().querySelector('select');
-  select.value = code;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
-  await drawn();
-  dialog()
-    .querySelector('form')
-    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+async function moveTo(me, accountTag) {
+  me.accountTag = accountTag;
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'other' }));
   await settle(30);
   await drawn();
 }
+
+async function pick(code) {
+  choose(code);
+  await drawn();
+  submit();
+  await settle(30);
+  await drawn();
+}
+
+function choose(code) {
+  const select = dialog().querySelector('select');
+  select.value = code;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+const submit = () =>
+  dialog()
+    .querySelector('form')
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
 test('the card says which class needs a stop and when, in either language, and Today has its row', async () => {
   await opened();
@@ -153,10 +167,7 @@ for (const isClosed of [true, false])
     await pick('CLB');
     if (isClosed) dialog().querySelector('.confirm-actions .ghost').click();
     const [put] = profileAsks(app, 'PUT');
-    me.accountTag = 'tag-b';
-    dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'other' }));
-    await settle(30);
-    await drawn();
+    await moveTo(me, 'tag-b');
     assert.notEqual(app.next().at(-1).done, true, 'the other account is asked about');
     await put.answer(put.body, { headers: { etag: '"2"' } });
     await settle(30);
@@ -164,6 +175,50 @@ for (const isClosed of [true, false])
     assert.equal(dialog(), null);
     assert.doesNotMatch(document.body.textContent, /Not saved/);
   });
+
+test('a dialog left open goes when the page moves to another account, and Done as it moves sets no stop there', async () => {
+  const me = { ...ME };
+  const { app, pressing } = await opened({ me });
+  await pressing($('#tab-now .choose-stop'));
+  choose('CLB');
+  await drawn();
+  const { onAccountDropped } = await app.load('account/active-account.js');
+  const { startProfile } = await app.load('account/profile.js');
+  let wasOpen = false;
+  onAccountDropped(() => {
+    if (wasOpen) return;
+    wasOpen = Boolean(dialog());
+    startProfile(doc(), '"1"');
+    submit();
+  });
+  await moveTo(me, 'tag-b');
+  assert.ok(wasOpen, 'Done was pressed before the page was drawn again');
+  assert.equal(dialog(), null);
+  assert.deepEqual(profileAsks(app, 'PUT'), []);
+  assert.doesNotMatch(document.body.textContent, /Not saved|another device/);
+});
+
+test('a stop still being saved for one account can be chosen on the next, and stays on its way there', async () => {
+  const me = { ...ME };
+  const { app, pressing } = await opened({ me });
+  await pressing($('#tab-now .choose-stop'));
+  await pick('CLB');
+  const [first] = profileAsks(app, 'PUT');
+  await moveTo(me, 'tag-b');
+  await app.day().at(-1).answer(ALONE);
+  await app.next().at(-1).answer(NEEDS);
+  await pressing($('#tab-now .choose-stop'));
+  assert.ok(dialog());
+  await pick('CLB');
+  assert.equal(profileAsks(app, 'PUT').length, 2);
+  dialog().querySelector('.confirm-actions .ghost').click();
+  await drawn();
+  await first.answer(first.body, { headers: { etag: '"2"' } });
+  await settle(30);
+  await pressing($('#tab-now .choose-stop'));
+  assert.equal(dialog(), null);
+  assert.equal($('.toast').textContent, 'Saving…');
+});
 
 test('each of two stops being saved is still on its way when pressed again', async () => {
   const second = {

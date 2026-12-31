@@ -182,6 +182,33 @@ class ChooseStopTest {
     }
 
     @Test
+    fun aStopThatWasNotSavedCanBeChosenAgainWhileAnotherIsStillSaving() = phone {
+        opens(profile(row("GEA1000"), row("HSI1000")))
+        for (module in listOf("GEA1000", "HSI1000")) {
+            vm.chooseStop(lesson.copy(module = module))
+            Net.settle()
+            vm.placeChosen("CLB")
+            vm.closeChoice()
+            Net.settle()
+        }
+        answers("PUT", Reply(0, "", lost = true))
+        answers("GET", Reply(0, "", lost = true))
+        assertEquals(SaveNote.NotSaved(L.s(R.string.not_saved, L.s(R.string.cant_reach))), state.saveNote)
+        vm.chooseStop(lesson)
+        Net.settle()
+        assertEquals("GEA1000", state.choosing?.row?.module)
+        assertFalse(state.choosing!!.saving)
+        vm.chooseStop(lesson.copy(module = "HSI1000"))
+        Net.settle()
+        assertTrue("the other is still on its way", state.choosing!!.saving)
+        vm.chooseStop(lesson)
+        Net.settle()
+        gives("PUT", asked("PUT").single().body.toString())
+        assertEquals("GEA1000", state.choosing?.row?.module)
+        assertFalse(state.choosing!!.saving)
+    }
+
+    @Test
     fun aClassMovedElsewhereAfterTheSheetClosedIsSaid() = phone {
         opens(profile(row("GEA1000")))
         vm.placeChosen("CLB")
