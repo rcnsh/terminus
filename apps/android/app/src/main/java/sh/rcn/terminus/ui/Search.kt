@@ -127,6 +127,7 @@ private fun SearchField(
             "landmark" to stringResource(R.string.group_places),
             "building" to stringResource(R.string.group_buildings),
             "room" to stringResource(R.string.group_rooms),
+            "places" to stringResource(R.string.group_mixed_places),
         )
     Column {
         if (saved.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
@@ -147,26 +148,24 @@ private fun SearchField(
                 modifier = Modifier.padding(vertical = 12.dp),
             )
         }
-        var group: String? = null
-        for (d in matches) {
-            if (d.kind != group) {
-                group = d.kind
-                GroupHeading(groups[d.kind].orEmpty())
+        for ((heading, rows) in matches) {
+            GroupHeading(groups[heading].orEmpty())
+            for (d in rows) {
+                val meta =
+                    when (d.kind) {
+                        "stop" -> L.s(R.string.bus_stop)
+                        "landmark" ->
+                            listOfNotNull(d.detail, L.s(R.string.stop_suffix, d.stops.joinToString(L.s(R.string.or_list)) { stopName(it) }))
+                                .joinToString(" · ")
+                        else ->
+                            buildString {
+                                if (d.label != d.code) append("${d.code} · ")
+                                append(L.s(R.string.stop_suffix, stopName(d.stopCode)))
+                                d.walkM?.let { append(L.s(R.string.min_walk_comma, maxOf(1, Math.round(it / walkSpeed / 60).toInt()))) }
+                            }
+                    }
+                Result(d.label, meta) { onPick(Target.Code(d.code, if (d.kind == "stop" || d.kind == "landmark") d.label else d.code)) }
             }
-            val meta =
-                when (d.kind) {
-                    "stop" -> L.s(R.string.bus_stop)
-                    "landmark" ->
-                        listOfNotNull(d.detail, L.s(R.string.stop_suffix, d.stops.joinToString(L.s(R.string.or_list)) { stopName(it) }))
-                            .joinToString(" · ")
-                    else ->
-                        buildString {
-                            if (d.label != d.code) append("${d.code} · ")
-                            append(L.s(R.string.stop_suffix, stopName(d.stopCode)))
-                            d.walkM?.let { append(L.s(R.string.min_walk_comma, maxOf(1, Math.round(it / walkSpeed / 60).toInt()))) }
-                        }
-                }
-            Result(d.label, meta) { onPick(Target.Code(d.code, if (d.kind == "stop" || d.kind == "landmark") d.label else d.code)) }
         }
     }
 }

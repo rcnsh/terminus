@@ -8,6 +8,7 @@ const { busesTabIndex, grouped, rank, results, samePlace, score } = await web('a
 
 const FIXTURE = JSON.parse(fs.readFileSync(new URL('../../../fixtures/search.json', import.meta.url), 'utf8'));
 const ids = (list) => list.map((d) => `${d.kind}:${d.code}`);
+const rows = (groups) => groups.flatMap((g) => g.rows);
 
 const LT27 = { code: 'LT27', label: 'Lecture Theatre 27', stopCode: 'LT27', kind: 'building', walkM: 40 };
 
@@ -28,7 +29,7 @@ test('the box lists each kind once: groups in the order of their best result, ra
   ];
   const ranked = rank(index, 'com');
   assert.deepEqual(ids(ranked), ['stop:COM3', 'building:COM1', 'building:COM2', 'stop:OPP-COM']);
-  assert.deepEqual(ids(grouped(ranked)), ['stop:COM3', 'stop:OPP-COM', 'building:COM1', 'building:COM2']);
+  assert.deepEqual(ids(rows(grouped(ranked))), ['stop:COM3', 'stop:OPP-COM', 'building:COM1', 'building:COM2']);
   const mixed = [
     { kind: 'building', code: 'A' },
     { kind: 'stop', code: 'B' },
@@ -37,9 +38,9 @@ test('the box lists each kind once: groups in the order of their best result, ra
     { kind: 'cafe', code: 'E' },
     { kind: 'toString', code: 'F' },
   ];
-  assert.deepEqual(ids(grouped(mixed)), ['building:A', 'building:D', 'stop:B', 'shop:C', 'cafe:E', 'toString:F']);
+  assert.deepEqual(ids(rows(grouped(mixed))), ['building:A', 'building:D', 'stop:B', 'shop:C', 'cafe:E', 'toString:F']);
   const pinned = [{ code: 'T1', label: 'COM2 (CS2030)', stopCode: 'COM3', kind: 'timetable' }];
-  const got = ids(grouped(results('com', { source: () => index, suggestions: () => [], pinned: () => pinned })));
+  const got = ids(rows(grouped(results('com', { source: () => index, suggestions: () => [], pinned: () => pinned }))));
   assert.deepEqual(got, ['timetable:T1', 'stop:COM3', 'stop:OPP-COM', 'building:COM1', 'building:COM2']);
 });
 
@@ -67,6 +68,24 @@ test('fixtures/search.json: destinations, ranked as the fixture says', () => {
     assert.ok(got.length <= limit, `"${q}": at most ${limit}`);
     assert.deepEqual(got, expect, `"${q}"`);
   }
+});
+
+test('fixtures/search.json: the headings over the results, and what each is called', () => {
+  const { queries } = FIXTURE.headings;
+  assert.ok(queries.length > 5);
+  for (const { q, expect } of queries) {
+    const got = grouped(rank(FIXTURE.destinations.index, q));
+    assert.deepEqual(
+      got.map((g) => [g.kind, ids(g.rows)]),
+      expect,
+      `"${q}"`,
+    );
+  }
+  const names = (...kinds) => grouped(kinds.map((kind, i) => ({ kind, code: String(i) }))).map((g) => g.name);
+  assert.deepEqual(names('building', 'stop', 'room'), ['Places', 'Stops']);
+  assert.deepEqual(names('building', 'building', 'room', 'room'), ['Buildings', 'Rooms']);
+  assert.deepEqual(names('building', 'building', 'building'), ['Buildings']);
+  assert.deepEqual(names('landmark', 'service', 'shop'), ['Food & places', 'Services', 'Other places']);
 });
 
 test('fixtures/search.json: the Buses tab, its index from /campus and its results', () => {

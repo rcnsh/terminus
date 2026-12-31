@@ -112,24 +112,24 @@ struct NowSearch: View {
             Text(L("No stop, building or room by that name")).foregroundStyle(inks.muted).padding(.vertical, 12)
         }
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(matches.enumerated()), id: \.element.kindCode) { i, d in
-                if i == 0 || matches[i - 1].kind != d.kind {
-                    SectionLabel(group(d.kind), color: inks.muted).padding(.top, 14).padding(.bottom, 4)
-                }
-                Button {
-                    pick(d)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(d.label)
-                        Text(meta(d)).font(.footnote).foregroundStyle(inks.muted)
+            ForEach(SearchRank.headed(matches, kind: \.kind), id: \.heading) { section in
+                SectionLabel(group(section.heading), color: inks.muted).padding(.top, 14).padding(.bottom, 4)
+                ForEach(section.rows, id: \.kindCode) { d in
+                    Button {
+                        pick(d)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(d.label)
+                            Text(meta(d)).font(.footnote).foregroundStyle(inks.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("result.\(d.kindCode)")
+                    Rectangle().fill(inks.line).frame(height: 1)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("result.\(d.kindCode)")
-                Rectangle().fill(inks.line).frame(height: 1)
             }
         }
     }
@@ -158,6 +158,7 @@ struct NowSearch: View {
         case "stop": L("Stops")
         case "landmark": L("Food & places")
         case "building": L("Buildings")
+        case "places": L("Places")
         default: L("Rooms")
         }
     }
