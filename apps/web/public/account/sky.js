@@ -270,7 +270,7 @@ function useSkyEnd(on) {
     place();
     const seen = new ResizeObserver(place);
     const watch = () => {
-      for (const el of els) for (const x of [el, ...above(el)]) seen.observe(x);
+      for (const el of els) for (const x of [el, ...above(el)]) seen.observe(x, { box: 'border-box' });
     };
     watch();
     seen.observe(body);
