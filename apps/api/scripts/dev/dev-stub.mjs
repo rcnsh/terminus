@@ -25,6 +25,7 @@ if (Number.isNaN(skipMs)) throw new Error('STUB_NOW must be an ISO time, such as
 const stubNow = () => (frozenAt ?? realNow()) + skipMs;
 const DEMO_ADMIN = process.env.STUB_ADMIN !== 'empty';
 let running = (_svc) => true;
+let labDay = 'Monday';
 
 const graph = (await import('../../data/stops.json', { with: { type: 'json' } })).default;
 const servingStop = new Map();
@@ -128,11 +129,18 @@ async function feed(input, init = {}) {
       weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
     });
     const timetable = [
-      lesson('Laboratory', 'Monday', '1000', 'COM3-0120'),
+      lesson('Laboratory', labDay, '1000', 'COM3-0120'),
       lesson('Tutorial', 'Tuesday', '1400', 'E-Learn_C'),
       lesson('Lecture', 'Wednesday', '0900', mod[1].startsWith('GMS') ? 'DUKE-04-18' : 'LT19'),
       { ...lesson('Seminar-Style Module Class', 'Thursday', '1100', 'E-Hybrid_B'), weeks: [3, 4, 5] },
     ];
+    if (mod[1] === 'BIG1000')
+      timetable.push(
+        ...Array.from({ length: 120 }, (_, i) => ({
+          ...lesson('Workshop', 'Friday', String(800 + Math.floor(i / 12) * 100 + (i % 12) * 5).padStart(4, '0'), 'LT19'),
+          weeks: [1 + (i % 13)],
+        })),
+      );
     return Response.json({ semesterData: [1, 2, 3, 4].map((semester) => ({ semester, timetable })) });
   }
   const res = await realFetch(input, init);
@@ -356,6 +364,7 @@ async function serve(req, res) {
   if (req.method === 'POST' && req.url === '/__stub/reset') {
     skipMs = process.env.STUB_NOW ? Date.parse(process.env.STUB_NOW) - realNow() : 0;
     frozenAt = null;
+    labDay = 'Monday';
     realHours(process.env.STUB_HOURS === 'real');
     forgetFeeds();
     await seedCodes(db, rider(), stubNow());
@@ -369,6 +378,10 @@ async function serve(req, res) {
       .prepare("UPDATE profiles SET json = json_set(json, '$.manual', json(?)) WHERE user_id LIKE 'stub-%'")
       .run(JSON.stringify(saved.manual));
     return say(200, `class at ${saved.manual[0].arriveByMin} min past midnight\n`);
+  }
+  if (req.method === 'POST' && stubUrl.pathname === '/__stub/nusmods') {
+    labDay = stubUrl.searchParams.get('moved') === '1' ? 'Friday' : 'Monday';
+    return say(200, `labs on ${labDay}\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/skip')) {
     const min = Number(new URL(req.url, 'http://x').searchParams.get('min') ?? 0);

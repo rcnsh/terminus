@@ -1,6 +1,6 @@
 import { MODULE_CODE, outsideNetwork, type ImportResult, type TimetableClass, type Unresolved, venueToStop } from './nusmods.ts';
 import { sgt } from '../config.ts';
-import { cutText, wholeText } from '../text.ts';
+import { cutText, oneLine, wholeText } from '../text.ts';
 import type { Timing } from '../types.ts';
 import type { DayRecord } from '../answer/trip.ts';
 import type { Upcoming } from '../answer/card.ts';
@@ -39,7 +39,7 @@ export interface Home {
   residence: string | null;
 }
 
-type VenueChoice = Unresolved & { skipped?: true };
+export type VenueChoice = Unresolved & { skipped?: true };
 
 export interface Profile {
   home: Home | null;
@@ -133,9 +133,6 @@ type Result = { ok: true; profile: Profile } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
-// oxlint-disable-next-line no-control-regex
-const GAPS = /[\s\x00-\x1f\x7f]+/g;
-const oneLine = (v: string): string => wholeText(v).replace(GAPS, ' ').trim();
 export const nameOr = (v: unknown, max: number, fallback: string): string =>
   (typeof v === 'string' && oneLine(cutText(v, max))) || fallback;
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && oneLine(v).length > 0;
@@ -477,12 +474,13 @@ export function rememberStops(next: Profile, saved: Profile) {
   }
 }
 
-export function importedLessons(profile: Profile, result: ImportResult) {
-  const { term } = result;
-  const sameTerm = profile.term?.acadYear === term.acadYear && profile.term.semester === term.semester;
+export const isForTerm = (profile: Profile, term: Term): boolean =>
+  profile.term?.acadYear === term.acadYear && profile.term.semester === term.semester;
+
+export function importedLessons(profile: Profile, result: Pick<ImportResult, 'trips' | 'unresolved' | 'term'>) {
   const mapped = result.trips.map(lessonOf);
   const listed = [...mapped, ...result.unresolved];
-  const prior = sameTerm ? [...profile.trips, ...profile.unresolved] : [];
+  const prior = isForTerm(profile, result.term) ? [...profile.trips, ...profile.unresolved] : [];
   const { manual, aligned } = alignEndTimes(profile.manual, prior, listed);
   const previous = aligned.filter((c) => 'to' in c);
   const skipped = new Set(aligned.filter((c): c is VenueChoice => 'module' in c && !!c.skipped).map(lessonKey));

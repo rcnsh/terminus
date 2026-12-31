@@ -3,7 +3,7 @@ import roomsJson from '../../data/rooms.json' with { type: 'json' };
 import { type LessonWeeks, type Term, termsForImport } from './calendar.ts';
 import { LABEL_MAX } from '../config.ts';
 import { m } from '../i18n.ts';
-import { cutText } from '../text.ts';
+import { cutText, oneLine } from '../text.ts';
 import { called, timed } from '../timing.ts';
 
 type VenueEntry = { stop: string; m: number; lat?: number; lon?: number; stops?: Record<string, number> };
@@ -41,6 +41,7 @@ export interface Selection {
 export interface ShareUrl {
   semester: number;
   selections: Selection[];
+  unread: string[];
 }
 
 export function parseShareUrl(input: string): ShareUrl {
@@ -51,11 +52,15 @@ export function parseShareUrl(input: string): ShareUrl {
   const semester = semMatch?.[1] ? Number(semMatch[1]) : semMatch?.[2] ? 2 + semMatch[2].length : 1;
 
   const selections: Selection[] = [];
+  const unread: string[] = [];
   for (const [module, value] of url.searchParams) {
     if (module === 'hidden' || module === 'ta' || !value) continue;
     for (const pair of value.split(',')) {
       const [short, classNo] = pair.split(':');
-      if (!short || !classNo) continue;
+      if (!short || !classNo) {
+        if (pair && MODULE_CODE.test(module.toUpperCase())) unread.push(classNamed(module, pair));
+        continue;
+      }
       selections.push({
         module,
         lessonType: LESSON_TYPES[short.toUpperCase()] ?? short,
@@ -63,8 +68,13 @@ export function parseShareUrl(input: string): ShareUrl {
       });
     }
   }
-  return { semester, selections };
+  return { semester, selections, unread };
 }
+
+const shortType = (lessonType: string): string =>
+  Object.keys(LESSON_TYPES).find((short) => LESSON_TYPES[short] === lessonType) ?? lessonType;
+
+const classNamed = (module: string, ...rest: string[]): string => oneLine(cutText([module.toUpperCase(), ...rest].join(' '), LABEL_MAX));
 
 const nusmodsYear = (t: Term): string => t.acadYear.replace('/', '-');
 
@@ -150,6 +160,7 @@ export interface ImportResult {
   unresolved: Unresolved[];
   term: Term;
   missing: string[];
+  notFound: string[];
   failed: string[];
   online: number;
   outsideNetwork: number;
@@ -214,6 +225,7 @@ export async function resolveTrips(
   const trips: TimetableClass[] = [];
   const unresolved: ImportResult['unresolved'] = [];
   const missing: string[] = [];
+  const notFound = [...share.unread];
   const failed: string[] = [];
   let online = 0;
   let outside = 0;
@@ -225,9 +237,15 @@ export async function resolveTrips(
     const sels = share.selections.filter((s) => s.module.toUpperCase() === module);
     for (const sel of sels) {
       const rows = f.timetable.filter((r) => r.lessonType === sel.lessonType && r.classNo === sel.classNo);
+      const named = classNamed(module, shortType(sel.lessonType), sel.classNo);
+      if (!rows.length) notFound.push(named);
       for (const r of rows) {
         const day = DAYS.indexOf(r.day);
-        if (day < 0) continue;
+        const start = /^\d{4}$/.test(r.startTime) ? hhmm(r.startTime) : 1440;
+        if (day < 0 || start >= 1440) {
+          notFound.push(named);
+          continue;
+        }
         const venue = (r.venue ?? '').trim();
         if (!venue || ONLINE_VENUE.test(venue.toUpperCase())) {
           online++;
@@ -237,7 +255,6 @@ export async function resolveTrips(
           outside++;
           continue;
         }
-        const start = hhmm(r.startTime);
         const end = r.endTime ? { endMin: hhmm(r.endTime) } : {};
         const resolved = HYBRID_VENUE.test(venue) ? null : venueToStop(venue);
         if (!resolved || resolved.m > OFF_CAMPUS_M) {
@@ -266,7 +283,7 @@ export async function resolveTrips(
   });
 
   trips.sort((a, b) => a.day - b.day || a.arriveByMin - b.arriveByMin || a.to.localeCompare(b.to));
-  return { trips, unresolved, term, missing, failed, online, outsideNetwork: outside };
+  return { trips, unresolved, term, missing, notFound, failed, online, outsideNetwork: outside };
 }
 
 export class ImportInputError extends Error {}

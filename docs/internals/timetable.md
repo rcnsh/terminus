@@ -43,7 +43,7 @@ A failed fetch returns 502. If there are neither resolved trips nor
 unresolved venues, the import returns 422 without saving. Missing
 modules alone need not prevent a save. Even a list of only unresolved
 venues can replace the imported trips with an empty list. Check
-[the save path](../../apps/api/src/accounts/me.ts) as well as
+[the save path](../../apps/api/src/accounts/importing.ts) as well as
 [import tests](../../apps/api/test/nusmods.test.js) before
 changing the interpretation of a link.
 
