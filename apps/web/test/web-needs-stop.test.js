@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, NINE, PROFILE, cardText, drawn, openApp, setNow } from './_app.mjs';
+import { $, CARD, ME, NINE, PROFILE, cardText, drawn, openApp, setNow } from './_app.mjs';
 import { CAMPUS } from './_campus.mjs';
 import { settle } from './_dom.mjs';
 import { refreshed } from './_world.mjs';
@@ -24,9 +24,9 @@ const click = async (button) => {
 };
 const profileAsks = (app, method) => app.asked.filter((x) => x.path === '/api/me/profile' && x.method === method);
 
-async function opened({ next = NEEDS, list = ALONE, saved = doc(), lang = 'en' } = {}) {
+async function opened({ next = NEEDS, list = ALONE, saved = doc(), lang = 'en', me = ME } = {}) {
   setNow(NINE);
-  const app = await openApp({ held: ['/api/me/profile'], lang });
+  const app = await openApp({ held: ['/api/me/profile'], lang, me });
   await app.day()[0].answer(list);
   await app.next()[0].answer(next);
   const pressing = async (button) => {
@@ -113,7 +113,10 @@ test('a choice that could not be saved says so in the dialog and keeps it open',
   await settle(30);
   assert.equal(dialog().querySelector('[role="alert"]').textContent, 'Not saved. Busy.');
   assert.equal(dialog().querySelector('select').value, 'CLB');
-  assert.equal(dialog().querySelector('[type="submit"]').disabled, false);
+  const done = dialog().querySelector('[type="submit"]');
+  assert.equal(done.disabled, false);
+  assert.equal(document.activeElement, done, 'ready to try again');
+  assert.equal(document.getElementById(done.getAttribute('aria-describedby')).textContent, 'Not saved. Busy.');
   assert.match(cardText(), /needs a stop/);
 });
 
@@ -141,6 +144,58 @@ for (const [how, close] of [
     await pressing($('#tab-now .choose-stop'));
     assert.ok(dialog(), 'it can be chosen again');
   });
+
+for (const isClosed of [true, false])
+  test(`a stop saved as the page moves to another account is not called unsaved${isClosed ? '' : ', and its dialog goes'}`, async () => {
+    const me = { ...ME };
+    const { app, pressing } = await opened({ me });
+    await pressing($('#tab-now .choose-stop'));
+    await pick('CLB');
+    if (isClosed) dialog().querySelector('.confirm-actions .ghost').click();
+    const [put] = profileAsks(app, 'PUT');
+    me.accountTag = 'tag-b';
+    dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'other' }));
+    await settle(30);
+    await drawn();
+    assert.notEqual(app.next().at(-1).done, true, 'the other account is asked about');
+    await put.answer(put.body, { headers: { etag: '"2"' } });
+    await settle(30);
+    await drawn();
+    assert.equal(dialog(), null);
+    assert.doesNotMatch(document.body.textContent, /Not saved/);
+  });
+
+test('each of two stops being saved is still on its way when pressed again', async () => {
+  const second = {
+    ...LESSON,
+    key: 'second',
+    title: 'GEA1000',
+    choose: { ...LESSON.choose, lesson: { ...LESSON.choose.lesson, module: 'GEA1000' } },
+  };
+  const { app, pressing } = await opened({
+    list: { ...LIST, items: [LESSON, second] },
+    saved: doc([HYBRID, { ...HYBRID, module: 'GEA1000' }]),
+  });
+  const press = async (title) => {
+    await pressing($(`#tab-now .choose-today[aria-label="Choose a stop, ${title}"]`));
+    return [dialog(), $('.toast')?.textContent];
+  };
+  const place = async (title) => {
+    await press(title);
+    await pick('CLB');
+    dialog().querySelector('.confirm-actions .ghost').click();
+    await drawn();
+  };
+  await place('HSI1000');
+  await place('GEA1000');
+  assert.deepEqual(await press('HSI1000'), [null, 'Saving…']);
+  const [put] = profileAsks(app, 'PUT');
+  await put.answer(put.body, { headers: { etag: '"2"' } });
+  await settle(30);
+  await drawn();
+  assert.equal(profileAsks(app, 'PUT').length, 2);
+  assert.deepEqual(await press('GEA1000'), [null, 'Saving…']);
+});
 
 test('a class placed on another device meanwhile opens nothing and asks for the new day', async () => {
   const { app, pressing } = await opened({ saved: doc([OTHER]) });

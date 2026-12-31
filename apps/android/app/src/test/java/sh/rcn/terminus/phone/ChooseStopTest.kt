@@ -161,6 +161,27 @@ class ChooseStopTest {
     }
 
     @Test
+    fun eachOfTwoStopsBeingSavedIsStillOnItsWay() = phone {
+        opens(profile(row("GEA1000"), row("HSI1000")))
+        for (module in listOf("GEA1000", "HSI1000")) {
+            vm.chooseStop(lesson.copy(module = module))
+            Net.settle()
+            vm.placeChosen("CLB")
+            vm.closeChoice()
+            Net.settle()
+        }
+        for (module in listOf("GEA1000", "HSI1000")) {
+            vm.chooseStop(lesson.copy(module = module))
+            Net.settle()
+            assertEquals(module, state.choosing?.row?.module)
+            assertTrue(state.choosing!!.saving)
+        }
+        repeat(2) { gives("PUT", asked("PUT").single().body.toString()) }
+        assertNull(state.choosing)
+        assertNull(state.saveNote)
+    }
+
+    @Test
     fun aClassMovedElsewhereAfterTheSheetClosedIsSaid() = phone {
         opens(profile(row("GEA1000")))
         vm.placeChosen("CLB")

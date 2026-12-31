@@ -471,7 +471,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                                 unplacedSaved = if (save.doc.unplaced != before?.unplaced) it.unplacedSaved + 1 else it.unplacedSaved,
                             )
                         }
-                        if (save.missed && placing != null) notes.refused(L.s(R.string.class_changed_elsewhere))
+                        if (save.missed && placing.isNotEmpty()) notes.refused(L.s(R.string.class_changed_elsewhere))
                         if (save.placesFull) notes.refused(L.s(R.string.not_saved, L.s(R.string.map_places_full)))
                     }
 
@@ -568,7 +568,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun place(u: sh.rcn.terminus.Unplaced, to: String) = edit { it.resolve(u, to) }
 
     private var unplacedTaken = 0
-    private var placing: Unplaced? = null
+    private val placing = mutableSetOf<Unplaced>()
 
     fun takeUnplacedSaved(): Boolean {
         val now = _state.value.unplacedSaved
@@ -580,7 +580,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseStop(lesson: Lesson) {
         val token = store.token ?: return
         placing
-            ?.takeIf { it.lesson == lesson }
+            .firstOrNull { it.lesson == lesson }
             ?.let { row ->
                 return _state.update { it.copy(choosing = Choosing(row, saving = true)) }
             }
@@ -601,13 +601,13 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun placeChosen(to: String) {
         val row = _state.value.choosing?.takeUnless { it.saving }?.row ?: return
         _state.update { it.copy(choosing = Choosing(row, saving = true)) }
-        placing = row
+        placing += row
         place(row, to)
         viewModelScope.launch(account) {
             try {
                 saver.settled()
             } finally {
-                placing = null
+                placing -= row
             }
             _state.update {
                 val why = (it.saveNote as? SaveNote.NotSaved)?.why?.takeIf { _ -> row in it.unplaced }

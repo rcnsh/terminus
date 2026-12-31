@@ -685,8 +685,8 @@ const placeVenue = (e, u, to) => editVenue(e, u, pendingVenues, placeIn(u, to));
 
 const findPending = (doc, u) => pendingVenues(doc).find((v) => lessonKey(u) === lessonKey(v));
 export const isPending = (u) => Boolean(findPending(profile.get(), u));
-let placing = null;
-export const isPlacing = (u) => placing === lessonKey(u);
+const placing = new Set();
+export const isPlacing = (u) => placing.has(lessonKey(u));
 
 export function ChooseStopDialog({ lesson, onClose }) {
   const dialog = useRef(null);
@@ -699,12 +699,15 @@ export function ChooseStopDialog({ lesson, onClose }) {
     addEventListener('hashchange', close);
     return () => removeEventListener('hashchange', close);
   }, []);
+  useLayoutEffect(() => {
+    if (error && !dialog.current.contains(document.activeElement)) dialog.current.querySelector('[type="submit"]').focus();
+  }, [error]);
   const save = async (e) => {
     e.preventDefault();
     if (!to || isSaving) return;
     setIsSaving(true);
     setError('');
-    placing = lessonKey(lesson);
+    placing.add(lessonKey(lesson));
     let isMissed = false;
     try {
       await saveNow((doc) => {
@@ -715,12 +718,13 @@ export function ChooseStopDialog({ lesson, onClose }) {
       if (isMissed) sayClassChanged();
       close();
     } catch (err) {
+      if (err.isMoved) return close();
       if (dialog.current?.open) {
         setError(notSavedText(err));
         setIsSaving(false);
-      } else if (!err.isOtherAccount) toast(notSavedText(err), { error: true });
+      } else toast(notSavedText(err), { error: true });
     } finally {
-      placing = null;
+      placing.delete(lessonKey(lesson));
     }
   };
   return html`
@@ -729,10 +733,10 @@ export function ChooseStopDialog({ lesson, onClose }) {
         <h2 id="choose-title">${`${lesson.module} @ ${lesson.venue}`}</h2>
         <p id="choose-when">${`${FULL_DAYS[lesson.day]} ${lesson.endMin ? clockSpan(lesson.arriveByMin, lesson.endMin) : clockMin(lesson.arriveByMin)}`}</p>
         <${StopSelect} value=${to} blank=${t('Choose a stop')} aria-label=${t('Stop for {0}', lesson.module)} disabled=${isSaving} onChange=${setTo} />
-        ${error && html`<p class="form-error" role="alert">${error}</p>`}
+        ${error && html`<p id="choose-error" class="form-error" role="alert">${error}</p>`}
         <div class="confirm-actions">
           <button type="button" class="btn ghost" onClick=${close}>${isSaving ? t('Close') : t('Cancel')}</button>
-          <button type="submit" class="btn accent" disabled=${!to || isSaving}>${isSaving ? t('Saving…') : t('Done')}</button>
+          <button type="submit" class="btn accent" aria-describedby=${error ? 'choose-error' : undefined} disabled=${!to || isSaving}>${isSaving ? t('Saving…') : t('Done')}</button>
         </div>
       </form>
     </dialog>
