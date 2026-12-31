@@ -1239,6 +1239,12 @@ export function components(): Record<string, unknown> {
                     description:
                       'What the card is: a class with a leave-by, any other trip, resting outside your day, there already, nothing to start from (`setup`), or a day with nothing to catch (`free`).',
                   },
+                  tripId: {
+                    type: ['string', 'null'],
+                    example: '2026-08-27/4:600:UTOWN',
+                    description:
+                      'Names this trip on this service day, the same through every phase and bus. A trip home that runs past midnight keeps the day it began. Compare it whole. Null with no trip.',
+                  },
                   title: {
                     type: 'string',
                     example: 'D2 · 09:42',

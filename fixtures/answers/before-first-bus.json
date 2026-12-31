@@ -91,6 +91,7 @@
     "catchLine": "Catch the ~07:35 D2 at PGP · arrive ~07:57, 3 min early",
     "late": false,
     "estimate": null,
+    "tripId": "2026-08-27/4:480:UTOWN",
     "phase": "idle",
     "phaseText": null,
     "glance": "Leave ~07:30",

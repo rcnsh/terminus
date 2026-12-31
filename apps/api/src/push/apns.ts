@@ -236,6 +236,7 @@ export function apnsRequest(topic: string, token: ApnsToken, push: ApnsPush, jwt
 }
 
 export interface LiveActivityState {
+  trip: string | null;
   phase: Phase;
   phaseText: string | null;
   headline: string;
@@ -272,6 +273,7 @@ export function liveActivityState(a: MeAnswer & { card: Card }): LiveActivitySta
   const svc = ride?.svc ?? j?.bus?.svc ?? leave?.svc ?? null;
   const onBoard = card.phase === 'riding' || card.phase === 'arrived';
   return {
+    trip: card.tripId,
     phase: card.phase,
     phaseText: card.phaseText,
     headline: card.title,

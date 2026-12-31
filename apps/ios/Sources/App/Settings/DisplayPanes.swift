@@ -48,6 +48,7 @@ struct SettingsNotificationsPane: View {
     private func setLive(_ on: Bool) {
         live = on
         TripPrefs.liveActivity = on
+        if on { EndedTrips.forget() }
         if on { Timings.begin(.liveTrip) } else { Timings.drop(.liveTrip) }
         TripSync.prefsChanged()
     }

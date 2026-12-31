@@ -36,27 +36,27 @@ import UIKit
     }
 
     private static func apply(_ a: NextAnswer?) async {
+        noteGone()
         dropOrphanToken()
         await endFinished()
-        let running = Activity<TripAttributes>.activities.map(\.id)
+        let all = Activity<TripAttributes>.activities.map(\.id)
         guard TripPrefs.liveActivity, allowed, let a, TokenStore.read() != nil,
-            let state = TripAttributes.ContentState.of(a)
+            let state = TripAttributes.ContentState.of(a), let trip = state.trip, !EndedTrips.has(trip)
         else {
-            await end(running, arrived: a?.phase == "arrived" ? a : nil)
+            await end(all, arrived: a?.phase == "arrived" ? a : nil)
             return
         }
-        let trip = TripReminders.tripKey(a) ?? "trip"
         let content = ActivityContent(state: state, staleDate: a.staleAt?.addingTimeInterval(-ServerClock.skew), relevanceScore: 100)
         let unpushedContent = ActivityContent(
             state: state, staleDate: (a.staleAt ?? state.overAt(linger: lingerS))?.addingTimeInterval(-ServerClock.skew),
             relevanceScore: 100)
-        if let act = Activity<TripAttributes>.activities.first(where: { $0.attributes.trip == trip && onScreen($0.activityState) }) {
+        if let act = Activity<TripAttributes>.activities.first(where: { shownTrip($0) == trip && onScreen($0.activityState) }) {
             let same = act.id
             await Self.update(same, unpushed(act) ? unpushedContent : content)
-            await end(running.filter { $0 != same }, arrived: nil)
+            await end(all.filter { $0 != same }, arrived: nil)
             return
         }
-        await end(running, arrived: nil)
+        await end(all, arrived: nil)
         guard UIApplication.shared.applicationState != .background else { return }
         let attributes = TripAttributes(trip: trip)
         do {
@@ -75,6 +75,8 @@ import UIKit
 
     private static func end(_ ids: [String], arrived: NextAnswer?) async {
         guard !ids.isEmpty else { return }
+        ending.formUnion(ids)
+        running = running.filter { !ids.contains($0.key) }
         let words = arrived.map { a in (a.card?.phaseText, a.card?.title ?? a.label, a.card?.line ?? a.label, a.card?.glance) }
         await finish(ids, arrived: words, linger: lingerS)
         if let owner = tokenFor, ids.contains(owner) { forgetToken() }
@@ -103,6 +105,55 @@ import UIKit
     static func endAll() async {
         asked += 1
         await serially { await end(Activity<TripAttributes>.activities.map(\.id), arrived: nil) }
+    }
+
+    static func riderEnded(_ trip: String) async {
+        EndedTrips.add(trip)
+        await serially { await end(Activity<TripAttributes>.activities.filter { shownTrip($0) == trip }.map(\.id), arrived: nil) }
+        await Push.send()
+    }
+
+    private static func shownTrip(_ act: Activity<TripAttributes>) -> String { act.content.state.trip ?? act.attributes.trip }
+
+    private static var ending: Set<String> = []
+
+    private static var running: [String: String] {
+        get { d.dictionary(forKey: "live.running") as? [String: String] ?? [:] }
+        set { d.set(newValue, forKey: "live.running") }
+    }
+
+    nonisolated static func dismissed(running: [String: String], left: Set<String>, allowed: Bool) -> Set<String> {
+        allowed ? Set(running.filter { !left.contains($0.key) }.values) : []
+    }
+
+    private static func noteGone() {
+        let all = Activity<TripAttributes>.activities
+        let gone = dismissed(running: running, left: Set(all.filter { $0.activityState != .dismissed }.map(\.id)), allowed: allowed)
+        running = Dictionary(all.filter { onScreen($0.activityState) && !ending.contains($0.id) }.map { ($0.id, shownTrip($0)) }) { $1 }
+        gone.forEach { EndedTrips.add($0) }
+        if !gone.isEmpty { Push.sync() }
+    }
+
+    private static func follow(_ activity: Activity<TripAttributes>) async {
+        for await state in activity.activityStateUpdates {
+            guard state == .dismissed || state == .ended else { continue }
+            if state == .dismissed, let trip = running[activity.id], allowed {
+                EndedTrips.add(trip)
+                if activity.id == tokenFor { forgetToken() } else { Push.sync() }
+            }
+            running[activity.id] = nil
+        }
+    }
+
+    private static func followTrip(_ activity: Activity<TripAttributes>) async {
+        for await content in activity.contentUpdates {
+            let trip = content.state.trip ?? activity.attributes.trip
+            if EndedTrips.has(trip) {
+                await serially { await end([activity.id], arrived: nil) }
+            } else if running[activity.id] != nil {
+                running[activity.id] = trip
+            }
+        }
     }
 
     private static func unpushed(_ act: Activity<TripAttributes>) -> Bool {
@@ -142,6 +193,13 @@ import UIKit
     }
 
     private static func observe(_ activity: Activity<TripAttributes>) {
+        noteGone()
+        guard !EndedTrips.has(shownTrip(activity)) else {
+            Task { await serially { await end([activity.id], arrived: nil) } }
+            return
+        }
+        Task { await follow(activity) }
+        Task { await followTrip(activity) }
         Task {
             for await token in activity.pushTokenUpdates {
                 Push.liveToken = Api.apnsToken(token, prefix: "apnsla")

@@ -243,8 +243,14 @@ test("a Live Activity's trip is the card's, as the app names it: its first butto
   assert.equal(liveActivityTrip({ ...a, card: { ...a.card, actions: [] }, timing: null }), 'trip');
 });
 
+test("a Live Activity's state names the trip the same way before the bus and on it", () => {
+  const trips = ['class-bus', 'missed', 'riding'].map((f) => liveActivityState(answer(f)).trip);
+  assert.deepEqual([...new Set(trips)], ['2026-08-27/4:600:UTOWN']);
+});
+
 test("the Live Activity's content-state comes from the card: before the bus, and on it", () => {
   assert.deepEqual(liveActivityState(answer('class-bus')), {
+    trip: '2026-08-27/4:600:UTOWN',
     phase: 'idle',
     phaseText: null,
     headline: 'R2 · 09:06',
@@ -619,7 +625,8 @@ test('time to go starts the Live Activity on an iPhone that can and has none run
   assert.equal(start.headers['apns-priority'], '10');
   assert.equal(start.body.aps.event, 'start');
   assert.equal(start.body.aps['attributes-type'], 'TripAttributes');
-  assert.deepEqual(start.body.aps.attributes, { trip: '4:600:UTOWN' }, 'the trip the app names it by');
+  assert.deepEqual(start.body.aps.attributes, { trip: '4:600:UTOWN' }, 'the trip apps already installed name it by');
+  assert.equal(start.body.aps['content-state'].trip, '2026-08-27/4:600:UTOWN');
   assert.equal(start.body.aps['content-state'].phase, 'due');
   assert.equal(start.body.aps['content-state'].line, zh.card.line, "in the iPhone's language");
   assert.equal(start.body.aps.alert.body, zh.card.line);

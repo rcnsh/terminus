@@ -79,16 +79,20 @@ import UserNotifications
         var activity: Bool?
         var h12: Bool?
         var lang: String?
+        var ended: [String] = []
 
         var key: String {
             ([token] + [alerts, live, activity, h12].map { $0.map(String.init) ?? "" }).joined(separator: "|")
-                + (lang.map { "|\($0)" } ?? "")
+                + (lang.map { "|\($0)" } ?? "") + ended.map { "|\($0)" }.joined()
         }
     }
 
-    static func registrations(apns: String, liveToken: String?, startToken: String?, alerts: Bool, live: Bool, h12: Bool) -> [Registration]
+    static func registrations(
+        apns: String, liveToken: String?, startToken: String?, alerts: Bool, live: Bool, h12: Bool, ended: [String] = []
+    )
+        -> [Registration]
     {
-        [Registration(token: apns, alerts: alerts, live: live, activity: liveToken != nil, h12: h12, lang: Lang.header)]
+        [Registration(token: apns, alerts: alerts, live: live, activity: liveToken != nil, h12: h12, lang: Lang.header, ended: ended)]
             + [liveToken, live ? startToken : nil].compactMap { $0.map { Registration(token: $0) } }
     }
 
@@ -98,7 +102,7 @@ import UserNotifications
         guard let auth = TokenStore.read(), let apns = d.string(forKey: "push.apns") else { return }
         let all = registrations(
             apns: apns, liveToken: liveToken, startToken: startToken, alerts: TripPrefs.leaveAlerts, live: TripPrefs.liveActivity,
-            h12: Clock.hour12)
+            h12: Clock.hour12, ended: EndedTrips.all().keys.sorted())
         if d.string(forKey: "push.for") != tag(auth) || resendDue(sentAt: d.object(forKey: "push.sentAt") as? Date, now: Date()) {
             for k in ["push.sent", "push.sentAt"] { d.removeObject(forKey: k) }
             d.set(tag(auth), forKey: "push.for")
@@ -108,7 +112,8 @@ import UserNotifications
         if sent != before { d.set(sent, forKey: "push.sent") }
         for r in all where !sent.contains(r.key) {
             do {
-                try await Api(token: auth).registerPush(apple: r.token, alerts: r.alerts, live: r.live, activity: r.activity, h12: r.h12)
+                try await Api(token: auth).registerPush(
+                    apple: r.token, alerts: r.alerts, live: r.live, activity: r.activity, h12: r.h12, ended: r.ended)
             } catch { return }
             guard TokenStore.read() == auth else { return }
             sent.append(r.key)
@@ -129,7 +134,7 @@ import UserNotifications
         if let auth = token, d.object(forKey: "push.sent") != nil {
             Task { try? await Api(token: auth).unregisterPush() }
         }
-        for k in ["push.sent", "push.for", "push.sentAt", "push.live", "live.tokenFor"] { d.removeObject(forKey: k) }
+        for k in ["push.sent", "push.for", "push.sentAt", "push.live", "live.tokenFor", "live.running"] { d.removeObject(forKey: k) }
     }
 
     private(set) static var notificationsDenied = false

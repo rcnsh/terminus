@@ -77,7 +77,7 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: Any])
     let allowed: Set<String> = [
         "phase", "phaseText", "headline", "line", "glance", "to", "svc", "color", "stop", "off",
-        "leaveAt", "departAt", "arriveAt", "estimated", "gone", "late", "staleAt",
+        "leaveAt", "departAt", "arriveAt", "estimated", "gone", "late", "staleAt", "trip",
     ]
     #expect(Set(json.keys).isSubset(of: allowed))
     #expect(json["arriveAt"] is Int)
@@ -271,14 +271,35 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     #expect(start == "apnsstart:02" + tail)
 }
 
-@MainActor @Test func turnOffOnTheLiveActivityTurnsItOff() async throws {
+@MainActor @Test func endingTheLiveActivityEndsOnlyThatTrip() async throws {
     let (live, alerts) = (TripPrefs.liveActivity, TripPrefs.leaveAlerts)
-    defer { (TripPrefs.liveActivity, TripPrefs.leaveAlerts) = (live, alerts) }
+    defer {
+        (TripPrefs.liveActivity, TripPrefs.leaveAlerts) = (live, alerts)
+        EndedTrips.forget()
+    }
     TripPrefs.liveActivity = true
     TripPrefs.leaveAlerts = true
-    _ = try await TurnOffLiveIntent().perform()
-    #expect(!TripPrefs.liveActivity)
+    let (today, nextWeek) = ("2026-08-27/4:600:UTOWN", "2026-09-03/4:600:UTOWN")
+    _ = try await EndTripUpdateIntent(trip: today).perform()
+    #expect(TripPrefs.liveActivity)
     #expect(TripPrefs.leaveAlerts)
+    #expect(EndedTrips.has(today))
+    #expect(!EndedTrips.has(nextWeek))
+    let kept = try #require(EndedTrips.all()[today])
+    #expect(EndedTrips.has(today, now: kept.addingTimeInterval(23 * 3600)), "past midnight, on the same service day")
+    #expect(!EndedTrips.has(today, now: kept.addingTimeInterval(24 * 3600)))
+}
+
+@Test func anActivityThatWentWithoutTheAppEndingItWasDismissed() {
+    let running = ["a": "today", "b": "tonight"]
+    #expect(LiveTrip.dismissed(running: running, left: ["a", "b", "c"], allowed: true) == [])
+    #expect(LiveTrip.dismissed(running: running, left: ["b"], allowed: true) == ["today"])
+    #expect(LiveTrip.dismissed(running: running, left: [], allowed: false) == [], "Live Activities turned off in the phone's settings")
+}
+
+@Test func theActivityKeepsItsTripFromWaitingToRiding() throws {
+    let trips = try ["missed", "riding"].map { try #require(TripAttributes.ContentState.of(answer($0).0)).trip }
+    #expect(trips == ["2026-08-27/4:600:UTOWN", "2026-08-27/4:600:UTOWN"])
 }
 
 @Test func aSavedPlacesLinkOpensItsTab() {

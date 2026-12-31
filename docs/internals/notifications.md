@@ -110,7 +110,7 @@ and [row-enabled tests](../../apps/api/test/push-rows-on.test.js).
 
 | Channel | Ordinary card change | Quiet cases |
 | --- | --- | --- |
-| Android | FCM data message with `kind: card` and phase. The app fetches its own card | Due and missed still use high priority so the live notification can start in the background. The app decides whether to display an alert |
+| Android | FCM data message with `kind: card` and phase. The app fetches its own card | Due and missed still use high priority so the live notification can start in the background. The app decides whether to display an alert, and keeps the live notification away for a trip the rider ended |
 | Browser | Encrypted Web Push with kind, phase, urgency and the account's tag | Skip idle cards |
 | iPhone | APNs alert with card wording, or an activity update | Background push when idle, alerts are off, or an activity already covers a non-urgent change |
 
@@ -190,8 +190,9 @@ gone. Review the fixture diff after intentional changes and run the
    `input-push-token: 1` asks iOS 18 for the new update token.
 2. Record sessions started or already running for this trip. Ending
    an activity on one phone must not bring it back at the next wake
-   or prevent another phone starting. Retry failed starts alone while
-   still due or missed.
+   or prevent another phone starting. The phone also registers each trip
+   it `ended`, since a rider can end one before any wake has seen it.
+   Retry failed starts alone while still due or missed.
 3. Deliver updates to the activity token with the live activity topic.
    Timestamps order them. Use priority 10 for the alarm's phase
    changes and 5 otherwise. The card supplies the stale date.

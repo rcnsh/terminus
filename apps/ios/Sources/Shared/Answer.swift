@@ -129,6 +129,7 @@ extension NextAnswer: KeptAnswer {
 
 struct Card: Decodable, Sendable {
     let kind: String
+    let tripId: String?
     let staleAt: String?
     let crowd: String?
     let quality: String?
@@ -163,7 +164,7 @@ struct Card: Decodable, Sendable {
     static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
     enum CodingKeys: String, CodingKey {
-        case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, estimate, phase, phaseText,
+        case kind, tripId, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, notice, upcoming
         case title, heading, remindAt, journey, ride, gone, walkTo, primaryDetail, compare, fromNus, reasons
     }
@@ -171,6 +172,7 @@ struct Card: Decodable, Sendable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         kind = c.string(.kind).flatMap { Self.kinds.contains($0) ? $0 : nil } ?? "trip"
+        tripId = c.string(.tripId)
         staleAt = c.string(.staleAt)
         crowd = c.string(.crowd)
         quality = c.string(.quality)

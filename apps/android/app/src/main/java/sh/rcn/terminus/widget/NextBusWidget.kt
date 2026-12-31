@@ -87,7 +87,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val paired = store.paired
         val last = store.lastAnswer()
         val error = store.lastError
-        val live = store.liveUpdates
+        val live = store.liveUpdates && !store.hasEnded(last?.first)
         val added = store.addedPlaces
         private val keptDay by lazy { store.lastDay() }
         val day

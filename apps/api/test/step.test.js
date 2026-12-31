@@ -339,6 +339,39 @@ test('with no class today, a favourite or a stop stays on the bus stepped to', a
   }
 });
 
+test('a trip keeps its id through a changed bus and every phase, and the same class a week later has another', async () => {
+  const { phone, next, step, signal, clock } = await setup();
+  const a = await next(phone);
+  const { tripId } = a.card;
+  assert.equal(tripId, `2026-08-27/${FIRST}`);
+  await step(phone, FIRST, a.card.step.later, 'later');
+  const later = await next(phone);
+  assert.equal(later.card.step.moved, true);
+  assert.equal(later.card.tripId, tripId);
+  clock(ms(later.leave.at) + 1_000);
+  const heading = await next(phone);
+  assert.deepEqual([heading.card.phase, heading.card.tripId], ['heading', tripId]);
+  const { svc, stopCode, board } = heading.leave;
+  clock(ms(board) + 240_000);
+  const riding = await next(phone, onRideQuery(svc, stopCode, 'UTOWN', rideLength(svc, stopCode, 'UTOWN') - 300));
+  assert.deepEqual([riding.card.phase, riding.card.actions, riding.card.tripId], ['riding', [], tripId]);
+  await signal(phone, { kind: 'skipped', trip: FIRST });
+  assert.equal((await next(phone)).card.tripId, null, 'no trip left');
+  clock(FROZEN_NOW + 7 * 86_400_000);
+  assert.equal((await next(phone)).card.tripId, `2026-09-03/${FIRST}`);
+});
+
+test('a trip home across midnight keeps its id until the morning, and the next evening has another', async () => {
+  const { phone, next, clock } = await setup({ ...PROFILE, manual: [] });
+  const ids = [];
+  for (const at of ['2026-08-27T15:58:00Z', '2026-08-27T16:02:00Z', '2026-08-27T20:00:00Z', '2026-08-28T13:00:00Z']) {
+    clock(Date.parse(at));
+    ids.push((await next(phone, '?lat=1.292&lon=103.772')).card.tripId);
+  }
+  const evening = '2026-08-27/home:evening';
+  assert.deepEqual(ids, [evening, evening, evening, '2026-08-28/home:evening']);
+});
+
 test('with no class today, the evening trip home stays on the bus stepped to', async () => {
   const { phone, next, step, clock } = await setup({ ...PROFILE, manual: [] });
   clock(Date.parse('2026-08-27T13:00:00Z'));

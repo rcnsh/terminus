@@ -11,6 +11,7 @@ import { busToCatch, isoSeconds as iso, mins, named, shortStop } from './format.
 import { routeColor } from '../map/campus.ts';
 import { WALK } from '../config.ts';
 import { m } from '../i18n.ts';
+import { sgtDate } from '../timetable/calendar.ts';
 
 export type CardKind = 'class' | 'trip' | 'rest' | 'arrived' | 'setup' | 'free';
 
@@ -52,6 +53,7 @@ export interface Compare {
 
 export interface TripView {
   key: string | null;
+  day?: string;
   phase: Phase;
   rec?: TripRecord;
   undo?: { key: string; label: string | null } | null;
@@ -126,6 +128,7 @@ export interface Upcoming {
 
 export interface Card {
   kind: CardKind;
+  tripId: string | null;
   title: string;
   heading: string | null;
   remindAt: string | null;
@@ -159,6 +162,10 @@ export interface Card {
   step: CardStep | null;
   compare: Compare | null;
 }
+
+const tripIdOf = (day: string, key: string): string => `${day}/${key}`;
+
+export const isTripId = (id: unknown): id is string => typeof id === 'string' && /^\d{4}-\d\d-\d\d\/.{1,120}$/.test(id);
 
 export const MAX_AGE_MS = 15 * 60_000;
 export const DEPARTED_GRACE_MS = 30_000;
@@ -194,7 +201,7 @@ function staleAtOf(a: MeAnswer, kind: CardKind): number | null {
 type PhaseKeys = 'phase' | 'phaseText' | 'glance' | 'line' | 'actions' | 'warning' | 'nextChangeAt' | 'ride' | 'gone' | 'walkTo';
 type BaseCard = Omit<
   Card,
-  PhaseKeys | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'step' | 'compare' | 'title' | 'heading' | 'remindAt'
+  PhaseKeys | 'tripId' | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'step' | 'compare' | 'title' | 'heading' | 'remindAt'
 >;
 
 export function cardFor(
@@ -213,6 +220,7 @@ export function cardFor(
   const compare = compareOf(a, card, journey, trip, h12, nowMs);
   return {
     ...card,
+    tripId: trip.key === null ? null : tripIdOf(trip.day ?? sgtDate(nowMs), trip.key),
     ...phaseFields(a, card, h12, trip, nowMs),
     notice,
     h12,

@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.clock
+import sh.rcn.terminus.widget.finishAsync
 import sh.rcn.terminus.widget.redrawWidgets
 
 class LiveService : Service() {
@@ -43,24 +44,16 @@ class LiveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            Store(this).liveUpdates = false
-            getSystemService(AlarmManager::class.java)?.cancel(startIntent(this))
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            val app = applicationContext
-            CoroutineScope(Dispatchers.Default).launch { redrawWidgets(app) }
-            stopSelf()
-            return START_NOT_STICKY
-        }
         lastStartId = startId
         if (intent?.getBooleanExtra(EXTRA_FORCE, false) == true) force.set(true)
         val store = Store(this)
         val cached = showable(store.lastAnswer()?.first, ServerClock.now())
-        if (runCatching { foreground(cached) }.isFailure) {
+        val ended = store.hasEnded(cached)
+        if (runCatching { foreground(cached.takeUnless { ended }) }.isFailure) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!LeaveAlerts.canNotify(this, CHANNEL)) {
+        if (ended || !LeaveAlerts.canNotify(this, CHANNEL)) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -115,14 +108,21 @@ class LiveService : Service() {
         val now = ServerClock.now()
         val kept = store.lastAnswer()?.first
         val answer = showable(kept, now)
-        if (answer == null || answer.mode == "rest" || answer.card?.phase !in TRIP_PHASES) {
-            betweenTripsWakeAt(kept, now)?.let { wakeAt(this, ServerClock.toDevice(it)) }
-            store.liveWakeOwed = answer == null
+        if (answer == null || answer.mode == "rest" || answer.card?.phase !in TRIP_PHASES || !show(store, answer)) {
+            val ended = store.hasEnded(answer)
+            betweenTripsWakeAt(kept, now, ended)?.let { wakeAt(this, ServerClock.toDevice(it)) }
+            store.liveWakeOwed = answer == null || ended
             return null
         }
-        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, build(this, answer))
         return countdownAt(answer)?.let { it - now + 1_000 }?.takeIf { it > 0 } ?: Long.MAX_VALUE
     }
+
+    private fun show(store: Store, answer: NextAnswer): Boolean =
+        synchronized(showing) {
+            if (store.hasEnded(answer)) return false
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, build(this, answer))
+            true
+        }
 
     override fun onDestroy() {
         scope.cancel()
@@ -138,16 +138,45 @@ class LiveService : Service() {
         private const val SCREEN_OFF_MS = 120_000L
         private const val FRESH_MS = 10_000L
         internal const val MIN_WAKE_MS = 60_000L
-        const val ACTION_STOP = "sh.rcn.terminus.LIVE_STOP"
+        const val ACTION_END = "sh.rcn.terminus.LIVE_END"
         const val ACTION_START = "sh.rcn.terminus.LIVE_START"
         private const val EXTRA_FORCE = "force"
+        internal const val EXTRA_TRIP = "trip"
+        private val showing = Any()
         val TRIP_PHASES = setOf("due", "heading", "waiting", "riding", "missed")
 
-        fun start(ctx: Context, force: Boolean = false): Boolean {
+        internal fun mayStart(ctx: Context): Boolean {
             val store = Store(ctx)
             if (!store.liveUpdates || !store.paired || !LeaveAlerts.canNotify(ctx, CHANNEL)) return false
+            if (store.hasEnded(store.lastAnswer()?.first)) {
+                store.liveWakeOwed = true
+                return false
+            }
+            return true
+        }
+
+        fun start(ctx: Context, force: Boolean = false): Boolean {
+            if (!mayStart(ctx)) return false
             val intent = Intent(ctx, LiveService::class.java).putExtra(EXTRA_FORCE, force)
             return runCatching { ctx.startForegroundService(intent) }.isSuccess
+        }
+
+        suspend fun refreshThenStart(ctx: Context, force: Boolean = false) {
+            val answer = Refresher.refresh(ctx, fast = true, extras = false, force = force)
+            if (answer?.card?.phase in TRIP_PHASES) start(ctx)
+        }
+
+        internal fun endTrip(ctx: Context, tripId: String) {
+            val store = Store(ctx)
+            val kept = store.lastAnswer()?.first
+            synchronized(showing) {
+                store.endTrip(tripId)
+                if (kept?.card?.tripId != null && !store.hasEnded(kept)) return
+                ctx.stopService(Intent(ctx, LiveService::class.java))
+                ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            }
+            betweenTripsWakeAt(kept, ServerClock.now(), ended = true)?.let { wakeAt(ctx, ServerClock.toDevice(it)) }
+            store.liveWakeOwed = true
         }
 
         fun stop(ctx: Context) {
@@ -163,21 +192,31 @@ class LiveService : Service() {
         internal fun armOwed(ctx: Context, answer: NextAnswer) {
             val store = Store(ctx)
             if (!store.liveWakeOwed) return
-            val at = owedWakeAt(answer, ServerClock.now()) ?: return
-            store.liveWakeOwed = false
+            val ended = store.hasEnded(answer)
+            val at = owedWakeAt(answer, ServerClock.now(), ended) ?: return
+            store.liveWakeOwed = ended
             wakeAt(ctx, ServerClock.toDevice(at))
         }
 
-        internal fun owedWakeAt(answer: NextAnswer, now: Long): Long? {
+        internal fun owedWakeAt(answer: NextAnswer, now: Long, ended: Boolean = false): Long? {
             val shown = showable(answer, now) ?: return null
-            return if (shown.card?.phase in TRIP_PHASES) now + MIN_WAKE_MS else betweenTripsWakeAt(shown, now)
+            return if (!ended && shown.card?.phase in TRIP_PHASES) now + MIN_WAKE_MS else betweenTripsWakeAt(shown, now, ended)
         }
 
         private fun startIntent(ctx: Context): PendingIntent =
             ctx.pendingBroadcast(3, Intent(ctx, LiveReceiver::class.java).setAction(ACTION_START))
 
-        internal fun betweenTripsWakeAt(answer: NextAnswer?, now: Long): Long? =
-            listOfNotNull(answer?.card?.remindAtMs, answer?.refreshAtMs).filter { it > now }.minOrNull()?.coerceAtLeast(now + MIN_WAKE_MS)
+        private fun endIntent(ctx: Context, tripId: String): PendingIntent =
+            ctx.pendingBroadcast(
+                4,
+                Intent(ctx, LiveReceiver::class.java).setAction(ACTION_END).setIdentifier(tripId).putExtra(EXTRA_TRIP, tripId),
+            )
+
+        internal fun betweenTripsWakeAt(answer: NextAnswer?, now: Long, ended: Boolean = false): Long? =
+            listOfNotNull(answer?.card?.remindAtMs?.takeUnless { ended }, answer?.refreshAtMs)
+                .filter { it > now }
+                .minOrNull()
+                ?.coerceAtLeast(now + MIN_WAKE_MS)
 
         internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? =
             KeptCard.toShow(kept, now)?.takeIf { answer ->
@@ -206,13 +245,6 @@ class LiveService : Service() {
             )
             val now = ServerClock.now()
             val open = ctx.pendingOpenApp()
-            val stop =
-                PendingIntent.getService(
-                    ctx,
-                    4,
-                    Intent(ctx, LiveService::class.java).setAction(ACTION_STOP),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
             val b =
                 Notification.Builder(ctx, CHANNEL)
                     .setSmallIcon(Icon.createWithResource(ctx, R.drawable.ic_bus))
@@ -220,7 +252,10 @@ class LiveService : Service() {
                     .setOnlyAlertOnce(true)
                     .setContentIntent(open)
                     .setCategory(Notification.CATEGORY_STATUS)
-            b.addAction(Notification.Action.Builder(null, L.s(R.string.turn_off), stop).build())
+            answer?.card?.tripId?.let { tripId ->
+                val end = endIntent(ctx, tripId)
+                b.addAction(Notification.Action.Builder(null, L.s(R.string.end_trip_update), end).build()).setDeleteIntent(end)
+            }
             if (answer == null) return b.setContentTitle("terminus").setContentText(L.s(R.string.checking)).build()
             val card = answer.card
             val fmt = { ms: Long -> clock(ctx, ms) }
@@ -300,6 +335,14 @@ internal fun liveBackoffMs(failures: Int): Long = if (failures <= 0) 0 else 60_0
 
 class LiveReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == LiveService.ACTION_START) LiveService.start(context)
+        when (intent.action) {
+            LiveService.ACTION_START ->
+                if (!LiveService.start(context) && Store(context).liveWakeOwed)
+                    finishAsync(context, Dispatchers.IO) { LiveService.refreshThenStart(context) }
+            LiveService.ACTION_END -> {
+                LiveService.endTrip(context, intent.getStringExtra(LiveService.EXTRA_TRIP) ?: return)
+                finishAsync(context, Dispatchers.Default) { redrawWidgets(context) }
+            }
+        }
     }
 }

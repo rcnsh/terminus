@@ -154,10 +154,10 @@ final class SystemUITests: XCTestCase {
         let activity = springboard.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'terminus,'")).firstMatch
         XCTAssertTrue(activity.waitForExistence(timeout: 5), "the Live Activity shows")
         shot("live-activity-\(tag)", springboard)
-        let turnOff = springboard.buttons[lang == "zh" ? "关闭" : "Turn off"]
-        XCTAssertTrue(turnOff.waitForExistence(timeout: 5), "the Live Activity has Turn off")
-        turnOff.tap()
-        XCTAssertTrue(activity.waitForNonExistence(timeout: 10), "Turn off ends it")
+        let end = springboard.buttons[lang == "zh" ? "结束本次行程更新" : "End this trip update"]
+        XCTAssertTrue(end.waitForExistence(timeout: 5), "the Live Activity can be ended")
+        end.tap()
+        XCTAssertTrue(activity.waitForNonExistence(timeout: 10), "it ends")
         shot("live-activity-off-\(tag)", springboard)
         XCUIDevice.shared.press(.home)
     }

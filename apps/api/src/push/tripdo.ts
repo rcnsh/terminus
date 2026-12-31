@@ -26,6 +26,7 @@ import { type Rowed, type RowedAsk, endDayRow, readsDayRows, writeDayRow } from 
 export const MAX_DAY_TRIPS = 32;
 export const MAX_DAY_PLANS = 40;
 export const MAX_DAY_REVS = 64;
+export const MAX_ENDED_SESSIONS = 64;
 
 const MIN_WAKE_GAP_MS = 30_000;
 const MAX_RETRY_GAP_MS = 8 * 60_000;
@@ -56,6 +57,8 @@ interface Started {
 function withStarts(s: Started, out: Delivered): Started {
   return { key: s.key, sessions: [...new Set([...s.sessions, ...(out.started ?? [])])], ...(out.startFailed ? { retry: true } : {}) };
 }
+
+type Ended = Record<string, string[]>;
 
 interface LastWake {
   at: number;
@@ -212,9 +215,24 @@ export class Trip {
         await this.storage.put('pushed', now);
       }
     }
+    if (u.ended) await this.noteEnded(u.ended);
     if (changed) await this.putDay(next);
     await this.arm(u.deleteAt);
     return next;
+  }
+
+  private async noteEnded({ session, trips }: NonNullable<TripUpdate['ended']>): Promise<void> {
+    let ended = (await this.storage.get<Ended>('ended')) ?? {};
+    for (const trip of trips) {
+      const others = (ended[trip] ?? []).filter((s) => s !== session);
+      ended = newest({ ...ended, [trip]: [...others, session].slice(-MAX_ENDED_SESSIONS) }, MAX_DAY_TRIPS);
+    }
+    await this.storage.put('ended', ended);
+  }
+
+  private async shownOrEnded(trip: string | null, started?: Started): Promise<ReadonlySet<string>> {
+    const ended = trip === null ? undefined : (await this.storage.get<Ended>('ended'))?.[trip];
+    return new Set([...(started?.sessions ?? []), ...(ended ?? [])]);
   }
 
   async alarm(): Promise<void> {
@@ -375,7 +393,7 @@ export class Trip {
       const out = await retryLiveStart(
         env,
         userId,
-        { answer: card.answer, lang, answerIn, clockChosen, startedFor: new Set(now.started.sessions) },
+        { answer: card.answer, lang, answerIn, clockChosen, startedFor: await this.shownOrEnded(live.trip, now.started) },
         nowMs,
       );
       now.started = withStarts(now.started, out);
@@ -392,7 +410,7 @@ export class Trip {
           lang,
           phaseChanged: isUnsure || last?.phase !== now.phase,
           startLive,
-          startedFor: new Set(now.started?.sessions),
+          startedFor: await this.shownOrEnded(live.trip, now.started),
         }),
         nowMs,
       );

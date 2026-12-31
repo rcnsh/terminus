@@ -149,11 +149,13 @@ data class Card(
     val compare: Compare? = null,
     val fromNus: Boolean = false,
     val reasons: List<String>? = null,
+    val tripId: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject) =
             Card(
                 kind = o.optString("kind", "trip"),
+                tripId = o.optStringOrNull("tripId"),
                 staleAtMs = o.optStringOrNull("staleAt")?.let(::parseInstant),
                 crowd = o.optStringOrNull("crowd"),
                 quality = o.optStringOrNull("quality"),

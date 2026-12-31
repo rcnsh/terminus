@@ -12,6 +12,7 @@ import {
   classStartMs,
   classesOn,
   isResting,
+  restDay,
   PROFILE_LIMITS,
   previousTrip,
   nextTripFor,
@@ -841,7 +842,7 @@ export async function planned(
       const r = day?.trips['home:evening'];
       const shown = { ...answer, warning: lastBusWarning(answer, nowMs) };
       const { phase, changesAt, wakesAt } = await answerPhase(shown, r, at, nowMs);
-      return { answer: shown, trip: { key: 'home:evening', phase, rec: r, undo, changesAt, wakesAt } };
+      return { answer: shown, trip: { key: 'home:evening', day: restDay(profile, nowMs), phase, rec: r, undo, changesAt, wakesAt } };
     }
     return idle(restAnswer(profile, nowMs, places, h12));
   }

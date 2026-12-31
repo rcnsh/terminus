@@ -267,6 +267,7 @@ export interface TripUpdate {
   basis?: Record<string, number>;
   watch?: { userId: string; at: number };
   pushed?: { key: string | null; phase: string; gone?: boolean; at: number };
+  ended?: { session: string; trips: string[] };
 }
 
 export function tripRev(day: DayRecord | null, key: string): number {

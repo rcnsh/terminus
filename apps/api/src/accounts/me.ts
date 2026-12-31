@@ -72,6 +72,8 @@ import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, 
 import { readsDayRows } from '../answer/triprow.ts';
 import { pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
+import { isTripId } from '../answer/card.ts';
+import { MAX_DAY_TRIPS } from '../push/tripdo.ts';
 import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { termName } from '../timetable/calendar.ts';
@@ -637,7 +639,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const nudgeFrom = asked.place || asked.to || isWayHome(trip) ? undefined : session.tokenHash;
     return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, nudgeFrom, readable)));
   },
-  'POST /api/me/push': async ({ req, env, db, session }) => {
+  'POST /api/me/push': async ({ req, env, db, session, nowMs }) => {
     const body = await readJson(req);
     if (body?.subscription !== undefined) {
       if (!webPushEnabled(env)) return json({ error: 'web push is not set up on this server' }, 503);
@@ -661,6 +663,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       const live = typeof body?.live === 'boolean' ? body.live : null;
       const activity = typeof body?.activity === 'boolean' ? body.activity : null;
       const h12 = typeof body?.h12 === 'boolean' ? body.h12 : null;
+      const ended = Array.isArray(body?.ended) ? body.ended.filter(isTripId).slice(-MAX_DAY_TRIPS) : [];
+      if (ended.length) await updateTrip(env, session.user.id, { ended: { session: session.tokenHash, trips: ended } }, nowMs);
       if (t.kind === 'live') await setLiveToken(db, session.tokenHash, formatApnsToken(t));
       else if (t.kind === 'start') await setStartToken(db, session.tokenHash, formatApnsToken(t));
       else await setPushToken(db, session.tokenHash, formatApnsToken(t), await pushLang(db, session.user.id), alerts, live, activity, h12);

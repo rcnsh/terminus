@@ -154,6 +154,7 @@
     "catchLine": "在 PGP 搭 09:54 的 R2 · 10:03 到达，约迟到 4 分钟",
     "late": true,
     "estimate": null,
+    "tripId": "2026-08-27/4:600:UTOWN",
     "phase": "missed",
     "phaseText": "错过了。还可以这样去。",
     "glance": "R2 09:54",
