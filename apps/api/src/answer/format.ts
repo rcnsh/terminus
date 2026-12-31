@@ -206,20 +206,10 @@ function buildDetail(f: FormatInput, best: ScoredOption, verdict: WalkVerdict) {
   else if (best.quality === 'scheduled') parts.push(m().estimated);
   else if (best.quality === 'unknown') parts.push(m().liveUnavailable);
 
-  const primaryDetail = parts.join(' · ');
-  if (f.alt) {
-    const raw = etaPhrase(f.alt);
-    const plain = raw === m().now || raw === m().noTimes;
-    const altName = f.alt.change ? `${named(f.alt)} → ${named(f.alt.change)}` : named(f.alt);
-    const sameSvc = svcName(f.alt.svc) === svcName(best.svc) && !f.alt.change && !best.change;
-    const other = m().orAlt(sameSvc ? shortStop(f.alt.stop.name) : altName, raw, plain);
-    return { primaryDetail, detail: [primaryDetail, other].join(' · ') };
-  }
-
-  return { detail: primaryDetail };
+  return parts.join(' · ');
 }
 
-export function buildAnswer(f: FormatInput): Answer & { primaryDetail?: string } {
+export function buildAnswer(f: FormatInput): Answer {
   const best = f.options[0];
 
   if (!best) {
@@ -285,7 +275,7 @@ export function buildAnswer(f: FormatInput): Answer & { primaryDetail?: string }
   return {
     ...common,
     label: buildLabel(best, f.nowMs),
-    ...buildDetail(f, best, verdict),
+    detail: buildDetail(f, best, verdict),
     alt: f.alt ? renderAlt(f.alt) : null,
     departsAt,
     arriveAt,

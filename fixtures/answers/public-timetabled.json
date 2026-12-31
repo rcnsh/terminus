@@ -17,7 +17,7 @@
     }
   ],
   "label": "151 · ~4 min",
-  "detail": "IT · right here · College Gr in ~34 min · crowding: low · public bus · estimated · or P in ~12 min",
+  "detail": "IT · right here · College Gr in ~34 min · crowding: low · public bus · estimated",
   "alt": "P · ~12 min · Opp UHC",
   "departsAt": "2026-08-27T01:04:00Z",
   "arriveAt": "2026-08-27T01:34:00Z",
@@ -103,7 +103,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -413,7 +412,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "IT · right here · College Gr in ~34 min · crowding: low · public bus · estimated",
     "title": "151 · ~09:04",
     "heading": "Going to College Gr",
     "remindAt": null

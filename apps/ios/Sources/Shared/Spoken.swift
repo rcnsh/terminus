@@ -30,7 +30,6 @@ enum Spoken {
                 },
                 a.leaveHeadline(now: now),
                 a.card?.catchLine,
-                a.card?.compare == nil ? a.card?.goNow : nil,
                 sure
             )
         }
@@ -56,7 +55,7 @@ enum Spoken {
             withHead && !(old && a.phase == "riding") ? a.card?.phaseText : nil,
             withHead ? a.dest.map { L("To %@", $0.label) } : nil,
             head,
-            old ? L("These times are old") : a.saidDetail,
+            old ? L("These times are old") : a.detail,
             old ? nil : a.leaveText(now: now),
             old || a.card?.ride != nil ? nil : a.timing?.text,
             old ? nil : sure

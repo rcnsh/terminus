@@ -32,7 +32,6 @@ object Spoken {
                 doubt,
             )
         }
-        val comparing = withComparison && answer.card?.compare != null
         val status = if (withComparison && !old) answer.journeyStatus()?.let { L.s(it) } else null
         val quality = status ?: answer.qualityText
         if (answer.isClassPlan && !old) {
@@ -43,7 +42,6 @@ object Spoken {
                 },
                 answer.leaveHeadline(now),
                 answer.catchLine,
-                answer.goNowLine.takeUnless { comparing },
                 quality,
                 doubt,
             )
@@ -69,11 +67,7 @@ object Spoken {
             answer.phaseText?.takeIf { withHead && !(riding && old) },
             answer.destLabel?.takeIf { withHead }?.let { L.s(R.string.a11y_to, it) },
             if (answer.mode == "rest") answer.label else label(answer),
-            when {
-                old -> L.s(R.string.a11y_old)
-                comparing -> answer.card.primaryDetail ?: answer.detail
-                else -> answer.detail
-            },
+            if (old) L.s(R.string.a11y_old) else answer.detail,
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
             quality.takeIf { !old },

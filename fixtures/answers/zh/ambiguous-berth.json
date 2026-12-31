@@ -25,7 +25,7 @@
     }
   ],
   "label": "D2 · 3 分钟",
-  "detail": "COM 3 · 就在这里 · 约 16 分钟到 UTown · 步行要 18 分钟 · 方向未确认 · 或 D1，约 6 分钟后",
+  "detail": "COM 3 · 就在这里 · 约 16 分钟到 UTown · 步行要 18 分钟 · 方向未确认",
   "alt": "D1 · 约 6 分钟 · COM 3",
   "departsAt": "2026-08-27T01:03:00Z",
   "arriveAt": "2026-08-27T01:15:40Z",
@@ -107,7 +107,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -458,7 +457,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "COM 3 · 就在这里 · 约 16 分钟到 UTown · 步行要 18 分钟 · 方向未确认",
     "title": "D2 · 09:03",
     "heading": "去 UTown",
     "remindAt": null

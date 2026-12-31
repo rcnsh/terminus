@@ -30,7 +30,7 @@
     }
   ],
   "label": "A2 · 6 min",
-  "detail": "IT · right here · Opp KR MRT in ~16 min · or 95 ($) in 7 min",
+  "detail": "IT · right here · Opp KR MRT in ~16 min",
   "alt": "95 ($) · 7 min · IT",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:15:30Z",
@@ -113,7 +113,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -559,7 +558,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "IT · right here · Opp KR MRT in ~16 min",
     "title": "A2 · 09:06",
     "heading": "Going to Opp KR MRT",
     "remindAt": null

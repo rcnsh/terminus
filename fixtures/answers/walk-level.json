@@ -16,7 +16,7 @@
     }
   ],
   "label": "D2 · 21 min",
-  "detail": "PGP · right here · UTown in ~31 min · walking 29 min · or R2 in ~6 min",
+  "detail": "PGP · right here · UTown in ~31 min · walking 29 min",
   "alt": "R2 · ~6 min · PGP",
   "departsAt": "2026-08-27T01:21:04Z",
   "arriveAt": "2026-08-27T01:30:34Z",
@@ -94,7 +94,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -445,7 +444,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "PGP · right here · UTown in ~31 min · walking 29 min",
     "title": "D2 · 09:21",
     "heading": "Going to UTown",
     "remindAt": null

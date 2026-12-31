@@ -42,13 +42,12 @@ struct AnswerDetail: View {
                         Row(icon: "flag.checkered", text: arrive).foregroundStyle(a.leaveLate ? Color.bad : Color.secondary)
                     }
                     if let e = a.card?.estimate { Row(icon: "info.circle", text: e).foregroundStyle(.secondary) }
-                    if a.card?.compare == nil, let g = a.card?.goNow { Row(icon: "bus", text: g).foregroundStyle(.secondary) }
                 } else if a.card?.upcoming != nil {
                     NextClass(answer: a)
                 } else if let j = a.card?.journey {
                     JourneyRows(journey: j)
                 } else {
-                    Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.saidDetail)
+                    Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.detail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
                 }
                 if !old, !a.isFree, let compare = a.card?.compare?.open(at: now) {
@@ -207,7 +206,7 @@ struct AnswerDetail: View {
             }
             if let end = j.walkEndText { out.append(Step(icon: "figure.walk", text: end)) }
             if let arrive = j.arriveText { out.append(Step(icon: "flag.checkered", text: join([arrive, j.arriveWhere]))) }
-            if let backup = j.backupText { out.append(Step(icon: "bus", text: backup, quiet: true)) }
+            if j.bus == nil, let backup = j.backupText { out.append(Step(icon: "bus", text: backup, quiet: true)) }
             return out
         }
 

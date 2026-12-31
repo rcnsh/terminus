@@ -23,7 +23,7 @@
     }
   ],
   "label": "D2 · 7 min",
-  "detail": "PGP · 5 min walk · GEA1000 @ UTown in ~17 min · or R2 in ~11 min",
+  "detail": "PGP · 5 min walk · GEA1000 @ UTown in ~17 min",
   "alt": "R2 · ~11 min · PGP",
   "departsAt": "2026-08-27T01:08:00Z",
   "arriveAt": "2026-08-27T01:17:30Z",
@@ -112,7 +112,6 @@
     "arrive": "Arrive ~09:15 · ~1 min late",
     "catchLine": "Catch the ~09:06 D2 at PGP · arrive ~09:15, ~1 min late",
     "late": true,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "On your way",

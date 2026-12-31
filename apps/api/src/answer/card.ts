@@ -136,7 +136,6 @@ export interface Card {
   arrive: string | null;
   catchLine: string | null;
   late: boolean;
-  goNow: string | null;
   estimate: string | null;
   fromNus?: true;
   reasons: ReportReason[];
@@ -157,7 +156,6 @@ export interface Card {
   upcoming: Upcoming | null;
   step: CardStep | null;
   compare: Compare | null;
-  primaryDetail?: string;
 }
 
 export const MAX_AGE_MS = 15 * 60_000;
@@ -222,7 +220,6 @@ export function cardFor(
     upcoming: a.upcoming ?? null,
     step: stepOf(a, card.kind, trip),
     compare,
-    primaryDetail: compare && otherBusOf(a, card) === a.altBus ? a.primaryDetail : undefined,
     title: titleOf(a, h12),
     heading: headingOf(a),
     remindAt: remindAtOf(a, card.kind, trip, nowMs),
@@ -357,20 +354,6 @@ export function remindAtOf(a: MeAnswer, kind: CardKind, trip: TripView, nowMs = 
   return iso(Date.parse(l.at) - DUE_MS);
 }
 
-function otherBusOf(a: MeAnswer, card: BaseCard) {
-  if (card.kind === 'class') return card.goNow ? a.bus : null;
-  const planned = a.leave;
-  if (
-    planned?.svc &&
-    planned.stop &&
-    planned.board &&
-    a.bus &&
-    (a.bus.svc !== planned.svc || a.bus.stop !== planned.stop || a.bus.board !== planned.board)
-  )
-    return a.bus;
-  return a.altBus;
-}
-
 export function journeyOf(a: MeAnswer, card: BaseCard, h12: boolean, phase: Phase, nowMs = Date.parse(a.asOf)): Journey | null {
   if ((card.kind !== 'class' && card.kind !== 'trip') || !a.dest) return null;
   if (phase === 'riding' || phase === 'arrived') return null;
@@ -458,8 +441,6 @@ type Steps = Omit<
   | 'summary'
   | 'change'
 > & { change: ChangeSteps | null };
-
-const goNowOff = (a: MeAnswer): string | null => (a.bus?.change ? null : (a.bus?.off ?? null));
 
 const busName = (b: JourneyBus) => named({ svc: b.svc, paid: b.paid });
 
@@ -575,7 +556,6 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
     arrive: null,
     catchLine: null,
     late: false,
-    goNow: null,
     estimate: null,
   };
   if (kind !== 'class' || !l || !a.timing) return card;
@@ -592,21 +572,6 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
     card.late = arrive > classAt;
   } else {
     card.catchLine = card.catch;
-  }
-  const timed = a.departsAt && a.quality !== 'unknown' && a.quality !== 'ended';
-  const same = timed && l.board && Math.abs(Date.parse(l.board) - Date.parse(a.departsAt!)) < 60_000;
-  const sooner =
-    timed &&
-    (a.timing.reachAt && l.arrive
-      ? Date.parse(a.timing.reachAt) < Date.parse(l.arrive)
-      : !l.board || Date.parse(a.departsAt!) < Date.parse(l.board));
-  if (timed && !same && sooner) {
-    card.goNow = m().goNow(
-      a.bus?.paid ? named({ svc, paid: true }) : svc,
-      approx(roughly(a), at(a.departsAt!)),
-      goNowOff(a),
-      a.timing.reachAt ? approx(roughly(a), at(a.timing.reachAt)) : null,
-    );
   }
   card.estimate = l.estimated && a.quality !== 'scheduled' ? m().estimateNote : null;
   return card;

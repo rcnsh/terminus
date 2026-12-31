@@ -121,7 +121,6 @@
     "arrive": "09:57 到达 · 早到 3 分钟",
     "catchLine": "走过去 · 09:57 到达，早到 3 分钟",
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,

@@ -122,7 +122,6 @@
     "arrive": "12:48 到达 · 约迟到 3 分钟",
     "catchLine": "走过去 · 12:48 到达，约迟到 3 分钟",
     "late": true,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "在路上",

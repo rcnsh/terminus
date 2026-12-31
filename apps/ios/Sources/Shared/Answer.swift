@@ -138,7 +138,6 @@ struct Card: Decodable, Sendable {
     let arrive: String?
     let catchLine: String?
     let late: Bool
-    let goNow: String?
     let estimate: String?
     let phase: String
     let phaseText: String?
@@ -157,16 +156,15 @@ struct Card: Decodable, Sendable {
     let gone: Bool
     let walkTo: WalkTo?
     let compare: Compare?
-    let primaryDetail: String?
     let fromNus: Bool
     let reasons: [String]?
 
     static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
     enum CodingKeys: String, CodingKey {
-        case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, goNow, estimate, phase, phaseText,
+        case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, notice, upcoming
-        case title, heading, remindAt, journey, ride, gone, walkTo, compare, primaryDetail, fromNus, reasons
+        case title, heading, remindAt, journey, ride, gone, walkTo, compare, fromNus, reasons
     }
 
     init(from d: Decoder) throws {
@@ -181,7 +179,6 @@ struct Card: Decodable, Sendable {
         arrive = c.string(.arrive)
         catchLine = c.string(.catchLine)
         late = c.bool(.late) ?? false
-        goNow = c.string(.goNow)
         estimate = c.string(.estimate)
         fromNus = c.bool(.fromNus) ?? false
         reasons = c.lenientList(String.self, forKey: .reasons)
@@ -202,7 +199,6 @@ struct Card: Decodable, Sendable {
         gone = c.bool(.gone) ?? false
         walkTo = try? c.decodeIfPresent(WalkTo.self, forKey: .walkTo)
         compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
-        primaryDetail = c.string(.primaryDetail)
     }
 }
 

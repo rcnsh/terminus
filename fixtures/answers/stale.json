@@ -65,7 +65,7 @@
     }
   ],
   "label": "A1 · 6 min (3 min ago)",
-  "detail": "PGP · 5 min walk · KR MRT in ~8 min · crowding: high · 3 min old · or D2 in ~11 min",
+  "detail": "PGP · 5 min walk · KR MRT in ~8 min · crowding: high · 3 min old",
   "alt": "D2 · ~11 min · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:07:35Z",
@@ -135,7 +135,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -761,7 +760,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "PGP · 5 min walk · KR MRT in ~8 min · crowding: high · 3 min old",
     "title": "A1 · ~09:06",
     "heading": "Going to KR MRT",
     "remindAt": null

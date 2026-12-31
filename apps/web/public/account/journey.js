@@ -57,7 +57,7 @@ export const arriveWhere = (j) => j.arriveWhere;
 export const walkText = (j) => j.walkText;
 export const walkEndText = (j) => j.walkEndText;
 export const rideText = (j) => j.rideText;
-export const backup = (j) => j.backupText;
+export const backup = (j) => (j.bus ? null : j.backupText);
 
 export function busIn(j, now) {
   if (!j.boardAt) return null;

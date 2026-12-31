@@ -17,7 +17,7 @@
     }
   ],
   "label": "151 · 约 4 分钟",
-  "detail": "IT · 就在这里 · 约 34 分钟到 College Gr · 拥挤程度：低 · 公共巴士 · 估计 · 或 P，约 12 分钟后",
+  "detail": "IT · 就在这里 · 约 34 分钟到 College Gr · 拥挤程度：低 · 公共巴士 · 估计",
   "alt": "P · 约 12 分钟 · Opp UHC",
   "departsAt": "2026-08-27T01:04:00Z",
   "arriveAt": "2026-08-27T01:34:00Z",
@@ -103,7 +103,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -413,7 +412,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "IT · 就在这里 · 约 34 分钟到 College Gr · 拥挤程度：低 · 公共巴士 · 估计",
     "title": "151 · 约 09:04",
     "heading": "去 College Gr",
     "remindAt": null

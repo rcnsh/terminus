@@ -21,8 +21,6 @@ class SpokenTest {
     private val hhmm = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Singapore"))
     private val clock = { ms: Long -> hhmm.format(Instant.ofEpochMilli(ms)) }
 
-    private fun otherBus(a: NextAnswer) = a.detail.removePrefix(a.card!!.primaryDetail!!).also { assertTrue(it.isNotBlank()) }
-
     private fun before(a: NextAnswer) = minOf((a.leaveAtMs ?: a.departsAtMs!!) - 6 * 60_000, (a.card?.staleAtMs ?: Long.MAX_VALUE) - 60_000)
 
     @Test
@@ -44,34 +42,29 @@ class SpokenTest {
     }
 
     @Test
-    fun theComparisonKeepsAnExpiredBackupOutOfTheSpokenCard() {
-        val a = golden("room").copy(refreshFailed = true)
-        val now = a.card!!.compare!!.rows.first { it.journey.bus!!.svc == "A1" }.leaveAtMs!!
-        val said = Spoken.summary(true, a, null, now, withComparison = true, clock = clock)
-        assertFalse(said, said.contains("A1"))
-        assertTrue(said, said.contains("PGP") && said.contains("LT3"))
-        assertTrue(Spoken.summary(true, a, null, now, clock = clock).contains("A1"))
-    }
-
-    @Test
-    fun theDistinctGoNowBusIsOnlySpokenInCompareBusesOnThePhone() {
-        for (name in listOf("class-bus", "zh/class-bus")) {
+    fun noSpokenCardNamesAnotherBus() {
+        val others =
+            listOf(
+                "room" to "A1",
+                "landmark" to "A1",
+                "zh/landmark" to "A1",
+                "heat-bus" to "A1",
+                "cross-road" to "A2",
+                "zh/cross-road" to "A2",
+                "public-wins" to "A2",
+                "evening-home" to "D2",
+                "class-bus" to "09:06",
+                "zh/class-bus" to "09:06",
+            )
+        for ((name, other) in others) {
             val a = golden(name)
-            assertTrue(Spoken.summary(true, a, null, before(a), clock = clock).contains("09:06"))
-            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
-            assertFalse(said, said.contains("09:06"))
-            assertTrue(said, said.contains("09:42"))
+            for (comparing in listOf(false, true)) {
+                val said = Spoken.summary(true, a, null, before(a), withComparison = comparing, clock = clock)
+                assertFalse("$name: $said", said.contains(other))
+            }
         }
-    }
-
-    @Test
-    fun spokenTripsKeepTheirDirectionsAndLeaveTheOtherBusForTheSheet() {
-        for (name in listOf("landmark", "zh/landmark", "heat-bus", "public-level")) {
-            val a = golden(name)
-            val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
-            assertFalse(said, said.contains(otherBus(a)))
-            if (name == "heat-bus") assertTrue(said, said.contains("walking 13 min"))
-        }
+        val cls = golden("class-bus")
+        assertTrue(Spoken.summary(true, cls, null, before(cls), clock = clock).contains("09:42"))
     }
 
     @Test
@@ -83,18 +76,18 @@ class SpokenTest {
     }
 
     @Test
-    fun comparingTheBackupKeepsTheCrossingDirections() {
+    fun spokenTripsKeepTheirDirections() {
         for ((name, word) in
             listOf(
                 "cross-road" to "cross the road",
                 "zh/cross-road" to "过马路",
                 "public-wins" to "public bus",
                 "evening-home" to "walking 15 min",
+                "heat-bus" to "walking 13 min",
             )) {
             val a = golden(name)
             val said = Spoken.summary(true, a, null, before(a), withComparison = true, clock = clock)
             assertTrue(said, said.contains(word))
-            assertFalse(said, said.contains(otherBus(a)))
         }
     }
 

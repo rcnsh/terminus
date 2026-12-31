@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 分钟",
-  "detail": "PGP · 步行 5 分钟 · 在 Kent Vale 换乘 P · 约 36 分钟到 GEH1001 @ CG · 或 A1 → P，9 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 在 Kent Vale 换乘 P · 约 36 分钟到 GEH1001 @ CG",
   "alt": "A1 → P · 9 分钟 · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:35:38Z",
@@ -190,7 +190,6 @@
     "arrive": "09:55 到达 · 早到 4 分钟",
     "catchLine": "在 PGP 搭 09:23 的 K，在 Kent Vale 换乘 P · 09:55 到达，早到 4 分钟",
     "late": false,
-    "goNow": "或现在走：09:06 的 R2 · 09:35 到达",
     "estimate": null,
     "phase": "idle",
     "phaseText": null,

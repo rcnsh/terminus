@@ -30,7 +30,7 @@
     }
   ],
   "label": "95 · 2 min",
-  "detail": "IT · right here · Opp KR MRT in ~7 min · crowding: low · public bus · or A2 in 15 min",
+  "detail": "IT · right here · Opp KR MRT in ~7 min · crowding: low · public bus",
   "alt": "A2 · 15 min · IT",
   "departsAt": "2026-08-27T01:02:00Z",
   "arriveAt": "2026-08-27T01:07:27Z",
@@ -114,7 +114,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -561,7 +560,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "IT · right here · Opp KR MRT in ~7 min · crowding: low · public bus",
     "title": "95 · 09:02",
     "heading": "Going to Opp KR MRT",
     "remindAt": null

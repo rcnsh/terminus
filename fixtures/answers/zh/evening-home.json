@@ -65,7 +65,7 @@
     }
   ],
   "label": "A1 · 9 分钟",
-  "detail": "AS 5 · 步行 5 分钟 · 约 14 分钟到家 · 步行要 15 分钟 · 拥挤程度：高 · 或 D2，14 分钟后",
+  "detail": "AS 5 · 步行 5 分钟 · 约 14 分钟到家 · 步行要 15 分钟 · 拥挤程度：高",
   "alt": "D2 · 14 分钟 · COM 3",
   "departsAt": "2026-08-27T01:09:00Z",
   "arriveAt": "2026-08-27T01:13:45Z",
@@ -149,7 +149,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "due",
     "phaseText": "该出发了",
@@ -730,7 +729,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "AS 5 · 步行 5 分钟 · 约 14 分钟到家 · 步行要 15 分钟 · 拥挤程度：高",
     "title": "A1 · 09:09",
     "heading": "回家",
     "remindAt": null

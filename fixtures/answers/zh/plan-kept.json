@@ -23,7 +23,7 @@
     }
   ],
   "label": "D2 · 7 分钟",
-  "detail": "PGP · 步行 5 分钟 · 约 17 分钟到 GEA1000 @ UTown · 或 R2，约 11 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 约 17 分钟到 GEA1000 @ UTown",
   "alt": "R2 · 约 11 分钟 · PGP",
   "departsAt": "2026-08-27T01:08:00Z",
   "arriveAt": "2026-08-27T01:17:30Z",
@@ -112,7 +112,6 @@
     "arrive": "约 09:15 到达 · 约迟到 1 分钟",
     "catchLine": "在 PGP 搭约 09:06 的 D2 · 约 09:15 到达，约迟到 1 分钟",
     "late": true,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "在路上",

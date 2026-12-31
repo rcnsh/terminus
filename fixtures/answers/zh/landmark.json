@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 分钟",
-  "detail": "PGP · 步行 5 分钟 · 约 12 分钟到 The Deck · 拥挤程度：中 · 或 A1，9 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 约 12 分钟到 The Deck · 拥挤程度：中",
   "alt": "A1 · 9 分钟 · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:09:10Z",
@@ -137,7 +137,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -488,7 +487,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "PGP · 步行 5 分钟 · 约 12 分钟到 The Deck · 拥挤程度：中",
     "title": "R2 · 09:06",
     "heading": "去 The Deck",
     "remindAt": null

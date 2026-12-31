@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 min",
-  "detail": "PGP · 5 min walk · change at Kent Vale to P · GEH1001 @ CG in ~36 min · or A1 → P in 9 min",
+  "detail": "PGP · 5 min walk · change at Kent Vale to P · GEH1001 @ CG in ~36 min",
   "alt": "A1 → P · 9 min · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:35:38Z",
@@ -190,7 +190,6 @@
     "arrive": "Arrive 09:55 · 4 min early",
     "catchLine": "Catch the 09:23 K at PGP, change at Kent Vale to P · arrive 09:55, 4 min early",
     "late": false,
-    "goNow": "Or go now: R2 at 09:06 · arrive 09:35",
     "estimate": null,
     "phase": "idle",
     "phaseText": null,

@@ -69,9 +69,6 @@ data class NextAnswer(
     val leaveLate: Boolean
         get() = card?.late ?: false
 
-    val goNowLine: String?
-        get() = card?.goNow
-
     val crowdText: String?
         get() = card?.crowd?.takeUnless { detail.contains(it, ignoreCase = true) }
 
@@ -132,7 +129,6 @@ data class Card(
     val arrive: String?,
     val catchLine: String?,
     val late: Boolean,
-    val goNow: String?,
     val estimate: String?,
     val phase: String = "idle",
     val phaseText: String? = null,
@@ -151,7 +147,6 @@ data class Card(
     val heading: String? = null,
     val remindAtMs: Long? = null,
     val compare: Compare? = null,
-    val primaryDetail: String? = null,
     val fromNus: Boolean = false,
     val reasons: List<String>? = null,
 ) {
@@ -168,7 +163,6 @@ data class Card(
                 arrive = o.optStringOrNull("arrive"),
                 catchLine = o.optStringOrNull("catchLine"),
                 late = o.optBoolean("late", false),
-                goNow = o.optStringOrNull("goNow"),
                 estimate = o.optStringOrNull("estimate"),
                 fromNus = o.optBoolean("fromNus", false),
                 reasons = o.optJSONArray("reasons")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).ifEmpty { null } } },
@@ -194,7 +188,6 @@ data class Card(
                 heading = o.optStringOrNull("heading"),
                 remindAtMs = o.optStringOrNull("remindAt")?.let(::parseInstant),
                 compare = o.optJSONObject("compare")?.let { lenient { Compare.parse(it) } },
-                primaryDetail = o.optStringOrNull("primaryDetail"),
             )
     }
 }

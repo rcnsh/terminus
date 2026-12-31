@@ -23,7 +23,7 @@
     }
   ],
   "label": "D2 · 14 分钟",
-  "detail": "PGP · 步行 4 分钟 · 约 16 分钟到 KR MRT · 步行要 13 分钟 · 或 A1，约 11 分钟后",
+  "detail": "PGP · 步行 4 分钟 · 约 16 分钟到 KR MRT · 步行要 13 分钟",
   "alt": "A1 · 约 11 分钟 · PGP",
   "departsAt": "2026-08-27T01:14:00Z",
   "arriveAt": "2026-08-27T01:15:35Z",
@@ -101,7 +101,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -452,7 +451,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "PGP · 步行 4 分钟 · 约 16 分钟到 KR MRT · 步行要 13 分钟",
     "title": "D2 · 09:14",
     "heading": "去 KR MRT",
     "remindAt": null

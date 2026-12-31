@@ -141,7 +141,7 @@ test('a public bus is the headline only when it clearly beats the free bus; othe
   assert.equal(opts[0].quality, 'live');
 });
 
-test('the same public service from the other stop, the other way, is named by its stop, as a shuttle is', async () => {
+test('the same public service from the other stop, the other way, is an alternative named by its stop and left out of the detail', async () => {
   const { buildAnswer } = await import('../src/answer/format.ts');
   const opt = (code, svc, boardS) => ({
     stop: { code, name: code === 'KR-MRT' ? 'Kent Ridge MRT' : 'Opp Kent Ridge MRT', lat: 0, lon: 0 },
@@ -172,8 +172,8 @@ test('the same public service from the other stop, the other way, is named by it
     arrivals: [],
     nowMs: FROZEN_NOW,
   });
-  assert.match(a.detail, /or Opp KR MRT/);
-  assert.ok(!/or 151/.test(a.detail), a.detail);
+  assert.match(a.alt, / · Opp KR MRT$/);
+  assert.ok(!/ or /.test(a.detail), a.detail);
 });
 
 test('a weekday-only public service is not running at weekends, so no time is guessed for it', () => {

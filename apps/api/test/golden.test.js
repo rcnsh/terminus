@@ -512,7 +512,7 @@ for (const [name, [profile, path, opts = {}]] of Object.entries(CASES))
     });
   }
 
-test('a comparison keeps the original crossing directions in the spoken recommendation', async () => {
+test('the detail keeps the crossing directions and names no other bus', async () => {
   const [profile, path, opts] = CASES['cross-road'];
   for (const [lang, crossing] of [
     ['en', 'cross the road'],
@@ -520,9 +520,10 @@ test('a comparison keeps the original crossing directions in the spoken recommen
   ]) {
     const get = await account({ ...profile, lang }, opts);
     const { card, detail } = await get(path);
-    assert.ok(card.primaryDetail?.includes(crossing));
-    assert.ok(detail.startsWith(card.primaryDetail));
-    assert.ok(!card.primaryDetail.includes('A2'));
+    assert.ok(detail.includes(crossing));
+    assert.ok(!detail.includes('A2'));
+    assert.equal('primaryDetail' in card, false);
+    assert.equal('goNow' in card, false);
   }
 });
 

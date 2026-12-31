@@ -107,7 +107,6 @@ function ClassPlan({ a }) {
     <div class=${`catch${late}`}>${c.catch}</div>
     ${c.arrive && html`<div class=${`arrive${late}`}>${c.arrive}</div>`}
     ${c.estimate && html`<div class="small-print">${c.estimate}</div>`}
-    ${c.goNow && html`<div class="go-now">${c.goNow}</div>`}
   `;
 }
 

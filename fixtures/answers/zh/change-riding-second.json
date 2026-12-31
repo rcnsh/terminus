@@ -50,7 +50,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "riding",
     "phaseText": "在车上",

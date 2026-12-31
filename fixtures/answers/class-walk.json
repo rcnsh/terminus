@@ -121,7 +121,6 @@
     "arrive": "Arrive 09:57 · 3 min early",
     "catchLine": "Walk there · arrive 09:57, 3 min early",
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,

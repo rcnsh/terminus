@@ -265,7 +265,7 @@ class LiveService : Service() {
                         else -> answer.leaveHeadline(now)
                     }
                 val phase = card?.phaseText.takeIf { gone }
-                val big = lines(unchecked, phase, catch, answer.goNowLine.takeIf { !old })
+                val big = lines(unchecked, phase, catch)
                 return Words(title, text(phase ?: catch), big, countdownAt)
             }
             val leave = answer.leaveText(now).takeIf { !old }

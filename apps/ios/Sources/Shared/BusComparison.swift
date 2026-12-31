@@ -129,7 +129,6 @@ struct Compare: Decodable, Hashable, Sendable {
 
 extension NextAnswer {
     var comparisonKey: String { card?.compare?.trip ?? dest?.label ?? "" }
-    var saidDetail: String { card?.primaryDetail ?? detail }
     var choseBus: Bool { card?.compare?.rows.contains { $0.selected && !$0.recommended } ?? false }
 }
 

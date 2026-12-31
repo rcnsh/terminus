@@ -13,11 +13,11 @@
             let reach = iso(840)
             let t = { (s: Double) in campusTime(Date().addingTimeInterval(s)) }
             let json = """
-                {"label":"D2 · 4 min","detail":"PGP · 3 min walk · UTown ~12 min · or A1 9 min","alt":"A1 · 9 min","stop":{"code":"PGP","name":"PGP"},
+                {"label":"D2 · 4 min","detail":"PGP · 3 min walk · UTown ~12 min","alt":"A1 · 9 min","stop":{"code":"PGP","name":"PGP"},
                  "departsAt":"\(departs)",
                  "timing":{"status":"on-time","text":"Arrive 09:52 · 8 min early","classAt":"\(classAt)","reachAt":"\(reach)"},
                  "leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP","board":"\(boards)","arrive":"\(arrives)"},
-                 "card":{"kind":"class","actions":[{"id":"skipped","label":"Not going","trip":"2:840:UTOWN"},{"id":"away","label":"Not on campus today","trip":"2:840:UTOWN"}],"crowd":"Crowding: low","leaveBy":"Leave by ~\(t(1080))","catch":"Catch the ~\(t(1380)) D2 at PGP","arrive":"Arrive ~\(t(1980)) · 3 min early","goNow":"Or go now: D2 at \(t(240)) · arrive \(t(840))","estimate":"Estimated"},
+                 "card":{"kind":"class","actions":[{"id":"skipped","label":"Not going","trip":"2:840:UTOWN"},{"id":"away","label":"Not on campus today","trip":"2:840:UTOWN"}],"crowd":"Crowding: low","leaveBy":"Leave by ~\(t(1080))","catch":"Catch the ~\(t(1380)) D2 at PGP","arrive":"Arrive ~\(t(1980)) · 3 min early","estimate":"Estimated"},
                  "arrivals":[{"svc":"D2","crowd":"low"}],
                  "quality":"live","asOf":"\(iso(0))","mode":"trip","dest":{"to":"UTOWN","label":"GEA1000 @ UTown","why":"class"},
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"gym","label":"Gym"}]}
@@ -571,11 +571,11 @@
             let now = ISO8601DateFormatter().date(from: "2026-09-29T01:24:00Z")!
             let iso = { (s: Double) in ISO8601DateFormatter().string(from: now.addingTimeInterval(s)) }
             let json = """
-                {"label":"D2 · 5 min","detail":"PGP · 3 min walk · CS2030 @ COM1 ~11 min · quiet · or A1 9 min","alt":"A1 · 9 min","stop":{"code":"PGP","name":"PGP"},
+                {"label":"D2 · 5 min","detail":"PGP · 3 min walk · CS2030 @ COM1 ~11 min · quiet","alt":"A1 · 9 min","stop":{"code":"PGP","name":"PGP"},
                  "departsAt":"\(iso(300))",
                  "timing":{"status":"on-time","text":"","classAt":"\(iso(2160))","reachAt":"\(iso(960))"},
                  "leave":{"at":"\(iso(1020))","estimated":false,"svc":"D2","stop":"PGP","board":"\(iso(1260))","arrive":"\(iso(1920))"},
-                 "card":{"kind":"class","heading":"Next class · CS2030 @ COM1","crowd":"Crowding: low","leaveBy":"Leave by 9:41","catch":"Catch the 9:45 D2 at PGP","arrive":"Arrive 9:56 · 4 min early","goNow":"Or go now: D2 at 9:29 · arrive 9:40",
+                 "card":{"kind":"class","heading":"Next class · CS2030 @ COM1","crowd":"Crowding: low","leaveBy":"Leave by 9:41","catch":"Catch the 9:45 D2 at PGP","arrive":"Arrive 9:56 · 4 min early",
                          "actions":[{"id":"skipped","label":"Not going","trip":"2:600:COM3"},{"id":"away","label":"Not on campus today","trip":"2:600:COM3"}],
                          "compare":{"trip":"2:600:COM3","rows":[
                           {"label":"Recommended","selected":true,"recommended":true,"leaveAt":"\(iso(1020))","journey":{"leave":"9:41","arrive":"9:56","slack":"4 min early","bus":{"svc":"D2","stop":"PGP","board":"9:45"}}},

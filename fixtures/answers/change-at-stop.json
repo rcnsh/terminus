@@ -64,7 +64,6 @@
     "arrive": "Arrive ~09:55 · 4 min early",
     "catchLine": "Catch the ~09:42 P at Kent Vale · arrive ~09:55, 4 min early",
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "waiting",
     "phaseText": "At the stop",

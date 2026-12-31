@@ -49,7 +49,6 @@ struct NextAnswer: Decodable {
         let `catch`: String?
         let arrive: String?
         let late: Bool?
-        let goNow: String?
         let estimate: String?
         let fromNus: Bool?
         let reasons: [String]?
@@ -69,15 +68,14 @@ struct NextAnswer: Decodable {
         let ride: Ride?
         let gone: Bool
         let compare: Compare?
-        let primaryDetail: String?
         let h12: Bool?
 
         static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
         enum CodingKeys: String, CodingKey {
-            case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, estimate, phase, phaseText, glance,
+            case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, compare, primaryDetail, fromNus, reasons, h12
+            case title, heading, remindAt, journey, ride, gone, compare, fromNus, reasons, h12
         }
 
         init(from d: Decoder) throws {
@@ -92,7 +90,6 @@ struct NextAnswer: Decodable {
             `catch` = s(.catch)
             arrive = s(.arrive)
             late = try? c.decodeIfPresent(Bool.self, forKey: .late)
-            goNow = s(.goNow)
             estimate = s(.estimate)
             fromNus = try? c.decodeIfPresent(Bool.self, forKey: .fromNus)
             reasons = try? c.decodeIfPresent([String].self, forKey: .reasons)
@@ -112,7 +109,6 @@ struct NextAnswer: Decodable {
             ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
             gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) == true
             compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
-            primaryDetail = s(.primaryDetail)
             h12 = try? c.decodeIfPresent(Bool.self, forKey: .h12)
         }
     }

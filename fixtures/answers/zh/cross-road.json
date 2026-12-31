@@ -51,7 +51,7 @@
     }
   ],
   "label": "D2 · 5 分钟",
-  "detail": "Opp KR MRT · 过马路 · 约 10 分钟到 COM 3 · 或 A2，8 分钟后",
+  "detail": "Opp KR MRT · 过马路 · 约 10 分钟到 COM 3",
   "alt": "A2 · 8 分钟 · Opp KR MRT",
   "departsAt": "2026-08-27T01:05:00Z",
   "arriveAt": "2026-08-27T01:09:45Z",
@@ -135,7 +135,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -716,7 +715,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "Opp KR MRT · 过马路 · 约 10 分钟到 COM 3",
     "title": "D2 · 09:05",
     "heading": "去 COM 3",
     "remindAt": null

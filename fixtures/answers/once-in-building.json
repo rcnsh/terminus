@@ -122,7 +122,6 @@
     "arrive": "Arrive 12:48 · ~3 min late",
     "catchLine": "Walk there · arrive 12:48, ~3 min late",
     "late": true,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "On your way",

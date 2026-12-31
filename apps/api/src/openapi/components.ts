@@ -1302,12 +1302,6 @@ export function components(): Record<string, unknown> {
                     description: 'Class only: `catch` and `arrive` on one line, for a widget or notification.',
                   },
                   late: { type: 'boolean', description: 'Class only: the arrival misses the start.' },
-                  goNow: {
-                    type: ['string', 'null'],
-                    example: 'Or go now: R2 at 09:06 · arrive 09:15',
-                    description:
-                      'Class only: the headline bus, when it is not the one to wait for, and where to get off when that is not the destination stop.',
-                  },
                   estimate: {
                     type: ['string', 'null'],
                     description: 'Class only: label for an estimated leave time when quality does not already say it is estimated.',
@@ -1637,11 +1631,6 @@ export function components(): Record<string, unknown> {
                           'The button that sends null to follow the recommendation again, set whenever `choice` is. Leave it out when a visible row other than the selected one is recommended, since choosing that row does the same.',
                       },
                     },
-                  },
-                  primaryDetail: {
-                    type: 'string',
-                    example: 'Opp KR MRT · cross the road · COM 3 in ~10 min',
-                    description: '`detail` without the other bus. Say it in place of `detail` while there is a comparison.',
                   },
                   upcoming: {
                     type: ['object', 'null'],

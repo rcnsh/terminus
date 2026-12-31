@@ -437,7 +437,7 @@ test('label is never longer than 40 characters', () => {
   assert.equal(clampLabel('x'.repeat(80)).length, LABEL_MAX);
 });
 
-test('an estimated or old time under a minute is "~1 min" in the label, the alternative and the detail', () => {
+test('an estimated or old time under a minute is "~1 min" in the label and the alternative, and the detail names one bus', () => {
   const said = (best, alt) =>
     buildAnswer({
       options: [best],
@@ -453,15 +453,15 @@ test('an estimated or old time under a minute is "~1 min" in the label, the alte
   const guess = said(opt({ quality: 'scheduled', boardS: 20 }), opt({ svc: 'A1', quality: 'scheduled', boardS: 20 }));
   assert.equal(guess.label, 'D2 · ~1 min');
   assert.match(guess.alt, /^A1 · ~1 min · /);
-  assert.match(guess.detail, / · or A1 in ~1 min$/);
+  assert.doesNotMatch(guess.detail, /A1/);
   const old = said(opt({ quality: 'stale', boardS: 20, fetchedAt: NOW - 3 * 60_000 }), null);
   assert.equal(old.label, 'D2 · 1 min (3 min ago)');
   const live = said(opt({ boardS: 20 }), opt({ svc: 'A1', boardS: 20 }));
   assert.equal(live.label, 'D2 · now');
-  assert.match(live.detail, / · or A1 now$/);
+  assert.doesNotMatch(live.detail, /A1/);
   const zh = withLang('zh', () => said(opt({ quality: 'scheduled', boardS: 20 }), opt({ svc: 'A1', quality: 'scheduled', boardS: 20 })));
   assert.equal(zh.label, 'D2 · 约 1 分钟');
-  assert.match(zh.detail, /或 A1，约 1 分钟后$/);
+  assert.doesNotMatch(zh.detail, /A1/);
 });
 
 function buildLabelOf(o) {
@@ -692,8 +692,8 @@ test('being sent across the road says so, in words', () => {
     arrivals: [],
     nowMs: NOW,
   });
-  assert.match(b.detail, /or Opp KR MRT/, 'the same service from the other stop is named by its stop');
-  assert.ok(!/or D2/.test(b.detail), '"or D2" would read as another D2 coming here');
+  assert.match(b.alt, / · Opp KR MRT$/, 'the same service from the other stop is named by its stop');
+  assert.ok(!/ or /.test(b.detail), b.detail);
 });
 
 test('the same service from the other stop is an alternative only when it gets you there about as soon', () => {

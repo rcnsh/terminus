@@ -88,7 +88,6 @@ const en = {
   estimated: 'estimated',
   publicBus: 'public bus',
   liveUnavailable: 'live times unavailable',
-  orAlt: ((name: string, eta: string, plain: boolean) => `or ${name} ${plain ? eta : `in ${eta}`}`) as Fn<[string, string, boolean]>,
 
   noBuses: 'No buses running',
   walkLabel: ((t: string) => `Walk · ${t}`) as Fn<[string]>,
@@ -142,10 +141,6 @@ const en = {
   arrive: ((t: string, slack: string) => `Arrive ${t} · ${slack}`) as Fn<[string, string]>,
   arriveLower: ((t: string, slack: string) => `arrive ${t} · ${slack}`) as Fn<[string, string]>,
   catchLine: ((c: string, t: string, slack: string) => `${c} · arrive ${t}, ${slack}`) as Fn<[string, string, string]>,
-  goNow: ((svc: string, t: string, off: string | null, reach: string | null) =>
-    `Or go now: ${svc} at ${t}${off ? `, off at ${off}` : ''}${reach ? ` · arrive ${reach}` : ''}`) as Fn<
-    [string, string, string | null, string | null]
-  >,
   phaseDue: 'Time to get going',
   phaseHeading: 'On your way',
   phaseWaiting: 'At the stop',
@@ -369,7 +364,6 @@ const zh: Msgs = {
   estimated: '估计',
   publicBus: '公共巴士',
   liveUnavailable: '暂无实时时间',
-  orAlt: (name, eta, plain) => (plain ? zs`或${name}，${eta}` : zs`或${name}，${eta}后`),
 
   noBuses: '没有巴士在运行',
   walkLabel: (t) => `步行 · ${t}`,
@@ -421,7 +415,6 @@ const zh: Msgs = {
   arrive: (t, slack) => zs`${t}到达 · ${slack}`,
   arriveLower: (t, slack) => zs`${t}到达 · ${slack}`,
   catchLine: (c, t, slack) => zs`${c} · ${t}到达，${slack}`,
-  goNow: (svc, t, off, reach) => zs`或现在走：${t}的${svc}${off ? zs`，在${off}下车` : ''}${reach ? zs` · ${reach}到达` : ''}`,
   phaseDue: '该出发了',
   phaseHeading: '在路上',
   phaseWaiting: '在车站',

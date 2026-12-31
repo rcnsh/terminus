@@ -90,7 +90,6 @@
     "arrive": "Arrive ~07:57 · 3 min early",
     "catchLine": "Catch the ~07:35 D2 at PGP · arrive ~07:57, 3 min early",
     "late": false,
-    "goNow": "Or go now: D2 at ~07:21 · arrive ~07:30",
     "estimate": null,
     "phase": "idle",
     "phaseText": null,

@@ -8,7 +8,7 @@
   "asOf": "2026-08-27T01:00:00.000Z",
   "arrivals": [],
   "label": "A1 · ~11 min",
-  "detail": "PGP · 5 min walk · KR MRT in ~13 min · walking 16 min · estimated · or D2 in ~11 min",
+  "detail": "PGP · 5 min walk · KR MRT in ~13 min · walking 16 min · estimated",
   "alt": "D2 · ~11 min · PGP",
   "departsAt": "2026-08-27T01:11:20Z",
   "arriveAt": "2026-08-27T01:12:55Z",
@@ -78,7 +78,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -428,7 +427,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "PGP · 5 min walk · KR MRT in ~13 min · walking 16 min · estimated",
     "title": "A1 · ~09:11",
     "heading": "Going to KR MRT",
     "remindAt": null

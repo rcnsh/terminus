@@ -96,6 +96,11 @@ test('the countdowns read as the Android app reads them, on every shared answer,
   }
 });
 
+test('a journey by bus shows no line under it, even one an older server sent', () => {
+  assert.equal(J.backup({ bus: { svc: 'R2' }, backupText: 'Or go now: R2 at 09:06 from PGP' }), null);
+  assert.equal(J.backup({ bus: null, backupText: 'D1 would be 13 min' }), 'D1 would be 13 min');
+});
+
 test("every line the server sent is shown as it is, even when it's nothing", () => {
   for (const [lang, name, a] of answers()) {
     useLang(lang);

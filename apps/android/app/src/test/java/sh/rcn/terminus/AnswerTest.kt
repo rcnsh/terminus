@@ -102,7 +102,6 @@ class AnswerTest {
         assertTrue(a.isClassPlan)
         assertEquals("Catch the ~09:42 R2 at PGP", a.catchHow)
         assertEquals("Arrive ~09:51 · 9 min early", a.catchArrive)
-        assertEquals("Or go now: R2 at 09:06 · arrive 09:15", a.goNowLine)
         assertEquals("Crowding: medium", a.card?.crowd)
         val at = a.leaveAtMs!!
         assertEquals("Leave by ~09:36", a.leaveHeadline(at - 1))

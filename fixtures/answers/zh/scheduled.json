@@ -8,7 +8,7 @@
   "asOf": "2026-08-27T01:00:00.000Z",
   "arrivals": [],
   "label": "A1 · 约 11 分钟",
-  "detail": "PGP · 步行 5 分钟 · 约 13 分钟到 KR MRT · 步行要 16 分钟 · 估计 · 或 D2，约 11 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 约 13 分钟到 KR MRT · 步行要 16 分钟 · 估计",
   "alt": "D2 · 约 11 分钟 · PGP",
   "departsAt": "2026-08-27T01:11:20Z",
   "arriveAt": "2026-08-27T01:12:55Z",
@@ -78,7 +78,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -428,7 +427,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "PGP · 步行 5 分钟 · 约 13 分钟到 KR MRT · 步行要 16 分钟 · 估计",
     "title": "A1 · 约 09:11",
     "heading": "去 KR MRT",
     "remindAt": null

@@ -65,7 +65,7 @@
     }
   ],
   "label": "A1 · 9 min",
-  "detail": "AS 5 · 5 min walk · Home in ~14 min · walking 15 min · crowding: high · or D2 in 14 min",
+  "detail": "AS 5 · 5 min walk · Home in ~14 min · walking 15 min · crowding: high",
   "alt": "D2 · 14 min · COM 3",
   "departsAt": "2026-08-27T01:09:00Z",
   "arriveAt": "2026-08-27T01:13:45Z",
@@ -149,7 +149,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "due",
     "phaseText": "Time to get going",
@@ -730,7 +729,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "AS 5 · 5 min walk · Home in ~14 min · walking 15 min · crowding: high",
     "title": "A1 · 09:09",
     "heading": "Heading home",
     "remindAt": null

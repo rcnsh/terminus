@@ -51,7 +51,7 @@
     }
   ],
   "label": "D2 · 5 min",
-  "detail": "Opp KR MRT · cross the road · COM 3 in ~10 min · or A2 in 8 min",
+  "detail": "Opp KR MRT · cross the road · COM 3 in ~10 min",
   "alt": "A2 · 8 min · Opp KR MRT",
   "departsAt": "2026-08-27T01:05:00Z",
   "arriveAt": "2026-08-27T01:09:45Z",
@@ -135,7 +135,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -716,7 +715,6 @@
       "choice": null,
       "reset": null
     },
-    "primaryDetail": "Opp KR MRT · cross the road · COM 3 in ~10 min",
     "title": "D2 · 09:05",
     "heading": "Going to COM 3",
     "remindAt": null
