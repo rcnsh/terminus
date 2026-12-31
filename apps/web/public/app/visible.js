@@ -130,6 +130,8 @@ export function fitBounds(size, covers, [[west, south], [east, north]], { minZoo
   const middleOf = (from, to) =>
     (Math.min(...from.map((a) => a.at * world - a.by)) + Math.max(...to.map((b) => b.at * world + b.by))) / 2 / world;
   const to = cameraWith(size, [lonOf(middleOf(e.left, e.right)), latOf(middleOf(e.top, e.bottom))], middle(r), at);
-  const inner = mark && !whole ? shrunk(r, MARK, 0) : null;
-  return inner && isReal(inner) ? cameraWith(size, mark.at, nearest(pxOf(size, to, mark.at), [inner]), at) : to;
+  if (whole || !mark) return to;
+  const keeps = zoom < minZoom ? [mark.keep, MARK] : [MARK];
+  const inner = keeps.map((k) => shrunk(r, k, 0)).find(isReal);
+  return inner ? cameraWith(size, mark.at, nearest(pxOf(size, to, mark.at), [inner]), at) : to;
 }

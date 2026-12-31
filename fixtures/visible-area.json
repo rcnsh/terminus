@@ -1185,7 +1185,101 @@
       }
     },
     {
-      "name": "large text where the line cannot fit: the marker is still clear",
+      "name": "an open sheet leaves no room for the line: the marker and its name stay clear",
+      "does": "fit",
+      "size": [
+        402,
+        790
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          402,
+          152
+        ],
+        [
+          0,
+          285,
+          402,
+          790
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3042
+      ],
+      "stop": "UTown",
+      "text": 14,
+      "minZoom": 13.3,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2898561
+        ],
+        "zoom": 13.3
+      }
+    },
+    {
+      "name": "large text with no room for the line or the name: the marker alone",
+      "does": "fit",
+      "size": [
+        360,
+        535
+      ],
+      "covers": [
+        [
+          0,
+          0,
+          360,
+          145
+        ],
+        [
+          0,
+          210,
+          360,
+          535
+        ]
+      ],
+      "bounds": [
+        [
+          103.7702,
+          1.2911
+        ],
+        [
+          103.7853,
+          1.3042
+        ]
+      ],
+      "point": [
+        103.7745,
+        1.3042
+      ],
+      "stop": "UTown",
+      "text": 28,
+      "minZoom": 13,
+      "maxZoom": 16.5,
+      "gives": {
+        "center": [
+          103.77775,
+          1.2950614
+        ],
+        "zoom": 13
+      }
+    },
+    {
+      "name": "large text where the line cannot fit: the marker and its name stay clear",
       "does": "fit",
       "size": [
         360,
@@ -1226,7 +1320,7 @@
       "gives": {
         "center": [
           103.77775,
-          1.2950614
+          1.2984422
         ],
         "zoom": 13
       }

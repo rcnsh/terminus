@@ -136,7 +136,9 @@ struct VisibleArea: Equatable {
         let world = Self.world(zoom)
         let to = look(
             x: Fit.middle(best.west, best.east, world), y: Fit.middle(best.north, best.south, world), at: best.room.centre, zoom: zoom)
-        guard whole == nil, let mark, let inner = best.room.inside(.mark, 0) else { return to }
+        guard whole == nil, let mark else { return to }
+        let keeps = best.zoom < minZoom ? [mark.keep, .mark] : [Keep.mark]
+        guard let inner = keeps.lazy.compactMap({ best.room.inside($0, 0) }).first else { return to }
         let at = inner.nearest(to: point(lat: mark.lat, lon: mark.lon, in: to))
         return look(x: Self.x(mark.lon), y: Self.y(mark.lat), at: at, zoom: zoom)
     }

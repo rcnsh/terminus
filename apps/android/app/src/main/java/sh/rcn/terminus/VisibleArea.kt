@@ -117,8 +117,9 @@ data class VisibleArea(val width: Double, val height: Double, val covers: List<C
         val world = world(zoom)
         val (px, py) = fit.room.middle()
         val to = cameraWith(fit.middle(fit.west, fit.east, world), fit.middle(fit.north, fit.south, world), px, py, zoom)
-        val inner = fit.room.inside(Keep.MARK)
-        if (whole != null || mark == null || inner == null) return to
+        if (whole != null || mark == null) return to
+        val keeps = if (fit.zoom < minZoom) listOf(mark.keep, Keep.MARK) else listOf(Keep.MARK)
+        val inner = keeps.firstNotNullOfOrNull { fit.room.inside(it) } ?: return to
         val (x, y) = px(mark.lat, mark.lon, to)
         return cameraWith(x(mark.lon), y(mark.lat), x.coerceIn(inner.left, inner.right), y.coerceIn(inner.top, inner.bottom), zoom)
     }
