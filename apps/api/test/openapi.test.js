@@ -235,6 +235,12 @@ const noFiles = (w) => {
 const etagOf = (path) => async (w) => {
   w.etag = (await w.call(path, { auth: 'cookie' })).headers.get('etag');
 };
+const MA1100 = 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1';
+const UNSEEN = Array(3).fill('0'.repeat(24)).join('.');
+const previewed = async (w) => {
+  const res = await w.call('/api/me/import/preview', { method: 'POST', auth: 'cookie', body: { share: MA1100 } });
+  w.review = (await res.json()).review;
+};
 const cross = { 'sec-fetch-site': 'cross-site' };
 const challengeOf = async (w) => (await (await w.call('/api/admin/passkey/challenge')).json()).challenge;
 const passkey = async (w) => {
@@ -559,6 +565,18 @@ const CASES = [
     502,
     { auth: 'cookie', body: { share: 'https://nusmods.com/timetable/sem-1/share?BZ1000=LEC:1' }, why: 'NUSMods did not answer' },
   ],
+  ['POST /api/me/import/preview', 200, { auth: 'cookie', body: { share: MA1100 } }],
+  ['POST /api/me/import/preview', 200, { auth: 'device', body: { share: `${MA1100}&CS9999=LEC:1` }, why: 'incomplete' }],
+  ['POST /api/me/import/preview', 400, { auth: 'cookie', body: { share: 'https://example.test/' } }],
+  ['POST /api/me/import/preview', 422, { auth: 'cookie', body: { share: MA1100.replace('MA1100', 'CS9999') } }],
+  ['POST /api/me/import/preview', 429, { auth: 'cookie', block: ['RL_AUTH'], body: { share: MA1100 } }],
+  ['POST /api/me/import/preview', 502, { auth: 'cookie', body: { share: MA1100.replace('MA1100', 'BZ1000') } }],
+  ['POST /api/me/import/apply', 200, { auth: 'cookie', before: previewed, body: (w) => ({ share: MA1100, review: w.review }) }],
+  ['POST /api/me/import/apply', 400, { auth: 'cookie', body: { share: MA1100 }, why: 'no review' }],
+  ['POST /api/me/import/apply', 409, { auth: 'cookie', body: { share: MA1100, review: UNSEEN }, why: 'not what was reviewed' }],
+  ['POST /api/me/import/apply', 422, { auth: 'cookie', body: { share: MA1100.replace('MA1100', 'CS9999'), review: UNSEEN } }],
+  ['POST /api/me/import/apply', 429, { auth: 'cookie', block: ['RL_AUTH'], body: { share: MA1100, review: UNSEEN } }],
+  ['POST /api/me/import/apply', 502, { auth: 'cookie', body: { share: MA1100.replace('MA1100', 'BZ1000'), review: UNSEEN } }],
   [
     'GET /api/me/export',
     200,
