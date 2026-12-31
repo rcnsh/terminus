@@ -366,23 +366,11 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
       const iphone = looksApns(token);
       const live =
         r.live_token && !msg.onlyStart ? (msg.live?.(wordingOf(r), r.live_token, iphone && r.start_token !== null) ?? null) : null;
-      const start =
-        !msg.onlyLive && !r.live_token && r.start_token && iphone && !msg.startedFor?.has(r.token_hash)
-          ? (msg.start?.(wordingOf(r), r.push_alerts !== 0) ?? null)
-          : null;
-      let isStarted = false;
-      if (start && r.start_token) {
-        const res = await toStartToken(env, apns, r.start_token, start, nowMs);
-        isStarted = res === 'sent';
-        if (isStarted) (out.started ??= []).push(r.token_hash);
-        else if (res === 'failed') out.startFailed = (out.startFailed ?? 0) + 1;
-        await count(res, () => forgetStart(r.token_hash));
-      }
       if (!msg.onlyLive && !msg.onlyStart && token) {
         const res = token.startsWith(WEB_PREFIX)
           ? await toBrowser(env, token, msg, nowMs)
           : iphone
-            ? await toIphone(env, apns, token, wordingOf(r), live !== null || isStarted, r.push_alerts !== 0, msg, nowMs)
+            ? await toIphone(env, apns, token, wordingOf(r), live !== null, r.push_alerts !== 0, msg, nowMs)
             : a
               ? await toAndroid(env, a, fcm, token, msg, nowMs)
               : 'skip';
@@ -393,6 +381,20 @@ async function deliver(env: Env, userId: string, msg: Delivery, nowMs: number, e
         await count(res, () => forgetLive(r.token_hash, r.live_token!));
         if (res === 'sent' && live.event === 'end') await forgetLive(r.token_hash, r.live_token!);
       }
+    } catch (err) {
+      console.error('push failed', err instanceof Error ? err.message : typeof err);
+      out.failed++;
+    }
+  }
+  for (const r of msg.onlyLive ? [] : results) {
+    if (r.live_token || !r.start_token || !looksApns(r.push_token ?? '') || msg.startedFor?.has(r.token_hash)) continue;
+    try {
+      const start = msg.start?.(wordingOf(r), r.push_alerts !== 0);
+      if (!start) continue;
+      const res = await toStartToken(env, apns, r.start_token, start, nowMs);
+      if (res === 'sent') (out.started ??= []).push(r.token_hash);
+      else if (res === 'failed') out.startFailed = (out.startFailed ?? 0) + 1;
+      await count(res, () => forgetStart(r.token_hash));
     } catch (err) {
       console.error('push failed', err instanceof Error ? err.message : typeof err);
       out.failed++;

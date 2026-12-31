@@ -190,8 +190,9 @@ gone. Review the fixture diff after intentional changes and run the
    wake may then find the rider already on the way. Use `TripAttributes`,
    a trip identifier, the initial state and Apple's required alert. At
    due or missed it sounds if the phone's leave alerts and the trip's
-   reminders are both on. Later it is silent and replaces the passive
-   alert.
+   reminders are both on. Later it is silent. Send every phone's alert
+   before any start: a refused start pauses sending to Apple, and no
+   alert may wait on one.
    `input-push-token: 1` asks iOS 18 for the new update token.
 2. Record sessions started or already running for this trip. Ending
    an activity on one phone must not bring it back at the next wake
