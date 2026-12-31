@@ -474,6 +474,20 @@ export function rememberStops(next: Profile, saved: Profile) {
   }
 }
 
+export interface ReadableImport extends ImportResult {
+  refused: Unresolved[];
+}
+
+export function withReadableWeeks(result: ImportResult): ReadableImport {
+  const isReadable = ({ weeks }: { weeks?: LessonWeeks }) => parseWeeks(weeks) !== false;
+  return {
+    ...result,
+    trips: result.trips.filter(isReadable),
+    unresolved: result.unresolved.filter(isReadable),
+    refused: [...result.trips.map(lessonOf), ...result.unresolved].filter((u) => !isReadable(u)),
+  };
+}
+
 export const isForTerm = (profile: Profile, term: Term): boolean =>
   profile.term?.acadYear === term.acadYear && profile.term.semester === term.semester;
 
@@ -507,27 +521,24 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
     keep(u);
   }
   const choices: VenueChoice[] = [];
-  const refused: Unresolved[] = [];
-  const combined = ([first, ...rest]: Unresolved[]): VenueChoice => {
-    const row = { ...first };
-    for (const other of rest) row.weeks = combineWeeks(row.weeks, other.weeks);
-    return row;
-  };
   for (const [key, group] of groups) {
+    const row: VenueChoice = { ...group[0] };
+    for (const other of group.slice(1)) row.weeks = combineWeeks(row.weeks, other.weeks);
+    if (skipped.has(key)) {
+      choices.push({ ...row, skipped: true });
+      continue;
+    }
     const placed = group.flatMap((u) => {
-      const saved = skipped.has(key) ? undefined : placement(previous, u);
+      const saved = placement(previous, u);
       return saved ? [{ ...saved, weeks: u.weeks }] : [];
     });
-    if (placed.length !== group.length) {
-      const readable = group.filter((u) => venueChoices([u]) !== null);
-      refused.push(...group.filter((u) => !readable.includes(u)));
-      if (readable.length) choices.push({ ...combined(readable), ...(skipped.has(key) ? { skipped: true } : {}) });
-    } else if (placed.every((c) => c.to === placed[0].to && c.chosenStop === placed[0].chosenStop))
-      trips.push({ ...placed[0], weeks: combined(group).weeks });
+    if (placed.length !== group.length) choices.push(row);
+    else if (placed.every((c) => c.to === placed[0].to && c.chosenStop === placed[0].chosenStop))
+      trips.push({ ...placed[0], weeks: row.weeks });
     else trips.push(...placed);
   }
   trips.sort((a, b) => a.day - b.day || a.arriveByMin - b.arriveByMin || a.to.localeCompare(b.to));
-  return { trips, manual, choices, refused };
+  return { trips, manual, choices };
 }
 
 function atChosenStop(trip: TimetableClass): TimetableClass {

@@ -20,6 +20,8 @@ const row = (lessonType, day, startTime, venue, more = {}) => ({
   ...more,
 });
 const mod = (timetable, semesters = [1, 2]) => ({ semesterData: semesters.map((semester) => ({ semester, timetable })) });
+const seminar = (day, venue, more) => row('Seminar-Style Module Class', day, '1000', venue, more);
+const ODD = { weeks: { start: '2026-08-13', end: '2026-11-12', weekInterval: 12 } };
 const LINK = (query, sem = 1) => `https://nusmods.com/timetable/sem-${sem}/share?${query}`;
 const OLD = 'CS1010S=LAB:1&MA2001=LEC:1&GEA1000=LEC:1';
 const PDF = 'CS1010S=LAB:1&XX9999=LEC:1';
@@ -349,7 +351,17 @@ test('a class skipped on another device after the preview stops the import', asy
 test('a plan that loses a skip asks, and does not call the class kept', async () => {
   const term = { acadYear: '2026/2027', semester: 1 };
   const seminar = { module: 'CS1010S', venue: 'E-Hybrid_B', day: 4, arriveByMin: 660, endMin: 780 };
-  const result = { trips: [], unresolved: [seminar], term, missing: [], notFound: [], failed: [], online: 0, outsideNetwork: 0 };
+  const result = {
+    trips: [],
+    unresolved: [seminar],
+    term,
+    missing: [],
+    notFound: [],
+    failed: [],
+    online: 0,
+    outsideNetwork: 0,
+    refused: [],
+  };
   const profile = { ...DEFAULT_PROFILE, term, unresolved: [{ ...seminar, skipped: true }] };
   const p = await importPreview({ profile, result, next: { ...profile, unresolved: [seminar] }, dropped: [] }, false);
   assert.deepEqual([p.needsConfirmation, kinds(p)], [true, ['needsStop 1']]);
@@ -520,11 +532,9 @@ test('classes over the limit are listed, saved ones are not listed twice, and ap
 
 test('a class with teaching weeks the profile cannot hold is reported, and takes no other class with it', async () => {
   const w = await world();
-  const odd = { weeks: { start: '2026-08-13', end: '2026-11-12', weekInterval: 12 } };
-  const seminar = (day, venue, more) => row('Seminar-Style Module Class', day, '1000', venue, more);
   w.modules.MA2001 = mod([seminar('Tuesday', 'E-Hybrid_A')]);
-  w.modules.PC1101 = mod([seminar('Thursday', 'E-Hybrid_B', odd)]);
-  w.modules.FE5214 = mod([seminar('Friday', 'E-Hybrid_C', { weeks: [1, 3] }), seminar('Friday', 'E-Hybrid_C', odd)]);
+  w.modules.PC1101 = mod([seminar('Thursday', 'E-Hybrid_B', ODD)]);
+  w.modules.FE5214 = mod([seminar('Friday', 'E-Hybrid_C', { weeks: [1, 3] }), seminar('Friday', 'E-Hybrid_C', ODD)]);
   const query = 'CS1010S=LAB:1&MA2001=SEM:1&PC1101=SEM:1&FE5214=SEM:1';
   const p = await w.preview(query);
   assert.deepEqual([p.needsConfirmation, p.title], [true, 'Import an incomplete timetable?']);
@@ -542,6 +552,52 @@ test('a class with teaching weeks the profile cannot hold is reported, and takes
   assert.deepEqual([done.unresolved, done.profile], [read.unresolved, read]);
   assert.equal((await w.apply(query, p.review)).alreadyApplied, true);
   assert.equal((await w.call('/api/me/import', { share: LINK(query) })).dropped, 2);
+});
+
+test('a mapped room with such weeks is reported, and settings can be saved after the import', async () => {
+  const w = await world();
+  w.modules.MA2001 = mod([row('Lecture', 'Wednesday', '1200', 'LT27', ODD)]);
+  const query = 'CS1010S=LAB:1&MA2001=LEC:1';
+  const p = await w.preview(query);
+  assert.deepEqual([p.needsConfirmation, kinds(p), group(p, 'dropped').text], [true, ['dropped 1', 'added 1'], 'MA2001']);
+  const { profile } = await w.apply(query, p.review);
+  assert.deepEqual(
+    profile.trips.map((t) => t.label),
+    ['CS1010S @ COM3'],
+  );
+  await w.edit(() => ({ gapHours: 3 }));
+});
+
+test('a stop chosen for half a class does not bring the unreadable half back', async () => {
+  const w = await world();
+  w.modules.PC1101 = mod([seminar('Thursday', 'E-Hybrid_B', { weeks: [1, 3] }), seminar('Thursday', 'E-Hybrid_B', ODD)]);
+  const query = 'CS1010S=LAB:1&PC1101=SEM:1';
+  await w.import(query);
+  await w.edit(({ trips, unresolved: [{ module, ...at }] }) => ({
+    trips: [...trips, { ...at, to: 'UTOWN', chosenStop: true, label: `${module} @ ${at.venue}` }],
+    unresolved: [],
+  }));
+  const p = await w.preview(query);
+  assert.deepEqual([p.needsConfirmation, kinds(p)], [true, ['dropped 1', 'kept 2']]);
+  const { profile } = await w.import(query);
+  assert.deepEqual(profile.trips.find((t) => t.to === 'UTOWN').weeks, [1, 3]);
+  await w.edit(() => ({ gapHours: 3 }));
+});
+
+test('a link whose only classes cannot be saved is refused, and keeps the saved timetable', async () => {
+  const w = await fourEntries();
+  w.modules.PC1101 = mod([seminar('Thursday', 'E-Hybrid_B')]);
+  w.modules.EE2026 = mod([row('Lecture', 'Friday', '1000', 'LT27', ODD)]);
+  const query = 'PC1101=SEM:1&EE2026=LEC:1&XX9999=LEC:1';
+  const { review } = await w.preview(query);
+  w.modules.PC1101 = mod([seminar('Thursday', 'E-Hybrid_B', ODD)]);
+  const before = w.stored();
+  const say = (names) => `Nothing imported: the teaching weeks NUSMods gives for ${names} cannot be read. Your timetable was not changed.`;
+  for (const res of [await w.preview(query), await w.apply(query, review), await w.call('/api/me/import', { share: LINK(query) })])
+    assert.deepEqual([res.status, res.error, res.missing], [422, say('EE2026 and PC1101'), ['XX9999']]);
+  assert.deepEqual(w.stored(), before);
+  const zh = await w.preview('PC1101=SEM:1', { headers: { 'accept-language': 'zh-CN' } });
+  assert.equal(zh.error, '没有导入任何课：无法识别 NUSMods 上 PC1101 的上课周次。你的课表没有改动。');
 });
 
 test('an import that would take the profile over its size is refused at the preview', async () => {

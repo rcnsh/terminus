@@ -61,19 +61,21 @@ import {
   nameOr,
   parseProfile,
   reimportReason,
+  type ReadableImport,
+  withReadableWeeks,
 } from '../timetable/profile.ts';
 import { askOf, hour12, planned, resolveTo, searchAsk } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
-import { importPreview, isApplied, isReview, isSameTimetable, planImport, reviewOf } from './importing.ts';
+import { importPreview, isApplied, isReview, isSameTimetable, listed, planImport, reviewOf } from './importing.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
 import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
 import { pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
-import { ImportInputError, type ImportResult, type ShareUrl, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
+import { ImportInputError, type ShareUrl, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { termName } from '../timetable/calendar.ts';
 import { isDate, loadCalendar } from '../timetable/calendarsync.ts';
 import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, nearbyRow } from '../answer/resolve.ts';
@@ -345,10 +347,10 @@ function shareIn(body: Record<string, unknown> | null): ShareLink | Response {
   return parsed.selections.length ? { share, parsed } : json({ error: 'no modules found in that link' }, 400);
 }
 
-async function readTimetable({ parsed }: ShareLink, nowMs: number): Promise<ImportResult | Response> {
+async function readTimetable({ parsed }: ShareLink, nowMs: number): Promise<ReadableImport | Response> {
   let r;
   try {
-    r = await resolveTrips(parsed, nowMs);
+    r = withReadableWeeks(await resolveTrips(parsed, nowMs));
   } catch (err) {
     if (err instanceof ImportInputError) return json({ error: err.message }, 400);
     throw err;
@@ -356,13 +358,15 @@ async function readTimetable({ parsed }: ShareLink, nowMs: number): Promise<Impo
   if (r.failed.length) return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
   if (r.trips.length || r.unresolved.length) return r;
   const term = termName(r.term);
-  const why = r.missing.length
-    ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
-    : r.outsideNetwork
-      ? m().linkOutsideNetwork
-      : r.online
-        ? m().linkAllOnline
-        : m().linkNoClasses(term);
+  const why = r.refused.length
+    ? m().linkUnreadableWeeks(listed(r.refused.map((u) => u.module)))
+    : r.missing.length
+      ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
+      : r.outsideNetwork
+        ? m().linkOutsideNetwork
+        : r.online
+          ? m().linkAllOnline
+          : m().linkNoClasses(term);
   return json({ error: m().nothingImported(why), missing: r.missing }, 422);
 }
 

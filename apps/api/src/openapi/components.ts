@@ -944,7 +944,7 @@ export function components(): Record<string, unknown> {
                     'manual',
                   ],
                   description:
-                    '`missing`: modules NUSMods has no classes for that semester. `notFound`: classes in the link that NUSMods does not list. `dropped`: classes that cannot be saved, saved ones included: over a profile limit, or needing a stop with teaching weeks the profile cannot hold. `removed`: saved classes the link does not have, all of them when it is for another semester. `changed`: saved classes that move or change, by hand ones included when their end time follows the lesson. `needsStop`: every class still to be given a stop, new or saved. `online`: online or without a venue. `kept`: imported classes that stay as they are, with their chosen stops and skips. `manual`: classes added by hand that stay as they are.',
+                    '`missing`: modules NUSMods has no classes for that semester. `notFound`: classes in the link that NUSMods does not list. `dropped`: classes that cannot be saved, saved ones included: over a profile limit, or with teaching weeks the profile cannot hold. `removed`: saved classes the link does not have, all of them when it is for another semester. `changed`: saved classes that move or change, by hand ones included when their end time follows the lesson. `needsStop`: every class still to be given a stop, new or saved. `online`: online or without a venue. `kept`: imported classes that stay as they are, with their chosen stops and skips. `manual`: classes added by hand that stay as they are.',
                 },
                 count: { type: 'integer', minimum: 1 },
                 title: { type: 'string' },

@@ -23,7 +23,7 @@ const TOO_BIG = errorResponse(
 );
 
 const IMPORT_NOTHING = errorResponse(
-  'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network, online or without a venue. `missing` lists the modules NUSMods has none for.',
+  'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network, online, without a venue or with teaching weeks the profile cannot hold. `missing` lists the modules NUSMods has none for.',
   {
     error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
     missing: ['CS9999'],
@@ -1418,7 +1418,7 @@ export function paths(): Record<string, unknown> {
                   type: 'integer',
                   minimum: 1,
                   description:
-                    'Classes beyond `limits.trips` across matched and unresolved lessons, or unresolved lessons left out to fit the profile size limit or because the profile cannot hold their teaching weeks. Matched classes take priority.',
+                    'Classes beyond `limits.trips` across matched and unresolved lessons, unresolved lessons left out to fit the profile size limit, or lessons with teaching weeks the profile cannot hold. Matched classes take priority.',
                 },
               },
             }),

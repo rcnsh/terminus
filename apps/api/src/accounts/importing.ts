@@ -7,14 +7,22 @@ import { shortDigest } from '../http.ts';
 import { listOf, m } from '../i18n.ts';
 import { oneLine, wholeText } from '../text.ts';
 import { termName } from '../timetable/calendar.ts';
-import type { ImportResult, TimetableClass } from '../timetable/nusmods.ts';
-import { PROFILE_LIMITS, type Profile, type VenueChoice, importedLessons, isForTerm, profileReply } from '../timetable/profile.ts';
+import type { TimetableClass } from '../timetable/nusmods.ts';
+import {
+  PROFILE_LIMITS,
+  type Profile,
+  type ReadableImport,
+  type VenueChoice,
+  importedLessons,
+  isForTerm,
+  profileReply,
+} from '../timetable/profile.ts';
 import { ProfileTooBig } from './accounts.ts';
 import { readProfile } from './profiles.ts';
 
 export interface ImportPlan {
   profile: Profile;
-  result: ImportResult;
+  result: ReadableImport;
   next: Profile;
   dropped: (TimetableClass | VenueChoice)[];
 }
@@ -22,8 +30,8 @@ export interface ImportPlan {
 const encoder = new TextEncoder();
 const bytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
 
-export function planImport(profile: Profile, result: ImportResult, share: string): ImportPlan {
-  const { trips, manual, choices, refused } = importedLessons(profile, result);
+export function planImport(profile: Profile, result: ReadableImport, share: string): ImportPlan {
+  const { trips, manual, choices } = importedLessons(profile, result);
   const next: Profile = {
     ...profile,
     trips: trips.slice(0, PROFILE_LIMITS.trips),
@@ -53,7 +61,7 @@ export function planImport(profile: Profile, result: ImportResult, share: string
     if (!next.unresolved.length && !next.trips.length) throw new ProfileTooBig();
   }
   if (bytes(next) > PROFILE_LIMITS.bytes) throw new ProfileTooBig();
-  const dropped = [...trips.slice(next.trips.length), ...choices.slice(next.unresolved.length), ...refused];
+  const dropped = [...trips.slice(next.trips.length), ...choices.slice(next.unresolved.length), ...result.refused];
   return { profile, result, next, dropped };
 }
 
@@ -186,7 +194,7 @@ export interface ImportPreview {
   groups: ImportGroup[];
 }
 
-function listed(names: string[]): string {
+export function listed(names: string[]): string {
   const unique = [...new Set(names)];
   const last = unique.pop() ?? '';
   return unique.length ? m().listAnd(listOf(unique), last) : last;
