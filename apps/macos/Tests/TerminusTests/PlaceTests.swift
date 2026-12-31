@@ -608,6 +608,36 @@ extension TokenStoreTests {
         #expect(FakeServer.latitudes("/api/me/nearby") == [nil, sent(0)])
     }
 
+    @MainActor @Test func theHomeLabelStaysUntilTheStopsForThePlaceArrive() async throws {
+        let goldens = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../fixtures/answers").standardized
+        let golden = { (name: String) in try String(contentsOf: goldens.appendingPathComponent(name), encoding: .utf8) }
+        let fake = FakePlace()
+        let app = await launched(from: Locator(standIn: fake, longestS: 1, nearbyS: 0.1))
+        defer { quit(app) }
+        FakeServer.answer("/api/me/nearby", from: nil, with: try golden("nearby-home.json"))
+        FakeServer.answer("/api/me/nearby", from: sent(0), with: try golden("nearby-list.json"))
+        await until { app.plan != nil && app.day != nil && !app.finding }
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil && !app.finding }
+        #expect(app.nearHome?.text == "Near home · PGP")
+        #expect(app.nearHome?.spoken == "Near home, PGP. Location unavailable")
+        #expect(app.nearby?.map(\.walkS) == [nil, nil])
+        let title = { Header(model: app).lines(nil, resting: false, offline: nil, now: Date()).big }
+        #expect(title() == "Departures near home")
+        fake.comes = place()
+        FakeServer.hold("/api/me/nearby")
+        let asked = FakeServer.latitudes("/api/me/nearby").count
+        Task { await app.refresh() }
+        await until { FakeServer.latitudes("/api/me/nearby").count > asked }
+        #expect(FakeServer.latitudes("/api/me/nearby").last == sent(0))
+        #expect(app.nearHome != nil, "a fix alone does not clear the label")
+        FakeServer.release("/api/me/nearby")
+        await until { app.nearHome == nil }
+        #expect(app.nearby?.map(\.walkS) == [235, 300])
+        #expect(title() == "Departures near you")
+    }
+
     @MainActor @Test func nearbyWithAFixInTimeAsksOnce() async {
         let fake = FakePlace()
         let app = await launched(from: Locator(standIn: fake, longestS: 0.5, nearbyS: 0.3))

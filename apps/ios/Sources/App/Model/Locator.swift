@@ -13,6 +13,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     private let grace: Duration
     private let longest: Duration
     private(set) var status: CLAuthorizationStatus
+    private(set) var reduced: Bool
     private var waiting: [UUID: CheckedContinuation<CLLocation?, Never>] = [:]
     private var deciding: [CheckedContinuation<Void, Never>] = []
 
@@ -21,6 +22,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         self.grace = grace
         self.longest = longest
         status = manager.authorizationStatus
+        reduced = manager.accuracyAuthorization == .reducedAccuracy
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
@@ -29,6 +31,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     var undecided: Bool { status == .notDetermined }
     var denied: Bool { status == .denied || status == .restricted }
     var allowed: Bool { status == .authorizedWhenInUse || status == .authorizedAlways }
+    var approximate: Bool { allowed && reduced }
 
     func ask() {
         #if TERMINUS_APP
@@ -145,7 +148,11 @@ final class Locator: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
         let s = m.authorizationStatus
-        Task { @MainActor in self.settle(s) }
+        let reduced = m.accuracyAuthorization == .reducedAccuracy
+        Task { @MainActor in
+            self.reduced = reduced
+            self.settle(s)
+        }
     }
 
     nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

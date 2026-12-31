@@ -52,6 +52,7 @@ private enum PairServer {
     static func answerPairing(_ status: Int, _ body: String) { answer(pairing, Reply(status: status, body: body)) }
     static func reply(_ ask: String, _ body: String) { state.withLock { $0.bodies[ask] = body } }
     static func refuse(_ ask: String) { answer(ask, Reply(status: 401, body: "{}")) }
+    static func free(_ ask: String) { state.withLock { _ = $0.held.remove(ask) } }
     static func hold(_ ask: String) { state.withLock { _ = $0.held.insert(ask) } }
     static func lose(_ ask: String) { answer(ask, Reply(status: unreached, body: "")) }
     static func arrive(_ ask: String) { answer(ask, Reply(status: 200, body: body(ask))) }
@@ -433,6 +434,31 @@ private enum PairServer {
             PairServer.lose(nearby)
             await stops.value
             #expect(model.error == nil)
+        }
+    }
+
+    @Test func aLateNearbyReplyDoesNotReplaceANewerOne() async throws {
+        let from = { (origin: String, stop: String) in
+            #"{"origin":\#(origin),"stops":[{"stop":{"code":"\#(stop)","name":"\#(stop)"},"board":[]}]}"#
+        }
+        let home = #"{"kind":"home","label":"Near home","text":"Near home · PGP","why":"Location unavailable"}"#
+        try await signedInWatch { model in
+            PairServer.hold(nearby)
+            model.choose(.nearby)
+            PairServer.reply(nearby, from(home, "PGP"))
+            let old = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.free(nearby)
+            PairServer.reply(nearby, from(#"{"kind":"here"}"#, "UTOWN"))
+            await model.load()
+            #expect(model.nearHome == nil)
+            PairServer.reply(nearby, from(home, "PGP"))
+            PairServer.arrive(nearby)
+            await old.value
+            #expect(model.nearHome == nil)
+            #expect(model.nearby?.map(\.stop.code) == ["UTOWN"])
+            await model.load()
+            #expect(model.nearHome?.text == "Near home · PGP")
         }
     }
 

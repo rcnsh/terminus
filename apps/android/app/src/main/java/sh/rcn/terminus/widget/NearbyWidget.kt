@@ -26,6 +26,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -34,12 +35,12 @@ import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.hour12
-import sh.rcn.terminus.parseNearby
 import sh.rcn.terminus.ui.MainActivity
 
 class NearbyWidget : GlanceAppWidget() {
@@ -67,7 +68,7 @@ class NearbyWidget : GlanceAppWidget() {
         val paired = store.paired
         val fetchedAt = store.nearbyFetchedAt.takeIf { it > 0L }
         val error = store.nearbyError
-        val stops: List<NearbyStop>? = store.nearbyJson?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
+        val reply = NearbyReply.kept(store.nearbyJson)
     }
 
     @Composable
@@ -76,7 +77,7 @@ class NearbyWidget : GlanceAppWidget() {
         val size = LocalSize.current
         val look = WidgetLook.now(ctx)
         val now = System.currentTimeMillis()
-        val view = NearbyView.of(board.paired, board.stops, swap, board.fetchedAt, board.error, page, now)
+        val view = NearbyView.of(board.paired, board.reply, swap, board.fetchedAt, board.error, page, now)
         val controls =
             NearbyControls(
                 refresh = if (board.paired) nearbyRefresh(ctx, appWidgetId) else null,
@@ -111,6 +112,14 @@ class NearbyRefreshAction : ActionCallback {
 internal object NearbyShared {
     private const val REFETCH_MS = 60_000L
 
+    private val asked = AtomicLong()
+    private var newestKept = 0L
+
+    private fun keep(store: Store, json: JSONObject, token: String, number: Long) =
+        synchronized(this) {
+            if (number > newestKept && store.saveNearby(json, System.currentTimeMillis(), sentWith = token) != null) newestKept = number
+        }
+
     suspend fun wanted(ctx: Context): Boolean {
         val mgr = GlanceAppWidgetManager(ctx)
         if (mgr.getGlanceIds(NearbyWidget::class.java).isNotEmpty()) return true
@@ -133,7 +142,7 @@ internal object NearbyShared {
         if (due(ctx, onRedraw)) refresh(ctx, fresh = false, tapped = false)
     }
 
-    private fun board(store: Store): List<NearbyStop>? = store.nearbyJson?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
+    private fun board(store: Store): List<NearbyStop>? = NearbyReply.kept(store.nearbyJson)?.stops
 
     private fun refetchAt(store: Store): Long? {
         val at = store.nearbyFetchedAt.takeIf { it > 0L } ?: return null
@@ -149,12 +158,13 @@ internal object NearbyShared {
         }
         try {
             val loc = if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx)
+            val number = asked.incrementAndGet()
             val error =
                 try {
                     val json =
                         Api(token, fast = tapped, hour12 = hour12(ctx))
                             .nearbyJson(loc?.latitude, loc?.longitude, Locator.accOf(loc), stopped = true)
-                    store.saveNearby(json, System.currentTimeMillis(), sentWith = token)
+                    keep(store, json, token, number)
                     null
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e

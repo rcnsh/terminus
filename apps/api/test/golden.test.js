@@ -226,6 +226,7 @@ const CASES = {
   ],
   'scheduled': [{ home: { stops: ['PGP'] }, places }, '/api/me/next?place=mrt', { feed: {} }],
   'nearby-list': [{ home: { stops: ['PGP'] } }, `/api/me/nearby?${IN_PGP}`],
+  'nearby-home': [{ home: { stops: ['PGP'] } }, '/api/me/nearby'],
   'day': [
     { home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown'), cls(840, 'COM3', 'CS2030 @ COM4', 'COM4')], places },
     '/api/me/day',

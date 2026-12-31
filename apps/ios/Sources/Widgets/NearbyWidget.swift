@@ -17,6 +17,7 @@ struct NearbyEntry: TimelineEntry {
     var date: Date
     var paired: Bool
     var stops: [NearbyStop]?
+    var origin = NearbyShared.Origin.here
     var fetchedAt: Date?
     var error: String?
     var slot: String
@@ -28,7 +29,7 @@ struct NearbyEntry: TimelineEntry {
     var model: NearbyModel {
         NearbyModel(
             paired: paired, all: stops, swap: swap, fetchedAt: fetchedAt, error: error, now: date, skew: ServerClock.skew, slot: slot,
-            refresh: paired && !sample, standIn: standIn, hasButton: slot != NearbyProvider.slotID(.accessoryRectangular))
+            refresh: paired && !sample, standIn: standIn, hasButton: slot != NearbyProvider.slotID(.accessoryRectangular), origin: origin)
     }
 }
 
@@ -63,8 +64,9 @@ struct NearbyProvider: TimelineProvider {
     static func entry(family: WidgetFamily, at date: Date) -> NearbyEntry {
         let paired = TokenStore.read() != nil
         let slot = slotID(family)
+        let kept = paired ? NearbyShared.board() : nil
         return NearbyEntry(
-            date: date, paired: paired, stops: paired ? NearbyShared.stops() : nil, fetchedAt: paired ? NearbyShared.fetchedAt : nil,
+            date: date, paired: paired, stops: kept?.stops, origin: kept?.origin ?? .here, fetchedAt: paired ? NearbyShared.fetchedAt : nil,
             error: paired ? NearbyShared.error : nil, slot: slot, swap: WidgetStore.slot(slot).swap, newcomer: NewToNus.on)
     }
 

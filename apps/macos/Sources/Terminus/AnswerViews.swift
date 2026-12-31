@@ -328,21 +328,47 @@ struct Pill: View {
     }
 }
 
+struct NearHomeLabel: View {
+    let home: NearHome
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(home.text).font(.system(size: 13, weight: .semibold))
+                Text(home.why).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: "mappin.and.ellipse").font(.system(size: 13)).foregroundStyle(Color.brand)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.brand.opacity(0.12)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(home.spoken)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 struct NearbyList: View {
     let stops: [NearbyStop]?
+    var home: NearHome?
     @State private var rowWidth: CGFloat? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let all = stops {
+                if let home { NearHomeLabel(home: home) }
                 let layout = NearbyLayout(all, rowWidth: rowWidth)
                 ForEach(all) { s in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Text(s.stop.name).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
                             Spacer()
-                            Text(s.walkS < 60 ? L("You're here") : L("%@ min walk", "\((s.walkS + 30) / 60)"))
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                            if let walkS = s.walkS {
+                                Text(walkS < 60 ? L("You're here") : L("%@ min walk", "\((walkS + 30) / 60)"))
+                                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                            }
                         }
                         .padding(.bottom, 4)
                         if s.board.isEmpty || !s.available {

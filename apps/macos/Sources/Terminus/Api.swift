@@ -432,13 +432,13 @@ struct StopBoard {
     }
 }
 
-struct NearbyStop: Decodable, Identifiable {
+struct NearbyStop: Decodable, Identifiable, Sendable {
     struct Stop: Decodable {
         let code: String
         let name: String
     }
     let stop: Stop
-    let walkS: Int
+    let walkS: Int?
     let available: Bool
     let board: [BoardRow]
     var id: String { stop.code }
@@ -448,7 +448,7 @@ struct NearbyStop: Decodable, Identifiable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         stop = try c.decode(Stop.self, forKey: .stop)
-        walkS = c.lenientInt(forKey: .walkS) ?? 0
+        walkS = c.lenientInt(forKey: .walkS)
         available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? true
         board = c.lenientList(BoardRow.self, forKey: .board) ?? []
     }
@@ -935,10 +935,8 @@ struct Api {
         return day
     }
 
-    func nearby(lat: Double?, lon: Double?, acc: Double? = nil) async throws -> [NearbyStop] {
-        struct R: Decodable { let stops: [NearbyStop] }
-        let r: R = try await request("GET", "/api/me/nearby", query: Self.coords(lat, lon, acc))
-        return r.stops
+    func nearby(lat: Double?, lon: Double?, acc: Double? = nil) async throws -> NearbyReply {
+        try await request("GET", "/api/me/nearby", query: Self.coords(lat, lon, acc))
     }
 
     func anon(name: String) async throws -> NewAccount {

@@ -153,7 +153,8 @@ struct Scene {
         NearbyModel(
             paired: entry.paired, all: standInStops ?? entry.nearby, swap: entry.slot?.swap,
             fetchedAt: standInStops != nil ? entry.date : entry.nearbyAt, error: standInStops != nil ? nil : error, now: entry.date,
-            skew: ServerClock.skew, slot: slot, refresh: refresh, standIn: standInStops != nil)
+            skew: ServerClock.skew, slot: slot, refresh: refresh, standIn: standInStops != nil,
+            origin: standInStops != nil ? .here : entry.nearbyOrigin)
     }
     var todayIsOld: Bool {
         WidgetFace.todayIsOld(
@@ -419,7 +420,8 @@ struct BoardLayout: View {
                             small(L("Nearby") + " · " + L("Times may be old · %@", v.clock(at)), sky.late, 12, bold: true)
                         } else {
                             small(
-                                ([L("Nearby")] + [first.map(NearbyModel.walk)].compactMap { $0 }).joined(separator: " · "), sky.muted, 12,
+                                [v.origin.label ?? L("Nearby"), first.flatMap(v.walk)].compactMap { $0 }.joined(separator: " · "),
+                                sky.muted, 12,
                                 bold: true
                             )
                             .standInHidden()

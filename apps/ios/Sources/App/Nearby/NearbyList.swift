@@ -12,6 +12,7 @@ struct NearbyList: View {
             let cells = stops.map { s in s.board.filter(\.running).map(NearbyCells.cells) }
             NearbySigns { cols in
                 VStack(spacing: 12) {
+                    if let home = model.home { NearHomeLabel(home: home) }
                     ForEach(Array(stops.enumerated()), id: \.element.id) { i, s in
                         let code = s.stop.code
                         StopSign(stop: s, cells: cells[i], cols: cols, onStop: { buses.open(.stop(code)) }) { svc in
@@ -39,6 +40,29 @@ struct NearbyList: View {
         } else {
             Text(L("Nothing yet")).font(.title3)
         }
+    }
+}
+
+private struct NearHomeLabel: View {
+    let home: NearHome
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(home.text).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                Text(home.why).font(.footnote).foregroundStyle(Color.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.brand)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.brandSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(home.spoken)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("nearby.home")
     }
 }
 

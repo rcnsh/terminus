@@ -33,6 +33,7 @@ struct NearbyWidgetView: View {
         guard waiting(entry) else { return entry }
         var e = entry
         e.stops = NearbyProvider.sampleEntry(family: family).stops
+        e.origin = .here
         e.fetchedAt = entry.date
         e.error = nil
         e.standIn = true
@@ -147,8 +148,10 @@ private struct HeadWords: View {
             small(warning, inks.late, 12)
         } else if let first = v.first {
             HStack(spacing: 0) {
-                if let now = v.nowText { NowClock(time: now, inks: inks) }
-                if walk { small((v.nowText == nil ? "" : " · ") + NearbyModel.walk(first), inks.muted, 12) }
+                if let now = v.nowText { NowClock(time: now, inks: inks, label: walk || v.origin == .here) }
+                if let place = v.origin.label ?? (walk ? v.walk(first) : nil) {
+                    small((v.nowText == nil ? "" : " · ") + place, inks.muted, 12)
+                }
             }
         } else {
             small(L("Nearby"), inks.muted, 12)
@@ -159,9 +162,10 @@ private struct HeadWords: View {
 struct NowClock: View {
     let time: String
     let inks: Inks
+    var label = true
 
     var body: some View {
-        (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(verbatim: time).foregroundColor(inks.ink))
+        (Text(verbatim: label ? L("Now") + " " : "").foregroundColor(inks.muted) + Text(verbatim: time).foregroundColor(inks.ink))
             .font(.system(size: 12, weight: .medium))
             .lineLimit(1)
     }
@@ -181,22 +185,22 @@ private struct NearbySides: View {
             let across = first.opposite == beside.stop.code && first.oppositeAcross
             HStack(alignment: .top, spacing: 0) {
                 side(
-                    head: across ? L("This side") : first.stop.name, sub: across ? first.stop.name : NearbyModel.walk(first), stop: first,
+                    head: across ? L("This side") : first.stop.name, sub: across ? first.stop.name : v.walk(first), stop: first,
                     shown: Array(buses.prefix(rows)))
                 VRule(inks: inks, inset: 4)
                 side(
-                    head: across ? L("Across the road") : beside.stop.name, sub: NearbyModel.walk(beside), stop: beside,
+                    head: across ? L("Across the road") : beside.stop.name, sub: v.walk(beside), stop: beside,
                     shown: Array(besideBuses.prefix(rows)))
             }
             .padding(.top, 2)
         }
     }
 
-    private func side(head: String, sub: String, stop: NearbyStop, shown: [StopBus]) -> some View {
+    private func side(head: String, sub: String?, stop: NearbyStop, shown: [StopBus]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text(verbatim: head).font(.system(size: 11, weight: .bold)).foregroundStyle(inks.ink).lineLimit(1).layoutPriority(1)
-                Text(verbatim: " · \(sub)").font(.system(size: 10)).foregroundStyle(inks.muted).lineLimit(1)
+                if let sub { Text(verbatim: " · \(sub)").font(.system(size: 10)).foregroundStyle(inks.muted).lineLimit(1) }
             }
             .frame(height: 18)
             if newcomer { small(stop.viaText ?? "", inks.muted, 10).frame(height: 14) }
@@ -329,8 +333,11 @@ private struct NearbyTiles: View {
                 .padding(.horizontal, pad)
             }
             if let (stop, more) = next {
-                small("\(stop.stop.longName ?? stop.stop.name) · \(NearbyModel.walk(stop))", inks.muted, 12, bold: true)
-                    .frame(maxWidth: .infinity, alignment: .bottomLeading).frame(height: stopHead).padding(.horizontal, pad)
+                small(
+                    [stop.stop.longName ?? stop.stop.name, v.walk(stop)].compactMap { $0 }.joined(separator: " · "), inks.muted, 12,
+                    bold: true
+                )
+                .frame(maxWidth: .infinity, alignment: .bottomLeading).frame(height: stopHead).padding(.horizontal, pad)
                 ForEach(0..<nextRows, id: \.self) { r in
                     if r > 0 { HRule(inks: inks) }
                     TileRow(v: v, row: Array(more.dropFirst(r * cols).prefix(cols)), shown: more, cols: cols, inks: inks, height: tileH)
@@ -509,7 +516,7 @@ struct NearbyPair: View {
                 small(
                     v.old
                         ? L("Times may be old · %@", v.clock(v.fetchedAt ?? v.now))
-                        : L("Next buses · %@", first.stop.longName ?? first.stop.name),
+                        : v.originTitle ?? L("Next buses · %@", first.stop.longName ?? first.stop.name),
                     v.old ? inks.late : inks.muted, 11, bold: true
                 )
                 .frame(height: Self.head, alignment: .bottomLeading)
@@ -559,7 +566,7 @@ private struct NearbyRectangular: View {
     var body: some View {
         let buses = v.buses
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: (v.problem == nil ? v.warning : nil) ?? v.title).font(.system(size: 13, weight: .semibold))
+            Text(verbatim: (v.problem == nil ? v.warning : nil) ?? v.originTitle ?? v.title).font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             if let problem = v.problem {
                 Text(verbatim: problem).font(.system(size: 14, weight: .medium)).lineLimit(2)

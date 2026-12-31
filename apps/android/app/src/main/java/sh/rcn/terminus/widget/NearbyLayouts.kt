@@ -51,6 +51,8 @@ import java.util.TimeZone
 import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
+import sh.rcn.terminus.NearHome
+import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.NewToNus
 import sh.rcn.terminus.R
@@ -68,6 +70,7 @@ internal class NearbyView(
     val fetchedAt: Long?,
     val error: String?,
     val page: Int = 0,
+    val home: NearHome? = null,
 ) {
     val first: NearbyStop?
         get() = stops?.firstOrNull()
@@ -111,13 +114,23 @@ internal class NearbyView(
     companion object {
         fun of(
             paired: Boolean,
-            stopsInApiOrder: List<NearbyStop>?,
+            reply: NearbyReply?,
             swap: NearbySwap.Swap?,
             fetchedAt: Long?,
             error: String?,
             page: Int,
             now: Long,
-        ) = NearbyView(paired, stopsInApiOrder?.let { NearbySwap.order(it, swap, now) }, stopsInApiOrder, swap, fetchedAt, error, page)
+        ) =
+            NearbyView(
+                paired,
+                reply?.stops?.let { NearbySwap.order(it, swap, now) },
+                reply?.stops,
+                swap,
+                fetchedAt,
+                error,
+                page,
+                reply?.home,
+            )
     }
 }
 
@@ -174,6 +187,8 @@ private fun title(v: NearbyView): String =
         else -> v.first?.let { it.longName ?: it.name } ?: L.s(R.string.chip_nearby)
     }
 
+internal fun homeTitle(v: NearbyView): String? = v.home?.let { home -> v.first?.let { "${home.label} · ${it.name}" } }
+
 @Composable
 private fun NearbyMini(look: WidgetLook, v: NearbyView, now: Long) {
     val ink = look.ground
@@ -181,7 +196,9 @@ private fun NearbyMini(look: WidgetLook, v: NearbyView, now: Long) {
     val old = v.old(now)
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(GlanceModifier.defaultWeight()) { Small(title(v), if (old && buses.isNotEmpty()) ink.late else ink.muted, 11.sp) }
+            Box(GlanceModifier.defaultWeight()) {
+                Small(homeTitle(v) ?: title(v), if (old && buses.isNotEmpty()) ink.late else ink.muted, 11.sp)
+            }
             if (!old && buses.isNotEmpty()) Box(GlanceModifier.padding(start = 6.dp)) { NowClock(ink.muted, ink.muted, 11f, label = false) }
         }
         val b = buses.firstOrNull()
@@ -211,7 +228,7 @@ private fun NearbyBar(look: WidgetLook, v: NearbyView, now: Long, c: NearbyContr
         val shown = buses.take(2)
         if (shown.isEmpty()) {
             Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
-                if (old) Small(oldWords(LocalContext.current, v), ink.late, 11.sp) else Small(title(v), ink.muted, 11.sp)
+                if (old) Small(oldWords(LocalContext.current, v), ink.late, 11.sp) else Small(homeTitle(v) ?: title(v), ink.muted, 11.sp)
                 if (v.checking) HeadlineBar(L.s(R.string.checking), ink, 16.sp, 120.dp)
                 else Small(v.problem(now, buses).orEmpty(), ink.ink, 13.sp, lines = 2)
             }
@@ -225,7 +242,7 @@ private fun NearbyBar(look: WidgetLook, v: NearbyView, now: Long, c: NearbyContr
                         TimeText(b, ink, old, 20.sp)
                     }
                     Small(nextLine(b, shown), ink.ink, 12.sp, modifier = GlanceModifier.padding(top = 2.dp))
-                    Small(subLine(LocalContext.current, b), ink.muted, 11.sp)
+                    Small(homeTitle(v).takeIf { i == 0 } ?: subLine(LocalContext.current, b), ink.muted, 11.sp)
                 }
             }
             if (shown.size == 1) Spacer(GlanceModifier.defaultWeight())
@@ -374,7 +391,7 @@ private fun Side(
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(GlanceModifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(head, style = TextStyle(color = inks.ink, fontWeight = FontWeight.Bold, fontSize = 11.sp), maxLines = 1)
-            Text(" · $sub", style = TextStyle(color = inks.muted, fontSize = 10.sp), maxLines = 1)
+            if (sub.isNotEmpty()) Text(" · $sub", style = TextStyle(color = inks.muted, fontSize = 10.sp), maxLines = 1)
         }
         if (newcomer) Small(stop.viaText.orEmpty(), inks.muted, 10.sp, modifier = GlanceModifier.height(14.dp))
         if (shown.isEmpty()) {
@@ -511,7 +528,7 @@ private fun Tiles(
 private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: Inks, walk: Boolean) {
     val ctx = LocalContext.current
     val first = v.first
-    val walkText = first?.takeIf { walk }?.walkWords
+    val place = v.home?.label ?: first?.takeIf { walk }?.walkWords
     when {
         v.error == UPDATING -> Small(L.s(R.string.updating), inks.muted, 12.sp)
         v.error != null && (buses.isNotEmpty() || old) -> Small(v.error, inks.late, 12.sp)
@@ -519,8 +536,8 @@ private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: I
         first == null -> Small(L.s(R.string.chip_nearby), inks.muted, 12.sp)
         else ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NowClock(inks.muted, inks.ink, 12f)
-                walkText?.let { Small(" · $it", inks.muted, 12.sp) }
+                NowClock(inks.muted, inks.ink, 12f, label = walk || v.home == null)
+                place?.let { Small(" · $it", inks.muted, 12.sp) }
             }
     }
 }
@@ -652,7 +669,7 @@ internal fun NearbyPair(v: NearbyView, inks: Inks, now: Long, rows: Int = 1) {
     val buses = v.buses(now).take(2 * rows)
     if (buses.isEmpty()) return
     val old = v.old(now)
-    val head = if (old) oldWords(ctx, v) else L.s(R.string.nearby_next_buses, first.longName ?: first.name)
+    val head = if (old) oldWords(ctx, v) else homeTitle(v) ?: L.s(R.string.nearby_next_buses, first.longName ?: first.name)
     Small(head, if (old) inks.late else inks.muted, 11.sp, bold = true, modifier = GlanceModifier.padding(top = 6.dp))
     TileGrid(buses, 2, inks, old, NEARBY_PAIR_DP.dp)
 }
@@ -767,8 +784,10 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
     val first = v.first ?: return L.s(R.string.a11y_nearby_none, v.error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
     val buses = v.buses(now).take(3)
     val old = v.old(now)
+    val at = if (v.home == null) R.string.a11y_nearby else R.string.a11y_near_home
     if (buses.isEmpty()) {
-        return if (old) L.s(R.string.a11y_nearby_old, first.name) else L.s(R.string.a11y_nearby, first.name, L.s(R.string.a11y_no_buses))
+        return if (old) L.s(if (v.home == null) R.string.a11y_nearby_old else R.string.a11y_near_home_old, first.name)
+        else L.s(at, first.name, L.s(R.string.a11y_no_buses))
     }
     val comma = L.s(R.string.clause_sep)
     val due =
@@ -777,7 +796,7 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
         } else {
             buses.joinToString(comma) { "${it.svc} ${dueWords(it, now)}" }
         }
-    val said = L.s(R.string.a11y_nearby, first.name, Spoken.spell(due))
+    val said = L.s(at, first.name, Spoken.spell(due))
     return if (old) Spoken.sentences(said, L.s(R.string.a11y_old)) else said
 }
 

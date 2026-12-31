@@ -1,9 +1,12 @@
 "%@ min walk" = "步行 %@ 分钟";
+"Buses near home" = "家附近的巴士";
 "Buses near you" = "附近的巴士";
+"Buses near your last location" = "上次位置附近的巴士";
 "Busy" = "有点挤";
 "Checking…" = "正在查询…";
 "Ends here" = "本站为终点站";
 "here" = "在这里";
+"Last location" = "上次位置";
 "Leave" = "出发";
 "Next %@" = "下一站 %@";
 "Next %@, to %@" = "下一站 %@，开往 %@";

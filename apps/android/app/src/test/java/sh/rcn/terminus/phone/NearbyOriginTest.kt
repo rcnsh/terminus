@@ -1,0 +1,102 @@
+package sh.rcn.terminus.phone
+
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sh.rcn.terminus.NearbyReply
+import sh.rcn.terminus.Store
+import sh.rcn.terminus.widget.NearbyShared
+
+class NearbyOriginTest {
+    private val answers = File("../../../fixtures/answers")
+    private val home = File(answers, "nearby-home.json").readText()
+    private val here = File(answers, "nearby-list.json").readText()
+
+    private fun boards() = Net.open().filter { it.path == "/api/me/nearby" }
+
+    private fun FakeConn.gets(json: String, status: Int = 200) {
+        reply.complete(Reply(status, json))
+        Net.settle()
+    }
+
+    private fun RealPhone.walks() = vm.state.value.nearby!!.map { it.walkWords }
+
+    @Test
+    fun boardsFromHomeSaySoAndClaimNoWalkThoughLocationIsAllowed() {
+        val p = RealPhone()
+        p.vm.loadNearby()
+        Net.settle()
+        boards().single().gets(home)
+        val origin = p.vm.state.value.nearHome!!
+        assertEquals(listOf("Near home · PGP", "Location unavailable"), listOf(origin.text, origin.why))
+        assertEquals(listOf(null, null), p.walks())
+        assertTrue(p.vm.state.value.nearby!!.any { s -> s.board.any { it.etaS != null } })
+        close(p.vm)
+    }
+
+    @Test
+    fun theHomeLabelStaysUntilTheBoardsForThePlaceArrive() {
+        val p = RealPhone()
+        p.vm.loadNearby()
+        Net.settle()
+        boards().single().gets(home)
+        p.vm.loadNearby(restart = true)
+        Net.settle()
+        assertNotNull("while the new boards are on their way", p.vm.state.value.nearHome)
+        assertEquals(listOf(null, null), p.walks())
+        boards().single().gets("""{"error":"down"}""", status = 500)
+        assertNotNull("after they fail", p.vm.state.value.nearHome)
+        p.vm.loadNearby(restart = true)
+        Net.settle()
+        boards().single().gets(here)
+        assertNull(p.vm.state.value.nearHome)
+        assertEquals(listOf("4 min walk", "5 min walk"), p.walks())
+        close(p.vm)
+    }
+
+    @Test
+    fun aLateReplyForTheOldOriginIsDropped() {
+        val p = RealPhone()
+        p.vm.loadNearby()
+        Net.settle()
+        val old = boards().single()
+        p.vm.loadNearby(restart = true)
+        Net.settle()
+        boards().single { it !== old }.gets(here)
+        old.gets(home)
+        assertNull(p.vm.state.value.nearHome)
+        assertEquals(listOf("4 min walk", "5 min walk"), p.walks())
+        close(p.vm)
+    }
+
+    @Test
+    fun aWidgetKeepsTheNewestAskWhicheverReplyComesLast() {
+        val p = RealPhone()
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun refreshes(): FakeConn {
+            val before = boards()
+            service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = false) }
+            Net.settle()
+            return boards().single { it !in before }
+        }
+        val old = refreshes()
+        val new = refreshes()
+        new.gets(here)
+        old.gets(home)
+        assertEquals(JSONObject(here).toString(), Store(p.app).nearbyJson)
+        assertNull(NearbyReply.kept(Store(p.app).nearbyJson)!!.home)
+        refreshes().gets(home)
+        assertEquals("Near home", NearbyReply.kept(Store(p.app).nearbyJson)!!.home!!.label)
+        service.cancel()
+        close(p.vm)
+    }
+}

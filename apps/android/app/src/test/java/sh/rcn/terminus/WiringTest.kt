@@ -254,14 +254,16 @@ class WiringTest {
         assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
         assertTrue(ask, "onPauseOrDispose { dialog = dialog.paused() }" in ask)
         assertTrue(ask, "dialog = dialog.answered(allowed, rationale())" in ask)
-        assertTrue(ask, "        allowed,\n        dialog.blocked,\n" in ask)
+        assertTrue(ask, "        allowed,\n        precise,\n        dialog.blocked,\n" in ask)
     }
 
     @Test
     fun setupsLocationRowAsksThroughTheSameLocationDialogAndLooksAgainOnComingBack() {
         val step = source("ui/Onboarding").substringAfter("\nprivate fun PermissionsStep(").substringBefore("\n}\n")
         assertTrue(step, "val location = rememberLocationAsk {}\n" in step)
-        assertTrue(step, "done = location.allowed,\n" in step)
+        assertTrue(step, "done = location.precise,\n" in step)
+        assertTrue(step, "val roughly = location.allowed && !location.precise\n" in step)
+        assertTrue(step, "partly = stringResource(R.string.location_approximate).takeIf { roughly },\n" in step)
         assertTrue(step, "if (location.blocked) location.openSettings() else location.ask()\n" in step)
         assertTrue(step, "LifecycleResumeEffect(Unit) {\n        location.recheck()\n" in step)
         assertFalse(step, "ACCESS_FINE_LOCATION" in step)

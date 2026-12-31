@@ -44,6 +44,7 @@ import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
 import sh.rcn.terminus.Locator
 import sh.rcn.terminus.MapFiles
+import sh.rcn.terminus.NearHome
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.OfflineDay
@@ -94,7 +95,7 @@ data class UiState(
     val leavingCard: NextAnswer? = null,
     val rawAnswers: Map<Target, String> = emptyMap(),
     val nearby: List<NearbyStop>? = null,
-    val nearbyFromHome: Boolean = false,
+    val nearHome: NearHome? = null,
     val nearbyLoading: Boolean = false,
     val nearbyFinding: Boolean = false,
     val nearbyError: String? = null,
@@ -204,7 +205,7 @@ data class UiState(
             leavingCard = null,
             rawAnswers = emptyMap(),
             nearby = null,
-            nearbyFromHome = false,
+            nearHome = null,
             nearbyError = null,
             nearbyFetchedAt = null,
             nearbyAskedAt = null,
@@ -1321,14 +1322,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         try {
             val askedAt = SystemClock.uptimeMillis()
-            val stops = Api(token, hour12 = hour12(ctx)).nearby(place?.lat, place?.lon, place?.accM)
+            val reply = Api(token, hour12 = hour12(ctx)).nearby(place?.lat, place?.lon, place?.accM)
             val now = System.currentTimeMillis()
             nearbyAnsweredAt = now
             Waits.answered(askedAt, Seen(Wait.TabFresh, Tab.Buses.name))
             _state.update {
                 it.copy(
-                    nearby = stops,
-                    nearbyFromHome = stops.isNotEmpty() && (place == null || Math.round(place.accM ?: 0.0) > FirstFix.MAX_ACC_M),
+                    nearby = reply.stops,
+                    nearHome = reply.home,
                     nearbyLoading = false,
                     nearbyError = null,
                     nearbyFetchedAt = now,

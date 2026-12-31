@@ -91,10 +91,11 @@ const nearbyStop = (): Record<string, unknown> => ({
     opposite: { type: ['string', 'null'] },
     oppositeAcross: { type: 'boolean' },
     oppositeName: { type: ['string', 'null'] },
-    distM: { type: 'integer' },
+    distM: { type: ['integer', 'null'], description: 'Only on /api/me/nearby. Null when `origin.kind` is `home`.' },
     walkS: {
       type: ['integer', 'null'],
-      description: 'Seconds on foot at your pace. On /api/me/stops, null without `lat` and `lon`.',
+      description:
+        'Seconds on foot at your pace, from where you are. Null when the request had no location close enough to use: on /api/me/nearby, whenever `origin.kind` is `home`.',
     },
     available: { type: 'boolean' },
     via: {
@@ -794,13 +795,40 @@ export function paths(): Record<string, unknown> {
         summary: 'Departures near you',
         description:
           "Upcoming buses at up to three stops within walking range, nearest first, plus the nearest stop's opposite stop " +
-          "(across the road, or a stop easily mistaken for it) when it isn't one of them. `opposite` is each stop's opposite or partner stop, if it has one. Each departure has its service's `color`. Without coordinates, uses your home.",
+          "(across the road, or a stop easily mistaken for it) when it isn't one of them. `opposite` is each stop's opposite or partner stop, if it has one. Each departure has its service's `color`. Without coordinates, or with `acc` over 200 m, starts from your first home stop, and `origin` says so.",
         operationId: 'meNearby',
         parameters: [...coordParams, stoppedParam, langParam],
         responses: {
           '200': ok({
             type: 'object',
+            required: ['origin', 'stops', 'asOf'],
             properties: {
+              origin: {
+                description: 'Where these stops were measured from. Show the reply’s own origin, not the one you asked with.',
+                oneOf: [
+                  {
+                    type: 'object',
+                    title: 'Where you are',
+                    required: ['kind'],
+                    properties: { kind: { type: 'string', enum: ['here'] } },
+                  },
+                  {
+                    type: 'object',
+                    title: 'Your home stop',
+                    required: ['kind', 'label', 'text', 'why'],
+                    properties: {
+                      kind: { type: 'string', enum: ['home'] },
+                      label: { type: 'string', example: 'Near home' },
+                      text: { type: 'string', example: 'Near home · PGP', description: '`label` with the home stop’s name.' },
+                      why: {
+                        type: 'string',
+                        example: 'Location unavailable',
+                        description: 'Why your location was not used: none was sent, or it was only approximate (`acc` over 200 m).',
+                      },
+                    },
+                  },
+                ],
+              },
               stops: {
                 type: 'array',
                 items: nearbyStop(),

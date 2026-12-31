@@ -13,6 +13,7 @@ struct BusEntry: TimelineEntry {
     var daySkew: TimeInterval = 0
     var added: [(code: String, label: String)] = []
     var nearby: [NearbyStop]?
+    var nearbyOrigin = NearbyShared.Origin.here
     var nearbyAt: Date?
     var nearbyPlaced = false
     var nearbyError: String?
@@ -55,6 +56,7 @@ struct BusProvider: TimelineProvider {
     static func entry(kind: String, family: WidgetFamily, at date: Date) -> BusEntry {
         let id = slotID(kind: kind, family: family)
         let paired = TokenStore.read() != nil
+        let kept = paired ? NearbyShared.board() : nil
         return BusEntry(
             date: date,
             paired: paired,
@@ -66,7 +68,8 @@ struct BusProvider: TimelineProvider {
             dayAt: paired ? Shared.lastDayAt : nil,
             daySkew: Shared.lastDaySkew,
             added: WidgetStore.added,
-            nearby: paired ? NearbyShared.stops() : nil,
+            nearby: kept?.stops,
+            nearbyOrigin: kept?.origin ?? .here,
             nearbyAt: paired ? NearbyShared.fetchedAt : nil,
             nearbyPlaced: paired && NearbyShared.placed,
             nearbyError: paired ? NearbyShared.error : nil

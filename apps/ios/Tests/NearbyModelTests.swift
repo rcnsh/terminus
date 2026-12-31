@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 
@@ -153,4 +154,45 @@ private func model(
     #expect(failed.problem == nil)
     #expect(failed.warning == "Offline")
     #expect(failed.spoken.contains("Offline"))
+}
+
+@Test(
+    arguments: [
+        (NearbyShared.Origin.here, nil, "here", "Buses near you"),
+        (.home(NearHome(label: "Near home", text: "Near home · A", why: "Location unavailable")), "Near home · A", nil, "Buses near home"),
+        (.lastPlace, "Last location · A", nil, "Buses near your last location"),
+    ] as [(NearbyShared.Origin, String?, String?, String)])
+func aBoardSaysHereOnlyWhenItIsFromWhereTheRiderIs(origin: NearbyShared.Origin, title: String?, walk: String?, near: String) throws {
+    let stop = try JSONDecoder().decode(
+        NearbyStop.self,
+        from: Data(#"{"stop":{"code":"A","name":"A"},"walkS":0,"available":true,"board":\#(running)}"#.utf8))
+    var v = model([stop], at: at(60))
+    v.origin = origin
+    #expect(v.originTitle == title)
+    #expect(v.walk(stop) == walk)
+    #expect(v.spoken.hasPrefix(near + ". "))
+    #expect(!v.buses.isEmpty)
+}
+
+@Test func aHomeReplyNamesItsOriginAndGivesNoWalk() throws {
+    let read = { (name: String) in
+        try JSONDecoder().decode(NearbyReply.self, from: Data(contentsOf: fixtures.appendingPathComponent("answers/\(name).json")))
+    }
+    let home = try read("nearby-home")
+    #expect(home.home?.text == "Near home · PGP")
+    #expect(home.home?.spoken == "Near home, PGP. Location unavailable")
+    #expect(home.stops.map(\.walkS) == [nil, nil])
+    let here = try read("nearby-list")
+    #expect(here.home == nil)
+    #expect(here.stops.map(\.walkS) == [235, 300])
+}
+
+@MainActor @Test func approximateAccessIsAllowedButNotExact() {
+    let gps = FakeManager()
+    gps.accuracy = .reducedAccuracy
+    let locator = Locator(manager: gps)
+    #expect(locator.allowed && locator.approximate)
+    gps.permission = .denied
+    #expect(!Locator(manager: gps).approximate)
+    #expect(!Locator(manager: FakeManager()).approximate)
 }

@@ -246,6 +246,49 @@ test('allowed, and no fix in 1.5 s: asked for with none; a later fix brings one 
   }
 });
 
+const FROM_HOME = {
+  origin: { kind: 'home', label: 'Near home', text: 'Near home · PGP', why: 'Location unavailable' },
+  stops: [{ stop: { code: 'PGP', name: 'PGP' }, walkS: null, board: [] }],
+};
+const FROM_HERE = { origin: { kind: 'here' }, stops: [{ stop: { code: 'UTOWN', name: 'UTown' }, walkS: 240, board: [] }] };
+const homeLabel = () => $('#tab-buses .nb-home');
+const walks = () => [...document.querySelectorAll('#tab-buses .plate-walk')].map((n) => n.textContent);
+
+test('boards from home say so and why, until the boards for the place arrive', async () => {
+  const { place, app } = await open();
+  await pass(1_700);
+  await app.nearby()[0].answer(FROM_HOME);
+  assert.equal(homeLabel().querySelector('h2').textContent, 'Near home · PGP');
+  assert.equal(homeLabel().querySelector('p').textContent, 'Location unavailable');
+  assert.ok(homeLabel().querySelector('svg path'), 'the pin is drawn');
+  assert.deepEqual([signs(), walks()], [['PGP'], []]);
+  await place.arrives(fixAt(FAR));
+  assert.deepEqual(lats(app), [null, FAR]);
+  assert.ok(homeLabel(), 'a fix alone does not clear the label');
+  await app.nearby()[1].answer(FROM_HERE);
+  assert.equal(homeLabel(), null);
+  assert.deepEqual([signs(), walks()], [['UTown'], ['4 min walk']]);
+});
+
+test('a late reply from home never replaces the boards for the place', async () => {
+  const { place, app } = await open();
+  await pass(1_700);
+  await place.arrives(fixAt(FAR));
+  await app.nearby()[1].answer(FROM_HERE);
+  await app.nearby()[0].answer(FROM_HOME);
+  assert.deepEqual([homeLabel(), signs(), walks()], [null, ['UTown'], ['4 min walk']]);
+});
+
+test('a failed reply for the place leaves the boards from home under their label', async () => {
+  const { place, app } = await open();
+  await pass(1_700);
+  await app.nearby()[0].answer(FROM_HOME);
+  await place.arrives(fixAt(FAR));
+  await app.nearby()[1].answer({ error: 'down' }, { status: 503 });
+  assert.ok(homeLabel());
+  assert.deepEqual([signs(), walks()], [['PGP'], []]);
+});
+
 test('Nearby gives a recent but unusable location a chance to improve before loading home stops', async () => {
   const { app, place } = await open({ kept: fixAt(HERE, { ageMs: 5_000, accuracy: 800 }) });
   assert.deepEqual(lats(app), []);

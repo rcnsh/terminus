@@ -13,6 +13,7 @@ struct NearbyModel {
     var standIn = false
     var hasButton = true
     var beside: NearbyStop?
+    var origin = NearbyShared.Origin.here
 
     var stops: [NearbyStop]? { all.map { WidgetSwap.order($0, swap, now: now) } }
     var first: NearbyStop? { stops?.first }
@@ -105,8 +106,10 @@ struct NearbyModel {
 
     var shortTitle: String { paired ? first?.stop.name ?? title : title }
 
-    static func walk(_ stop: NearbyStop) -> String {
-        let s = stop.walkS ?? 0
+    var originTitle: String? { origin.label.flatMap { from in first.map { "\(from) · \($0.stop.name)" } } }
+
+    func walk(_ stop: NearbyStop) -> String? {
+        guard origin == .here, let s = stop.walkS else { return nil }
         return s < 60 ? L("here") : L("%@ min walk", "\((s + 30) / 60)")
     }
 
@@ -131,12 +134,12 @@ struct NearbyModel {
         if standIn { return L("Checking…") }
         let buses = buses
         let stale = old ? L("These times are old") : nil
-        guard let first, problem == nil else { return Spoken.sentences(L("Buses near you"), stale, problem) }
+        guard let first, problem == nil else { return Spoken.sentences(origin.near, stale, problem) }
         let due = buses.prefix(3).map { b in
             [b.svc, timeText(b), b.first ? firstLabel(b) : minutes(b).map { NearbyBoard.minutesText($0, live: b.live) }].compactMap { $0 }
                 .joined(separator: " ")
         }
         return Spoken.sentences(
-            L("Buses near you"), first.stop.longName ?? first.stop.name, due.isEmpty ? empty(first) : due.joined(separator: " · "), warning)
+            origin.near, first.stop.longName ?? first.stop.name, due.isEmpty ? empty(first) : due.joined(separator: " · "), warning)
     }
 }

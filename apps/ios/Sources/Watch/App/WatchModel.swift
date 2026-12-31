@@ -33,7 +33,9 @@ final class WatchModel {
     private(set) var placeAnswers: [String: NextAnswer] = [:]
     private(set) var plan: NextAnswer?
     private(set) var nearby: [NearbyStop]?
-    private(set) var nearbyFromHome = false
+    private(set) var nearHome: NearHome?
+    private var nearbyAsks = 0
+    private var nearbyShown = 0
     private(set) var nearbyAt: Date?
     private(set) var loading = false
     private(set) var error: String?
@@ -95,14 +97,18 @@ final class WatchModel {
             if Lang.pref != before { lang = Lang.pref }
             if WatchPlan.Drawn() != drawn { WatchPlan.redraw() }
         case .nearby:
+            nearbyAsks += 1
+            let mine = nearbyAsks
             do {
-                let (stops, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
-                guard gen == session, view == v else { return }
-                nearby = stops
-                nearbyFromHome = !stops.isEmpty && (loc == nil || !Api.takesPlace(acc: loc?.acc))
+                let (reply, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
+                guard gen == session, view == v, mine > nearbyShown else { return }
+                nearbyShown = mine
+                nearby = reply.stops
+                nearHome = reply.home
                 nearbyAt = ServerClock.now
                 error = nil
             } catch {
+                guard mine > nearbyShown else { return }
                 handle(error, token: token, gen: gen, on: v)
             }
         case .place(let key, _):
@@ -233,7 +239,7 @@ final class WatchModel {
         plan = nil
         placeAnswers = [:]
         nearby = nil
-        nearbyFromHome = false
+        nearHome = nil
         error = nil
         PhoneLink.shared.report()
         return true
@@ -257,7 +263,7 @@ final class WatchModel {
         plan = nil
         placeAnswers = [:]
         nearby = nil
-        nearbyFromHome = false
+        nearHome = nil
         error = nil
         PhoneLink.shared.report()
     }

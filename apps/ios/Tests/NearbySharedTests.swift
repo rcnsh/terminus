@@ -53,6 +53,20 @@ private let token = "nearby-token"
         XCTAssertTrue(NearbyShared.placed)
     }
 
+    func testAWidgetListingFromAnOldPlaceSaysSo() async throws {
+        let anHourAgo = Date(timeIntervalSinceNow: -3_600)
+        WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: anHourAgo, savedAt: anHourAgo)
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(NearbyShared.board()?.origin, .lastPlace)
+        stand()
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(NearbyShared.board()?.origin, .here)
+        let home = try String(contentsOf: fixtures.appendingPathComponent("answers/nearby-home.json"), encoding: .utf8)
+        FakeServer.reply(nearby, .init(body: home))
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(NearbyShared.board()?.origin.label, "Near home")
+    }
+
     func testAChipAsksNothingWithinAMinuteOfTheLastBoardAndATapDoes() async {
         stand()
         await WidgetStore.choose(.nearby, slot: "next.large")
