@@ -165,6 +165,18 @@ class WiringTest {
     }
 
     @Test
+    fun aTappedBusShowsAsChosenBeforeTheSheetCloses() {
+        val sheet = source("ui/BusComparison")
+        val pick = sheet.substringAfter("val pick = { row: BusRow ->").substringBefore("\n    }\n")
+        assertEquals(
+            listOf("picked = row", "scope.launch {", "delay(PICK_SHOWN_MS)", "if (!send(row)) picked = null", "}"),
+            pick.trim().lines().map { it.trim() },
+        )
+        assertTrue("selected = row.marked(picked)," in sheet)
+        assertTrue("row.marked(picked),\n            if (row.selected) leave else row.journey.leave," in sheet)
+    }
+
+    @Test
     fun setupMovesOnFromAnySavedTimetableAndNeverAsksForAStop() {
         val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
         val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")

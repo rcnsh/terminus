@@ -38,6 +38,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -61,12 +63,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Compare
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
+
+internal const val PICK_SHOWN_MS = 220L
+
+private val BusRow.boarding
+    get() = Triple(journey.bus?.svc, journey.bus?.stop, journey.boardAtMs)
+
+internal fun BusRow.marked(picked: BusRow?): Boolean = if (picked == null) selected else boarding == picked.boarding
 
 private data class Offer(val answer: NextAnswer, val compare: Compare, val leave: String?, val busy: Boolean)
 
@@ -85,9 +95,10 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
         panel.offer?.let { offer ->
             key(generation, offer.compare.trip, offer.answer.destLabel, offer.answer.classAtMs) {
                 WarmSheet(panel.sheet, offer, offer.busy) { shown, close ->
-                    ComparisonContent(shown, close) { row ->
-                        val trip = shown.compare.trip
-                        if (!shown.busy && trip != null && panel.offer === shown && close()) vm.choose(trip, row)
+                    ComparisonContent(shown, panel.sheet.modal, close) { row ->
+                        val trip = shown.compare.trip?.takeIf { !shown.busy && panel.offer === shown && close() }
+                        if (trip != null) vm.choose(trip, row)
+                        trip != null
                     }
                 }
             }
@@ -145,8 +156,19 @@ internal fun BusComparison(answer: NextAnswer, busy: Boolean, turn: Int = 0) {
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun ComparisonContent(offer: Offer, close: () -> Boolean, choose: (BusRow?) -> Unit) {
+private fun ComparisonContent(offer: Offer, open: Boolean, close: () -> Boolean, choose: (BusRow?) -> Boolean) {
     val (answer, compare, leave, busy) = offer
+    val scope = rememberCoroutineScope()
+    val send by rememberUpdatedState(choose)
+    var picked by remember { mutableStateOf<BusRow?>(null) }
+    LaunchedEffect(open) { if (!open) picked = null }
+    val pick = { row: BusRow ->
+        picked = row
+        scope.launch {
+            delay(PICK_SHOWN_MS)
+            if (!send(row)) picked = null
+        }
+    }
     val rows = compare.rows
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (rows.indexOfFirst { it.selected } - 2).coerceAtLeast(0))
@@ -205,6 +227,7 @@ private fun ComparisonContent(offer: Offer, close: () -> Boolean, choose: (BusRo
         val bus = row.journey.bus
         ComparisonRow(
             row,
+            row.marked(picked),
             if (row.selected) leave else row.journey.leave,
             columns,
             listOfNotNull(
@@ -213,18 +236,20 @@ private fun ComparisonContent(offer: Offer, close: () -> Boolean, choose: (BusRo
                 row.onward,
             ),
             Modifier.selectable(
-                selected = row.selected,
-                enabled = row.selected || !busy,
+                selected = row.marked(picked),
+                enabled = picked == null && (row.selected || !busy),
                 role = Role.RadioButton,
                 onClick = {
-                    if (row.selected) close() else if (row.leaveAtMs != null && ServerClock.now() < row.leaveAtMs) choose(row)
+                    if (row.selected) close() else if (row.leaveAtMs != null && ServerClock.now() < row.leaveAtMs) pick(row)
                 },
             ),
         )
     }
     val footer: @Composable () -> Unit = {
         if (compare.offersReset)
-            TextButton(onClick = { choose(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(compare.reset.orEmpty()) }
+            TextButton(onClick = { choose(null) }, enabled = !busy && picked == null, modifier = Modifier.fillMaxWidth()) {
+                Text(compare.reset.orEmpty())
+            }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         if (!scrollHeader) header()
@@ -245,9 +270,8 @@ private fun ComparisonContent(offer: Offer, close: () -> Boolean, choose: (BusRo
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ComparisonRow(row: BusRow, leaves: String?, columns: Boolean, details: List<String>, choice: Modifier) {
+private fun ComparisonRow(row: BusRow, selected: Boolean, leaves: String?, columns: Boolean, details: List<String>, choice: Modifier) {
     val bus = row.journey.bus ?: return
-    val selected = row.selected
     val late = row.late
     val arrive = row.journey.arrive.orEmpty()
     val slack = row.journey.slack

@@ -175,14 +175,24 @@ struct BusRows: View {
     let now: Date
     let busy: Bool
     let choose: (StepTarget?) -> Void
+    @State private var picked: BusRow.ID?
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    static let pickShown: Duration = .milliseconds(220)
+
+    nonisolated static func marks(_ row: BusRow, picked: BusRow.ID?) -> Bool { picked.map { $0 == row.id } ?? row.selected }
+
+    private func marked(_ row: BusRow) -> Bool { Self.marks(row, picked: picked) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             heads
             ForEach(compare.rows) { row in
                 Button {
-                    if !row.selected, row.isOpen(at: ServerClock.now) { choose(row.to) }
+                    if !row.selected, row.isOpen(at: ServerClock.now) {
+                        if compare.trip != nil { picked = row.id }
+                        choose(row.to)
+                    }
                 } label: {
                     cells(row)
                         .monospacedDigit()
@@ -190,14 +200,14 @@ struct BusRows: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 10)
                         .background(
-                            row.selected ? Color.brand.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            marked(row) ? Color.brand.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
                 .disabled(busy)
                 .accessibilityLabel(spoken(row))
-                .accessibilityAddTraits(row.selected ? .isSelected : [])
+                .accessibilityAddTraits(marked(row) ? .isSelected : [])
                 .accessibilityIdentifier("busRow")
                 .id(row.id)
             }
@@ -210,6 +220,8 @@ struct BusRows: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: busy) { _, busy in if !busy { picked = nil } }
+        .onChange(of: compare) { picked = nil }
     }
 
     private var stacked: Bool {
@@ -290,8 +302,8 @@ struct BusRows: View {
     }
 
     private func label(_ row: BusRow) -> some View {
-        Text(row.label).font(.caption.weight(row.selected ? .semibold : .regular))
-            .foregroundStyle(row.selected ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.secondary))
+        Text(row.label).font(.caption.weight(marked(row) ? .semibold : .regular))
+            .foregroundStyle(marked(row) ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.secondary))
     }
 
     private func column(_ side: HorizontalAlignment, @ViewBuilder _ content: () -> some View) -> some View {
@@ -327,8 +339,11 @@ struct BusRows: View {
                             if let compare = live ?? held {
                                 BusRows(compare: compare, now: now, busy: busy || live == nil) { to in
                                     guard let trip = compare.trip else { return }
-                                    dismiss()
                                     choose(to, trip)
+                                    Task {
+                                        try? await Task.sleep(for: BusRows.pickShown)
+                                        dismiss()
+                                    }
                                 }
                                 #if os(iOS)
                                     .padding(.horizontal, 10)

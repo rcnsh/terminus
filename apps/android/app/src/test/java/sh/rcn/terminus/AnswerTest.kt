@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.ui.marked
 import sh.rcn.terminus.ui.previewing
 import sh.rcn.terminus.ui.reportReasons
 import sh.rcn.terminus.ui.withoutLocalUndo
@@ -547,6 +548,16 @@ class AnswerTest {
             assertEquals(R.string.no_live_data, golden(lang + "feed-down").journeyStatus())
             assertNull(golden(lang + "class-walk").journeyStatus())
         }
+    }
+
+    @Test
+    fun aTappedRowIsMarkedInPlaceOfTheSelectedOne() {
+        val rows = golden("class-bus").card!!.compare!!.rows
+        val tapped = rows.first { !it.selected }
+        assertEquals(rows.filter { it.selected }, rows.filter { it.marked(null) })
+        assertEquals(listOf(tapped), rows.filter { it.marked(tapped) })
+        val refreshed = rows.map { it.copy(label = it.label + " ", late = !it.late) }
+        assertEquals("a refresh keeps the mark", listOf(refreshed[rows.indexOf(tapped)]), refreshed.filter { it.marked(tapped) })
     }
 
     @Test
