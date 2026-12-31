@@ -124,6 +124,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -333,7 +334,7 @@ private fun Home(
     val section by rememberUpdatedState(state.section)
     LaunchedEffect(state.section) { if (sections.targetPage != state.section.ordinal) sectionPlace.slideTo(state.section.ordinal) }
     LaunchedEffect(sections) {
-        snapshotFlow { sections.settledPage.takeUnless { sections.isScrollInProgress } }
+        snapshotFlow { sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led } }
             .filterNotNull()
             .collect { if (it != section.ordinal) vm.section(BusSection.entries[it]) }
     }
@@ -377,13 +378,15 @@ private fun Home(
                     vm.section(BusSection.entries[it])
                 }
                 val selected = (chosen as? BusRoute.Stop)?.code
+                var sectionsTop by remember { mutableIntStateOf(0) }
+                val toScreenEnd = with(LocalDensity.current) { (scroll.viewportSize - sectionsTop).coerceAtLeast(0).toDp() }
                 HorizontalPager(
                     sections,
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().onPlaced { sectionsTop = it.positionInParent().y.roundToInt() },
                     verticalAlignment = Alignment.Top,
                     key = { BusSection.entries[it].name },
                 ) { page ->
-                    Column(Modifier.column().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                    Column(Modifier.column().heightIn(min = toScreenEnd).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                         when (BusSection.entries[page]) {
                             BusSection.Nearby ->
                                 NearbyBoards(
@@ -1024,6 +1027,8 @@ private class PagePlace(private val pager: PagerState, private val scope: Corout
     private var tapped by mutableStateOf<Float?>(null)
     private var ahead by mutableFloatStateOf(0f)
     private var slide: Job? = null
+    var led by mutableStateOf(false)
+        private set
 
     private val page: Float
         get() = pager.currentPage + pager.currentPageOffsetFraction
@@ -1035,6 +1040,7 @@ private class PagePlace(private val pager: PagerState, private val scope: Corout
         val from = at
         slide?.cancel()
         tapped = from
+        led = true
         slide = scope.launch {
             val drawn = launch { animate(from, target.toFloat()) { v, _ -> tapped = v } }
             try {
@@ -1042,6 +1048,7 @@ private class PagePlace(private val pager: PagerState, private val scope: Corout
             } catch (_: CancellationException) {
                 ensureActive()
             }
+            led = false
             drawn.cancel()
             ahead = at - page
             tapped = null

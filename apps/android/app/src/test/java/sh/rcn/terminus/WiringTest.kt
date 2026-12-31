@@ -156,6 +156,15 @@ class WiringTest {
     }
 
     @Test
+    fun aSectionSlideStartedByATapNeverChoosesAPageItPasses() {
+        val buses = source("ui/BusesScreen")
+        assertTrue("sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led }" in buses)
+        val slide = buses.substringAfter("fun slideTo(target: Int) {").substringBefore("\n    }\n")
+        assertTrue(slide.indexOf("led = true") in 0 until slide.indexOf("slide = scope.launch {"))
+        assertTrue(slide.indexOf("ensureActive()") in 0 until slide.indexOf("led = false"))
+    }
+
+    @Test
     fun setupMovesOnFromAnySavedTimetableAndNeverAsksForAStop() {
         val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
         val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")
