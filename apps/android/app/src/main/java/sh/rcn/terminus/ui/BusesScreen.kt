@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -335,10 +336,12 @@ private fun Home(
     val scope = rememberCoroutineScope()
     val sections = remember { PagerState(state.section.ordinal) { BusSection.entries.size } }
     val sectionPlace = remember(sections, scope) { PagePlace(sections, scope) }
+    val sectionFling = PagerDefaults.flingBehavior(sections)
+    val swipe = rememberOneSwipe(sections, sectionFling)
     val section by rememberUpdatedState(state.section)
     LaunchedEffect(state.section) { if (sections.targetPage != state.section.ordinal) sectionPlace.slideTo(state.section.ordinal) }
-    LaunchedEffect(sections) {
-        snapshotFlow { sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led } }
+    LaunchedEffect(sections, swipe) {
+        snapshotFlow { sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led || swipe.movesPages } }
             .filterNotNull()
             .collect { if (it != section.ordinal) vm.section(BusSection.entries[it]) }
     }
@@ -386,8 +389,10 @@ private fun Home(
                 val toScreenEnd = with(LocalDensity.current) { (scroll.viewportSize - sectionsTop).coerceAtLeast(0).toDp() }
                 HorizontalPager(
                     sections,
-                    Modifier.fillMaxWidth().onPlaced { sectionsTop = it.positionInParent().y.roundToInt() },
+                    Modifier.fillMaxWidth().beginsSwipes(swipe).onPlaced { sectionsTop = it.positionInParent().y.roundToInt() },
                     verticalAlignment = Alignment.Top,
+                    flingBehavior = sectionFling,
+                    pageNestedScrollConnection = swipe,
                     key = { BusSection.entries[it].name },
                 ) { page ->
                     Column(
@@ -395,7 +400,7 @@ private fun Home(
                             .sectionScroll(scroll, sectionsTop)
                             .heightIn(min = toScreenEnd)
                             .padding(horizontal = 16.dp)
-                            .padding(bottom = 24.dp)
+                            .padding(bottom = SECTION_FOOT)
                     ) {
                         when (BusSection.entries[page]) {
                             BusSection.Nearby ->
@@ -420,7 +425,7 @@ private fun Home(
                                 when {
                                     !pinsKnown -> PinnedSkeleton()
                                     pinned.isEmpty() -> NoPins()
-                                    else -> PinnedCard(state, vm, pinned, pager, pins, onPin, selected)
+                                    else -> PinnedCard(state, vm, pinned, pager, pins, onPin, selected, toScreenEnd - SECTION_FOOT)
                                 }
                             }
                             BusSection.Services -> {
@@ -435,6 +440,8 @@ private fun Home(
         }
     }
 }
+
+private val SECTION_FOOT = 24.dp
 
 internal fun sectionOffset(scroll: Int, top: Int, height: Int, viewport: Int): Int =
     (scroll - (top + height - viewport).coerceAtLeast(0)).coerceAtLeast(0)
@@ -482,6 +489,7 @@ private fun PinnedCard(
     pins: List<String>,
     onPin: (String) -> Unit,
     chosen: String?,
+    room: Dp,
 ) {
     val scope = rememberCoroutineScope()
     val place = remember(pager, scope) { PagePlace(pager, scope) }
@@ -508,11 +516,13 @@ private fun PinnedCard(
     val stopped = all.associate { (code, s) -> code to s.board.filterNot { it.running } }
     var tallest by remember(pinned) { mutableIntStateOf(0) }
     val tallestDp = with(density) { tallest.toDp() }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    var top by remember { mutableIntStateOf(0) }
+    val toEnd = room - with(density) { top.toDp() }
+    BoxWithConstraints(Modifier.fillMaxWidth().onPlaced { top = it.positionInParent().y.roundToInt() }) {
         val signs = nearbySigns(loaded.map { it.second }, maxWidth)
         HorizontalPager(
             pager,
-            Modifier.fillMaxWidth().heightIn(min = tallestDp),
+            Modifier.fillMaxWidth().heightIn(min = maxOf(tallestDp, toEnd)),
             pageSpacing = 16.dp,
             verticalAlignment = Alignment.Top,
             key = { PinPages.at(pinned, it) },

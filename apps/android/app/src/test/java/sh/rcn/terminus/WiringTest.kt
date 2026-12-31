@@ -158,7 +158,7 @@ class WiringTest {
     @Test
     fun aSectionSlideStartedByATapNeverChoosesAPageItPasses() {
         val buses = source("ui/BusesScreen")
-        assertTrue("sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led }" in buses)
+        assertTrue("sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led || swipe.movesPages }" in buses)
         val slide = buses.substringAfter("fun slideTo(target: Int) {").substringBefore("\n    }\n")
         assertTrue(slide.indexOf("led = true") in 0 until slide.indexOf("slide = scope.launch {"))
         assertTrue(slide.indexOf("ensureActive()") in 0 until slide.indexOf("led = false"))
