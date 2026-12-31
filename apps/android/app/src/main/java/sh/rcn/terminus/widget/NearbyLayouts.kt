@@ -171,6 +171,30 @@ internal fun NearbyLayout(look: WidgetLook, w: Float, h: Float, v: NearbyView, c
 
 private fun oldWords(ctx: Context, v: NearbyView): String = L.s(R.string.nearby_old, shortClock(ctx, v.fetchedAt!!))
 
+internal fun oldNotes(ctx: Context, v: NearbyView): List<String> = listOf(oldWords(ctx, v), L.s(R.string.nearby_old_short))
+
+internal fun headNotes(ctx: Context, v: NearbyView, buses: List<StopBus>, old: Boolean): List<Line> =
+    when {
+        v.error == UPDATING -> listOf(Line(L.s(R.string.updating), HEAD_SP))
+        v.error != null && (buses.isNotEmpty() || old) -> listOf(Line(v.error, HEAD_SP, Tone.Late))
+        old -> oldNotes(ctx, v).map { Line(it, HEAD_SP, Tone.Late) }
+        else -> emptyList()
+    }
+
+private fun Tone.on(inks: Inks): ColorProvider =
+    when (this) {
+        Tone.Muted -> inks.muted
+        Tone.Ink -> inks.ink
+        Tone.Late -> inks.late
+    }
+
+@Composable
+private fun Words(line: Line, inks: Inks, modifier: GlanceModifier = GlanceModifier) {
+    val weight = if (line.bold) FontWeight.Bold else FontWeight.Normal
+    val style = TextStyle(color = line.tone.on(inks), fontSize = line.sp.sp, fontWeight = weight)
+    Text(line.text, style = style, maxLines = line.rows, modifier = modifier)
+}
+
 @Composable
 private fun SkeletonRows(rows: Int, inks: Inks) {
     Column(GlanceModifier.fillMaxWidth().semantics { contentDescription = L.s(R.string.checking) }) {
@@ -202,7 +226,16 @@ private fun NearbyMini(look: WidgetLook, w: Float, h: Float, v: NearbyView, now:
     val old = v.old(now)
     val b = buses.firstOrNull()
     val text = b?.let { MiniText.of(ctx, TextRoom.of(ctx), w, h, v, it, now, ticks = !old) }
-    val small = 11.sp * (text?.scale ?: 1f)
+    val small = 11.sp * (text?.words ?: 1f)
+    val said = if (old) null else v.problem(now, buses, button = false)
+    val without =
+        if (b != null) null else homeWithoutBuses(TextRoom.of(ctx), v, if (old) oldNotes(ctx, v) else emptyList(), said, w - 24f, h - 8f)
+    if (without != null) {
+        Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            without.forEach { Words(it, ink) }
+        }
+        return
+    }
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(GlanceModifier.defaultWeight()) {
@@ -215,17 +248,22 @@ private fun NearbyMini(look: WidgetLook, w: Float, h: Float, v: NearbyView, now:
         if (b == null || text == null) {
             if (v.checking) Box(GlanceModifier.padding(top = 4.dp)) { HeadlineBar(L.s(R.string.checking), ink, 16.sp, 90.dp) }
             else {
-                val said = if (old) oldWords(ctx, v) else v.problem(now, buses, button = false).orEmpty()
-                Small(said, if (old) ink.late else ink.ink, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 2.dp))
+                Small(
+                    said ?: oldWords(ctx, v),
+                    if (old) ink.late else ink.ink,
+                    12.sp,
+                    lines = 2,
+                    modifier = GlanceModifier.padding(top = 2.dp),
+                )
             }
             return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Badge(b.svc, b.color, b.paid, scale = text.scale)
+            Badge(b.svc, b.color, b.paid, scale = text.time)
             Spacer(GlanceModifier.width(BADGE_GAP_DP.dp))
-            TimeText(b, ink, old, 20.sp * text.scale)
+            TimeText(b, ink, old, 20.sp * text.time)
         }
-        text.under?.let { Small(it.text, if (it.strong) ink.ink else ink.muted, it.sp.sp) }
+        text.under?.let { Words(it, ink) }
     }
 }
 
@@ -239,8 +277,15 @@ private fun NearbyBar(look: WidgetLook, w: Float, h: Float, v: NearbyView, now: 
     Row(GlanceModifier.fillMaxSize().padding(start = start.dp, end = BarText.END_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         val shown = buses.take(2)
         if (shown.isEmpty()) {
+            val across = w - start - BarText.END_DP - BarText.BUTTON_DP - BarText.COLUMN_EDGES_DP
+            val notes = if (old) oldNotes(ctx, v) else emptyList()
+            val without = homeWithoutBuses(TextRoom.of(ctx), v, notes, v.problem(now, buses), across, h)
             Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
-                if (old) Small(oldWords(ctx, v), ink.late, 11.sp) else Small(homeTitle(v) ?: title(v), ink.muted, 11.sp)
+                if (without != null) {
+                    without.forEach { Words(it, ink) }
+                    return@Column
+                }
+                if (old) Small(oldWords(ctx, v), ink.late, 11.sp) else Small(title(v), ink.muted, 11.sp)
                 if (v.checking) HeadlineBar(L.s(R.string.checking), ink, 16.sp, 120.dp)
                 else Small(v.problem(now, buses).orEmpty(), ink.ink, 13.sp, lines = 2)
             }
@@ -248,14 +293,14 @@ private fun NearbyBar(look: WidgetLook, w: Float, h: Float, v: NearbyView, now: 
             val text = BarText.of(ctx, TextRoom.of(ctx), w, h, v, shown, now)
             val columns = GlanceModifier.fillMaxWidth()
             Column(GlanceModifier.defaultWeight()) {
-                text.head?.let { Small(it, ink.muted, 11.sp * text.scale, modifier = GlanceModifier.padding(horizontal = 8.dp)) }
-                Row(
-                    if (text.head == null) columns.fillMaxHeight() else columns.height(text.columnsTall.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                text.head?.let { Small(it, ink.muted, 11.sp * text.words, modifier = GlanceModifier.padding(horizontal = 8.dp)) }
+                Row(if (text.head == null) columns.fillMaxHeight() else columns, verticalAlignment = Alignment.CenterVertically) {
                     shown.forEachIndexed { i, b ->
-                        if (i > 0) VRule(ink, if (text.head == null) 12.dp else 4.dp)
-                        BarBus(b, text.under[i], text.scale, ink, old, GlanceModifier.defaultWeight().padding(horizontal = 8.dp))
+                        if (i > 0) {
+                            if (text.head == null) VRule(ink, 12.dp)
+                            else Box(GlanceModifier.width(1.dp).height((text.columnsTall - 8f).dp).background(ink.line)) {}
+                        }
+                        BarBus(b, text.under[i], text.time, ink, old, GlanceModifier.defaultWeight().padding(horizontal = 8.dp))
                     }
                 }
             }
@@ -273,8 +318,7 @@ private fun BarBus(b: StopBus, under: List<Line>, scale: Float, ink: Inks, old: 
             TimeText(b, ink, old, 20.sp * scale)
         }
         under.forEach {
-            if (it.strong) Small(it.text, ink.ink, it.sp.sp, modifier = GlanceModifier.padding(top = NEXT_GAP_DP.dp))
-            else Small(it.text, ink.muted, it.sp.sp)
+            Words(it, ink, if (it.tone == Tone.Ink) GlanceModifier.padding(top = NEXT_GAP_DP.dp) else GlanceModifier)
         }
     }
 }
@@ -306,14 +350,17 @@ private fun NearbySky(
     val other = v.first?.takeIf { beside == null }?.let { NearbySwap.offer(v.all.orEmpty(), v.swap, now, listOf(it.code)) }
     val swapW = if (other != null) SWAP_DP else 0f
     val buttons = swapW + if (c.refresh != null) REFRESH_DP else 0f
+    val names = listOfNotNull(title(v), v.first?.name)
+    val inRow = beside != null || c.chips.isNotEmpty()
+    val rowW = w - 2 * PAD.value - if (c.chips.isEmpty()) buttons else swapW
+    val notes = if (v.home == null || v.first == null) emptyList() else headNotes(ctx, v, shown, old)
     val home =
+        v.home?.takeIf { inRow && notes.isEmpty() }?.let { HomeTitle.of(TextRoom.of(ctx), names, it.label, shortClock(ctx, now), rowW) }
+    val notedRow = v.home?.takeIf { inRow && notes.isNotEmpty() }?.let { NotedRow.of(TextRoom.of(ctx), names, it.label, notes, rowW) }
+    val notedHead =
         v.home
-            ?.takeIf { beside != null || c.chips.isNotEmpty() }
-            ?.let { at ->
-                val names = listOfNotNull(title(v), v.first?.name)
-                val room = w - 2 * PAD.value - if (c.chips.isEmpty()) buttons else swapW
-                HomeTitle.of(TextRoom.of(ctx), names, at.label, shortClock(ctx, now), room)
-            }
+            ?.takeIf { !inRow && notes.isNotEmpty() }
+            ?.let { NotedHead.of(TextRoom.of(ctx), names, it.label, notes, rowW, w - 2 * PAD.value, skyH - SKY_HEAD_DP) }
     val swap: (@Composable () -> Unit)? = other?.let { o -> { SwapButton(o, v.all!!.first().code, sky) } }
     Box(GlanceModifier.fillMaxSize()) {
         SkyImage(bitmap, skyH.dp)
@@ -326,35 +373,33 @@ private fun NearbySky(
                     }
                     Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(GlanceModifier.defaultWeight()) {
-                            Text(
-                                home?.name ?: title(v),
-                                style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = HomeTitle.NAME_SP.sp),
-                                maxLines = 1,
-                            )
+                            Words(notedRow?.name ?: Line(home?.name ?: title(v), HomeTitle.NAME_SP, Tone.Ink, bold = true), sky)
                         }
-                        HeadWords(v, shown, old, sky, walk = false, home?.words)
+                        if (notedRow != null) NotedWords(notedRow, sky) else HeadWords(v, shown, old, sky, walk = false, home?.words)
                         swap?.invoke()
                     }
                 } else if (beside != null) {
                     Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(GlanceModifier.defaultWeight()) {
-                            Text(
-                                home?.name ?: title(v),
-                                style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = HomeTitle.NAME_SP.sp),
-                                maxLines = 1,
-                            )
+                            Words(notedRow?.name ?: Line(home?.name ?: title(v), HomeTitle.NAME_SP, Tone.Ink, bold = true), sky)
                         }
-                        Box(GlanceModifier.padding(start = 6.dp)) { HeadWords(v, shown, old, sky, walk = false, home?.words) }
+                        Box(GlanceModifier.padding(start = 6.dp)) {
+                            if (notedRow != null) NotedWords(notedRow, sky) else HeadWords(v, shown, old, sky, walk = false, home?.words)
+                        }
                         c.refresh?.let { RefreshButton(it, sky, 24.dp) }
                     }
                 } else {
-                    val words = v.home?.let { homeWords(TextRoom.of(ctx), it.label, shortClock(ctx, now), w - 2 * PAD.value - buttons) }
+                    val words = v.home?.let { homeWords(TextRoom.of(ctx), it.label, shortClock(ctx, now), rowW) }
                     Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(GlanceModifier.defaultWeight()) { HeadWords(v, shown, old, sky, walk = true, words) }
+                        Box(GlanceModifier.defaultWeight()) {
+                            if (notedHead == null) HeadWords(v, shown, old, sky, walk = true, words)
+                            else notedHead.top?.let { Words(it, sky) }
+                        }
                         swap?.invoke()
                         c.refresh?.let { RefreshButton(it, sky, 24.dp) }
                     }
-                    if (words == HomeWords.UnderTitle) TitleOverHome(v, sky, w - 2 * PAD.value, skyH - SKY_HEAD_DP)
+                    if (notedHead != null) notedHead.under.forEach { Words(it, sky) }
+                    else if (words == HomeWords.UnderTitle) TitleOverHome(v, sky, w - 2 * PAD.value, skyH - SKY_HEAD_DP)
                     else Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp), maxLines = 1)
                 }
             }
@@ -587,10 +632,9 @@ private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: I
     val ctx = LocalContext.current
     val first = v.first
     val place = v.home?.label ?: first?.takeIf { walk }?.walkWords
+    val note = headNotes(ctx, v, buses, old).firstOrNull()
     when {
-        v.error == UPDATING -> Small(L.s(R.string.updating), inks.muted, 12.sp)
-        v.error != null && (buses.isNotEmpty() || old) -> Small(v.error, inks.late, 12.sp)
-        old -> Small(oldWords(ctx, v), inks.late, 12.sp)
+        note != null -> Words(note, inks)
         first == null -> Small(L.s(R.string.chip_nearby), inks.muted, 12.sp)
         home == HomeWords.UnderTitle -> {}
         home == HomeWords.Label -> Small(place.orEmpty(), inks.muted, 12.sp)
@@ -600,6 +644,12 @@ private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: I
                 place?.let { Small(" · $it", inks.muted, 12.sp) }
             }
     }
+}
+
+@Composable
+private fun NotedWords(row: NotedRow, inks: Inks) {
+    if (row.isStacked) Column(horizontalAlignment = Alignment.End) { row.beside.forEach { Words(it, inks) } }
+    else Row { row.beside.forEach { Words(it, inks) } }
 }
 
 @Composable
@@ -723,12 +773,19 @@ private fun Footer(rest: List<StopBus>, inks: Inks, old: Boolean) {
 }
 
 @Composable
-internal fun NearbyPair(v: NearbyView, inks: Inks, now: Long, rows: Int = 1) {
+internal fun NearbyPair(v: NearbyView, w: Float, inks: Inks, now: Long, rows: Int = 1) {
     val ctx = LocalContext.current
     val first = v.first ?: return
     val buses = v.buses(now).take(2 * rows)
     if (buses.isEmpty()) return
     val old = v.old(now)
+    val label = v.home?.label
+    if (old && label != null) {
+        val notes = oldNotes(ctx, v).map { Line(it, 11f, Tone.Late) }
+        Row(GlanceModifier.padding(top = 6.dp)) { labelledNote(TextRoom.of(ctx), label, notes, w).forEach { Words(it, inks) } }
+        TileGrid(buses, 2, inks, old, NEARBY_PAIR_DP.dp)
+        return
+    }
     val head = if (old) oldWords(ctx, v) else homeTitle(v) ?: L.s(R.string.nearby_next_buses, first.longName ?: first.name)
     Small(head, if (old) inks.late else inks.muted, 11.sp, bold = true, modifier = GlanceModifier.padding(top = 6.dp))
     TileGrid(buses, 2, inks, old, NEARBY_PAIR_DP.dp)

@@ -30,6 +30,7 @@
 "The next buses at your stop and across the road" = "你的车站和马路对面的下一班巴士";
 "then" = "之后";
 "then %@" = "之后 %@";
+"Times may be old" = "时间可能已过时";
 "Times may be old · %@" = "时间可能已过时 · %@";
 "Times may have changed." = "时间可能已有变化。";
 "Times may have changed. Open terminus to check." = "时间可能已有变化。打开 terminus 查看。";

@@ -1,0 +1,259 @@
+package sh.rcn.terminus.phone
+
+import android.content.res.Configuration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sh.rcn.terminus.BoardRow
+import sh.rcn.terminus.LaterBus
+import sh.rcn.terminus.NearHome
+import sh.rcn.terminus.NearbyReply
+import sh.rcn.terminus.NearbyStop
+import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.parseInstant
+import sh.rcn.terminus.widget.BarText
+import sh.rcn.terminus.widget.Line
+import sh.rcn.terminus.widget.MiniText
+import sh.rcn.terminus.widget.NearbyView
+import sh.rcn.terminus.widget.NotedHead
+import sh.rcn.terminus.widget.NotedRow
+import sh.rcn.terminus.widget.StopBus
+import sh.rcn.terminus.widget.TextRoom
+import sh.rcn.terminus.widget.Tone
+import sh.rcn.terminus.widget.UPDATING
+import sh.rcn.terminus.widget.headNotes
+import sh.rcn.terminus.widget.homeWithoutBuses
+import sh.rcn.terminus.widget.labelledNote
+import sh.rcn.terminus.widget.nextLine
+import sh.rcn.terminus.widget.oldNotes
+import sh.rcn.terminus.widget.subLines
+import sh.rcn.terminus.widget.timeRowHolds
+import sh.rcn.terminus.widgetsDrawnFor
+
+class NearbyWidgetMatrixTest {
+    init {
+        TestStrings.install()
+    }
+
+    private val phone = App()
+    private val now = parseInstant("2027-01-01T15:50:00Z")!!
+    private val tomorrow = parseInstant("2027-01-01T23:15:00Z")!!
+    private val monday = parseInstant("2027-01-03T23:40:00Z")!!
+    private val names = listOf("Prince George's Park Foyer", "PGP Foyer")
+
+    private val bars = listOf(220f to 50f, 220f to 102f, 276f to 51f, 300f to 60f, 373f to 100f, 412f to 129f)
+    private val minis = listOf(110f to 50f, 110f to 102f, 130f to 102f, 160f to 102f, 200f to 70f)
+    private val fonts = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)
+
+    private fun live(svc: String, etaS: Int, paid: Boolean = false) =
+        BoardRow(
+            svc,
+            etaS,
+            "live",
+            towards = listOf("University Hall"),
+            later = listOf(LaterBus(etaS + 600, "live"), LaterBus(etaS + 1_300, "live")),
+            paid = paid,
+        )
+
+    private fun first(svc: String, at: Long) =
+        BoardRow(svc, null, "", running = false, resumesAtMs = at, towards = listOf("University Hall"))
+
+    private val withBuses =
+        mapOf(
+            "one live" to listOf(live("D2", 240)),
+            "two live" to listOf(live("D2", 240), live("A2", 420)),
+            "two paid" to listOf(live("95", 240, paid = true), live("151", 420, paid = true)),
+            "one tomorrow" to listOf(first("D2", tomorrow)),
+            "tomorrow and Monday" to listOf(first("D2", tomorrow), first("R1", monday)),
+        )
+
+    private fun view(zh: Boolean, home: Boolean, rows: List<BoardRow>, fetched: Long = now, error: String? = null): NearbyView {
+        val from = NearHome(if (zh) "家附近" else "Near home", "", "").takeIf { home }
+        val stop = NearbyStop("PGPR", names[1], null, true, rows, longName = names[0])
+        return NearbyView.of(true, NearbyReply(listOf(stop), from), null, fetched, error, 0, now)
+    }
+
+    private fun room(font: Float): TextRoom {
+        val dp = { sp: Float -> if (sp > 12f) minOf(sp * font, 12f * font + (sp - 12f) * 1.25f) else sp * font }
+        return TextRoom(dp) { text, sp, bold ->
+            text.sumOf { if (it.code > 0x2E80) 1.0 else if (bold) 0.58 else 0.54 }.toFloat() * dp(sp)
+        }
+    }
+
+    private fun each(sizes: List<Pair<Float, Float>>, check: (at: String, w: Float, h: Float, room: TextRoom, zh: Boolean) -> Unit) {
+        for (zh in listOf(false, true)) {
+            TestStrings.install(if (zh) "values-zh" else "values")
+            for ((w, h) in sizes) for (font in fonts) check("$w x $h at $font, zh=$zh", w, h, room(font), zh)
+        }
+        TestStrings.install()
+    }
+
+    private fun day(b: StopBus, zh: Boolean): List<String> =
+        when {
+            !b.first -> emptyList()
+            b.atMs == tomorrow -> if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow")
+            else -> if (zh) listOf("星期一首班车", "星期一") else listOf("First bus Monday", "Monday")
+        }
+
+    private fun wholeOnMain(
+        room: TextRoom,
+        start: Float,
+        lines: List<Pair<String, Float>>,
+        width: Float,
+        h: Float,
+    ): Pair<Boolean, List<String>> {
+        val filled = lines.filter { it.first.isNotEmpty() }
+        val tall = start + filled.map { room.tall(it.second) }.sum()
+        var y = start
+        val whole = filled.filter { (text, sp) ->
+            y += room.tall(sp)
+            y <= h && room.holds(text, sp, width)
+        }
+        return (tall <= h) to whole.map { it.first }
+    }
+
+    @Test
+    fun aBarShowsTheLabelTheDayAndNoLessThanMain() =
+        each(bars) { size, w, h, room, zh ->
+            for ((state, rows) in withBuses) for (home in listOf(false, true)) {
+                val at = "$state, home=$home, $size"
+                val v = view(zh, home, rows)
+                val shown = v.buses(now).take(2)
+                val text = BarText.of(phone, room, w, h, v, shown, now)
+                val across = w - (if (home) 8f else 4f) - 38f
+                val column = across / shown.size - 16f - (shown.size - 1)
+                val head = text.head?.let { room.tall(11f * text.words) } ?: 0f
+                assertTrue(at, head + text.columnsTall <= h)
+                if (home) assertTrue(at, text.head!!.startsWith(v.home!!.label) && room.holds(text.head, 11f * text.words, across - 16f))
+                else assertNull(at, text.head)
+                shown.forEachIndexed { i, b ->
+                    val under = text.under[i]
+                    assertTrue(at, room.timeRowHolds(phone, b, text.time, column))
+                    if (b.first) assertTrue(at, under.last().text in day(b, zh))
+                    if (home) return@forEachIndexed
+                    val main = listOf(nextLine(b, shown) to 12f, subLines(phone, b, now)[0] to 11f)
+                    val (fits, whole) = wholeOnMain(room, room.digitsTall(20f) + 2f, main, (w - 42f) / 2f - 17f, h)
+                    if (fits) assertTrue("$at: ${under.map { it.text }} for $whole", under.map { it.text }.containsAll(whole))
+                    else assertTrue("$at: ${under.map { it.text }} for $whole", under.size >= whole.size)
+                }
+            }
+        }
+
+    @Test
+    fun aSmallWidgetShowsTheLabelTheDayAndNoLessThanMain() =
+        each(minis) { size, w, h, room, zh ->
+            for ((state, rows) in withBuses) for (home in listOf(false, true)) {
+                val at = "$state, home=$home, $size"
+                val v = view(zh, home, rows)
+                val b = v.buses(now).first()
+                val text = MiniText.of(phone, room, w, h, v, b, now, ticks = true)
+                val small = listOfNotNull(text.head, text.name, text.under).size
+                assertTrue(at, 8f + room.digitsTall(20f * text.time) + small * room.tall(11f * text.words) <= h)
+                assertTrue(at, room.timeRowHolds(phone, b, text.time, w - 24f))
+                if (b.first) assertTrue(at, text.under!!.text in day(b, zh))
+                if (home) {
+                    assertTrue(at, text.head.startsWith(v.home!!.label) && room.holds(text.head, 11f * text.words, w - 24f))
+                    if (h > 100f) assertTrue(at, names[1] in text.head || text.name == names[1])
+                } else {
+                    assertEquals(at, names[0], text.head)
+                    val main = (if (b.first) subLines(phone, b, now)[0] else nextLine(b, listOf(b))) to 11f
+                    val (fits) = wholeOnMain(room, 8f + room.tall(11f) + room.digitsTall(20f), listOf(main), w - 24f, h)
+                    if (fits) assertTrue(at, text.under != null)
+                }
+            }
+        }
+
+    @Test
+    fun aTimeThatIsTooWideDoesNotShrinkTheLinesUnderIt() {
+        val v = view(zh = false, home = true, withBuses.getValue("two paid"))
+        val text = BarText.of(phone, room(1f), 220f, 102f, v, v.buses(now), now)
+        assertTrue(text.time < 1f)
+        assertEquals(1f, text.words)
+    }
+
+    @Test
+    fun aHomeWidgetWithNoBusesKeepsItsLabelAndItsWarning() =
+        each(minis + bars) { size, w, h, room, zh ->
+            for (isOld in listOf(false, true)) {
+                val at = "old=$isOld, $size"
+                val v = view(zh, home = true, emptyList(), fetched = if (isOld) now - 600_000 else now)
+                val isBar = w >= 220f
+                val across = if (isBar) w - 62f else w - 24f
+                val notes = if (v.old(now)) oldNotes(phone, v) else emptyList()
+                val message = v.problem(now).takeIf { isBar || !isOld }
+                val lines = homeWithoutBuses(room, v, notes, message, across, if (isBar) h else h - 8f)!!
+                assertTrue(at, lines[0].text.startsWith(v.home!!.label))
+                assertTrue(at, lines.map { room.tall(it.sp) * it.rows }.sum() <= if (isBar) h else h - 8f)
+                for (line in lines) assertTrue(at, room.holds(line.text, line.sp, across * line.rows, line.bold))
+                assertTrue(at, lines.any { if (isOld) it.text in notes else it.text == message })
+            }
+        }
+
+    private val headers =
+        listOf(110f to 130f, 130f to 200f, 146f to 178f, 160f to 160f, 178f to 300f, 230f to 140f, 300f to 158f, 412f to 315f)
+    private val errors = listOf(null, "Offline", UPDATING)
+
+    private fun eachNoted(check: (at: String, w: Float, room: TextRoom, label: String, notes: List<Line>) -> Unit) =
+        each(headers) { size, w, _, room, zh ->
+            for (error in errors) {
+                val v = view(zh, home = true, withBuses.getValue("two live"), if (error == null) now - 200_000 else now, error)
+                val notes = headNotes(phone, v, v.buses(now), v.old(now))
+                assertTrue(size, notes.isNotEmpty())
+                check("$error, $size", w, room, v.home!!.label, notes)
+            }
+        }
+
+    @Test
+    fun aHeaderKeepsTheLabelBesideAWarning() = eachNoted { size, w, room, label, notes ->
+        for (buttons in listOf(32f, 66f)) {
+            val at = "$buttons of buttons, $size"
+            val head = NotedHead.of(room, names, label, notes, w - 28f - buttons, w - 28f, 38f)
+            val all = listOfNotNull(head.top) + head.under
+            assertTrue(at, all.any { it.text.startsWith(label) })
+            assertTrue(at, all.any { line -> notes.any { it.text == line.text && it.tone == line.tone } })
+            assertTrue(at, all.any { names[1] in it.text || names[0] in it.text })
+            head.top?.let { assertTrue(at, room.holds(it.text, it.sp, w - 28f - buttons, it.bold) && room.tall(it.sp) <= 30f) }
+            for (line in head.under) assertTrue("$at: $line", room.holds(line.text, line.sp, w - 28f, line.bold))
+            assertTrue(at, head.under.map { room.tall(it.sp) }.sum() <= 38f)
+        }
+    }
+
+    @Test
+    fun aHeaderInOneRowKeepsTheLabelBesideAWarning() = eachNoted { at, w, room, label, notes ->
+        if (w < 220f) return@eachNoted
+        val row = NotedRow.of(room, names, label, notes, w - 60f)
+        val wide = row.beside.map { room.wide(it.text, it.sp, it.bold) }
+        val left = w - 66f - if (row.isStacked) wide.max() else wide.sum()
+        assertTrue(at, row.beside[0].text.startsWith(label))
+        assertTrue(at, notes.any { it.text == row.beside[1].text && it.tone == row.beside[1].tone })
+        assertTrue("$at: $row", room.holds(row.name.text, row.name.sp, left, bold = true))
+        assertTrue(at, row.beside.map { room.tall(it.sp) }.let { if (row.isStacked) it.sum() else it.max() } <= 30f)
+    }
+
+    @Test
+    fun theCombinedWidgetKeepsTheLabelBesideAWarning() = eachNoted { at, w, room, label, notes ->
+        if (w < 220f) return@eachNoted
+        val line = labelledNote(room, label, notes, w - 32f)
+        assertEquals(at, "$label · ", line[0].text)
+        assertTrue(at, notes.any { it.text == line[1].text })
+        assertTrue(at, room.holds(line[0].text + line[1].text, line[1].sp, w - 32f))
+    }
+
+    @Test
+    fun aNewTextSizeRedrawsTheWidgets() {
+        val at = { scale: Float -> widgetsDrawnFor(Configuration().apply { fontScale = scale }) }
+        assertEquals(at(1f), at(1f))
+        assertNotEquals(at(1f), at(1.3f))
+    }
+
+    @Test
+    fun aWideEnoughHeaderKeepsTheWarningWhereItWas() {
+        val v = view(zh = false, home = true, withBuses.getValue("two live"), now - 200_000)
+        val head = NotedHead.of(room(1f), names, "Near home", headNotes(phone, v, v.buses(now), true), 280f, 312f, 38f)
+        assertEquals("Times may be old · 11:46", head.top?.text)
+        assertEquals(Tone.Late, head.top?.tone)
+        assertEquals(listOf("Near home · PGP Foyer"), head.under.map { it.text })
+    }
+}

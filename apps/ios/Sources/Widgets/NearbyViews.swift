@@ -87,7 +87,16 @@ private struct NearbySky: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if beside != nil {
                         HStack(spacing: 6) {
-                            if let from = v.origin.label, v.warning == nil, v.error != WidgetFace.updating {
+                            if let from = v.origin.label, let note = v.notes.first, let short = v.notes.last {
+                                let ink = noteInk(v, sky)
+                                ViewThatFits(in: .horizontal) {
+                                    headline(v.title, sky) { LabelledNote(from: from, note: note, ink: ink, inks: sky) }
+                                    headline(v.shortTitle, sky) { LabelledNote(from: from, note: note, ink: ink, inks: sky) }
+                                    headline(v.title, sky) { stacked(from, note, ink, sky) }
+                                    headline(v.shortTitle, sky) { stacked(from, note, ink, sky) }
+                                    headline(v.shortTitle, sky) { stacked(from, short, ink, sky) }
+                                }
+                            } else if let from = v.origin.label {
                                 ViewThatFits(in: .horizontal) {
                                     headline(v.title, sky) { PlaceWords(v: v, inks: sky, now: true, place: from).fixedSize() }
                                     headline(v.title, sky) { PlaceWords(v: v, inks: sky, now: false, place: from).fixedSize() }
@@ -101,16 +110,47 @@ private struct NearbySky: View {
                             if v.refresh { RefreshButton(slot: v.slot, inks: sky, side: 24) }
                         }
                         .frame(height: 30)
-                    } else {
-                        HStack(spacing: 6) {
-                            HeadWords(v: v, inks: sky, walk: !narrow).frame(maxWidth: .infinity, alignment: .leading)
-                                .standInHidden()
-                            if let other, let slot = v.slot, let nearest = v.all?.first, !v.standIn {
-                                NearbySwapButton(slot: slot, from: nearest.stop.code, other: other, inks: sky, side: 24)
+                    } else if let from = v.origin.label, let note = v.notes.first, let short = v.notes.last {
+                        let ink = noteInk(v, sky)
+                        let up = { (text: String, color: Color) in topRow(other, sky) { small(text, color, 12).fixedSize() } }
+                        ViewThatFits(in: .horizontal) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                up(note, ink)
+                                bigName("\(from) · \(v.shortTitle)", sky)
                             }
-                            if v.refresh { RefreshButton(slot: v.slot, inks: sky, side: 24) }
+                            VStack(alignment: .leading, spacing: 0) {
+                                up(note, ink)
+                                names(from, sky.ink, sky)
+                            }
+                            VStack(alignment: .leading, spacing: 0) {
+                                up(short, ink)
+                                bigName("\(from) · \(v.shortTitle)", sky)
+                            }
+                            VStack(alignment: .leading, spacing: 0) {
+                                up(short, ink)
+                                names(from, sky.ink, sky)
+                            }
+                            VStack(alignment: .leading, spacing: 0) {
+                                up(from, sky.ink)
+                                names(note, ink, sky)
+                            }
+                            VStack(alignment: .leading, spacing: 0) {
+                                up(from, sky.ink)
+                                names(short, ink, sky)
+                            }
+                            VStack(alignment: .leading, spacing: 0) {
+                                topRow(other, sky) {
+                                    ViewThatFits(in: .horizontal) {
+                                        small(from, sky.ink, 10).fixedSize()
+                                        Text(verbatim: from).font(.system(size: 10)).foregroundStyle(sky.ink).lineLimit(2)
+                                            .minimumScaleFactor(0.7)
+                                    }
+                                }
+                                names(short, ink, sky)
+                            }
                         }
-                        .frame(height: 30)
+                    } else {
+                        topRow(other, sky) { HeadWords(v: v, inks: sky, walk: !narrow).standInHidden() }
                         Text(verbatim: narrow ? v.shortTitle : v.title).font(.system(size: 18, weight: .bold)).foregroundStyle(sky.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -142,12 +182,85 @@ private struct NearbySky: View {
         .accessibilityElement(children: .contain)
     }
 
+    private func topRow(_ other: NearbyStop?, _ inks: Inks, @ViewBuilder words: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            words().frame(maxWidth: .infinity, alignment: .leading)
+            if let other, let slot = v.slot, let nearest = v.all?.first, !v.standIn {
+                NearbySwapButton(slot: slot, from: nearest.stop.code, other: other, inks: inks, side: 24)
+            }
+            if v.refresh { RefreshButton(slot: v.slot, inks: inks, side: 24) }
+        }
+        .frame(height: 30)
+    }
+
+    private func bigName(_ text: String, _ inks: Inks) -> some View {
+        Text(verbatim: text).font(.system(size: 18, weight: .bold)).foregroundStyle(inks.ink).lineLimit(1).fixedSize()
+    }
+
+    private func names(_ under: String, _ ink: Color, _ inks: Inks) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: v.shortTitle).font(.system(size: 14, weight: .bold)).foregroundStyle(inks.ink).lineLimit(1)
+                .minimumScaleFactor(0.8)
+            small(under, ink, 11).minimumScaleFactor(0.7)
+        }
+        .padding(.top, -4)
+    }
+
+    private func stacked(_ from: String, _ note: String, _ ink: Color, _ inks: Inks) -> some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            small(from, inks.muted, 10)
+            small(note, ink, 10)
+        }
+        .fixedSize()
+    }
+
     private func headline(_ name: String, _ inks: Inks, @ViewBuilder words: () -> some View) -> some View {
         HStack(spacing: 6) {
             Text(verbatim: name).font(.system(size: 17, weight: .bold)).foregroundStyle(inks.ink).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .standInHidden()
             words()
+        }
+    }
+}
+
+private func noteInk(_ v: NearbyModel, _ inks: Inks) -> Color { v.error == WidgetFace.updating ? inks.muted : inks.late }
+
+struct LabelledNote: View {
+    let from: String
+    let note: String
+    let ink: Color
+    let inks: Inks
+    var size: CGFloat = 12
+    var bold = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            small("\(from) · ", inks.muted, size, bold: bold)
+            small(note, ink, size, bold: bold)
+        }
+        .fixedSize()
+    }
+}
+
+struct LabelledNotes: View {
+    let v: NearbyModel
+    let from: String
+    let inks: Inks
+    let size: CGFloat
+
+    var body: some View {
+        let line = { (note: String?, size: CGFloat) in
+            LabelledNote(from: from, note: note ?? "", ink: noteInk(v, inks), inks: inks, size: size, bold: true)
+        }
+        ViewThatFits(in: .horizontal) {
+            line(v.notes.first, size)
+            line(v.notes.last, size)
+            VStack(alignment: .leading, spacing: 0) {
+                small(from, inks.muted, 10, bold: true)
+                small(v.notes.last ?? "", noteInk(v, inks), 10, bold: true)
+            }
+            .minimumScaleFactor(0.7)
         }
     }
 }
@@ -546,12 +659,18 @@ struct NearbyPair: View {
         let buses = Array(v.buses.prefix(rows == 0 ? 3 : 2 * rows))
         if let first = v.first, !buses.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                small(
-                    v.old
-                        ? L("Times may be old · %@", v.clock(v.fetchedAt ?? v.now))
-                        : v.originTitle ?? L("Next buses · %@", first.stop.longName ?? first.stop.name),
-                    v.old ? inks.late : inks.muted, 11, bold: true
-                )
+                Group {
+                    if v.old, let from = v.origin.label {
+                        LabelledNotes(v: v, from: from, inks: inks, size: 11)
+                    } else {
+                        small(
+                            v.old
+                                ? L("Times may be old · %@", v.clock(v.fetchedAt ?? v.now))
+                                : v.originTitle ?? L("Next buses · %@", first.stop.longName ?? first.stop.name),
+                            v.old ? inks.late : inks.muted, 11, bold: true
+                        )
+                    }
+                }
                 .frame(height: Self.head, alignment: .bottomLeading)
                 if rows == 0 { NearbyLine(v: v, buses: buses, inks: inks).frame(height: Self.line) }
                 ForEach(0..<(buses.count + 1) / 2, id: \.self) { r in
@@ -599,8 +718,12 @@ private struct NearbyRectangular: View {
     var body: some View {
         let buses = v.buses
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: (v.problem == nil ? v.warning : nil) ?? v.originTitle ?? v.title).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            let warning = v.problem == nil ? v.warning : nil
+            let heads = [v.originTitle, warning].compactMap { $0 }
+            ForEach(heads.isEmpty ? [v.title] : heads, id: \.self) {
+                Text(verbatim: $0).font(.system(size: heads.count > 1 ? 12 : 13, weight: .semibold))
+                    .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
             if let problem = v.problem {
                 Text(verbatim: problem).font(.system(size: 14, weight: .medium)).lineLimit(2)
             } else {

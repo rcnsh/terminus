@@ -49,6 +49,12 @@ struct NearbyModel {
         return old ? fetchedAt.map { L("Times may be old · %@", clock($0)) } : nil
     }
 
+    var notes: [String] {
+        if error == WidgetFace.updating { return [L("Updating…")] }
+        guard let warning else { return [] }
+        return warning == error ? [warning] : [warning, L("Times may be old")]
+    }
+
     var nowText: String? { aged ? nil : clock(now) }
 
     private var minuteStarts: [Date] {

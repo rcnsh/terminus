@@ -59,6 +59,7 @@
     <string name="nearby_min_approx">~%1$d min</string>
     <string name="nearby_then">then %1$s</string>
     <string name="nearby_old">Times may be old · %1$s</string>
+    <string name="nearby_old_short">Times may be old</string>
     <string name="nearby_tap">Tap to see the buses near you</string>
     <string name="nearby_tap_refresh">Tap ↻ to see the buses near you</string>
     <string name="nearby_next_buses">Next buses · %1$s</string>

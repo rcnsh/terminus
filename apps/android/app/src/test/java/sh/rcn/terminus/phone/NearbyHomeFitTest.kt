@@ -67,7 +67,7 @@ class NearbyHomeFitTest {
     }
 
     private val bars = listOf(220f to 50f, 220f to 102f, 276f to 51f, 373f to 100f)
-    private val fonts = listOf(1f, 1.3f, 2f)
+    private val fonts = listOf(0.85f, 1f, 1.3f, 2f)
 
     @Test
     fun aHomeBarWithOneServiceSaysItsFirstBusIsTomorrow() {
@@ -75,7 +75,7 @@ class NearbyHomeFitTest {
         val text = bar(v, 373f, 100f)
         assertEquals("Near home · PGP Foyer", text.head)
         assertEquals(listOf("Next TCOMS", "First bus tomorrow"), text.under.single().map { it.text })
-        assertEquals(1f, text.scale)
+        assertEquals(1f to 1f, text.time to text.words)
     }
 
     @Test
@@ -89,7 +89,7 @@ class NearbyHomeFitTest {
             assertTrue(at, text.under[0].last().text in if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow"))
             if (v === two)
                 assertTrue(at, text.under[1].last().text in if (zh) listOf("星期一首班车", "星期一") else listOf("First bus Monday", "Monday"))
-            assertTrue(at, room(font).tall(11f * text.scale) + text.columnsTall <= h)
+            assertTrue(at, room(font).tall(11f * text.words) + text.columnsTall <= h)
         }
     }
 
@@ -118,7 +118,7 @@ class NearbyHomeFitTest {
             val at = "$w x $h at $font, zh=$zh"
             val text = mini(v, w, h, font)
             assertTrue(at, text.head.startsWith(v.home!!.label))
-            assertTrue(at, room(font).holds(text.head, 11f * text.scale, w - 24f))
+            assertTrue(at, room(font).holds(text.head, 11f * text.words, w - 24f))
             assertTrue(at, text.under!!.text in if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow"))
             if (h > 100f) assertTrue(at, "PGP Foyer" in text.head || text.name == "PGP Foyer")
         }

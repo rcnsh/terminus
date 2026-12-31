@@ -36,6 +36,14 @@ private func model(
     #expect(model(stops, at: at(700), error: "Offline").problem == "Offline")
 }
 
+@Test func anOldBoardHasAShorterWarningForNarrowWidgets() throws {
+    let stops = [try stop("A", board: running)]
+    #expect(model(stops, at: at(60)).notes == [])
+    #expect(model(stops, at: at(200)).notes == ["Times may be old · \(shortCampusTime(fetched))", "Times may be old"])
+    #expect(model(stops, at: at(60), error: "Offline").notes == ["Offline"])
+    #expect(model(stops, at: at(60), error: WidgetFace.updating).notes == [L("Updating…")])
+}
+
 @Test func aWidgetWithNoButtonSaysToOpenTheApp() {
     func problem(_ hasButton: Bool) -> String? {
         NearbyModel(

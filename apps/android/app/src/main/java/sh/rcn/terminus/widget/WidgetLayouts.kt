@@ -161,7 +161,7 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
                 journey != null -> WidgetJourney(journey, ground, s.look.pageColor)
                 face.leg != null -> LegRow(face.leg, ground)
             }
-            nearby?.let { NearbyPair(it, ground, wall, nearbyRows) }
+            nearby?.let { NearbyPair(it, w - 2 * PAD.value, ground, wall, nearbyRows) }
             if (today.isNotEmpty()) Today(today, s.dayOld(now), ground)
         }
     }
