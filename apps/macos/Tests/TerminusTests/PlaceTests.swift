@@ -19,6 +19,7 @@ private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here
     var held: CLLocation?
     var comes: CLLocation?
     var after: Duration
+    var isHeldBack = false
     private(set) var asked = 0
 
     init(held: CLLocation? = nil, comes: CLLocation? = nil, after: Duration = .milliseconds(50)) {
@@ -31,6 +32,7 @@ private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here
         asked += 1
         guard let comes else { return nil }
         try? await Task.sleep(for: after)
+        while isHeldBack { try? await Task.sleep(for: .milliseconds(10)) }
         return comes
     }
 }
@@ -622,14 +624,19 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aFirstCoarseFixThatComesLateIsSentByTheNextRefresh() async {
-        let fake = FakePlace(after: .milliseconds(300))
-        let app = await launched(from: Locator(standIn: fake, longestS: 0.6, nearbyS: 0.1))
+        let fake = FakePlace()
+        fake.status = .denied
+        let app = await launched(from: Locator(standIn: fake, longestS: 10, nearbyS: 0.1))
         defer { quit(app) }
         await until { app.plan != nil && app.day != nil && !app.finding }
+        fake.status = .authorizedAlways
         fake.comes = place(accuracy: 900)
+        fake.isHeldBack = true
         app.popoverOpen = true
         app.selectNearby()
-        await until { app.nearby != nil && !app.finding }
+        await until { app.nearby != nil }
+        fake.isHeldBack = false
+        await until { !app.finding }
         #expect(FakeServer.latitudes("/api/me/nearby") == [nil], "not asked again for it")
         fake.comes = nil
         await app.refresh(waiting: false)
@@ -640,7 +647,8 @@ extension TokenStoreTests {
         let goldens = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../fixtures/answers").standardized
         let golden = { (name: String) in try String(contentsOf: goldens.appendingPathComponent(name), encoding: .utf8) }
         let fake = FakePlace()
-        let app = await launched(from: Locator(standIn: fake, longestS: 1, nearbyS: 0.1))
+        fake.status = .denied
+        let app = await launched(from: Locator(standIn: fake, longestS: 10, nearbyS: 10))
         defer { quit(app) }
         FakeServer.answer("/api/me/nearby", from: nil, with: try golden("nearby-home.json"))
         FakeServer.answer("/api/me/nearby", from: sent(0), with: try golden("nearby-list.json"))
@@ -653,6 +661,7 @@ extension TokenStoreTests {
         #expect(app.nearby?.map(\.walkS) == [nil, nil])
         let title = { Header(model: app).lines(nil, resting: false, offline: nil, now: Date()).big }
         #expect(title() == "Departures near home")
+        fake.status = .authorizedAlways
         fake.comes = place()
         FakeServer.hold("/api/me/nearby")
         let asked = FakeServer.latitudes("/api/me/nearby").count
