@@ -15,10 +15,13 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -89,6 +92,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -124,6 +128,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -294,7 +299,7 @@ private fun Home(
     state: BusesUi,
     vm: BusesViewModel,
     main: MainViewModel,
-    location: LocationAsk?,
+    location: LocationAsk,
     nearbyActive: Boolean,
     query: String,
     onQuery: (String) -> Unit,
@@ -327,6 +332,16 @@ private fun Home(
     }
     val showing = PinPages.at(pinned, pager.currentPage).takeIf { it != PinPages.ADD }
     val around = PinPages.around(pinned, pager.settledPage)
+    val scope = rememberCoroutineScope()
+    val sections = remember { PagerState(state.section.ordinal) { BusSection.entries.size } }
+    val sectionPlace = remember(sections, scope) { PagePlace(sections, scope) }
+    val section by rememberUpdatedState(state.section)
+    LaunchedEffect(state.section) { if (sections.targetPage != state.section.ordinal) sectionPlace.slideTo(state.section.ordinal) }
+    LaunchedEffect(sections) {
+        snapshotFlow { sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led } }
+            .filterNotNull()
+            .collect { if (it != section.ordinal) vm.section(BusSection.entries[it]) }
+    }
     val phase = skyPhase()
     val scroll = rememberPaneScroll()
     BusPull(
@@ -353,54 +368,81 @@ private fun Home(
                     }
                     return@Column
                 }
-                Column(Modifier.column().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                    Segmented(
-                        listOf(
-                            stringResource(R.string.chip_nearby),
-                            stringResource(R.string.buses_pinned),
-                            stringResource(R.string.buses_group_services),
-                        ),
-                        state.section.ordinal,
-                        Modifier.padding(vertical = 12.dp),
+                Segmented(
+                    listOf(
+                        stringResource(R.string.chip_nearby),
+                        stringResource(R.string.buses_pinned),
+                        stringResource(R.string.buses_group_services),
+                    ),
+                    sections.targetPage,
+                    Modifier.column().padding(horizontal = 16.dp, vertical = 12.dp),
+                    at = sectionPlace::at,
+                ) {
+                    focus.clearFocus()
+                    vm.section(BusSection.entries[it])
+                }
+                val selected = (chosen as? BusRoute.Stop)?.code
+                var sectionsTop by remember { mutableIntStateOf(0) }
+                val toScreenEnd = with(LocalDensity.current) { (scroll.viewportSize - sectionsTop).coerceAtLeast(0).toDp() }
+                HorizontalPager(
+                    sections,
+                    Modifier.fillMaxWidth().onPlaced { sectionsTop = it.positionInParent().y.roundToInt() },
+                    verticalAlignment = Alignment.Top,
+                    key = { BusSection.entries[it].name },
+                ) { page ->
+                    Column(
+                        Modifier.column()
+                            .sectionScroll(scroll, sectionsTop)
+                            .heightIn(min = toScreenEnd)
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 24.dp)
                     ) {
-                        focus.clearFocus()
-                        vm.section(BusSection.entries[it])
-                    }
-                    val selected = (chosen as? BusRoute.Stop)?.code
-                    when (state.section) {
-                        BusSection.Nearby ->
-                            NearbyBoards(
-                                rider,
-                                main,
-                                location,
-                                NearbyActions(
-                                    pins,
-                                    pinsKnown,
-                                    vm.pinLimit,
-                                    onPin,
-                                    { vm.show(BusRoute.Stop(it)) },
-                                    { svc, stop -> vm.show(BusRoute.Line(svc, stop)) },
-                                ),
-                                selected,
-                                nearbyActive,
-                            )
-                        BusSection.Pinned -> {
-                            Refreshing(pinned, pager.settledPage, next = { vm.pinsTimedAt = it }) { vm.refreshPinned(around) }
-                            when {
-                                !pinsKnown -> PinnedSkeleton()
-                                pinned.isEmpty() -> NoPins()
-                                else -> PinnedCard(state, vm, pinned, pager, pins, onPin, selected)
+                        when (BusSection.entries[page]) {
+                            BusSection.Nearby ->
+                                NearbyBoards(
+                                    rider,
+                                    main,
+                                    location,
+                                    NearbyActions(
+                                        pins,
+                                        pinsKnown,
+                                        vm.pinLimit,
+                                        onPin,
+                                        { vm.show(BusRoute.Stop(it)) },
+                                        { svc, stop -> vm.show(BusRoute.Line(svc, stop)) },
+                                    ),
+                                    selected,
+                                    nearbyActive,
+                                )
+                            BusSection.Pinned -> {
+                                if (state.section == BusSection.Pinned)
+                                    Refreshing(pinned, pager.settledPage, next = { vm.pinsTimedAt = it }) { vm.refreshPinned(around) }
+                                when {
+                                    !pinsKnown -> PinnedSkeleton()
+                                    pinned.isEmpty() -> NoPins()
+                                    else -> PinnedCard(state, vm, pinned, pager, pins, onPin, selected)
+                                }
                             }
-                        }
-                        BusSection.Services -> {
-                            LinesPolling(vm)
-                            Services(state, (chosen as? BusRoute.Line)?.svc) { vm.show(BusRoute.Line(it, null)) }
+                            BusSection.Services -> {
+                                if (services) LinesPolling(vm)
+                                Services(state, (chosen as? BusRoute.Line)?.svc) { vm.show(BusRoute.Line(it, null)) }
+                            }
                         }
                     }
                 }
             }
             StatusStrip(phase, top, scroll)
         }
+    }
+}
+
+internal fun sectionOffset(scroll: Int, top: Int, height: Int, viewport: Int): Int =
+    (scroll - (top + height - viewport).coerceAtLeast(0)).coerceAtLeast(0)
+
+private fun Modifier.sectionScroll(scroll: ScrollState, top: Int): Modifier = layout { measurable, constraints ->
+    val page = measurable.measure(constraints)
+    layout(page.width, page.height) {
+        page.place(0, sectionOffset(scroll.value, top, page.height, scroll.viewportSize))
     }
 }
 
@@ -442,7 +484,7 @@ private fun PinnedCard(
     chosen: String?,
 ) {
     val scope = rememberCoroutineScope()
-    val place = remember(pager, scope) { PinPlace(pager, scope) }
+    val place = remember(pager, scope) { PagePlace(pager, scope) }
     val density = LocalDensity.current
     val act =
         NearbyActions(
@@ -973,13 +1015,19 @@ private fun StopBody(state: BusesUi, vm: BusesViewModel, code: String) {
 }
 
 @Composable
-internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    val at = animateFloatAsState(selected.toFloat(), tween(180, easing = SetupMotion.InOut), label = "side")
+internal fun Segmented(
+    options: List<String>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    at: (() -> Float)? = null,
+    onSelect: (Int) -> Unit,
+) {
+    val slid = animateFloatAsState(selected.toFloat(), tween(180, easing = SetupMotion.InOut), label = "side")
     val pill = MaterialTheme.colorScheme.surface
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).segments().drawBehind {
             val w = size.width / options.size
-            val left = segmentLeft(at.value, options.size, layoutDirection) * w
+            val left = segmentLeft(at?.invoke() ?: slid.value, options.size, layoutDirection) * w
             pill(pill, left, left + w)
         }
     ) {
@@ -995,10 +1043,12 @@ internal fun segmentLeft(at: Float, count: Int, direction: LayoutDirection): Flo
     if (direction == LayoutDirection.Rtl) count - 1 - at else at
 
 @Stable
-private class PinPlace(private val pager: PagerState, private val scope: CoroutineScope) {
+private class PagePlace(private val pager: PagerState, private val scope: CoroutineScope) {
     private var tapped by mutableStateOf<Float?>(null)
     private var ahead by mutableFloatStateOf(0f)
     private var slide: Job? = null
+    var led by mutableStateOf(false)
+        private set
 
     private val page: Float
         get() = pager.currentPage + pager.currentPageOffsetFraction
@@ -1010,6 +1060,7 @@ private class PinPlace(private val pager: PagerState, private val scope: Corouti
         val from = at
         slide?.cancel()
         tapped = from
+        led = true
         slide = scope.launch {
             val drawn = launch { animate(from, target.toFloat()) { v, _ -> tapped = v } }
             try {
@@ -1017,6 +1068,7 @@ private class PinPlace(private val pager: PagerState, private val scope: Corouti
             } catch (_: CancellationException) {
                 ensureActive()
             }
+            led = false
             drawn.cancel()
             ahead = at - page
             tapped = null
@@ -1076,10 +1128,16 @@ private fun Modifier.segments(): Modifier =
 private fun DrawScope.pill(color: Color, left: Float, right: Float) =
     drawRoundRect(color, Offset(left, 0f), Size(right - left, size.height), CornerRadius(10.dp.toPx()))
 
-private fun Modifier.segment(selected: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier =
-    clip(RoundedCornerShape(10.dp))
-        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+@Composable
+private fun Modifier.segment(selected: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier {
+    val touches = remember { MutableInteractionSource() }
+    val focused by touches.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    return clip(shape)
+        .selectable(selected = selected, interactionSource = touches, indication = null, role = Role.Tab, onClick = onClick)
+        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
         .padding(vertical = 9.dp, horizontal = side)
+}
 
 @Composable
 private fun SegmentText(text: String, on: Boolean, maxLines: Int) {

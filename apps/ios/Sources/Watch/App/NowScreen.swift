@@ -244,7 +244,7 @@ struct CardGround: View {
                 }
             case .journey(let a, let j):
                 Steps(answer: a, journey: j, now: now).padding(.top, 4)
-                if a.card?.compare == nil, let backup = j.backupText {
+                if j.bus == nil, let backup = j.backupText {
                     Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(Color.muted)
                 }
                 Small(answer: a, quality: j.bus != nil && !j.live)
@@ -256,16 +256,12 @@ struct CardGround: View {
                 }
                 if let arrive = a.card?.arrive { Text(arrive).font(.footnote).foregroundStyle(a.leaveLate ? Color.bad : Color.muted) }
                 Small(answer: a, quality: false)
-                if let goNow = a.card?.goNow {
-                    Divider()
-                    Text(goNow).font(.footnote).foregroundStyle(Color.muted)
-                }
                 if let q = a.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
                 comparison(a)
                 Directions(answer: a)
             case .plain(let a, let old):
                 if !old {
-                    if !a.saidDetail.isEmpty { Text(a.saidDetail).font(.footnote) }
+                    if !a.detail.isEmpty { Text(a.detail).font(.footnote) }
                     if let leave = a.leaveText(now: now) { Text(leave).font(.body.weight(.semibold)) }
                     let pills = [
                         (a.card?.ride == nil ? a.timing?.text : nil).map { ($0, timingColor(a.timing?.status)) },

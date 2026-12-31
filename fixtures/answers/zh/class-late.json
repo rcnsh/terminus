@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 分钟",
-  "detail": "PGP · 步行 5 分钟 · 约 16 分钟到 GEA1000 @ UTown · 拥挤程度：中 · 或 D2，14 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 约 16 分钟到 GEA1000 @ UTown · 拥挤程度：中",
   "alt": "D2 · 14 分钟 · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:15:30Z",
@@ -153,7 +153,6 @@
     "arrive": "09:15 到达 · 约迟到 11 分钟",
     "catchLine": "在 PGP 搭 09:06 的 R2 · 09:15 到达，约迟到 11 分钟",
     "late": true,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "在路上",
@@ -196,7 +195,6 @@
       "arriveStop": "09:15",
       "slack": "约迟到 11 分钟",
       "live": true,
-      "backup": null,
       "why": null,
       "change": null,
       "title": "去 GEA1000 @ UTown · 09:05 开始",
@@ -207,6 +205,7 @@
       "walkEndText": null,
       "arriveText": "09:15 到达 · 约迟到 11 分钟",
       "arriveWhere": "在 UTown",
+      "backup": null,
       "backupText": null,
       "summary": "09:15 到达 · 在 PGP 搭 09:06 的 R2"
     },
@@ -263,7 +262,6 @@
             "arriveStop": "09:15",
             "slack": "约迟到 11 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 09:05 开始",
@@ -274,6 +272,7 @@
             "walkEndText": null,
             "arriveText": "09:15 到达 · 约迟到 11 分钟",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "09:15 到达 · 在 PGP 搭 09:06 的 R2"
           }
@@ -310,7 +309,6 @@
             "arriveStop": "09:23",
             "slack": "约迟到 19 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown · 09:05 开始",
@@ -321,6 +319,7 @@
             "walkEndText": null,
             "arriveText": "09:23 到达 · 约迟到 19 分钟",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "09:23 到达 · 在 PGP 搭 09:14 的 D2"
           }

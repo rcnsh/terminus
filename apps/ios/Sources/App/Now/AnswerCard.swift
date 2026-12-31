@@ -159,7 +159,7 @@ struct PlainCard: View {
                     Text(app.lastLoadFailed ? L("These times are old") : L("Updating times…")).foregroundStyle(inks.muted)
                 } else {
                     Countdown(answer: a, now: now)
-                    if !a.saidDetail.isEmpty { Text(a.saidDetail) }
+                    if !a.detail.isEmpty { Text(a.detail) }
                     if let leave = a.leaveText(now: now) {
                         Text(leave).font(.headline).padding(.top, 4)
                     }
@@ -226,10 +226,6 @@ struct ClassPlan: View {
                 }
                 if let arrive = a.card?.arrive { Text(arrive).font(.subheadline).foregroundStyle(late ? inks.late : inks.muted) }
                 if let e = a.card?.estimate { Text(e).font(.footnote).foregroundStyle(inks.muted).padding(.top, 4) }
-                if let goNow = a.card?.goNow {
-                    Rectangle().fill(inks.line).frame(height: 1).padding(.vertical, 8)
-                    Text(goNow).font(.subheadline).foregroundStyle(inks.muted)
-                }
                 if let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(inks.muted).padding(.top, 6) }
             }
             .arrives(5)

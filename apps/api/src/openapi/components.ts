@@ -1302,12 +1302,6 @@ export function components(): Record<string, unknown> {
                     description: 'Class only: `catch` and `arrive` on one line, for a widget or notification.',
                   },
                   late: { type: 'boolean', description: 'Class only: the arrival misses the start.' },
-                  goNow: {
-                    type: ['string', 'null'],
-                    example: 'Or go now: R2 at 09:06 · arrive 09:15',
-                    description:
-                      'Class only: the headline bus, when it is not the one to wait for, and where to get off when that is not the destination stop.',
-                  },
                   estimate: {
                     type: ['string', 'null'],
                     description: 'Class only: label for an estimated leave time when quality does not already say it is estimated.',
@@ -1486,10 +1480,7 @@ export function components(): Record<string, unknown> {
                       },
                       slack: { type: ['string', 'null'], description: 'A class only: "3 min early", "2 min late".' },
                       live: { type: 'boolean', description: 'The bus’s time is live, not an estimate.' },
-                      backup: {
-                        oneOf: [{ $ref: '#/components/schemas/JourneyBus' }, { type: 'null' }],
-                        description: 'Another bus: the next one for a trip, or for a class the sooner bus to go now on.',
-                      },
+                      backup: { type: 'null', deprecated: true, description: 'Always null. Use the rows in Compare buses.' },
                       why: { type: ['string', 'null'], description: 'On foot: why not a bus ("D1 would be 16 min"). Null with a bus.' },
                       change: {
                         type: ['object', 'null'],
@@ -1588,9 +1579,8 @@ export function components(): Record<string, unknown> {
                       },
                       backupText: {
                         type: ['string', 'null'],
-                        example: 'Or go now: R2 at 09:06 from PGP',
-                        description:
-                          'The other way: for a class the sooner bus to go now on ("Or go now: R2 at 09:06 from PGP", with ", off at Ventus" when it gets you off at a stop other than the class’s own, on one bus), for a trip the other bus ("Or A1 at 09:09 from PGP"), on foot `why`. A public bus is "95 ($)". Null with none.',
+                        example: 'D1 would be 16 min',
+                        description: 'On foot: `why`. Null with a bus.',
                       },
                       summary: {
                         type: 'string',
@@ -1630,6 +1620,7 @@ export function components(): Record<string, unknown> {
                         description: 'In the order they leave, with the bus on the card among them.',
                         items: { $ref: '#/components/schemas/BusRow' },
                       },
+                      backup: { type: 'null', deprecated: true, description: 'Always null. Use the rows in Compare buses.' },
                       choice: {
                         type: ['string', 'null'],
                         example: 'Your choice',
@@ -1642,18 +1633,7 @@ export function components(): Record<string, unknown> {
                         description:
                           'The button that sends null to follow the recommendation again, set whenever `choice` is. Leave it out when a visible row other than the selected one is recommended, since choosing that row does the same.',
                       },
-                      backup: {
-                        type: ['string', 'null'],
-                        example: 'Or go now: R2 at 09:06 from PGP',
-                        description:
-                          'The other bus from `journey.backupText`, when no row is that bus. While there is a comparison, show it there and leave it off the card.',
-                      },
                     },
-                  },
-                  primaryDetail: {
-                    type: 'string',
-                    example: 'Opp KR MRT · cross the road · COM 3 in ~10 min',
-                    description: '`detail` without the other bus. Say it in place of `detail` where the comparison shows that bus.',
                   },
                   upcoming: {
                     type: ['object', 'null'],

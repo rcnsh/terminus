@@ -69,9 +69,6 @@ data class NextAnswer(
     val leaveLate: Boolean
         get() = card?.late ?: false
 
-    val goNowLine: String?
-        get() = card?.goNow
-
     val crowdText: String?
         get() = card?.crowd?.takeUnless { detail.contains(it, ignoreCase = true) }
 
@@ -94,7 +91,7 @@ data class NextAnswer(
             val places = o.optJSONArray("places") ?: JSONArray()
             return NextAnswer(
                 label = o.getString("label"),
-                detail = o.optStringOrNull("detail").orEmpty(),
+                detail = o.optJSONObject("card")?.optStringOrNull("primaryDetail") ?: o.optStringOrNull("detail").orEmpty(),
                 quality = o.optString("quality", "unknown"),
                 asOf = o.optStringOrNull("asOf").orEmpty(),
                 mode = o.optString("mode", "trip"),
@@ -132,7 +129,6 @@ data class Card(
     val arrive: String?,
     val catchLine: String?,
     val late: Boolean,
-    val goNow: String?,
     val estimate: String?,
     val phase: String = "idle",
     val phaseText: String? = null,
@@ -151,7 +147,6 @@ data class Card(
     val heading: String? = null,
     val remindAtMs: Long? = null,
     val compare: Compare? = null,
-    val primaryDetail: String? = null,
     val fromNus: Boolean = false,
     val reasons: List<String>? = null,
 ) {
@@ -168,7 +163,6 @@ data class Card(
                 arrive = o.optStringOrNull("arrive"),
                 catchLine = o.optStringOrNull("catchLine"),
                 late = o.optBoolean("late", false),
-                goNow = o.optStringOrNull("goNow"),
                 estimate = o.optStringOrNull("estimate"),
                 fromNus = o.optBoolean("fromNus", false),
                 reasons = o.optJSONArray("reasons")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).ifEmpty { null } } },
@@ -194,7 +188,6 @@ data class Card(
                 heading = o.optStringOrNull("heading"),
                 remindAtMs = o.optStringOrNull("remindAt")?.let(::parseInstant),
                 compare = o.optJSONObject("compare")?.let { lenient { Compare.parse(it) } },
-                primaryDetail = o.optStringOrNull("primaryDetail"),
             )
     }
 }
@@ -291,7 +284,6 @@ data class Journey(
     val arriveStop: String?,
     val slack: String?,
     val live: Boolean,
-    val backup: JourneyBus?,
     val text: JourneyWords,
     val change: JourneyChange? = null,
     val off: String? = null,
@@ -315,7 +307,6 @@ data class Journey(
                 arriveStop = o.optStringOrNull("arriveStop"),
                 slack = o.optStringOrNull("slack"),
                 live = o.optBoolean("live", false),
-                backup = o.optJSONObject("backup")?.let(JourneyBus::parse),
                 text =
                     JourneyWords(
                         title = o.optStringOrNull("title").orEmpty(),
@@ -396,7 +387,7 @@ data class WalkTo(val name: String, val lat: Double, val lon: Double) {
     fun mapsUri(): android.net.Uri = "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking".toUri()
 }
 
-data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String?, val reset: String?, val backup: String?) {
+data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String?, val reset: String?) {
     val shown: BusRow
         get() = rows.first { it.selected }
 
@@ -407,7 +398,7 @@ data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String
 
     fun open(now: Long): Compare? =
         copy(rows = others(now).let { left -> rows.filter { it.selected || it in left } }).takeIf {
-            it.rows.size > 1 || reset != null || backup != null
+            it.rows.size > 1 || reset != null
         }
 
     companion object {
@@ -418,7 +409,6 @@ data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String
                     (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { lenient { BusRow.parse(it) } } },
                     o.optStringOrNull("choice"),
                     o.optStringOrNull("reset"),
-                    o.optStringOrNull("backup"),
                 )
                 .takeIf { c -> c.rows.count { it.selected } == 1 }
         }

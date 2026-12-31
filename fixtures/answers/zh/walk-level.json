@@ -16,7 +16,7 @@
     }
   ],
   "label": "D2 · 21 分钟",
-  "detail": "PGP · 就在这里 · 约 31 分钟到 UTown · 步行要 29 分钟 · 或 R2，约 6 分钟后",
+  "detail": "PGP · 就在这里 · 约 31 分钟到 UTown · 步行要 29 分钟",
   "alt": "R2 · 约 6 分钟 · PGP",
   "departsAt": "2026-08-27T01:21:04Z",
   "arriveAt": "2026-08-27T01:30:34Z",
@@ -94,7 +94,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -131,12 +130,6 @@
       "arriveStop": "09:30",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "R2",
-        "color": "#34a853",
-        "stop": "PGP",
-        "board": "约 09:05"
-      },
       "why": null,
       "change": null,
       "title": "去 UTown",
@@ -147,7 +140,8 @@
       "walkEndText": null,
       "arriveText": "09:30 到达",
       "arriveWhere": "在 UTown",
-      "backupText": "或在 PGP 搭约 09:05 的 R2",
+      "backup": null,
+      "backupText": null,
       "summary": "在 PGP 搭 09:21 的 D2"
     },
     "fromNus": true,
@@ -203,12 +197,6 @@
             "arriveStop": "09:30",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "R2",
-              "color": "#34a853",
-              "stop": "PGP",
-              "board": "约 09:05"
-            },
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -219,7 +207,8 @@
             "walkEndText": null,
             "arriveText": "09:30 到达",
             "arriveWhere": "在 UTown",
-            "backupText": "或在 PGP 搭约 09:05 的 R2",
+            "backup": null,
+            "backupText": null,
             "summary": "在 PGP 搭 09:21 的 D2"
           }
         },
@@ -255,7 +244,6 @@
             "arriveStop": "约 09:42",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -266,6 +254,7 @@
             "walkEndText": null,
             "arriveText": "约 09:42 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 09:33 的 D2"
           }
@@ -302,7 +291,6 @@
             "arriveStop": "约 09:54",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -313,6 +301,7 @@
             "walkEndText": null,
             "arriveText": "约 09:54 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 09:45 的 D2"
           }
@@ -349,7 +338,6 @@
             "arriveStop": "约 10:06",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -360,6 +348,7 @@
             "walkEndText": null,
             "arriveText": "约 10:06 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 09:57 的 D2"
           }
@@ -396,7 +385,6 @@
             "arriveStop": "约 10:18",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -407,6 +395,7 @@
             "walkEndText": null,
             "arriveText": "约 10:18 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 10:09 的 D2"
           }
@@ -443,7 +432,6 @@
             "arriveStop": "约 10:30",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 UTown",
@@ -454,6 +442,7 @@
             "walkEndText": null,
             "arriveText": "约 10:30 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "在 PGP 搭约 10:21 的 D2"
           }
@@ -461,9 +450,8 @@
       ],
       "choice": null,
       "reset": null,
-      "backup": "或在 PGP 搭约 09:05 的 R2"
+      "backup": null
     },
-    "primaryDetail": "PGP · 就在这里 · 约 31 分钟到 UTown · 步行要 29 分钟",
     "title": "D2 · 09:21",
     "heading": "去 UTown",
     "remindAt": null

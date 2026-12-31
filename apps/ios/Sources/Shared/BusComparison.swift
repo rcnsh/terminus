@@ -92,9 +92,8 @@ struct Compare: Decodable, Hashable, Sendable {
     private(set) var rows: [BusRow]
     let choice: String?
     let reset: String?
-    let backup: String?
 
-    enum CodingKeys: String, CodingKey { case trip, rows, choice, reset, backup }
+    enum CodingKeys: String, CodingKey { case trip, rows, choice, reset }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -102,7 +101,6 @@ struct Compare: Decodable, Hashable, Sendable {
         rows = c.lenientList(BusRow.self, forKey: .rows) ?? []
         choice = c.string(.choice)
         reset = c.string(.reset)
-        backup = c.string(.backup)
         guard rows.filter(\.selected).count == 1 else {
             throw DecodingError.dataCorruptedError(forKey: .rows, in: c, debugDescription: "one bus is the one shown")
         }
@@ -111,7 +109,7 @@ struct Compare: Decodable, Hashable, Sendable {
     func open(at now: Date) -> Compare? {
         var left = self
         left.rows = rows.filter { $0.isOpen(at: now) }
-        return left.rows.count > 1 || reset != nil || backup != nil ? left : nil
+        return left.rows.count > 1 || reset != nil ? left : nil
     }
 
     var offeredReset: String? { rows.contains { $0.recommended && !$0.selected } ? nil : reset }
@@ -131,7 +129,6 @@ struct Compare: Decodable, Hashable, Sendable {
 
 extension NextAnswer {
     var comparisonKey: String { card?.compare?.trip ?? dest?.label ?? "" }
-    var saidDetail: String { card?.primaryDetail ?? detail }
     var choseBus: Bool { card?.compare?.rows.contains { $0.selected && !$0.recommended } ?? false }
 }
 
@@ -177,14 +174,24 @@ struct BusRows: View {
     let now: Date
     let busy: Bool
     let choose: (StepTarget?) -> Void
+    @State private var picked: BusRow.ID?
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    static let pickShown: Duration = .milliseconds(220)
+
+    nonisolated static func marks(_ row: BusRow, picked: BusRow.ID?) -> Bool { picked.map { $0 == row.id } ?? row.selected }
+
+    private func marked(_ row: BusRow) -> Bool { Self.marks(row, picked: picked) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             heads
             ForEach(compare.rows) { row in
                 Button {
-                    if !row.selected, row.isOpen(at: ServerClock.now) { choose(row.to) }
+                    if !row.selected, row.isOpen(at: ServerClock.now) {
+                        if compare.trip != nil { picked = row.id }
+                        choose(row.to)
+                    }
                 } label: {
                     cells(row)
                         .monospacedDigit()
@@ -192,14 +199,14 @@ struct BusRows: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 10)
                         .background(
-                            row.selected ? Color.brand.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            marked(row) ? Color.brand.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
                 .disabled(busy)
                 .accessibilityLabel(spoken(row))
-                .accessibilityAddTraits(row.selected ? .isSelected : [])
+                .accessibilityAddTraits(marked(row) ? .isSelected : [])
                 .accessibilityIdentifier("busRow")
                 .id(row.id)
             }
@@ -210,11 +217,10 @@ struct BusRows: View {
                     .padding(.top, 6)
                     .accessibilityIdentifier("recommendedBus")
             }
-            if let backup = compare.backup {
-                Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 8)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: busy) { _, busy in if !busy { picked = nil } }
+        .onChange(of: compare) { picked = nil }
     }
 
     private var stacked: Bool {
@@ -295,8 +301,8 @@ struct BusRows: View {
     }
 
     private func label(_ row: BusRow) -> some View {
-        Text(row.label).font(.caption.weight(row.selected ? .semibold : .regular))
-            .foregroundStyle(row.selected ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.secondary))
+        Text(row.label).font(.caption.weight(marked(row) ? .semibold : .regular))
+            .foregroundStyle(marked(row) ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.secondary))
     }
 
     private func column(_ side: HorizontalAlignment, @ViewBuilder _ content: () -> some View) -> some View {
@@ -315,6 +321,7 @@ struct BusRows: View {
         let busy: Bool
         let choose: (StepTarget?, String) -> Void
         @State private var held: Compare?
+        @State private var closing: Compare?
         @Environment(\.dismiss) private var dismiss
 
         private func current(at now: Date) -> Compare? {
@@ -329,10 +336,10 @@ struct BusRows: View {
                     let live = current(at: now)
                     ScrollViewReader { scroller in
                         ScrollView {
-                            if let compare = live ?? held {
-                                BusRows(compare: compare, now: now, busy: busy || live == nil) { to in
-                                    guard let trip = compare.trip else { return }
-                                    dismiss()
+                            if let compare = closing ?? live ?? held {
+                                BusRows(compare: compare, now: now, busy: closing != nil || busy || live == nil) { to in
+                                    guard closing == nil, let trip = compare.trip else { return }
+                                    closing = compare
                                     choose(to, trip)
                                 }
                                 #if os(iOS)
@@ -346,8 +353,14 @@ struct BusRows: View {
                         }
                     }
                     .onChange(of: live, initial: true) { _, live in
+                        guard closing == nil else { return }
                         if let live { held = live } else { dismiss() }
                     }
+                }
+                .task(id: closing != nil) {
+                    guard closing != nil else { return }
+                    try? await Task.sleep(for: BusRows.pickShown)
+                    if !Task.isCancelled { dismiss() }
                 }
                 .navigationTitle(L("Compare buses"))
                 .navigationBarTitleDisplayMode(.inline)

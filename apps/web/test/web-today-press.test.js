@@ -472,7 +472,7 @@ for (const [wide, layout] of LAYOUTS) {
     const others = LIST.rows.filter((r) => !r.selected).slice(0, 2);
     const leaving = others.map((r, i) => ({ ...r, label: `Bus ${i}`, leaveAt: new Date(NINE + 40_000 + i * 60_000).toISOString() }));
     await app.day()[0].answer(DAY);
-    await app.next()[0].answer(listing([LIST.rows[FIRST], ...leaving], { backup: null }));
+    await app.next()[0].answer(listing([LIST.rows[FIRST], ...leaving]));
     opener().click();
     await settle(20);
     assert.equal(buses().length, 3);

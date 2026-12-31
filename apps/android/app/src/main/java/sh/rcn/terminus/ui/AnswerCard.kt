@@ -441,7 +441,6 @@ internal fun ClassPlan(answer: NextAnswer) {
         )
     }
     answer.catchArrive?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (late) error else muted) }
-    answer.goNowLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
     answer.journeyStatus()?.let { Pill(stringResource(it), muted) }
 }
 

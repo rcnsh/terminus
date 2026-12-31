@@ -64,7 +64,6 @@
     "arrive": "00:34 到达 · 约迟到 5 分钟",
     "catchLine": "走过去 · 00:34 到达，约迟到 5 分钟",
     "late": true,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "在路上",
@@ -102,7 +101,6 @@
       "arriveStop": "00:34",
       "slack": "约迟到 5 分钟",
       "live": false,
-      "backup": null,
       "why": "今晚已停运",
       "change": null,
       "title": "去 CS2030 @ COM1 · 00:30 开始",
@@ -113,6 +111,7 @@
       "walkEndText": null,
       "arriveText": "00:34 到达 · 约迟到 5 分钟",
       "arriveWhere": "在 COM 3",
+      "backup": null,
       "backupText": "今晚已停运",
       "summary": "00:34 到达 · 步行 15 分钟 · 今晚已停运"
     },

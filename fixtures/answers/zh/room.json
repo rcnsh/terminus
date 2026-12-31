@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 分钟",
-  "detail": "PGP · 步行 5 分钟 · 约 14 分钟到 LT3 · 拥挤程度：中 · 或 A1，9 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 约 14 分钟到 LT3 · 拥挤程度：中",
   "alt": "A1 · 9 分钟 · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:12:20Z",
@@ -138,7 +138,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -175,12 +174,6 @@
       "arriveStop": "09:12",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "A1",
-        "color": "#d32f2f",
-        "stop": "PGP",
-        "board": "09:09"
-      },
       "why": null,
       "change": null,
       "title": "去 LT3",
@@ -191,7 +184,8 @@
       "walkEndText": "步行 1 分钟",
       "arriveText": "09:13 到达",
       "arriveWhere": "从 IT 步行 1 分钟",
-      "backupText": "或在 PGP 搭 09:09 的 A1",
+      "backup": null,
+      "backupText": null,
       "summary": "步行到 PGP · 09:06 的 R2"
     },
     "fromNus": true,
@@ -247,12 +241,6 @@
             "arriveStop": "09:12",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "A1",
-              "color": "#d32f2f",
-              "stop": "PGP",
-              "board": "09:09"
-            },
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -263,7 +251,8 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "09:13 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
-            "backupText": "或在 PGP 搭 09:09 的 A1",
+            "backup": null,
+            "backupText": null,
             "summary": "步行到 PGP · 09:06 的 R2"
           }
         },
@@ -299,7 +288,6 @@
             "arriveStop": "09:17",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -310,6 +298,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "09:19 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:09 的 A1"
           }
@@ -346,7 +335,6 @@
             "arriveStop": "09:24",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -357,6 +345,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "09:25 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:18 的 R2"
           }
@@ -393,7 +382,6 @@
             "arriveStop": "09:27",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -404,6 +392,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "09:29 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:19 的 A1"
           }
@@ -440,7 +429,6 @@
             "arriveStop": "约 09:36",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -451,6 +439,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 09:37 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:30 的 R2"
           }
@@ -487,7 +476,6 @@
             "arriveStop": "约 09:39",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -498,6 +486,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:41 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:31 的 A1"
           }
@@ -534,7 +523,6 @@
             "arriveStop": "约 09:48",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -545,6 +533,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 09:49 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:42 的 R2"
           }
@@ -581,7 +570,6 @@
             "arriveStop": "约 09:51",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -592,6 +580,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 09:53 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:43 的 A1"
           }
@@ -628,7 +617,6 @@
             "arriveStop": "约 10:00",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -639,6 +627,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 10:01 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:54 的 R2"
           }
@@ -675,7 +664,6 @@
             "arriveStop": "约 10:03",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -686,6 +674,7 @@
             "walkEndText": "步行 2 分钟",
             "arriveText": "约 10:05 到达",
             "arriveWhere": "从 YIH 步行 2 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:55 的 A1"
           }
@@ -722,7 +711,6 @@
             "arriveStop": "约 10:12",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 LT3",
@@ -733,6 +721,7 @@
             "walkEndText": "步行 1 分钟",
             "arriveText": "约 10:13 到达",
             "arriveWhere": "从 IT 步行 1 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 10:06 的 R2"
           }
@@ -742,7 +731,6 @@
       "reset": null,
       "backup": null
     },
-    "primaryDetail": "PGP · 步行 5 分钟 · 约 14 分钟到 LT3 · 拥挤程度：中",
     "title": "R2 · 09:06",
     "heading": "去 LT3",
     "remindAt": null

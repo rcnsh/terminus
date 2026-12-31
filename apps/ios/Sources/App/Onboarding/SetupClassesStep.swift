@@ -45,7 +45,7 @@ private struct SetupTimetableImport: View {
                     .focused($focused)
                     .onSubmit {
                         focused = false
-                        if model.linkPending { Task { await model.importAndContinue() } }
+                        if model.linkPending { Task { await model.importTimetable() } }
                     }
                     .onChange(of: model.importing) { _, busy in if busy { focused = false } }
                     .disabled(model.importing)

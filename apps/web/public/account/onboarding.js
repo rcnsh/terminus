@@ -447,7 +447,6 @@ function TimetableStep({ nav }) {
       const text = [importedText(r), ...notes, left ? pendingText(left) : ''].join(' ').trim();
       changePlan({ share: link, imported: link, notes });
       if (!nav.isShown()) return toast(text);
-      await nav.next();
       announce(text);
     } catch (err) {
       if (err.shown) return;

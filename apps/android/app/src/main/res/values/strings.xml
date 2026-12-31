@@ -211,6 +211,7 @@
     <string name="left_ago">Left %1$d min ago</string>
     <string name="live_notification">Live trip notifications</string>
     <string name="loading">Loading…</string>
+    <string name="location_ask">Use your location so directions start from your nearest stop.</string>
     <string name="location_text">Finds your nearest stop</string>
     <string name="min_walk">%1$d min walk</string>
     <string name="min_walk_comma">, %1$d min walk</string>

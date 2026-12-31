@@ -620,25 +620,13 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
 @Composable
 private fun TimetableStep(state: AccountState, account: AccountViewModel, next: () -> Unit, back: () -> Unit, show: (StepBar) -> Unit) {
     var link by rememberSaveable(state.sharedLink) { mutableStateOf(state.sharedLink ?: state.profile?.share.orEmpty()) }
-    var waiting by remember { mutableStateOf(false) }
-    LaunchedEffect(state.importing, state.imported, waiting) {
-        if (waiting && !state.importing) {
-            waiting = false
-            if (state.imported != null) next()
-        }
-    }
     val pending = link.isNotBlank() && link.trim() != state.profile?.share
     val classes = state.profile?.let { it.trips + it.manual }.orEmpty()
     val added = risesOn(classes, SetupMotion.Inside.added.ends(1 + classes.size))
     show(
         StepBar(
             NextLabel.timetable(state.importing, pending, chosen = state.profile?.share != null || classes.isNotEmpty()),
-            next = {
-                if (pending) {
-                    waiting = true
-                    account.import(link)
-                } else next()
-            },
+            next = { if (pending) account.import(link) else next() },
             back = back,
             enabled = !state.importing,
         )

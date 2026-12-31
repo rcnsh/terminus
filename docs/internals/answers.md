@@ -274,10 +274,9 @@ at class. [journeyOf](../../apps/api/src/answer/card.ts) uses
 walk twice. A walk under 45 seconds can disappear from the displayed
 steps while still counting in the arrival calculation.
 
-The planned bus supplies the journey. For a class the backup can
-instead tell the rider how to go now and arrive sooner. While riding,
-the ride replaces these steps. Keep clock values in whole-second ISO
-form for Swift clients. Check
+The planned bus supplies the journey. While riding, the ride replaces
+these steps. Keep clock values in whole-second ISO form for Swift
+clients. Check
 [journey tests](../../apps/api/test/journey.test.js) and
 [goldens](../../apps/api/test/golden.test.js) together.
 

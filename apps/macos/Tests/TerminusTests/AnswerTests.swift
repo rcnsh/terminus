@@ -107,8 +107,29 @@ func everyGoldenAnswerDecodes(name: String) throws {
     let leaves = try #require(shown.leaveAt)
     #expect(shown.leaveText(at: leaves) == L("Now"))
     #expect(compare.open(at: .distantFuture) == nil)
-    let backup = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("home-headway.json")))
-    #expect(backup.card?.compare?.open(at: .distantFuture)?.backup == "Or D2 at ~09:06 from UTown")
+    let alone = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("home-headway.json")))
+    #expect(alone.card?.compare == nil, "one bus and nothing to undo is no comparison")
+}
+
+@Test func aJourneyByBusShowsNoOtherBusLineFromAnOlderServer() throws {
+    let old = try goldenEdited("class-bus") { o in
+        editCard(&o) { c in
+            var j = c["journey"] as! [String: Any]
+            j["backupText"] = "Or go now: R2 at 09:06 from PGP"
+            c["journey"] = j
+        }
+    }
+    let byBus = AnswerDetail.JourneyRows.steps(try #require(old.card?.journey))
+    #expect(!byBus.contains { $0.text.hasPrefix("Or go now") })
+    let onFoot = AnswerDetail.JourneyRows.steps(try #require(try golden("class-walk").card?.journey))
+    #expect(onFoot.contains { $0.text == "D1 would be 13 min" })
+}
+
+@Test func aTappedBusIsMarkedInPlaceOfTheSelectedOne() throws {
+    let compare = try #require(try golden("class-bus").card?.compare)
+    let tapped = try #require(compare.rows.first { !$0.selected })
+    #expect(compare.rows.filter { BusRows.marks($0, picked: nil) } == compare.rows.filter(\.selected))
+    #expect(compare.rows.filter { BusRows.marks($0, picked: tapped.id) } == [tapped])
 }
 
 @Test func aChoiceCanBeUndoneUnlessAnotherVisibleRowDoesIt() throws {
@@ -196,7 +217,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     #expect(a.isClassPlan)
     #expect(a.card?.catch == "Catch the ~09:42 R2 at PGP")
     #expect(a.card?.arrive == "Arrive ~09:51 · 9 min early")
-    #expect(a.card?.goNow == "Or go now: R2 at 09:06 · arrive 09:15")
     #expect(a.card?.crowd == "Crowding: medium")
     let at = try #require(a.leaveAt)
     #expect(a.leaveHeadline(now: at.addingTimeInterval(-1)) == "Leave by ~09:36")
@@ -574,7 +594,7 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(j.walkText == "5 min walk")
     #expect(j.rideText == "10 min ride")
     #expect(j.arriveText == "Arrive ~09:51 · 9 min early")
-    #expect(j.backupText == "Or go now: R2 at 09:06 from PGP")
+    #expect(j.backupText == nil)
     #expect(j.bus?.svc == "R2")
     let odd = try goldenEdited("class-bus") { o in
         editCard(&o) { c in

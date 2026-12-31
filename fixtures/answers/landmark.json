@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 min",
-  "detail": "PGP · 5 min walk · The Deck in ~12 min · crowding: medium · or A1 in 9 min",
+  "detail": "PGP · 5 min walk · The Deck in ~12 min · crowding: medium",
   "alt": "A1 · 9 min · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:09:10Z",
@@ -137,7 +137,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -174,12 +173,6 @@
       "arriveStop": "09:09",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "A1",
-        "color": "#d32f2f",
-        "stop": "PGP",
-        "board": "09:09"
-      },
       "why": null,
       "change": null,
       "title": "To The Deck",
@@ -190,7 +183,8 @@
       "walkEndText": "3 min walk",
       "arriveText": "Arrive 09:12",
       "arriveWhere": "3 min walk from Opp NUSS",
-      "backupText": "Or A1 at 09:09 from PGP",
+      "backup": null,
+      "backupText": null,
       "summary": "Walk to PGP · R2 09:06"
     },
     "fromNus": true,
@@ -246,12 +240,6 @@
             "arriveStop": "09:09",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "A1",
-              "color": "#d32f2f",
-              "stop": "PGP",
-              "board": "09:09"
-            },
             "why": null,
             "change": null,
             "title": "To The Deck",
@@ -262,7 +250,8 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive 09:12",
             "arriveWhere": "3 min walk from Opp NUSS",
-            "backupText": "Or A1 at 09:09 from PGP",
+            "backup": null,
+            "backupText": null,
             "summary": "Walk to PGP · R2 09:06"
           }
         },
@@ -298,7 +287,6 @@
             "arriveStop": "09:21",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To The Deck",
@@ -309,6 +297,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive 09:24",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 09:18"
           }
@@ -345,7 +334,6 @@
             "arriveStop": "~09:33",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To The Deck",
@@ -356,6 +344,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~09:36",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~09:30"
           }
@@ -392,7 +381,6 @@
             "arriveStop": "~09:45",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To The Deck",
@@ -403,6 +391,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~09:48",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~09:42"
           }
@@ -439,7 +428,6 @@
             "arriveStop": "~09:57",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To The Deck",
@@ -450,6 +438,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~10:00",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~09:54"
           }
@@ -486,7 +475,6 @@
             "arriveStop": "~10:09",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To The Deck",
@@ -497,6 +485,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive ~10:12",
             "arriveWhere": "3 min walk from Opp NUSS",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · R2 ~10:06"
           }
@@ -504,9 +493,8 @@
       ],
       "choice": null,
       "reset": null,
-      "backup": "Or A1 at 09:09 from PGP"
+      "backup": null
     },
-    "primaryDetail": "PGP · 5 min walk · The Deck in ~12 min · crowding: medium",
     "title": "R2 · 09:06",
     "heading": "Going to The Deck",
     "remindAt": null

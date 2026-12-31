@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 分钟",
-  "detail": "PGP · 步行 5 分钟 · 约 12 分钟到 The Deck · 拥挤程度：中 · 或 A1，9 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 约 12 分钟到 The Deck · 拥挤程度：中",
   "alt": "A1 · 9 分钟 · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:09:10Z",
@@ -137,7 +137,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -174,12 +173,6 @@
       "arriveStop": "09:09",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "A1",
-        "color": "#d32f2f",
-        "stop": "PGP",
-        "board": "09:09"
-      },
       "why": null,
       "change": null,
       "title": "去 The Deck",
@@ -190,7 +183,8 @@
       "walkEndText": "步行 3 分钟",
       "arriveText": "09:12 到达",
       "arriveWhere": "从 Opp NUSS 步行 3 分钟",
-      "backupText": "或在 PGP 搭 09:09 的 A1",
+      "backup": null,
+      "backupText": null,
       "summary": "步行到 PGP · 09:06 的 R2"
     },
     "fromNus": true,
@@ -246,12 +240,6 @@
             "arriveStop": "09:09",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "A1",
-              "color": "#d32f2f",
-              "stop": "PGP",
-              "board": "09:09"
-            },
             "why": null,
             "change": null,
             "title": "去 The Deck",
@@ -262,7 +250,8 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "09:12 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
-            "backupText": "或在 PGP 搭 09:09 的 A1",
+            "backup": null,
+            "backupText": null,
             "summary": "步行到 PGP · 09:06 的 R2"
           }
         },
@@ -298,7 +287,6 @@
             "arriveStop": "09:21",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 The Deck",
@@ -309,6 +297,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "09:24 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 09:18 的 R2"
           }
@@ -345,7 +334,6 @@
             "arriveStop": "约 09:33",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 The Deck",
@@ -356,6 +344,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 09:36 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:30 的 R2"
           }
@@ -392,7 +381,6 @@
             "arriveStop": "约 09:45",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 The Deck",
@@ -403,6 +391,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 09:48 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:42 的 R2"
           }
@@ -439,7 +428,6 @@
             "arriveStop": "约 09:57",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 The Deck",
@@ -450,6 +438,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 10:00 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:54 的 R2"
           }
@@ -486,7 +475,6 @@
             "arriveStop": "约 10:09",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 The Deck",
@@ -497,6 +485,7 @@
             "walkEndText": "步行 3 分钟",
             "arriveText": "约 10:12 到达",
             "arriveWhere": "从 Opp NUSS 步行 3 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 10:06 的 R2"
           }
@@ -504,9 +493,8 @@
       ],
       "choice": null,
       "reset": null,
-      "backup": "或在 PGP 搭 09:09 的 A1"
+      "backup": null
     },
-    "primaryDetail": "PGP · 步行 5 分钟 · 约 12 分钟到 The Deck · 拥挤程度：中",
     "title": "R2 · 09:06",
     "heading": "去 The Deck",
     "remindAt": null

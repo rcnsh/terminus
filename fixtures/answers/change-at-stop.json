@@ -64,7 +64,6 @@
     "arrive": "Arrive ~09:55 · 4 min early",
     "catchLine": "Catch the ~09:42 P at Kent Vale · arrive ~09:55, 4 min early",
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "waiting",
     "phaseText": "At the stop",
@@ -103,7 +102,6 @@
       "arriveStop": "~09:55",
       "slack": "4 min early",
       "live": false,
-      "backup": null,
       "why": null,
       "change": null,
       "title": "To GEH1001 @ CG · starts 10:00",
@@ -114,6 +112,7 @@
       "walkEndText": null,
       "arriveText": "Arrive ~09:55 · 4 min early",
       "arriveWhere": "at College Gr",
+      "backup": null,
       "backupText": null,
       "summary": "arrive ~09:55 · P ~09:42 at Kent Vale"
     },

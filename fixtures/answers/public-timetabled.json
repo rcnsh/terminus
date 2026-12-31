@@ -17,7 +17,7 @@
     }
   ],
   "label": "151 · ~4 min",
-  "detail": "IT · right here · College Gr in ~34 min · crowding: low · public bus · estimated · or P in ~12 min",
+  "detail": "IT · right here · College Gr in ~34 min · crowding: low · public bus · estimated",
   "alt": "P · ~12 min · Opp UHC",
   "departsAt": "2026-08-27T01:04:00Z",
   "arriveAt": "2026-08-27T01:34:00Z",
@@ -103,7 +103,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -141,12 +140,6 @@
       "arriveStop": "~09:34",
       "slack": null,
       "live": false,
-      "backup": {
-        "svc": "P",
-        "color": "#8a939c",
-        "stop": "Opp UHC",
-        "board": "~09:11"
-      },
       "why": null,
       "change": null,
       "title": "To College Gr",
@@ -157,7 +150,8 @@
       "walkEndText": null,
       "arriveText": "Arrive ~09:34",
       "arriveWhere": "at College Gr",
-      "backupText": "Or P at ~09:11 from Opp UHC",
+      "backup": null,
+      "backupText": null,
       "summary": "151 ($) ~09:04 at IT"
     },
     "reasons": [
@@ -213,12 +207,6 @@
             "arriveStop": "~09:34",
             "slack": null,
             "live": false,
-            "backup": {
-              "svc": "P",
-              "color": "#8a939c",
-              "stop": "Opp UHC",
-              "board": "~09:11"
-            },
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -229,7 +217,8 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:34",
             "arriveWhere": "at College Gr",
-            "backupText": "Or P at ~09:11 from Opp UHC",
+            "backup": null,
+            "backupText": null,
             "summary": "151 ($) ~09:04 at IT"
           }
         },
@@ -266,7 +255,6 @@
             "arriveStop": "~09:48",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -277,6 +265,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:48",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "151 ($) ~09:18 at IT"
           }
@@ -314,7 +303,6 @@
             "arriveStop": "~10:02",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -325,6 +313,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:02",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "151 ($) ~09:32 at IT"
           }
@@ -362,7 +351,6 @@
             "arriveStop": "~10:16",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -373,6 +361,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:16",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "151 ($) ~09:46 at IT"
           }
@@ -410,7 +399,6 @@
             "arriveStop": "~10:30",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To College Gr",
@@ -421,6 +409,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:30",
             "arriveWhere": "at College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "151 ($) ~10:00 at IT"
           }
@@ -428,9 +417,8 @@
       ],
       "choice": null,
       "reset": null,
-      "backup": "Or P at ~09:11 from Opp UHC"
+      "backup": null
     },
-    "primaryDetail": "IT · right here · College Gr in ~34 min · crowding: low · public bus · estimated",
     "title": "151 · ~09:04",
     "heading": "Going to College Gr",
     "remindAt": null

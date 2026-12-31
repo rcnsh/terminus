@@ -8,7 +8,7 @@
   "asOf": "2026-08-27T01:01:00.000Z",
   "arrivals": [],
   "label": "R1 · ~6 min",
-  "detail": "UTown · right here · Home in ~15 min · estimated · or D2 in ~6 min",
+  "detail": "UTown · right here · Home in ~15 min · estimated",
   "alt": "D2 · ~6 min · UTown",
   "departsAt": "2026-08-27T01:06:30Z",
   "arriveAt": "2026-08-27T01:16:00Z",
@@ -79,7 +79,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "waiting",
     "phaseText": "At the stop",
@@ -112,12 +111,6 @@
       "arriveStop": "~09:16",
       "slack": null,
       "live": false,
-      "backup": {
-        "svc": "D2",
-        "color": "#8e44c9",
-        "stop": "UTown",
-        "board": "~09:06"
-      },
       "why": null,
       "change": null,
       "title": "Heading home",
@@ -128,7 +121,8 @@
       "walkEndText": null,
       "arriveText": "Arrive ~09:16",
       "arriveWhere": "at PGP",
-      "backupText": "Or D2 at ~09:06 from UTown",
+      "backup": null,
+      "backupText": null,
       "summary": "R1 ~09:06 at UTown"
     },
     "reasons": [
@@ -140,63 +134,7 @@
     ],
     "upcoming": null,
     "step": null,
-    "compare": {
-      "trip": "place:_home",
-      "rows": [
-        {
-          "label": "Recommended",
-          "to": null,
-          "selected": true,
-          "recommended": true,
-          "leaveAt": null,
-          "late": false,
-          "stale": false,
-          "onward": null,
-          "journey": {
-            "leave": null,
-            "walk": null,
-            "bus": {
-              "svc": "R1",
-              "color": "#f57c1f",
-              "stop": "UTown",
-              "board": "~09:06"
-            },
-            "boardAt": "2026-08-27T01:06:30Z",
-            "ride": "10 min",
-            "off": null,
-            "to": "Home",
-            "toStop": "PGP",
-            "arrive": "~09:16",
-            "walkEnd": null,
-            "arriveStop": "~09:16",
-            "slack": null,
-            "live": false,
-            "backup": {
-              "svc": "D2",
-              "color": "#8e44c9",
-              "stop": "UTown",
-              "board": "~09:06"
-            },
-            "why": null,
-            "change": null,
-            "title": "Heading home",
-            "place": "Home",
-            "byText": null,
-            "walkText": null,
-            "rideText": "10 min ride",
-            "walkEndText": null,
-            "arriveText": "Arrive ~09:16",
-            "arriveWhere": "at PGP",
-            "backupText": "Or D2 at ~09:06 from UTown",
-            "summary": "R1 ~09:06 at UTown"
-          }
-        }
-      ],
-      "choice": null,
-      "reset": null,
-      "backup": "Or D2 at ~09:06 from UTown"
-    },
-    "primaryDetail": "UTown · right here · Home in ~15 min · estimated",
+    "compare": null,
     "title": "R1 · ~09:06",
     "heading": "Heading home",
     "remindAt": null

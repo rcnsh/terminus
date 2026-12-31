@@ -65,7 +65,7 @@
     }
   ],
   "label": "D2 · 14 min",
-  "detail": "PGP · 6 min walk · GEA1000 @ UTown in ~24 min · or R2 in 18 min",
+  "detail": "PGP · 6 min walk · GEA1000 @ UTown in ~24 min",
   "alt": "R2 · 18 min · PGP",
   "departsAt": "2026-08-27T01:14:00Z",
   "arriveAt": "2026-08-27T01:23:30Z",
@@ -157,7 +157,6 @@
     "arrive": "Arrive ~09:51 · 9 min early",
     "catchLine": "Catch the ~09:42 R2 at PGP · arrive ~09:51, 9 min early",
     "late": false,
-    "goNow": "Or go now: D2 at 09:14 · arrive 09:23",
     "estimate": "Estimated",
     "phase": "idle",
     "phaseText": null,
@@ -205,12 +204,6 @@
       "arriveStop": "~09:51",
       "slack": "9 min early",
       "live": false,
-      "backup": {
-        "svc": "D2",
-        "color": "#8e44c9",
-        "stop": "PGP",
-        "board": "09:14"
-      },
       "why": null,
       "change": null,
       "title": "To GEA1000 @ UTown · starts 10:00",
@@ -221,7 +214,8 @@
       "walkEndText": null,
       "arriveText": "Arrive ~09:51 · 9 min early",
       "arriveWhere": "at UTown",
-      "backupText": "Or go now: D2 at 09:14 from PGP",
+      "backup": null,
+      "backupText": null,
       "summary": "arrive ~09:51 · R2 ~09:42 at PGP"
     },
     "reasons": [
@@ -284,7 +278,6 @@
             "arriveStop": "09:23",
             "slack": "37 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -295,6 +288,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:23 · 37 min early",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 09:23 · D2 09:14 at PGP"
           }
@@ -331,7 +325,6 @@
             "arriveStop": "09:27",
             "slack": "33 min early",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -342,6 +335,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:27 · 33 min early",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 09:27 · R2 09:18 at PGP"
           }
@@ -378,7 +372,6 @@
             "arriveStop": "~09:35",
             "slack": "25 min early",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -389,6 +382,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:35 · 25 min early",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~09:35 · D2 ~09:26 at PGP"
           }
@@ -425,7 +419,6 @@
             "arriveStop": "~09:39",
             "slack": "21 min early",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -436,6 +429,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:39 · 21 min early",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~09:39 · R2 ~09:30 at PGP"
           }
@@ -472,7 +466,6 @@
             "arriveStop": "~09:47",
             "slack": "13 min early",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -483,6 +476,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:47 · 13 min early",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~09:47 · D2 ~09:38 at PGP"
           }
@@ -515,12 +509,6 @@
             "arriveStop": "~09:51",
             "slack": "9 min early",
             "live": false,
-            "backup": {
-              "svc": "D2",
-              "color": "#8e44c9",
-              "stop": "PGP",
-              "board": "09:14"
-            },
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -531,7 +519,8 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:51 · 9 min early",
             "arriveWhere": "at UTown",
-            "backupText": "Or go now: D2 at 09:14 from PGP",
+            "backup": null,
+            "backupText": null,
             "summary": "arrive ~09:51 · R2 ~09:42 at PGP"
           }
         },
@@ -567,7 +556,6 @@
             "arriveStop": "~09:59",
             "slack": "1 min early",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -578,6 +566,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:59 · 1 min early",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~09:59 · D2 ~09:50 at PGP"
           }
@@ -614,7 +603,6 @@
             "arriveStop": "~10:03",
             "slack": "~4 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -625,6 +613,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:03 · ~4 min late",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~10:03 · R2 ~09:54 at PGP"
           }
@@ -661,7 +650,6 @@
             "arriveStop": "~10:11",
             "slack": "~12 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -672,6 +660,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:11 · ~12 min late",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~10:11 · D2 ~10:02 at PGP"
           }
@@ -708,7 +697,6 @@
             "arriveStop": "~10:15",
             "slack": "~16 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To GEA1000 @ UTown · starts 10:00",
@@ -719,6 +707,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:15 · ~16 min late",
             "arriveWhere": "at UTown",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~10:15 · R2 ~10:06 at PGP"
           }

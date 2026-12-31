@@ -49,7 +49,6 @@ struct NextAnswer: Decodable {
         let `catch`: String?
         let arrive: String?
         let late: Bool?
-        let goNow: String?
         let estimate: String?
         let fromNus: Bool?
         let reasons: [String]?
@@ -68,16 +67,16 @@ struct NextAnswer: Decodable {
         let journey: Journey?
         let ride: Ride?
         let gone: Bool
-        let compare: Compare?
         let primaryDetail: String?
+        let compare: Compare?
         let h12: Bool?
 
         static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
         enum CodingKeys: String, CodingKey {
-            case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, estimate, phase, phaseText, glance,
+            case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, compare, primaryDetail, fromNus, reasons, h12
+            case title, heading, remindAt, journey, ride, gone, primaryDetail, compare, fromNus, reasons, h12
         }
 
         init(from d: Decoder) throws {
@@ -92,7 +91,6 @@ struct NextAnswer: Decodable {
             `catch` = s(.catch)
             arrive = s(.arrive)
             late = try? c.decodeIfPresent(Bool.self, forKey: .late)
-            goNow = s(.goNow)
             estimate = s(.estimate)
             fromNus = try? c.decodeIfPresent(Bool.self, forKey: .fromNus)
             reasons = try? c.decodeIfPresent([String].self, forKey: .reasons)
@@ -111,8 +109,8 @@ struct NextAnswer: Decodable {
             journey = try? c.decodeIfPresent(Journey.self, forKey: .journey)
             ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
             gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) == true
+            primaryDetail = try? c.decodeIfPresent(String.self, forKey: .primaryDetail)
             compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
-            primaryDetail = s(.primaryDetail)
             h12 = try? c.decodeIfPresent(Bool.self, forKey: .h12)
         }
     }
@@ -224,7 +222,6 @@ struct NextAnswer: Decodable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         label = try c.decode(String.self, forKey: .label)
-        detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
         quality = (try? c.decodeIfPresent(String.self, forKey: .quality)) ?? "unknown"
         asOf = try? c.decodeIfPresent(String.self, forKey: .asOf)
         mode = try? c.decodeIfPresent(String.self, forKey: .mode)
@@ -236,6 +233,7 @@ struct NextAnswer: Decodable {
         arrived = (try? c.decodeIfPresent(Bool.self, forKey: .arrived)) ?? false
         leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
         card = try? c.decodeIfPresent(Card.self, forKey: .card)
+        detail = card?.primaryDetail ?? (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
         walkSpeedMs = try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)
         searchFrom = (try? c.decodeIfPresent(String.self, forKey: .searchFrom)).flatMap { $0.isEmpty ? nil : $0 }
     }

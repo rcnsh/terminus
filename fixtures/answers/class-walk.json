@@ -121,7 +121,6 @@
     "arrive": "Arrive 09:57 · 3 min early",
     "catchLine": "Walk there · arrive 09:57, 3 min early",
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -164,7 +163,6 @@
       "arriveStop": "09:57",
       "slack": "3 min early",
       "live": false,
-      "backup": null,
       "why": "D1 would be 13 min",
       "change": null,
       "title": "To CS2030 @ COM1 · starts 10:00",
@@ -175,6 +173,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:57 · 3 min early",
       "arriveWhere": "at COM 3",
+      "backup": null,
       "backupText": "D1 would be 13 min",
       "summary": "arrive 09:57 · 3 min walk · D1 would be 13 min"
     },

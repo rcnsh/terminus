@@ -53,7 +53,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -81,7 +80,6 @@
       "arriveStop": "23:37",
       "slack": null,
       "live": false,
-      "backup": null,
       "why": "Services ended for the night",
       "change": null,
       "title": "Heading home",
@@ -92,6 +90,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 23:37",
       "arriveWhere": "at PGP",
+      "backup": null,
       "backupText": "Services ended for the night",
       "summary": "27 min walk · Services ended for the night"
     },

@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 min",
-  "detail": "PGP · 5 min walk · off at Opp HSSML · COM 3 in ~11 min · crowding: medium · or D2 in 14 min",
+  "detail": "PGP · 5 min walk · off at Opp HSSML · COM 3 in ~11 min · crowding: medium",
   "alt": "D2 · 14 min · PGP Foyer",
   "departsAt": "2026-08-27T03:55:00Z",
   "arriveAt": "2026-08-27T03:56:35Z",
@@ -158,7 +158,6 @@
     "arrive": "Arrive 11:59 · just in time",
     "catchLine": "Catch the 11:55 R2 at PGP, off at Opp HSSML · arrive 11:59, just in time",
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "On your way",
@@ -201,7 +200,6 @@
       "arriveStop": "11:56",
       "slack": "just in time",
       "live": true,
-      "backup": null,
       "why": null,
       "change": null,
       "title": "To COM 3 · arrive by 12:00",
@@ -212,6 +210,7 @@
       "walkEndText": "3 min walk",
       "arriveText": "Arrive 11:59 · just in time",
       "arriveWhere": "3 min walk from Opp HSSML",
+      "backup": null,
       "backupText": null,
       "summary": "arrive 11:59 · R2 11:55 at PGP"
     },
@@ -268,7 +267,6 @@
             "arriveStop": "11:56",
             "slack": "just in time",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To COM 3 · arrive by 12:00",
@@ -279,6 +277,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive 11:59 · just in time",
             "arriveWhere": "3 min walk from Opp HSSML",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 11:59 · R2 11:55 at PGP"
           }
@@ -315,7 +314,6 @@
             "arriveStop": "12:06",
             "slack": "~6 min late",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To COM 3 · arrive by 12:00",
@@ -326,6 +324,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 12:06 · ~6 min late",
             "arriveWhere": "at COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 12:06 · D2 12:03 at PGP Foyer"
           }
@@ -362,7 +361,6 @@
             "arriveStop": "12:08",
             "slack": "~12 min late",
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To COM 3 · arrive by 12:00",
@@ -373,6 +371,7 @@
             "walkEndText": "3 min walk",
             "arriveText": "Arrive 12:11 · ~12 min late",
             "arriveWhere": "3 min walk from Opp HSSML",
+            "backup": null,
             "backupText": null,
             "summary": "arrive 12:11 · R2 12:07 at PGP"
           }
@@ -409,7 +408,6 @@
             "arriveStop": "~12:18",
             "slack": "~18 min late",
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To COM 3 · arrive by 12:00",
@@ -420,6 +418,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~12:18 · ~18 min late",
             "arriveWhere": "at COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "arrive ~12:18 · D2 ~12:15 at PGP Foyer"
           }

@@ -667,7 +667,6 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   }
   const {
     choices: _choices,
-    primaryDetail: _primaryDetail,
     walkTarget: _walkTarget,
     endWalk: _endWalk,
     upcoming: _upcoming,
@@ -979,7 +978,6 @@ function keptBus(b: Plan, fresh: MeAnswer, nowMs: number, h12: boolean): Partial
   return {
     label: clampLabel(`${b.svc} · ${wait}`),
     detail: said.filter(Boolean).join(' · '),
-    primaryDetail: undefined,
     stop: { code, name: indexGraph(busGraph(b)).byCode.get(code)?.name ?? b.stop, confidence: 0.9 },
     quality: 'scheduled',
     departsAt: b.board,

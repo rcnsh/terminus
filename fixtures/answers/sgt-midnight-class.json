@@ -64,7 +64,6 @@
     "arrive": "Arrive 00:34 · ~5 min late",
     "catchLine": "Walk there · arrive 00:34, ~5 min late",
     "late": true,
-    "goNow": null,
     "estimate": null,
     "phase": "heading",
     "phaseText": "On your way",
@@ -102,7 +101,6 @@
       "arriveStop": "00:34",
       "slack": "~5 min late",
       "live": false,
-      "backup": null,
       "why": "Services ended for the night",
       "change": null,
       "title": "To CS2030 @ COM1 · starts 00:30",
@@ -113,6 +111,7 @@
       "walkEndText": null,
       "arriveText": "Arrive 00:34 · ~5 min late",
       "arriveWhere": "at COM 3",
+      "backup": null,
       "backupText": "Services ended for the night",
       "summary": "arrive 00:34 · 15 min walk · Services ended for the night"
     },

@@ -156,10 +156,50 @@ class WiringTest {
     }
 
     @Test
-    fun setupMovesOnFromAnySavedTimetableAndNeverAsksForAStop() {
+    fun aSectionSlideStartedByATapNeverChoosesAPageItPasses() {
+        val buses = source("ui/BusesScreen")
+        assertTrue("sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led }" in buses)
+        val slide = buses.substringAfter("fun slideTo(target: Int) {").substringBefore("\n    }\n")
+        assertTrue(slide.indexOf("led = true") in 0 until slide.indexOf("slide = scope.launch {"))
+        assertTrue(slide.indexOf("ensureActive()") in 0 until slide.indexOf("led = false"))
+    }
+
+    @Test
+    fun aSegmentShowsKeyboardFocusWithoutATouchRipple() {
+        val segment = source("ui/BusesScreen").substringAfter("private fun Modifier.segment(").substringBefore("\n}\n")
+        assertTrue("interactionSource = touches, indication = null" in segment)
+        assertTrue("if (focused) Modifier.border(" in segment)
+    }
+
+    @Test
+    fun aTappedBusShowsAsChosenBeforeTheSheetCloses() {
+        val sheet = source("ui/BusComparison")
+        assertTrue("&& choose(row)) picked = row" in sheet)
+        assertTrue("panel.offer === shown && close(hold)" in sheet)
+        assertTrue("if (trip != null) vm.choose(trip, row)" in sheet)
+        val drawer = source("ui/WarmSheet")
+        assertTrue("if (closing != null || !sheet.modal" in drawer)
+        assertTrue("delay(holdMs)\n                            drawer.hide()" in drawer)
+        assertTrue("selected = row.marked(picked)," in sheet)
+        assertTrue("row.marked(picked),\n            if (row.selected) leave else row.journey.leave," in sheet)
+    }
+
+    @Test
+    fun nowOffersLocationUntilItIsAllowed() {
+        assertFalse("location.ask()" in source("ui/NearbyScreen"))
+        assertTrue("TextButton(onClick = location.ask)" in source("ui/LocationAsk"))
+        val now = source("ui/MainScreen")
+        assertTrue("val location = rememberLocationAsk { vm.load() }" in now)
+        assertTrue("location.recheck()\n            whileCardShows(" in now)
+        assertTrue("if (!location.allowed) LocationCard(stringResource(R.string.location_ask), location, place)" in now)
+    }
+
+    @Test
+    fun setupShowsAnImportedTimetableUntilContinueAndNeverAsksForAStop() {
         val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
-        val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")
-        assertEquals(listOf("waiting = false", "if (state.imported != null) next()"), read.trim().lines().map { it.trim() })
+        assertTrue("next = { if (pending) account.import(link) else next() }," in step)
+        assertEquals("only Continue and I'll do this later move on", 2, Regex("\\bnext\\(\\)|= next\\b").findAll(step).count())
+        assertTrue("Week(classes, state.campus, added)" in step)
         assertFalse("WherePicker(" in source("ui/Onboarding"))
     }
 
@@ -186,6 +226,18 @@ class WiringTest {
         assertTrue("val aim = LineAim.of(line?.running, failure)\n" in page)
         assertTrue("LaunchedEffect(aim) {" in page)
         assertTrue("lineScroll.follow(aim, { scroll.value }, yourStop) { scroll.animateScrollTo(it) }" in page)
+    }
+
+    @Test
+    fun aBusesSectionDrawnBesideTheOneShownAsksForNothing() {
+        val home = source("ui/BusesScreen").substringAfter("\nprivate fun Home(").substringBefore("\n}\n")
+        val pages = home.substringAfter("HorizontalPager(\n                    sections,")
+        assertTrue(pages, "selected,\n                                    nearbyActive,\n" in pages)
+        assertTrue(pages, "if (state.section == BusSection.Pinned)\n                                    Refreshing(pinned," in pages)
+        assertTrue(pages, "if (services) LinesPolling(vm)\n" in pages)
+        assertEquals(1, Regex("""\bRefreshing\(""").findAll(home).count())
+        assertEquals(1, Regex("""\bLinesPolling\(""").findAll(home).count())
+        assertTrue("val nearbyActive = state.section == BusSection.Nearby && " in source("ui/BusesScreen"))
     }
 
     @Test

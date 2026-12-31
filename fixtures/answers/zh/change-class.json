@@ -65,7 +65,7 @@
     }
   ],
   "label": "R2 · 6 分钟",
-  "detail": "PGP · 步行 5 分钟 · 在 Kent Vale 换乘 P · 约 36 分钟到 GEH1001 @ CG · 或 A1 → P，9 分钟后",
+  "detail": "PGP · 步行 5 分钟 · 在 Kent Vale 换乘 P · 约 36 分钟到 GEH1001 @ CG",
   "alt": "A1 → P · 9 分钟 · PGP",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:35:38Z",
@@ -190,7 +190,6 @@
     "arrive": "09:55 到达 · 早到 4 分钟",
     "catchLine": "在 PGP 搭 09:23 的 K，在 Kent Vale 换乘 P · 09:55 到达，早到 4 分钟",
     "late": false,
-    "goNow": "或现在走：09:06 的 R2 · 09:35 到达",
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -238,12 +237,6 @@
       "arriveStop": "09:55",
       "slack": "早到 4 分钟",
       "live": true,
-      "backup": {
-        "svc": "R2",
-        "color": "#34a853",
-        "stop": "PGP",
-        "board": "09:06"
-      },
       "why": null,
       "change": {
         "from": "Kent Vale",
@@ -272,7 +265,8 @@
       "walkEndText": null,
       "arriveText": "09:55 到达 · 早到 4 分钟",
       "arriveWhere": "在 College Gr",
-      "backupText": "或现在走：在 PGP 搭 09:06 的 R2",
+      "backup": null,
+      "backupText": null,
       "summary": "09:55 到达 · 在 PGP 搭 09:23 的 K · 在 Kent Vale 换乘 P"
     },
     "fromNus": true,
@@ -336,7 +330,6 @@
             "arriveStop": "09:35",
             "slack": "早到 24 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -365,6 +358,7 @@
             "walkEndText": null,
             "arriveText": "09:35 到达 · 早到 24 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:35 到达 · 在 PGP 搭 09:06 的 R2 · 在 Kent Vale 换乘 P"
           }
@@ -401,7 +395,6 @@
             "arriveStop": "09:46",
             "slack": "早到 14 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -430,6 +423,7 @@
             "walkEndText": null,
             "arriveText": "09:46 到达 · 早到 14 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:46 到达 · 在 PGP 搭 09:08 的 K · 在 KR MRT 换乘 P"
           }
@@ -466,7 +460,6 @@
             "arriveStop": "09:46",
             "slack": "早到 14 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -495,6 +488,7 @@
             "walkEndText": null,
             "arriveText": "09:46 到达 · 早到 14 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:46 到达 · 在 PGP 搭 09:09 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -531,7 +525,6 @@
             "arriveStop": "09:55",
             "slack": "早到 4 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -560,6 +553,7 @@
             "walkEndText": null,
             "arriveText": "09:55 到达 · 早到 4 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "09:55 到达 · 在 PGP 搭 09:18 的 R2 · 在 Kent Vale 换乘 P"
           }
@@ -596,7 +590,6 @@
             "arriveStop": "10:06",
             "slack": "约迟到 6 分钟",
             "live": true,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -625,6 +618,7 @@
             "walkEndText": null,
             "arriveText": "10:06 到达 · 约迟到 6 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "10:06 到达 · 在 PGP 搭 09:19 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -657,12 +651,6 @@
             "arriveStop": "09:55",
             "slack": "早到 4 分钟",
             "live": true,
-            "backup": {
-              "svc": "R2",
-              "color": "#34a853",
-              "stop": "PGP",
-              "board": "09:06"
-            },
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -691,7 +679,8 @@
             "walkEndText": null,
             "arriveText": "09:55 到达 · 早到 4 分钟",
             "arriveWhere": "在 College Gr",
-            "backupText": "或现在走：在 PGP 搭 09:06 的 R2",
+            "backup": null,
+            "backupText": null,
             "summary": "09:55 到达 · 在 PGP 搭 09:23 的 K · 在 Kent Vale 换乘 P"
           }
         },
@@ -727,7 +716,6 @@
             "arriveStop": "约 10:06",
             "slack": "约迟到 6 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -756,6 +744,7 @@
             "walkEndText": null,
             "arriveText": "约 10:06 到达 · 约迟到 6 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:06 到达 · 在 PGP 搭约 09:31 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -792,7 +781,6 @@
             "arriveStop": "约 10:07",
             "slack": "约迟到 8 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -821,6 +809,7 @@
             "walkEndText": null,
             "arriveText": "约 10:07 到达 · 约迟到 8 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:07 到达 · 在 PGP 搭约 09:35 的 K · 在 Kent Vale 换乘 P"
           }
@@ -857,7 +846,6 @@
             "arriveStop": "约 10:18",
             "slack": "约迟到 18 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "KR MRT",
@@ -886,6 +874,7 @@
             "walkEndText": null,
             "arriveText": "约 10:18 到达 · 约迟到 18 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:18 到达 · 在 PGP 搭约 09:43 的 A1 · 在 KR MRT 换乘 P"
           }
@@ -922,7 +911,6 @@
             "arriveStop": "约 10:19",
             "slack": "约迟到 20 分钟",
             "live": false,
-            "backup": null,
             "why": null,
             "change": {
               "from": "Kent Vale",
@@ -951,6 +939,7 @@
             "walkEndText": null,
             "arriveText": "约 10:19 到达 · 约迟到 20 分钟",
             "arriveWhere": "在 College Gr",
+            "backup": null,
             "backupText": null,
             "summary": "约 10:19 到达 · 在 PGP 搭约 09:47 的 K · 在 Kent Vale 换乘 P"
           }

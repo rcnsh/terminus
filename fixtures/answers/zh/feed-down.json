@@ -8,7 +8,7 @@
   "asOf": "2026-08-27T01:00:00.000Z",
   "arrivals": [],
   "label": "D2 · 暂无时间",
-  "detail": "PGP · 步行 5 分钟 · 到 GEA1000 @ UTown，6 站 · 暂无实时时间 · 或 R2，暂无时间",
+  "detail": "PGP · 步行 5 分钟 · 到 GEA1000 @ UTown，6 站 · 暂无实时时间",
   "alt": "R2 · 暂无时间 · PGP",
   "departsAt": null,
   "arriveAt": null,
@@ -95,7 +95,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -143,7 +142,6 @@
       "arriveStop": "约 09:57",
       "slack": null,
       "live": false,
-      "backup": null,
       "why": null,
       "change": null,
       "title": "去 GEA1000 @ UTown",
@@ -154,6 +152,7 @@
       "walkEndText": null,
       "arriveText": "约 09:57 到达",
       "arriveWhere": "在 UTown",
+      "backup": null,
       "backupText": null,
       "summary": "步行到 PGP · 约 09:35 的 D2"
     },
@@ -217,7 +216,6 @@
             "arriveStop": "约 09:33",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown",
@@ -228,6 +226,7 @@
             "walkEndText": null,
             "arriveText": "约 09:33 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:11 的 D2"
           }
@@ -264,7 +263,6 @@
             "arriveStop": "约 09:45",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown",
@@ -275,6 +273,7 @@
             "walkEndText": null,
             "arriveText": "约 09:45 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:23 的 D2"
           }
@@ -307,7 +306,6 @@
             "arriveStop": "约 09:57",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown",
@@ -318,6 +316,7 @@
             "walkEndText": null,
             "arriveText": "约 09:57 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:35 的 D2"
           }
@@ -354,7 +353,6 @@
             "arriveStop": "约 10:09",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 GEA1000 @ UTown",
@@ -365,6 +363,7 @@
             "walkEndText": null,
             "arriveText": "约 10:09 到达",
             "arriveWhere": "在 UTown",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 PGP · 约 09:47 的 D2"
           }

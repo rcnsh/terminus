@@ -151,9 +151,7 @@ internal data class Face(
                         listOfNotNull("${L.s(R.string.journey_from, bus.stop)} ${bus.board}", there.ifEmpty { null }).joinToString(" → "),
                     )
                 } else {
-                    journey.text.backup?.let {
-                        Leg(journey.backup?.svc, journey.backup?.color ?: 0, journey.backup?.paid ?: false, it)
-                    }
+                    journey.text.backup?.let { Leg(null, 0, false, it) }
                 }
             return Face(
                 heading = journey.text.title,

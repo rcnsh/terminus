@@ -47,7 +47,7 @@ export interface Compare {
   rows: BusRow[];
   choice: string | null;
   reset: string | null;
-  backup: string | null;
+  backup: null;
 }
 
 export interface TripView {
@@ -101,7 +101,7 @@ export interface Journey {
   arriveStop: string | null;
   slack: string | null;
   live: boolean;
-  backup: JourneyBus | null;
+  backup: null;
   why: string | null;
   change: JourneyChange | null;
 
@@ -138,7 +138,6 @@ export interface Card {
   arrive: string | null;
   catchLine: string | null;
   late: boolean;
-  goNow: string | null;
   estimate: string | null;
   fromNus?: true;
   reasons: ReportReason[];
@@ -159,7 +158,6 @@ export interface Card {
   upcoming: Upcoming | null;
   step: CardStep | null;
   compare: Compare | null;
-  primaryDetail?: string;
 }
 
 export const MAX_AGE_MS = 15 * 60_000;
@@ -224,7 +222,6 @@ export function cardFor(
     upcoming: a.upcoming ?? null,
     step: stepOf(a, card.kind, trip),
     compare,
-    primaryDetail: compare && backupLeg(a, card) === a.altBus ? a.primaryDetail : undefined,
     title: titleOf(a, h12),
     heading: headingOf(a),
     remindAt: remindAtOf(a, card.kind, trip, nowMs),
@@ -282,10 +279,7 @@ function compareOf(a: MeAnswer, card: BaseCard, journey: Journey | null, trip: T
       const isEarlier = Date.parse(l.at) < leaveMs;
       return !row || Date.parse(l.at) === leaveMs || (isEarlier && phase === 'heading') ? [] : [{ row, isEarlier, bus: l.bus }];
     });
-  const other = backupLeg(a, card);
-  const backupBus = other === a.bus ? choices?.headline : choices?.alternate;
-  const backup = others.some((o) => o.bus === backupBus) ? null : journey.backupText;
-  if (!others.length && !isChosen && !backup) return null;
+  if (!others.length && !isChosen) return null;
 
   const isRecommended = !moved || (choices?.shown != null && choices.shown === choices.recommended);
   const shown: BusRow = {
@@ -306,7 +300,7 @@ function compareOf(a: MeAnswer, card: BaseCard, journey: Journey | null, trip: T
     rows,
     choice: isChosen ? m().yourChoice : null,
     reset: isChosen ? m().useRecommendation : null,
-    backup,
+    backup: null,
   };
 }
 
@@ -363,20 +357,6 @@ export function remindAtOf(a: MeAnswer, kind: CardKind, trip: TripView, nowMs = 
   return iso(Date.parse(l.at) - DUE_MS);
 }
 
-function backupLeg(a: MeAnswer, card: BaseCard) {
-  if (card.kind === 'class') return card.goNow ? a.bus : null;
-  const planned = a.leave;
-  if (
-    planned?.svc &&
-    planned.stop &&
-    planned.board &&
-    a.bus &&
-    (a.bus.svc !== planned.svc || a.bus.stop !== planned.stop || a.bus.board !== planned.board)
-  )
-    return a.bus;
-  return a.altBus;
-}
-
 export function journeyOf(a: MeAnswer, card: BaseCard, h12: boolean, phase: Phase, nowMs = Date.parse(a.asOf)): Journey | null {
   if ((card.kind !== 'class' && card.kind !== 'trip') || !a.dest) return null;
   if (phase === 'riding' || phase === 'arrived') return null;
@@ -407,7 +387,6 @@ export function journeyOf(a: MeAnswer, card: BaseCard, h12: boolean, phase: Phas
     b.board
       ? { svc: b.svc, color: routeColor(b.svc), stop: b.stop, board: at(b.board, b.estimated), ...(b.paid ? { paid: true as const } : {}) }
       : null;
-  const other = backupLeg(a, card);
   const classAt = a.timing ? Date.parse(a.timing.classAt) : null;
   const endS = leg.endWalkS ?? a.endWalk?.s ?? 0;
   const stopMs = leg.arrive ? Date.parse(leg.arrive) - (leg === planned && a.endWalk?.inLeave ? endS * 1000 : 0) : null;
@@ -442,7 +421,6 @@ export function journeyOf(a: MeAnswer, card: BaseCard, h12: boolean, phase: Phas
     arriveStop: walkEnd && stopMs != null ? approx(leg.estimated, clockAt(stopMs, h12)) : arrive,
     slack: card.kind === 'class' && classAt != null && thereMs != null ? slackText((classAt - thereMs) / 1000) : null,
     live: a.quality === 'live' && !leg.estimated && !(leg === planned && l?.stale) && !ch?.estimated,
-    backup: other ? busOf(other) : null,
     why: null,
     change,
   });
@@ -462,12 +440,11 @@ type Steps = Omit<
   | 'walkEndText'
   | 'arriveText'
   | 'arriveWhere'
+  | 'backup'
   | 'backupText'
   | 'summary'
   | 'change'
 > & { change: ChangeSteps | null };
-
-const goNowOff = (a: MeAnswer): string | null => (a.bus?.change ? null : (a.bus?.off ?? null));
 
 const busName = (b: JourneyBus) => named({ svc: b.svc, paid: b.paid });
 
@@ -475,13 +452,6 @@ function worded(a: MeAnswer, card: BaseCard, h12: boolean, phase: Phase, j: Step
   const isClass = card.kind === 'class';
   const starts = isClass && a.timing ? (a.dest?.place ? m().thereBy : m().startsShort)(clockAt(Date.parse(a.timing.classAt), h12)) : null;
   const arriveText = j.arrive ? [m().arriveCap(j.arrive), j.slack].filter(Boolean).join(' · ') : null;
-  const backupText = !j.bus
-    ? j.why
-    : j.backup
-      ? isClass
-        ? m().orGoNowFrom(busName(j.backup), j.backup.board, j.backup.stop, goNowOff(a))
-        : m().orBusFrom(busName(j.backup), j.backup.board, j.backup.stop)
-      : null;
   const c = j.change;
   const offText = j.off ? m().offAt(j.off) : null;
   const change: JourneyChange | null = c
@@ -510,7 +480,8 @@ function worded(a: MeAnswer, card: BaseCard, h12: boolean, phase: Phase, j: Step
     walkEndText: j.walkEnd ? m().walkToStop(j.walkEnd) : null,
     arriveText,
     arriveWhere: j.walkEnd ? m().walkFrom(j.walkEnd, j.toStop) : m().atStop(j.toStop),
-    backupText,
+    backup: null,
+    backupText: j.bus ? null : j.why,
     summary: summaryOf(j, isClass),
   };
 }
@@ -553,7 +524,6 @@ function footJourney(
     arriveStop: arrive,
     slack: card.kind === 'class' && classAt != null ? slackText((classAt - thereMs) / 1000) : null,
     live: false,
-    backup: null,
     why: foot.why,
     change: null,
   });
@@ -591,7 +561,6 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
     arrive: null,
     catchLine: null,
     late: false,
-    goNow: null,
     estimate: null,
   };
   if (kind !== 'class' || !l || !a.timing) return card;
@@ -608,21 +577,6 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
     card.late = arrive > classAt;
   } else {
     card.catchLine = card.catch;
-  }
-  const timed = a.departsAt && a.quality !== 'unknown' && a.quality !== 'ended';
-  const same = timed && l.board && Math.abs(Date.parse(l.board) - Date.parse(a.departsAt!)) < 60_000;
-  const sooner =
-    timed &&
-    (a.timing.reachAt && l.arrive
-      ? Date.parse(a.timing.reachAt) < Date.parse(l.arrive)
-      : !l.board || Date.parse(a.departsAt!) < Date.parse(l.board));
-  if (timed && !same && sooner) {
-    card.goNow = m().goNow(
-      a.bus?.paid ? named({ svc, paid: true }) : svc,
-      approx(roughly(a), at(a.departsAt!)),
-      goNowOff(a),
-      a.timing.reachAt ? approx(roughly(a), at(a.timing.reachAt)) : null,
-    );
   }
   card.estimate = l.estimated && a.quality !== 'scheduled' ? m().estimateNote : null;
   return card;

@@ -59,8 +59,8 @@ func goldenNames() -> [String] {
     let leaves = try #require(shown.leaveAt)
     #expect(shown.leaveText(at: leaves) == L("Now"))
     #expect(compare.open(at: .distantFuture) == nil)
-    let backup = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: answers.appendingPathComponent("home-headway.json")))
-    #expect(backup.card?.compare?.open(at: .distantFuture)?.backup == "Or D2 at ~09:06 from UTown")
+    let alone = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: answers.appendingPathComponent("home-headway.json")))
+    #expect(alone.card?.compare == nil, "one bus and nothing to undo is no comparison")
 }
 
 @Test func aChosenBusIsSpokenInsteadOfTheRecommendedOne() throws {
@@ -72,6 +72,11 @@ func goldenNames() -> [String] {
     #expect(recommended.contains("KR MRT"))
     #expect(!recommended.contains("or D2"), "the backup is in the list")
     var card = try #require(json["card"] as? [String: Any])
+    card["primaryDetail"] = detail
+    json["card"] = card
+    json["detail"] = detail + " · or D2 in 14 min"
+    let legacy = try NextAnswer.decode(JSONSerialization.data(withJSONObject: json))
+    #expect(Spoken.summary(legacy, now: now) == recommended)
     var compare = try #require(card["compare"] as? [String: Any])
     var rows = try #require(compare["rows"] as? [[String: Any]])
     rows[0]["selected"] = false

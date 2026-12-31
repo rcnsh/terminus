@@ -62,7 +62,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -90,7 +89,6 @@
       "arriveStop": "09:12",
       "slack": null,
       "live": false,
-      "backup": null,
       "why": "搭 D2 要 16 分钟",
       "change": null,
       "title": "去 KR MRT",
@@ -101,6 +99,7 @@
       "walkEndText": null,
       "arriveText": "09:12 到达",
       "arriveWhere": "在 KR MRT",
+      "backup": null,
       "backupText": "搭 D2 要 16 分钟",
       "summary": "步行 13 分钟 · 搭 D2 要 16 分钟"
     },

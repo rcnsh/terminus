@@ -137,7 +137,7 @@ import XCTest
         }
     }
 
-    private func stepAfterContinue(_ reply: String) async -> OnboardingModel {
+    private func stepAfterImport(_ reply: String) async -> OnboardingModel {
         let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
         FakeServer.reply(
             "POST /api/me/import",
@@ -145,24 +145,24 @@ import XCTest
         let setup = OnboardingModel(at: 1)
         await setup.load()
         setup.link = link
-        await setup.importAndContinue()
+        await setup.importTimetable()
         XCTAssertNotNil(setup.imported)
         XCTAssertFalse(setup.linkPending, "the next Continue moves on")
         return setup
     }
 
-    func testSuccessfulImportAlwaysAdvancesAndKeepsNotices() async {
-        let unplaced = await stepAfterContinue(
+    func testSuccessfulImportStaysOnTheTimetableAndKeepsNotices() async {
+        let unplaced = await stepAfterImport(
             #","unresolved":[{"module":"CS2030S","venue":"MYSTERY-1","day":1,"arriveByMin":600}]"#)
-        XCTAssertEqual(unplaced.step, 2)
+        XCTAssertEqual(unplaced.step, 1)
         XCTAssertEqual(unplaced.unplaced.map(\.venue), ["MYSTERY-1"])
-        let missing = await stepAfterContinue(#","missing":["CS2040S"]"#)
-        XCTAssertEqual(missing.step, 2)
-        let partial = await stepAfterContinue(#","outsideNetwork":1,"dropped":3"#)
-        XCTAssertEqual(partial.step, 2)
+        let missing = await stepAfterImport(#","missing":["CS2040S"]"#)
+        XCTAssertEqual(missing.step, 1)
+        let partial = await stepAfterImport(#","outsideNetwork":1,"dropped":3"#)
+        XCTAssertEqual(partial.step, 1)
         XCTAssertEqual(partial.imported?.notices.count, 2)
-        let clean = await stepAfterContinue("")
-        XCTAssertEqual(clean.step, 2)
+        let clean = await stepAfterImport("")
+        XCTAssertEqual(clean.step, 1)
     }
 
     func testAFailedImportIsKeptApartFromWhatEveryStepSays() async {

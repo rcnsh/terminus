@@ -51,7 +51,7 @@
     }
   ],
   "label": "D2 · 5 分钟",
-  "detail": "Opp KR MRT · 过马路 · 约 10 分钟到 COM 3 · 或 A2，8 分钟后",
+  "detail": "Opp KR MRT · 过马路 · 约 10 分钟到 COM 3",
   "alt": "A2 · 8 分钟 · Opp KR MRT",
   "departsAt": "2026-08-27T01:05:00Z",
   "arriveAt": "2026-08-27T01:09:45Z",
@@ -135,7 +135,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -172,12 +171,6 @@
       "arriveStop": "09:09",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "A2",
-        "color": "#d9a000",
-        "stop": "Opp KR MRT",
-        "board": "09:08"
-      },
       "why": null,
       "change": null,
       "title": "去 COM 3",
@@ -188,7 +181,8 @@
       "walkEndText": null,
       "arriveText": "09:09 到达",
       "arriveWhere": "在 COM 3",
-      "backupText": "或在 Opp KR MRT 搭 09:08 的 A2",
+      "backup": null,
+      "backupText": null,
       "summary": "在 Opp KR MRT 搭 09:05 的 D2"
     },
     "fromNus": true,
@@ -244,12 +238,6 @@
             "arriveStop": "09:09",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "A2",
-              "color": "#d9a000",
-              "stop": "Opp KR MRT",
-              "board": "09:08"
-            },
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -260,7 +248,8 @@
             "walkEndText": null,
             "arriveText": "09:09 到达",
             "arriveWhere": "在 COM 3",
-            "backupText": "或在 Opp KR MRT 搭 09:08 的 A2",
+            "backup": null,
+            "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:05 的 D2"
           }
         },
@@ -296,7 +285,6 @@
             "arriveStop": "09:11",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -307,6 +295,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "09:15 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:08 的 A2"
           }
@@ -343,7 +332,6 @@
             "arriveStop": "09:19",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -354,6 +342,7 @@
             "walkEndText": null,
             "arriveText": "09:19 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:15 的 D2"
           }
@@ -390,7 +379,6 @@
             "arriveStop": "09:21",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -401,6 +389,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "09:25 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭 09:18 的 A2"
           }
@@ -437,7 +426,6 @@
             "arriveStop": "约 09:31",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -448,6 +436,7 @@
             "walkEndText": null,
             "arriveText": "约 09:31 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:27 的 D2"
           }
@@ -484,7 +473,6 @@
             "arriveStop": "约 09:33",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -495,6 +483,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "约 09:37 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:30 的 A2"
           }
@@ -531,7 +520,6 @@
             "arriveStop": "约 09:43",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -542,6 +530,7 @@
             "walkEndText": null,
             "arriveText": "约 09:43 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:39 的 D2"
           }
@@ -578,7 +567,6 @@
             "arriveStop": "约 09:45",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -589,6 +577,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "约 09:49 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:42 的 A2"
           }
@@ -625,7 +614,6 @@
             "arriveStop": "约 09:55",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -636,6 +624,7 @@
             "walkEndText": null,
             "arriveText": "约 09:55 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:51 的 D2"
           }
@@ -672,7 +661,6 @@
             "arriveStop": "约 09:57",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -683,6 +671,7 @@
             "walkEndText": "步行 4 分钟",
             "arriveText": "约 10:01 到达",
             "arriveWhere": "从 TCOMS 步行 4 分钟",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 09:54 的 A2"
           }
@@ -719,7 +708,6 @@
             "arriveStop": "约 10:07",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "去 COM 3",
@@ -730,6 +718,7 @@
             "walkEndText": null,
             "arriveText": "约 10:07 到达",
             "arriveWhere": "在 COM 3",
+            "backup": null,
             "backupText": null,
             "summary": "在 Opp KR MRT 搭约 10:03 的 D2"
           }
@@ -739,7 +728,6 @@
       "reset": null,
       "backup": null
     },
-    "primaryDetail": "Opp KR MRT · 过马路 · 约 10 分钟到 COM 3",
     "title": "D2 · 09:05",
     "heading": "去 COM 3",
     "remindAt": null

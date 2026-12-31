@@ -30,7 +30,7 @@
     }
   ],
   "label": "A2 · 6 min",
-  "detail": "IT · right here · Opp KR MRT in ~16 min · or 95 ($) in 7 min",
+  "detail": "IT · right here · Opp KR MRT in ~16 min",
   "alt": "95 ($) · 7 min · IT",
   "departsAt": "2026-08-27T01:06:00Z",
   "arriveAt": "2026-08-27T01:15:30Z",
@@ -113,7 +113,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -150,13 +149,6 @@
       "arriveStop": "09:15",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "95",
-        "color": "#8b98a6",
-        "stop": "IT",
-        "board": "09:07",
-        "paid": true
-      },
       "why": null,
       "change": null,
       "title": "To Opp KR MRT",
@@ -167,7 +159,8 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:15",
       "arriveWhere": "at Opp KR MRT",
-      "backupText": "Or 95 ($) at 09:07 from IT",
+      "backup": null,
+      "backupText": null,
       "summary": "A2 09:06 at IT"
     },
     "fromNus": true,
@@ -223,13 +216,6 @@
             "arriveStop": "09:15",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "95",
-              "color": "#8b98a6",
-              "stop": "IT",
-              "board": "09:07",
-              "paid": true
-            },
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -240,7 +226,8 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:15",
             "arriveWhere": "at Opp KR MRT",
-            "backupText": "Or 95 ($) at 09:07 from IT",
+            "backup": null,
+            "backupText": null,
             "summary": "A2 09:06 at IT"
           }
         },
@@ -276,7 +263,6 @@
             "arriveStop": "09:25",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -287,6 +273,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:25",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 09:16 at IT"
           }
@@ -324,7 +311,6 @@
             "arriveStop": "~09:30",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -335,6 +321,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:30",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "95 ($) ~09:25 at IT"
           }
@@ -371,7 +358,6 @@
             "arriveStop": "~09:37",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -382,6 +368,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:37",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 ~09:28 at IT"
           }
@@ -419,7 +406,6 @@
             "arriveStop": "~09:48",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -430,6 +416,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:48",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "95 ($) ~09:43 at IT"
           }
@@ -466,7 +453,6 @@
             "arriveStop": "~10:01",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -477,6 +463,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:01",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 ~09:52 at IT"
           }
@@ -514,7 +501,6 @@
             "arriveStop": "~10:06",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -525,6 +511,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:06",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "95 ($) ~10:01 at IT"
           }
@@ -561,7 +548,6 @@
             "arriveStop": "~10:13",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To Opp KR MRT",
@@ -572,6 +558,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:13",
             "arriveWhere": "at Opp KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "A2 ~10:04 at IT"
           }
@@ -579,9 +566,8 @@
       ],
       "choice": null,
       "reset": null,
-      "backup": "Or 95 ($) at 09:07 from IT"
+      "backup": null
     },
-    "primaryDetail": "IT · right here · Opp KR MRT in ~16 min",
     "title": "A2 · 09:06",
     "heading": "Going to Opp KR MRT",
     "remindAt": null

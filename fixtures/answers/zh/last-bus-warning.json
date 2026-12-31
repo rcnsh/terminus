@@ -111,7 +111,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "waiting",
     "phaseText": "在车站",
@@ -144,7 +143,6 @@
       "arriveStop": "22:53",
       "slack": null,
       "live": true,
-      "backup": null,
       "why": null,
       "change": null,
       "title": "回家",
@@ -155,6 +153,7 @@
       "walkEndText": null,
       "arriveText": "22:53 到达",
       "arriveWhere": "在 UTown",
+      "backup": null,
       "backupText": null,
       "summary": "在 PGP 搭 22:44 的 D2"
     },

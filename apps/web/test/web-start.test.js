@@ -844,7 +844,7 @@ test('an import waiting for the account says so, and does not move a step that w
   assert.equal(s.$('.toast.show').textContent.trim(), `Imported 1 class for ${TERM}.`);
 });
 
-test('an import goes straight on, and Back lists the classes from Monday', async () => {
+test('an import stays on the step and lists the classes from Monday until Continue', async () => {
   const s = await atTimetable();
   assert.equal(nextText(s), "I'll do this later");
   await typeLink(s);
@@ -852,10 +852,8 @@ test('an import goes straight on, and Back lists the classes from Monday', async
   await s.click(s.$('.ob-next'));
   assert.equal(s.imports().length, 1, 'a second tap imports nothing more');
   await importLands(s, [lesson(0, 540, 'PS1101 @ LT9'), lesson(3, 600, 'CS2040 @ COM1'), lesson(3, 480, 'CS2030 @ COM3', 'COM3-0120')]);
-  assert.equal(s.heading(), 'Get the app');
+  assert.equal(s.heading(), 'Your timetable');
   assert.equal(receipt(s), 'Timetable saved');
-  await pass(300);
-  await s.click(s.$('.ob-back'));
   assert.deepEqual(
     [...document.querySelectorAll('.ob-week li')].map((el) => [
       el.querySelector('.ob-day').textContent,
@@ -874,6 +872,7 @@ test('an import goes straight on, and Back lists the classes from Monday', async
   await typeLink(s);
   await s.next();
   assert.equal(s.heading(), 'Get the app');
+  assert.equal(receipt(s), 'Timetable saved');
 });
 
 test('Paste takes the link out of what was copied and imports it', async () => {
@@ -898,7 +897,7 @@ test('Paste with no link copied, or refused by the browser, says what to do; wit
   assert.equal(fieldButton(await atTimetable()), null);
 });
 
-test('an import that lands after the step was left and come back to goes on from there', async () => {
+test('an import that lands after the step was left and come back to is shown there', async () => {
   const s = await atTimetable();
   await typeLink(s);
   await s.click(s.$('.ob-next'));
@@ -907,9 +906,7 @@ test('an import that lands after the step was left and come back to goes on from
   assert.equal(nextText(s), 'Importing…');
   await savesLand(s);
   await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
-  assert.equal(s.heading(), 'Get the app');
-  await pass(300);
-  await s.click(s.$('.ob-back'));
+  assert.equal(s.heading(), 'Your timetable');
   assert.deepEqual([s.$('#ob-share').value, nextText(s)], [LINK, 'Continue']);
   assert.equal(document.querySelectorAll('.ob-week li').length, 1);
 });
@@ -922,10 +919,7 @@ test('a class with no stop is only counted in setup, and the same link is not im
     unresolved: [{ module: 'CS2030', day: 3, arriveByMin: 540, venue: 'DUKENUS', offCampus: true }],
   });
   const counted = /^Timetable saved ?1 class needs a stop ?You can choose stops later in Settings → Timetable\.$/;
-  assert.equal(s.heading(), 'Get the app');
-  assert.match(receipt(s), counted);
-  await pass(300);
-  await s.click(s.$('.ob-back'));
+  assert.equal(s.heading(), 'Your timetable');
   assert.match(receipt(s), counted);
   assert.equal(document.querySelectorAll('.ob-page select, .unplaced').length, 0);
   s.$('#ob-share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -948,7 +942,7 @@ test('an import that is refused is said on the step, which can still be left', a
   assert.equal(receipt(s), null);
 });
 
-test('an import with nothing placed goes on too, and says what was left out', async () => {
+test('an import with nothing placed is saved too, and says what was left out', async () => {
   const s = await atTimetable();
   await typeLink(s);
   await s.click(s.$('.ob-next'));
@@ -961,7 +955,8 @@ test('an import with nothing placed goes on too, and says what was left out', as
     missing: ['MA1521'],
     outsideNetwork: 2,
   });
-  assert.equal(s.heading(), 'Get the app');
+  assert.equal(s.heading(), 'Your timetable');
+  assert.equal(nextText(s), 'Continue');
   assert.equal(s.$('.ob-left').textContent, '2 classes need a stop');
   assert.deepEqual(
     [...document.querySelectorAll('.ob-page .ob-note')].map((el) => el.textContent),

@@ -133,7 +133,7 @@ export async function answerFor(
   const walk = wholeWalk(graph, input, originStop ?? fallbackStop);
   const walkAllS = walk?.s ?? null;
   const walkEndS = walk?.endS ?? endWalkFromS(input);
-  const { primaryDetail, ...built } = buildAnswer({
+  const built = buildAnswer({
     options,
     noRoute: !transfers.routes.length && cands.every((c) => !c.legs.length),
     alt,
@@ -166,10 +166,7 @@ export async function answerFor(
   answer.leave = leaveBy(leaveInput);
   const boarding = answer.leave ? null : boardingNow(leaveInput);
   if (boarding) answer.boarding = boarding;
-  if (input.step) {
-    Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
-    if (primaryDetail) answer.primaryDetail = primaryDetail;
-  }
+  if (input.step) Object.assign(answer, withSteps(answer, leaveInput, input.step, walking, nowMs));
   Object.assign(answer, splitWindow(answer.leave));
 
   if (input.log !== false) logAnswer(env, answer.quality);
@@ -194,10 +191,8 @@ export function withSteps(
   const own = leave ? (leave.svc ? leave : null) : headline;
   const result = stepFrom({ ...step, own, all, lastArriveMs, nowMs });
   if (!result.steps) return result;
-  const alt = answer.altBus && pickAlt(f.options);
-  const alternate = alt ? departureOf(all, alt) : null;
   const { steps, choices, selected } = result;
-  const options = { steps, choices: { ...choices, headline: headline?.bus ?? null, alternate: alternate?.bus ?? null } };
+  const options = { steps, choices: { ...choices, headline: headline?.bus ?? null } };
   if (!selected) return options;
   const { bus: _bus, ...picked } = selected;
   if (f.arriveBy && picked.endWalkS && picked.arrive) {

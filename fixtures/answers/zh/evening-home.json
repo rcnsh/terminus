@@ -65,7 +65,7 @@
     }
   ],
   "label": "A1 · 9 分钟",
-  "detail": "AS 5 · 步行 5 分钟 · 约 14 分钟到家 · 步行要 15 分钟 · 拥挤程度：高 · 或 D2，14 分钟后",
+  "detail": "AS 5 · 步行 5 分钟 · 约 14 分钟到家 · 步行要 15 分钟 · 拥挤程度：高",
   "alt": "D2 · 14 分钟 · COM 3",
   "departsAt": "2026-08-27T01:09:00Z",
   "arriveAt": "2026-08-27T01:13:45Z",
@@ -149,7 +149,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "due",
     "phaseText": "该出发了",
@@ -186,12 +185,6 @@
       "arriveStop": "09:13",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "D2",
-        "color": "#8e44c9",
-        "stop": "COM 3",
-        "board": "09:14"
-      },
       "why": null,
       "change": null,
       "title": "回家",
@@ -202,7 +195,8 @@
       "walkEndText": null,
       "arriveText": "09:13 到达",
       "arriveWhere": "在 PGP",
-      "backupText": "或在 COM 3 搭 09:14 的 D2",
+      "backup": null,
+      "backupText": null,
       "summary": "步行到 AS 5 · 09:09 的 A1"
     },
     "fromNus": true,
@@ -258,12 +252,6 @@
             "arriveStop": "09:13",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "D2",
-              "color": "#8e44c9",
-              "stop": "COM 3",
-              "board": "09:14"
-            },
             "why": null,
             "change": null,
             "title": "回家",
@@ -274,7 +262,8 @@
             "walkEndText": null,
             "arriveText": "09:13 到达",
             "arriveWhere": "在 PGP",
-            "backupText": "或在 COM 3 搭 09:14 的 D2",
+            "backup": null,
+            "backupText": null,
             "summary": "步行到 AS 5 · 09:09 的 A1"
           }
         },
@@ -310,7 +299,6 @@
             "arriveStop": "09:17",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -321,6 +309,7 @@
             "walkEndText": null,
             "arriveText": "09:17 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 09:14 的 D2"
           }
@@ -357,7 +346,6 @@
             "arriveStop": "09:23",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -368,6 +356,7 @@
             "walkEndText": null,
             "arriveText": "09:23 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 09:19 的 A1"
           }
@@ -404,7 +393,6 @@
             "arriveStop": "约 09:29",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -415,6 +403,7 @@
             "walkEndText": null,
             "arriveText": "约 09:29 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 09:26 的 D2"
           }
@@ -451,7 +440,6 @@
             "arriveStop": "约 09:35",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -462,6 +450,7 @@
             "walkEndText": null,
             "arriveText": "约 09:35 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 09:31 的 A1"
           }
@@ -498,7 +487,6 @@
             "arriveStop": "约 09:41",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -509,6 +497,7 @@
             "walkEndText": null,
             "arriveText": "约 09:41 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 09:38 的 D2"
           }
@@ -545,7 +534,6 @@
             "arriveStop": "约 09:47",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -556,6 +544,7 @@
             "walkEndText": null,
             "arriveText": "约 09:47 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 09:43 的 A1"
           }
@@ -592,7 +581,6 @@
             "arriveStop": "约 09:53",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -603,6 +591,7 @@
             "walkEndText": null,
             "arriveText": "约 09:53 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 09:50 的 D2"
           }
@@ -639,7 +628,6 @@
             "arriveStop": "约 09:59",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -650,6 +638,7 @@
             "walkEndText": null,
             "arriveText": "约 09:59 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 09:55 的 A1"
           }
@@ -686,7 +675,6 @@
             "arriveStop": "约 10:05",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -697,6 +685,7 @@
             "walkEndText": null,
             "arriveText": "约 10:05 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 COM 3 · 约 10:02 的 D2"
           }
@@ -733,7 +722,6 @@
             "arriveStop": "约 10:11",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "回家",
@@ -744,6 +732,7 @@
             "walkEndText": null,
             "arriveText": "约 10:11 到达",
             "arriveWhere": "在 PGP",
+            "backup": null,
             "backupText": null,
             "summary": "步行到 AS 5 · 约 10:07 的 A1"
           }
@@ -753,7 +742,6 @@
       "reset": null,
       "backup": null
     },
-    "primaryDetail": "AS 5 · 步行 5 分钟 · 约 14 分钟到家 · 步行要 15 分钟 · 拥挤程度：高",
     "title": "A1 · 09:09",
     "heading": "回家",
     "remindAt": null

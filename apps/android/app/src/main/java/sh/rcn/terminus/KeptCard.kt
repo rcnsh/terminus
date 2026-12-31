@@ -108,7 +108,6 @@ object KeptCard {
                     quality = null,
                     ride = null,
                     journey = null,
-                    goNow = null,
                     upcoming = null,
                     compare = null,
                 ),

@@ -33,6 +33,25 @@ class LocationDialogTest {
     }
 
     @Test
+    fun onlyAnAndroidBlockCarriesOverToAnotherScreen() {
+        assertFalse(closedWithBack.asked(false).paused().answered(false, false).confirmedBlocked)
+        assertTrue(LocationDialog().asked(true).paused().answered(false, false).confirmedBlocked)
+        assertTrue(LocationDialog().asked(false).answered(false, false).confirmedBlocked)
+        assertFalse(LocationDialog().asked(false).answered(true, false).confirmedBlocked)
+    }
+
+    @Test
+    fun returningFromTheDialogKeepsLocalAndSharedBlocksUntilPermissionChanges() {
+        val twice = closedWithBack.asked(false).paused().answered(false, false)
+        assertTrue(twice.rechecked(false, false, known = false).blocked)
+        assertFalse(twice.rechecked(true, false, known = false).blocked)
+        val shared = LocationDialog().rechecked(false, false, known = true)
+        assertTrue(shared.blocked)
+        assertFalse(shared.rechecked(false, true, known = true).blocked)
+        assertFalse(shared.rechecked(false, false, known = false).blocked)
+    }
+
+    @Test
     fun allowingIsNeverBlocked() {
         assertFalse(closedWithBack.asked(rationale = false).paused().answered(allowed = true, rationale = false).blocked)
         assertFalse(LocationDialog().asked(rationale = false).answered(allowed = true, rationale = false).blocked)

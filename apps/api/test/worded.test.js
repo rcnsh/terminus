@@ -124,7 +124,7 @@ test('the reminder goes five minutes before the leave-by, only for a class', asy
   assert.ok(cardFor(await load('class-walk')).remindAt, 'on foot to a class there is still a time to leave by');
 });
 
-test('the journey comes worded: its title, the lines under each step, the backup and a one-liner', async () => {
+test('the journey comes worded: its title, the lines under each step, why it is on foot and a one-liner', async () => {
   const j = cardFor(await load('class-bus')).journey;
   assert.equal(j.title, 'To GEA1000 @ UTown · starts 10:00');
   assert.equal(j.place, 'GEA1000');
@@ -134,17 +134,17 @@ test('the journey comes worded: its title, the lines under each step, the backup
   assert.equal(j.walkEndText, null);
   assert.equal(j.arriveText, 'Arrive ~09:51 · 9 min early');
   assert.equal(j.arriveWhere, 'at UTown');
-  assert.equal(j.backupText, 'Or go now: R2 at 09:06 from PGP');
+  assert.equal(j.backupText, null, 'with a bus there is no line under the trip');
   assert.equal(j.summary, 'arrive ~09:51 · R2 ~09:42 at PGP');
 
   const zj = zh(async () => cardFor(await load('class-bus')).journey);
   const z = await zj;
   assert.equal(z.title, '去 GEA1000 @ UTown · 10:00 开始');
-  assert.equal(z.backupText, '或现在走：在 PGP 搭 09:06 的 R2');
+  assert.equal(z.backupText, null);
 
   const trip = cardFor(await load('place')).journey;
   assert.equal(trip.title, 'To KR MRT');
-  assert.equal(trip.backupText, 'Or D2 at 09:14 from PGP', 'a trip: the other bus is just another way');
+  assert.equal(trip.backupText, null);
   assert.equal(trip.arriveText, 'Arrive 09:10');
   assert.equal(trip.summary, 'Walk to PGP · A1 09:09');
   const waiting = cardFor(await load('place'), false, { key: 'mrt', phase: 'waiting' }).journey;
@@ -236,40 +236,12 @@ test('outside a trip the glance is a clock time, never a minute count that a men
     assert.ok(cardFor(await load(name), true).glance.length <= 12, name);
 });
 
-test('the class card’s sooner bus says where to get off, when that isn’t the class’s own stop', async () => {
+test('a class card names only the bus to catch, however soon another leaves', async () => {
   const cls = await load('class-bus');
-  const plain = cardFor(cls);
-  assert.equal(plain.goNow, 'Or go now: R2 at 09:06 · arrive 09:15');
-  assert.equal(plain.journey.backupText, 'Or go now: R2 at 09:06 from PGP');
-  const off = { ...cls, bus: { ...cls.bus, off: 'Ventus', toStop: 'Ventus' } };
-  const card = cardFor(off);
-  assert.equal(
-    card.goNow,
-    'Or go now: R2 at 09:06, off at Ventus · arrive 09:15',
-    "a bus stopping near the class's stop names where to get off",
-  );
-  assert.equal(card.journey.backupText, 'Or go now: R2 at 09:06 from PGP, off at Ventus');
-  const z = zh(() => cardFor(off));
-  assert.equal(z.goNow, '或现在走：09:06 的 R2，在 Ventus 下车 · 09:15 到达');
-  assert.equal(z.journey.backupText, '或现在走：在 PGP 搭 09:06 的 R2，在 Ventus 下车');
-  const change = {
-    svc: 'D2',
-    from: 'Kent Vale',
-    fromCode: 'KV',
-    stop: 'Kent Vale',
-    stopCode: 'KV',
-    board: null,
-    reach: null,
-    rideS: 300,
-    estimated: false,
-  };
-  const twoBuses = cardFor({ ...off, bus: { ...off.bus, change } });
-  assert.equal(
-    twoBuses.goNow,
-    'Or go now: R2 at 09:06 · arrive 09:15',
-    'with a change, off is where the second bus drops you: not said of the first',
-  );
-  assert.equal(twoBuses.journey.backupText, 'Or go now: R2 at 09:06 from PGP');
+  for (const card of [cardFor(cls), cardFor({ ...cls, bus: { ...cls.bus, off: 'Ventus', toStop: 'Ventus' } }), zh(() => cardFor(cls))]) {
+    assert.equal('goNow' in card, false);
+    assert.doesNotMatch(JSON.stringify([card.catch, card.catchLine, card.leaveVia, card.journey.summary]), /09:06/);
+  }
 });
 
 const TRIP = '4:600:UTOWN';

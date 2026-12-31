@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.ui.marked
 import sh.rcn.terminus.ui.previewing
 import sh.rcn.terminus.ui.reportReasons
 import sh.rcn.terminus.ui.withoutLocalUndo
@@ -24,6 +25,15 @@ internal fun goldenJson(name: String): JSONObject {
 internal fun golden(name: String): NextAnswer = NextAnswer.parse(goldenJson(name))
 
 class AnswerTest {
+    @Test
+    fun olderCardsPreferTheDetailWithoutAnotherBus() {
+        val json = goldenJson("place")
+        val detail = json.getString("detail")
+        json.getJSONObject("card").put("primaryDetail", detail)
+        json.put("detail", "$detail · or D2 in 14 min")
+        assertEquals(detail, NextAnswer.parse(json).detail)
+    }
+
     init {
         TestStrings.install()
     }
@@ -101,7 +111,6 @@ class AnswerTest {
         assertTrue(a.isClassPlan)
         assertEquals("Catch the ~09:42 R2 at PGP", a.catchHow)
         assertEquals("Arrive ~09:51 · 9 min early", a.catchArrive)
-        assertEquals("Or go now: R2 at 09:06 · arrive 09:15", a.goNowLine)
         assertEquals("Crowding: medium", a.card?.crowd)
         val at = a.leaveAtMs!!
         assertEquals("Leave by ~09:36", a.leaveHeadline(at - 1))
@@ -283,14 +292,11 @@ class AnswerTest {
         val json = goldenJson("class-bus")
         val journey = json.getJSONObject("card").getJSONObject("journey")
         journey.put("title", JSONObject.NULL).put("place", JSONObject.NULL).put("toStop", JSONObject.NULL)
-        journey.getJSONObject("backup").put("stop", JSONObject.NULL).put("board", JSONObject.NULL)
         json.getJSONObject("card").put("upcoming", JSONObject("""{"when":null,"title":"CS2030 at 13:00","where":null,"off":null}"""))
         val c = NextAnswer.parse(json).card!!
         assertEquals("", c.journey!!.text.title)
         assertEquals("", c.journey.text.place)
         assertEquals("", c.journey.toStop)
-        assertEquals("", c.journey.backup!!.stop)
-        assertEquals("", c.journey.backup.board)
         assertEquals(Upcoming("", "CS2030 at 13:00", "", null), c.upcoming)
     }
 
@@ -413,7 +419,6 @@ class AnswerTest {
         assertEquals("UTown", j.toStop)
         assertEquals("9 min early", j.slack)
         assertEquals(ms("2026-08-27T01:42:00Z"), j.boardAtMs)
-        assertEquals("09:06", j.backup?.board)
     }
 
     @Test
@@ -453,7 +458,7 @@ class AnswerTest {
         assertNull(JourneyText.leaveTime(a, j, at))
         assertEquals("by 09:03", JourneyText.by(a, j, at - 45_000))
         assertNull(JourneyText.by(a, j, at))
-        assertEquals("Or D2 at 09:14 from PGP", j.text.backup)
+        assertNull(j.text.backup)
         assertEquals("Arrive 09:10", j.text.arrive)
     }
 
@@ -527,13 +532,12 @@ class AnswerTest {
     }
 
     @Test
-    fun theBackupIsSaidOnlyWhenNoRowIsThatBus() {
-        for (name in listOf("class-bus", "place", "before-first-bus")) {
-            assertNotNull(golden(name).card!!.journey!!.text.backup)
-            assertNull(name, golden(name).card!!.compare!!.backup)
+    fun onlyAWalkSaysWhyUnderTheJourney() {
+        for (name in listOf("class-bus", "place", "before-first-bus", "home-headway", "walk-level")) {
+            assertNull(name, golden(name).card!!.journey!!.text.backup)
         }
-        assertEquals("Or D2 at ~09:06 from UTown", golden("home-headway").card!!.compare!!.backup)
-        for (name in listOf("class-bus", "before-first-bus", "home-headway")) assertNull(name, KeptCard.aged(golden(name)).card!!.compare)
+        assertNull(golden("home-headway").card!!.compare)
+        for (name in listOf("class-bus", "before-first-bus")) assertNull(name, KeptCard.aged(golden(name)).card!!.compare)
         for (name in listOf("class-walk", "heat-walk", "after-last-bus")) {
             assertNotNull(name, golden(name).card!!.journey!!.text.backup)
             assertNull(name, golden(name).card!!.compare)
@@ -555,6 +559,16 @@ class AnswerTest {
     }
 
     @Test
+    fun aTappedRowIsMarkedInPlaceOfTheSelectedOne() {
+        val rows = golden("class-bus").card!!.compare!!.rows
+        val tapped = rows.first { !it.selected }
+        assertEquals(rows.filter { it.selected }, rows.filter { it.marked(null) })
+        assertEquals(listOf(tapped), rows.filter { it.marked(tapped) })
+        val refreshed = rows.map { it.copy(label = it.label + " ", late = !it.late) }
+        assertEquals("a refresh keeps the mark", listOf(refreshed[rows.indexOf(tapped)]), refreshed.filter { it.marked(tapped) })
+    }
+
+    @Test
     fun rowsExpireOneByOneEvenAfterAFailedRefresh() {
         val compare = golden("class-bus").copy(refreshFailed = true).card!!.compare!!
         val first = compare.rows.first { !it.selected }
@@ -563,7 +577,6 @@ class AnswerTest {
         assertEquals(compare.rows - first, compare.open(first.leaveAtMs)!!.rows)
         val last = compare.rows.mapNotNull { it.leaveAtMs }.max()
         assertNull(compare.open(last))
-        assertEquals("the backup stays", listOf(compare.shown), compare.copy(backup = "Or D2").open(last)!!.rows)
         assertNotNull("the way back stays", compare.copy(reset = "Use recommendation").open(last))
     }
 

@@ -23,7 +23,7 @@
     }
   ],
   "label": "D2 · 14 min",
-  "detail": "PGP · 4 min walk · KR MRT in ~16 min · walking 13 min · or A1 in ~11 min",
+  "detail": "PGP · 4 min walk · KR MRT in ~16 min · walking 13 min",
   "alt": "A1 · ~11 min · PGP",
   "departsAt": "2026-08-27T01:14:00Z",
   "arriveAt": "2026-08-27T01:15:35Z",
@@ -101,7 +101,6 @@
     "arrive": null,
     "catchLine": null,
     "late": false,
-    "goNow": null,
     "estimate": null,
     "phase": "idle",
     "phaseText": null,
@@ -138,12 +137,6 @@
       "arriveStop": "09:15",
       "slack": null,
       "live": true,
-      "backup": {
-        "svc": "A1",
-        "color": "#d32f2f",
-        "stop": "PGP",
-        "board": "~09:10"
-      },
       "why": null,
       "change": null,
       "title": "To KR MRT",
@@ -154,7 +147,8 @@
       "walkEndText": null,
       "arriveText": "Arrive 09:15",
       "arriveWhere": "at KR MRT",
-      "backupText": "Or A1 at ~09:10 from PGP",
+      "backup": null,
+      "backupText": null,
       "summary": "Walk to PGP · D2 09:14"
     },
     "fromNus": true,
@@ -210,12 +204,6 @@
             "arriveStop": "09:15",
             "slack": null,
             "live": true,
-            "backup": {
-              "svc": "A1",
-              "color": "#d32f2f",
-              "stop": "PGP",
-              "board": "~09:10"
-            },
             "why": null,
             "change": null,
             "title": "To KR MRT",
@@ -226,7 +214,8 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:15",
             "arriveWhere": "at KR MRT",
-            "backupText": "Or A1 at ~09:10 from PGP",
+            "backup": null,
+            "backupText": null,
             "summary": "Walk to PGP · D2 09:14"
           }
         },
@@ -262,7 +251,6 @@
             "arriveStop": "09:25",
             "slack": null,
             "live": true,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To KR MRT",
@@ -273,6 +261,7 @@
             "walkEndText": null,
             "arriveText": "Arrive 09:25",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 09:24"
           }
@@ -309,7 +298,6 @@
             "arriveStop": "~09:37",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To KR MRT",
@@ -320,6 +308,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:37",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:36"
           }
@@ -356,7 +345,6 @@
             "arriveStop": "~09:49",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To KR MRT",
@@ -367,6 +355,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~09:49",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~09:48"
           }
@@ -403,7 +392,6 @@
             "arriveStop": "~10:01",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To KR MRT",
@@ -414,6 +402,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:01",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~10:00"
           }
@@ -450,7 +439,6 @@
             "arriveStop": "~10:13",
             "slack": null,
             "live": false,
-            "backup": null,
             "why": null,
             "change": null,
             "title": "To KR MRT",
@@ -461,6 +449,7 @@
             "walkEndText": null,
             "arriveText": "Arrive ~10:13",
             "arriveWhere": "at KR MRT",
+            "backup": null,
             "backupText": null,
             "summary": "Walk to PGP · D2 ~10:12"
           }
@@ -468,9 +457,8 @@
       ],
       "choice": null,
       "reset": null,
-      "backup": "Or A1 at ~09:10 from PGP"
+      "backup": null
     },
-    "primaryDetail": "PGP · 4 min walk · KR MRT in ~16 min · walking 13 min",
     "title": "D2 · 09:14",
     "heading": "Going to KR MRT",
     "remindAt": null

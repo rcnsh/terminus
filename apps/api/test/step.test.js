@@ -78,10 +78,7 @@ test('the list draws every bus from the journey its choice then shows, and looki
   assert.equal((await next(phone)).card.step.moved, false);
   for (const row of [sides(a).earlier.at(-1), sides(a).later[0]]) {
     const picked = await (await step(phone, trip, row.to)).json();
-    const { backup: _was, backupText: _said, ...journey } = picked.card.journey;
-    const { backup, backupText, ...offered } = row.journey;
-    assert.deepEqual(journey, offered);
-    assert.deepEqual([backup, backupText], [null, null]);
+    assert.deepEqual(picked.card.journey, row.journey);
     assert.equal(picked.leave.at, row.leaveAt);
     assert.equal(picked.card.late, row.late);
     assert.equal(shown(picked).label, 'Selected');
@@ -130,15 +127,14 @@ test('a chosen bus with only a walk to go back to is still the chosen one', asyn
   assert.ok(!gone?.reset, 'once it has gone there is nothing to choose');
 });
 
-test('the first D2 is the same backup even when its estimated boarding times differ', async () => {
+test('a comparison names no bus outside its rows', async () => {
   const { phone, next, clock } = await setup({ ...PROFILE, manual: [cls(465, 'UTOWN', 'GEA1000 @ UTown')] }, {});
   clock(ms('2026-08-26T22:00:00Z'));
   const { card } = await next(phone);
-  const first = card.compare.rows[0].journey.bus;
-  assert.equal(first.svc, 'D2');
-  assert.notEqual(first.board, card.journey.backup.board);
-  assert.ok(card.journey.backupText);
-  assert.equal(card.compare.backup, null, 'already a row, so not said again');
+  assert.equal(card.compare.rows[0].journey.bus.svc, 'D2');
+  assert.deepEqual(Object.keys(card.compare).sort(), ['backup', 'choice', 'reset', 'rows', 'trip']);
+  assert.equal(card.journey.backupText, null);
+  assert.equal(card.journey.backup, null);
 });
 
 test('comparing earlier and later departures leaves the recommendation, Today and reminders alone', async () => {
@@ -651,7 +647,6 @@ test('the comparison keeps the same departures when selecting a non-adjacent bus
   assert.deepEqual(boards(await next(phone)), before);
   assert.equal(best(picked).length, 1);
   assert.equal(best(picked)[0].journey.bus.board, first.card.journey.bus.board);
-  assert.equal(picked.card.compare.backup, null, 'the backup is the recommended row');
   assert.deepEqual(boards(await pick(picked.card.step.earlier)), before);
   assert.deepEqual(boards(await pick(best(picked)[0].to)), before);
 });
