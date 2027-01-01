@@ -88,7 +88,7 @@ test("signed out elsewhere: the account's things go, the browser's look stays, a
   const realStorage = globalThis.localStorage;
   const realLocation = globalThis.location;
   const kept = { 'terminus-lang': 'zh', 'terminus-theme': 'dark', 'terminus.clock': '24' };
-  const store = memoryStorage({ ...kept, 'added-places': '[{"to":"COM3"}]', 'terminus-lang-applied': 'zh' });
+  const store = memoryStorage({ ...kept, 'added-places': '[{"to":"COM3"}]', 'terminus-lang-applied': 'zh', 'terminus.push-account': 'A+' });
   const went = [];
   Object.defineProperty(globalThis, 'localStorage', { value: store, configurable: true, writable: true });
   Object.defineProperty(globalThis, 'location', { value: { replace: (u) => went.push(u) }, configurable: true, writable: true });
@@ -97,6 +97,7 @@ test("signed out elsewhere: the account's things go, the browser's look stays, a
     await assert.rejects(signedOut(), { message: 'signed out' });
     assert.equal(store.getItem('added-places'), null);
     assert.equal(store.getItem('terminus-lang-applied'), null);
+    assert.equal(store.getItem('terminus.push-account'), null, 'the next account here has not chosen reminders');
     for (const [k, v] of Object.entries(kept)) assert.equal(store.getItem(k), v, k);
     assert.deepEqual(went, ['/account/?next=/app/']);
   } finally {
