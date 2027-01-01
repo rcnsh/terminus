@@ -37,12 +37,15 @@ enum NotifyAccess: Equatable {
         self.centre = centre
     }
 
-    var isOn: Bool { wanted && access != .blocked }
+    var works: Bool { wanted && !blocked }
     var blocked: Bool { access == .blocked }
     var warns: Bool { blocked && (wanted || refused) }
 
     func turn(_ on: Bool) async {
-        guard on else { return save(false) }
+        guard on else {
+            sent = false
+            return save(false)
+        }
         access = await centre.access()
         if access == .ask {
             await centre.request()
@@ -65,6 +68,10 @@ enum NotifyAccess: Equatable {
         guard access == .allowed, before == .blocked else { return }
         say()
         if wanted || turnsOn { save(true) }
+    }
+
+    func left() {
+        (sent, refused) = (false, false)
     }
 
     func openSettings() {

@@ -32,7 +32,7 @@ import Testing
     let centre = FakeCentre(.ask)
     let s = centre.reminders()
     await s.turn(true)
-    #expect(s.isOn && !s.warns && !s.justAllowed)
+    #expect(s.works && !s.warns && !s.justAllowed)
     #expect(centre.prompts == 1 && centre.opened == 0 && centre.saved == [true])
 }
 
@@ -41,7 +41,7 @@ import Testing
     centre.answer = .ask
     let s = centre.reminders()
     await s.turn(true)
-    #expect(!s.isOn && !s.warns && !s.blocked)
+    #expect(!s.works && !s.warns && !s.blocked)
     await s.turn(true)
     #expect(centre.prompts == 2 && centre.opened == 0)
 }
@@ -51,7 +51,7 @@ import Testing
     centre.answer = .blocked
     let s = centre.reminders()
     await s.turn(true)
-    #expect(s.warns && s.blocked && !s.isOn)
+    #expect(s.warns && s.blocked && !s.works)
     await s.turn(true)
     #expect(centre.prompts == 1 && centre.opened == 0 && centre.saved.isEmpty)
 }
@@ -63,7 +63,7 @@ import Testing
     s.openSettings()
     centre.access = .allowed
     await s.cameBack()
-    #expect(s.isOn && !s.warns && s.justAllowed)
+    #expect(s.works && !s.warns && s.justAllowed)
     #expect(centre.opened == 1 && centre.saved == [true])
 }
 
@@ -73,7 +73,7 @@ import Testing
     await s.turn(true)
     centre.access = .allowed
     await s.cameBack()
-    #expect(!s.isOn && !s.warns && s.justAllowed && centre.saved.isEmpty)
+    #expect(!s.works && !s.warns && s.justAllowed && centre.saved.isEmpty)
 }
 
 @MainActor @Test func comingBackStillBlockedKeepsTheWarningAndForgetsTheVisit() async {
@@ -85,21 +85,46 @@ import Testing
     #expect(s.warns && !s.justAllowed)
     centre.access = .allowed
     await s.cameBack()
-    #expect(!s.isOn && centre.saved.isEmpty)
+    #expect(!s.works && centre.saved.isEmpty)
 }
 
-@MainActor @Test func remindersBlockedInTheBackgroundShowAsOffAndComeBack() async {
+@MainActor @Test func remindersBlockedInTheBackgroundKeepTheRidersChoiceAndComeBack() async {
     let centre = FakeCentre(.allowed)
     let s = centre.reminders(wanted: true)
     await s.cameBack()
-    #expect(s.isOn && !s.justAllowed)
+    #expect(s.works && !s.justAllowed)
     centre.access = .blocked
     await s.cameBack()
-    #expect(!s.isOn && s.warns && s.wanted)
+    #expect(!s.works && s.warns && s.wanted)
     centre.access = .allowed
     await s.cameBack()
-    #expect(s.isOn && !s.warns)
+    #expect(s.works && !s.warns)
     #expect(centre.saved == [true], "its reminders are scheduled again")
+}
+
+@MainActor @Test func aBlockedSwitchCanBeTurnedOffWhichEndsItsWarning() async {
+    let centre = FakeCentre(.blocked)
+    let s = centre.reminders(wanted: true)
+    await s.cameBack()
+    #expect(s.wanted && s.warns && !s.works)
+    s.openSettings()
+    await s.turn(false)
+    #expect(!s.wanted && !s.warns && centre.saved == [false])
+    centre.access = .allowed
+    await s.cameBack()
+    #expect(!s.wanted && centre.saved == [false], "the visit is forgotten with the choice")
+}
+
+@MainActor @Test func aTapIsForgottenWhenItsPageOrAccountIsLeft() async {
+    let centre = FakeCentre(.blocked)
+    let s = centre.reminders()
+    await s.turn(true)
+    s.openSettings()
+    s.left()
+    #expect(!s.warns)
+    centre.access = .allowed
+    await s.cameBack()
+    #expect(!s.wanted && centre.saved.isEmpty)
 }
 
 @MainActor @Test func theNoteGoesByItself() async {

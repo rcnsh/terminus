@@ -1087,6 +1087,7 @@ final class AppModel {
     func forgetAccount() {
         session += 1
         forgetPairing()
+        reminders.left()
         startError = nil
         lastToken = nil
         leaveUnheard = false
