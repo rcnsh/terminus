@@ -9,8 +9,29 @@ enum WidgetStore {
     }
 
     static var error: String? {
-        get { d.string(forKey: "widget.error") }
+        get { isTapOut ? WidgetFace.updating : said }
         set { d.set(newValue, forKey: "widget.error") }
+    }
+
+    static var said: String? { d.string(forKey: "widget.error").flatMap { $0 == WidgetFace.updating ? nil : $0 } }
+
+    private static var tapAsked: Date? {
+        get { d.object(forKey: "widget.tapAsked") as? Date }
+        set { d.set(newValue, forKey: "widget.tapAsked") }
+    }
+
+    static var tapEnds: Date? { tapAsked.map(NearbyShared.tapEnds(after:)) }
+
+    private static var isTapOut: Bool { tapAsked.map(NearbyShared.isOut(_:)) ?? false }
+
+    static func refreshTapped() async {
+        let asked = Date()
+        tapAsked = asked
+        WidgetReload.redrawAll()
+        await refreshPlan(force: true)
+        guard tapAsked == asked else { return }
+        tapAsked = nil
+        WidgetReload.redrawPlans()
     }
 
     private(set) static var failedAt: Date? {
@@ -23,7 +44,7 @@ enum WidgetStore {
         set { d.set(newValue, forKey: "widget.failedAskedAt") }
     }
 
-    static var refreshFailed: Bool { failedAt != nil || WidgetFace.isFailure(error) }
+    static var refreshFailed: Bool { failedAt != nil || said != nil }
 
     enum DrawnFailed: String {
         case partly, fully
@@ -93,15 +114,13 @@ enum WidgetStore {
 
     static func isRecent(_ at: Date) -> Bool { (0..<recent).contains(-at.timeIntervalSinceNow) }
 
+    @discardableResult
     static func refreshPlan(force: Bool = false) async -> NextAnswer? {
         guard let token = TokenStore.read() else {
             error = nil
             return nil
         }
-        if !force, let (a, at) = plan(), isRecent(at), error == nil || error == WidgetFace.updating {
-            error = nil
-            return a
-        }
+        if !force, let (a, at) = plan(), isRecent(at), said == nil || isTapOut { return a }
         let loc = location
         let check = checking(token)
         do {
@@ -184,6 +203,11 @@ enum WidgetStore {
             return NearbyShared.stops()
         }
 
+        var saidAfterTap: String? {
+            if chosen == .nearby { return NearbyShared.said }
+            return refreshFailed == true || json == nil ? L("Couldn't load") : nil
+        }
+
         var shownAt: Date? { chosen == .nearby ? NearbyShared.fetchedAt : fetchedAt }
 
         var answer: NextAnswer? {
@@ -199,8 +223,8 @@ enum WidgetStore {
     static func slot(_ id: String) -> Slot {
         guard Kept.isMine, let data = try? Data(contentsOf: file(id)), var s = try? JSONDecoder().decode(Slot.self, from: data)
         else { return Slot() }
-        let isTapOut = s.error == WidgetFace.updating && s.at.map { -$0.timeIntervalSinceNow < NearbyShared.longestTap } ?? false
-        if s.chosen == .nearby, !isTapOut { s.error = NearbyShared.said }
+        let isUpdating = s.error == WidgetFace.updating
+        if isUpdating ? !(s.at.map(NearbyShared.isOut(_:)) ?? false) : s.chosen == .nearby { s.error = s.saidAfterTap }
         return s
     }
 
@@ -307,6 +331,7 @@ enum WidgetStore {
         Owner.files.forget()
         answerAt = nil
         d.removeObject(forKey: "widget.askedAt")
+        tapAsked = nil
         error = nil
         failedAt = nil
         failedAskedAt = nil

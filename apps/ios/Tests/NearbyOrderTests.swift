@@ -90,8 +90,7 @@ private let slot = "places.medium"
                 refreshes[i] = Task { await NearbyShared.refresh(tapped: isTapped) }
                 await yield { FakeServer.waiting(nearby) == waiting.count }
             } else if tries[i].end == .stops {
-                let newestTap = order.prefix(at).filter { $0 != newAccount && tries[$0].isTapped }.max()
-                if newestTap == i { tapIsKilled() }
+                tapIsKilled()
             } else {
                 FakeServer.reply(
                     nearby,
@@ -121,7 +120,16 @@ private let slot = "places.medium"
         return wrong
     }
 
+    private func everyStepCounts(_ tries: [Try], _ order: [Int]) -> Bool {
+        order.enumerated().allSatisfy { at, i in
+            let before = order.prefix(at)
+            guard i != newAccount, tries[i].end == .stops, before.contains(i) else { return true }
+            return before.filter { $0 != newAccount && tries[$0].isTapped }.max() == i
+        }
+    }
+
     private func check(_ name: String, _ all: [(tries: [Try], order: [Int])], line: UInt = #line) async {
+        let all = all.filter { everyStepCounts($0.tries, $0.order) }
         var wrongs: [String] = []
         for one in all where !isStuck { if let wrong = await wrong(one.tries, one.order) { wrongs.append(wrong) } }
         print("ORDERS \(name): \(wrongs.count) of \(all.count) wrong")

@@ -167,9 +167,9 @@ struct Scene {
         if stood { return mode == .nearby ? L("Checking…") : L("Loading…") }
         if mode == .nearby { return nearbyModel(error: entry.slot?.error).spoken }
         if let a = answer, entry.paired, !WidgetFace.isOld(a, now: entry.serverNow) {
-            return Spoken.summary(a, now: entry.serverNow, problem: mode == .timetable ? entry.error : entry.slot?.error)
+            return Spoken.summary(a, now: entry.serverNow, problem: face.isUpdating ? nil : face.notes.first)
         }
-        return Spoken.sentences(face.heading, face.headline, face.sub)
+        return Spoken.sentences(face.heading, face.headline, face.isNoted ? face.notes.first : face.sub)
     }
 }
 
@@ -180,12 +180,19 @@ private struct HeadRow: View {
     let s: Scene
     let inks: Inks
     var side: CGFloat = 26
+    var isNoted = false
 
     var body: some View {
         HStack(spacing: 6) {
-            small(text ?? "", inks.muted, 12, bold: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .standInHidden()
+            Group {
+                if isNoted {
+                    HeadNote(face: s.face, head: text, inks: inks)
+                } else {
+                    small(text ?? "", inks.muted, 12, bold: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .standInHidden()
             if s.refresh { RefreshButton(slot: s.refreshSlot, inks: inks, side: side) }
         }
         .frame(height: side + 6)
@@ -199,7 +206,9 @@ private struct SubLine: View {
     var body: some View {
         let f = s.face
         HStack(spacing: 6) {
-            if let sub = f.sub {
+            if f.isNoted {
+                NoteLine(face: f, inks: inks)
+            } else if let sub = f.sub {
                 small(sub, inks.muted, 12)
             }
             if let pill = f.pill { PillView(pill: pill, inks: inks).layoutPriority(1) }
@@ -240,7 +249,9 @@ struct SquareLayout: View {
                             color
                         ).lineLimit(2).minimumScaleFactor(0.7)
                     }
-                    if foot == nil, let sub = f.sub {
+                    if f.isNoted {
+                        NoteLine(face: f, inks: sky).padding(.top, 2)
+                    } else if foot == nil, let sub = f.sub {
                         small(sub, sky.muted, 12, lines: 2).padding(.top, 2)
                     }
                 }
@@ -266,7 +277,7 @@ struct TripLayout: View {
         let tileH: CGFloat = f.tile == nil ? 0 : 50
         let textFull: CGFloat = 6 + 32 + 32
         var leg = f.leg != nil
-        var sub = f.sub != nil || f.pill != nil
+        var sub = f.isNoted || f.sub != nil || f.pill != nil
         let need = { textFull + (sub ? 20 : 0) + tileH + 26 + (leg ? 26 : 0) + chipsH + 6 }
         if need() > h { leg = false }
         if need() > h { sub = false }
@@ -278,7 +289,7 @@ struct TripLayout: View {
             SkyBackdrop(look: s.look, height: skyH, scale: strip / 92, road: f.road, moon: CGPoint(x: 70, y: 22))
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HeadRow(text: f.heading, s: s, inks: sky)
+                    HeadRow(text: f.heading, s: s, inks: sky, isNoted: f.isNoted && !sub)
                     Headline(face: f, inks: sky, size: 24)
                     if sub { SubLine(s: s, inks: sky).padding(.top, 2) }
                     if let tile = f.tile { TileView(tile: tile, inks: sky).padding(.top, 6) }
@@ -304,7 +315,7 @@ struct DayLayout: View {
         let f = s.face
         let sky = s.look.sky
         let ground = s.look.ground
-        let sub = f.sub != nil || f.pill != nil
+        let sub = f.isNoted || f.sub != nil || f.pill != nil
         let textH: CGFloat = 8 + 36 + (f.heading != nil ? 18 : 0) + 34 + (sub ? 22 : 0) + (f.tile != nil ? 56 : 0)
         let skyH = textH + 40
         let journey = s.answer?.phase == "riding" ? nil : f.journey
@@ -355,6 +366,7 @@ struct DayLayout: View {
                 if !today.isEmpty { TodayList(items: today, inks: ground, old: s.todayIsOld).padding(.top, 8) }
                 Spacer(minLength: 0)
             }
+            .frame(width: w - 2 * pad, alignment: .leading)
             .padding(.horizontal, pad)
         }
         .accessibilityElement(children: .contain)
@@ -513,7 +525,9 @@ struct RectangularView: View {
             }
             .foregroundStyle(.secondary)
             Text(verbatim: f.headline).font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-            if let line = f.leg?.text ?? f.sub {
+            if f.isNoted {
+                AccessoryNote(face: f)
+            } else if let line = f.leg?.text ?? f.sub {
                 Text(verbatim: line).font(.system(size: 13)).lineLimit(1)
             }
         }
@@ -535,10 +549,11 @@ struct CircularView: View {
                 if let svc {
                     Text(verbatim: svc).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                 } else {
-                    Image(systemName: "bus.fill").font(.system(size: 12))
+                    Image(systemName: f.isUnsure ? warningSign : "bus.fill").font(.system(size: 12))
                 }
                 Text(verbatim: f.big ?? f.journey?.leave ?? f.journey?.bus?.board ?? "–").font(.system(size: 14, weight: .bold))
                     .minimumScaleFactor(0.6).lineLimit(1)
+                if svc != nil, f.isUnsure { Image(systemName: warningSign).font(.system(size: 9)) }
             }
             .padding(4)
         }
@@ -547,15 +562,21 @@ struct CircularView: View {
     }
 }
 
+private let warningSign = "exclamationmark.triangle.fill"
+
 struct InlineView: View {
     let s: Scene
 
     var body: some View {
-        let text = s.face.inline(s.answer, now: s.entry.serverNow)
-        Label {
-            Text(verbatim: text)
-        } icon: {
-            Image(systemName: "bus.fill")
+        let tries = s.face.inlineTries(s.answer, now: s.entry.serverNow)
+        ViewThatFits(in: .horizontal) {
+            ForEach(tries, id: \.self) { text in
+                Label {
+                    Text(verbatim: text)
+                } icon: {
+                    Image(systemName: s.face.isUnsure ? warningSign : "bus.fill")
+                }
+            }
         }
         .accessibilityLabel(s.spoken)
     }

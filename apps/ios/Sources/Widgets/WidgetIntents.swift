@@ -1,5 +1,4 @@
 import AppIntents
-import WidgetKit
 
 struct RefreshIntent: AppIntent {
     static let title = LocalizedStringResource("Refresh", table: "Widgets")
@@ -14,14 +13,12 @@ struct RefreshIntent: AppIntent {
         WidgetReload.riderTapped()
         if let slot, WidgetStore.nearbySlots.contains(slot) {
             NearbyShared.tapBegins()
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetReload.redrawAll()
             await NearbyShared.refresh(tapped: true)
         } else if let slot, WidgetStore.slot(slot).chosen != .timetable {
             await WidgetStore.fetch(slot: slot, tapped: true)
         } else {
-            WidgetStore.error = WidgetFace.updating
-            WidgetCenter.shared.reloadAllTimelines()
-            if await WidgetStore.refreshPlan(force: true) == nil, WidgetStore.error == WidgetFace.updating { WidgetStore.error = nil }
+            await WidgetStore.refreshTapped()
         }
         return .result()
     }

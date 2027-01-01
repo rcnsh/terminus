@@ -64,21 +64,6 @@ struct Headline: View {
     }
 }
 
-struct PillView: View {
-    let pill: WidgetPill
-    let inks: Inks
-
-    var body: some View {
-        Text(verbatim: pill.good ? "● \(pill.text)" : pill.text)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(pill.good ? inks.good : inks.muted)
-            .lineLimit(1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(inks.chip ?? inks.raised, in: Capsule())
-    }
-}
-
 struct LegRow: View {
     let leg: WidgetLeg
     let inks: Inks
@@ -158,8 +143,4 @@ struct TileView: View {
         .standInHidden()
         .background(inks.pane, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
-}
-
-func small(_ text: String, _ color: Color, _ size: CGFloat = 12, bold: Bool = false, lines: Int = 1) -> some View {
-    Text(verbatim: text).font(.system(size: size, weight: bold ? .medium : .regular)).foregroundStyle(color).lineLimit(lines)
 }

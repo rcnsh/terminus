@@ -142,14 +142,19 @@ private struct Kept: KeptAnswer {
         await FakeServer.signOut()
     }
 
+    private func tapPlan(_ ago: TimeInterval) {
+        Shared.defaults.set(Date(timeIntervalSinceNow: -ago), forKey: "widget.tapAsked")
+    }
+
     func testTheKeptPlanRemembersAFailureThroughARetryAndAReopening() throws {
         WidgetStore.keep(try golden("class-late").0)
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, false)
-        WidgetStore.error = WidgetFace.updating
+        tapPlan(1)
+        XCTAssertEqual(WidgetStore.error, WidgetFace.updating)
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, false)
         WidgetStore.failed(WidgetStore.checking(try XCTUnwrap(TokenStore.read())), saying: L("Offline"))
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, true)
-        WidgetStore.error = WidgetFace.updating
+        XCTAssertEqual(WidgetStore.error, WidgetFace.updating)
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, true)
         WidgetStore.keep(try golden("class-late").0)
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, false)
@@ -377,7 +382,7 @@ private struct Kept: KeptAnswer {
         let at = Date(timeIntervalSinceNow: -5)
         WidgetStore.keep(try NextAnswer.decode(Data(try live().body.utf8)), at: at)
         WidgetStore.failed(WidgetStore.checking(try XCTUnwrap(TokenStore.read())), saying: L("Offline"))
-        WidgetStore.error = WidgetFace.updating
+        tapPlan(1)
         FakeServer.forget()
         _ = await TripSync.refresh(force: false)
         let reused = await WidgetStore.refreshPlan()
@@ -385,7 +390,33 @@ private struct Kept: KeptAnswer {
         XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 0)
         XCTAssertEqual(try XCTUnwrap(WidgetStore.answerAt).timeIntervalSince(at), 0, accuracy: 0.001)
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, true)
-        XCTAssertNil(WidgetStore.error)
+        tapPlan(NearbyShared.longestTap)
+        XCTAssertEqual(WidgetStore.error, L("Offline"), "it says again that it failed")
+    }
+
+    func testATappedPlanSaysUpdatingUntilItsReplyAndAsksOnce() async throws {
+        let redraws = countingRedraws()
+        let (all, realAll) = (Mutex(0), WidgetReload.redrawAll)
+        WidgetReload.redrawAll = { all.withLock { $0 += 1 } }
+        defer { WidgetReload.redrawAll = realAll }
+        for fails in [true, false] {
+            FakeServer.reply(FakeServer.next, try live())
+            FakeServer.fail(FakeServer.next, fails ? .notConnectedToInternet : nil)
+            FakeServer.hold(FakeServer.next)
+            FakeServer.forget()
+            let earlier = redraws().count
+            let tap = Task { await WidgetStore.refreshTapped() }
+            await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 }
+            XCTAssertEqual(WidgetStore.error, WidgetFace.updating)
+            XCTAssertEqual(redraws().count, earlier)
+            FakeServer.release(FakeServer.next)
+            await tap.value
+            XCTAssertEqual(WidgetStore.error, fails ? L("Offline") : nil)
+            XCTAssertEqual(Array(redraws()[earlier...]), ["next", "places"], "the other widgets stop saying it too")
+            for widget in ["next.systemSmall", "places.systemMedium"] { await WidgetReload.refreshIfDue(widget: widget, slot: nil) }
+            XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 1)
+        }
+        XCTAssertEqual(all.withLock { $0 }, 2)
     }
 
     func testAnOlderRequestThatFailsLateLeavesANewerAnswerAlone() async throws {

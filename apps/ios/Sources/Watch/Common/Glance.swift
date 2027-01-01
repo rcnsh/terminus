@@ -60,7 +60,7 @@ struct Glance: Equatable {
         return Glance(
             svc: face.leg?.svc, color: face.leg?.color, paid: face.leg?.paid ?? false,
             heading: face.heading, headline: face.headline, big: face.big, under: face.leg?.text ?? face.sub, late: face.late,
-            dim: face.dim, short: old ? nil : a.card?.glance)
+            dim: !done && face.dim, short: old ? nil : a.card?.glance)
     }
 
     static func redraws(_ a: NextAnswer, now: Date, until: Date) -> [Date] {

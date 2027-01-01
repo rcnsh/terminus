@@ -11,12 +11,14 @@ enum WidgetReload {
 
     nonisolated(unsafe) static var reload: @Sendable (_ kind: String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
 
+    nonisolated(unsafe) static var redrawAll: @Sendable () -> Void = { WidgetCenter.shared.reloadAllTimelines() }
+
     private static var failureToDraw: WidgetStore.DrawnFailed? { WidgetStore.refreshFailed ? .fully : nil }
 
     static func all() {
         forgetRedraw()
         WidgetStore.drawnFailed = failureToDraw
-        WidgetCenter.shared.reloadAllTimelines()
+        redrawAll()
     }
 
     static func redrawIfFailureChanged() {
@@ -63,10 +65,12 @@ enum WidgetReload {
         if let slot, warnsOfNearby { d.set(true, forKey: warnsKey(slot)) }
     }
 
-    static func clearNearbyWarnings() {
+    static func clearNearbyWarnings() { redrawNearbyKeepingTurns(onlyWarned: true) }
+
+    static func redrawNearbyKeepingTurns(onlyWarned: Bool) {
         for kind in ["nearby", "next", "places"] {
             let slots = (WidgetStore.nearbySlots + WidgetStore.slots).filter { $0.hasPrefix(kind + ".") && d.bool(forKey: warnsKey($0)) }
-            guard !slots.isEmpty else { continue }
+            guard !onlyWarned || !slots.isEmpty else { continue }
             for slot in slots { d.removeObject(forKey: warnsKey(slot)) }
             d.set(Date(), forKey: clearedKey(kind))
             reload(kind)

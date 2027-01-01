@@ -133,6 +133,20 @@ struct WidgetFace {
     var road = Road()
     var tile: WidgetTile?
     var journey: Journey?
+    var notes: [String] = []
+    var isUpdating = false
+    var isUnsure = false
+    var headSaysIt = false
+
+    var isNoted: Bool { !notes.isEmpty && !headSaysIt }
+
+    typealias Noted = (head: String?, note: String)
+
+    func noted(_ heads: [String]) -> [Noted] {
+        notes.flatMap { note in heads.map { ($0, note) } } + notes.map { (nil, $0) }
+    }
+
+    var notedLine: [Noted] { noted([leg?.text, journey?.bus.map { "\($0.stop) \($0.board)" }].compactMap { $0 }) }
 
     var busShown: String? {
         if let bus = journey?.bus { return busMark(bus.svc, paid: bus.paid) }
@@ -157,12 +171,45 @@ struct WidgetFace {
         answer.flatMap { Self.isOld($0, now: now) ? nil : $0.card?.glance } ?? headline
     }
 
+    func inlineTries(_ answer: NextAnswer?, now: Date) -> [String] {
+        let text = inline(answer, now: now)
+        return notes.filter { $0 != text }.map { "\(text) · \($0)" } + [text]
+    }
+
     static let updating = "Updating…"
 
     static func isFailure(_ error: String?) -> Bool { error != nil && error != updating }
 
+    static func notes(_ answer: NextAnswer, error: String?, now: Date) -> [String] {
+        if error == updating { return [L("Updating…")] }
+        let short = L("Couldn't load")
+        if answer.refreshFailed || error != nil {
+            let words = error ?? short
+            return words.count > short.count ? [words, short] : [words]
+        }
+        guard isOld(answer, now: now) else { return [] }
+        return [answer.saidAt.map { L("Times may be old · %@", shortCampusTime($0)) }, L("Times may be old")].compactMap { $0 }
+    }
+
     static func of(
         paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date, hasButton: Bool = true
+    ) -> WidgetFace {
+        var face = plain(paired: paired, mode: mode, answer: answer, error: error, offline: offline, now: now, hasButton: hasButton)
+        guard paired else { return face }
+        guard offline == nil, let answer = answer?.unlessEarlierDay(at: now) else {
+            face.isUnsure = offline != nil || isFailure(error)
+            if let said = offline == nil ? error : L("Offline"), said != updating { face.notes = [said] }
+            face.headSaysIt = true
+            return face
+        }
+        face.notes = notes(answer, error: error, now: now)
+        face.isUpdating = error == updating
+        face.isUnsure = answer.refreshFailed || isFailure(error) || isOld(answer, now: now)
+        return face
+    }
+
+    private static func plain(
+        paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date, hasButton: Bool
     ) -> WidgetFace {
         if !paired { return WidgetFace(headline: "terminus", sub: error ?? L("Open terminus to start")) }
         let problem = error.map { $0 == updating ? L("Updating…") : $0 }
@@ -177,7 +224,7 @@ struct WidgetFace {
         }
         if isFailure(error) { answer.refreshFailed = true }
         let old = isOld(answer, now: now)
-        let oldWords = hasButton ? L("Times may be out of date · tap ↻ to refresh") : L("Times may be out of date")
+        let oldWords = L("Times may be out of date")
         let card = answer.card
         let riding = card?.phase == "riding"
         let ride = riding && !old ? card?.ride : nil
@@ -187,6 +234,7 @@ struct WidgetFace {
             return WidgetFace(
                 heading: card?.phaseText ?? (card?.choose == nil ? nil : card?.heading),
                 headline: answer.label,
+                dim: old,
                 sub: problem ?? (next == nil && !answer.detail.isEmpty ? answer.detail : nil),
                 tile: next.map { WidgetTile(label: $0.when, title: $0.title, place: $0.where.isEmpty ? nil : $0.where) }
             )

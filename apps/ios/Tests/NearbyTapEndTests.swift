@@ -113,6 +113,64 @@ private let token = "tap-end-token"
         }
     }
 
+    func testEveryNextBusWidgetStopsSayingUpdatingAtTheTapsLimit() throws {
+        let plan = try NextAnswer.decode(Data(#"{"label":"D2","detail":"","quality":"live","places":[]}"#.utf8))
+        for (kind, family) in [
+            ("next", WidgetFamily.systemSmall), ("next", .systemMedium), ("next", .systemLarge), ("next", .accessoryRectangular),
+            ("places", .systemMedium),
+        ] {
+            for beneath in [nil, L("Offline")] {
+                WidgetStore.keep(plan)
+                WidgetStore.error = beneath
+                let asked = Date(timeIntervalSinceNow: -11.6)
+                Shared.defaults.set(asked, forKey: "widget.tapAsked")
+                let shown = BusProvider.timeline(kind: kind, family: family).entries
+                XCTAssertEqual(shown.first?.error, WidgetFace.updating)
+                let end = try XCTUnwrap(shown.first { $0.error != WidgetFace.updating }, "\(kind) \(family) never ends")
+                XCTAssertTrue((0..<1.001).contains(end.date.timeIntervalSince(asked.addingTimeInterval(NearbyShared.longestTap))))
+                XCTAssertEqual(Set(shown.filter { $0.date >= end.date }.map(\.error)), [beneath])
+                Shared.defaults.set(asked.addingTimeInterval(-NearbyShared.longestTap), forKey: "widget.tapAsked")
+                XCTAssertEqual(WidgetStore.error, beneath, "nor once it is over")
+            }
+        }
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 0)
+        WidgetStore.forget()
+        XCTAssertNil(WidgetStore.tapEnds, "nothing is kept after signing out")
+    }
+
+    func testAPlaceStopsSayingUpdatingAtTheTapsLimit() throws {
+        let answer = Data(#"{"label":"D2","detail":"","quality":"live"}"#.utf8)
+        let couldnt = L("Couldn't load")
+        for (kind, family, slot) in [
+            ("places", WidgetFamily.systemMedium, "places.medium"), ("places", .systemLarge, "places.large"),
+            ("next", .systemLarge, "next.large"),
+        ] {
+            for (json, hadFailed, after) in [(nil, false, couldnt), (answer, false, nil), (answer, true, couldnt)]
+                as [(Data?, Bool, String?)]
+            {
+                func tap(_ ago: TimeInterval) -> Date {
+                    var s = WidgetStore.Slot()
+                    let asked = Date(timeIntervalSinceNow: -ago)
+                    (s.mode, s.label, s.at, s.json) = ("place:home", "Home", asked, json)
+                    s.error = hadFailed ? L("Offline") : nil
+                    s.error = WidgetFace.updating
+                    WidgetStore.save(s, slot)
+                    return asked
+                }
+                let limit = tap(11.6).addingTimeInterval(NearbyShared.longestTap)
+                let shown = slotPart(kind, family)
+                XCTAssertEqual(shown.first?.error, WidgetFace.updating, slot)
+                let end = try XCTUnwrap(shown.first { $0.error != WidgetFace.updating }, "\(slot) never ends")
+                XCTAssertTrue((0..<1.001).contains(end.date.timeIntervalSince(limit)), slot)
+                XCTAssertEqual(Set(shown.filter { $0.date >= end.date }.map(\.error)), [after], slot)
+                _ = tap(NearbyShared.longestTap)
+                XCTAssertEqual(WidgetStore.slot(slot).error, after, slot)
+                XCTAssertEqual(WidgetStore.slot(slot).answer?.refreshFailed, json == nil ? nil : hadFailed, slot)
+            }
+        }
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 0)
+    }
+
     func testALimitUnderASecondAwayIsNotLost() throws {
         for _ in 0..<20 {
             while Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1) > 0.05 { usleep(2_000) }

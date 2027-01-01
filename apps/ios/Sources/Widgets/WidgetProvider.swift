@@ -119,20 +119,22 @@ struct BusProvider: TimelineProvider {
             }
         }
         moments += skyChanges(after: now, until: horizon)
+        let planTapEnds = first.error == WidgetFace.updating ? WidgetStore.tapEnds : nil
         let tapEnds = family == .systemLarge && first.nearbyError == WidgetFace.updating ? NearbyShared.tapEnds : nil
         let slotTapEnds = first.slot.flatMap {
-            $0.chosen == .nearby && $0.error == WidgetFace.updating ? $0.at.map(NearbyShared.tapEnds(after:)) : nil
+            $0.error == WidgetFace.updating ? $0.at.map(NearbyShared.tapEnds(after:)) : nil
         }
-        let said = NearbyShared.said
-        moments += [tapEnds, slotTapEnds].compactMap { $0 }
+        let (planSaid, said, slotSaid) = (WidgetStore.said, NearbyShared.said, first.slot?.saidAfterTap)
+        moments += [planTapEnds, tapEnds, slotTapEnds].compactMap { $0 }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =
             [first]
             + times.map { t in
                 var e = first
                 e.date = Date(timeIntervalSince1970: t)
+                if let planTapEnds, e.date >= planTapEnds { e.error = planSaid }
                 if let tapEnds, e.date >= tapEnds { e.nearbyError = said }
-                if let slotTapEnds, e.date >= slotTapEnds { e.slot?.error = said }
+                if let slotTapEnds, e.date >= slotTapEnds { e.slot?.error = slotSaid }
                 return e
             }
         let reloadAt = WidgetReload.planTurn(keeping: turn, plan: first.plan, error: first.error, now: now)

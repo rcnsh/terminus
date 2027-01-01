@@ -250,6 +250,50 @@ private let token = "nearby-token"
         XCTAssertEqual(redrawn(), ["places"], "only that widget has something to clear")
     }
 
+    private func aLateBoardLands(newerIsTapped: Bool, _ then: (_ board: String?) async -> Void) async {
+        NearbyShared.forget()
+        WidgetStore.forgetLocation()
+        FakeServer.hold(nearby)
+        let older = Task { await NearbyShared.refresh(tapped: false) }
+        await FakeServer.until("asked") { FakeServer.waiting(nearby) == 1 }
+        stand()
+        let newer = Task { await NearbyShared.refresh(tapped: newerIsTapped) }
+        await FakeServer.until("asked again") { FakeServer.waiting(nearby) == 2 }
+        offline(true)
+        FakeServer.release(nearby, nth: 1)
+        _ = await newer.value
+        for (widget, slot) in [("nearby.systemSmall", "nearby.small"), ("next.systemLarge", "next.large")] {
+            WidgetReload.drew(widget, slot: slot, warnsOfNearby: slot == "nearby.small", turn: lateTurn)
+        }
+        offline(false)
+        FakeServer.reply(nearby, .init(body: #"{"stops":[{"stop":{"code":"LATE","name":"Late"},"board":[]}]}"#))
+        let kinds = Mutex<[String]>([])
+        let real = WidgetReload.reload
+        WidgetReload.reload = { kind in kinds.withLock { $0.append(kind) } }
+        defer { WidgetReload.reload = real }
+        FakeServer.forget()
+        FakeServer.release(nearby)
+        _ = await older.value
+        XCTAssertEqual(NearbyShared.stops()?.first?.stop.code, "LATE")
+        XCTAssertEqual(NearbyShared.error, L("Offline"), "the newest refresh did fail")
+        await then(kinds.withLock { $0 }.joined(separator: " "))
+        XCTAssertEqual(asks(), 0, "drawing it asks for nothing")
+    }
+
+    private lazy var lateTurn = Date(timeIntervalSinceNow: 300)
+
+    func testALateOlderBoardIsDrawnOnceWithoutAskingAgain() async {
+        await aLateBoardLands(newerIsTapped: true) { redrawn in
+            XCTAssertEqual(redrawn, "nearby next places", "every widget has the failure on it")
+            for (widget, slot) in [("nearby.systemSmall", "nearby.small"), ("next.systemLarge", "next.large")] {
+                XCTAssertEqual(WidgetReload.turnToKeep(widget, slot: slot), lateTurn, "\(widget) checks at its own turn")
+            }
+        }
+        await aLateBoardLands(newerIsTapped: false) { redrawn in
+            XCTAssertEqual(redrawn, "nearby", "only the widget that says it failed")
+        }
+    }
+
     private let home = WidgetMode.to(id: "place:home", label: "Home")
     private let others: [(widget: String, slot: String?)] = [("next.small", nil), ("places.medium", "places.medium")]
 

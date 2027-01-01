@@ -152,18 +152,6 @@ func rideAcrossMidnight() throws -> NextAnswer {
     #expect(WidgetTiming.nextRefreshAt(a, fetchedAt: now, now: after) == a.staleAt)
 }
 
-@Test func anOldCardNamesTheRefreshButtonOnlyWhereThereIsOne() throws {
-    for name in ["class-bus", "place"] {
-        let (a, _) = try golden(name)
-        let stale = try #require(a.staleAt)
-        func sub(_ hasButton: Bool) -> String? {
-            WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: stale, hasButton: hasButton).sub
-        }
-        #expect(sub(true) == L("Times may be out of date · tap ↻ to refresh"))
-        #expect(sub(false) == L("Times may be out of date"))
-    }
-}
-
 @Test func aMissingCardNamesATapOnlyWhereThereIsAButton() {
     func sub(_ hasButton: Bool) -> String? {
         WidgetFace.of(paired: true, mode: .timetable, answer: nil, error: nil, offline: nil, now: Date(), hasButton: hasButton).sub
