@@ -288,16 +288,20 @@ class ResidencePickTest {
                 assertTrue(pick.stuck)
                 pick.stop(campus, "KR-MRT")
                 assertFalse("gone once a stop is chosen", pick.stuck)
+                savesAll(home(listOf("KR-MRT"), null))
             }
         }
-        phone {
-            reads(home(listOf("PGP"), null))
-            looking { pick, fix ->
-                fix.complete(at("UTOWN", 199f))
-                Net.settle()
-                assertEquals(listOf("UTOWN"), vm.state.value.profile?.homeStops)
-                assertFalse(pick.stuck)
-            }
+    }
+
+    @Test
+    fun aFixGoodEnoughToTellStopsApartSavesTheNearest() = phone {
+        reads(home(listOf("PGP"), null))
+        looking { pick, fix ->
+            fix.complete(at("UTOWN", 199f))
+            Net.settle()
+            assertEquals(listOf("UTOWN"), vm.state.value.profile?.homeStops)
+            assertFalse(pick.stuck)
+            savesAll(home(listOf("UTOWN"), "UTR"))
         }
     }
 
