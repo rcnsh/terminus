@@ -169,6 +169,7 @@ export function Onboarding({
   const [needing, setNeeding] = useState(0);
   const [isLong, setLong] = useState(false);
   const ending = useRef(false);
+  const pressed = useRef(null);
   const pendingHome = useRef(null);
   const page = useRef(null);
   const section = useRef(null);
@@ -198,6 +199,7 @@ export function Onboarding({
   const finish = async (button) => {
     if (ending.current) return;
     ending.current = true;
+    pressed.current = document.activeElement;
     plan.importer.cancel();
     startTiming('onboarding_first_card');
     setStartedBy(button);
@@ -332,6 +334,11 @@ export function Onboarding({
   useEffect(() => {
     page.current?.querySelector('h1')?.focus({ preventScroll: true });
   }, [n]);
+
+  useLayoutEffect(() => {
+    if (startedBy || plan.importer.state.get().preview || document.activeElement !== document.body) return;
+    pressed.current?.focus({ preventScroll: true });
+  }, [startedBy]);
 
   useLayoutEffect(() => {
     if (!startedBy) return setSlow(false);

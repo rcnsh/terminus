@@ -1017,6 +1017,20 @@ test('Skip setup from another step waits too, and a failure is said there', asyn
   assert.equal(savesOf(s).length, 1);
 });
 
+test('Skip setup that fails puts the focus back on Skip setup, unless it opens a question', async () => {
+  for (const [name, [end]] of Object.entries(UNSAVED)) {
+    const s = await savingInSetup();
+    s.skipLink().focus();
+    const waiting = s.click(s.skipLink());
+    document.activeElement.blur();
+    await waiting;
+    assert.deepEqual([document.activeElement, s.skipLink().disabled], [document.body, true]);
+    await end(s.applies()[0]);
+    const asks = name === 'a 409';
+    assert.deepEqual([Boolean(s.$('.import-review')), document.activeElement === s.skipLink()], [asks, !asks], name);
+  }
+});
+
 test('closing the question in setup puts the focus back on Import', async () => {
   const s = await atTimetable();
   await typeLink(s);
