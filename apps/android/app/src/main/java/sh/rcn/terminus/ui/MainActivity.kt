@@ -335,7 +335,7 @@ private fun App(
     }
     val follow = { to: TabTrail ->
         if (to.tab != trail.tab) {
-            account.cancelImport()
+            account.leaveImport()
             moves.end()
             Waits.left()
             vm.leftTab()
@@ -507,13 +507,13 @@ private fun App(
             vm.languageChanged()
         }
     }
-    LaunchedEffect(acct.sharedWaits, state.paired, setup) {
-        if (acct.sharedWaits && state.paired && !setup) {
+    LaunchedEffect(acct.sharedNew, acct.sharedWaits, state.paired, setup) {
+        if (acct.sharedNew && state.paired && !setup) {
             go(Tab.Settings)
             account.importShared()
         }
     }
-    acct.review?.let { ImportReviewSheet(it, account::confirmImport, account::cancelImport) }
+    acct.question?.let { ImportReviewSheet(it, account::confirmImport, account::cancelImport) }
     state.pendingPair?.let { p ->
         PairDialog(p, vm::dismissPairLink) {
             if (showing == Showing.Tabs) go(Tab.Now)
@@ -733,6 +733,7 @@ private fun Tabs(
                                                 account,
                                                 vm,
                                                 inner,
+                                                shown = tab == Tab.Settings,
                                                 toList = settingsAgain,
                                                 onPair = onPair,
                                                 onLeft = onLeft,

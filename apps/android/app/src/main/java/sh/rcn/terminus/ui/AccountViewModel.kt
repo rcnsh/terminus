@@ -81,6 +81,7 @@ data class AccountState(
     val importing: Boolean = false,
     val reading: Boolean = false,
     val review: ImportReview? = null,
+    val importAway: Boolean = false,
     val importError: String? = null,
     val importErrorSeen: Boolean = false,
     val imported: Imported? = null,
@@ -127,6 +128,9 @@ data class AccountState(
 
     val savingImport: Boolean
         get() = importing && !reading
+
+    val question: ImportReview?
+        get() = review.takeUnless { importAway }
 
     val sharedWaits: Boolean
         get() = sharedNew && !importing && review == null
@@ -598,9 +602,15 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (run.stale) refresh()
     }
 
+    fun leaveImport() {
+        if (_state.value.savingImport) _state.update { it.copy(importAway = true) } else if (!_state.value.importAway) cancelImport()
+    }
+
+    fun importPageShown() = _state.update { it.copy(importAway = false) }
+
     private fun endImport() {
         importRun = null
-        _state.update { it.copy(importing = false, reading = false, review = null) }
+        _state.update { it.copy(importing = false, reading = false, review = null, importAway = false) }
     }
 
     private fun applyImport(run: ImportRun) {
@@ -653,6 +663,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     if (run.asks) it.copy(importing = false, review = ImportReview(run.preview!!, error = why))
                     else it.copy(importing = false, importError = why, importErrorSeen = false)
                 }
+                if (_state.value.importAway) notes.refused(why)
                 landed.complete(false)
                 importDone()
             }

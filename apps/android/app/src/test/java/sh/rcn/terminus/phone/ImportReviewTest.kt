@@ -9,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
 
@@ -244,6 +245,64 @@ class ImportReviewTest {
             open("/api/me/profile").forEach { it.reply.complete(Reply(200, SAVED)) }
             Net.settle()
         }
+    }
+
+    private fun savesAndLeaves() {
+        import()
+        answer(PREVIEW, 200, adds())
+        vm.leaveImport()
+    }
+
+    private fun said() = (state.saveNote as? SaveNote.NotSaved)?.also { vm.saveNoteShown(it) }?.why
+
+    @Test
+    fun aQuestionA409OpensAfterThePageWasLeftWaitsThereAndTheReasonIsSaidOnce() {
+        savesAndLeaves()
+        answer(APPLY, 409, CHANGED)
+        assertNull(state.question)
+        assertEquals(state.review?.error, said())
+        assertNotNull(state.review?.error)
+        vm.leaveImport()
+        assertNull(state.question)
+        vm.importPageShown()
+        assertEquals("b", state.question?.preview?.review)
+        assertNull("said once", said())
+        confirm()
+        assertEquals("b", open(APPLY).single().body.getString("review"))
+        answer(APPLY, 200, applied(profile = AFTER))
+        assertEquals(listOf("CS2030"), classes())
+    }
+
+    @Test
+    fun aFailedSaveIsSaidOnceWhereTheRiderIsAndKeptOnItsPage() {
+        savesAndLeaves()
+        lose(APPLY)
+        assertNotNull(state.importError)
+        assertEquals(state.importError, said())
+        vm.importPageShown()
+        assertNull(said())
+        import()
+        lose(APPLY)
+        assertNotNull(state.importError)
+        assertNull("the page says it", said())
+    }
+
+    @Test
+    fun leavingThePageEndsAnOpenQuestion() {
+        asks()
+        vm.leaveImport()
+        assertNull(state.review)
+        assertEquals(0, sent(APPLY))
+    }
+
+    @Test
+    fun aNewSharedLinkReplacesAQuestionThatWaits() {
+        savesAndLeaves()
+        answer(APPLY, 409, CHANGED)
+        vm.shared("$LINK/2")
+        Net.settle()
+        assertNull(state.review)
+        assertTrue(state.sharedWaits)
     }
 
     @Test

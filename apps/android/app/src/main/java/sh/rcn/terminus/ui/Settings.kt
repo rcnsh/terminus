@@ -138,6 +138,7 @@ internal fun SettingsScreen(
     account: AccountViewModel,
     main: MainViewModel,
     insets: PaddingValues,
+    shown: Boolean,
     toList: Flow<Unit>,
     onPair: () -> Unit,
     onLeft: () -> Unit,
@@ -154,11 +155,12 @@ internal fun SettingsScreen(
     var licence by rememberSaveable { mutableStateOf("") }
     val licenceList = rememberLazyListState()
     val go: (SettingsPage?) -> Unit = {
-        if (it != SettingsPage.Timetable) account.cancelImport()
+        if (it != SettingsPage.Timetable) account.leaveImport()
         open = it
         over = emptyList()
     }
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null) go(SettingsPage.Timetable) }
+    LaunchedEffect(open, shown) { if (shown && open == SettingsPage.Timetable) account.importPageShown() }
     LaunchedEffect(Unit) { toList.collect { go(null) } }
     DisposableEffect(open) { onDispose(account::saveNow) }
     val wide = windowWidth() == Width.Wide
