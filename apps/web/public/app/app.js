@@ -1180,7 +1180,7 @@ async function setupPush() {
     } catch {}
     if (!isAccountNow(account) || turn !== pushTurn) return;
   }
-  push.set({ on, text: reminder, button: true });
+  push.set({ ...pushOff, on });
 }
 
 async function togglePush() {
@@ -1192,7 +1192,7 @@ async function togglePush() {
       push.set(pushOff);
     } else if ((await whileOn(account, Notification.requestPermission())) === 'granted') {
       await subscribe(account);
-      push.set({ on: true, text: reminder, button: true });
+      push.set({ ...pushOff, on: true });
     } else {
       push.set(Notification.permission === 'denied' ? pushBlocked : pushOff);
     }
