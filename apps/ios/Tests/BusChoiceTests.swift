@@ -171,7 +171,7 @@ import XCTest
             FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
             if readBackFails { FakeServer.fail(FakeServer.next, .timedOut) }
             FakeServer.release(FakeServer.next)
-            await self.settled()
+            await FakeServer.quiet()
             XCTAssertEqual(app.choice, settled)
             XCTAssertEqual(list?.chosen, saved == nil ? nil : list?.rows[0].to)
             XCTAssertNil(app.error)

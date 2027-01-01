@@ -56,6 +56,21 @@ extension TokenStoreTests {
 
     @MainActor private func labels(_ setup: SetupModel) -> [String] { setup.classes.map(\.trip.label) }
 
+    @MainActor private func settingsWindow(_ app: AppModel, _ setup: SetupModel) -> FrontWindow {
+        let window = FrontWindow(
+            contentRect: .init(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsWindow(app: app, setup: setup))
+        window.orderFrontRegardless()
+        return window
+    }
+
+    @MainActor private func show(_ pane: SettingsPane, in window: NSWindow, _ app: AppModel) async throws {
+        app.settingsPane = pane
+        await until { app.settingsPane == nil && window.title == pane.title }
+        try await Task.sleep(for: .milliseconds(300))
+    }
+
     private func sent(_ path: String) -> Int { FakeServer.senders("POST \(path)").count }
 
     @MainActor @Test func aLinkThatRemovesAClassSavesNothingUntilItIsConfirmed() async throws {
@@ -188,17 +203,9 @@ extension TokenStoreTests {
     func aSaveThatFailsIsSaidOnceWhereTheRiderIs(_ how: String, _ place: String) async throws {
         let (app, setup) = try await opened(previewing: previewThatAdds)
         defer { quit(app) }
-        let window = FrontWindow(
-            contentRect: .init(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsWindow(app: app, setup: setup))
-        window.orderFrontRegardless()
+        let window = settingsWindow(app, setup)
         defer { window.close() }
-        func go(_ pane: SettingsPane) async throws {
-            app.settingsPane = pane
-            await until { app.settingsPane == nil && window.title == pane.title }
-            try await Task.sleep(for: .milliseconds(300))
-        }
+        func go(_ pane: SettingsPane) async throws { try await show(pane, in: window, app) }
         func reason() -> String? { setup.importer.review?.error ?? setup.importer.error }
         try await go(.timetable)
         FakeServer.hold(apply)
@@ -237,25 +244,61 @@ extension TokenStoreTests {
         try await Task.sleep(for: .milliseconds(200))
     }
 
+    @MainActor @Test func anImportThatSavesEndsWhatTheMainWindowSaidOfTheLastOne() async throws {
+        let (app, setup) = try await opened()
+        defer { quit(app) }
+        let window = settingsWindow(app, setup)
+        defer { window.close() }
+        try await show(.timetable, in: window, app)
+        await setup.importer.start(link)
+        await until { window.attachedSheet != nil }
+        window.isFront = false
+        end("lost")
+        await setup.importer.confirm()
+        #expect(setup.importer.review?.error != nil && app.importFailed != nil)
+        app.notSaved = "Not saved. Setup."
+        FakeServer.answer(apply, status: 200)
+        await setup.importer.confirm()
+        #expect(setup.importer.imported != nil && app.importFailed == nil)
+        #expect(app.notSaved == "Not saved. Setup.", "an import says nothing of setup's own change")
+        await until { window.attachedSheet == nil }
+        try await Task.sleep(for: .milliseconds(200))
+    }
+
+    @MainActor @Test(arguments: ["another pane", "the main window"])
+    func anotherAccountIsNotToldOfAnImportThatFailed(_ place: String) async throws {
+        let (app, setup) = try await opened(previewing: previewThatAdds)
+        defer { quit(app) }
+        let window = settingsWindow(app, setup)
+        defer { window.close() }
+        try await show(.timetable, in: window, app)
+        FakeServer.hold(apply)
+        let saving = Task { await setup.importer.start(link) }
+        await until { FakeServer.waiting(apply) == 1 }
+        if place == "another pane" { try await show(.trips, in: window, app) } else { window.isFront = false }
+        end("lost")
+        FakeServer.release(apply)
+        await saving.value
+        #expect((place == "another pane" ? setup.importFailed : app.importFailed) != nil)
+        try replaceOnDisk(with: tokenB)
+        let session = app.session
+        await app.refresh(waiting: false)
+        await until { app.session != session && setup.importer.error == nil }
+        #expect(setup.importFailed == nil && app.importFailed == nil)
+        try await Task.sleep(for: .milliseconds(500))
+    }
+
     @MainActor @Test(arguments: ["lost", "409"])
     func anotherPaneWhileAnImportIsSavedKeepsItsLinkAndWhatItAsksOrSays(_ how: String) async throws {
         let (app, setup) = try await opened(previewing: previewThatAdds)
         defer { quit(app) }
-        let window = NSWindow(
-            contentRect: .init(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsWindow(app: app, setup: setup))
-        window.orderFrontRegardless()
+        let window = settingsWindow(app, setup)
         defer { window.close() }
         func fields(_ view: NSView?) -> [String] {
             guard let view else { return [] }
             return ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(fields)
         }
-        func go(_ pane: SettingsPane) async throws {
-            app.settingsPane = pane
-            await until { app.settingsPane == nil && window.title == pane.title }
-            try await Task.sleep(for: .milliseconds(300))
-        }
+        func go(_ pane: SettingsPane) async throws { try await show(pane, in: window, app) }
         try await go(.timetable)
         FakeServer.hold(apply)
         let saving = Task { await setup.importer.start(link) }

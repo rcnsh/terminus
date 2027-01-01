@@ -50,6 +50,7 @@ final class SetupModel {
 
     var onSaved: @MainActor (_ isUnplacedChanged: Bool) -> Void = { _ in }
     var saysOutside: @MainActor (String) -> Bool = { _ in false }
+    var onImported: @MainActor () -> Void = {}
     private(set) var importFailed: String?
     @ObservationIgnored private var importFailedTask: Task<Void, Never>?
 
@@ -624,6 +625,7 @@ extension SetupModel: ImportHost {
     }
 
     func importLanded(_ applied: AppliedImport) async {
+        onImported()
         let s = session()
         meShown = meAsked
         let asked = askForMe()

@@ -121,6 +121,7 @@ struct SettingsWindow: View {
                 app.importFailed = why
                 return true
             }
+            setup.onImported = { app.importFailed = nil }
             await setup.load(new: app.takeNewAccount())
             await setup.loadDevices()
             loaded = true
