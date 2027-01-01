@@ -109,7 +109,8 @@ class NotifyAskTest {
     fun comingBackToAPromptAndroidWouldShowAgainDropsTheWarning() = page {
         notify.turn(leave)
         notify.openSettings(leave)
-        promptBlocked = false
+        prompt.wontShow = false
+        prompt.refusals = 1
         comeBack()
         assertEquals(emptySet<String>(), notify.refused)
         assertEquals(emptyList<String>(), turnedOn)
@@ -196,17 +197,75 @@ class NotifyAskTest {
     }
 
     @Test
-    fun theSystemPromptTurnsOnTheSwitchThatAskedOnlyWhenAllowed() = page {
-        promptBlocked = false
-        notify.turn(live)
-        assertEquals(1, prompts)
-        answered()
-        assertEquals(emptyList<String>(), turnedOn)
-        notify.turn(live)
-        phone = allowed
-        answered()
-        assertEquals(listOf(live), turnedOn)
+    fun theSystemPromptTurnsOnTheSwitchThatAskedOnlyWhenAllowed() =
+        page(FakePrompt(37)) {
+            notify.turn(live)
+            assertEquals(1, prompt.launched)
+            prompt.closedWithBack()
+            assertEquals(emptyList<String>(), turnedOn)
+            notify.turn(live)
+            phone = allowed
+            prompt.given()
+            assertEquals(listOf(live), turnedOn)
+        }
+
+    @Test
+    fun before16ASecondSilentAskOffersSettingsWithoutSayingAnythingIsBlocked() {
+        for (sdk in listOf(33, 35)) page(FakePrompt(sdk, wontShow = true)) {
+            notify.turn(leave)
+            assertFalse("$sdk, one tap", notify.offersSettings)
+            notify.turn(leave)
+            assertTrue("$sdk, two taps", notify.offersSettings)
+            assertEquals("it still asks", NotifyAccess.Ask, notify.access(leave))
+            assertEquals("nothing is warned about", emptySet<String>(), notify.refused)
+            notify.openSettings(leave)
+            assertEquals("the app's page", listOf<String?>(null), opened)
+            comeBack()
+            assertTrue("back with nothing changed", notify.offersSettings)
+            notify.openSettings(leave)
+            phone = allowed
+            comeBack()
+            assertEquals(listOf(leave), turnedOn)
+            assertFalse("$sdk, allowed", notify.offersSettings)
+        }
     }
+
+    @Test
+    fun from16ABlockedPromptIsKnownAtTheFirstTapAndNeverOffersBoth() {
+        for (sdk in listOf(36, 37)) page(FakePrompt(sdk, wontShow = true)) {
+            notify.turn(leave)
+            assertEquals("$sdk", NotifyAccess.AppBlocked, notify.access(leave))
+            assertFalse("$sdk", notify.offersSettings)
+        }
+    }
+
+    @Test
+    fun settingsOfferedAfterSilentAsksIsForTheSwitchTappedLast() =
+        page(FakePrompt(35)) {
+            notify.turn(leave)
+            prompt.closedWithBack()
+            notify.turn(live)
+            prompt.closedWithBack()
+            assertTrue(notify.offersSettings)
+            notify.openSettings(leave)
+            phone = allowed
+            comeBack()
+            assertEquals(listOf(live), turnedOn)
+        }
+
+    @Test
+    fun theOfferOfSettingsGoesWithItsPageAndTurnsNothingOnLater() =
+        page(FakePrompt(35)) {
+            repeat(2) {
+                notify.turn(leave)
+                prompt.closedWithBack()
+            }
+            assertTrue(notify.offersSettings)
+            phone = allowed
+            comeBack()
+            assertEquals("allowed without the button", emptyList<String>(), turnedOn)
+            assertFalse(notify.offersSettings)
+        }
 
     private class Focus : WindowInfo {
         override var isWindowFocused by mutableStateOf(true)
@@ -216,19 +275,20 @@ class NotifyAskTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
     }
 
-    private inner class Page(private val clock: BroadcastFrameClock) {
+    private inner class Page(private val clock: BroadcastFrameClock, val prompt: FakePrompt) {
         var phone = notAllowed
-        var promptBlocked = true
-        var prompts = 0
+            set(value) {
+                field = value
+                prompt.granted = value.permitted
+            }
+
         var account by mutableStateOf(1)
         var shown by mutableStateOf(true)
         lateinit var notify: NotifyAsk
-        lateinit var answered: () -> Unit
         val opened = mutableListOf<String?>()
         val turnedOn = mutableListOf<String>()
         val window = Focus()
         val app = Front()
-        private val prompt = PermissionAsk(isBlocked = { promptBlocked }, ask = { prompts++ }, recheck = {})
 
         @Composable
         fun Shown() {
@@ -240,7 +300,7 @@ class NotifyAskTest {
                         account,
                         status = { phone },
                         open = { opened += it },
-                        permission = { onAnswered -> prompt.also { answered = onAnswered } },
+                        permission = { onAnswered -> prompt.ask.also { prompt.onAnswered = onAnswered } },
                         onTurnOn = { turnedOn += it },
                     )
             }
@@ -269,11 +329,13 @@ class NotifyAskTest {
         }
     }
 
-    private fun page(steps: suspend Page.() -> Unit): Unit = runBlocking {
+    private fun blockedPrompt() = FakePrompt(37, wontShow = true, knownBlocked = true)
+
+    private fun page(prompt: FakePrompt = blockedPrompt(), steps: suspend Page.() -> Unit): Unit = runBlocking {
         val clock = BroadcastFrameClock()
         val recomposer = Recomposer(coroutineContext + clock)
         val running = launch(clock, CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
-        val page = Page(clock)
+        val page = Page(clock, prompt)
         val composition = Composition(Nothing(), recomposer)
         composition.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides page.app, LocalWindowInfo provides page.window) { page.Shown() }

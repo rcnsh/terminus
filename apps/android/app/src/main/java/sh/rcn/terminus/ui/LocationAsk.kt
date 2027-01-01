@@ -2,6 +2,7 @@ package sh.rcn.terminus.ui
 
 import android.Manifest
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -25,9 +26,11 @@ internal class LocationAsk(
     val allowed: Boolean,
     val precise: Boolean,
     val blocked: Boolean,
+    val offersSettings: Boolean,
     val ask: () -> Unit,
     val openSettings: () -> Unit,
     val recheck: () -> Unit,
+    val left: () -> Unit,
 )
 
 @Composable
@@ -52,12 +55,14 @@ internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): Locati
         allowed,
         precise,
         permission.blocked,
-        ask = permission.ask,
+        permission.offersSettings,
+        ask = permission::ask,
         openSettings = { ctx.openAppSettings() },
         recheck = {
             look()
             permission.recheck()
         },
+        left = permission::left,
     )
 }
 
@@ -66,10 +71,11 @@ internal fun LocationCard(why: String, location: LocationAsk, modifier: Modifier
     Card(Modifier.fillMaxWidth().then(modifier)) {
         Column(Modifier.padding(12.dp)) {
             Text(why)
-            if (location.blocked) {
-                TextButton(onClick = location.openSettings) { Text(stringResource(R.string.open_settings)) }
-            } else {
-                TextButton(onClick = location.ask) { Text(stringResource(R.string.continue_)) }
+            FlowRow {
+                if (!location.blocked) TextButton(onClick = location.ask) { Text(stringResource(R.string.continue_)) }
+                if (location.blocked || location.offersSettings) {
+                    TextButton(onClick = location.openSettings) { Text(stringResource(R.string.open_settings)) }
+                }
             }
         }
     }

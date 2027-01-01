@@ -592,16 +592,29 @@ private fun ToggleLine(title: String, hint: String, on: Boolean, onValueChange: 
 }
 
 @Composable
-internal fun Refused(text: String, action: String, about: String, inCard: Boolean, onAction: () -> Unit) {
+internal fun Refused(
+    text: String,
+    action: String,
+    about: String,
+    inCard: Boolean,
+    onAction: () -> Unit,
+    openSettings: (() -> Unit)? = null,
+) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = if (inCard) 16.dp else 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
-    TextButton(onClick = onAction, modifier = Modifier.padding(horizontal = if (inCard) 4.dp else 0.dp)) {
-        Text(action, Modifier.clearAndSetSemantics { contentDescription = "$action, $about" })
+    FlowRow(Modifier.padding(horizontal = if (inCard) 4.dp else 0.dp)) {
+        ActionAbout(action, about, onAction)
+        openSettings?.let { ActionAbout(stringResource(R.string.open_settings), about, it) }
     }
+}
+
+@Composable
+internal fun ActionAbout(action: String, about: String, onAction: () -> Unit) {
+    TextButton(onClick = onAction) { Text(action, Modifier.clearAndSetSemantics { contentDescription = "$action, $about" }) }
 }
 
 private val REPORT_REASONS =

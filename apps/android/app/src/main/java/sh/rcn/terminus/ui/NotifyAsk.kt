@@ -57,17 +57,25 @@ internal data class NotifyStatus(val permitted: Boolean, val appOn: Boolean, val
     }
 }
 
-internal data class NotifyTaps(val blocked: List<String> = emptyList(), val sent: String? = null) {
+internal data class NotifyTaps(val blocked: List<String> = emptyList(), val unanswered: String? = null, val sent: String? = null) {
     fun blocked(channel: String) = copy(blocked = blocked - channel + channel)
 
-    fun turnedOff(channel: String) = NotifyTaps(blocked - channel, sent.takeIf { it != channel })
+    fun turnedOff(channel: String) = NotifyTaps(blocked - channel, unanswered.takeIf { it != channel }, sent.takeIf { it != channel })
 
     fun opened(channel: String, access: (String) -> NotifyAccess): NotifyTaps =
-        copy(sent = if (access(channel) == NotifyAccess.AppBlocked) blocked.lastOrNull() else channel.takeIf { it in blocked })
+        copy(
+            sent =
+                when (access(channel)) {
+                    NotifyAccess.AppBlocked -> blocked.lastOrNull()
+                    NotifyAccess.Ask -> unanswered
+                    else -> channel.takeIf { it in blocked }
+                }
+        )
 
     fun turnsOn(access: (String) -> NotifyAccess): String? = sent?.takeIf { access(it) == NotifyAccess.Allowed }
 
-    fun returned(access: (String) -> NotifyAccess) = NotifyTaps(blocked.filter { access(it).blocked })
+    fun returned(access: (String) -> NotifyAccess) =
+        NotifyTaps(blocked.filter { access(it).blocked }, unanswered?.takeIf { access(it) == NotifyAccess.Ask })
 }
 
 internal fun notifyWanted(leaveAlerts: Boolean, liveUpdates: Boolean): Set<String> =
@@ -88,11 +96,17 @@ internal class NotifyAsk(
     val refused: Set<String>
         get() = taps.blocked.toSet()
 
+    val offersSettings: Boolean
+        get() = !now.permitted && permission.offersSettings
+
     fun access(channel: String): NotifyAccess = now.access(channel, permission.blocked)
 
     fun channelOff(channel: String, wanted: Set<String>) = channel in wanted && access(channel) == NotifyAccess.ChannelBlocked
 
-    fun ask() = permission.ask()
+    fun ask() {
+        taps = taps.copy(unanswered = null)
+        permission.ask()
+    }
 
     fun turn(channel: String) {
         now = status()
@@ -128,7 +142,11 @@ internal class NotifyAsk(
     }
 
     private fun settle(channel: String) {
-        if (access(channel) == NotifyAccess.Allowed) turnOn(channel) else if (access(channel).blocked) taps = taps.blocked(channel)
+        when (access(channel)) {
+            NotifyAccess.Allowed -> turnOn(channel)
+            NotifyAccess.Ask -> taps = taps.copy(unanswered = channel)
+            else -> taps = taps.blocked(channel)
+        }
     }
 }
 

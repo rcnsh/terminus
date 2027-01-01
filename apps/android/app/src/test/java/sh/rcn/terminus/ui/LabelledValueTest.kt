@@ -49,6 +49,15 @@ class LabelledValueTest {
     }
 
     @Test
+    fun twoButtonsThatDoNotFitBesideTheirNameTakeBothRowsUnder() {
+        val (askOnly, both) = RowWidths(150, 105) to RowWidths(150, 105 + 8 + 118)
+        val location = RowWidths(100, 111)
+        assertFalse("one button each", SharedFit(ValueFit(), listOf(askOnly, location)).under(276, 12))
+        assertTrue("both buttons at 360 dp", SharedFit(ValueFit(), listOf(both, location)).under(276, 12))
+        assertFalse("both on a wide screen", SharedFit(ValueFit(), listOf(both, location)).under(560, 12))
+    }
+
+    @Test
     fun aScreenReaderHearsTheNameAndTheValueOnceEach() {
         assertEquals("Language and time, Follow this phone", spokenRow("Language and time", "Follow this phone"))
         assertEquals("宿舍, 校外, 你的车站：UTown。", spokenRow("宿舍", "校外", "你的车站：UTown。"))

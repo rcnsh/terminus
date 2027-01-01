@@ -201,7 +201,9 @@ class WiringTest {
     @Test
     fun nowOffersLocationUntilItIsAllowed() {
         assertFalse("location.ask()" in source("ui/NearbyScreen"))
-        assertTrue("TextButton(onClick = location.ask)" in source("ui/LocationAsk"))
+        assertTrue("if (!location.blocked) TextButton(onClick = location.ask)" in source("ui/LocationAsk"))
+        assertTrue("if (location.blocked || location.offersSettings) {\n" in source("ui/LocationAsk"))
+        assertTrue("vm.nearbyShown(false)\n                location.left()\n" in source("ui/NearbyScreen"))
         val now = source("ui/MainScreen")
         assertTrue("val location = rememberLocationAsk { vm.load() }" in now)
         assertTrue("location.recheck()\n            whileCardShows(" in now)
@@ -295,13 +297,12 @@ class WiringTest {
     @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
         val prompt = source("ui/PermissionAsk").substringAfter("\ninternal fun rememberPermissionAsk(").substringBefore("\n}\n")
-        assertTrue(prompt, "dialog = dialog.asked(rationale())\n            launcher.launch(" in prompt)
-        assertTrue(prompt, "onPauseOrDispose { dialog = dialog.paused() }" in prompt)
-        assertTrue(prompt, "dialog = dialog.answered(allowed(), rationale())" in prompt)
-        assertTrue(prompt, "isBlocked = { dialog.blocked }," in prompt)
+        assertTrue(prompt, "            prompt.answered()\n            onAnswered()\n" in prompt)
+        assertTrue(prompt, "onPauseOrDispose { prompt.paused() }" in prompt)
+        assertTrue("override val sdk = Build.VERSION.SDK_INT\n" in source("ui/PermissionAsk"))
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
         assertTrue(ask, "rememberPermissionAsk(" in ask)
-        assertTrue(ask, "        allowed,\n        precise,\n        permission.blocked,\n" in ask)
+        assertTrue(ask, "        allowed,\n        precise,\n        permission.blocked,\n        permission.offersSettings,\n" in ask)
     }
 
     @Test
@@ -320,6 +321,8 @@ class WiringTest {
         assertTrue(step, "val notify = rememberNotifyAsk(state.generation) { main.setLeaveAlerts(true) }\n" in step)
         assertTrue(step, "val notifyBlocked = notify.access(LeaveAlerts.CHANNEL).blocked\n" in step)
         assertTrue(step, "ask = stringResource(if (notifyBlocked) R.string.open_settings else R.string.turn_on),\n" in step)
+        assertTrue(step, "openSettings = { notify.openSettings(LeaveAlerts.CHANNEL) }.takeIf { notify.offersSettings },\n" in step)
+        assertTrue(step, "openSettings = location.openSettings.takeIf { location.offersSettings },\n" in step)
         assertTrue(step, "show(StepBar(NextLabel.of(STEPS - 1, STEPS, chosen = true), next, back))" in step)
     }
 

@@ -1,8 +1,13 @@
 package sh.rcn.terminus.ui
 
+import android.app.Activity
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,9 +20,52 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import sh.rcn.terminus.terminusPrefs
 
-internal class PermissionAsk(private val isBlocked: () -> Boolean, val ask: () -> Unit, val recheck: () -> Unit) {
+private const val UNANSWERED_BEFORE_SETTINGS = 2
+
+internal interface PromptHost {
+    val sdk: Int
+    var knownBlocked: Boolean
+
+    fun allowed(): Boolean
+
+    fun explains(): Boolean
+
+    fun launch()
+}
+
+internal class PermissionAsk(private val host: PromptHost, dialog: MutableState<PermissionDialog> = mutableStateOf(PermissionDialog())) {
+    private var dialog by dialog
+
     val blocked: Boolean
-        get() = isBlocked()
+        get() = dialog.blocked
+
+    val offersSettings: Boolean
+        get() = host.sdk < Build.VERSION_CODES.BAKLAVA && !dialog.blocked && dialog.unanswered >= UNANSWERED_BEFORE_SETTINGS
+
+    fun ask() {
+        dialog = dialog.asked(host.explains())
+        host.launch()
+    }
+
+    fun paused() {
+        dialog = dialog.paused()
+    }
+
+    fun answered() {
+        dialog = dialog.answered(host.allowed(), host.explains())
+        host.knownBlocked = dialog.blocked
+    }
+
+    fun recheck() {
+        val known = host.knownBlocked
+        val (allowed, explains) = host.allowed() to host.explains()
+        if (known && (allowed || explains)) host.knownBlocked = false
+        dialog = dialog.rechecked(allowed, explains, known)
+    }
+
+    fun left() {
+        dialog = dialog.copy(unanswered = 0)
+    }
 }
 
 internal data class PermissionDialog(
@@ -25,16 +73,23 @@ internal data class PermissionDialog(
     val rationaleBefore: Boolean = false,
     val shown: Boolean = false,
     val blocked: Boolean = false,
+    val unanswered: Int = 0,
 ) {
     fun rechecked(allowed: Boolean, rationale: Boolean, known: Boolean): PermissionDialog =
-        if (asking) this else copy(blocked = !allowed && !rationale && known)
+        if (asking) this else copy(blocked = !allowed && !rationale && known, unanswered = if (allowed || rationale) 0 else unanswered)
 
     fun asked(rationale: Boolean) = copy(asking = true, rationaleBefore = rationale, shown = false)
 
     fun paused() = if (asking) copy(shown = true) else this
 
-    fun answered(allowed: Boolean, rationale: Boolean) =
-        copy(asking = false, blocked = !allowed && !rationale && (!shown || rationaleBefore))
+    fun answered(allowed: Boolean, rationale: Boolean): PermissionDialog {
+        val silent = !allowed && !rationale
+        return copy(
+            asking = false,
+            blocked = silent && (!shown || rationaleBefore),
+            unanswered = if (silent && shown && !rationaleBefore) unanswered + 1 else 0,
+        )
+    }
 
     companion object {
         val Saver: Saver<PermissionDialog, Any> =
@@ -56,30 +111,35 @@ internal fun rememberPermissionAsk(
     onAnswered: () -> Unit,
 ): PermissionAsk {
     val ctx = LocalContext.current
-    val prefs = remember(ctx) { terminusPrefs(ctx) }
     val allowed by rememberUpdatedState(isAllowed)
-    val answered by rememberUpdatedState(onAnswered)
-    var dialog by rememberSaveable(stateSaver = PermissionDialog.Saver) { mutableStateOf(PermissionDialog()) }
-    val activity = ctx as? android.app.Activity
-    val rationale = { activity?.shouldShowRequestPermissionRationale(permissions.first()) == true }
+    val dialog = rememberSaveable(stateSaver = PermissionDialog.Saver) { mutableStateOf(PermissionDialog()) }
+    lateinit var prompt: PermissionAsk
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            dialog = dialog.answered(allowed(), rationale())
-            prefs.edit { putBoolean(blockedKey, dialog.blocked) }
-            answered()
+            prompt.answered()
+            onAnswered()
         }
-    LifecycleResumeEffect(Unit) { onPauseOrDispose { dialog = dialog.paused() } }
-    return PermissionAsk(
-        isBlocked = { dialog.blocked },
-        ask = {
-            dialog = dialog.asked(rationale())
-            launcher.launch(permissions.toTypedArray())
-        },
-        recheck = {
-            val known = prefs.getBoolean(blockedKey, false)
-            val explain = rationale()
-            if (known && (allowed() || explain)) prefs.edit { remove(blockedKey) }
-            dialog = dialog.rechecked(allowed(), explain, known)
-        },
-    )
+    prompt = remember(ctx, dialog) { PermissionAsk(AndroidPrompt(ctx, permissions, blockedKey, { allowed() }, launcher), dialog) }
+    LifecycleResumeEffect(prompt) { onPauseOrDispose { prompt.paused() } }
+    return prompt
+}
+
+private class AndroidPrompt(
+    private val ctx: Context,
+    private val permissions: List<String>,
+    private val blockedKey: String,
+    private val isAllowed: () -> Boolean,
+    private val launcher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>,
+) : PromptHost {
+    private val prefs = terminusPrefs(ctx)
+    override val sdk = Build.VERSION.SDK_INT
+    override var knownBlocked: Boolean
+        get() = prefs.getBoolean(blockedKey, false)
+        set(value) = prefs.edit { if (value) putBoolean(blockedKey, true) else remove(blockedKey) }
+
+    override fun allowed() = isAllowed()
+
+    override fun explains() = (ctx as? Activity)?.shouldShowRequestPermissionRationale(permissions.first()) == true
+
+    override fun launch() = launcher.launch(permissions.toTypedArray())
 }

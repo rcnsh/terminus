@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -802,6 +803,7 @@ private fun PermissionsStep(
                 hint = stringResource(R.string.notify_leave_short),
                 done = reminds,
                 ask = stringResource(if (notifyBlocked) R.string.open_settings else R.string.turn_on),
+                openSettings = { notify.openSettings(LeaveAlerts.CHANNEL) }.takeIf { notify.offersSettings },
             ) {
                 notify.turn(LeaveAlerts.CHANNEL)
                 if (notifyBlocked && notify.access(LeaveAlerts.CHANNEL).blocked) notify.openSettings(LeaveAlerts.CHANNEL)
@@ -824,6 +826,7 @@ private fun PermissionsStep(
                 done = location.precise,
                 partly = stringResource(R.string.location_approximate).takeIf { roughly },
                 ask = stringResource(if (location.blocked) R.string.open_settings else R.string.continue_),
+                openSettings = location.openSettings.takeIf { location.offersSettings },
             ) {
                 if (location.blocked) location.openSettings() else location.ask()
             },
@@ -838,12 +841,15 @@ private fun PermissionsStep(
     }
 }
 
+private val BUTTON_GAP = 8.dp
+
 private class PermissionItem(
     val title: String,
     val done: Boolean,
     val ask: String,
     val hint: String? = null,
     val partly: String? = null,
+    val openSettings: (() -> Unit)? = null,
     val onAsk: () -> Unit,
 )
 
@@ -853,12 +859,18 @@ private fun PermissionRows(rows: List<PermissionItem>) {
     val fit = remember(density) { ValueFit() }
     val measurer = rememberTextMeasurer()
     val (name, value) = MaterialTheme.typography.bodyLarge to MaterialTheme.typography.labelLarge
-    val sides = with(density) { 2 * ButtonDefaults.ContentPadding.calculateLeftPadding(LocalLayoutDirection.current).roundToPx() }
+    val direction = LocalLayoutDirection.current
+    val sides = { padding: PaddingValues -> with(density) { 2 * padding.calculateLeftPadding(direction).roundToPx() } }
+    val settings = stringResource(R.string.open_settings)
+    val also = measurer.measure(settings, value).size.width + sides(ButtonDefaults.TextButtonContentPadding)
+    val between = with(density) { BUTTON_GAP.roundToPx() }
     val widths = rows.map {
         val said = if (it.done) "✓ ${stringResource(R.string.on_)}" else it.partly ?: it.ask
         val style = if (it.done) value.copy(fontWeight = FontWeight.Bold) else value
-        val around = if (it.done || it.partly != null) 0 else sides
-        RowWidths(measurer.measure(it.title, name).size.width, measurer.measure(said, style).size.width + around)
+        val asks = !it.done && it.partly == null
+        val first = measurer.measure(said, style).size.width + if (asks) sides(ButtonDefaults.ContentPadding) else 0
+        val second = if (asks && it.openSettings != null) between + also else 0
+        RowWidths(measurer.measure(it.title, name).size.width, first + second)
     }
     Group(null) {
         for (row in rows) key(row.title) {
@@ -901,8 +913,11 @@ private fun PermissionRow(row: PermissionItem, fit: SharedFit) {
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             else
-                Button(onClick = row.onAsk, modifier = Modifier.pressed(press), interactionSource = press) {
-                    Text(row.ask, Modifier.clearAndSetSemantics { contentDescription = "${row.ask}, $title" })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
+                    Button(onClick = row.onAsk, modifier = Modifier.pressed(press), interactionSource = press) {
+                        Text(row.ask, Modifier.clearAndSetSemantics { contentDescription = "${row.ask}, $title" })
+                    }
+                    row.openSettings?.let { ActionAbout(stringResource(R.string.open_settings), title, it) }
                 }
         },
     )

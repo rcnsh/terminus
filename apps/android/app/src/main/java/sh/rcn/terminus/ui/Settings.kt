@@ -698,10 +698,12 @@ private fun NotifyPermission(notify: NotifyAsk, wanted: Set<String>) {
                 stringResource(if (blocked) R.string.open_settings else R.string.turn_on),
                 about,
                 inCard = false,
-            ) {
-                if (blocked) notify.openSettings(off) else notify.ask()
-            }
+                onAction = { if (blocked) notify.openSettings(off) else notify.ask() },
+                openSettings = { notify.openSettings(off) }.takeIf { notify.offersSettings },
+            )
         }
+    } else if (notify.offersSettings) {
+        ActionAbout(stringResource(R.string.open_settings), about) { notify.openSettings(LeaveAlerts.CHANNEL) }
     } else if (notify.justAllowed) {
         Row(
             Modifier.padding(horizontal = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },

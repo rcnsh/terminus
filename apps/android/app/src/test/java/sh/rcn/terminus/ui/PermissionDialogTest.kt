@@ -74,6 +74,10 @@ class PermissionDialogTest {
     @Test
     fun itIsKeptAsItWas() {
         val kept = with(PermissionDialog.Saver) { SaverScope { true }.save(closedWithBack) }
-        assertEquals(closedWithBack, PermissionDialog.Saver.restore(kept!!))
+        assertEquals(
+            "a page drawn again starts its count again",
+            closedWithBack.copy(unanswered = 0),
+            PermissionDialog.Saver.restore(kept!!),
+        )
     }
 }
