@@ -1792,7 +1792,7 @@ export function findHomeStops(groups, query) {
 const GLASS = html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>`;
 const CROSS = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>`;
 
-function HomeStopDialog({ groups, value, onPick, onClose }) {
+function HomeStopDialog({ groups, value, onPick, onPicked, onClose }) {
   const dialog = useRef(null);
   const input = useRef(null);
   const list = useRef(null);
@@ -1815,6 +1815,7 @@ function HomeStopDialog({ groups, value, onPick, onClose }) {
   const pick = (code) => {
     onPick(code);
     close();
+    onPicked();
   };
   const search = (next) => {
     setText(next);
@@ -1874,15 +1875,22 @@ export function HomeStopField({ id, label, value, onPick, opener }) {
   const c = useStore(campus);
   const groups = useMemo(() => homeStops(c), [c]);
   const [isOpen, setIsOpen] = useState(false);
+  const field = useRef(null);
   const chosen = groups.flat().find((r) => r.code === value);
   const words = chosen ? [chosen.name, chosen.short].filter(Boolean) : [value || t('Choose a stop')];
   const open = () => setIsOpen(true);
   if (opener) opener.current = open;
+  useLayoutEffect(
+    () => () => {
+      if (document.activeElement === field.current) document.getElementById('residence')?.focus();
+    },
+    [],
+  );
   return html`
-    <button type="button" id=${id} class="home-stop-field" aria-haspopup="dialog" aria-label=${[label, ...words].join(', ')} data-stop=${value ?? ''} onClick=${open}>
+    <button type="button" id=${id} ref=${field} class="home-stop-field" aria-haspopup="dialog" aria-label=${[label, ...words].join(', ')} data-stop=${value ?? ''} onClick=${open}>
       <span>${words[0]}</span>${words[1] && html`<small>${words[1]}</small>`}
     </button>
-    ${isOpen && html`<${HomeStopDialog} groups=${groups} value=${value} onPick=${onPick} onClose=${() => setIsOpen(false)} />`}
+    ${isOpen && html`<${HomeStopDialog} groups=${groups} value=${value} onPick=${onPick} onPicked=${() => field.current?.focus()} onClose=${() => setIsOpen(false)} />`}
   `;
 }
 
@@ -1903,35 +1911,73 @@ export function linesOf(words, room, widthOf) {
 
 const pen = () => document.createElement('canvas').getContext?.('2d');
 
-function needsOneColumn(box, texts) {
+const px = (style, names) => names.reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0);
+const SIDES = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'];
+
+function besideScrollbar() {
+  const ruler = document.createElement('div');
+  ruler.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:99px;visibility:hidden;overflow-y:scroll';
+  document.body.append(ruler);
+  const width = ruler.clientWidth;
+  ruler.remove();
+  return width;
+}
+
+function roomIn(el, width) {
+  const style = getComputedStyle(el);
+  const most = parseFloat(style.maxWidth) || Infinity;
+  return Math.min(el === document.body ? width : roomIn(el.parentElement, width), most) - px(style, SIDES);
+}
+
+function sidesUpTo(tile, el) {
+  let sides = 0;
+  for (let at = el; ; at = at.parentElement) {
+    sides += px(getComputedStyle(at), SIDES);
+    if (at === tile) return sides;
+  }
+}
+
+function needsOneColumn(box, texts, width) {
   const ctx = pen();
   const grid = box.matches('.ob-signs') ? box : box.querySelector('.ob-tiles');
   if (!ctx || !grid) return false;
-  const half = (grid.clientWidth - parseFloat(getComputedStyle(grid).columnGap)) / 2;
+  const half = (roomIn(grid, width) - px(getComputedStyle(grid), ['columnGap'])) / 2;
   return !texts.every(({ of, lines, rows }) => {
     const el = grid.querySelector(of);
     if (!el) return true;
     ctx.font = getComputedStyle(el).font;
     const widthOf = (text) => ctx.measureText(text).width;
-    const spare = el.closest('.ob-tile, .stop-sign').getBoundingClientRect().width - el.getBoundingClientRect().width;
-    return rows.every((words) => linesOf(words, half - spare, widthOf) <= lines);
+    const room = half - sidesUpTo(el.closest('.ob-tile, .stop-sign'), el);
+    return rows.every((words) => linesOf(words, room, widthOf) <= lines);
   });
 }
+
+const MOST_TURNS = 20;
 
 export function useOneColumn(texts) {
   const [box, setBox] = useState(null);
   const [isOne, setIsOne] = useState(false);
+  const shown = useRef({ isOne: false, turns: 0 });
   const latest = useRef(null);
-  latest.current = () => box && setIsOne(needsOneColumn(box, texts));
+  latest.current = () => {
+    const width = box && besideScrollbar();
+    if (!width) return;
+    const now = shown.current;
+    const next = now.turns >= MOST_TURNS || needsOneColumn(box, texts, width);
+    if (next !== now.isOne) shown.current = { isOne: next, turns: now.turns + 1 };
+    setIsOne(next);
+  };
   useLayoutEffect(() => void latest.current());
   useEffect(() => {
     if (!box || !globalThis.ResizeObserver) return;
     const measure = () => latest.current();
     const seen = new ResizeObserver(measure);
     seen.observe(box);
+    addEventListener('resize', measure);
     document.fonts?.addEventListener?.('loadingdone', measure);
     return () => {
       seen.disconnect();
+      removeEventListener('resize', measure);
       document.fonts?.removeEventListener?.('loadingdone', measure);
     };
   }, [box]);

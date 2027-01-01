@@ -9,6 +9,9 @@ const read = (name) => JSON.parse(fs.readFileSync(new URL(`../../../fixtures/${n
 const CAMPUS = read('setup/campus-en.json');
 const FIXTURE = read('home-stops.json');
 
+let visitAssets;
+let visitProfile;
+
 async function open(home = null, campus = CAMPUS) {
   const { load } = visit('https://terminus.run/account/', '<main id="root"></main>');
   const puts = [];
@@ -17,6 +20,8 @@ async function open(home = null, campus = CAMPUS) {
     asked.push(`${init.method ?? 'GET'} ${path}`);
     return new Promise(() => init.method === 'PUT' && puts.push(JSON.parse(init.body)));
   };
+  visitAssets = () => load('assets/ui.js');
+  visitProfile = () => load('account/profile.js');
   const P = await load('account/profile.js');
   const H = await load('account/settings-pages.js');
   const { html, render } = await load('assets/ui.js');
@@ -195,6 +200,27 @@ test('a location too rough to tell stops apart saves no home and offers the sear
   }
 });
 
+test('the keyboard goes to the home stop once one is chosen, however the search was opened', async () => {
+  const s = await open({ stops: ['PGP'], residence: null });
+  const place = fakePlace();
+  place.install();
+  await s.click(s.button('Pick the stop nearest me'));
+  await place.arrives(fix('UTOWN', 2000));
+  await drawn();
+  s.button('Search for your stop').focus();
+  await s.click(s.button('Search for your stop'));
+  await s.type('opp kr');
+  await s.click(s.rows()[0]);
+  assert.equal(s.button('Search for your stop'), undefined);
+  assert.equal(document.activeElement.id, 'home-1');
+  document.activeElement.blur();
+  await s.openSearch();
+  await s.type('utown');
+  await s.press('ArrowDown');
+  await s.press('Enter');
+  assert.equal(document.activeElement.id, 'home-1');
+});
+
 test('a residence’s name fits while no word breaks and it takes no more lines than it may', async () => {
   const { H } = await open();
   const widthOf = (text) => text.length;
@@ -203,4 +229,78 @@ test('a residence’s name fits while no word breaks and it takes no more lines 
   assert.equal(lines("Prince George's Park (PGP)", 15), 2);
   assert.equal(lines("Prince George's Park (PGP)", 10), 3);
   assert.equal(lines("Prince George's Park (PGP)", 7), Infinity);
+});
+
+test('the keyboard goes to the residence when the stop chosen belongs to one', async () => {
+  const s = await open();
+  await s.openSearch();
+  await s.type('pgp');
+  await s.click(s.rows()[0]);
+  assert.equal(document.activeElement.id, 'home-1');
+  const P = await visitProfile();
+  P.profile.set({ ...P.profile.get(), home: { stops: ['PGP'], residence: 'PGP' } });
+  await drawn();
+  assert.equal(s.$('#home-1'), null);
+  assert.equal(document.activeElement.id, 'residence');
+});
+
+const BAR = 15;
+
+async function tiles(t, { window, rulerLies = false }) {
+  const { H } = await open();
+  const { html, render } = await visitAssets();
+  const proto = HTMLElement.prototype;
+  const had = Object.getOwnPropertyDescriptor(proto, 'clientWidth') ?? Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
+  const create = document.createElement.bind(document);
+  const size = { window, passes: 0 };
+  const isOne = () => document.querySelector('.ob-choices').classList.contains('one');
+  const insideBar = () => size.window - (isOne() ? 0 : BAR);
+  Object.defineProperty(proto, 'clientWidth', {
+    configurable: true,
+    get() {
+      if (this.classList.contains('ob-tiles')) return insideBar();
+      if (this.style.overflowY !== 'scroll') return 0;
+      return rulerLies ? insideBar() : size.window - BAR;
+    },
+  });
+  document.createElement = (tag, ...rest) => {
+    if (tag !== 'canvas') return create(tag, ...rest);
+    size.passes++;
+    const perLetter = size.passes > 200 ? 0 : 10;
+    return { getContext: () => ({ measureText: (text) => ({ width: text.length * perLetter }) }) };
+  };
+  t.after(() => had && Object.defineProperty(proto, 'clientWidth', had));
+  const Tiles = () => {
+    const [box, one] = H.useOneColumn([{ of: 'strong', lines: 1, rows: [['Residences']] }]);
+    return html`<div ref=${box} class=${`ob-choices ${one ? 'one' : ''}`}><div class="ob-tiles" style="column-gap:10px"><button class="ob-tile"><strong>Residences</strong></button></div></div>`;
+  };
+  render(null, document.getElementById('root'));
+  render(html`<${Tiles} />`, document.getElementById('root'));
+  await drawn();
+  return {
+    passes: () => size.passes,
+    isOne,
+    resize: async (to) => {
+      size.window = to;
+      dispatchEvent(new Event('resize'));
+      await drawn();
+    },
+  };
+}
+
+test('one or two columns does not hang on the scroll bar that the choice itself brings', async (t) => {
+  const s = await tiles(t, { window: 220 });
+  assert.ok(s.passes() > 0 && s.passes() < 10, `measured ${s.passes()} times`);
+  assert.equal(s.isOne(), true);
+  await s.resize(225);
+  assert.equal(s.isOne(), false, 'two columns fit beside a scroll bar');
+  await s.resize(224);
+  assert.equal(s.isOne(), true);
+  assert.ok(s.passes() < 20, `measured ${s.passes()} times`);
+});
+
+test('the columns settle on one even when every width measured depends on the choice', async (t) => {
+  const s = await tiles(t, { window: 220, rulerLies: true });
+  assert.ok(s.passes() < 60, `measured ${s.passes()} times`);
+  assert.equal(s.isOne(), true);
 });

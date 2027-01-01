@@ -570,6 +570,29 @@ extension TokenStoreTests {
         #expect(await locator.current(maxAge: 120) === recent)
     }
 
+    @MainActor @Test func theNearestStopAsksAgainOnceAGoodPlaceIsTooOldToTellStopsApart() async {
+        let fake = FakePlace(comes: place(accuracy: 100, age: 85))
+        let locator = Locator(standIn: fake, longestS: 0.3)
+        let app = AppModel(snapshot: true, locator: locator)
+        let old = await locator.newFix()
+        #expect(Here(old).rough && fake.asked == 1)
+        fake.comes = place(20, accuracy: 100)
+        #expect(await app.lastPlace() === fake.comes)
+        #expect(fake.asked == 2)
+        #expect(await app.lastPlace() === fake.comes)
+        #expect(fake.asked == 2)
+    }
+
+    @MainActor @Test func theNearestStopAsksOnceWhenNoBetterPlaceComes() async {
+        let fake = FakePlace(comes: place(accuracy: 100, age: 85))
+        let locator = Locator(standIn: fake, longestS: 0.3)
+        let app = AppModel(snapshot: true, locator: locator)
+        let old = await locator.newFix()
+        fake.comes = nil
+        #expect(await app.lastPlace() === old)
+        #expect(fake.asked == 2)
+    }
+
     @MainActor @Test func choosingAChipDropsTheSecondRequest() async {
         let fake = FakePlace(comes: place(), after: .milliseconds(300))
         let app = await launched(from: Locator(standIn: fake, longestS: 2))
