@@ -151,17 +151,20 @@ internal fun WherePicker(
     }
 }
 
+internal const val USUAL_START_MIN = 9 * 60
+
 @Composable
 internal fun TimeButton(
     label: String,
     minutes: Int?,
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    initial: () -> Int = { 9 * 60 },
+    enabled: Boolean = true,
+    initial: () -> Int = { USUAL_START_MIN },
 ) {
     val h12 = hour12(LocalContext.current)
     var open by rememberSaveable { mutableStateOf(false) }
-    LineButton(onClick = { open = true }, modifier = modifier) {
+    LineButton(onClick = { open = true }, modifier = modifier, enabled = enabled) {
         Text(if (minutes == null) label else listOf(label, minuteClock(minutes, h12)).filter { it.isNotEmpty() }.joinToString(" "))
     }
     if (open) TimeDialog({ minutes ?: initial() }, { open = false }, onPick = onPick)

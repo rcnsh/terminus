@@ -10,7 +10,7 @@ Element.prototype.scrollIntoView = () => {};
 const { html, render } = await web('assets/ui.js');
 const { Settings } = await web('account/settings.js');
 const settingsPages = await web('account/settings-pages.js');
-const { Devices, Favourites, LinkField, Timetable, nusmodsLink, placeNamed } = settingsPages;
+const { Devices, Favourites, LinkField, Timetable, nusmodsLink, placeNamed, suggestedEnd } = settingsPages;
 const { dropAccount } = await web('account/active-account.js');
 const { campus, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
 
@@ -636,6 +636,92 @@ test('a class named with only spaces is refused, keeps what was typed and saves 
   assert.equal(name.validationMessage, '');
   await add();
   assert.equal(profile.get().manual[0].label, 'Gym');
+});
+
+async function addForm(start) {
+  await timetable({});
+  await click($('.add-row'));
+  const type = async (name, value) => {
+    const el = $(`.add-grid [name="${name}"]`);
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+  };
+  const add = async () => {
+    await type('label', 'Gym');
+    await type('where', 'COM3');
+    $('.add-grid').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(10);
+    return profile.get().manual.map((x) => [x.arriveByMin, x.endMin]);
+  };
+  if (start) await type('start', start);
+  return { type, add, ends: () => $('.ends input'), end: () => $('.add-grid [name="end"]') };
+}
+
+test('the end suggested is an hour after the start, or the last minute of the day', () => {
+  const cases = [
+    [null, null],
+    [0, 60],
+    [720, 780],
+    [1350, 1410],
+    [1380, 1439],
+    [1410, 1439],
+    [1435, 1439],
+    [1438, 1439],
+    [1439, null],
+  ];
+  for (const [start, end] of cases) assert.equal(suggestedEnd(start), end, `from ${start}`);
+});
+
+test('a class has no end until Ends is turned on, and then ends an hour after it starts', async () => {
+  const plain = await addForm('12:00');
+  assert.equal(plain.end(), null);
+  assert.deepEqual(await plain.add(), [[720, undefined]]);
+  const timed = await addForm('12:00');
+  await click(timed.ends());
+  assert.equal(timed.end().value, '13:00');
+  assert.deepEqual(await timed.add(), [[720, 780]]);
+  assert.deepEqual([timed.ends().checked, timed.ends().disabled, timed.end()], [false, true, null]);
+});
+
+test('an end already set stays when the start moves, and is refused until one of them is changed', async () => {
+  const form = await addForm('12:00');
+  await click(form.ends());
+  await form.type('end', '13:30');
+  await form.type('start', '14:00');
+  assert.equal(form.end().value, '13:30');
+  assert.deepEqual(await form.add(), []);
+  assert.equal(form.end().validationMessage, 'The end time must be after the start time');
+  await form.type('start', '13:00');
+  assert.equal(form.end().validationMessage, '');
+  assert.deepEqual(await form.add(), [[780, 810]]);
+});
+
+test('turning Ends off takes the end away, and on again suggests one for the start now', async () => {
+  const form = await addForm('12:00');
+  await click(form.ends());
+  await form.type('start', '15:00');
+  await click(form.ends());
+  assert.equal(form.end(), null);
+  await click(form.ends());
+  assert.equal(form.end().value, '16:00');
+});
+
+test('a class at the last minute of the day can have no end, and the form says why', async () => {
+  const form = await addForm();
+  assert.deepEqual([form.ends().disabled, $('.add-grid .hint')], [true, null]);
+  await form.type('start', '23:58');
+  assert.deepEqual([form.ends().disabled, $('.add-grid .hint')], [false, null]);
+  await form.type('start', '23:59');
+  assert.deepEqual([form.ends().disabled, $('.add-grid .hint').textContent], [true, "There's no later time that day."]);
+  assert.deepEqual(await form.add(), [[1439, undefined]]);
+  useLang('zh');
+  try {
+    await (await addForm('23:59')).type('start', '23:59');
+    assert.equal($('.add-grid .hint').textContent, '当天没有更晚的时间了。');
+  } finally {
+    useLang('en');
+  }
 });
 
 test('a favourite or class at a food court is suggested with the stops that serve it, and one at a stop with that stop', async () => {

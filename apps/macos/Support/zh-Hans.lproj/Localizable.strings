@@ -223,6 +223,8 @@
 "Day" = "星期";
 "Starts" = "开始";
 "Ends" = "结束";
+"It has to end after it starts." = "结束时间必须晚于开始时间。";
+"There's no later time that day." = "当天没有更晚的时间了。";
 "Name" = "名称";
 "e.g. Gym" = "例如：健身房";
 "Add" = "添加";

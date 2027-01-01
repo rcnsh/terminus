@@ -318,6 +318,11 @@ enum SettingsTime {
         return (short ? cal.shortWeekdaySymbols : cal.weekdaySymbols)[((day % 7) + 7) % 7]
     }
 
+    static func suggestedEnd(after start: Int) -> Int? {
+        let last = 24 * 60 - 1
+        return start >= last ? nil : min(start + 60, last)
+    }
+
     static func date(_ min: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(min * 60)) }
 
     static func minutes(_ d: Date, in zone: TimeZone = TimeZone(identifier: "UTC")!) -> Int {

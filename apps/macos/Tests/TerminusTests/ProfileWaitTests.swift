@@ -37,6 +37,60 @@ extension TokenStoreTests {
         await until(within: 5) { name.stringValue.count == limit ?? 60 }
     }
 
+    @MainActor @Test func turningEndsOnSuggestsAnHourAfterTheStartAndKeepsItWhenTheStartMoves() async throws {
+        let app = AppModel(snapshot: true)
+        defer { quit(app) }
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
+        let window = hosting(AddClassForm(app: app, setup: SetupModel(profile: [:], campus: campus)) {})
+        defer { window.close() }
+        func all<V: NSView>(_ kind: V.Type, in view: NSView? = nil) -> [V] {
+            let root = view ?? window.contentView!
+            return ([root] + root.subviews).flatMap { $0 === root ? [$0 as? V].compactMap { $0 } : all(kind, in: $0) }
+        }
+        func pick(_ hour: Int, _ minute: Int) throws {
+            let start = try #require(all(NSDatePicker.self).first)
+            start.dateValue = try #require(Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()))
+            start.sendAction(start.action, to: start.target)
+        }
+        func end() -> [Int?]? {
+            let pickers = all(NSDatePicker.self)
+            guard pickers.count == 2 else { return nil }
+            let c = Calendar.current.dateComponents([.hour, .minute], from: pickers[1].dateValue)
+            return [c.hour, c.minute]
+        }
+        await until(within: 5) { all(NSDatePicker.self).count == 1 }
+        func pressEnds() throws {
+            let start = try #require(all(NSDatePicker.self).first)
+            let box = start.convert(start.bounds, to: nil)
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(
+                    with: kind, location: NSPoint(x: box.maxX + 18, y: box.midY), modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                window.sendEvent(try #require(event))
+            }
+        }
+        try pick(12, 0)
+        try await Task.sleep(for: .milliseconds(100))
+        try pressEnds()
+        await until(within: 5) { end() == [13, 0] }
+        try pick(14, 0)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(end() == [13, 0])
+        try pressEnds()
+        await until(within: 5) { end() == nil }
+        try pick(23, 30)
+        try await Task.sleep(for: .milliseconds(100))
+        try pressEnds()
+        await until(within: 5) { end() == [23, 59] }
+        try pressEnds()
+        await until(within: 5) { end() == nil }
+        try pick(23, 59)
+        try await Task.sleep(for: .milliseconds(100))
+        try pressEnds()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(end() == nil)
+    }
+
     @MainActor
     @Test(arguments: [
         (SettingsPane.timetable, "https://nusmods.com/timetable/sem-1/share?…"), (.favourites, "Add a stop, building or room"),

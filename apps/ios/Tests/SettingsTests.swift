@@ -34,6 +34,16 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertEqual(p.gapHours, 12)
     }
 
+    func testTheEndSuggestedIsAnHourAfterTheStartOrTheLastMinuteOfTheDay() {
+        let cases: [(Int, Int?)] = [
+            (0, 60), (720, 780), (1350, 1410), (1380, 1439), (1410, 1439), (1435, 1439), (1438, 1439), (1439, nil),
+        ]
+        for (start, end) in cases {
+            XCTAssertEqual(SettingsTime.suggestedEnd(after: start), end, "from \(start)")
+            if let end { XCTAssertEqual(SettingsTime.minutes(SettingsTime.date(end)), end) }
+        }
+    }
+
     func testHomeStopsAreUniqueAndAtMostTheServersLimitOrThree() {
         var p = doc("{}")
         p.setHomeStops(["A", "B", "A", "C", "D"])
