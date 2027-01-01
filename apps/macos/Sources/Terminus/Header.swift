@@ -17,7 +17,7 @@ struct Header: View {
             )
             Ticking(every: 1) { now in
                 let l = lines(a, resting: resting, offline: offline, now: now)
-                if a == nil && !model.showNearby && offline == nil && model.answerError == nil && model.searchError == nil {
+                if a == nil && !model.showNearby && offline == nil && model.answerProblem == nil && model.searchError == nil {
                     VStack(alignment: .leading, spacing: 3) {
                         SkeletonLine(font: .system(size: 12, weight: .medium), points: 120)
                         SkeletonLine(font: .system(size: 20, weight: .bold, design: .rounded), points: 170)
@@ -62,7 +62,7 @@ struct Header: View {
             .accessibilityLabel(model.loading ? L("Refreshing") : L("Refresh"))
         }
         .card()
-        .onChange(of: model.error) { _, e in announce(e) }
+        .onChange(of: model.problem) { _, e in announce(e) }
     }
 
     struct Lines {
@@ -85,10 +85,10 @@ struct Header: View {
             big: model.showNearby ? L("Departures near you") : big(a, old: old, now: now),
             dimmed: old)
         let failed = !model.showNearby && a?.refreshFailed == true
-        let problem = failed ? model.answerError ?? model.error : nil
+        let problem = failed ? model.answerProblem ?? model.problem : nil
         let sure = { (s: String) in [s, model.showNearby ? nil : a?.card?.quality, problem].compactMap { $0 }.joined(separator: " · ") }
         if old {
-            let why = model.error ?? model.answerError
+            let why = model.problem ?? model.answerProblem
             let from = (a?.asOf.flatMap(parseISODate) ?? model.updated).map { L("Updated %@", campusTime($0)) }
             let text = [from, why].compactMap { $0 }.joined(separator: " · ")
             out.status = (why == nil ? .gray : .red, text, text)
@@ -158,14 +158,14 @@ struct Header: View {
     private func status(_ a: NextAnswer?) -> String? {
         if a?.isFree == true { return a?.card?.choose == nil ? L("Nothing to catch") : nil }
         if a?.arrived == true { return L("You're there") }
-        if let e = model.error ?? (!model.showNearby && a?.refreshFailed == true ? model.answerError : nil) { return e }
+        if let e = model.problem ?? (!model.showNearby && a?.refreshFailed == true ? model.answerProblem : nil) { return e }
         let when = updatedAt
         if model.showNearby { return model.finding && model.nearby == nil ? nil : L("Updated") + when }
         return a?.card?.quality.map { $0 + when }
     }
 
     private func dotColor(_ q: String?, failed: Bool) -> Color {
-        Self.dotColor(q, error: failed || model.error != nil, nearby: model.showNearby)
+        Self.dotColor(q, error: failed || model.problem != nil, nearby: model.showNearby)
     }
 
     nonisolated static func dotColor(_ q: String?, error: Bool, nearby: Bool) -> Color {

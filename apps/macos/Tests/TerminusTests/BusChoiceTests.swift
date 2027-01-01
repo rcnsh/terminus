@@ -227,7 +227,76 @@ private struct Listened: View {
     }
 }
 
+@MainActor @Observable private final class Shown {
+    var now = Date()
+    var old = false
+    var choice: BusChoice?
+    var heard: [String] = []
+    @ObservationIgnored var drawn: Date?
+}
+
+private struct ShownCard: View {
+    let on: Shown
+    let answer: NextAnswer
+    let comparing: String?
+
+    var body: some View {
+        AnswerDetail(comparing: comparing, answer: answer, now: on.now, old: on.old, choice: on.choice)
+            .environment(\.speak) { on.heard.append($0) }
+            .onChange(of: on.now, initial: true) { on.drawn = on.now }
+    }
+}
+
+@MainActor @Test(arguments: [true, false], [true, false])
+func aChoiceIsAnsweredAfterTheLastBusHasLeft(_ isOpen: Bool, _ old: Bool) async throws {
+    let a = try answer(nil)
+    let list = try #require(a.card?.compare)
+    let left = try #require(list.rows.compactMap(\.leaveAt).max())
+    #expect(list.open(at: left) == nil && list.open(at: left.addingTimeInterval(-1)) != nil)
+    let on = Shown()
+    on.now = left.addingTimeInterval(-1)
+    let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 500, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: ShownCard(on: on, answer: a, comparing: isOpen ? list.trip : nil))
+    window.orderFront(nil)
+    defer { window.close() }
+    func drawn() async {
+        window.contentView?.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(50))
+        await until { on.drawn == on.now }
+    }
+    await drawn()
+    on.choice = BusChoice(target: .plan, trip: try #require(list.trip), to: list.rows[0].to)
+    await drawn()
+    (on.now, on.old) = (left.addingTimeInterval(1), old)
+    await drawn()
+    on.heard = []
+    on.choice?.state = .failed("That bus has gone.")
+    await until { !on.heard.isEmpty }
+    #expect(on.heard == [try #require(on.choice).said(over: list)])
+}
+
 extension TokenStoreTests {
+    @MainActor @Test(arguments: [200, 503]) func aRefreshLeftBehindSaysNothingOfTheNextDestination(_ status: Int) async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        FakeServer.hold(next)
+        let left = Task { await app.refresh(waiting: false) }
+        await until { FakeServer.waiting(next) == 1 }
+        app.select(.place(key: "home"))
+        #expect(app.shown == nil && app.problem == nil)
+        let behind = FakeServer.requests(next)
+        FakeServer.answer(next, status: status)
+        FakeServer.release(behind[0], saying: try card(nil))
+        _ = await left.value
+        FakeServer.answer(next, status: 200)
+        #expect(app.problem == nil && app.answerProblem == nil)
+        await until { FakeServer.waiting(next) == 1 }
+        FakeServer.release(next)
+        await until { app.shown != nil }
+        #expect(app.problem == nil)
+    }
+
     @MainActor private func comparing() async throws -> AppModel {
         let app = await launched(holding: [next])
         FakeServer.answer(next, to: FakeServer.token, with: try card(nil))

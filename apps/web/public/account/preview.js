@@ -422,6 +422,12 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
   `;
 }
 
+function offerOf(a) {
+  const list = a.card?.compare;
+  const rows = list?.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > serverNow()) ?? [];
+  return rows.length > 1 || list?.reset ? { list, rows, to: a.dest?.label } : null;
+}
+
 export function Card({
   a,
   onSend,
@@ -437,13 +443,17 @@ export function Card({
   const cut = useStore(picks.link);
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
   const [show, expand] = useState(null);
-  const list = a.card?.compare;
+  const last = useRef(null);
+  const offer = offerOf(a);
+  if (offer) last.current = offer;
+  const held = choice && last.current?.list.trip === choice.trip && last.current.to === a.dest?.label ? last.current : null;
+  const { list, rows } = offer ?? held ?? { list: null, rows: [] };
   const trip = list?.trip ?? a.dest?.label;
   const open = show === trip;
-  const rows = list?.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > serverNow()) ?? [];
   useRedrawAt(Math.min(...rows.map((r) => Date.parse(r.leaveAt)).filter((at) => at > serverNow())));
-  const hasSteps = rows.length > 1 || Boolean(list?.reset);
+  const hasSteps = list !== null;
   const mine = hasSteps && choice?.trip === trip ? choice : null;
+  const isOver = !offer || isStale(a);
   const link = cut ?? (failed || a.refreshFailed || mine?.state === 'unsure' ? 'saved' : null);
   const isLost = mine !== null && !isSending(mine);
   const showBuses = () => {
@@ -462,14 +472,18 @@ export function Card({
       ${skips}
     </div>
     ${isLost && !open && html`<${ChoiceNote} choice=${mine} rows=${rows} isOutside />`}
-    ${open && html`<${Buses} list=${list} rows=${rows} choice=${mine} busy=${isSending(choice)} link=${link} onChoose=${picks.choose} />`}
+    ${open && html`<${Buses} list=${list} rows=${rows} choice=${mine} busy=${isOver || isSending(choice)} link=${link} onChoose=${picks.choose} />`}
   `;
   const actionsBut = (hasSkips) => html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} hasSkips=${hasSkips} />`;
   const actions = actionsBut(!hasSteps);
   const row = html`${chips && html`<${Chips} a=${a} />`}<${SayCard} a=${a} />`;
   if (isStale(a))
     return html`<${OldCard} a=${a} sky=${sky} failed=${failed}>${
-      hasSteps && !failed ? html`<div class="step-row"><${StepSkeleton} />${skips}</div>${actions}` : actionsBut(true)
+      mine
+        ? html`${steps}${actions}`
+        : hasSteps && !failed
+          ? html`<div class="step-row"><${StepSkeleton} />${skips}</div>${actions}`
+          : actionsBut(true)
     }${row}<//>`;
   if (a.mode === 'rest' || a.mode === 'free' || a.arrived)
     return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace} onChooseStop=${onChooseStop}>${actionsBut(true)}${row}<//>`;

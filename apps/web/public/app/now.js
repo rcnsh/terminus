@@ -23,6 +23,7 @@ const paramsOf = ({ kind, key, to, from, arriveBy }) => ({
 });
 
 const checking = () => ({ text: t('Checking…'), loading: true });
+const noAnswer = () => ({ text: t('No answer yet') });
 const seenKey = (to) => JSON.stringify(to);
 const hasRows = (plan) => (plan?.items ?? []).length > 0;
 const shownOf = (plan) => plan && asShown({ ...plan.data, asked: plan.asked });
@@ -50,12 +51,14 @@ export function keepNow({ ask, place, clock, page, on }) {
   const dayAt = store(null);
   const side = store('awaited');
   const seen = new Map();
-  const pressAnswers = new Map();
+  const pressedFrom = new Map();
 
   let generation = 0;
   let pending = 0;
   let following = 0;
   let drops = 0;
+  let drawnFor = seenKey(PLAN);
+  let unanswered = null;
   let lastPlan = null;
   let planAt = 0;
   let listNeeds = null;
@@ -123,7 +126,9 @@ export function keepNow({ ask, place, clock, page, on }) {
   function showAnswer(dest, { data, cached, asked, owner }) {
     if (cached !== null) data.refreshFailed = true;
     on.drew(owner);
-    seen.set(seenKey(dest), { data, asked, owner });
+    seen.set(seenKey(dest), { data, asked, owner, cached: cached ?? clock.now() });
+    drawnFor = seenKey(dest);
+    unanswered = null;
     card.set({ a: data, failed: cached !== null });
     stale(cached);
     if (cached === null) {
@@ -136,7 +141,10 @@ export function keepNow({ ask, place, clock, page, on }) {
     on.places(data);
   }
 
-  const isNews = (dest, { asked }) => seenKey(dest) === seenKey(to.get()) && !(seen.get(seenKey(dest))?.asked > asked);
+  const isShown = (dest) => seenKey(dest) === seenKey(to.get());
+  const isOvertaken = (dest, { asked }) => seen.get(seenKey(dest))?.asked > asked;
+  const isNews = (dest, answer) => isShown(dest) && !isOvertaken(dest, answer);
+  const newest = (dest, answer) => (answer.cached !== null && isOvertaken(dest, answer) ? seen.get(seenKey(dest)) : answer);
 
   function isRemoved(dest, { data, asked }) {
     const key = data?.card?.actions?.find((x) => x.id === 'skipped')?.trip ?? data?.steps?.trip ?? data?.card?.step?.trip;
@@ -147,9 +155,7 @@ export function keepNow({ ask, place, clock, page, on }) {
   const usableCard = (dest, copy) => (copy && !isRemoved(dest, copy) ? copy.data : null);
 
   async function askNext(dest, fix, sentAt = clock.now(), early = undefined) {
-    const got = await ask('next', { ...paramsOf(dest), ...(fix && !dest.from && fixQuery(fix, sentAt)) }, early);
-    const pressAnswer = pressAnswers.get(seenKey(dest));
-    const next = got.cached !== null && got.asked < pressAnswer?.asked ? pressAnswer : got;
+    const next = newest(dest, await ask('next', { ...paramsOf(dest), ...(fix && !dest.from && fixQuery(fix, sentAt)) }, early));
     on.answer(next.data);
     if (next.cached !== null && isRemoved(dest, next)) {
       on.places(next.data);
@@ -191,7 +197,7 @@ export function keepNow({ ask, place, clock, page, on }) {
       listNeeds = 'day';
       drawDay({ mine, answers, planAsked: askDayAt(fix, fixSentAt), nextAsked, isPlaced: true, isSecond: true }).catch(() => {});
       const next = await nextAsked;
-      if (following !== mine || next.cached !== null) return;
+      if (following !== mine || next.cached !== null || !isNews(dest, next)) return;
       answers.second = true;
       showAnswer(dest, next);
     } catch {
@@ -250,6 +256,7 @@ export function keepNow({ ask, place, clock, page, on }) {
   function sayRefused(text) {
     stopRetry();
     on.old();
+    drawnFor = seenKey(to.get());
     card.set({ text });
     updated.set('');
     banner.set(null);
@@ -263,6 +270,8 @@ export function keepNow({ ask, place, clock, page, on }) {
     if (inTime(to.get()) !== to.get()) to.set(inTime);
     const dest = to.get();
     const answers = { isSecondAsked: false, second: false, secondDay: false };
+    let asked = Infinity;
+    unanswered = null;
     try {
       const early = launch ? await earlyAsked : null;
       const found = waiting ? await place.now(early) : { sent: await place.soon(), fresh: null };
@@ -277,16 +286,17 @@ export function keepNow({ ask, place, clock, page, on }) {
       if (!askDay) heldDay.drop();
       else if (!isDayHeld) heldDay.send();
       const planAsked = askDay ? heldDay.asked : Promise.resolve(lastPlan);
+      asked = stamp();
       const nextAsked = askNext(dest, sent, sentAt, early?.next).then(
         (answer) => ({ next: answer }),
         (err) => ({ next: null, failure: err }),
       );
       const dayDrawn = askDay ? drawDay({ mine, answers, planAsked, nextAsked, isPlaced }) : Promise.resolve();
       const followed = fresh ? followFix({ mine, dest, sent, sentAt, fresh, answers, heldDay }) : Promise.resolve();
-      const { next, failure } = await nextAsked;
+      const { next: answer, failure } = await nextAsked;
       if (failure?.message === 'signed out') return stopFollowing();
-      const live = next?.cached === null;
-      if (live && account === drops && isNews(dest, next)) showAnswer(dest, next);
+      const live = answer?.cached === null;
+      if (live && account === drops && isNews(dest, answer)) showAnswer(dest, answer);
       if (mine !== generation) return;
       if (live) followed.then(() => mine === generation && on.settled());
       if (live && isDayHeld) return;
@@ -294,10 +304,12 @@ export function keepNow({ ask, place, clock, page, on }) {
       const plan = await planAsked;
       await dayDrawn;
       if (mine !== generation) return;
-      if (live || answers.second) return;
+      if (live || answers.second || isOvertaken(dest, { asked })) return;
+      const next = answer && newest(dest, answer);
       const standIn = dest.kind === 'plan' && (!next || isStale(next.data, clock.serverNow())) ? shownOf(plan) : null;
       const fallback = offlineNext(standIn, clock.serverNow());
       if (fallback) {
+        drawnFor = seenKey(dest);
         card.set((c) => ({ offline: fallback, plan: standIn, date: today(), under: next?.data ?? c.a ?? c.under ?? null }));
         on.old();
         stale(plan.cached ?? planAt, !next);
@@ -312,7 +324,7 @@ export function keepNow({ ask, place, clock, page, on }) {
       }
       showAnswer(dest, next);
     } catch (err) {
-      if (err.message === 'signed out' || mine !== generation) return;
+      if (err.message === 'signed out' || mine !== generation || isOvertaken(dest, { asked })) return;
       if (err.status === 400 && isAdjusted(dest)) {
         if (dest !== to.get()) return;
         const keys = err.missingPlaces;
@@ -324,15 +336,16 @@ export function keepNow({ ask, place, clock, page, on }) {
         return sayRefused(err.message);
       }
       on.old();
+      unanswered = seenKey(dest);
       card.set((c) => {
+        if (drawnFor !== seenKey(dest)) return c;
         if (c.a) c.a.refreshFailed = true;
         if (c.a) return { ...c, failed: true };
-        return isOldOffline(c, today()) || (!page.isOnline() && err.isEarlierDay)
-          ? { text: FROM_ANOTHER_DAY(), isFromAnotherDay: true }
-          : c;
+        if (isOldOffline(c, today()) || (!page.isOnline() && err.isEarlierDay)) return { text: FROM_ANOTHER_DAY(), isFromAnotherDay: true };
+        return c.loading ? noAnswer() : c;
       });
       const onlyEarlier = !page.isOnline() && (err.isEarlierDay || card.get().isFromAnotherDay);
-      if (updated.get() === t('Updating…')) updated.set(updatedAt(Date.parse(card.get().a.asOf)));
+      if (updated.get() === t('Updating…')) updated.set(card.get().a ? updatedAt(Date.parse(card.get().a.asOf)) : '');
       banner.set(
         page.isOnline()
           ? t("Couldn't update. Trying again soon.")
@@ -345,6 +358,7 @@ export function keepNow({ ask, place, clock, page, on }) {
 
   function sayRemoved({ label }, plan) {
     const step = isDayOff(plan && { ...plan.data, asked: plan.asked }) ? 'away' : plan ? 'over' : 'removed';
+    drawnFor = seenKey(to.get());
     card.set((c) => ({ offline: { step, label }, date: today(), under: c.a ?? c.under ?? null }));
     on.old();
     updated.set('');
@@ -354,12 +368,14 @@ export function keepNow({ ask, place, clock, page, on }) {
 
   function drawKnown(dest, known, copy) {
     if (dest !== to.get()) return;
+    const isOver = unanswered === seenKey(dest);
+    drawnFor = seenKey(dest);
     if (known?.card && !fromEarlierDay(known, clock.serverNow())) {
       on.drew(copy.owner);
-      card.set({ a: known });
-      updated.set(isStale(known, clock.serverNow()) ? updatedAt(Date.parse(known.asOf)) : t('Updating…'));
+      card.set({ a: known, failed: isOver });
+      updated.set(isOver || isStale(known, clock.serverNow()) ? updatedAt(Date.parse(known.asOf)) : t('Updating…'));
     } else {
-      card.set(checking());
+      card.set(isOver ? noAnswer() : checking());
       updated.set('');
     }
   }
@@ -376,11 +392,20 @@ export function keepNow({ ask, place, clock, page, on }) {
     const account = drops;
     const shown = seen.get(seenKey(dest));
     if (usableCard(dest, shown)) return drawKnown(dest, shown.data, shown);
+    drawnFor = null;
     const copy = await page.keptCard(dest);
-    if (account === drops && seen.get(seenKey(dest)) === shown) drawKnown(dest, usableCard(dest, copy), copy);
+    if (account === drops && drawnFor === null && seen.get(seenKey(dest)) === shown) drawKnown(dest, usableCard(dest, copy), copy);
+  }
+
+  function leaves(dest) {
+    if (isShown(dest)) return;
+    stopRetry();
+    slowTries = 0;
+    banner.set(null);
   }
 
   function choose(dest) {
+    leaves(dest);
     to.set(inTime(dest));
     drawSeen();
     refresh();
@@ -388,30 +413,38 @@ export function keepNow({ ask, place, clock, page, on }) {
 
   function took(dest, { data, from, owner }) {
     const key = seenKey(dest);
-    if (from < (pressAnswers.get(key)?.from ?? 0)) return false;
-    pressAnswers.set(key, { from, data, cached: clock.now(), asked: stamp(), owner });
-    seen.set(key, pressAnswers.get(key));
-    if (key === seenKey(to.get())) card.set({ a: data });
+    if (from < (pressedFrom.get(key) ?? 0)) return false;
+    pressedFrom.set(key, from);
+    seen.set(key, { data, cached: clock.now(), asked: stamp(), owner });
+    if (!isShown(dest)) return true;
+    drawnFor = key;
+    card.set({ a: data });
     return true;
   }
 
   async function readBack(dest) {
+    const key = seenKey(dest);
     const account = drops;
     const asked = stamp();
-    generation++;
-    stopFollowing();
     try {
       const next = await askNext(dest, await place.soon());
       if (next.cached !== null) throw new Error('only a kept card');
-      if (account !== drops || !isNews(dest, next)) return null;
-      showAnswer(dest, next);
+      if (account !== drops || isOvertaken(dest, next)) return null;
+      if (isShown(dest)) showAnswer(dest, next);
+      else seen.set(key, { ...next, cached: clock.now() });
       return next.data;
     } catch (err) {
-      const held = seen.get(seenKey(dest));
-      if (account === drops && held && !(held.asked > asked)) held.data.refreshFailed = true;
-      if (account === drops && isNews(dest, { asked })) card.set((c) => (c.a ? { ...c, failed: true } : c));
+      if (account !== drops || isOvertaken(dest, { asked })) throw err;
+      const held = seen.get(key);
+      if (held) held.data.refreshFailed = true;
+      if (drawnFor === key && isShown(dest)) card.set((c) => (c.a ? { ...c, failed: true } : c));
       throw err;
     }
+  }
+
+  function chose(dest) {
+    if (isShown(dest)) return refresh();
+    listNeeds = 'day';
   }
 
   return {
@@ -440,12 +473,15 @@ export function keepNow({ ask, place, clock, page, on }) {
     },
     choose,
     aim(dest) {
+      leaves(dest);
       to.set(dest);
       drawSeen();
     },
     pressing: stopFollowing,
     took,
     readBack,
+    chose,
+    cardFor: (dest) => (isShown(dest) ? card.get().a : seen.get(seenKey(dest))?.data),
     async pressedElsewhere() {
       const dest = to.get();
       const shown = seen.get(seenKey(dest));
@@ -465,7 +501,9 @@ export function keepNow({ ask, place, clock, page, on }) {
       fetchedFor = null;
       stopFollowing();
       seen.clear();
-      pressAnswers.clear();
+      pressedFrom.clear();
+      drawnFor = seenKey(PLAN);
+      unanswered = null;
       lastPlan = null;
       to.set(PLAN);
       day.set(null);

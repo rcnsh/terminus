@@ -20,7 +20,9 @@ import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.ui.BusChoice
+import sh.rcn.terminus.ui.ComparisonPanel
 import sh.rcn.terminus.ui.Link
+import sh.rcn.terminus.ui.Offer
 import sh.rcn.terminus.ui.SavedTimes
 import sh.rcn.terminus.ui.eachSaved
 
@@ -432,5 +434,78 @@ class BusChoiceTest {
         asked.says(card(bus.to))
         assertNull(p.vm.choice.value)
         assertEquals(bus.to, compare.shown.to)
+    }
+
+    private fun offer() = Offer(p.vm.state.value.answer!!, compare, leave = null, busy = false)
+
+    @Test
+    fun theOpenSheetKeepsItsLastOfferUntilTheChoiceHasEnded() {
+        for (moment in listOf("saving", "checking", "refused")) {
+            val panel = ComparisonPanel(p.vm.choice)
+            panel.offers(offer())
+            panel.sheet.modal = true
+            val sent = taps(rows.first())
+            if (moment == "checking") sent.gets(lost)
+            if (moment == "refused") sent.gets(Reply(409, """{"error":"That bus has gone"}"""))
+            panel.gone()
+            assertEquals(moment, rows.size, panel.offer!!.compare.rows.size - 1)
+            assertTrue("$moment: nothing in it can be chosen", panel.offer!!.busy)
+            if (moment == "saving") sent.gets(Reply(409, """{"error":"That bus has gone"}"""))
+            if (moment == "checking") p.cards().single().says(card(null))
+            assertTrue(moment, p.vm.choice.value!!.lost)
+            assertTrue("$moment: the failure is said in the sheet", panel.over && panel.offer != null)
+            p.vm.forgetChoice()
+            panel.closed()
+            assertNull("$moment: closed, it goes", panel.offer)
+        }
+    }
+
+    @Test
+    fun aSheetWithNoChoiceOrAClosedOneGoesWithItsBuses() {
+        val panel = ComparisonPanel(p.vm.choice)
+        panel.offers(offer())
+        panel.sheet.modal = true
+        panel.gone()
+        assertNull(panel.offer)
+        panel.sheet.modal = false
+        panel.offers(offer())
+        taps(rows.first())
+        panel.gone()
+        assertNull(panel.offer)
+    }
+
+    @Test
+    fun freshBusesOpenTheSheetAgain() {
+        val panel = ComparisonPanel(p.vm.choice)
+        panel.offers(offer())
+        panel.sheet.modal = true
+        taps(rows.first())
+        panel.gone()
+        panel.offers(offer())
+        assertFalse(panel.over || panel.offer!!.busy)
+    }
+
+    @Test
+    fun aFavouriteThatFailsItsCheckLeavesNextAsItIs() {
+        val gym = Target.SavedPlace("gym")
+        for (fails in listOf(true, false)) {
+            p.vm.select(gym)
+            Net.settle()
+            p.cards().single().says(card(null))
+            val bus = rows.first()
+            taps(bus).gets(lost)
+            val check = p.cards().single()
+            p.vm.select(Target.Plan)
+            Net.settle()
+            val next = p.cards().single { it !== check }
+            if (fails) next.says(card(null)) else next.gets(lost)
+            val before = p.vm.state.value
+            if (fails) check.gets(lost) else check.says(card(bus.to))
+            val after = p.vm.state.value
+            assertEquals(listOf(before.error, before.fetchedAt), listOf(after.error, after.fetchedAt))
+            assertSame(before.answer, after.answer)
+            assertEquals(fails, after.answers[gym]!!.refreshFailed)
+            p.vm.forgetChoice()
+        }
     }
 }

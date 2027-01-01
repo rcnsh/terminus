@@ -1002,6 +1002,18 @@ private enum PairServer {
         }
     }
 
+    @Test func aRefusalIsSaidUnderACardWhoseOtherBusesHaveLeft() throws {
+        let a = try JSONDecoder().decode(NextAnswer.self, from: Data(try CardOrders.card("first", "old").utf8))
+        let list = try #require(a.card?.compare)
+        let left = try #require(list.rows.compactMap(\.leaveAt).max())
+        var choice = BusChoice(target: .plan, trip: try #require(list.trip), to: list.rows[0].to)
+        #expect(a.leftUnsaid(choice, at: left) == nil, "it is still being saved")
+        choice.state = .failed("That bus has gone.")
+        #expect(a.leftUnsaid(choice, at: left) == choice.said(over: list))
+        #expect(a.leftUnsaid(choice, at: left.addingTimeInterval(-1)) == nil, "the button says it")
+        #expect(a.leftUnsaid(BusChoice(target: .plan, trip: "place:home", to: nil, state: .failed(nil)), at: left) == nil)
+    }
+
     @Test func aChoiceThatFailsLateSaysNothingOnNext() async throws {
         try await signedInWatch { model in
             PairServer.hold(step)
@@ -1044,23 +1056,27 @@ extension PairServer {
 @MainActor private final class WatchCards: OrderedCards {
     private var model: WatchModel
     private let view: WatchModel.View
+    private var away: WatchModel.View { view == .plan ? .place(key: "home", label: "Home") : .plan }
+    private var loads: [Task<Void, Never>] = []
 
     init(_ model: WatchModel, on view: WatchModel.View) { (self.model, self.view) = (model, view) }
 
     let asksAgain = false
     var hasLanded: Bool { PairServer.hasLanded }
-    private var trip: String { view == .plan ? "class" : "place:home" }
 
     var card: NextAnswer? { model.answer }
-    var choice: BusChoice? { model.choice }
+    var choice: BusChoice? { model.choice?.target == model.view.target ? model.choice : nil }
+    var failure: String? { model.error }
     var isOpen: Bool { !model.signalling && model.savedTimes == nil && model.choice?.isSending != true }
 
-    private func ask(_ name: String) -> String { name == "save" || name == "second" ? step : view == .plan ? next : favourite }
+    private func ask(_ name: String) -> String {
+        name == "save" || name == "second" ? step : (view == .plan) == (name == "there") ? favourite : next
+    }
 
     func waiting(_ name: String) -> [UUID] { PairServer.requests(ask(name)) }
 
-    func begin() async throws {
-        let left = waiting("save") + waiting("again")
+    func begin(leaving: Bool) async throws {
+        let left = waiting("save") + waiting("again") + waiting("there")
         for request in left { PairServer.answer(request, 0, "") }
         if !left.isEmpty { _ = await CardOrders.until { Api.inFlight.withLock { $0 } == 0 } }
         Kept.forget()
@@ -1068,6 +1084,7 @@ extension PairServer {
         model.choose(view)
         PairServer.hold(step)
         PairServer.hold(ask("first"))
+        PairServer.hold(ask("there"))
         let load = try await press("first")
         _ = await CardOrders.until { !waiting("first").isEmpty }
         try answer("first", try #require(waiting("first").first), "old")
@@ -1077,7 +1094,14 @@ extension PairServer {
     func press(_ name: String) async throws -> Task<Void, Never>? {
         guard name == "save" || name == "second" else {
             WidgetStore.answerAt = Date(timeIntervalSinceNow: -60)
-            return Task { [model] in await model.load() }
+            if name == "there" || name == "back" {
+                for load in loads { load.cancel() }
+                loads = []
+                model.choose(name == "there" ? away : view)
+            }
+            let load = Task { [model] in await model.load() }
+            loads.append(load)
+            return load
         }
         let list = try #require(model.answer?.card?.compare)
         model.choose(list.rows[name == "save" ? 0 : 2].to, trip: try #require(list.trip))
@@ -1085,17 +1109,22 @@ extension PairServer {
     }
 
     func answer(_ name: String, _ request: UUID, _ how: String) throws {
-        let body = how == "refused" ? #"{"error":"no"}"# : try CardOrders.card(name, how, trip: trip)
+        let body =
+            how == "refused"
+            ? #"{"error":"no"}"#
+            : try CardOrders.card(name, how, trip: ask(name) == favourite || (view != .plan && ask(name) == step) ? "place:home" : "class")
         PairServer.answer(request, ["refused": 409, "lost": 0, "fails": 0][how] ?? 200, body)
     }
 }
 
 @MainActor extension WatchTests {
+    private func finishesAway(_ order: [String]) -> Bool { order.starts(with: ["refresh asked", "there asked"]) { $0.hasPrefix($1) } }
+
     @Test(arguments: [WatchModel.View.plan, .place(key: "home", label: "Home")])
     func everyCardIsPlacedByWhenItWasAskedFor(on view: WatchModel.View) async throws {
         try await signedInWatch { model in
             defer { Kept.forget() }
-            let orders = try CardOrders.all().filter { !$0.contains { $0.hasPrefix("button") } }
+            let orders = try CardOrders.all().filter { !$0.contains { $0.hasPrefix("button") } && (view != .plan || !finishesAway($0)) }
             let wrong = try await CardOrders.wrong(on: WatchCards(model, on: view), in: orders)
             #expect(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
         }

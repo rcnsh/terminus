@@ -701,7 +701,7 @@ final class AppModel {
                 t, lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: place?.acc, search: options)
             if gen == session { checkToken() }
             guard isNews(), cards.takes(asked, on: t) else {
-                if gen == session, !Task.isCancelled, cards.asksAgain(afterDropping: asked, on: t) { askAgain() }
+                if gen == session, !Task.isCancelled, cards.asksAgain(afterDropping: asked, on: t) { askAgain(t) }
                 return
             }
             if t == .plan {
@@ -718,7 +718,7 @@ final class AppModel {
             places = a.places
             answeredAt[key(t)] = Date()
             fetchedAt = Date()
-            error = nil
+            say(nil, on: t)
             updateRequired = false
             link = link.fresh
             hear(a, on: t, asked: asked)
@@ -757,10 +757,10 @@ final class AppModel {
             case let e as ApiError where e.updateRequired:
                 updateRequired = true
                 self.error = nil
-            case let e as ApiError: self.error = e.message
-            case is DecodingError: self.error = L("Unexpected response from terminus")
+            case let e as ApiError: say(e.message, on: t)
+            case is DecodingError: say(L("Unexpected response from terminus"), on: t)
             case let e as URLError where e.code == .cancelled: return
-            default: self.error = L("Offline")
+            default: say(L("Offline"), on: t)
             }
             answers[t]?.refreshFailed = true
             if t == .plan {
@@ -948,7 +948,10 @@ final class AppModel {
 
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
 
+    private func say(_ message: String?, on t: Target) { if t == target { error = message } }
+
     private func showOther(_ a: NextAnswer, for t: Target) {
+        say(nil, on: t)
         answers[t] = a
         places = a.places
         fetchedAt = Date()
@@ -964,16 +967,15 @@ final class AppModel {
             let a = try await Api(token: token, fast: true).next(
                 t, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc, search: options)
             guard isNews(), cards.takes(asked, on: t) else {
-                if gen == session, cards.asksAgain(afterDropping: asked, on: t) { askAgain() }
+                if gen == session, cards.asksAgain(afterDropping: asked, on: t) { askAgain(t) }
                 return nil
             }
             if t == .plan { showPlan(a, at: asked, asked: asked) } else { showOther(a, for: t) }
-            error = nil
             link = link.fresh
             return a
         } catch {
             guard isNews(), (error as? ApiError)?.status != 401 else { throw error }
-            self.error = failureMessage(error, otherwise: L("Offline"))
+            say(failureMessage(error, otherwise: L("Offline")), on: t)
             answers[t]?.refreshFailed = true
             if t == .plan {
                 WidgetStore.failed(check)
@@ -1084,12 +1086,12 @@ final class AppModel {
     func takesPlan(save asked: CardOrder.Place, choosing one: BusChoice? = nil) -> CardOrder.Place? {
         let save = cards.takes(save: asked, on: .plan)
         let isReadBack = save.place == nil && one?.isShown(on: plan) == false
-        if save.asksAgain, !isReadBack { askAgain() }
+        if save.asksAgain, !isReadBack { askAgain(.plan) }
         return save.place
     }
 
-    private func askAgain() {
-        guard onScreen, !inSetup else { return }
+    private func askAgain(_ t: Target) {
+        guard t == target, onScreen, !inSetup else { return }
         Task { await load(restart: true, waiting: false) }
     }
 
@@ -1101,7 +1103,7 @@ final class AppModel {
     }
 
     func showPlan(_ a: NextAnswer, at place: CardOrder.Place, asked: CardOrder.Place) {
-        if target == .plan { error = nil }
+        say(nil, on: .plan)
         (cardFrom, dayWaiting) = (nil, nil)
         answers[.plan] = a
         places = a.places

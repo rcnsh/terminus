@@ -277,6 +277,7 @@ final class WatchModel {
             plan = WidgetStore.plan()?.0
             WatchPlan.redraw()
         }
+        answered(on: target)
         return true
     }
 
@@ -285,15 +286,21 @@ final class WatchModel {
         if case .place(let key) = target {
             guard cards.takes(asked, on: target) else { return false }
             placeAnswers[key] = a
+            answered(on: target)
             hear(a, on: target, asked: asked)
             return true
         } else {
             let isKept = WidgetStore.keep(a, asked: asked)
             showKept()
-            if isKept { WatchPlan.redraw() }
+            if isKept {
+                answered(on: target)
+                WatchPlan.redraw()
+            }
             return isKept
         }
     }
+
+    private func answered(on target: Target) { if view.target == target { error = nil } }
 
     private func couldNotCheck(_ target: Target, _ e: Error, _ check: WidgetStore.Check) {
         guard (e as? ApiError)?.status != 401 else { return }

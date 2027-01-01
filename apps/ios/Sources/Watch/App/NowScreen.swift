@@ -238,6 +238,8 @@ struct CardGround: View {
     @ViewBuilder private func comparison(_ a: NextAnswer) -> some View {
         if let list = a.card?.compare?.open(at: now) {
             CompareButton(compare: list, busy: model.signalling, choice: model.choice) { compare(a.comparisonKey) }.id("compare")
+        } else if let lost = a.leftUnsaid(model.choice, at: now) {
+            ChoiceNote(text: lost).id("compare")
         }
     }
 

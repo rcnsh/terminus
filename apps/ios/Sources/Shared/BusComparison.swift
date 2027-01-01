@@ -136,6 +136,10 @@ struct Compare: Decodable, Hashable, Sendable {
 }
 
 extension NextAnswer {
+    func leftUnsaid(_ choice: BusChoice?, at now: Date) -> String? {
+        guard let choice, choice.isLost, choice.trip == comparisonKey, card?.compare?.open(at: now) == nil else { return nil }
+        return choice.said(over: card?.compare)
+    }
     var comparisonKey: String { card?.compare?.trip ?? dest?.label ?? "" }
     var choseBus: Bool { card?.compare?.rows.contains { $0.selected && !$0.recommended } ?? false }
 }

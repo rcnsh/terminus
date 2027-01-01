@@ -313,10 +313,11 @@ test('the account page marks a kept card as saved times', async (t) => {
   assert.equal(page.isLocked(), false);
 });
 
+const LEAVES = ORDERS.flat().find((x) => x.startsWith('there asked'));
 const isBlank = (line) => /^(refresh|newer|again) fails/.test(line);
 const WITH_SKIP = { ...GOLDEN, card: { ...GOLDEN.card, actions: [{ id: 'skipped', label: 'Not going', trip: 'a' }] } };
 
-for (const order of ORDERS.filter((o) => !o.some(isBlank)))
+for (const order of ORDERS.filter((o) => !o.some(isBlank) && !o.includes(LEAVES)))
   test(`account cards in order: ${nameOf(order)}`, async (t) => {
     const page = await comparing(t);
     await page.again(compared(WITH_SKIP, 'first', 'old'));
@@ -338,6 +339,7 @@ for (const order of ORDERS.filter((o) => !o.some(isBlank)))
       async answer(one, name, how) {
         if (how === 'refused') one.answer({ error: 'That bus has gone' }, 409);
         else if (how === 'lost' || how === 'fails') one.fails();
+        else if (how === 'kept') one.answer(compared(WITH_SKIP, 'first', 'old'), 200, KEPT);
         else one.answer(compared(WITH_SKIP, name, how));
         await settle();
       },

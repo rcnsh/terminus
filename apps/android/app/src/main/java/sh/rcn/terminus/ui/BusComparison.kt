@@ -76,12 +76,33 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
 
-private data class Offer(val answer: NextAnswer, val compare: Compare, val leave: String?, val busy: Boolean)
+internal data class Offer(val answer: NextAnswer, val compare: Compare, val leave: String?, val busy: Boolean)
 
-private class ComparisonPanel(val choice: StateFlow<BusChoice?>) {
+internal class ComparisonPanel(val choice: StateFlow<BusChoice?>) {
     val sheet = WarmSheetState()
     var offer by mutableStateOf<Offer?>(null)
+        private set
+
+    var over by mutableStateOf(false)
+        private set
+
     var told: BusChoice? = null
+
+    fun offers(next: Offer) {
+        offer = next
+        over = false
+    }
+
+    fun gone() {
+        val last = offer ?: return
+        over = sheet.modal && choice.value?.trip == last.compare.trip
+        offer = last.copy(busy = true).takeIf { over }
+    }
+
+    fun closed() {
+        if (over) offer = null
+        over = false
+    }
 }
 
 private val LocalComparison = staticCompositionLocalOf<ComparisonPanel> { error("Missing comparison host") }
@@ -94,7 +115,11 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
     val state by vm.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalComparison provides panel) { BehindSheet(panel.sheet, active, content) }
     LaunchedEffect(panel) { panel.choice.eachSaved { panel.sheet.close() } }
-    WhenClosed(panel.sheet.modal, vm::forgetChoice)
+    LaunchedEffect(panel.over, choice) { if (panel.over && choice == null) panel.sheet.close() }
+    WhenClosed(panel.sheet.modal) {
+        vm.forgetChoice()
+        panel.closed()
+    }
     if (active)
         panel.offer?.let { offer ->
             key(generation, offer.compare.trip, offer.answer.destLabel, offer.answer.classAtMs) {
@@ -159,11 +184,11 @@ internal fun BusComparison(answer: NextAnswer, busy: Boolean, turn: Int = 0) {
     }
     val compare = given.open(now) ?: return
     val panel = LocalComparison.current
-    DisposableEffect(panel) { onDispose { panel.offer = null } }
+    DisposableEffect(panel) { onDispose(panel::gone) }
     val choice by panel.choice.collectAsStateWithLifecycle()
     val mine = choice?.takeIf { it.trip == compare.trip }
     val leave = compare.shown.journey.leave?.takeIf { answer.leaveAtMs == null || now < answer.leaveAtMs }
-    SideEffect { panel.offer = Offer(answer, compare, leave, busy) }
+    SideEffect { panel.offers(Offer(answer, compare, leave, busy)) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.nowPart(turn).padding(top = 10.dp)) {
         HorizontalDivider()

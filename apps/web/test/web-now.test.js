@@ -669,7 +669,7 @@ test('offline with nothing kept, it says nothing has been saved', async () => {
   await at.day()[0].fails();
   await at.next()[0].fails();
   assert.match(at.now.banner.get(), /nothing has been saved yet/);
-  assert.equal(at.card().loading, true);
+  assert.deepEqual([at.card().loading, at.card().text], [undefined, 'No answer yet']);
 });
 
 for (const online of [true, false])
@@ -703,7 +703,8 @@ for (const online of [true, false])
     await at.day()[0].answer(DAY, kept());
     await at.next()[0].answer(CARD, kept());
     assert.deepEqual([at.title(), at.now.day.get()], [null, null]);
-    assert.equal(at.card().loading, online ? true : undefined);
+    assert.equal(at.card().loading, undefined);
+    assert.equal(at.card().text, online ? 'No answer yet' : 'The last update saved here is from another day.');
     assert.equal(at.card().isFromAnotherDay, online ? undefined : true);
     assert.equal(at.now.banner.get(), online ? COULD_NOT : "You're offline. This will update when you're back online.");
     await pass(8_000);
@@ -841,6 +842,120 @@ test('the answer to a press is shown at once, and a kept copy from before the pr
   await turns(20);
   await at.next()[2].answer(titled('Fresh'));
   assert.equal(at.title(), 'Fresh');
+});
+
+const confirmed = (title) => ({ ...titled(title), asOf: new Date(NINE).toISOString() });
+
+test('a kept copy from before a choice was read back leaves the confirmed card up, as saved times', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  const read = at.now.readBack(PLAN);
+  await turns(20);
+  await at.next()[1].answer(confirmed('Confirmed'));
+  assert.equal((await read).card.title, 'Confirmed');
+  setNow(NINE + minutes(1));
+  at.now.refresh();
+  await turns(20);
+  await at.next()[2].answer(titled('Before the choice'), kept(NINE - 1_000));
+  await at.day()[1].answer(DAY);
+  assert.equal(at.title(), 'Confirmed');
+  assert.deepEqual([at.card().failed, at.card().a.refreshFailed], [true, true]);
+  assert.equal(at.now.banner.get(), 'Slow connection. Showing the update from 09:00.');
+  assert.equal(at.now.updated.get(), 'Updated 09:00');
+});
+
+test('a refresh that fails after a newer read-back leaves its card fresh', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.refresh();
+  await turns(20);
+  const read = at.now.readBack(PLAN);
+  await turns(20);
+  await at.next()[2].answer(confirmed('Confirmed'));
+  await read;
+  await at.next()[1].fails();
+  await at.day()[1].fails();
+  assert.deepEqual([at.title(), at.card().failed, at.now.banner.get()], ['Confirmed', false, null]);
+});
+
+for (const ends of ['answers', 'fails'])
+  test(`checking a choice for the destination before leaves the refresh of the one on screen alone, and it ${ends}`, async () => {
+    const at = await opened({ known: fix(HERE) });
+    await settled(at);
+    Object.assign(at, { known: null, coming: true });
+    at.now.choose(KR);
+    await turns(20);
+    const read = at.now.readBack(PLAN);
+    await turns(20);
+    assert.equal(at.now.finding.get(), true, 'the place is still being found');
+    await at.next()[2].answer(confirmed('Confirmed'));
+    assert.equal((await read).card.title, 'Confirmed');
+    assert.deepEqual([at.title(), at.card().loading], [null, true]);
+    if (ends === 'answers') {
+      await at.next()[1].answer(titled('KR'));
+      assert.equal(at.title(), 'KR');
+      await at.arrives(fix(HERE));
+      assert.equal(latOf(at.next()[3]), HERE, 'and the new place is asked from');
+      await at.next()[3].answer(titled('KR from here'));
+      assert.equal(at.title(), 'KR from here');
+    } else {
+      await at.noFix();
+      await at.next()[1].fails();
+      await at.day()[1].fails();
+      assert.deepEqual([at.card().loading, at.card().text, at.now.banner.get()], [undefined, 'No answer yet', COULD_NOT]);
+    }
+    at.now.choose(PLAN);
+    assert.equal(at.title(), 'Confirmed', 'what was read back is there on return');
+  });
+
+test('a check that fails for the destination before marks that one only', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose(KR);
+  await turns(20);
+  await at.next()[1].answer(titled('KR'));
+  const read = at.now.readBack(PLAN).catch((err) => err.message);
+  await turns(20);
+  await at.next()[2].fails();
+  assert.equal(await read, 'offline');
+  assert.deepEqual([at.title(), at.card().failed, at.now.banner.get()], ['KR', false, null]);
+  at.now.choose(PLAN);
+  assert.equal(at.card().a.refreshFailed, true);
+});
+
+test('leaving a destination that failed takes its warning along, and the next one never waits for good', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.refresh();
+  await turns(20);
+  await at.next()[1].fails();
+  await at.day()[1].fails();
+  assert.equal(at.now.banner.get(), COULD_NOT);
+  const gate = at.holdKept();
+  at.now.choose(KR);
+  assert.equal(at.now.banner.get(), null);
+  await turns(20);
+  await at.next()[2].fails();
+  await at.day()[2].fails();
+  gate.release();
+  await turns(20);
+  assert.deepEqual([at.title(), at.card().loading, at.card().text], [null, undefined, 'No answer yet'], 'the saved copy was read last');
+});
+
+test('a choice made before leaving asks for nothing more elsewhere, and the list goes with the next half minute', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose(KR);
+  await turns(20);
+  await at.next()[1].answer(titled('KR'));
+  await at.day()[1].answer(DAY);
+  const before = at.asks();
+  at.now.chose(PLAN);
+  await turns(20);
+  assert.deepEqual(at.asks(), before);
+  at.now.tick();
+  await turns(20);
+  assert.deepEqual(at.asks(), [before[0] + 1, before[1] + 1]);
 });
 
 test('a kept card for a trip taken off today is not put back: the list, or a line saying so, stands in', async () => {

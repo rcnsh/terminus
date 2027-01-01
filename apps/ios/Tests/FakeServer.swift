@@ -27,6 +27,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var failing: [String: URLError.Code] = [:]
         var refused: Set<String> = []
         var waiting: [FakeServer] = []
+        var leftBehind: [FakeServer] = []
         var open = 0
     }
 
@@ -37,7 +38,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     @MainActor static func start(_ replies: [String: Reply] = [:]) {
         AppModel.pollGap = 3_600
         Push.unregister = {}
-        state.withLock { $0 = State(replies: replies) }
+        state.withLock { $0 = State(replies: replies, leftBehind: $0.leftBehind + $0.waiting, open: $0.open) }
         guard real == nil else { return }
         real = Api.session
         let c = URLSessionConfiguration.ephemeral
@@ -113,9 +114,12 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     @MainActor static func quiet(for s: TimeInterval = 0, turns: Int = 10) async {
         var last = asked.count
         var (since, idleTurns) = (Date(), 0)
+        let end = Date().addingTimeInterval(30)
         while idleTurns < turns || Date().timeIntervalSince(since) < s {
+            guard Date() < end else { return XCTFail("never quiet") }
             try? await Task.sleep(for: .milliseconds(10))
-            let (now, answering) = state.withLock { ($0.asked.count, $0.open - $0.waiting.count) }
+            let sent = Api.inFlight.withLock { $0 }
+            let (now, answering) = state.withLock { ($0.asked.count, max($0.open, sent) - $0.waiting.count - $0.leftBehind.count) }
             idleTurns += 1
             if now != last || answering > 0 {
                 last = now
@@ -166,6 +170,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         Self.state.withLock { s in
             s.open -= 1
             s.waiting.removeAll { $0 === self }
+            s.leftBehind.removeAll { $0 === self }
         }
     }
 

@@ -6,7 +6,8 @@ extension NextAnswer {
 }
 
 struct AnswerDetail: View {
-    @State private var comparing: String?
+    @State var comparing: String?
+    @State private var last: Offered?
     let answer: NextAnswer?
     let now: Date
     var busy = false
@@ -18,6 +19,21 @@ struct AnswerDetail: View {
     var saved: SavedTimes? = nil
     var onChoose: (StepTarget?, String) -> Void = { _, _ in }
     var onForget: () -> Void = {}
+
+    private struct Offered: Equatable {
+        let to: String?
+        let compare: Compare
+    }
+
+    private var offered: Offered? {
+        guard !old, let a = answer, !a.isFree, let compare = a.card?.compare?.open(at: now) else { return nil }
+        return Offered(to: a.dest?.label, compare: compare)
+    }
+
+    private var held: Offered? {
+        guard let choice, let last, last.compare.trip == choice.trip, last.to == answer?.dest?.label else { return nil }
+        return last
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -54,16 +70,17 @@ struct AnswerDetail: View {
                     Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.detail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
                 }
-                if !old, !a.isFree, let compare = a.card?.compare?.open(at: now) {
-                    let expanded = comparing == a.comparisonKey
+                if let compare = (offered ?? held)?.compare {
+                    let key = compare.trip ?? a.comparisonKey
+                    let expanded = comparing == key
                     let mine = choice?.trip == compare.trip ? choice : nil
                     CompareButton(compare: compare, busy: busy, choice: mine, expanded: expanded) {
-                        comparing = expanded ? nil : a.comparisonKey
+                        comparing = expanded ? nil : key
                         if expanded { onForget() }
                     }
                     if expanded {
                         if let saved { SavedTimesNote(saved: saved, compare: compare, choice: mine) }
-                        BusRows(compare: compare, now: now, busy: busy, choice: mine, saved: saved) { to in
+                        BusRows(compare: compare, now: now, busy: busy || offered == nil, choice: mine, saved: saved) { to in
                             if let trip = compare.trip { onChoose(to, trip) }
                         }
                     }
@@ -113,6 +130,7 @@ struct AnswerDetail: View {
         }
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
         .card()
+        .onChange(of: offered, initial: true) { if let offered { last = offered } }
     }
 
     nonisolated static func alerts(_ a: NextAnswer, old: Bool) -> (notice: String?, warning: String?) {

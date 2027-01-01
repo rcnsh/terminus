@@ -202,7 +202,7 @@ const wire = keepLink();
 const choice = keepChoice({
   send: sendChoice,
   readBack: () => current.readBack(choiceFor),
-  shown: () => card.get().a,
+  shown: () => current.cardFor(choiceFor),
   stamp,
 });
 const picks = { ...choice, link: wire.link };
@@ -835,7 +835,7 @@ async function sendChoice(one) {
   if (!isAccountNow(account)) throw movedOn({ isOtherAccount: true });
   const isDrawn = !isAdjusted(dest) && current.took(dest, { data, from, owner: accountNamed() });
   if (isDrawn) wire.fresh();
-  if (isDrawn || choice.isShown(one)) refresh();
+  if (isDrawn || choice.isShown(one)) current.chose(dest);
   return isDrawn ? data : null;
 }
 

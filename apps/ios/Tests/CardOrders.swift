@@ -9,7 +9,7 @@ import Foundation
 @MainActor protocol OrderedCards: AnyObject {
     associatedtype Request: Hashable
 
-    func begin() async throws
+    func begin(leaving: Bool) async throws
     func press(_ name: String) async throws -> Task<Void, Never>?
     func waiting(_ name: String) -> [Request]
     func answer(_ name: String, _ request: Request, _ how: String) throws
@@ -18,6 +18,7 @@ import Foundation
     var card: NextAnswer? { get }
     var choice: BusChoice? { get }
     var isOpen: Bool { get }
+    var failure: String? { get }
 }
 
 enum CardOrders {
@@ -29,13 +30,40 @@ enum CardOrders {
         return dir.appendingPathComponent("fixtures")
     }()
 
+    static let here = "4:600:UTOWN"
+
     static func all() throws -> [[String]] {
         try JSONDecoder().decode([[String]].self, from: Data(contentsOf: fixtures.appendingPathComponent("card-orders.json")))
+            .filter { !$0.contains { $0.contains(" kept:") } }
     }
 
+    static func trips() throws -> [[String]] { try all().filter(leaves) }
+
+    private static func leaves(_ order: [String]) -> Bool { order.contains { $0.hasPrefix("there asked") } }
+
+    private static let shift: TimeInterval = {
+        let asOf = ISO8601DateFormatter().date(from: "2026-08-27T01:00:00Z")!
+        return (Date().timeIntervalSince(asOf) / 60).rounded() * 60
+    }()
+
+    private static func toNow(_ any: Any) -> Any {
+        switch any {
+        case let list as [Any]: return list.map(toNow)
+        case let fields as [String: Any]: return fields.mapValues(toNow)
+        case let text as String:
+            guard text.hasPrefix("2026-08-"), let at = parseISODate(text) else { return text }
+            return ISO8601DateFormatter().string(from: at.addingTimeInterval(shift))
+        default: return any
+        }
+    }
+
+    private static let answer: Data = {
+        let data = try! Data(contentsOf: fixtures.appendingPathComponent("answers/class-bus.json"))
+        return try! JSONSerialization.data(withJSONObject: toNow(try! JSONSerialization.jsonObject(with: data)))
+    }()
+
     static func card(_ name: String, _ how: String, trip: String? = nil) throws -> String {
-        let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/class-bus.json"))
-        var o = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        var o = try JSONSerialization.jsonObject(with: answer) as! [String: Any]
         var card = o["card"] as! [String: Any]
         var compare = card["compare"] as! [String: Any]
         var rows = compare["rows"] as! [[String: Any]]
@@ -63,7 +91,9 @@ enum CardOrders {
 
         @MainActor init(_ client: some OrderedCards) {
             let label = client.card?.dest?.label ?? ""
-            shown = label.split(separator: "]").first?.split(separator: "[").last.map(String.init) ?? "nothing"
+            let name = label.split(separator: "]").first?.split(separator: "[").last.map(String.init)
+            let blank = client.failure == nil ? "checking" : "nothing"
+            shown = name.flatMap { $0 == "before" ? nil : $0 } ?? blank
             said =
                 switch client.choice?.state {
                 case nil: "saved"
@@ -72,7 +102,7 @@ enum CardOrders {
                 case .unsure: "unsure"
                 case .failed(let why): why == nil ? "failed" : "refused"
                 }
-            isOpen = client.isOpen
+            isOpen = client.isOpen && shown != blank && client.failure == nil
             row = client.card?.card?.compare?.rows.firstIndex(where: \.selected)
         }
 
@@ -83,6 +113,7 @@ enum CardOrders {
         private var asked = ["first": 0]
         private var tapped: Int?
         private var last: Read
+        private var isAway = false
         private(set) var faults: [String] = []
 
         init(_ first: Read) { last = first }
@@ -92,7 +123,13 @@ enum CardOrders {
             if let row = ["save": 0, "second": 2][name] { tapped = row }
         }
 
+        mutating func goes(to now: Read, elsewhere: Bool) { (last, isAway) = (now, elsewhere) }
+
         mutating func reads(_ now: Read, after event: String) {
+            guard !isAway else {
+                last = now
+                return
+            }
             func fault(_ what: String) { faults.append("\(what) after \(event)") }
             if ["failed", "refused"].contains(now.said), now.row == tapped { fault("NOT CHANGED OVER ITS OWN BUS") }
             if ["saving", "checking", "unsure"].contains(last.said), now.said == "saved", now.row != tapped {
@@ -116,6 +153,11 @@ enum CardOrders {
         for order in orders {
             let name = order.map { $0.prefix { $0 != ":" } }.joined(separator: ", ")
             let patience = Duration.seconds(wrong.isEmpty ? 30 : 1)
+            try await client.begin(leaving: leaves(order))
+            guard await until(within: patience, { Read(client).line == "first, saved, open" }) else {
+                wrong.append("\(name) | starts as \(Read(client).line), so no more were tried")
+                break
+            }
             wrong += try await run(order, on: client, patience: patience).map { "\(name) | \($0)" }
         }
         return wrong
@@ -135,10 +177,6 @@ enum CardOrders {
     @MainActor private static func run<Client: OrderedCards>(
         _ order: [String], on client: Client, patience: Duration
     ) async throws -> [String] {
-        try await client.begin()
-        guard await until(within: patience, { Read(client).line == "first, saved, open" }) else {
-            return ["starts as \(Read(client).line)"]
-        }
         var loads: [String: Task<Void, Never>] = [:]
         var out: [String: Client.Request] = [:]
         var rider = Rider(Read(client))
@@ -164,6 +202,10 @@ enum CardOrders {
                     off = off ?? "\(event[0]) cannot be pressed on \(Read(client).line)"
                 }
                 if await !next(event[0]) { off = off ?? "\(event[0]) was not sent" }
+                guard parts.count > 1 else { continue }
+                last = parts[1]
+                if off == nil, await !until(within: patience, { Read(client).line == last }) { off = "\(line) => \(Read(client).line)" }
+                rider.goes(to: Read(client), elsewhere: event[0] == "there")
                 continue
             }
             if event[0] == "again" {
@@ -179,7 +221,7 @@ enum CardOrders {
             try await lands(event[0])
             if off == nil, await !until(within: patience, { Read(client).line == last }) { off = "\(line) => \(Read(client).line)" }
             rider.reads(Read(client), after: parts[0])
-            let isCheckSent = last.contains("checking") && (event[1] == "lost" || ["save", "second"].contains(event[0]))
+            let isCheckSent = event[1] == "lost" || (["save", "second"].contains(event[0]) && last.contains(", checking,"))
             if isCheckSent, await !next(order.contains("second asked") && event[0] == "second" ? "recheck" : "check") {
                 off = off ?? "was not read back"
             }

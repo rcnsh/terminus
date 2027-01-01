@@ -626,3 +626,83 @@ test('the words are in Chinese too', async () => {
   await goOffline();
   assert.equal(saved(), '离线 · 已保存的时间现在不能更换班次。当前选择的是 R2（~09:42）。');
 });
+
+const LAST = LIST.rows.filter((r) => !r.selected).reduce((x, y) => (Date.parse(x.leaveAt) > Date.parse(y.leaveAt) ? x : y));
+const LAST_LEAVES = Date.parse(LAST.leaveAt);
+const staleAt = (ms) => ({ ...CARD, card: { ...CARD.card, staleAt: new Date(ms).toISOString() } });
+const LATE = staleAt(LAST_LEAVES + 600_000);
+const justBefore = async (card) => {
+  setNow(LAST_LEAVES - 2_000);
+  const app = await comparing(card);
+  await tap(rowFor(LAST));
+  return app;
+};
+const bothShut = () => assert.deepEqual([rows().length, isLocked()], [2, true]);
+const GONE = [{ error: 'That bus has gone' }, { status: 409 }];
+
+for (const when of ['saving', 'checking'])
+  test(`the last bus leaving while a choice is ${when} leaves the open list up, closed to taps, until the choice has ended`, async () => {
+    const app = await justBefore(LATE);
+    if (when === 'checking') await steps(app)[0].fails();
+    await pass(3_000);
+    bothShut();
+    assert.match(rowFor(LAST).textContent, when === 'saving' ? /Saving…/ : /Checking…/);
+    if (when === 'saving') await steps(app)[0].answer(...GONE);
+    else await app.next().at(-1).answer(LATE);
+    assert.match(note(), when === 'saving' ? /^That bus has gone/ : /^Couldn't change buses/);
+    bothShut();
+    await tap(rowFor(LAST));
+    assert.equal(steps(app).length, 1);
+    await tap(opener());
+    assert.ok(!opener(), 'closed, it goes with its buses');
+  });
+
+test('the last bus leaving while a choice is saving says a refusal even with the list closed', async () => {
+  const app = await justBefore(LATE);
+  await tap(opener());
+  await pass(3_000);
+  await steps(app)[0].answer(...GONE);
+  assert.match(toastSaid(), /^That bus has gone/);
+});
+
+test('the last bus leaving under a failure leaves the list and its words up until the list is closed', async () => {
+  const app = await justBefore(LATE);
+  await steps(app)[0].answer(...GONE);
+  await pass(3_000);
+  assert.match(note(), /^That bus has gone/);
+  bothShut();
+  await tap(opener());
+  assert.ok(!opener());
+});
+
+test('a choice saved after the last bus has left shows as saved, with the way back', async () => {
+  const app = await justBefore(LATE);
+  await pass(3_000);
+  await steps(app)[0].answer({ ...LATE, card: { ...following(LAST).card, staleAt: LATE.card.staleAt } });
+  assert.match(pressed().textContent, new RegExp(LAST.journey.bus.board));
+  assert.equal(note(), null);
+  assert.equal(isLocked(), false);
+});
+
+test('a refresh without a list keeps the one a choice is being sent from', async () => {
+  const app = await justBefore(LATE);
+  await refreshed();
+  await app
+    .next()
+    .at(-1)
+    .answer({ ...LATE, card: { ...LATE.card, compare: undefined } });
+  bothShut();
+  await steps(app)[0].answer(...GONE);
+  assert.match(note(), /^That bus has gone/);
+});
+
+test('a card that goes old while a failure is shown keeps the failure up', async () => {
+  const app = await justBefore(staleAt(LAST_LEAVES - 1_000));
+  await steps(app)[0].answer(...GONE);
+  await pass(3_000);
+  assert.match(cardText(), /Updating times…|These times are old/);
+  assert.match(note(), /^That bus has gone/);
+  bothShut();
+  await tap(opener());
+  assert.equal(note(), null);
+});

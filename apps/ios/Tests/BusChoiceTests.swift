@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Terminus
@@ -308,6 +309,7 @@ import XCTest
                 XCTAssertNil(app.savedTimes, why)
                 XCTAssertFalse(FakeServer.asked(with: token).contains(FakeServer.next), why)
                 FakeServer.fail(step, nil)
+                if !app.paired { XCTAssertNil(app.plan, why) }
                 guard name == "pairing" || name == "sign-in" else { continue }
                 await FakeServer.until("the next account's list") { self.list != nil }
                 XCTAssertNil(list?.chosen, why)
@@ -316,6 +318,88 @@ import XCTest
                 await settled()
                 XCTAssertEqual(selected, 0, why)
             }
+        }
+    }
+
+    func testQuietWaitsForARequestThatHasNotArrivedAndNotForOneThatIsHeld() async throws {
+        FakeServer.hold(step)
+        try tap(0)
+        await FakeServer.until("sent") { FakeServer.waiting(step) == 1 }
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.waiting(step), 1, "a held request is no reason to wait")
+        FakeServer.start(FakeServer.account)
+        let start = Date()
+        await FakeServer.quiet()
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5, "nor is one held before the server started again")
+        Api.inFlight.withLock { $0 += 1 }
+        var isQuiet = false
+        let quiet = Task {
+            await FakeServer.quiet()
+            isQuiet = true
+        }
+        await FakeServer.whileHeld()
+        XCTAssertFalse(isQuiet, "one request has not arrived yet")
+        Api.inFlight.withLock { $0 -= 1 }
+        await quiet.value
+    }
+
+    func testTheSheetKeepsItsLastBusesUntilTheChoiceHasEnded() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for isChosen in [true, false] {
+            let leaves = ServerClock.now.addingTimeInterval(3)
+            let on = Compared(try JSONDecoder().decode(NextAnswer.self, from: Data(try card(nil, leaving: leaves).utf8)))
+            let list = try XCTUnwrap(on.answer.card?.compare)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: ComparedView(on: on))
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            on.key = on.answer.comparisonKey
+            await FakeServer.until("the sheet is up") { window.rootViewController?.presentedViewController != nil }
+            XCTAssertLessThan(ServerClock.now, leaves)
+            if isChosen { on.choice = BusChoice(target: .plan, trip: try XCTUnwrap(list.trip), to: list.rows[0].to) }
+            await FakeServer.until("every bus has left") { list.open(at: ServerClock.now) == nil }
+            guard isChosen else {
+                await FakeServer.until("with nothing chosen it closes") { on.key == nil }
+                continue
+            }
+            for state in [BusChoice.State.saving, .checking(since: CardOrder.next()), .failed("That bus has gone.")] {
+                on.choice?.state = state
+                try await Task.sleep(for: .milliseconds(1_200))
+                XCTAssertNotNil(on.key, "\(state)")
+            }
+            on.choice = nil
+            await FakeServer.until("it closes with its choice") { on.key == nil }
+        }
+    }
+
+    private func card(_ chosen: Int?, leaving at: Date) throws -> String {
+        var o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try card(chosen).utf8)) as? [String: Any])
+        var card = try XCTUnwrap(o["card"] as? [String: Any])
+        var compare = try XCTUnwrap(card["compare"] as? [String: Any])
+        var rows = try XCTUnwrap(compare["rows"] as? [[String: Any]])
+        for i in rows.indices { rows[i]["leaveAt"] = at.ISO8601Format() }
+        compare["rows"] = rows
+        card["compare"] = compare
+        card["staleAt"] = at.addingTimeInterval(600).ISO8601Format()
+        o["card"] = card
+        return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
+    }
+}
+
+@MainActor @Observable private final class Compared {
+    let answer: NextAnswer
+    var key: String?
+    var choice: BusChoice?
+
+    init(_ answer: NextAnswer) { self.answer = answer }
+}
+
+private struct ComparedView: View {
+    @Bindable var on: Compared
+
+    var body: some View {
+        Color.clear.compareSheet($on.key) {
+            CompareSheet(key: $0, answer: on.answer, busy: on.choice?.isSending == true, choice: on.choice, saved: nil) { _, _ in }
         }
     }
 }

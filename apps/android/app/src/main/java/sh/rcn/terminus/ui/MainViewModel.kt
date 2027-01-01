@@ -180,6 +180,18 @@ data class UiState(
 
     fun refreshFailed(kept: NextAnswer) = if (answers[Target.Plan]?.copy(refreshFailed = true) == kept) refreshFailed(Target.Plan) else this
 
+    fun failed(at: Target, said: String?) = refreshFailed(at).let { if (at == target) it.copy(error = said) else it }
+
+    fun answered(at: Target, answer: NextAnswer, raw: String, fetchedAt: Long): UiState {
+        val shown = at == target
+        return copy(
+            answers = answers + (at to answer),
+            rawAnswers = rawAnswers + (at to raw),
+            fetchedAt = if (shown) fetchedAt else this.fetchedAt,
+            error = error.takeIf { !shown },
+        )
+    }
+
     fun choosing(next: Target) =
         copy(
             target = next,
@@ -810,7 +822,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val json = Api(token, fast = true, hour12 = hour12(ctx)).nextJson(one.target, place?.lat, place?.lon, place?.accM)
             if (!order.askTakes(one.target, ask)) {
-                if (order.asksAgain(one.target, ask)) askPlan(token)
+                if (order.asksAgain(one.target, ask)) askAgain(one.target, token)
                 return one.copy(state = BusChoice.State.Unsure(since))
             }
             val shown = if (one.target == Target.Plan) applyPlan(ctx, json, token, askedAtMs) else showOther(json, one.target)
@@ -823,7 +835,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (e is ApiError && rejected(e, token)) return null
             keepFailure(one.target, token, ask, askedAtMs)
             val said = if (e is ApiError) e.message else L.s(R.string.offline)
-            _state.update { if (order.isOld(one.target, ask)) it else it.refreshFailed(one.target).copy(error = said) }
+            _state.update { if (order.isOld(one.target, ask)) it else it.failed(one.target, said) }
             return one.copy(state = BusChoice.State.Unsure(since))
         }
     }
@@ -851,14 +863,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val answer = NextAnswer.parse(json)
         answeredAt[target] = now
-        _state.update {
-            it.copy(
-                answers = it.answers + (target to answer),
-                rawAnswers = it.rawAnswers + (target to json.toString()),
-                fetchedAt = now,
-                error = null,
-            )
-        }
+        _state.update { it.answered(target, answer, json.toString(), now) }
         return answer
     }
 
@@ -880,7 +885,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val plan = target == Target.Plan
         val crossed = order.crossedPress(target, press)
         if (!order.pressTakes(target, press)) {
-            if (one?.isShown(_state.value.answers[target]) != false) askPlan(token)
+            if (one?.isShown(_state.value.answers[target]) != false) askAgain(target, token)
             newList()
             return false
         }
@@ -888,16 +893,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val answer = store.saveAnswer(json, now, sentWith = token) ?: return true
             Refresher.scheduleNext(ctx, answer, now)
             answeredAt[target] = now
-            _state.update {
-                it.copy(
-                    answers = it.answers + (target to answer),
-                    rawAnswers = it.rawAnswers + (target to json.toString()),
-                    fetchedAt = now,
-                )
-            }
+            _state.update { it.answered(target, answer, json.toString(), now) }
         } else showOther(json, target)
         settles(target, press, NextAnswer.parse(json))
-        if (crossed || lang != L.header()) if (plan) askPlan(token) else load(restart = true, waiting = false)
+        if (crossed || lang != L.header()) askAgain(target, token)
         if (plan || lang == L.header()) choiceTaken(json, target, token) else redrawLater(ctx)
         return true
     }
@@ -1019,13 +1018,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Refresher.scheduleNext(ctx, answer, at)
         redrawLater(ctx)
         answeredAt[Target.Plan] = now
-        _state.update {
-            it.copy(
-                answers = it.answers + (Target.Plan to answer),
-                rawAnswers = it.rawAnswers + (Target.Plan to raw),
-                fetchedAt = at,
-            )
-        }
+        _state.update { it.answered(Target.Plan, answer, raw, at) }
         return answer
     }
 
@@ -1104,6 +1097,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun skipWasTaken(token: String) {
         _state.update { if (it.removed?.failed == true) it.copy(removed = null) else it }
         askPlan(token)
+    }
+
+    private fun askAgain(target: Target, token: String) {
+        if (target == Target.Plan) askPlan(token) else if (target == _state.value.target) load(restart = true, waiting = false)
     }
 
     private fun askPlan(token: String) {

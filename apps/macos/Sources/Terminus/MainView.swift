@@ -84,7 +84,7 @@ struct Main: View {
                 } else {
                     AnswerDetail(
                         answer: answer, now: model.clock, busy: model.signalling,
-                        failed: model.searchError ?? model.answerError ?? model.error,
+                        failed: model.searchError ?? model.answerProblem ?? model.problem,
                         undoShownFor: model.removed?.key,
                         old: model.isOld(answer, at: model.clock),
                         onAction: model.signal, choice: model.choice, saved: model.savedTimes,

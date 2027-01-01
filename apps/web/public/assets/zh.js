@@ -176,6 +176,7 @@ window.TERMINUS_ZH = {
   'Not saved. Check your connection.': '没有保存。请检查网络连接。',
   'Allow notifications for this site in your browser settings.': '请在浏览器设置中允许这个网站发送通知。',
   'Try it:': '试试：',
+  'No answer yet': '还没有答案',
   "You're offline and nothing has been saved yet. This will update when you're back online.":
     '你已离线，且尚未保存任何内容。恢复联网后会自动更新。',
   "You're offline. This will update when you're back online.": '你已离线。恢复联网后会自动更新。',

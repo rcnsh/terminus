@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import sh.rcn.terminus.StepTarget
+import sh.rcn.terminus.Target
 import sh.rcn.terminus.ui.BusChoice
 import sh.rcn.terminus.ui.SavedTimes
 
@@ -18,13 +19,16 @@ class CardOrderTest {
     private val buses = mapOf("chosen" to 0, "second" to 1)
     private val taps = mapOf("save" to 0, "second" to 1)
     private val saves = setOf("save", "second", "button")
+    private val gym = Target.SavedPlace("gym")
+
+    private fun List<String>.has(word: String) = any { word in it }
 
     private class Read(val shown: String?, val said: String, val open: Boolean, val bus: Int?) {
         val line
             get() = "$shown, $said, ${if (open) "open" else "shut"}"
     }
 
-    private fun card(p: RealPhone, name: String, how: String): JSONObject {
+    private fun card(p: RealPhone, name: String, how: String, home: Target): JSONObject {
         val json = p.srv.card()
         val list = json.getJSONObject("card").getJSONObject("compare")
         buses[how]?.let { n ->
@@ -33,13 +37,14 @@ class CardOrderTest {
             for (i in 0 until rows.length()) rows.getJSONObject(i).put("selected", i == at)
             list.put("chosen", rows.getJSONObject(at).getJSONObject("to"))
         }
+        list.put("trip", if ((name == "there") == (home == Target.Plan)) "place:gym" else "4:600:UTOWN")
         json.getJSONObject("dest").put("label", name)
         return json
     }
 
     private fun read(p: RealPhone, others: List<StepTarget?>): Read {
         val s = p.vm.state.value
-        val choice = p.vm.choice.value
+        val choice = p.vm.choice.value?.takeIf { it.target == s.target }
         val said =
             when (val state = choice?.state) {
                 null -> "saved"
@@ -48,13 +53,19 @@ class CardOrderTest {
                 is BusChoice.State.Unsure -> "unsure"
                 is BusChoice.State.Failed -> if (state.why == null) "failed" else "refused"
             }
-        val open = !p.vm.sending.value && SavedTimes.of(p.vm.link.value, s.answer, choice, s.target) == null
+        val shown = s.answer?.destLabel?.takeIf { it != "before" } ?: if (s.error == null) "checking" else "nothing"
+        val open =
+            s.answer?.destLabel == shown &&
+                !p.vm.sending.value &&
+                s.error == null &&
+                SavedTimes.of(p.vm.link.value, s.answer, choice, s.target) == null
         val bus = s.answer?.card?.compare?.rows?.firstOrNull { it.selected }?.to
-        return Read(s.answer?.destLabel, said, open, others.indexOf(bus).takeIf { bus != null && it >= 0 })
+        return Read(shown, said, open, others.indexOf(bus).takeIf { bus != null && it >= 0 })
     }
 
-    private fun wrong(order: List<String>): List<String> {
+    private fun wrong(order: List<String>, home: Target = Target.Plan): List<String> {
         val p = RealPhone()
+        val there = if (home == Target.Plan) gym else Target.Plan
         try {
             val out = mutableMapOf<String, FakeConn>()
             val asked = mutableMapOf<String?, Int>("first" to 0)
@@ -74,12 +85,20 @@ class CardOrderTest {
                         "lost",
                         "fails" -> Reply(0, "", lost = true)
                         "refused" -> Reply(409, """{"error":"no"}""")
-                        else -> Reply(200, card(p, name, how).toString(), headers = p.srv.headers())
+                        else -> Reply(200, card(p, name, how, home).toString(), headers = p.srv.headers())
                     }
                 out.remove(name)!!.reply.complete(reply)
                 Net.settle()
             }
-            p.vm.load(restart = true)
+            if (home != Target.Plan) {
+                p.vm.load(restart = true)
+                Net.settle()
+                next("before")
+                answers("before", "old")
+                asked.clear()
+                asked["first"] = 0
+            }
+            if (home == Target.Plan) p.vm.load(restart = true) else p.vm.select(home)
             Net.settle()
             next("first")
             answers("first", "old")
@@ -88,6 +107,10 @@ class CardOrderTest {
             if (last.line != "first, saved, open") return listOf("starts as ${last.line}")
             fun reads(event: String) {
                 val now = read(p, others)
+                if (now.shown !in asked || last.shown !in asked || "there" in listOf(now.shown, last.shown)) {
+                    last = now
+                    return
+                }
                 if (now.said in setOf("failed", "refused") && now.bus == tapped) faults += "NOT CHANGED OVER ITS OWN BUS after $event"
                 if (last.said in setOf("saving", "checking", "unsure") && now.said == "saved" && now.bus != tapped)
                     faults += "CHANGED OVER ANOTHER BUS after $event"
@@ -104,11 +127,17 @@ class CardOrderTest {
                             p.vm.state.value.answer!!.card!!.compare!!.let { l ->
                                 p.vm.choose(l.trip!!, l.rows.first { it.to == others[taps.getValue(name)] })
                             }
+                        "there" -> p.vm.select(there)
+                        "back" -> p.vm.select(home)
                         "button" -> p.vm.removeFromToday(p.vm.state.value.day!!.items.first())
                         else -> p.vm.load(restart = name == "newer")
                     }
                     Net.settle()
                     if (!next(name)) off = off ?: "$name was not sent"
+                    if (wanted.isNotEmpty()) {
+                        reads(said)
+                        if (last.line != wanted) off = off ?: "$line => ${last.line}"
+                    }
                     continue
                 }
                 if (name == "again" && !next(name)) off = off ?: "did not ask again"
@@ -119,7 +148,7 @@ class CardOrderTest {
                 answers(name, how)
                 reads(said)
                 if (last.line != wanted.removeSuffix(", again")) off = off ?: "$line => ${last.line}"
-                if ("checking" in wanted && (how == "lost" || name in taps) && !next(if (name == "second") "recheck" else "check"))
+                if ((how == "lost" || name in taps && ", checking," in wanted) && !next(if (name == "second") "recheck" else "check"))
                     off = off ?: "was not read back"
             }
             val extra = p.cards()
@@ -142,7 +171,16 @@ class CardOrderTest {
 
     @Test
     fun everyCardIsPlacedByWhenItWasAskedFor() {
-        val wrong = orders.flatMap { o -> wrong(o).map { "${o.joinToString(", ") { it.substringBefore(":") }} | $it" } }
+        val wrong = orders.filter { !it.has(" kept:") }.flatMap { o -> wrong(o).map { "${o.names()} | $it" } }
         assertEquals("${wrong.size} wrong:\n${wrong.joinToString("\n")}", 0, wrong.size)
     }
+
+    @Test
+    fun aFavouritesCardsAreJudgedApartFromNext() {
+        val trips = orders.filter { it.has("there asked") && !it.has(" kept:") }
+        val wrong = trips.flatMap { o -> wrong(o, gym).map { "${o.names()} | $it" } }
+        assertEquals("${wrong.size} wrong:\n${wrong.joinToString("\n")}", 0, wrong.size)
+    }
+
+    private fun List<String>.names() = joinToString(", ") { it.substringBefore(":") }
 }

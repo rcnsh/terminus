@@ -1,18 +1,27 @@
 import fs from 'node:fs';
 
 export const ORDERS = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
+export const keptBefore = (at) => ({ headers: { 'x-terminus-cached': String(at - 1), 'x-terminus-asked': String(at - 1) } });
 export const nameOf = (order) => order.map((x) => x.split(':')[0]).join(', ');
 
 const TAPS = { save: 1, second: 2 };
 const BUSES = { chosen: 1, second: 2 };
+const ELSEWHERE = ['there', 'kept'];
 
 export function compared(answer, name, how) {
   const list = answer.card.compare;
   const first = list.rows.findIndex((r) => r.selected);
   const row = BUSES[how] && list.rows[first + BUSES[how]];
-  const compare = row ? { ...list, chosen: row.to, rows: list.rows.map((r) => ({ ...r, selected: r === row })) } : list;
+  const chosen = row ? { ...list, chosen: row.to, rows: list.rows.map((r) => ({ ...r, selected: r === row })) } : list;
+  const compare = ELSEWHERE.includes(name) ? { ...chosen, trip: 'place:home' } : chosen;
   const card = { ...answer, card: { ...answer.card, compare } };
   return JSON.parse(JSON.stringify(card).replaceAll('GEA1000', `[${name}]`));
+}
+
+function blank(text) {
+  const isFailing = document.querySelector('.banner-slot .offline') !== null;
+  if (text.includes('Checking…')) return isFailing ? 'checking under a failure' : 'checking';
+  return isFailing ? 'nothing' : 'nothing without a word';
 }
 
 export function readFrom(box, answer) {
@@ -31,7 +40,7 @@ export function readFrom(box, answer) {
     return note ? 'refused' : 'saved';
   };
   return {
-    shown: /\[(\w+)\]/.exec(box.textContent)?.[1],
+    shown: /\[(\w+)\]/.exec(box.textContent)?.[1] ?? blank(box.textContent),
     said: said(),
     isOpen: buttons.length > 0 && buttons.every((r) => r.getAttribute('aria-disabled') !== 'true'),
     bus: [1, 2].find((i) => at.includes(board(i))) ?? 0,
@@ -43,12 +52,13 @@ const lineOf = ({ shown, said, isOpen }) => `${shown}, ${said}, ${isOpen ? 'open
 const isSaveOf = (name) => ['save', 'second', 'button'].includes(name);
 
 export async function faultsIn(order, page) {
-  const asked = { first: 0 };
+  const asked = { first: 0, kept: 0, checking: 0, nothing: 0 };
   const out = {};
   const faults = [];
   let count = 0;
   let tapped = 0;
   let off = null;
+  let isAway = false;
   let last = page.read();
   const sent = (name, one) => {
     out[name] = one;
@@ -57,6 +67,12 @@ export async function faultsIn(order, page) {
   };
   const reads = (event) => {
     const now = page.read();
+    const isElsewhere = isAway;
+    isAway = order
+      .slice(0, order.findIndex((x) => x.startsWith(event)) + 1)
+      .findLast((x) => /^(there|back) asked/.test(x))
+      ?.startsWith('there');
+    if (isAway || isElsewhere) return (last = now);
     if (['failed', 'refused'].includes(now.said) && now.bus === tapped) faults.push(`NOT CHANGED OVER ITS OWN BUS after ${event}`);
     if (['saving', 'checking', 'unsure'].includes(last.said) && now.said === 'saved' && now.bus !== tapped)
       faults.push(`CHANGED OVER ANOTHER BUS after ${event}`);
@@ -72,6 +88,7 @@ export async function faultsIn(order, page) {
       const one = await page.press(name);
       if (one) sent(name, one);
       else off ??= `${name} was not sent`;
+      if (then && lineOf(reads(event)) !== then) off ??= `${line} => ${lineOf(last)}`;
       continue;
     }
     if (name === 'again') sent(name, page.newest());
@@ -87,7 +104,7 @@ export async function faultsIn(order, page) {
     const hidden = now.said === 'saved' && now.bus === tapped && !now.isOpen;
     if (lineOf(now) !== wanted && !(hidden && wanted.startsWith(`${now.shown}, `) && wanted.endsWith('shut')))
       off ??= `${line} => ${lineOf(now)}`;
-    if (wanted.includes('checking') && (how === 'lost' || TAPS[name])) {
+    if (how === 'lost' || (TAPS[name] && wanted.includes(', checking,'))) {
       if (page.newest() === before) off ??= 'was not read back';
       else sent(name === 'second' ? 'recheck' : 'check', page.newest());
     }
