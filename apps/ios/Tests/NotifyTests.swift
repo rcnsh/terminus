@@ -10,6 +10,7 @@ import XCTest
     private var answer = UNAuthorizationStatus.authorized
     private var liveAllowed = true
     private var prompts = 0
+    private var checks = 0
     private var opened: [String] = []
     private var undo: () -> Void = {}
 
@@ -21,7 +22,10 @@ import XCTest
             (Push.status, Push.request, Push.liveAllowed, Push.open) = seams
             (TripPrefs.leaveAlerts, TripPrefs.liveActivity) = prefs
         }
-        Push.status = { self.status }
+        Push.status = {
+            self.checks += 1
+            return self.status
+        }
         Push.request = {
             self.prompts += 1
             self.status = self.answer
@@ -212,9 +216,12 @@ import XCTest
         let window = await shown(model)
         window.traitOverrides.activeAppearance = .inactive
         window.layoutIfNeeded()
+        await FakeServer.quiet()
+        let before = checks
         status = .authorized
         await FakeServer.quiet()
-        XCTAssertTrue(model.warns(.leave), "nothing is asked while Settings is in front")
+        XCTAssertEqual(checks, before, "nothing is asked while Settings is in front")
+        XCTAssertTrue(model.warns(.leave))
         window.traitOverrides.activeAppearance = .active
         window.layoutIfNeeded()
         await FakeServer.until("it is seen") { !model.warns(.leave) && model.justAllowed }
