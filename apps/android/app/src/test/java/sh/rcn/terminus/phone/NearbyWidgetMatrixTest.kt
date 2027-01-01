@@ -2,6 +2,7 @@ package sh.rcn.terminus.phone
 
 import android.content.res.Configuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,6 +60,8 @@ class NearbyWidgetMatrixTest {
 
     private val bars = listOf(220f to 50f, 220f to 102f, 276f to 51f, 300f to 60f, 373f to 100f, 412f to 129f)
     private val minis = listOf(110f to 50f, 110f to 102f, 130f to 102f, 160f to 102f, 200f to 70f)
+    private val shortMinis =
+        listOf(110f, 130f, 160f, 180f, 200f, 219f).flatMap { w -> listOf(50f, 60f, 70f, 80f, 102f, 129f).map { h -> w to h } }
     private val fonts = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)
 
     private fun live(svc: String, etaS: Int, paid: Boolean = false) =
@@ -268,6 +271,108 @@ class NearbyWidgetMatrixTest {
             if (b.first) assertTrue(at, text.under!!.text in subLines(phone, b, now))
         }
 
+    private fun scales(room: TextRoom, smallest: Float, drawn: Float): List<Float> {
+        val readable = minOf(9.5f, room.dp(11f) * 0.9f)
+        return (20 downTo 4).map { it / 20f }.filter { k -> k >= drawn || (k >= smallest && room.dp(11f * k) >= readable) }
+    }
+
+    private fun rowsNaming(room: TextRoom, v: NearbyView, note: String, k: Float, width: Float): Int? {
+        val said = listOfNotNull(v.home?.label, names[1], note)
+        val splits =
+            (0 until (1 shl (said.size - 1))).map { cuts ->
+                said.drop(1).foldIndexed(listOf(said[0])) { i, rows, words ->
+                    if (cuts shr i and 1 == 1) rows + words else rows.dropLast(1) + "${rows.last()} · $words"
+                }
+            }
+        return splits.filter { rows -> rows.all { room.holds(it, 11f * k, width) } }.minOfOrNull { it.size }
+    }
+
+    private fun isNamed(heads: List<List<Line>>) = names.any { it in heads.words() }
+
+    @Test
+    fun aSmallWidgetDropsTheStopsNameOnlyWhereItDoesNotFit() {
+        val lost = mutableListOf<String>()
+        eachWarned(minis + shortMinis) { at, w, h, room, v ->
+            val b = v.buses(now).first()
+            val text = MiniText.of(phone, room, w, h, v, b, now)
+            if (isNamed(text.heads)) return@eachWarned
+            val note = headNotes(phone, v, v.buses(now), v.old(now)).last().text
+            val under = if (text.under == null) 0 else 1
+            val widest = (20 downTo 4).map { it / 20f }.firstOrNull { room.timeRowHolds(phone, b, it, w - 24f) } ?: 0.2f
+            val fits =
+                scales(room, 0.6f, text.words).filter { k ->
+                    val rows = rowsNaming(room, v, note, k, w - 24f) ?: return@filter false
+                    8f + room.digitsTall(20f * minOf(k, widest)) + (rows + under) * room.tall(11f * k) <= h
+                }
+            if (fits.isNotEmpty()) lost += "$at: ${text.heads.words()} at ${text.words}, though the name fits at ${fits.first()}"
+        }
+        assertEquals("${lost.size} lost", "", lost.joinToString("\n"))
+    }
+
+    @Test
+    fun aBarNearHomeDropsTheStopsNameOnlyWhereItDoesNotFit() {
+        val lost = mutableListOf<String>()
+        eachWarned(bars) { at, w, h, room, v ->
+            val shown = v.buses(now).take(2)
+            val text = BarText.of(phone, room, w, h, v, shown, now)
+            if (v.home == null || isNamed(text.heads)) return@eachWarned
+            val note = headNotes(phone, v, v.buses(now), v.old(now)).last().text
+            val column = (w - 46f) / shown.size - 16f - (shown.size - 1)
+            val widest = (20 downTo 4).map { it / 20f }.firstOrNull { k -> shown.all { room.timeRowHolds(phone, it, k, column) } } ?: 0.2f
+            val fits =
+                scales(room, 0.8f, text.words).filter { k ->
+                    val rows = rowsNaming(room, v, note, k, w - 62f) ?: return@filter false
+                    val under =
+                        text.under.maxOf { lines ->
+                            lines.map { room.tall(it.sp / text.words * k) }.sum() + if (lines.firstOrNull()?.tone == Tone.Ink) 2f else 0f
+                        }
+                    rows * room.tall(11f * k) + room.digitsTall(20f * minOf(k, widest)) + under <= h
+                }
+            if (fits.isNotEmpty()) lost += "$at: ${text.heads.words()} at ${text.words}, though the name fits at ${fits.first()}"
+        }
+        assertEquals("${lost.size} lost", "", lost.joinToString("\n"))
+    }
+
+    @Test
+    fun aHomeWidgetWithNoBusesDropsTheStopsNameOnlyWhereItDoesNotFit() {
+        val lost = mutableListOf<String>()
+        each(minis + shortMinis + bars) { size, w, h, room, zh ->
+            val v = view(zh, home = true, emptyList(), fetched = now - 600_000)
+            val isBar = w >= 220f
+            val (across, tall) = if (isBar) w - 62f to h else w - 24f to h - 8f
+            val notes = oldNotes(phone, v)
+            val lines = homeWithoutBuses(room, v, notes, v.problem(now).takeIf { isBar }, across, tall)!!
+            if (isNamed(listOf(lines))) return@each
+            val message = lines.filter { it.sp > lines[0].sp }
+            val drawn = lines[0].sp / 11f
+            val fits =
+                scales(room, 0.3f, drawn).filter { k ->
+                    val rows = rowsNaming(room, v, notes.last(), k, across) ?: return@filter false
+                    val said = message.map { it.copy(sp = it.sp / drawn * k) }
+                    said.all { room.holds(it.text, it.sp, across * if (it.rows > 1) it.rows * 0.85f else 1f) } &&
+                        rows * room.tall(11f * k) + said.map { room.tall(it.sp) * it.rows }.sum() <= tall
+                }
+            if (fits.isNotEmpty()) lost += "$size: ${lines.map { it.text }} at $drawn, though the name fits at ${fits.first()}"
+        }
+        assertEquals("${lost.size} lost", "", lost.joinToString("\n"))
+    }
+
+    @Test
+    fun theCombinedWidgetDropsTheStopsNameOnlyWhereItDoesNotFit() {
+        val lost = mutableListOf<String>()
+        eachWarned((180..500 step 20).map { it.toFloat() to 300f }) { at, w, _, room, v ->
+            val notes = headNotes(phone, v, v.buses(now), v.old(now))
+            val label = v.home?.label
+            val heads = label?.let { listOf("$it · ${names[1]}") } ?: names
+            val row = labelledNote(room, heads, label, notes, w - 32f)
+            if (isNamed(listOf(row))) return@eachWarned
+            val whole = listOfNotNull(label, names[1], notes.last().text).joinToString(" · ")
+            val fits = scales(room, 0.8f, row[0].sp / 11f).filter { room.holds(whole, 11f * it, w - 32f) }
+            if (fits.isNotEmpty()) lost += "$at: ${row.words}, though the name fits at ${fits.first()}"
+        }
+        assertEquals("${lost.size} lost", "", lost.joinToString("\n"))
+    }
+
     @Test
     fun aWarningCostsTheStopsNameBeforeTheLaterTimes() {
         fun bar(w: Float, h: Float, font: Float, home: Boolean = true): Pair<String, List<String>> {
@@ -305,6 +410,14 @@ class NearbyWidgetMatrixTest {
         assertEquals("PGP Foyer · Offline", mini(160f, 70f, "Offline").heads.words())
         assertEquals("Next University Hall", mini(160f, 70f, "Offline").under?.text)
         assertEquals("Prince George's Park Foyer\nOffline", mini(160f, 102f, "Offline").heads.words())
+    }
+
+    @Test
+    fun aShortSmallWidgetNearHomeGivesUpItsClockBeforeTheStop() {
+        val v = view(zh = false, home = true, withBuses.getValue("two live"), error = "Offline")
+        val text = MiniText.of(phone, room(1f), 219f, 60f, v, v.buses(now).first(), now)
+        assertEquals("Near home · PGP Foyer · Offline", text.heads.words())
+        assertFalse(text.clock)
     }
 
     @Test

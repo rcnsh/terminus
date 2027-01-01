@@ -244,4 +244,51 @@ private let token = "nearby-token"
         await NearbyShared.refresh(tapped: false)
         XCTAssertEqual(redrawn(), all)
     }
+
+    private let home = WidgetMode.to(id: "place:home", label: "Home")
+    private let others: [(widget: String, slot: String?)] = [("next.small", nil), ("places.medium", "places.medium")]
+
+    private func otherWidgetsAreDue() throws {
+        WidgetStore.forget()
+        FakeServer.reply(FakeServer.next, .init(body: try golden("rest")))
+        WidgetStore.keep(try NextAnswer.decode(Data(try golden("class-late").utf8)), at: Date(timeIntervalSinceNow: -3_600))
+        var s = WidgetStore.Slot()
+        (s.mode, s.label, s.at) = (home.id, home.label, Date())
+        WidgetStore.save(s, slot)
+    }
+
+    private func checks(at now: Date = Date()) async -> Int {
+        FakeServer.forget()
+        for (widget, slot) in others { await WidgetReload.refreshIfDue(widget: widget, slot: slot, now: now) }
+        return FakeServer.asked(FakeServer.next).count
+    }
+
+    func testARefreshOfNearbyLeavesTheOtherWidgetsTheirTurnToCheck() async throws {
+        defer { offline(false) }
+        for (why, isTapped, isOffline) in [
+            ("a tap that works", true, false), ("a tap that fails", true, true), ("a recovery", false, false),
+        ] {
+            try otherWidgetsAreDue()
+            NearbyShared.error = isTapped ? nil : L("Offline")
+            offline(isOffline)
+            await NearbyShared.refresh(tapped: isTapped)
+            let due = await checks()
+            XCTAssertEqual(due, 2, "\(why): the plan and the place")
+            let again = await checks()
+            XCTAssertEqual(again, 0, "\(why): both were just checked")
+        }
+    }
+
+    func testARefreshOfNearbyDoesNotRepeatAnotherWidgetsFailedCheck() async throws {
+        defer { FakeServer.fail(FakeServer.next, nil) }
+        try otherWidgetsAreDue()
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        let first = await checks()
+        XCTAssertGreaterThan(first, 0, "the tap reloads every widget")
+        await NearbyShared.refresh(tapped: true)
+        let repeated = await checks()
+        XCTAssertEqual(repeated, 0, "they failed a moment ago")
+        let later = await checks(at: Date(timeIntervalSinceNow: WidgetStore.recent))
+        XCTAssertEqual(later, first, "they try again at their next turn")
+    }
 }

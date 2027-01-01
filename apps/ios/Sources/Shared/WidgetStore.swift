@@ -162,6 +162,7 @@ enum WidgetStore {
             didSet { if error != WidgetFace.updating { refreshFailed = error != nil } }
         }
         var refreshFailed: Bool?
+        var failedAt: Date?
         var boardAt: Date?
         var swap: WidgetSwap.Swap?
 
@@ -263,6 +264,7 @@ enum WidgetStore {
             return
         }
         s.error = problem
+        s.failedAt = problem.map { _ in Date() }
         save(s, id)
     }
 

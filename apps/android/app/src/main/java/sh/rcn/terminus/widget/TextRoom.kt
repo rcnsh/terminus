@@ -154,10 +154,12 @@ internal data class BarText(
                 }
                 room.digitsTall(TIME_SP * minOf(k, widest)) + under
             }
-            val names = listOfNotNull(homeTitle(v), label)
+            val title = homeTitle(v)
+            val names = listOfNotNull(title, label)
+            val oneOrTwoRows = { name: String -> notes.flatMap { listOf(listOf(noted(name, it)), listOf(small(name), noted(null, it))) } }
             val heads =
-                if (names.isEmpty()) notes.map { listOf(noted(null, it)) }
-                else names.flatMap { name -> notes.flatMap { listOf(listOf(noted(name, it)), listOf(small(name), noted(null, it))) } }
+                if (title == null || label == null) notes.map { listOf(noted(null, it)) }
+                else oneOrTwoRows(title) + notes.map { listOf(small(label), noted(v.first?.name, it)) } + oneOrTwoRows(label)
             val forms =
                 if (notes.isEmpty()) listOf(Under.All, Under.One).map { names.map { name -> listOf(small(name)) } to it }
                 else Under.entries.flatMap { keep -> heads.map { listOf(it) to keep } }
@@ -197,6 +199,8 @@ internal data class MiniText(val time: Float, val words: Float, val heads: List<
             val stop = listOf(Line(name, SMALL_SP, canCut = true))
             if (notes.isEmpty()) return listOf(listOf(small(title)), listOf(small(label), stop))
             return notes.flatMap { listOf(listOf(small(title), noted(null, it)), listOf(small(label), stop, noted(null, it))) } +
+                notes.map { listOf(noted(title, it)) } +
+                notes.map { listOf(small(label), noted(name, it)) } +
                 notes.flatMap { listOf(listOf(noted(label, it)), listOf(small(label), noted(null, it))) }
         }
 
@@ -228,18 +232,21 @@ internal data class MiniText(val time: Float, val words: Float, val heads: List<
 internal fun homeWithoutBuses(room: TextRoom, v: NearbyView, note: List<String>, message: String?, w: Float, h: Float): List<Line>? {
     val label = v.home?.label ?: return null
     val title = homeTitle(v) ?: return null
-    val heads = listOf(listOf(title), listOf(label, v.first!!.name), listOf(label))
+    val named = listOf(listOf(title), listOf(label, v.first!!.name))
+    val bare = listOf(listOf(label))
     val notes = note.map { listOf(Line(it, SMALL_SP, Tone.Late)) }.ifEmpty { listOf(emptyList()) }
     val messages = listOfNotNull(message?.let { Line(it, NEXT_SP, Tone.Ink) }).flatMap { listOf(listOf(it), listOf(it.copy(rows = 2))) }
     val forms =
         messages
             .ifEmpty { listOf(emptyList()) }
             .let { all -> if (note.isEmpty()) all else all + listOf(emptyList()) }
-            .flatMap { m -> notes.flatMap { n -> heads.map { head -> head.map { Line(it, SMALL_SP) } + n + m } } }
-    val (lines, scale) =
-        room.fit(forms, SMALLEST_HEAD) { form, k ->
-            form.map { it.at(k) }.let { l -> l.all { room.holds(it, w) } && room.tall(l) <= h }
-        }
+            .flatMap { m ->
+                listOf(named, bare).flatMap { heads ->
+                    notes.flatMap { n -> heads.map { head -> head.map { Line(it, SMALL_SP) } + n + m } }
+                }
+            }
+    val fits = { form: List<Line>, k: Float -> form.map { it.at(k) }.let { l -> l.all { room.holds(it, w) } && room.tall(l) <= h } }
+    val (lines, scale) = if (note.isEmpty()) room.fit(forms, SMALLEST_HEAD, fits) else room.fitNoted(forms, SMALLEST_HEAD, fits)
     return lines.map { it.at(scale) }
 }
 

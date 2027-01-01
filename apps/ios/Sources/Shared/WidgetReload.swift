@@ -35,9 +35,19 @@ enum WidgetReload {
         for kind in ["next", "places"] { reload(kind) }
     }
 
+    private static var nearbyRedrawAt: Date? {
+        get { d.object(forKey: "widget.nearbyRedrawAt") as? Date }
+        set { d.set(newValue, forKey: "widget.nearbyRedrawAt") }
+    }
+
     static func redrawNearby() {
-        reload("nearby")
-        redrawPlans()
+        nearbyRedrawAt = Date()
+        for kind in ["nearby", "next", "places"] { reload(kind) }
+    }
+
+    private static func wouldRepeat(_ failedAt: Date?, now: Date) -> Bool {
+        guard let failedAt, let nearbyRedrawAt else { return false }
+        return [failedAt, nearbyRedrawAt].allSatisfy { (0..<WidgetStore.recent).contains(now.timeIntervalSince($0)) }
     }
 
     static func forgetRedraw() { redrawAt = nil }
@@ -56,13 +66,15 @@ enum WidgetReload {
         guard TokenStore.read() != nil, !isRedraw(of: widget, now: now), Date() >= Quiet.until(.app) else { return }
         let kept = WidgetStore.plan()
         let fetched = kept.map { $0.1.addingTimeInterval(ServerClock.skew) }
-        if WidgetTiming.due(kept?.0, fetchedAt: fetched, now: ServerClock.now) { await refreshPlanOnce() }
+        if WidgetTiming.due(kept?.0, fetchedAt: fetched, now: ServerClock.now), !wouldRepeat(WidgetStore.failedAt, now: now) {
+            await refreshPlanOnce()
+        }
         if let slot {
             let s = WidgetStore.slot(slot)
             if s.chosen != .timetable, let at = s.at, -at.timeIntervalSinceNow <= WidgetMode.keep,
                 s.shownAt.map({ -$0.timeIntervalSinceNow >= WidgetMode.refetch }) ?? true
             {
-                await WidgetStore.fetch(slot: slot)
+                if !wouldRepeat(s.failedAt, now: now) { await WidgetStore.fetch(slot: slot) }
             } else if slot == "next.large" {
                 await NearbyShared.refreshIfDue(needsPlace: true)
             }
