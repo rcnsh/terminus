@@ -1051,6 +1051,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
     var label by rememberSaveable { mutableStateOf("") }
     var where by remember { mutableStateOf<Destination?>(null) }
     val tooSoon = TimetableClass.endsTooSoon(start, end)
+    val firstEnd = end ?: TimetableClass.suggestedEnd(start ?: USUAL_START_MIN)
     val reveal = remember { BringIntoViewRequester() }
     LaunchedEffect(settled) {
         if (!settled) return@LaunchedEffect
@@ -1061,7 +1062,14 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
         Choice(stringResource(R.string.day), WEEKDAYS, day, { day = it ?: 1 })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TimeButton(stringResource(R.string.starts), start, { start = it }, Modifier.weight(1f))
-            TimeButton(stringResource(R.string.ends), end, { end = it }, Modifier.weight(1f))
+            TimeButton(
+                stringResource(R.string.ends),
+                end,
+                { end = it },
+                Modifier.weight(1f),
+                enabled = firstEnd != null,
+                initial = { firstEnd ?: USUAL_START_MIN },
+            )
         }
         if (tooSoon)
             Text(
@@ -1070,6 +1078,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
+        if (firstEnd == null) Hint(stringResource(R.string.no_later_end), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         OutlinedTextField(
             label,
             { if (it.length <= maxLabel) label = it },

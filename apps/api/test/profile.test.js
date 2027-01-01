@@ -63,6 +63,24 @@ test('a name or venue is cut and tidied to whole characters', () => {
   assert.equal(parseProfile({ manual: [cls(10, 12, 'COM3', half)] }, isStop).ok, false, 'half a character is no name');
 });
 
+test('a class by hand starts by the last minute of the day and ends after it starts, at midnight at the latest', () => {
+  const taken = (arriveByMin, endMin) => parseProfile({ manual: [{ ...cls(10, 12, 'COM3'), arriveByMin, endMin }] }, isStop).ok;
+  const suggested = [
+    [0, 60],
+    [720, 780],
+    [1350, 1410],
+    [1380, 1439],
+    [1410, 1439],
+    [1435, 1439],
+    [1438, 1439],
+  ];
+  for (const [start, end] of suggested) assert.equal(taken(start, end), true, `${start} to ${end}`);
+  assert.deepEqual(
+    [taken(1439, undefined), taken(1439, 1440), taken(720, 720), taken(1439, 1441), taken(1440, undefined)],
+    [true, true, false, false, false],
+  );
+});
+
 test('a saved profile with half a character in it is repaired as it is read, retired stops or not', () => {
   const saved = (to) => ({
     ...structuredClone(DEFAULT_PROFILE),

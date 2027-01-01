@@ -150,6 +150,7 @@
 "Thanks. Your feedback was sent." = "谢谢，你的反馈已发送。";
 "That's the most favourites you can have. Remove one to add another." = "收藏已达上限。移除一个才能再添加。";
 "Theme" = "主题";
+"There's no later time that day." = "当天没有更晚的时间了。";
 "This deletes your timetable, favourites and settings on all your devices. Any API keys will stop working. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";
 "This deletes your timetable, favourites and settings. Any API keys will stop working. This cannot be undone." = "你的课表、收藏和设置都会删除，如有 API 密钥也会失效。此操作无法撤销。";
 "this device" = "这台设备";

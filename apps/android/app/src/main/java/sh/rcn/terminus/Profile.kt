@@ -531,6 +531,8 @@ data class TimetableClass(val day: Int, val arriveByMin: Int, val endMin: Int?, 
     companion object {
         fun endsTooSoon(startMin: Int?, endMin: Int?): Boolean = startMin != null && endMin != null && endMin <= startMin
 
+        fun suggestedEnd(startMin: Int): Int? = if (startMin >= LAST_MINUTE) null else minOf(startMin + 60, LAST_MINUTE)
+
         fun parse(o: JSONObject) =
             TimetableClass(
                 day = o.optInt("day"),
