@@ -84,20 +84,24 @@ struct MainTabs: View {
             })
         TabView(selection: selection) {
             NowView()
+                .showsNote(on: .now)
                 .tabBarArrives()
                 .stages(arriving: arriving)
                 .keyboardRoom()
                 .tabItem { Label(L("Now"), systemImage: "clock") }
                 .tag(Tab.now)
             BusesView()
+                .showsNote(on: .buses)
                 .keyboardRoom()
                 .tabItem { Label(L("Buses"), systemImage: "bus") }
                 .tag(Tab.buses)
             MapTab()
+                .showsNote(on: .map)
                 .keyboardRoom()
                 .tabItem { Label(L("Map"), systemImage: "map") }
                 .tag(Tab.map)
             SettingsView()
+                .showsNote(on: .settings)
                 .keyboardRoom()
                 .tabItem { Label(L("Settings"), systemImage: "gearshape") }
                 .tag(Tab.settings)
@@ -117,6 +121,19 @@ struct MainTabs: View {
         }
         .statusBar(light: app.tab == .map ? nil : SkyPalette.of(sky.phase, dark: scheme == .dark).lightInk)
     }
+}
+
+private struct ShowsNote: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let tab: MainTabs.Tab
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) { NoteView(text: app.note(on: tab), speaks: app.noteSaidOn == tab) }
+    }
+}
+
+extension View {
+    fileprivate func showsNote(on tab: MainTabs.Tab) -> some View { modifier(ShowsNote(tab: tab)) }
 }
 
 extension Notification.Name {

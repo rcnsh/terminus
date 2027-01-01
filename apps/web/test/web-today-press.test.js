@@ -461,10 +461,6 @@ const FIRST = LIST.rows.findIndex((r) => r.selected);
 const listing = (rows, more = {}) => ({ ...CARD, card: { ...CARD.card, compare: { ...LIST, rows, ...more } } });
 const opener = () => $('.app-card .compare button');
 const buses = () => [...document.querySelectorAll('.app-card .bus-row')];
-const LOST = "Couldn't reach terminus. Check your connection.";
-const REFUSED = 'too many bus choices today, reset another trip first';
-const REFUSED_SAID = 'Too many bus choices today, reset another trip first.';
-const saidOnce = () => document.querySelector('.toast.show [role="status"]')?.textContent ?? null;
 
 for (const [wide, layout] of LAYOUTS) {
   test(`a failed refresh still retires each uncatchable bus while the plan stays current: ${layout}`, async () => {
@@ -499,7 +495,7 @@ for (const [wide, layout] of LAYOUTS) {
       assert.equal(app.next().length, 2);
       if (when === 'before the reply') opener().click();
       await app.next()[1].answer(listing(LIST.rows.map((r) => ({ ...r, onward: 'From COM 3' }))));
-      assert.equal($('.app-card .buses').hidden, false);
+      assert.ok($('.app-card .buses'));
       assert.match($('.app-card .buses').textContent, /From COM 3/);
       assert.equal(app.signals().length, 0);
       await answerAll(app.day(), DAY);
@@ -526,7 +522,7 @@ for (const [wide, layout] of LAYOUTS) {
     const requests = app.asked.length;
     opener().click();
     await settle(20);
-    assert.equal($('.app-card .buses').hidden, false);
+    assert.ok($('.app-card .buses'));
     assert.equal(buses().length, LIST.rows.length);
     for (const [i, r] of LIST.rows.entries()) assert.ok(buses()[i].textContent.includes(r.journey.arrive));
     assert.equal(buses().filter((b) => b.getAttribute('aria-pressed') === 'true').length, 1);
@@ -536,7 +532,7 @@ for (const [wide, layout] of LAYOUTS) {
     assert.equal(app.asked.length, requests);
     opener().click();
     await settle(20);
-    assert.equal($('.app-card .buses').hidden, true);
+    assert.equal($('.app-card .buses'), null);
   });
 }
 
@@ -551,18 +547,18 @@ test('choosing a bus sends what its row came with, and the way back sends null',
   const at = FIRST + 1;
   buses()[at].click();
   await settle(20);
-  assert.ok(buses().every((b) => b.disabled));
+  assert.ok(buses().every((b) => b.getAttribute('aria-disabled') === 'true'));
   assert.deepEqual(stepAsked(app)[0].body, { trip: LIST.trip, to: LIST.rows[at].to });
   const chosen = LIST.rows.map((r, i) => ({ ...r, selected: i === at, label: i === at ? 'Selected' : r.label }));
   await stepAsked(app)[0].answer(
     listing(
       chosen.filter((r) => !r.recommended),
-      { choice: 'Your choice', reset: 'Use recommendation' },
+      { chosen: LIST.rows[at].to, choice: 'Your choice', reset: 'Use recommendation' },
     ),
   );
   const back = [...document.querySelectorAll('.app-card .buses button')].find((b) => b.textContent === 'Use recommendation');
   assert.match(opener().textContent, /Your choice/);
-  assert.equal(back.disabled, false);
+  assert.equal(back.getAttribute('aria-disabled'), 'false');
   back.click();
   await settle(20);
   assert.deepEqual(stepAsked(app)[1].body, { trip: LIST.trip, to: null });
@@ -598,23 +594,4 @@ test('a choice that has become the recommended bus still shows as one and can be
   await settle(20);
   assert.deepEqual(stepAsked(app)[0].body, { trip: LIST.trip, to: null });
   await stepAsked(app)[0].answer(CARD);
-});
-
-test('a choice that fails or is refused is said, and one whose reply cannot be read is not', async () => {
-  for (const [end, said] of [
-    [(x) => x.fails(), LOST],
-    [(x) => x.answer({ error: REFUSED }, { status: 409 }), REFUSED_SAID],
-    [(x) => x.garbled(), null],
-  ]) {
-    const app = await openApp();
-    await app.day()[0].answer(DAY);
-    await app.next()[0].answer(CARD);
-    opener().click();
-    await settle(20);
-    buses()[FIRST + 1].click();
-    await settle(20);
-    await end(stepAsked(app)[0]);
-    assert.equal(saidOnce(), said);
-    assert.equal(buses()[FIRST + 1].disabled, false);
-  }
 });

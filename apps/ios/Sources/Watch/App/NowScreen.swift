@@ -2,16 +2,32 @@ import MapKit
 import SwiftUI
 
 struct NowScreen: View {
+    var isCovered = false
     @Environment(WatchModel.self) private var model
     @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.speak) private var speak
     @State private var band: CGFloat = 160
     @State private var down: CGFloat = 0
     @State private var clock: CGFloat = 0
     @State private var comparing: String?
+    @State private var lost: String?
 
     private var locationNotice: String {
         guard model.view == .nearby else { return L("Use your location to find your nearest stop.") }
         return L("Use your location to see stops near you.")
+    }
+
+    private var notice: String? {
+        guard let one = model.choice, one.target == model.view.target, let a = model.answer, one.isToBeConfirmed(under: a) else {
+            return lost
+        }
+        return one.said(over: nil)
+    }
+
+    private func sayLostChoice() {
+        guard comparing == nil, !isCovered, let said = model.lostChoiceSaid() ?? model.lostElsewhere() else { return }
+        lost = said
+        speak(said)
     }
 
     var body: some View {
@@ -22,6 +38,7 @@ struct NowScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if case .nearby = shows {
+                            if let lost { ChoiceNote(text: lost).padding(.bottom, 6).id("notice") }
                             NearbyList(now: now)
                         } else {
                             SkyBand(road: shows.road(now: now)) { inks in
@@ -37,6 +54,7 @@ struct NowScreen: View {
                             if let e = model.error {
                                 Text(e).font(.footnote).foregroundStyle(Color.warn).padding(.top, 6)
                             }
+                            if let notice { ChoiceNote(text: notice).padding(.top, 6).id("notice") }
                             Color.clear.frame(height: 1).id("ground")
                             CardGround(shows: shows, now: now) { comparing = $0 }.padding(.top, 4)
                         }
@@ -48,6 +66,14 @@ struct NowScreen: View {
                     }
                     .padding(.horizontal, 6)
                     .padding(.top, 10)
+                }
+                .onChange(of: notice) { if notice != nil { scroller.scrollTo("notice", anchor: .center) } }
+                .onChange(of: model.choice) { _, choice in
+                    if choice != nil { lost = nil }
+                    sayLostChoice()
+                    guard let choice, choice.isLost, comparing == nil, choice.target == model.view.target else { return }
+                    scroller.scrollTo("compare", anchor: .bottom)
+                    speak(choice.said(over: model.answer?.card?.compare))
                 }
                 .clearUnderClock()
                 .mask {
@@ -88,8 +114,18 @@ struct NowScreen: View {
                 #endif
             }
         }
-        .compareSheet($comparing) {
-            CompareSheet(key: $0, answer: model.answer, busy: model.signalling) { model.choose($0, trip: $1) }
+        .compareSheet($comparing, onDismiss: sayLostChoice) {
+            CompareSheet(key: $0, answer: model.answer, busy: model.signalling, choice: model.choice, saved: model.savedTimes) {
+                model.choose($0, trip: $1)
+            }
+        }
+        .onChange(of: comparing == nil) { _, isClosed in if isClosed { model.forgetChoice() } }
+        .onChange(of: model.lostChoice) { sayLostChoice() }
+        .onChange(of: isCovered) { sayLostChoice() }
+        .task(id: lost) {
+            guard lost != nil else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { lost = nil }
         }
     }
 
@@ -228,7 +264,9 @@ struct CardGround: View {
 
     @ViewBuilder private func comparison(_ a: NextAnswer) -> some View {
         if let list = a.card?.compare?.open(at: now) {
-            CompareButton(choice: list.choice) { compare(a.comparisonKey) }.disabled(model.signalling)
+            CompareButton(compare: list, busy: model.signalling, choice: model.choice) { compare(a.comparisonKey) }.id("compare")
+        } else if let lost = a.leftUnsaid(model.choice, at: now) {
+            ChoiceNote(text: lost).id("compare")
         }
     }
 

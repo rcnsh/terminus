@@ -190,6 +190,7 @@
           "selected": false,
           "recommended": false,
           "leaveAt": "2026-08-26T23:09:40Z",
+          "keptUntil": "2026-08-26T23:15:00Z",
           "late": false,
           "stale": false,
           "onward": null,
@@ -233,6 +234,7 @@
           "selected": true,
           "recommended": true,
           "leaveAt": "2026-08-26T23:30:10Z",
+          "keptUntil": null,
           "late": false,
           "stale": false,
           "onward": null,
@@ -280,6 +282,7 @@
           "selected": false,
           "recommended": false,
           "leaveAt": "2026-08-26T23:42:10Z",
+          "keptUntil": "2026-08-26T23:47:30Z",
           "late": true,
           "stale": false,
           "onward": null,
@@ -318,6 +321,7 @@
           }
         }
       ],
+      "chosen": null,
       "choice": null,
       "reset": null,
       "backup": null

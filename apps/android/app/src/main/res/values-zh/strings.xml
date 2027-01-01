@@ -7,6 +7,12 @@
     <string name="compare_arrive">到达</string>
     <string name="compare_transfer">%1$s 在 %2$s 上车</string>
     <string name="compare_now">现在</string>
+    <string name="compare_offline">离线 · 已保存的时间</string>
+    <string name="compare_saved">已保存的时间</string>
+    <string name="compare_locked">现在不能更换班次。</string>
+    <string name="compare_failed">未能更换班次。</string>
+    <string name="compare_selected">%1$s当前选择的是 %2$s（%3$s）。</string>
+    <string name="compare_unsure">尚未确认，时间刷新时会再次检查。</string>
     <string name="close">关闭</string>
     <string name="map_arriving">即将到站</string>
     <string name="map_bus_at">在 %1$s</string>

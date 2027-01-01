@@ -283,6 +283,7 @@ targets:
     platform: watchOS
     sources:
       - path: WatchTests
+      - path: Tests/CardOrders.swift
     dependencies:
       - target: TerminusWatch
     settings:

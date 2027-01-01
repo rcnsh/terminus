@@ -396,15 +396,29 @@ struct Api: Sendable {
         return data
     }
 
+    func waitForConnection() async throws {
+        guard let url = URL(string: server + "/manifest.webmanifest") else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "HEAD"
+        _ = try await Self.loadWhenBack(req)
+    }
+
     static let inFlight = Mutex(0)
 
     nonisolated(unsafe) static var load: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
 
-    nonisolated(unsafe) static var session: URLSession = {
+    nonisolated(unsafe) static var loadWhenBack: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+        try await waitingSession.data(for: $0)
+    }
+
+    nonisolated(unsafe) static var session = made(waits: false)
+    private static let waitingSession = made(waits: true)
+
+    private static func made(waits: Bool) -> URLSession {
         let c = URLSessionConfiguration.default
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
-        c.waitsForConnectivity = false
+        c.waitsForConnectivity = waits
         return URLSession(configuration: c)
-    }()
+    }
 }

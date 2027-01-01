@@ -83,16 +83,25 @@ struct Main: View {
                 } else {
                     AnswerDetail(
                         answer: answer, now: model.clock, busy: model.signalling,
-                        failed: model.searchError ?? model.answerError ?? model.error,
+                        failed: model.searchError ?? model.answerProblem ?? model.problem,
                         undoShownFor: model.removed?.key,
                         old: model.isOld(answer, at: model.clock),
-                        onAction: model.signal, onChoose: { model.choose($0, trip: $1) }
+                        onAction: model.signal, choice: model.choice, saved: model.savedTimes,
+                        onChoose: { model.choose($0, trip: $1) }, onForget: model.forgetChoice
                     ).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 120, alignment: .top)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.showNearby)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.target)
+
+            if let lost = model.lostChoice {
+                ChoiceNote(text: lost).padding(.horizontal, 4).announced(lost)
+                    .task {
+                        try? await Task.sleep(for: .seconds(6))
+                        if model.lostChoice == lost { _ = model.lostChoiceSaid() }
+                    }
+            }
 
             if !model.showNearby, model.target == .plan {
                 switch model.todayShows {

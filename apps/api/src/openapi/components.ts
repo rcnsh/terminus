@@ -186,7 +186,7 @@ export function components(): Record<string, unknown> {
         type: 'object',
         description:
           'One bus in `card.compare`. Draw it from its `journey`, which is worded like the main card’s. Hide it once `leaveAt` passes, unless it is the selected one.',
-        required: ['label', 'to', 'selected', 'recommended', 'leaveAt', 'late', 'stale', 'onward', 'journey'],
+        required: ['label', 'to', 'selected', 'recommended', 'leaveAt', 'keptUntil', 'late', 'stale', 'onward', 'journey'],
         properties: {
           label: { type: 'string', example: 'Later', description: 'Recommended, Selected, Earlier or Later, in the answer’s language.' },
           to: {
@@ -200,6 +200,13 @@ export function components(): Record<string, unknown> {
             format: 'date-time',
             example: '2026-08-27T01:44:40Z',
             description: 'When to leave for it. Null when the selected bus has no leave time.',
+          },
+          keptUntil: {
+            type: ['string', 'null'],
+            format: 'date-time',
+            example: '2026-08-27T01:47:10Z',
+            description:
+              'When a choice of this bus ends and the card follows the recommendation again, if its times stay the same. This is when the bus boards for a class and for `place=_home`, and when to leave for it on any other trip, or up to three minutes after that for a bus with no live time. It is worked out from the times in this reply. If the live time moves, the end can move with it or stay where it was. It ends sooner if the bus moves by more than three minutes, if the rider walks away from the stop, or for a class with no location if nothing asks for the card in the five minutes before leaving and no phone gets alerts. Null when `to` is.',
           },
           late: { type: 'boolean', example: false, description: 'True if it reaches the class after the start.' },
           stale: { type: 'boolean', example: false, description: 'True if its times come from an old reading.' },
@@ -1790,7 +1797,7 @@ export function components(): Record<string, unknown> {
                     type: ['object', 'null'],
                     description:
                       'Every bus the rider could take for this trip, for Compare buses. Looking changes nothing. To choose, send the row’s `to` with `trip` to POST /api/me/step. Null when there is nothing to compare.',
-                    required: ['trip', 'rows', 'choice', 'reset', 'backup'],
+                    required: ['trip', 'rows', 'chosen', 'choice', 'reset', 'backup'],
                     properties: {
                       trip: { type: ['string', 'null'], example: '4:600:UTOWN' },
                       rows: {
@@ -1800,6 +1807,11 @@ export function components(): Record<string, unknown> {
                         items: { $ref: '#/components/schemas/BusRow' },
                       },
                       backup: { type: 'null', deprecated: true, description: 'Always null. Use the rows in Compare buses.' },
+                      chosen: {
+                        oneOf: [{ $ref: '#/components/schemas/StepTarget' }, { type: 'null' }],
+                        description:
+                          'The `to` of the choice in force, as it was sent. Null while the card follows the recommendation. When a reply to POST /api/me/step is lost, compare this with what was sent to see whether it was saved.',
+                      },
                       choice: {
                         type: ['string', 'null'],
                         example: 'Your choice',

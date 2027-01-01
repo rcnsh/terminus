@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -57,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.Lesson
@@ -66,7 +64,6 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.Ride
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Spoken
-import sh.rcn.terminus.Target
 import sh.rcn.terminus.Upcoming
 import sh.rcn.terminus.journeyStatus
 import sh.rcn.terminus.widget.clock
@@ -77,15 +74,11 @@ internal fun AnswerCard(
     old: Boolean,
     failed: Boolean,
     onAction: (CardAction) -> Unit = {},
-    target: Target,
-    sending: State<Sending?>,
+    busy: Boolean,
     onPlace: (String) -> Unit = {},
     onChooseStop: (Lesson) -> Unit = {},
     coming: NextAnswer? = null,
 ) {
-    val sent = sending.value
-    val busy = sent != null
-    val pending = sent?.busFor(target, given)
     val now by
         produceState(ServerClock.now(), old) {
             while (old) {
@@ -93,16 +86,7 @@ internal fun AnswerCard(
                 delay(15_000)
             }
         }
-    val confirmed = if (old) given?.let { KeptCard.aged(it, now) } else given
-    var expired by remember(pending) { mutableStateOf(false) }
-    val preview = pending?.takeIf { !old && !expired && (it.leaveAtMs ?: 0) > ServerClock.now() }
-    LaunchedEffect(preview) {
-        preview?.leaveAtMs?.let {
-            delay(it - ServerClock.now())
-            expired = true
-        }
-    }
-    val answer = if (preview != null && confirmed != null) confirmed.previewing(preview) else confirmed
+    val answer = if (old) given?.let { KeptCard.aged(it, now) } else given
     val aged = if (old) stringResource(if (failed) R.string.a11y_old else R.string.updating_times) else null
     Box {
         Spoken.announcement(answer.takeIf { !old })?.let { said ->
@@ -147,28 +131,15 @@ internal fun AnswerCard(
                 ride?.let { RideProgress(it) }
             }
             answer.card?.journey?.let { journey ->
-                val said =
-                    if (preview == null) spokenCard(answer, withLead = true)
-                    else
-                        listOf(
-                                stringResource(R.string.updating_times),
-                                journey.text.title,
-                                journey.bus?.svc,
-                                journey.bus?.board,
-                                journey.bus?.stop,
-                                journey.text.ride,
-                                journey.text.arrive,
-                            )
-                            .filterNotNull()
-                            .joinToString(" · ")
+                val said = spokenCard(answer, withLead = true)
                 Column(
                     Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     JourneyCard(answer, journey, lead)
                 }
-                BusComparison(confirmed ?: answer, busy, turn = 3)
-                Actions(answer, onAction, busy, turn = 4, pendingStop = preview?.journey?.bus?.stop)
+                BusComparison(answer, busy, turn = 3)
+                Actions(answer, onAction, busy, turn = 4)
                 return@Column
             }
             if (answer.isClassPlan && !old) {
@@ -226,23 +197,6 @@ internal fun AnswerCard(
         }
     }
 }
-
-internal fun NextAnswer.previewing(preview: BusRow): NextAnswer =
-    copy(
-        leaveAtMs = preview.leaveAtMs,
-        leaveStale = preview.stale,
-        card =
-            card?.copy(
-                journey = preview.journey,
-                late = preview.late,
-                phaseText = null,
-                estimate = null,
-                quality = null,
-                crowd = null,
-                warning = null,
-                walkTo = card.walkTo?.takeIf { it.name == preview.journey.bus?.stop },
-            ),
-    )
 
 @Composable
 private fun spokenCard(answer: NextAnswer, withLead: Boolean): String {
@@ -302,23 +256,20 @@ internal fun Actions(
     onAction: (CardAction) -> Unit,
     busy: Boolean,
     turn: Int = 1,
-    pendingStop: String? = null,
 ) {
     WalkButton(answer.card, turn)
     val walkTo = answer.card?.takeIf { it.onFoot == null }?.walkTo
-    val directions = walkTo?.name ?: pendingStop
     val all = answer.card?.actions.orEmpty()
-    val skips = all.filter { it.id == "skipped" || it.id == "away" }.takeIf { directions != null || it.size > 1 }.orEmpty()
+    val skips = all.filter { it.id == "skipped" || it.id == "away" }.takeIf { walkTo != null || it.size > 1 }.orEmpty()
     val actions = all - skips.toSet()
-    directions?.let { stop ->
+    walkTo?.let { to ->
         val ctx = LocalContext.current
         Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                enabled = walkTo != null,
-                onClick = { walkTo?.let(ctx::openWalkingOrSay) },
+                onClick = { ctx.openWalkingOrSay(to) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.directions_to, stop), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.directions_to, to.name), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (skips.isNotEmpty()) SkipMenu(skips, onAction, busy, label = null)
             else
@@ -329,15 +280,15 @@ internal fun Actions(
                 }
         }
     }
-    val rest = if (directions != null && skips.isEmpty()) actions.drop(1) else actions
-    val skipButton = directions == null && skips.isNotEmpty()
+    val rest = if (walkTo != null && skips.isEmpty()) actions.drop(1) else actions
+    val skipButton = walkTo == null && skips.isNotEmpty()
     if (rest.isNotEmpty() || skipButton) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.nowPart(turn).padding(top = if (directions != null) 6.dp else 10.dp),
+            modifier = Modifier.nowPart(turn).padding(top = if (walkTo != null) 6.dp else 10.dp),
         ) {
             rest.forEachIndexed { i, a ->
-                if (i == 0 && directions == null && a.id != "skipped" && a.id != "reset") {
+                if (i == 0 && walkTo == null && a.id != "skipped" && a.id != "reset") {
                     Button(onClick = { onAction(a) }, enabled = !busy) { Text(a.label) }
                 } else {
                     LineButton(onClick = { onAction(a) }, enabled = !busy) { Text(a.label) }

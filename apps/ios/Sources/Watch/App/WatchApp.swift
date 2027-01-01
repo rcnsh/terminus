@@ -31,7 +31,7 @@ struct WatchRoot: View {
         NavigationStack {
             Group {
                 if model.paired {
-                    NowScreen()
+                    NowScreen(isCovered: choosing)
                         .navigationTitle(model.view.label)
                         .toolbar {
                             ToolbarItem(placement: .topBarLeading) {
