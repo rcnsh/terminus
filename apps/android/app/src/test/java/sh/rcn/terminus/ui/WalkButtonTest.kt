@@ -44,6 +44,36 @@ class WalkButtonTest {
     }
 
     @Test
+    fun aWalkingLinkThatNothingOpensSaysSo() {
+        val to = card("after-last-bus").walkTo!!
+        val did = mutableListOf<String>()
+        walkOrSay(
+            to,
+            {
+                did += it.mapsUrl
+                true
+            },
+        ) {
+            did += "said"
+        }
+        assertEquals(listOf(to.mapsUrl), did)
+        did.clear()
+        walkOrSay(to, { false }) { did += "said" }
+        assertEquals(listOf("said"), did)
+    }
+
+    @Test
+    fun theMapAndTheCardShareOneWalkingLink() {
+        val ui = File("src/main/java/sh/rcn/terminus/ui")
+        val sources = ui.listFiles { f -> f.extension == "kt" }!!.associate { it.name to it.readText() }
+        assertEquals(setOf("WalkButton.kt"), sources.filterValues { "mapsUri()" in it || "maps/dir" in it }.keys)
+        assertEquals(
+            listOf("AnswerCard.kt", "MapScreen.kt"),
+            sources.filterValues { "ctx" in it && "openWalkingOrSay" in it }.keys.minus("WalkButton.kt").sorted(),
+        )
+    }
+
+    @Test
     fun anEndWithNoPositionOpensTheStopNearIt() {
         val lost = card("walk-no-position")
         assertEquals("Find a stop near E3-06-12", lost.onFoot!!.button)

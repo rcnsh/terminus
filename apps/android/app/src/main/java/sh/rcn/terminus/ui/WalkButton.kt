@@ -37,6 +37,12 @@ internal fun Context.openWalking(to: WalkTo): Boolean =
         false
     }
 
+internal fun Context.openWalkingOrSay(to: WalkTo) = walkOrSay(to, ::openWalking, ::sayNoBrowser)
+
+internal fun walkOrSay(to: WalkTo, openMaps: (WalkTo) -> Boolean, say: () -> Unit) {
+    if (!openMaps(to)) say()
+}
+
 internal fun walkOn(onFoot: OnFoot, to: WalkTo?, openMaps: (WalkTo) -> Boolean, showOnMap: (String) -> Unit) {
     if (to == null || !openMaps(to)) showOnMap(onFoot.stop)
 }

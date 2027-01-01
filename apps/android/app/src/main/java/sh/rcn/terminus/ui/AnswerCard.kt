@@ -1,6 +1,5 @@
 package sh.rcn.terminus.ui
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -316,7 +315,7 @@ internal fun Actions(
         Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 enabled = walkTo != null,
-                onClick = { walkTo?.let { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, it.mapsUri())) } } },
+                onClick = { walkTo?.let(ctx::openWalkingOrSay) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.directions_to, stop), maxLines = 2, overflow = TextOverflow.Ellipsis)
