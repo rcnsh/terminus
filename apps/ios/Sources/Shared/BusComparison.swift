@@ -29,12 +29,14 @@ struct StepTarget: Decodable, Hashable, Sendable {
 
     static func isSame(_ a: StepTarget?, _ b: StepTarget?) -> Bool { a?.svc == b?.svc && a?.stop == b?.stop && a?.board == b?.board }
 
-    private static let sameBusS: TimeInterval = 180
+    func at(_ board: String?) -> StepTarget? {
+        guard let svc, let stop, let board else { return nil }
+        return StepTarget(svc: svc, stop: stop, board: board)
+    }
 
-    func apart(from other: StepTarget?) -> TimeInterval? {
-        guard let other, svc == other.svc, stop == other.stop, let a = board, let b = other.board else { return nil }
-        let s = abs(a.timeIntervalSince(b))
-        return s <= Self.sameBusS ? s : nil
+    func apart(from other: StepTarget?) -> TimeInterval {
+        guard let other, svc == other.svc, stop == other.stop, let a = board, let b = other.board else { return .infinity }
+        return abs(a.timeIntervalSince(b))
     }
 }
 
@@ -100,6 +102,8 @@ struct BusRow: Decodable, Hashable, Identifiable, Sendable {
         }
     }
 
+    func isLike(_ other: BusRow) -> Bool { bus.svc == other.bus.svc && bus.stop == other.bus.stop }
+
     func isOpen(at now: Date) -> Bool { selected || (leaveAt.map { $0 > now } ?? false) }
 
     func leaveText(at now: Date) -> String { leave.flatMap { (leaveAt.map { $0 > now } ?? true) ? $0 : nil } ?? L("Now") }
@@ -136,6 +140,9 @@ struct Compare: Decodable, Hashable, Sendable {
         let left = left(at: now)
         return left.rows.count > 1 || reset != nil ? left : nil
     }
+
+    func bus(of row: BusRow) -> StepTarget? { row.to ?? rows.first { $0.to != nil && $0.isLike(row) }?.to?.at(row.boardAt) }
+    func buses(but isLeftOut: (BusRow) -> Bool = { _ in false }) -> [StepTarget] { rows.filter { !isLeftOut($0) }.compactMap(bus) }
 
     func keptUntil(of to: StepTarget?) -> Date? { to == nil ? nil : rows.first { StepTarget.isSame($0.to, to) }?.keptUntil }
     var offeredReset: String? { rows.contains { $0.recommended && !$0.selected } ? nil : reset }
@@ -251,14 +258,14 @@ struct BusRows: View {
 
     static let topNote = "choiceNote.top"
 
-    private var tried: BusRow? { choice?.row(in: compare.rows) }
+    private var tried: BusRow? { choice?.row(in: compare) }
     private var pending: String? { choice?.isSending == true ? choice?.said(over: compare) : nil }
     private var lost: String? { choice?.isLost == true ? choice?.said(over: compare) : nil }
     private var resets: Bool { choice != nil && choice?.to == nil && compare.offeredReset != nil }
     private var isLocked: Bool { busy || saved != nil }
 
     static func noteID(_ choice: BusChoice, in compare: Compare) -> String {
-        if let row = choice.row(in: compare.rows) { return "choiceNote.\(row.id)" }
+        if let row = choice.row(in: compare) { return "choiceNote.\(row.id)" }
         return choice.to == nil && compare.offeredReset != nil ? "choiceNote.reset" : topNote
     }
 

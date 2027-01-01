@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { $, CARD, DAY, NINE, openApp, setNow } from './_app.mjs';
 import { settle } from './_dom.mjs';
-import { ORDERS, compared, endingBy, faultsIn, keptBefore, nameOf, notices, readFrom, timedOrders } from './_orders.mjs';
+import { ORDERS, compared, endingBy, faultsIn, keptBefore, nameOf, notices, pairedBy, readFrom, timedOrders } from './_orders.mjs';
 import { refreshed } from './_world.mjs';
 
 const press = async (el) => {
@@ -22,8 +22,9 @@ export function takesCardsInOrder(part, parts) {
   test.afterEach(() => setNow(NINE));
 
   const played = ROW_ENDS.flatMap((way, i) => (i ? timedOrders : ORDERS).map((order) => ({ order, ...way })));
-  for (const { order, name: when, card, chip } of played.filter((_, i) => i % parts === part))
+  for (const { order, name: when, card: plain, chip } of played.filter((_, i) => i % parts === part))
     test(`cards in order${when}: ${nameOf(order)}`, async (t) => {
+      const card = pairedBy(order, plain);
       const app = await openApp();
       const { toastText } = await app.load('account/profile.js');
       const heard = notices(toastText);

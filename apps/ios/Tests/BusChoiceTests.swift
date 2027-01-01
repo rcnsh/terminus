@@ -66,7 +66,7 @@ import XCTest
         try tap(0)
         XCTAssertEqual(app.choice?.state, .saving)
         XCTAssertNil(list?.chosen)
-        XCTAssertEqual(app.choice?.row(in: try XCTUnwrap(list).rows), list?.rows[0])
+        XCTAssertEqual(app.choice?.row(in: try XCTUnwrap(list)), list?.rows[0])
         await FakeServer.until("sent") { FakeServer.waiting(step) == 1 }
         try tap(1)
         FakeServer.release(step)
@@ -488,6 +488,7 @@ import XCTest
             XCTAssertNil(app.note(on: .now))
             app.tab = .map
             XCTAssertEqual(app.note(on: .map), app.note, "it goes along")
+            XCTAssertNil(app.noteSaidOn, "and is not spoken again, here or there")
             XCTAssertNil(app.lostChoiceSaid(), "once")
             app.forgetChoice()
         }

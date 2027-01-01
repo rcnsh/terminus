@@ -257,7 +257,7 @@ private fun ComparisonContent(
 ) {
     val (answer, compare, leave, busy) = offer
     val rows = compare.rows
-    val tried = choice?.rowIn(rows)
+    val tried = choice?.rowIn(compare)
     val resets = compare.offersReset && choice != null && choice.to == null
     val pending = choice?.takeIf { it.sending }?.said(compare)
     val lost = choice?.takeIf { it.lost }?.said(compare)

@@ -7,7 +7,7 @@ import { pass } from './_clock.mjs';
 import { web } from './_web.mjs';
 import { refreshed } from './_world.mjs';
 
-const { keepChoice, told } = await web('account/choice.js');
+const { keepChoice, rowOf, told } = await web('account/choice.js');
 
 const LIST = CARD.card.compare;
 const FIRST = LIST.rows.findIndex((r) => r.selected);
@@ -809,6 +809,62 @@ test('the way back failed only if a card without a list still has the bus chosen
     if (app.next().at(-1).done !== true) await app.next().at(-1).answer(card);
     assert.deepEqual([note(), toastSaid()], [null, said], what);
   }
+});
+
+const boardsAt = (min) => `2026-08-27T01:${min}Z`;
+const busRow = (min, { isSelected = false, isRecommended = false } = {}) => {
+  const { journey } = LIST.rows[FIRST];
+  return {
+    ...LIST.rows[FIRST],
+    to: isRecommended ? null : { svc: 'R2', stop: 'PGP', board: boardsAt(min) },
+    selected: isSelected,
+    recommended: isRecommended,
+    journey: { ...journey, boardAt: boardsAt(min) },
+  };
+};
+const catching = (min) => ({ ...BARE, leave: { ...BARE.leave, board: boardsAt(min) } });
+async function choosing(one, send, back = null, shown = null) {
+  const said = [];
+  const choice = keepChoice({ send, readBack: async () => back, shown: () => shown, stamp: () => 1, tell: (text) => said.push(text) });
+  await choice.choose({ trip: LIST.trip, ...one });
+  return { said, one: choice.tried.get() };
+}
+const refuses = () => Promise.reject(Object.assign(new Error('That bus has gone.'), { status: 409 }));
+const loses = () => Promise.reject(new TypeError('offline'));
+
+test('the note is under the bus tapped or under none, never under another of its service', async () => {
+  const [mine, next, last] = [busRow('43:00'), busRow('45:00'), busRow('41:00')];
+  const rows = [last, mine, next, LIST.rows[FIRST + 1]];
+  const { one } = await choosing({ to: mine.to, rows }, refuses, null, withList({ ...LIST, rows }));
+  assert.equal(rowOf(rows, one), mine);
+  const later = busRow('43:45');
+  assert.equal(rowOf([last, later, next], one), later, 'its time moved');
+  const best = busRow('43:00', { isRecommended: true });
+  assert.equal(rowOf([best, next], one), best, 'it is the recommended one now');
+  for (const left of [[next], [last], [last, next], [busRow('44:00'), next]]) assert.equal(rowOf(left, one), null);
+});
+
+test('with two buses of a service close together, a card without a list is the nearer one', async () => {
+  const rows = [busRow('43:00'), busRow('45:00', { isSelected: true })];
+  for (const [min, said] of [
+    ['43:00', []],
+    ['43:45', []],
+    ['44:00', [FAILED]],
+    ['45:00', [FAILED]],
+  ])
+    assert.deepEqual((await choosing({ to: rows[0].to, rows }, loses, catching(min))).said, said, min);
+});
+
+test('the way back to a bus close to the one chosen before failed only if the card still has the one before', async () => {
+  const rows = [busRow('43:00', { isRecommended: true }), busRow('45:00', { isSelected: true })];
+  for (const was of [rows[1].to, { ...rows[1].to, board: boardsAt('44:00') }])
+    for (const [min, said] of [
+      ['43:00', []],
+      ['43:45', []],
+      ['45:00', [FAILED]],
+      ['45:30', [FAILED]],
+    ])
+      assert.deepEqual((await choosing({ to: null, was, rows }, loses, catching(min))).said, said, `${min}, sent as ${was.board}`);
 });
 
 test('a failure is said for a card without a list only if the rider has not been told', async () => {

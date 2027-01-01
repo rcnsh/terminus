@@ -11,9 +11,12 @@ const BUSES = { chosen: 1, second: 2 };
 const BEST = 'best';
 const SELECTED = { ...BUSES, [BEST]: TAPS.save };
 const ELSEWHERE = ['there', 'kept'];
-const NO_LIST = ['bare', 'taken', 'walk', 'idle', 'left', 'near'];
+const NO_LIST = ['bare', 'taken', 'met', 'walk', 'idle', 'left', 'near'];
 const NO_BUS = [...NO_LIST, 'moved'];
 const WALK = JSON.parse(JSON.stringify(CLASS_WALK).replaceAll('CS2030 @ COM1', 'GEA1000 @ UTown'));
+const DRIFTED = ['drift', 'met'];
+const DRIFT_MS = 45_000;
+const PAIR_MS = { 'pair before': -120_000, 'pair after': 120_000 };
 const MADE_BEFORE_THE_END_MS = { left: 0, past: 0, near: 60_000, nearly: 60_000 };
 
 export const readOrders = ORDERS.filter(
@@ -25,7 +28,7 @@ const onBus = (answer, { to }) => ({ ...answer, leave: { ...answer.leave, svc: t
 
 function withoutList(answer, how, tapped) {
   const { compare: _list, ...card } = answer.card;
-  if (how === 'taken') return { ...onBus(answer, tapped), card };
+  if (how === 'taken' || how === 'met') return { ...onBus(answer, tapped), card };
   if (how === 'walk')
     return { ...answer, leave: WALK.leave, bus: null, card: { ...card, journey: WALK.card.journey, onFoot: WALK.card.onFoot } };
   if (how === 'idle')
@@ -39,7 +42,44 @@ export const endingBy = (answer, end, trip = answer.card.compare.trip) => {
   return { ...answer, card: { ...card, compare: { ...compare, rows, trip } } };
 };
 
-export function compared(answer, name, how) {
+const moved = (at, ms) => new Date(Date.parse(at) + ms).toISOString().replace('.000Z', 'Z');
+const clock = (at) => `~${new Date(Date.parse(at) + 8 * 3_600_000).toISOString().slice(11, 16)}`;
+const shifted = (row, ms) => ({
+  ...row,
+  to: { ...row.to, board: moved(row.to.board, ms) },
+  leaveAt: moved(row.leaveAt, ms),
+  keptUntil: moved(row.keptUntil, ms),
+  journey: { ...row.journey, boardAt: moved(row.journey.boardAt, ms) },
+});
+
+export function pairedBy([side], answer) {
+  const ms = PAIR_MS[side];
+  if (!ms) return answer;
+  const { compare } = answer.card;
+  const first = compare.rows.findIndex((r) => r.selected);
+  const { boardAt, bus } = compare.rows[first].journey;
+  const to = { svc: bus.svc, stop: answer.leave.stopCode, board: boardAt };
+  const row = shifted({ ...compare.rows[first], to, keptUntil: boardAt, selected: false, recommended: false }, ms);
+  row.journey.bus = { ...bus, board: clock(row.journey.boardAt) };
+  const rows = compare.rows.with(first + TAPS.save, row);
+  return { ...answer, card: { ...answer.card, compare: { ...compare, rows } } };
+}
+
+function drifted(answer) {
+  const { compare } = answer.card;
+  const first = compare.rows.findIndex((r) => r.selected);
+  const at = first + TAPS.save;
+  const isBefore = Date.parse(compare.rows[at].journey.boardAt) < Date.parse(compare.rows[first].journey.boardAt);
+  const rows = compare.rows.with(at, shifted(compare.rows[at], isBefore ? DRIFT_MS : -DRIFT_MS));
+  return { ...answer, card: { ...answer.card, compare: { ...compare, rows } } };
+}
+
+export function compared(still, name, how) {
+  const answer = DRIFTED.includes(how) ? drifted(still) : still;
+  return shownAs(answer, name, how);
+}
+
+function shownAs(answer, name, how) {
   const list = answer.card.compare;
   const first = list.rows.findIndex((r) => r.selected);
   const row = BUSES[how] && list.rows[first + BUSES[how]];
@@ -85,6 +125,7 @@ export function readFrom(box, answer) {
   const buses = box.querySelector('.buses')?.textContent ?? '';
   const note = box.querySelector('.choice-note')?.textContent ?? '';
   const saved = box.querySelector('.saved-times')?.textContent ?? '';
+  const noted = box.querySelector('.choice-note')?.previousElementSibling;
   const named = /(\S+) is selected/.exec(`${note} ${saved}`)?.[1];
   const said = () => {
     if (buses.includes('Saving…')) return 'saving';
@@ -99,6 +140,7 @@ export function readFrom(box, answer) {
     isOpen: buttons.length > 0 && buttons.every((r) => r.getAttribute('aria-disabled') !== 'true'),
     bus: [1, 2].find((i) => at.includes(board(i))) ?? 0,
     named: named && [0, 1, 2].findIndex((i) => named === board(i)),
+    noted: noted?.matches('.bus-row') ? [0, 1, 2].findIndex((i) => noted.textContent.includes(board(i))) : null,
     tap: (name) => buttons.find((r) => r.textContent.includes(board(TAPS[name]))),
   };
 }
@@ -106,7 +148,8 @@ export function readFrom(box, answer) {
 const lineOf = ({ shown, said, isOpen }) => `${shown}, ${said}, ${isOpen ? 'open' : 'shut'}`;
 const isSaveOf = (name) => ['save', 'second', 'button'].includes(name);
 
-export async function faultsIn(order, page) {
+export async function faultsIn(script, page) {
+  const order = script.filter((x) => !(x in PAIR_MS));
   const asked = { first: 0, kept: 0, checking: 0, nothing: 0 };
   const out = {};
   const cards = { first: 'old' };
@@ -127,6 +170,7 @@ export async function faultsIn(order, page) {
     if (event !== 'button fails' && told.join() !== (wanted ?? '')) faults.push(`TOLD ${told.join(' and ') || 'nothing'} after ${event}`);
     if (now.named !== undefined && (NO_LIST.includes(cards[now.shown]) || now.named !== (SELECTED[cards[now.shown]] ?? 0)))
       faults.push(`NAMES ANOTHER BUS after ${event}`);
+    if (now.noted !== null && now.noted !== tapped) faults.push(`NOTE UNDER ANOTHER BUS after ${event}`);
     const isElsewhere = isAway;
     isAway = order
       .slice(0, order.findIndex((x) => x.startsWith(event)) + 1)

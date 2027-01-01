@@ -40,7 +40,7 @@ final class WatchModel {
     private(set) var signalling = false
     private(set) var choice: BusChoice?
     private(set) var lostChoice: String?
-    private var toldElsewhere: BusChoice?
+    private var toldOf: BusChoice?
     private(set) var link = Wire.up
     private(set) var whenBack: Task<Void, Never>?
     var savedTimes: SavedTimes? { .of(link, answer, choice: choice, on: view.target) }
@@ -220,8 +220,7 @@ final class WatchModel {
         let gen = session
         let v = view
         let target = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? v.target ?? .plan : .plan
-        let one = BusChoice(
-            target: target, trip: trip, to: to, keptUntil: answer?.card?.compare?.keptUntil(of: to), was: answer?.card?.compare?.chosen)
+        let one = BusChoice(target: target, trip: trip, to: to, from: answer?.card?.compare)
         (choice, lostChoice) = (one, nil)
         Task {
             let loc = WidgetStore.location
@@ -269,9 +268,9 @@ final class WatchModel {
     }
 
     func lostElsewhere() -> String? {
-        guard let choice, choice.isLost, choice != toldElsewhere, choice.target != view.target else { return nil }
-        toldElsewhere = choice
-        return choice.said(over: shown(on: choice.target)?.card?.compare)
+        guard let choice, choice.isLost, choice != toldOf else { return nil }
+        toldOf = choice
+        return choice.target == view.target ? nil : choice.said(over: shown(on: choice.target)?.card?.compare)
     }
 
     private func hear(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) {

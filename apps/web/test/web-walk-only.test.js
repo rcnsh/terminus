@@ -131,7 +131,8 @@ test('the walk goes once its class is well under way, or the day is over', async
 test('a walk keeps its button, fresh or old, under a bus list that is up for a choice', async () => {
   useLang('en');
   const list = BUS.card.compare;
-  const one = { trip: list.trip, to: list.rows.find((r) => !r.selected).to, was: null };
+  const { to } = list.rows.find((r) => !r.selected);
+  const one = { trip: list.trip, to, was: null, bus: to, before: [] };
   const walk = { ...CLASS, dest: BUS.dest };
   const offered = { ...walk, card: { ...CLASS.card, compare: list } };
   const old = Date.parse(CLASS.card.staleAt);

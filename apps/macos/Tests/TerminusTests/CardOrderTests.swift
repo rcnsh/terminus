@@ -14,6 +14,7 @@ private let day = "/api/me/day"
     private let home: Target
     private let there: Target
     private let ends: CardOrders.Ends
+    var pair: TimeInterval?
 
     init(_ app: AppModel, on home: Target = .plan, ends: CardOrders.Ends) {
         (self.app, self.home, there, self.ends) = (app, home, home == .plan ? .place(key: "home") : .plan, ends)
@@ -33,7 +34,7 @@ private let day = "/api/me/day"
     func waiting(_ name: String) -> [UUID] { FakeServer.requests(path(name)) }
 
     private func card(_ name: String, _ how: String) throws -> String {
-        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here, ends: ends)
+        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here, ends: ends, pair: pair)
     }
 
     private func goes(to target: Target, showing name: String) async throws {

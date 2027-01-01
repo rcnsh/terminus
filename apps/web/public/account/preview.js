@@ -391,7 +391,7 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
   const note = choice && !pending ? html`<${ChoiceNote} choice=${choice} rows=${rows} />` : null;
   const reset = list.reset && !rows.some((r) => r.recommended && !r.selected);
   const isReset = Boolean(reset && choice && !choice.to);
-  const choose = ({ to, keptUntil }) => isOff || onChoose({ trip: list.trip, to, keptUntil, was: list.chosen });
+  const choose = ({ to, keptUntil }) => isOff || onChoose({ trip: list.trip, to, keptUntil, was: list.chosen, rows: list.rows });
   const same = (of) => (rows.every((r) => of(r) === of(rows[0])) ? of(rows[0]) : null);
   const stop = same((r) => r.journey.bus.stop);
   const walk = stop && same((r) => walkText(r.journey));

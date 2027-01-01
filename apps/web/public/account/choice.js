@@ -12,13 +12,33 @@ export const stepTo = ({ trip, to }, place = {}) => {
 export const isSending = (one) => one?.state === 'saving' || one?.state === 'checking';
 
 const isSameTarget = (a, b) => (a && b ? a.svc === b.svc && a.stop === b.stop && a.board === b.board : !a && !b);
-const apart = (a, b) => Math.abs(Date.parse(a.board) - Date.parse(b.board));
-const isSameBus = (a, b) => Boolean(a && b) && a.svc === b.svc && a.stop === b.stop && apart(a, b) <= SAME_BUS_MS;
+const isOfOneService = (a, b) => Boolean(a && b) && a.svc === b.svc && a.stop === b.stop;
+const apart = (a, b) => (isOfOneService(a, b) ? Math.abs(Date.parse(a.board) - Date.parse(b.board)) : Infinity);
 
-export function rowOf(rows, { to }) {
-  const others = rows.filter((r) => !r.selected);
-  if (!to) return others.find((r) => r.recommended) ?? null;
-  return others.filter((r) => isSameBus(r.to, to)).sort((a, b) => apart(a.to, to) - apart(b.to, to))[0] ?? null;
+function busesOf(rows) {
+  const isLike = (a, b) => a.journey.bus.svc === b.journey.bus.svc && a.journey.bus.stop === b.journey.bus.stop;
+  return rows.map((r) => {
+    const like = r.to ? null : rows.find((x) => x.to && isLike(x, r));
+    return like ? { ...like.to, board: r.journey.boardAt } : r.to;
+  });
+}
+
+function isBusOf({ bus, before }, now, othersNow = []) {
+  const off = apart(now, bus);
+  const isNearest = before.every((x) => isSameTarget(x, bus) || apart(x, now) > off) && othersNow.every((x) => apart(x, bus) > off);
+  return off <= SAME_BUS_MS && isNearest;
+}
+
+export function rowOf(rows, one) {
+  if (!one.to) return rows.find((r) => r.recommended && !r.selected) ?? null;
+  const buses = busesOf(rows);
+  const isTapped = (i) =>
+    isBusOf(
+      one,
+      buses[i],
+      buses.filter((_, j) => j !== i),
+    );
+  return rows.find((r, i) => !r.selected && isTapped(i)) ?? null;
 }
 
 const listFor = (one, a) => (a?.card?.compare?.trip === one.trip ? a.card.compare : null);
@@ -30,7 +50,9 @@ function busOn(a) {
 
 const isShown = (one, a) => {
   const list = listFor(one, a);
-  return list !== null && (isSameTarget(list.chosen, one.to) || isSameBus(busOn(a), one.to));
+  if (!list || isSameTarget(list.chosen, one.to)) return list !== null;
+  const others = busesOf(list.rows).filter((_, i) => !list.rows[i].selected);
+  return one.to !== null && isBusOf(one, busOn(a), others);
 };
 
 const hasEnded = ({ keptUntil }, { asOf }) => Date.parse(keptUntil) <= Date.parse(asOf);
@@ -40,10 +62,10 @@ function isSameTrip({ trip }, { card }) {
   return /^(place|to):/.test(trip) || Boolean(card?.tripId?.endsWith(`/${trip}`));
 }
 
-const canTell = (one, a) => !hasEnded(one, a) && isSameTrip(one, a) && (one.to !== null || isSameBus(busOn(a), one.was));
+const canTell = (one, a) => !hasEnded(one, a) && isSameTrip(one, a) && (one.to !== null || isBusOf(one, busOn(a)));
 
 export function saysWithoutList(one, a, why) {
-  if (one.to && isSameBus(busOn(a), one.to)) return null;
+  if (one.to && isBusOf(one, busOn(a))) return null;
   return why ?? (canTell(one, a) ? t("Couldn't change buses.") : null);
 }
 
@@ -63,9 +85,11 @@ export function keepChoice({ send, readBack, shown, stamp, tell }) {
   }
   const judge = (one, a) => (isShown(one, a) ? tried.set(null) : fails(one, a));
 
-  async function choose({ trip, to, was = null, keptUntil = null }) {
+  async function choose({ trip, to, was = null, keptUntil = null, rows = [] }) {
     if (isSending(tried.get())) return;
-    let one = { trip, to, was, keptUntil, state: 'saving' };
+    const before = busesOf(rows);
+    const bus = to ?? before[rows.findIndex((r) => r.selected)] ?? was;
+    let one = { trip, to, was, keptUntil, bus, before, state: 'saving' };
     tried.set(one);
     const isMine = () => tried.get() === one;
     const turn = (state) => tried.set((one = { ...one, state }));

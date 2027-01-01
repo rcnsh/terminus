@@ -930,7 +930,8 @@ test('a choice ends at the time its row gave, whatever the trip', async () => {
       const { compare } = (await next(phone, q)).card;
       return compare?.chosen != null;
     };
-    for (let min = from + 1; min < ends - 1 / 60; min++) assert.equal(await isChosen(min), true, `${name}: ${min - ends} min`);
+    for (let min = from + 1; min < ends - 1 / 60; min++)
+      for (const at of [min, min + 0.25 / 60]) assert.equal(await isChosen(at), true, `${name}: ${at - ends} min`);
     assert.equal(await isChosen(ends - 1 / 60), true, `${name}: just before`);
     assert.equal(await isChosen(ends + 1 / 60), false, `${name}: just after`);
   }

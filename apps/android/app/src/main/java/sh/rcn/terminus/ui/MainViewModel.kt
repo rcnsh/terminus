@@ -781,7 +781,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val press = order.asked()
         val lang = L.header()
         val place = fixes.known()
-        val one = BusChoice(target, trip, row?.to, was = answer?.card?.compare?.chosen, press = press, keptUntilMs = row?.keptUntilMs)
+        val one = BusChoice.tapped(target, trip, row, answer?.card?.compare, press)
         _choice.value = one
         _lostChoice.value = null
         _sending.value = true

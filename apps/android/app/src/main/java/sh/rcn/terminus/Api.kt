@@ -447,6 +447,9 @@ data class Compare(val trip: String?, val rows: List<BusRow>, val chosen: StepTa
     val shown: BusRow
         get() = rows.first { it.selected }
 
+    val buses: List<StepTarget?>
+        get() = rows.map { row -> row.to ?: rows.firstOrNull { it.to != null && it.isLike(row) }?.to?.at(row.journey.boardAtMs) }
+
     val offersReset: Boolean
         get() = reset != null && rows.none { it.recommended && !it.selected }
 
@@ -485,6 +488,8 @@ data class BusRow(
     val onward: String?,
     val journey: Journey,
 ) {
+    fun isLike(other: BusRow) = journey.bus?.svc == other.journey.bus?.svc && journey.bus?.stop == other.journey.bus?.stop
+
     companion object {
         fun parse(o: JSONObject): BusRow? {
             val journey = o.optJSONObject("journey")?.let(Journey::parse)?.takeIf { it.bus != null } ?: return null
@@ -506,6 +511,8 @@ data class BusRow(
 }
 
 data class StepTarget(val svc: String, val stop: String, val boardMs: Long, val json: String) {
+    fun at(boardMs: Long?) = boardMs?.let { copy(boardMs = it) }
+
     companion object {
         fun same(a: StepTarget?, b: StepTarget?): Boolean = a?.svc == b?.svc && a?.stop == b?.stop && a?.boardMs == b?.boardMs
 

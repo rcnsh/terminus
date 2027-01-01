@@ -9,6 +9,7 @@ import XCTest
     private let home: Target
     private let there: Target
     private let ends: CardOrders.Ends
+    var pair: TimeInterval?
 
     init(on home: Target = .plan, ends: CardOrders.Ends = .boarding) {
         (self.home, there, self.ends) = (home, home == .plan ? .place(key: "home") : .plan, ends)
@@ -31,7 +32,7 @@ import XCTest
     func waiting(_ name: String) -> [UUID] { FakeServer.requests(line(name)) }
 
     private func card(_ name: String, _ how: String) throws -> String {
-        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here, ends: ends)
+        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here, ends: ends, pair: pair)
     }
 
     private func goes(to target: Target, showing name: String) async throws {

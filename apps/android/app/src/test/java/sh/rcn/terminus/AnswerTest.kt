@@ -582,11 +582,48 @@ class AnswerTest {
         val compare = golden("class-bus").card!!.compare!!
         val tapped = compare.rows.first { !it.selected }
         val choice = BusChoice(Target.Plan, compare.trip!!, tapped.to)
-        fun moved(by: Long) = compare.rows.map { it.copy(to = it.to?.copy(boardMs = it.to.boardMs + by)) }
-        assertEquals(tapped, choice.rowIn(compare.rows))
-        assertEquals(0, moved(90_000).indexOf(choice.rowIn(moved(90_000))))
-        assertNull("another bus of the service is not it", choice.rowIn(compare.rows - tapped))
-        assertNull("the recommended row is the selected one", choice.copy(to = null).rowIn(compare.rows))
+        val moved = compare.copy(rows = compare.rows.map { it.copy(to = it.to?.copy(boardMs = it.to.boardMs + 90_000)) })
+        assertEquals(tapped, choice.rowIn(compare))
+        assertEquals(0, moved.rows.indexOf(choice.rowIn(moved)))
+        assertNull("another bus of the service is not it", choice.rowIn(compare.copy(rows = compare.rows - tapped)))
+        assertNull("the recommended row is the selected one", choice.copy(to = null).rowIn(compare))
+    }
+
+    private fun close(vararg seconds: Int, selected: Int? = null, recommended: Int? = null): Compare {
+        val list = golden("class-bus").card!!.compare!!
+        val (d2, r2) = list.rows.first { it.to?.svc == "D2" } to list.rows.first { it.to?.svc == "R2" }
+        val rows = seconds.map { s ->
+            val boardMs = r2.to!!.boardMs + s * 1_000
+            val to = r2.to.copy(boardMs = boardMs).takeIf { s != recommended }
+            r2.copy(to = to, selected = s == selected, recommended = s == recommended, journey = r2.journey.copy(boardAtMs = boardMs))
+        }
+        return list.copy(rows = rows + d2.copy(selected = selected == null))
+    }
+
+    @Test
+    fun theNoteIsUnderTheBusTappedOrUnderNone() {
+        val list = close(60, 180, 300)
+        val choice = BusChoice.tapped(Target.Plan, list.trip!!, list.rows[1], list, 1)
+        assertEquals(list.rows[1], choice.rowIn(list))
+        val later = close(60, 225, 300)
+        assertEquals("its time moved", later.rows[1], choice.rowIn(later))
+        val best = close(180, 300, recommended = 180)
+        assertEquals("it is the recommended one now", best.rows[0], choice.rowIn(best))
+        for (left in listOf(close(300), close(60), close(60, 300), close(240, 300))) assertNull(choice.rowIn(left))
+    }
+
+    @Test
+    fun withTwoBusesCloseTogetherACardWithoutAListIsTheNearerOne() {
+        val answer = golden("class-bus")
+        val trip = answer.card!!.compare!!.trip!!
+        val list = close(180, 300, selected = 300)
+        val one = BusChoice.tapped(Target.Plan, trip, list.rows[0], list, 1).copy(state = BusChoice.State.Checking(1))
+        val back = BusChoice.tapped(Target.Plan, trip, null, close(180, 300, selected = 300, recommended = 180), 1)
+        for ((s, isMine) in listOf(180 to true, 225 to true, 240 to false, 300 to false)) {
+            val over = answer.copy(card = answer.card.copy(compare = null), busToCatch = close(s).rows[0].to)
+            assertEquals("$s", if (isMine) null else L.s(R.string.compare_failed), one.judged(over).notice)
+            assertEquals("$s, the way back", if (s == 300) L.s(R.string.compare_failed) else null, back.judged(over).notice)
+        }
     }
 
     @Test

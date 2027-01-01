@@ -1046,7 +1046,8 @@ private enum PairServer {
                 #expect(await until { !model.signalling })
                 let said = model.lostElsewhere()
                 #expect(said?.hasPrefix("That bus has gone. ") == (isAway ? true : nil))
-                #expect(model.lostElsewhere() == nil)
+                model.choose(.nearby)
+                #expect(model.lostElsewhere() == nil, "it is told once, wherever that was")
                 model.forgetChoice()
                 PairServer.hold(step)
             }
@@ -1083,6 +1084,7 @@ extension PairServer {
     private var model: WatchModel
     private let view: WatchModel.View
     private let ends: CardOrders.Ends
+    var pair: TimeInterval?
     private var away: WatchModel.View { view == .plan ? .place(key: "home", label: "Home") : .plan }
     private var loads: [Task<Void, Never>] = []
 
@@ -1144,7 +1146,7 @@ extension PairServer {
             ? #"{"error":"no"}"#
             : try CardOrders.card(
                 name, how, trip: ask(name) == favourite || (view != .plan && ask(name) == step) ? "place:home" : CardOrders.here,
-                ends: ends)
+                ends: ends, pair: pair)
         PairServer.answer(request, ["refused": 409, "lost": 0, "landed": 0, "fails": 0][how] ?? 200, body)
     }
 }

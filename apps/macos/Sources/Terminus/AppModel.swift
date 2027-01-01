@@ -685,8 +685,7 @@ final class AppModel {
         signalling = true
         dropSecond()
         let (t, here, gen, api) = (target, Here(locator.useKnown()), session, Api(token: token))
-        let one = BusChoice(
-            target: t, trip: trip, to: to, keptUntil: shown?.card?.compare?.keptUntil(of: to), was: shown?.card?.compare?.chosen)
+        let one = BusChoice(target: t, trip: trip, to: to, from: shown?.card?.compare)
         (choice, lostChoice) = (one, nil)
         Task {
             do {

@@ -46,11 +46,53 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
 @Test func aTappedBusIsFoundAgainAfterItsTimesMove() throws {
     let list = try #require(try answer(nil).card?.compare)
     let choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to)
-    #expect(choice.row(in: list.rows) == list.rows[0])
-    #expect(choice.row(in: Array(list.rows.dropFirst())) == nil, "another bus of the service is not it")
+    #expect(choice.row(in: list) == list.rows[0])
+    let gone = try #require(list.rows[0].leaveAt)
+    #expect(choice.row(in: list.left(at: gone)) == nil, "another bus of the service is not it")
     let back = BusChoice(target: .plan, trip: "4:600:UTOWN", to: nil)
-    #expect(back.row(in: list.rows) == nil)
-    #expect(try back.row(in: #require(try answer(0).card?.compare).rows)?.recommended == true)
+    #expect(back.row(in: list) == nil)
+    #expect(try back.row(in: #require(try answer(0).card?.compare))?.recommended == true)
+}
+
+private func close(_ seconds: [Int], selected: Int? = nil, recommended: Int? = nil) throws -> Compare {
+    let clock = { (s: Int) in "2026-08-27T01:\(40 + s / 60):\(s % 60 < 10 ? "0" : "")\(s % 60)Z" }
+    let rows: [[String: Any]] = seconds.map { s in
+        [
+            "label": "R2", "to": s == recommended ? NSNull() : ["svc": "R2", "stop": "PGP", "board": clock(s)] as Any,
+            "selected": s == selected, "recommended": s == recommended,
+            "journey": ["bus": ["svc": "R2", "stop": "PGP", "board": "\(s)"], "boardAt": clock(s)],
+        ]
+    }
+    let other: [String: Any] = [
+        "label": "D2", "selected": selected == nil, "to": ["svc": "D2", "stop": "PGP", "board": clock(600)],
+        "journey": ["bus": ["svc": "D2", "stop": "PGP", "board": "09:50"], "boardAt": clock(600)],
+    ]
+    let list: [String: Any] = ["trip": "4:600:UTOWN", "rows": rows + [other]]
+    return try JSONDecoder().decode(Compare.self, from: JSONSerialization.data(withJSONObject: list))
+}
+
+@Test func theNoteIsUnderTheBusTappedOrUnderNone() throws {
+    let list = try close([60, 180, 300])
+    let choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[1].to, from: list)
+    #expect(choice.row(in: list) == list.rows[1])
+    let later = try close([60, 225, 300])
+    #expect(choice.row(in: later) == later.rows[1], "its time moved")
+    let best = try close([180, 300], recommended: 180)
+    #expect(choice.row(in: best) == best.rows[0], "it is the recommended one now")
+    for left in [[300], [60], [60, 300], [240, 300]] { #expect(choice.row(in: try close(left)) == nil) }
+}
+
+@Test func withTwoBusesCloseTogetherACardWithoutAListIsTheNearerOne() throws {
+    let list = try close([180, 300], selected: 300)
+    let state = BusChoice.State.checking(since: CardOrder.next())
+    var one = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, from: list)
+    var back = BusChoice(target: .plan, trip: "4:600:UTOWN", to: nil, from: try close([180, 300], selected: 300, recommended: 180))
+    (one.state, back.state, back.was) = (state, state, try close([240]).rows[0].to)
+    for (s, isMine) in [(180, true), (225, true), (240, false), (300, false)] {
+        let over = try bare(on: try close([s]).rows[0].to)
+        #expect(one.judged(by: over).notice == (isMine ? nil : notChanged))
+        #expect(back.judged(by: over).notice == (s == 300 ? notChanged : nil))
+    }
 }
 
 @Test func aReplyIsJudgedByTheBusItFollows() throws {

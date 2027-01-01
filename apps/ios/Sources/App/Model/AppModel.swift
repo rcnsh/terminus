@@ -91,7 +91,7 @@ final class AppModel {
     private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
-    private(set) var noteSaidOn = MainTabs.Tab.now
+    private(set) var noteSaidOn: MainTabs.Tab?
     private var noteTask: Task<Void, Never>?
     private var setupSaves: Task<Void, Never>?
 
@@ -210,6 +210,7 @@ final class AppModel {
         didSet {
             guard tab != oldValue else { return }
             Timings.left(oldValue)
+            noteSaidOn = nil
             opening = nil
             checkToken()
         }
@@ -915,8 +916,7 @@ final class AppModel {
         let (gen, options) = (session, search)
         let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
-        let one = BusChoice(
-            target: t, trip: trip, to: to, keptUntil: answers[t]?.card?.compare?.keptUntil(of: to), was: answers[t]?.card?.compare?.chosen)
+        let one = BusChoice(target: t, trip: trip, to: to, from: answers[t]?.card?.compare)
         (choice, lostChoice) = (one, nil)
         Task {
             do {

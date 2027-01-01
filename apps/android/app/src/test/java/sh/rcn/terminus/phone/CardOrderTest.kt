@@ -2,6 +2,8 @@ package sh.rcn.terminus.phone
 
 import java.io.File
 import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.sign
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -25,7 +27,9 @@ class CardOrderTest {
     private val saves = setOf("save", "second", "button")
     private val gym = Target.SavedPlace("gym")
     private val beforeTheEndMs = mapOf("left" to 0L, "past" to 0L, "near" to 60_000L, "nearly" to 60_000L)
-    private val withoutList = setOf("bare", "taken", "walk", "idle", "left", "near")
+    private val apartMs = mapOf("pair before" to -120_000L, "pair after" to 120_000L)
+    private val driftMs = 45_000L
+    private val withoutList = setOf("bare", "taken", "met", "walk", "idle", "left", "near")
     private val fixtures = File("../../../fixtures/answers")
 
     private fun List<String>.has(word: String) = any { word in it }
@@ -35,7 +39,15 @@ class CardOrderTest {
         Leaving,
     }
 
-    private class Read(val shown: String?, val said: String, val open: Boolean, val bus: Int?, val hasBus: Boolean, val namesIt: Boolean) {
+    private class Read(
+        val shown: String?,
+        val said: String,
+        val open: Boolean,
+        val bus: Int?,
+        val hasBus: Boolean,
+        val namesIt: Boolean,
+        val noted: Int?,
+    ) {
         val line
             get() = "$shown, $said, ${if (open) "open" else "shut"}"
     }
@@ -43,10 +55,25 @@ class CardOrderTest {
     private fun JSONObject.catches(to: JSONObject) =
         getJSONObject("leave").put("svc", to["svc"]).put("stopCode", to["stop"]).put("board", to["board"])
 
-    private fun card(p: RealPhone, name: String, how: String, home: Target, ends: Ends): JSONObject {
+    private fun JSONObject.follows(bus: JSONObject, byMs: Long, code: String) {
+        fun String.moved() = Instant.parse(this).plusMillis(byMs).toString()
+        val journey = JSONObject(bus.getJSONObject("journey").toString())
+        val board = journey.getString("boardAt").moved()
+        val clock = Instant.parse(board).atZone(ZoneId.of("Asia/Singapore")).toLocalTime().toString().take(5)
+        journey.put("boardAt", board).getJSONObject("bus").put("board", clock)
+        put("to", JSONObject().put("svc", journey.getJSONObject("bus")["svc"]).put("stop", code).put("board", board))
+        put("leaveAt", bus.getString("leaveAt").moved()).put("journey", journey)
+    }
+
+    private fun card(p: RealPhone, name: String, how: String, home: Target, ends: Ends, apartMs: Long?): JSONObject {
         val json = p.srv.card()
         val list = json.getJSONObject("card").getJSONObject("compare")
         val rows = list.getJSONArray("rows").let { all -> (0 until all.length()).map(all::getJSONObject) }
+        if (apartMs != null) {
+            val drifted = if (how == "drift" || how == "met") apartMs - apartMs.sign * driftMs else apartMs
+            val code = json.getJSONObject("leave").getString("stopCode")
+            rows.first { !it.getBoolean("selected") }.follows(rows.first { it.getBoolean("selected") }, drifted, code)
+        }
         for (row in rows) row.optJSONObject("to")?.let { row.put("keptUntil", if (ends == Ends.Leaving) row["leaveAt"] else it["board"]) }
         val tapped = rows.first { !it.getBoolean("selected") }
         selects[how]?.let { n ->
@@ -64,7 +91,8 @@ class CardOrderTest {
         }
         if (how in withoutList) json.getJSONObject("card").remove("compare")
         when (how) {
-            "taken" -> json.catches(tapped.getJSONObject("to"))
+            "taken",
+            "met" -> json.catches(tapped.getJSONObject("to"))
             "walk" -> walks(json)
             "idle" -> idles(json)
         }
@@ -112,10 +140,13 @@ class CardOrderTest {
             others.indexOfFirst { bus != null && StepTarget.same(it, bus) }.takeIf { it >= 0 },
             hasBus = list != null && list.trip != "another",
             namesIt = choice?.state !is BusChoice.State.Failed || list?.trip == choice.trip,
+            noted = list?.let { choice?.rowIn(it) }?.let(list.rows::indexOf),
         )
     }
 
-    private fun wrong(order: List<String>, home: Target = Target.Plan, ends: Ends = Ends.Boarding): List<String> {
+    private fun wrong(script: List<String>, home: Target = Target.Plan, ends: Ends = Ends.Boarding): List<String> {
+        val order = script.filter { it !in apartMs }
+        val apart = apartMs[script.first()]
         val p = RealPhone()
         val there = if (home == Target.Plan) gym else Target.Plan
         try {
@@ -139,7 +170,7 @@ class CardOrderTest {
                         "landed",
                         "fails" -> Reply(0, "", lost = true)
                         "refused" -> Reply(409, """{"error":"no"}""")
-                        else -> Reply(200, card(p, name, how, home, ends).toString(), headers = p.srv.headers())
+                        else -> Reply(200, card(p, name, how, home, ends, apart).toString(), headers = p.srv.headers())
                     }
                 if (reply.status == 200) cards[name] = how
                 out.remove(name)!!.reply.complete(reply)
@@ -166,6 +197,7 @@ class CardOrderTest {
                 val wanted = mapOf("failed" to L.s(R.string.compare_failed), "refused" to "No.")[says]
                 if (told != listOfNotNull(wanted)) faults += "TOLD $told after $event"
                 if (!now.namesIt) faults += "NAMES ANOTHER BUS after $event"
+                if (now.noted != null && now.noted != tapped) faults += "NOTE UNDER ANOTHER BUS after $event"
                 if (now.shown !in asked || last.shown !in asked || "there" in listOf(now.shown, last.shown)) {
                     last = now
                     return

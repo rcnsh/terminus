@@ -28,6 +28,8 @@ data class BusChoice(
     val state: State = State.Saving,
     val press: Int = 0,
     val keptUntilMs: Long? = null,
+    val bus: StepTarget? = to ?: was,
+    val before: List<StepTarget> = emptyList(),
 ) {
     class Ending(val choice: BusChoice?, val notice: String? = null)
 
@@ -52,7 +54,10 @@ data class BusChoice(
 
     private fun listIn(answer: NextAnswer?) = answer?.card?.compare?.takeIf { it.trip == trip }
 
-    fun isShown(on: NextAnswer?) = listIn(on)?.let { StepTarget.same(it.chosen, to) || on?.busToCatch.isSameBus(to) } == true
+    fun isShown(on: NextAnswer?): Boolean {
+        val list = listIn(on) ?: return false
+        return StepTarget.same(list.chosen, to) || to != null && isMine(on?.busToCatch, list.busesBut(list.shown))
+    }
 
     fun isStillSent(now: BusChoice?) = now?.press == press && now.sending
 
@@ -70,7 +75,7 @@ data class BusChoice(
         return trip.startsWith("place:") || trip.startsWith("to:") || card?.tripId?.endsWith("/$trip") == true
     }
 
-    private fun canTell(from: NextAnswer) = !hasEnded(from) && isSameTrip(from.card) && (to != null || from.busToCatch.isSameBus(was))
+    private fun canTell(from: NextAnswer) = !hasEnded(from) && isSameTrip(from.card) && (to != null || isMine(from.busToCatch))
 
     fun judged(answer: NextAnswer?, why: String? = null): Ending {
         if (isShown(answer)) return Ending(null)
@@ -79,7 +84,7 @@ data class BusChoice(
             val over = state != State.Saving && why == null && list.chosen == null && hasEnded(answer!!)
             return Ending(copy(state = State.Failed(why)).takeUnless { over })
         }
-        if (to != null && answer?.busToCatch.isSameBus(to)) return Ending(null)
+        if (to != null && isMine(answer?.busToCatch)) return Ending(null)
         return Ending(null, why ?: L.s(R.string.compare_failed).takeIf { answer != null && canTell(answer) })
     }
 
@@ -97,10 +102,9 @@ data class BusChoice(
         }
     }
 
-    fun rowIn(rows: List<BusRow>): BusRow? {
-        val others = rows.filter { !it.selected }
-        if (to == null) return others.firstOrNull { it.recommended }
-        return others.filter { it.to.isSameBus(to) }.minByOrNull { it.to!!.off(to) }
+    fun rowIn(list: Compare): BusRow? {
+        if (to == null) return list.rows.firstOrNull { it.recommended && !it.selected }
+        return list.rows.zip(list.buses).firstOrNull { (row, now) -> !row.selected && isMine(now, list.busesBut(row)) }?.first
     }
 
     fun said(list: Compare?): String =
@@ -111,13 +115,32 @@ data class BusChoice(
             is State.Failed -> withSelected(state.why ?: L.s(R.string.compare_failed), list)
         }
 
-    private fun StepTarget.off(other: StepTarget) = abs(boardMs - other.boardMs)
+    private fun isMine(now: StepTarget?, othersNow: List<StepTarget> = emptyList()): Boolean {
+        val off = bus?.off(now)?.takeIf { it <= SAME_BUS_MS } ?: return false
+        fun StepTarget.isFurther(from: StepTarget?) = off(from)?.let { it > off } != false
+        return before.all { StepTarget.same(it, bus) || it.isFurther(now) } && othersNow.all { it.isFurther(bus) }
+    }
 
-    private fun StepTarget?.isSameBus(other: StepTarget?) =
-        this != null && other != null && svc == other.svc && stop == other.stop && off(other) <= SAME_BUS_MS
+    private fun Compare.busesBut(row: BusRow) = rows.zip(buses).mapNotNull { (other, bus) -> bus.takeIf { other !== row } }
 
-    private companion object {
-        const val SAME_BUS_MS = 3 * 60_000L
+    private fun StepTarget.off(other: StepTarget?) = other?.takeIf { svc == it.svc && stop == it.stop }?.let { abs(boardMs - it.boardMs) }
+
+    companion object {
+        private const val SAME_BUS_MS = 3 * 60_000L
+
+        fun tapped(target: Target, trip: String, row: BusRow?, list: Compare?, press: Int): BusChoice {
+            val from = list?.run { buses[rows.indexOf(shown)] }
+            return BusChoice(
+                target,
+                trip,
+                row?.to,
+                was = list?.chosen,
+                press = press,
+                keptUntilMs = row?.keptUntilMs,
+                bus = row?.to ?: from ?: list?.chosen,
+                before = list?.buses.orEmpty().filterNotNull(),
+            )
+        }
     }
 }
 

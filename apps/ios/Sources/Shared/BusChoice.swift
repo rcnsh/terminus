@@ -19,6 +19,8 @@ struct BusChoice: Equatable, Sendable {
     var keptUntil: Date?
     var asked = CardOrder.next()
     var was: StepTarget?
+    var left: StepTarget?
+    var before: [StepTarget] = []
     var state = State.saving
 
     var isChecking: Bool { if case .checking = state { true } else { false } }
@@ -26,6 +28,15 @@ struct BusChoice: Equatable, Sendable {
     var isLost: Bool { !isSending }
     var isUnsure: Bool { if case .unsure = state { true } else { false } }
     var isPending: Bool { isSending || isUnsure }
+
+    private static let sameBusS: TimeInterval = 180
+
+    private func isMine(_ now: StepTarget?, among othersNow: [StepTarget] = []) -> Bool {
+        guard let bus = to ?? left ?? was else { return false }
+        let off = bus.apart(from: now)
+        return off <= Self.sameBusS && before.allSatisfy { StepTarget.isSame($0, bus) || $0.apart(from: now) > off }
+            && othersNow.allSatisfy { $0.apart(from: bus) > off }
+    }
 
     private func turned(_ state: State) -> BusChoice {
         var turned = self
@@ -46,7 +57,7 @@ struct BusChoice: Equatable, Sendable {
     }
 
     private func canTell(from a: NextAnswer) -> Bool {
-        !hasEnded(at: a) && isSameTrip(as: a) && (to != nil || was?.apart(from: a.busToCatch) != nil)
+        !hasEnded(at: a) && isSameTrip(as: a) && (to != nil || isMine(a.busToCatch))
     }
 
     func judged(by a: NextAnswer?, refused why: String? = nil) -> Ending {
@@ -55,7 +66,7 @@ struct BusChoice: Equatable, Sendable {
             let isOver = state != .saving && why == nil && list.chosen == nil && hasEnded(at: a)
             return Ending(choice: isOver ? nil : turned(.failed(why)))
         }
-        if to?.apart(from: a?.busToCatch) != nil { return Ending() }
+        if to != nil, isMine(a?.busToCatch) { return Ending() }
         return Ending(notice: why ?? (a.map(canTell) == true ? L("Couldn't change buses.") : nil))
     }
 
@@ -82,7 +93,7 @@ struct BusChoice: Equatable, Sendable {
 
     func isShown(on a: NextAnswer?) -> Bool {
         guard let list = list(in: a) else { return false }
-        return StepTarget.isSame(list.chosen, to) || to?.apart(from: a?.busToCatch) != nil
+        return StepTarget.isSame(list.chosen, to) || (to != nil && isMine(a?.busToCatch, among: list.buses(but: \.selected)))
     }
 
     @MainActor func settled(
@@ -107,11 +118,10 @@ struct BusChoice: Equatable, Sendable {
         return Ending(choice: turned(.unsure(since: since)))
     }
 
-    func row(in rows: [BusRow]) -> BusRow? {
-        let others = rows.filter { !$0.selected }
-        guard let to else { return others.first(where: \.recommended) }
-        func off(_ row: BusRow) -> TimeInterval { row.to?.apart(from: to) ?? .infinity }
-        return others.filter { off($0) < .infinity }.min { off($0) < off($1) }
+    func row(in list: Compare) -> BusRow? {
+        let others = list.rows.filter { !$0.selected }
+        guard to != nil else { return others.first(where: \.recommended) }
+        return others.first { row in isMine(list.bus(of: row), among: list.buses { $0 == row }) }
     }
 
     func isToBeConfirmed(under a: NextAnswer) -> Bool { isUnsure && a.card?.compare?.trip != trip }
@@ -151,6 +161,14 @@ enum SavedTimes: Equatable, Sendable {
 
     func said(over list: Compare, choice: BusChoice?) -> String {
         choice?.isPending == true ? L("Can't change buses.") : BusChoice.withSelected(L("Can't change buses."), over: list)
+    }
+}
+
+extension BusChoice {
+    init(target: Target, trip: String, to: StepTarget?, from list: Compare?) {
+        self.init(
+            target: target, trip: trip, to: to, keptUntil: list?.keptUntil(of: to), was: list?.chosen,
+            left: list?.rows.first(where: \.selected).flatMap { list?.bus(of: $0) }, before: list?.buses() ?? [])
     }
 }
 

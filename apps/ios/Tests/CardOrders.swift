@@ -9,6 +9,7 @@ import Foundation
 @MainActor protocol OrderedCards: AnyObject {
     associatedtype Request: Hashable
 
+    var pair: TimeInterval? { get set }
     func begin(leaving: Bool) async throws
     func press(_ name: String) async throws -> Task<Void, Never>?
     func waiting(_ name: String) -> [Request]
@@ -75,7 +76,8 @@ enum CardOrders {
     }
 
     private static let beforeTheEnd: [String: TimeInterval] = ["left": 0, "past": 0, "near": 60, "nearly": 60]
-    private static let withoutList: Set = ["bare", "taken", "walk", "idle", "left", "near"]
+    private static let pairs: [String: TimeInterval] = ["pair before": -120, "pair after": 120]
+    private static let withoutList: Set = ["bare", "taken", "met", "walk", "idle", "left", "near"]
 
     enum Ends { case boarding, leaving }
 
@@ -89,7 +91,7 @@ enum CardOrders {
     private static func lacks(_ how: String, _ o: inout [String: Any], _ card: inout [String: Any], tapped: [String: Any]) throws {
         card["compare"] = nil
         switch how {
-        case "taken": catches(tapped["to"], &o)
+        case "taken", "met": catches(tapped["to"], &o)
         case "walk":
             let walk = try fixture("class-walk")
             let onFoot = walk["card"] as! [String: Any]
@@ -103,11 +105,30 @@ enum CardOrders {
         }
     }
 
-    static func card(_ name: String, _ how: String, trip: String? = nil, ends: Ends = .boarding) throws -> String {
+    private static func bus(_ row: [String: Any], _ s: TimeInterval, at stop: Any?) -> [String: Any] {
+        var (moved, journey) = (row, row["journey"] as! [String: Any])
+        func later(_ at: Any?) -> Date { parseISODate(at as! String)!.addingTimeInterval(s) }
+        let board = later(journey["boardAt"])
+        var bus = journey["bus"] as! [String: Any]
+        bus["board"] = board.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "en_GB")))
+        (journey["bus"], journey["boardAt"]) = (bus, ISO8601DateFormatter().string(from: board))
+        moved["to"] = ["svc": bus["svc"], "stop": stop, "board": journey["boardAt"]]
+        (moved["journey"], moved["leaveAt"]) = (journey, ISO8601DateFormatter().string(from: later(row["leaveAt"])))
+        (moved["selected"], moved["recommended"]) = (false, false)
+        return moved
+    }
+
+    static func card(
+        _ name: String, _ how: String, trip: String? = nil, ends: Ends = .boarding, pair: TimeInterval? = nil
+    ) throws -> String {
         var o = try JSONSerialization.jsonObject(with: answer) as! [String: Any]
         var card = o["card"] as! [String: Any]
         var compare = card["compare"] as! [String: Any]
         var rows = compare["rows"] as! [[String: Any]]
+        if let pair, let left = rows.first(where: { $0["selected"] as? Bool == true }) {
+            let isDrifted = how == "drift" || how == "met"
+            rows[0] = bus(left, isDrifted ? pair - (pair < 0 ? -45 : 45) : pair, at: (o["leave"] as? [String: Any])?["stopCode"])
+        }
         for i in rows.indices {
             guard let to = rows[i]["to"] as? [String: Any] else { continue }
             rows[i]["keptUntil"] = ends == .leaving ? rows[i]["leaveAt"] : to["board"]
@@ -140,6 +161,7 @@ enum CardOrders {
         let said: String
         let isOpen: Bool
         let row: Int?
+        let noted: Int?
         let choice: BusChoice?
         let answer: NextAnswer?
 
@@ -159,6 +181,8 @@ enum CardOrders {
             (choice, answer) = (client.choice, client.card)
             let compare = answer?.card?.compare
             isOpen = client.isOpen && shown != blank && client.failure == nil && compare != nil
+            let tried = compare.flatMap { client.choice?.row(in: $0) }
+            noted = tried.flatMap { compare?.rows.firstIndex(of: $0) }
             row = compare?.trip == "another" ? nil : compare?.rows.firstIndex(where: \.selected)
         }
 
@@ -199,6 +223,7 @@ enum CardOrders {
                 let named = held?.list(under: now.answer, choice)?.rows.first(where: \.selected)
                 if named == nil || named != now.answer?.card?.compare?.rows.first(where: \.selected) { fault("NAMES ANOTHER BUS") }
             }
+            if now.noted != nil, now.noted != tapped { fault("NOTE UNDER ANOTHER BUS") }
             guard !isAway else {
                 last = now
                 return
@@ -222,8 +247,10 @@ enum CardOrders {
 
     @MainActor static func wrong(on client: some OrderedCards, in orders: [[String]]) async throws -> [String] {
         var wrong: [String] = []
-        for order in orders {
-            let name = order.map { $0.prefix { $0 != ":" } }.joined(separator: ", ")
+        for script in orders {
+            let order = script.filter { pairs[$0] == nil }
+            client.pair = pairs[script[0]]
+            let name = script.map { $0.prefix { $0 != ":" } }.joined(separator: ", ")
             let patience = Duration.seconds(wrong.isEmpty ? 30 : 1)
             try await client.begin(leaving: leaves(order))
             guard await until(within: patience, { Read(client).line == "first, saved, open" }) else {

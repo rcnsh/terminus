@@ -132,7 +132,7 @@ class BusChoiceTest {
         assertEquals(BusChoice.State.Saving, p.vm.choice.value!!.state)
         assertTrue(p.vm.sending.value)
         assertTrue("the bus the server knows of stays selected", compare.shown.recommended)
-        assertEquals(bus, p.vm.choice.value!!.rowIn(compare.rows))
+        assertEquals(bus, p.vm.choice.value!!.rowIn(compare))
         step.says(card(bus.to))
         assertNull(p.vm.choice.value)
         assertFalse(p.vm.sending.value)
