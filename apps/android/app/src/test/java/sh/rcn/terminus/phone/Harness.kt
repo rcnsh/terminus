@@ -282,6 +282,7 @@ class Server {
     val skipped = mutableSetOf<String>()
     val awayed = mutableSetOf<String>()
     var undo: String? = null
+    private val late = ((now - MADE) / 60_000 + 1) * 60_000
 
     fun turn() {
         if (day != date) {
@@ -328,7 +329,6 @@ class Server {
         }
         if (awayed.isNotEmpty()) act("back", "day")
         undo?.let { act("reset", it) }
-        val late = ((now - MADE) / 60_000 + 1) * 60_000
         val moved = TIME.replace(rawCard.toString()) { Instant.parse(it.value).plusMillis(late).toString() }
         val o = JSONObject(moved).put("asOf", Instant.ofEpochMilli(now).toString())
         o.getJSONObject("card").put("actions", actions).put("staleAt", Instant.ofEpochMilli(now + 600_000).toString())

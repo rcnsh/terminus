@@ -29,6 +29,7 @@ class CardOrderTest {
     private val beforeTheEndMs = mapOf("left" to 0L, "past" to 0L, "near" to 60_000L, "nearly" to 60_000L)
     private val apartMs = mapOf("pair before" to -120_000L, "pair after" to 120_000L)
     private val driftMs = 45_000L
+    private val closerMs = 75_000L
     private val withoutList = setOf("bare", "taken", "met", "walk", "idle", "left", "near")
     private val fixtures = File("../../../fixtures/answers")
 
@@ -55,14 +56,15 @@ class CardOrderTest {
     private fun JSONObject.catches(to: JSONObject) =
         getJSONObject("leave").put("svc", to["svc"]).put("stopCode", to["stop"]).put("board", to["board"])
 
+    private fun String.moved(byMs: Long) = Instant.parse(this).plusMillis(byMs).toString()
+
     private fun JSONObject.follows(bus: JSONObject, byMs: Long, code: String) {
-        fun String.moved() = Instant.parse(this).plusMillis(byMs).toString()
         val journey = JSONObject(bus.getJSONObject("journey").toString())
-        val board = journey.getString("boardAt").moved()
+        val board = journey.getString("boardAt").moved(byMs)
         val clock = Instant.parse(board).atZone(ZoneId.of("Asia/Singapore")).toLocalTime().toString().take(5)
         journey.put("boardAt", board).getJSONObject("bus").put("board", clock)
         put("to", JSONObject().put("svc", journey.getJSONObject("bus")["svc"]).put("stop", code).put("board", board))
-        put("leaveAt", bus.getString("leaveAt").moved()).put("journey", journey)
+        put("leaveAt", bus.getString("leaveAt").moved(byMs)).put("journey", journey)
     }
 
     private fun card(p: RealPhone, name: String, how: String, home: Target, ends: Ends, apartMs: Long?): JSONObject {
@@ -73,6 +75,12 @@ class CardOrderTest {
             val drifted = if (how == "drift" || how == "met") apartMs - apartMs.sign * driftMs else apartMs
             val code = json.getJSONObject("leave").getString("stopCode")
             rows.first { !it.getBoolean("selected") }.follows(rows.first { it.getBoolean("selected") }, drifted, code)
+            if (how == "closer") {
+                val journey = rows.first { it.getBoolean("selected") }.getJSONObject("journey")
+                val board = journey.getString("boardAt").moved(apartMs.sign * closerMs)
+                journey.put("boardAt", board)
+                json.getJSONObject("leave").put("board", board)
+            }
         }
         for (row in rows) row.optJSONObject("to")?.let { row.put("keptUntil", if (ends == Ends.Leaving) row["leaveAt"] else it["board"]) }
         val tapped = rows.first { !it.getBoolean("selected") }

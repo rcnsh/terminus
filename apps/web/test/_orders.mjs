@@ -16,6 +16,7 @@ const NO_BUS = [...NO_LIST, 'moved'];
 const WALK = JSON.parse(JSON.stringify(CLASS_WALK).replaceAll('CS2030 @ COM1', 'GEA1000 @ UTown'));
 const DRIFTED = ['drift', 'met'];
 const DRIFT_MS = 45_000;
+const CLOSER_MS = 75_000;
 const PAIR_MS = { 'pair before': -120_000, 'pair after': 120_000 };
 const MADE_BEFORE_THE_END_MS = { left: 0, past: 0, near: 60_000, nearly: 60_000 };
 
@@ -74,8 +75,18 @@ function drifted(answer) {
   return { ...answer, card: { ...answer.card, compare: { ...compare, rows } } };
 }
 
+function closer(answer) {
+  const { compare } = answer.card;
+  const first = compare.rows.findIndex((r) => r.selected);
+  const { journey } = compare.rows[first];
+  const isBefore = Date.parse(compare.rows[first + TAPS.save].journey.boardAt) < Date.parse(journey.boardAt);
+  const board = moved(journey.boardAt, isBefore ? -CLOSER_MS : CLOSER_MS);
+  const rows = compare.rows.with(first, { ...compare.rows[first], journey: { ...journey, boardAt: board } });
+  return { ...answer, leave: { ...answer.leave, board }, card: { ...answer.card, compare: { ...compare, rows } } };
+}
+
 export function compared(still, name, how) {
-  const answer = DRIFTED.includes(how) ? drifted(still) : still;
+  const answer = DRIFTED.includes(how) ? drifted(still) : how === 'closer' ? closer(still) : still;
   return shownAs(answer, name, how);
 }
 

@@ -156,6 +156,21 @@ for (const [name, lose] of [
   });
 }
 
+test('a card that also changes its summary does not keep the failure from a screen reader', async () => {
+  const app = await comparing();
+  await pass(60);
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  const { journey } = CARD.card;
+  const bus = { ...journey.bus, board: '~09:43' };
+  const later = { ...CARD, card: { ...CARD.card, journey: { ...journey, bus } } };
+  await app.next().at(-1).answer(later);
+  assert.equal(note(), NOT_CHANGED);
+  await pass(60);
+  const said = $('body > .sr-only[role="status"]').textContent;
+  assert.ok(said.includes(NOT_CHANGED) && said.includes('~09:43'), said);
+});
+
 test('a refusal is final: its reason is said and nothing is read back', async () => {
   const app = await comparing();
   const asked = app.next().length;

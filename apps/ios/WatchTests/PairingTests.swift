@@ -1207,7 +1207,7 @@ extension PairServer {
     }
 
     let asksAgain = false
-    var hasLanded: Bool { PairServer.hasLanded }
+    var hasLanded: Bool { PairServer.hasLanded && (model.choice?.isSending != true || PairServer.waiting > 0) }
 
     var card: NextAnswer? { model.answer }
     var choice: BusChoice? { model.choice?.target == model.view.target ? model.choice : nil }

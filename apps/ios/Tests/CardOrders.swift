@@ -105,15 +105,16 @@ enum CardOrders {
         }
     }
 
+    private static func later(_ at: Any?, by s: TimeInterval) -> Date { parseISODate(at as! String)!.addingTimeInterval(s) }
+
     private static func bus(_ row: [String: Any], _ s: TimeInterval, at stop: Any?) -> [String: Any] {
         var (moved, journey) = (row, row["journey"] as! [String: Any])
-        func later(_ at: Any?) -> Date { parseISODate(at as! String)!.addingTimeInterval(s) }
-        let board = later(journey["boardAt"])
+        let board = later(journey["boardAt"], by: s)
         var bus = journey["bus"] as! [String: Any]
         bus["board"] = board.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "en_GB")))
         (journey["bus"], journey["boardAt"]) = (bus, ISO8601DateFormatter().string(from: board))
         moved["to"] = ["svc": bus["svc"], "stop": stop, "board": journey["boardAt"]]
-        (moved["journey"], moved["leaveAt"]) = (journey, ISO8601DateFormatter().string(from: later(row["leaveAt"])))
+        (moved["journey"], moved["leaveAt"]) = (journey, ISO8601DateFormatter().string(from: later(row["leaveAt"], by: s)))
         (moved["selected"], moved["recommended"]) = (false, false)
         return moved
     }
@@ -125,9 +126,16 @@ enum CardOrders {
         var card = o["card"] as! [String: Any]
         var compare = card["compare"] as! [String: Any]
         var rows = compare["rows"] as! [[String: Any]]
-        if let pair, let left = rows.first(where: { $0["selected"] as? Bool == true }) {
+        if let pair, let selected = rows.firstIndex(where: { $0["selected"] as? Bool == true }) {
+            let left = rows[selected]
             let isDrifted = how == "drift" || how == "met"
             rows[0] = bus(left, isDrifted ? pair - (pair < 0 ? -45 : 45) : pair, at: (o["leave"] as? [String: Any])?["stopCode"])
+            if how == "closer" {
+                var (journey, leave) = (left["journey"] as! [String: Any], o["leave"] as! [String: Any])
+                journey["boardAt"] = ISO8601DateFormatter().string(from: later(journey["boardAt"], by: pair < 0 ? -75 : 75))
+                leave["board"] = journey["boardAt"]
+                (rows[selected]["journey"], o["leave"]) = (journey, leave)
+            }
         }
         for i in rows.indices {
             guard let to = rows[i]["to"] as? [String: Any] else { continue }

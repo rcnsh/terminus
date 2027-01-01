@@ -368,7 +368,7 @@ function ChoiceNote({ choice, rows, isOutside = false }) {
     const say = () => {
       if (told.has(choice)) return;
       told.add(choice);
-      if (isBeside) announce(text, { again: true });
+      if (isBeside) announce(text, { again: true, isKept: true });
       else toast(text, { error: true });
     };
     if (isShown) say();
