@@ -1,11 +1,10 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.ui.text.font.FontWeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import sh.rcn.terminus.FakePrefs
 
 class LabelledValueTest {
     private fun under(label: Int, value: Int, room: Int = 276) = ValueFit().under(room, gap = 12, label = label, value = value)
@@ -38,30 +37,19 @@ class LabelledValueTest {
     }
 
     @Test
-    fun aRowWaitingForItsValueTakesTheShapeItLastHadAtThisTextSize() {
-        val look = "3.0/2.0/en-SG,zh-Hans-SG"
-        val prefs = FakePrefs()
-        val stacked = RowShape(look, 678, under = true, height = 238)
-        RowShapes(prefs).keep("Trips", stacked)
-        assertEquals(stacked, RowShapes(prefs).last("Trips", look))
-        assertNull("another text size", RowShapes(prefs).last("Trips", "3.0/1.0/en-SG,zh-Hans-SG"))
-        assertNull("another row", RowShapes(prefs).last("Devices", look))
-        val beside = stacked.copy(under = false, height = 108)
-        RowShapes(prefs).keep("Trips", beside)
-        assertEquals(beside, RowShapes(prefs).last("Trips", look))
-    }
-
-    @Test
-    fun aShapeThatCannotBeReadIsNoShape() {
-        for (kept in listOf(null, "", "678", "678,238,true", "x,238,true,look")) assertNull(kept, RowShape.of(kept, "look"))
-    }
-
-    @Test
     fun aScreenReaderHearsTheNameAndTheValueOnceEach() {
         assertEquals("Language and time, Follow this phone", spokenRow("Language and time", "Follow this phone"))
         assertEquals("宿舍, 校外, 你的车站：UTown。", spokenRow("宿舍", "校外", "你的车站：UTown。"))
         assertEquals("Send feedback", spokenRow("Send feedback", null))
         assertEquals("Residence", spokenRow("Residence", ""))
+    }
+
+    @Test
+    fun choicesAreMeasuredAsIfEachWereChosenSoChoosingOneMovesNothing() {
+        val widths =
+            choiceWidths(listOf("Slow", "Normal", "Fast")) { text, weight -> text.length * 10 + if (weight > FontWeight.Normal) 2 else 0 }
+        assertEquals(listOf(42, 62, 42), widths)
+        assertFalse("one that fits until it is chosen", sharesRow(183, widths))
     }
 
     @Test

@@ -114,7 +114,7 @@ test('Settings: Tembusu College does not become UTown Residence, nor Sheares Hal
 
 test('Settings: the residence is written out in full beside a picker that a screen reader names once', async () => {
   const s = await settings(homeOf('UTR'));
-  const words = () => s.$('.pick > span');
+  const words = () => s.$('.residence-pick > span');
   assert.equal(words().textContent, named('UTR').name);
   assert.equal(words().getAttribute('aria-hidden'), 'true');
   assert.equal(s.$('label[for="residence"]').firstChild.textContent, 'Residence');

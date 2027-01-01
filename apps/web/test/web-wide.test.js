@@ -251,7 +251,7 @@ test('a settings value that does not fit beside its name goes under it, and only
   const account = read('account/account.css');
   const rule = (sel) => account.split('\n').find((l) => l.startsWith(`${sel} {`));
   assert.match(rule('.set-item .row-text'), /display: flex; flex-wrap: wrap;/);
-  for (const sel of ['.row-sum', '.row-title', '.pick', '.ob-class', '.ob-chip'])
+  for (const sel of ['.row-sum', '.row-title', '.residence-pick', '.ob-class', '.ob-chip'])
     assert.doesNotMatch(rule(sel), /nowrap|ellipsis|overflow: hidden|line-clamp/, sel);
   assert.match(rule('.set-item[data-page="favourites"] .row-sum'), /-webkit-line-clamp: 2;/);
   assert.match(rule('.ob-what'), /flex-wrap: wrap;/);
@@ -528,4 +528,19 @@ test("Stops' sky runs edge to edge at every width, the report has Cancel from 60
   );
   const page = read('app/index.html');
   assert.ok(page.indexOf('<div id="rail"></div>') < page.indexOf('<header class="wrap nav">'));
+});
+
+test("a class Settings styles by its bare name is not one the app's own screens use for something else", () => {
+  const SHARED =
+    'btn bus-row done-label done-panel night-sky page-head report-open report-sheet search search-list segmented settings settings-page settings-side settings-title stop-sign toast upcoming walk-go';
+  const selectors = (css) =>
+    [...css.matchAll(/([^{};]+)\{/g)].flatMap(([, list]) =>
+      list.trim().startsWith('@') ? [] : list.split(/,(?![^(]*\))/).map((s) => s.trim()),
+    );
+  const account = read('account/account.css');
+  const bare = new Set(selectors(account).map((s) => s.match(/^\.([\w-]+)(?::[^\s>+~.]*)?$/)?.[1]));
+  const app = selectors(read('app/app.css')).flatMap((s) => [...s.matchAll(/\.([a-z][\w-]*)/gi)].map(([, name]) => name));
+  assert.ok(app.includes('pick'), "the next bus's time on a stop's sign");
+  assert.deepEqual([...new Set(app)].filter((name) => bare.has(name)).sort(), SHARED.split(' '));
+  assert.match(account, /\n\.segmented\.full span \{ text-align: center; padding: 8px 10px; \}/, 'the switches on Buses use it too');
 });

@@ -70,7 +70,8 @@ a.settings-row { text-decoration: none; }
 .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .segmented.full { display: flex; width: 100%; }
 .segmented.full label { flex: 1; min-width: 0; }
-.segmented.full span { text-align: center; padding: 8px 4px; }
+.segmented.full span { text-align: center; padding: 8px 10px; }
+.trips .segmented.full span { padding-inline: 4px; }
 .segmented span { display: block; padding: 6px 12px; border-radius: 999px; font-size: 0.875rem; color: var(--muted); cursor: pointer; }
 .segmented input:checked + span { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-strong), 0 1px 2px rgb(0 0 0 / 0.12); }
 .segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -95,16 +96,16 @@ a.settings-row { text-decoration: none; }
 }
 .field-note .link-btn { padding: 0; }
 .field.stack { display: grid; justify-content: stretch; gap: 10px; }
-.pick {
+.residence-pick {
   position: relative; flex: 1; min-width: 0; padding: 6px 24px 6px 0; border-radius: 8px; color: var(--muted);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a847e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") right 2px center / 18px no-repeat;
 }
-.pick:hover { background-color: var(--surface-2); }
-.pick:has(:focus-visible) { outline: 2px solid var(--focus, var(--accent)); }
-.field-control .pick select { position: absolute; inset: 0; min-width: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.field:has(.pick) > label { flex: 9999 0 auto; max-width: 100%; }
-.field-control:has(.pick) { flex-grow: 1; }
-.field:has(.pick) .field-sub { width: 0; min-width: 100%; }
+.residence-pick:hover { background-color: var(--surface-2); }
+.residence-pick:has(:focus-visible) { outline: 2px solid var(--focus, var(--accent)); }
+.field-control .residence-pick select { position: absolute; inset: 0; min-width: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.field:has(.residence-pick) > label { flex: 9999 0 auto; max-width: 100%; }
+.field-control:has(.residence-pick) { flex-grow: 1; }
+.field:has(.residence-pick) .field-sub { width: 0; min-width: 100%; }
 .trips-group .row { flex-wrap: nowrap; }
 .trips-group .row .btn { width: auto; flex: none; }
 .stepper { display: inline-flex; align-items: center; gap: 4px; flex: none; }

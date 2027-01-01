@@ -52,10 +52,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -111,8 +113,16 @@ internal fun <T> Pills(options: List<Pair<T, String>>, selected: T, onSelect: (T
     val c = MaterialTheme.colorScheme
     val chosen = if (c.background.luminance() < 0.5f) c.onSurface.copy(alpha = 0.14f).compositeOver(c.surface) else c.surface
     val round = RoundedCornerShape(20.dp)
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val sides = with(LocalDensity.current) { 16.dp.roundToPx() }
+    val widest =
+        choiceWidths(options.map { it.second }) { text, weight ->
+            measurer.measure(text, style.copy(fontWeight = weight)).size.width + sides
+        }
     SharedOrStacked(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(c.surfaceContainerHighest).padding(3.dp).selectableGroup()
+        widest,
+        modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(c.surfaceContainerHighest).padding(3.dp).selectableGroup(),
     ) {
         for ((value, text) in options) {
             val on = value == selected
@@ -126,8 +136,8 @@ internal fun <T> Pills(options: List<Pair<T, String>>, selected: T, onSelect: (T
             ) {
                 Text(
                     text,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    style = style,
+                    fontWeight = if (on) CHOSEN_WEIGHT else FontWeight.Normal,
                     color = if (on) c.onSurface else c.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 8.dp),

@@ -354,7 +354,6 @@ private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc
                             stringResource(page.title),
                             said,
                             Modifier.weight(1f),
-                            memory = rememberRowMemory(page.name, settled(page, state)),
                             stacked = chosen != null,
                             color = if (off) c.tertiary else if (ask) c.primary else c.onSurfaceVariant,
                             weight = if (off || ask) FontWeight.SemiBold else null,
@@ -409,16 +408,6 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
         else -> null
     }
 }
-
-private fun settled(page: SettingsPage, state: AccountState) =
-    when (page) {
-        SettingsPage.Trips -> state.profile != null && state.campus != null
-        SettingsPage.Timetable,
-        SettingsPage.Favourites,
-        SettingsPage.Language -> state.profile != null
-        SettingsPage.Devices -> state.deviceCount != null
-        else -> true
-    }
 
 @Composable
 private fun classCount(n: Int): String =

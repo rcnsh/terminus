@@ -299,7 +299,7 @@ export function Trips() {
     <div class="trips">
       <${Group} title=${t('Where you live')}>
         <${Field} id="residence" label=${t('Residence')} sub=${picking ? '' : t('Your stops: {0}.', now.map(stopName).join(', '))}>
-          <span class="pick"><span aria-hidden="true">${picking ? t('Off campus') : residence.name}</span><select
+          <span class="residence-pick"><span aria-hidden="true">${picking ? t('Off campus') : residence.name}</span><select
             id="residence"
             value=${picking ? '' : residence.code}
             onChange=${(e) => {
