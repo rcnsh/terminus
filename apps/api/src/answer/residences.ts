@@ -66,6 +66,14 @@ export function homeStopAt(lat: number | null, lon: number | null, homeStops: st
   return stops && homeStops.find((s) => s in stops);
 }
 
+export function startsAtSameHome(start: string | undefined, lat: number | null, lon: number | null, homeStops: string[]): boolean {
+  if (start === undefined || lat == null || lon == null) return false;
+  const here = residenceAt(lat, lon)?.[1].stops;
+  if (!here) return false;
+  const shared = homeStops.filter((s) => s in here);
+  return allResidences().some(([, { stops }]) => start in stops && shared.some((s) => s in stops));
+}
+
 export const atHome = (lat: number | null, lon: number | null, homeStops: string[]): boolean =>
   homeStopAt(lat, lon, homeStops) !== undefined;
 

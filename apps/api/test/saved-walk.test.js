@@ -13,6 +13,8 @@ import { liveActivityState } from '../src/push/apns.ts';
 const NIGHT = Date.parse('2026-08-27T23:20:00+08:00');
 const CLB = 'lat=1.2966&lon=103.7724&acc=5';
 const TEMBUSU = 'lat=1.30549&lon=103.77344&acc=5';
+const PGP = 'lat=1.2915&lon=103.7828&acc=5';
+const KEVII = 'lat=1.2925&lon=103.7806&acc=5';
 const GO_HOME = { place: '_home', atMin: 1438 };
 const HOME_KEY = '4:1438:KR-MRT:home';
 
@@ -151,7 +153,7 @@ test('a walk that starts at a second home stop is saved as starting there', asyn
   await t.located(TEMBUSU, '&place=_home');
   assert.equal((await t.row()).from, 'UTOWN', 'asking for Home there keeps the walk from home');
   await t.edit({ home: { stops: ['KR-MRT'] } });
-  assert.notEqual((await t.unlocated()).foot?.s, phone.foot.s, 'it no longer starts at home');
+  endsAt(await t.unlocated(), 'KR-MRT', phone.foot.s);
 });
 
 test('a walk saved from one home is not kept when Home is asked for at the other', async () => {
@@ -159,7 +161,7 @@ test('a walk saved from one home is not kept when Home is asked for at the other
   await t.once(TEMBUSU, { to: 'PGP', label: 'Meet', atMin: 1438 });
   const far = (await t.unlocated()).foot.s;
   assert.ok(far > 1800);
-  await t.located('lat=1.2915&lon=103.7828&acc=5', '&place=_home');
+  await t.located(PGP, '&place=_home');
   assert.equal((await t.plans())['4:1438:PGP'], undefined);
   const mac = await t.unlocated();
   assert.equal(mac.foot.s, 300, 'the walk from the home the rider is now in');
@@ -186,4 +188,58 @@ test('a walk home is saved again when only its end changes', async () => {
   endsAt(await t.unlocated(), 'YIH', 287);
   endsAt(await t.located('lat=1.3014&lon=103.7765&acc=5'), 'MUSEUM', 287);
   endsAt(await t.unlocated(), 'MUSEUM', 287);
+});
+
+for (const [change, before, after] of [
+  ['its stops swap places', ['KR-MRT', 'PGP', 'PGPR'], ['KR-MRT', 'PGPR', 'PGP']],
+  ['the first stop swaps with another of its stops', ['PGP', 'PGPR', 'KR-MRT'], ['PGPR', 'PGP', 'KR-MRT']],
+  ['another home comes first', ['PGP', 'PGPR', 'KR-MRT'], ['KR-MRT', 'PGPR', 'PGP']],
+  ['one of its stops is added', ['KR-MRT', 'PGP'], ['KR-MRT', 'PGPR', 'PGP']],
+  ['one of its stops is removed', ['KR-MRT', 'PGP', 'PGPR'], ['KR-MRT', 'PGPR']],
+])
+  test(`a walk from a residence is kept by Home there after ${change}`, async () => {
+    const t = await setup(before);
+    await t.once(PGP, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
+    const { s } = (await t.located(PGP)).foot;
+    assert.notEqual(s, 300);
+    const saved = (await t.plans())['4:1438:KR-MRT'];
+    await t.edit({ home: { stops: after } });
+    endsAt(await t.unlocated(), 'KR-MRT', s);
+    await t.located(PGP, '&place=_home');
+    assert.deepEqual((await t.plans())['4:1438:KR-MRT'], saved);
+    endsAt(await t.unlocated(), 'KR-MRT', s);
+  });
+
+test('a walk from a second home saved before its end was kept is kept by Home there', async () => {
+  const t = await setup(['KR-MRT', 'UTOWN']);
+  const key = '4:1438:KR-MRT';
+  await t.once(TEMBUSU, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
+  await t.store(key, { walkTo: undefined, stopCode: 'KR-MRT' });
+  const { s } = (await t.unlocated()).foot;
+  await t.located(TEMBUSU, '&place=_home');
+  assert.equal((await t.plans())[key]?.walkAllS, s);
+  endsAt(await t.unlocated(), 'KR-MRT', s);
+});
+
+test('reordering the stops of a residence does not save its walk again', async () => {
+  const t = await setup(['KR-MRT', 'PGP', 'PGPR']);
+  await t.once(PGP, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
+  await t.located(PGP);
+  const saved = await t.plans();
+  await t.edit({ home: { stops: ['KR-MRT', 'PGPR', 'PGP'] } });
+  await t.located(PGP);
+  assert.deepEqual(await t.plans(), saved);
+});
+
+test('two residences that share a saved stop are one home, whatever its place in the list', async () => {
+  for (const stops of [
+    ['KR-MRT', 'PGP', 'PGPR'],
+    ['KR-MRT', 'PGPR', 'PGP'],
+  ]) {
+    const t = await setup(stops);
+    await t.once(PGP, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
+    const saved = (await t.plans())['4:1438:KR-MRT'];
+    await t.located(KEVII, '&place=_home');
+    assert.deepEqual((await t.plans())['4:1438:KR-MRT'], saved);
+  }
 });
