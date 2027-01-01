@@ -46,6 +46,7 @@
 "Favourites" = "收藏";
 "Used when your location isn't available, and as the shortest walk to your stop when you're in your residence." = "无法获取你的位置时使用；你在宿舍时，步行到车站的时间也不会少于这个值。";
 "Departures near you" = "你附近的发车";
+"Departures near home" = "家附近的发车";
 "Devices" = "设备";
 "Done" = "完成";
 "Download" = "下载";
@@ -70,7 +71,6 @@
 "Ride progress" = "行程进度";
 "Light" = "浅色";
 "Location is off." = "定位已关闭。";
-"Showing stops near home. Use your location to see stops near you." = "目前显示的是家附近的车站。使用定位查看你附近的车站。";
 "Use your location to see stops near you." = "使用定位查看你附近的车站。";
 "Move terminus to Applications first, then turn this on" = "请先把 terminus 移到“应用程序”，再开启这个选项";
 "Nearby" = "附近";

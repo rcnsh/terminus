@@ -471,14 +471,15 @@ class Store(context: Context) {
 
     fun lastDay(): Pair<DayPlan, Long>? = prefs.keptDay()?.let { it to dayFetchedAt }
 
-    fun saveNearby(json: JSONObject, fetchedAtMs: Long, sentWith: String): List<NearbyStop>? {
-        val stops = parseNearby(json)
+    fun saveNearby(board: JSONObject?, fetchedAtMs: Long, error: String?, sentWith: String): Boolean =
         synchronized(Store) {
-            if (token != sentWith) return null
-            prefs.edit { putString(KEY_NEARBY, json.toString()).putLong(KEY_NEARBY_AT, fetchedAtMs).remove(KEY_NEARBY_ERROR) }
+            if (token != sentWith) return@synchronized false
+            prefs.edit {
+                if (board != null) putString(KEY_NEARBY, board.toString()).putLong(KEY_NEARBY_AT, fetchedAtMs)
+                putString(KEY_NEARBY_ERROR, error)
+            }
+            true
         }
-        return stops
-    }
 
     val nearbyJson: String?
         get() = prefs.getString(KEY_NEARBY, null)
@@ -486,9 +487,8 @@ class Store(context: Context) {
     val nearbyFetchedAt: Long
         get() = prefs.getLong(KEY_NEARBY_AT, 0)
 
-    var nearbyError: String?
+    val nearbyError: String?
         get() = prefs.getString(KEY_NEARBY_ERROR, null)
-        set(value) = prefs.edit { putString(KEY_NEARBY_ERROR, value) }
 
     fun lastAnswer(): Pair<NextAnswer, Long>? {
         val raw = prefs.getString(KEY_ANSWER, null) ?: return null

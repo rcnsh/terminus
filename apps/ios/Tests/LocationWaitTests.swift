@@ -354,6 +354,88 @@ private let farM = 200.0
     }
 }
 
+@MainActor final class NearbyOriginTests: LocationWaitCase {
+    private func golden(_ name: String) throws -> FakeServer.Reply {
+        .init(body: try String(contentsOf: fixtures.appendingPathComponent("answers/\(name).json"), encoding: .utf8))
+    }
+
+    private func load() async throws -> Task<Void, Never> {
+        let before = FakeServer.waiting(Self.nearbyLine)
+        FakeServer.hold(Self.nearbyLine)
+        let load = Task { await nearby.load(restart: true) }
+        await FakeServer.until("asked") { FakeServer.waiting(Self.nearbyLine) > before }
+        return load
+    }
+
+    func testTheHomeLabelStaysUntilTheStopsForThePlaceArrive() async throws {
+        nearby.onScreen = true
+        FakeServer.reply(Self.nearbyLine, try golden("nearby-home"))
+        await nearby.load(restart: true)
+        XCTAssertEqual(nearby.home?.text, "Near home · PGP")
+        XCTAssertEqual(nearby.stops?.map(\.walkS), [nil, nil])
+        gps.held = fix()
+        let placed = try await load()
+        XCTAssertNotNil(nearby.home, "a fix alone does not clear the label")
+        FakeServer.reply(Self.nearbyLine, try golden("nearby-list"))
+        FakeServer.release(Self.nearbyLine)
+        await placed.value
+        XCTAssertNil(nearby.home)
+        XCTAssertEqual(nearby.stops?.map(\.walkS), [235, 300])
+    }
+
+    func testLiveStopsWithoutAnOriginClaimNoWalk() async throws {
+        nearby.onScreen = true
+        gps.held = fix()
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try golden("nearby-list").body.utf8)) as? [String: Any])
+        old["origin"] = nil
+        FakeServer.reply(Self.nearbyLine, .init(body: String(decoding: try JSONSerialization.data(withJSONObject: old), as: UTF8.self)))
+        await nearby.load(restart: true)
+        XCTAssertNil(nearby.home)
+        XCTAssertEqual(nearby.stops?.map(\.walkS), [nil, nil])
+    }
+
+    func testAFixThatWearsOutIsLeftOutAndACoarseOneIsSent() async {
+        XCTAssertFalse(fix(ago: 140).isWornOut)
+        XCTAssertTrue(fix(ago: 180).isWornOut)
+        XCTAssertFalse(fix(acc: 3_000, ago: 180).isWornOut)
+        gps.held = fix(ago: 180)
+        await nearby.load(restart: true)
+        XCTAssertEqual(latitudes(sentTo: Self.nearbyLine).last, .some(nil))
+    }
+
+    func testACoarseFixAlreadyHeldIsSentWhenTheWaitForABetterOneRunsOut() async {
+        gps.held = fix(acc: 3_000, ago: 180)
+        nearby.onScreen = true
+        await nearby.load(waiting: false)
+        assertSent([0], on: Self.nearbyLine, "a refresh")
+        await nearby.load()
+        assertSent([0, 0], on: Self.nearbyLine, "an opening")
+        gps.arrive(fix(metresAway: 300))
+        await FakeServer.until("asked again for the better one") { sent(Self.nearbyLine).count == 3 }
+        assertSent([0, 0, 300], on: Self.nearbyLine, "a better fix after the wait")
+    }
+
+    func testAFirstCoarseFixThatComesLateIsSentByTheNextRefresh() async {
+        nearby.onScreen = true
+        await nearby.load()
+        gps.arrive(fix(acc: 3_000))
+        await FakeServer.quiet(for: 0.15)
+        assertSent([nil], on: Self.nearbyLine, "not asked again for it")
+        await nearby.load(waiting: false)
+        assertSent([nil, 0], on: Self.nearbyLine, "the next refresh")
+    }
+
+    func testAFailedReplyKeepsTheLabelWithItsStops() async throws {
+        FakeServer.reply(Self.nearbyLine, try golden("nearby-home"))
+        await nearby.load(restart: true)
+        gps.held = fix()
+        FakeServer.reply(Self.nearbyLine, .init(status: 500, body: "{}"))
+        await nearby.load(restart: true)
+        XCTAssertNotNil(nearby.home)
+        XCTAssertEqual(nearby.stops?.map(\.walkS), [nil, nil])
+    }
+}
+
 @MainActor final class RequestSequenceTests: LocationWaitCase {
     private static let signal = "POST /api/me/signal"
 

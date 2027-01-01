@@ -123,6 +123,8 @@ object Push {
 internal fun WorkConfiguration.Builder.surviving(unopened: (Throwable) -> Unit): WorkConfiguration =
     setInitializationExceptionHandler(unopened).build()
 
+internal fun widgetsDrawnFor(at: Configuration): Any = (at.uiMode and Configuration.UI_MODE_NIGHT_MASK) to at.fontScale
+
 class TerminusApp : Application(), WorkConfiguration.Provider {
     override val workManagerConfiguration: WorkConfiguration
         get() = WorkConfiguration.Builder().surviving { CrashReports.caught(this, it) }
@@ -143,17 +145,17 @@ class TerminusApp : Application(), WorkConfiguration.Provider {
         Push.init(this)
         val app = this
         Thread { Store(app).token }.start()
-        nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        drawnFor = widgetsDrawnFor(resources.configuration)
         Waits.processReady()
     }
 
-    private var nightMode = 0
+    private var drawnFor: Any? = null
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        if (night == nightMode) return
-        nightMode = night
+        val new = widgetsDrawnFor(newConfig)
+        if (new == drawnFor) return
+        drawnFor = new
         val app = this
         CoroutineScope(Dispatchers.Default).launch { redrawWidgets(app) }
     }

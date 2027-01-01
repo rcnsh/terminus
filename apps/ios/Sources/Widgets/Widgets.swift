@@ -35,9 +35,14 @@ struct PlacesWidget: Widget {
     }
 }
 
-extension WidgetTiming {
-    static func log(asked: Date, kind: String, family: WidgetFamily) {
-        PerfLog.write(
-            "widget_timeline", ms: Date().timeIntervalSince(asked) * 1000, start: .warm, [("kind", kind), ("family", "\(family)")])
+struct NearbyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "nearby", provider: NearbyProvider()) { entry in
+            NearbyWidgetView(entry: entry)
+        }
+        .configurationDisplayName(L("Buses near you"))
+        .description(L("The next buses at your stop and across the road"))
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+        .contentMarginsDisabled()
     }
 }

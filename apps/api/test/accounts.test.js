@@ -337,6 +337,48 @@ test('/api/me/stops: the stops asked for, as Nearby shows them, with your walk o
   assert.equal((await call(env, `/api/me/stops?codes=${'A,B,C,D,E,F,G,H,I'}`, { cookie })).status, 400, 'more than can be pinned');
 });
 
+test('/api/me/nearby names the origin it used, and gives a walk only from where the rider is', async () => {
+  const { env } = setup();
+  const cookie = await signIn(env);
+  const near = async (query = '') => {
+    const res = await call(env, `/api/me/nearby${query}`, { cookie });
+    return { status: res.status, ...(await res.json()) };
+  };
+  const PRECISE = 'lat=1.2918&lon=103.7804&acc=15';
+  const UTOWN = 'lat=1.3036&lon=103.7745';
+
+  assert.deepEqual(await near(), { status: 400, error: 'turn on location, or add a home stop in Settings' });
+  assert.deepEqual(await near(`?${UTOWN}&acc=2000`), {
+    status: 400,
+    error: 'your location is only approximate, so add a home stop in Settings',
+  });
+  assert.deepEqual((await near(`?${PRECISE}`)).origin, { kind: 'here' }, 'no home is needed to be here');
+
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] } } });
+  const away = await near();
+  assert.deepEqual(away.origin, { kind: 'home', label: 'Near home', text: 'Near home · PGP', why: 'Location unavailable' });
+  const rough = await near(`?${UTOWN}&acc=2000`);
+  assert.deepEqual(rough.origin, { kind: 'home', label: 'Near home', text: 'Near home · PGP', why: 'Approximate location' });
+  const zh = await near('?lang=zh');
+  assert.deepEqual(zh.origin, { kind: 'home', label: '家附近', text: '家附近 · PGP', why: '无法获取位置' });
+
+  const codes = (r) => r.stops.map((s) => s.stop.code);
+  for (const r of [away, rough]) {
+    assert.ok(codes(r).includes('PGP'));
+    assert.deepEqual([...new Set(r.stops.flatMap((s) => [s.walkS, s.distM]))], [null], 'no walk is claimed from home');
+  }
+  assert.deepEqual(codes(rough), codes(away), 'and so does the order');
+
+  const atHome = await near(`?${PRECISE}`);
+  assert.deepEqual(atHome.origin, { kind: 'here' }, 'a rider at home with a good fix is here');
+  assert.ok(atHome.stops.every((s) => Number.isInteger(s.walkS) && Number.isInteger(s.distM)));
+  const board = (r) => r.stops.find((s) => s.stop.code === 'PGP').board;
+  assert.ok(board(away).length > 0);
+  assert.deepEqual(board(away), board(atHome), 'the arrivals are the same from either origin');
+  const edge = await near(`?${UTOWN}&acc=200`);
+  assert.deepEqual([edge.origin.kind, codes(edge).includes('UTOWN')], ['here', true]);
+});
+
 test('/api/me/nearby?stopped=1 lists the services not running too', async () => {
   const { env } = setup();
   const realNow = Date.now;

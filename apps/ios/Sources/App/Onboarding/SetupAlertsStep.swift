@@ -6,6 +6,11 @@ struct SetupAlertsStep: View {
     private let locator = Locator.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    private var locationHint: String {
+        guard locator.approximate else { return L("Finds your nearest stop") }
+        return model.homeStops.isEmpty ? L("Too rough to find your nearest stop") : L("Shows buses near your saved home")
+    }
+
     var body: some View {
         SetupPage(title: L("Turn these on?"), model: model) {
             VStack(spacing: 0) {
@@ -21,8 +26,9 @@ struct SetupAlertsStep: View {
                 Divider().overlay(Color.line)
                 SetupPermissionRow(
                     title: L("Your location"),
-                    hint: L("Finds your nearest stop"),
-                    done: locator.allowed,
+                    hint: locationHint,
+                    done: locator.allowed && !locator.approximate,
+                    partly: locator.approximate ? L("Approximate") : nil,
                     ask: locator.denied ? L("Open Settings") : L("Continue"),
                     id: "alerts.location"
                 ) {
@@ -63,6 +69,7 @@ private struct SetupPermissionRow: View {
     let title: String
     let hint: String
     let done: Bool
+    var partly: String?
     let ask: String
     let id: String
     let action: () -> Void
@@ -81,6 +88,11 @@ private struct SetupPermissionRow: View {
                     .foregroundStyle(Color.good)
                     .accessibilityIdentifier("\(id).done")
                     .transition(Drift(grows: 0.9))
+            } else if let partly {
+                Text(partly)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.muted)
+                    .accessibilityIdentifier("\(id).partly")
             } else {
                 Button(ask, action: action)
                     .buttonStyle(ChipButtonStyle(filled: true))

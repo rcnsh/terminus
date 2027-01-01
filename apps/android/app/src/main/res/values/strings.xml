@@ -62,11 +62,13 @@
     <string name="nearby_min_approx">~%1$d min</string>
     <string name="nearby_then">then %1$s</string>
     <string name="nearby_old">Times may be old · %1$s</string>
+    <string name="nearby_old_short">Times may be old</string>
     <string name="nearby_tap">Tap to see the buses near you</string>
     <string name="nearby_tap_refresh">Tap ↻ to see the buses near you</string>
     <string name="nearby_next_buses">Next buses · %1$s</string>
     <string name="nearby_first">First bus</string>
     <string name="nearby_first_tomorrow">First bus tomorrow</string>
+    <string name="nearby_tomorrow">Tomorrow</string>
     <string name="nearby_first_on">First bus %1$s</string>
     <string name="nearby_first_spoken">No buses now. First buses: %1$s</string>
     <string name="nearby_page_next">More buses</string>
@@ -78,6 +80,10 @@
     <string name="a11y_loading_word">Loading</string>
     <string name="a11y_nearby">Buses near you. At %1$s: %2$s.</string>
     <string name="a11y_nearby_old">Buses near you. The times at %1$s are old.</string>
+    <string name="a11y_nearby_unplaced">Nearby. At %1$s: %2$s.</string>
+    <string name="a11y_nearby_unplaced_old">Nearby. The times at %1$s are old.</string>
+    <string name="a11y_near_home">Buses near home. At %1$s: %2$s.</string>
+    <string name="a11y_near_home_old">Buses near home. The times at %1$s are old.</string>
     <string name="nearby_swap">Show %1$s instead</string>
     <string name="a11y_nearby_none">terminus, buses near you. %1$s.</string>
     <string name="a11y_no_buses">no buses due</string>
@@ -215,6 +221,9 @@
     <string name="loading">Loading…</string>
     <string name="location_ask">Use your location so directions start from your nearest stop.</string>
     <string name="location_text">Finds your nearest stop</string>
+    <string name="location_approximate">Approximate</string>
+    <string name="location_approximate_text">Shows buses near your saved home</string>
+    <string name="location_approximate_no_home">Too rough to find your nearest stop</string>
     <string name="min_walk">%1$d min walk</string>
     <string name="min_walk_comma">, %1$d min walk</string>
     <string name="mode_show">Show %1$s</string>
@@ -363,6 +372,7 @@
     <string name="tuesday_short">Tue</string>
     <string name="end_trip_update">End this trip update</string>
     <string name="turn_on_location">Turn on location, or set a home</string>
+    <string name="approximate_set_home">Set a home. Location is approximate</string>
     <string name="last_things">Turn these on?</string>
     <string name="undo">Undo</string>
     <string name="unexpected_answer">Unexpected response from terminus</string>
@@ -581,7 +591,6 @@
     <!-- Under Nearby's boards, only while a "~" time is showing. -->
     <string name="nearby_guess">~ is an estimate, not a live time.</string>
     <string name="nearby_location_ask">Use your location to see stops near you.</string>
-    <string name="nearby_location_home">Showing stops near home. Use your location to see stops near you.</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->
     <string name="pull_to_refresh">Pull to refresh</string>
     <string name="pull_let_go">Let go to refresh</string>

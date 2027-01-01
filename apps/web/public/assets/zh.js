@@ -595,6 +595,7 @@ window.TERMINUS_ZH = {
   '{0} results': '{0} 个结果',
   '{0} · terminus': '{0} · terminus',
   'Buses near you: {0}': '你附近的巴士：{0}',
+  'Buses near home: {0}': '家附近的巴士：{0}',
   'Tabs': '标签页',
   'Back to {0}': '返回 {0}',
   'Bus between stops': '巴士在两站之间',
