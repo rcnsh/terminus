@@ -250,6 +250,7 @@ private let token = "nearby-token"
 
     private func otherWidgetsAreDue() throws {
         WidgetStore.forget()
+        for key in ["widget.nearbyRedrawAt", "widget.tappedAt"] { Shared.defaults.removeObject(forKey: key) }
         FakeServer.reply(FakeServer.next, .init(body: try golden("rest")))
         WidgetStore.keep(try NextAnswer.decode(Data(try golden("class-late").utf8)), at: Date(timeIntervalSinceNow: -3_600))
         var s = WidgetStore.Slot()
@@ -257,9 +258,9 @@ private let token = "nearby-token"
         WidgetStore.save(s, slot)
     }
 
-    private func checks(at now: Date = Date()) async -> Int {
+    private func checks(at now: Date? = nil) async -> Int {
         FakeServer.forget()
-        for (widget, slot) in others { await WidgetReload.refreshIfDue(widget: widget, slot: slot, now: now) }
+        for (widget, slot) in others { await WidgetReload.refreshIfDue(widget: widget, slot: slot, now: now ?? Date()) }
         return FakeServer.asked(FakeServer.next).count
     }
 
@@ -290,5 +291,67 @@ private let token = "nearby-token"
         XCTAssertEqual(repeated, 0, "they failed a moment ago")
         let later = await checks(at: Date(timeIntervalSinceNow: WidgetStore.recent))
         XCTAssertEqual(later, first, "they try again at their next turn")
+    }
+
+    private func theServer(isDown: Bool) {
+        offline(isDown)
+        FakeServer.fail(FakeServer.next, isDown ? .notConnectedToInternet : nil)
+    }
+
+    private func tap(othersFirst: Bool) async -> (checked: Int, repeated: Int) {
+        WidgetReload.riderTapped()
+        if !othersFirst { await NearbyShared.refresh(tapped: true) }
+        let checked = await checks()
+        if othersFirst { await NearbyShared.refresh(tapped: true) }
+        return (checked, await checks())
+    }
+
+    func testEachTapOnNearbyLetsTheOtherWidgetsCheckOnce() async throws {
+        defer { theServer(isDown: false) }
+        for isDown in [false, true] {
+            for othersFirst in [true, false] {
+                let why = "a second tap that \(isDown ? "fails" : "works"), \(othersFirst ? "others" : "Nearby") first"
+                try otherWidgetsAreDue()
+                theServer(isDown: true)
+                let first = await tap(othersFirst: othersFirst)
+                XCTAssertGreaterThan(first.checked, 0, why)
+                XCTAssertEqual(first.repeated, 0, why)
+                theServer(isDown: isDown)
+                let second = await tap(othersFirst: othersFirst)
+                XCTAssertEqual(second.checked, 2, "\(why): the plan and the place")
+                XCTAssertEqual(second.repeated, 0, why)
+            }
+        }
+    }
+
+    func testACheckStillOutWhenTheRiderTapsAgainIsNotThatTapsCheck() async throws {
+        defer { theServer(isDown: false) }
+        try otherWidgetsAreDue()
+        theServer(isDown: true)
+        FakeServer.hold(FakeServer.next)
+        WidgetReload.riderTapped()
+        let early = Task { await WidgetReload.refreshIfDue(widget: "next.small", slot: nil) }
+        await FakeServer.until("the first tap's check is out") { FakeServer.waiting(FakeServer.next) == 1 }
+        WidgetReload.riderTapped()
+        FakeServer.release(FakeServer.next)
+        await early.value
+        theServer(isDown: false)
+        await NearbyShared.refresh(tapped: true)
+        let checked = await checks()
+        XCTAssertEqual(checked, 2, "the plan and the place")
+    }
+
+    func testWithoutATapNearbyLeavesAFailedCheckToItsNextTurn() async throws {
+        defer { theServer(isDown: false) }
+        for recovers in [true, false] {
+            try otherWidgetsAreDue()
+            NearbyShared.error = L("Offline")
+            theServer(isDown: true)
+            let first = await checks()
+            offline(!recovers)
+            await NearbyShared.refresh(tapped: false)
+            let next = await checks()
+            XCTAssertEqual(next, recovers ? 0 : first, recovers ? "the redraw repeats nothing" : "nothing redrew: their own turn")
+        }
     }
 }

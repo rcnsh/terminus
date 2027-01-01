@@ -11,6 +11,7 @@ struct RefreshIntent: AppIntent {
     init(slot: String?) { self.slot = slot }
 
     func perform() async throws -> some IntentResult {
+        WidgetReload.riderTapped()
         if let slot, WidgetStore.nearbySlots.contains(slot) {
             NearbyShared.error = WidgetFace.updating
             WidgetCenter.shared.reloadAllTimelines()

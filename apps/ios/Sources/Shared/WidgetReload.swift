@@ -40,13 +40,21 @@ enum WidgetReload {
         set { d.set(newValue, forKey: "widget.nearbyRedrawAt") }
     }
 
+    private static var tappedAt: Date? {
+        get { d.object(forKey: "widget.tappedAt") as? Date }
+        set { d.set(newValue, forKey: "widget.tappedAt") }
+    }
+
+    static func riderTapped() { tappedAt = Date() }
+
     static func redrawNearby() {
         nearbyRedrawAt = Date()
         for kind in ["nearby", "next", "places"] { reload(kind) }
     }
 
-    private static func wouldRepeat(_ failedAt: Date?, now: Date) -> Bool {
-        guard let failedAt, let nearbyRedrawAt else { return false }
+    private static func wouldRepeat(askedAt: Date?, failedAt: Date?, now: Date) -> Bool {
+        guard let askedAt, let failedAt, let nearbyRedrawAt else { return false }
+        if let tappedAt, tappedAt <= now, askedAt < tappedAt { return false }
         return [failedAt, nearbyRedrawAt].allSatisfy { (0..<WidgetStore.recent).contains(now.timeIntervalSince($0)) }
     }
 
@@ -66,7 +74,9 @@ enum WidgetReload {
         guard TokenStore.read() != nil, !isRedraw(of: widget, now: now), Date() >= Quiet.until(.app) else { return }
         let kept = WidgetStore.plan()
         let fetched = kept.map { $0.1.addingTimeInterval(ServerClock.skew) }
-        if WidgetTiming.due(kept?.0, fetchedAt: fetched, now: ServerClock.now), !wouldRepeat(WidgetStore.failedAt, now: now) {
+        if WidgetTiming.due(kept?.0, fetchedAt: fetched, now: ServerClock.now),
+            !wouldRepeat(askedAt: WidgetStore.failedAskedAt, failedAt: WidgetStore.failedAt, now: now)
+        {
             await refreshPlanOnce()
         }
         if let slot {
@@ -74,7 +84,7 @@ enum WidgetReload {
             if s.chosen != .timetable, let at = s.at, -at.timeIntervalSinceNow <= WidgetMode.keep,
                 s.shownAt.map({ -$0.timeIntervalSinceNow >= WidgetMode.refetch }) ?? true
             {
-                if !wouldRepeat(s.failedAt, now: now) { await WidgetStore.fetch(slot: slot) }
+                if !wouldRepeat(askedAt: s.failedAskedAt, failedAt: s.failedAt, now: now) { await WidgetStore.fetch(slot: slot) }
             } else if slot == "next.large" {
                 await NearbyShared.refreshIfDue(needsPlace: true)
             }

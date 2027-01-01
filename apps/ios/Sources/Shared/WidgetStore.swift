@@ -18,6 +18,11 @@ enum WidgetStore {
         set { d.set(newValue, forKey: "widget.failedAt") }
     }
 
+    private(set) static var failedAskedAt: Date? {
+        get { d.object(forKey: "widget.failedAskedAt") as? Date }
+        set { d.set(newValue, forKey: "widget.failedAskedAt") }
+    }
+
     static var refreshFailed: Bool { failedAt != nil || WidgetFace.isFailure(error) }
 
     enum DrawnFailed: String {
@@ -33,6 +38,7 @@ enum WidgetStore {
         fileprivate let token: String
         fileprivate let presses: Int
         fileprivate let answerAt: Date?
+        fileprivate let askedAt = Date()
 
         fileprivate var isNewest: Bool {
             TokenStore.read() == token && WidgetStore.pressCards == presses && WidgetStore.answerAt == answerAt
@@ -44,6 +50,7 @@ enum WidgetStore {
     static func failed(_ check: Check, saying problem: String? = nil) {
         guard check.isNewest else { return }
         failedAt = Date()
+        failedAskedAt = check.askedAt
         if let problem { error = problem }
         if drawnFailed == nil { drawnFailed = .partly }
     }
@@ -163,6 +170,7 @@ enum WidgetStore {
         }
         var refreshFailed: Bool?
         var failedAt: Date?
+        var failedAskedAt: Date?
         var boardAt: Date?
         var swap: WidgetSwap.Swap?
 
@@ -265,6 +273,7 @@ enum WidgetStore {
         }
         s.error = problem
         s.failedAt = problem.map { _ in Date() }
+        s.failedAskedAt = problem.map { _ in asked }
         save(s, id)
     }
 
