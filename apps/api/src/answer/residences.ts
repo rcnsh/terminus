@@ -60,22 +60,19 @@ export function residenceAt(lat: number, lon: number): [string, Residence] | nul
   return null;
 }
 
-export function homeStopAt(lat: number | null, lon: number | null, homeStops: string[]): string | undefined {
+export function homeAt(lat: number | null, lon: number | null, homeStops: string[]): { residence: string; stop: string } | undefined {
   if (lat == null || lon == null || !homeStops.length) return;
-  const stops = residenceAt(lat, lon)?.[1].stops;
-  return stops && homeStops.find((s) => s in stops);
+  const here = residenceAt(lat, lon);
+  const stop = here && homeStops.find((s) => s in here[1].stops);
+  return stop ? { residence: here[0], stop } : undefined;
 }
 
-export function startsAtSameHome(start: string | undefined, lat: number | null, lon: number | null, homeStops: string[]): boolean {
-  if (start === undefined || lat == null || lon == null) return false;
-  const here = residenceAt(lat, lon)?.[1].stops;
-  if (!here) return false;
-  const shared = homeStops.filter((s) => s in here);
-  return allResidences().some(([, { stops }]) => start in stops && shared.some((s) => s in stops));
-}
+export const atHome = (lat: number | null, lon: number | null, homeStops: string[]): boolean => homeAt(lat, lon, homeStops) !== undefined;
 
-export const atHome = (lat: number | null, lon: number | null, homeStops: string[]): boolean =>
-  homeStopAt(lat, lon, homeStops) !== undefined;
+export function sameHome(a: string, b: string, homeStops: string[]): boolean {
+  const [from, here] = [a, b].map((code) => RESIDENCES[code]?.stops ?? {});
+  return homeStops.some((s) => s in from && s in here);
+}
 
 export interface NearStop {
   stop: Stop;

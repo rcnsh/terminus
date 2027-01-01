@@ -40,7 +40,7 @@ import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { blankAnswer, busToCatch, clampLabel, etaText, isoSeconds, mins, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
-import { atHome, homeStopAt, residenceStops, startsAtSameHome } from './residences.ts';
+import { atHome, homeAt, residenceStops, sameHome } from './residences.ts';
 import { searchWalk, walkEnd } from './search-walk.ts';
 import { walkLeave } from './leave.ts';
 import { PACES, type Pace, buildingStops, footM, paceSpeed } from './walk.ts';
@@ -784,13 +784,13 @@ function changedWalk(profile: Profile, dest: Dest, at: At, nowMs: number, answer
   const seconds = answer.foot.s;
   const walkTo = answer.walkTarget.stop.code;
   const homeStops = profile.home?.stops ?? [];
-  const homeStop = homeStopAt(at.lat, at.lon, homeStops);
-  const stopCode = homeStop ?? answer.stop.code;
-  const homeWalkMin = homeStop ? profile.homeWalkMin : undefined;
+  const home = homeAt(at.lat, at.lon, homeStops);
+  const stopCode = home?.stop ?? answer.stop.code;
+  const homeWalkMin = home ? profile.homeWalkMin : undefined;
   const walkByPaceS = walkTimes(profile, dest, at, nowMs, seconds, walkTo);
   if (
     old &&
-    (homeStop ? startsAtSameHome(old.stopCode, at.lat, at.lon, homeStops) : old.stopCode === stopCode) &&
+    (home ? old.startResidence === home.residence : old.stopCode === stopCode) &&
     old.walkTo === walkTo &&
     old.homeWalkMin === homeWalkMin &&
     PACES.every((p) => old.walkByPaceS?.[p] === walkByPaceS[p])
@@ -802,6 +802,7 @@ function changedWalk(profile: Profile, dest: Dest, at: At, nowMs: number, answer
     walkByPaceS,
     walkTo,
     homeWalkMin,
+    startResidence: home?.residence,
     stopCode,
     stop: answer.stop.name,
     board: null,
@@ -1088,7 +1089,8 @@ function arrivalUpdate(
   const keys = homeKeys(prev);
   const next = nextTripFor(profile, nowMs, state);
   const goingHome = answer.dest?.why === 'home' || (next?.trip.home && trip.key === classKey(next.trip));
-  const inResidence = atHome(lat, lon, profile.home.stops);
+  const home = homeAt(lat, lon, profile.home.stops);
+  const inResidence = home !== undefined;
   if (!inResidence && !(goingHome && answer.arrived)) {
     if (goingHome && !answer.arrived) for (const key of keys) if (state.done.has(key)) reopen(key);
     if (ask.place === HOME_PLACE && next) {
@@ -1119,8 +1121,7 @@ function arrivalUpdate(
       const old = state.plans?.[key];
       const sameOrigin = inResidence
         ? old?.homeWalkMin !== undefined &&
-          (startsAtSameHome(old.stopCode, lat, lon, profile.home.stops) ||
-            (old.walkTo === undefined && old.stopCode === profile.home.stops[0]))
+          (old.startResidence ? sameHome(old.startResidence, home.residence, profile.home.stops) : old.stopCode === profile.home.stops[0])
         : old?.located && old.walkS === 0 && old.stopCode === answer.stop.code;
       if (!sameOrigin && (!inResidence || !homeAfter(prev, state) || old?.located)) {
         (update.plans ??= {})[key] = inResidence
