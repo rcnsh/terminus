@@ -12,6 +12,7 @@ struct NearbyAccessibilityTests {
         let label: String
         let value: String
         let children: Int
+        let actions: [String]
         var text: String { label.isEmpty ? value : label }
     }
 
@@ -42,6 +43,21 @@ struct NearbyAccessibilityTests {
         )
     }
 
+    @Test(arguments: [nil, "D1"] as [String?])
+    func aStartThatPicksItsServiceCanBePressed(picked: String?) throws {
+        let now = parseISODate("2026-08-27T15:50:00Z")!
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../fixtures/answers/nearby-night.json")
+        let stop = try #require(try JSONDecoder().decode(NearbyReply.self, from: Data(contentsOf: file)).stops.first)
+        let list = StartsList(
+            starts: stop.starts, rows: stop.board, now: now, alone: true, pick: .init(svc: picked, help: { $0.svc }, choose: { _ in })
+        ) { Text($0.svc) }
+        let rows = tree(list, width: 336).filter { $0.label.hasPrefix("Bus ") }
+        #expect(rows.count == stop.board.count, "each row one element")
+        #expect(rows.allSatisfy { $0.role == "AXButton" && $0.children == 0 })
+        #expect(rows.allSatisfy { $0.actions.contains("AXPress") }, "\(rows.map(\.actions))")
+        #expect(rows.first?.label.contains("Tomorrow") == true)
+    }
+
     private func check(_ elements: [Element]) throws -> [Element] {
         let board = stops.flatMap(\.board)
         let rows = elements.filter { e in
@@ -63,11 +79,13 @@ struct NearbyAccessibilityTests {
         return rows
     }
 
-    private func tree(width: CGFloat) -> [Element] {
+    private func tree(width: CGFloat) -> [Element] { tree(NearbyList(stops: stops), width: width) }
+
+    private func tree(_ view: some View, width: CGFloat) -> [Element] {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
-        let host = NSHostingView(rootView: NearbyList(stops: stops).frame(width: width))
+        let host = NSHostingView(rootView: view.frame(width: width))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: 1400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -89,10 +107,13 @@ struct NearbyAccessibilityTests {
             }
             func walk(_ e: AXUIElement, into elements: inout [Element]) {
                 let children = attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
+                var actions: CFArray?
+                AXUIElementCopyActionNames(e, &actions)
                 elements.append(
                     Element(
                         role: attr(e, kAXRoleAttribute) as? String ?? "", label: attr(e, kAXDescriptionAttribute) as? String ?? "",
-                        value: attr(e, kAXValueAttribute) as? String ?? "", children: children.count))
+                        value: attr(e, kAXValueAttribute) as? String ?? "", children: children.count,
+                        actions: actions as? [String] ?? []))
                 for child in children { walk(child, into: &elements) }
             }
             let app = AXUIElementCreateApplication(pid)

@@ -24,6 +24,14 @@ struct StartsList<Badge: View>: View {
     var body: some View {
         if let starts, let words = starts.at(now), !rows.isEmpty {
             VStack(spacing: 0) {
+                if let note = starts.note {
+                    line
+                    Text(note).font(.system(size: 14.5 * scale)).foregroundStyle(Color.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, inset)
+                        .padding(.vertical, 12)
+                        .accessibilityIdentifier("starts.note")
+                }
                 if !alone { more(words.title) }
                 if alone || open {
                     ForEach(Array(words.days.enumerated()), id: \.offset) { i, day in
@@ -55,9 +63,7 @@ struct StartsList<Badge: View>: View {
                 HStack(spacing: 8) {
                     Text(title).font(.system(size: 14.5 * scale, weight: .semibold)).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.muted)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                        .accessibilityHidden(true)
+                    FoldArrow(open: open)
                 }
                 .padding(.horizontal, inset)
                 .padding(.vertical, 6)
@@ -139,5 +145,17 @@ struct StartsList<Badge: View>: View {
         place.font = .system(size: 14.5 * scale, weight: .semibold)
         return Text(AttributedString(plain(d.before)) + place + AttributedString(plain(d.after)))
             .font(.system(size: 14.5 * scale)).foregroundStyle(Color.muted)
+    }
+}
+
+struct FoldArrow: View {
+    let open: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Color.muted)
+            .rotationEffect(.degrees(open ? -90 : 90))
+            .accessibilityHidden(true)
     }
 }

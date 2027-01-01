@@ -339,13 +339,7 @@ private struct BandLabel: View {
         HStack(spacing: 4) {
             Text(text).font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
             Spacer(minLength: 6)
-            if let open {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.muted)
-                    .rotationEffect(.degrees(open ? -90 : 90))
-                    .accessibilityHidden(true)
-            }
+            if let open { FoldArrow(open: open) }
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 44)

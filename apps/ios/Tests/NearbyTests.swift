@@ -390,6 +390,36 @@ func anEveningStopKeepsItsRunningRowsAndCountsTheRest(lang: String, title: Strin
     #expect(NearbyCells.noTime(running[0]) == L("No time yet"))
 }
 
+@Test func missingLiveDataForAStoppedServiceIsSaidInTheServersWords() throws {
+    #expect(try golden("nearby-evening-unread").stops[0].starts?.note == "No live data for some services")
+    #expect(try golden("zh/nearby-evening-unread").stops[0].starts?.note == "部分线路没有实时数据")
+    #expect(try golden("nearby-evening").stops[0].starts?.note == nil)
+    #expect(try golden("nearby-night-down").stops[0].starts?.note == nil)
+}
+
+@Test(arguments: [0, 90, -90] as [TimeInterval])
+func widgetsTurnTomorrowIntoTodayAtSingaporesMidnight(skew: TimeInterval) throws {
+    let stops = try golden("nearby-night").stops
+    let now = lateNight.addingTimeInterval(-skew)
+    let model = NearbyModel(
+        paired: true, all: stops, swap: nil, fetchedAt: now, error: nil, now: now, skew: skew, slot: nil, refresh: false)
+    let turns = try #require(model.redraws(both: false, until: now.addingTimeInterval(3 * 3600)).first)
+    #expect(turns == midnight.addingTimeInterval(1 - skew))
+    func label(_ t: Date) throws -> String {
+        var then = model
+        then.now = t
+        return then.firstLabels(try #require(then.busesAt(stops[0]).first))[0]
+    }
+    #expect(try label(turns.addingTimeInterval(-2)) == L("Starts tomorrow"))
+    #expect(try label(turns) == L("Starts today"))
+}
+
+@Test func aWidgetWithNoStartTimesHasNothingToTurnAtMidnight() throws {
+    let stop = try golden("nearby-evening").stops[0]
+    let buses = NearbyBoard.buses(stop, fetchedAt: evening, now: evening)
+    #expect(!buses.isEmpty && NearbyBoard.dayTurnsAt(buses, now: evening) == nil)
+}
+
 @Test func aRunningServiceWithNoTimesIsNeverListedAsStopped() throws {
     let stop = try golden("nearby-night-down").stops[0]
     #expect(!stop.available)

@@ -29,6 +29,11 @@ struct StartsList<Badge: View>: View {
     var body: some View {
         if let starts, let words = starts.at(now), !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
+                if let note = starts.note {
+                    line
+                    Text(note).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, inset).padding(.vertical, 8)
+                }
                 if !alone { more(words.title) }
                 if alone || open {
                     ForEach(Array(words.days.enumerated()), id: \.offset) { i, day in
@@ -106,9 +111,8 @@ struct StartsList<Badge: View>: View {
             }
             .buttonStyle(.plain)
             .help(pick.help(row))
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
-            .accessibilityAddTraits(pick.svc == row.svc ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAddTraits(pick.svc == row.svc ? .isSelected : [])
         } else {
             words.accessibilityElement(children: .ignore).accessibilityLabel(spoken)
         }

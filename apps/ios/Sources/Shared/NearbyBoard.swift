@@ -80,6 +80,11 @@ enum NearbyBoard {
         return (goes + ticks).filter { $0 > now }.min()
     }
 
+    static func dayTurnsAt(_ buses: [StopBus], now: Date, skew: TimeInterval = 0) -> Date? {
+        guard let midnight = OfflineDay.midnight(after: now.addingTimeInterval(skew))?.addingTimeInterval(-skew) else { return nil }
+        return buses.contains { $0.first && $0.at >= midnight } ? midnight.addingTimeInterval(1) : nil
+    }
+
     static func redraws(
         _ stops: (Date) -> [NearbyStop], fetchedAt: Date, now: Date, until: Date, minutesUntil: Date?, skew: TimeInterval = 0, max: Int = 60
     ) -> [Date] {
@@ -87,7 +92,8 @@ enum NearbyBoard {
         var t = now
         while out.count < max {
             let shown = stops(t).flatMap { buses($0, fetchedAt: fetchedAt, now: t, skew: skew) }
-            guard let next = redrawAt(shown, now: t, minutesUntil: minutesUntil), next < until else { break }
+            let turns = [redrawAt(shown, now: t, minutesUntil: minutesUntil), dayTurnsAt(shown, now: t, skew: skew)]
+            guard let next = turns.compactMap({ $0 }).min(), next < until else { break }
             out.append(next)
             t = next
         }

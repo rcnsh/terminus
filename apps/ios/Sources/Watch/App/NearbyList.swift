@@ -65,6 +65,7 @@ struct NearbyList: View {
 
         var body: some View {
             if let starts, let words = starts.at(now), !rows.isEmpty {
+                if let note = starts.note { Text(note).font(.footnote).foregroundStyle(Color.muted) }
                 if !alone {
                     Button {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { open.toggle() }

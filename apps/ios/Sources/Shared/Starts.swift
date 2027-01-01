@@ -52,6 +52,7 @@ struct Starts: Decodable, Hashable, Sendable {
 
     let heading: String
     let words: [Words]
+    var note: String? = nil
 
     func at(_ now: Date) -> Words? { words.last { $0.from <= now } ?? words.first }
 }

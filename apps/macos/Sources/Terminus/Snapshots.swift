@@ -321,6 +321,7 @@
                 ("nearby-evening", "2026-08-27T12:00:00Z", "nearby-evening.json", false),
                 ("nearby-evening-open", "2026-08-27T12:00:00Z", "nearby-evening.json", true),
                 ("nearby-evening-open-zh", "2026-08-27T12:00:00Z", "zh/nearby-evening.json", true),
+                ("nearby-evening-unread", "2026-08-27T12:00:00Z", "nearby-evening-unread.json", false),
                 ("nearby-night", "2026-08-27T15:50:00Z", "nearby-night.json", false),
                 ("nearby-night-zh", "2026-08-27T15:50:00Z", "zh/nearby-night.json", false),
                 ("nearby-night-down", "2026-08-27T15:50:00Z", "nearby-night-down.json", false),

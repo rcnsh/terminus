@@ -27,7 +27,9 @@ extension StopSummary {
         func both(_ words: String) -> (shown: String, said: String) { (words, words) }
         guard servedHere else { return both(L("Doesn't stop here")) }
         guard let row else { return both(note ?? (svc == nil ? L("Buses here") : L("No times right now"))) }
-        if let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: now) {
+        if row.quality != "unknown",
+            let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: now)
+        {
             return both(stopped.lines.0)
         }
         guard let eta = row.etaText else { return both(NearbyCells.noTime(row)) }
