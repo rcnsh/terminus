@@ -354,7 +354,7 @@ private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc
                             stringResource(page.title),
                             said,
                             Modifier.weight(1f),
-                            expected = expected(page, state, ui),
+                            memory = rememberRowMemory(page.name, settled(page, state)),
                             stacked = chosen != null,
                             color = if (off) c.tertiary else if (ask) c.primary else c.onSurfaceVariant,
                             weight = if (off || ask) FontWeight.SemiBold else null,
@@ -410,19 +410,14 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
     }
 }
 
-@Composable
-private fun expected(page: SettingsPage, state: AccountState, ui: UiState): String? =
+private fun settled(page: SettingsPage, state: AccountState) =
     when (page) {
-        SettingsPage.Trips ->
-            if (state.profile != null && state.campus != null) null
-            else
-                "${stringResource(R.string.off_campus_short)} · ${stringResource(R.string.pace_summary, stringResource(paceName("normal")))}"
-        SettingsPage.Timetable -> if (state.profile == null) classCount(10) else null
-        SettingsPage.Favourites ->
-            if (state.profile != null) null
-            else ui.places.joinToString(stringResource(R.string.list_sep)) { it.label }.ifEmpty { stringResource(R.string.none_yet) }
-        SettingsPage.Devices -> if (state.deviceCount == null) deviceCount(2) else null
-        else -> null
+        SettingsPage.Trips -> state.profile != null && state.campus != null
+        SettingsPage.Timetable,
+        SettingsPage.Favourites,
+        SettingsPage.Language -> state.profile != null
+        SettingsPage.Devices -> state.deviceCount != null
+        else -> true
     }
 
 @Composable

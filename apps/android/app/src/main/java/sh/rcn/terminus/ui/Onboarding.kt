@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -660,7 +661,8 @@ private fun Week(classes: List<TimetableClass>, campus: Campus?, added: MotionCl
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = muted,
-                    modifier = Modifier.width(52.dp).padding(top = 2.dp),
+                    softWrap = false,
+                    modifier = Modifier.widthIn(min = 52.dp).padding(top = 2.dp, end = 4.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (t in list) {
@@ -669,7 +671,7 @@ private fun Week(classes: List<TimetableClass>, campus: Campus?, added: MotionCl
                                 minuteClock(t.arriveByMin, h12),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = muted,
-                                modifier = Modifier.width(64.dp),
+                                modifier = Modifier.widthIn(min = 64.dp).padding(end = 6.dp),
                             )
                             BesideOrUnder(
                                 label = {
