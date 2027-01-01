@@ -85,13 +85,13 @@ import { type ServiceBoard, departuresFrom } from '../answer/departures.ts';
 import { stopVia, viaText } from '../answer/via.ts';
 import { haversineM } from '../geo.ts';
 import { termNoticeFor } from '../ops/monitor.ts';
-import { WALK, sgt } from '../config.ts';
+import { MAX_FIX_ACC_M, WALK, sgt } from '../config.ts';
 import { landmark } from '../answer/landmarks.ts';
 import { GRAPH, GRAPH_PUBLIC, oppositeOrPartner, oppositeOf } from '../answer/graph.ts';
 import { residenceStops } from '../answer/residences.ts';
 import { MAX_KEYS, createKey, listKeys, revokeKey } from './access.ts';
 import { buildingStops, footM, paceSpeed } from '../answer/walk.ts';
-import { type Coords, coords, coordsFrom, json, shortDigest } from '../http.ts';
+import { type Coords, coords, coordsFrom, json, numParam, shortDigest } from '../http.ts';
 import { parseTarget } from '../answer/step.ts';
 import { overLimit, refuses, retryAfter } from '../limits.ts';
 import {
@@ -997,8 +997,19 @@ function nearbyStop<T extends object>(
 
 const STOPS_MAX = 8;
 
-const stopsReply = (stops: unknown[], arrivals: (StopArrivals | undefined)[], nowMs: number) =>
-  json({ stops, asOf: new Date(boardAsOf(arrivals, nowMs)).toISOString() });
+const stopsReply = (stops: unknown[], arrivals: (StopArrivals | undefined)[], nowMs: number, more: object = {}) =>
+  json({ ...more, stops, asOf: new Date(boardAsOf(arrivals, nowMs)).toISOString() });
+
+function nearbyOrigin(home: Stop | null, isApproximate: boolean) {
+  if (!home) return { kind: 'here' };
+  const { nearHome, nearHomeStop, locationApproximate, locationUnavailable } = m();
+  return {
+    kind: 'home',
+    label: nearHome,
+    text: nearHomeStop(home.name),
+    why: isApproximate ? locationApproximate : locationUnavailable,
+  };
+}
 
 async function stopsFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: number, deps: MeDeps, profile: Profile) {
   const asked = (url.searchParams.get('codes') ?? '')
@@ -1047,8 +1058,18 @@ async function nearbyFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: numbe
   let { lat, lon } = coordsFrom(url);
   const graph = profile.publicBuses ? GRAPH_PUBLIC : GRAPH;
   const homeStop = profile.home ? indexGraph(graph).byCode.get(profile.home.stops[0]) : undefined;
-  if (lat === null && homeStop) ({ lat, lon } = homeStop);
-  if (lat === null || lon === null) return json({ error: 'turn on location, or add a home stop in Settings' }, 400);
+  const isApproximate = (numParam(url, 'acc') ?? 0) > MAX_FIX_ACC_M;
+  const home = lat === null ? (homeStop ?? null) : null;
+  if (home) ({ lat, lon } = home);
+  if (lat === null || lon === null)
+    return json(
+      {
+        error: isApproximate
+          ? 'your location is only approximate, so add a home stop in Settings'
+          : 'turn on location, or add a home stop in Settings',
+      },
+      400,
+    );
 
   const idx = indexGraph(graph);
   const ranked = graph.stops
@@ -1072,10 +1093,10 @@ async function nearbyFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: numbe
   const stopped = url.searchParams.get('stopped') === '1';
   const stops = picked.map(({ stop, distM, footM: foot }) =>
     nearbyStop(graph, idx, stop, byStop.get(stop.code)!, nowMs, stopped, {
-      distM: Math.round(distM),
-      walkS: Math.round(foot / paceSpeed(profile.walkPace)),
+      distM: home ? null : Math.round(distM),
+      walkS: home ? null : Math.round(foot / paceSpeed(profile.walkPace)),
     }),
   );
   const arrivals = picked.map((c) => byStop.get(c.stop.code));
-  return stopsReply(stops, arrivals, nowMs);
+  return stopsReply(stops, arrivals, nowMs, { origin: nearbyOrigin(home, isApproximate) });
 }

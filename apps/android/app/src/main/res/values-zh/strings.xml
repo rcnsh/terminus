@@ -61,11 +61,13 @@
     <string name="nearby_min_approx">约 %1$d 分钟</string>
     <string name="nearby_then">之后 %1$s</string>
     <string name="nearby_old">时间可能已过时 · %1$s</string>
+    <string name="nearby_old_short">时间可能已过时</string>
     <string name="nearby_tap">点按查看附近的巴士</string>
     <string name="nearby_tap_refresh">点按 ↻ 查看附近的巴士</string>
     <string name="nearby_next_buses">%1$s · 下一班巴士</string>
     <string name="nearby_first">首班车</string>
     <string name="nearby_first_tomorrow">明天首班车</string>
+    <string name="nearby_tomorrow">明天</string>
     <string name="nearby_first_on">%1$s首班车</string>
     <string name="nearby_first_spoken">现在没有巴士。首班车：%1$s</string>
     <string name="nearby_page_next">更多巴士</string>
@@ -77,6 +79,10 @@
     <string name="a11y_loading_word">正在加载</string>
     <string name="a11y_nearby">附近的巴士。%1$s：%2$s。</string>
     <string name="a11y_nearby_old">附近的巴士。%1$s 的时间已过时。</string>
+    <string name="a11y_nearby_unplaced">附近。%1$s：%2$s。</string>
+    <string name="a11y_nearby_unplaced_old">附近。%1$s 的时间已过时。</string>
+    <string name="a11y_near_home">家附近的巴士。%1$s：%2$s。</string>
+    <string name="a11y_near_home_old">家附近的巴士。%1$s 的时间已过时。</string>
     <string name="nearby_swap">改看 %1$s</string>
     <string name="a11y_nearby_none">terminus，附近的巴士。%1$s。</string>
     <string name="a11y_no_buses">暂时没有巴士</string>
@@ -214,6 +220,9 @@
     <string name="loading">正在加载…</string>
     <string name="location_ask">使用定位，路线就会从离你最近的车站开始。</string>
     <string name="location_text">找到离你最近的车站</string>
+    <string name="location_approximate">大致位置</string>
+    <string name="location_approximate_text">显示你保存的家附近的巴士</string>
+    <string name="location_approximate_no_home">不够精确，找不到最近的车站</string>
     <string name="min_walk">步行 %1$d 分钟</string>
     <string name="min_walk_comma">，步行 %1$d 分钟</string>
     <string name="mode_show">查看 %1$s</string>
@@ -363,6 +372,7 @@
     <string name="tuesday_short">周二</string>
     <string name="end_trip_update">结束本次行程更新</string>
     <string name="turn_on_location">请打开定位，或设置家附近的车站</string>
+    <string name="approximate_set_home">请先设置家。只有大致位置</string>
     <string name="last_things">要开启这些吗？</string>
     <string name="undo">撤销</string>
     <string name="unexpected_answer">terminus 返回了无法识别的内容</string>
@@ -581,7 +591,6 @@
     <string name="nearby_after_bus">再之后</string>
     <string name="nearby_guess">~ 是估计时间，不是实时时间。</string>
     <string name="nearby_location_ask">使用定位查看你附近的车站。</string>
-    <string name="nearby_location_home">目前显示的是家附近的车站。使用定位查看你附近的车站。</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->
     <string name="pull_to_refresh">下拉刷新</string>
     <string name="pull_let_go">松开刷新</string>

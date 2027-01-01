@@ -34,10 +34,7 @@ struct NearbyView: View {
 
     @ViewBuilder private var notice: some View {
         if locator.denied {
-            let message =
-                model.showingHome
-                ? L("Showing stops near home. Use your location to see stops near you.") : L("Use your location to see stops near you.")
-            SkyNotice(text: message) {
+            SkyNotice(text: L("Use your location to see stops near you.")) {
                 Button(L("Open Settings")) { openAppSettings() }
             }
             .padding(.bottom, 12)

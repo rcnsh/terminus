@@ -96,7 +96,7 @@ final class AppModel {
     var shown: NextAnswer? { target == .plan ? plan : otherAnswers[target] }
     var showNearby = false
     var nearby: [NearbyStop]?
-    private(set) var nearbyFromHome = false
+    var nearHome: NearHome?
     var loading = false
     var places: [Place] = []
     var destinations: [Destination] = []
@@ -1017,7 +1017,7 @@ final class AppModel {
         planKept = false
         updated = nil
         nearby = nil
-        nearbyFromHome = false
+        nearHome = nil
         todayState.forgetAccount()
         takenRows = [:]
         dayFailed = false
@@ -1512,17 +1512,17 @@ final class AppModel {
 
     private func ask(_ api: Api, _ mine: Flight, _ here: Here, located: Bool, second: Bool = false) async -> Fetch {
         let (gen, notes) = (session, lostNotes)
-        let (lat, lon, acc) = (here.lat, here.lon, here.acc)
         loading = true
         defer { loading = false }
         var planCard: Int?
         do {
             let onPlan = !mine.nearby && mine.target == .plan
             if mine.nearby {
-                let n = try await api.nearby(lat: lat, lon: lon, acc: acc)
+                let from = here.isWornOut ? Here(nil) : here
+                let n = try await api.nearby(lat: from.lat, lon: from.lon, acc: from.acc)
                 guard gen == session else { return .skipped }
-                nearby = n
-                nearbyFromHome = !n.isEmpty && (lat == nil || (acc?.rounded() ?? 0) > Here.roughM)
+                nearby = n.stops
+                nearHome = n.home
             } else if mine.target != .plan {
                 let card = todayState.askForCard()
                 do {

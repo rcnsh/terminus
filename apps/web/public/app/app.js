@@ -105,6 +105,7 @@ import {
   stamp,
   today,
 } from '/app/pressed.js';
+import { PIN } from '/app/board.js';
 import { MapWait, drawnOrFailed, giveFocus, mapAhead, noteFocus, preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
@@ -563,13 +564,14 @@ async function placeForNearby({ timed, opening, state, mine }) {
   const { sent, fresh } = await placeNow(null, true);
   if (sent || !fresh || mine !== nearbyAsked) return { sent, fresh };
   nearbyFinding.set(true);
-  const soon = await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, FIX_GRACE_MS, null))]);
-  return { sent: soon, fresh: soon ? null : fresh };
+  const soon = await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, FIX_GRACE_MS))]);
+  if (soon) return { sent: soon, fresh: null };
+  return { sent: (await mayLocate()) ? fixToSend(soon, lastFix, Date.now()) : null, fresh };
 }
 
 function askNearby(fix, sentAt = Date.now()) {
   const isStill = stillAsking();
-  return api(`/api/me/nearby${query(fix ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
+  return api(`/api/me/nearby${query(fix && !isWornOut(fix, sentAt) ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
     if (err.status !== 401) throw err;
     if (!isStill()) throw movedOn();
     stopTabs();
@@ -587,10 +589,10 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     nearbyUpdated.set('');
     nearbyAt = 0;
   };
-  const show = ({ stops }) => {
+  const show = ({ stops, origin }) => {
     if (!stops?.length) return none(t('No campus bus stops near you.'));
     nearbyAt = Date.now();
-    nearby.set({ stops });
+    nearby.set({ stops: origin ? stops : stops.map((s) => ({ ...s, walkS: null })), home: origin?.kind === 'home' ? origin : null });
     nearbyUpdated.set(updatedAt(serverNow()));
   };
   nearbyPending++;
@@ -1467,12 +1469,20 @@ function NearbyFoot({ stops }) {
   return anyGuess(stops) && html`<div class="nb-foot"><p>${t('~ is an estimate, not a live time.')}</p></div>`;
 }
 
-function NearbySigns({ stops, selected, onStop, onLine }) {
+const NearHome = ({ home }) => html`
+  <header class="nb-home">
+    <div><h2>${home.text}</h2><p>${home.why}</p></div>
+    <${Icon} paths=${PIN} />
+  </header>
+`;
+
+function NearbySigns({ stops, home, selected, onStop, onLine }) {
   const p = useStore(profile);
   const names = stops.map((s) => s.stop.name).join(', ');
   return html`
     <div class="nearby">
-      <${Say} text=${t('Buses near you: {0}', names)} />
+      <${Say} text=${home ? t('Buses near home: {0}', names) : t('Buses near you: {0}', names)} />
+      ${home && html`<${NearHome} home=${home} />`}
       ${stops.map(
         (s) => html`<${StopSign}
           key=${s.stop.code}
@@ -1493,7 +1503,7 @@ function NearbyArea(props) {
   const when = useStore(nearbyUpdated);
   const looking = useStore(nearbyFinding);
   let body;
-  if (n.stops) body = html`<${NearbySigns} ...${props} stops=${n.stops} />`;
+  if (n.stops) body = html`<${NearbySigns} ...${props} stops=${n.stops} home=${n.home} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
   else
     body = html`<p class="hint nb-none" role="status">${n.text}</p>

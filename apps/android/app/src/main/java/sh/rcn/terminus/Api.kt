@@ -878,7 +878,7 @@ class Api(
         return request("GET", "/api/me/next" + query(q))
     }
 
-    suspend fun nearby(lat: Double?, lon: Double?, acc: Double? = null): List<NearbyStop> = parseNearby(nearbyJson(lat, lon, acc))
+    suspend fun nearby(lat: Double?, lon: Double?, acc: Double? = null): NearbyReply = NearbyReply.parse(nearbyJson(lat, lon, acc))
 
     suspend fun nearbyJson(lat: Double?, lon: Double?, acc: Double? = null, stopped: Boolean = false): JSONObject {
         val q = here(lat, lon, acc) + listOfNotNull("stopped=1".takeIf { stopped })
@@ -1421,6 +1421,28 @@ fun isNewer(latest: String, current: String): Boolean {
 }
 
 fun JSONObject.optStringOrNull(key: String): String? = if (!has(key) || isNull(key)) null else optString(key)
+
+data class NearHome(val label: String, val text: String, val why: String) {
+    companion object {
+        fun parse(json: JSONObject): NearHome? =
+            json
+                .optJSONObject("origin")
+                ?.takeIf { it.optString("kind") == "home" }
+                ?.let { NearHome(it.optString("label"), it.optString("text"), it.optString("why")) }
+    }
+}
+
+data class NearbyReply(val stops: List<NearbyStop>, val home: NearHome?, val isPlaced: Boolean = true) {
+    companion object {
+        fun parse(json: JSONObject): NearbyReply {
+            val isPlaced = json.has("origin")
+            val stops = parseNearby(json)
+            return NearbyReply(if (isPlaced) stops else stops.map { it.copy(walkS = null) }, NearHome.parse(json), isPlaced)
+        }
+
+        fun kept(json: String?): NearbyReply? = json?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }
+    }
+}
 
 fun parseNearby(json: JSONObject): List<NearbyStop> = parsing {
     val stops = json.getJSONArray("stops")

@@ -5,11 +5,13 @@ import CoreLocation
 final class FakeManager: CLLocationManager, @unchecked Sendable {
     var held: CLLocation?
     var permission = CLAuthorizationStatus.authorizedWhenInUse
+    var accuracy = CLAccuracyAuthorization.fullAccuracy
     var asked = 0
     var questions = 0
 
     override var location: CLLocation? { held }
     override var authorizationStatus: CLAuthorizationStatus { permission }
+    override var accuracyAuthorization: CLAccuracyAuthorization { accuracy }
     override func requestLocation() { asked += 1 }
     override func requestWhenInUseAuthorization() { questions += 1 }
 

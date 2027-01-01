@@ -31,9 +31,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
+import sh.rcn.terminus.Fix
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.R
@@ -66,8 +68,8 @@ class NearbyWidget : GlanceAppWidget() {
     private class Board(store: Store) {
         val paired = store.paired
         val fetchedAt = store.nearbyFetchedAt.takeIf { it > 0L }
-        val error = store.nearbyError
-        val stops: List<NearbyStop>? = store.nearbyJson?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
+        val error = NearbyShared.says(store)
+        val reply = NearbyReply.kept(store.nearbyJson)
     }
 
     @Composable
@@ -76,7 +78,7 @@ class NearbyWidget : GlanceAppWidget() {
         val size = LocalSize.current
         val look = WidgetLook.now(ctx)
         val now = System.currentTimeMillis()
-        val view = NearbyView.of(board.paired, board.stops, swap, board.fetchedAt, board.error, page, now)
+        val view = NearbyView.of(board.paired, board.reply, swap, board.fetchedAt, board.error, page, now)
         val controls =
             NearbyControls(
                 refresh = if (board.paired) nearbyRefresh(ctx, appWidgetId) else null,
@@ -110,6 +112,50 @@ class NearbyRefreshAction : ActionCallback {
 
 internal object NearbyShared {
     private const val REFETCH_MS = 60_000L
+    const val LONGEST_TAP_MS = 17_000L
+
+    internal var armTapEnd: (Context, Long?) -> Unit = Refresher::armTapEnd
+
+    suspend fun boardsFrom(ctx: Context, api: Api, fix: Fix?): JSONObject {
+        val from = fix?.takeUnless { it.wornOut }
+        return try {
+            api.nearbyJson(from?.lat, from?.lon, from?.accM, stopped = true)
+        } catch (e: ApiError) {
+            if (e.status != 400) throw e
+            val roughly = from != null || (Locator.hasForeground(ctx) && !Locator.hasPrecise(ctx))
+            throw ApiError(400, L.s(if (roughly) R.string.approximate_set_home else R.string.turn_on_location))
+        }
+    }
+
+    private class Ask(val token: String, val tapped: Boolean) {
+        var place = Long.MAX_VALUE
+    }
+
+    private class Reply(val board: JSONObject?, val problem: String?)
+
+    private var asked = 0L
+    private var newestKept = 0L
+    private var newestHeard = 0L
+    private var newestTapHeard = 0L
+    private val tapsOut = mutableSetOf<Ask>()
+
+    fun says(store: Store): String? =
+        synchronized(this) {
+            if (tapsOut.any { it.token == store.token && it.place > newestTapHeard }) UPDATING
+            else store.nearbyError?.takeIf { it != UPDATING }
+        }
+
+    private fun settle(store: Store, ask: Ask, reply: Reply?) =
+        synchronized(this) {
+            tapsOut -= ask
+            if (reply == null) return@synchronized
+            val board = reply.board?.takeIf { ask.place > newestKept }
+            val problem = if (ask.place > newestHeard) reply.problem else store.nearbyError
+            if (!store.saveNearby(board, System.currentTimeMillis(), problem, sentWith = ask.token)) return@synchronized
+            if (board != null) newestKept = ask.place
+            newestHeard = maxOf(newestHeard, ask.place)
+            if (ask.tapped) newestTapHeard = maxOf(newestTapHeard, ask.place)
+        }
 
     suspend fun wanted(ctx: Context): Boolean {
         val mgr = GlanceAppWidgetManager(ctx)
@@ -133,7 +179,7 @@ internal object NearbyShared {
         if (due(ctx, onRedraw)) refresh(ctx, fresh = false, tapped = false)
     }
 
-    private fun board(store: Store): List<NearbyStop>? = store.nearbyJson?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
+    private fun board(store: Store): List<NearbyStop>? = NearbyReply.kept(store.nearbyJson)?.stops
 
     private fun refetchAt(store: Store): Long? {
         val at = store.nearbyFetchedAt.takeIf { it > 0L } ?: return null
@@ -143,34 +189,37 @@ internal object NearbyShared {
     suspend fun refresh(ctx: Context, fresh: Boolean, tapped: Boolean) {
         val store = Store(ctx)
         val token = store.token ?: return
-        if (tapped) {
-            store.nearbyError = UPDATING
-            redrawWidgets(ctx)
-        }
+        val ask = Ask(token, tapped)
+        var reply: Reply? = null
         try {
+            if (tapped) {
+                synchronized(this) {
+                    tapsOut += ask
+                    armTapEnd(ctx, System.currentTimeMillis() + LONGEST_TAP_MS)
+                }
+                redrawWidgets(ctx)
+            }
             val loc = if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx)
-            val error =
+            synchronized(this) { ask.place = ++asked }
+            reply =
                 try {
-                    val json =
-                        Api(token, fast = tapped, hour12 = hour12(ctx))
-                            .nearbyJson(loc?.latitude, loc?.longitude, Locator.accOf(loc), stopped = true)
-                    store.saveNearby(json, System.currentTimeMillis(), sentWith = token)
-                    null
+                    val api = Api(token, fast = tapped, hour12 = hour12(ctx))
+                    Reply(boardsFrom(ctx, api, loc?.let(Locator::fixOf)).also(::parseNearby), null)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: ApiError) {
                     if (e.status == 401 && sh.rcn.terminus.Session.rejected(ctx, token)) return
-                    if (e.status == 400) L.s(R.string.turn_on_location) else e.message ?: L.s(R.string.couldnt_load)
+                    Reply(null, e.message ?: L.s(R.string.couldnt_load))
                 } catch (e: ParseError) {
-                    L.s(R.string.unexpected_answer)
+                    Reply(null, L.s(R.string.unexpected_answer))
                 } catch (e: Exception) {
-                    L.s(R.string.offline)
+                    Reply(null, L.s(R.string.offline))
                 }
-            if (tapped) store.nearbyError = error
         } finally {
             withContext(NonCancellable) {
-                if (store.nearbyError == UPDATING) store.nearbyError = null
+                settle(store, ask, reply)
                 redrawWidgets(ctx)
+                if (tapped) synchronized(NearbyShared) { if (tapsOut.isEmpty()) armTapEnd(ctx, null) }
                 WidgetModes.armChosen(ctx)
             }
         }

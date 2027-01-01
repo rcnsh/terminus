@@ -174,11 +174,10 @@ struct Api: Sendable {
         return (try JSONDecoder().decode(DayPlan.self, from: data), data, lang)
     }
 
-    func nearby(lat: Double?, lon: Double?, acc: Double? = nil, stopped: Bool = false) async throws -> ([NearbyStop], Data) {
-        struct R: Decodable { let stops: [NearbyStop] }
+    func nearby(lat: Double?, lon: Double?, acc: Double? = nil, stopped: Bool = false) async throws -> (NearbyReply, Data) {
         let data = try await send(
             "GET", "/api/me/nearby", query: Self.coords(lat, lon, acc) + (stopped ? [URLQueryItem(name: "stopped", value: "1")] : []))
-        return (try JSONDecoder().decode(R.self, from: data).stops, data)
+        return (try JSONDecoder().decode(NearbyReply.self, from: data), data)
     }
 
     func board(stop: String, publicBuses: Bool = false) async throws -> Board {

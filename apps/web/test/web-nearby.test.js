@@ -246,6 +246,55 @@ test('allowed, and no fix in 1.5 s: asked for with none; a later fix brings one 
   }
 });
 
+const FROM_HOME = {
+  origin: { kind: 'home', label: 'Near home', text: 'Near home · PGP', why: 'Location unavailable' },
+  stops: [{ stop: { code: 'PGP', name: 'PGP' }, walkS: null, board: [] }],
+};
+const FROM_HERE = { origin: { kind: 'here' }, stops: [{ stop: { code: 'UTOWN', name: 'UTown' }, walkS: 240, board: [] }] };
+const homeLabel = () => $('#tab-buses .nb-home');
+const walks = () => [...document.querySelectorAll('#tab-buses .plate-walk')].map((n) => n.textContent);
+
+test('boards from home say so and why, until the boards for the place arrive', async () => {
+  const { place, app } = await open();
+  await pass(1_700);
+  await app.nearby()[0].answer(FROM_HOME);
+  assert.equal(homeLabel().querySelector('h2').textContent, 'Near home · PGP');
+  assert.equal(homeLabel().querySelector('p').textContent, 'Location unavailable');
+  assert.ok(homeLabel().querySelector('svg path'), 'the pin is drawn');
+  assert.deepEqual([signs(), walks()], [['PGP'], []]);
+  await place.arrives(fixAt(FAR));
+  assert.deepEqual(lats(app), [null, FAR]);
+  assert.ok(homeLabel(), 'a fix alone does not clear the label');
+  await app.nearby()[1].answer(FROM_HERE);
+  assert.equal(homeLabel(), null);
+  assert.deepEqual([signs(), walks()], [['UTown'], ['4 min walk']]);
+});
+
+test('a reply that names no origin claims no walk', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  await app.nearby()[0].answer({ stops: FROM_HERE.stops });
+  assert.deepEqual([homeLabel(), signs(), walks()], [null, ['UTown'], []]);
+});
+
+test('a late reply from home never replaces the boards for the place', async () => {
+  const { place, app } = await open();
+  await pass(1_700);
+  await place.arrives(fixAt(FAR));
+  await app.nearby()[1].answer(FROM_HERE);
+  await app.nearby()[0].answer(FROM_HOME);
+  assert.deepEqual([homeLabel(), signs(), walks()], [null, ['UTown'], ['4 min walk']]);
+});
+
+test('a failed reply for the place leaves the boards from home under their label', async () => {
+  const { place, app } = await open();
+  await pass(1_700);
+  await app.nearby()[0].answer(FROM_HOME);
+  await place.arrives(fixAt(FAR));
+  await app.nearby()[1].answer({ error: 'down' }, { status: 503 });
+  assert.ok(homeLabel());
+  assert.deepEqual([signs(), walks()], [['PGP'], []]);
+});
+
 test('Nearby gives a recent but unusable location a chance to improve before loading home stops', async () => {
   const { app, place } = await open({ kept: fixAt(HERE, { ageMs: 5_000, accuracy: 800 }) });
   assert.deepEqual(lats(app), []);
@@ -327,6 +376,60 @@ for (const state of ['prompt', null]) {
     assert.deepEqual([lats(app), skeleton()], [[], true]);
   });
 }
+
+test('allowed, and the last fix only grows old: polls send no place, never an approximate one', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  await startPolls(app);
+  let answered = await answerAll(app);
+  while (Date.now() - NINE < minutes(5)) {
+    await everyHalfMinute();
+    await pass(30_000);
+    answered = await answerAll(app, answered);
+  }
+  const accs = app.nearby().map((x) => x.query.acc);
+  assert.ok(
+    accs.filter(Boolean).every((acc) => Number(acc) <= MAX_FIX_ACC_M),
+    `a precise fix never becomes an approximate one: ${accs}`,
+  );
+  assert.ok(accs.includes(undefined), 'the old fix is left out');
+});
+
+const coarse = (at, ageMs = 0) => fixAt(at, { accuracy: 2_000, ageMs });
+
+test('allowed, and only a coarse fix known: it is sent when the wait for a better one runs out, and a better one still asks again', async () => {
+  const { place, app } = await open({ kept: coarse(HERE, 5_000) });
+  await pass(1_400);
+  assert.deepEqual(lats(app), [], 'a better one may still come');
+  await pass(200);
+  await drawn();
+  assert.deepEqual(lats(app), [HERE]);
+  assert.ok(Number(app.nearby()[0].query.acc) > MAX_FIX_ACC_M);
+  await place.arrives(fixAt(FAR));
+  assert.deepEqual(lats(app), [HERE, FAR]);
+});
+
+test('location refused during the wait: the coarse fix known before is not sent', async () => {
+  const { place, app } = await open({ kept: coarse(HERE, 5_000) });
+  place.state = 'denied';
+  await pass(1_700);
+  await drawn();
+  assert.deepEqual(lats(app), []);
+});
+
+test('allowed, and the first fix comes late and coarse: nothing asks again for it, and the next refresh sends it', async () => {
+  const { place, app } = await open();
+  await pass(1_700);
+  await app.nearby()[0].answer(FROM_HOME);
+  await place.arrives(coarse(HERE));
+  await drawn();
+  assert.deepEqual(lats(app), [null]);
+  await app.next()[0].answer(CARD);
+  await drawn();
+  await everyHalfMinute();
+  await pass(1_700);
+  await drawn();
+  assert.deepEqual(lats(app), [null, HERE]);
+});
 
 test('allowed once, and still reported as not decided: polls ask with the last fix until it is too old, and the boards go 2 min later', async () => {
   const { place, app } = await open({ state: 'prompt' });
