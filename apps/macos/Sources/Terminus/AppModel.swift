@@ -137,7 +137,14 @@ final class AppModel {
     private var takenRows: [String: (date: String?, row: [String: Any])] = [:]
     private var removeFailedTask: Task<Void, Never>?
 
-    private(set) var leaveAlerts = LeaveNotifier.shared.enabled
+    let reminders = ReminderSwitch(
+        wanted: LeaveNotifier.shared.enabled,
+        centre: .init(
+            access: { await LeaveNotifier.shared.access() },
+            request: { _ = await LeaveNotifier.shared.requestPermission() },
+            openSettings: { LeaveNotifier.shared.openSettings() }
+        )
+    )
 
     var settingsPane: SettingsPane?
 
@@ -163,6 +170,7 @@ final class AppModel {
                 screensAsleep = false
                 locked = false
                 refreshLoginItem()
+                Task { await reminders.cameBack() }
                 forgetEarlierDays()
                 if answerOnItsWay { hurry() } else { kick() }
                 if !paired { Task { await Api.warmUp() } }
@@ -206,22 +214,19 @@ final class AppModel {
 
     func refreshLoginItem() { loginItem = SMAppService.mainApp.status }
 
-    func setLeaveAlerts(_ on: Bool) {
-        guard on else {
-            LeaveNotifier.shared.turnOff()
-            leaveAlerts = false
-            return
+    private func remindersChanged(_ on: Bool) {
+        guard on else { return LeaveNotifier.shared.turnOff() }
+        LeaveNotifier.shared.enabled = true
+        if !planKept { LeaveNotifier.shared.update(plan) }
+    }
+
+    private func watchReminders() {
+        reminders.changed = { [weak self] in self?.remindersChanged($0) }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) {
+            [reminders] _ in
+            Task { await reminders.cameBack() }
         }
-        Task {
-            if await LeaveNotifier.shared.requestPermission() {
-                LeaveNotifier.shared.enabled = true
-                leaveAlerts = true
-                if !planKept { LeaveNotifier.shared.update(plan) }
-            } else {
-                error = L("Allow terminus in System Settings → Notifications")
-                LeaveNotifier.shared.openSettings()
-            }
-        }
+        Task { await reminders.cameBack() }
     }
 
     var clock = ServerClock.now
@@ -249,6 +254,7 @@ final class AppModel {
         observeSleep()
         observeNetwork()
         LeaveNotifier.shared.start()
+        watchReminders()
         start(waiting: true)
         Updater.shared.start(misplaced: misplaced)
         checkForUpdate()

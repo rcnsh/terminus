@@ -939,9 +939,10 @@ private struct PermissionsStep: View {
     var body: some View {
         StepTitle(title: L("Turn these on?"))
         PermissionRow(
-            title: L("Departure reminders"), hint: L("5 min before you leave"), done: app.leaveAlerts, ask: L("Turn on")
+            title: L("Departure reminders"), hint: L("5 min before you leave"), done: app.reminders.isOn,
+            ask: app.reminders.blocked ? L("Open Settings") : L("Turn on")
         ) {
-            app.setLeaveAlerts(true)
+            if app.reminders.blocked { app.reminders.openSettings() } else { Task { await app.reminders.turn(true) } }
         }
         Divider()
         PermissionRow(

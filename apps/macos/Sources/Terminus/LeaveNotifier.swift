@@ -28,6 +28,11 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
         if enabled { Task { _ = await requestPermission() } }
     }
 
+    func access() async -> NotifyAccess {
+        guard Self.inAnApp, !Bench.on else { return .ask }
+        return NotifyAccess(await center.notificationSettings().authorizationStatus)
+    }
+
     func requestPermission() async -> Bool {
         guard !Bench.on else { return false }
         do {
