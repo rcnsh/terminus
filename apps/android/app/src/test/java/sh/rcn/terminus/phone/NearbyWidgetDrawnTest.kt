@@ -1,5 +1,6 @@
 package sh.rcn.terminus.phone
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,10 +38,10 @@ import sh.rcn.terminus.widget.firstLabels
 import sh.rcn.terminus.widget.nearbySpoken
 import sh.rcn.terminus.widget.shortClock
 
-internal fun drawnWords(phone: App, font: Float, widget: @Composable () -> Unit): List<String> =
+internal fun drawnWords(phone: Context, font: Float, widget: @Composable () -> Unit): List<String> =
     drawnTexts(phone, font, widget).map { it.text }
 
-private fun drawnTexts(phone: App, font: Float, widget: @Composable () -> Unit): List<EmittableText> {
+private fun drawnTexts(phone: Context, font: Float, widget: @Composable () -> Unit): List<EmittableText> {
     val root = RemoteViewsRoot(50)
     val drawn = Composition(Applier(root), Recomposer(EmptyCoroutineContext))
     drawn.setContent {

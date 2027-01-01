@@ -1,7 +1,7 @@
 package sh.rcn.terminus.phone
 
+import android.content.Intent
 import androidx.datastore.preferences.core.Preferences
-import androidx.glance.GlanceId
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,9 +24,14 @@ import sh.rcn.terminus.Destinations
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.widget.Face
 import sh.rcn.terminus.widget.Mode
+import sh.rcn.terminus.widget.NearbyShared
+import sh.rcn.terminus.widget.RefreshReceiver
+import sh.rcn.terminus.widget.Refresher
+import sh.rcn.terminus.widget.TapsOut
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetModes
 
@@ -36,11 +42,7 @@ class WidgetModeTest {
 
     private inner class Widget {
         val app = App()
-        val id =
-            Class.forName("androidx.glance.appwidget.AppWidgetId")
-                .getDeclaredConstructor(Int::class.javaPrimitiveType)
-                .apply { isAccessible = true }
-                .newInstance(41) as GlanceId
+        val id = widgetId(41)
         private var service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val taps = mutableListOf<Job>()
 
@@ -58,14 +60,29 @@ class WidgetModeTest {
         val kept: Preferences
             get() = runBlocking { getAppWidgetState(app, PreferencesGlanceStateDefinition, id) }
 
+        val mode
+            get() = Mode.of(kept[WidgetModes.MODE], kept[WidgetModes.MODE_LABEL])
+
         val says
-            get() = kept[WidgetModes.MODE_ERROR]
+            get() = if (mode == Mode.Nearby) NearbyShared.says(Store(app)) else kept[WidgetModes.MODE_ERROR]
+
+        fun saysAt(now: Long) =
+            WidgetModes.says(
+                kept[WidgetModes.MODE_ERROR],
+                kept[WidgetModes.MODE_AT],
+                kept[WidgetModes.MODE_JSON] != null,
+                kept[WidgetModes.MODE_FAILED] == true,
+                now,
+            )
+
+        val tappedAt
+            get() = kept[WidgetModes.MODE_AT]!!
 
         val face
             get() =
                 Face.of(
                     true,
-                    Mode.of(kept[WidgetModes.MODE], kept[WidgetModes.MODE_LABEL]),
+                    mode,
                     kept[WidgetModes.MODE_JSON]?.let { NextAnswer.parse(JSONObject(it)) },
                     says,
                     null,
@@ -143,11 +160,83 @@ class WidgetModeTest {
     }
 
     @Test
-    fun nearbyGivenUpSaysItCouldNotLoadToo() = widget {
+    fun nearbyGivenUpStopsSayingItIsUpdating() = widget {
         taps(Mode.Nearby)
         assertEquals(UPDATING, says)
         serviceStops()
-        assertEquals(L.s(R.string.couldnt_load), says)
+        assertNull(says)
+    }
+
+    @Test
+    fun aPlaceTappedJustBeforeTheProcessEndedSaysUpdatingOnlyUntilTheLimit() = widget {
+        taps(com3)
+        val end = tappedAt + TapsOut.LONGEST_MS
+        assertEquals(UPDATING to L.s(R.string.couldnt_load), saysAt(end - 1) to saysAt(end))
+        assertEquals("a clock set back ends it too", L.s(R.string.couldnt_load), saysAt(tappedAt - 1))
+        answers("/api/me/next", 200, answer)
+        taps(com3)
+        assertEquals(UPDATING to null, saysAt(tappedAt) to saysAt(tappedAt + TapsOut.LONGEST_MS))
+        answers("/api/me/next", 500, "{}")
+        taps(com3)
+        assertEquals("the failure before it", L.s(R.string.couldnt_load), saysAt(tappedAt + TapsOut.LONGEST_MS))
+    }
+
+    @Test
+    fun theTimetableTappedJustBeforeTheProcessEndedSaysUpdatingOnlyUntilTheLimit() = widget {
+        val store = Store(app)
+        store.refreshFailed(System.currentTimeMillis(), "A", "Offline")
+        taps(Mode.Timetable)
+        val asked = store.tapAskedAt!!
+        assertEquals(UPDATING, Refresher.says(store))
+        assertEquals("the failure beneath it is kept", "Offline", store.lastError)
+        store.tapAskedAt = asked - TapsOut.LONGEST_MS
+        assertEquals("Offline", Refresher.says(store))
+        store.tapAskedAt = asked
+        answers("/api/me/next", 200, answer)
+        assertNull(Refresher.says(store))
+        assertNull(store.tapAskedAt)
+    }
+
+    @Test
+    fun everyTapIsRedrawnAtItsLimitAndSigningOutCancelsThat() = widget {
+        val real = TapsOut.armEnd
+        var alarm: Long? = null
+        TapsOut.armEnd = { _, at -> alarm = at }
+        try {
+            for (mode in listOf(com3, Mode.Nearby, Mode.Timetable)) {
+                val before = System.currentTimeMillis()
+                taps(mode)
+                assertTrue("$mode: $alarm", alarm!! in before + TapsOut.LONGEST_MS..System.currentTimeMillis() + TapsOut.LONGEST_MS)
+                serviceStops()
+                assertNull("$mode has ended", alarm)
+                taps(mode)
+                assertNotNull("$mode", alarm)
+                Session.clearLocal(app)
+                assertNull("$mode: signed out", alarm)
+                serviceStops()
+                assertNull("$mode: nor does the tap that ends late set it again", alarm)
+                Store(app).startWith("A")
+            }
+        } finally {
+            TapsOut.armEnd = real
+        }
+    }
+
+    private class Sent(private val what: String) : Intent() {
+        override fun getAction() = what
+    }
+
+    @Test
+    fun theAlarmAtATapsLimitRedrawsAndAsksForNothing() = widget {
+        taps(Mode.Nearby)
+        answers("/api/me/nearby", 200, nearby)
+        app.prefs.values["nearby-fetched"] = System.currentTimeMillis() - 3_600_000
+        RefreshReceiver().onReceive(app, Sent(Refresher.ACTION_REDRAW))
+        Net.settle()
+        assertEquals(emptyList<FakeConn>(), Net.open())
+        val refresher = File("src/main/java/sh/rcn/terminus/widget/Refresher.kt").readText()
+        assertTrue("redrawIntent(ctx, requestCode = 11)" in refresher.substringAfter("fun armTapEnd(").substringBefore("fun "))
+        assertTrue("setAction(ACTION_REDRAW))" in refresher.substringAfter("private fun redrawIntent(").substringBefore("fun "))
     }
 
     @Test
@@ -172,16 +261,16 @@ class WidgetModeTest {
         assertEquals(UPDATING, says)
         answers("/api/me/nearby", 200, nearby)
         assertNull(says)
-        assertEquals(JSONObject(nearby).toString(), kept[WidgetModes.MODE_JSON])
+        assertEquals(JSONObject(nearby).toString(), Store(app).nearbyJson)
     }
 
     @Test
     fun theTimetableGivenUpStopsSayingItIsUpdating() = widget {
         taps(Mode.Timetable)
-        assertEquals(UPDATING, Store(app).lastError)
+        assertEquals(UPDATING, Refresher.says(Store(app)))
         assertNull(says)
         serviceStops()
-        assertNull(Store(app).lastError)
+        assertNull(Refresher.says(Store(app)))
         assertEquals(Mode.Timetable.id, kept[WidgetModes.MODE])
     }
 
@@ -317,8 +406,9 @@ class WidgetModeTest {
                 for (json in bad) for (ask in listOf<(Mode) -> Unit>({ taps(it) }, { refreshes(it) })) {
                     sends { ask(mode) }.gets(200, json)
                     assertEquals(json, L.s(R.string.unexpected_answer), says)
-                    assertEquals(json, true, kept[WidgetModes.MODE_FAILED])
-                    assertEquals(json, JSONObject(good).toString(), kept[WidgetModes.MODE_JSON])
+                    val shown = if (mode == Mode.Nearby) Store(app).nearbyJson else kept[WidgetModes.MODE_JSON]
+                    assertEquals(json, JSONObject(good).toString(), shown)
+                    if (mode == com3) assertEquals(json, true, kept[WidgetModes.MODE_FAILED])
                     assertEquals(json, number, kept[WidgetModes.MODE_KEPT])
                     assertTrue("$json: not asked again", Net.open().isEmpty())
                 }

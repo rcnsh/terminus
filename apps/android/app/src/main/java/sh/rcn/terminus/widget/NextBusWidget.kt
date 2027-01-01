@@ -69,7 +69,6 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                     Mode.of(currentState(WidgetModes.MODE), currentState(WidgetModes.MODE_LABEL)),
                     currentState(WidgetModes.MODE_AT),
                     currentState(WidgetModes.MODE_JSON),
-                    currentState(WidgetModes.MODE_FETCHED),
                     currentState(WidgetModes.MODE_ERROR),
                     currentState(NearbySwap.FROM)?.let { from ->
                         NearbySwap.Swap(from, currentState(NearbySwap.TO) ?: "", currentState(NearbySwap.AT) ?: 0L)
@@ -85,7 +84,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
     private class Snap(store: Store) {
         val paired = store.paired
         val last = store.lastAnswer()
-        val error = store.lastError
+        val error = Refresher.says(store)
         val live = store.liveUpdates && !store.hasEnded(last?.first)
         val added = store.addedPlaces
         private val keptDay by lazy { store.lastDay() }
@@ -105,20 +104,19 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val mode: Mode,
         val at: Long?,
         val json: String?,
-        val fetchedAt: Long?,
         val error: String?,
         val swap: NearbySwap.Swap? = null,
         val page: Int = 0,
         val failed: Boolean = false,
     ) {
-        val nearby: NearbyReply? by lazy { NearbyReply.kept(json?.takeIf { mode == Mode.Nearby }) }
-
         val answer: NextAnswer? by lazy {
             json
                 ?.takeIf { mode is Mode.To }
                 ?.let { runCatching { NextAnswer.parse(JSONObject(it)) }.getOrNull() }
                 ?.copy(refreshFailed = failed)
         }
+
+        fun says(now: Long): String? = WidgetModes.says(error, at, json != null, failed, now)
     }
 
     @Composable
@@ -144,7 +142,13 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                 is Mode.To -> chosen.answer
                 Mode.Nearby -> null
             }
-        val error = if (onTimetable) snap.error else chosen.error
+        val error =
+            when (mode) {
+                Mode.Timetable -> snap.error
+                Mode.Nearby -> snap.nearbyError
+                is Mode.To -> chosen.says(now0)
+            }
+        val board = { page: Int -> NearbyView.of(paired, snap.nearby, chosen.swap, snap.nearbyAt, snap.nearbyError, page, now0) }
         val frame = frame(paired, mode, kept, error, snap.live, ServerClock.now()) { snap.day }
         val answer = frame.answer
         val refresh = if (onTimetable) actionRunCallback<RefreshAction>() else chipAction(ctx, mode, appWidgetId)
@@ -169,23 +173,12 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                 chipAction = { chipAction(ctx, it, appWidgetId) },
                 day = { snap.day },
                 dayOld = { KeptCard.widgetTodayOld(snap.dayAt, it, next = plan.takeIf { onTimetable }) },
-                nearby = {
-                    snap.nearbyAt
-                        ?.takeIf { now0 - it in 0..WidgetModes.KEEP_MS }
-                        ?.let { at ->
-                            NearbyView.of(paired, snap.nearby, chosen.swap, at, snap.nearbyError, 0, now0)
-                        }
-                },
+                nearby = { if (snap.nearbyAt?.let { now0 - it in 0..WidgetModes.KEEP_MS } == true) board(0) else null },
             )
 
         val spoken =
             when {
-                mode == Mode.Nearby ->
-                    nearbySpoken(
-                        ctx,
-                        NearbyView.of(paired, chosen.nearby, chosen.swap, chosen.fetchedAt, chosen.error, chosen.page, now0),
-                        now0,
-                    )
+                mode == Mode.Nearby -> nearbySpoken(ctx, board(chosen.page), now0)
                 frame.offline != null ->
                     OfflineDay.lines(frame.offline) { clock(ctx, it) }
                         .let { Spoken.sentences(L.s(R.string.offline), it.head, it.big, it.how) }
@@ -202,17 +195,8 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         ) {
             when {
                 mode == Mode.Nearby -> {
-                    val view =
-                        NearbyView.of(
-                            paired,
-                            chosen.nearby,
-                            chosen.swap,
-                            chosen.fetchedAt,
-                            chosen.error,
-                            chosen.page,
-                            System.currentTimeMillis(),
-                        )
-                    NearbyLayout(look, w, h, view, NearbyControls(scene.refresh, { PageAction.of(it) }, chips, mode, scene.chipAction))
+                    val controls = NearbyControls(scene.refresh, { PageAction.of(it) }, chips, mode, scene.chipAction)
+                    NearbyLayout(look, w, h, board(chosen.page), controls)
                 }
                 shape == WidgetShape.BAR -> BarLayout(scene, w, h)
                 shape == WidgetShape.SQUARE -> SquareLayout(scene, w, h)
