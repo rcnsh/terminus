@@ -1500,6 +1500,12 @@ export function components(): Record<string, unknown> {
                         id: { type: 'string', enum: ['skipped', 'reset', 'away', 'back'] },
                         label: { type: 'string', example: 'Not going' },
                         trip: { type: 'string', example: '4:600:UTOWN' },
+                        until: {
+                          type: 'string',
+                          format: 'date-time',
+                          example: '2026-08-27T01:10:00Z',
+                          description: 'On `reset` only: when the undo ends. Take the button away then.',
+                        },
                       },
                     },
                   },

@@ -258,9 +258,8 @@ extension TokenStoreTests {
         let app = await startedAsA()
         defer { quit(app) }
         let rowOfA = try #require(app.day?.items.first)
-        app.removed = rowOfA
         await pairWithB(app)
-        #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.removed == nil && app.updated == nil)
+        #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.removed.isEmpty && app.updated == nil)
         #expect(app.takeNewAccount() == nil)
         await until { TokenStore.ended.isEmpty }
         #expect(names(dir) == ["device-token"])

@@ -126,13 +126,9 @@ final class AppModel {
     private var listIsForElsewhere = false
     private var dayFailed = false
     private var dayKept = false
-    var removed: DayPlan.Item? {
-        get { todayState.removed?.item }
-        set { todayState.removed = newValue.map { .init(id: 0, item: $0, at: 0, before: nil) } }
-    }
-    var removedAt: Int { todayState.removed?.at ?? 0 }
-    var removedBefore: String? { todayState.removed?.before }
-    private var removedTask: Task<Void, Never>?
+    var removed: [TodayState.Removed] { today == nil ? [] : todayState.removed.filter { $0.until.map { $0 > clock } ?? true } }
+    private(set) var skipped: Skipped?
+    private var newestSkip = 0
     var removeFailed: (key: String, message: String)?
     private var takenRows: [String: (date: String?, row: [String: Any])] = [:]
     private var removeFailedTask: Task<Void, Never>?
@@ -273,15 +269,23 @@ final class AppModel {
         let aged = [plan, shown].contains { isOld($0, at: now) != isOld($0, at: clock) }
         let nextDay = OfflineDay.sgtDate(now) != OfflineDay.sgtDate(clock)
         let busesChanged = shown?.card?.compare?.nextChange(after: now) != shown?.card?.compare?.nextChange(after: clock)
-        if busesChanged || aged || nextDay || listIsOld(at: now) != listIsOld(at: clock) || menuTitle(at: now) != menuTitle(at: clock) {
+        let undoEnded = undoEnds.contains { $0 > clock && $0 <= now }
+        if let until = skipped?.until, until <= now { skipped = nil }
+        if undoEnded || busesChanged || aged || nextDay || listIsOld(at: now) != listIsOld(at: clock)
+            || menuTitle(at: now) != menuTitle(at: clock)
+        {
             clock = now
         }
+    }
+
+    private var undoEnds: [Date] {
+        todayState.removed.compactMap(\.until) + [plan, shown].flatMap { $0?.card?.actions?.compactMap(\.ends) ?? [] }
     }
 
     func untilOld(at now: Date) -> TimeInterval {
         [
             plan?.wentOldAt, shown?.wentOldAt, plan?.goneAt, shown?.goneAt, day?.answeredAt?.addingTimeInterval(Self.listOldS),
-            OfflineDay.midnight(after: now), shown?.card?.compare?.nextChange(after: now),
+            OfflineDay.midnight(after: now), shown?.card?.compare?.nextChange(after: now), undoEnds.filter { $0 > now }.min(),
         ]
         .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
     }
@@ -312,7 +316,7 @@ final class AppModel {
         let failed = dayFailed || error != nil || answerError != nil || (listIsForElsewhere && dayOnItsWay == nil)
         guard let day else { return failed ? .nothing : .skeleton }
         guard let today else { return failed || day.items.isEmpty ? .nothing : .skeleton }
-        guard today.items.isEmpty, removed == nil else { return .rows(today) }
+        guard today.items.isEmpty, removed.isEmpty else { return .rows(today) }
         return plan == nil && !failed && !dayKept ? .skeleton : .nothing
     }
 
@@ -444,7 +448,7 @@ final class AppModel {
         if day?.date == date, let row = DayPlan.row(key, of: day?.raw) {
             takenRows[key] = (date, row)
         } else if takenRows[key]?.date != date {
-            takenRows[key] = nil
+            takenRows[key] = day?.date == date ? DayPlan.row(key, of: day?.raw, under: "removed").map { (date, $0) } : nil
         }
     }
 
@@ -603,31 +607,48 @@ final class AppModel {
         removeFailed = nil
         keepDay(for: token)
         holdRow(item.key, on: removal.date)
-        removedTask?.cancel()
-        removedTask = Task {
-            try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled { removed = nil }
-        }
+        newestSkip = removal.press
         let gen = session
         Task {
             let message = await send(token: token, showingError: false) { api in
                 let a = try await api.signal(CardAction(id: "skipped", label: "", trip: item.key))
-                if gen == self.session { self.todayState.removalTaken(removal) }
+                if gen == self.session {
+                    let until = a.undoEnds(for: item.key)
+                    self.todayState.removalTaken(removal, until: until)
+                    if self.todayState.stands(removal) {
+                        self.say(removedName(item), isOut: item.key, press: removal.press, until: until)
+                    }
+                }
                 return a
             }
-            guard gen == session, let message else { return }
+            guard gen == session, message != nil else { return }
             let failed = todayState.removalFailed(removal)
-            if removed == nil { removedTask?.cancel() }
             keepDay(for: token)
+            if removeFailed?.key == item.key, day?.items.contains(where: { $0.key == item.key }) == true { removeFailed = nil }
             guard let failed, failed.isShown, !failed.wasPutBack, !failed.wasSkippedSince else { return }
-            removeFailed = (item.key, message)
-            removeFailedTask?.cancel()
-            removeFailedTask = Task {
-                try? await Task.sleep(for: .seconds(6))
-                if !Task.isCancelled { removeFailed = nil }
-            }
+            sayFailed(item.key, L("Couldn't remove it. Check your connection."))
         }
     }
+
+    private func sayFailed(_ key: String, _ message: String) {
+        removeFailed = (key, message)
+        removeFailedTask?.cancel()
+        removeFailedTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { removeFailed = nil }
+        }
+    }
+
+    private func say(_ name: String, isOut key: String, press: Int, until: Date?) {
+        guard press == newestSkip else { return }
+        removeFailed = nil
+        skipped = Skipped(press: press, key: key, text: L("%@ removed from today", name), until: until)
+        restartClock()
+    }
+
+    private func forgetSkip(_ key: String) { if skipped?.key == key { skipped = nil } }
+
+    func skippedSaid(_ one: Skipped) { if skipped == one { skipped = nil } }
 
     private(set) var placing: Lesson?
     private(set) var placeFailed: String?
@@ -660,23 +681,41 @@ final class AppModel {
         _ = await refresh(waiting: false)
     }
 
-    func undoRemove() {
-        guard removed != nil, let token = sameToken(), let undo = todayState.undoRemoval() else { return }
-        removedTask?.cancel()
+    private static let tooLate = 409
+
+    func undoSkip(_ key: String) {
+        guard day?.items.contains(where: { $0.key == key }) != true else { return }
+        guard removed.contains(where: { $0.id == key }) else { return signal(CardAction(id: "reset", label: "", trip: key)) }
+        guard let token = sameToken() else { return }
+        holdRow(key, on: day?.date)
+        guard let undo = todayState.undoRemoval(key) else { return }
+        forgetSkip(key)
+        removeFailed = nil
         keepDay(for: token)
         let gen = session
         Task {
-            let failed = await send(token: token) { api in
-                let a = try await api.signal(CardAction(id: "reset", label: "", trip: undo.key))
+            var isLate = false
+            let failed = await send(token: token, showingError: false) { api in
+                let a: NextAnswer
+                do {
+                    a = try await api.signal(CardAction(id: "reset", label: "", trip: undo.key))
+                } catch {
+                    isLate = (error as? ApiError)?.status == Self.tooLate
+                    throw error
+                }
                 if gen == self.session {
                     self.todayState.undoTaken(undo)
                     self.keepDay(for: token)
                 }
                 return a
             }
-            guard gen == session, failed != nil else { return }
-            _ = todayState.undoFailed(undo)
+            guard gen == session, let failed else { return }
+            let isNewest = todayState.undoFailed(undo)
             keepDay(for: token)
+            if isNewest, day?.items.contains(where: { $0.key == undo.key }) != true {
+                sayFailed(undo.key, isLate ? failed : L("Couldn't put it back. Try again."))
+            }
+            if isLate { await askDay(Api(token: token), Here(nil)).value }
         }
     }
 
@@ -780,10 +819,10 @@ final class AppModel {
     }
 
     @discardableResult
-    private func send(_ action: CardAction, token: String, press: Int = 0) async -> String? {
+    private func send(_ action: CardAction, token: String, press: Int = 0, otherwise: String? = nil) async -> String? {
         let gen = session
         let date = listDate
-        return await send(token: token) { api in
+        return await send(token: token, showingError: otherwise == nil, otherwise: otherwise) { api in
             let a = try await api.signal(action)
             if gen == self.session { self.answered(action, on: date, press: press, for: token) }
             return a
@@ -792,7 +831,7 @@ final class AppModel {
 
     @discardableResult
     private func send(
-        token: String, showingError: Bool = true, _ request: (Api) async throws -> NextAnswer
+        token: String, showingError: Bool = true, otherwise: String? = nil, _ request: (Api) async throws -> NextAnswer
     ) async -> String? {
         let gen = session
         dropSecond()
@@ -812,7 +851,7 @@ final class AppModel {
             return nil
         } catch {
             guard gen == session else { return nil }
-            let message = failureMessage(error, otherwise: L("Offline"))
+            let message = failureMessage(error, otherwise: otherwise ?? L("Offline"))
             if !refused(error, token), showingError { self.error = message }
             return message
         }
@@ -828,10 +867,18 @@ final class AppModel {
         }
         guard !signalling, let token = sameToken() else { return }
         signalling = true
-        let (gen, press) = (session, todayState.press())
+        let (gen, press, name) = (session, todayState.press(), shown?.dest?.label.components(separatedBy: " @ ").first)
+        if action.id == "skipped" { newestSkip = press }
+        if action.id == "reset" { forgetSkip(action.trip) }
         Task {
             defer { if gen == session { signalling = false } }
-            await send(action, token: token, press: press)
+            let lost = ["skipped": L("Couldn't remove it. Check your connection."), "reset": L("Couldn't put it back. Try again.")][
+                action.id]
+            let failed = await send(action, token: token, press: press, otherwise: lost)
+            if gen == session, let failed, lost != nil { sayFailed(action.trip, failed) }
+            if gen == session, failed == nil, action.id == "skipped", let name {
+                say(name, isOut: action.trip, press: press, until: plan?.undoEnds(for: action.trip))
+            }
         }
     }
 
@@ -1115,7 +1162,7 @@ final class AppModel {
         dayPlace = nil
         dayFailures = 0
         listIsForElsewhere = false
-        removedTask?.cancel()
+        skipped = nil
         removeFailed = nil
         reporting = false
         reported = nil

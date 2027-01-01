@@ -84,11 +84,13 @@ private let (first, second) = ("first-token", "second-token")
 
     func testARemovedTripCannotBePutBackIntoTheOtherAccount() async throws {
         await signInAsFirst()
+        FakeServer.reply(signal, .init(body: #"{"label":"Home of A","mode":"trip","places":[]}"#))
+        FakeServer.reply(FakeServer.day, .init(status: 503))
         app.removeFromToday(try XCTUnwrap(app.day?.items.first))
         await FakeServer.quiet()
-        XCTAssertNotNil(app.removed)
+        XCTAssertFalse(app.removed.isEmpty)
         signInAsSecond()
-        XCTAssertNil(app.removed)
+        XCTAssertEqual(app.removed.map(\.id), [])
         await FakeServer.quiet()
         FakeServer.forget()
         app.undoRemove()
@@ -337,7 +339,7 @@ private let (first, second) = ("first-token", "second-token")
         app.removeFromToday(item)
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(signal).count, 0)
-        XCTAssertNil(app.removed)
+        XCTAssertEqual(app.removed.map(\.id), [])
     }
 
     func testTheListAndItsUndoStayWhenAButtonsListFails() async throws {
@@ -349,8 +351,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(signal).count, 1)
         XCTAssertNotNil(app.day)
-        XCTAssertNotNil(app.removed)
-        XCTAssertEqual(app.removed?.failed, false)
+        XCTAssertFalse(app.removed.isEmpty)
     }
 
     func testAReplacedTokenStopsTheFirstAccountsAlerts() async {

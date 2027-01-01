@@ -243,12 +243,6 @@ internal fun todayOldNow(listAt: Long?, next: NextAnswer?): Boolean {
     return old
 }
 
-internal fun withoutLocalUndo(answer: NextAnswer?, undoing: Set<String>): NextAnswer? {
-    val card = answer?.card ?: return answer
-    if (card.actions.none { it.id == "reset" && it.trip in undoing }) return answer
-    return answer.copy(card = card.copy(actions = card.actions.filterNot { it.id == "reset" && it.trip in undoing }))
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Actions(

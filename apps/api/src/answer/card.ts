@@ -20,6 +20,7 @@ export interface CardAction {
   id: 'skipped' | 'reset' | 'away' | 'back';
   label: string;
   trip: string;
+  until?: string;
 }
 
 export interface CardStep {
@@ -59,7 +60,7 @@ export interface TripView {
   day?: string;
   phase: Phase;
   rec?: TripRecord;
-  undo?: { key: string; label: string | null } | null;
+  undo?: { key: string; label: string | null; until: string } | null;
   plan?: Plan | null;
   gone?: boolean;
   remember?: Plan | null;
@@ -800,6 +801,7 @@ function phaseFields(
       id: 'reset',
       label: isHomeKey(trip.undo.key) ? m().undoHome : trip.undo.label ? m().undoTo(trip.undo.label) : m().undoTrip,
       trip: trip.undo.key,
+      until: trip.undo.until,
     });
   }
 

@@ -161,6 +161,27 @@ test('the account page judges a lost choice by a newer card, not by a read-back 
   }
 });
 
+test('a class skipped in the preview: the message has its name and Undo, and a late undo says why', async (t) => {
+  const box = await previewed(t);
+  const until = new Date(Date.parse(GOLDEN.asOf) + 600_000).toISOString();
+  const actions = [{ id: 'reset', label: 'Undo: going to GEA1000', trip: 'a', until }];
+  pressIn(box, 'Not going');
+  await settle();
+  assert.equal(toastText.get(), null, 'not before the server has it');
+  calls.pressed.at(-1).answer({ ...GOLDEN, card: { ...GOLDEN.card, actions } });
+  await settle();
+  const { text, action } = toastText.get();
+  assert.deepEqual([text, action.label], ['GEA1000 removed from today', 'Undo']);
+  toastText.set(null);
+  const sent = calls.pressed.length;
+  action.run();
+  await settle();
+  assert.equal(calls.pressed.length, sent + 1);
+  calls.pressed.at(-1).answer({ error: 'Too late to undo. GEA1000 is still removed from today.' }, 409);
+  await settle();
+  assert.deepEqual(toastText.get(), { text: 'Too late to undo. GEA1000 is still removed from today.', error: true });
+});
+
 test('a failure shown in the open preview bar is not said again for the card laid out nowhere', async (t) => {
   const real = Element.prototype.getClientRects;
   Element.prototype.getClientRects = function () {

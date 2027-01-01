@@ -125,7 +125,7 @@ test('removed here, put back on the phone, removed here again and failing: it is
   assert.match(said(), /Couldn't remove that/);
 });
 
-test('an Undo lost with the page can be pressed again on the card: the page still knows the class', async () => {
+test('an Undo lost with the page can be pressed again: the page still knows the class', async () => {
   const W = await opened();
   await remove(GAP);
   await W.signals()[0].reply(cardOf(off([GAP, 'skipped'])));
@@ -133,7 +133,7 @@ test('an Undo lost with the page can be pressed again on the card: the page stil
   await reopen(W);
   await W.lands(off([GAP, 'skipped']));
   assert.deepEqual(rows(), [GEA, CS, HOME]);
-  await press(`Undo ${GAP}`);
+  await undo();
   assert.deepEqual(rows(), KEYS);
 });
 
@@ -200,14 +200,14 @@ test('a removal that fails once the day is off says nothing: the class is off th
   assert.doesNotMatch(said(), /Couldn't/);
 });
 
-test('“Not going” before the first list, then Undo on the card: the class is on the list, with its time and its bus', async () => {
+test('“Not going” before the first list, then Undo: the class is on the list, with its time and its bus', async () => {
   const W = await opening();
   await W.waiting('/api/me/next')[0].reply(cardOf(none));
   step();
   await press('Not going');
   await W.signals()[0].reply(cardOf(off([GEA, 'skipped'])));
   await W.lands(off([GEA, 'skipped']));
-  await press(`Undo ${GEA}`);
+  await undo();
   await W.signals()[1].reply(cardOf(none));
   await W.listsFail();
   assert.deepEqual(rows(), KEYS);
@@ -215,7 +215,7 @@ test('“Not going” before the first list, then Undo on the card: the class is
   assert.match(first.textContent, /10:00.*GEA1000 @ UTown.*Leave by ~09:36 · R2 from PGP/);
 });
 
-test('“Not going” on a notification, then Undo on the card: the page knew the class', async () => {
+test('“Not going” on a notification, then Undo in Today: the page knew the class', async () => {
   const W = await opened();
   const clicking = W.run('notificationclick', { action: 'skipped', notification: { close() {}, data: { trip: CS } } });
   await drawn();
@@ -224,7 +224,7 @@ test('“Not going” on a notification, then Undo on the card: the page knew th
   await drawn();
   await W.lands(csOff);
   assert.deepEqual(rows(), [GEA, GAP, HOME]);
-  await press(`Undo ${CS}`);
+  await undo();
   await W.signals()[1].reply(cardOf(none));
   await W.listsFail();
   assert.deepEqual(rows(), KEYS);

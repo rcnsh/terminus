@@ -3,10 +3,11 @@ package sh.rcn.terminus.ui
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.DayItem
+import sh.rcn.terminus.RemovedItem
+import sh.rcn.terminus.taken
 
 class RemovedClassTest {
     private val day = Phone.whole
@@ -123,7 +124,7 @@ class RemovedClassTest {
                 phone.lands(if (serverKnows) without else day, next)
                 assertEquals("$said, after the list for $reply", keys(without.items), phone.shown)
             }
-            assertFalse(said, phone.state.removed!!.failed)
+            assertFalse(said, phone.said)
         }
     }
 
@@ -134,7 +135,8 @@ class RemovedClassTest {
         phone.undo()
         phone.fails(gone)
         assertEquals(keys(rows), phone.shown)
-        assertNull(phone.state.removed)
+        assertEquals(emptyList<TodayNote>(), phone.state.removed)
+        assertFalse(phone.said)
     }
 
     @Test
@@ -148,7 +150,7 @@ class RemovedClassTest {
             assertEquals(keys(rows - item), phone.shown)
             phone.fails(gone)
             assertEquals(moved.items, phone.state.day!!.items)
-            assertEquals(item.key to true, phone.state.removed!!.let { it.item.key to it.failed })
+            assertEquals(true to emptyList<TodayNote>(), phone.said to phone.state.removed)
             assertEquals(emptyList<Press>(), phone.state.presses)
         }
     }
@@ -186,19 +188,52 @@ class RemovedClassTest {
     fun aLineAboutYesterdaysClassGoesWithItsDay() {
         val tomorrow = day.copy(date = "2026-08-28")
         val midnight = java.time.Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
-        for (failed in listOf(true, false)) {
-            val phone = Phone()
-            val gone = phone.remove(cs2030)
-            if (failed) phone.fails(gone) else phone.taken(gone)
-            val said = phone.state.removed!!
-            assertEquals(failed, said.failed)
-            phone.lands(if (failed) day else without, phone.ask())
-            assertEquals("the same day's next list", said, phone.state.removed)
-            assertEquals(said, phone.state.onlyTodays(midnight - 1).removed)
-            assertNull("the day ended on screen", phone.state.onlyTodays(midnight).removed)
-            phone.lands(tomorrow, phone.ask())
-            assertNull("the new day's list came", phone.state.removed)
+        val until = midnight - 60_000
+        val phone = Phone()
+        phone.taken(phone.remove(cs2030))
+        fun names(state: UiState) = state.removed.map { it.item.key }
+        assertEquals(listOf(cs2030.key), names(phone.state))
+        phone.lands(without.copy(removed = listOf(RemovedItem(cs2030, until))), phone.ask())
+        assertEquals("the same day's next list", listOf(cs2030.key), names(phone.state))
+        assertEquals(listOf(cs2030.key), names(phone.state.onlyTodays(midnight - 1)))
+        assertEquals("the day ended on screen", emptyList<String>(), names(phone.state.onlyTodays(midnight)))
+        phone.lands(tomorrow, phone.ask())
+        assertEquals("the new day's list came", emptyList<String>(), names(phone.state))
+    }
+
+    @Test
+    fun everySkipTheListNamesCanBeUndoneOnItsOwnWhereverItWasMade() {
+        val until = 1_000_000L
+        val phone = Phone()
+        val both = listOf(rows[0], cs2030)
+        phone.lands(day.copy(items = rows - both.toSet(), removed = both.map { RemovedItem(it, until) }), phone.ask())
+        assertEquals(keys(both), phone.state.removed.map { it.item.key })
+        val undo = phone.undo(phone.state.removed.last())
+        assertEquals("back in its place at once", keys(rows - rows[0]), phone.shown)
+        assertEquals(listOf(rows[0].key), phone.state.removed.map { it.item.key })
+        phone.fails(undo)
+        assertEquals("the undo failed", keys(both), phone.state.removed.map { it.item.key })
+        assertEquals(keys(rows - both.toSet()), phone.shown)
+    }
+
+    @Test
+    fun anUndoLineGoesWhenItsTimeIsUpAndNotBefore() {
+        val phone = Phone()
+        val gone = phone.remove(cs2030)
+        fun names(now: Long) = phone.state.withoutLateUndo(now).removed.map { it.item.key }
+        assertEquals("the reply is not in", listOf(cs2030.key), names(Long.MAX_VALUE))
+        phone.prefs.taken(gone.place)
+        val taken = phone.state.taken(gone, untilMs = 600_000)
+        for ((now, left) in listOf(599_999L to listOf(cs2030.key), 600_000L to emptyList(), 600_001L to emptyList())) {
+            assertEquals("$now", left, taken.withoutLateUndo(now).removed.map { it.item.key })
+            assertEquals("the class stays out", keys(without.items), keys(taken.withoutLateUndo(now).day!!.items))
         }
+        phone.lands(without.copy(removed = listOf(RemovedItem(cs2030, 600_000))), phone.ask())
+        for ((now, left) in listOf(599_999L to listOf(cs2030.key), 600_000L to emptyList(), 600_001L to emptyList())) assertEquals(
+            "from the list, at $now",
+            left,
+            names(now),
+        )
     }
 
     @Test

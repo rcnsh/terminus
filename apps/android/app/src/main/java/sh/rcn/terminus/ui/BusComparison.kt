@@ -180,14 +180,14 @@ internal fun LostChoiceNotice(vm: MainViewModel, notices: SnackbarHostState) {
         val now = vm.state.value
         val words = LostWords(lost.said(list(now)), bus(now))
         val moves = launch { vm.state.collect { words.become(lost.said(list(it)), bus(it)) } }
-        notices.showSnackbar(Notice(words.shown, duration = SnackbarDuration.Long, error = true, words = words))
+        notices.sayError(Notice(words.shown, duration = SnackbarDuration.Long, error = true, words = words))
         moves.cancel()
     }
     LaunchedEffect(vm, notices) {
         vm.lostChoice.filterNotNull().collect { lost ->
             snapshotFlow { panel.sheet.modal }.first { !it }
             vm.lostChoiceSaid(lost)
-            notices.showSnackbar(Notice(lost.said, duration = SnackbarDuration.Long, error = true))
+            notices.sayError(Notice(lost.said, duration = SnackbarDuration.Long, error = true))
         }
     }
 }

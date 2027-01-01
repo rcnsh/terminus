@@ -722,22 +722,39 @@ struct DayPlan: Decodable {
         }
     }
 
+    struct Removed: Decodable {
+        let item: Item
+        let until: Date
+
+        enum CodingKeys: String, CodingKey { case until }
+
+        init(from d: Decoder) throws {
+            let until = try d.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .until)
+            guard let until = parseISODate(until) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: d.codingPath, debugDescription: "until"))
+            }
+            (self.item, self.until) = (try Item(from: d), until)
+        }
+    }
+
     var items: [Item]
+    let removed: [Removed]
     let date: String?
     var raw: Data? = nil
     var answeredAt: Date? = nil
 
-    enum CodingKeys: String, CodingKey { case items, date }
+    enum CodingKeys: String, CodingKey { case items, removed, date }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         items = c.lenientList(Item.self, forKey: .items) ?? []
+        removed = c.lenientList(Removed.self, forKey: .removed) ?? []
         date = try? c.decodeIfPresent(String.self, forKey: .date)
     }
 
-    static func row(_ key: String, of raw: Data?) -> [String: Any]? {
+    static func row(_ key: String, of raw: Data?, under part: String = "items") -> [String: Any]? {
         let day = raw.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
-        return (day?["items"] as? [[String: Any]])?.first { $0["key"] as? String == key }
+        return (day?[part] as? [[String: Any]])?.first { $0["key"] as? String == key }
     }
 
     static func raw(_ raw: Data, with row: [String: Any], before next: String?) -> Data {
@@ -762,6 +779,13 @@ struct CardAction: Decodable, Hashable {
     let id: String
     let label: String
     let trip: String
+    var until: String? = nil
+
+    var ends: Date? { until.flatMap(parseISODate) }
+}
+
+extension NextAnswer {
+    func undoEnds(for trip: String) -> Date? { card?.actions?.first { $0.id == "reset" && $0.trip == trip }?.ends }
 }
 
 struct PairMaker: Decodable {

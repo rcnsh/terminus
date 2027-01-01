@@ -16,13 +16,15 @@ import sh.rcn.terminus.Target
 
 class NowDayTest {
     private val item = DayItem("class", "k", "GEA1000", "GEA1000", "next", "PGP", 1_000L, null, null, "D2")
-    private val removed = TodayNote(item, 0, null)
+    private val gone = Press(item, null, "2026-08-27", listOf(item), 1)
 
-    @Test fun aDayEmptiedWithItsUndoShowingIsStillOne() = assertTrue(UiState(day = DayPlan(emptyList()), removed = removed).hasDay)
+    @Test
+    fun aDayEmptiedWithItsUndoShowingIsStillOne() =
+        assertTrue(UiState(day = DayPlan(emptyList(), "2026-08-27"), presses = listOf(gone)).hasDay)
 
     @Test
     fun aRemovalWithNoDayIsNot() {
-        assertFalse(UiState(day = null, removed = removed).hasDay)
+        assertFalse(UiState(day = null, presses = listOf(gone)).hasDay)
         assertFalse(UiState(day = DayPlan(emptyList())).hasDay)
     }
 
@@ -134,14 +136,14 @@ class NowDayTest {
             fetchedAt = at("2026-08-27T15:30:00Z"),
             day = DayPlan(rows, "2026-08-27"),
             dayAt = at("2026-08-27T15:50:00Z"),
-            removed = removed,
+            presses = listOf(gone),
         )
 
     @Test
     fun anOpenScreenLetsYesterdayGoAtMidnight() {
         assertEquals("nothing goes a moment before", lateEvening, lateEvening.withoutEarlierDay(midnight - 1))
         val after = lateEvening.withoutEarlierDay(midnight)
-        assertEquals(listOf(null, null, null, null), listOf(after.day, after.answer, after.fetchedAt, after.removed))
+        assertEquals(listOf(null, null, null, emptyList<TodayNote>()), listOf(after.day, after.answer, after.fetchedAt, after.removed))
         assertEquals("today's rows are still to come", Today.Waiting, after.today)
         assertEquals("and without a connection", Today.Blank, after.copy(dayFailed = true).today)
         assertEquals("as when the app is opened", lateEvening.onlyTodays(midnight), after)
@@ -165,7 +167,7 @@ class NowDayTest {
         for (s in
             listOf(
                 today,
-                today.copy(day = DayPlan(emptyList(), "2026-08-28"), removed = null, loading = true, dayExpected = true),
+                today.copy(day = DayPlan(emptyList(), "2026-08-28"), presses = emptyList(), loading = true, dayExpected = true),
             )) for (now in listOf(midnight, midnight + 12 * 60 * min, midnight + 24 * 60 * min - 1)) assertEquals(
             s,
             s.withoutEarlierDay(now),
@@ -200,14 +202,14 @@ class NowDayTest {
         val screen = File("src/main/java/sh/rcn/terminus/ui/MainScreen.kt").readText().substringAfter("internal fun MainScreen(")
         assertTrue("    held: UiState,\n" in screen.substringBefore(") {"))
         val body = screen.substringBefore("\n}\n")
-        assertEquals("only the day filter uses the raw state", 3, Regex("\\bheld\\b").findAll(body).count())
+        assertEquals("only the day and undo filters use the raw state", 4, Regex("\\bheld\\b").findAll(body).count())
         assertFalse("closing the sheet must not replace screen state", "closingComparison" in body)
         val start =
             listOf(
                 "val minute = minutely()",
                 "val now = ServerClock.now()",
                 "val date = OfflineDay.sgtDate(now)",
-                "val state = remember(held, date, minute) { held.withoutEarlierDay(now) }",
+                "val state = remember(held, date, minute, undoAt) { held.withoutEarlierDay(now).withoutLateUndo(now) }",
                 "LaunchedEffect(date, minute) { vm.dayEnded() }",
                 "whileCardShows(",
             )

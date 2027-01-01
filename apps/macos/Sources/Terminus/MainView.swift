@@ -84,7 +84,7 @@ struct Main: View {
                     AnswerDetail(
                         answer: answer, now: model.clock, busy: model.signalling,
                         failed: model.searchError ?? model.answerProblem ?? model.problem,
-                        undoShownFor: model.removed?.key,
+                        undoIn: Set(model.removed.map(\.id)),
                         old: model.isOld(answer, at: model.clock),
                         onAction: model.signal, choice: model.choice, saved: model.savedTimes,
                         onChoose: { model.choose($0, trip: $1) }, onForget: model.forgetChoice
@@ -107,9 +107,8 @@ struct Main: View {
                 switch model.todayShows {
                 case .rows(let day):
                     TodayList(
-                        day: day, old: model.listIsOld(at: model.clock), removed: model.removed, removedAt: model.removedAt,
-                        removedBefore: model.removedBefore,
-                        failed: model.removeFailed, onRemove: model.removeFromToday, onUndo: model.undoRemove
+                        day: day, old: model.listIsOld(at: model.clock), removed: model.removed,
+                        onRemove: model.removeFromToday, onUndo: model.undoSkip
                     ).padding(.horizontal, 4)
                 case .skeleton: TodaySkeleton().padding(.horizontal, 4)
                 case .nothing: EmptyView()

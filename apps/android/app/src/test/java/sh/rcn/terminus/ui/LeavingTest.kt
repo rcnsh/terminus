@@ -3,7 +3,6 @@ package sh.rcn.terminus.ui
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.DayItem
@@ -17,8 +16,6 @@ class LeavingTest {
 
     private fun picked(n: Int, from: List<DayItem> = rows): List<List<DayItem>> =
         if (n == 0) listOf(emptyList()) else from.flatMapIndexed { i, row -> picked(n - 1, from.drop(i + 1)).map { listOf(row) + it } }
-
-    private fun UiState.failed(press: Press) = failed(press, newest = true)
 
     private fun UiState.press(items: List<DayItem>): Pair<UiState, Map<DayItem, Press>> {
         var s = this
@@ -45,7 +42,7 @@ class LeavingTest {
                 s = s.failed(gone.getValue(item))
                 out -= item
                 assertEquals("pressed ${keys(pressed)}, failing ${keys(failing)}", keys(rows - out.toSet()), s.shown())
-                assertEquals(TodayNote(item, gone.getValue(item).at, before = item.key, failed = true), s.removed)
+                assertEquals(keys(out), s.removed.map { it.item.key }.sortedBy(keys(out)::indexOf))
             }
             assertEquals(emptyList<Press>(), s.presses)
         }
@@ -92,7 +89,7 @@ class LeavingTest {
             for (now in listOf(tomorrow, null)) {
                 val after = failing.fold(s.copy(day = now)) { was, item -> was.failed(gone.getValue(item)) }
                 assertEquals(now, after.day)
-                assertNull("no note about yesterday's class", after.removed)
+                assertEquals("no note about yesterday's class", emptyList<TodayNote>(), after.removed)
             }
         }
     }

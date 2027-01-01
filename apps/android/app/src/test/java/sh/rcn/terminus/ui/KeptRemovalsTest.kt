@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.FakePrefs
+import sh.rcn.terminus.RemovedItem
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.failed
 import sh.rcn.terminus.keepDay
@@ -21,7 +22,7 @@ class KeptRemovalsTest {
     private val day = Phone.whole
     private val rows = day.items
     private val cs2030 = rows[2]
-    private val without = day.copy(items = rows - cs2030)
+    private val without = day.copy(items = rows - cs2030, removed = listOf(RemovedItem(cs2030, Long.MAX_VALUE / 2)))
 
     private fun keys(list: DayPlan) = Phone.keys(list.items)
 
@@ -235,7 +236,7 @@ class KeptRemovalsTest {
         val phone = Phone()
         phone.lands(without, phone.taken(phone.remove(cs2030)))
         phone.undo()
-        val tomorrow = without.copy(date = "2026-08-28")
+        val tomorrow = without.copy(date = "2026-08-28", removed = emptyList())
         phone.lands(tomorrow, phone.ask())
         assertEquals(listOf(keys(without), keys(without)), both(phone))
     }
@@ -339,7 +340,11 @@ class KeptRemovalsTest {
             var drawn = 1
             var everyPlace = 0
             var skipPlace = 0
-            fun server() = day.copy(items = rows.filter { it.key !in skipped && it.key !in awayed })
+            fun server() =
+                day.copy(
+                    items = rows.filter { it.key !in skipped && it.key !in awayed },
+                    removed = rows.filter { it.key in skipped }.map { RemovedItem(it, Long.MAX_VALUE / 2) },
+                )
             fun serverHears(upTo: Sent) {
                 for (s in sends.takeWhile { it !== upTo } + upTo) if (!s.atServer && s.fate != Fate.NeverSent) {
                     s.atServer = true
@@ -425,17 +430,16 @@ class KeptRemovalsTest {
                             log += "remove ${item.key}"
                         }
                     2 ->
-                        phone.state.removed
-                            ?.takeIf { !it.failed }
-                            ?.let {
-                                sends +=
-                                    phone
-                                        .undo()
-                                        .let { undo -> Sent("undo", undo, fate, undo.place) }
-                                        .also { s -> words += Word(s, phone.nextList) }
-                                log += "undo ${it.item.key}"
-                                drawn = newest
-                            }
+                        phone.state.removed.randomOrNull(r)?.let {
+                            if (it.untilMs != null) rowsSeen += it.item.key
+                            sends +=
+                                phone
+                                    .undo(it)
+                                    .let { undo -> Sent("undo", undo, fate, undo.place) }
+                                    .also { s -> words += Word(s, phone.nextList) }
+                            log += "undo ${it.item.key}"
+                            drawn = newest
+                        }
                     3 ->
                         if (sends.none { it.press == null }) {
                             val away = r.nextBoolean()

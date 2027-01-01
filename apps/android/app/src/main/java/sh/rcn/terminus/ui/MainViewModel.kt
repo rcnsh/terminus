@@ -119,7 +119,6 @@ data class UiState(
     val dayAt: Long? = null,
     val dayExpected: Boolean = false,
     val dayFailed: Boolean = false,
-    val removed: TodayNote? = null,
     val presses: List<Press> = emptyList(),
     val updateRequired: Boolean = false,
 ) {
@@ -142,7 +141,7 @@ data class UiState(
         }
 
     val hasDay: Boolean
-        get() = day != null && (day.items.isNotEmpty() || removed != null)
+        get() = day != null && (day.items.isNotEmpty() || removed.isNotEmpty())
 
     val today: Today
         get() {
@@ -169,7 +168,6 @@ data class UiState(
             fetchedAt = fetchedAt.takeIf { !gone },
             askedAt = askedAt.takeIf { !gone },
             day = KeptCard.today(day, now),
-            removed = removed.takeIf { KeptCard.today(day, now) != null },
             dayAt = dayAt?.takeIf { !KeptCard.ahead(it, now) },
             dayExpected = if (day == null) dayExpected else KeptCard.dayExpected(day, now),
             error = error.takeIf { !gone },
@@ -219,7 +217,6 @@ data class UiState(
             dayAt = null,
             dayExpected = true,
             dayFailed = false,
-            removed = null,
             presses = emptyList(),
             fetchedAt = null,
             askedAt = null,
@@ -232,8 +229,6 @@ enum class Today {
     Blank,
     Rows,
 }
-
-data class TodayNote(val item: DayItem, val at: Int, val before: String?, val failed: Boolean = false)
 
 data class PendingPair(val code: String, val from: String, val already: Boolean = false, val replaces: Boolean = false)
 
@@ -368,6 +363,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val choice: StateFlow<BusChoice?> = _choice
     private val _lostChoice = MutableStateFlow<LostChoice?>(null)
     val lostChoice: StateFlow<LostChoice?> = _lostChoice
+    private val _skipped = MutableStateFlow<Skipped?>(null)
+    val skipped: StateFlow<Skipped?> = _skipped
+    private val _lostPress = MutableStateFlow<LostPress?>(null)
+    val lostPress: StateFlow<LostPress?> = _lostPress
+    private var newestSkip = 0
 
     private val wire = LinkWatch(app)
     val link: StateFlow<Link> = wire.link
@@ -711,6 +711,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _sending.value = false
         _choice.value = null
         _lostChoice.value = null
+        _skipped.value = null
+        _lostPress.value = null
     }
 
     private suspend fun rejected(e: ApiError, token: String): Boolean = e.status == 401 && Session.rejected(getApplication(), token)
@@ -748,8 +750,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
         if (_sending.value) return
         val place = place(action, token)
-        if (action.id == "reset") _state.update { it.withoutFailure(action.trip) }
-        send(token, taken = { took(action, place, token) }, fails = { stillMatters(place, token) }) { it.signal(action.id, action.trip) }
+        val name = _state.value.answer?.destLabel.orEmpty().substringBefore(" @ ")
+        if (action.id == "reset") forgetSkip(action.trip)
+        if (action.id == "skipped") newestSkip = place ?: 0
+        send(
+            token,
+            taken = { took(action, place, token) },
+            fails = { stillMatters(place, token) },
+            lost = mapOf("skipped" to R.string.cant_remove, "reset" to R.string.cant_put_back)[action.id],
+            shown = { if (action.id == "skipped" && place != null) say(action.trip, name, place, it, token) },
+        ) {
+            it.signal(action.id, action.trip)
+        }
     }
 
     private fun place(action: CardAction, token: String): Int? {
@@ -912,7 +924,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private fun send(token: String, taken: () -> Unit, fails: () -> Boolean, call: suspend (Api) -> org.json.JSONObject) {
+    private fun send(
+        token: String,
+        taken: () -> Unit,
+        fails: () -> Boolean,
+        @StringRes lost: Int? = null,
+        shown: (NextAnswer) -> Unit = {},
+        call: suspend (Api) -> org.json.JSONObject,
+    ) {
         dropSecondAsks()
         val press = order.asked()
         val lang = L.header()
@@ -922,20 +941,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val json = onceTaken(taken) { call(Api(token, hour12 = hour12(getApplication()))) }
                 pressed(json, Target.Plan, token, press, lang)
+                shown(NextAnswer.parse(json))
                 _sending.value = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
                 if (rejected(e, token)) return@launch
                 val matters = fails()
-                _state.update { it.copy(error = e.message.takeIf { matters }) }
+                if (lost != null) _lostPress.value = LostPress(e.message ?: L.s(lost)).takeIf { matters }
+                else _state.update { it.copy(error = e.message.takeIf { matters }) }
                 _sending.value = false
             } catch (e: ParseError) {
                 _state.update { it.copy(error = L.s(R.string.unexpected_answer)) }
                 _sending.value = false
             } catch (e: Exception) {
                 val matters = fails()
-                _state.update { it.copy(error = if (matters) L.s(R.string.offline) else null) }
+                if (lost != null) _lostPress.value = LostPress(L.s(lost)).takeIf { matters }
+                else _state.update { it.copy(error = if (matters) L.s(R.string.offline) else null) }
                 _sending.value = false
             }
         }
@@ -948,6 +970,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val press = order.asked()
         val lang = L.header()
         doubted.clear()
+        newestSkip = gone.place
+        _lostPress.value = null
         _state.update { it.removing(gone) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
@@ -958,8 +982,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (_: ParseError) {
                         null
                     }
-                _state.update { it.taken(gone) }
+                val answer =
+                    try {
+                        json?.let(NextAnswer::parse)
+                    } catch (_: ParseError) {
+                        null
+                    }
+                _state.update { it.taken(gone, answer?.undoEndsAt(item.key)) }
                 store.taken(gone.place, token)
+                say(item.key, item.shortName(), gone.place, answer, token)
                 val crossed = order.crossedPress(Target.Plan, press)
                 val takes = json != null && order.pressTakes(Target.Plan, press)
                 if (takes) applyPlan(ctx, json, token)?.let { settles(Target.Plan, press, it) }
@@ -971,16 +1002,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val newest = store.isNewest(gone.place, token)
                 if (newest) doubted.failed(item.key)
                 store.failed(gone.place, token)
-                _state.update { it.failed(gone, newest) }
+                _state.update { it.failed(gone) }
                 showKept(token)
+                val undoWasLost = _lostPress.value?.key == item.key
+                if (newest && shows(item.key)) _lostPress.value = if (undoWasLost) null else LostPress(L.s(R.string.cant_remove))
             }
             newList()
         }
     }
 
-    fun undoRemove() {
-        val note = _state.value.removed?.takeIf { !it.failed } ?: return
-        val key = note.item.key
+    private fun say(key: String, name: String, place: Int, answer: NextAnswer?, token: String) {
+        if (place == newestSkip && store.isNewest(place, token)) _skipped.value = Skipped(key, name, answer?.undoEndsAt(key))
+    }
+
+    private fun shows(key: String) = _state.value.day?.items.orEmpty().any { it.key == key }
+
+    private fun forgetSkip(key: String) {
+        _skipped.update { it?.takeIf { it.key != key } }
+        _lostPress.value = null
+    }
+
+    fun skippedSaid(one: Skipped) = _skipped.update { it?.takeIf { it !== one } }
+
+    fun lostPressSaid(one: LostPress) = _lostPress.update { it?.takeIf { it !== one } }
+
+    fun undoSkip(key: String) {
+        if (shows(key)) return
+        val note = _state.value.removed.firstOrNull { it.item.key == key } ?: return signal(CardAction("reset", "", key))
+        forgetSkip(key)
         val token = store.token ?: return
         val undo = _state.value.toUndo(note) { store.press(it, key, off = false, token, countsAtOnce = true) } ?: return
         dropSecondAsks()
@@ -1012,15 +1061,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (e is ApiError && rejected(e, token)) return@launch
                 val newest = store.isNewest(undo.place, token)
                 store.failed(undo.place, token)
-                _state.update { it.failed(undo, newest).copy(error = if (newest) L.s(R.string.cant_put_back) else it.error) }
+                _state.update { it.failed(undo) }
+                val why = e.message.takeIf { e is ApiError && e.status == TOO_LATE }
                 showKept(token)
+                if (newest && !shows(key)) _lostPress.value = LostPress(why ?: L.s(R.string.cant_put_back), key)
                 redrawLater(ctx)
             }
             newList()
         }
     }
-
-    fun dismissRemoved(key: String) = _state.update { if (it.removed?.item?.key == key) it.copy(removed = null) else it }
 
     private fun applyPlan(ctx: Application, json: org.json.JSONObject, token: String, askedAtMs: Long? = null): NextAnswer? {
         val now = System.currentTimeMillis()
@@ -1106,7 +1155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun skipWasTaken(token: String) {
-        _state.update { if (it.removed?.failed == true) it.copy(removed = null) else it }
+        _lostPress.value = null
         askPlan(token)
     }
 
@@ -1518,3 +1567,5 @@ internal const val POLL_MS = 30_000L
 private const val DAY_MAX_AGE_MS = 120_000L
 
 private const val CARD_HOLD_MS = 150L
+
+private const val TOO_LATE = 409

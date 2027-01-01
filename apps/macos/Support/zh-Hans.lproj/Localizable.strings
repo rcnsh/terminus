@@ -7,6 +7,8 @@
 "%@ min walk" = "步行 %@ 分钟";
 "%@ stop" = "%@ 站";
 "%@ removed from today" = "已从今天移除 %@";
+"Couldn't remove it. Check your connection." = "无法移除。请检查网络连接。";
+"Couldn't put it back. Try again." = "无法恢复，请再试一次。";
 ", %@ min walk" = "，步行 %@ 分钟";
 "1 class imported." = "已导入 1 节课。";
 "400 m in about 4 min" = "400 米约 4 分钟";

@@ -47,14 +47,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import sh.rcn.terminus.ChooseStop
 import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
@@ -67,23 +63,22 @@ import sh.rcn.terminus.widget.clock
 internal fun DayTimeline(
     day: DayPlan,
     old: Boolean,
-    removed: TodayNote?,
+    removed: List<TodayNote>,
     onRemove: (DayItem) -> Unit,
-    onUndo: () -> Unit,
-    onDismiss: (String) -> Unit,
+    onUndo: (String) -> Unit,
     onChooseStop: (Lesson) -> Unit,
 ) {
     val ctx = LocalContext.current
     val fmt = { ms: Long -> clock(ctx, ms) }
-    val empty = day.items.isEmpty() && removed == null
+    val empty = day.items.isEmpty() && removed.isEmpty()
     AnimatedVisibility(!empty, enter = EnterTransition.None, exit = foldAway) {
         val slots = remember(day.date) { TodaySlots() }
-        var lastNote by remember { mutableStateOf(removed) }
-        if (removed != null && removed != lastNote) lastNote = removed
+        var lastNotes by remember { mutableStateOf(removed) }
+        if (removed.isNotEmpty() && removed != lastNotes) lastNotes = removed
         Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
             TodayHeading()
             for (slot in slots.of(day.items, removed)) key(slot.key) {
-                Slot(slot, empty && slot.note == lastNote, old, fmt, onRemove, onUndo, onDismiss, onChooseStop)
+                Slot(slot, empty && slot.note in lastNotes, old, fmt, onRemove, onUndo, onChooseStop)
             }
         }
     }
@@ -99,8 +94,7 @@ private fun Slot(
     old: Boolean,
     fmt: (Long) -> String,
     onRemove: (DayItem) -> Unit,
-    onUndo: () -> Unit,
-    onDismiss: (String) -> Unit,
+    onUndo: (String) -> Unit,
     onChooseStop: (Lesson) -> Unit,
 ) {
     var note by remember { mutableStateOf(slot.note) }
@@ -119,7 +113,7 @@ private fun Slot(
             val live = isNote == (slot.note != null) && !slot.folding
             Box(if (live) Modifier else Modifier.clearAndSetSemantics {}) {
                 when {
-                    isNote -> note?.let { RemovedRow(it, live, fmt, onUndo, onDismiss) }
+                    isNote -> note?.let { RemovedRow(it, live, fmt, onUndo) }
                     item.removable ->
                         Swipeable(item, live, onRemove) { DayRow(item, old, fmt) { RemoveButton(item) { if (live) onRemove(it) } } }
                     item.choose != null -> {
@@ -167,8 +161,6 @@ private fun DayRowToCome(row: Int) {
     }
 }
 
-private const val UNDO_MS = 20_000L
-
 internal fun DayItem.shortName(): String = if (kind == "home") L.s(R.string.trip_home) else label.substringBefore(" @ ")
 
 @Composable
@@ -194,17 +186,11 @@ private fun ChooseButton(item: DayItem, choose: ChooseStop, under: Boolean, onCl
 }
 
 @Composable
-private fun RemovedRow(note: TodayNote, live: Boolean, fmt: (Long) -> String, onUndo: () -> Unit, onDismiss: (String) -> Unit) {
-    LaunchedEffect(note, live) {
-        if (!live) return@LaunchedEffect
-        delay(UNDO_MS)
-        onDismiss(note.item.key)
-    }
+private fun RemovedRow(note: TodayNote, live: Boolean, fmt: (Long) -> String, onUndo: (String) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val undo = stringResource(R.string.undo)
+    val said = "$undo, ${note.item.title}"
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
             Text(
                 fmt(note.item.startsAtMs),
@@ -212,15 +198,11 @@ private fun RemovedRow(note: TodayNote, live: Boolean, fmt: (Long) -> String, on
                 color = muted,
                 modifier = Modifier.widthIn(min = 72.dp).padding(end = 8.dp),
             )
-            Text(
-                if (note.failed) stringResource(R.string.cant_remove) else stringResource(R.string.taken_off_today, note.item.shortName()),
-                color = if (note.failed) MaterialTheme.colorScheme.error else muted,
-            )
+            Text(stringResource(R.string.taken_off_today, note.item.shortName()), color = muted)
         }
-        if (!note.failed)
-            TextButton(onClick = { if (live) onUndo() }, modifier = Modifier.offset(x = 6.dp)) {
-                Text(stringResource(R.string.undo), fontWeight = FontWeight.SemiBold)
-            }
+        TextButton(onClick = { if (live) onUndo(note.item.key) }, modifier = Modifier.offset(x = 6.dp)) {
+            Text(undo, modifier = Modifier.clearAndSetSemantics { contentDescription = said }, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

@@ -359,7 +359,7 @@ extension TokenStoreTests {
             await until { FakeServer.latitudes("/api/me/day").count > before && !app.signalling }
             try await Task.sleep(for: .milliseconds(100))
             #expect(app.today?.note == "L")
-            #expect((app.removed != nil) == removes)
+            #expect(!app.removed.isEmpty == removes)
         }
     }
 

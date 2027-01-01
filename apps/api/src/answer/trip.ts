@@ -289,6 +289,13 @@ export function endOfDayMs(nowMs: number): number {
   return nowMs - (sgt(nowMs).minutes * 60_000 + (nowMs % 60_000)) + 86_400_000;
 }
 
+export const UNDO_MS = 10 * 60_000;
+export const UNDO_LATE_MS = 30_000;
+
+export const isUndoable = (r: TripRecord): boolean => r.kind === 'skipped' && !r.away;
+
+export const undoEndsAt = (r: TripRecord): number => Math.min(r.at + UNDO_MS, endOfDayMs(r.at));
+
 export function dayState(day: DayRecord | null): {
   skipped: Set<string>;
   done: Set<string>;

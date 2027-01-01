@@ -526,13 +526,14 @@ data class StepTarget(val svc: String, val stop: String, val boardMs: Long, val 
     }
 }
 
-data class CardAction(val id: String, val label: String, val trip: String) {
+data class CardAction(val id: String, val label: String, val trip: String, val untilMs: Long? = null) {
     companion object {
         fun parse(o: JSONObject): CardAction? =
             CardAction(
                 o.optStringOrNull("id") ?: return null,
                 o.optStringOrNull("label") ?: return null,
                 o.optStringOrNull("trip") ?: return null,
+                o.optStringOrNull("until")?.let(::parseInstant),
             )
     }
 }
@@ -554,40 +555,52 @@ data class DayItem(
     val line: String? = null,
     val paid: Boolean = false,
     val choose: ChooseStop? = null,
-)
+) {
+    companion object {
+        fun parse(x: JSONObject): DayItem? {
+            val startsAtMs = parseInstant(x.optString("startsAt")) ?: return null
+            val leave = x.optJSONObject("leave")
+            return DayItem(
+                kind = x.optString("kind"),
+                key = x.optString("key"),
+                label = x.optString("label"),
+                title = x.optStringOrNull("title").orEmpty(),
+                status = x.optString("status"),
+                fromName = x.optStringOrNull("fromName"),
+                startsAtMs = startsAtMs,
+                endsAtMs = x.optStringOrNull("endsAt")?.let(::parseInstant),
+                leaveAtMs = leave?.optStringOrNull("at")?.let(::parseInstant),
+                svc = leave?.optStringOrNull("svc"),
+                leaveStop = leave?.optStringOrNull("stop"),
+                onBus = x.optJSONObject("onBus")?.let { OnBus(it.optStringOrNull("arrive")?.let(::parseInstant)) },
+                removable = x.optBoolean("removable", false),
+                line = x.optStringOrNull("line"),
+                paid = leave?.optBoolean("paid", false) ?: false,
+                choose = x.optJSONObject("choose")?.let { lenient { ChooseStop.parse(it) } },
+            )
+        }
+    }
+}
 
 data class OnBus(val arriveMs: Long?)
 
-data class DayPlan(val items: List<DayItem>, val date: String? = null) {
+data class RemovedItem(val item: DayItem, val untilMs: Long) {
+    companion object {
+        fun parse(x: JSONObject): RemovedItem? {
+            return RemovedItem(DayItem.parse(x) ?: return null, parseInstant(x.optString("until")) ?: return null)
+        }
+    }
+}
+
+data class DayPlan(val items: List<DayItem>, val date: String? = null, val removed: List<RemovedItem> = emptyList()) {
     companion object {
         fun parse(o: JSONObject): DayPlan = parsing {
             val a = o.optJSONArray("items") ?: JSONArray()
+            val gone = o.optJSONArray("removed") ?: JSONArray()
             DayPlan(
-                items =
-                    (0 until a.length()).mapNotNull {
-                        val x = a.getJSONObject(it)
-                        val startsAtMs = parseInstant(x.optString("startsAt")) ?: return@mapNotNull null
-                        val leave = x.optJSONObject("leave")
-                        DayItem(
-                            kind = x.optString("kind"),
-                            key = x.optString("key"),
-                            label = x.optString("label"),
-                            title = x.optStringOrNull("title").orEmpty(),
-                            status = x.optString("status"),
-                            fromName = x.optStringOrNull("fromName"),
-                            startsAtMs = startsAtMs,
-                            endsAtMs = x.optStringOrNull("endsAt")?.let(::parseInstant),
-                            leaveAtMs = leave?.optStringOrNull("at")?.let(::parseInstant),
-                            svc = leave?.optStringOrNull("svc"),
-                            leaveStop = leave?.optStringOrNull("stop"),
-                            onBus = x.optJSONObject("onBus")?.let { OnBus(it.optStringOrNull("arrive")?.let(::parseInstant)) },
-                            removable = x.optBoolean("removable", false),
-                            line = x.optStringOrNull("line"),
-                            paid = leave?.optBoolean("paid", false) ?: false,
-                            choose = x.optJSONObject("choose")?.let { lenient { ChooseStop.parse(it) } },
-                        )
-                    },
+                items = (0 until a.length()).mapNotNull { DayItem.parse(a.getJSONObject(it)) },
                 date = o.optStringOrNull("date"),
+                removed = (0 until gone.length()).mapNotNull { i -> gone.optJSONObject(i)?.let { lenient { RemovedItem.parse(it) } } },
             )
         }
     }

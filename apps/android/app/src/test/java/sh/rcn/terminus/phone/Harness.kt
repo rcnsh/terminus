@@ -316,8 +316,16 @@ class Server {
         return KEYS.filter { it !in skipped && it !in awayed }
     }
 
+    private fun until() = Instant.ofEpochMilli(now + 600_000).toString()
+
     fun list(): JSONObject =
-        JSONObject(rawDay.toString()).put("date", date).put("items", JSONArray(ROWS.filter { it.getString("key") in keys() }))
+        JSONObject(rawDay.toString())
+            .put("date", date)
+            .put("items", JSONArray(ROWS.filter { it.getString("key") in keys() }))
+            .put(
+                "removed",
+                JSONArray(ROWS.filter { it.getString("key") in skipped }.map { JSONObject(it.toString()).put("until", until()) }),
+            )
 
     fun card(): JSONObject {
         val first = keys().firstOrNull()
@@ -328,7 +336,7 @@ class Server {
             act("away", first)
         }
         if (awayed.isNotEmpty()) act("back", "day")
-        undo?.let { act("reset", it) }
+        undo?.let { act("reset", it).getJSONObject(actions.length() - 1).put("until", until()) }
         val moved = TIME.replace(rawCard.toString()) { Instant.parse(it.value).plusMillis(late).toString() }
         val o = JSONObject(moved).put("asOf", Instant.ofEpochMilli(now).toString())
         o.getJSONObject("card").put("actions", actions).put("staleAt", Instant.ofEpochMilli(now + 600_000).toString())

@@ -277,29 +277,12 @@ struct SettingsToast: View {
 
     var body: some View {
         if let text = model.message {
-            HStack(spacing: 12) {
-                Text(text).font(.subheadline).foregroundStyle(Color.page).frame(maxWidth: .infinity, alignment: .leading)
-                if model.undo != nil {
-                    Button(L("Undo")) { model.undoLast() }
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.brand)
-                        .accessibilityIdentifier("settings.undo")
+            Toast(text: text, undo: model.undo.map { _ in { model.undoLast() } }, name: "settings") { model.dismissMessage() }
+                .task(id: model.messageID) {
+                    guard let seconds = model.messageS else { return }
+                    try? await Task.sleep(for: .seconds(seconds))
+                    if !Task.isCancelled { withAnimation { model.dismissMessage() } }
                 }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Color.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .onTapGesture { model.dismissMessage() }
-            .task(id: model.messageID) {
-                guard let seconds = model.messageS else { return }
-                try? await Task.sleep(for: .seconds(seconds))
-                if !Task.isCancelled { withAnimation { model.dismissMessage() } }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("settings.toast")
         }
     }
 }

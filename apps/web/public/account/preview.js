@@ -182,7 +182,9 @@ export function Busy({ onClick, class: cls, children, disabled = false, ...props
 }
 
 const SKIPS = new Set(['skipped', 'away']);
-const actionsOf = (a) => (fromEarlierDay(a) ? [] : (a.card?.actions ?? []));
+const endOf = (x) => (x.until ? Date.parse(x.until) : Infinity);
+const actionsOf = (a) => (fromEarlierDay(a) ? [] : (a.card?.actions ?? []).filter((x) => serverNow() < endOf(x)));
+export const undoEnds = (a) => a?.card?.actions?.find((x) => x.id === 'reset')?.until ?? null;
 const MENU_GAP = 8;
 const MENU_ROOM = 140;
 
@@ -247,8 +249,8 @@ function Skips({ a, onSend, onChoice }) {
 }
 
 function Actions({ a, onSend, onChoice, hasSkips = true }) {
-  useRedrawAt(midnightAfter(serverNow()));
   const all = actionsOf(a);
+  useRedrawAt(Math.min(midnightAfter(serverNow()), ...all.map(endOf)));
   const list = all.filter((x) => !SKIPS.has(x.id));
   const skips = hasSkips && all.length > list.length;
   return html`

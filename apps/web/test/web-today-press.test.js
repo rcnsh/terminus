@@ -4,7 +4,7 @@ import { $, CARD, DAY, NINE, cardText, fakePlace, fixAt, minutes, openApp, setNo
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 import { useLang, web } from './_web.mjs';
-import { KEYS, note, press, refreshed, remove, rows, undo } from './_world.mjs';
+import { KEYS, note, press, refreshed, remove, removedRow, rows, toastText, undo } from './_world.mjs';
 import free from '../../../fixtures/answers/skipped-undo.json' with { type: 'json' };
 import away from '../../../fixtures/answers/away.json' with { type: 'json' };
 
@@ -13,7 +13,11 @@ const LAYOUTS = [
   [false, 'one column'],
   [true, 'two panes'],
 ];
-const without = (...keys) => ({ ...DAY, items: DAY.items.filter((x) => !keys.includes(x.key)) });
+const without = (...keys) => ({
+  ...DAY,
+  items: DAY.items.filter((x) => !keys.includes(x.key)),
+  removed: DAY.items.filter((x) => keys.includes(x.key)).map((x) => removedRow(x)),
+});
 const reply = (label) => ({ ...free, label });
 const waiting = (list) => list.filter((x) => !x.done);
 const answerAll = async (list, body) => {
@@ -110,7 +114,7 @@ for (const order of ORDERS)
     for (const i of order) await (i === 2 ? sent[2].fails() : sent[i].answer(reply(`Reply ${i + 1}`)));
     await listsFail(app);
     assert.deepEqual(rows(), KEYS);
-    assert.equal(note(), "Couldn't remove that. Check your connection.");
+    assert.deepEqual([note(), toastText()], [null, "Couldn't remove that. Check your connection."]);
   });
 
 for (const order of [
@@ -205,7 +209,7 @@ for (const isListNew of [false, true])
     await refreshed();
     await listsFail(app);
     assert.deepEqual(rows(), [GEA, GAP, HOME]);
-    assert.equal(note(), "Couldn't put that back. Check your connection.");
+    assert.deepEqual([note(), toastText()], ['CS2030 removed from today', "Couldn't put that back. Check your connection."]);
   });
 
 const reopen = (app, options = {}) => openApp({ keptDay: DAY, keptNext: null, keptAt: NINE, files: app.files, ...options });
@@ -282,11 +286,11 @@ test('6. the kept card is not for the class that was removed', async () => {
   await app.signals()[0].answer(reply('Taken'));
   await shut();
   const again = await reopen(app, { keptNext: CARD });
-  assert.doesNotMatch(document.getElementById('tab-now').textContent, /GEA1000/);
+  assert.doesNotMatch(cardText(), /GEA1000/);
   const cached = { headers: { 'x-terminus-cached': String(NINE), 'x-terminus-asked': String(NINE) } };
   await again.day()[0].answer(DAY, cached);
   await again.next()[0].answer(CARD, cached);
-  assert.doesNotMatch(document.getElementById('tab-now').textContent, /GEA1000/);
+  assert.doesNotMatch(cardText(), /GEA1000/);
   assert.ok($('#tab-now .offline-plan'), 'the kept plan answers with what is left');
 });
 
@@ -327,7 +331,7 @@ for (const [wide, layout] of LAYOUTS)
     await app.signals()[0].answer(reply('Taken'));
     await listsFail(app);
     assert.deepEqual(rows(), [GAP, CS, HOME]);
-    assert.equal(note(), null);
+    assert.equal(note(), 'GEA1000 removed from today');
   });
 
 test('7. when that fails the class is there, and it is said', async () => {
@@ -341,13 +345,14 @@ test('7. when that fails the class is there, and it is said', async () => {
   assert.match(document.body.textContent, /Couldn't remove that\. Check your connection\./);
 });
 
-test('7. “Undo” on the card brings the class back, whatever list comes before the reply', async () => {
+test('7. “Undo” after “Not going” brings the class back, whatever list comes before the reply', async () => {
   const app = await opened();
   await press('Not going');
   await app.signals()[0].answer(free);
   await app.next().at(-1).answer(free);
   await app.day().at(-1).answer(without(GEA));
-  await press('Undo: going to GEA1000 @ UTown');
+  assert.doesNotMatch(cardText(), /Undo/, 'the list has it');
+  await undo();
   assert.deepEqual(rows(), KEYS);
   await refreshed();
   await app.next().at(-1).answer(free);
@@ -404,7 +409,7 @@ test('what is said is in Chinese too', async () => {
   await remove(CS);
   assert.equal(note(), '已从今天移除 CS2030');
   await app.signals()[0].fails();
-  assert.equal(note(), '无法移除。请检查网络。');
+  assert.equal(toastText(), '无法移除。请检查网络。');
   useLang('en');
 });
 

@@ -1,8 +1,7 @@
 package sh.rcn.terminus.phone
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 import sh.rcn.terminus.*
 
@@ -67,7 +66,7 @@ class PressTest {
             p.answerSignal(p.sig("reset"), fate)
             p.noLists()
             assertEquals("$fate", same(KEYS - y), p.both())
-            assertTrue(p.vm.state.value.error != null)
+            assertEquals(L.s(R.string.cant_put_back), p.vm.lostPress.value?.said)
             close(p.vm)
         }
     }
@@ -151,7 +150,7 @@ class PressTest {
         p.answerSignal(p.sig("skipped", y), Fate.Refused)
         p.noLists()
         assertEquals(same(emptyList()), p.both())
-        assertFalse(p.vm.state.value.removed?.failed == true)
+        assertNull(p.vm.lostPress.value)
         close(p.vm)
     }
 
@@ -234,7 +233,7 @@ class OrderTest {
         p.answerSignal(p.signals()[0], Fate.Taken)
         p.press(p.vm.state.value.nextAnswer!!.card!!.actions.first { it.id == "reset" })
         p.answerSignal(p.signals()[0], Fate.Lost)
-        assertEquals("no failure for a class just undone", false, p.vm.state.value.removed?.failed == true)
+        assertNull("no failure for a class just undone", p.vm.lostPress.value)
         close(p.vm)
     }
 
@@ -376,12 +375,12 @@ class OrderTest {
         q.remove(x)
         q.answers("skipped", Fate.Lost)
         q.noLists()
-        assertEquals(true, q.vm.state.value.removed?.failed)
+        assertEquals(L.s(R.string.cant_remove), q.vm.lostPress.value?.said)
         q.vm.load(restart = true)
         Net.settle()
         q.answerCard(q.cards().first(), Fate.Taken)
         q.onCard("reset")
-        assertEquals(null, q.vm.state.value.removed)
+        assertNull(q.vm.lostPress.value)
         close(q.vm)
     }
 
@@ -410,7 +409,7 @@ class OrderTest {
         p.answers("skipped", Fate.Refused)
         p.noLists()
         p.is_("neither was taken", KEYS)
-        assertEquals(x to true, p.vm.state.value.removed?.let { it.item.key to it.failed })
+        assertEquals(L.s(R.string.cant_remove), p.vm.lostPress.value?.said)
         close(p.vm)
     }
 }

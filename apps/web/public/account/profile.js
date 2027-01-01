@@ -1,4 +1,4 @@
-import { html, store, useStore } from '../assets/ui.js';
+import { focusSoon, html, store, useLayoutEffect, useRef, useStore } from '../assets/ui.js';
 import {
   api,
   apiTagged,
@@ -26,10 +26,12 @@ export const toastText = store(null);
 onRenewalBlocked.run = () => toast(t('This browser cannot renew your session. Pair another device before it expires.'), { error: true });
 
 const TOAST_MS = 4_000;
+const REMOVED_MS = 10_000;
 const SAVING_SHOWS_MS = 1_000;
 const RUN_MS = 400;
 
 let toastTimer = null;
+let toastEnds = { ms: null, until: Infinity };
 let lostTimer = null;
 let lostToast = null;
 const lostShows = () => Boolean(lostTimer && toastText.get()?.error);
@@ -38,21 +40,49 @@ function sayLost(text) {
   clearTimeout(lostTimer);
   lostTimer = setTimeout(() => (lostTimer = null), TOAST_MS);
 }
-export function toast(text, { error = false, action = null, ms = action ? TOAST_MS * 1.5 : TOAST_MS } = {}) {
+export function endToast() {
+  const isFocused = Boolean(document.querySelector('.toast :focus'));
+  toastText.set(null);
+  if (isFocused) focusSoon(() => document.getElementById('today-title'), { preventScroll: true });
+}
+function holdToast(isHeld) {
+  clearTimeout(toastTimer);
+  const { ms, until } = toastEnds;
+  const wait = Math.min(isHeld || ms === null ? Infinity : ms, until - serverNow());
+  if (wait < Infinity) toastTimer = setTimeout(endToast, wait);
+}
+export function toast(text, { error = false, action = null, ms = action ? TOAST_MS * 1.5 : TOAST_MS, until = Infinity } = {}) {
   if (!error && !action && toastText.get()?.action) return null;
   const shown = action ? { text, error, action } : { text, error };
   toastText.set(shown);
-  clearTimeout(toastTimer);
-  if (!error && ms !== null) toastTimer = setTimeout(() => toastText.set(null), ms);
+  toastEnds = { ms: error ? null : ms, until };
+  holdToast(false);
   return shown;
 }
+export const sayRemoved = (label, until, undo) =>
+  toast(t('{0} removed from today', label?.split(' @ ')[0] ?? t('The trip home')), {
+    action: { label: t('Undo'), run: undo },
+    ms: REMOVED_MS,
+    until: until ?? Infinity,
+  });
 
 export function Toast() {
   const now = useStore(toastText);
   const last = now ?? Toast.last ?? { text: '' };
   Toast.last = last;
+  const box = useRef(null);
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--toast-h', `${now?.action ? box.current.offsetHeight : 0}px`);
+  }, [now]);
   return html`
-    <div class=${`toast${now ? ' show' : ''}${last.error ? ' error' : ''}${last.action ? ' has-action' : ''}`}>
+    <div
+      ref=${box}
+      class=${`toast${now ? ' show' : ''}${last.error ? ' error' : ''}${last.action ? ' has-action' : ''}`}
+      onMouseEnter=${() => holdToast(true)}
+      onMouseLeave=${() => holdToast(false)}
+      onFocusIn=${(e) => holdToast(e.target.matches(':focus-visible'))}
+      onFocusOut=${() => holdToast(false)}
+    >
       <p role="status">${now ? now.text : ''}</p>
       ${
         now?.action &&

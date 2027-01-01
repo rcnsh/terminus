@@ -15,7 +15,7 @@ import sh.rcn.terminus.ui.Link
 import sh.rcn.terminus.ui.SaidOnce
 import sh.rcn.terminus.ui.SavedTimes
 import sh.rcn.terminus.ui.reportReasons
-import sh.rcn.terminus.ui.withoutLocalUndo
+import sh.rcn.terminus.ui.withoutUndoIn
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.isOld
 
@@ -511,13 +511,13 @@ class AnswerTest {
     }
 
     @Test
-    fun theCardsUndoHidesOnlyForTheTripInTheUndoBar() {
+    fun theCardsUndoHidesOnlyForATripTodayOffersItFor() {
         val a = golden("skipped-undo")
         val trip = a.card!!.actions.single { it.id == "reset" }.trip
-        assertEquals(listOf("reset"), withoutLocalUndo(a, emptySet())!!.card!!.actions.map { it.id })
-        assertEquals(listOf("reset"), withoutLocalUndo(a, setOf("another:trip"))!!.card!!.actions.map { it.id })
-        assertTrue(withoutLocalUndo(a, setOf(trip))!!.card!!.actions.isEmpty())
-        assertNull(withoutLocalUndo(null, setOf(trip)))
+        assertEquals(listOf("reset"), withoutUndoIn(a, emptySet())!!.card!!.actions.map { it.id })
+        assertEquals(listOf("reset"), withoutUndoIn(a, setOf("another:trip"))!!.card!!.actions.map { it.id })
+        assertTrue(withoutUndoIn(a, setOf(trip))!!.card!!.actions.isEmpty())
+        assertNull(withoutUndoIn(null, setOf(trip)))
     }
 
     @Test

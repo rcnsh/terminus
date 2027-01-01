@@ -1,19 +1,20 @@
+import Foundation
+
 struct TodayState {
     enum UnansweredUndo { case givesWayToNewerLists, stands }
 
     struct Removed: Identifiable {
-        let id: Int
         let item: DayPlan.Item
-        let at: Int
         let before: String?
-        var failed = false
+        let until: Date?
+        var id: String { item.key }
     }
 
     struct Removal {
         let item: DayPlan.Item
         let date: String?
         let press: Int
-        fileprivate let at: Int
+        fileprivate let before: String?
         fileprivate let whole: [DayPlan.Item]
         fileprivate let asked: Int
         fileprivate let under: Int
@@ -47,6 +48,7 @@ struct TodayState {
         var whole: [DayPlan.Item] = []
         var untilList = Int.max
         var isTaken = false
+        var until: Date?
     }
 
     private struct Skipped {
@@ -56,7 +58,6 @@ struct TodayState {
     }
 
     var day: DayPlan?
-    var removed: Removed?
     var listsAsked = 0
     private(set) var undoing: Set<String> = []
 
@@ -73,7 +74,6 @@ struct TodayState {
     private var skipped: Skipped?
 
     private var presses = 0
-    private var notes = 0
 
     init(unansweredUndo: UnansweredUndo) { self.unansweredUndo = unansweredUndo }
 
@@ -82,7 +82,6 @@ struct TodayState {
         next.listsAsked = listsAsked
         next.newestList = newestList
         next.presses = presses
-        next.notes = notes
         self = next
     }
 }
@@ -163,18 +162,33 @@ extension TodayState {
         leaving.append((item, whole))
         let undo = last(key, on: day.date).flatMap { $0.kind == .back && !($0.isTaken && $0.untilList <= listShown) ? $0.number : nil }
         let removal = Removal(
-            item: item, date: day.date, press: press(), at: at, whole: whole, asked: listsAsked, under: listShown, restsOnUndo: undo)
+            item: item, date: day.date, press: press(), before: before, whole: whole, asked: listsAsked, under: listShown, restsOnUndo: undo
+        )
         pressed[key, default: []].append(Press(kind: .out, number: removal.press, date: day.date))
         newestRemoval[key] = removal
-        removed = note(item, at: at, before: before)
         refresh()
         return removal
     }
 
-    private mutating func note(_ item: DayPlan.Item, at: Int, before: String?, failed: Bool = false) -> Removed {
-        notes += 1
-        return Removed(id: notes, item: item, at: at, before: before, failed: failed)
+    var removed: [Removed] {
+        guard let day else { return [] }
+        let shown = Set(day.items.map(\.key))
+        let pressed = pressed.keys.compactMap { key -> Removed? in
+            guard let last = last(key, on: day.date), last.kind == .out, last.untilList > listShown, !shown.contains(key),
+                let removal = newestRemoval[key], removal.date == day.date
+            else { return nil }
+            return Removed(item: removal.item, before: removal.before, until: last.until)
+        }
+        let listed = day.removed.filter { row in
+            let last = last(row.item.key, on: day.date)
+            let isPutBack = last?.kind == .back && last.map { $0.untilList > listShown } == true
+            return !shown.contains(row.item.key) && !isPutBack && !pressed.contains { $0.id == row.item.key }
+        }
+        return (pressed + listed.map { Removed(item: $0.item, before: nil, until: $0.until) })
+            .sorted { ($0.item.startsAt, $0.id) < ($1.item.startsAt, $1.id) }
     }
+
+    func stands(_ removal: Removal) -> Bool { last(removal.item.key, on: removal.date)?.number == removal.press }
 
     private mutating func taken(_ key: String, press: Int) {
         guard let its = pressed[key]?.first(where: { $0.number == press }) else { return }
@@ -196,9 +210,11 @@ extension TodayState {
         if newestRemoval[removal.item.key]?.press == removal.press { leaving.removeAll { $0.item.key == removal.item.key } }
     }
 
-    mutating func removalTaken(_ removal: Removal) {
+    mutating func removalTaken(_ removal: Removal, until: Date? = nil) {
+        let key = removal.item.key
         hasLeft(removal)
-        taken(removal.item.key, press: removal.press)
+        taken(key, press: removal.press)
+        if let at = pressed[key]?.firstIndex(where: { $0.number == removal.press }) { pressed[key]?[at].until = until }
     }
 
     mutating func removalFailed(_ removal: Removal) -> FailedRemoval? {
@@ -210,15 +226,10 @@ extension TodayState {
         }
         refresh()
         guard newestRemoval[key]?.press == removal.press else { return nil }
-        if removed?.item.key == key { removed = nil }
         let isShown = day?.date == removal.date && day?.items.contains { $0.key == key } == true
         let putBack = max(newestUndo[key, default: 0], pressed[key]?.last { $0.date == removal.date && $0.kind == .back }?.number ?? 0)
         let wasSkippedSince = isSkipped(last(key, on: removal.date), on: removal.date) && (skipped?.untilList ?? 0) > removal.asked
         return FailedRemoval(isShown: isShown, wasPutBack: putBack > removal.press, wasSkippedSince: wasSkippedSince)
-    }
-
-    mutating func sayFailed(_ removal: Removal) {
-        removed = note(removal.item, at: removal.at, before: removal.item.key, failed: true)
     }
 
     mutating func leaveOut(_ key: String, on date: String, press: Int) {
@@ -256,16 +267,20 @@ extension TodayState {
 }
 
 extension TodayState {
-    mutating func undoRemoval() -> Undo? {
-        guard let note = removed, !note.failed, let removal = newestRemoval[note.item.key] else { return nil }
-        removed = nil
-        let key = note.item.key
-        let undo = Undo(key: key, date: removal.date, press: press())
+    mutating func undoRemoval(_ key: String) -> Undo? {
+        guard let day, let note = removed.first(where: { $0.id == key }) else { return nil }
+        var whole = listed ?? day.items
+        if let removal = newestRemoval[key], removal.date == day.date {
+            whole = removal.whole
+        } else if !whole.contains(where: { $0.key == key }) {
+            whole.insert(note.item, at: whole.firstIndex { $0.startsAt > note.item.startsAt } ?? whole.endIndex)
+        }
+        let undo = Undo(key: key, date: day.date, press: press())
         undoing.insert(key)
         newestUndo[key] = undo.press
         pressed[key, default: []].append(
             Press(
-                kind: .back, number: undo.press, date: removal.date, item: removal.item, whole: removal.whole,
+                kind: .back, number: undo.press, date: day.date, item: note.item, whole: whole,
                 untilList: unansweredUndo == .stands ? .max : listsAsked + 1))
         refresh()
         return undo
@@ -281,7 +296,7 @@ extension TodayState {
         failedUndos.insert(undo.press)
         _ = failed(undo.key, press: undo.press)
         refresh()
-        return newestRemoval[undo.key].map { $0.press < undo.press } ?? false
+        return newestRemoval[undo.key].map { $0.press < undo.press } ?? true
     }
 
     private mutating func answered(_ undo: Undo) {

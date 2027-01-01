@@ -41,7 +41,9 @@ import WidgetKit
 
     static func holdRow(_ key: String, on date: String?) {
         let row = DayPlan.datedKey(key, on: date)
-        asked.taken[row] = Shared.lastDay.flatMap { DayPlan.row(key, on: date, in: $0) } ?? Shared.backInLastDay[row] ?? asked.taken[row]
+        asked.taken[row] =
+            Shared.lastDay.flatMap { DayPlan.row(key, on: date, in: $0) } ?? Shared.backInLastDay[row] ?? asked.taken[row]
+            ?? Shared.lastDay.flatMap { DayPlan.row(key, on: date, in: $0, under: "removed") }
     }
 
     static func mark(_ key: String, on date: String?, as mark: TodayState.KeptMark?) {

@@ -91,7 +91,9 @@ final class AppModel {
     private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
+    private var lostUndo: (key: String, said: String)?
     private(set) var noteSaidOn: MainTabs.Tab?
+    private var noteIsLostPress = false
     private var noteTask: Task<Void, Never>?
     private var setupSaves: Task<Void, Never>?
 
@@ -169,10 +171,10 @@ final class AppModel {
     private var dayFrom: CLLocation?
     private var dayWaiting: DayAnswer?
     typealias Removed = TodayState.Removed
-    private(set) var removed: Removed? {
-        get { todayState.removed }
-        set { todayState.removed = newValue }
-    }
+    var removed: [Removed] { todayState.removed.filter { $0.until.map { $0 > undoClock } ?? true } }
+    private(set) var undoClock = ServerClock.now
+    private(set) var skipped: Skipped?
+    private var newestSkip = 0
     var undoing: Set<String> { todayState.undoing }
     private var cards = CardOrder()
     private(set) var signalling = false
@@ -209,6 +211,7 @@ final class AppModel {
     var tab: MainTabs.Tab = .now {
         didSet {
             guard tab != oldValue else { return }
+            skipped = nil
             Timings.left(oldValue)
             noteSaidOn = nil
             opening = nil
@@ -295,7 +298,7 @@ final class AppModel {
         guard let day, let date = day.date, date < OfflineDay.sgtDate(now) else { return }
         dayPane = .of(kept: day, now: now)
         self.day = nil
-        removed = nil
+        skipped = nil
     }
 
     var lastLoadFailed: Bool { error != nil || updateRequired }
@@ -502,10 +505,17 @@ final class AppModel {
 
     @ObservationIgnored var noteClock: any Swift.Clock<Duration> = ContinuousClock()
 
-    func note(on shown: MainTabs.Tab) -> String? { shown == tab ? note : nil }
+    func note(on shown: MainTabs.Tab) -> String? { shown == tab && !(shown == .now && noteIsLostPress) ? note : nil }
+
+    var lostPress: String? { noteIsLostPress ? note : nil }
+
+    private func sayLost(_ text: String) {
+        say(text, for: 6)
+        noteIsLostPress = true
+    }
 
     func say(_ text: String, for s: TimeInterval = 4) {
-        (note, noteSaidOn) = (text, tab)
+        (note, noteSaidOn, noteIsLostPress) = (text, tab, false)
         noteTask?.cancel()
         noteTask = Task {
             try? await noteClock.sleep(for: .seconds(s))
@@ -877,12 +887,16 @@ final class AppModel {
         signalling = true
         error = nil
         let (gen, mine, asked) = (session, pressed(), CardOrder.next())
+        let name = answer?.dest?.label.components(separatedBy: " @ ").first
+        if action.id == "skipped" { newestSkip = mine }
+        if action.id == "reset" { forgetSkip(action.trip) }
         Task {
             defer { if gen == session { signalling = false } }
             do {
                 let a = try await Api(token: token).signal(action)
                 guard gen == session else { return }
                 countLists()
+                if action.id == "skipped", let name { say(name, isOut: action.trip, press: mine, until: a.undoEnds(for: action.trip)) }
                 switch action.id {
                 case "skipped": leaveOut(action.trip, on: date, press: mine)
                 case "reset": putBack(action.trip, on: date, press: mine)
@@ -901,6 +915,9 @@ final class AppModel {
                 guard gen == session else { return }
                 switch error {
                 case let e as ApiError where e.status == 401: rejected(token)
+                case let e where action.id == "skipped":
+                    sayLost(failureMessage(e, otherwise: L("Couldn't remove it. Check your connection.")))
+                case let e where action.id == "reset": sayLost(failureMessage(e, otherwise: L("Couldn't put it back. Try again.")))
                 case let e as ApiError: self.error = e.message
                 default: self.error = L("Offline")
                 }
@@ -1025,18 +1042,27 @@ final class AppModel {
         guard let token, let removal = todayState.remove(item) else { return }
         placed.stopFollowing()
         KeptDay.holdRow(item.key, on: removal.date)
+        newestSkip = removal.press
         let (gen, asked) = (session, CardOrder.next())
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "skipped", trip: item.key)
                 guard gen == session else { return }
                 countLists()
-                todayState.removalTaken(removal)
+                let until = a.undoEnds(for: item.key)
+                todayState.removalTaken(removal, until: until)
+                if todayState.stands(removal) { say(shortName(item), isOut: item.key, press: removal.press, until: until) }
                 markKept(item.key, on: removal.date)
                 applyPlan(a, asked: asked)
             } catch {
                 guard gen == session else { return }
-                if let failed = todayState.removalFailed(removal), failed.isShown, !failed.wasPutBack { todayState.sayFailed(removal) }
+                if let failed = todayState.removalFailed(removal), failed.isShown, !failed.wasPutBack {
+                    sayLost(L("Couldn't remove it. Check your connection."))
+                }
+                if let lostUndo, lostUndo.key == item.key, note == lostUndo.said, day?.items.contains(where: { $0.key == item.key }) == true
+                {
+                    note = nil
+                }
                 markKept(item.key, on: removal.date)
             }
             await loadDay()
@@ -1068,9 +1094,42 @@ final class AppModel {
         KeptDay.mark(key, on: date, as: todayState.keptMark(key, on: date))
     }
 
-    func undoRemove() {
+    private static let tooLate = 409
+
+    private func say(_ name: String, isOut key: String, press: Int, until: Date?) {
+        guard press == newestSkip, tab == .now else { return }
+        skipped = Skipped(press: press, key: key, text: L("%@ removed from today", name), until: until)
+    }
+
+    private func forgetSkip(_ key: String) { if skipped?.key == key { skipped = nil } }
+
+    func skippedSaid(_ one: Skipped) { if skipped == one { skipped = nil } }
+
+    var undoEnds: [Date] {
+        (todayState.removed.compactMap(\.until) + answers.values.flatMap { $0.card?.actions.compactMap(\.ends) ?? [] }).sorted()
+    }
+
+    func followUndoEnds() async {
+        endUndos()
+        while let next = undoEnds.filter({ $0 > undoClock }).min() {
+            guard (try? await Task.sleep(for: .seconds(max(0.05, next.timeIntervalSince(ServerClock.now))))) != nil else { return }
+            endUndos()
+        }
+    }
+
+    private func endUndos() {
+        undoClock = ServerClock.now
+        if let until = skipped?.until, until <= undoClock { skipped = nil }
+    }
+
+    func undoSkip(_ key: String) {
+        guard day?.items.contains(where: { $0.key == key }) != true else { return }
+        guard removed.contains(where: { $0.id == key }) else { return signal(CardAction(id: "reset", label: "", trip: key)) }
         countLists()
-        guard let token, let undo = todayState.undoRemoval() else { return }
+        guard let token else { return }
+        KeptDay.holdRow(key, on: day?.date)
+        guard let undo = todayState.undoRemoval(key) else { return }
+        forgetSkip(key)
         placed.stopFollowing()
         markKept(undo.key, on: undo.date)
         let (gen, asked) = (session, CardOrder.next())
@@ -1084,15 +1143,16 @@ final class AppModel {
                 applyPlan(a, asked: asked)
             } catch {
                 guard gen == session else { return }
-                if todayState.undoFailed(undo) { self.error = L("Couldn't put it back. Try again.") }
+                let isLate = (error as? ApiError)?.status == Self.tooLate
+                if todayState.undoFailed(undo), day?.items.contains(where: { $0.key == undo.key }) != true {
+                    let why = isLate ? failureMessage(error) : L("Couldn't put it back. Try again.")
+                    lostUndo = (undo.key, why)
+                    sayLost(why)
+                }
                 markKept(undo.key, on: undo.date)
             }
             await loadDay()
         }
-    }
-
-    func dismissRemoved(_ note: Removed) {
-        if removed?.id == note.id { removed = nil }
     }
 
     private func keep(_ a: NextAnswer, asked: CardOrder.Place) {

@@ -99,13 +99,13 @@
                     "today",
                     {
                         let m = model(nearbyTab: false)
-                        m.day = day
+                        let removed = """
+                            [{"kind":"class","key":"c","label":"CS2030 @ COM1","title":"CS2030 @ COM1","status":"later",
+                            "startsAt":"\(iso(7200))","removable":true,"until":"\(iso(600))"}]
+                            """
+                        let list = dayJSON.replacingOccurrences(of: #""note":null"#, with: #""removed":"# + removed)
+                        m.day = try! JSONDecoder().decode(DayPlan.self, from: Data(list.utf8))
                         m.day?.answeredAt = Date()
-                        m.removed = try! JSONDecoder().decode(
-                            DayPlan.Item.self,
-                            from: Data(
-                                #"{"kind":"class","key":"c","label":"CS2030 @ COM1","title":"CS2030 @ COM1","status":"later","startsAt":"2026-10-01T05:00:00Z","removable":true}"#
-                                    .utf8))
                         return m
                     }()
                 ),
@@ -115,7 +115,7 @@
                         let m = model(nearbyTab: false)
                         m.day = day
                         m.day?.answeredAt = Date()
-                        m.removeFailed = ("b", "Couldn't reach terminus. Check your connection and try again.")
+                        m.removeFailed = ("b", L("Couldn't remove it. Check your connection."))
                         return m
                     }()
                 ),

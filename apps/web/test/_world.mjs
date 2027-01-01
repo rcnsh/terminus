@@ -237,14 +237,27 @@ export function world() {
 }
 
 export const off = (...pairs) => new Map(pairs);
-export const listOf = (state, date) => ({ ...DAY, date, items: DAY.items.filter((x) => !state.has(x.key)) });
+const UNDO_MS = 10 * 60_000;
+export const removedRow = (x, until = Date.now() + UNDO_MS) => ({
+  ...x,
+  line: null,
+  status: 'later',
+  removable: true,
+  until: new Date(until).toISOString(),
+});
+export const listOf = (state, date, until) => ({
+  ...DAY,
+  date,
+  items: DAY.items.filter((x) => !state.has(x.key)),
+  removed: DAY.items.filter((x) => state.get(x.key) === 'skipped').map((x) => removedRow(x, until)),
+});
 export const cardOf = (state, ms = Date.now()) => {
   const last = [...state].findLast(([, v]) => v === 'skipped')?.[0];
   const isFirstOn = !state.has(KEYS[0]);
   const actions = [
     ...(isFirstOn ? CARD.card.actions.filter((x) => x.id === 'skipped' || x.id === 'away') : []),
     ...([...state.values()].includes('away') ? [{ id: 'back', label: 'Back on campus', trip: 'day' }] : []),
-    ...(last ? [{ id: 'reset', label: `Undo ${last}`, trip: last }] : []),
+    ...(last ? [{ id: 'reset', label: `Undo ${last}`, trip: last, until: new Date(ms + UNDO_MS).toISOString() }] : []),
   ];
   const base = isFirstOn ? CARD : free;
   return { ...base, asOf: new Date(ms).toISOString(), card: { ...base.card, staleAt: new Date(ms + 3_600_000).toISOString(), actions } };

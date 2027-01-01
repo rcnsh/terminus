@@ -54,7 +54,7 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         let n = try XCTUnwrap(out.firstIndex(of: key))
         FakeServer.release(signal, nth: out.distance(from: out.startIndex, to: n))
         out.remove(at: n)
-        await FakeServer.until("\(key) fails") { app.removed?.item.key == String(key) && app.removed?.failed == true }
+        await FakeServer.until("\(key) fails") { shown(app).contains(key) && app.note == L("Couldn't remove it. Check your connection.") }
     }
 
     private func refresh(_ app: AppModel, to data: Data) async {
@@ -119,7 +119,8 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         await FakeServer.until("both have failed") { FakeServer.asked(FakeServer.day).count == 2 }
         await FakeServer.quiet()
         XCTAssertEqual(shown(app), "cd")
-        XCTAssertNil(app.removed, "nor said to have failed, in a list it is not in")
+        XCTAssertEqual(app.removed.map(\.id), [])
+        XCTAssertNil(app.note, "nor said to have failed, in a list it is not in")
     }
 
     func testTheCardsUndoIsHiddenUntilTheUndoIsAnswered() async throws {
@@ -133,7 +134,7 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
             if taken { FakeServer.reply(signal, .init(body: #"{"label":"D2","mode":"trip","places":[]}"#)) }
             FakeServer.release(signal, nth: 1)
             await FakeServer.until("answered") { app.undoing.isEmpty }
-            XCTAssertEqual(app.error == nil, taken)
+            XCTAssertEqual(app.note == nil, taken)
         }
     }
 
@@ -152,23 +153,6 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         XCTAssertEqual(app.undoing, [])
     }
 
-    func testAClassRemovedAgainGetsANoteOfItsOwn() async throws {
-        let app = today("abc")
-        try await remove("b", from: app)
-        let first = try XCTUnwrap(app.removed)
-        var out = "b"
-        try await fail("b", of: &out, in: app)
-        let failed = try XCTUnwrap(app.removed)
-        try await remove("b", from: app)
-        let again = try XCTUnwrap(app.removed)
-        XCTAssertEqual(Set([first.id, failed.id, again.id]).count, 3)
-        app.dismissRemoved(first)
-        app.dismissRemoved(failed)
-        XCTAssertEqual(app.removed?.id, again.id, "it outlasts the ones before")
-        app.dismissRemoved(again)
-        XCTAssertNil(app.removed)
-    }
-
     func testTheNextAccountGetsNoneOfThem() async throws {
         let app = today("abc")
         try await remove("ab", from: app)
@@ -176,6 +160,6 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         FakeServer.release(signal)
         await FakeServer.quiet()
         XCTAssertNil(app.day)
-        XCTAssertNil(app.removed)
+        XCTAssertEqual(app.removed.map(\.id), [])
     }
 }

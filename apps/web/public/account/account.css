@@ -324,9 +324,14 @@ body.app :is(.add-form, .choice-note) { scroll-margin-bottom: calc(var(--tabbar-
 .qr svg { width: 196px; height: 196px; border-radius: 16px; background: #fff; padding: 12px; }
 
 .toast { position: fixed; z-index: 25; bottom: 18px; right: 18px; max-width: calc(100vw - 36px); display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 14px; border-radius: 18px; background: var(--ink); color: var(--bg); font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.toast > p { min-width: 0; overflow-wrap: anywhere; }
+.toast.has-action { flex-wrap: wrap; justify-content: flex-end; }
+.toast.has-action > p { flex: 1 1 11em; }
+@media (max-width: 799px) { body:has(.peek) .toast.has-action { bottom: calc(6.75rem + env(safe-area-inset-bottom)); } }
 .toast.show { opacity: 1; }
 .toast.error.show, .toast.has-action.show { pointer-events: auto; }
-.toast-action { flex: none; margin: -4px -6px -4px 6px; padding: 3px 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.toast-action { position: relative; flex: none; margin: -4px -6px -4px 6px; padding: 3px 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.toast-action::after { content: ''; position: absolute; inset: -9px -8px; }
 .toast-action:hover { background: color-mix(in srgb, var(--bg) 14%, transparent); }
 .toast-action:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
 .toast-close { flex: none; margin: -6px -8px -6px 0; padding: 4px 10px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }

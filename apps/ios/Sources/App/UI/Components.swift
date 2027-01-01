@@ -44,6 +44,12 @@ extension View {
     UIAccessibility.post(notification: .announcement, argument: message)
 }
 
+@MainActor func announceFirst(_ message: String) {
+    var said = AttributedString(message)
+    said.accessibilitySpeechAnnouncementPriority = .high
+    AccessibilityNotification.Announcement(said).post()
+}
+
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 

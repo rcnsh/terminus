@@ -127,6 +127,8 @@ struct Popover: View {
     @State private var window: NSWindow?
     @State private var overflows = false
     @State private var floor: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+    @State private var barHeight: CGFloat = 0
 
     init(model: AppModel, startShown: Bool = false) {
         self.model = model
@@ -152,8 +154,15 @@ struct Popover: View {
                 .scrollDisabled(!overflows)
                 .scrollIndicators(overflows ? .automatic : .never)
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: Self.maxContentHeight)
+                .frame(maxHeight: Self.maxContentHeight - barHeight)
             }
+            SkipBar(model: model)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    barHeight = $0
+                    measured(contentHeight)
+                }
             Footer(model: model)
         }
         .environment(\.ticking, model.popoverOpen)
@@ -209,7 +218,8 @@ struct Popover: View {
     }
 
     private func measured(_ height: CGFloat) {
-        let over = height > Self.maxContentHeight
+        contentHeight = height
+        let over = height > Self.maxContentHeight - barHeight
         if over != overflows { overflows = over }
     }
 

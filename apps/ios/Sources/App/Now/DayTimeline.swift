@@ -30,7 +30,7 @@ struct DayTimeline: View {
 
     var body: some View {
         let removed = app.removed
-        if !day.items.isEmpty || removed != nil {
+        if !day.items.isEmpty || !removed.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(L("Today")).padding(.bottom, 6)
                 ForEach(rows(with: removed)) { row in
@@ -67,7 +67,7 @@ struct DayTimeline: View {
                 }
             }
             .padding(.top, top)
-            .animation(.snappy, value: day.items.map(\.key))
+            .animation(.snappy, value: day.items.map(\.key) + removed.map { "removed \($0.id)" })
         }
     }
 
@@ -83,13 +83,14 @@ struct DayTimeline: View {
         }
     }
 
-    private func rows(with removed: AppModel.Removed?) -> [Row] {
-        var rows = day.items.map(Row.item)
-        if let n = removed {
-            let at = n.before.flatMap { b in day.items.firstIndex { $0.key == b } } ?? min(n.at, rows.count)
-            rows.insert(.note(n), at: at)
+    private func rows(with removed: [AppModel.Removed]) -> [Row] {
+        let places = removed.map { note in
+            note.before.flatMap { before in day.items.firstIndex { $0.key == before } }
+                ?? day.items.firstIndex { $0.startsAt > note.item.startsAt } ?? day.items.endIndex
         }
-        return rows
+        return (0...day.items.count).flatMap { at in
+            removed.indices.filter { places[$0] == at }.map { Row.note(removed[$0]) } + day.items[at...].prefix(1).map(Row.item)
+        }
     }
 }
 
@@ -144,32 +145,30 @@ private struct DayRow<End: View>: View {
 private struct RemovedRow: View {
     let note: AppModel.Removed
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 72
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let text = note.failed ? L("Couldn't remove it. Check your connection.") : L("%@ removed from today", shortName(note.item))
-        HStack(spacing: 0) {
+        let layout =
+            typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
             HStack(alignment: .top, spacing: 8) {
                 Text(note.item.starts.map(campusTime) ?? "").font(.subheadline).foregroundStyle(Color.muted).frame(
                     minWidth: timeWidth, alignment: .leading)
-                Text(text).foregroundStyle(note.failed ? Color.bad : Color.muted).frame(maxWidth: .infinity, alignment: .leading)
+                Text(L("%@ removed from today", shortName(note.item))).foregroundStyle(Color.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 6)
-            if !note.failed {
-                Button(L("Undo")) { app.undoRemove() }
-                    .font(.body.weight(.semibold))
-                    .frame(minHeight: 44)
-                    .padding(.leading, 8)
-                    .accessibilityIdentifier("undo")
-            }
+            Button(L("Undo")) { app.undoSkip(note.id) }
+                .font(.body.weight(.semibold))
+                .frame(minHeight: 44)
+                .padding(.leading, 8)
+                .accessibilityLabel("\(L("Undo")), \(note.item.title)")
+                .accessibilityIdentifier("undo.\(note.id)")
         }
         .frame(minHeight: 48)
-        .announced(text)
-        .task(id: note.id) {
-            guard (try? await Task.sleep(for: .seconds(20))) != nil else { return }
-            withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.22)) { app.dismissRemoved(note) }
-        }
         .transition(.swap)
     }
 }

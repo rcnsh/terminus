@@ -74,6 +74,28 @@ export function isDayOff(list) {
   return !rows.length || rows.some((x) => stateOf(x, plan) === 'day off');
 }
 
+const isOver = (until) => until !== null && serverNow() >= until;
+
+function offRow(key, plan) {
+  const own = ownOf(key, plan.date);
+  const listed = plan.removed?.find((x) => x.key === key);
+  const isOwn = Boolean(own) && isNews(own, plan.asked);
+  const row = (isOwn && own.rows.find((x) => x.key === key)) || listed;
+  const until = isOwn ? own.until : Date.parse(listed?.until);
+  if (!row || (isOwn && own.isBack) || isOver(until)) return null;
+  return { row: { ...row, isOff: true, until }, order: isOwn ? own.order : [] };
+}
+
+export function takenOff(plan) {
+  if (plan?.date !== today()) return [];
+  const pressedKeys = on(plan.date).flatMap((one) => (one.isAll ? [] : one.keys));
+  const keys = new Set([...(plan.removed ?? []).map((x) => x.key), ...pressedKeys]);
+  return [...keys].filter((key) => stateOf({ key }, plan) !== 'on').flatMap((key) => offRow(key, plan) ?? []);
+}
+
+export const withTakenOff = (plan) =>
+  takenOff(plan).reduce((items, { row, order }) => putIn(items, row, order), asShown(plan)?.items ?? []);
+
 export const asShown = (plan) => plan?.items && { ...plan, items: knownRows(plan).filter((it) => stateOf(it, plan) === 'on') };
 
 function wish(one) {
@@ -81,16 +103,16 @@ function wish(one) {
 }
 
 export function press({ isBack = false, isAll = false, rows = [], keys = rows.map((x) => x.key), order = [], date = today() }) {
-  const one = { n: stamp(), known: null, isBack, isAll, keys, rows, order, date };
+  const one = { n: stamp(), known: null, until: null, isBack, isAll, keys, rows, order, date };
   wish(one);
   pressed.set((list) => [...list, one]);
   keep(one.n);
   return one;
 }
 
-export function settle({ n }, isTaken) {
+export function settle({ n }, isTaken, until = null) {
   const known = stamp();
-  pressed.set((list) => (isTaken ? list.map((x) => (x.n === n ? { ...x, known } : x)) : list.filter((x) => x.n !== n)));
+  pressed.set((list) => (isTaken ? list.map((x) => (x.n === n ? { ...x, known, until } : x)) : list.filter((x) => x.n !== n)));
   keep(n);
 }
 
@@ -155,7 +177,8 @@ export function pressFor({ id, trip }, list, answer) {
   if (id === 'away') return press({ isAll: true, rows: all.filter((x) => x.removable && stateOf(x, plan) !== 'gone'), order });
   if (id === 'back') return press({ isAll: true, isBack: true });
   if (id !== 'skipped' && id !== 'reset') return null;
-  const row = all.filter((x) => x.key === trip);
+  const isOne = (x) => x.key === trip;
+  const row = all.some(isOne) ? all.filter(isOne) : (plan?.removed ?? []).filter(isOne);
   return press({ isBack: id === 'reset', keys: [trip], rows: row.length || id === 'reset' ? row : rowOf(answer, trip), order });
 }
 
@@ -216,7 +239,7 @@ export async function readPressed(copies) {
     const filled = found.map((one) => {
       const plan = one.rows.length || one.isAll ? null : lists.find((x) => x?.data?.date === one.date)?.data;
       const rows = plan ? plan.items.filter((x) => one.keys.includes(x.key)) : one.rows;
-      return { ...one, known: one.known ?? loadedAt, rows, order: plan ? plan.items.map((x) => x.key) : one.order };
+      return { ...one, known: one.known ?? loadedAt, until: one.until ?? 0, rows, order: plan ? plan.items.map((x) => x.key) : one.order };
     });
     filled.forEach(wish);
     pressed.set((list) => [...list, ...filled].sort((a, b) => a.n - b.n));

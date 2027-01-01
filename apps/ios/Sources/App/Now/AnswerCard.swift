@@ -379,8 +379,10 @@ struct CardActions: View {
 
     var body: some View {
         let busy = app.signalling
-        let removed = app.removed.flatMap { $0.failed ? nil : $0.item.key }
-        let all = (answer.card?.actions ?? []).filter { !($0.id == "reset" && ($0.trip == removed || app.undoing.contains($0.trip))) }
+        let inToday = app.undoing.union(app.removed.map(\.id))
+        let all = (answer.card?.actions ?? []).filter { a in
+            !(a.id == "reset" && inToday.contains(a.trip)) && a.ends.map { $0 > app.undoClock } != false
+        }
         let both = all.filter { $0.id == "skipped" || $0.id == "away" }
         let skips = both.count > 1 ? both : []
         let actions = all.filter { a in !skips.contains(a) }

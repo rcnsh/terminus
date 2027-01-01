@@ -16,38 +16,39 @@ class TodaySlotsTest {
     @Test
     fun aRemovedTripsUndoLineTakesItsRowsPlace() {
         val slots = TodaySlots()
-        slots.of(listOf(a, b, c), null)
-        assertEquals(listOf("a", "b note", "c"), slots.of(listOf(a, c), TodayNote(b, 1, "c")).shown())
+        slots.of(listOf(a, b, c), emptyList())
+        assertEquals(listOf("a", "b note", "c"), slots.of(listOf(a, c), listOf(TodayNote(b, "c"))).shown())
     }
 
     @Test
     fun anUndoLineFoldsWhereItWasOnceItsTimeIsUp() {
         val slots = TodaySlots()
-        slots.of(listOf(a, c), TodayNote(b, 1, "c"))
-        repeat(2) { assertEquals(listOf("a", "b folding", "c"), slots.of(listOf(a, c), null).shown()) }
+        slots.of(listOf(a, c), listOf(TodayNote(b, "c")))
+        repeat(2) { assertEquals(listOf("a", "b folding", "c"), slots.of(listOf(a, c), emptyList()).shown()) }
     }
 
     @Test
     fun anUndoneTripIsItsRowAgain() {
         val slots = TodaySlots()
-        slots.of(listOf(a, c), TodayNote(b, 1, "c"))
-        assertEquals(listOf("a", "b", "c"), slots.of(listOf(a, b, c), null).shown())
-        assertEquals(listOf("a", "c"), slots.of(listOf(a, c), null).shown())
+        slots.of(listOf(a, c), listOf(TodayNote(b, "c")))
+        assertEquals(listOf("a", "b", "c"), slots.of(listOf(a, b, c), emptyList()).shown())
+        assertEquals(listOf("a", "c"), slots.of(listOf(a, c), emptyList()).shown())
     }
 
     @Test
-    fun theFirstUndoLineFoldsInOrderWhenASecondTripIsRemoved() {
+    fun twoRemovedTripsEachKeepTheirUndoLineInOrder() {
         val slots = TodaySlots()
-        slots.of(listOf(a, c), TodayNote(b, 1, "c"))
-        assertEquals(listOf("a note", "b folding", "c"), slots.of(listOf(c), TodayNote(a, 0, "c")).shown())
+        slots.of(listOf(a, c), listOf(TodayNote(b, "c")))
+        val both = listOf(TodayNote(a, "c"), TodayNote(b, "c"))
+        assertEquals(listOf("a note", "b note", "c"), slots.of(listOf(c), both).shown())
+        assertEquals(listOf("a folding", "b note", "c"), slots.of(listOf(c), both.drop(1)).shown())
     }
 
     @Test
-    fun aRemovalThatFailedSaysSoAboveTheRowItPutBack() {
+    fun anUndoLineFromTheListStandsByItsStart() {
         val slots = TodaySlots()
-        slots.of(listOf(a, c), TodayNote(b, 1, "c"))
-        val failed = TodayNote(b, 1, "b", failed = true)
-        assertEquals(listOf("a", "failed:b note", "b", "c"), slots.of(listOf(a, b, c), failed).shown())
-        assertEquals(listOf("a", "failed:b folding", "b", "c"), slots.of(listOf(a, b, c), null).shown())
+        slots.of(listOf(a, c), listOf(TodayNote(b, "c")))
+        assertEquals(listOf("a", "b note", "c"), slots.of(listOf(a, c), listOf(TodayNote(b, untilMs = 9))).shown())
+        assertEquals(listOf("a", "b", "c note"), TodaySlots().of(listOf(a, b), listOf(TodayNote(c, untilMs = 9))).shown())
     }
 }

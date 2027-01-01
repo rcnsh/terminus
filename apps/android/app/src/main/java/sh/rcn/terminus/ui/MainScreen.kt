@@ -10,6 +10,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -72,6 +73,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -169,6 +171,7 @@ internal fun MainScreen(
     profile: ProfileDoc?,
     nowAgain: SharedFlow<Unit>,
     insets: PaddingValues,
+    noticeHeight: Int,
     onChooseStop: (Lesson) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -178,7 +181,8 @@ internal fun MainScreen(
     val sending by vm.sending.collectAsStateWithLifecycle()
     val now = ServerClock.now()
     val date = OfflineDay.sgtDate(now)
-    val state = remember(held, date, minute) { held.withoutEarlierDay(now) }
+    val undoAt = undoCheckedAt(held.undoEnds())
+    val state = remember(held, date, minute, undoAt) { held.withoutEarlierDay(now).withoutLateUndo(now) }
     LaunchedEffect(date, minute) { vm.dayEnded() }
     val shownCard = state.answer ?: state.fadingCard
     val old = oldNow(shownCard)
@@ -215,6 +219,7 @@ internal fun MainScreen(
         }
     }
 
+    val noticeRoom by animateDpAsState(with(LocalDensity.current) { noticeHeight.toDp() }, label = "notice")
     val scroll = rememberScrollState()
     val chips = rememberScrollState()
     var edit by rememberSaveable(state.generation, state.target.end, stateSaver = TripEdit.Saver) { mutableStateOf(TripEdit()) }
@@ -293,7 +298,7 @@ internal fun MainScreen(
                         .verticalScroll(scroll)
                         .onGloballyPositioned { sky.contentTop = it.positionInRoot().y }
                         .skyBehind(sky, page, pull, moves)
-                        .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding())
+                        .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding() + noticeRoom)
                         .column(Widths.nowColumn(LocalWindowDp.current, beside).dp)
                         .padding(horizontal = 16.dp)
                 ) {
@@ -405,9 +410,9 @@ internal fun MainScreen(
                                 val offline = state.target == Target.Plan && state.paired && state.error != null && !state.loading
                                 OfflinePlanOr(offline, shownCard.takeIf { !leaving }, state.day) {
                                     AnswerCard(
-                                        withoutLocalUndo(
+                                        withoutUndoIn(
                                             shownCard.takeIf { !leaving },
-                                            setOfNotNull(state.removed?.takeIf { !it.failed }?.item?.key) + state.undone(),
+                                            state.removed.map { it.item.key }.toSet() + state.undone(),
                                         ),
                                         old,
                                         failed = failed,
@@ -498,7 +503,7 @@ internal fun MainScreen(
                         state.day?.let { day ->
                             val old = todayOldNow(state.dayAt, state.nextAnswer)
                             Box(Modifier.nowPart(AFTER_CARD + 1)) {
-                                DayTimeline(day, old, state.removed, vm::removeFromToday, vm::undoRemove, vm::dismissRemoved, onChooseStop)
+                                DayTimeline(day, old, state.removed, vm::removeFromToday, vm::undoSkip, onChooseStop)
                             }
                         }
                     }
@@ -536,6 +541,23 @@ internal fun MainScreen(
             StatusStrip(sky, insets.calculateTopPadding(), scroll)
         }
     }
+}
+
+@Composable
+private fun undoCheckedAt(ends: List<Long>): Long {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var at by remember { mutableLongStateOf(ServerClock.now()) }
+    LaunchedEffect(ends, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            at = ServerClock.now()
+            while (true) {
+                val next = ends.filter { it > at }.minOrNull() ?: break
+                delay((next - at).coerceIn(50, 60_000))
+                at = ServerClock.now()
+            }
+        }
+    }
+    return at
 }
 
 @Composable

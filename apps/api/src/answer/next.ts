@@ -54,6 +54,7 @@ import {
   busGraph,
   dayState,
   endOfDayMs,
+  isUndoable,
   leaveOf,
   needsWatch,
   offStop,
@@ -61,6 +62,7 @@ import {
   retimeBoarding,
   tripEnd,
   tripRev,
+  undoEndsAt,
 } from './trip.ts';
 import { type At, type Lookups, RIDE_GRACE_MS, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
 import { SAME_BUS_MS, planOfLeave, sameBus } from './plan.ts';
@@ -99,7 +101,6 @@ export interface Rider {
 
 export const ON_CAMPUS_M = 500;
 export const LAST_BUS_WARN_MS = 45 * 60_000;
-export const UNDO_MS = 10 * 60_000;
 
 interface SearchOrigin {
   from: string | null;
@@ -492,9 +493,9 @@ export function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
 
 function undoOf(day: DayRecord | null, nowMs: number): TripView['undo'] {
   const recent = Object.entries(day?.trips ?? {})
-    .filter(([, r]) => r.kind === 'skipped' && !r.away && nowMs - r.at < UNDO_MS)
+    .filter(([, r]) => isUndoable(r) && nowMs < undoEndsAt(r))
     .sort(([, a], [, b]) => b.at - a.at)[0];
-  return recent ? { key: recent[0], label: recent[1].label ?? null } : null;
+  return recent ? { key: recent[0], label: recent[1].label ?? null, until: isoSeconds(undoEndsAt(recent[1])) } : null;
 }
 
 function rideStopArrivals(env: Env, ctx: ExecutionContext, deps: MeDeps, b: Plan, nowMs: number): Promise<StopArrivals | undefined> {

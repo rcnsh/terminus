@@ -221,6 +221,13 @@ struct CardAction: Decodable, Hashable, Sendable {
     let id: String
     let label: String
     let trip: String
+    var until: String? = nil
+
+    var ends: Date? { until.flatMap(parseISODate) }
+}
+
+extension NextAnswer {
+    func undoEnds(for trip: String) -> Date? { card?.actions.first { $0.id == "reset" && $0.trip == trip }?.ends }
 }
 
 struct Upcoming: Decodable, Sendable {
@@ -400,9 +407,9 @@ struct DayPlan: Decodable, Sendable {
         }
     }
 
-    static func row(_ key: String, on date: String?, in list: Data) -> Data? {
+    static func row(_ key: String, on date: String?, in list: Data, under part: String = "items") -> Data? {
         guard let day = try? JSONSerialization.jsonObject(with: list) as? [String: Any], day["date"] as? String == date,
-            let items = day["items"] as? [[String: Any]], let at = items.firstIndex(where: { $0["key"] as? String == key })
+            let items = day[part] as? [[String: Any]], let at = items.firstIndex(where: { $0["key"] as? String == key })
         else { return nil }
         var row = items[at]
         row["aheadOf"] = items[(at + 1)...].filter { $0["startsAt"] as? String == row["startsAt"] as? String }.compactMap {
@@ -465,14 +472,32 @@ struct DayPlan: Decodable, Sendable {
 
         var starts: Date? { parseISODate(startsAt) }
     }
+
+    struct Removed: Decodable, Sendable {
+        let item: Item
+        let until: Date
+
+        enum CodingKeys: String, CodingKey { case until }
+
+        init(from d: Decoder) throws {
+            let until = try d.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .until)
+            guard let until = parseISODate(until) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: d.codingPath, debugDescription: "until"))
+            }
+            (self.item, self.until) = (try Item(from: d), until)
+        }
+    }
+
     var items: [Item]
+    let removed: [Removed]
     let date: String?
 
-    enum CodingKeys: String, CodingKey { case items, date }
+    enum CodingKeys: String, CodingKey { case items, removed, date }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         items = c.lenientList(Item.self, forKey: .items) ?? []
+        removed = c.lenientList(Removed.self, forKey: .removed) ?? []
         date = c.string(.date)
     }
 }

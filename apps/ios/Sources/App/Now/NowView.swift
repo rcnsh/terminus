@@ -27,7 +27,7 @@ struct NowView: View {
 
     private var beside: Bool { width.panes && (hasDay || app.dayPane.isPlaceholder) }
 
-    private var hasDay: Bool { (app.day.map { !$0.items.isEmpty } ?? false) || app.removed != nil }
+    private var hasDay: Bool { (app.day.map { !$0.items.isEmpty } ?? false) || !app.removed.isEmpty }
 
     private var skyWidth: CGFloat { beside ? wideColumnWidth : columnWidth }
 
@@ -193,6 +193,10 @@ struct NowView: View {
                 await app.pull()
             }
             .background(Color.page)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                SkippedToast().animation(still ? Motion.calm : .snappy, value: app.skipped)
+                    .animation(still ? Motion.calm : .snappy, value: app.lostPress)
+            }
             .overlay(alignment: .top) {
                 Rectangle()
                     .fill(p.sky[0])
@@ -209,6 +213,7 @@ struct NowView: View {
             guard onScreen && scenePhase == .active else { return }
             await app.poll()
         }
+        .task(id: app.undoEnds) { await app.followUndoEnds() }
         .onChange(of: Spoken.announcement(app.answer)) { old, said in
             if old != nil { announce(said) }
         }

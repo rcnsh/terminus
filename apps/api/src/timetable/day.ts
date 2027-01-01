@@ -24,7 +24,7 @@ import { indexGraph } from '../answer/resolve.ts';
 import { type Dest, boardingChoice, planTiming, stateAt, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
-import { type DayRecord, type Plan, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
+import { type DayRecord, type Plan, isUndoable, leaveOf, offStop, sgtDate, undoEndsAt } from '../answer/trip.ts';
 import { type At, WAIT_EARLY_MS, lastSeenAt } from '../answer/phase.ts';
 import { boardingChanged, changedByMoreThan, judgeTrip } from '../answer/judge.ts';
 import { shortDigest } from '../http.ts';
@@ -68,11 +68,17 @@ export interface DayLesson extends DayEntry {
 
 export type DayItem = DayTrip | DayLesson;
 
+export interface DayRemoved extends DayEntry {
+  kind: 'class';
+  until: string;
+}
+
 export interface DayPlan {
   date: string;
   dayStart: string;
   dayEnd: string;
   items: DayItem[];
+  removed: DayRemoved[];
   note: string | null;
 }
 
@@ -258,8 +264,30 @@ export async function dayPlan(
     dayStart: at(startMin),
     dayEnd: at(Math.min(endMin, 1440)),
     items,
+    removed: removedRows(),
     note: items.length || classes.length ? null : restDetail(profile, nowMs, h12),
   };
+
+  function removedRows(): DayRemoved[] {
+    return classes.flatMap((c) => {
+      const key = classKey(c);
+      const r = day?.trips[key];
+      if (!r || !isUndoable(r) || nowMs >= undoEndsAt(r)) return [];
+      return {
+        kind: 'class',
+        key,
+        label: c.label,
+        title: c.label,
+        line: null,
+        status: 'later',
+        startsAt: at(c.arriveByMin),
+        endsAt: at(endOf(c)),
+        venue: c.venue || undefined,
+        removable: true,
+        until: isoSeconds(undoEndsAt(r)),
+      };
+    });
+  }
 
   function lessonRow(u: Unresolved): DayLesson {
     const { startMin, endMin } = unplacedTimes(u);

@@ -23,18 +23,21 @@ import {
   wasPairedHere,
 } from './dom.js';
 import { keepChoice, keepLink, stepTo } from './choice.js';
-import { Card, Message, Report } from './preview.js';
+import { Card, Message, Report, signal, undoEnds } from './preview.js';
 import {
   Toast,
   campusRefused,
+  endToast,
   loadCampus,
   loadProfile,
   profile,
+  sayRemoved,
   saves,
   settleProfile,
   startDraft,
   startProfile,
   toast,
+  toastText,
   walkSpeed,
 } from './profile.js';
 import { PairWithCode, whoIsHere } from './join.js';
@@ -335,15 +338,27 @@ async function loadLatest() {
   }
 }
 
-async function showPressed(pressed) {
+let presses = 0;
+let removed = null;
+async function showPressed(pressed, action) {
   const asked = stamp();
+  const label = latest.get().a?.dest?.label;
+  const mine = ++presses;
+  if (removed && toastText.get() === removed) endToast();
   const a = await pressed.catch((err) => {
     if (err.replied) return null;
     throw err;
   });
   if (!a) return loadLatest();
   if (showSaved(a, asked)) choice.heard(a, asked);
+  const until = action?.id === 'skipped' && mine === presses && undoEnds(a);
+  if (until) removed = sayRemoved(label, Date.parse(until), () => putBack(action.trip));
 }
+
+const putBack = (trip) =>
+  showPressed(signal({ kind: 'reset', trip }), { id: 'reset', trip }).catch((err) => {
+    if (!err.isOtherAccount) toast(err.message, { error: true });
+  });
 
 export function Preview() {
   const { a, failed } = useStore(latest);

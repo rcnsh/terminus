@@ -142,6 +142,102 @@ test('"Not going" drops the class for today on every device, and can be undone',
   assert.equal(back.dest.label, 'GEA1000 @ UTown');
 });
 
+const undoOn = (a) => a.card.actions.find((x) => x.id === 'reset');
+const isoAt = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
+const dayOf = async (t, token = t.phone) => (await t.call('/api/me/day', { token })).json();
+const keysOf = (rows) => rows.map((x) => x.key);
+
+test('the card and Today say when an undo ends, on every device, and stop offering it then', async () => {
+  const t = await setup();
+  const until = isoAt(FROZEN_NOW + 10 * 60_000);
+  const skipped = await (await t.signal(t.phone, { kind: 'skipped', trip: FIRST })).json();
+  assert.equal(undoOn(skipped).until, until);
+  assert.ok(
+    skipped.card.actions.every((x) => (x.id === 'reset') === 'until' in x),
+    'no other button ends',
+  );
+  const { items, removed } = await dayOf(t, t.mac);
+  assert.deepEqual(keysOf(items), [SECOND]);
+  assert.deepEqual(
+    removed.map((x) => [x.key, x.label, x.startsAt, x.until]),
+    [[FIRST, 'GEA1000 @ UTown', '2026-08-27T02:00:00Z', until]],
+  );
+  t.clock(FROZEN_NOW + 10 * 60_000 - 1);
+  assert.equal(undoOn(await t.next(t.mac)).until, until, 'a later request does not move it');
+  assert.deepEqual(keysOf((await dayOf(t)).removed), [FIRST]);
+  t.clock(FROZEN_NOW + 10 * 60_000);
+  assert.equal(undoOn(await t.next(t.mac)), undefined);
+  assert.deepEqual((await dayOf(t)).removed, []);
+});
+
+test('an undo sent in time still counts if it lands just after, and a later one says what happened and changes nothing', async () => {
+  const t = await setup();
+  const end = FROZEN_NOW + 10 * 60_000;
+  await t.signal(t.phone, { kind: 'skipped', trip: FIRST });
+  t.clock(end + 29_999);
+  assert.equal((await t.signal(t.phone, { kind: 'reset', trip: FIRST })).status, 200);
+  assert.deepEqual(keysOf((await dayOf(t)).items), [FIRST, SECOND]);
+
+  t.clock(FROZEN_NOW);
+  await t.signal(t.phone, { kind: 'skipped', trip: FIRST });
+  t.clock(end + 30_000);
+  const late = await t.signal(t.phone, { kind: 'reset', trip: FIRST });
+  assert.deepEqual([late.status, await late.json()], [409, { error: 'Too late to undo. GEA1000 is still removed from today.' }]);
+  const zh = await t.call('/api/me/signal?lang=zh', { method: 'POST', token: t.phone, body: { kind: 'reset', trip: FIRST } });
+  assert.equal((await zh.json()).error, '撤销时间已过，今天的行程里仍没有 GEA1000。');
+  assert.deepEqual(keysOf((await dayOf(t)).items), [SECOND]);
+});
+
+test('an undo ends at midnight, with the day it was for', async () => {
+  const late = 23 * 60 + 58;
+  const t = await setup({ home: { stops: ['PGP'] }, manual: [{ ...cls(late, 'UTOWN', 'Supper'), endMin: 1439 }] });
+  const midnight = endOfDayMs(FROZEN_NOW);
+  t.clock(midnight - 5 * 60_000);
+  const key = `${THU}:${late}:UTOWN`;
+  const a = await (await t.signal(t.phone, { kind: 'skipped', trip: key })).json();
+  assert.equal(undoOn(a).until, isoAt(midnight));
+  assert.equal((await dayOf(t)).removed[0].until, isoAt(midnight));
+  t.clock(midnight);
+  assert.equal(undoOn(await t.next(t.phone)), undefined);
+  assert.deepEqual((await dayOf(t)).removed, []);
+  assert.equal((await t.signal(t.phone, { kind: 'reset', trip: key })).status, 400);
+});
+
+test('two skips: the card offers the latest, Today both, and each undo restores only its own', async () => {
+  const t = await setup();
+  await t.signal(t.phone, { kind: 'skipped', trip: SECOND });
+  t.clock(FROZEN_NOW + 60_000);
+  const a = await (await t.signal(t.phone, { kind: 'skipped', trip: FIRST })).json();
+  assert.equal(undoOn(a).trip, FIRST);
+  const both = await dayOf(t);
+  assert.deepEqual([keysOf(both.items), keysOf(both.removed)], [[], [FIRST, SECOND]]);
+  const b = await (await t.signal(t.mac, { kind: 'reset', trip: FIRST })).json();
+  assert.equal(undoOn(b).trip, SECOND);
+  const one = await dayOf(t);
+  assert.deepEqual([keysOf(one.items), keysOf(one.removed)], [[FIRST], [SECOND]]);
+});
+
+test('a second undo, from any device, touches nothing said since', async () => {
+  const t = await setup();
+  const trip = { kind: 'reset', trip: FIRST };
+  await t.signal(t.phone, { kind: 'skipped', trip: FIRST });
+  assert.equal((await t.signal(t.phone, trip)).status, 200);
+  const again = await t.signal(t.mac, trip);
+  assert.equal(again.status, 200);
+  assert.deepEqual(keysOf((await dayOf(t)).items), [FIRST, SECOND]);
+  assert.deepEqual(Object.keys((await loadDay(t.env, userOf(t.env), FROZEN_NOW)).trips), []);
+
+  await saveArrived(t);
+  assert.equal((await t.signal(t.mac, trip)).status, 200);
+  assert.equal((await loadDay(t.env, userOf(t.env), FROZEN_NOW)).trips[FIRST]?.kind, 'arrived', 'still arrived');
+
+  const off = await setup();
+  await off.signal(off.phone, { kind: 'away' });
+  assert.deepEqual((await dayOf(off)).removed, [], 'Back on campus is the undo for a whole day');
+  assert.equal((await off.signal(off.mac, trip)).status, 200);
+  assert.deepEqual(keysOf((await dayOf(off)).items), [], 'still not on campus');
+});
+
 test('"Not going" is undone after its class has gone from the timetable, and only what was said is', async () => {
   const { call, cookie, phone, next, signal } = await setup();
   assert.equal((await signal(phone, { kind: 'skipped', trip: FIRST })).status, 200);
@@ -848,6 +944,7 @@ test('/api/me/day: removing and restoring a class never inserts a return', async
     (await list()).map((i) => i.removable),
     [true, true],
   );
+  t.clock(FROZEN_NOW + 85 * 60_000);
   await t.signal(t.phone, { kind: 'skipped', trip: SECOND });
   assert.deepEqual(
     (await list()).map((i) => i.key),

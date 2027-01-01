@@ -3,16 +3,19 @@ import Testing
 
 @testable import Terminus
 
-private func list(_ keys: String, on date: String = "2026-08-27") throws -> DayPlan {
+private func list(_ keys: String, removed: String = "", on date: String = "2026-08-27") throws -> DayPlan {
     let hours: [Character: Int] = ["a": 1, "b": 2, "c": 3, "d": 4]
-    let items = try keys.map { key in
+    func row(_ key: Character, _ more: String = "") throws -> String {
         let hour = try #require(hours[key])
         return """
             {"kind":"class","key":"\(key)","label":"\(key)","title":"\(key)","status":"later",
-            "startsAt":"\(date)T0\(hour):00:00Z","removable":true}
+            "startsAt":"\(date)T0\(hour):00:00Z","removable":true\(more)}
             """
     }
-    return try JSONDecoder().decode(DayPlan.self, from: Data(#"{"date":"\#(date)","items":[\#(items.joined(separator: ","))]}"#.utf8))
+    let items = try keys.map { try row($0) }.joined(separator: ",")
+    let gone = try removed.map { try row($0, #","until":"2026-08-27T09:00:00Z""#) }.joined(separator: ",")
+    return try JSONDecoder().decode(
+        DayPlan.self, from: Data(#"{"date":"\#(date)","items":[\#(items)],"removed":[\#(gone)]}"#.utf8))
 }
 
 private let today = "2026-08-27"
@@ -32,7 +35,7 @@ extension TodayState {
     }
 
     fileprivate mutating func undo() throws -> Undo {
-        let undo = undoRemoval()
+        let undo = undoRemoval("b")
         return try #require(undo)
     }
 
@@ -66,7 +69,7 @@ extension TodayState {
         guard start != .listed else { return [.remove, .undo, .remove, .undo] }
         try removeForGood("b")
         guard start == .putBackAfterASkip else {
-            show(try list("ac"), asked: ask())
+            show(try list("ac", removed: "b"), asked: ask())
             return [.undo, .remove, .undo]
         }
         skipDay(on: today, press: press())
@@ -107,7 +110,7 @@ struct TodayStateTests {
         state.show(try list("abc"), asked: late)
         #expect(state.shown == "ac")
         if !takenFirst { state.removalTaken(removal) }
-        #expect(state.shown == "ac" && state.removed?.item.key == "b" && state.removed?.failed == false)
+        #expect(state.shown == "ac" && state.removed.map(\.id) == ["b"])
         state.show(try list("abc"), asked: state.ask())
         #expect(state.shown == "abc", "put back on another device since")
     }
@@ -127,7 +130,7 @@ struct TodayStateTests {
             case 1: state.undoTaken(undo)
             default: state.removalTaken(second)
             }
-            #expect(state.shown == "ac" && state.removed?.failed == false)
+            #expect(state.shown == "ac" && state.removed.map(\.id) == ["b"])
         }
     }
 
@@ -135,10 +138,9 @@ struct TodayStateTests {
         var state = try opened()
         let removal = try state.remove("b")
         let failed = try state.fail(removal)
-        #expect(state.shown == "abc" && failed.isShown && !failed.wasPutBack && state.removed == nil)
-        state.sayFailed(removal)
-        let undo = state.undoRemoval()
-        #expect(state.removed?.failed == true && undo == nil)
+        #expect(state.shown == "abc" && failed.isShown && !failed.wasPutBack && state.removed.isEmpty)
+        let undo = state.undoRemoval("b")
+        #expect(undo == nil)
     }
 
     @Test func aRemovalThatFailsAfterItsUndoWasPutBackByHand() throws {
@@ -154,14 +156,14 @@ struct TodayStateTests {
     @Test func anUnansweredUndoGivesWayToANewerListUntilItIsTaken() throws {
         var state = try opened()
         try state.removeForGood("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         let undo = try state.undo()
         #expect(state.shown == "abc" && state.undoing == ["b"])
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         #expect(state.shown == "ac")
         state.undoTaken(undo)
         #expect(state.shown == "abc" && state.undoing.isEmpty)
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         #expect(state.shown == "ac", "a list asked for after the answer decides")
     }
 
@@ -227,7 +229,7 @@ struct TodayStateTests {
         state.start(with: try list(""))
         state.unskipDay(kept: try list("cd", on: "2026-08-28"))
         #expect(state.shown == "", "another day's")
-        state.unskipDay(kept: try list("ac"))
+        state.unskipDay(kept: try list("ac", removed: "b"))
         #expect(state.shown == "ac")
     }
 
@@ -239,6 +241,20 @@ struct TodayStateTests {
         #expect(state.shown == "abc")
         let failed = try state.fail(removal)
         #expect(!failed.isShown && state.shown == "abc")
+    }
+
+    @Test func theListsOwnRemovalsCanBeUndoneOneAtATime() throws {
+        var state = try opened()
+        state.show(try list("c", removed: "ab"), asked: state.ask())
+        #expect(state.removed.map(\.id) == ["a", "b"])
+        let undo = try state.undo()
+        #expect(state.shown == "bc" && state.removed.map(\.id) == ["a"])
+        let isSaid = state.undoFailed(undo)
+        #expect(isSaid && state.shown == "c" && state.removed.map(\.id) == ["a", "b"])
+        let second = try state.undo()
+        state.undoTaken(second)
+        state.show(try list("bc", removed: "a"), asked: state.ask())
+        #expect(state.shown == "bc" && state.removed.map(\.id) == ["a"])
     }
 
     @Test func onlyTheNewestListIsTaken() throws {
@@ -254,7 +270,7 @@ struct TodayStateTests {
         let before = state.takesList(asked: list)
         state.forgetAccount()
         let failed = state.removalFailed(removal)
-        #expect(state.day == nil && state.removed == nil && failed == nil)
+        #expect(state.day == nil && state.removed.isEmpty && failed == nil)
         let after = state.takesList(asked: list)
         #expect(before && !after)
         let (nextList, nextPress) = (state.ask(), state.press())
@@ -282,7 +298,7 @@ struct TodayStateTests {
     @Test func aFailedRemovalDoesNotKeepARowOnlyItsUndoneUndoShowed() throws {
         var state = try opened()
         try state.removeForGood("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         let first = try state.undo()
         let removal = try state.remove("b")
         let second = try state.undo()
@@ -329,7 +345,7 @@ struct TodayStateTests {
         let notGoing = state.press()
         let removal = try state.remove("b")
         state.leaveOut("b", on: today, press: notGoing)
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         _ = state.removalFailed(removal)
         #expect(state.shown == "ac")
     }
@@ -337,20 +353,20 @@ struct TodayStateTests {
     @Test(arguments: [true, false]) func theCardsUndoPutsAClassBackWhereItWas(theListLostIt: Bool) throws {
         var state = try opened()
         try state.removeForGood("b")
-        if theListLostIt { state.show(try list("ac"), asked: state.ask()) }
+        if theListLostIt { state.show(try list("ac", removed: "b"), asked: state.ask()) }
         let late = state.ask()
         state.putBack("b", on: today, press: state.press())
         #expect(state.shown == "abc" && state.keptMark("b", on: today) == .back(untilList: late + 1, outlivesSkip: true))
-        state.show(try list("ac"), asked: late)
+        state.show(try list("ac", removed: "b"), asked: late)
         #expect(state.shown == "abc", "asked for before the Undo was taken")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         #expect(state.shown == "ac", "removed on another device since")
     }
 
     @Test func theCardsUndoPutsBackAClassWhoseRemovalFailedBeforeNotGoing() throws {
         var state = try opened()
         let removal = try state.remove("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         _ = state.removalFailed(removal)
         state.leaveOut("b", on: today, press: state.press())
         #expect(state.shown == "ac")
@@ -367,7 +383,7 @@ struct TodayStateTests {
         #expect(state.shown == "ac")
         state.show(try list("abc"), asked: late)
         #expect(state.shown == "abc")
-        state.show(try list("ac"), asked: late)
+        state.show(try list("ac", removed: "b"), asked: late)
         #expect(state.shown == "ac", "never held")
     }
 
@@ -442,7 +458,7 @@ struct TodayStateTests {
 
     @Test func theCardsUndoTakesARowOnlyTheKeptListHas() throws {
         var state = TodayState(unansweredUndo: .givesWayToNewerLists)
-        state.start(with: try list("ac"))
+        state.start(with: try list("ac", removed: "b"))
         state.takeRow(of: "b", from: try list("abc"))
         #expect(state.shown == "ac", "not put back")
         state.putBack("b", on: today, press: state.press())
@@ -450,7 +466,7 @@ struct TodayStateTests {
         #expect(state.shown == "ac", "another day's")
         state.takeRow(of: "b", from: try list("abc"))
         #expect(state.shown == "abc")
-        state.show(try list("ac"), asked: state.listsAsked)
+        state.show(try list("ac", removed: "b"), asked: state.listsAsked)
         #expect(state.shown == "abc", "asked for before the Undo was taken")
     }
 }

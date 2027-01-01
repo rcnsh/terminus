@@ -3,16 +3,19 @@ import Testing
 
 @testable import Terminus
 
-private func list(_ keys: String, on date: String = "2026-08-27") throws -> DayPlan {
+private func list(_ keys: String, removed: String = "", on date: String = "2026-08-27") throws -> DayPlan {
     let hours: [Character: Int] = ["a": 1, "b": 2, "c": 3, "d": 4]
-    let items = try keys.map { key in
+    func row(_ key: Character, _ more: String = "") throws -> String {
         let hour = try #require(hours[key])
         return """
             {"kind":"class","key":"\(key)","label":"\(key)","title":"\(key)","status":"later",
-            "startsAt":"\(date)T0\(hour):00:00Z","removable":true}
+            "startsAt":"\(date)T0\(hour):00:00Z","removable":true\(more)}
             """
     }
-    return try JSONDecoder().decode(DayPlan.self, from: Data(#"{"date":"\#(date)","items":[\#(items.joined(separator: ","))]}"#.utf8))
+    let items = try keys.map { try row($0) }.joined(separator: ",")
+    let gone = try removed.map { try row($0, #","until":"2026-08-27T09:00:00Z""#) }.joined(separator: ",")
+    return try JSONDecoder().decode(
+        DayPlan.self, from: Data(#"{"date":"\#(date)","items":[\#(items)],"removed":[\#(gone)]}"#.utf8))
 }
 
 private let today = "2026-08-27"
@@ -31,8 +34,8 @@ extension TodayState {
         return try #require(removal)
     }
 
-    fileprivate mutating func undo() throws -> Undo {
-        let undo = undoRemoval()
+    fileprivate mutating func undo(_ key: String = "b") throws -> Undo {
+        let undo = undoRemoval(key)
         return try #require(undo)
     }
 
@@ -66,7 +69,7 @@ extension TodayState {
         guard start != .listed else { return [.remove, .undo, .remove, .undo] }
         try removeForGood("b")
         guard start == .putBackAfterASkip else {
-            show(try list("ac"), asked: ask())
+            show(try list("ac", removed: "b"), asked: ask())
             return [.undo, .remove, .undo]
         }
         skipDay(on: today, press: press())
@@ -126,23 +129,23 @@ extension TodayState {
     @Test(arguments: [true, false]) func anUnansweredUndoStandsThroughANewerList(taken: Bool) throws {
         var state = try opened()
         try state.removeForGood("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         let undo = try state.undo()
         state.show(try list("acd"), asked: state.ask())
         #expect(state.shown == "abcd")
         if taken { state.undoTaken(undo) } else { _ = state.undoFailed(undo) }
         #expect(state.shown == (taken ? "abcd" : "acd"))
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         #expect(state.shown == "ac", "a list asked for after the answer decides")
     }
 
     @Test func anUndoThatFailsTakesOutItsOwnClassAlone() throws {
         var state = try opened()
         try state.removeForGood("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         let first = try state.undo()
         _ = try state.remove("c")
-        _ = try state.undo()
+        _ = try state.undo("c")
         #expect(state.shown == "abc")
         _ = state.undoFailed(first)
         #expect(state.shown == "ac")
@@ -164,7 +167,7 @@ extension TodayState {
     @Test(arguments: [true, false]) func aSkipPressedAfterAnUndoTakesItsClassToo(undoTakenFirst: Bool) throws {
         var state = try opened()
         try state.removeForGood("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         let undo = try state.undo()
         let skip = state.press()
         if undoTakenFirst { state.undoTaken(undo) }
@@ -229,7 +232,7 @@ extension TodayState {
     @Test func aFailedRemovalDoesNotKeepARowOnlyItsUndoneUndoShowed() throws {
         var state = try opened()
         try state.removeForGood("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         let first = try state.undo()
         let removal = try state.remove("b")
         let second = try state.undo()
@@ -276,7 +279,7 @@ extension TodayState {
         let notGoing = state.press()
         let removal = try state.remove("b")
         state.leaveOut("b", on: today, press: notGoing)
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         _ = state.removalFailed(removal)
         #expect(state.shown == "ac")
     }
@@ -284,20 +287,20 @@ extension TodayState {
     @Test(arguments: [true, false]) func theCardsUndoPutsAClassBackWhereItWas(theListLostIt: Bool) throws {
         var state = try opened()
         try state.removeForGood("b")
-        if theListLostIt { state.show(try list("ac"), asked: state.ask()) }
+        if theListLostIt { state.show(try list("ac", removed: "b"), asked: state.ask()) }
         let late = state.ask()
         state.putBack("b", on: today, press: state.press())
         #expect(state.shown == "abc" && state.keptMark("b", on: today) == .back(untilList: late + 1, outlivesSkip: true))
-        state.show(try list("ac"), asked: late)
+        state.show(try list("ac", removed: "b"), asked: late)
         #expect(state.shown == "abc", "asked for before the Undo was taken")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         #expect(state.shown == "ac", "removed on another device since")
     }
 
     @Test func theCardsUndoPutsBackAClassWhoseRemovalFailedBeforeNotGoing() throws {
         var state = try opened()
         let removal = try state.remove("b")
-        state.show(try list("ac"), asked: state.ask())
+        state.show(try list("ac", removed: "b"), asked: state.ask())
         _ = state.removalFailed(removal)
         state.leaveOut("b", on: today, press: state.press())
         #expect(state.shown == "ac")
@@ -314,7 +317,7 @@ extension TodayState {
         #expect(state.shown == "ac")
         state.show(try list("abc"), asked: late)
         #expect(state.shown == "abc")
-        state.show(try list("ac"), asked: late)
+        state.show(try list("ac", removed: "b"), asked: late)
         #expect(state.shown == "ac", "never held")
     }
 

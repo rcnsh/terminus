@@ -1,6 +1,7 @@
 package sh.rcn.terminus.ui
 
 import java.io.File
+import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
 import sh.rcn.terminus.DayItem
@@ -21,6 +22,9 @@ import sh.rcn.terminus.taken
 internal class Phone(list: DayPlan = whole) {
     val prefs = FakePrefs().apply { keepDay(json(list), numberNextDay(), 1_000, "en") }
     var state = UiState(day = prefs.keptDay())
+        private set
+
+    var said = false
         private set
 
     val shown
@@ -46,8 +50,7 @@ internal class Phone(list: DayPlan = whole) {
 
     fun remove(item: DayItem) = state.toRemove(item) { prefs.press(it, item.key, off = true) }!!.also { state = state.removing(it) }
 
-    fun undo(): Press {
-        val note = state.removed!!
+    fun undo(note: TodayNote = state.removed.maxBy { n -> state.presses.lastOrNull { it.item.key == n.item.key }?.place ?: 0 }): Press {
         return state
             .toUndo(note) { prefs.press(it, note.item.key, off = false, countsAtOnce = true) }!!
             .also {
@@ -66,9 +69,9 @@ internal class Phone(list: DayPlan = whole) {
     fun fails(press: Press): Int {
         val newest = prefs.isNewest(press.place)
         prefs.failed(press.place)
-        state = state.failed(press, newest)
+        state = state.failed(press)
         show()
-        return ask()
+        return ask().also { said = newest }
     }
 
     fun onTheCard(key: String, off: Boolean) = prefs.press(whole.date, key, off)
@@ -118,7 +121,18 @@ internal class Phone(list: DayPlan = whole) {
                         .put("label", item.label)
                         .put("status", item.status)
                 }
-            return JSONObject(raw.toString()).put("items", JSONArray(listed)).put("date", list.date)
+            return JSONObject(raw.toString())
+                .put("items", JSONArray(listed))
+                .put("date", list.date)
+                .put(
+                    "removed",
+                    JSONArray(
+                        list.removed.map { gone ->
+                            JSONObject(rows.first { it.getString("key") == gone.item.key }.toString())
+                                .put("until", Instant.ofEpochMilli(minOf(gone.untilMs, 4_000_000_000_000)).toString())
+                        }
+                    ),
+                )
         }
     }
 }

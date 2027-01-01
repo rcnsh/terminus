@@ -82,7 +82,10 @@ private fun SharedPreferences.listedRow(date: String, key: String): JSONObject? 
 
 private fun List<DayItem>.withRow(kept: JSONObject): List<DayItem> {
     val row = DayPlan.parse(JSONObject().put("items", JSONArray().put(kept))).items.firstOrNull() ?: return this
-    val ahead = kept.optJSONArray("aheadOf")?.let { keys -> (0 until keys.length()).map(keys::optString) }.orEmpty()
+    return withRow(row, kept.optJSONArray("aheadOf")?.let { keys -> (0 until keys.length()).map(keys::optString) }.orEmpty())
+}
+
+private fun List<DayItem>.withRow(row: DayItem, ahead: List<String> = emptyList()): List<DayItem> {
     val at = indexOfFirst { it.startsAtMs > row.startsAtMs || it.key in ahead }.takeIf { it >= 0 } ?: size
     return take(at) + row + drop(at)
 }
@@ -100,7 +103,13 @@ private fun SharedPreferences.withUndone(day: DayPlan): DayPlan {
     }
     if (undone.isEmpty()) return day
     val rows = takenRows("${day.date}")
-    return day.copy(items = undone.mapNotNull { rows.optJSONObject(it.key) }.fold(day.items) { items, row -> items.withRow(row) })
+    val removed = day.removed.associate { it.item.key to it.item }
+    val items =
+        undone.fold(day.items) { items, back ->
+            rows.optJSONObject(back.key)?.let { items.withRow(it) } ?: removed[back.key]?.let { items.withRow(it) } ?: items
+        }
+    val keys = undone.map { it.key }.toSet()
+    return day.copy(items = items, removed = day.removed.filterNot { it.item.key in keys })
 }
 
 private fun SharedPreferences.withoutTakenOff(day: DayPlan): DayPlan {

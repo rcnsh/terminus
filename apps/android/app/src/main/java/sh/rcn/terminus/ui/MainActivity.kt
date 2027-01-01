@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -603,6 +605,8 @@ private fun Tabs(
         account.saveNoteShown(note)
     }
     LostChoiceNotice(vm, snackbars)
+    SkipNotices(vm, snackbars, onNow = tab == Tab.Now)
+    var noticeHeight by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.pairError) {
         val said = state.pairError ?: return@LaunchedEffect
         snackbars.showSnackbar(Notice(said, duration = SnackbarDuration.Long, error = true))
@@ -614,7 +618,7 @@ private fun Tabs(
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        snackbarHost = { SnackbarHost(snackbars) { NoticeBar(it) } },
+        snackbarHost = { SnackbarHost(snackbars, Modifier.onSizeChanged { noticeHeight = it.height }) { NoticeBar(it) } },
         bottomBar = {
             if (!rail)
                 NavigationBar(
@@ -754,6 +758,7 @@ private fun Tabs(
                                                 acct.profile,
                                                 nowAgain,
                                                 insets = inner,
+                                                noticeHeight = noticeHeight,
                                                 onChooseStop = account::chooseStop,
                                             )
                                         }

@@ -115,7 +115,7 @@ function shownAs(answer, name, how) {
 export function notices(toastText) {
   const said = [];
   toastText.set(null);
-  const stop = toastText.subscribe((now) => now && said.push(now.text));
+  const stop = toastText.subscribe((now) => now?.error && said.push(now.text));
   const kindOf = (text) => (text.startsWith("Couldn't change buses.") ? 'failed' : text.startsWith('That bus has gone') ? 'refused' : text);
   const isOutside = (text) => !/ is selected\.$|^Not confirmed yet/.test(text);
   return { stop, told: () => said.splice(0).filter(isOutside).map(kindOf) };

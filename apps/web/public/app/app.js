@@ -5,7 +5,6 @@ import {
   MARK,
   Rich,
   Skeleton,
-  announce,
   focusSoon,
   html,
   render,
@@ -64,7 +63,7 @@ import {
   whileOn,
 } from '/account/active-account.js';
 import { keepChoice, keepLink, stepTo } from '/account/choice.js';
-import { Busy, Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, useRedrawAt } from '/account/preview.js';
+import { Busy, Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, undoEnds, useRedrawAt } from '/account/preview.js';
 import { isStale, midnightAfter } from '/account/freshness.js';
 import { JourneySkeleton, named } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
@@ -72,12 +71,14 @@ import {
   Toast,
   campus,
   campusRefused,
+  endToast,
   lists,
   loadCampus,
   loadProfile,
   profile,
   reloadProfile,
   sayLate,
+  sayRemoved,
   saves,
   toast,
   toastText,
@@ -96,15 +97,15 @@ import {
   isOurs,
   isStillLost,
   keepPressed,
-  knownRows,
   markNow,
-  press,
   pressed,
   pressFor,
   readPressed,
   settle,
   stamp,
+  takenOff,
   today,
+  withTakenOff,
 } from '/app/pressed.js';
 import { PIN } from '/app/board.js';
 import { MapWait, drawnOrFailed, giveFocus, mapAhead, noteFocus, preloadMap } from '/app/map-files.js';
@@ -210,7 +211,6 @@ const choice = keepChoice({
 const picks = { ...choice, link: wire.link };
 const refresh = () => current.refresh();
 let hasFreshCard = false;
-const undo = store(null);
 const searching = store(false);
 const NO_ENDS = { from: null, arriveBy: null };
 const draft = store(NO_ENDS);
@@ -674,17 +674,40 @@ const planToday = () => (day.get()?.date === today() ? day.get() : null);
 const isShown = (key) => Boolean(asShown(planToday())?.items.some((x) => x.key === key));
 
 let lost = null;
-function sayLost(one) {
-  toast(one.isBack ? NOT_PUT_BACK() : NOT_REMOVED(), { error: true });
+function sayLost(one, why = null) {
+  toast(why ?? (one.isBack ? NOT_PUT_BACK() : NOT_REMOVED()), { error: true });
   lost = { one, said: toastText.get() };
 }
 function unsayLost() {
   if (lost && toastText.get() === lost.said) toastText.set(null);
   lost = null;
 }
+
+let newestSkip = null;
+let removed = null;
+function sayTaken(one, label, until, seen) {
+  if (one !== newestSkip || tab.get() !== 'now' || one.date !== today() || isShown(one.keys[0])) return;
+  if (until && Date.parse(until) <= serverNow()) return;
+  const now = toastText.get();
+  if (now?.error && now !== seen) {
+    const stop = toastText.subscribe((next) => {
+      if (next) return;
+      stop();
+      sayTaken(one, label, until, seen);
+    });
+    return;
+  }
+  const isLost = [null, document.body].includes(document.activeElement);
+  removed = { one, said: sayRemoved(label, until && Date.parse(until), () => putBack(one.keys[0], one.date)) };
+  if (isLost) focusSoon(() => document.querySelector('.toast.show .toast-action'), { preventScroll: true });
+}
+function unsayTaken() {
+  if (removed && toastText.get() === removed.said) endToast();
+  removed = null;
+}
+tab.subscribe((now) => now !== 'now' && unsayTaken());
 function dropUntrue() {
-  const bar = undo.get();
-  if (bar && (bar.date !== today() || isShown(bar.it.key) === Boolean(bar.undo))) undo.set(null);
+  if (removed && (removed.one.date !== today() || isShown(removed.one.keys[0]))) unsayTaken();
   if (!lost || (lost.one.date === today() && isLost(lost.one, planToday()))) return;
   unsayLost();
 }
@@ -773,7 +796,7 @@ const shownAccountLeft = (_, isNews = false) => {
 
 onAccountDropped(() => {
   forgetPressed();
-  undo.set(null);
+  unsayTaken();
   dropUntrue();
   closeSearch();
   choice.dropped();
@@ -807,7 +830,7 @@ async function outcomeOf(asked, one = null) {
     sayLate(account, () => sayLost(one));
     return 'gone';
   }
-  if (one) settle(one, isTaken || isOver);
+  if (one) settle(one, isTaken || isOver, undoEnds(a) && Date.parse(undoEnds(a)));
   if (a && !isAdjusted(to) && current.took(to, { data: a, from, owner: accountNamed() })) {
     wire.fresh();
     choiceHeard(to, a, from);
@@ -822,14 +845,23 @@ const NOT_REMOVED = () => t("Couldn't remove that. Check your connection.");
 const NOT_PUT_BACK = () => t("Couldn't put that back. Check your connection.");
 
 async function answered(asked, action = null) {
-  const one = action && pressFor(action, day.get(), card.get().a);
+  const [shown, seen] = [card.get().a, toastText.get()];
+  const one = action && pressFor(action, day.get(), shown);
+  if (action?.id === 'skipped') newestSkip = one;
   if (one) dropUntrue();
   const outcome = await outcomeOf(asked, one);
   if (outcome === 'stranger') return;
   if (!one && outcome === 'failed') return asked;
-  if (outcome === 'failed') sayLost(one);
+  if (outcome === 'failed') sayLost(one, await refusal(asked));
+  if (outcome === 'taken' && action?.id === 'skipped')
+    sayTaken(one, one.rows[0]?.label ?? shown?.dest?.label, undoEnds(await asked.catch(() => null)), seen);
   if (one || outcome === 'taken') refresh();
 }
+const refusal = (asked) =>
+  asked.then(
+    () => null,
+    (err) => (err.status === 409 ? err.message : null),
+  );
 
 let choiceFor = PLAN;
 const choiceHeard = (dest, a, asked) => isSameDest(dest, choiceFor) && choice.heard(a, asked);
@@ -844,55 +876,26 @@ async function sendChoice(one) {
   return isDrawn ? data : null;
 }
 
-const UNDO_MS = 20_000;
-let undoTimer = null;
-function showUndo(value) {
-  undo.set(value);
-  holdUndo(false);
-  announce(value.text, { again: true });
-}
-function holdUndo(held) {
-  clearTimeout(undoTimer);
-  if (!held && undo.get()) undoTimer = setTimeout(() => undo.set(null), UNDO_MS);
-}
-const focusUndo = (key) =>
-  focusSoon(
-    () =>
-      document.querySelector(`.today-item.removed[data-key="${CSS.escape(key)}"] .undo-today`) ??
-      document.querySelector(`.today-item.removed[data-key="${CSS.escape(key)}"]`),
-  );
+const inToday = (key, button) => document.querySelector(`.today-item[data-key="${CSS.escape(key)}"] ${button}`);
+const focusToday = (find, options) => focusSoon(() => find() ?? document.getElementById('today-title'), options);
 
-async function removeFromToday(it) {
-  const { items, date } = asShown(day.get());
-  if (date !== today()) return refresh();
-  const at = items.findIndex((x) => x.key === it.key);
-  const row = { it, at, before: items[at + 1]?.key ?? null, date };
-  const trip = { rows: [it], order: knownRows(day.get()).map((x) => x.key), date };
-  const removal = press(trip);
-  dropUntrue();
-  focusUndo(it.key);
-  const name = it.kind === 'home' ? t('The trip home') : it.label.split(' @ ')[0];
-  const putBack = async () => {
-    undo.set(null);
-    if (date !== today()) return refresh();
-    const back = press({ ...trip, isBack: true });
-    dropUntrue();
-    focusSoon(() => document.querySelector(`.remove-today[data-key="${CSS.escape(it.key)}"]`) ?? document.getElementById('today-title'));
-    const outcome = await outcomeOf(signal({ kind: 'reset', trip: it.key }), back);
-    if (outcome === 'failed') {
-      showUndo({ ...row, text: NOT_PUT_BACK(), undo: putBack });
-      focusUndo(it.key);
-    }
-    if (outcome !== 'stranger') refresh();
-  };
-  showUndo({ ...row, text: t('{0} removed from today', name), undo: putBack });
-  const outcome = await outcomeOf(signal({ kind: 'skipped', trip: it.key }), removal);
-  if (outcome === 'failed') {
-    const lost = document.activeElement?.closest?.('.today-item.removed');
-    showUndo({ ...row, before: it.key, text: NOT_REMOVED() });
-    if (lost) focusUndo(it.key);
+async function removeFromToday({ key }) {
+  if (day.get()?.date !== today()) return refresh();
+  const asked = answered(signal({ kind: 'skipped', trip: key }), { id: 'skipped', trip: key });
+  focusSoon(() => inToday(key, '.undo-today'));
+  await asked;
+}
+
+async function putBack(key, date) {
+  if (date !== today()) {
+    pressed.set((list) => [...list]);
+    return refresh();
   }
-  if (outcome !== 'stranger') refresh();
+  if (isShown(key)) return;
+  const isInToday = document.activeElement?.matches('.undo-today');
+  const asked = answered(signal({ kind: 'reset', trip: key }), { id: 'reset', trip: key });
+  focusToday(() => inToday(key, '.remove-today'), { preventScroll: !isInToday });
+  await asked;
 }
 
 const choosing = store(null);
@@ -1598,11 +1601,12 @@ function useSkyFromBars(waits) {
 
 function CardArea() {
   const c = useStore(card);
-  const bar = useStore(undo);
-  const a =
-    c.a?.card && bar?.undo
-      ? { ...c.a, card: { ...c.a.card, actions: c.a.card.actions.filter((x) => !(x.id === 'reset' && x.trip === bar.it.key)) } }
-      : c.a;
+  useStore(pressed);
+  const inList = takenOff(useStore(day)).map(({ row }) => row.key);
+  const isInList = (x) => x.id === 'reset' && inList.includes(x.trip);
+  const a = c.a?.card?.actions.some(isInList)
+    ? { ...c.a, card: { ...c.a.card, actions: c.a.card.actions.filter((x) => !isInList(x)) } }
+    : c.a;
   const now = serverNow();
   useRedrawAt(c.offline ? Math.min(midnightAfter(now), c.plan ? offlineTurnsAt(c.plan, now) : Infinity) : null);
   const offline = c.plan ? (offlineNext(c.plan, now) ?? { step: 'over' }) : c.offline;
@@ -1638,18 +1642,20 @@ function CardFoot() {
   `;
 }
 
-function useDay() {
+function useToday() {
   useStore(pressed);
-  return asShown(useStore(day));
+  const plan = useStore(day);
+  const rows = withTakenOff(plan);
+  useRedrawAt(Math.min(midnightAfter(serverNow()), ...rows.flatMap((x) => x.until ?? [])));
+  return { date: plan?.date, rows };
 }
 
-function todayRows(plan, bar) {
-  const rows = (plan?.items ?? []).map((it) => ({ it }));
-  if (bar?.it && bar.date === plan?.date) {
-    const next = bar.before === null ? rows.length : rows.findIndex((r) => r.it.key === bar.before);
-    rows.splice(next >= 0 ? next : Math.min(bar.at, rows.length), 0, { note: bar });
-  }
-  return rows;
+function useFocusKept(rows) {
+  const key = document.activeElement?.closest?.('.today-item.removed')?.dataset.key;
+  const isGone = key !== undefined && !rows.some((x) => x.key === key);
+  useLayoutEffect(() => {
+    if (isGone) focusToday(() => null, { preventScroll: true });
+  }, [isGone]);
 }
 
 const TODAY_AWAITED = [
@@ -1677,39 +1683,28 @@ function useTodayOld() {
 }
 
 function Today({ awaited = null }) {
-  const plan = useDay();
-  const bar = useStore(undo);
+  const { date, rows } = useToday();
   const old = useTodayOld();
-  useRedrawAt(midnightAfter(serverNow()));
-  const takesPresses = plan?.date === today();
-  const rows = todayRows(plan, bar?.date === today() ? bar : null);
+  const takesPresses = date === today();
+  useFocusKept(rows);
   if (!rows.length) return awaited === 'awaited' && html`<${TodayAwaited} />`;
   return html`
     <section class=${old ? 'today old' : 'today'} aria-labelledby="today-title">
       <h2 class="label" id="today-title" tabindex="-1">${t('Today')}</h2>
       <ol class="today-list">
-        ${rows.map(({ it, note }) => {
-          if (note) {
+        ${rows.map((it) => {
+          if (it.isOff) {
             return html`
-              <li
-                class="today-item removed"
-                key=${`removed:${note.it.key}`}
-                data-key=${note.it.key}
-                tabindex="-1"
-                onMouseEnter=${() => holdUndo(true)}
-                onMouseLeave=${() => holdUndo(false)}
-                onFocusIn=${() => holdUndo(true)}
-                onFocusOut=${() => holdUndo(false)}
-              >
-                <span class="at">${clock(note.it.startsAt)}</span>
-                <span class="what"><span class="title">${note.text}</span></span>
-                ${note.undo && html`<button type="button" class="linkish undo-today" onClick=${note.undo}>${t('Undo')}</button>`}
+              <li class="today-item removed" key=${`removed:${it.key}`} data-key=${it.key}>
+                <span class="at">${clock(it.startsAt)}</span>
+                <span class="what"><span class="title">${t('{0} removed from today', it.label.split(' @ ')[0])}</span></span>
+                <button type="button" class="linkish undo-today" aria-label=${`${t('Undo')}, ${it.title}`} onClick=${() => putBack(it.key, date)}>${t('Undo')}</button>
               </li>
             `;
           }
           const { title, line: sub } = it;
           return html`
-            <li class=${`today-item ${it.status}`} key=${it.key}>
+            <li class=${`today-item ${it.status}`} key=${it.key} data-key=${it.key}>
               <span class="at">${clock(it.startsAt)}</span>
               <span class="what"><span class="title">${title}</span>${sub && html`<span class="sub">${sub}</span>`}</span>
               ${it.removable && takesPresses && html`<button type="button" class="remove-today" data-key=${it.key} aria-label=${t('Remove {0} from today', title)} onClick=${() => removeFromToday(it)}>×</button>`}
@@ -1878,9 +1873,8 @@ function TabBar() {
 function useNowSplit() {
   const wide = useMedia('(min-width: 800px)');
   const awaited = useStore(side);
-  const plan = useDay();
-  const bar = useStore(undo);
-  const split = wide && (awaited !== null || todayRows(plan, bar).length > 0);
+  const { rows } = useToday();
+  const split = wide && (awaited !== null || rows.length > 0);
   useLayoutEffect(() => {
     document.body.classList.toggle('now-split', split);
   }, [split]);

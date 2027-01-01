@@ -907,7 +907,7 @@ export function paths(): Record<string, unknown> {
           'Today’s classes, usual trips and one-offs, with their starting points, leave times and status. ' +
           'A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`, `estimated`) ' +
           'in place of a leave-by; between two buses of a change it has neither, only the `line`. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
-          'a usual time or a one-off), `reset` puts it back; entries taken off are not listed. ' +
+          'a usual time or a one-off), `reset` puts it back. `items` leaves out entries taken off; `removed` has those that can still be put back. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
           'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. ' +
           'A class with no stop yet is a `lesson` in its place by time: no origin, no leave time, never `next`, and `choose` to pick its stop. `note` says why a day has nothing in it.',
@@ -988,6 +988,34 @@ export function paths(): Record<string, unknown> {
                     },
                   },
                 },
+                removed: {
+                  type: 'array',
+                  description:
+                    'Entries taken off today one at a time ("Not going", on any device), while each can still be put back. Entries taken off by "Not on campus today" are not here: `back` restores those.',
+                  items: {
+                    type: 'object',
+                    required: ['kind', 'key', 'label', 'title', 'line', 'status', 'startsAt', 'endsAt', 'removable', 'until'],
+                    properties: {
+                      kind: { type: 'string', enum: ['class'] },
+                      key: { type: 'string', example: '4:600:UTOWN', description: 'For POST /api/me/signal `{kind: "reset", trip: key}`.' },
+                      label: { type: 'string' },
+                      title: { type: 'string', example: 'GEA1000 @ UTown' },
+                      line: { type: 'null' },
+                      status: { type: 'string', enum: ['later'] },
+                      startsAt: { type: 'string', format: 'date-time' },
+                      endsAt: { type: ['string', 'null'], format: 'date-time' },
+                      venue: { type: 'string' },
+                      removable: { type: 'boolean' },
+                      until: {
+                        type: 'string',
+                        format: 'date-time',
+                        example: '2026-08-27T01:10:00Z',
+                        description:
+                          'When the undo ends: ten minutes after it was taken off, or midnight if sooner. Take the button away then.',
+                      },
+                    },
+                  },
+                },
                 note: { type: ['string', 'null'] },
               },
             }),
@@ -1005,7 +1033,8 @@ export function paths(): Record<string, unknown> {
           'on an idle trip: every class left today) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
           'happened: no answer is taken as on the planned bus a few minutes after it leaves. `trip` is the key from a card action ' +
           'or /me/day; without it, the trip in progress. Recorded for the day on every device, and answered with the new `/api/me/next`. ' +
-          'Deleted at the end of the day.',
+          'Deleted at the end of the day. `reset` puts back one trip, until the `until` given with the undo. ' +
+          'One already put back is left as it is.',
         operationId: 'meSignal',
         parameters: [h12Param, langParam],
         requestBody: jsonBody(
@@ -1029,7 +1058,9 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({ $ref: '#/components/schemas/MeAnswer' }),
           '400': errorResponse('Unknown kind, or a `trip` that is not one of today’s.', { error: 'no such trip today' }),
-          '409': errorResponse('No trip in progress to say that about.'),
+          '409': errorResponse('No trip in progress to say that about, or `reset` after its `until`.', {
+            error: 'Too late to undo. GEA1000 is still removed from today.',
+          }),
           '503': errorResponse('Trip tracking is not available.'),
         },
       },

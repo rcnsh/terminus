@@ -12,7 +12,7 @@ struct AnswerDetail: View {
     let now: Date
     var busy = false
     var failed: String? = nil
-    var undoShownFor: String? = nil
+    var undoIn: Set<String> = []
     var old = false
     var onAction: (CardAction) -> Void = { _ in }
     var choice: BusChoice? = nil
@@ -95,7 +95,9 @@ struct AnswerDetail: View {
                         if let c = a.crowdText { Pill(text: c, color: .secondary) }
                     }
                 }
-                if let actions = a.card?.actions?.filter({ !($0.id == "reset" && $0.trip == undoShownFor && undoShownFor != nil) }),
+                if let actions = a.card?.actions?.filter({ a in
+                    !(a.id == "reset" && undoIn.contains(a.trip)) && a.ends.map { $0 > now } != false
+                }),
                     !actions.isEmpty
                 {
                     FlowLayout(spacing: 6, alignment: .top) {
@@ -764,30 +766,26 @@ struct NearbyBoard: View {
 struct TodayList: View {
     let day: DayPlan
     var old = false
-    var removed: DayPlan.Item? = nil
-    var removedAt = 0
-    var removedBefore: String? = nil
-    var failed: (key: String, message: String)? = nil
+    var removed: [TodayState.Removed] = []
     var onRemove: (DayPlan.Item) -> Void = { _ in }
-    var onUndo: () -> Void = {}
+    var onUndo: (String) -> Void = { _ in }
+
+    private func notes(at place: Int) -> [TodayState.Removed] {
+        removed.filter { note in
+            place
+                == (note.before.flatMap { before in day.items.firstIndex { $0.key == before } }
+                    ?? day.items.firstIndex { $0.startsAt > note.item.startsAt } ?? day.items.endIndex)
+        }
+    }
 
     var body: some View {
-        let at = removedBefore.map { k in day.items.firstIndex { $0.key == k } ?? min(removedAt, day.items.count) } ?? day.items.count
         VStack(alignment: .leading, spacing: 6) {
             SectionLabel(text: L("Today"))
             ForEach(Array(day.items.enumerated()), id: \.element.id) { i, item in
-                if i == at, let r = removed { RemovedRow(item: r, onUndo: onUndo) }
+                ForEach(notes(at: i)) { RemovedRow(item: $0.item, onUndo: onUndo) }
                 TodayRow(item: item, old: old, onRemove: onRemove)
-                if let f = failed, f.key == item.key {
-                    Label(f.message, systemImage: "exclamationmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(Color.bad)
-                        .padding(.leading, 68)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .announced(f.message)
-                }
             }
-            if at == day.items.count, let r = removed { RemovedRow(item: r, onUndo: onUndo) }
+            ForEach(notes(at: day.items.count)) { RemovedRow(item: $0.item, onUndo: onUndo) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -817,19 +815,23 @@ struct TodaySkeleton: View {
     }
 }
 
+func removedName(_ item: DayPlan.Item) -> String {
+    item.kind == "home" ? L("The trip home") : item.label.components(separatedBy: " @ ")[0]
+}
+
 private struct RemovedRow: View {
     let item: DayPlan.Item
-    let onUndo: () -> Void
+    let onUndo: (String) -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(parseISODate(item.startsAt).map(campusTime) ?? "")
                 .font(.callout.monospacedDigit())
                 .frame(width: 58, alignment: .leading)
-            Text(L("%@ removed from today", item.kind == "home" ? L("The trip home") : item.label.components(separatedBy: " @ ")[0])).font(
-                .callout)
+            Text(L("%@ removed from today", removedName(item))).font(.callout)
             Spacer(minLength: 0)
-            Button(L("Undo"), action: onUndo).buttonStyle(.plain).foregroundStyle(.tint).fontWeight(.medium)
+            Button(L("Undo")) { onUndo(item.key) }.buttonStyle(.plain).foregroundStyle(.tint).fontWeight(.medium)
+                .accessibilityLabel("\(L("Undo")), \(item.title)")
         }
         .foregroundStyle(.secondary)
     }

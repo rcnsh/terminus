@@ -74,7 +74,7 @@ extension TokenStoreTests {
         app.removeFromToday(try #require(app.day?.items.first))
         #expect(app.day?.items.map(\.key) == ["b"])
         await until { app.removeFailed != nil }
-        #expect(app.day?.items.map(\.key) == ["a", "b"] && app.removed == nil && app.removeFailed?.key == "a")
+        #expect(app.day?.items.map(\.key) == ["a", "b"] && app.removed.isEmpty && app.removeFailed?.key == "a")
     }
 
     @MainActor private func today(_ keys: String) async -> AppModel {
@@ -124,7 +124,7 @@ extension TokenStoreTests {
         let app = await today("bcd")
         defer { quit(app) }
         try await remove("bcd", from: app)
-        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abc"))
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abc", removed: "d"))
         FakeServer.answer("/api/me/signal", status: 200)
         FakeServer.releaseNth(2, "/api/me/signal")
         await until(within: 5) { shown(app) == "a" }
@@ -310,7 +310,7 @@ extension TokenStoreTests {
         await undo(in: app)
         FakeServer.answer(signal, status: 500)
         FakeServer.releaseNth(takenFirst ? 0 : 1, signal)
-        await until(within: 5) { app.error != nil }
+        await until(within: 5) { app.removeFailed != nil }
         FakeServer.answer(signal, status: 200)
         FakeServer.release(signal)
         FakeServer.release("/api/me/next")
@@ -404,7 +404,7 @@ extension TokenStoreTests {
             FakeServer.answer(signal, status: isFirst ? first : 200)
             FakeServer.releaseNth(n, signal)
             try await Task.sleep(for: .milliseconds(200))
-            #expect(shown(app) == "ac" && app.removeFailed == nil && app.removed?.key == "b")
+            #expect(shown(app) == "ac" && app.removeFailed == nil && app.removed.map(\.id) == ["b"])
         }
     }
 
@@ -503,7 +503,7 @@ extension TokenStoreTests {
         expect("b", in: app, "from the press")
         try await answerNext(undoing, in: app)
         expect(undoing == 200 ? "b" : "", in: app, "once the undo is answered")
-        #expect((app.error != nil) == (undoing == 500))
+        #expect((app.removeFailed != nil) == (undoing == 500) && app.error == nil)
     }
 
     @MainActor @Test(arguments: [true, false]) func thePressesDecideWhichClassesASkipLeavesOut(_ undoneFirst: Bool) async throws {
@@ -542,7 +542,7 @@ extension TokenStoreTests {
 
     @MainActor private func removedAndGoneFromTheList(skipping: Bool = false) async throws -> AppModel {
         let app = await today("abc")
-        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ac"))
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ac", removed: "b"))
         try await remove("b", from: app)
         try await answerNext(200, in: app)
         await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 && !app.loading }
@@ -564,7 +564,7 @@ extension TokenStoreTests {
         let back = skipping ? "b" : "abc"
         let without = skipping ? "" : "ac"
         expect(undoing == 200 ? back : without, in: app, "once the undo is answered")
-        #expect((app.error != nil) == (undoing == 500))
+        #expect((app.removeFailed != nil) == (undoing == 500) && app.error == nil)
         guard undoing == 200 else { return }
         FakeServer.answer("/api/me/day", status: 200)
         app.dayFetched = nil
@@ -586,7 +586,7 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/day", status: 503)
         try await answerNext(undoing, in: app)
         expect(undoing == 200 ? "abcd" : "acd", in: app, "once the undo is answered")
-        #expect((app.error != nil) == (undoing == 500))
+        #expect((app.removeFailed != nil) == (undoing == 500) && app.error == nil)
     }
 
     @MainActor @Test(arguments: [true, false]) func aClassTheListLostGoesWithASkipPressedAfterItsUndo(_ undoTaken: Bool) async throws {
@@ -697,7 +697,6 @@ extension TokenStoreTests {
             try await answerNext(200, in: app)
         }
         defer { quit(app) }
-        app.removed = nil
         await pressTheCardsUndo(in: app)
         try await answerNext(500, in: app)
         expect("ac", in: app, "the card's Undo failed")
@@ -920,10 +919,108 @@ extension TokenStoreTests {
     }
 }
 
-private func list(_ keys: String) -> String {
-    let hours = ["a": 1, "b": 2, "c": 3, "d": 4]
-    let rows = keys.map {
-        #"{"kind":"class","key":"\#($0)","label":"\#($0)","title":"\#($0)","status":"later","startsAt":"2026-08-27T0\#(hours[String($0)]!):00:00Z","removable":true}"#
+extension TokenStoreTests {
+    private func card(undoing key: String, until: Date) -> String {
+        let at = ISO8601DateFormatter().string(from: until)
+        return
+            #"{"label":"NEXT","mode":"trip","places":[],"card":{"kind":"rest","actions":[{"id":"reset","label":"Undo","trip":"\#(key)","until":"\#(at)"}]}}"#
     }
-    return #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(rows.joined(separator: ","))]}"#
+
+    @MainActor private func undoable(_ app: AppModel) -> String { app.removed.map(\.id).joined() }
+
+    @MainActor private func takes(_ nth: Int, _ key: String, until: Date, listing list: String) async throws {
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list)
+        FakeServer.answer("/api/me/signal", status: 200)
+        FakeServer.answer("/api/me/signal", to: FakeServer.token, with: card(undoing: key, until: until))
+        FakeServer.releaseNth(nth, "/api/me/signal")
+        try await Task.sleep(for: .milliseconds(200))
+    }
+
+    @MainActor @Test func aSkipIsSaidOnlyOnceTheServerHasItAndItsUndoStaysInToday() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        try await remove("b", from: app)
+        #expect(app.skipped == nil && undoable(app) == "b")
+        try await takes(0, "b", until: ServerClock.now.addingTimeInterval(600), listing: list("ac", removed: "b"))
+        let one = try #require(app.skipped)
+        #expect(one.key == "b" && one.text == L("%@ removed from today", "b") && one.until != nil)
+        app.skippedSaid(one)
+        #expect(app.skipped == nil && undoable(app) == "b")
+        await undo(in: app)
+        app.undoSkip("b")
+        #expect(shown(app) == "abc" && undoable(app) == "" && FakeServer.waiting("/api/me/signal") == 1)
+    }
+
+    @MainActor @Test(arguments: [true, false]) func twoSkipsSayTheLaterWhicheverReplyIsLast(_ laterFirst: Bool) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        try await remove("ab", from: app)
+        let (soon, left) = (ServerClock.now.addingTimeInterval(600), list("c", removed: "ab"))
+        try await takes(laterFirst ? 1 : 0, laterFirst ? "b" : "a", until: soon, listing: left)
+        try await takes(0, laterFirst ? "a" : "b", until: soon, listing: left)
+        #expect(app.skipped?.key == "b" && undoable(app) == "ab")
+        app.undoSkip("a")
+        #expect(shown(app) == "ac" && undoable(app) == "b" && app.skipped?.key == "b")
+    }
+
+    @MainActor @Test(arguments: [409, 500]) func anUndoThatIsNotTakenSaysSo(_ status: Int) async throws {
+        let (app, why) = (await today("abc"), "Too late to undo. b is still removed from today.")
+        defer { quit(app) }
+        try await remove("b", from: app)
+        try await takes(0, "b", until: ServerClock.now.addingTimeInterval(600), listing: list("ac", removed: "b"))
+        await undo(in: app)
+        #expect(app.skipped == nil)
+        FakeServer.answer("/api/me/signal", status: status)
+        FakeServer.answer("/api/me/signal", to: FakeServer.token, with: #"{"error":"\#(why)"}"#)
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ac", removed: status == 409 ? "" : "b"))
+        FakeServer.release("/api/me/signal")
+        await until(within: 5) { app.removeFailed != nil }
+        #expect(app.removeFailed?.message == (status == 409 ? why : L("Couldn't put it back. Try again.")))
+        #expect(app.error == nil && shown(app) == "ac")
+        await until(within: 5) { undoable(app) == (status == 409 ? "" : "b") }
+        #expect(undoable(app) == (status == 409 ? "" : "b"))
+    }
+
+    @MainActor @Test func anUndoIsNotSaidToHaveFailedOnceItsSkipFailsToo() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        try await remove("b", from: app)
+        await undo(in: app)
+        FakeServer.releaseNth(1, "/api/me/signal")
+        await until(within: 5) { app.removeFailed != nil }
+        #expect(app.removeFailed?.message == L("Couldn't put it back. Try again."))
+        FakeServer.releaseNth(0, "/api/me/signal")
+        await until(within: 5) { app.removeFailed == nil }
+        #expect(app.removeFailed == nil && shown(app) == "abc")
+    }
+
+    @MainActor @Test func everyUndoGoesAtItsTimeAndNotBefore() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        try await remove("b", from: app)
+        let end = Date(timeIntervalSince1970: (ServerClock.now.timeIntervalSince1970 + 600).rounded(.down))
+        try await takes(
+            0, "b", until: end,
+            listing: list("ac", removed: "b").replacingOccurrences(
+                of: "2099-01-01T00:00:00Z", with: ISO8601DateFormatter().string(from: end)))
+        #expect(abs(app.untilOld(at: end.addingTimeInterval(-20)) - 20.1) < 0.01)
+        app.catchUpClock(at: end.addingTimeInterval(-0.1))
+        #expect(undoable(app) == "b" && app.skipped != nil)
+        app.catchUpClock(at: end)
+        #expect(undoable(app) == "" && app.skipped == nil && shown(app) == "ac")
+    }
+}
+
+extension AppModel {
+    func undoRemove() { if let row = removed.last { undoSkip(row.id) } }
+}
+
+private func list(_ keys: String, removed: String = "") -> String {
+    let hours = ["a": 1, "b": 2, "c": 3, "d": 4]
+    func row(_ key: Character, _ more: String = "") -> String {
+        #"{"kind":"class","key":"\#(key)","label":"\#(key)","title":"\#(key)","status":"later","startsAt":"2026-08-27T0\#(hours[String(key)]!):00:00Z","removable":true\#(more)}"#
+    }
+    let rows = keys.map { row($0) }.joined(separator: ",")
+    let gone = removed.map { row($0, #","until":"2099-01-01T00:00:00Z""#) }.joined(separator: ",")
+    return #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(rows)],"removed":[\#(gone)]}"#
 }

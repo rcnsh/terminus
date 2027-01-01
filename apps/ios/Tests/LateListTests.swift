@@ -34,6 +34,10 @@ private let whole = [morning, gapHome, afternoon, home]
             JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("kept-3.12/day.json"))) as? [String: Any])
         var items = try XCTUnwrap(day["items"] as? [[String: Any]]).filter { !gone.contains($0["key"] as! String) }
         if let retitled { for i in items.indices where items[i]["key"] as? String == retitled { items[i]["title"] = "Newer" } }
+        if gone.count < whole.count {
+            day["removed"] = try XCTUnwrap(day["items"] as? [[String: Any]]).filter { gone.contains($0["key"] as! String) }
+                .map { $0.merging(["until": "2099-01-01T00:00:00Z"]) { $1 } }
+        }
         day["items"] = items
         if let date { day["date"] = date }
         return try JSONSerialization.data(withJSONObject: day)
@@ -120,8 +124,7 @@ private let whole = [morning, gapHome, afternoon, home]
             }
             await release(FakeServer.day, 0, say: .init(status: 503))
             await assertShown(app, [morning, gapHome, home], "the next list failed, taken first: \(takenFirst)")
-            XCTAssertEqual(app.removed?.item.key, afternoon)
-            XCTAssertEqual(app.removed?.failed, false)
+            XCTAssertEqual(app.removed.first?.id, afternoon)
         }
     }
 
@@ -169,8 +172,7 @@ private let whole = [morning, gapHome, afternoon, home]
                     await release(FakeServer.day, 1, say: waiting.contains(2) ? reply(try list()) : .init(status: 503))
                     let what = "\(order), first fails: \(firstFails), after \(n)"
                     await assertShown(app, [morning, gapHome, home], what)
-                    XCTAssertEqual(app.removed?.item.key, afternoon, what)
-                    XCTAssertEqual(app.removed?.failed, false, what)
+                    XCTAssertEqual(app.removed.first?.id, afternoon, what)
                 }
                 XCTAssertEqual(app.plan?.label, "Walk · 3 min", "\(order): the newest removal's card")
                 await release(FakeServer.day, 0, say: reply(try list()))
@@ -191,10 +193,10 @@ private let whole = [morning, gapHome, afternoon, home]
             if !firstIsLast { await release(signal, 0, say: reply(try answer("home"))) }
             await release(signal, FakeServer.waiting(signal) - 1, say: .init(status: 500))
             await assertShown(app, whole)
-            XCTAssertEqual(app.removed?.failed, true)
+            XCTAssertEqual(app.note, L("Couldn't remove it. Check your connection."))
             if firstIsLast { await release(signal, 0, say: reply(try answer("home"))) }
             await assertShown(app, whole)
-            XCTAssertEqual(app.removed?.failed, true)
+            XCTAssertEqual(app.note, L("Couldn't remove it. Check your connection."))
         }
     }
 
@@ -205,7 +207,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await out(signal, 2)
         await release(signal, 0, say: .init(status: 500))
         await assertShown(app, whole)
-        XCTAssertNil(app.removed)
+        XCTAssertEqual(app.removed.map(\.id), [])
     }
 
     func testFailedRemovalsComeBackInPlaceAsTheNewestListHasThem() async throws {
@@ -220,8 +222,8 @@ private let whole = [morning, gapHome, afternoon, home]
                 await release(signal, firstFailsFirst ? 0 : 1, say: .init(status: 500))
                 let back = firstFailsFirst ? first : second
                 await assertShown(app, whole.filter { [gapHome, home, back].contains($0) })
-                XCTAssertEqual(app.removed?.item.key, back)
-                XCTAssertEqual(app.removed?.failed, true)
+                XCTAssertFalse(app.removed.map(\.id).contains(back))
+                XCTAssertEqual(app.note, L("Couldn't remove it. Check your connection."))
                 await release(signal, 0, say: .init(status: 500))
                 await assertShown(app, whole)
                 XCTAssertEqual(app.day?.items[2].title, "Newer")
@@ -248,7 +250,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await assertShown(app, whole)
         await release(signal, 0, say: reply(try answer("class-walk")))
         await assertShown(app, whole)
-        XCTAssertNil(app.removed)
+        XCTAssertEqual(app.removed.map(\.id), [])
     }
 
     func testNotGoingPressedOnTheCardBeforeTheListIsThere() async throws {
@@ -664,7 +666,7 @@ private let whole = [morning, gapHome, afternoon, home]
             await release(signal, 0, say: .init(status: 500))
             let rows = newer == true ? whole : []
             await assertShown(app, rows, "newer list: \(String(describing: newer))")
-            XCTAssertEqual(app.removed?.failed, newer == true ? true : nil, "newer list: \(String(describing: newer))")
+            XCTAssertEqual(app.note != nil, newer == true, "newer list: \(String(describing: newer))")
             await assertKept(rows, "newer list: \(String(describing: newer))")
         }
     }
@@ -704,7 +706,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await assertKept([], "the skip was pressed last")
         await release(signal, 0, say: .init(status: 500))
         await assertShown(app, [])
-        XCTAssertNil(app.removed)
+        XCTAssertEqual(app.removed.map(\.id), [])
     }
 
     private func undo(on app: AppModel) async {
@@ -729,7 +731,7 @@ private let whole = [morning, gapHome, afternoon, home]
             await release(signal, 0, say: .init(status: 500))
             await out(FakeServer.day, lists + 1)
             await assertShown(app, [morning, gapHome, home], "taken first: \(takenFirst)")
-            XCTAssertEqual(app.error, L("Couldn't put it back. Try again."))
+            XCTAssertEqual(app.note, L("Couldn't put it back. Try again."))
             await assertKept([morning, gapHome, home], "taken first: \(takenFirst)")
             await release(FakeServer.day, newest(FakeServer.day), say: .init(status: 503))
             await assertShown(app, [morning, gapHome, home], "the next list failed, taken first: \(takenFirst)")
@@ -756,7 +758,7 @@ private let whole = [morning, gapHome, afternoon, home]
             let rows = taken ? [morning, gapHome, home] : whole
             await assertShown(app, rows, "taken: \(taken)")
             await assertKept(rows, "taken: \(taken)")
-            XCTAssertNil(app.removed, "it was put back by hand, taken: \(taken)")
+            XCTAssertEqual(app.removed.map(\.id), taken ? [afternoon] : [], "it was put back by hand, taken: \(taken)")
         }
     }
 
@@ -1143,7 +1145,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(signal, 0, say: .init(status: 500))
         await FakeServer.until("out again") { self.shown(app) == self.without }
         assertKeptNow(without, "the undo failed")
-        XCTAssertNotNil(app.error)
+        XCTAssertEqual(app.note, L("Couldn't put it back. Try again."))
     }
 
     func testAnUnansweredUndoGivesWayToAListAskedForSinceUntilItIsTaken() async throws {
@@ -1244,10 +1246,10 @@ private let whole = [morning, gapHome, afternoon, home]
         try await remove(afternoon, from: app)
         await release(signal, 0, say: reply(try answer("class-walk")))
         app.dropEarlierDays()
-        XCTAssertEqual(app.removed?.item.key, afternoon, "the same day")
+        XCTAssertEqual(app.removed.first?.id, afternoon, "the same day")
         ServerClock.assume(skew: parseISODate("2026-08-28T01:00:00Z")!.timeIntervalSinceNow)
         app.dropEarlierDays()
-        XCTAssertNil(app.removed)
+        XCTAssertEqual(app.removed.map(\.id), [])
     }
 
     private func answerNext(_ status: Int? = nil) async throws {
@@ -1275,7 +1277,8 @@ private let whole = [morning, gapHome, afternoon, home]
         app.leaveOut(afternoon, on: "2026-08-27", press: app.pressed())
         try await answerNext(500)
         await assertEverywhere(without, on: app, "Not going was taken")
-        XCTAssertNil(app.removed)
+        XCTAssertNil(app.note)
+        XCTAssertEqual(app.removed.map(\.id), [afternoon])
     }
 
     func testAnUndoPressedAfterNotGoingStandsThoughNotGoingIsAnsweredFirst() async throws {
@@ -1346,7 +1349,6 @@ private let whole = [morning, gapHome, afternoon, home]
                 await press(CardAction(id: "skipped", label: "", trip: afternoon), on: app)
                 try await takeTheNewestPress(app)
             }
-            if let note = app.removed { app.dismissRemoved(note) }
             let what = "the list lost it: \(theListLostIt)"
             await press(cardUndo, on: app)
             await release(signal, 0, say: .init(status: 500))
@@ -1425,10 +1427,10 @@ private let whole = [morning, gapHome, afternoon, home]
                     } else {
                         try show(list(without: [afternoon], date: day))
                     }
-                    let first = try XCTUnwrap(state.undoRemoval())
+                    let first = try XCTUnwrap(state.undoRemoval(afternoon))
                     mark()
                     let removal = try remove()
-                    let second = onCard ? nil : try XCTUnwrap(state.undoRemoval())
+                    let second = onCard ? nil : try XCTUnwrap(state.undoRemoval(afternoon))
                     let cardUndo = state.press()
                     mark()
                     for n in order {

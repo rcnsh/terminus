@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.internal.Pump
 import sh.rcn.terminus.*
 import sh.rcn.terminus.ui.MainViewModel
+import sh.rcn.terminus.ui.removed
 
 enum class Fate {
     Taken,
@@ -162,10 +163,12 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
     }
 
     fun undo() {
-        val key = vm.state.value.removed?.takeIf { !it.failed }?.item?.key ?: return
+        val s = vm.state.value
+        val key = s.removed.maxByOrNull { n -> s.presses.lastOrNull { it.item.key == n.item.key }?.place ?: 0 }?.item?.key ?: return
         val b = signals()
         val before = asks + 1
-        vm.undoRemove()
+        rowsSeen += key
+        vm.undoSkip(key)
         drew()
         sent(Did("on", key, ++seq, "app", before = before), b)
     }
@@ -278,13 +281,10 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
                         "kept ${if (w) "hides" else "shows"} a class it should ${if (w) "show" else "not"}: last ${dids.lastOrNull { it.key == key }?.let { "${it.by}:${it.kind} ${if (it.failed) "failed" else if (it.from == null) "pending" else "taken"}" }}"
             }
         }
-        val note = vm.state.value.removed
-        if (note?.failed == true) {
-            val last = dids.lastOrNull { it.key == note.item.key }
-            if (last?.kind == "on" && !last.failed)
-                out +=
-                    "says a failure for a class whose last press is ${last?.by}:${last?.kind} ${if (last?.failed == true) "failed" else "standing"}"
-        }
+        val removed = vm.state.value.removed.map { it.item.key }
+        for (key in removed) if (s != null && key in s) out += "offers Undo for a class on the list"
+        if (removed.size != removed.toSet().size) out += "offers Undo twice for a class"
+        if (vm.skipped.value?.key?.let { key -> s != null && key in s } == true) out += "says removed of a class on the list"
         return out
     }
 }

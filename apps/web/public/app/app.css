@@ -519,6 +519,7 @@ body.app > .nav { height: var(--header-h); padding-top: 0; padding-bottom: 0; }
 .tab-title, .settings-tab .settings-title, .settings-tab .page-head { display: flex; align-items: center; height: var(--header-h); margin-bottom: -4px; }
 .tab-title, .settings-tab .settings-title { font: 700 1.95rem/1.05 var(--display); letter-spacing: -0.025em; }
 body.app .toast { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px); }
+body.app:has(.toast.has-action.show) .app-main { padding-bottom: calc(var(--toast-h) + 28px); }
 
 body.sky { position: relative; overflow-x: clip;
   --s0: #121a33; --s1: #181a30; --s2: #24243a; --s3: #2e2a44; --h-far: #3a3550; --h-tree: #5b5568; --h-city: #45405f;

@@ -70,7 +70,20 @@ import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { importPreview, isApplied, isReview, isSameTimetable, listed, planImport, reviewOf } from './importing.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, noteEnded, sgtDate, updateTrip } from '../answer/trip.ts';
+import {
+  SIGNALS,
+  type TripRecord,
+  UNDO_LATE_MS,
+  clearTrip,
+  dayRowCurrent,
+  dayState,
+  isUndoable,
+  loadDay,
+  noteEnded,
+  sgtDate,
+  undoEndsAt,
+  updateTrip,
+} from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
 import { clearLiveToken, pushEnabled, setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
@@ -636,6 +649,12 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
     const isUndo = kind === 'reset' && Object.hasOwn(day?.trips ?? {}, key);
     if (key !== now.trip.key && !isUndo && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
+    const was = isUndo ? day!.trips[key] : null;
+    if (was && !isUndoable(was)) {
+      const rider = { userId: session.user.id, profile, day };
+      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs)));
+    }
+    if (was && nowMs >= undoEndsAt(was) + UNDO_LATE_MS) return json({ error: m().undoOver(was.label?.split(' @ ')[0]) }, 409);
     const label = key === now.trip.key ? now.answer.dest?.label : classesOn(profile, nowMs).find((c) => classKey(c) === key)?.label;
     const rec: TripRecord | null = kind === 'reset' ? null : { kind, at: nowMs, label };
     const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
