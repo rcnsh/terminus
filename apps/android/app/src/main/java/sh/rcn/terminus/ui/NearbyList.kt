@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -50,8 +51,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.L
+import sh.rcn.terminus.NearHome
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.parseColor
 
 internal class NearbyActions(
@@ -64,12 +67,13 @@ internal class NearbyActions(
 )
 
 @Composable
-internal fun NearbyList(stops: List<NearbyStop>?, loading: Boolean, act: NearbyActions, chosen: String?) {
+internal fun NearbyList(stops: List<NearbyStop>?, home: NearHome?, loading: Boolean, act: NearbyActions, chosen: String?) {
     if (stops == null) {
         if (loading) NearbySkeleton() else Text(stringResource(R.string.nothing_yet))
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        home?.let { NearHomeLabel(it) }
         BoxWithConstraints {
             val signs = nearbySigns(stops, maxWidth)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -77,6 +81,29 @@ internal fun NearbyList(stops: List<NearbyStop>?, loading: Boolean, act: NearbyA
             }
         }
         EstimateFoot(stops.flatMap { s -> s.board.flatMap(NearbyText::cells) })
+    }
+}
+
+@Composable
+private fun NearHomeLabel(home: NearHome) {
+    val c = MaterialTheme.colorScheme
+    val said = Spoken.sentences(home.text, home.why)
+    Row(
+        Modifier.fillMaxWidth()
+            .background(c.primaryContainer, RoundedCornerShape(14.dp))
+            .clearAndSetSemantics {
+                contentDescription = said
+                heading()
+            }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(home.text, color = c.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
+            Text(home.why, color = c.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(painterResource(R.drawable.ic_pin), contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(20.dp))
     }
 }
 

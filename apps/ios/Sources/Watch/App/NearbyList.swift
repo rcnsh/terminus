@@ -10,6 +10,16 @@ struct NearbyList: View {
             let cells = shown.map { s in s.board.filter(\.running).map { ($0, NearbyCells.cells($0)) } }
             VStack(alignment: .leading, spacing: 10) {
                 if stops.isEmpty { Text(L("Nothing yet")).foregroundStyle(Color.muted) }
+                if let home = model.nearHome {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(home.text).font(.footnote.weight(.semibold))
+                        Text(home.why).font(.caption2).foregroundStyle(Color.muted)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(home.spoken)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("nearby.home")
+                }
                 if let e = model.error { Text(e).font(.footnote).foregroundStyle(Color.warn) }
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                     VStack(alignment: .leading, spacing: 4) {

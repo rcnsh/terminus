@@ -77,6 +77,8 @@ struct Header: View {
         var finding = false
     }
 
+    private var nearbyTitle: String { model.nearHome == nil ? L("Departures near you") : L("Departures near home") }
+
     func lines(_ a: NextAnswer?, resting: Bool, offline: OfflineDay.Pick?, now: Date) -> Lines {
         let old = !model.showNearby && model.isOld(a, at: model.clock)
         if let p = offline.flatMap({ _ in model.offlinePick(at: now) }) {
@@ -86,7 +88,7 @@ struct Header: View {
         let head = offline.map { OfflineDay.lines($0).head } ?? heading(a, old: old)
         var out = Lines(
             head: head,
-            big: model.showNearby ? L("Departures near you") : big(a, old: old, now: now),
+            big: model.showNearby ? nearbyTitle : big(a, old: old, now: now),
             dimmed: old)
         let failed = !model.showNearby && a?.refreshFailed == true
         let problem = failed ? model.answerProblem ?? model.problem : nil

@@ -22,6 +22,7 @@ import { busesTabIndex, grouped, results } from '/account/search.js';
 import {
   NEXT,
   PUSHPIN,
+  PIN,
   Big,
   Chip,
   Crowd,
@@ -348,7 +349,6 @@ const SEARCH = '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>';
 const BACK = '<path d="m15 5-7 7 7 7"/>';
 const CLEAR = '<path d="M6 6l12 12M18 6 6 18"/>';
 const BUS = '<rect x="5" y="3.5" width="14" height="13.5" rx="3"/><path d="M5 10.5h14M8 17v2.5M16 17v2.5"/>';
-const PIN = '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>';
 
 export function aged(r, got, now) {
   const s = (now - got) / 1000;

@@ -18,8 +18,19 @@ class PlacedAskTest {
 
     private fun Fix.aged(ms: Long) = copy(ageMs = ms)
 
+    @Test
+    fun onlyAFixThatWasGoodWhenTakenWearsOut() {
+        fun fix(own: Double, ageS: Int) = Fix(1.0, 103.0, Math.round(own + ageS * 1.3).toDouble(), ageS * 1_000L)
+        assertFalse(fix(12.0, 140).wornOut)
+        assertTrue(fix(12.0, 180).wornOut)
+        assertTrue(fix(200.0, 1).wornOut)
+        assertFalse("coarse in itself", fix(2_000.0, 0).wornOut)
+        assertFalse("coarse and old", fix(2_000.0, 300).wornOut)
+        assertFalse(Fix(1.0, 103.0, null, 300_000).wornOut)
+    }
+
     private class Phone(private val scope: CoroutineScope, var known: Fix?, val allowed: Boolean = true) : Fixes {
-        val fix = CompletableDeferred<Fix?>()
+        var fix = CompletableDeferred<Fix?>()
         var searches = 0
         val sent = mutableListOf<Fix?>()
         val finding = mutableListOf<Boolean>()
@@ -114,6 +125,25 @@ class PlacedAskTest {
             fix.complete(here)
             rest()
             assertEquals(listOf(here), sent)
+        }
+    }
+
+    @Test
+    fun aFirstCoarseFixThatComesLateIsSentByTheNextRefresh() {
+        for (precise in listOf(false, true)) on(null) {
+            requireUsable = precise
+            start(WaitForFix.WithNoPlace)
+            rest()
+            delay(90)
+            known = vague
+            fix.complete(vague)
+            rest()
+            assertEquals("not asked again for it", listOf<Fix?>(null), sent)
+            fix = CompletableDeferred()
+            start(WaitForFix.Always)
+            rest()
+            delay(90)
+            assertEquals(listOf(null, vague), sent)
         }
     }
 

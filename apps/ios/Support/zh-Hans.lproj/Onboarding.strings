@@ -11,6 +11,7 @@
 "Alerts" = "提醒";
 "All %@ halls and colleges" = "全部 %@ 个宿舍和学院";
 "Already paired" = "已经配对";
+"Approximate" = "大致位置";
 "Building" = "建筑";
 "Choose a stop" = "选择车站";
 "Classes" = "课";
@@ -61,6 +62,8 @@
 "Sat" = "周六";
 "Scan the QR code" = "扫描二维码";
 "Settings, Devices, then Add a device" = "依次选择“设置”“设备”“添加设备”";
+"Shows buses near your saved home" = "显示你保存的家附近的巴士";
+"Too rough to find your nearest stop" = "不够精确，找不到最近的车站";
 "Skip" = "跳过";
 "Skip setup" = "跳过设置";
 "Slow" = "慢";

@@ -13,6 +13,7 @@ struct NearbyModel {
     var standIn = false
     var hasButton = true
     var beside: NearbyStop?
+    var origin = NearbyShared.Origin.here
 
     var stops: [NearbyStop]? { all.map { WidgetSwap.order($0, swap, now: now) } }
     var first: NearbyStop? { stops?.first }
@@ -44,8 +45,14 @@ struct NearbyModel {
     }
 
     var warning: String? {
-        if let error, error != WidgetFace.updating, !shown.isEmpty { return error }
+        if let error, error != WidgetFace.updating, first != nil, !shown.isEmpty || !old { return error }
         return old ? fetchedAt.map { L("Times may be old · %@", clock($0)) } : nil
+    }
+
+    var notes: [String] {
+        if error == WidgetFace.updating { return [L("Updating…")] }
+        guard let warning else { return [] }
+        return warning == error ? [warning] : [warning, L("Times may be old")]
     }
 
     var nowText: String? { aged ? nil : clock(now) }
@@ -105,8 +112,27 @@ struct NearbyModel {
 
     var shortTitle: String { paired ? first?.stop.name ?? title : title }
 
-    static func walk(_ stop: NearbyStop) -> String {
-        let s = stop.walkS ?? 0
+    var originTitle: String? { origin.label.flatMap { from in first.map { "\(from) · \($0.stop.name)" } } }
+
+    var nextBuses: [String] {
+        guard let stop = first?.stop else { return [] }
+        return originTitle.map { [$0] } ?? [stop.longName ?? stop.name, stop.name].map { L("Next buses · %@", $0) } + [stop.name]
+    }
+
+    typealias Noted = (head: String?, note: String)
+
+    func noted(_ heads: [String], orJust from: String?) -> [Noted] { noted(heads, notes) + notes.map { (from, $0) } }
+
+    var notedBuses: [Noted] {
+        let short = L("Couldn't load")
+        let isLong = error.map { $0 == warning && $0.count > short.count } ?? false
+        return noted(nextBuses, notes + (isLong ? [short] : [])) + notes.map { (origin.label, $0) }
+    }
+
+    private func noted(_ heads: [String], _ notes: [String]) -> [Noted] { notes.flatMap { note in heads.map { ($0, note) } } }
+
+    func walk(_ stop: NearbyStop) -> String? {
+        guard origin == .here, let s = stop.walkS else { return nil }
         return s < 60 ? L("here") : L("%@ min walk", "\((s + 30) / 60)")
     }
 
@@ -130,13 +156,13 @@ struct NearbyModel {
     var spoken: String {
         if standIn { return L("Checking…") }
         let buses = buses
-        let stale = old ? L("These times are old") : nil
-        guard let first, problem == nil else { return Spoken.sentences(L("Buses near you"), stale, problem) }
+        let stale = old ? L("These times are old") : warning
+        guard let first, problem == nil else { return Spoken.sentences(origin.near, stale, problem) }
         let due = buses.prefix(3).map { b in
             [b.svc, timeText(b), b.first ? firstLabel(b) : minutes(b).map { NearbyBoard.minutesText($0, live: b.live) }].compactMap { $0 }
                 .joined(separator: " ")
         }
         return Spoken.sentences(
-            L("Buses near you"), first.stop.longName ?? first.stop.name, due.isEmpty ? empty(first) : due.joined(separator: " · "), warning)
+            origin.near, first.stop.longName ?? first.stop.name, due.isEmpty ? empty(first) : due.joined(separator: " · "), warning)
     }
 }

@@ -46,6 +46,8 @@ targets:
       - path: Sources/App
       - path: Sources/Shared
       - path: Sources/Widgets/LiveIntents.swift
+      - path: Sources/Widgets/NearbyWidget.swift
+      - path: Sources/Widgets/WidgetProvider.swift
       - path: Support/Assets.xcassets
       - path: Support/PrivacyInfo.xcprivacy
         buildPhase: resources

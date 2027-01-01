@@ -31,6 +31,7 @@ private const val LOCATION_BLOCKED = "location_blocked"
 
 internal class LocationAsk(
     val allowed: Boolean,
+    val precise: Boolean,
     val blocked: Boolean,
     val ask: () -> Unit,
     val openSettings: () -> Unit,
@@ -77,11 +78,13 @@ internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): Locati
     val prefs = remember(ctx) { terminusPrefs(ctx) }
     val answered by rememberUpdatedState(onAnswered)
     var allowed by remember { mutableStateOf(Locator.hasForeground(ctx)) }
+    var precise by remember { mutableStateOf(Locator.hasPrecise(ctx)) }
     var dialog by rememberSaveable(stateSaver = LocationDialog.Saver) { mutableStateOf(LocationDialog()) }
     val activity = ctx as? android.app.Activity
     val rationale = { activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true }
     val recheck = {
         allowed = Locator.hasForeground(ctx)
+        precise = Locator.hasPrecise(ctx)
         val known = prefs.getBoolean(LOCATION_BLOCKED, false)
         val explain = rationale()
         if (known && (allowed || explain)) prefs.edit { remove(LOCATION_BLOCKED) }
@@ -90,6 +93,7 @@ internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): Locati
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             allowed = Locator.hasForeground(ctx)
+            precise = Locator.hasPrecise(ctx)
             dialog = dialog.answered(allowed, rationale())
             prefs.edit { putBoolean(LOCATION_BLOCKED, dialog.confirmedBlocked) }
             answered(allowed)
@@ -97,6 +101,7 @@ internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): Locati
     LifecycleResumeEffect(Unit) { onPauseOrDispose { dialog = dialog.paused() } }
     return LocationAsk(
         allowed,
+        precise,
         dialog.blocked,
         ask = {
             dialog = dialog.asked(rationale())

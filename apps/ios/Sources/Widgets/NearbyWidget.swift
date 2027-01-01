@@ -1,22 +1,11 @@
 import SwiftUI
 import WidgetKit
 
-struct NearbyWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "nearby", provider: NearbyProvider()) { entry in
-            NearbyWidgetView(entry: entry)
-        }
-        .configurationDisplayName(L("Buses near you"))
-        .description(L("The next buses at your stop and across the road"))
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
-        .contentMarginsDisabled()
-    }
-}
-
 struct NearbyEntry: TimelineEntry {
     var date: Date
     var paired: Bool
     var stops: [NearbyStop]?
+    var origin = NearbyShared.Origin.here
     var fetchedAt: Date?
     var error: String?
     var slot: String
@@ -28,7 +17,7 @@ struct NearbyEntry: TimelineEntry {
     var model: NearbyModel {
         NearbyModel(
             paired: paired, all: stops, swap: swap, fetchedAt: fetchedAt, error: error, now: date, skew: ServerClock.skew, slot: slot,
-            refresh: paired && !sample, standIn: standIn, hasButton: slot != NearbyProvider.slotID(.accessoryRectangular))
+            refresh: paired && !sample, standIn: standIn, hasButton: slot != NearbyProvider.slotID(.accessoryRectangular), origin: origin)
     }
 }
 
@@ -44,8 +33,9 @@ struct NearbyProvider: TimelineProvider {
         let family = context.family
         let asked = Date()
         Task {
-            await NearbyShared.refreshIfDue()
-            let timeline = Self.timeline(family: family)
+            let turn = WidgetReload.turnToKeep("nearby.\(family)", slot: Self.slotID(family))
+            if turn == nil { await NearbyShared.refreshIfDue() }
+            let timeline = Self.timeline(family: family, keeping: turn)
             WidgetTiming.log(asked: asked, kind: "nearby", family: family)
             completion(timeline)
         }
@@ -63,12 +53,13 @@ struct NearbyProvider: TimelineProvider {
     static func entry(family: WidgetFamily, at date: Date) -> NearbyEntry {
         let paired = TokenStore.read() != nil
         let slot = slotID(family)
+        let kept = paired ? NearbyShared.board() : nil
         return NearbyEntry(
-            date: date, paired: paired, stops: paired ? NearbyShared.stops() : nil, fetchedAt: paired ? NearbyShared.fetchedAt : nil,
+            date: date, paired: paired, stops: kept?.stops, origin: kept?.origin ?? .here, fetchedAt: paired ? NearbyShared.fetchedAt : nil,
             error: paired ? NearbyShared.error : nil, slot: slot, swap: WidgetStore.slot(slot).swap, newcomer: NewToNus.on)
     }
 
-    static func timeline(family: WidgetFamily) -> Timeline<NearbyEntry> {
+    static func timeline(family: WidgetFamily, keeping turn: Date? = nil) -> Timeline<NearbyEntry> {
         let now = Date()
         let first = entry(family: family, at: now)
         guard first.paired else { return Timeline(entries: [first], policy: BusProvider.unpairedPolicy(now: now)) }
@@ -81,15 +72,21 @@ struct NearbyProvider: TimelineProvider {
             moments += model.moments(both: both, until: horizon)
             running = model.running(both: both)
         }
+        let tapEnds = first.error == WidgetFace.updating ? NearbyShared.tapEnds : nil
+        let said = NearbyShared.said
+        if let tapEnds { moments.append(tapEnds) }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =
             [first]
             + times.map { t in
                 var e = first
                 e.date = Date(timeIntervalSince1970: t)
+                if let tapEnds, e.date >= tapEnds { e.error = said }
                 return e
             }
-        let next = now.addingTimeInterval(running || first.stops == nil ? WidgetTiming.minReload : 30 * 60)
+        let next = WidgetReload.nearbyTurn(keeping: turn, isRunning: running || first.stops == nil, now: now)
+        WidgetReload.drew(
+            "nearby.\(family)", slot: first.slot, warnsOfNearby: entries.contains { WidgetFace.isFailure($0.error) }, turn: next)
         return Timeline(entries: entries, policy: .after(next))
     }
 

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import SwiftUI
 import Testing
@@ -12,6 +13,21 @@ private let nearby = "GET /api/me/nearby"
 private let step = "POST /api/me/step"
 private let signal = "HEAD /manifest.webmanifest"
 
+private final class HeldPlace: CLLocationManager, @unchecked Sendable {
+    var held: CLLocation?
+
+    init(accuracy: CLLocationAccuracy, age: TimeInterval) {
+        held = CLLocation(
+            coordinate: .init(latitude: 1.3039, longitude: 103.7746), altitude: 0, horizontalAccuracy: accuracy, verticalAccuracy: 1,
+            timestamp: Date(timeIntervalSinceNow: -age))
+        super.init()
+    }
+
+    override var location: CLLocation? { held }
+    override var authorizationStatus: CLAuthorizationStatus { .authorizedWhenInUse }
+    override func requestLocation() { delegate?.locationManager?(self, didFailWithError: CLError(.locationUnknown)) }
+}
+
 private enum PairServer {
     private struct Reply: Sendable {
         let status: Int
@@ -23,6 +39,7 @@ private enum PairServer {
         var asked: [(line: String, token: String?)] = []
         var stepBody: Data?
         var lats: [String?] = []
+        var queries: [String?] = []
         var languages: [String?] = []
         var bodies: [String: String] = [:]
         var held: Set<String> = [pairing]
@@ -39,6 +56,7 @@ private enum PairServer {
     static func start() { state.withLock { $0 = State() } }
 
     static var languages: [String?] { state.withLock { $0.languages } }
+    static var queries: [String?] { state.withLock { $0.queries } }
     static var stepBody: Data? { state.withLock { $0.stepBody } }
     static var lats: [String?] { state.withLock { $0.lats } }
     static var waiting: Int { state.withLock { $0.waiting.count } }
@@ -59,6 +77,7 @@ private enum PairServer {
     static func reply(_ ask: String, _ body: String) { state.withLock { $0.bodies[ask] = body } }
     static func refuse(_ ask: String) { answer(ask, Reply(status: 401, body: "{}")) }
     static func refuse(_ ask: String, saying why: String) { answer(ask, Reply(status: 409, body: #"{"error":"\#(why)"}"#)) }
+    static func free(_ ask: String) { state.withLock { _ = $0.held.remove(ask) } }
     static func hold(_ ask: String) { state.withLock { _ = $0.held.insert(ask) } }
     static func lose(_ ask: String, _ code: URLError.Code = .notConnectedToInternet) {
         answer(ask, Reply(status: unreached, body: "", code: code))
@@ -82,6 +101,7 @@ private enum PairServer {
         let ask = line == next && request.url?.query?.contains("place=") == true ? favourite : line
         let holds = state.withLock { s in
             s.asked.append((line, token))
+            if line == nearby { s.queries.append(request.url?.query) }
             s.languages.append(request.value(forHTTPHeaderField: "accept-language"))
             if line == step { s.stepBody = request.httpBody }
             if line == next {
@@ -393,6 +413,22 @@ private enum PairServer {
         }
     }
 
+    @Test func anErrorGoesWhenTheWatchFaceHasSinceKeptANewerCard() async throws {
+        try await signedInWatch { model in
+            defer { Kept.forget() }
+            PairServer.hold(next)
+            let plan = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(next)
+            await plan.value
+            #expect(model.error == L("Offline"))
+            model.reopened()
+            #expect(model.error == L("Offline"))
+            try show("riding", on: model)
+            #expect(model.error == nil)
+        }
+    }
+
     @Test func aFinishedDayIsGoneTheNextDay() async throws {
         try await signedInWatch { model in
             let (a, now) = try golden("rest")
@@ -469,6 +505,84 @@ private enum PairServer {
             PairServer.lose(nearby)
             await stops.value
             #expect(model.error == nil)
+        }
+    }
+
+    @Test(arguments: [(10.0, 300.0, false), (10.0, 90.0, true), (3_000.0, 300.0, true)])
+    func aFixThatOnlyGrewOldIsLeftOutOfNearby(accuracy: Double, age: TimeInterval, isSent: Bool) async throws {
+        let real = Locator.shared
+        defer {
+            Locator.shared = real
+            WidgetStore.forgetLocation()
+        }
+        Locator.shared = Locator(manager: HeldPlace(accuracy: accuracy, age: age), grace: .milliseconds(50))
+        try await signedInWatch { model in
+            PairServer.reply(nearby, #"{"origin":{"kind":"here"},"stops":[]}"#)
+            model.choose(.nearby)
+            await model.load()
+            #expect(PairServer.queries.map { $0?.contains("lat=") ?? false } == [isSent])
+        }
+    }
+
+    @Test func aFirstCoarseFixThatComesLateIsSentByTheNextLoad() async throws {
+        let real = Locator.shared
+        defer {
+            Locator.shared = real
+            WidgetStore.forgetLocation()
+        }
+        let place = HeldPlace(accuracy: 2_000, age: 0)
+        let late = place.held
+        place.held = nil
+        Locator.shared = Locator(manager: place, grace: .milliseconds(50))
+        try await signedInWatch { model in
+            PairServer.reply(nearby, #"{"origin":{"kind":"here"},"stops":[]}"#)
+            model.choose(.nearby)
+            await model.load()
+            place.held = late
+            await model.load()
+            #expect(PairServer.queries.map { $0?.contains("lat=") ?? false } == [false, true])
+        }
+    }
+
+    @Test func aLateNearbyReplyDoesNotReplaceANewerOne() async throws {
+        let from = { (origin: String, stop: String) in
+            #"{"origin":\#(origin),"stops":[{"stop":{"code":"\#(stop)","name":"\#(stop)"},"board":[]}]}"#
+        }
+        let home = #"{"kind":"home","label":"Near home","text":"Near home · PGP","why":"Location unavailable"}"#
+        try await signedInWatch { model in
+            PairServer.hold(nearby)
+            model.choose(.nearby)
+            PairServer.reply(nearby, from(home, "PGP"))
+            let old = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.free(nearby)
+            PairServer.reply(nearby, from(#"{"kind":"here"}"#, "UTOWN"))
+            await model.load()
+            #expect(model.nearHome == nil)
+            PairServer.reply(nearby, from(home, "PGP"))
+            PairServer.arrive(nearby)
+            await old.value
+            #expect(model.nearHome == nil)
+            #expect(model.nearby?.map(\.stop.code) == ["UTOWN"])
+            await model.load()
+            #expect(model.nearHome?.text == "Near home · PGP")
+        }
+    }
+
+    @Test(arguments: [false, true]) func aLateNearbyFailureSaysNothingOverANewerListButStillSignsOut(isRefused: Bool) async throws {
+        try await signedInWatch { model in
+            PairServer.hold(nearby)
+            model.choose(.nearby)
+            PairServer.reply(nearby, #"{"origin":{"kind":"here"},"stops":[]}"#)
+            let old = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.free(nearby)
+            await model.load()
+            #expect(model.nearby != nil)
+            if isRefused { PairServer.refuse(nearby) } else { PairServer.lose(nearby) }
+            await old.value
+            #expect(model.error == nil)
+            #expect(model.paired != isRefused)
         }
     }
 
