@@ -105,7 +105,7 @@ import {
   stamp,
   today,
 } from '/app/pressed.js';
-import { MapWait, drawnOrFailed, mapAhead, preloadMap } from '/app/map-files.js';
+import { MapWait, drawnOrFailed, giveFocus, mapAhead, noteFocus, preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
   FIX_GRACE_MS,
@@ -961,6 +961,7 @@ async function showTab(event) {
   if (next === picked.get()) return;
   if (onScreen !== null && next !== onScreen && leftAt !== null) window.scrollTo(0, leftAt);
   const mine = ++switches;
+  noteFocus();
   const replaces = onScreen !== null && document.visibilityState === 'visible';
   picked.set(next);
   if (next === 'map') preloadMap();
@@ -979,7 +980,9 @@ async function showTab(event) {
   if (next !== from) openTab(next, from, at);
   if (!waitsForMap) return;
   await Promise.race([mapDraws(), after(MAP_WAIT_MS)]);
-  if (mine === switches) showView('map');
+  if (mine !== switches) return;
+  showView('map');
+  giveFocus();
 }
 
 function openTab(next, from, at) {

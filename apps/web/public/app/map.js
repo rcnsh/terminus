@@ -30,7 +30,7 @@ import {
   withoutPlace,
 } from '/account/profile.js';
 import { WALKER, walkingTo } from '/account/journey.js';
-import { MAPLIBRE, PMTILES, hasFailed, hasLines, isDark, isDrawn, styleUrl } from '/app/map-files.js';
+import { MAPLIBRE, PMTILES, focusOnceShown, hasFailed, hasLines, isDark, isDrawn, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
 import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
@@ -1106,7 +1106,7 @@ function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box })
   const dragged = useRef(false);
   const rising = useRef(null);
   useEffect(() => {
-    head.current?.focus({ preventScroll: true });
+    if (head.current) focusOnceShown(head.current);
   }, [id]);
   useLayoutEffect(() => {
     const el = box.current;

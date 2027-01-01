@@ -27,6 +27,25 @@ export const drawnOrFailed = () =>
     check();
   });
 
+let had = null;
+let refused = null;
+
+export function noteFocus() {
+  had = document.activeElement;
+  refused = null;
+}
+
+export function focusOnceShown(el) {
+  el.focus({ preventScroll: true });
+  refused = el.closest('[inert]') && el;
+}
+
+export function giveFocus() {
+  const now = document.activeElement;
+  if (refused?.isConnected && (now === had || now === document.body)) refused.focus({ preventScroll: true });
+  refused = null;
+}
+
 export function MapWait({ visible }) {
   const isWhole = useStore(isDrawn);
   const isFailed = useStore(hasFailed);
