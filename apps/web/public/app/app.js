@@ -1108,10 +1108,11 @@ function sharedLink() {
 
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const reminder = t('5 min before you leave');
-const push = store({ on: false, text: reminder, button: true });
+const pushOff = { on: false, text: reminder, button: true };
+const push = store(pushOff);
 let pushAccount = accountNow();
 me.subscribe((who) => {
-  if (isStranger(pushAccount)) push.set({ on: false, text: reminder, button: true });
+  if (isStranger(pushAccount)) push.set(pushOff);
   if (who) pushAccount = accountNow();
 });
 
@@ -1166,7 +1167,7 @@ async function setupPush() {
   const turn = ++pushTurn;
   const perm = Notification.permission;
   if (perm === 'denied') return push.set(pushBlocked);
-  if (!push.get().button) push.set({ on: false, text: reminder, button: true });
+  if (!push.get().button) push.set(pushOff);
   let on = false;
   if (perm === 'granted') {
     const account = accountNow();
@@ -1188,12 +1189,12 @@ async function togglePush() {
   try {
     if (push.get().on) {
       await unsubscribe(account);
-      push.set({ on: false, text: reminder, button: true });
+      push.set(pushOff);
     } else if ((await whileOn(account, Notification.requestPermission())) === 'granted') {
       await subscribe(account);
       push.set({ on: true, text: reminder, button: true });
     } else {
-      push.set(Notification.permission === 'denied' ? pushBlocked : { on: false, text: reminder, button: true });
+      push.set(Notification.permission === 'denied' ? pushBlocked : pushOff);
     }
   } catch (err) {
     if (!isAccountNow(account)) return;
@@ -2042,12 +2043,9 @@ async function start() {
   if (tab.get() === null) showTab();
   await first;
   document.addEventListener('visibilitychange', () => mapAheadSoon());
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && recheckPush());
-  if (pushable)
-    navigator.permissions?.query({ name: 'notifications' }).then(
-      (s) => s.addEventListener?.('change', recheckPush),
-      () => {},
-    );
+  document.addEventListener('visibilitychange', recheckPush);
+  const perm = navigator.permissions?.query({ name: 'notifications' });
+  perm?.then((s) => s.addEventListener('change', recheckPush)).catch(() => {});
   setInterval(current.tick, REFRESH_MS);
   document.addEventListener('visibilitychange', current.cameBack);
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);
