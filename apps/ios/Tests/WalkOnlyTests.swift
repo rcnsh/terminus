@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -71,4 +72,58 @@ func aTripThatIsAllWalkingLeadsWithTheWalkAndOpensItsEnd(name: String, headline:
     #expect(JourneyText.leaveIn(a, j, now: at.addingTimeInterval(-600)) == "Leave in 10 min")
     #expect(JourneyText.leaveIn(a, j, now: at) == "Leave now")
     #expect(card.onFoot?.button == "Walking directions to COM1")
+}
+
+private func shows(_ a: NextAnswer, now: Date) -> NowShows {
+    .of(nearby: false, answer: a, onPlan: false, paired: true, error: "offline", loading: false, day: nil, now: now)
+}
+
+@Test(arguments: ["after-last-bus", "zh/after-last-bus", "walk-no-position", "class-walk"])
+func anOldCardKeepsTheWalkAndDropsItsTimes(name: String) throws {
+    let (a, card, _) = try golden(name)
+    let stale = try #require(a.staleAt)
+    guard case .journey = shows(a, now: stale.addingTimeInterval(-1)) else {
+        Issue.record("\(name) is not a journey until it is old")
+        return
+    }
+    guard case .plain(let old, old: true) = shows(a, now: stale) else {
+        Issue.record("\(name) is not marked old")
+        return
+    }
+    #expect(old.walkIsAhead(at: stale))
+    #expect(old.words(old: true).title == card.heading)
+    #expect(old.words(old: true).heading == nil)
+    #expect(old.words(old: false).title == card.title)
+}
+
+@Test func theWalkGoesOnceItsClassIsWellUnderWayOrTheDayIsOver() throws {
+    let (a, _, _) = try golden("class-walk")
+    let over = try #require(a.classAt).addingTimeInterval(15 * 60)
+    #expect(a.walkIsAhead(at: over.addingTimeInterval(-1)))
+    #expect(!a.walkIsAhead(at: over))
+    let (home, _, _) = try golden("after-last-bus")
+    let midnight = try #require(parseISODate("2026-08-27T16:00:00Z"))
+    #expect(home.walkIsAhead(at: midnight.addingTimeInterval(-1)))
+    #expect(!home.walkIsAhead(at: midnight))
+}
+
+@Test(arguments: ["class-bus", "riding", "arrived", "skipped-undo", "free", "rest"])
+func anOldCardWithNoWalkAheadKeepsItsTitleAndGetsNoButton(name: String) throws {
+    let (a, card, _) = try golden(name)
+    #expect(!a.walkIsAhead(at: try #require(a.staleAt)))
+    #expect(a.words(old: true).title == card.title)
+    #expect(a.words(old: true).heading == card.heading)
+}
+
+@MainActor private func groundHeight(_ a: NextAnswer, now: Date) -> CGFloat {
+    let ground = NowGround(shows: shows(a, now: now), now: now) { _ in }.environment(AppModel.shared)
+    return UIHostingController(rootView: ground).sizeThatFits(in: CGSize(width: 360, height: 2_000)).height
+}
+
+@Test @MainActor func theOldCardDrawsItsWalkButtonUntilTheWalkIsOver() throws {
+    let (a, _, _) = try golden("class-walk")
+    let over = try #require(a.classAt).addingTimeInterval(15 * 60)
+    let without = groundHeight(a, now: over)
+    #expect(groundHeight(a, now: try #require(a.staleAt)) > without + 40)
+    #expect(groundHeight(a, now: over.addingTimeInterval(-1)) > without + 40)
 }

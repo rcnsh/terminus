@@ -25,11 +25,14 @@ registerHooks({
 
 const RAFFLES = { code: 'RAFFLES', name: 'Raffles Hall', lat: 1.300946, lon: 103.772703, services: ['R2'] };
 
+const boardsAsked = (app) => app.asked.filter((x) => x.path === '/api/arrivals').map((x) => x.query.stop);
+
 async function answerCampus(app) {
   for (let i = 0; i < 200 && !$('.map-sheet'); i++) {
     app.asked.filter((x) => x.path === '/api/campus' && !x.done).forEach((x) => x.answer({ stops: [RAFFLES], routes: {} }));
     await drawn();
   }
+  for (let i = 0; i < 5; i++) await drawn();
 }
 
 test('Find a stop opens the map at the stop the server sent, with its walking directions', async () => {
@@ -57,4 +60,20 @@ for (const [hash, why] of [
     assert.equal(location.hash, '#map');
     assert.equal($('#tab-map').hidden, false);
     assert.equal($('.map-sheet'), null);
+    assert.deepEqual(boardsAsked(app), []);
   });
+
+test('a stop closed on the map stays closed on coming back to it', async () => {
+  const app = await openApp({ hash: '#map/stop/RAFFLES' });
+  await answerCampus(app);
+  assert.equal($('.map-sheet h2')?.textContent, 'Raffles Hall');
+  assert.deepEqual(boardsAsked(app), ['RAFFLES']);
+  $('.map-sheet button[aria-label="Close"]').click();
+  await drawn();
+  assert.equal($('.map-sheet:not(.leaving)'), null);
+  await app.go('now');
+  await app.go('map');
+  assert.equal($('#tab-map').hidden, false);
+  assert.equal($('.map-sheet:not(.leaving)'), null);
+  assert.deepEqual(boardsAsked(app), ['RAFFLES']);
+});

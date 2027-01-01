@@ -87,7 +87,14 @@ internal fun AnswerCard(
     val sent = sending.value
     val busy = sent != null
     val pending = sent?.busFor(target, given)
-    val confirmed = if (old) given?.let(KeptCard::aged) else given
+    val now by
+        produceState(ServerClock.now(), old) {
+            while (old) {
+                value = ServerClock.now()
+                delay(15_000)
+            }
+        }
+    val confirmed = if (old) given?.let { KeptCard.aged(it, now) } else given
     var expired by remember(pending) { mutableStateOf(false) }
     val preview = pending?.takeIf { !old && !expired && (it.leaveAtMs ?: 0) > ServerClock.now() }
     LaunchedEffect(preview) {
@@ -161,7 +168,6 @@ internal fun AnswerCard(
                 ) {
                     JourneyCard(answer, journey, lead)
                 }
-                WalkButton(answer.card, turn = 3)
                 BusComparison(confirmed ?: answer, busy, turn = 3)
                 Actions(answer, onAction, busy, turn = 4, pendingStop = preview?.journey?.bus?.stop)
                 return@Column
@@ -299,6 +305,7 @@ internal fun Actions(
     turn: Int = 1,
     pendingStop: String? = null,
 ) {
+    WalkButton(answer.card, turn)
     val walkTo = answer.card?.takeIf { it.onFoot == null }?.walkTo
     val directions = walkTo?.name ?: pendingStop
     val all = answer.card?.actions.orEmpty()

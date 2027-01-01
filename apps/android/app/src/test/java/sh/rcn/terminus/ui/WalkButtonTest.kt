@@ -4,6 +4,7 @@ import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Card
 import sh.rcn.terminus.NextAnswer
@@ -49,6 +50,14 @@ class WalkButtonTest {
         assertEquals(listOf("stop RAFFLES"), press(lost, hasMaps = true))
         assertEquals(R.drawable.ic_pin, walkIcon(lost))
         assertEquals(R.drawable.ic_walk, walkIcon(card("after-last-bus")))
+    }
+
+    @Test
+    fun everyCardWithActionsHasTheWalkButtonAboveThem() {
+        val source = File("src/main/java/sh/rcn/terminus/ui/AnswerCard.kt").readText()
+        val actions = source.substringAfter("internal fun Actions(").substringAfter(") {\n")
+        assertTrue(actions.trimStart().startsWith("WalkButton(answer.card, turn)"))
+        assertEquals(1, source.split("WalkButton(").size - 1)
     }
 
     @Test

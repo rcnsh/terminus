@@ -147,10 +147,11 @@ struct PlainCard: View {
 
     var body: some View {
         let a = answer
+        let words = a.words(old: old)
         if !old { CardLead(answer: a, now: now).arrives(3) }
-        if let head = a.card?.heading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader).arrives(3) }
+        if let head = words.heading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader).arrives(3) }
         VStack(alignment: .leading, spacing: 4) {
-            Text(a.title)
+            Text(words.title)
                 .font(.system(size: 30 * scale, weight: .bold))
                 .foregroundStyle(old ? inks.muted : inks.ink)
                 .arrives(4)
@@ -323,6 +324,7 @@ struct NowGround: View {
             case .plain(let a, let old):
                 if !old { comparison(a).arrives(1) }
                 if old, a.mode == "rest" || a.isFree || a.arrived, !a.places.isEmpty { DayDoneGround(answer: a).arrives(0) }
+                if a.walkIsAhead(at: now) { WalkButton(answer: a).arrives(1) }
                 CardActions(answer: a).arrives(2)
             }
         }

@@ -22,10 +22,10 @@ const drawing = () =>
 
 after(() => render(null, root));
 
-async function draw(a, now = Date.parse(a.asOf)) {
+async function draw(a, now = Date.parse(a.asOf), failed = false) {
   Date.now = () => now;
   render(null, root);
-  render(html`<${Card} a=${a} onSend=${async () => {}} />`, root);
+  render(html`<${Card} a=${a} failed=${failed} onSend=${async () => {}} />`, root);
   await settle();
 }
 
@@ -83,8 +83,55 @@ test('a walk to a class still counts down, then says to leave now', async () => 
   assert.ok(button());
 });
 
+const text = (selector) => root.querySelector(selector).textContent.trim();
+
+test('an old card keeps the walk and drops every time that has gone', async () => {
+  for (const [lang, a, href] of [
+    ['en', HOME, 'destination=1.291765,103.780419&travelmode=walking'],
+    ['zh', HOME_ZH, 'destination=1.291765,103.780419&travelmode=walking'],
+    ['en', LOST, '/app/#map/stop/RAFFLES'],
+    ['en', CLASS, 'destination=1.29487,103.77396&travelmode=walking'],
+  ]) {
+    useLang(lang);
+    for (const failed of [true, false]) {
+      await draw(a, Date.parse(a.card.staleAt), failed);
+      assert.ok(root.querySelector('.widget.old'));
+      assert.equal(text('.where'), '');
+      assert.equal(text('h2'), a.card.heading);
+      assert.equal(button().textContent, a.card.onFoot.button);
+      assert.ok(button().getAttribute('href').endsWith(href), button().href);
+      assert.doesNotMatch(root.textContent, /\d+ (min|分钟)|\d:\d\d|Leave|出发/);
+    }
+  }
+});
+
+test('a walk that could not be refreshed but is not old yet stays as it was', async () => {
+  useLang('en');
+  await draw({ ...HOME, refreshFailed: true }, Date.parse(HOME.card.staleAt) - 1_000, true);
+  assert.equal(text('h2'), 'Walk 27 min');
+  assert.equal(button().textContent, 'Walking directions to PGP');
+});
+
+test('the walk goes once its class is well under way, or the day is over', async () => {
+  useLang('en');
+  const over = Date.parse(CLASS.timing.classAt) + 15 * 60_000;
+  await draw(CLASS, over - 1_000, true);
+  assert.ok(button());
+  await draw(CLASS, over, true);
+  assert.equal(button(), null);
+  assert.equal(text('h2'), CLASS.card.heading);
+  const midnight = Date.parse('2026-08-27T16:00:00Z');
+  await draw(HOME, midnight - 1_000, true);
+  assert.ok(button());
+  await draw(HOME, midnight, true);
+  assert.equal(button(), null);
+});
+
 test('a trip with a bus has no walking button', async () => {
   useLang('en');
   await draw(BUS);
   assert.equal(button(), null);
+  await draw(BUS, Date.parse(BUS.card.staleAt), true);
+  assert.equal(button(), null);
+  assert.equal(text('h2'), BUS.card.title);
 });

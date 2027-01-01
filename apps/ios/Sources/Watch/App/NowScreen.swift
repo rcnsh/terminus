@@ -160,9 +160,10 @@ struct CardHead: View {
                         .foregroundStyle(inks.smallAccent).monospacedDigit()
                 }
             case .plain(let a, let old):
+                let words = a.words(old: old)
                 if !old { Lead(answer: a, now: now) }
-                if let head = a.card?.heading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
-                Text(a.title).font(.title3.weight(.bold)).foregroundStyle(old ? inks.muted : inks.ink)
+                if let head = words.heading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
+                Text(words.title).font(.title3.weight(.bold)).foregroundStyle(old ? inks.muted : inks.ink)
                 if old {
                     Text(model.oldWords).font(.footnote).foregroundStyle(inks.muted)
                 } else if let at = a.departure {
@@ -276,7 +277,7 @@ struct CardGround: View {
                     if let q = a.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
                     comparison(a)
                 }
-                Directions(answer: a)
+                if a.card?.onFoot == nil || a.walkIsAhead(at: now) { Directions(answer: a) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

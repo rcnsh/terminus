@@ -554,7 +554,7 @@ class AnswerTest {
             assertNull(name, golden(name).card!!.journey!!.text.backup)
         }
         assertNull(golden("home-headway").card!!.compare)
-        for (name in listOf("class-bus", "before-first-bus")) assertNull(name, KeptCard.aged(golden(name)).card!!.compare)
+        for (name in listOf("class-bus", "before-first-bus")) assertNull(name, KeptCard.aged(golden(name), 0).card!!.compare)
         for (name in listOf("class-walk", "heat-walk", "after-last-bus")) {
             assertNotNull(name, golden(name).card!!.journey!!.text.backup)
             assertNull(name, golden(name).card!!.compare)

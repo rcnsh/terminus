@@ -1,14 +1,17 @@
-import Foundation
+import AppKit
+import MapLibre
+import SwiftUI
 import Testing
 
 @testable import Terminus
 
 private let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/answers")
 
-private func card(_ name: String) throws -> NextAnswer.Card {
-    let data = try Data(contentsOf: dir.appendingPathComponent("\(name).json"))
-    return try #require(try JSONDecoder().decode(NextAnswer.self, from: data).card)
+private func answer(_ name: String) throws -> NextAnswer {
+    try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("\(name).json")))
 }
+
+private func card(_ name: String) throws -> NextAnswer.Card { try #require(try answer(name).card) }
 
 @Test(arguments: [
     ("after-last-bus", "Walk 27 min", "Walking directions to PGP"), ("zh/after-last-bus", "步行 27 分钟", "到 PGP 的步行路线"),
@@ -58,4 +61,90 @@ private func card(_ name: String) throws -> NextAnswer.Card {
 
 @Test func aTripWithABusHasNoWalkButton() throws {
     #expect(try card("class-bus").onFoot == nil)
+}
+
+@MainActor private func header(_ a: NextAnswer, now: Date) -> Header.Lines {
+    let app = AppModel(snapshot: true)
+    app.answers = [.plan: a]
+    app.clock = now
+    return Header(model: app).lines(a, resting: false, offline: nil, now: now)
+}
+
+@MainActor private func height(_ a: NextAnswer, now: Date) -> CGFloat {
+    let card = AnswerDetail(answer: a, now: now, failed: "Offline", old: a.isPast(at: now)).frame(width: 110)
+    return NSHostingController(rootView: card).sizeThatFits(in: NSSize(width: 110, height: 2_000)).height
+}
+
+@Test(arguments: ["after-last-bus", "zh/after-last-bus", "walk-no-position", "class-walk"])
+@MainActor func anOldCardKeepsTheWalkAndDropsItsTimes(name: String) throws {
+    let a = try answer(name)
+    let stale = try #require(a.staleAt)
+    #expect(a.walkIsAhead(at: stale))
+    let old = header(a, now: stale)
+    #expect(old.big == a.card?.heading)
+    #expect(old.head.isEmpty)
+    #expect(old.dimmed)
+    #expect(header(a, now: stale.addingTimeInterval(-1)).head != "")
+}
+
+@Test @MainActor func theOldCardDrawsItsWalkButtonUntilTheWalkIsOver() throws {
+    let a = try answer("class-walk")
+    let over = try #require(a.classAt).addingTimeInterval(15 * 60)
+    let without = height(a, now: over)
+    #expect(height(a, now: try #require(a.staleAt)) > without + 10)
+    #expect(height(a, now: over.addingTimeInterval(-1)) > without + 10)
+    let home = try answer("after-last-bus")
+    let midnight = try #require(parseISODate("2026-08-27T16:00:00Z"))
+    #expect(home.walkIsAhead(at: midnight.addingTimeInterval(-1)))
+    #expect(!home.walkIsAhead(at: midnight))
+}
+
+@Test(arguments: ["class-bus", "riding", "arrived"])
+@MainActor func anOldCardWithNoWalkAheadKeepsItsHeading(name: String) throws {
+    let a = try answer(name)
+    let stale = try #require(a.staleAt)
+    #expect(!a.walkIsAhead(at: stale))
+    #expect(header(a, now: stale).head == a.card?.heading)
+}
+
+extension KeepOnMapTests {
+    private static var kept: [MLNMapView] = []
+
+    @Test func anOpenStopKeepsTheMapWhenTheRiderIsFound() async throws {
+        let style = FileManager.default.temporaryDirectory.appendingPathComponent("terminus-walk-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: style) }
+        try Data(#"{"version":8,"sources":{},"layers":[{"id":"bg","type":"background"}]}"#.utf8).write(to: style)
+        let view = MLNMapView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), styleURL: style)
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderFront(nil)
+        for _ in 0..<50 where view.style == nil { try await Task.sleep(for: .milliseconds(100)) }
+        let map = MapModel()
+        let stops =
+            #"{"stops":[{"code":"W","name":"W","lat":1.295,"lon":103.775},{"code":"E","name":"E","lat":1.305,"lon":103.785}],"routes":{}}"#
+        let campus = try #require(CampusMap.parse(Data(stops.utf8)))
+        map.campus = campus
+        let c = CampusMapView.Coordinator(map: map, campus: campus)
+        c.view = view
+        c.still = true
+        view.delegate = c
+        defer {
+            view.delegate = nil
+            window.close()
+            Self.kept.append(view)
+        }
+        c.mapView(view, didFinishLoading: try #require(view.style))
+        c.frameCampus()
+        map.pick(stop: try #require(campus.stop("W")))
+        c.apply()
+        try await Task.sleep(for: .milliseconds(500))
+        let onStop = view.centerCoordinate
+        map.me = .init(lat: 1.3049, lon: 103.7849)
+        c.apply()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(abs(view.centerCoordinate.latitude - onStop.latitude) < 0.0005)
+        #expect(abs(view.centerCoordinate.longitude - onStop.longitude) < 0.0005)
+    }
 }

@@ -138,6 +138,15 @@ func nextGoldens() -> [String] {
         #expect(g.under == a.card?.journey?.arriveText)
     }
 
+    @Test func anOldWalkLeadsWithWhereItGoesUntilItsClassIsWellUnderWay() throws {
+        let (a, _) = try golden("class-walk")
+        #expect(a.words(old: true).title == a.card?.heading)
+        #expect(a.words(old: true).heading == nil)
+        let over = try #require(a.classAt).addingTimeInterval(15 * 60)
+        #expect(a.walkIsAhead(at: over.addingTimeInterval(-1)))
+        #expect(!a.walkIsAhead(at: over))
+    }
+
     @Test func onTheBusItSaysWhereToGetOff() throws {
         let (a, now) = try golden("riding")
         let g = Glance.of(paired: true, answer: a, error: nil, now: now)

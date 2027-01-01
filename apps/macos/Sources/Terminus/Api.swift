@@ -33,6 +33,7 @@ struct NextAnswer: Decodable {
     struct Timing: Decodable {
         let status: String?
         let text: String?
+        let classAt: String?
     }
     struct Leave: Decodable {
         let at: String
@@ -277,6 +278,7 @@ struct NextAnswer: Decodable {
 extension NextAnswer: KeptAnswer {
     var hasCard: Bool { card != nil }
     var saidAt: Date? { asOf.flatMap(parseISODate) }
+    var classAt: Date? { timing?.classAt.flatMap(parseISODate) }
     var rideEnds: Date? { card?.phase == "riding" ? card?.ride.flatMap { parseISODate($0.arrive) } : nil }
 
     func saysLive(at now: Date) -> Bool { freshness(at: now).saysLive(shownQuality == "live") }

@@ -144,7 +144,7 @@ export function Journey({ a, sky = false, lead = null, steps = null }) {
   `;
 }
 
-function WalkButton({ onFoot, to: end }) {
+export function WalkButton({ onFoot, to: end }) {
   const words = html`<${Icon} paths=${end ? WALKER : PIN} />${onFoot.button}`;
   return end
     ? html`<a class="btn accent wide walk-go" href=${walkingTo(end)} target="_blank" rel="noopener">${words}</a>`
