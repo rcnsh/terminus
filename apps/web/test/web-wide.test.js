@@ -247,6 +247,16 @@ test("wide Settings keeps the phone's grouped cards and chevrons, and Now's foot
   assert.match(wideRule(read('app/app.css'), '.app-main.split .app-card > .card-foot'), /left: calc\(50% \+ 24px\);/);
 });
 
+test('a settings value that does not fit beside its name goes under it, and only a list of favourites is cut', () => {
+  const account = read('account/account.css');
+  const rule = (sel) => account.split('\n').find((l) => l.startsWith(`${sel} {`));
+  assert.match(rule('.set-item .row-text'), /display: flex; flex-wrap: wrap;/);
+  for (const sel of ['.row-sum', '.row-title', '.residence-pick', '.ob-class', '.ob-chip'])
+    assert.doesNotMatch(rule(sel), /nowrap|ellipsis|overflow: hidden|line-clamp/, sel);
+  assert.match(rule('.set-item[data-page="favourites"] .row-sum'), /-webkit-line-clamp: 2;/);
+  assert.match(rule('.ob-what'), /flex-wrap: wrap;/);
+});
+
 test('the open card counts its own guesses on to the board, and never fills in with an old live time', () => {
   const card = {
     stop: { code: 'KTR' },
@@ -518,4 +528,41 @@ test("Stops' sky runs edge to edge at every width, the report has Cancel from 60
   );
   const page = read('app/index.html');
   assert.ok(page.indexOf('<div id="rail"></div>') < page.indexOf('<header class="wrap nav">'));
+});
+
+test('nothing in Settings or setup is kept to a line but what is typed, a time, a walk and the favourites', () => {
+  const account = read('account/account.css').split('\n');
+  const kept = account
+    .filter((l) => /white-space: nowrap|text-overflow: ellipsis|line-clamp/.test(l))
+    .map((l) => l.slice(0, l.indexOf(' {')));
+  assert.deepEqual(kept, [
+    '.set-item[data-page="favourites"] .row-sum',
+    '.journey .line .time',
+    '.journey .line .bus-line small',
+    '.link-field input',
+    '.stop-sign .plate-name',
+    '.ob-walk',
+  ]);
+  const at = (sel) => account.findIndex((l) => l.startsWith(`${sel} {`));
+  assert.match(account[at('.ob-signs .plate-name')], /white-space: normal; overflow-wrap: anywhere;/);
+  assert.ok(at('.ob-signs .plate-name') > at('.stop-sign .plate-name'), "setup's sign has the last word");
+  assert.match(account[at('.ob-tile strong')], /overflow-wrap: anywhere;/);
+  assert.match(account[at('.days .segmented.full')], /flex-wrap: wrap;/);
+  assert.match(account[at('.days .segmented.full span')], /padding: 9px 2px; word-break: keep-all;/);
+  assert.ok(at('.days .segmented.full span') > at('.trips .segmented.full span'), 'a day has its own padding');
+});
+
+test("a class Settings styles by its bare name is not one the app's own screens use for something else", () => {
+  const SHARED =
+    'btn bus-row day-done done-label done-panel journey night-sky page-head report-open report-sheet search search-list segmented settings settings-page settings-side settings-title stop-sign toast upcoming walk-go widget';
+  const selectors = (css) =>
+    [...css.matchAll(/([^{};]+)\{/g)].flatMap(([, list]) =>
+      list.trim().startsWith('@') ? [] : list.split(/,(?![^(]*\))/).map((s) => s.trim()),
+    );
+  const account = read('account/account.css');
+  const bare = new Set(selectors(account).map((s) => s.match(/^\.([\w-]+)(?![\w.[-])/)?.[1]));
+  const app = selectors(read('app/app.css')).flatMap((s) => [...s.matchAll(/\.([a-z][\w-]*)/gi)].map(([, name]) => name));
+  assert.ok(app.includes('pick'), "the next bus's time on a stop's sign");
+  assert.deepEqual([...new Set(app)].filter((name) => bare.has(name)).sort(), SHARED.split(' '));
+  assert.match(account, /\n\.segmented\.full span \{ text-align: center; padding: 8px 10px; \}/, 'the switches on Buses use it too');
 });

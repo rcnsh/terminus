@@ -104,12 +104,10 @@ private struct SetupHomePicker: View {
                 Text(r.name)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.ink)
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Text([r.stops.first.map(campus.stopName), L("%@ min walk", "\(r.walkMin)")].compactMap { $0 }.joined(separator: " · "))
                     .font(.footnote)
                     .foregroundStyle(Color.muted)
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .more:
@@ -203,9 +201,10 @@ struct SetupStopSign: View {
                 Text(name)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(Color.ink)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 12)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
             .background(Color.surface2)
             .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }

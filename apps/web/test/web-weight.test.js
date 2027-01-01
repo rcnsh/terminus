@@ -8,7 +8,7 @@ import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 const MOST = {
   '/app/': { files: 39, js: 272, css: 125 },
   '/': { files: 18, js: 69, css: 28 },
-  '/account/': { files: 26, js: 153, css: 66 },
+  '/account/': { files: 26, js: 153, css: 67 },
 };
 const MOST_KEPT = { files: 47, js: 460, css: 125 };
 
