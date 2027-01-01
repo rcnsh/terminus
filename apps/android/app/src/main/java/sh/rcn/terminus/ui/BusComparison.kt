@@ -176,7 +176,7 @@ internal fun LostChoiceNotice(vm: MainViewModel, notices: SnackbarHostState) {
         val lost = choice?.takeIf { it.lost && !panel.sheet.modal } ?: return@LaunchedEffect
         panel.told = lost
         fun list(state: UiState) = state.answers[lost.target]?.card?.compare
-        fun bus(state: UiState) = list(state)?.shown?.journey?.bus?.svc
+        fun bus(state: UiState) = list(state)?.shown?.journey?.bus
         val now = vm.state.value
         val words = LostWords(lost.said(list(now)), bus(now))
         val moves = launch { vm.state.collect { words.become(lost.said(list(it)), bus(it)) } }

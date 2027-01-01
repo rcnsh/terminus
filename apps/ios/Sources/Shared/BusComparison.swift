@@ -63,6 +63,7 @@ struct BusRow: Decodable, Hashable, Identifiable, Sendable {
     let selected: Bool
     let recommended: Bool
     let leaveAt: Date?
+    let keptUntil: Date?
     let late: Bool
     let bus: Bus
     let boardAt: String?
@@ -74,7 +75,7 @@ struct BusRow: Decodable, Hashable, Identifiable, Sendable {
 
     var id: String { [bus.svc, bus.stop, boardAt ?? bus.board].joined(separator: " ") }
 
-    enum CodingKeys: String, CodingKey { case label, to, selected, recommended, leaveAt, late, onward, journey }
+    enum CodingKeys: String, CodingKey { case label, to, selected, recommended, leaveAt, keptUntil, late, onward, journey }
     private enum JourneyKeys: String, CodingKey { case bus, boardAt, leave, arrive, slack, walkText }
 
     init(from d: Decoder) throws {
@@ -84,6 +85,7 @@ struct BusRow: Decodable, Hashable, Identifiable, Sendable {
         selected = c.bool(.selected) ?? false
         recommended = c.bool(.recommended) ?? false
         leaveAt = c.string(.leaveAt).flatMap(parseISODate)
+        keptUntil = c.string(.keptUntil).flatMap(parseISODate)
         late = c.bool(.late) ?? false
         let j = try c.nestedContainer(keyedBy: JourneyKeys.self, forKey: .journey)
         bus = try j.decode(Bus.self, forKey: .bus)
@@ -135,7 +137,7 @@ struct Compare: Decodable, Hashable, Sendable {
         return left.rows.count > 1 || reset != nil ? left : nil
     }
 
-    func leaveAt(of to: StepTarget?) -> Date? { to == nil ? nil : rows.first { StepTarget.isSame($0.to, to) }?.leaveAt }
+    func keptUntil(of to: StepTarget?) -> Date? { to == nil ? nil : rows.first { StepTarget.isSame($0.to, to) }?.keptUntil }
     var offeredReset: String? { rows.contains { $0.recommended && !$0.selected } ? nil : reset }
 
     var stop: String? {
@@ -165,7 +167,8 @@ extension NextAnswer {
     var busToCatch: StepTarget? {
         guard card?.journey?.bus != nil else { return nil }
         let (svc, stop, board) =
-            leave?.svc == nil ? (bus?.svc, bus?.stopCode, bus?.board) : (leave?.route ?? leave?.svc, leave?.stopCode, leave?.board)
+            leave?.svc == nil
+            ? (bus?.route ?? bus?.svc, bus?.stopCode, bus?.board) : (leave?.route ?? leave?.svc, leave?.stopCode, leave?.board)
         guard let svc, let stop, let board else { return nil }
         return StepTarget(svc: svc, stop: stop, board: board)
     }

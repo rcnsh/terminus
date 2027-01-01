@@ -242,7 +242,6 @@ struct NowView: View {
             }
         }
         .onChange(of: app.lostChoice) { sayLostChoice() }
-        .overlay(alignment: .top) { NoteView(text: app.note) }
     }
 
     private func sayLostChoice() {

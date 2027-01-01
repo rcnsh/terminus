@@ -2,6 +2,7 @@ import MapKit
 import SwiftUI
 
 struct NowScreen: View {
+    var isCovered = false
     @Environment(WatchModel.self) private var model
     @Environment(\.isLuminanceReduced) private var dimmed
     @Environment(\.speak) private var speak
@@ -25,7 +26,7 @@ struct NowScreen: View {
     }
 
     private func sayLostChoice() {
-        guard comparing == nil, let said = model.lostChoiceSaid() else { return }
+        guard comparing == nil, !isCovered, let said = model.lostChoiceSaid() ?? model.lostElsewhere() else { return }
         lost = said
         speak(said)
     }
@@ -38,6 +39,7 @@ struct NowScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if case .nearby = shows {
+                            if let lost { ChoiceNote(text: lost).padding(.bottom, 6).id("notice") }
                             NearbyList(now: now)
                         } else {
                             SkyBand(road: shows.road(now: now)) { inks in
@@ -69,7 +71,8 @@ struct NowScreen: View {
                 .onChange(of: notice) { if notice != nil { scroller.scrollTo("notice", anchor: .center) } }
                 .onChange(of: model.choice) { _, choice in
                     if choice != nil { lost = nil }
-                    guard let choice, choice.isLost, comparing == nil else { return }
+                    sayLostChoice()
+                    guard let choice, choice.isLost, comparing == nil, choice.target == model.view.target else { return }
                     scroller.scrollTo("compare", anchor: .bottom)
                     speak(choice.said(over: model.answer?.card?.compare))
                 }
@@ -119,7 +122,7 @@ struct NowScreen: View {
         }
         .onChange(of: comparing == nil) { _, isClosed in if isClosed { model.forgetChoice() } }
         .onChange(of: model.lostChoice) { sayLostChoice() }
-        .onChange(of: model.view) { lost = nil }
+        .onChange(of: isCovered) { sayLostChoice() }
         .task(id: lost) {
             guard lost != nil else { return }
             try? await Task.sleep(for: .seconds(6))

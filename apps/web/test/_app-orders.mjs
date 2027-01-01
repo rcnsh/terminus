@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { $, CARD, DAY, NINE, openApp, setNow } from './_app.mjs';
 import { settle } from './_dom.mjs';
-import { ORDERS, compared, faultsIn, keptBefore, nameOf, notices, readFrom, timedOrders } from './_orders.mjs';
+import { ORDERS, compared, endingBy, faultsIn, keptBefore, nameOf, notices, readFrom, timedOrders } from './_orders.mjs';
 import { refreshed } from './_world.mjs';
 
 const press = async (el) => {
@@ -10,20 +10,25 @@ const press = async (el) => {
   await settle(20);
 };
 
-const FAVOURITE = { ...CARD, card: { ...CARD.card, tripId: null, compare: { ...CARD.card.compare, trip: 'place:home' } } };
+const ON_PLACE = endingBy(CARD, 'board', 'place:home');
+const FAVOURITE = { ...ON_PLACE, card: { ...ON_PLACE.card, tripId: null } };
+const ROW_ENDS = [
+  { name: '', card: CARD, chip: 0 },
+  { name: ' when it ends as its bus leaves for it', card: endingBy(CARD, 'leave'), chip: 0 },
+  { name: ' for a favourite when it ends as its bus boards', card: FAVOURITE, chip: 1 },
+];
 
 export function takesCardsInOrder(part, parts) {
   test.afterEach(() => setNow(NINE));
 
-  const played = [...ORDERS.map((order) => ({ order, chip: 0 })), ...timedOrders.map((order) => ({ order, chip: 1 }))];
-  for (const { order, chip } of played.filter((_, i) => i % parts === part))
-    test(`cards in order${chip ? ' for a favourite' : ''}: ${nameOf(order)}`, async (t) => {
+  const played = ROW_ENDS.flatMap((way, i) => (i ? timedOrders : ORDERS).map((order) => ({ order, ...way })));
+  for (const { order, name: when, card, chip } of played.filter((_, i) => i % parts === part))
+    test(`cards in order${when}: ${nameOf(order)}`, async (t) => {
       const app = await openApp();
       const { toastText } = await app.load('account/profile.js');
       const heard = notices(toastText);
       t.after(heard.stop);
       await app.day()[0].answer(DAY);
-      const card = chip ? FAVOURITE : CARD;
       if (chip) {
         await app.next()[0].answer(CARD);
         await press(document.querySelectorAll('.app-chips button')[chip]);

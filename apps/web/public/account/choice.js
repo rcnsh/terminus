@@ -23,22 +23,21 @@ export function rowOf(rows, { to }) {
 
 const listFor = (one, a) => (a?.card?.compare?.trip === one.trip ? a.card.compare : null);
 
-const isShown = (one, a) => {
-  const list = listFor(one, a);
-  return list !== null && isSameTarget(list.chosen, one.to);
-};
-
-const isByPlace = (trip) => /^(place|to):/.test(trip);
-const hasEnded = ({ trip, to, leaveAt }, { asOf }) => Boolean(to) && Date.parse(isByPlace(trip) ? leaveAt : to.board) <= Date.parse(asOf);
-
 function busOn(a) {
   const bus = a?.card?.journey?.bus ? (a.leave?.svc ? a.leave : a.bus) : null;
   return bus && { svc: bus.route ?? bus.svc, stop: bus.stopCode, board: bus.board };
 }
 
+const isShown = (one, a) => {
+  const list = listFor(one, a);
+  return list !== null && (isSameTarget(list.chosen, one.to) || isSameBus(busOn(a), one.to));
+};
+
+const hasEnded = ({ keptUntil }, { asOf }) => Date.parse(keptUntil) <= Date.parse(asOf);
+
 function isSameTrip({ trip }, { card }) {
   if (card?.compare) return card.compare.trip === trip;
-  return isByPlace(trip) || Boolean(card?.tripId?.endsWith(`/${trip}`));
+  return /^(place|to):/.test(trip) || Boolean(card?.tripId?.endsWith(`/${trip}`));
 }
 
 const canTell = (one, a) => !hasEnded(one, a) && isSameTrip(one, a) && (one.to !== null || isSameBus(busOn(a), one.was));
@@ -64,9 +63,9 @@ export function keepChoice({ send, readBack, shown, stamp, tell }) {
   }
   const judge = (one, a) => (isShown(one, a) ? tried.set(null) : fails(one, a));
 
-  async function choose({ trip, to, was = null, leaveAt = null }) {
+  async function choose({ trip, to, was = null, keptUntil = null }) {
     if (isSending(tried.get())) return;
-    let one = { trip, to, was, leaveAt, state: 'saving' };
+    let one = { trip, to, was, keptUntil, state: 'saving' };
     tried.set(one);
     const isMine = () => tried.get() === one;
     const turn = (state) => tried.set((one = { ...one, state }));
@@ -74,13 +73,13 @@ export function keepChoice({ send, readBack, shown, stamp, tell }) {
     try {
       a = await send(one);
       if (!isMine()) return;
-      if (!a && isShown(one, shown())) return tried.set(null);
     } catch (err) {
       if (!isMine()) return;
       if (err.isOtherAccount) return tried.set(null);
       if (err.status && err.status < 500) return isShown(one, shown()) ? tried.set(null) : fails(one, shown(), err.message);
     }
     if (!a) {
+      if (isShown(one, shown())) return tried.set(null);
       since = stamp();
       turn('checking');
       a = await readBack().catch(() => null);

@@ -1030,6 +1030,29 @@ private enum PairServer {
         }
     }
 
+    @Test func aFailureIsSaidOnceWhereTheRiderIs() async throws {
+        try await signedInWatch { model in
+            PairServer.hold(step)
+            PairServer.reply(favourite, try CardOrders.card("home", "old", trip: "place:home"))
+            model.choose(home)
+            await model.load()
+            for isAway in [false, true] {
+                model.choose(home)
+                model.choose(try #require(model.answer?.card?.compare).rows[0].to, trip: "place:home")
+                #expect(await until { PairServer.waiting == 1 })
+                if isAway { model.choose(.nearby) }
+                #expect(model.lostElsewhere() == nil, "it is still being saved")
+                PairServer.refuse(step, saying: "That bus has gone.")
+                #expect(await until { !model.signalling })
+                let said = model.lostElsewhere()
+                #expect(said?.hasPrefix("That bus has gone. ") == (isAway ? true : nil))
+                #expect(model.lostElsewhere() == nil)
+                model.forgetChoice()
+                PairServer.hold(step)
+            }
+        }
+    }
+
     @Test func aPairingLeftAloneReplacesTheOldAccount() async throws {
         try await signedInWatch { model in
             let paired = Task { await model.redeem(code("ABC234")) }
@@ -1059,10 +1082,13 @@ extension PairServer {
 @MainActor private final class WatchCards: OrderedCards {
     private var model: WatchModel
     private let view: WatchModel.View
+    private let ends: CardOrders.Ends
     private var away: WatchModel.View { view == .plan ? .place(key: "home", label: "Home") : .plan }
     private var loads: [Task<Void, Never>] = []
 
-    init(_ model: WatchModel, on view: WatchModel.View) { (self.model, self.view) = (model, view) }
+    init(_ model: WatchModel, on view: WatchModel.View, ends: CardOrders.Ends = .boarding) {
+        (self.model, self.view, self.ends) = (model, view, ends)
+    }
 
     let asksAgain = false
     var hasLanded: Bool { PairServer.hasLanded }
@@ -1117,7 +1143,8 @@ extension PairServer {
             how == "refused"
             ? #"{"error":"no"}"#
             : try CardOrders.card(
-                name, how, trip: ask(name) == favourite || (view != .plan && ask(name) == step) ? "place:home" : CardOrders.here)
+                name, how, trip: ask(name) == favourite || (view != .plan && ask(name) == step) ? "place:home" : CardOrders.here,
+                ends: ends)
         PairServer.answer(request, ["refused": 409, "lost": 0, "landed": 0, "fails": 0][how] ?? 200, body)
     }
 }
@@ -1134,6 +1161,14 @@ extension PairServer {
                     && (view == .plan ? !finishesAway(order) : !order.contains { $0.contains(" idle:") })
             }
             let wrong = try await CardOrders.wrong(on: WatchCards(model, on: view), in: orders)
+            #expect(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
+        }
+    }
+
+    @Test func aChoiceEndsWhenItsRowSays() async throws {
+        try await signedInWatch { model in
+            defer { Kept.forget() }
+            let wrong = try await CardOrders.wrong(on: WatchCards(model, on: .plan, ends: .leaving), in: CardOrders.timed())
             #expect(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
         }
     }

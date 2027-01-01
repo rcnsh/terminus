@@ -3,6 +3,7 @@ import type { Departing } from './leave.ts';
 import { type Plan, boardingOf, tripEnd } from './trip.ts';
 import { SAME_BUS_MS } from './plan.ts';
 import { STEP } from '../config.ts';
+import { isoSeconds } from './format.ts';
 
 export interface StepTarget {
   svc: string;
@@ -23,12 +24,24 @@ export interface Choices {
   recommended: string | null;
   headline?: string | null;
   chosen?: StepTarget | null;
+  pastLeave?: boolean;
 }
 
 export const latestArrival = (classAt: number) => classAt + STEP.lateMaxS * 1000;
 
 function fitsLater(l: Leave, leaveMs: number, lastArriveMs: number | null) {
   return lastArriveMs === null ? atMs(l) <= leaveMs + STEP.laterMaxS * 1000 : arriveMs(l) <= lastArriveMs;
+}
+
+type Timed = Pick<Leave, 'at' | 'board'> & { latest?: string };
+
+export function keptUntil(l: Timed, { pastLeave = false, chosen = l.board }: { pastLeave?: boolean; chosen?: string | null } = {}): string {
+  if (!l.board || !chosen) return l.at;
+  if (pastLeave) return l.board;
+  if (!l.latest) return l.at;
+  const walkMs = Date.parse(l.board) - Date.parse(l.at);
+  const chosenMs = Date.parse(chosen);
+  return isoSeconds(Math.min(Date.parse(l.latest) - walkMs, chosenMs + SAME_BUS_MS - walkMs, chosenMs));
 }
 
 export function stepsPastLeave(
@@ -42,8 +55,9 @@ export function stepsPastLeave(
   if (!plan.board) return none;
   const start = plan.leave ? Date.parse(plan.leave) : nowMs;
   const board = Date.parse(plan.board);
+  const endsMs = Date.parse(keptUntil({ at: plan.leave ?? plan.board, board: plan.board }, { pastLeave: true }));
   const moved = step.target !== null && sameAs(boardingOf(plan), step.target);
-  if (board <= nowMs || (!moved && (!plan.leave || nowMs < start))) return none;
+  if (endsMs <= nowMs || (!moved && (!plan.leave || nowMs < start))) return none;
   const end = tripEnd(plan);
   const rows = (fresh?.rows ?? []).filter(
     (l) =>
@@ -56,7 +70,14 @@ export function stepsPastLeave(
   if (!rows.length && !moved) return none;
   return {
     steps: { trip: step.trip, earlier: null, later: targetOf(rows[0]), moved },
-    choices: { ...fresh, rows, shown: null, recommended: moved ? (fresh?.recommended ?? null) : null, chosen: moved ? step.target : null },
+    choices: {
+      ...fresh,
+      rows,
+      shown: null,
+      recommended: moved ? (fresh?.recommended ?? null) : null,
+      chosen: moved ? step.target : null,
+      pastLeave: true,
+    },
   };
 }
 
@@ -99,6 +120,7 @@ export interface StepInput {
   trip: string;
   own: Leave | null;
   target?: StepTarget | null;
+  pastLeave?: boolean;
   all: Departing[];
   lastArriveMs: number | null;
   nowMs: number;
@@ -111,7 +133,8 @@ export function stepFrom(f: StepInput): Stepped {
   const target = f.target && Date.parse(f.target.board) > f.nowMs ? findTarget(f.all, f.target) : null;
   const best = recommended ? f.own : target;
   const isHeld = target !== null && (sameAs(target, f.target!) || (best !== null && fitsLater(target, atMs(best), f.lastArriveMs)));
-  const selected = best && isHeld && atMs(target) >= f.nowMs ? target : null;
+  const chosen = target && sameAs(target, f.target!) ? f.target!.board : target?.board;
+  const selected = best && isHeld && Date.parse(keptUntil(target, { chosen })) >= f.nowMs ? target : null;
   const shown = selected ?? recommended;
   if (!best || !shown) return { steps: null };
   const from = recommended ?? shown;
@@ -135,6 +158,7 @@ export function stepFrom(f: StepInput): Stepped {
       shown: shown.bus,
       recommended: recommended?.bus ?? null,
       chosen: selected ? f.target! : null,
+      pastLeave: f.pastLeave ?? false,
     },
     selected,
   };

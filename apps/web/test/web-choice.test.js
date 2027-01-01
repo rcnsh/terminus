@@ -546,6 +546,41 @@ test('a choice that fails while another tab is open is said there once, and not 
   assert.deepEqual(await speech.all(), []);
 });
 
+test('a choice that fails just after a tap on another tab is said on that tab', async (t) => {
+  const app = await comparing();
+  laysOutHidden(t);
+  const speech = await speaks();
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  await speech.all();
+  await tap($('.tabbar a[data-tab="buses"]'));
+  assert.deepEqual([$('#tab-now').hidden, $('#tab-now').inert], [false, true], 'the old tab is still drawn');
+  await app.next().at(-1).answer(CARD);
+  await drawn();
+  assert.equal(toastSaid(), NOT_CHANGED);
+  await openTab('buses');
+  assert.ok($('#tab-now').hidden);
+  assert.deepEqual(await speech.all(), [NOT_CHANGED]);
+});
+
+const recommending = (row) => {
+  const first = { svc: CARD.leave.svc, stop: CARD.leave.stopCode, board: CARD.leave.board };
+  const rows = LIST.rows.map((r) => ({ ...r, selected: r === row, recommended: r === row, to: r === row ? null : (r.to ?? first) }));
+  return onlyBus(row, withList({ ...LIST, rows }));
+};
+
+test('a failure goes without a word once its bus is the recommended one', async () => {
+  for (const ends of [[{ error: 'That bus has gone' }, { status: 409 }], [CARD]]) {
+    const app = await comparing();
+    await tap(rowFor(A));
+    await steps(app)[0].answer(...ends);
+    assert.match(note(), /R2 at ~09:42 is selected\.$/);
+    await cardComes(app, recommending(A));
+    assert.match(pressed().textContent, new RegExp(A.journey.bus.board));
+    assert.deepEqual([note(), toastSaid(), isLocked()], [null, null, false]);
+  }
+});
+
 test('a failure said beside its bus is not said again when the list is closed', async () => {
   const app = await comparing();
   const speech = await speaks();
@@ -786,7 +821,7 @@ test('a failure is said for a card without a list only if the rider has not been
       stamp: () => 1,
       tell: (text) => said.push(text),
     });
-    await choice.choose({ trip: LIST.trip, to: A.to, leaveAt: A.leaveAt });
+    await choice.choose({ trip: LIST.trip, to: A.to, keptUntil: A.keptUntil });
     assert.equal(choice.tried.get().state, 'failed');
     if (isTold) told.add(choice.tried.get());
     choice.heard(BARE, 2);
@@ -795,7 +830,7 @@ test('a failure is said for a card without a list only if the rider has not been
   }
 });
 
-test('a favourite’s way back has no time to leave by', async () => {
+test('the way back has no time at which it ends', async () => {
   const said = [];
   const card = { ...onlyBus(A), asOf: new Date(LAST_LEAVES).toISOString() };
   const choice = keepChoice({
@@ -805,7 +840,7 @@ test('a favourite’s way back has no time to leave by', async () => {
     stamp: () => 1,
     tell: (text) => said.push(text),
   });
-  await choice.choose({ trip: 'place:home', to: null, was: A.to, leaveAt: A.leaveAt });
+  await choice.choose({ trip: 'place:home', to: null, was: A.to, keptUntil: LIST.rows[FIRST].keptUntil });
   assert.deepEqual(said, [FAILED]);
 });
 

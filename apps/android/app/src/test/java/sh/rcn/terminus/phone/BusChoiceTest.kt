@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Compare
+import sh.rcn.terminus.JourneyBus
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
@@ -62,6 +63,23 @@ class BusChoiceTest {
                 row.put("selected", StepTarget.same(to, chosen))
             }
         }
+
+    private fun recommends(bus: StepTarget): JSONObject =
+        card(bus).apply {
+            val list = getJSONObject("card").getJSONObject("compare").put("chosen", JSONObject.NULL)
+            val all = list.getJSONArray("rows")
+            for (i in 0 until all.length()) {
+                val row = all.getJSONObject(i)
+                row.put("recommended", row.getBoolean("selected"))
+                if (row.getBoolean("selected")) row.put("to", JSONObject.NULL) else if (row.isNull("to")) row.put("to", earlier(bus))
+            }
+            catches(bus)
+        }
+
+    private fun earlier(bus: StepTarget) = JSONObject(bus.json).put("board", Instant.ofEpochMilli(bus.boardMs - 600_000).toString())
+
+    private fun JSONObject.catches(bus: StepTarget) =
+        getJSONObject("leave").put("svc", bus.svc).put("stopCode", bus.stop).put("board", Instant.ofEpochMilli(bus.boardMs).toString())
 
     private fun bare() = card(null).apply { getJSONObject("card").remove("compare") }
 
@@ -529,8 +547,7 @@ class BusChoiceTest {
     fun aFavouritesWayBackHasNoTimeToLeaveBy() {
         val bus = rows.first()
         val to = bus.to!!
-        val one =
-            BusChoice(Target.SavedPlace("gym"), "place:gym", null, was = to, leaveAtMs = bus.leaveAtMs, state = BusChoice.State.Checking(1))
+        val one = BusChoice(Target.SavedPlace("gym"), "place:gym", null, was = to, state = BusChoice.State.Checking(1))
         val leave = JSONObject().put("svc", to.svc).put("stopCode", to.stop).put("board", Instant.ofEpochMilli(to.boardMs).toString())
         val over = bare().put("leave", leave).put("asOf", Instant.ofEpochMilli(to.boardMs).toString())
         assertEquals(failed, one.judged(NextAnswer.parse(over)).notice)
@@ -554,13 +571,31 @@ class BusChoiceTest {
 
     @Test
     fun aNoticeTakesNewWordsAndIsSpokenAgainOnlyForAnotherBus() {
-        val words = LostWords("R2 at 09:42 is selected.", "R2")
+        fun bus(svc: String, board: String) = JourneyBus(svc, 0, "PGP", board)
+        val words = LostWords("R2 at 09:42 is selected.", bus("R2", "09:42"))
         val notice = Notice(words.shown, words = words)
-        words.become("R2 at ~09:42 is selected.", "R2")
+        words.become("R2 at ~09:42 is selected.", bus("R2", "~09:42"))
         assertEquals("R2 at ~09:42 is selected.", notice.message)
         assertEquals("R2 at 09:42 is selected.", notice.spoken)
-        words.become("D2 at 09:50 is selected.", "D2")
-        assertEquals("D2 at 09:50 is selected.", notice.spoken)
+        words.become("R2 at ~09:55 is selected.", bus("R2", "~09:55"))
+        assertEquals("the next bus of the same service", "R2 at ~09:55 is selected.", notice.spoken)
+        words.become("D2 at 09:55 is selected.", bus("D2", "09:55"))
+        assertEquals("D2 at 09:55 is selected.", notice.spoken)
+    }
+
+    @Test
+    fun aFailureGoesWithoutAWordOnceItsBusIsTheRecommendedOne() {
+        val bus = rows.first()
+        for (ends in
+            listOf(Reply(409, """{"error":"That bus has gone"}"""), Reply(200, card(null).toString(), headers = p.srv.headers()))) {
+            taps(bus).gets(ends)
+            assertTrue(p.vm.choice.value!!.state is BusChoice.State.Failed)
+            polls().says(recommends(bus.to!!))
+            assertTrue(compare.shown.recommended)
+            assertNull(p.vm.choice.value)
+            assertEquals(emptyList<String>(), told())
+            polls().says(card(null))
+        }
     }
 
     @Test

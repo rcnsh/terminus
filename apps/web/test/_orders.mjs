@@ -8,6 +8,8 @@ export const nameOf = (order) => order.map((x) => x.split(':')[0]).join(', ');
 
 const TAPS = { save: 1, second: 2 };
 const BUSES = { chosen: 1, second: 2 };
+const BEST = 'best';
+const SELECTED = { ...BUSES, [BEST]: TAPS.save };
 const ELSEWHERE = ['there', 'kept'];
 const NO_LIST = ['bare', 'taken', 'walk', 'idle', 'left', 'near'];
 const NO_BUS = [...NO_LIST, 'moved'];
@@ -19,10 +21,11 @@ export const readOrders = ORDERS.filter(
 );
 export const timedOrders = ORDERS.filter((o) => o.some((x) => Object.keys(MADE_BEFORE_THE_END_MS).some((how) => x.includes(` ${how}:`))));
 
+const onBus = (answer, { to }) => ({ ...answer, leave: { ...answer.leave, svc: to.svc, stopCode: to.stop, board: to.board } });
+
 function withoutList(answer, how, tapped) {
   const { compare: _list, ...card } = answer.card;
-  if (how === 'taken')
-    return { ...answer, leave: { ...answer.leave, svc: tapped.to.svc, stopCode: tapped.to.stop, board: tapped.to.board }, card };
+  if (how === 'taken') return { ...onBus(answer, tapped), card };
   if (how === 'walk')
     return { ...answer, leave: WALK.leave, bus: null, card: { ...card, journey: WALK.card.journey, onFoot: WALK.card.onFoot } };
   if (how === 'idle')
@@ -30,18 +33,30 @@ function withoutList(answer, how, tapped) {
   return { ...answer, card };
 }
 
+export const endingBy = (answer, end, trip = answer.card.compare.trip) => {
+  const { compare, ...card } = answer.card;
+  const rows = compare.rows.map((r) => ({ ...r, keptUntil: r.to && (end === 'leave' ? r.leaveAt : r.to.board) }));
+  return { ...answer, card: { ...card, compare: { ...compare, rows, trip } } };
+};
+
 export function compared(answer, name, how) {
   const list = answer.card.compare;
   const first = list.rows.findIndex((r) => r.selected);
   const row = BUSES[how] && list.rows[first + BUSES[how]];
-  const chosen = row ? { ...list, chosen: row.to, rows: list.rows.map((r) => ({ ...r, selected: r === row })) } : list;
-  const trip = how === 'moved' ? 'another' : ELSEWHERE.includes(name) ? 'place:home' : list.trip;
   const tapped = list.rows[first + TAPS.save];
-  const ends = Date.parse(list.trip.startsWith('place:') ? tapped.leaveAt : tapped.to.board);
+  const shown = how === BEST ? tapped : row;
+  const rows = list.rows.map((r) => ({
+    ...r,
+    selected: r === shown,
+    ...(how === BEST && { recommended: r === shown, to: r === shown ? null : r.to }),
+  }));
+  const chosen = shown ? { ...list, chosen: row ? row.to : null, rows } : list;
+  const trip = how === 'moved' ? 'another' : ELSEWHERE.includes(name) ? 'place:home' : list.trip;
+  const ends = Date.parse(tapped.keptUntil);
   const asOf = how in MADE_BEFORE_THE_END_MS ? new Date(ends - MADE_BEFORE_THE_END_MS[how]).toISOString() : answer.asOf;
   const card = NO_LIST.includes(how)
     ? withoutList({ ...answer, asOf }, how, tapped)
-    : { ...answer, asOf, card: { ...answer.card, compare: { ...chosen, trip } } };
+    : { ...(shown ? onBus(answer, shown) : answer), asOf, card: { ...answer.card, compare: { ...chosen, trip } } };
   const named = JSON.parse(JSON.stringify(card).replaceAll('GEA1000', `[${name}]`));
   return ELSEWHERE.includes(name) ? named : { ...named, dest: answer.dest };
 }
@@ -110,7 +125,7 @@ export async function faultsIn(order, page) {
     const now = page.read();
     const told = page.told();
     if (event !== 'button fails' && told.join() !== (wanted ?? '')) faults.push(`TOLD ${told.join(' and ') || 'nothing'} after ${event}`);
-    if (now.named !== undefined && (NO_LIST.includes(cards[now.shown]) || now.named !== (BUSES[cards[now.shown]] ?? 0)))
+    if (now.named !== undefined && (NO_LIST.includes(cards[now.shown]) || now.named !== (SELECTED[cards[now.shown]] ?? 0)))
       faults.push(`NAMES ANOTHER BUS after ${event}`);
     const isElsewhere = isAway;
     isAway = order
@@ -156,9 +171,10 @@ export async function faultsIn(order, page) {
     const hidden = now.said === 'saved' && now.bus === tapped && !now.isOpen;
     if (lineOf(now) !== wanted && !(hidden && wanted.startsWith(`${now.shown}, `) && wanted.endsWith('shut')))
       off ??= `${line} => ${lineOf(now)}`;
+    const check = name === 'second' ? 'recheck' : 'check';
     if (['lost', 'landed'].includes(how) || (TAPS[name] && wanted.includes(', checking,'))) {
-      if (page.newest() === before) off ??= 'was not read back';
-      else sent(name === 'second' ? 'recheck' : 'check', page.newest());
+      if ((page.newest() === before) === order.some((x) => x.startsWith(`${check} `))) off ??= 'was not read back, or for nothing';
+      if (page.newest() !== before) sent(check, page.newest());
     }
   }
   const now = order.findLast((x) => / (chosen|second):/.test(x));

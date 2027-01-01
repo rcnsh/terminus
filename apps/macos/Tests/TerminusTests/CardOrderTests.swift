@@ -13,9 +13,10 @@ private let day = "/api/me/day"
     private var isLeaving = false
     private let home: Target
     private let there: Target
+    private let ends: CardOrders.Ends
 
-    init(_ app: AppModel, on home: Target = .plan) {
-        (self.app, self.home, there) = (app, home, home == .plan ? .place(key: "home") : .plan)
+    init(_ app: AppModel, on home: Target = .plan, ends: CardOrders.Ends) {
+        (self.app, self.home, there, self.ends) = (app, home, home == .plan ? .place(key: "home") : .plan, ends)
     }
 
     let asksAgain = true
@@ -32,7 +33,7 @@ private let day = "/api/me/day"
     func waiting(_ name: String) -> [UUID] { FakeServer.requests(path(name)) }
 
     private func card(_ name: String, _ how: String) throws -> String {
-        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here)
+        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here, ends: ends)
     }
 
     private func goes(to target: Target, showing name: String) async throws {
@@ -87,12 +88,14 @@ extension TokenStoreTests {
         try await takes(.place(key: "home"), CardOrders.trips())
     }
 
-    @MainActor private func takes(_ home: Target, _ orders: [[String]]) async throws {
+    @MainActor @Test func aChoiceEndsWhenItsRowSays() async throws { try await takes(.plan, CardOrders.timed(), ends: .leaving) }
+
+    @MainActor private func takes(_ home: Target, _ orders: [[String]], ends: CardOrders.Ends = .boarding) async throws {
         let app = await launched()
         defer { quit(app) }
         await until { app.plan != nil && app.day != nil }
         app.stop()
-        let wrong = try await CardOrders.wrong(on: MacCards(app, on: home), in: orders)
+        let wrong = try await CardOrders.wrong(on: MacCards(app, on: home, ends: ends), in: orders)
         #expect(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
     }
 }

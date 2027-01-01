@@ -3,7 +3,7 @@ import { clockAt, clockMin, slackText } from '../clock.ts';
 import { type Plan, type Phase, type Ride, type TripRecord, isHomeKey, offStop, rideOf } from './trip.ts';
 import type { Departing } from './leave.ts';
 import { type Change, DUE_MS, LEAVE_GAP_MS } from './phase.ts';
-import { targetOf, type StepTarget } from './step.ts';
+import { keptUntil, targetOf, type StepTarget } from './step.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { targetStops } from './landmarks.ts';
@@ -38,6 +38,7 @@ export interface BusRow {
   selected: boolean;
   recommended: boolean;
   leaveAt: string | null;
+  keptUntil: string | null;
   late: boolean;
   stale: boolean;
   onward: string | null;
@@ -332,6 +333,10 @@ function compareOf(a: MeAnswer, card: BaseCard, journey: Journey | null, trip: T
     selected: true,
     recommended: isRecommended,
     leaveAt: a.leave?.at ?? null,
+    keptUntil:
+      !isRecommended && targetOf(a.leave)
+        ? keptUntil({ ...a.leave!, latest: a.boardBy }, { ...choices, chosen: choices?.chosen?.board })
+        : null,
     late: card.late,
     stale: Boolean(a.leave?.stale),
     onward: onwardOf(journey),
@@ -366,6 +371,7 @@ function otherRow(a: MeAnswer, card: BaseCard, l: Departing, trip: TripView, h12
     selected: false,
     recommended,
     leaveAt: l.at,
+    keptUntil: recommended ? null : keptUntil(l, { pastLeave: a.choices?.pastLeave }),
     late: card.kind === 'class' && !!a.timing && arrivesMs > Date.parse(a.timing.classAt),
     stale: Boolean(l.stale),
     onward: onwardOf(journey),

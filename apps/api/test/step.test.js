@@ -566,7 +566,7 @@ test("a plan kept past its leave-by offers the answer's bus as the later one, un
   const chosen = { trip: 'k', target: targetOf(leaveOf(plan)) };
   const back = {
     steps: { trip: 'k', earlier: null, later: null, moved: true },
-    choices: { rows: [], shown: null, recommended: null, chosen: chosen.target },
+    choices: { rows: [], shown: null, recommended: null, chosen: chosen.target, pastLeave: true },
   };
   assert.deepEqual(stepsPastLeave(plan, undefined, chosen, T + MIN, null), back, 'a walk instead of a chosen bus: the way back');
   assert.deepEqual(stepsPastLeave(plan, undefined, chosen, T - MIN, null), back, 'a chosen bus is one before its leave-by too');
@@ -901,6 +901,40 @@ async function slidingFeed(to, first, at) {
 }
 
 const NEAR_COM3 = 'lat=1.2944&lon=103.775';
+
+test('a choice ends at the time its row gave, whatever the trip', async () => {
+  const evening = 12 * 60 + 5;
+  const nearAs5 = 'lat=1.292&lon=103.772';
+  for (const [name, q, trip, from, end] of [
+    ['a class', `?${NEAR_COM3}`, FIRST, 0, 'board'],
+    ['a class, with no location', '', FIRST, 0, 'board'],
+    ['a favourite', `?${NEAR_COM3}&place=p`, 'place:p', 0, 'leave'],
+    ['a favourite, with no location or live time', '?place=p', 'place:p', 0, 'estimate'],
+    ['a search', `?${NEAR_COM3}&to=UTOWN`, 'to:UTOWN', 0, 'leave'],
+    ['the evening trip home', `?${nearAs5}`, 'home:evening', evening, 'leave'],
+    ['Home', `?${nearAs5}&place=_home`, 'place:_home', 0, 'board'],
+    ['Home in the evening', `?${nearAs5}&place=_home`, 'place:_home', evening, 'board'],
+  ]) {
+    const { phone, next, step, move } = await slidingFeed('UTOWN', (i) => 240 + i * 97, from);
+    const a = await next(phone, q);
+    assert.equal(a.card.compare.trip, trip, name);
+    for (const row of a.card.compare.rows) assert.equal(row.keptUntil === null, row.to === null, name);
+    const row = sides(a).later.find((r) => r.to && ms(r.to.board) - ms(r.leaveAt) > MIN);
+    const expected = { board: ms(row.to.board), leave: ms(row.leaveAt), estimate: ms(row.leaveAt) + 3 * MIN };
+    assert.equal(ms(row.keptUntil), expected[end], name);
+    const picked = await (await step(phone, trip, row.to, null, q)).json();
+    assert.deepEqual(picked.card.compare.chosen, row.to, name);
+    const ends = (ms(row.keptUntil) - T) / MIN;
+    const isChosen = async (min) => {
+      move(min);
+      const { compare } = (await next(phone, q)).card;
+      return compare?.chosen != null;
+    };
+    for (let min = from + 1; min < ends - 1 / 60; min++) assert.equal(await isChosen(min), true, `${name}: ${min - ends} min`);
+    assert.equal(await isChosen(ends - 1 / 60), true, `${name}: just before`);
+    assert.equal(await isChosen(ends + 1 / 60), false, `${name}: just after`);
+  }
+});
 
 test('a chosen bus stays when a walk becomes the best way, and can be put back', async () => {
   for (const q of [`?${NEAR_COM3}`, `?${NEAR_COM3}&place=p`]) {

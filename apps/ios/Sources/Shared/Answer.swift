@@ -36,6 +36,7 @@ struct NextAnswer: Decodable, Sendable {
     struct Bus: Decodable, Sendable {
         let svc: String?
         let stopCode: String?
+        let route: String?
         let board: String?
         let arrive: String?
         let estimated: Bool?

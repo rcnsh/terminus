@@ -46,6 +46,7 @@ struct NextAnswer: Decodable {
     struct Bus: Decodable {
         let svc: String?
         let stopCode: String?
+        let route: String?
         let board: String?
     }
     struct Card: Decodable {

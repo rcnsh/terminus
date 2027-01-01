@@ -472,6 +472,27 @@ import XCTest
         XCTAssertNil(app.note)
     }
 
+    func testAFailureIsSaidOnTheTabInFront() async throws {
+        defer { app.tab = .now }
+        for (how, said) in [("bare", "Couldn't change buses."), ("old", "Couldn't change buses. R2 at ")] {
+            app.tab = .now
+            FakeServer.reply(FakeServer.next, .init(body: try CardOrders.card("first", "old", trip: CardOrders.here)))
+            await app.load(restart: true)
+            FakeServer.fail(step, .networkConnectionLost)
+            FakeServer.reply(FakeServer.next, .init(body: try CardOrders.card("check", how, trip: CardOrders.here)))
+            try tap(0)
+            app.tab = .buses
+            await settled()
+            await FakeServer.until("\(how): it is said") { app.note(on: .buses)?.hasPrefix(said) == true }
+            XCTAssertEqual(app.noteSaidOn, .buses)
+            XCTAssertNil(app.note(on: .now))
+            app.tab = .map
+            XCTAssertEqual(app.note(on: .map), app.note, "it goes along")
+            XCTAssertNil(app.lostChoiceSaid(), "once")
+            app.forgetChoice()
+        }
+    }
+
     private func card(_ chosen: Int?, leaving at: Date) throws -> String {
         var o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try card(chosen).utf8)) as? [String: Any])
         var card = try XCTUnwrap(o["card"] as? [String: Any])

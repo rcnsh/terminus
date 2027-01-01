@@ -16,7 +16,7 @@ struct BusChoice: Equatable, Sendable {
     let target: Target
     let trip: String
     let to: StepTarget?
-    var leaveAt: Date?
+    var keptUntil: Date?
     var asked = CardOrder.next()
     var was: StepTarget?
     var state = State.saving
@@ -35,16 +35,14 @@ struct BusChoice: Equatable, Sendable {
 
     private func list(in a: NextAnswer?) -> Compare? { a?.card?.compare.flatMap { $0.trip == trip ? $0 : nil } }
 
-    private var isByPlace: Bool { trip.hasPrefix("place:") || trip.hasPrefix("to:") }
-
     private func hasEnded(at a: NextAnswer) -> Bool {
-        guard let to, let ends = isByPlace ? leaveAt : to.board, let made = a.saidAt else { return false }
-        return ends <= made
+        guard let keptUntil, let made = a.saidAt else { return false }
+        return keptUntil <= made
     }
 
     private func isSameTrip(as a: NextAnswer) -> Bool {
         if let list = a.card?.compare { return list.trip == trip }
-        return isByPlace || a.card?.tripId?.hasSuffix("/\(trip)") == true
+        return trip.hasPrefix("place:") || trip.hasPrefix("to:") || a.card?.tripId?.hasSuffix("/\(trip)") == true
     }
 
     private func canTell(from a: NextAnswer) -> Bool {
@@ -83,7 +81,8 @@ struct BusChoice: Equatable, Sendable {
     }
 
     func isShown(on a: NextAnswer?) -> Bool {
-        list(in: a).map { StepTarget.isSame($0.chosen, to) } ?? false
+        guard let list = list(in: a) else { return false }
+        return StepTarget.isSame(list.chosen, to) || to?.apart(from: a?.busToCatch) != nil
     }
 
     @MainActor func settled(
@@ -92,11 +91,11 @@ struct BusChoice: Equatable, Sendable {
     ) async throws -> Ending {
         do {
             if let a = try await step() { return judged(by: a) }
-            if isShown(on: shown()) { return Ending() }
         } catch let e as ApiError where e.status < 500 {
             guard e.status != 401 else { throw e }
             return judged(by: shown(), refused: e.message)
         } catch {}
+        if isShown(on: shown()) { return Ending() }
         let since = CardOrder.next()
         let lost = turned(.checking(since: since))
         checking(lost)

@@ -45,6 +45,8 @@ enum CardOrders {
         }
     }
 
+    static func timed() throws -> [[String]] { try trips().filter { !leaves($0) } }
+
     private static func leaves(_ order: [String]) -> Bool { order.contains { $0.hasPrefix("there asked") } }
 
     private static let shift: TimeInterval = {
@@ -75,14 +77,19 @@ enum CardOrders {
     private static let beforeTheEnd: [String: TimeInterval] = ["left": 0, "past": 0, "near": 60, "nearly": 60]
     private static let withoutList: Set = ["bare", "taken", "walk", "idle", "left", "near"]
 
+    enum Ends { case boarding, leaving }
+
+    private static func catches(_ to: Any?, _ o: inout [String: Any]) {
+        var leave = o["leave"] as! [String: Any]
+        let to = to as! [String: Any]
+        (leave["svc"], leave["stopCode"], leave["board"]) = (to["svc"], to["stop"], to["board"])
+        o["leave"] = leave
+    }
+
     private static func lacks(_ how: String, _ o: inout [String: Any], _ card: inout [String: Any], tapped: [String: Any]) throws {
         card["compare"] = nil
         switch how {
-        case "taken":
-            var leave = o["leave"] as! [String: Any]
-            let to = tapped["to"] as! [String: Any]
-            (leave["svc"], leave["stopCode"], leave["board"]) = (to["svc"], to["stop"], to["board"])
-            o["leave"] = leave
+        case "taken": catches(tapped["to"], &o)
         case "walk":
             let walk = try fixture("class-walk")
             let onFoot = walk["card"] as! [String: Any]
@@ -96,23 +103,27 @@ enum CardOrders {
         }
     }
 
-    static func card(_ name: String, _ how: String, trip: String? = nil) throws -> String {
+    static func card(_ name: String, _ how: String, trip: String? = nil, ends: Ends = .boarding) throws -> String {
         var o = try JSONSerialization.jsonObject(with: answer) as! [String: Any]
         var card = o["card"] as! [String: Any]
         var compare = card["compare"] as! [String: Any]
         var rows = compare["rows"] as! [[String: Any]]
-        if let row = tapped[how] {
+        for i in rows.indices {
+            guard let to = rows[i]["to"] as? [String: Any] else { continue }
+            rows[i]["keptUntil"] = ends == .leaving ? rows[i]["leaveAt"] : to["board"]
+        }
+        let first = rows[0]
+        if let row = tapped[how] ?? (how == "best" ? 0 : nil) {
             for i in rows.indices { rows[i]["selected"] = i == row }
-            compare["chosen"] = rows[row]["to"]
+            catches(rows[row]["to"], &o)
+            if how == "best" { (rows[row]["to"], rows[row]["recommended"]) = (nil, true) } else { compare["chosen"] = rows[row]["to"] }
         }
         if let trip { compare["trip"] = how == "moved" ? "another" : trip }
         compare["rows"] = rows
         card["compare"] = compare
         let isByPlace = trip?.hasPrefix("place:") == true
         card["tripId"] = isByPlace ? nil : "2026-08-27/\(trip ?? here)"
-        let first = rows[0]
-        let ends = (isByPlace ? first["leaveAt"] : (first["to"] as! [String: Any])["board"]) as! String
-        let asOf = beforeTheEnd[how].map { parseISODate(ends)!.addingTimeInterval(-$0) } ?? Date()
+        let asOf = beforeTheEnd[how].map { parseISODate(first["keptUntil"] as! String)!.addingTimeInterval(-$0) } ?? Date()
         if withoutList.contains(how) { try lacks(how, &o, &card, tapped: first) }
         card["staleAt"] = ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: 600))
         o["card"] = card
@@ -181,7 +192,8 @@ enum CardOrders {
         mutating func reads(_ now: Read, after event: String, told: String?, says: String? = nil, isOver: Bool = false) {
             func fault(_ what: String) { faults.append("\(what) after \(event)") }
             let wanted = ["failed": L("Couldn't change buses."), "refused": "No."][says ?? ""]
-            if told != wanted { fault("TOLD \(told ?? "nothing")") }
+            let isInList = told.map { $0.hasSuffix(" is selected.") || $0.hasPrefix("Not confirmed yet") } ?? false
+            if (isInList ? nil : told) != wanted { fault("TOLD \(told ?? "nothing")") }
             holds(now)
             if let choice = now.choice, case .failed = choice.state {
                 let named = held?.list(under: now.answer, choice)?.rows.first(where: \.selected)
@@ -288,7 +300,8 @@ enum CardOrders {
                 now, after: parts[0], told: client.told(), says: then.count > 1 ? then[1] : nil, isOver: cards[now.shown] == "past")
             let isCheckSent =
                 event[1] == "lost" || event[1] == "landed" || (["save", "second"].contains(event[0]) && last.contains(", checking,"))
-            if isCheckSent, await !next(order.contains("second asked") && event[0] == "second" ? "recheck" : "check") {
+            let check = event[0] == "second" ? "recheck" : "check"
+            if isCheckSent, order.contains(where: { $0.hasPrefix("\(check) ") }), await !next(check) {
                 off = off ?? "was not read back"
             }
         }

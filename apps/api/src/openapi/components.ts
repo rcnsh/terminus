@@ -186,7 +186,7 @@ export function components(): Record<string, unknown> {
         type: 'object',
         description:
           'One bus in `card.compare`. Draw it from its `journey`, which is worded like the main card’s. Hide it once `leaveAt` passes, unless it is the selected one.',
-        required: ['label', 'to', 'selected', 'recommended', 'leaveAt', 'late', 'stale', 'onward', 'journey'],
+        required: ['label', 'to', 'selected', 'recommended', 'leaveAt', 'keptUntil', 'late', 'stale', 'onward', 'journey'],
         properties: {
           label: { type: 'string', example: 'Later', description: 'Recommended, Selected, Earlier or Later, in the answer’s language.' },
           to: {
@@ -200,6 +200,13 @@ export function components(): Record<string, unknown> {
             format: 'date-time',
             example: '2026-08-27T01:44:40Z',
             description: 'When to leave for it. Null when the selected bus has no leave time.',
+          },
+          keptUntil: {
+            type: ['string', 'null'],
+            format: 'date-time',
+            example: '2026-08-27T01:47:10Z',
+            description:
+              'When a choice of this bus ends, at the latest: the card follows the recommendation again from then on. This is when the bus boards for a class and for `place=_home`, and when to leave for it on any other trip, or up to three minutes after that for a bus with no live time. Null when `to` is.',
           },
           late: { type: 'boolean', example: false, description: 'True if it reaches the class after the start.' },
           stale: { type: 'boolean', example: false, description: 'True if its times come from an old reading.' },

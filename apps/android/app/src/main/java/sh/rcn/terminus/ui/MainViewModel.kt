@@ -781,7 +781,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val press = order.asked()
         val lang = L.header()
         val place = fixes.known()
-        val one = BusChoice(target, trip, row?.to, was = answer?.card?.compare?.chosen, press = press, leaveAtMs = row?.leaveAtMs)
+        val one = BusChoice(target, trip, row?.to, was = answer?.card?.compare?.chosen, press = press, keptUntilMs = row?.keptUntilMs)
         _choice.value = one
         _lostChoice.value = null
         _sending.value = true
@@ -790,11 +790,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val json = api.step(trip, row?.to, place)
                 val said = NextAnswer.parse(json)
-                when {
-                    pressed(json, target, token, press, lang, one) -> ends(one.judged(said))
-                    one.isShown(_state.value.answers[target]) -> _choice.value = null
-                    else -> if (!checked(one, token, place)) return@launch
-                }
+                if (pressed(json, target, token, press, lang, one)) ends(one.judged(said))
+                else if (!checked(one, token, place)) return@launch
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -807,6 +804,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun checked(one: BusChoice, token: String, place: Fix?): Boolean {
+        if (one.isShown(_state.value.answers[one.target])) {
+            _choice.value = null
+            return true
+        }
         val since = order.asked()
         _choice.value = one.copy(state = BusChoice.State.Checking(since))
         val ended = readBack(one, since, token, place)

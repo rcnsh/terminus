@@ -20,6 +20,7 @@ class CardOrderTest {
         }
 
     private val buses = mapOf("chosen" to 0, "second" to 1)
+    private val selects = buses + ("best" to 0)
     private val taps = mapOf("save" to 0, "second" to 1)
     private val saves = setOf("save", "second", "button")
     private val gym = Target.SavedPlace("gym")
@@ -29,35 +30,41 @@ class CardOrderTest {
 
     private fun List<String>.has(word: String) = any { word in it }
 
+    private enum class Ends {
+        Boarding,
+        Leaving,
+    }
+
     private class Read(val shown: String?, val said: String, val open: Boolean, val bus: Int?, val hasBus: Boolean, val namesIt: Boolean) {
         val line
             get() = "$shown, $said, ${if (open) "open" else "shut"}"
     }
 
-    private fun card(p: RealPhone, name: String, how: String, home: Target): JSONObject {
+    private fun JSONObject.catches(to: JSONObject) =
+        getJSONObject("leave").put("svc", to["svc"]).put("stopCode", to["stop"]).put("board", to["board"])
+
+    private fun card(p: RealPhone, name: String, how: String, home: Target, ends: Ends): JSONObject {
         val json = p.srv.card()
         val list = json.getJSONObject("card").getJSONObject("compare")
-        buses[how]?.let { n ->
-            val rows = list.getJSONArray("rows")
-            val at = (0 until rows.length()).filter { !rows.getJSONObject(it).getBoolean("selected") }[n]
-            for (i in 0 until rows.length()) rows.getJSONObject(i).put("selected", i == at)
-            list.put("chosen", rows.getJSONObject(at).getJSONObject("to"))
+        val rows = list.getJSONArray("rows").let { all -> (0 until all.length()).map(all::getJSONObject) }
+        for (row in rows) row.optJSONObject("to")?.let { row.put("keptUntil", if (ends == Ends.Leaving) row["leaveAt"] else it["board"]) }
+        val tapped = rows.first { !it.getBoolean("selected") }
+        selects[how]?.let { n ->
+            val at = rows.filter { !it.getBoolean("selected") }[n]
+            val to = at.getJSONObject("to")
+            for (row in rows) row.put("selected", row === at)
+            json.catches(to)
+            if (how in buses) list.put("chosen", to) else at.put("to", JSONObject.NULL).put("recommended", true)
         }
         val trip = if ((name == "there") == (home == Target.Plan)) "place:gym" else "4:600:UTOWN"
         list.put("trip", if (how == "moved") "another" else trip)
-        val rows = list.getJSONArray("rows")
-        val tapped = (0 until rows.length()).map(rows::getJSONObject).first { !it.getBoolean("selected") || how in buses }
         json.getJSONObject("card").put("tripId", if (trip.startsWith("place:")) JSONObject.NULL else "2026-08-27/$trip")
         beforeTheEndMs[how]?.let { early ->
-            val ends = if (trip.startsWith("place:")) tapped.getString("leaveAt") else tapped.getJSONObject("to").getString("board")
-            json.put("asOf", Instant.parse(ends).minusMillis(early).toString())
+            json.put("asOf", Instant.parse(tapped.getString("keptUntil")).minusMillis(early).toString())
         }
         if (how in withoutList) json.getJSONObject("card").remove("compare")
         when (how) {
-            "taken" ->
-                tapped.getJSONObject("to").let { to ->
-                    json.getJSONObject("leave").put("svc", to["svc"]).put("stopCode", to["stop"]).put("board", to["board"])
-                }
+            "taken" -> json.catches(tapped.getJSONObject("to"))
             "walk" -> walks(json)
             "idle" -> idles(json)
         }
@@ -97,18 +104,18 @@ class CardOrderTest {
                 !p.vm.sending.value &&
                 s.error == null &&
                 SavedTimes.of(p.vm.link.value, s.answer, choice, s.target) == null
-        val bus = list?.rows?.firstOrNull { it.selected }?.to
+        val bus = s.answer?.busToCatch.takeIf { list != null }
         return Read(
             shown,
             said,
             open,
-            others.indexOf(bus).takeIf { bus != null && it >= 0 },
+            others.indexOfFirst { bus != null && StepTarget.same(it, bus) }.takeIf { it >= 0 },
             hasBus = list != null && list.trip != "another",
             namesIt = choice?.state !is BusChoice.State.Failed || list?.trip == choice.trip,
         )
     }
 
-    private fun wrong(order: List<String>, home: Target = Target.Plan): List<String> {
+    private fun wrong(order: List<String>, home: Target = Target.Plan, ends: Ends = Ends.Boarding): List<String> {
         val p = RealPhone()
         val there = if (home == Target.Plan) gym else Target.Plan
         try {
@@ -132,7 +139,7 @@ class CardOrderTest {
                         "landed",
                         "fails" -> Reply(0, "", lost = true)
                         "refused" -> Reply(409, """{"error":"no"}""")
-                        else -> Reply(200, card(p, name, how, home).toString(), headers = p.srv.headers())
+                        else -> Reply(200, card(p, name, how, home, ends).toString(), headers = p.srv.headers())
                     }
                 if (reply.status == 200) cards[name] = how
                 out.remove(name)!!.reply.complete(reply)
@@ -207,9 +214,11 @@ class CardOrderTest {
                 val line = wanted.removeSuffix(", again")
                 reads(said, says = line.substringAfter(", says ", "").ifEmpty { null })
                 if (last.line != line.substringBefore(", says ")) off = off ?: "$said: $wanted => ${last.line}"
+                val check = if (name == "second") "recheck" else "check"
                 if (
                     (how == "lost" || how == "landed" || name in taps && ", checking," in wanted) &&
-                        !next(if (name == "second") "recheck" else "check")
+                        order.any { it.startsWith("$check ") } &&
+                        !next(check)
                 )
                     off = off ?: "was not read back"
             }
@@ -243,6 +252,13 @@ class CardOrderTest {
             (o.has("there asked") || beforeTheEndMs.keys.any { o.has(" $it:") }) && !o.has(" kept:") && !o.has(" idle:")
         }
         val wrong = trips.flatMap { o -> wrong(o, gym).map { "${o.names()} | $it" } }
+        assertEquals("${wrong.size} wrong:\n${wrong.joinToString("\n")}", 0, wrong.size)
+    }
+
+    @Test
+    fun aChoiceEndsWhenItsRowSays() {
+        val timed = orders.filter { o -> beforeTheEndMs.keys.any { o.has(" $it:") } }
+        val wrong = timed.flatMap { o -> wrong(o, ends = Ends.Leaving).map { "${o.names()} | $it" } }
         assertEquals("${wrong.size} wrong:\n${wrong.joinToString("\n")}", 0, wrong.size)
     }
 

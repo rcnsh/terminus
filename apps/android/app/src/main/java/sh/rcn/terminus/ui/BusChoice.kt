@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Card
 import sh.rcn.terminus.Compare
+import sh.rcn.terminus.JourneyBus
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
@@ -26,7 +27,7 @@ data class BusChoice(
     val was: StepTarget? = null,
     val state: State = State.Saving,
     val press: Int = 0,
-    val leaveAtMs: Long? = null,
+    val keptUntilMs: Long? = null,
 ) {
     class Ending(val choice: BusChoice?, val notice: String? = null)
 
@@ -51,22 +52,23 @@ data class BusChoice(
 
     private fun listIn(answer: NextAnswer?) = answer?.card?.compare?.takeIf { it.trip == trip }
 
-    fun isShown(on: NextAnswer?) = listIn(on)?.let { StepTarget.same(it.chosen, to) } == true
+    fun isShown(on: NextAnswer?) = listIn(on)?.let { StepTarget.same(it.chosen, to) || on?.busToCatch.isSameBus(to) } == true
 
     fun isStillSent(now: BusChoice?) = now?.press == press && now.sending
 
     fun closesSheet(over: NextAnswer?) = listIn(over) == null || isShown(over)
 
-    private val byPlace
-        get() = trip.startsWith("place:") || trip.startsWith("to:")
-
     private fun hasEnded(at: NextAnswer): Boolean {
-        val endsMs = to?.let { if (byPlace) leaveAtMs else it.boardMs } ?: return false
+        val endsMs = keptUntilMs ?: return false
         return at.asOfMs?.let { endsMs <= it } == true
     }
 
-    private fun isSameTrip(card: Card?): Boolean =
-        card?.compare?.let { it.trip == trip } ?: (byPlace || card?.tripId?.endsWith("/$trip") == true)
+    private fun isSameTrip(card: Card?): Boolean {
+        card?.compare?.let {
+            return it.trip == trip
+        }
+        return trip.startsWith("place:") || trip.startsWith("to:") || card?.tripId?.endsWith("/$trip") == true
+    }
 
     private fun canTell(from: NextAnswer) = !hasEnded(from) && isSameTrip(from.card) && (to != null || from.busToCatch.isSameBus(was))
 
@@ -121,18 +123,21 @@ data class BusChoice(
 
 class LostChoice(val said: String)
 
-internal class LostWords(said: String, private var bus: String?) {
+internal class LostWords(said: String, private var bus: JourneyBus?) {
     var shown by mutableStateOf(said)
         private set
 
     var spoken by mutableStateOf(said)
         private set
 
-    fun become(said: String, bus: String?) {
+    fun become(said: String, bus: JourneyBus?) {
         shown = said
-        if (bus != this.bus) spoken = said
+        if (bus?.svc != this.bus?.svc || bus?.time != this.bus?.time) spoken = said
         this.bus = bus
     }
+
+    private val JourneyBus.time
+        get() = board.removePrefix("~")
 }
 
 internal fun withSelected(said: String, list: Compare?): String {

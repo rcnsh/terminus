@@ -120,7 +120,7 @@ private let notChanged = "Couldn't change buses."
     let (to, trip) = (try #require(row.to), "4:600:UTOWN")
     let (board, leaves) = (try #require(to.board), try #require(row.leaveAt))
     let lost = BusChoice.State.checking(since: CardOrder.next())
-    let mine = BusChoice(target: .plan, trip: trip, to: to, leaveAt: leaves, state: lost)
+    let mine = BusChoice(target: .plan, trip: trip, to: to, keptUntil: board, state: lost)
     #expect(mine.judged(by: try bare()).notice == notChanged)
     #expect(mine.judged(by: try bare(on: to)).notice == nil)
     #expect(mine.judged(by: try bare(at: board.addingTimeInterval(-1))).notice == notChanged)
@@ -129,9 +129,41 @@ private let notChanged = "Couldn't change buses."
     let gone = mine.judged(by: try bare(at: board), refused: "That bus has gone.")
     #expect(gone.choice == nil && gone.notice == "That bus has gone.")
     #expect(mine.judged(by: try bare(on: to), refused: "That bus has gone.").notice == nil)
-    let home = BusChoice(target: .place(key: "home"), trip: "place:home", to: to, leaveAt: leaves, state: lost)
-    #expect(home.judged(by: try bare(at: leaves.addingTimeInterval(-1))).notice == notChanged)
-    #expect(home.judged(by: try bare(at: leaves)).notice == nil)
+    for (target, trip) in [(Target.plan, trip), (.place(key: "home"), "place:home")] {
+        let earlier = BusChoice(target: target, trip: trip, to: to, keptUntil: leaves, state: lost)
+        #expect(earlier.judged(by: try bare(at: leaves.addingTimeInterval(-1))).notice == notChanged)
+        #expect(earlier.judged(by: try bare(at: leaves)).notice == nil)
+    }
+}
+
+@Test func aFailureGoesWithoutAWordOnceItsBusIsTheRecommendedOne() throws {
+    let to = try #require(try answer(nil).card?.compare?.rows[0].to)
+    let best = try JSONDecoder().decode(NextAnswer.self, from: Data(CardOrders.card("newer", "best", trip: "4:600:UTOWN").utf8))
+    let list = try #require(best.card?.compare)
+    #expect(list.chosen == nil && list.rows[0].selected && list.rows[0].recommended)
+    let mine = BusChoice(target: .plan, trip: "4:600:UTOWN", to: try #require(best.busToCatch))
+    #expect(mine.to?.svc == to.svc && mine.to?.stop == to.stop)
+    for state in [BusChoice.State.checking(since: CardOrder.next()), .failed(nil), .failed("That bus has gone.")] {
+        var choice = mine
+        choice.state = state
+        let ended = choice.heard(best, on: .plan, asked: CardOrder.next())
+        #expect(ended.choice == nil && ended.notice == nil)
+    }
+    let refused = mine.judged(by: best, refused: "That bus has gone.")
+    #expect(refused.choice == nil && refused.notice == nil)
+}
+
+@Test func aPublicBusIsKnownByItsRouteHoweverTheCardGivesIt() throws {
+    let to = StepTarget(svc: "151/2", stop: "IT", board: "2026-08-27T01:18:00Z")
+    for (leave, bus) in [(nil, "151/2"), ("151/2", nil)] as [(String?, String?)] {
+        var o = try #require(try JSONSerialization.jsonObject(with: Data(card(nil, isBare: true).utf8)) as? [String: Any])
+        func timed(_ route: String) -> [String: Any] {
+            ["at": "2026-08-27T01:10:00Z", "svc": "151", "route": route, "stopCode": "IT", "board": "2026-08-27T01:18:00Z"]
+        }
+        (o["leave"], o["bus"]) = (leave.map(timed), bus.map(timed))
+        let a = try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: o))
+        #expect(StepTarget.isSame(a.busToCatch, to))
+    }
 }
 
 @Test func theWayBackFailedOnlyIfACardWithNoListHasTheBusChosenBefore() throws {
@@ -144,8 +176,9 @@ private let notChanged = "Couldn't change buses."
         #expect(back.judged(by: try fixture("class-walk")).notice == nil)
         #expect(back.judged(by: try bare(), refused: "No.").notice == "No.")
     }
-    #expect(try answer(nil).card?.compare?.leaveAt(of: to) == row.leaveAt)
-    #expect(try answer(0).card?.compare?.leaveAt(of: nil) == nil)
+    #expect(row.keptUntil != nil)
+    #expect(try answer(nil).card?.compare?.keptUntil(of: to) == row.keptUntil)
+    #expect(try answer(0).card?.compare?.keptUntil(of: nil) == nil)
 }
 
 @Test func aLostChoiceWhoseBusHasLeftOpensTheListAgain() throws {
@@ -156,7 +189,7 @@ private let notChanged = "Couldn't change buses."
         o["asOf"] = asOf.ISO8601Format()
         return try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: o))
     }
-    var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: row.to, state: .checking(since: CardOrder.next()))
+    var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: row.to, keptUntil: board, state: .checking(since: CardOrder.next()))
     let ended = choice.judged(by: try over(nil, at: board))
     #expect(ended.choice == nil && ended.notice == nil)
     #expect(choice.judged(by: try over(nil, at: board.addingTimeInterval(-1))).choice?.state == .failed(nil))
@@ -505,6 +538,30 @@ extension TokenStoreTests {
         #expect(app.error == nil)
         #expect(app.savedTimes == nil)
         #expect(FakeServer.asked.filter { $0 == step }.count == 1)
+    }
+
+    @MainActor @Test(arguments: [false, true], [false, true])
+    func aFailureIsSaidWhereTheRiderIs(_ onNearby: Bool, _ hasList: Bool) async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        let refused = #"{"error":"That bus has gone."}"#
+        try choose(0, in: app)
+        await until { !app.signalling }
+        #expect(app.choice != nil && app.lostChoice == nil, "beside its bus")
+        FakeServer.hold(step)
+        try choose(0, in: app)
+        await until { FakeServer.waiting(step) == 1 }
+        FakeServer.answer(next, to: FakeServer.token, with: try card(nil, isBare: !hasList))
+        if !hasList { await app.refresh(waiting: false) }
+        if onNearby { app.showNearby = true } else { app.select(.place(key: "home")) }
+        FakeServer.answer(step, status: 409)
+        FakeServer.releaseFirst(step, saying: refused)
+        await until { !app.signalling }
+        #expect(app.lostChoice?.hasPrefix("That bus has gone.") == true)
+        #expect(app.lostChoice?.hasSuffix(" is selected.") == hasList)
+        let said = app.lostChoiceSaid()
+        await app.refresh(waiting: false)
+        #expect(said != nil && app.lostChoice == nil, "once")
     }
 
     @MainActor @Test(arguments: [nil, "another"]) func aCardWithoutItsBusesEndsAChoiceThatIsNotConfirmed(_ trip: String?) async throws {

@@ -362,7 +362,7 @@ function ChoiceNote({ choice, rows, isOutside = false }) {
   const note = useRef(null);
   const text = sayChoice(choice, rows);
   useEffect(() => {
-    const isShown = note.current.getClientRects().length > 0;
+    const isShown = note.current.getClientRects().length > 0 && !note.current.closest('[inert]');
     const isBeside = isShown && !isOutside;
     if (isBeside) note.current.scrollIntoView({ block: 'nearest' });
     const say = () => {
@@ -391,7 +391,7 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
   const note = choice && !pending ? html`<${ChoiceNote} choice=${choice} rows=${rows} />` : null;
   const reset = list.reset && !rows.some((r) => r.recommended && !r.selected);
   const isReset = Boolean(reset && choice && !choice.to);
-  const choose = (to, leaveAt) => isOff || onChoose({ trip: list.trip, to, leaveAt, was: list.chosen });
+  const choose = ({ to, keptUntil }) => isOff || onChoose({ trip: list.trip, to, keptUntil, was: list.chosen });
   const same = (of) => (rows.every((r) => of(r) === of(rows[0])) ? of(rows[0]) : null);
   const stop = same((r) => r.journey.bus.stop);
   const walk = stop && same((r) => walkText(r.journey));
@@ -405,7 +405,7 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
         const j = r.journey;
         const label = (r === tried && pending) || r.label;
         return html`
-        <button type="button" class=${r === tried && pending ? 'bus-row tried' : 'bus-row'} aria-pressed=${r.selected} aria-busy=${r === tried && Boolean(pending)} aria-label=${spokenBus({ ...r, label }, j)} aria-disabled=${isOff} onClick=${() => !r.selected && choose(r.to, r.leaveAt)}>
+        <button type="button" class=${r === tried && pending ? 'bus-row tried' : 'bus-row'} aria-pressed=${r.selected} aria-busy=${r === tried && Boolean(pending)} aria-label=${spokenBus({ ...r, label }, j)} aria-disabled=${isOff} onClick=${() => !r.selected && choose(r)}>
           <span><strong>${leaves(r, j)}</strong><small>${label}</small></span>
           <span><strong><${Badge} bus=${j.bus} /> ${j.bus.board}</strong></span>
           <span class=${r.late ? 'late' : ''}><strong>${j.arrive}</strong><small>${j.slack}</small></span>
@@ -414,7 +414,7 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
         ${r === tried && note}
       `;
       })}
-      ${reset && html`<button type="button" class="btn small ghost" aria-disabled=${isOff} aria-busy=${isReset && Boolean(pending)} onClick=${() => choose(null)}>${(isReset && pending) || list.reset}</button>${isReset && note}`}
+      ${reset && html`<button type="button" class="btn small ghost" aria-disabled=${isOff} aria-busy=${isReset && Boolean(pending)} onClick=${() => choose({ to: null })}>${(isReset && pending) || list.reset}</button>${isReset && note}`}
     </div>
   `;
 }

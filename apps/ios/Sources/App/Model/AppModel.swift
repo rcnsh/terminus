@@ -91,6 +91,7 @@ final class AppModel {
     private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
+    private(set) var noteSaidOn = MainTabs.Tab.now
     private var noteTask: Task<Void, Never>?
     private var setupSaves: Task<Void, Never>?
 
@@ -500,8 +501,10 @@ final class AppModel {
 
     @ObservationIgnored var noteClock: any Swift.Clock<Duration> = ContinuousClock()
 
+    func note(on shown: MainTabs.Tab) -> String? { shown == tab ? note : nil }
+
     func say(_ text: String, for s: TimeInterval = 4) {
-        note = text
+        (note, noteSaidOn) = (text, tab)
         noteTask?.cancel()
         noteTask = Task {
             try? await noteClock.sleep(for: .seconds(s))
@@ -913,7 +916,7 @@ final class AppModel {
         let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
         let one = BusChoice(
-            target: t, trip: trip, to: to, leaveAt: answers[t]?.card?.compare?.leaveAt(of: to), was: answers[t]?.card?.compare?.chosen)
+            target: t, trip: trip, to: to, keptUntil: answers[t]?.card?.compare?.keptUntil(of: to), was: answers[t]?.card?.compare?.chosen)
         (choice, lostChoice) = (one, nil)
         Task {
             do {

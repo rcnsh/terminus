@@ -8,9 +8,10 @@ import XCTest
     private let app = AppModel()
     private let home: Target
     private let there: Target
+    private let ends: CardOrders.Ends
 
-    init(on home: Target = .plan) {
-        (self.home, there) = (home, home == .plan ? .place(key: "home") : .plan)
+    init(on home: Target = .plan, ends: CardOrders.Ends = .boarding) {
+        (self.home, there, self.ends) = (home, home == .plan ? .place(key: "home") : .plan, ends)
         app.onScreen = true
     }
 
@@ -30,7 +31,7 @@ import XCTest
     func waiting(_ name: String) -> [UUID] { FakeServer.requests(line(name)) }
 
     private func card(_ name: String, _ how: String) throws -> String {
-        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here)
+        try CardOrders.card(name, how, trip: (name == "there") == (home == .plan) ? "place:home" : CardOrders.here, ends: ends)
     }
 
     private func goes(to target: Target, showing name: String) async throws {
@@ -84,6 +85,11 @@ import XCTest
 
     func testEveryCardIsPlacedByWhenItWasAskedFor() async throws {
         let wrong = try await CardOrders.wrong(on: PhoneCards(), in: CardOrders.all())
+        XCTAssertTrue(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
+    }
+
+    func testAChoiceEndsWhenItsRowSays() async throws {
+        let wrong = try await CardOrders.wrong(on: PhoneCards(ends: .leaving), in: CardOrders.timed())
         XCTAssertTrue(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
     }
 

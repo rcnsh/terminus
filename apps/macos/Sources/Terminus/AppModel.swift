@@ -686,7 +686,7 @@ final class AppModel {
         dropSecond()
         let (t, here, gen, api) = (target, Here(locator.useKnown()), session, Api(token: token))
         let one = BusChoice(
-            target: t, trip: trip, to: to, leaveAt: shown?.card?.compare?.leaveAt(of: to), was: shown?.card?.compare?.chosen)
+            target: t, trip: trip, to: to, keptUntil: shown?.card?.compare?.keptUntil(of: to), was: shown?.card?.compare?.chosen)
         (choice, lostChoice) = (one, nil)
         Task {
             do {
@@ -742,8 +742,11 @@ final class AppModel {
     }
 
     private func ends(_ ending: BusChoice.Ending) {
+        let was = choice
         choice = ending.choice
         if let notice = ending.notice { lostChoice = notice }
+        guard let choice, choice.isLost, choice != was, showNearby || choice.target != target else { return }
+        lostChoice = choice.said(over: answers[choice.target]?.card?.compare)
     }
 
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
