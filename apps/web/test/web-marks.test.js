@@ -25,7 +25,7 @@ const FAKE_MAP = `export class Map {
   fire(type, event = {}) { for (const f of [...(this.heard[type] ?? [])]) f(event); }
   getSource(id) { return id === 'routes' ? this.sources.routes : { setData() {} }; }
   isSourceLoaded(id) { return id in this.sources; }
-  cameraForBounds() {} getLayer() {} hasImage() {} addImage() {} addControl() {} resize() {} getPadding() { return {}; } loaded() { return false; } once() {} setMaxBounds() {}
+  getLayer() {} hasImage() {} addImage() {} addControl() {} resize() {} once() {} stop() {} setMaxBounds() {}
 }
 export class NavigationControl {}
 export class Protocol {}

@@ -114,6 +114,19 @@ test('a tripped breaker keeps every stop off the feed for the whole 60 s, and on
   assert.equal(up.counts.shuttle, 1, 'exactly one call once it closes');
 });
 
+test('knowing that a bus ends here costs no call: one for the stop, and none inside its 15 s', async () => {
+  const ending = [{ name: 'D2', busStopCode: 'COM3-D2-E', arrivalTime: '3', nextArrivalTime: '13' }];
+  const fetchImpl = makeFetch({ byStop: { COM3: ending } });
+  installGlobals(fetchImpl);
+  const env = makeEnv();
+  for (const ms of [0, 5_000, 14_000]) {
+    const res = await at(FROZEN_NOW + ms, '/api/arrivals?stop=COM3', { fetchImpl, env });
+    const row = (await res.json()).board.find((r) => r.svc === 'D2');
+    assert.deepEqual([row.ends, row.next], [true, undefined]);
+  }
+  assert.deepEqual(fetchImpl.counts, { auth: 1, shuttle: 1, public: 0 });
+});
+
 function failing(endpoint, status, base) {
   const fn = async (input, init) => {
     const url = String(typeof input === 'string' ? input : input.url);

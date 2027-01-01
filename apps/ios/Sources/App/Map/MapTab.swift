@@ -8,7 +8,8 @@ struct MapTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var onScreen = false
     @State private var topCover: CGFloat = 0
-    @State private var sheetCover: CGFloat = 0
+    @State private var placed = MapWords.Place()
+    @State private var countLine: CGFloat = 0
     @State private var wide = false
     @State private var bottom: CGFloat = 800
     @State private var under = EdgeInsets()
@@ -24,12 +25,11 @@ struct MapTab: View {
             if let campus = map.campus, let style = map.style {
                 CampusMapView(
                     map: map, campus: campus, style: style, dark: dark, still: reduceMotion,
-                    cover: cover, bars: UIEdgeInsets(top: 0, left: under.leading, bottom: under.bottom, right: under.trailing),
-                    floating: wide && sheetCover > 0 ? sheetCover + 16 : 0, shown: active,
+                    cover: cover, shown: active,
                     drawn: .init(
                         selected: map.selected, buses: map.buses, answers: map.busAnswers, stale: map.busesStale, sheet: map.sheet,
                         me: map.me,
-                        recentre: map.recentre, focusCount: map.focusCount, locateCount: map.locateCount)
+                        aimTurn: map.aimTurn)
                 )
                 .ignoresSafeArea()
                 .accessibilityLabel(L("Campus map. For stops and buses as a list, use the Buses tab."))
@@ -78,16 +78,16 @@ struct MapTab: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if map.campus != nil, map.sheet == nil || wide {
-                controls.padding(.trailing, 12).padding(.bottom, 16)
+                controls.padding(.trailing, MapCover.buttonsSide).padding(.bottom, MapCover.buttonsBottom)
             }
         }
         .overlay(alignment: wide ? .bottomLeading : .bottom) {
             if let campus = map.campus {
                 sheet(campus)
                     .frame(width: wide ? mapSheetWidth : nil)
-                    .padding(wide ? 16 : 0)
+                    .padding(wide ? mapSheetGap : 0)
                     .environment(\.mapSheetFloats, wide)
-                    .environment(\.mapSheetRoom, bottom - topCover - 32)
+                    .environment(\.mapSheetRoom, bottom - cover.topRoom - 32)
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: map.sheet == nil)
@@ -135,28 +135,28 @@ struct MapTab: View {
         #endif
     }
 
-    private var cover: UIEdgeInsets {
-        guard wide else { return UIEdgeInsets(top: topCover, left: 0, bottom: sheetCover, right: 0) }
-        return UIEdgeInsets(top: topCover, left: sheetCover > 0 ? mapSheetWidth + 16 : 0, bottom: 0, right: 0)
+    private var cover: MapCover {
+        let size = map.sheet == nil ? nil : SheetOnShow.shared.size
+        let said = placed.now(map)
+        return MapCover(
+            top: topCover, countShown: said.count, words: said.box, countLine: countLine, sheet: size?.whole ?? 0, floats: wide,
+            buttons: map.sheet == nil || wide,
+            bars: UIEdgeInsets(top: 0, left: under.leading, bottom: under.bottom, right: under.trailing),
+            settled: map.sheet == nil || size != nil)
     }
 
     private func top(_ campus: CampusMap) -> some View {
         VStack(spacing: 8) {
             Pills(campus: campus, selected: map.selected) { map.choose($0) }
-            Group {
-                if let status = map.busStatus, let svc = map.selected {
-                    StatusChip(text: status.text(svc))
-                        .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
+                .background {
+                    StatusChip(text: " ").hidden()
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            countLine = $0
+                        }
                 }
-                if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
-                if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
-                if map.downloading {
-                    StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-                } else if map.downloadFailed {
-                    StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
-                }
-            }
-            .multilineTextAlignment(.center)
+            if map.saysAnything { MapWords(map: map, placed: $placed) }
         }
         .padding(.horizontal, 8)
         .padding(.top, tabsAbove ? -12 : 8)
@@ -169,14 +169,14 @@ struct MapTab: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: MapCover.buttonsGap) {
             IconCircle(
                 symbol: Locator.shared.denied ? "location.slash" : "location", label: L("Show where you are"), size: 18, raised: true
             ) {
                 if Locator.shared.denied { locationOff = true } else { Task { await map.locateMe() } }
             }
             .accessibilityIdentifier("map.locate")
-            IconCircle(symbol: "building.columns", label: L("Back to campus"), size: 18, raised: true) { map.recentre += 1 }
+            IconCircle(symbol: "building.columns", label: L("Back to campus"), size: 18, raised: true) { map.backToCampus() }
                 .accessibilityIdentifier("map.recentre")
         }
     }
@@ -184,7 +184,7 @@ struct MapTab: View {
     @ViewBuilder private func sheet(_ campus: CampusMap) -> some View {
         Group {
             switch map.sheet {
-            case .stop(let code, let from)?:
+            case .stop(let code, let from, _, _)?:
                 if let stop = campus.stop(code) {
                     StopSheet(stop: stop, map: map, campus: campus, back: from != nil && map.buses.contains { $0.id == from?.id })
                         .id("\(map.sheetsOpened)-stop-\(code)")
@@ -201,12 +201,7 @@ struct MapTab: View {
         }
         .zIndex(-Double(map.sheetTurn))
         .transition(SheetMoves(map: map, still: reduceMotion, wide: wide))
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-        } action: {
-            sheetCover = $0
-        }
-        .onChange(of: map.sheet == nil) { _, none in if none { (sheetCover, SheetOnShow.shared.size) = (0, nil) } }
+        .onChange(of: map.sheet == nil) { _, none in if none { SheetOnShow.shared.size = nil } }
     }
 
     private func showList() {
@@ -379,3 +374,46 @@ private struct StatusChip: View {
         }
     }
 #endif
+
+struct MapWords: View {
+    struct Place: Equatable {
+        var box = CGRect.zero
+        var count: CGFloat = 0
+
+        @MainActor func now(_ map: MapModel) -> Place {
+            Place(box: map.saysAnything ? box : .zero, count: map.saysOfBuses ? count : 0)
+        }
+    }
+
+    let map: MapModel
+    @Binding var placed: Place
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if map.saysOfBuses, let status = map.busStatus, let svc = map.selected {
+                StatusChip(text: status.text(svc))
+                    .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        placed.count = $0
+                    }
+            }
+            if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
+            if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
+            if map.downloading {
+                StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+            } else if map.downloadFailed {
+                StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
+            }
+        }
+        .multilineTextAlignment(.center)
+        .opacity(map.wordsFade ? 0 : 1)
+        .offset(map.wordsMove)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: {
+            placed.box = $0
+        }
+    }
+}

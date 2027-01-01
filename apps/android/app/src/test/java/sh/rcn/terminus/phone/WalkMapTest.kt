@@ -5,6 +5,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.ui.MapAim
 import sh.rcn.terminus.ui.MapSheet
 import sh.rcn.terminus.ui.MapViewModel
 import sh.rcn.terminus.ui.Tab
@@ -21,7 +22,8 @@ class WalkMapTest {
             val tabs = mutableListOf<Tab>()
             walkOn(card.onFoot!!, card.walkTo, openMaps = { false }, showOnMap = stopOnMap(map, tabs::add))
             assertEquals(MapSheet.Stop(stop), map.state.value.sheet)
-            assertEquals(stop, map.state.value.focus)
+            assertEquals(stop, (map.state.value.aim as MapAim.Stop).code)
+            assertEquals(true, (map.state.value.aim as MapAim.Stop).close)
             assertEquals(listOf(Tab.Map), tabs)
         }
         close(map)

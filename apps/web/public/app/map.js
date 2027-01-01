@@ -1,4 +1,5 @@
 import {
+  Bar,
   Icon,
   Skeleton,
   focusSoon,
@@ -7,6 +8,7 @@ import {
   store,
   useEffect,
   useLayoutEffect,
+  useMedia,
   useMemo,
   useRef,
   useState,
@@ -29,12 +31,14 @@ import {
 } from '/account/profile.js';
 import { WALKER, walkingTo } from '/account/journey.js';
 import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
-import { NEXT, Row, WaitingRows, colorOf, svcVars } from '/app/board.js';
+import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
+import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
 const BUSES_MS = 5_000;
 const BUSES_MAX_MS = 60_000;
 export const busesWaitMs = (fails, quiet = 0) => Math.max(quiet, Math.min(BUSES_MAX_MS, BUSES_MS * 2 ** fails));
 const ARRIVALS_MS = 15_000;
+const ARRIVALS_OLD_MS = 2 * ARRIVALS_MS;
 export const slideMs = (m) => Math.max(1_000, Math.min(4_000, (m / 100) * 1_000));
 const SLIDE_MAX_M = 1_500;
 const STALE_MS = 15_000;
@@ -46,14 +50,21 @@ export const BOUNDS = [
   [103.755, 1.28],
   [103.83, 1.332],
 ];
-const CAMPUS_PADDING = { top: 70, bottom: 30, left: 30, right: 30 };
+const FIRST_PADDING = { top: 70, bottom: 30, left: 30, right: 30 };
+const CLOSE_ZOOM = 17;
+const LINE_MAX_ZOOM = 16.5;
+const NAME_SIZE = 14;
+const BESIDE = '(min-width: 700px)';
 
 const campusData = store(null);
 const selected = store(null);
 const status = store(null);
+const aside = store(null);
 const sheet = store(null);
 let opener = null;
-let centreOn = null;
+let aim = null;
+let framed = '';
+let goal = null;
 let isMapUsed = false;
 
 const BACK_MARK = 'mapBack';
@@ -99,7 +110,9 @@ function openSheet(what) {
     opener = f && f !== document.body && !f.closest('.map-sheet') ? f : null;
   }
   sheet.set(what);
-  if (!what) map?.setMaxBounds(BOUNDS);
+  markStop();
+  if (what) aimAt(spotOf(what));
+  else if (aim?.at) aimAt(null);
   if (!what && was) {
     const back = opener;
     opener = null;
@@ -107,9 +120,23 @@ function openSheet(what) {
   }
 }
 
+function spotOf(what) {
+  const s = what.stop ? campusData.get()?.stops.find((x) => x.code === what.stop) : (glides.get(what.bus)?.to ?? shown.get().get(what.bus));
+  return s?.lat == null ? null : { at: [s.lon, s.lat], keep: what.stop ? namedMark(s.name, NAME_SIZE) : MARK };
+}
+
+function openClose(what) {
+  openSheet(what);
+  if (aim) aim.zoom = CLOSE_ZOOM;
+}
+
 function showStop(code, from = null) {
-  centreOn = code;
-  openSheet(from ? { stop: code, from } : { stop: code });
+  openClose(from ? { stop: code, from } : { stop: code });
+}
+
+function unfold(open) {
+  const now = sheet.get();
+  if (now?.stop && Boolean(now.open) !== open) sheet.set({ ...now, open });
 }
 
 function back() {
@@ -119,8 +146,8 @@ function back() {
 function toBus() {
   const from = sheet.get()?.from;
   const to = from && shown.get().has(from.bus) ? from : null;
-  if (to) centreOn = { bus: to.bus };
-  openSheet(to);
+  if (to) openClose(to);
+  else openSheet(null);
 }
 const shown = store(new Map());
 
@@ -142,6 +169,7 @@ let fit = null;
 
 const pageInk = () => (isDark() ? '#f2efeb' : '#1c1917');
 const pagePaper = () => (isDark() ? '#1a1816' : '#ffffff');
+const pageBrand = () => (isDark() ? '#fb923c' : '#c2410c');
 const edgeOf = () => (isDark() ? pagePaper() : '#57534e');
 
 async function getJSON(path, timeoutMs) {
@@ -192,7 +220,7 @@ async function build(container) {
     container,
     style: (styled = styleUrl()),
     bounds: fit,
-    fitBoundsOptions: { padding: CAMPUS_PADDING },
+    fitBoundsOptions: { padding: FIRST_PADDING },
     maxBounds: BOUNDS,
     minZoom: 13,
     maxZoom: 19,
@@ -242,18 +270,20 @@ async function build(container) {
   document.addEventListener('themechange', restyle);
   map.on('click', onClick);
   const movedByHand = () => {
-    lineFitted = null;
+    aim = null;
     isMapUsed = true;
   };
   map.on('movestart', (e) => {
     if (e.originalEvent) movedByHand();
   });
+  map.on('moveend', giveWay);
   map.on('wheel', movedByHand);
   map.on('boxzoomstart', movedByHand);
   map.on('resize', () => {
-    if (lineFitted && lineFitted === selected.get()) fitLine(0);
+    framed = '';
+    reframe(0, goal);
   });
-  for (const layer of ['stops', 'stop-names', 'buses']) {
+  for (const layer of ['stops', 'stop-on', 'stop-names', 'stop-on-name', 'buses']) {
     map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
   }
@@ -264,12 +294,10 @@ async function build(container) {
 function toCampus() {
   if (!map) return;
   isMapUsed = true;
-  const to = map.cameraForBounds(fit, { padding: CAMPUS_PADDING });
-  if (to) map.flyTo({ ...to, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 600 });
+  aimAt({ bounds: fit });
 }
 
 export function home() {
-  centreOn = null;
   openSheet(null);
   if (selected.get()) choose(null);
   toCampus();
@@ -443,6 +471,30 @@ function addLayers() {
     },
     paint: { 'text-color': ink, 'text-halo-color': paper, 'text-halo-width': 2.5 },
   });
+  map.addLayer({
+    id: 'stop-on',
+    type: 'circle',
+    source: 'stops',
+    filter: isStop('=='),
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 9, 16, 11.5, 18, 14],
+      'circle-color': pageBrand(),
+      'circle-stroke-color': paper,
+      'circle-stroke-width': 2,
+    },
+  });
+  map.addLayer({
+    id: 'stop-on-dot',
+    type: 'circle',
+    source: 'stops',
+    filter: isStop('=='),
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 3, 16, 4, 18, 5],
+      'circle-color': ink,
+      'circle-stroke-color': paper,
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 2.5, 18, 4],
+    },
+  });
   if (!map.hasImage('stop-mark')) map.addImage('stop-mark', { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4) });
   map.addLayer({
     id: 'stop-marks',
@@ -487,7 +539,24 @@ function addLayers() {
   map.addLayer({ ...bus('bus-on', 'bus-on'), filter: ['==', ['get', 'id'], ''] });
   map.addLayer(bus('buses', 'bus'));
   map.addLayer(bus('bus-heading', 'heading'));
+  map.addLayer({
+    id: 'stop-on-name',
+    type: 'symbol',
+    source: 'stops',
+    filter: isStop('=='),
+    layout: {
+      'text-field': ['get', 'name'],
+      'text-font': ['Noto Sans Medium'],
+      'text-size': NAME_SIZE,
+      'text-anchor': 'bottom',
+      'text-offset': [0, -NAME_LIFT / NAME_SIZE],
+      'text-max-width': 20,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': ink, 'text-halo-color': paper, 'text-halo-width': 3 },
+  });
   highlight();
+  markStop();
   dim(dimmed);
   markOpen(openBus);
   drawBuses(frameAt(performance.now()));
@@ -548,6 +617,14 @@ function dim(on) {
   for (const id of ['buses', 'bus-heading', 'bus-on']) map.setPaintProperty(id, 'icon-opacity', on ? 0.4 : 1);
 }
 
+const isStop = (is) => [is, ['get', 'code'], sheet.get()?.stop ?? ''];
+
+function markStop() {
+  if (!map?.getLayer('stop-on')) return;
+  for (const id of ['stop-on', 'stop-on-dot', 'stop-on-name']) map.setFilter(id, isStop('=='));
+  map.setFilter('stop-names', isStop('!='));
+}
+
 function highlight() {
   if (!map?.getLayer('routes')) return;
   const svc = selected.get();
@@ -569,65 +646,98 @@ function choose(svc) {
   cancelAnimationFrame(glide);
   shown.set(new Map());
   glides = new Map();
+  const over = sheet.get();
+  if (over?.stop) sheet.set({ ...over, line: Boolean(svc), open: !svc && over.open });
+  const line = svc && campusData.get()?.routes[svc]?.line;
+  aimAt(line ? { bounds: boundsOf(line) } : over?.stop ? spotOf(over) : null);
   drawBuses([]);
   dim(false);
   highlight();
   if (map) paintBus();
   status.set(null);
   if (!svc) return;
-  status.set(t('Finding {0} buses…', svc));
-  requestAnimationFrame(() => {
-    if (selected.get() === svc) fitLine(600);
-  });
+  say(t('Finding {0} buses…', svc));
   pollBuses();
 }
 
-let lineFitted = null;
-
-function fitLine(duration) {
-  const svc = selected.get();
-  const line = svc && campusData.get()?.routes[svc]?.line;
-  if (!map || !line) return;
-  const [box, covers] = coversOnMap();
-  const kept = map.getPadding();
-  const camera = (margin) => {
-    const free = freePadding(box, covers, margin);
-    const padding = Object.fromEntries(Object.entries(free).map(([side, px]) => [side, px - (kept[side] ?? 0)]));
-    return map.cameraForBounds(boundsOf(line), { padding, maxZoom: 16.5 });
-  };
-  let to = camera(24);
-  if (to && to.zoom < leastZoom(box, covers)) to = camera(4);
-  if (!to) return;
-  map.setMaxBounds(underSheet(covers, to.zoom));
-  map.easeTo({ ...to, duration });
-  lineFitted = svc;
+function aimAt(next) {
+  aim = next;
+  framed = '';
+  map?.stop();
+  goal = null;
+  requestAnimationFrame(() => reframe());
 }
 
-function leastZoom(box, covers) {
-  const sheet = covers.find((c) => c.sheet);
-  const across = sheet?.side === 'bottom' ? sheet.rect.bottom - sheet.rect.top : 0;
-  const beside = sheet?.side === 'left' ? sheet.rect.right - sheet.rect.left : 0;
+function reframe(duration = 600, headed = null) {
+  if (!map || !visible) return;
+  const { size, covers, sheet: under } = coversOnMap();
+  if (!(size.width > 0 && size.height > 0)) return;
+  const now = JSON.stringify([size, covers]);
+  const to = aim && now !== framed ? (cameraFor(aim, size, covers, under) ?? headed) : null;
+  framed = now;
+  if (to) {
+    map.setMaxBounds(underSheet(size, under, to.zoom));
+    map.easeTo({ ...to, duration });
+    goal = to;
+  } else if (!aim && !under) map.setMaxBounds(BOUNDS);
+  giveWay();
+}
+
+function openMark() {
+  const open = sheet.get();
+  return open?.stop ? spotOf(open) : null;
+}
+
+function giveWay() {
+  if (!map || !framed || map.isMoving()) return;
+  const mark = openMark();
+  const says = document.querySelector('.map-status');
+  if (!mark || !says) return void aside.set(null);
+  if (!says.offsetParent) return;
+  const { size, sheet: under, onMap } = coversOnMap();
+  const { across, beside } = reach(size, under);
+  const free = { left: beside, right: size.width, bottom: size.height - across };
+  aside.set(stepAside(onMap(atRest(says)), map.project(mark.at), mark.keep, free));
+}
+
+function say(text, isCount = false) {
+  if (text !== status.get()?.text) status.set({ text, isCount });
+}
+
+function cameraFor(what, size, covers, under) {
+  if (what.bounds)
+    return fitBounds(size, covers, what.bounds, { minZoom: leastZoom(size, under), maxZoom: LINE_MAX_ZOOM, mark: openMark() });
+  const c = map.getCenter();
+  const from = goal ?? { center: [c.lng, c.lat], zoom: map.getZoom() };
+  const { zoom } = what;
+  what.zoom = null;
+  return zoom
+    ? centrePoint(size, covers, what.at, Math.max(from.zoom, zoom), what.keep)
+    : showPoint(size, covers, from, what.at, what.keep);
+}
+
+function reach(size, under) {
+  if (!under) return { across: 0, beside: 0 };
+  return under.right - under.left > size.width - 2 ? { across: size.height - under.top, beside: 0 } : { across: 0, beside: under.right };
+}
+
+function leastZoom(size, under) {
+  const { across, beside } = reach(size, under);
   const y = (lat) => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
   const [[west, south], [east, north]] = BOUNDS;
-  const tall = (box.bottom - box.top - across) / ((y(south) - y(north)) * 512);
-  const wide = (box.right - box.left - beside) / (((east - west) / 360) * 512);
-  return Math.log2(Math.max(tall, wide));
+  const tall = (size.height - across) / ((y(south) - y(north)) * 512);
+  const wide = (size.width - beside) / (((east - west) / 360) * 512);
+  return Math.max(13, Math.log2(Math.max(tall, wide)));
 }
 
-function underSheet(covers, zoom) {
-  const sheet = covers.find((c) => c.sheet);
-  if (!sheet) return BOUNDS;
+function underSheet(size, under, zoom) {
+  const { across, beside } = reach(size, under);
   const deg = (px) => (px * 360) / (512 * 2 ** zoom);
   const [[west, south], [east, north]] = BOUNDS;
-  return sheet.side === 'bottom'
-    ? [
-        [west, south - deg(sheet.rect.bottom - sheet.rect.top)],
-        [east, north],
-      ]
-    : [
-        [west - deg(sheet.rect.right - sheet.rect.left), south],
-        [east, north],
-      ];
+  return [
+    [west - deg(beside), south - deg(across)],
+    [east, north],
+  ];
 }
 
 function atRest(el) {
@@ -639,45 +749,22 @@ function atRest(el) {
 
 function coversOnMap() {
   const box = map.getContainer().getBoundingClientRect();
+  const size = { width: box.width, height: box.height };
   const seen = (el) => el.offsetWidth > 2 && el.offsetHeight > 2;
-  const over = (sel, side) => [...document.querySelectorAll(sel)].filter(seen).map((el) => ({ rect: el.getBoundingClientRect(), side }));
-  const covers = [...over('.map-top > *', 'top'), ...over('.map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl', 'right')];
-  const sheet = document.querySelector('.map-sheet:not(.leaving)');
-  if (sheet && seen(sheet))
-    covers.push({
-      rect: atRest(sheet),
-      side: window.matchMedia('(min-width: 700px)').matches ? 'left' : 'bottom',
-      sheet: true,
-    });
-  return [box, covers];
-}
-
-export function freePadding(box, covers, margin = 24) {
-  const pad = { top: margin, right: margin, bottom: margin, left: margin };
-  for (const { rect, side } of covers) {
-    const clear = {
-      top: rect.bottom - box.top,
-      bottom: box.bottom - rect.top,
-      left: rect.right - box.left,
-      right: box.right - rect.left,
-    };
-    pad[side] = Math.max(pad[side], clear[side] + margin);
-  }
-  const fit = (a, b, size) => {
-    const most = size * 0.85;
-    if (pad[a] + pad[b] <= most) return;
-    const less = Math.min(margin - 4, (pad[a] + pad[b] - most) / 2);
-    pad[a] -= less;
-    pad[b] -= less;
-    if (pad[a] + pad[b] > most) {
-      const k = most / (pad[a] + pad[b]);
-      pad[a] = Math.round(pad[a] * k);
-      pad[b] = Math.round(pad[b] * k);
-    }
-  };
-  fit('left', 'right', box.right - box.left);
-  fit('top', 'bottom', box.bottom - box.top);
-  return pad;
+  const onMap = (r) => ({
+    left: Math.round(r.left - box.left),
+    top: Math.round(r.top - box.top),
+    right: Math.round(r.right - box.left),
+    bottom: Math.round(r.bottom - box.top),
+  });
+  const over = (sel) => [...document.querySelectorAll(sel)].filter(seen).map((el) => onMap(el.getBoundingClientRect()));
+  const covers = over('.map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl');
+  const top = Math.max(0, ...over('.map-top > *').map((r) => r.bottom));
+  if (top) covers.push({ left: 0, top: 0, right: size.width, bottom: top });
+  const el = document.querySelector('.map-sheet:not(.leaving)');
+  const under = el && seen(el) ? onMap(atRest(el)) : null;
+  if (under) covers.push(under);
+  return { size, covers, sheet: under, onMap };
 }
 
 let busFails = 0;
@@ -705,10 +792,10 @@ async function pollOnce(svc) {
     const data = await getJSON(`/api/buses?svc=${encodeURIComponent(svc)}`, BUSES_TIMEOUT_MS);
     if (svc !== selected.get()) return 'moved on';
     const old = data.available && data.stale === true;
-    if (!data.available) status.set(t('Live buses aren’t available right now.'));
-    else if (old) status.set(t('Bus positions may be out of date'));
-    else if (!data.buses.length) status.set(t('No {0} buses running right now.', svc));
-    else status.set(data.buses.length === 1 ? t('1 bus on {0}', svc) : t('{0} buses on {1}', data.buses.length, svc));
+    if (!data.available) say(t('Live buses aren’t available right now.'));
+    else if (old) say(t('Bus positions may be out of date'));
+    else if (!data.buses.length) say(t('No {0} buses running right now.', svc));
+    else say(data.buses.length === 1 ? t('1 bus on {0}', svc) : t('{0} buses on {1}', data.buses.length, svc), true);
     if (data.available && !old && data.buses.length) endTiming('map_first_bus');
     else dropTiming('map_first_bus');
     dim(old);
@@ -718,7 +805,7 @@ async function pollOnce(svc) {
     if (err.message === 'signed out') return 'signed out';
     if (svc !== selected.get()) return 'moved on';
     dropTiming('map_first_bus');
-    status.set(navigator.onLine ? t('Live buses aren’t available right now.') : t('Live buses need a connection.'));
+    say(navigator.onLine ? t('Live buses aren’t available right now.') : t('Live buses need a connection.'));
     if (Date.now() - lastAnswer > STALE_MS) dim(true);
     return 'failed';
   }
@@ -871,11 +958,14 @@ function onClick(e) {
     if (d <= r && (!best || d < best.d)) best = { f, d };
   }
   if (!best) {
-    const [name] = map.queryRenderedFeatures(around(4), { layers: ['stop-names'] });
+    const [name] = map.queryRenderedFeatures(around(4), { layers: ['stop-on-name', 'stop-on', 'stop-names'] });
     if (name) best = { f: name };
   }
   if (!best) return openSheet(null);
-  openSheet(best.f.layer.id === 'buses' ? { bus: best.f.properties.id } : { stop: best.f.properties.code });
+  if (best.f.layer.id === 'buses') return openSheet({ bus: best.f.properties.id });
+  const { code } = best.f.properties;
+  const now = sheet.get();
+  openSheet(now?.stop === code ? { ...now, line: false } : { stop: code });
 }
 
 function drawnAt(f) {
@@ -944,8 +1034,18 @@ function StopList() {
 }
 
 function Status() {
-  const text = useStore(status);
-  return html`<div class=${text ? 'map-status' : 'sr-only'} role="status">${text ?? ''}</div>`;
+  const svc = useStore(selected);
+  const { text, isCount } = useStore(status) ?? {};
+  const by = useStore(aside);
+  const box = useRef(null);
+  useEffect(() => {
+    const sized = new ResizeObserver(giveWay);
+    sized.observe(box.current);
+    return () => sized.disconnect();
+  }, []);
+  useLayoutEffect(giveWay, [text]);
+  const moved = by && !isCount ? { transform: `translate(${Math.round(by.x)}px, ${Math.round(by.y)}px)` } : null;
+  return html`<div class=${svc ? 'map-note' : 'sr-only'}><div class=${text ? `map-status${by && isCount ? ' hides' : ''}` : ''} style=${moved} role="status" ref=${box}>${text ?? ''}</div></div>`;
 }
 
 const DRAG = { start: 12, open: 24, close: 96, flick: 0.8 };
@@ -996,13 +1096,17 @@ function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box })
     const el = box.current;
     const tab = el?.closest('.map-tab');
     if (!tab) return;
-    const sized = new ResizeObserver(() => tab.style.setProperty('--sheet-h', `${el.offsetHeight}px`));
+    const sized = new ResizeObserver(() => {
+      tab.style.setProperty('--sheet-h', `${el.offsetHeight}px`);
+      reframe();
+    });
     sized.observe(el);
     rising.current = rise(el);
     return () => {
       sink(el);
       sized.disconnect();
       tab.style.removeProperty('--sheet-h');
+      requestAnimationFrame(() => reframe());
     };
   }, []);
   const handle = onHandle
@@ -1094,6 +1198,27 @@ function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box })
       ${footer && html`<div class="sheet-foot sheet-actions">${footer}</div>`}
     </section>
   `;
+}
+
+function Summary({ stop, board, svc }) {
+  const rows = board?.list ?? [];
+  const r = rows.find((x) => (svc ? x.svc === svc : x.next));
+  if (!board)
+    return html`<span class="sum-bus" aria-hidden="true"><span class="svc-tag bt-chip sk"></span><${Bar} w="7rem" /></span><span class="sr-only">${t('Checking…')}</span>`;
+  if (!r) {
+    const note = board.isLost ? t("Couldn't update") : board.text;
+    const words = svc && !stop.services.includes(svc) ? t('Doesn’t stop here') : (note ?? t(svc ? 'No times right now' : 'Buses here'));
+    return html`<span class="sum-bus">${svc && html`<${Chip} svc=${svc} cls="bt-chip" />`}<span class="sum-to">${words}</span></span>`;
+  }
+  const when =
+    r.running === false
+      ? stoppedWords(r.stopped, r.resumesAt)[0]
+      : r.etaS == null
+        ? r.quality === 'unknown'
+          ? t('No live times')
+          : t('No time yet')
+        : (r.eta ?? etaText(r.etaS, r.quality));
+  return html`<span class="sum-bus"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" /><span class="sum-to">${r.running !== false || r.towards?.length ? html`${r.ends ? t('Ends here') : html`<${Dest} r=${r} />`} · ` : ''}<span class="sum-at">${when}</span></span></span>`;
 }
 
 function SectionBand({ text, open = true, onToggle, controls }) {
@@ -1232,7 +1357,8 @@ const PIN = '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5
 const STAR =
   '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>';
 
-function StopSheet({ code, box, onGoTo, onSaved, active }) {
+function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
+  const beside = useMedia(BESIDE);
   const campus = useStore(campusData);
   const picked = useStore(selected);
   const p = useStore(profile);
@@ -1258,6 +1384,7 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
     if (!active || !known) return;
     let timer = null;
     let gone = false;
+    let heardAt = 0;
     const again = () => {
       clearTimeout(timer);
       if (!gone && !document.hidden) timer = setTimeout(load, ARRIVALS_MS);
@@ -1267,14 +1394,19 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
       if (!gone && !document.hidden) load();
     };
     const load = async () => {
+      if (Date.now() - heardAt > ARRIVALS_OLD_MS) setBoard((was) => (was?.list ? null : was));
       try {
         const data = await getJSON(`/api/arrivals?stop=${encodeURIComponent(code)}${pub ? '&public=1' : ''}&stopped=1`);
         if (gone) return;
         const list = data.available ? data.board : [];
+        heardAt = Date.now();
         setBoard(list.length ? { list } : { text: data.available ? t('No buses due') : t('No times right now') });
       } catch (err) {
         if (gone || err.message === 'signed out') return;
-        setBoard({ text: navigator.onLine ? t('No times right now') : t('Live times need a connection.') });
+        setBoard({
+          text: navigator.onLine ? t("Couldn't load the times. Trying again.") : t('Live times need a connection.'),
+          isLost: true,
+        });
       }
       again();
     };
@@ -1322,8 +1454,17 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
     }
   };
   const rows = board?.list ?? [];
-  const more = rows.length - PEEK_ROWS;
+  const more = beside ? rows.length - PEEK_ROWS : 0;
+  const folded = !beside && !open;
+  const services = new Set(board?.list ? rows.map((r) => r.svc) : stop.services).size;
+  const followed = picked && (line || stop.services.includes(picked)) ? picked : null;
   const sub = stop.longName && stop.longName !== stop.name ? stop.longName : null;
+  const onHandle = (up) => {
+    const next = up ?? folded;
+    if (next === !folded) return false;
+    unfold(next);
+    return true;
+  };
   const tile = html`<span class="sheet-tile stop-tile" aria-hidden="true"><${Icon} paths=${PIN} /></span>`;
   const footer = html`
     <button type="button" class="btn small accent" onClick=${() => onGoTo({ code: stop.code, name: stop.name, place: same?.key ?? null })}>${t('Go there')}</button>
@@ -1332,17 +1473,31 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
     ${saveMsg && html`<p class="hint" role="alert">${saveMsg}</p>`}
   `;
   return html`
-    <${Frame} id=${`stop-${code}`} title=${stop.name} sub=${sub} lead=${tile} footer=${footer} box=${box}>
-      <${SectionBand} text=${t('Buses here')} />
+    <${Frame} id=${`stop-${code}`} title=${stop.name} sub=${sub} lead=${tile} footer=${folded && line ? null : footer} onHandle=${beside ? null : onHandle} box=${box}>
       ${
+        beside
+          ? html`<${SectionBand} text=${t('Buses here')} />`
+          : html`
+            <button type="button" key="unfold" class=${folded ? 'sheet-summary' : 'sheet-band'} aria-expanded=${String(!folded)} aria-controls=${folded ? undefined : 'sheet-board'} onClick=${() => unfold(folded)}>
+              ${
+                folded
+                  ? html`<${Summary} stop=${stop} board=${board} svc=${followed} /><span class="sum-more">${line || services < 2 ? t('Show arrivals') : t('All {0} services', services)}</span>`
+                  : html`${t('Buses here')}<${Icon} paths=${CHEVRON_DOWN} class="chev" />`
+              }
+            </button>
+          `
+      }
+      ${
+        !folded &&
         !board &&
         html`
         <${Skeleton} said=${t('Checking…')} cls="sheet-board"
-          ><${WaitingRows} services=${stop.services.length - PEEK_ROWS > 1 ? stop.services.slice(0, PEEK_ROWS) : stop.services}
+          ><${WaitingRows} services=${beside && stop.services.length - PEEK_ROWS > 1 ? stop.services.slice(0, PEEK_ROWS) : stop.services}
         /><//>
       `
       }
       ${
+        !folded &&
         board?.text &&
         html`
         <div class="sheet-note">
@@ -1352,6 +1507,7 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
       `
       }
       ${
+        !folded &&
         rows.length > 0 &&
         html`
         <div class="sheet-board" id="sheet-board">
@@ -1367,6 +1523,7 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
 export function MapTab({ visible: on, stop = null, onShown, onGoTo, onSaved }) {
   const container = useRef(null);
   const sheetBox = useRef(null);
+  const top = useRef(null);
   const open = useStore(sheet);
   const [state, setState] = useState(map ? 'ready' : 'idle');
 
@@ -1392,40 +1549,22 @@ export function MapTab({ visible: on, stop = null, onShown, onGoTo, onSaved }) {
       });
   }, [on]);
 
-  useLayoutEffect(() => {
-    const code = centreOn;
-    const bus = code?.bus;
-    const at = bus
-      ? open?.bus === bus && (glides.get(bus)?.to ?? shown.get().get(bus))
-      : open?.stop === code && campusData.get()?.stops.find((s) => s.code === code);
-    if (!at || at.lat == null || !map) return;
-    centreOn = null;
-    lineFitted = null;
-    const sheet = sheetBox.current;
-    const beside = window.matchMedia('(min-width: 700px)').matches;
-    const go = () =>
-      map.easeTo({
-        center: [at.lon, at.lat],
-        zoom: Math.max(map.getZoom(), 17),
-        padding: beside
-          ? { top: 70, bottom: 20, left: (sheet?.offsetWidth ?? 0) + 36, right: 20 }
-          : { top: 70, bottom: (sheet?.offsetHeight ?? 0) + 20, left: 0, right: 0 },
-        duration: 600,
-      });
-    if (map.loaded()) go();
-    else map.once('idle', go);
-  }, [open]);
+  useEffect(() => {
+    const sized = new ResizeObserver(() => reframe());
+    sized.observe(top.current);
+    return () => sized.disconnect();
+  }, []);
 
   return html`
     <div id="map" class="map" role="region" aria-label=${t('Campus map')} ref=${container}>
       ${state === 'failed' && html`<p class="map-empty hint">${t('The map needs a connection the first time.')}</p>`}
     </div>
-    <div class="map-top">
+    <div class="map-top" ref=${top}>
       <${Pills} />
       <${StopList} />
       <${Status} />
     </div>
-    ${open?.stop && html`<${StopSheet} code=${open.stop} box=${sheetBox} onGoTo=${onGoTo} onSaved=${onSaved} active=${on} />`}
+    ${open?.stop && html`<${StopSheet} code=${open.stop} open=${Boolean(open.open)} line=${Boolean(open.line)} box=${sheetBox} onGoTo=${onGoTo} onSaved=${onSaved} active=${on} />`}
     ${open?.bus && html`<${BusSheet} key=${open.bus} id=${open.bus} stops=${open.stops} all=${open.all} box=${sheetBox} />`}
   `;
 }

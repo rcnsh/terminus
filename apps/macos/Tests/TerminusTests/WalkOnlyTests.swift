@@ -50,7 +50,7 @@ private func card(_ name: String) throws -> NextAnswer.Card { try #require(try a
     map.campus = try #require(CampusMap.parse(Data(campus.utf8)))
     map.show(stopOf: app)
     #expect(map.openStop == stop.code)
-    #expect(map.focus == .init(lat: stop.lat, lon: stop.lon))
+    #expect(map.aim == .stop(stop.code, close: true))
     #expect(app.stopOnMap == nil)
 }
 

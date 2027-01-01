@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import os
 
 enum TokenStore {
     private enum Lookup {
@@ -8,7 +9,12 @@ enum TokenStore {
         case failed
     }
 
-    nonisolated(unsafe) static var folder: URL? = Bench.folder
+    private static let folderNow = OSAllocatedUnfairLock<URL?>(initialState: Bench.folder)
+
+    static var folder: URL? {
+        get { folderNow.withLock { $0 } }
+        set { folderNow.withLock { $0 = newValue } }
+    }
 
     private static var folderName: String { folderName(for: Api.base) }
 

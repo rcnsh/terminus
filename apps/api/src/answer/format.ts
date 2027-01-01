@@ -3,10 +3,11 @@ import { LABEL_MAX, PUBLIC, WALK, isMeasured } from '../config.ts';
 import { svcName } from './public.ts';
 import { m } from '../i18n.ts';
 
+const wholeMins = (seconds: number): number => (seconds < 45 ? 0 : Math.max(1, Math.round(seconds / 60)));
+
 export function mins(seconds: number): string {
-  if (seconds < 45) return m().now;
-  if (seconds < 90) return m().oneMin;
-  return m().nMin(Math.round(seconds / 60));
+  const n = wholeMins(seconds);
+  return n === 0 ? m().now : n === 1 ? m().oneMin : m().nMin(n);
 }
 
 const ABBREV: Array<[RegExp, string]> = [
@@ -58,8 +59,13 @@ export const approxQ = (q: Quality): boolean => q === 'scheduled' || q === 'stal
 
 const ROUGH_MIN_S = 60;
 
+const shownS = (etaS: number, quality: Quality): number => (approxQ(quality) ? Math.max(etaS, ROUGH_MIN_S) : etaS);
+
+export const minsShown = (etaS: number, quality: Quality): number => wholeMins(shownS(etaS, quality));
+
 export function etaText(etaS: number, quality: Quality): string {
-  return approxQ(quality) ? m().approx(mins(Math.max(etaS, ROUGH_MIN_S))) : mins(etaS);
+  const said = mins(shownS(etaS, quality));
+  return approxQ(quality) ? m().approx(said) : said;
 }
 
 export function etaPhrase(o: ScoredOption): string {
