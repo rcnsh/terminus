@@ -20,7 +20,8 @@ import {
 } from '/assets/ui.js';
 import {
   ADDED_PLACES_KEY,
-  PUSH_ACCOUNT_KEY,
+  PUSH_KEY,
+  PUSH_ON,
   SAY_KEY,
   accountNamed,
   api,
@@ -1122,10 +1123,9 @@ function b64urlBytes(s) {
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
 
-const PUSH_ON = '+';
-const claimPush = (choice = '') => local.set(PUSH_ACCOUNT_KEY, (me.get()?.accountTag ?? '') + choice);
-const isPushChosen = () => Boolean(me.get()?.accountTag) && local.get(PUSH_ACCOUNT_KEY) === me.get().accountTag + PUSH_ON;
-const isPushOurs = () => isPushChosen() || (Boolean(me.get()?.accountTag) && local.get(PUSH_ACCOUNT_KEY) === me.get().accountTag);
+const claimPush = (choice = '') => local.set(PUSH_KEY, (me.get()?.accountTag ?? '') + choice);
+const isPushChosen = () => Boolean(me.get()?.accountTag) && local.get(PUSH_KEY) === me.get().accountTag + PUSH_ON;
+const isPushOurs = () => isPushChosen() || (Boolean(me.get()?.accountTag) && local.get(PUSH_KEY) === me.get().accountTag);
 
 async function subscribe(account) {
   const reg = await navigator.serviceWorker.ready;

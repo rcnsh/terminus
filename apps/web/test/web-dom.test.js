@@ -97,7 +97,11 @@ test("signed out elsewhere: the account's things go, the browser's look stays, a
     await assert.rejects(signedOut(), { message: 'signed out' });
     assert.equal(store.getItem('added-places'), null);
     assert.equal(store.getItem('terminus-lang-applied'), null);
-    assert.equal(store.getItem('terminus.push-account'), null, 'the next account here has not chosen reminders');
+    assert.equal(
+      store.getItem('terminus.push-account'),
+      'A',
+      'the code stays, as the privacy policy says, and the choice of reminders goes',
+    );
     for (const [k, v] of Object.entries(kept)) assert.equal(store.getItem(k), v, k);
     assert.deepEqual(went, ['/account/?next=/app/']);
   } finally {

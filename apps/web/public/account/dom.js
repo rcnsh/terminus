@@ -289,7 +289,8 @@ export function isArriving() {
 }
 export const ADDED_PLACES_KEY = 'added-places';
 export const PIN_COUNT_KEY = 'pinned-count';
-export const PUSH_ACCOUNT_KEY = 'terminus.push-account';
+export const PUSH_KEY = 'terminus.push-account';
+export const PUSH_ON = '+';
 const LANG_APPLIED_KEY = 'terminus-lang-applied';
 
 const importFails = new Map();
@@ -321,7 +322,9 @@ export async function forgetAccountHere(isOver = true, isStillHere = holdAccount
   if (!isStillHere()) return;
   leaving = true;
   if (isOver || (askedToEnd && askedToEnd === shown)) showNobody();
-  for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, PUSH_ACCOUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
+  for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
+  const push = local.get(PUSH_KEY);
+  if (push) local.set(PUSH_KEY, push.replace(PUSH_ON, ''));
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');
     const subscription = isStillHere() ? await reg?.pushManager?.getSubscription() : null;

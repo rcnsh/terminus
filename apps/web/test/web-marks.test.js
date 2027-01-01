@@ -732,7 +732,7 @@ async function openTagged({
   const worker = {
     register: async () => {},
     addEventListener() {},
-    getRegistration: async () => undefined,
+    getRegistration: async () => ({ pushManager }),
     get ready() {
       return at('ready', { pushManager });
     },
@@ -817,6 +817,10 @@ async function openTagged({
       window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `${next}` }));
       await shown();
       assert.equal(localStorage.getItem('terminus.account'), `${next}`);
+    },
+    signsOut: async () => {
+      const { forgetAccountHere } = await load('account/dom.js');
+      await forgetAccountHere();
     },
     close: () => {
       delete globalThis.PushManager;
@@ -905,6 +909,21 @@ test('reminders turned off while the site is blocked lose the warning and stay o
   assert.deepEqual([switchShows(), W.writes], ['off', []]);
   W.close();
 });
+
+for (const next of ['A', 'B'])
+  test(`signing out keeps the code of the timetable that had reminders, and ${next === 'A' ? 'the same one paired again' : 'the next one'} starts with them off`, async () => {
+    let W = await openTagged({ isOn: true });
+    assert.equal(pushOwner(), 'A+');
+    await W.signsOut();
+    assert.equal(pushOwner(), 'A');
+    W = await relaunch(W, next);
+    assert.deepEqual([switchShows(), W.writes, pushOwner()], ['off', [], 'A']);
+    await W.changesTo('denied');
+    assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER]);
+    await W.changesTo('granted');
+    assert.deepEqual([switchShows(), W.writes], ['off', []]);
+    W.close();
+  });
 
 test('reminders turned off before this was kept are not turned on by allowing the site', async () => {
   const W = await openTagged({ owner: 'A' });
