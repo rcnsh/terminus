@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import sh.rcn.terminus.Destination
 import sh.rcn.terminus.R
@@ -89,12 +91,15 @@ internal fun WherePicker(
         enabled = enabled,
         value = picked?.label ?: query,
         onValueChange = {
-            query = it
-            if (picked != null) onPick(null)
+            val typed = it.replace("\n", "")
+            if (typed != picked?.label) {
+                query = typed
+                if (picked != null) onPick(null)
+            }
         },
         label = { Text(label) },
         placeholder = { Text(stringResource(R.string.search_placeholder)) },
-        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth(),
     )
     supportingText?.invoke()

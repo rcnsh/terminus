@@ -700,7 +700,6 @@ internal fun StopChip(name: String) {
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.surface,
-        maxLines = 1,
         modifier =
             Modifier.background(MaterialTheme.colorScheme.onSurface, RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
     )

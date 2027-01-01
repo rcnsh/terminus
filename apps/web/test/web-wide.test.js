@@ -530,15 +530,35 @@ test("Stops' sky runs edge to edge at every width, the report has Cancel from 60
   assert.ok(page.indexOf('<div id="rail"></div>') < page.indexOf('<header class="wrap nav">'));
 });
 
+test('nothing in Settings or setup is kept to a line but what is typed, a time, a walk and the favourites', () => {
+  const account = read('account/account.css').split('\n');
+  const kept = account
+    .filter((l) => /white-space: nowrap|text-overflow: ellipsis|line-clamp/.test(l))
+    .map((l) => l.slice(0, l.indexOf(' {')));
+  assert.deepEqual(kept, [
+    '.set-item[data-page="favourites"] .row-sum',
+    '.journey .line .time',
+    '.journey .line .bus-line small',
+    '.link-field input',
+    '.stop-sign .plate-name',
+    '.ob-walk',
+  ]);
+  const at = (sel) => account.findIndex((l) => l.startsWith(`${sel} {`));
+  assert.match(account[at('.ob-signs .plate-name')], /white-space: normal; overflow-wrap: anywhere;/);
+  assert.ok(at('.ob-signs .plate-name') > at('.stop-sign .plate-name'), "setup's sign has the last word");
+  assert.match(account[at('.ob-tile strong')], /overflow-wrap: anywhere;/);
+  assert.match(account[at('.days .segmented.full')], /flex-wrap: wrap;/);
+});
+
 test("a class Settings styles by its bare name is not one the app's own screens use for something else", () => {
   const SHARED =
-    'btn bus-row done-label done-panel night-sky page-head report-open report-sheet search search-list segmented settings settings-page settings-side settings-title stop-sign toast upcoming walk-go';
+    'btn bus-row day-done done-label done-panel journey night-sky page-head report-open report-sheet search search-list segmented settings settings-page settings-side settings-title stop-sign toast upcoming walk-go widget';
   const selectors = (css) =>
     [...css.matchAll(/([^{};]+)\{/g)].flatMap(([, list]) =>
       list.trim().startsWith('@') ? [] : list.split(/,(?![^(]*\))/).map((s) => s.trim()),
     );
   const account = read('account/account.css');
-  const bare = new Set(selectors(account).map((s) => s.match(/^\.([\w-]+)(?::[^\s>+~.]*)?$/)?.[1]));
+  const bare = new Set(selectors(account).map((s) => s.match(/^\.([\w-]+)(?![\w.[-])/)?.[1]));
   const app = selectors(read('app/app.css')).flatMap((s) => [...s.matchAll(/\.([a-z][\w-]*)/gi)].map(([, name]) => name));
   assert.ok(app.includes('pick'), "the next bus's time on a stop's sign");
   assert.deepEqual([...new Set(app)].filter((name) => bare.has(name)).sort(), SHARED.split(' '));

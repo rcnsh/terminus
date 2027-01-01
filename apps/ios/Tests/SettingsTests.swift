@@ -562,4 +562,12 @@ final class SettingsRowTests: XCTestCase {
         XCTAssertGreaterThan(height(hours, .accessibility5), 150)
         XCTAssertLessThanOrEqual(width(.accessibility5), 300)
     }
+
+    @MainActor func testAStopsNameIsWholeOnItsSignInSetup() throws {
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"routes":{},"destinations":[],"residences":[]}"#.utf8))
+        let sign = { SetupStopSign(name: $0, services: ["D2"], campus: campus).fixedSize(horizontal: false, vertical: true) }
+        XCTAssertEqual(height(sign("Raffles Hall"), width: 160, .large), height(sign("PGP"), width: 160, .large))
+        XCTAssertGreaterThan(
+            height(sign("Raffles Hall"), width: 160, .accessibility5), height(sign("PGP"), width: 160, .accessibility5) + 40)
+    }
 }

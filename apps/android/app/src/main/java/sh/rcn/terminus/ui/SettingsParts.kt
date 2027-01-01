@@ -115,7 +115,7 @@ internal fun <T> Pills(options: List<Pair<T, String>>, selected: T, onSelect: (T
     val round = RoundedCornerShape(20.dp)
     val style = MaterialTheme.typography.labelLarge
     val measurer = rememberTextMeasurer()
-    val sides = with(LocalDensity.current) { 16.dp.roundToPx() }
+    val sides = with(LocalDensity.current) { 2 * 8.dp.roundToPx() }
     val widest =
         choiceWidths(options.map { it.second }) { text, weight ->
             measurer.measure(text, style.copy(fontWeight = weight)).size.width + sides
