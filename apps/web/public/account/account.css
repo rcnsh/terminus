@@ -327,7 +327,12 @@ body.app :is(.add-form, .choice-note) { scroll-margin-bottom: calc(var(--tabbar-
 .toast > p { min-width: 0; overflow-wrap: anywhere; }
 .toast.has-action { flex-wrap: wrap; justify-content: flex-end; }
 .toast.has-action > p { flex: 1 1 11em; }
-@media (max-width: 799px) { body:has(.peek) .toast.has-action { bottom: calc(6.75rem + env(safe-area-inset-bottom)); } }
+body:has(.toast.has-action.show) > .foot { padding-bottom: calc(var(--toast-h) + 28px); }
+@media (max-width: 799px) {
+  body:has(.peek) .toast.has-action { bottom: calc(var(--peek-h) + 24px + env(safe-area-inset-bottom)); }
+  body:has(.peek):has(.toast.has-action.show) > .foot { padding-bottom: calc(var(--toast-h) + var(--peek-h) + 34px + env(safe-area-inset-bottom)); }
+  body:has(.toast.has-action.show) .peek-card { margin-bottom: calc(var(--toast-h) + 16px); }
+}
 .toast.show { opacity: 1; }
 .toast.error.show, .toast.has-action.show { pointer-events: auto; }
 .toast-action { position: relative; flex: none; margin: -4px -6px -4px 6px; padding: 3px 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }

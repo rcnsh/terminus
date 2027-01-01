@@ -118,7 +118,7 @@ internal class ComparisonPanel(val choice: StateFlow<BusChoice?>) {
     }
 }
 
-private val LocalComparison = staticCompositionLocalOf<ComparisonPanel> { error("Missing comparison host") }
+internal val LocalComparison = staticCompositionLocalOf<ComparisonPanel> { error("Missing comparison host") }
 
 @Composable
 internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel, content: @Composable () -> Unit) {
@@ -180,14 +180,14 @@ internal fun LostChoiceNotice(vm: MainViewModel, notices: SnackbarHostState) {
         val now = vm.state.value
         val words = LostWords(lost.said(list(now)), bus(now))
         val moves = launch { vm.state.collect { words.become(lost.said(list(it)), bus(it)) } }
-        notices.sayError(Notice(words.shown, duration = SnackbarDuration.Long, error = true, words = words))
+        notices.showSnackbar(Notice(words.shown, duration = SnackbarDuration.Long, error = true, words = words))
         moves.cancel()
     }
     LaunchedEffect(vm, notices) {
         vm.lostChoice.filterNotNull().collect { lost ->
             snapshotFlow { panel.sheet.modal }.first { !it }
             vm.lostChoiceSaid(lost)
-            notices.sayError(Notice(lost.said, duration = SnackbarDuration.Long, error = true))
+            notices.showSnackbar(Notice(lost.said, duration = SnackbarDuration.Long, error = true))
         }
     }
 }

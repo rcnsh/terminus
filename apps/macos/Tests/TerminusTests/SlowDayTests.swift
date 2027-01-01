@@ -920,10 +920,10 @@ extension TokenStoreTests {
 }
 
 extension TokenStoreTests {
-    private func card(undoing key: String, until: Date) -> String {
+    private func card(undoing key: String?, until: Date = .now) -> String {
         let at = ISO8601DateFormatter().string(from: until)
-        return
-            #"{"label":"NEXT","mode":"trip","places":[],"card":{"kind":"rest","actions":[{"id":"reset","label":"Undo","trip":"\#(key)","until":"\#(at)"}]}}"#
+        let undo = key.map { #"{"id":"reset","label":"Undo","trip":"\#($0)","until":"\#(at)"}"# } ?? ""
+        return #"{"label":"NEXT","mode":"trip","places":[],"card":{"kind":"rest","actions":[\#(undo)]}}"#
     }
 
     @MainActor private func undoable(_ app: AppModel) -> String { app.removed.map(\.id).joined() }
@@ -992,6 +992,59 @@ extension TokenStoreTests {
         FakeServer.releaseNth(0, "/api/me/signal")
         await until(within: 5) { app.removeFailed == nil }
         #expect(app.removeFailed == nil && shown(app) == "abc")
+    }
+
+    @MainActor private func removedB() async throws -> AppModel {
+        let app = await today("abc")
+        try await remove("b", from: app)
+        try await takes(0, "b", until: ServerClock.now.addingTimeInterval(600), listing: list("ac", removed: "b"))
+        #expect(app.skipped?.key == "b")
+        return app
+    }
+
+    @MainActor @Test(arguments: [("ac", "b"), ("abc", ""), ("ac", "")])
+    func theMessageIsThereAsLongAsTheListHasItsUndo(_ left: String, _ out: String) async throws {
+        let app = try await removedB()
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(left, removed: out))
+        let asked = FakeServer.asked.filter { $0 == "/api/me/day" }.count
+        await app.timetableChanged()
+        await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count > asked && undoable(app) == out }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(shown(app) == left && undoable(app) == out && app.skipped?.key ?? "" == out)
+        if left == "abc" { app.undoSkip("b") }
+        #expect(app.skipped?.key ?? "" == out)
+    }
+
+    @MainActor @Test(arguments: [("b", 10.0, false), ("c", 11, false), ("c", 9, true), (nil, 0, true)] as [(String?, Double, Bool)])
+    func theMessageGoesWithACardThatHasNoUndoForIt(_ undo: String?, _ minutes: Double, _ isOver: Bool) async throws {
+        let app = try await removedB()
+        defer { quit(app) }
+        let end = try #require(app.skipped?.until).addingTimeInterval((minutes - 10) * 60)
+        FakeServer.answer("/api/me/next", to: FakeServer.token, with: card(undoing: undo, until: end))
+        await app.refresh()
+        #expect((app.skipped == nil) == isOver)
+    }
+
+    @MainActor @Test func whatWasAskedBeforeTheSkipWasTakenDoesNotEndItsMessage() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.hold("/api/me/day")
+        await app.timetableChanged()
+        await until(within: 5) { FakeServer.waiting("/api/me/day") == 1 }
+        let old = try #require(FakeServer.requests("/api/me/day").first)
+        try await remove("b", from: app)
+        app.signal(CardAction(id: "back", label: "", trip: "day"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 2 }
+        FakeServer.answer("/api/me/signal", status: 200)
+        FakeServer.releaseNth(0, "/api/me/signal", saying: card(undoing: "b", until: ServerClock.now.addingTimeInterval(600)))
+        await until(within: 5) { app.skipped != nil }
+        FakeServer.releaseNth(0, "/api/me/signal", saying: card(undoing: nil))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.skipped?.key == "b", "another press’s card")
+        FakeServer.release(old, saying: list("abc"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(shown(app) == "ac" && undoable(app) == "b" && app.skipped?.key == "b", "a list")
     }
 
     @MainActor @Test func everyUndoGoesAtItsTimeAndNotBefore() async throws {

@@ -413,6 +413,7 @@ final class AppModel {
 
     private func took(_ d: DayPlan, from here: Here, token: String, asked: Int) {
         todayState.show(d, asked: asked)
+        endSkip(on: asked)
         dayPlace = here
         listIsForElsewhere = false
         dayFailures = 0
@@ -642,11 +643,18 @@ final class AppModel {
     private func say(_ name: String, isOut key: String, press: Int, until: Date?) {
         guard press == newestSkip else { return }
         removeFailed = nil
-        skipped = Skipped(press: press, key: key, text: L("%@ removed from today", name), until: until)
+        skipped = Skipped(
+            press: press, key: key, text: L("%@ removed from today", name), until: until, card: CardOrder.next(),
+            list: todayState.listsAsked)
         restartClock()
     }
 
     private func forgetSkip(_ key: String) { if skipped?.key == key { skipped = nil } }
+
+    private func endSkip(on list: Int) {
+        guard let one = skipped, list > one.list, !removed.contains(where: { $0.id == one.key }) else { return }
+        skipped = nil
+    }
 
     func skippedSaid(_ one: Skipped) { if skipped == one { skipped = nil } }
 
@@ -684,12 +692,12 @@ final class AppModel {
     private static let tooLate = 409
 
     func undoSkip(_ key: String) {
+        forgetSkip(key)
         guard day?.items.contains(where: { $0.key == key }) != true else { return }
         guard removed.contains(where: { $0.id == key }) else { return signal(CardAction(id: "reset", label: "", trip: key)) }
         guard let token = sameToken() else { return }
         holdRow(key, on: day?.date)
         guard let undo = todayState.undoRemoval(key) else { return }
-        forgetSkip(key)
         removeFailed = nil
         keepDay(for: token)
         let gen = session
@@ -764,6 +772,7 @@ final class AppModel {
     }
 
     private func hear(_ a: NextAnswer, on t: Target, asked: CardOrder.Place) {
+        if t == .plan, let one = skipped, asked > one.card, a.hasNoUndo(for: one.key, until: one.until) { skipped = nil }
         guard let was = choice else { return }
         ends(was.heard(a, on: t, asked: asked))
         guard was.isSending, choice?.isSending != true, let token = sameToken() else { return }

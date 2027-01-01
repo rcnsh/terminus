@@ -5,6 +5,8 @@ struct Skipped: Equatable {
     let key: String
     let text: String
     let until: Date?
+    let card: CardOrder.Place
+    let list: Int
 }
 
 struct SkippedToast: View {

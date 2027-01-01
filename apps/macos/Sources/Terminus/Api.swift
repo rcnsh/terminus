@@ -786,6 +786,12 @@ struct CardAction: Decodable, Hashable {
 
 extension NextAnswer {
     func undoEnds(for trip: String) -> Date? { card?.actions?.first { $0.id == "reset" && $0.trip == trip }?.ends }
+
+    func hasNoUndo(for trip: String, until: Date?) -> Bool {
+        guard let actions = card?.actions else { return false }
+        guard let newest = actions.first(where: { $0.id == "reset" }) else { return true }
+        return actions.contains { $0.id == "skipped" && $0.trip == trip } || (newest.ends ?? .distantFuture) < (until ?? .distantPast)
+    }
 }
 
 struct PairMaker: Decodable {

@@ -72,6 +72,12 @@ internal fun withoutUndoIn(answer: NextAnswer?, today: Set<String>): NextAnswer?
 
 fun NextAnswer.undoEndsAt(trip: String): Long? = card?.actions?.firstOrNull { it.id == "reset" && it.trip == trip }?.untilMs
 
+fun NextAnswer.hasNoUndoFor(trip: String, untilMs: Long?): Boolean {
+    val actions = card?.actions ?: return false
+    val newest = actions.firstOrNull { it.id == "reset" } ?: return true
+    return actions.any { it.id == "skipped" && it.trip == trip } || (newest.untilMs ?: Long.MAX_VALUE) < (untilMs ?: 0)
+}
+
 fun UiState.toUndo(note: TodayNote, place: (date: String?) -> Int?): Press? {
     val date = presses.lastOrNull { it.item.key == note.item.key }?.date ?: day?.date
     return place(date)?.let { Press(note.item, null, date, emptyList(), it, off = false) }

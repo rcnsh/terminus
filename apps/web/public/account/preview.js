@@ -185,6 +185,12 @@ const SKIPS = new Set(['skipped', 'away']);
 const endOf = (x) => (x.until ? Date.parse(x.until) : Infinity);
 const actionsOf = (a) => (fromEarlierDay(a) ? [] : (a.card?.actions ?? []).filter((x) => serverNow() < endOf(x)));
 export const undoEnds = (a) => a?.card?.actions?.find((x) => x.id === 'reset')?.until ?? null;
+export function hasNoUndoFor(a, trip, until) {
+  const actions = a?.card?.actions;
+  if (!actions) return false;
+  const isBack = actions.some((x) => x.id === 'skipped' && x.trip === trip);
+  return isBack || !actions.some((x) => x.id === 'reset') || Date.parse(undoEnds(a)) < Date.parse(until);
+}
 const MENU_GAP = 8;
 const MENU_ROOM = 140;
 

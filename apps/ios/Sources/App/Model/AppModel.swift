@@ -800,6 +800,7 @@ final class AppModel {
 
     private func show(_ list: DayAnswer) {
         todayState.show(list.day, asked: list.asked)
+        endSkip(on: list.asked)
         (dayAt, dayFrom) = (list.at, list.from)
         dayPane.dayAnswered(rows: day?.items.isEmpty == false, cardToCome: fetchedAt == nil && error == nil)
         if list.askedOn < OfflineDay.sgtDate(ServerClock.now) { dropEarlierList(at: ServerClock.now) }
@@ -966,6 +967,7 @@ final class AppModel {
     }
 
     private func hear(_ a: NextAnswer, on t: Target, asked: CardOrder.Place) {
+        if t == .plan, let one = skipped, asked > one.card, a.hasNoUndo(for: one.key, until: one.until) { skipped = nil }
         guard let was = choice else { return }
         ends(was.heard(a, on: t, asked: asked))
         guard was.isSending, choice?.isSending != true else { return }
@@ -1098,10 +1100,17 @@ final class AppModel {
 
     private func say(_ name: String, isOut key: String, press: Int, until: Date?) {
         guard press == newestSkip, tab == .now else { return }
-        skipped = Skipped(press: press, key: key, text: L("%@ removed from today", name), until: until)
+        skipped = Skipped(
+            press: press, key: key, text: L("%@ removed from today", name), until: until, card: CardOrder.next(),
+            list: todayState.listsAsked)
     }
 
     private func forgetSkip(_ key: String) { if skipped?.key == key { skipped = nil } }
+
+    private func endSkip(on list: Int) {
+        guard let one = skipped, list > one.list, !removed.contains(where: { $0.id == one.key }) else { return }
+        skipped = nil
+    }
 
     func skippedSaid(_ one: Skipped) { if skipped == one { skipped = nil } }
 
@@ -1123,13 +1132,13 @@ final class AppModel {
     }
 
     func undoSkip(_ key: String) {
+        forgetSkip(key)
         guard day?.items.contains(where: { $0.key == key }) != true else { return }
         guard removed.contains(where: { $0.id == key }) else { return signal(CardAction(id: "reset", label: "", trip: key)) }
         countLists()
         guard let token else { return }
         KeptDay.holdRow(key, on: day?.date)
         guard let undo = todayState.undoRemoval(key) else { return }
-        forgetSkip(key)
         placed.stopFollowing()
         markKept(undo.key, on: undo.date)
         let (gen, asked) = (session, CardOrder.next())

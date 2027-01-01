@@ -281,7 +281,7 @@ class Server {
     var day = date
     val skipped = mutableSetOf<String>()
     val awayed = mutableSetOf<String>()
-    var undo: String? = null
+    private val ends = LinkedHashMap<String, Long>()
     private val late = ((now - MADE) / 60_000 + 1) * 60_000
 
     fun turn() {
@@ -289,7 +289,7 @@ class Server {
             day = date
             skipped.clear()
             awayed.clear()
-            undo = null
+            ends.clear()
         }
     }
 
@@ -299,12 +299,13 @@ class Server {
             "skipped" -> {
                 skipped += trip!!
                 awayed -= trip
-                undo = trip
+                ends.remove(trip)
+                ends[trip] = now + 600_000
             }
             "reset" -> {
                 skipped -= trip!!
                 awayed -= trip
-                undo = null
+                ends.remove(trip)
             }
             "away" -> awayed += KEYS - skipped
             "back" -> awayed.clear()
@@ -316,7 +317,7 @@ class Server {
         return KEYS.filter { it !in skipped && it !in awayed }
     }
 
-    private fun until() = Instant.ofEpochMilli(now + 600_000).toString()
+    private fun until(key: String) = Instant.ofEpochMilli(ends[key] ?: (now + 600_000)).toString()
 
     fun list(): JSONObject =
         JSONObject(rawDay.toString())
@@ -324,7 +325,10 @@ class Server {
             .put("items", JSONArray(ROWS.filter { it.getString("key") in keys() }))
             .put(
                 "removed",
-                JSONArray(ROWS.filter { it.getString("key") in skipped }.map { JSONObject(it.toString()).put("until", until()) }),
+                JSONArray(
+                    ROWS.filter { it.getString("key") in skipped }
+                        .map { JSONObject(it.toString()).put("until", until(it.getString("key"))) }
+                ),
             )
 
     fun card(): JSONObject {
@@ -336,7 +340,7 @@ class Server {
             act("away", first)
         }
         if (awayed.isNotEmpty()) act("back", "day")
-        undo?.let { act("reset", it).getJSONObject(actions.length() - 1).put("until", until()) }
+        ends.keys.lastOrNull()?.let { act("reset", it).getJSONObject(actions.length() - 1).put("until", until(it)) }
         val moved = TIME.replace(rawCard.toString()) { Instant.parse(it.value).plusMillis(late).toString() }
         val o = JSONObject(moved).put("asOf", Instant.ofEpochMilli(now).toString())
         o.getJSONObject("card").put("actions", actions).put("staleAt", Instant.ofEpochMilli(now + 600_000).toString())

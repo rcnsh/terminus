@@ -43,12 +43,13 @@ extension AppModel {
         return try! JSONSerialization.data(withJSONObject: ["date": date, "items": keys.map(row), "removed": gone])
     }
 
-    private func card(undoing key: String, until: Date) throws -> FakeServer.Reply {
+    private func card(undoing key: String?, until: Date = .now) throws -> FakeServer.Reply {
         var body = try XCTUnwrap(
             JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("answers/skipped-undo.json")))
                 as? [String: Any])
         var card = try XCTUnwrap(body["card"] as? [String: Any])
-        card["actions"] = [["id": "reset", "label": "Undo", "trip": key, "until": ISO8601DateFormatter().string(from: until)]]
+        card["actions"] =
+            key.map { [["id": "reset", "label": "Undo", "trip": $0, "until": ISO8601DateFormatter().string(from: until)]] } ?? []
         body["card"] = card
         return .init(body: String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self))
     }
@@ -87,6 +88,68 @@ extension AppModel {
         app.skippedSaid(one)
         XCTAssertNil(app.skipped)
         XCTAssertEqual(undoable(), "b", "Undo stays in Today")
+    }
+
+    private func removed(_ key: String) async throws {
+        try await remove(key)
+        await answer(try card(undoing: key, until: soon), then: list("abc".filter { String($0) != key }, removed: key))
+        XCTAssertEqual(app.skipped?.key, key)
+    }
+
+    func testUndoneElsewhereTheMessageGoesWithTheNextList() async throws {
+        try await removed("b")
+        for (left, out) in [("ac", "b"), ("abc", "")] {
+            FakeServer.reply(FakeServer.day, .init(body: String(decoding: list(left, removed: out), as: UTF8.self)))
+            await app.loadDay()
+            XCTAssertEqual([shown(), undoable()], [left, out])
+            XCTAssertEqual(app.skipped?.key ?? "", out, "the message is there as long as Today has its Undo")
+        }
+        app.undoSkip("b")
+        XCTAssertNil(app.skipped)
+    }
+
+    func testTheMessageGoesWithItsUndoThoughTheClassIsStillOut() async throws {
+        try await removed("b")
+        FakeServer.reply(FakeServer.day, .init(body: String(decoding: list("ac"), as: UTF8.self)))
+        await app.loadDay()
+        XCTAssertEqual([shown(), undoable()], ["ac", ""])
+        XCTAssertNil(app.skipped)
+    }
+
+    func testUndoneElsewhereTheMessageGoesWithTheNextCard() async throws {
+        for (undo, minutes, isOver) in [("b", 10.0, false), ("c", 11, false), ("c", 9, true), (nil, 0, true)] as [(String?, Double, Bool)] {
+            try await removed("b")
+            let until = try XCTUnwrap(app.skipped?.until).addingTimeInterval((minutes - 10) * 60)
+            FakeServer.reply(FakeServer.next, try card(undoing: undo, until: until))
+            await app.load(restart: true, waiting: false)
+            XCTAssertEqual(app.skipped == nil, isOver, "\(undo ?? "no") Undo, \(minutes) minutes")
+            try await tearDown()
+            try await setUp()
+        }
+    }
+
+    func testWhatWasAskedBeforeTheSkipWasTakenDoesNotEndItsMessage() async throws {
+        let wasOn = String(decoding: list("abc"), as: UTF8.self)
+        FakeServer.reply(FakeServer.day, .init(body: wasOn))
+        FakeServer.hold(FakeServer.day)
+        let late = Task { await app.loadDay() }
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.day) == 1 }
+        try await remove("b")
+        await send { app.signal(CardAction(id: "back", label: "", trip: "day")) }
+        FakeServer.reply(signal, try card(undoing: "b", until: soon))
+        FakeServer.release(signal, nth: 0)
+        await FakeServer.until("said") { app.skipped != nil }
+        FakeServer.reply(signal, try card(undoing: nil))
+        FakeServer.release(signal, nth: 0)
+        await FakeServer.until("asked again") { FakeServer.waiting(FakeServer.day) == 3 }
+        XCTAssertEqual(app.skipped?.key, "b", "another press’s card")
+        FakeServer.release(FakeServer.day, nth: 0)
+        await late.value
+        XCTAssertEqual([shown(), undoable(), app.skipped?.key], ["ac", "b", "b"], "a list")
+        FakeServer.reply(FakeServer.day, .init(body: String(decoding: list("ac", removed: "b"), as: UTF8.self)))
+        FakeServer.release(FakeServer.day)
+        await FakeServer.quiet()
+        XCTAssertEqual([shown(), undoable(), app.skipped?.key], ["ac", "b", "b"])
     }
 
     func testASkipThatFailsIsSaidToHaveFailed() async throws {

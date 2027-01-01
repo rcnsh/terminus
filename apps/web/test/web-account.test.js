@@ -182,6 +182,61 @@ test('a class skipped in the preview: the message has its name and Undo, and a l
   assert.deepEqual(toastText.get(), { text: 'Too late to undo. GEA1000 is still removed from today.', error: true });
 });
 
+const undoOf = (trip, minutes) => ({
+  id: 'reset',
+  label: 'Undo',
+  trip,
+  until: new Date(Date.parse(GOLDEN.asOf) + minutes * 60_000).toISOString(),
+});
+const holding = (...actions) => ({ ...GOLDEN, card: { ...GOLDEN.card, actions } });
+const NOT_GOING = { id: 'skipped', label: 'Not going', trip: 'a' };
+
+for (const [what, card, isOver] of [
+  ['has the class back', holding(NOT_GOING), true],
+  ['has the class back and another class’s Undo', holding(NOT_GOING, undoOf('b', 11)), true],
+  ['has no Undo', holding(), true],
+  ['only has the Undo of an earlier skip', holding(undoOf('b', 9)), true],
+  ['still has its Undo', holding(undoOf('a', 10)), false],
+  ['has the Undo of a later skip', holding(undoOf('b', 11)), false],
+])
+  test(`the account page: the next card ${what}, and the message ${isOver ? 'goes' : 'stays'}`, async (t) => {
+    const box = await previewed(t);
+    saves.set((n) => n + 1);
+    await settle();
+    const before = calls.next.at(-1);
+    pressIn(box, 'Not going');
+    await settle();
+    calls.pressed.at(-1).answer(holding(undoOf('a', 10)));
+    await settle();
+    before.answer(card);
+    await settle();
+    assert.equal(toastText.get()?.text, 'GEA1000 removed from today', 'a card asked for before the skip lands late');
+    saves.set((n) => n + 1);
+    await settle();
+    calls.next.at(-1).answer(card);
+    await settle();
+    assert.equal(toastText.get()?.text, isOver ? undefined : 'GEA1000 removed from today');
+  });
+
+test('the account page: a bus chosen before the skip was answered does not end its message', async (t) => {
+  const page = await comparing(t);
+  saves.set((n) => n + 1);
+  await settle();
+  calls.next.at(-1).answer({ ...GOLDEN, card: { ...GOLDEN.card, actions: [NOT_GOING] } });
+  await settle();
+  pressIn(page.box, 'Not going');
+  await settle();
+  const skip = calls.pressed.at(-1);
+  await page.tap();
+  const bus = calls.pressed.at(-1);
+  assert.notEqual(bus, skip);
+  skip.answer(holding(undoOf('a', 10)));
+  await settle();
+  bus.answer({ ...CHOSEN, card: { ...CHOSEN.card, actions: [NOT_GOING] } });
+  await settle();
+  assert.equal(toastText.get()?.text, 'GEA1000 removed from today');
+});
+
 test('a failure shown in the open preview bar is not said again for the card laid out nowhere', async (t) => {
   const real = Element.prototype.getClientRects;
   Element.prototype.getClientRects = function () {

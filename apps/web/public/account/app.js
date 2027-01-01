@@ -1,4 +1,4 @@
-import { Rich, html, render, store, useEffect, useInterval, useRef, useState, useStore } from '../assets/ui.js';
+import { Rich, html, render, store, useEffect, useInterval, useLayoutEffect, useRef, useState, useStore } from '../assets/ui.js';
 import {
   SAY_KEY,
   api,
@@ -23,7 +23,7 @@ import {
   wasPairedHere,
 } from './dom.js';
 import { keepChoice, keepLink, stepTo } from './choice.js';
-import { Card, Message, Report, signal, undoEnds } from './preview.js';
+import { Card, Message, Report, hasNoUndoFor, signal, undoEnds } from './preview.js';
 import {
   Toast,
   campusRefused,
@@ -306,6 +306,7 @@ function showSaved(a, asked, one = null) {
     saved = asked;
     showLatest(a, stamp());
     wire.fresh();
+    dropUntrue(a, asked);
   }
   if (isCrossed && (isNewest || !one || choice.isShown(one))) loadLatest();
   return isNewest;
@@ -325,6 +326,7 @@ async function readLatest(n = stamp()) {
   if (n < shown) return null;
   showLatest(a, n);
   wire.fresh();
+  dropUntrue(a, n);
   choice.heard(a, n);
   return a;
 }
@@ -340,11 +342,18 @@ async function loadLatest() {
 
 let presses = 0;
 let removed = null;
+function unsayTaken() {
+  if (removed && toastText.get() === removed.said) endToast();
+  removed = null;
+}
+function dropUntrue(a, asked) {
+  if (removed && asked > removed.at && hasNoUndoFor(a, removed.trip, removed.until)) unsayTaken();
+}
 async function showPressed(pressed, action) {
   const asked = stamp();
   const label = latest.get().a?.dest?.label;
   const mine = ++presses;
-  if (removed && toastText.get() === removed) endToast();
+  unsayTaken();
   const a = await pressed.catch((err) => {
     if (err.replied) return null;
     throw err;
@@ -352,7 +361,9 @@ async function showPressed(pressed, action) {
   if (!a) return loadLatest();
   if (showSaved(a, asked)) choice.heard(a, asked);
   const until = action?.id === 'skipped' && mine === presses && undoEnds(a);
-  if (until) removed = sayRemoved(label, Date.parse(until), () => putBack(action.trip));
+  if (!until) return;
+  const { trip } = action;
+  removed = { said: sayRemoved(label, Date.parse(until), () => putBack(trip)), trip, until, at: asks };
 }
 
 const putBack = (trip) =>
@@ -395,11 +406,15 @@ export function Peek() {
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [open]);
+  const bar = useRef(null);
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--peek-h', `${bar.current?.offsetHeight ?? 0}px`);
+  });
   if (!a) return null;
   return html`
     <div class=${open ? 'peek open' : 'peek'} onClick=${(e) => e.target === e.currentTarget && setOpen(false)}>
       ${open && html`<div class="peek-card"><${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} picks=${picks} chips /></div>`}
-      <button type="button" class="peek-bar" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+      <button ref=${bar} type="button" class="peek-bar" aria-expanded=${open} onClick=${() => setOpen(!open)}>
         <span class="peek-text"><span class="eyebrow">${t('Your widget right now')}</span><span class="peek-title">${a.card?.line ?? a.card?.title ?? a.label}</span></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${open ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'} /></svg>
       </button>

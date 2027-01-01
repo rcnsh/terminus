@@ -63,7 +63,20 @@ import {
   whileOn,
 } from '/account/active-account.js';
 import { keepChoice, keepLink, stepTo } from '/account/choice.js';
-import { Busy, Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, undoEnds, useRedrawAt } from '/account/preview.js';
+import {
+  Busy,
+  Card,
+  InSky,
+  Message,
+  Report,
+  Say,
+  hasNoUndoFor,
+  signal,
+  todayOld,
+  todayTurnsAt,
+  undoEnds,
+  useRedrawAt,
+} from '/account/preview.js';
 import { isStale, midnightAfter } from '/account/freshness.js';
 import { JourneySkeleton, named } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
@@ -186,6 +199,7 @@ const current = keepNow({
     fresh(data, asked) {
       wire.fresh();
       choiceHeard(target.get(), data, asked);
+      dropUntrue();
       endTiming('launch_fresh_card');
       endTiming('onboarding_first_card');
       hasFreshCard = true;
@@ -685,20 +699,28 @@ function unsayLost() {
 
 let newestSkip = null;
 let removed = null;
-function sayTaken(one, label, until, seen) {
-  if (one !== newestSkip || tab.get() !== 'now' || one.date !== today() || isShown(one.keys[0])) return;
+function isUntrue({ one, until, at }) {
+  const [key] = one.keys;
+  const plan = planToday();
+  const card = current.planCard();
+  if (one.date !== today() || isShown(key)) return true;
+  if (plan?.asked > at && !plan.removed?.some((x) => x.key === key)) return true;
+  return card?.from > at && hasNoUndoFor(card.data, key, until);
+}
+function sayTaken(one, label, until, seen, at = stamp()) {
+  if (one !== newestSkip || tab.get() !== 'now' || isUntrue({ one, until, at })) return;
   if (until && Date.parse(until) <= serverNow()) return;
   const now = toastText.get();
   if (now?.error && now !== seen) {
     const stop = toastText.subscribe((next) => {
       if (next) return;
       stop();
-      sayTaken(one, label, until, seen);
+      sayTaken(one, label, until, seen, at);
     });
     return;
   }
   const isLost = [null, document.body].includes(document.activeElement);
-  removed = { one, said: sayRemoved(label, until && Date.parse(until), () => putBack(one.keys[0], one.date)) };
+  removed = { one, until, at, said: sayRemoved(label, until && Date.parse(until), () => putBack(one.keys[0], one.date)) };
   if (isLost) focusSoon(() => document.querySelector('.toast.show .toast-action'), { preventScroll: true });
 }
 function unsayTaken() {
@@ -707,7 +729,7 @@ function unsayTaken() {
 }
 tab.subscribe((now) => now !== 'now' && unsayTaken());
 function dropUntrue() {
-  if (removed && (removed.one.date !== today() || isShown(removed.one.keys[0]))) unsayTaken();
+  if (removed && isUntrue(removed)) unsayTaken();
   if (!lost || (lost.one.date === today() && isLost(lost.one, planToday()))) return;
   unsayLost();
 }

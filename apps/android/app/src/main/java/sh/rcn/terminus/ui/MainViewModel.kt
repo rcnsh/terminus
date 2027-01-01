@@ -870,6 +870,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun settles(target: Target, asked: Int, answer: NextAnswer) {
+        if (target == Target.Plan) endSkip(asked) { answer.hasNoUndoFor(it.key, it.untilMs) }
         val before = _choice.value ?: return
         ends(before.heard(target, asked, answer))
         val after = _choice.value
@@ -1012,7 +1013,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun say(key: String, name: String, place: Int, answer: NextAnswer?, token: String) {
-        if (place == newestSkip && store.isNewest(place, token)) _skipped.value = Skipped(key, name, answer?.undoEndsAt(key))
+        if (place == newestSkip && store.isNewest(place, token))
+            _skipped.value = Skipped(key, name, answer?.undoEndsAt(key), saidAt = order.asked())
     }
 
     private fun shows(key: String) = _state.value.day?.items.orEmpty().any { it.key == key }
@@ -1022,14 +1024,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lostPress.value = null
     }
 
+    private fun endSkip(asked: Int, isOver: (Skipped) -> Boolean) = _skipped.update { it?.takeIf { asked < it.saidAt || !isOver(it) } }
+
+    private fun hasNoUndoFor(key: String) = shows(key) || _state.value.removed.none { it.item.key == key }
+
     fun skippedSaid(one: Skipped) = _skipped.update { it?.takeIf { it !== one } }
 
     fun lostPressSaid(one: LostPress) = _lostPress.update { it?.takeIf { it !== one } }
 
     fun undoSkip(key: String) {
+        forgetSkip(key)
         if (shows(key)) return
         val note = _state.value.removed.firstOrNull { it.item.key == key } ?: return signal(CardAction("reset", "", key))
-        forgetSkip(key)
         val token = store.token ?: return
         val undo = _state.value.toUndo(note) { store.press(it, key, off = false, token, countsAtOnce = true) } ?: return
         dropSecondAsks()
@@ -1136,6 +1142,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dayJobLang = lang
         dayJobPlace = place
         val number = store.numberNextDay()
+        val ask = order.asked()
         dayJob =
             viewModelScope.launch(account) {
                 try {
@@ -1144,6 +1151,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val kept = store.saveDay(json, number, now, sentWith = token, lang = written, place = place) ?: return@launch
                     day.landed(ok = true)
                     show(kept)
+                    endSkip(ask) { hasNoUndoFor(it.key) }
                     if (doubted.taken(kept.plan)) skipWasTaken(token)
                 } catch (e: CancellationException) {
                     throw e

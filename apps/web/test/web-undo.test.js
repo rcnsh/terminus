@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { drawn, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { useLang } from './_web.mjs';
-import { KEYS, buttons, cardOf, note, off, opened, press, refreshed, remove, rows, toastText, undo } from './_world.mjs';
+import { KEYS, buttons, cardOf, listOf, note, off, opened, press, refreshed, remove, rows, sgt, toastText, undo } from './_world.mjs';
 
 const [GEA, GAP, CS, HOME] = KEYS;
 const MIN = 60_000;
+const today = () => sgt(Date.now());
 const gone = (...keys) => off(...keys.map((k) => [k, 'skipped']));
 const message = () => document.querySelector('.toast.show.has-action .toast-action');
 const undos = () => [...document.querySelectorAll('.undo-today')];
@@ -163,6 +164,48 @@ test('undone on another device: the message goes with the next list', async () =
   const W = await skipped(CS);
   await W.lands(off());
   assert.deepEqual([toastText(), rows(), removedRows()], ['', KEYS, []]);
+});
+
+for (const [what, state, late] of [
+  ['has the class back', off(), 0],
+  ['only has the Undo of an earlier skip', gone(GAP), 2 * MIN],
+])
+  test(`the message goes with the next card that ${what}, before any list`, async () => {
+    const W = await skipped(CS);
+    await W.waiting('/api/me/next')
+      .at(-1)
+      .reply(cardOf(state, W.serverNow() - late));
+    assert.equal(toastText(), '');
+  });
+
+test('a card with a later Undo of its own leaves the message to the list', async () => {
+  const W = await skipped(CS);
+  await W.waiting('/api/me/next')
+    .at(-1)
+    .reply(cardOf(gone(CS, GAP), W.serverNow() + 5_000));
+  assert.equal(toastText(), 'CS2030 removed from today');
+});
+
+test('the message goes with the next list in which its Undo is gone, though the class is still off', async () => {
+  const W = await skipped(CS);
+  await W.waiting('/api/me/next')
+    .at(-1)
+    .reply(cardOf(gone(CS)));
+  await W.waiting('/api/me/day')
+    .at(-1)
+    .reply({ ...listOf(gone(CS), today()), removed: [] });
+  assert.deepEqual([toastText(), rows(), removedRows()], ['', [GEA, GAP, HOME], []]);
+});
+
+test('a card and a list asked for before the skip, landing after it, do not end the message', async () => {
+  const W = await opened();
+  await refreshed();
+  const [card, list] = ['next', 'day'].map((x) => W.waiting(`/api/me/${x}`).at(-1));
+  await remove(CS);
+  await W.signals()[0].reply(cardOf(gone(CS)));
+  await card.reply(cardOf(off()));
+  await list.reply(listOf(off(), today()));
+  assert.deepEqual([toastText(), removedRows()], ['CS2030 removed from today', [CS]]);
 });
 
 test('the message stays behind on Now when another tab opens', async () => {

@@ -128,7 +128,7 @@ export function keepNow({ ask, place, clock, page, on }) {
   function showAnswer(dest, { data, cached, asked, owner }) {
     if (cached !== null) data.refreshFailed = true;
     on.drew(owner);
-    seen.set(seenKey(dest), { data, asked, owner, cached: cached ?? clock.now() });
+    seen.set(seenKey(dest), { data, asked, from: asked, owner, cached: cached ?? clock.now() });
     drawnFor = seenKey(dest);
     unanswered = null;
     card.set({ a: data, failed: cached !== null });
@@ -424,7 +424,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     const key = seenKey(dest);
     if (from < (pressedFrom.get(key) ?? 0)) return false;
     pressedFrom.set(key, from);
-    seen.set(key, { data, cached: clock.now(), asked: stamp(), owner });
+    seen.set(key, { data, cached: clock.now(), asked: stamp(), from, owner });
     if (!isShown(dest)) return true;
     drawnFor = key;
     card.set({ a: data });
@@ -440,7 +440,7 @@ export function keepNow({ ask, place, clock, page, on }) {
       if (next.cached !== null) throw new Error('only a kept card');
       if (account !== drops || isOvertaken(dest, next)) return null;
       if (isShown(dest)) showAnswer(dest, next);
-      else seen.set(key, { ...next, cached: clock.now() });
+      else seen.set(key, { ...next, from: next.asked, cached: clock.now() });
       return next.data;
     } catch (err) {
       if (account !== drops || isOvertaken(dest, { asked })) throw err;
@@ -500,6 +500,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     took,
     readBack,
     chose,
+    planCard: () => seen.get(seenKey(PLAN)),
     cardFor: (dest) => (isShown(dest) ? card.get().a : seen.get(seenKey(dest))?.data),
     async pressedElsewhere() {
       const dest = to.get();

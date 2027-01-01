@@ -1,5 +1,7 @@
 package sh.rcn.terminus.phone
 
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -137,6 +139,82 @@ class SkipNoticeTest {
         answerAll()
         assertNull(said)
         assertEquals(setOf(x, y), undoable)
+    }
+
+    private fun undoneElsewhere(check: RealPhone.() -> Unit) = phone {
+        remove(x)
+        answerAll()
+        assertEquals(x, said)
+        srv.hears("reset", x)
+        check()
+        assertNull("the message still says it was removed", said)
+        vm.undoSkip(x)
+        assertNull(said)
+    }
+
+    @Test
+    fun undoneElsewhereTheMessageGoesWithTheNextList() = undoneElsewhere {
+        polls(due = true, restart = true)
+        answerList(lists().single(), early = false, Fate.Taken)
+        assertEquals(KEYS, screen)
+        assertEquals("Today offers no Undo", emptySet<String>(), undoable)
+    }
+
+    @Test
+    fun undoneElsewhereTheMessageGoesWithTheNextCard() = undoneElsewhere {
+        polls(due = false, restart = true)
+        answerCard(cards().single(), Fate.Taken)
+        assertEquals("no list has come", KEYS - x, screen)
+    }
+
+    @Test
+    fun undoneElsewhereAnEarlierSkipsUndoOnTheCardDoesNotKeepTheMessage() = phone {
+        remove(y)
+        answerAll()
+        Thread.sleep(5)
+        remove(x)
+        answerAll()
+        polls(due = false, restart = true)
+        answerCard(cards().single(), Fate.Taken)
+        assertEquals("nothing has changed", x, said)
+        srv.hears("reset", x)
+        polls(due = false, restart = true)
+        answerCard(cards().single(), Fate.Taken)
+        assertNull(said)
+    }
+
+    @Test
+    fun withItsUndoGoneTheMessageGoesThoughTheClassIsStillOut() = phone {
+        remove(x)
+        answerAll()
+        polls(due = true, restart = true)
+        val list = JSONObject(srv.list().toString()).put("removed", JSONArray())
+        lists().single().reply.complete(Reply(200, list.toString(), headers = srv.headers()))
+        Net.settle()
+        assertEquals(KEYS - x, screen)
+        assertNull(said)
+    }
+
+    @Test
+    fun whatWasAskedBeforeTheSkipWasTakenDoesNotEndItsMessage() = phone {
+        polls(due = true, restart = true)
+        val (list, card) = lists().single() to cards().single()
+        val asked = srv.card()
+        fun FakeConn.says(json: JSONObject) {
+            reply.complete(Reply(200, json.toString(), headers = srv.headers()))
+            Net.settle()
+        }
+        remove(x)
+        press(CardAction("back", "", "day"))
+        answerSignal(sig("skipped"), Fate.Taken)
+        assertEquals(x, said)
+        signals().single().says(asked)
+        assertEquals("another press's card", x, said)
+        list.says(list.snapshot!!)
+        card.says(asked)
+        assertEquals("a list and a card", x, said)
+        answerAll()
+        assertEquals(listOf(x, setOf(x)), listOf(said, undoable))
     }
 
     @Test

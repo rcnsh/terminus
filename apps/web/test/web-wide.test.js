@@ -247,6 +247,16 @@ test("wide Settings keeps the phone's grouped cards and chevrons, and Now's foot
   assert.match(wideRule(read('app/app.css'), '.app-main.split .app-card > .card-foot'), /left: calc\(50% \+ 24px\);/);
 });
 
+test('the message with Undo covers neither the end of the page, the preview bar nor its open card', () => {
+  const css = read('account/account.css');
+  const calcOf = (rule) => css.slice(css.indexOf(`  ${rule} {`)).match(/calc\((.*)\);/)[1];
+  const [undo, safe] = ['.toast.has-action.show)', ' + env(safe-area-inset-bottom)'];
+  assert.match(css, /\nbody:has\(\.toast\.has-action\.show\) > \.foot \{ padding-bottom: calc\(var\(--toast-h\) \+ 28px\); \}/);
+  assert.equal(calcOf('body:has(.peek) .toast.has-action'), `var(--peek-h) + 24px${safe}`);
+  assert.equal(calcOf(`body:has(.peek):has(${undo} > .foot`), `var(--toast-h) + var(--peek-h) + 34px${safe}`);
+  assert.equal(calcOf(`body:has(${undo} .peek-card`), 'var(--toast-h) + 16px');
+});
+
 test('a settings value that does not fit beside its name goes under it, and only a list of favourites is cut', () => {
   const account = read('account/account.css');
   const rule = (sel) => account.split('\n').find((l) => l.startsWith(`${sel} {`));
