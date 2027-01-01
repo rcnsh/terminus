@@ -261,6 +261,8 @@
     <string name="class_changed_elsewhere">A class was changed on another device. Check it and try again.</string>
     <string name="nothing_yet">Nothing yet</string>
     <string name="notifications">Notifications</string>
+    <string name="notifications_allowed">Notifications allowed</string>
+    <string name="notifications_kind_off">%1$s are off in Android Settings.</string>
     <string name="notifications_off">Notifications are off for terminus.</string>
     <string name="notify_leave">Departure reminders</string>
     <string name="now">now</string>

@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -112,6 +113,7 @@ data class UiState(
     val update: String? = null,
     val leaveAlerts: Boolean = false,
     val liveUpdates: Boolean = false,
+    val notifiable: Set<String> = emptySet(),
     val reportSending: Boolean = false,
     val reportResult: String? = null,
     val reportSent: Boolean = false,
@@ -125,6 +127,9 @@ data class UiState(
 ) {
     val answer: NextAnswer?
         get() = answers[target]
+
+    val working: Set<String>
+        get() = notifyWanted(leaveAlerts, liveUpdates) intersect notifiable
 
     val fadingCard: NextAnswer?
         get() = leavingCard.takeIf { answer == null }
@@ -265,8 +270,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         generation = shown.generation,
                         places = last?.first?.places.orEmpty(),
                         added = store.addedPlaces,
-                        leaveAlerts = store.leaveAlerts && LeaveAlerts.canNotify(app, LeaveAlerts.CHANNEL),
-                        liveUpdates = store.liveUpdates && LeaveAlerts.canNotify(app, LiveService.CHANNEL),
+                        leaveAlerts = store.leaveAlerts,
+                        liveUpdates = store.liveUpdates,
+                        notifiable = LeaveAlerts.notifiable(app),
                         day = KeptCard.today(keptDay, now),
                         dayAt = KeptCard.listAt(keptDayAt),
                         dayExpected = KeptCard.dayExpected(keptDay, now),
@@ -629,7 +635,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setLeaveAlerts(on: Boolean) {
         val ctx = getApplication<Application>()
         store.leaveAlerts = on
-        _state.update { it.copy(leaveAlerts = on) }
+        _state.update { it.copy(leaveAlerts = on, notifiable = LeaveAlerts.notifiable(ctx)) }
         if (on) {
             Refresher.schedule(ctx)
             store.lastAnswer()?.let { (a, at) -> Refresher.scheduleNext(ctx, a, at) }
@@ -644,7 +650,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setLiveUpdates(on: Boolean) {
         val ctx = getApplication<Application>()
         store.liveUpdates = on
-        _state.update { it.copy(liveUpdates = on) }
+        _state.update { it.copy(liveUpdates = on, notifiable = LeaveAlerts.notifiable(ctx)) }
         if (on) {
             store.forgetEnded()
             Refresher.schedule(ctx)
@@ -677,21 +683,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         load(ahead = true)
     }
 
-    fun recheckNotifications() {
+    private fun notificationsChanged(): Boolean {
         val ctx = getApplication<Application>()
-        val leave = store.leaveAlerts && LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL)
-        val live = store.liveUpdates && LeaveAlerts.canNotify(ctx, LiveService.CHANNEL)
-        val was = _state.value
-        if (was.leaveAlerts != leave || was.liveUpdates != live) {
-            _state.update { it.copy(leaveAlerts = leave, liveUpdates = live) }
-            if (Refresher.active(ctx)) {
-                Refresher.schedule(ctx)
-                store.lastAnswer()?.let { (a, at) -> Refresher.scheduleNext(ctx, a, at) }
-            }
-            if (live) LiveService.start(ctx) else LiveService.stop(ctx)
+        val before = _state.value.working
+        val working =
+            _state
+                .updateAndGet {
+                    it.copy(
+                        leaveAlerts = store.leaveAlerts,
+                        liveUpdates = store.liveUpdates,
+                        notifiable = LeaveAlerts.notifiable(ctx),
+                    )
+                }
+                .working
+        if (working == before) return false
+        if (Refresher.active(ctx)) {
+            Refresher.schedule(ctx)
+            store.lastAnswer()?.let { (a, at) -> Refresher.scheduleNext(ctx, a, at) }
         }
+        if (LiveService.CHANNEL in working) LiveService.start(ctx) else LiveService.stop(ctx)
+        return true
+    }
+
+    fun windowFocused() {
+        if (notificationsChanged() && store.paired) Push.sync(getApplication())
+    }
+
+    fun recheckNotifications() {
+        notificationsChanged()
         if (!store.paired) return
-        Push.sync(ctx)
+        Push.sync(getApplication())
         keepRestoreTicket()
     }
 

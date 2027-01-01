@@ -1,10 +1,7 @@
 package sh.rcn.terminus.ui
 
-import android.Manifest
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -23,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,7 +71,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -83,10 +83,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -787,87 +787,136 @@ private fun PermissionsStep(
     val roughly = location.allowed && !location.precise
     var exact by remember { mutableStateOf(LeaveAlerts.canBeExact(ctx)) }
     val needsExact = rememberSaveable { !exact }
-    LifecycleResumeEffect(Unit) {
+    LookAgain {
         location.recheck()
         exact = LeaveAlerts.canBeExact(ctx)
-        onPauseOrDispose {}
     }
-    val askNotify =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted && LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL)) main.setLeaveAlerts(true)
-        }
+    val notify = rememberNotifyAsk(state.generation) { main.setLeaveAlerts(true) }
+    val notifyBlocked = notify.access(LeaveAlerts.CHANNEL).blocked
+    val reminds = LeaveAlerts.CHANNEL in mainState.working
+    val rows =
+        listOfNotNull(
+            PermissionItem(
+                title = stringResource(R.string.notify_leave),
+                hint = stringResource(R.string.notify_leave_short),
+                done = reminds,
+                ask = stringResource(if (notifyBlocked) R.string.open_settings else R.string.turn_on),
+                openSettings = { notify.openSettings(LeaveAlerts.CHANNEL) }.takeIf { notify.offersSettings },
+            ) {
+                notify.turn(LeaveAlerts.CHANNEL)
+                if (notifyBlocked && notify.access(LeaveAlerts.CHANNEL).blocked) notify.openSettings(LeaveAlerts.CHANNEL)
+            },
+            if (reminds && needsExact)
+                PermissionItem(title = stringResource(R.string.on_time_title), done = exact, ask = stringResource(R.string.allow)) {
+                    runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) }
+                }
+            else null,
+            PermissionItem(
+                title = stringResource(R.string.location_title),
+                hint =
+                    stringResource(
+                        when {
+                            !roughly -> R.string.location_text
+                            state.profile?.homeStops.isNullOrEmpty() -> R.string.location_approximate_no_home
+                            else -> R.string.location_approximate_text
+                        }
+                    ),
+                done = location.precise,
+                partly = stringResource(R.string.location_approximate).takeIf { roughly },
+                ask = stringResource(if (location.blocked) R.string.open_settings else R.string.continue_),
+                openSettings = location.openSettings.takeIf { location.offersSettings },
+            ) {
+                if (location.blocked) location.openSettings() else location.ask()
+            },
+        )
     show(StepBar(NextLabel.of(STEPS - 1, STEPS, chosen = true), next, back))
     StepPage(state, account) {
         Title(stringResource(R.string.last_things))
         Box(Modifier.stepBlock(1)) {
-            Group(null) {
-                PermissionRow(
-                    title = stringResource(R.string.notify_leave),
-                    hint = stringResource(R.string.notify_leave_short),
-                    done = mainState.leaveAlerts,
-                    ask = stringResource(R.string.turn_on),
-                ) {
-                    when {
-                        LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL) -> main.setLeaveAlerts(true)
-                        LeaveAlerts.needsPermission(ctx) -> @Suppress("InlinedApi") askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else -> ctx.openAppSettings()
-                    }
-                }
-                if (mainState.leaveAlerts && needsExact) {
-                    RowDivider()
-                    PermissionRow(title = stringResource(R.string.on_time_title), done = exact, ask = stringResource(R.string.allow)) {
-                        runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) }
-                    }
-                }
-                RowDivider()
-                PermissionRow(
-                    title = stringResource(R.string.location_title),
-                    hint =
-                        stringResource(
-                            when {
-                                !roughly -> R.string.location_text
-                                state.profile?.homeStops.isNullOrEmpty() -> R.string.location_approximate_no_home
-                                else -> R.string.location_approximate_text
-                            }
-                        ),
-                    done = location.precise,
-                    partly = stringResource(R.string.location_approximate).takeIf { roughly },
-                    ask = stringResource(if (location.blocked) R.string.open_settings else R.string.continue_),
-                ) {
-                    if (location.blocked) location.openSettings() else location.ask()
-                }
-            }
+            PermissionRows(rows)
         }
         if (state.timetableSaved) TimetableSaved(state, Modifier.stepBlock(2))
     }
 }
 
+private val BUTTON_GAP = 8.dp
+
+private class PermissionItem(
+    val title: String,
+    val done: Boolean,
+    val ask: String,
+    val hint: String? = null,
+    val partly: String? = null,
+    val openSettings: (() -> Unit)? = null,
+    val onAsk: () -> Unit,
+)
+
 @Composable
-private fun PermissionRow(title: String, done: Boolean, ask: String, hint: String? = null, partly: String? = null, onAsk: () -> Unit) {
+private fun PermissionRows(rows: List<PermissionItem>) {
+    val density = LocalDensity.current
+    val fit = remember(density) { ValueFit() }
+    val measurer = rememberTextMeasurer()
+    val (name, value) = MaterialTheme.typography.bodyLarge to MaterialTheme.typography.labelLarge
+    val direction = LocalLayoutDirection.current
+    val sides = { padding: PaddingValues -> with(density) { 2 * padding.calculateLeftPadding(direction).roundToPx() } }
+    val settings = stringResource(R.string.open_settings)
+    val also = measurer.measure(settings, value).size.width + sides(ButtonDefaults.TextButtonContentPadding)
+    val between = with(density) { BUTTON_GAP.roundToPx() }
+    val widths = rows.map {
+        val said = if (it.done) "✓ ${stringResource(R.string.on_)}" else it.partly ?: it.ask
+        val style = if (it.done) value.copy(fontWeight = FontWeight.Bold) else value
+        val asks = !it.done && it.partly == null
+        val first = measurer.measure(said, style).size.width + if (asks) sides(ButtonDefaults.ContentPadding) else 0
+        val second = if (asks && it.openSettings != null) between + also else 0
+        RowWidths(measurer.measure(it.title, name).size.width, first + second)
+    }
+    Group(null) {
+        for (row in rows) key(row.title) {
+            if (row !== rows.first()) RowDivider()
+            PermissionRow(row, SharedFit(fit, widths))
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(row: PermissionItem, fit: SharedFit) {
+    val title = row.title
+    val done = row.done
+    val partly = row.partly
     val turned = risesOn(done, SetupMotion.Inside.on.ends(), rises = done)
     val press = remember { MutableInteractionSource() }
-    FieldRow(title, Modifier.heightIn(min = 68.dp), sub = hint) {
-        if (done)
-            Text(
-                "✓ ${stringResource(R.string.on_)}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = goodColor(),
-                modifier =
-                    Modifier.rises(turned, SetupMotion.Inside.on, from = SetupMotion.Inside.ON_FROM).semantics {
-                        liveRegion = LiveRegionMode.Polite
-                    },
-            )
-        else if (partly != null)
-            Text(
-                partly,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        else
-            Button(onClick = onAsk, modifier = Modifier.pressed(press), interactionSource = press) {
-                Text(ask, Modifier.clearAndSetSemantics { contentDescription = "$ask, $title" })
-            }
-    }
+    BesideOrUnder(
+        label = { Text(title, style = MaterialTheme.typography.bodyLarge) },
+        sub = { row.hint?.let { Hint(it) } },
+        valueLast = !done && partly == null,
+        shared = fit,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        value = {
+            if (done)
+                Text(
+                    "✓ ${stringResource(R.string.on_)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = goodColor(),
+                    modifier =
+                        Modifier.rises(turned, SetupMotion.Inside.on, from = SetupMotion.Inside.ON_FROM).semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                )
+            else if (partly != null)
+                Text(
+                    partly,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            else
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
+                    Button(onClick = row.onAsk, modifier = Modifier.pressed(press), interactionSource = press) {
+                        Text(row.ask, Modifier.clearAndSetSemantics { contentDescription = "${row.ask}, $title" })
+                    }
+                    row.openSettings?.let { ActionAbout(stringResource(R.string.open_settings), title, it) }
+                }
+        },
+    )
 }

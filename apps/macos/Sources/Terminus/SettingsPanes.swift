@@ -636,3 +636,30 @@ struct FeedbackPane: View {
         .padding(.vertical, 8)
     }
 }
+
+struct RemindersPane: View {
+    let reminders: ReminderSwitch
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { reminders.wanted }, set: { on in Task { await reminders.turn(on) } })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Departure reminders"))
+                Hint(L("5 min before you leave"))
+            }
+        }
+        .onDisappear { reminders.left() }
+        if reminders.warns {
+            let off = L("Notifications are off for terminus.")
+            VStack(alignment: .leading, spacing: 6) {
+                Hint(off).announced(off)
+                Button(L("Open Settings")) { reminders.openSettings() }
+                    .accessibilityLabel("\(L("Open Settings")), \(L("Departure reminders"))")
+            }
+            .padding(.top, 2)
+        } else if reminders.justAllowed {
+            Label(L("Notifications allowed"), systemImage: "checkmark.circle.fill")
+                .foregroundStyle(Color.good)
+                .announced(L("Notifications allowed"))
+        }
+    }
+}

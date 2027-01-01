@@ -342,3 +342,14 @@ internal fun Context.openUpdate() {
 
 internal fun Context.openAppSettings() =
     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+internal fun Context.openNotificationSettings(channel: String?) {
+    val intent =
+        if (channel == null) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        else Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+    try {
+        startActivity(intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+    } catch (_: android.content.ActivityNotFoundException) {
+        openAppSettings()
+    }
+}
