@@ -300,11 +300,12 @@ class WiringTest {
             source("ui/PermissionAsk")
                 .substringAfter("\ninternal fun rememberPermissionAsk(")
                 .substringBefore("\nprivate class AndroidPrompt(")
-        assertTrue(prompt, "            prompt.answered()\n            onAnswered()\n" in prompt)
-        assertTrue(prompt, "onPauseOrDispose { prompt.paused() }" in prompt)
+        assertTrue(prompt, "            if (prompt.answered(it)) onAnswered()\n" in prompt)
+        assertTrue(prompt, "        prompt.resumed()\n        onPauseOrDispose { prompt.paused() }\n" in prompt)
         assertTrue("override val sdk = Build.VERSION.SDK_INT\n" in source("ui/PermissionAsk"))
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
         assertTrue(ask, "rememberPermissionAsk(" in ask)
+        assertTrue(ask, "ask = permission::ask,\n" in ask)
         assertTrue(ask, "        allowed,\n        precise,\n        permission.blocked,\n        permission.offersSettings,\n" in ask)
     }
 

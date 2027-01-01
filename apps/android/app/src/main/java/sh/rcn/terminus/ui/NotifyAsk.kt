@@ -104,11 +104,14 @@ internal class NotifyAsk(
     fun channelOff(channel: String, wanted: Set<String>) = channel in wanted && access(channel) == NotifyAccess.ChannelBlocked
 
     fun ask() {
+        if (permission.asking) return
+        askedFor = null
         taps = taps.copy(unanswered = null)
         permission.ask()
     }
 
     fun turn(channel: String) {
+        if (permission.asking) return
         now = status()
         if (access(channel) == NotifyAccess.Ask) {
             askedFor = channel

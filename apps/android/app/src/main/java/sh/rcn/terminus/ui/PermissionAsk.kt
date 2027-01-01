@@ -36,6 +36,9 @@ internal interface PromptHost {
 internal class PermissionAsk(private val host: PromptHost, dialog: MutableState<PermissionDialog> = mutableStateOf(PermissionDialog())) {
     private var dialog by dialog
 
+    val asking: Boolean
+        get() = dialog.asking
+
     val blocked: Boolean
         get() = dialog.blocked
 
@@ -43,6 +46,7 @@ internal class PermissionAsk(private val host: PromptHost, dialog: MutableState<
         get() = host.sdk < Build.VERSION_CODES.BAKLAVA && !dialog.blocked && dialog.unanswered >= UNANSWERED_BEFORE_SETTINGS
 
     fun ask() {
+        if (dialog.asking) return
         dialog = dialog.asked(host.explains())
         host.launch()
     }
@@ -51,9 +55,18 @@ internal class PermissionAsk(private val host: PromptHost, dialog: MutableState<
         dialog = dialog.paused()
     }
 
-    fun answered() {
+    fun resumed() {
+        if (dialog.asking) dialog = dialog.ended()
+    }
+
+    fun answered(result: Map<String, Boolean>): Boolean {
+        if (result.isEmpty()) {
+            dialog = dialog.ended()
+            return false
+        }
         dialog = dialog.answered(host.allowed(), host.explains())
         host.knownBlocked = dialog.blocked
+        return true
     }
 
     fun recheck() {
@@ -81,6 +94,8 @@ internal data class PermissionDialog(
     fun asked(rationale: Boolean) = copy(asking = true, rationaleBefore = rationale, shown = false)
 
     fun paused() = if (asking) copy(shown = true) else this
+
+    fun ended() = copy(asking = false)
 
     fun answered(allowed: Boolean, rationale: Boolean): PermissionDialog {
         val silent = !allowed && !rationale
@@ -115,8 +130,7 @@ internal fun rememberPermissionAsk(
     lateinit var prompt: PermissionAsk
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            prompt.answered()
-            onAnswered()
+            if (prompt.answered(it)) onAnswered()
         }
     prompt = rememberPermissionAsk(remember(ctx) { AndroidPrompt(ctx, permissions, blockedKey, { allowed() }, launcher) })
     return prompt
@@ -126,7 +140,10 @@ internal fun rememberPermissionAsk(
 internal fun rememberPermissionAsk(host: PromptHost): PermissionAsk {
     val dialog = rememberSaveable(stateSaver = PermissionDialog.Saver) { mutableStateOf(PermissionDialog()) }
     val prompt = remember(host, dialog) { PermissionAsk(host, dialog) }
-    LifecycleResumeEffect(prompt) { onPauseOrDispose { prompt.paused() } }
+    LifecycleResumeEffect(prompt) {
+        prompt.resumed()
+        onPauseOrDispose { prompt.paused() }
+    }
     return prompt
 }
 

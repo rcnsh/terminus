@@ -5,6 +5,7 @@ import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -285,6 +286,104 @@ class NotifyAskTest {
             assertFalse(notify.offersSettings)
         }
 
+    private fun slow(sdk: Int) = FakePrompt(sdk, showsAtOnce = false)
+
+    @Test
+    fun aSecondTapBeforeTheQuestionShowsChangesNothingOnEitherSwitch() {
+        for (sdk in listOf(33, 35, 36, 37)) for (first in listOf(leave, live)) for (second in listOf(leave, live)) {
+            val taps = "$sdk, $first then $second"
+            page(slow(sdk)) {
+                notify.turn(first)
+                notify.turn(second)
+                prompt.shows()
+                assertEquals(taps, 1, prompt.launched)
+                phone = allowed
+                prompt.given()
+                assertEquals("$taps, allowed", listOf(first), turnedOn)
+            }
+            page(slow(sdk)) {
+                notify.turn(first)
+                notify.turn(second)
+                prompt.shows()
+                prompt.closedWithBack()
+                assertEquals("$taps, Back", NotifyAccess.Ask, notify.access(first))
+                assertEquals("$taps, Back", emptySet<String>(), notify.refused)
+                assertFalse("$taps, Back is not kept as a block", prompt.knownBlocked)
+                assertFalse("$taps, one question is one", notify.offersSettings)
+                notify.turn(second)
+                phone = allowed
+                prompt.given()
+                assertEquals("$taps, asked again", listOf(second), turnedOn)
+            }
+        }
+    }
+
+    @Test
+    fun turnOnTappedTwiceAsksOnceAndTurnsNoOtherSwitchOn() =
+        page(slow(37)) {
+            notify.turn(live)
+            prompt.shows()
+            prompt.cancelled()
+            notify.ask()
+            notify.ask()
+            prompt.shows()
+            assertEquals(2, prompt.launched)
+            phone = allowed
+            prompt.given()
+            assertEquals("the cancelled tap is over", emptyList<String>(), turnedOn)
+        }
+
+    @Test
+    fun aCancelledQuestionTurnsNothingOnAndCanBeAskedAgain() =
+        page(FakePrompt(37)) {
+            notify.turn(leave)
+            prompt.cancelled()
+            assertEquals(NotifyAccess.Ask, notify.access(leave))
+            assertFalse(prompt.knownBlocked)
+            assertEquals(emptyList<String>(), turnedOn)
+            notify.turn(leave)
+            phone = allowed
+            prompt.given()
+            assertEquals(listOf(leave), turnedOn)
+        }
+
+    @Test
+    fun anAppStoppedWithItsQuestionOpenCanAskAgain() =
+        page(FakePrompt(37)) {
+            notify.turn(leave)
+            prompt.goneWithoutAnswer()
+            comeBack()
+            assertEquals(NotifyAccess.Ask, notify.access(leave))
+            notify.turn(live)
+            assertEquals(2, prompt.launched)
+            phone = allowed
+            prompt.given()
+            assertEquals(listOf(live), turnedOn)
+        }
+
+    @Test
+    fun aPageRedrawnWithItsQuestionOpenTakesTheAnswer() =
+        page(FakePrompt(37)) {
+            notify.turn(live)
+            redrawnWhileAway {
+                phone = allowed
+                prompt.givenWhileThePageIsAway()
+            }
+            assertEquals(listOf(live), turnedOn)
+        }
+
+    @Test
+    fun aPageRedrawnWhoseQuestionNeverAnswersCanAskAgain() =
+        page(FakePrompt(37)) {
+            notify.turn(leave)
+            redrawnWhileAway { prompt.goneWithoutAnswer() }
+            notify.turn(leave)
+            assertEquals(2, prompt.launched)
+            prompt.closedWithBack()
+            assertEquals(NotifyAccess.Ask, notify.access(leave))
+            assertFalse(prompt.knownBlocked)
+        }
+
     private class Focus : WindowInfo {
         override var isWindowFocused by mutableStateOf(true)
     }
@@ -319,6 +418,10 @@ class NotifyAskTest {
                         status = { phone },
                         open = { opened += it },
                         permission = { onAnswered ->
+                            DisposableEffect(Unit) {
+                                prompt.deliverWaiting()
+                                onDispose {}
+                            }
                             rememberPermissionAsk(prompt).also {
                                 prompt.ask = it
                                 prompt.onAnswered = onAnswered
@@ -339,6 +442,17 @@ class NotifyAskTest {
 
         suspend fun comeBack() {
             app.lifecycle.currentState = Lifecycle.State.STARTED
+            settle()
+            app.lifecycle.currentState = Lifecycle.State.RESUMED
+            settle()
+        }
+
+        suspend fun redrawnWhileAway(meanwhile: () -> Unit) {
+            app.lifecycle.currentState = Lifecycle.State.STARTED
+            shown = false
+            settle()
+            meanwhile()
+            shown = true
             settle()
             app.lifecycle.currentState = Lifecycle.State.RESUMED
             settle()

@@ -126,4 +126,94 @@ class PermissionAskTest {
             assertEquals(asksAndOffersSettings, offers())
         }
     }
+
+    private val everyVersion = before16 + from16
+
+    private fun FakePrompt.tappedTwice() {
+        repeat(2) { ask.ask() }
+        shows()
+    }
+
+    @Test
+    fun aSecondTapBeforeTheQuestionShowsAsksOnceAndOnlyTheRidersAnswerCounts() {
+        for (sdk in everyVersion) {
+            with(FakePrompt(sdk, showsAtOnce = false)) {
+                tappedTwice()
+                assertEquals("$sdk", 1, launched)
+                assertTrue("$sdk, still waiting", ask.asking)
+                closedWithBack()
+                assertEquals("$sdk, Back", onlyAsks, offers())
+                assertFalse("$sdk, Back", knownBlocked)
+                tappedTwice()
+                closedWithBack()
+                assertEquals("$sdk, the second question", if (sdk < 36) asksAndOffersSettings else onlyAsks, offers())
+            }
+            with(FakePrompt(sdk, showsAtOnce = false)) {
+                tappedTwice()
+                refused()
+                assertEquals("$sdk, refused once", onlyAsks, offers())
+                tappedTwice()
+                refused()
+                assertEquals("$sdk, refused twice", onlySettings, offers())
+            }
+        }
+    }
+
+    @Test
+    fun aQuestionAskedWhileAnotherIsOpenIsNotAnswered() {
+        for (sdk in everyVersion) {
+            val activity = FakeActivity()
+            val notifications = FakePrompt(sdk, showsAtOnce = false, activity = activity)
+            val location = FakePrompt(sdk, showsAtOnce = false, activity = activity)
+            notifications.ask.ask()
+            location.ask.ask()
+            assertEquals("$sdk", onlyAsks, location.offers())
+            assertFalse("$sdk, nothing kept", location.knownBlocked)
+            assertFalse("$sdk, it can ask again", location.ask.asking)
+            notifications.shows()
+            notifications.closedWithBack()
+            assertEquals("$sdk", onlyAsks, notifications.offers())
+            location.ask.ask()
+            assertTrue("$sdk, its own question", location.ask.asking)
+        }
+    }
+
+    @Test
+    fun aCancelledQuestionIsNoAnswer() {
+        for (sdk in everyVersion) with(FakePrompt(sdk)) {
+            askAndClose()
+            repeat(3) {
+                ask.ask()
+                cancelled()
+            }
+            assertEquals("$sdk, not counted", onlyAsks, offers())
+            assertFalse("$sdk, not kept", knownBlocked)
+            askAndClose()
+            assertEquals("$sdk, the count is where it was", if (sdk < 36) asksAndOffersSettings else onlyAsks, offers())
+        }
+    }
+
+    @Test
+    fun aQuestionThatEndsWithoutAnyReplyCanBeAskedAgain() {
+        for (sdk in everyVersion) with(FakePrompt(sdk)) {
+            ask.ask()
+            goneWithoutAnswer()
+            ask.resumed()
+            assertEquals("$sdk", onlyAsks, offers())
+            ask.ask()
+            assertEquals("$sdk, asked again", 2, launched)
+            closedWithBack()
+            assertEquals("$sdk", onlyAsks, offers())
+        }
+    }
+
+    @Test
+    fun anAnswerThatComesAfterTheAppIsBackIsStillTheRiders() {
+        for (sdk in everyVersion) with(FakePrompt(sdk)) {
+            ask.ask()
+            ask.resumed()
+            closedWithBack()
+            assertEquals("$sdk, Back is not a block", onlyAsks, offers())
+        }
+    }
 }
