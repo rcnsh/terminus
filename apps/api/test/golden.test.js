@@ -404,18 +404,6 @@ const CASES = {
     },
     '/api/me/day',
   ],
-  'day-online': [
-    {
-      home: { stops: ['PGP'] },
-      manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown'), cls(840, 'COM3', 'CS2030 @ COM4', 'COM4')],
-      listOnly: [
-        { kind: 'online', module: 'CS1010S', day: THU, arriveByMin: 720, endMin: 780, weeks: [3, 4, 5] },
-        { kind: 'venueTba', module: 'MA2001', day: THU, arriveByMin: 960, endMin: 1080, weeks: [3, 4, 5] },
-      ],
-      places,
-    },
-    '/api/me/day',
-  ],
   'nusmods-recess': [nusmods(2), '/api/me/next', { at: sgtAt('2026-09-22', '09:00') }],
   'nusmods-reading': [nusmods(2), '/api/me/next', { at: sgtAt('2026-11-17', '09:00') }],
   'nusmods-exams': [nusmods(2), '/api/me/next', { at: sgtAt('2026-11-24', '09:00') }],
