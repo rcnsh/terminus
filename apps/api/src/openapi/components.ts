@@ -206,7 +206,7 @@ export function components(): Record<string, unknown> {
             format: 'date-time',
             example: '2026-08-27T01:47:10Z',
             description:
-              'When a choice of this bus ends and the card follows the recommendation again, if its times stay the same. This is when the bus boards for a class and for `place=_home`, and when to leave for it on any other trip, or up to three minutes after that for a bus with no live time. If the live time moves by up to three minutes, earlier or later, so does the end. It ends sooner if the bus moves by more, if the rider walks away from the stop, or for a class with no location if nothing asks for the card in the five minutes before leaving and no phone gets alerts. Null when `to` is.',
+              'When a choice of this bus ends and the card follows the recommendation again, if its times stay the same. This is when the bus boards for a class and for `place=_home`, and when to leave for it on any other trip, or up to three minutes after that for a bus with no live time. It is worked out from the times in this reply. If the live time moves, the end can move with it or stay where it was. It ends sooner if the bus moves by more than three minutes, if the rider walks away from the stop, or for a class with no location if nothing asks for the card in the five minutes before leaving and no phone gets alerts. Null when `to` is.',
           },
           late: { type: 'boolean', example: false, description: 'True if it reaches the class after the start.' },
           stale: { type: 'boolean', example: false, description: 'True if its times come from an old reading.' },
