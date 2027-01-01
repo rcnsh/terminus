@@ -17,6 +17,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let ifMatch: String?
         let token: String?
         let body: String?
+        let isFast: Bool
     }
 
     private struct Out: Sendable {
@@ -123,12 +124,15 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         for line in state.withLock({ $0.held }) { release(line) }
     }
 
-    @MainActor static func until(_ what: String, _ done: () -> Bool) async {
+    @MainActor static func until(
+        _ what: String, saw: @autoclosure () -> String = "", file: StaticString = #filePath, line: UInt = #line, _ done: () -> Bool
+    ) async {
         for _ in 0..<2_000 {
             if done() { return }
             try? await Task.sleep(for: .milliseconds(10))
         }
-        XCTFail("never: \(what)")
+        let held = state.withLock { $0.waiting.map(\.line).sorted() }
+        XCTFail("never: \(what). \(saw()) Held: \(held). Still out: \(stillOut). Last asked: \(asked.suffix(5)).", file: file, line: line)
     }
 
     static func midday() -> TimeInterval {
@@ -166,7 +170,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let asked = Asked(
             line: line, query: request.url?.query, ifMatch: request.value(forHTTPHeaderField: "if-match"),
             token: request.value(forHTTPHeaderField: "authorization")?.replacingOccurrences(of: "Bearer ", with: ""),
-            body: request.httpBodyStream.map(Self.text))
+            body: request.httpBodyStream.map(Self.text), isFast: request.timeoutInterval < 10)
         let wait = Self.state.withLock { s in
             s.asked.append(asked)
             if key == id { s.out[id] = Out(line: line) }

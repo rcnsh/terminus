@@ -51,6 +51,12 @@ import XCTest
         app.choose(row.map { list.rows[$0].to } ?? nil, trip: try XCTUnwrap(list.trip))
     }
 
+    private func untilReadBack() async {
+        await FakeServer.until("read back", saw: "Choice: \(String(describing: app.choice?.state)).") {
+            FakeServer.asked(FakeServer.next).contains(where: \.isFast)
+        }
+    }
+
     private func settled() async { await FakeServer.until("settled") { !app.signalling } }
 
     private func lost(_ row: Int, savedAs chosen: Int?) async throws {
@@ -151,8 +157,9 @@ import XCTest
         for (saved, readBackFails) in [(0, false), (0, true), (nil, false), (nil, true)] as [(Int?, Bool)] {
             FakeServer.fail(step, .timedOut)
             FakeServer.hold(FakeServer.next)
+            FakeServer.forget()
             try tap(0)
-            await FakeServer.until("read back") { FakeServer.waiting(FakeServer.next) == 1 }
+            await untilReadBack()
             XCTAssertEqual(app.choice?.isChecking, true)
             let newer = Task { await app.load(restart: true) }
             await FakeServer.until("newer asked") { FakeServer.waiting(FakeServer.next) == 2 }
@@ -179,8 +186,9 @@ import XCTest
         for (byWidget, readBack) in [(0, nil), (nil, 0)] as [(Int?, Int?)] {
             FakeServer.fail(step, .timedOut)
             FakeServer.hold(FakeServer.next)
+            FakeServer.forget()
             try tap(0)
-            await FakeServer.until("read back") { FakeServer.waiting(FakeServer.next) == 1 }
+            await untilReadBack()
             XCTAssertTrue(WidgetStore.keep(try NextAnswer.decode(Data(try card(byWidget).utf8))))
             FakeServer.reply(FakeServer.next, .init(body: try card(readBack)))
             FakeServer.release(FakeServer.next)
@@ -291,9 +299,10 @@ import XCTest
                 await FakeServer.until("sent") { FakeServer.waiting(self.step) == 1 }
                 if moment == "read-back" {
                     FakeServer.hold(FakeServer.next)
+                    FakeServer.forget()
                     FakeServer.fail(step, .networkConnectionLost)
                     FakeServer.release(step)
-                    await FakeServer.until("checking") { self.app.choice?.isChecking == true && FakeServer.waiting(FakeServer.next) == 1 }
+                    await untilReadBack()
                 }
                 FakeServer.forget()
                 leaves(app, token)
