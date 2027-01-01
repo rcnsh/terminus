@@ -123,6 +123,10 @@ test('the second class at one place says arrived once Now has moved on to it, an
   r.to('12:05');
   assert.equal((await r.row(UTOWN, '4:840:UTOWN')).arrived, undefined);
   assert.equal((await r.next(UTOWN)).card.tripId, `2026-08-27/${KEY}`);
+  r.to('12:14');
+  const still = await r.next(UTOWN);
+  assert.deepEqual([still.label, still.card.tripId, still.card.arrivedText], ["You're here", `2026-08-27/${KEY}`, LINE]);
+  r.to('12:15');
   const moved = await r.next(UTOWN);
   assert.deepEqual([moved.label, moved.card.tripId, moved.card.arrivedText], ["You're there", '2026-08-27/4:840:UTOWN', LINE]);
   assert.equal((await r.row(UTOWN, '4:840:UTOWN')).line, LINE);

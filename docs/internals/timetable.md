@@ -124,6 +124,7 @@ capped at midnight.
 label alone doesn't create a different trip. Suppress skipped entries.
 Arriving early pauses departure reminders. Until the start, Today keeps
 the item next and a fix away from the destination can reopen the trip.
+From the start, any fix that isn't at the class reopens it.
 At 15 minutes after its start
 an unfinished class stops being the next trip.
 

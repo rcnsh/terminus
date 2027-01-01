@@ -75,16 +75,16 @@ export function isDayOff(list) {
   return !rows.length || rows.some((x) => stateOf(x, plan) === 'day off');
 }
 
-export function hearCard(data, asked) {
+export function hearCard(data, asked, landed = asked) {
   const { tripId, arrivedText, leaveBy, line } = data?.card ?? {};
   if (!tripId || words.get().some((x) => x.tripId === tripId && x.asked >= asked)) return;
   const dateOf = (id) => id.split('/')[0];
-  const word = { tripId, asked, arrivedText, line: leaveBy ? line : null };
+  const word = { tripId, asked, from: arrivedText ? landed : asked, arrivedText, line: leaveBy ? line : null };
   words.set((all) => [...all.filter((x) => x.tripId !== tripId && dateOf(x.tripId) >= dateOf(tripId)), word]);
 }
 
 function asHeard(item, { date, asked }) {
-  const word = words.get().find((x) => x.tripId === `${date}/${item.key}` && x.asked > asked);
+  const word = words.get().find((x) => x.tripId === `${date}/${item.key}` && x.from > asked);
   if (word?.arrivedText) return { ...item, line: word.arrivedText, arrived: true, leave: null, onBus: null };
   return word && item.arrived ? { ...item, line: word.line, arrived: false } : item;
 }

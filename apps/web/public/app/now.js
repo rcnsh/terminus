@@ -125,11 +125,11 @@ export function keepNow({ ask, place, clock, page, on }) {
     }
   }
 
-  const hear = (dest, data, asked) => dest.kind === 'plan' && hearCard(data, asked);
+  const hear = (dest, { data, asked, cached }) => dest.kind === 'plan' && hearCard(data, asked, cached === null ? stamp() : asked);
 
   function showAnswer(dest, { data, cached, asked, owner }) {
     if (cached !== null) data.refreshFailed = true;
-    hear(dest, data, asked);
+    hear(dest, { data, asked, cached });
     on.drew(owner);
     seen.set(seenKey(dest), { data, asked, owner, cached: cached ?? clock.now() });
     drawnFor = seenKey(dest);
@@ -430,7 +430,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     pressedFrom.set(key, from);
     const asked = stamp();
     seen.set(key, { data, cached: clock.now(), asked, owner });
-    hear(dest, data, asked);
+    hear(dest, { data, asked });
     if (!isShown(dest)) return true;
     drawnFor = key;
     card.set({ a: data });
@@ -448,7 +448,7 @@ export function keepNow({ ask, place, clock, page, on }) {
       if (isShown(dest)) showAnswer(dest, next);
       else {
         seen.set(key, { ...next, cached: clock.now() });
-        hear(dest, next.data, next.asked);
+        hear(dest, next);
       }
       return next.data;
     } catch (err) {

@@ -65,38 +65,43 @@ async function open() {
   return { now, sent, row: () => asShown(now.day.get()).items[0] };
 }
 
-const isListHeld = (order) => order.indexOf('today list asked') < order.findLastIndex((x) => x.endsWith('card asked')) - 1;
-const isSearchAfterList = (order) => order[0] === 'today list asked' && order.some((x) => x.startsWith('card search'));
+const isAsk = (x) => x?.endsWith(' asked') ?? false;
+const isCardAsk = (x) => isAsk(x) && x !== 'today list asked';
+const isListHeld = (order) => {
+  const at = order.indexOf('today list asked');
+  return order.slice(at + 2).some(isCardAsk);
+};
+const isSearchAfterList = (order) =>
+  isCardAsk(order[order.indexOf('today list asked') + 1]) && order.some((x) => x.startsWith('card search'));
 const played = LIST_ORDERS.filter((o) => !isSearchAfterList(o) && !(isListHeld(o) && o.some((x) => x.startsWith('next card'))));
 
 for (const order of played)
   test(`a list and a card in order: ${nameOf(order)}`, async () => {
     const { now, sent, row } = await open();
     const out = {};
-    const replies = order.filter((x) => x.includes(': '));
-    const isSearch = replies.some((x) => x.startsWith('card search'));
-    const asks = order.filter((x) => x.endsWith(' asked')).map((x) => x.slice(0, -' asked'.length));
-    for (let i = 0; i < asks.length; i++) {
-      if (asks[i] === 'today list' && asks[i + 1]?.endsWith('card')) {
-        const both = await sent(() => now.refresh());
-        out['today list'] = both.day;
-        out[asks[++i]] = both.next;
-      } else if (asks[i] === 'today list') {
-        out['today list'] = (await sent(() => now.chose(SEARCH))).day;
-      } else {
-        const both = await sent(() => (isSearch ? now.choose(SEARCH) : now.refresh()));
-        out[asks[i]] = both.next;
-        await both.day.fails();
+    const isSearch = order.some((x) => x.startsWith('card search'));
+    for (const [i, step] of order.entries()) {
+      if (isAsk(step)) {
+        const name = step.slice(0, -' asked'.length);
+        if (out[name]) continue;
+        if (name !== 'today list') {
+          const both = await sent(() => (isSearch ? now.choose(SEARCH) : now.refresh()));
+          out[name] = both.next;
+          await both.day.fails();
+        } else if (isCardAsk(order[i + 1])) {
+          const both = await sent(() => now.refresh());
+          out[name] = both.day;
+          out[order[i + 1].slice(0, -' asked'.length)] = both.next;
+        } else out[name] = (await sent(() => now.chose(SEARCH))).day;
+        continue;
       }
-    }
-    for (const reply of replies) {
-      const [said, wanted] = reply.split(': ');
+      const [said, wanted] = step.split(': ');
       const name = Object.keys(out).find((x) => said.startsWith(`${x} `));
       const how = said.slice(name.length + 1);
       if (how === 'fails') await out[name].fails();
       else await out[name].answer((name === 'today list' ? LISTS : CARDS)[how]);
-      assert.equal(row().line, LINE_OF[wanted], reply);
-      assert.equal(row().arrived ?? false, wanted === 'arrived', reply);
+      assert.equal(row().line, LINE_OF[wanted], step);
+      assert.equal(row().arrived ?? false, wanted === 'arrived', step);
     }
   });
 

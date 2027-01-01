@@ -9,6 +9,8 @@ import {
   classStartMs,
   classesOn,
   endOf,
+  isResting,
+  nextTripFor,
   restDetail,
   restSide,
   timingFor,
@@ -23,7 +25,17 @@ import { TTL, WALK, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { type Dest, arrivedText, boardingChoice, isStillThere, planTiming, stateAt, tripAnswer } from '../answer/next.ts';
+import {
+  type Dest,
+  arrivedText,
+  boardingChoice,
+  isAtClass,
+  isStillThere,
+  planTiming,
+  reachedNow,
+  stateAt,
+  tripAnswer,
+} from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, type Plan, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
@@ -145,6 +157,11 @@ export async function dayPlan(
   const quiet = unlogged(deps);
   const quietLater = withKeptArrivals(quiet, TTL.laterArrivalsMs);
 
+  const coming = nextTripFor(profile, nowMs, state);
+  const reached = reachedNow(profile, nowMs, state, coming) ?? (homeHere && coming?.trip.home ? coming.trip : null);
+  const reachedKey = reached && classKey(reached);
+  const resting = isResting(profile, nowMs);
+
   const trips: DayTrip[] = [];
   let prev: TimetableClass | undefined;
   const pending: Array<Promise<void>> = [];
@@ -153,7 +170,7 @@ export async function dayPlan(
   for (const c of classes) {
     const key = classKey(c);
     if (state.skipped.has(key)) continue;
-    const done = (state.done.has(key) && c.arriveByMin <= t.minutes) || c.arriveByMin + LATE_GRACE_MIN <= t.minutes;
+    const done = (state.done.has(key) && !state.held.has(key) && c.arriveByMin <= t.minutes) || c.arriveByMin + LATE_GRACE_MIN <= t.minutes;
     const status: DayStatus = done ? 'done' : nextTaken ? 'later' : 'next';
     if (status === 'next') nextTaken = true;
     const fromHome = status === 'next' && homeHere;
@@ -180,17 +197,19 @@ export async function dayPlan(
     const plan = status === 'next' ? state.plans?.[key] : undefined;
     const step = day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined;
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
-    if (status === 'next' && !state.done.has(key) && !(fromHome && c.home)) pending.push(nextRow().catch(failed));
-    else if (status === 'later' && from) pending.push(laterRow().catch(failed));
     const isThere = () => {
+      if (resting) return;
       item.arrived = true;
       item.line = arrivedText(c);
     };
-    if ((status === 'next' && fromHome && c.home) || isStillThere(profile, day, state, c, nowMs)) isThere();
+    if (status === 'next' && !state.done.has(key) && !(fromHome && c.home)) pending.push(nextRow().catch(failed));
+    else if (status === 'later' && from) pending.push(laterRow().catch(failed));
+    if (key === reachedKey || isStillThere(profile, day, state, c, nowMs)) isThere();
     trips.push(item);
     prev = c;
 
     async function nextRow(): Promise<void> {
+      if (isAtClass(profile, c, here, nowMs)) return isThere();
       const speedMs = paceSpeed(profile.walkPace);
       const choice = (bus: Plan) => boardingChoice(nowMs, profile, dest, here, bus, step);
       const early = plan?.leave && Date.parse(plan.leave) - nowMs > WAIT_EARLY_MS;
@@ -226,7 +245,7 @@ export async function dayPlan(
       );
       if (j.remember?.located && !j.remember.seen) revised?.keep({ bus: j.remember });
       if (j.is === 'there') {
-        if (here.lat !== null) isThere();
+        return;
       } else if (j.is === 'aboard') {
         const { b } = j.on;
         if (j.on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };

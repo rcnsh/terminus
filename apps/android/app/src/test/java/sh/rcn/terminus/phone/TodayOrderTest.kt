@@ -105,7 +105,7 @@ class TodayOrderTest {
     fun aListAndACardAreTakenByWhenEachWasAskedFor() {
         val played = orders.filterNot { o -> o.any { it.startsWith("card search") } }
         val wrong = played.flatMap { o -> wrong(o).map { "${o.joinToString(", ")} | $it" } }
-        assertEquals(188, played.size)
+        assertEquals(218, played.size)
         assertEquals("${wrong.size} wrong:\n${wrong.joinToString("\n")}", 0, wrong.size)
     }
 

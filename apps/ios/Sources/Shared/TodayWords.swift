@@ -4,6 +4,7 @@ struct TodayWords: Codable, Equatable {
     private struct Word: Codable, Equatable {
         let tripId: String
         let asked: CardOrder.Place
+        let from: CardOrder.Place
         let arrived: String?
         let line: String?
 
@@ -13,17 +14,19 @@ struct TodayWords: Codable, Equatable {
     private var said: [Word] = []
     private var listAsked = CardOrder.Place.start
 
-    mutating func hear(_ a: NextAnswer, asked: CardOrder.Place) {
-        guard let card = a.card, let trip = card.tripId, asked > listAsked.thisBoot else { return }
+    mutating func hear(_ a: NextAnswer, asked: CardOrder.Place, landed: CardOrder.Place = CardOrder.next()) {
+        guard let card = a.card, let trip = card.tripId else { return }
         guard !said.contains(where: { $0.tripId == trip && $0.asked.thisBoot >= asked }) else { return }
-        let word = Word(tripId: trip, asked: asked, arrived: card.arrivedText, line: card.leaveBy == nil ? nil : card.line)
+        let word = Word(
+            tripId: trip, asked: asked, from: card.arrivedText == nil ? asked : landed, arrived: card.arrivedText,
+            line: card.leaveBy == nil ? nil : card.line)
         said.removeAll { $0.tripId == trip || $0.date < word.date }
-        said.append(word)
+        if word.from > listAsked.thisBoot { said.append(word) }
     }
 
     mutating func listed(asked: CardOrder.Place) {
         listAsked = asked
-        said.removeAll { $0.asked.thisBoot <= asked }
+        said.removeAll { $0.from.thisBoot <= asked }
     }
 
     func on(_ rows: [DayPlan.Item], date: String?) -> [DayPlan.Item] {

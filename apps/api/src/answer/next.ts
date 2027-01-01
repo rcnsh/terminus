@@ -1,5 +1,5 @@
 import type { Env, FeedState, Leave, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
-import { type MeDeps, destinationStop } from './answer.ts';
+import { type MeDeps, arrivedStop, destinationStop } from './answer.ts';
 import {
   MAX_VENUE_WALK_S,
   HOME_PLACE,
@@ -20,6 +20,8 @@ import {
   nextTripFor,
   planChangesAt,
   shortcuts,
+  LATE_GRACE_MIN,
+  type NextTrip,
   reachedEarly,
   restDetail,
   restLabel,
@@ -714,7 +716,8 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
   const state = dayState(day);
   const reopened: string[] = [];
   const left = new Set<string>();
-  if (!day) return { ...state, reopened, left };
+  const held = new Set<string>();
+  if (!day) return { ...state, reopened, left, held };
   const now = sgt(nowMs).minutes;
   const near = (p: { lat: number; lon: number } | null | undefined) =>
     p && lat !== null && lon !== null && haversineM(lat, lon, p.lat, p.lon) <= MAX_FIX_ACC_M + WALK.atVenueM;
@@ -738,6 +741,14 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
     if (!state.done.has(key)) continue;
     const reached = day.trips[key];
     const hasStarted = c.arriveByMin <= now;
+    if (hasStarted && now < c.arriveByMin + LATE_GRACE_MIN) {
+      const isLate = sgt(reached.at).minutes >= c.arriveByMin;
+      const isThere = isAtClass(profile, c, { lat, lon }, nowMs);
+      if (lat !== null && !(isThere && (isLate || isInRoom(c, { lat, lon })))) state.done.delete(key);
+      else if (isLate && !c.home && !state.away) held.add(key);
+      if (lat !== null && !isThere) reopened.push(key);
+      continue;
+    }
     if (hasStarted || !reached.provisional || sgt(reached.at).minutes >= last) {
       if (lat === null || lon === null) continue;
       const homeStops = profile.home?.stops ?? [];
@@ -755,7 +766,33 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
     state.done.delete(key);
     reopened.push(key);
   }
-  return { ...state, reopened, left };
+  return { ...state, reopened, left, held };
+}
+
+export function isAtClass(profile: Profile, c: TimetableClass, at: At, nowMs: number): boolean {
+  if (at.lat === null) return false;
+  if (c.home && atHome(at.lat, at.lon, profile.home?.stops ?? [])) return true;
+  const { input } = tripInput(nowMs, profile, { to: c.to, label: c.label, why: 'class', from: null, trip: c }, at);
+  return arrivedStop(indexGraph(input.publicBuses ? GRAPH_PUBLIC : GRAPH).byCode, input) !== undefined;
+}
+
+function isInRoom({ venue }: TimetableClass, { lat, lon }: At): boolean {
+  const room = venue ? venueAt(venue) : null;
+  return !room || (lat !== null && lon !== null && haversineM(lat, lon, room.lat, room.lon) <= WALK.atVenueM);
+}
+
+export function reachedNow(
+  profile: Profile,
+  nowMs: number,
+  state: ReturnType<typeof stateAt>,
+  plan: NextTrip | null,
+): TimetableClass | null {
+  if (isResting(profile, nowMs)) return null;
+  const late = classesOn(profile, nowMs)
+    .filter((c) => state.held.has(classKey(c)))
+    .at(-1);
+  const c = late ?? reachedEarly(profile, nowMs, state.done);
+  return c && (!plan || c.arriveByMin <= plan.trip.arriveByMin) ? c : null;
 }
 
 export function isStillThere(profile: Profile, day: DayRecord | null, state: ReturnType<typeof stateAt>, c: TimetableClass, nowMs: number) {
@@ -768,17 +805,10 @@ export function isStillThere(profile: Profile, day: DayRecord | null, state: Ret
   return ![...state.done].some((other) => day.trips[other].at > reached.at && isElsewhere(other));
 }
 
-export function classesReached(profile: Profile, { lat, lon }: At, nowMs: number): string[] {
-  if (lat === null || lon === null) return [];
-  const { byCode } = indexGraph(GRAPH);
-  return classesOn(profile, nowMs)
-    .filter((c) => {
-      const { to, also } = targetStops(c.to);
-      const venue = c.venue ? venueAt(c.venue) : null;
-      return destinationStop(byCode, [to, ...also], lat, lon) || (venue && haversineM(lat, lon, venue.lat, venue.lon) <= WALK.atVenueM);
-    })
+export const classesReached = (profile: Profile, at: At, nowMs: number): string[] =>
+  classesOn(profile, nowMs)
+    .filter((c) => isAtClass(profile, c, at, nowMs))
     .map(classKey);
-}
 
 function byPace(duration: (pace: Pace) => number) {
   return { slow: duration('slow'), normal: duration('normal'), fast: duration('fast') };
@@ -929,14 +959,15 @@ export async function planned(
     return idle(restAnswer(profile, nowMs, places, h12, skipped), movesMin);
   }
 
-  const early = reachedEarly(profile, nowMs, state.done);
-  if (early && (!plan || early.arriveByMin <= plan.trip.arriveByMin)) {
-    const k = classKey(early);
-    const there: Dest = { to: early.to, label: early.label, why: 'class', from: null, trip: early, fromVenue: null };
-    return {
-      answer: thereAnswer(nowMs, there, early, places, h12),
-      trip: { key: k, phase: 'arrived', undo, arrived: arrivedText(early) },
-    };
+  const there = reachedNow(profile, nowMs, state, plan);
+  if (there) {
+    const k = classKey(there);
+    const dest: Dest = { to: there.to, label: there.label, why: 'class', from: null, trip: there, fromVenue: null };
+    const stop = indexGraph(GRAPH).byCode.get(targetStops(there.to).to);
+    const answer = state.held.has(k)
+      ? await tripAnswer(env, ctx, nowMs, deps, profile, dest, lat === null && stop ? stop : at, places, h12)
+      : thereAnswer(nowMs, dest, there, places, h12);
+    return { answer, trip: { key: k, phase: 'arrived', undo, arrived: arrivedText(there) } };
   }
 
   if (!plan) {
@@ -1115,8 +1146,9 @@ function arrivalUpdate(
     (update.plans ??= {})[key] = null;
     (update.basis ??= {})[key] = tripRev(day, key);
   };
+  const isLate = (key: string) => classesOn(profile, nowMs).some((c) => classKey(c) === key && c.arriveByMin <= sgt(nowMs).minutes);
   const reached = (key: string, label?: string, provisional = false) => {
-    clearPlan(key);
+    if (!isLate(key)) clearPlan(key);
     if (state.done.has(key)) return;
     (update.basis ??= {})[key] = tripRev(day, key);
     const items = (update.items ??= []);

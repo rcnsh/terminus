@@ -67,15 +67,15 @@ private val SharedPreferences.words: List<TodayWord>
     get() {
         val now = System.currentTimeMillis()
         val listAskedAt = getLong(Store.KEY_DAY_ASKED, 0).takeIf { it <= now } ?: 0
-        return TodayWord.read(getString(Store.KEY_DAY_WORDS, null)).filter { it.askedAtMs in listAskedAt..now }
+        return TodayWord.read(getString(Store.KEY_DAY_WORDS, null)).filter { it.fromMs in listAskedAt..now }
     }
 
 private fun SharedPreferences.Editor.putWords(all: List<TodayWord>) {
     if (all.isEmpty()) remove(Store.KEY_DAY_WORDS) else putString(Store.KEY_DAY_WORDS, JSONArray(all.map { it.kept() }).toString())
 }
 
-internal fun SharedPreferences.hear(answer: NextAnswer, askedAtMs: Long) {
-    val word = TodayWord.of(answer.card, askedAtMs) ?: return
+internal fun SharedPreferences.hear(answer: NextAnswer, askedAtMs: Long, landedAtMs: Long) {
+    val word = TodayWord.of(answer.card, askedAtMs, landedAtMs) ?: return
     edit { putWords(words.filter { it.outlives(word) } + word) }
 }
 
@@ -158,7 +158,7 @@ internal fun SharedPreferences.keepDay(
         putInt(Store.KEY_DAY_NUMBER, number)
         putLong(Store.KEY_DAY_AT, fetchedAtMs)
         putLong(Store.KEY_DAY_ASKED, askedAtMs)
-        putWords(words.filter { it.askedAtMs >= askedAtMs })
+        putWords(words.filter { it.fromMs >= askedAtMs })
         putString(Store.KEY_DAY_LANG, lang)
         putSaid(said.unknownTo(number, asked.date))
     }
@@ -462,7 +462,7 @@ class Store(context: Context) {
                     .remove(KEY_ERROR)
                     .remove(KEY_FAILED)
             }
-            prefs.hear(answer, askedAtMs)
+            prefs.hear(answer, askedAtMs, landedAtMs = fetchedAtMs)
             changes.value++
             runCatching { Shortcuts.update(app, answer.places) }
         }
