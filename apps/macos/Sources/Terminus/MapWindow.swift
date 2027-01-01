@@ -1216,7 +1216,7 @@ struct CampusMapView: NSViewRepresentable {
 
         private func carryOn(from was: Coordinator) {
             zoomedSteps = was.zoomedSteps
-            arrived = was.arrived
+            arrived = was.goal == nil ? was.arrived : nil
             framedMe = was.framedMe
             left = was.framed ? was.view.map { ($0.centerCoordinate, $0.zoomLevel) } : was.left
         }
@@ -1453,7 +1453,7 @@ struct CampusMapView: NSViewRepresentable {
             if let left {
                 view.zoomLevel = left.zoom
                 view.setCenter(left.at, animated: false)
-                map.movedByHand()
+                if arrived == map.aimTurn { map.movedByHand() }
             }
         }
 
@@ -1545,7 +1545,7 @@ struct CampusMapView: NSViewRepresentable {
                     let near = campus.stops.min(by: {
                         pow($0.lat - me.lat, 2) + pow($0.lon - me.lon, 2) < pow($1.lat - me.lat, 2) + pow($1.lon - me.lon, 2)
                     }),
-                    abs(near.lat - me.lat) < nearCampusDeg, abs(near.lon - me.lon) < nearCampusDeg, map.openStop == nil
+                    abs(near.lat - me.lat) < nearCampusDeg, abs(near.lon - me.lon) < nearCampusDeg
                 {
                     map.movedByHand()
                     view.zoomLevel = VisibleArea.closeZoom

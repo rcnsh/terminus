@@ -109,8 +109,17 @@ private func card(_ name: String) throws -> NextAnswer.Card { try #require(try a
 
 extension KeepOnMapTests {
     private static var kept: [MLNMapView] = []
+    private static var drawing: [CampusMapView.Coordinator] = []
 
-    @Test func anOpenStopKeepsTheMapWhenTheRiderIsFound() async throws {
+    private struct Shown {
+        let window: NSWindow
+        let view: MLNMapView
+        let map: MapModel
+        let c: CampusMapView.Coordinator
+        let style: URL
+    }
+
+    private func shown(_ body: (Shown) async throws -> Void) async throws {
         let style = FileManager.default.temporaryDirectory.appendingPathComponent("terminus-walk-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: style) }
         try Data(#"{"version":8,"sources":{},"layers":[{"id":"bg","type":"background"}]}"#.utf8).write(to: style)
@@ -127,24 +136,96 @@ extension KeepOnMapTests {
         let campus = try #require(CampusMap.parse(Data(stops.utf8)))
         map.campus = campus
         let c = CampusMapView.Coordinator(map: map, campus: campus)
-        c.view = view
-        c.still = true
-        view.delegate = c
         defer {
             view.delegate = nil
             window.close()
             Self.kept.append(view)
         }
-        c.mapView(view, didFinishLoading: try #require(view.style))
+        try draw(c, in: view)
+        try await body(Shown(window: window, view: view, map: map, c: c, style: style))
+    }
+
+    private func draw(_ c: CampusMapView.Coordinator, in view: MLNMapView) throws {
+        c.view = view
+        view.delegate = c
+        c.cover.card = c.map.sheet == nil ? .zero : CGRect(x: 16, y: 200, width: 320, height: 172)
         c.frameCampus()
-        map.pick(stop: try #require(campus.stop("W")))
-        c.apply()
-        try await Task.sleep(for: .milliseconds(500))
-        let onStop = view.centerCoordinate
-        map.me = .init(lat: 1.3049, lon: 103.7849)
-        c.apply()
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(abs(view.centerCoordinate.latitude - onStop.latitude) < 0.0005)
-        #expect(abs(view.centerCoordinate.longitude - onStop.longitude) < 0.0005)
+        c.mapView(view, didFinishLoading: try #require(view.style))
+    }
+
+    private func reopened(_ s: Shown) async throws -> MLNMapView {
+        let c = CampusMapView.Coordinator(map: s.map, campus: s.c.campus)
+        let view = MLNMapView(frame: s.view.frame, styleURL: s.style)
+        Self.kept.append(view)
+        s.view.delegate = nil
+        s.window.contentView = view
+        for _ in 0..<50 where view.style == nil { try await Task.sleep(for: .milliseconds(100)) }
+        try draw(c, in: view)
+        Self.drawing.append(c)
+        return view
+    }
+
+    private func pick(_ code: String, _ s: Shown) throws {
+        s.map.pick(stop: try #require(s.c.campus.stop(code)))
+        s.c.cover.card = CGRect(x: 16, y: 200, width: 320, height: 172)
+        s.c.apply()
+    }
+
+    private func settled(_ view: MLNMapView) async throws -> (lat: Double, lon: Double, zoom: Double) {
+        try await Task.sleep(for: .milliseconds(600))
+        return (view.centerCoordinate.latitude, view.centerCoordinate.longitude, view.zoomLevel)
+    }
+
+    private func same(_ a: (lat: Double, lon: Double, zoom: Double), _ b: (lat: Double, lon: Double, zoom: Double)) -> Bool {
+        abs(a.lat - b.lat) < 0.0005 && abs(a.lon - b.lon) < 0.0005 && abs(a.zoom - b.zoom) < 0.05
+    }
+
+    @Test func anOpenStopKeepsTheMapWhenTheRiderIsFound() async throws {
+        try await shown { s in
+            s.c.still = true
+            try pick("W", s)
+            let onStop = try await settled(s.view)
+            s.map.me = .init(lat: 1.3049, lon: 103.7849)
+            s.c.apply()
+            #expect(same(try await settled(s.view), onStop))
+        }
+    }
+
+    @Test(arguments: [0, 100, 600]) func aMapOpenedAgainShowsTheStopJustAskedFor(afterMs: Int) async throws {
+        try await shown { s in
+            try pick("W", s)
+            let onStop = try await settled(s.view)
+            try pick("E", s)
+            _ = try await settled(s.view)
+            try pick("W", s)
+            try await Task.sleep(for: .milliseconds(afterMs))
+            let view = try await reopened(s)
+            #expect(same(try await settled(view), onStop), "\(view.centerCoordinate) \(view.zoomLevel)")
+        }
+    }
+
+    @Test func aStopAskedForWhileTheMapIsClosedShowsWhenItOpens() async throws {
+        try await shown { s in
+            try pick("W", s)
+            let onStop = try await settled(s.view)
+            try pick("E", s)
+            _ = try await settled(s.view)
+            s.map.pick(stop: try #require(s.c.campus.stop("W")))
+            let view = try await reopened(s)
+            #expect(same(try await settled(view), onStop), "\(view.centerCoordinate) \(view.zoomLevel)")
+        }
+    }
+
+    @Test func aMapOpenedAgainStaysWhereTheRiderLeftIt() async throws {
+        try await shown { s in
+            try pick("W", s)
+            _ = try await settled(s.view)
+            s.map.movedByHand()
+            s.view.zoomLevel = 16
+            s.view.setCenter(.init(latitude: 1.3, longitude: 103.78), animated: false)
+            let left = try await settled(s.view)
+            let view = try await reopened(s)
+            #expect(same(try await settled(view), left))
+        }
     }
 }
