@@ -407,6 +407,8 @@ export function keepNow({ ask, place, clock, page, on }) {
       showAnswer(dest, next);
       return next.data;
     } catch (err) {
+      const held = seen.get(seenKey(dest));
+      if (account === drops && held && !(held.asked > asked)) held.data.refreshFailed = true;
       if (account === drops && isNews(dest, { asked })) card.set((c) => (c.a ? { ...c, failed: true } : c));
       throw err;
     }

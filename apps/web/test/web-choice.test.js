@@ -205,6 +205,35 @@ test('closing the list and opening it again does not unlock a choice that is unc
   assert.equal(isLocked(), true);
 });
 
+const goesTo = (i) => tap(document.querySelectorAll('.app-chips button')[i]);
+const reopened = async () => {
+  await tap(opener());
+  assert.equal(rows().length, LIST.rows.length);
+};
+
+for (const when of ['before', 'after'])
+  test(`a list closed while unconfirmed stays locked after a visit to another place, when the check failed ${when} leaving`, async () => {
+    const app = await comparing();
+    await tap(rowFor(A));
+    await steps(app)[0].fails();
+    const back = app.next().at(-1);
+    if (when === 'before') await back.fails();
+    await goesTo(1);
+    if (when === 'after') await back.fails();
+    await goesTo(0);
+    await reopened();
+    assert.equal(isLocked(), true);
+    await tap(opener());
+    await reopened();
+    assert.match(saved(), /^Saved times/);
+    assert.equal(isLocked(), true);
+    await tap(rowFor(A));
+    assert.equal(steps(app).length, 1, 'nothing is chosen from times that are not fresh');
+    await app.next().at(-1).answer(CARD);
+    assert.equal(saved(), null);
+    assert.equal(isLocked(), false);
+  });
+
 test('a card asked for before the choice was lost does not settle it', async () => {
   const app = await comparing();
   await tap(rowFor(A));

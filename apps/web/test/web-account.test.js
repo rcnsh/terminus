@@ -232,6 +232,24 @@ test('the account page takes no kept card for a read-back, nor opens the choice 
   assert.equal(page.isLocked(), false);
 });
 
+test('closing the list on the account page does not unlock a choice that is unconfirmed', async (t) => {
+  for (const fails of [(x) => x.fails(), (x) => x.answer(GOLDEN, 200, KEPT)]) {
+    const page = await comparing(t);
+    await page.tap();
+    calls.pressed.at(-1).fails();
+    await settle();
+    fails(calls.next.at(-1));
+    await settle();
+    assert.match(page.note(), /^Not confirmed yet/);
+    for (let i = 0; i < 2; i++) {
+      page.box.querySelector('.compare button').click();
+      await settle();
+    }
+    assert.match(page.saved(), /^Saved times/);
+    assert.ok(page.isLocked());
+  }
+});
+
 test('the account page judges a lost choice by a newer card, not by a read-back that lands after it', async (t) => {
   for (const [card, said] of [
     [CHOSEN, null],
