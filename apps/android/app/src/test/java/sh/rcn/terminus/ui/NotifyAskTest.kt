@@ -254,7 +254,25 @@ class NotifyAskTest {
         }
 
     @Test
-    fun theOfferOfSettingsGoesWithItsPageAndTurnsNothingOnLater() =
+    fun theOfferOfSettingsGoesWhenItsPageIsLeftAndTheCountStartsAgain() =
+        page(FakePrompt(35)) {
+            repeat(2) {
+                notify.turn(leave)
+                prompt.closedWithBack()
+            }
+            assertTrue(notify.offersSettings)
+            leaveAndReturn()
+            assertFalse("another page since", notify.offersSettings)
+            notify.turn(leave)
+            prompt.closedWithBack()
+            assertFalse("once on this visit", notify.offersSettings)
+            notify.turn(leave)
+            prompt.closedWithBack()
+            assertTrue(notify.offersSettings)
+        }
+
+    @Test
+    fun allowingWithoutTheOfferedButtonTurnsNothingOn() =
         page(FakePrompt(35)) {
             repeat(2) {
                 notify.turn(leave)
@@ -300,7 +318,12 @@ class NotifyAskTest {
                         account,
                         status = { phone },
                         open = { opened += it },
-                        permission = { onAnswered -> prompt.ask.also { prompt.onAnswered = onAnswered } },
+                        permission = { onAnswered ->
+                            rememberPermissionAsk(prompt).also {
+                                prompt.ask = it
+                                prompt.onAnswered = onAnswered
+                            }
+                        },
                         onTurnOn = { turnedOn += it },
                     )
             }

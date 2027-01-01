@@ -112,14 +112,20 @@ internal fun rememberPermissionAsk(
 ): PermissionAsk {
     val ctx = LocalContext.current
     val allowed by rememberUpdatedState(isAllowed)
-    val dialog = rememberSaveable(stateSaver = PermissionDialog.Saver) { mutableStateOf(PermissionDialog()) }
     lateinit var prompt: PermissionAsk
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             prompt.answered()
             onAnswered()
         }
-    prompt = remember(ctx, dialog) { PermissionAsk(AndroidPrompt(ctx, permissions, blockedKey, { allowed() }, launcher), dialog) }
+    prompt = rememberPermissionAsk(remember(ctx) { AndroidPrompt(ctx, permissions, blockedKey, { allowed() }, launcher) })
+    return prompt
+}
+
+@Composable
+internal fun rememberPermissionAsk(host: PromptHost): PermissionAsk {
+    val dialog = rememberSaveable(stateSaver = PermissionDialog.Saver) { mutableStateOf(PermissionDialog()) }
+    val prompt = remember(host, dialog) { PermissionAsk(host, dialog) }
     LifecycleResumeEffect(prompt) { onPauseOrDispose { prompt.paused() } }
     return prompt
 }

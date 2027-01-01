@@ -5,7 +5,7 @@ internal class FakePrompt(override val sdk: Int, var wontShow: Boolean = false, 
     var onAnswered: () -> Unit = {}
     var launched = 0
     var refusals = 0
-    val ask = PermissionAsk(this)
+    var ask = PermissionAsk(this)
 
     override fun allowed() = granted
 

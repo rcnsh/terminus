@@ -296,7 +296,10 @@ class WiringTest {
 
     @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
-        val prompt = source("ui/PermissionAsk").substringAfter("\ninternal fun rememberPermissionAsk(").substringBefore("\n}\n")
+        val prompt =
+            source("ui/PermissionAsk")
+                .substringAfter("\ninternal fun rememberPermissionAsk(")
+                .substringBefore("\nprivate class AndroidPrompt(")
         assertTrue(prompt, "            prompt.answered()\n            onAnswered()\n" in prompt)
         assertTrue(prompt, "onPauseOrDispose { prompt.paused() }" in prompt)
         assertTrue("override val sdk = Build.VERSION.SDK_INT\n" in source("ui/PermissionAsk"))
