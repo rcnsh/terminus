@@ -105,20 +105,16 @@ private struct SetupWeek: View {
                         Text(setupDay(day))
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(Color.muted)
-                            .frame(width: 52, alignment: .leading)
+                            .fixedSize()
+                            .frame(minWidth: 52, alignment: .leading)
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(list) { entry in
                                 let c = entry.trip
-                                HStack(spacing: 8) {
-                                    Text(setupClock(c.arriveByMin))
-                                        .font(.footnote)
-                                        .monospacedDigit()
-                                        .foregroundStyle(Color.muted)
-                                        .frame(width: 64, alignment: .leading)
-                                    SetupClassName(
-                                        label: c.label, venue: c.label.contains(c.venue) ? "" : c.venue,
-                                        stop: campus?.stopName(c.to) ?? c.to)
-                                }
+                                SetupClassName(
+                                    time: setupClock(c.arriveByMin), label: c.label,
+                                    venue: c.label.contains(c.venue) ? "" : c.venue,
+                                    stop: campus?.stopName(c.to) ?? c.to
+                                )
                                 .accessibilityElement(children: .combine)
                             }
                         }
@@ -136,6 +132,7 @@ private struct SetupWeek: View {
 }
 
 struct SetupClassName: View {
+    let time: String
     let label: String
     let venue: String
     let stop: String
@@ -143,16 +140,35 @@ struct SetupClassName: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
+                clock
                 words.lineLimit(1)
                 Spacer(minLength: 4)
                 SetupStopChip(name: stop)
             }
+            HStack(spacing: 8) {
+                clock
+                VStack(alignment: .leading, spacing: 4) {
+                    words.lineLimit(1)
+                    SetupStopChip(name: stop)
+                }
+                Spacer(minLength: 0)
+            }
             VStack(alignment: .leading, spacing: 4) {
+                clock
                 words.fixedSize(horizontal: false, vertical: true)
                 SetupStopChip(name: stop)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var clock: some View {
+        Text(time)
+            .font(.footnote)
+            .monospacedDigit()
+            .foregroundStyle(Color.muted)
+            .fixedSize()
+            .frame(minWidth: 64, alignment: .leading)
     }
 
     private var words: some View {

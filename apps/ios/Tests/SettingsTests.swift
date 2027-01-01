@@ -547,8 +547,19 @@ final class SettingsRowTests: XCTestCase {
         let alone = SettingsDeviceName(name: "iPhone 18 Pro", tag: nil)
         XCTAssertEqual(height(tagged, .large), height(alone, .large))
         XCTAssertGreaterThan(height(tagged, .accessibility5), height(alone, .accessibility5))
-        let lesson = SetupClassName(label: "GEA1000 @ UTown", venue: "", stop: "UTown")
+        let lesson = SetupClassName(time: "10:00", label: "GEA1000 @ UTown", venue: "", stop: "UTown")
         XCTAssertLessThan(height(lesson, .large), 30)
         XCTAssertGreaterThan(height(lesson, width: 200, .accessibility5), height(lesson, width: 2_000, .accessibility5) * 2)
+    }
+
+    @MainActor func testTheHoursStackRatherThanPushThePageWiderThanTheScreen() {
+        let hours = SettingsHours(start: 0, end: 1_439, onStart: { _ in }, onEnd: { _ in })
+        func width(_ type: DynamicTypeSize) -> CGFloat {
+            UIHostingController(rootView: hours.environment(\.dynamicTypeSize, type))
+                .sizeThatFits(in: CGSize(width: 300, height: 4_000)).width
+        }
+        XCTAssertLessThan(height(hours, .large), 60)
+        XCTAssertGreaterThan(height(hours, .accessibility5), 150)
+        XCTAssertLessThanOrEqual(width(.accessibility5), 300)
     }
 }
