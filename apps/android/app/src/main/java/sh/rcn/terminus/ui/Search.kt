@@ -42,7 +42,7 @@ internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, edi
     var to by rememberSaveable { mutableStateOf("") }
     var from by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    BackHandler(enabled = open && LocalTabCurrent.current) { onEdit(edit.back()) }
+    BackHandler(enabled = open && LocalTabInUse.current) { onEdit(edit.back()) }
     val keys = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     var closed by remember { mutableStateOf(false) }

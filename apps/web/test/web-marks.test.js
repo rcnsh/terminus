@@ -378,7 +378,7 @@ test('back on Now with no card yet, another place chosen is no longer the wait f
   const { D, answers } = await openApp({ hash: '#nearby', added: [{ to: 'UTOWN', label: 'UTown stop' }] });
   location.hash = '#now';
   dispatchEvent(new Event('hashchange'));
-  await pass(90);
+  await pass(120);
   assert.equal(document.getElementById('tab-now').hidden, false);
   buttonSaying('UTown stop').click();
   await settle(20);
@@ -396,7 +396,7 @@ test('a better location found during the launch asks again, and that is still th
     getCurrentPosition: (ok, fail, { timeout }) => (timeout > 100 ? (found = ok) : setTimeout(fail, timeout, { code: 3 })),
   };
   const { D, answers } = await openApp({ carried: 'onboarding_first_card' });
-  await pass(100);
+  await pass(120);
   await settle(20);
   assert.equal(answers.length, 1, 'asked with no location at once');
   found(at(1.29));
@@ -420,7 +420,7 @@ for (const [state, kept] of [
     await drawn();
     location.hash = '#nearby';
     dispatchEvent(new Event('hashchange'));
-    await pass(110);
+    await pass(140);
     await settle(20);
     await drawn();
     located = null;

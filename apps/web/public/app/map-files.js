@@ -1,3 +1,6 @@
+import { t } from '/account/dom.js';
+import { html, store, useEffect, useState, useStore } from '/assets/ui.js';
+
 export const MAPLIBRE = '/vendor/maplibre-gl%406.11.2/';
 export const PMTILES = '/vendor/pmtiles%404.5.0/pmtiles.mjs';
 
@@ -6,6 +9,60 @@ const TILES_CHECK_MS = 7 * 86_400_000;
 
 export const isDark = () => window.theme?.dark() ?? window.matchMedia('(prefers-color-scheme: dark)').matches;
 export const styleUrl = () => `/map/style.json?theme=${isDark() ? 'dark' : 'light'}&lang=${window.i18n?.lang === 'zh' ? 'zh' : 'en'}`;
+
+const GIVE_UP_MS = 15_000;
+
+export const hasLines = store(false);
+export const isDrawn = store(false);
+export const hasFailed = store(false);
+
+export const drawnOrFailed = () =>
+  new Promise((done) => {
+    const check = () => {
+      if (!isDrawn.get() && !hasFailed.get()) return;
+      for (const end of ends) end();
+      done();
+    };
+    const ends = [isDrawn, hasFailed].map((x) => x.subscribe(check));
+    check();
+  });
+
+let had = null;
+let refused = null;
+
+export function noteFocus() {
+  had = document.activeElement;
+  refused = null;
+}
+
+export function focusOnceShown(el) {
+  el.focus({ preventScroll: true });
+  refused = el.closest('[inert]') && el;
+}
+
+export function giveFocus() {
+  const now = document.activeElement;
+  if (refused?.isConnected && (now === had || now === document.body)) refused.focus({ preventScroll: true });
+  refused = null;
+}
+
+export function MapWait({ visible }) {
+  const isWhole = useStore(isDrawn);
+  const isFailed = useStore(hasFailed);
+  return !isWhole && !isFailed && html`<${Waiting} visible=${visible} />`;
+}
+
+function Waiting({ visible }) {
+  const isUsable = useStore(hasLines);
+  const [isLate, setLate] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    const giveUp = setTimeout(() => setLate(true), GIVE_UP_MS);
+    return () => clearTimeout(giveUp);
+  }, [visible]);
+  if (isLate && isUsable) return null;
+  return html`<p class="map-wait hint" role="status">${isLate ? t('The map needs a connection the first time.') : t('Loading…')}</p>`;
+}
 
 let hinted = false;
 

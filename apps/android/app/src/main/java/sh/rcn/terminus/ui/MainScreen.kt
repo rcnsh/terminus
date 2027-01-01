@@ -303,8 +303,8 @@ internal fun MainScreen(
 
                             if (notices == Notices.AboveChips) noticeCards(Modifier.skyWords(1).padding(bottom = 12.dp))
 
-                            val currentTab = LocalTabCurrent.current
-                            LaunchedEffect(currentTab) { if (!currentTab) edit = edit.closed() }
+                            val inFront = LocalTabInFront.current
+                            LaunchedEffect(inFront) { if (!inFront) edit = edit.closed() }
                             val select = { target: Target ->
                                 edit = edit.closed()
                                 vm.select(target)

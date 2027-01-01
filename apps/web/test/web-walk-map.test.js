@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import LOST from '../../../fixtures/answers/walk-no-position.json' with { type: 'json' };
 import { $, drawn, openApp, setNow } from './_app.mjs';
+import { pass } from './_clock.mjs';
 
 const FAKE_MAP = `export class Map {
   constructor({ container }) { this.getContainer = () => container; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; }
@@ -76,4 +77,63 @@ test('a stop closed on the map stays closed on coming back to it', async () => {
   assert.equal($('#tab-map').hidden, false);
   assert.equal($('.map-sheet:not(.leaving)'), null);
   assert.deepEqual(boardsAsked(app), ['RAFFLES']);
+});
+
+function refuseFocusOutOfUse(t) {
+  const { focus } = HTMLElement.prototype;
+  t.after(() => (HTMLElement.prototype.focus = focus));
+  HTMLElement.prototype.focus = function (...given) {
+    if (!this.closest('[inert], [hidden]')) Reflect.apply(focus, this, given);
+  };
+}
+
+async function linkedWhileMapWaits(t, beforeSheet = () => {}) {
+  const app = await openApp({ hash: '#now' });
+  refuseFocusOutOfUse(t);
+  await drawn();
+  await app.go('map/stop/RAFFLES');
+  assert.equal($('.map-sheet'), null);
+  beforeSheet();
+  await answerCampus(app);
+  const title = $('.map-sheet h2');
+  assert.equal(title.textContent, 'Raffles Hall');
+  assert.deepEqual([$('#tab-now').hidden, $('#tab-map').inert], [false, true]);
+  assert.notEqual(document.activeElement, title);
+  return { app, title };
+}
+
+test('a linked stop has focus once the map it waited for is shown', async (t) => {
+  const { title } = await linkedWhileMapWaits(t);
+  await pass(600);
+  assert.deepEqual([$('#tab-now').hidden, $('#tab-map').inert], [true, false]);
+  assert.equal(document.activeElement, title);
+});
+
+test('a linked stop leaves focus where it was moved to while the map was waited for', async (t) => {
+  const settings = () => $('.tabbar a[data-tab="settings"]');
+  const move = () => settings().focus();
+  for (const [beforeSheet, afterSheet] of [
+    [move, () => {}],
+    [() => {}, move],
+  ]) {
+    await linkedWhileMapWaits(t, beforeSheet);
+    afterSheet();
+    await pass(600);
+    assert.equal($('#tab-map').inert, false);
+    assert.equal(document.activeElement, settings());
+  }
+});
+
+test('a linked stop does not take focus on a later visit after another tab was opened', async (t) => {
+  for (const wait of [0, 120]) {
+    const { app, title } = await linkedWhileMapWaits(t);
+    location.hash = '#buses';
+    dispatchEvent(new Event('hashchange'));
+    await pass(wait);
+    await app.go('map');
+    await pass(600);
+    assert.equal($('#tab-map').inert, false);
+    assert.ok(title.isConnected);
+    assert.notEqual(document.activeElement, title);
+  }
 });

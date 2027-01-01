@@ -12,16 +12,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -72,6 +64,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -679,10 +673,10 @@ private fun Tabs(
             ) {
                 BackHandler(enabled = previousTab != null, onBack = onBack)
                 val saved = rememberSaveableStateHolder()
-                AnimatedContent(targetState = tab, transitionSpec = { fadeThrough() }, label = "tab") { t ->
-                    val visible = fadedIn(FADE_DELAY_MS)
+                val picture = keptMapPicture<ImageBitmap>(acct.generation, isSystemInDarkTheme(), LocalConfiguration.current.locales)
+                TabLayered(tab, still = animationsOff()) { t ->
                     saved.SaveableStateProvider(t.name) {
-                        CompositionLocalProvider(LocalFadedIn provides visible, LocalTabCurrent provides (t == tab)) {
+                        CompositionLocalProvider(LocalMapPicture provides picture) {
                             if (t != Tab.Settings) LaunchedEffect(acct.profile == null) { if (acct.profile == null) account.refresh() }
                             when (t) {
                                 Tab.Map ->
@@ -772,13 +766,6 @@ private fun Tabs(
         }
     }
 }
-
-private const val FADE_DELAY_MS = 90
-
-private fun fadeThrough(): ContentTransform =
-    (fadeIn(tween(210, delayMillis = FADE_DELAY_MS, easing = LinearOutSlowInEasing)) +
-            scaleIn(tween(210, delayMillis = FADE_DELAY_MS, easing = LinearOutSlowInEasing), initialScale = 0.92f))
-        .togetherWith(fadeOut(tween(90, easing = FastOutLinearInEasing)))
 
 private fun recreateOn12(ctx: Context) {
     if (android.os.Build.VERSION.SDK_INT < 33) (ctx as? android.app.Activity)?.recreate()

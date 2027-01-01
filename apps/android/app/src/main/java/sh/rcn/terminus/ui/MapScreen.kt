@@ -108,6 +108,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -128,6 +129,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -177,6 +179,7 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
@@ -245,7 +248,6 @@ import sh.rcn.terminus.Lang
 import sh.rcn.terminus.LiveBus
 import sh.rcn.terminus.Locator
 import sh.rcn.terminus.MapCamera
-import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.MapStop
 import sh.rcn.terminus.Marked
@@ -436,7 +438,12 @@ internal fun MapScreen(
     val ui by map.state.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val (dark, zh) = mapLook()
-    LaunchedEffect(dark, zh) { map.open(dark, zh) }
+    val drawn = LocalTabDrawn.current
+    LaunchedEffect(dark, zh) {
+        map.open(dark, zh)
+        map.state.first { it.failed }
+        drawn()
+    }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(ui.selected) {
@@ -449,7 +456,7 @@ internal fun MapScreen(
         lifecycle.every(15_000) { map.refreshBoard() }
     }
     LaunchedEffect(Unit) { lifecycle.every(20_000) { map.locate() } }
-    BackHandler(enabled = ui.sheet != null && LocalTabCurrent.current) { map.back() }
+    SheetBack(ui.sheet, map::back)
     MapLayout(
         ui,
         dark,
@@ -481,6 +488,9 @@ internal fun GivingWay(cover: MapCover, ui: MapUi, within: () -> LayoutCoordinat
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
     )
+
+@Composable
+internal fun SheetBack(sheet: MapSheet?, back: () -> Unit) = BackHandler(enabled = sheet != null && LocalTabInUse.current, onBack = back)
 
 private suspend fun Lifecycle.every(ms: Long, block: suspend () -> Unit) =
     repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -849,6 +859,9 @@ private fun CampusMapView(
 
     MapDrawn(state)
     BusesDrawn(state, ui.buses)
+    val frames = remember(state) { state.frames() }
+    val hasDrawn = frames.hasDrawn(state, style)
+    val picture = pictureWhileDrawing(state, frames, ui, cover)
 
     val latest by rememberUpdatedState(ui)
     var framed by rememberSaveable { mutableStateOf(false) }
@@ -904,6 +917,8 @@ private fun CampusMapView(
         interactions =
             MapInteractions {
                 camera {
+                    pan { enabled = picture == null }
+                    zoom { enabled = picture == null }
                     rotate { enabled = false }
                     pitch { enabled = false }
                 }
@@ -917,6 +932,8 @@ private fun CampusMapView(
                 }
             },
         overlay = {
+            if (picture != null) PictureOverMap(picture)
+            else if (!hasDrawn) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             val covered = with(density) { PaddingValues(start = cover.beside.toDp(), bottom = cover.inset.toDp()) }
             BoxWithConstraints(
                 Modifier.fillMaxSize()
@@ -962,29 +979,46 @@ private fun CampusMapView(
     )
 }
 
-private const val BACKGROUND_DRAWS = 1L
-
 @Composable
 private fun MapDrawn(state: MapState) {
     val view = LocalView.current
     val visible = LocalFadedIn.current
     LaunchedEffect(state) {
         var shown = false
-        state.events
+        state
+            .frames()
             .takeWhile { !shown || Waits.waiting(Wait.MapFrame, Wait.MapStreets) }
-            .filterIsInstance<MapEvent.FrameRendered>()
-            .mapNotNull { it.stats }
             .collect { frame ->
-                if (state.style.loadState != StyleLoadState.Ready || frame.drawCallCount <= BACKGROUND_DRAWS) return@collect
+                if (!frame.shows) return@collect
                 snapshotFlow { visible.value }.first { it }
                 view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapFrame))))
-                val whole = frame.mode == RenderStats.Mode.Full
-                if (whole && hasStreets(state.style.baseStyle)) {
+                if (frame.showsStreets) {
                     shown = true
                     view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapStreets))))
                 }
             }
     }
+}
+
+private fun MapState.frames(): Flow<MapFrame> =
+    events
+        .filterIsInstance<MapEvent.FrameRendered>()
+        .mapNotNull { it.stats }
+        .map {
+            val base = (style.baseStyle as? BaseStyle.Json)?.json.takeIf { style.loadState == StyleLoadState.Ready }
+            MapFrame(base, it.drawCallCount, whole = it.mode == RenderStats.Mode.Full)
+        }
+
+@Composable
+private fun pictureWhileDrawing(state: MapState, frames: Flow<MapFrame>, ui: MapUi, cover: MapCover): ImageBitmap? {
+    val view = LocalView.current
+    return LocalMapPicture.current.whileDrawing(
+        state,
+        ui.look(LocalWindowInfo.current.containerSize),
+        frames,
+        still = { cover.started && cover.moving == 0 },
+        take = { view.mapSurface() },
+    )
 }
 
 private const val BUSES_LAYER = "buses"
@@ -1018,8 +1052,6 @@ private suspend fun MapState.draws(ids: Set<String>): Boolean {
         false
     }
 }
-
-private fun hasStreets(style: BaseStyle): Boolean = style is BaseStyle.Json && MapFiles.hasStreets(style.json)
 
 private suspend fun firstView(state: MapState, campus: CampusMap, ctx: Context, cover: MapCover, movedByHand: () -> Unit) {
     val at = Locator.lastKnown(ctx) ?: return

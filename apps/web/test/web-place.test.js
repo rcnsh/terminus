@@ -153,7 +153,7 @@ test('offline, a public bus has its fare mark, and a shuttle or an answer that d
 async function poll(app, place, fix = null) {
   const before = app.next().length;
   const polled = everyHalfMinute();
-  await pass(100);
+  await pass(120);
   if (fix) await place.arrives(fix);
   else await pass(1_500);
   await polled;

@@ -10,6 +10,7 @@ import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.tooling.CompositionData
 import androidx.compose.runtime.tooling.CompositionGroup
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Board
 import sh.rcn.terminus.BoardRow
@@ -98,5 +100,16 @@ class MapWiringTest {
         assertEquals(true, drawn())
         cover.aside = 72.0 to 5.0
         assertEquals(false, drawn())
+    }
+
+    @Test
+    fun theMapUnderAKeptPictureGetsNoTouches() {
+        val picture =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ImageBitmap::class.java)) { _, method, _ ->
+                if (method.returnType == Int::class.java) 1 else null
+            } as ImageBitmap
+        val held = composed { PictureOverMap(picture) }
+        val modifiers = held.filterIsInstance<Modifier>().flatMap { it.foldIn(emptyList<Modifier.Element>()) { all, one -> all + one } }
+        assertTrue(modifiers.filterIsInstance<ModifierNodeElement<*>>().any { it.create() is TouchesTaken })
     }
 }
