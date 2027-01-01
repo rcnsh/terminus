@@ -526,6 +526,26 @@ test('a service chosen with a stop open leaves its summary, and the arrivals one
   close();
 });
 
+for (const [when, available, quality, said] of [
+  ['its live data was read', true, 'ended', 'Stopped for today'],
+  ['the feed is down', false, 'unknown', 'No live times'],
+  ['only its own feed is down', true, 'unknown', 'No live times'],
+])
+  test(`a stopped service chosen on the map, folded, when ${when}: ${said}`, async (t) => {
+    const d2 = { svc: 'D2', etaS: null, quality, running: false, stopped: 'ended', resumesAt: null, towards: ['COM 3'], later: [] };
+    const starts = { heading: 'Service starts', words: [] };
+    t.mock.property(ANSWERS, '/api/arrivals', { available, starts, board: [d2, ...BOARD.board.slice(1)] });
+    const { map, close } = await openMap();
+    t.after(close);
+    await tapStop(map);
+    for (let i = 0; i < 5; i++) await drawn();
+    unfold().click();
+    await drawn();
+    pill().click();
+    await drawn();
+    assert.equal(words(unfold()), `D2COM 3 · ${said}Show arrivals`);
+  });
+
 for (const [lang, short, offline, failed] of [
   ['en', "Couldn't update", 'Live times need a connection.', "Couldn't load the times. Trying again."],
   ['zh', '无法更新', '实时时间需要联网。', '无法加载时间，正在重试。'],

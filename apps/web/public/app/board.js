@@ -177,6 +177,7 @@ export function Starts({ starts, rows, now, alone, onPick, picked }) {
   const dayOf = (r) => words.days.find(({ until }) => !until || (r.resumesAt && Date.parse(r.resumesAt) < Date.parse(until)));
   const shown = alone || open;
   return html`
+    ${starts.note && html`<p class="st-note">${starts.note}</p>`}
     ${
       !alone &&
       html`<button type="button" class="st-more" aria-expanded=${String(open)} aria-controls=${open ? id : undefined} onClick=${() => setOpen(!open)}>

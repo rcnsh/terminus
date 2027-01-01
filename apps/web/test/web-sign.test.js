@@ -14,6 +14,7 @@ const answer = async (name, zh = '') => (await import(`../../../fixtures/answers
 const utown = (reply, over) => ({ ...reply.stops[0], ...over });
 const words = (el) => el.textContent.replaceAll('\u00a0', ' ').replace(/\s+/g, ' ').trim();
 const EVENING = await answer('nearby-evening');
+const UNREAD = await answer('nearby-evening-unread');
 const NIGHT = await answer('nearby-night');
 const DOWN = await answer('nearby-night-down');
 const clockStart = Date.now;
@@ -54,6 +55,22 @@ test('some services finished: the running ones as before, then a closed row that
   assert.deepEqual(opened, [['R2', 'UTOWN']]);
   await draw(utown(structuredClone(EVENING)));
   assert.equal(more(root).getAttribute('aria-expanded'), 'true', 'a refresh keeps it open');
+});
+
+test('live data missing for a stopped service is said above the list, closed or open', async () => {
+  at(UNREAD.asOf);
+  const root = await draw(utown(UNREAD));
+  const note = () => root.querySelector('.st-note');
+  assert.equal(words(note()), 'No live data for some services');
+  assert.equal(words(more(root)), '3 services start later');
+  assert.equal(note().nextElementSibling, more(root));
+  assert.equal(root.querySelector('.detail'), null, 'the stop itself has live data');
+  at(DOWN.asOf);
+  const down = await draw(utown(DOWN));
+  assert.equal(words(down.querySelector('.detail')), 'No live data');
+  assert.equal(down.querySelector('.st-note'), null, 'said once');
+  at(EVENING.asOf);
+  assert.equal((await draw(utown(EVENING))).querySelector('.st-note'), null);
 });
 
 test('every service finished: the list is open by itself, with no row to tap and no word of missing buses', async () => {
