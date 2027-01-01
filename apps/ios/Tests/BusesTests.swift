@@ -65,6 +65,42 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(ended[0].dest, "via UTown")
     }
 
+    func testACardFilledFromItsBoardTakesItsStartTimesAsServicesStopAndStart() throws {
+        let running = #"{"svc":"D1","etaS":60,"quality":"live","running":true,"later":[]}"#
+        let stopped =
+            #"{"svc":"D1","quality":"ended","running":false,"stopped":"ended","resumesAt":"2026-10-07T23:15:00.000Z","later":[]}"#
+        func words(_ title: String) -> String {
+            #","starts":{"heading":"Service starts","words":[{"from":"2026-10-07T15:00:00.000Z","title":"\#(title)","days":[]}]}"#
+        }
+        func card(_ row: String, _ starts: String = "") throws -> NearbyStop {
+            try JSONDecoder().decode(
+                NearbyStop.self, from: Data(#"{"stop":{"code":"UTOWN","name":"UTown"},"available":true,"board":[\#(row)]\#(starts)}"#.utf8))
+        }
+        func board(_ row: String, _ starts: String = "", isUp: Bool = true) throws -> Board {
+            try JSONDecoder().decode(
+                Board.self, from: Data(#"{"stop":{"code":"UTOWN"},"available":\#(isUp),"board":[\#(row)]\#(starts)}"#.utf8))
+        }
+
+        let closed = BusPinned.filled(try card(running), from: try board(stopped, words("1 service finished for today")), since: 60)
+        XCTAssertEqual(closed.board.map(\.running), [false])
+        XCTAssertEqual(closed.board[0].resumesAt, "2026-10-07T23:15:00.000Z")
+        XCTAssertEqual(closed.starts?.words.map(\.title), ["1 service finished for today"])
+
+        let recounted = BusPinned.filled(
+            try card(stopped, words("3 services finished for today")), from: try board(stopped, words("4 services finished for today")),
+            since: 60)
+        XCTAssertEqual(recounted.starts?.words.map(\.title), ["4 services finished for today"])
+
+        let back = BusPinned.filled(
+            try card(stopped, words("1 service starts later")), from: try board(running, isUp: false), since: 60)
+        XCTAssertEqual(back.board.map(\.running), [true])
+        XCTAssertEqual(back.board[0].etaS, 60)
+        XCTAssertNil(back.board[0].stopped)
+        XCTAssertNil(back.board[0].resumesAt)
+        XCTAssertNil(back.starts)
+        XCTAssertFalse(back.available)
+    }
+
     func testABusRunningAheadOfItsGuessIsNotShownTwice() throws {
         let card = [
             try row(

@@ -90,7 +90,7 @@ async function handleArrivals(url: URL, env: Env, ctx: ExecutionContext, nowMs: 
 
   const sa = (await collectArrivals(env, ctx, [code], nowMs, graph)).get(code)!;
   const board = markNext(boardAt(graph, idx, code, sa, nowMs, { stopped: url.searchParams.get('stopped') === '1' }));
-  const starts = startsOf(board, nowMs, sa.available !== false);
+  const starts = startsOf(board, nowMs, sa);
   return json({
     stop: { code: stop.code, name: stop.name, longName: displayName(stop, stop.code), ...oppositeOf(stop, idx.byCode) },
     board,

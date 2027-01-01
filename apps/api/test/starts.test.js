@@ -13,7 +13,7 @@ const WED = '2026-10-07';
 function shown(stop, nowMs, { graph = GRAPH, arrivals = [], available = true, ...more } = {}) {
   const sa = { code: stop, arrivals, fetchedAt: nowMs, stale: false, available, ...more };
   const board = boardAt(graph, indexGraph(graph), stop, sa, nowMs, { stopped: true });
-  const starts = startsOf(board, nowMs, sa.available !== false);
+  const starts = startsOf(board, nowMs, sa);
   const wordsAt = (ms) => starts.words.findLast(({ from }) => Date.parse(from) <= ms);
   const listAt = (ms) => {
     const { title, days } = wordsAt(ms);
@@ -173,6 +173,83 @@ test('a service whose times could not be read is not said to have finished', () 
   );
   const evening = at(WED, '20:00');
   assert.equal(shown('UTOWN', evening, { unread: ['D2'] }).listAt(evening).title, '3 services finished for today');
+});
+
+const ago = (nowMs, s) => nowMs - s * 1_000;
+const qualityOf = ({ board }, svc) => board.find((r) => r.svc === svc && !r.running)?.quality;
+const NOTE = 'No live data for some services';
+
+test('in an outage across closing time, a reply read before closing does not say the service has finished', () => {
+  for (const [time, readS] of [
+    ['23:03', 300],
+    ['23:04', 241],
+    ['23:00', 20],
+  ]) {
+    const now = at(WED, time);
+    const said = shown('UTOWN', now, { fetchedAt: ago(now, readS), stale: true, failing: true });
+    assert.deepEqual([qualityOf(said, 'D1'), qualityOf(said, 'R1')], ['unknown', 'ended'], time);
+    assert.equal(said.listAt(now).title, '5 services start later', time);
+    assert.equal(said.starts.note, NOTE, time);
+  }
+});
+
+test('a refresh that is only slow just after closing leaves the words as they were', () => {
+  const now = at(WED, '23:00') + 20_000;
+  const fresh = shown('UTOWN', now - 15_000, { fetchedAt: ago(now, 30) });
+  const slow = shown('UTOWN', now, { fetchedAt: ago(now, 30), stale: true });
+  for (const { board, starts } of [fresh, slow]) {
+    assert.ok(board.every((r) => r.quality === 'ended'));
+    assert.equal(starts.words[0].title, '5 services finished for today');
+    assert.equal(starts.note, undefined);
+  }
+});
+
+test('a slow refresh with only an old copy from before closing claims nothing, and does not say live data is missing', () => {
+  const now = at(WED, '23:01');
+  const said = shown('UTOWN', now, { fetchedAt: ago(now, 240), stale: true });
+  assert.equal(qualityOf(said, 'D1'), 'unknown');
+  assert.equal(said.listAt(now).title, '5 services start later');
+  assert.equal(said.starts.note, undefined);
+});
+
+test('a stale reply read after closing still says the service has finished', () => {
+  const now = at(WED, '23:05');
+  for (const readS of [300, 299, 60]) {
+    const said = shown('UTOWN', now, { fetchedAt: ago(now, readS), stale: true, failing: true });
+    assert.ok(said.board.every((r) => r.quality === 'ended'));
+    assert.equal(said.listAt(now).title, '5 services finished for today');
+    assert.equal(said.starts.note, undefined);
+  }
+});
+
+test('a service that closes after midnight is judged by that closing time', () => {
+  const now = at('2026-10-08', '01:03');
+  const { servingStop } = indexGraph(GRAPH_PUBLIC);
+  const [code] = [...servingStop].find(([, svcs]) => svcs.includes('33/1') && !svcs.includes('33/2'));
+  const said = (readS) => shown(code, now, { graph: GRAPH_PUBLIC, fetchedAt: ago(now, readS), stale: true, failing: true });
+  const before = said(240);
+  const after = said(120);
+  assert.deepEqual([qualityOf(before, '33'), before.starts.note], ['unknown', NOTE]);
+  assert.deepEqual([qualityOf(after, '33'), after.starts.note], ['ended', undefined]);
+  assert.ok(before.board.filter((r) => r.svc !== '33' && !r.running).every((r) => r.quality === 'ended'));
+});
+
+test('a service that does not run today has nothing left to come, whatever the age of the reply', () => {
+  const sunday = at('2026-10-11', '12:00');
+  const said = shown('UTOWN', sunday, { fetchedAt: ago(sunday, 300), stale: true, failing: true });
+  assert.equal(qualityOf(said, 'R1'), 'ended');
+  assert.equal(said.listAt(sunday).title, '3 services not running today');
+  assert.equal(said.starts.note, undefined);
+});
+
+test('with one of two feeds failing across closing time, only its services are in doubt', () => {
+  const now = at(WED, '23:03');
+  const old = { available: true, stale: true, failing: true, fetchedAt: ago(now, 240) };
+  const { board, starts } = shownAtIT(now, old, UP);
+  const doubted = board.filter((r) => r.quality === 'unknown');
+  assert.ok(doubted.length && doubted.every((r) => !r.paid));
+  assert.equal(starts.note, NOTE);
+  assert.ok(shownAtIT(now, UP, UP).board.every((r) => r.quality !== 'unknown'));
 });
 
 test('two directions of one public service that stop at different times are told apart', () => {

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { installGlobals, makeCtx, FROZEN_NOW } from './_stubs.mjs';
 import { heldInRounds } from './_waits.mjs';
 import { cachedFetch } from '../src/feeds/edgecache.ts';
+import { GateBusy } from '../src/feeds/feedgate.ts';
 
 const options = (over = {}) => ({
   ctx: makeCtx(),
@@ -186,4 +187,35 @@ test('an old answer is served while another isolate is still fetching, and the f
   assert.equal(calls, 2);
   held.open();
   await here.ctx.settle();
+});
+
+test('an old copy says the feed is failing when it failed or is paused, not when the refresh is slow or under way elsewhere', async () => {
+  const served = async (fetch, over = {}) => {
+    const cache = installGlobals(null);
+    const old = { value: 0, fetchedAt: FROZEN_NOW - 60_000 };
+    const o = options({ fetch, raceMs: 5, ...over });
+    await cache.put(o.key, new Response(JSON.stringify(old), { headers: { 'cache-control': 'max-age=300' } }));
+    const first = await cachedFetch(o);
+    const again = () => cachedFetch(o);
+    return { o, cache, first, again };
+  };
+  const fail = (err) => async () => {
+    throw err;
+  };
+
+  const down = await served(fail(new Error('feed down')));
+  assert.deepEqual([down.first.value, down.first.stale, down.first.failing], [0, true, true]);
+  await down.o.ctx.settle();
+  assert.equal((await down.again()).failing, true, 'and while it is paused');
+
+  const held = gate();
+  const slow = await served(() => held.p);
+  assert.deepEqual([slow.first.value, slow.first.stale, slow.first.failing], [0, true, undefined]);
+  held.open({ value: 1, fetchedAt: FROZEN_NOW });
+  await slow.o.ctx.settle();
+  const fresh = await slow.again();
+  assert.deepEqual([fresh.value, fresh.stale, fresh.failing], [1, false, undefined]);
+
+  const busy = await served(fail(new GateBusy('asked elsewhere')), { memoes: (err) => !(err instanceof GateBusy) });
+  assert.deepEqual([busy.first.value, busy.first.stale, busy.first.failing], [0, true, undefined]);
 });

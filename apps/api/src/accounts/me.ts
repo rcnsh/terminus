@@ -976,7 +976,7 @@ function nearbyStop<T extends object>(
   const boards = new Map<string, ServiceBoard>();
   const board = boardAt(graph, idx, stop.code, sa, nowMs, { stopped, boards });
   const via = stopVia(board);
-  const starts = startsOf(board, nowMs, sa.available !== false);
+  const starts = startsOf(board, nowMs, sa);
   return {
     stop: { code: stop.code, name: stop.name, longName: displayName(stop, stop.code) },
     ...oppositeOf(stop, idx.byCode),

@@ -56,7 +56,9 @@ export async function collectArrivals(
 
 export function mergeFeeds(code: string, nowMs: number, shuttle: StopArrivals | null, pub: StopArrivals | null): StopArrivals {
   const state = (sa: StopArrivals | null): FeedState =>
-    sa ? { fetchedAt: sa.fetchedAt, stale: sa.stale, available: sa.available } : { fetchedAt: nowMs, stale: false, available: false };
+    sa
+      ? { fetchedAt: sa.fetchedAt, stale: sa.stale, available: sa.available, ...(sa.failing && { failing: sa.failing }) }
+      : { fetchedAt: nowMs, stale: false, available: false };
   const up = [shuttle, pub].filter((sa): sa is StopArrivals => sa !== null && sa.available);
   return {
     code,

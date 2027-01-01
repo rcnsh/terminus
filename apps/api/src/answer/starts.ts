@@ -1,6 +1,8 @@
 import { sgt } from '../config.ts';
 import { m } from '../i18n.ts';
 import { sgtDate, sgtMidnight } from '../timetable/calendar.ts';
+import type { StopArrivals } from '../types.ts';
+import { feedFor } from './departures.ts';
 import type { StoppedReason } from './hours.ts';
 import type { BoardRow } from './resolve.ts';
 
@@ -39,7 +41,12 @@ function titleFor(reasons: StoppedReason[], n: number, isKnown: boolean): string
   return all('noService') ? servicesNotToday(n) : servicesNotNow(n);
 }
 
-export function startsOf(board: BoardRow[], nowMs: number, isStopAvailable: boolean): Starts | null {
+function isMissing(sa: StopArrivals, r: BoardRow): boolean {
+  const feed = feedFor(sa, r.paid === true);
+  return r.quality === 'unknown' && (feed?.available === false || feed?.failing === true || sa.unread?.includes(r.svc) === true);
+}
+
+export function startsOf(board: BoardRow[], nowMs: number, sa: StopArrivals): Starts | null {
   const stopped = board
     .filter((r) => !r.running)
     .map((r) => ({
@@ -79,6 +86,6 @@ export function startsOf(board: BoardRow[], nowMs: number, isStopAvailable: bool
         days: left.some(({ at }) => at === null) ? [...days, { label: m().startsUnknown, until: null }] : days,
       };
     });
-  const isPartlyDown = isStopAvailable && stopped.some(({ isKnown }) => !isKnown);
+  const isPartlyDown = sa.available !== false && board.some((r) => !r.running && isMissing(sa, r));
   return { heading: m().serviceStarts, ...(isPartlyDown && { note: m().someNotLive }), words };
 }

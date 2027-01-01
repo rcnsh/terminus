@@ -338,11 +338,8 @@ final class BusesModel {
 
     private func fillPinned(_ code: String, from board: Board) {
         guard let own = pinnedOwn[code] else { return }
-        var stop = own.stop
         let now = ServerClock.now
-        stop.board = BusPinned.filled(own.stop.board, from: board.rows, since: Int(now.timeIntervalSince(own.got)))
-        stop.available = board.available
-        pinned[code] = stop
+        pinned[code] = BusPinned.filled(own.stop, from: board, since: Int(now.timeIntervalSince(own.got)))
         pinnedGot[code] = now
         asked["pin:" + code] = asked[code]
         answeredAt["pin:" + code] = answeredAt[code]

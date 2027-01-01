@@ -262,6 +262,7 @@ export interface StopArrivals {
   fetchedAt: number;
   stale: boolean;
   available: boolean;
+  failing?: true;
   feeds?: { shuttle?: FeedState; public?: FeedState };
   unread?: string[];
 }
@@ -270,6 +271,7 @@ export interface FeedState {
   fetchedAt: number;
   stale: boolean;
   available: boolean;
+  failing?: true;
 }
 
 export interface ScoredOption {

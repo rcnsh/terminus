@@ -3,6 +3,7 @@ import { isBeta } from '../origin.ts';
 import { TTL } from '../config.ts';
 import { lost, noteLost } from '../besteffort.ts';
 import { edgeCache, inBackground, timed } from '../timing.ts';
+import { GateBusy } from './feedgate.ts';
 
 export interface CachedOptions<T> {
   env: Env;
@@ -89,7 +90,7 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
     stale ? cache.match(pendingKey).then((marker) => marker?.text()) : undefined,
   ]);
   if (quiet) {
-    if (stale) return stale;
+    if (stale) return { ...stale, failing: true };
     throw new Error(`upstream recently failed: ${(await quiet.text()).slice(0, 120)}`);
   }
 
@@ -161,7 +162,7 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
       if (timer) clearTimeout(timer);
     }
   } catch (err) {
-    if (stale) return stale;
+    if (stale) return err instanceof GateBusy ? stale : { ...stale, failing: true };
     throw err;
   }
 }

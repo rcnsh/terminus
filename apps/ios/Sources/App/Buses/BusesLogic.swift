@@ -61,6 +61,14 @@ enum BusPinned {
         force ? window : window.filter { askedAt($0).map { now.timeIntervalSince($0) >= gap } ?? true }
     }
 
+    static func filled(_ card: NearbyStop, from board: Board, since: Int) -> NearbyStop {
+        var stop = card
+        stop.board = filled(card.board, from: board.rows, since: since)
+        stop.available = board.available
+        stop.starts = board.starts
+        return stop
+    }
+
     static func filled(_ card: [BoardRow], from rows: [BoardRow], since: Int) -> [BoardRow] {
         var left = rows
         var match = [BoardRow?](repeating: nil, count: card.count)
