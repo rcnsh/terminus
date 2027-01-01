@@ -40,8 +40,9 @@ See [monitoring](../../docs/operations/monitoring.md).
 
 [The router](public/app/tabs.js) reads the URL fragment so Back and
 reload preserve the tab. [app.js](public/app/app.js) owns the switch.
-The fade swaps visible views halfway through. Cancel it if Back returns
-to the original tab and replace it if another tab wins. Cover both in
+The last tab stays on screen, out of use, until the next one replaces it
+in one step. A tab passed through never opens, so it requests nothing.
+The map waits for its first drawing, up to a limit. Cover these in
 [web-tab-back.test.js](test/web-tab-back.test.js).
 
 | Tab | Fragment | Entry point |

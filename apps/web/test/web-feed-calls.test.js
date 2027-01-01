@@ -28,7 +28,7 @@ async function poll(app, place, fix) {
   await answerAll(app);
   setNow(Date.now() + 30_000);
   const polled = everyHalfMinute();
-  await pass(100);
+  await pass(120);
   if (fix) await place.arrives(fixAt(fix));
   await pass(1_500);
   await polled;

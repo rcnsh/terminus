@@ -275,7 +275,7 @@ export async function openApp({
     go: async (tab) => {
       location.hash = `#${tab}`;
       dispatchEvent(new Event('hashchange'));
-      await pass(90);
+      await pass(120);
       await drawn();
     },
   };

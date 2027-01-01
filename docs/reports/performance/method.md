@@ -535,8 +535,8 @@ frame showing the content has been drawn.
   has fetched the files by itself, which a build without that never does.
 - The phone's Wi-Fi is set to count as metered, so nothing is fetched ahead
   behind another path; `map.ahead` alone has it unmetered.
-- A tab's times include the 90 ms before its fade in starts, when nothing of
-  it can be seen yet.
+- Up to 4.0.0-beta.8, a tab's times include the 90 ms before its fade in starts,
+  when nothing of it can be seen yet.
 - P8: there is no button that starts a trip; the server follows one by
   itself. The live notification isn't measured.
 - **Location.** A path has a fix at PGP, set through Android's test
