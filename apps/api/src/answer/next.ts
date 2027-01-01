@@ -741,12 +741,12 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
     if (!state.done.has(key)) continue;
     const reached = day.trips[key];
     const hasStarted = c.arriveByMin <= now;
-    if (hasStarted && now < c.arriveByMin + LATE_GRACE_MIN) {
-      const isLate = sgt(reached.at).minutes >= c.arriveByMin;
-      const isThere = isAtClass(profile, c, { lat, lon }, nowMs);
-      if (lat !== null && !(isThere && (isLate || isInRoom(c, { lat, lon })))) state.done.delete(key);
-      else if (isLate && !c.home && !state.away) held.add(key);
-      if (lat !== null && !isThere) reopened.push(key);
+    const isLate = sgt(reached.at).minutes >= c.arriveByMin;
+    if (isLate && now < c.arriveByMin + LATE_GRACE_MIN) {
+      if (lat !== null && !isAtClass(profile, c, { lat, lon }, nowMs)) {
+        state.done.delete(key);
+        reopened.push(key);
+      } else if (!c.home && !state.away) held.add(key);
       continue;
     }
     if (hasStarted || !reached.provisional || sgt(reached.at).minutes >= last) {
@@ -774,11 +774,6 @@ export function isAtClass(profile: Profile, c: TimetableClass, at: At, nowMs: nu
   if (c.home && atHome(at.lat, at.lon, profile.home?.stops ?? [])) return true;
   const { input } = tripInput(nowMs, profile, { to: c.to, label: c.label, why: 'class', from: null, trip: c }, at);
   return arrivedStop(indexGraph(input.publicBuses ? GRAPH_PUBLIC : GRAPH).byCode, input) !== undefined;
-}
-
-function isInRoom({ venue }: TimetableClass, { lat, lon }: At): boolean {
-  const room = venue ? venueAt(venue) : null;
-  return !room || (lat !== null && lon !== null && haversineM(lat, lon, room.lat, room.lon) <= WALK.atVenueM);
 }
 
 export function reachedNow(

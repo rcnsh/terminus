@@ -33,10 +33,19 @@ const CARDS = {
 };
 const LINE_OF = { arrived: TEXT, leaves: LEAVES.line };
 
-async function open() {
+const clock = { now: () => Date.now(), serverNow: () => Date.now(), later: () => () => {} };
+const page = { isShown: () => true, isWanted: () => true, isWide: () => true, isOnline: () => true, keptCard: async () => null };
+const place = { now: async () => ({ sent: null, fresh: null }), soon: async () => null };
+const startNow = (ask, more = {}) => keepNow({ ask, place, clock, page: { ...page, ...more }, on: new Proxy({}, { get: () => () => {} }) });
+
+function clear() {
   dropTimers();
   setNow(NINE);
   forgetPressed();
+}
+
+async function open() {
+  clear();
   const asked = [];
   const ask = (what) =>
     new Promise((ok, fail) => {
@@ -49,10 +58,7 @@ async function open() {
       one.fails = () => finish(fail, new TypeError('offline'));
       asked.push(one);
     });
-  const clock = { now: () => Date.now(), serverNow: () => Date.now(), later: () => () => {} };
-  const page = { isShown: () => true, isWanted: () => true, isWide: () => true, isOnline: () => true, keptCard: async () => null };
-  const place = { now: async () => ({ sent: null, fresh: null }), soon: async () => null };
-  const now = keepNow({ ask, place, clock, page, on: new Proxy({}, { get: () => () => {} }) });
+  const now = startNow(ask);
   const sent = async (act) => {
     const from = asked.length;
     act();
@@ -104,6 +110,46 @@ for (const order of played)
       assert.equal(row().arrived ?? false, wanted === 'arrived', step);
     }
   });
+
+function keptCopies(isCardLast, list = 'leaves') {
+  const asked = [stamp(), stamp()];
+  if (isCardLast) asked.reverse();
+  const landed = asked.map((at) => at + 2);
+  const copy = (data, i) => ({ data: structuredClone(data), asked: asked[i], cached: landed[i] + (i ? 0 : 1), owner: 'a' });
+  return [copy(CARDS.arrived, 0), copy(LISTS[list], 1)];
+}
+
+for (const isCardLast of [true, false])
+  for (const isOnline of [true, false])
+    test(`opened from kept copies ${isOnline ? 'before the first reply' : 'offline'}, the card asked ${isCardLast ? 'last' : 'first and landed last'}`, async () => {
+      clear();
+      const now = startNow(() => (isOnline ? new Promise(() => {}) : Promise.reject(new TypeError('offline'))), {
+        isOnline: () => isOnline,
+      });
+      now.kept(now.to.get(), ...keptCopies(isCardLast));
+      await turns(20);
+      assert.equal(now.card.get().a.card.arrivedText, TEXT);
+      const row = asShown(now.day.get()).items[0];
+      assert.deepEqual([row.line, row.arrived], [TEXT, true]);
+    });
+
+test('a refresh answered from kept copies says the same', async () => {
+  clear();
+  const [card, list] = keptCopies(false);
+  const now = startNow(async (what) => structuredClone(what === 'next' ? card : list), { isOnline: () => false });
+  await now.refresh();
+  await turns(20);
+  assert.equal(asShown(now.day.get()).items[0].line, TEXT);
+});
+
+test('a kept list asked for after the card landed keeps its own line', async () => {
+  clear();
+  const now = startNow(() => new Promise(() => {}));
+  const [card, list] = keptCopies(false);
+  now.kept(now.to.get(), card, { ...list, asked: card.cached + 1, cached: card.cached + 2 });
+  await turns(20);
+  assert.equal(asShown(now.day.get()).items[0].line, LEAVES.line);
+});
 
 const shownRow = () => $('#tab-now .today-item');
 

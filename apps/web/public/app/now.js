@@ -125,7 +125,8 @@ export function keepNow({ ask, place, clock, page, on }) {
     }
   }
 
-  const hear = (dest, { data, asked, cached }) => dest.kind === 'plan' && hearCard(data, asked, cached === null ? stamp() : asked);
+  const landedAt = ({ asked, cached }) => (cached === null ? stamp() : Math.max(asked, cached));
+  const hear = (dest, answer) => dest.kind === 'plan' && hearCard(answer.data, answer.asked, landedAt(answer));
 
   function showAnswer(dest, { data, cached, asked, owner }) {
     if (cached !== null) data.refreshFailed = true;
@@ -384,7 +385,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     drawnFor = seenKey(dest);
     if (known?.card && !fromEarlierDay(known, clock.serverNow())) {
       on.drew(copy.owner);
-      hear(dest, known, copy.asked);
+      hear(dest, copy);
       card.set({ a: known, failed: isOver });
       updated.set(isOver || isStale(known, clock.serverNow()) ? updatedAt(Date.parse(known.asOf)) : t('Updating…'));
     } else {
@@ -430,7 +431,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     pressedFrom.set(key, from);
     const asked = stamp();
     seen.set(key, { data, cached: clock.now(), asked, owner });
-    hear(dest, { data, asked });
+    hear(dest, { data, asked, cached: null });
     if (!isShown(dest)) return true;
     drawnFor = key;
     card.set({ a: data });

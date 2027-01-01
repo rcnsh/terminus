@@ -88,15 +88,12 @@ test('off the bus at UTown with a 430 m walk left, the next refresh says the wal
   assert.match(walking.row(KEY).line, /^Leave by 12:05 · walk/);
 });
 
-test('at the stop before the start, the walk to the room is still to come', async (t) => {
+test('at the stop before the start, Now moves on at the start', async (t) => {
   const r = await rider(t, { manual: [cls(720, 'UTOWN', 'AC class', 'AC-SR1B'), LAB] });
-  const room = venueAt('AC-SR1B');
   await r.see('11:58', UTOWN);
-  isHere(await r.see('12:00', UTOWN), KEY);
-  const walking = await r.see('12:01', part(UTOWN, room, 0.3));
-  isNotHere(walking, KEY);
-  assert.match(walking.next.label, /^Walk · /);
-  isHere(await r.see('12:06', room), KEY);
+  const walking = await r.see('12:01', part(UTOWN, venueAt('AC-SR1B'), 0.3));
+  assert.equal(walking.trip, '4:840:COM3');
+  assert.equal(walking.row(KEY).status, 'done');
 });
 
 test('one stray location costs one refresh, and the plan comes back with the trip', async (t) => {
@@ -111,14 +108,6 @@ test('one stray location costs one refresh, and the plan comes back with the tri
   const never = await straight.see('12:05', COM3);
   assert.deepEqual([back.next.label, back.next.detail, back.row(KEY).line], [never.next.label, never.next.detail, never.row(KEY).line]);
   isNotHere(await r.see('12:06', null, { who: r.mac }), KEY);
-});
-
-test('a stray location before the start is taken back after it', async (t) => {
-  const r = await rider(t, { manual: [cls(720, 'UTOWN', 'A'), LAB] });
-  await r.see('11:45', COM3);
-  assert.equal((await r.see('11:55', UTOWN)).next.label, "You're there");
-  isNotHere(await r.see('12:02', COM3), KEY);
-  assert.equal((await r.stored('12:02'))[KEY], undefined);
 });
 
 test('a rough location counts by the same test as the card', async (t) => {

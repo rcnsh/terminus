@@ -994,7 +994,7 @@ export function paths(): Record<string, unknown> {
                         enum: [true],
                         example: true,
                         description:
-                          'A location put you at this class, and `line` says so in place of a leave-by. It lasts until the class ends, or until a location away from it or a later arrival somewhere else. Until 15 minutes after the start, any location that is not at the class takes it back and the trip returns. Skipping the class, or changing its time or stop, clears it. Absent otherwise: an arrival is never guessed. GET /api/me/next says the same in `card.arrivedText` for the trip in `card.tripId` (`date`/`key`); when the two differ, believe the one you asked for later.',
+                          'A location put you at this class, and `line` says so in place of a leave-by. It lasts until the class ends, or until a location away from it or a later arrival somewhere else. If it was first seen after the class started, any location that is not at the class takes it back until 15 minutes in, and the trip returns. One from before the start never brings the trip back once the class has started. Skipping the class, or changing its time or stop, clears it. Absent otherwise: an arrival is never guessed. GET /api/me/next says the same in `card.arrivedText` for the trip in `card.tripId` (`date`/`key`); when the two differ, believe the one you asked for later, except that `arrivedText` also outranks a row you asked for before it reached you.',
                       },
                       timing: {
                         oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],

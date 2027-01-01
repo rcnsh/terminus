@@ -27,8 +27,10 @@ export const quiet = (t) => {
   return said;
 };
 
-export async function tripWorld({ profile = PROFILE, extra = {}, fcm = null } = {}) {
-  const feed = makeFetch({ byStop: Object.fromEntries(['PGP', 'PGPR', 'UTOWN', 'COM3', 'KR-MRT', 'CLB'].map((s) => [s, BUSES])), fcm });
+const AT_STOPS = Object.fromEntries(['PGP', 'PGPR', 'UTOWN', 'COM3', 'KR-MRT', 'CLB'].map((s) => [s, BUSES]));
+
+export async function tripWorld({ profile = PROFILE, extra = {}, fcm = null, byStop = AT_STOPS } = {}) {
+  const feed = makeFetch({ byStop, fcm });
   installGlobals(feed);
   const env = { ...makeEnv(), DB: makeD1(), ...extra };
   env.TRIPS = makeDurableObjects(Trip, () => env);
