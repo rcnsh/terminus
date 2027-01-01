@@ -43,6 +43,10 @@ private let notOwn = [
     #expect(!Servers.menuAlways(debug: false, beta: false))
 }
 
+@Test func noTestCanReachTheRealServer() {
+    #expect(Servers.isLocal(Api.base))
+}
+
 @Test func theStableSiteDefaultsToItsOwnAddress() {
     #expect(Servers.defaultBase == "https://terminus.run")
     #expect(Servers.own == "https://terminus.run")
