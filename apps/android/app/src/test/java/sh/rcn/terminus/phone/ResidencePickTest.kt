@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.internal.Pump
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -149,12 +150,18 @@ class ResidencePickTest {
         assertNull(shown)
     }
 
-    private fun at(stop: String): Location {
+    private fun at(stop: String, accuracy: Float = 10f): Location {
         val s = campus.stop(stop)!!
         return object : Location("test") {
             override fun getLatitude() = s.lat
 
             override fun getLongitude() = s.lon
+
+            override fun hasAccuracy() = true
+
+            override fun getAccuracy() = accuracy
+
+            override fun getTime() = System.currentTimeMillis()
         }
     }
 
@@ -270,6 +277,31 @@ class ResidencePickTest {
     }
 
     @Test
+    fun aFixTooRoughToTellStopsApartSavesNoHomeAndOffersTheSearch() {
+        for (accuracy in listOf(201f, 2_000f)) phone {
+            reads(home(listOf("PGP"), null))
+            looking { pick, fix ->
+                fix.complete(at("UTOWN", accuracy))
+                Net.settle()
+                assertEquals(listOf("PGP"), vm.state.value.profile?.homeStops)
+                assertEquals(L.s(R.string.rough_location), pick.locating)
+                assertTrue(pick.stuck)
+                pick.stop(campus, "KR-MRT")
+                assertFalse("gone once a stop is chosen", pick.stuck)
+            }
+        }
+        phone {
+            reads(home(listOf("PGP"), null))
+            looking { pick, fix ->
+                fix.complete(at("UTOWN", 199f))
+                Net.settle()
+                assertEquals(listOf("UTOWN"), vm.state.value.profile?.homeStops)
+                assertFalse(pick.stuck)
+            }
+        }
+    }
+
+    @Test
     fun withNoFixTheHomeStaysAndThePickerSaysSo() = phone {
         reads(home(listOf("UTOWN"), "TEMBUSU"))
         looking { pick, fix ->
@@ -277,6 +309,7 @@ class ResidencePickTest {
             Net.settle()
             assertEquals("Tembusu College", shown)
             assertEquals(L.s(R.string.no_location), pick.locating)
+            assertTrue(pick.stuck)
         }
     }
 }

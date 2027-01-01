@@ -482,6 +482,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         notes.refused(L.s(R.string.not_saved, why))
                     }
                 },
+            keepsFailed = { store.needsSetup },
         )
 
     fun saveNoteShown(note: SaveNote) = _state.update { if (it.saveNote == note) it.copy(saveNote = null) else it }

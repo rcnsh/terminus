@@ -15,6 +15,8 @@ import org.junit.Test
 class ProfileSaverTest {
     private class Settings(scope: CoroutineScope, slowMs: Long) : ProfileServer {
         var token = "mine"
+        var inSetup = false
+        var failure: Exception = IOException("offline")
         val puts = mutableListOf<JSONObject>()
         val versions = mutableListOf<String?>()
         var gate = CompletableDeferred(Unit)
@@ -45,7 +47,10 @@ class ProfileSaverTest {
 
                 override suspend fun refused(e: Exception, by: ProfileServer) = notes.refused("no")
             }
-        val saver = ProfileSaver(scope, scope, { token }, { this }, events, holdMs = 40).also { it.adopt(shown, "\"1\"", token) }
+        val saver =
+            ProfileSaver(scope, scope, { token }, { this }, events, holdMs = 40, keepsFailed = { inSetup }).also {
+                it.adopt(shown, "\"1\"", token)
+            }
 
         fun takes(askedAt: Int) = saver.takes(token, askedAt)
 
@@ -66,7 +71,7 @@ class ProfileSaverTest {
             versions += version
             val fail = fails.removeFirstOrNull() == true
             gate.await()
-            if (fail) throw IOException("offline")
+            if (fail) throw failure
             kept = json.toString()
             return Tagged(json, "\"${puts.size + 1}\"")
         }
@@ -209,6 +214,31 @@ class ProfileSaverTest {
         assertTrue(shown.preferBus)
         assertEquals("fast", shown.walkPace)
         assertEquals("the failure stays on screen", listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+    }
+
+    @Test
+    fun aHomeChosenInSetupStaysThroughAFailedSaveAndIsSentAgain() = on {
+        inSetup = true
+        fails += true
+        tap { it.setHomeStops(listOf("KR-MRT")) }
+        rest()
+        assertEquals(listOf("KR-MRT"), shown.homeStops)
+        assertEquals(listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+        saver.flush()
+        rest()
+        assertEquals(listOf("KR-MRT"), ProfileDoc(puts[1]).homeStops)
+        assertFalse(saver.saving)
+    }
+
+    @Test
+    fun aChangeTheServerWillNeverTakeIsNotKeptInSetup() = on {
+        inSetup = true
+        failure = ApiError(400, "no")
+        fails += true
+        tap { it.setHomeStops(listOf("KR-MRT")) }
+        rest()
+        assertEquals(emptyList<String>(), shown.homeStops)
+        assertFalse(saver.saving)
     }
 
     @Test

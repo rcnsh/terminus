@@ -88,6 +88,7 @@
 "Wed" = "周三";
 "When to leave for class, and which bus to catch." = "告诉你什么时候出发去上课，该搭哪班巴士。";
 "Where do you live?" = "你住在哪里？";
+"Your location is too rough to tell which stop is nearest." = "你的位置不够精确，无法判断哪个车站最近。";
 "Your location" = "你的位置";
 "Your stops" = "你的车站";
 "Your timetable" = "你的课表";

@@ -1291,7 +1291,7 @@ test('returning to the start page keeps choices and an unsubmitted timetable lin
   await s.campus()[0].answer(CAMPUS);
   await s.pickHome();
   await s.next();
-  await saved(s.puts()[0]);
+  for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
   await typeLink(s);
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
   assert.equal(s.$('.welcome .btn.accent').textContent, 'Resume setup');
@@ -1359,11 +1359,12 @@ test('Skip saves a chosen hall with completion before leaving setup', async () =
     await s.campus()[0].answer(CAMPUS);
     await s.pickHome();
     await s.click(s.skipLink());
-    const [put] = s.puts();
+    await saved(s.puts()[0]);
+    const put = s.puts()[1];
     assert.equal(put.body.home?.residence, 'PGP');
     assert.deepEqual(put.body.seen, ['onboarding']);
     assert.equal(s.left(), null);
-    await saved(put);
+    await saved(put, 2);
     await pass(600);
     if (search) assert.equal(s.left(), '/app/');
     else assert.equal(s.heading(), null);
@@ -1391,13 +1392,13 @@ test('a different web session ignores both active and paused setup in the same t
   }
 });
 
-test('a home chosen and left without Continue is saved on the way back to the form', async () => {
+test('a home chosen and left without Continue is saved once', async () => {
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
   await s.pickHome();
-  assert.equal(s.puts().length, 0);
+  assert.equal(s.puts().length, 1);
   await atHistory(() => history.back());
   assert.ok(s.$('.welcome .btn.ghost'));
   assert.equal(s.puts().length, 1);

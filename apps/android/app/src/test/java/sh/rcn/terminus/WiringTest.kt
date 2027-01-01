@@ -150,10 +150,10 @@ class WiringTest {
     }
 
     @Test
-    fun bothHomeStopMenusLeaveTheOtherStopsToHomePick() {
+    fun bothHomeStopSearchesLeaveTheOtherStopsToHomePick() {
         for (screen in listOf("ui/Onboarding", "ui/TripsSettings")) {
             val code = source(screen)
-            assertTrue(screen, "onSelect = { code -> pick.stop(campus, code) }" in code)
+            assertTrue(screen, "HomeStopSheet(campus, stops.firstOrNull(), pick)" in code)
             assertFalse("$screen sets the stops itself", "setHomeStops(" in code)
         }
     }

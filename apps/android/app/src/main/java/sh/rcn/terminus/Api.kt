@@ -1250,7 +1250,18 @@ data class Device(
                 }
 }
 
-data class Stop(val code: String, val name: String, val lat: Double, val lon: Double, val services: List<String> = emptyList())
+data class Stop(
+    val code: String,
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    val services: List<String> = emptyList(),
+    val longName: String? = null,
+    val opposite: String? = null,
+) {
+    val fullName: String
+        get() = longName ?: name
+}
 
 data class Residence(
     val code: String,
@@ -1305,6 +1316,8 @@ data class Campus(
                                 lat,
                                 lon,
                                 x.optJSONArray("services").stringList(),
+                                x.optStringOrNull("longName")?.ifEmpty { null },
+                                x.optStringOrNull("opposite"),
                             )
                         }
                         .sortedBy { it.name },

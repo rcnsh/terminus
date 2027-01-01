@@ -90,6 +90,23 @@ private let save = "PUT /api/me/profile"
         XCTAssertEqual((sent(1)["home"] as? [String: Any])?["stops"] as? [String], ["PGP"])
     }
 
+    func testAHomeChosenInSetupStaysThroughAFailedSaveAndIsSentAgain() async {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.forget()
+        FakeServer.reply(save, .init(status: 503))
+        setup.setHomeStops(["PGP"])
+        await FakeServer.until("it failed") { setup.message != nil }
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+        FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]}}"#))
+        let before = FakeServer.asked(save).count
+        setup.next()
+        await FakeServer.until("sent again") { FakeServer.asked(save).count == before + 1 }
+        XCTAssertEqual((sent(before)["home"] as? [String: Any])?["stops"] as? [String], ["PGP"])
+        await FakeServer.until("saved") { setup.message == nil }
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+    }
+
     func testAChoiceRefusedDuringSetupDoesNotHoldUpTheMarkThatItIsDone() async {
         let setup = start()
         await FakeServer.quiet(for: 0.6)

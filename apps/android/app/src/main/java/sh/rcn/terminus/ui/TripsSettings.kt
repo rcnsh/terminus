@@ -10,7 +10,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,7 +24,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.L
-import sh.rcn.terminus.Locator
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 
@@ -66,7 +63,6 @@ private fun StepButton(sign: String, says: String, enabled: Boolean, onClick: ()
 
 @Composable
 private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewModel) {
-    val ctx = LocalContext.current
     val pick = rememberHomePick(account)
     val stops = profile.homeStops
     val residence = campus.residenceOf(profile)
@@ -99,19 +95,9 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
         )
         if (picking) {
             RowDivider()
-            ValueRow(
-                label = stringResource(R.string.your_stop),
-                options = campus.stops.map { it.code to it.name },
-                selected = stops.firstOrNull(),
-                blank = stringResource(R.string.choose_stop),
-                onSelect = { code -> pick.stop(campus, code) },
-            )
-            Column(Modifier.padding(horizontal = 4.dp)) {
-                if (Locator.hasForeground(ctx)) {
-                    TextButton(onClick = { pick.nearest(campus) }) { Text(stringResource(R.string.pick_nearest)) }
-                }
-                pick.locating?.let { Hint(it, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) }
-            }
+            HomeStopRow(campus, stops.firstOrNull(), pick)
+            NearestStop(campus, pick, Modifier.padding(horizontal = 4.dp))
+            HomeStopSheet(campus, stops.firstOrNull(), pick)
         }
         RowDivider()
         FieldRow(stringResource(R.string.walk_to_stop)) {

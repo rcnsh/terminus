@@ -666,7 +666,7 @@ private func favourites(_ n: Int) -> [[String: Any]] {
 
     @Test func aFailedEditTheAppKeepsStaysShownAndIsSentAgain() async {
         let rider = Rider(ProfileAccount(refusing: [1]))
-        rider.saver.keepsFailedEdits = { true }
+        rider.saver.keepsFailedEdits = { _ in true }
         await rider.saved { $0.walkPace = "fast" }
         #expect(rider.heard == [.failed("Broken.")] && rider.doc.walkPace == "fast" && rider.saver.saving && !rider.saver.hasLost)
         rider.saver.resume()

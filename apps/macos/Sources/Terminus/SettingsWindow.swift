@@ -440,6 +440,7 @@ struct TripsPane: View {
     let setup: SetupModel
     let app: AppModel
     @State private var offCampus = false
+    @State private var searching = false
 
     private let paces = WalkPace.all
 
@@ -467,27 +468,8 @@ struct TripsPane: View {
                 Hint(L("Your stops: %@.", r.stops.map(campus.stopName).joined(separator: ", ")))
             } else {
                 Divider()
-                LabeledContent(L("Your stop")) {
-                    Picker(
-                        L("Your stop"),
-                        selection: Binding(
-                            get: { setup.homeStops.first ?? "" },
-                            set: { setup.setFirstHomeStop($0) }
-                        )
-                    ) {
-                        Text(L("Choose a stop")).tag("")
-                        ForEach(campus.stops, id: \.code) { Text($0.name).tag($0.code) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                HStack {
-                    Button(L("Pick the stop nearest me")) {
-                        Task { await setup.pickNearestStop(campus) { await app.whereAmI() } }
-                    }
-                    .buttonStyle(.link)
-                    if let note = setup.nearestNote { Hint(note) }
-                }
+                LabeledContent(L("Your stop")) { HomeStopButton(campus: campus, setup: setup, searching: $searching) }
+                NearestStopRow(campus: campus, setup: setup, app: app, searching: $searching)
             }
             Divider()
             LabeledContent(L("Walk to your stop")) {

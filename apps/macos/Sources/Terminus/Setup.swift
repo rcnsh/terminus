@@ -52,12 +52,14 @@ final class SetupModel {
     var onSaved: @MainActor (_ isUnplacedChanged: Bool) -> Void = { _ in }
 
     private let announces: Bool
+    @ObservationIgnored private var keepsFailedEdits: Bool
     private var failureShows: Duration = .seconds(4)
     @ObservationIgnored private var standIn: String?
     @ObservationIgnored private let wire: ProfileWire
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver(wire: wire) { [weak self] in self?.accountToken() }
         s.tell = { [weak self] in self?.heard($0) }
+        s.keepsFailedEdits = { [weak self] in self?.keepsFailedEdits == true && ProfileWire.mayWorkLater($0) }
         return s
     }()
 
@@ -72,6 +74,7 @@ final class SetupModel {
         session = { app().session }
         rejected = { app().rejected($0) }
         self.announces = announces
+        keepsFailedEdits = !announces
         wire = .api
     }
 
@@ -100,6 +103,7 @@ final class SetupModel {
             self.session = session
             rejected = { _ in }
             self.announces = announces
+            keepsFailedEdits = !announces
             said = saveState
             self.failureShows = failureShows
             self.wire = wire
@@ -202,6 +206,7 @@ final class SetupModel {
     var limits: ProfileDoc.Limits { doc.limits }
 
     private(set) var nearestNote: String?
+    private(set) var nearestIsStuck = false
     @ObservationIgnored private var lookups = 0
     @ObservationIgnored private var lookingForStop = false
 
@@ -209,10 +214,13 @@ final class SetupModel {
         lookups += 1
         lookingForStop = false
         nearestNote = nil
+        nearestIsStuck = false
     }
 
     func leftHome() {
-        if !lookingForStop { nearestNote = nil }
+        guard !lookingForStop else { return }
+        nearestNote = nil
+        nearestIsStuck = false
     }
 
     func setHomeStops(_ stops: [String]) {
@@ -235,6 +243,12 @@ final class SetupModel {
         lookingForStop = false
         guard let loc, let near = campus.nearest(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude) else {
             nearestNote = L("Couldn't get this Mac's location. Choose your stop instead.")
+            nearestIsStuck = true
+            return
+        }
+        guard !Here(loc).rough else {
+            nearestNote = L("Your location is too rough to tell which stop is nearest.")
+            nearestIsStuck = true
             return
         }
         setFirstHomeStop(near.code)
@@ -360,7 +374,10 @@ final class SetupModel {
         }
     }
 
-    func sendNow() { saver.sendNow() }
+    func sendNow() {
+        saver.sendNow()
+        saver.resume()
+    }
 
     func flush() async { await saver.flush() }
 
@@ -470,6 +487,7 @@ final class SetupModel {
 
     func finish(with app: AppModel) async {
         let mine = session()
+        keepsFailedEdits = false
         sendNow()
         var notSaved = saveState?.failure
         if saving {
@@ -812,6 +830,7 @@ struct HomeStep: View {
     let setup: SetupModel
     let app: AppModel
     @State private var offCampus = false
+    @State private var searching = false
 
     var body: some View {
         StepTitle(
@@ -825,21 +844,8 @@ struct HomeStep: View {
                         "Stops for %@: %@. terminus won't direct you home when you're already there.", r.name,
                         r.stops.map(campus.stopName).joined(separator: ", ")))
             } else {
-                Picker(
-                    L("Home stop"),
-                    selection: Binding(
-                        get: { setup.homeStops.first ?? "" },
-                        set: { setup.setFirstHomeStop($0) }
-                    )
-                ) {
-                    Text(L("Choose a stop")).tag("")
-                    ForEach(campus.stops, id: \.code) { Text($0.name).tag($0.code) }
-                }
-                Button(L("Pick the stop nearest me")) {
-                    Task { await setup.pickNearestStop(campus) { await app.whereAmI() } }
-                }
-                .buttonStyle(.link)
-                if let note = setup.nearestNote { Hint(note) }
+                LabeledContent(L("Home stop")) { HomeStopButton(campus: campus, setup: setup, searching: $searching) }
+                NearestStopRow(campus: campus, setup: setup, app: app, searching: $searching)
             }
             Stepper(
                 L("Walk from home to your stop: %@ min", "\(setup.homeWalkMin)"),

@@ -41,6 +41,16 @@ async function open(home, { part, campus = CAMPUS }) {
   await drawn();
   const $ = (s) => document.querySelector(s);
   const choose = async (select, value) => {
+    if (select.classList.contains('home-stop-field')) {
+      select.click();
+      await drawn();
+      const name = CAMPUS.stops.find((x) => x.code === value)?.longName.replace(/^Opp /, 'Opposite ');
+      const rows = [...document.querySelectorAll('.home-stops [role="option"]')];
+      const row = value ? rows.find((el) => el.querySelector('strong').textContent === name) : $('.home-stops-scroll .link-btn');
+      (row ?? $('.home-stops-x')).click();
+      await drawn();
+      return;
+    }
     select.value = value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     await drawn();
@@ -131,7 +141,7 @@ test('Settings: a stop chosen by hand saves no residence', async () => {
   await s.choose(s.$('#home-1'), 'KR-MRT');
   assert.deepEqual(s.puts[0].body.home, { stops: ['KR-MRT'], residence: null });
   await s.answered();
-  assert.deepEqual([shown(s), s.$('#home-1').value, s.home()], ['', 'KR-MRT', { stops: ['KR-MRT'], residence: null }]);
+  assert.deepEqual([shown(s), s.$('#home-1').dataset.stop, s.home()], ['', 'KR-MRT', { stops: ['KR-MRT'], residence: null }]);
 });
 
 test('Settings: after Off campus, a residence picked shows, the one left and one that shares its stops alike', async () => {
@@ -223,7 +233,7 @@ test('Settings: a stop chosen by hand that is a residence’s own shows as that 
 
 test('Settings: a residence the campus list no longer has shows as none', async () => {
   const s = await settings({ stops: ['UTOWN'], residence: 'GONE-HALL' });
-  assert.deepEqual([shown(s), s.$('#home-1').value], ['', 'UTOWN']);
+  assert.deepEqual([shown(s), s.$('#home-1').dataset.stop], ['', 'UTOWN']);
 });
 
 test('setup saves the residence picked with its stops, and shows it on coming back', async () => {
@@ -290,8 +300,10 @@ test('setup: Off campus after a residence no longer says the residence’s stops
   await fromTile.click(fromTile.tile('UTown Residence'));
   assert.match(said(), /^Stops for UTown Residence added\./);
   await fromTile.click(fromTile.tile('Off campus'));
-  assert.deepEqual([fromTile.chosen(), said(), fromTile.$('#ob-stop').value], [['Off campus'], '', 'UTOWN']);
+  assert.deepEqual([fromTile.chosen(), said(), fromTile.$('#ob-stop').dataset.stop], [['Off campus'], '', 'UTOWN']);
+  await fromTile.answered();
   await fromTile.next();
+  await fromTile.answered();
   assert.deepEqual(fromTile.puts.at(-1).body.home, { stops: ['UTOWN'], residence: null });
 
   const fromAll = await setup(null);
@@ -335,8 +347,19 @@ test('setup: leaving a residence takes all its stops, and a second stop set by h
     if (from.residence) await s.click(s.tile('Off campus'));
     if (picked !== null) await s.choose(s.$('#ob-stop'), picked);
     await s.next();
+    await s.answered();
     assert.deepEqual(s.puts.at(-1).body.home, saved, `${from.stops} then ${picked}`);
   }
+});
+
+test('setup: a home is saved as it is chosen, so closing the page before Continue keeps it', async () => {
+  const s = await setup(null);
+  await s.click(s.tile('Off campus'));
+  await s.choose(s.$('#ob-stop'), 'KR-MRT-OPP');
+  await s.answered();
+  assert.deepEqual(s.puts.at(-1).body.home, { stops: ['KR-MRT-OPP'], residence: null });
+  const again = await setup(s.home());
+  assert.deepEqual([again.chosen(), again.$('#ob-stop').dataset.stop], [['Off campus'], 'KR-MRT-OPP']);
 });
 
 test('setup: a home set on another device while no stop was picked here stays', async () => {

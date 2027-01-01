@@ -32,14 +32,14 @@ export function score(d, query) {
   return -1;
 }
 
-export function rank(dests, query) {
+export function rank(dests, query, max = MAX) {
   const q = query.trim();
   return dests
     .filter((d) => d.kind !== 'room' || q.length >= 2)
     .map((d) => ({ d, s: score(d, q) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => a.s - b.s || kindRank(a.d.kind) - kindRank(b.d.kind) || a.d.label.length - b.d.label.length)
-    .slice(0, MAX)
+    .slice(0, max)
     .map((x) => x.d);
 }
 
@@ -98,13 +98,16 @@ export function busesTabIndex(c) {
         detail: r.loop ? t('Loop from {0}', first) : t('{0} to {1}', first, longName(r.seq.at(-1))),
       };
     });
+  return [...services, ...stopIndex(c)];
+}
+
+export function stopIndex(c) {
   const aliases = new Map((c.destinations ?? []).filter((d) => d.kind === 'stop').map((d) => [d.code, d.aliases ?? []]));
-  const stops = c.stops.map((s) => ({
+  return c.stops.map((s) => ({
     kind: 'stop',
     code: s.code,
     stopCode: s.code,
     label: s.longName ?? s.name,
     aliases: [s.name.toLowerCase(), ...(aliases.get(s.code) ?? [])],
   }));
-  return [...services, ...stops];
 }

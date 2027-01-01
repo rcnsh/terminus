@@ -22,6 +22,11 @@ struct ProfileWire: Sendable {
         let held: Held?
     }
 
+    static func mayWorkLater(_ failure: any Error) -> Bool {
+        guard let e = failure as? ApiError else { return true }
+        return e.status == 429 || e.status >= 500
+    }
+
     static func mayHaveSaved(_ failure: any Error) -> Bool {
         if let e = failure as? ApiError { return e.status >= 500 }
         guard let e = failure as? URLError else { return false }
@@ -110,7 +115,7 @@ final class ProfileSaver {
         case rejected(String)
     }
 
-    @ObservationIgnored var keepsFailedEdits: () -> Bool = { false }
+    @ObservationIgnored var keepsFailedEdits: (any Error) -> Bool = { _ in false }
     @ObservationIgnored var held: () -> Bool = { false }
     @ObservationIgnored var tell: (Event) -> Void = { _ in }
 
@@ -336,7 +341,7 @@ final class ProfileSaver {
             return tell(.rejected(token))
         }
         if !pendingByUser { doneSaving() }
-        if keepsFailedEdits() {
+        if keepsFailedEdits(failure.why) {
             pending.insert(contentsOf: changes, at: 0)
             return tell(.failed(failure.why))
         }

@@ -57,12 +57,11 @@ internal fun <T> Choice(
     label: String,
     options: List<Pair<T, String>>,
     selected: T?,
-    onSelect: (T?) -> Unit,
-    blank: String? = null,
+    onSelect: (T) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val shown = options.firstOrNull { it.first == selected }?.second ?: blank.orEmpty()
-    val pick = { v: T? ->
+    val shown = options.firstOrNull { it.first == selected }?.second.orEmpty()
+    val pick = { v: T ->
         onSelect(v)
         open = false
     }
@@ -76,7 +75,6 @@ internal fun <T> Choice(
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (blank != null) DropdownMenuItem(text = { Text(blank) }, onClick = { pick(null) })
             for ((value, text) in options) DropdownMenuItem(text = { Text(text) }, onClick = { pick(value) })
         }
     }

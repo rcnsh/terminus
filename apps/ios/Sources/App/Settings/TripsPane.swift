@@ -19,6 +19,7 @@ private struct HomeGroup: View {
     let profile: ProfileDoc
     let campus: Campus
     @State private var offCampus = false
+    @State private var searching = false
 
     var body: some View {
         let stops = profile.homeStops
@@ -34,16 +35,15 @@ private struct HomeGroup: View {
             }
             if picking {
                 GroupDivider()
-                SettingRow(label: L("Your stop")) { stopMenu(stops) }
-                if Locator.shared.allowed {
+                SettingRow(label: L("Your stop")) { stopButton(stops.first) }
+                if Locator.shared.allowed || model.nearestStop.stuck {
                     VStack(alignment: .leading, spacing: 4) {
-                        Button(L("Pick the stop nearest me")) { Task { await model.pickNearest() } }
-                            .font(.subheadline.weight(.medium))
-                            .accessibilityIdentifier("settings.nearest")
-                        if let text = model.nearestStop.text { SettingsHint(text) }
+                        NearestStopButton(text: model.nearestStop.text, stuck: model.nearestStop.stuck, find: model.pickNearest) {
+                            searching = true
+                        }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 8)
                 }
             }
             GroupDivider()
@@ -86,27 +86,31 @@ private struct HomeGroup: View {
         }
     }
 
-    private func stopMenu(_ stops: [String]) -> some View {
-        Menu {
-            ForEach(campus.stops, id: \.code) { s in
-                Button(s.name) { model.setFirstHomeStop(s.code) }
-            }
+    private func stopButton(_ code: String?) -> some View {
+        let stop = campus.homeStop(code)
+        return Button {
+            searching = true
         } label: {
-            SettingsMenuValue(text: stops.first.map(campus.stopName) ?? L("Choose a stop"))
+            SettingsMenuValue(text: stop?.name ?? code ?? L("Choose a stop"), icon: "chevron.right")
         }
         .accessibilityLabel(L("Your stop"))
+        .accessibilityValue(stop?.spoken ?? code ?? L("Choose a stop"))
         .accessibilityIdentifier("settings.homeStop")
+        .sheet(isPresented: $searching) {
+            HomeStopPicker(groups: campus.homeStops, chosen: code) { model.setFirstHomeStop($0) }
+        }
     }
 }
 
 struct SettingsMenuValue: View {
     let text: String
+    var icon = "chevron.up.chevron.down"
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         HStack(spacing: 4) {
             Text(text).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).fixedSize(horizontal: false, vertical: true)
-            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+            Image(systemName: icon).font(.caption.weight(.semibold))
         }
         .foregroundStyle(Color.brand)
         .frame(maxWidth: type.isAccessibilitySize ? .infinity : 210, alignment: type.isAccessibilitySize ? .leading : .trailing)

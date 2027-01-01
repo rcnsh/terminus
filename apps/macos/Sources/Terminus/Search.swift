@@ -43,7 +43,7 @@ struct Search: View {
 }
 
 extension View {
-    fileprivate func searchField() -> some View {
+    func searchField() -> some View {
         padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(0.05)))

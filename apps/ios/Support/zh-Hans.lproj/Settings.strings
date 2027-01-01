@@ -35,6 +35,7 @@
 "Background App Refresh" = "后台 App 刷新";
 "Buses near you widget" = "“附近的巴士”小组件";
 "Change the stop for %@" = "更改 %@ 的车站";
+"Choose your home stop" = "选择家附近的车站";
 "Choose your stop" = "选择你的车站";
 "Contact" = "联系我们";
 "Copy diagnostics" = "复制诊断信息";
@@ -91,6 +92,7 @@
 "No answer" = "没有回应";
 "No classes yet" = "还没有课";
 "No push yet" = "还没有收到推送";
+"No stop by that name" = "没有这个名字的车站";
 "None" = "无";
 "None since the app started." = "应用启动以来还没有请求。";
 "None yet" = "暂无";
@@ -115,6 +117,7 @@
 "Outside these hours, you see your next class, or the way home if you're still on campus." = "在这段时间以外，显示的是你的下一节课；如果你还在校园里，则显示回家的路线。";
 "Pair terminus with this link, or enter code %@: %@" = "用这个链接配对 terminus，或输入代码 %@：%@";
 "Phone's clock" = "手机时钟";
+"Pick the stop nearest me" = "选择离我最近的车站";
 "Prefer the bus" = "优先搭巴士";
 "Preparing your data…" = "正在准备你的数据…";
 "Public bus times · Singapore Open Data Licence" = "公共巴士时间 · 新加坡开放数据许可证";
@@ -124,11 +127,14 @@
 "Re-import needed" = "需要重新导入";
 "Re-import your timetable." = "请重新导入你的课表。";
 "Recent requests" = "最近的请求";
+"Remove home stop" = "移除家附近的车站";
 "Remove" = "移除";
 "Remove %@?" = "移除 %@？";
 "Residence" = "宿舍";
 "Right" = "准确";
 "Saving…" = "正在保存…";
+"Search for your stop" = "搜索你的车站";
+"Search stops" = "搜索车站";
 "Send crash and performance reports" = "发送崩溃和性能报告";
 "Send feedback" = "发送反馈";
 "Send the pairing code" = "发送配对代码";
@@ -144,6 +150,7 @@
 "Starts" = "开始";
 "Status" = "状态";
 "Stop for %@" = "%@ 的车站";
+"Stops shown together are across the road from each other. Your trip may use either one." = "放在一起的车站隔路相对，行程可能用其中任何一站。";
 "Tap a class to change its stop." = "点一节课可以更改它的车站。";
 "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA DataMall's for public buses. Walking routes and the map use data from OpenStreetMap contributors." = "terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA DataMall。步行路线和地图使用 OpenStreetMap 贡献者的数据。";
 "terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable." = "terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。";

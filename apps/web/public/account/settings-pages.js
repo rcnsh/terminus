@@ -7,6 +7,7 @@ import {
   reducedMotion,
   store,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -43,7 +44,7 @@ import {
 } from './profile.js';
 import { SearchBox } from './search-box.js';
 import { Band } from './sky.js';
-import { pickedStop } from './search.js';
+import { pickedStop, rank, stopIndex } from './search.js';
 
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
 const FULL_DAYS = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
@@ -240,22 +241,34 @@ let lookups = 0;
 export const dropLookup = () => void lookups++;
 profile.subscribe((p) => p || dropLookup());
 
-export function locateStop(setMsg, pick) {
-  if (!navigator.geolocation) return setMsg(t('This browser cannot share its location.'));
+const MAX_ERROR_M = 200;
+
+export function locateStop(say, pick) {
+  const setMsg = (text, isStuck = false) => say({ text, isStuck });
+  if (!navigator.geolocation) return setMsg(t('This browser cannot share its location.'), true);
   const lookup = ++lookups;
   setMsg(t('Finding the nearest stop…'));
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
       if (lookup !== lookups) return;
+      if (!(coords.accuracy <= MAX_ERROR_M)) return setMsg(t('Your location is too rough to tell which stop is nearest.'), true);
       const near = stopsNear(coords.latitude, coords.longitude)[0];
       if (!near) return setMsg('');
       pick(near.s.code);
       setMsg(t('Picked {0}. Change it if you use a different stop.', stopName(near.s.code)));
     },
-    (err) => lookup === lookups && setMsg(locationError(err)),
+    (err) => lookup === lookups && setMsg(locationError(err), true),
     { enableHighAccuracy: true, timeout: 10_000 },
   );
 }
+
+export const QUIET = { text: '', isStuck: false };
+
+export const NearestStop = ({ said, locate, openSearch }) => html`
+  <button type="button" class="link-btn locate" onClick=${locate}>${t('Pick the stop nearest me')}</button>
+  <span class="hint" role="status">${said.text}</span>
+  ${said.isStuck && html`<button type="button" class="link-btn" onClick=${() => openSearch.current()}>${t('Search for your stop')}</button>`}
+`;
 
 export function Trips() {
   const p = useStore(profile);
@@ -265,20 +278,21 @@ export function Trips() {
   const residence = residenceFor(p.home);
   const [offCampus, setOffCampus] = useState(false);
   useEffect(() => setOffCampus(false), [now.join()]);
-  const [msg, setMsg] = useState('');
+  const [said, setSaid] = useState(QUIET);
+  const openSearch = useRef(null);
   const picking = offCampus || !residence;
 
   const pickStop = (code) => edit((x) => (x.home = homeWithStop(x.home, code)));
   const endLookup = () => {
     dropLookup();
-    setMsg('');
+    setSaid(QUIET);
   };
   const pickByHand = (code) => {
     endLookup();
     pickStop(code);
   };
 
-  const locate = () => locateStop(setMsg, pickStop);
+  const locate = () => locateStop(setSaid, pickStop);
 
   const dayTime = (field) => (e) => {
     const v = toMin(e.currentTarget.value);
@@ -321,11 +335,10 @@ export function Trips() {
           picking
             ? html`
               <${Field} id="home-1" label=${t('Your stop')}>
-                <${StopSelect} id="home-1" value=${now[0]} onChange=${pickByHand} blank=${t('Choose a stop')} />
+                <${HomeStopField} id="home-1" label=${t('Your stop')} value=${now[0]} onPick=${pickByHand} opener=${openSearch} />
               <//>
               <div class="field field-note">
-                <button type="button" class="link-btn" onClick=${locate}>${t('Pick the stop nearest me')}</button>
-                <span class="hint" role="status">${msg}</span>
+                <${NearestStop} said=${said} locate=${locate} openSearch=${openSearch} />
               </div>
             `
             : null
@@ -1705,4 +1718,199 @@ export function Feedback() {
       <p class="hint compose-msg" role="status">${msg}</p>
     </form>
   `;
+}
+
+const inFull = (name) => name.replace(/^Opp /, 'Opposite ');
+const sortKey = (row) => row.name.replace(/^Opposite /, '').toLowerCase();
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+export function homeStops(c) {
+  const shown = new Map((c?.stops ?? []).map((s) => [s.code, s]));
+  const rows = (c ? stopIndex(c) : []).map((d) => {
+    const { name: short, opposite } = shown.get(d.code);
+    const name = inFull(d.label);
+    return {
+      ...d,
+      name,
+      short: short === name ? null : short,
+      across: shown.get(opposite)?.opposite === d.code ? opposite : null,
+      label: name,
+      aliases: [...d.aliases, d.label, inFull(short)],
+      codes: [name, d.label, short, inFull(short)],
+    };
+  });
+  const byCode = new Map(rows.map((r) => [r.code, r]));
+  const isFar = (r) => r.name.startsWith('Opposite ');
+  const ordered = [...rows].sort((a, b) => isFar(a) - isFar(b) || compare(sortKey(a), sortKey(b)));
+  const taken = new Set();
+  const groups = [];
+  for (const r of ordered) {
+    if (taken.has(r.code)) continue;
+    const group = [r, byCode.get(r.across)].filter(Boolean);
+    for (const x of group) taken.add(x.code);
+    groups.push(group);
+  }
+  return groups.sort((a, b) => compare(sortKey(a[0]), sortKey(b[0])));
+}
+
+export function findHomeStops(groups, query) {
+  const q = query.trim().replace(/\s+/g, ' ');
+  if (!q) return groups;
+  const found = rank(groups.flat(), q, Infinity);
+  const shown = new Set();
+  return found.flatMap((r) => {
+    if (shown.has(r.code)) return [];
+    const group = groups.find((g) => g.includes(r));
+    for (const x of group) shown.add(x.code);
+    return [[r, ...group.filter((x) => x !== r)]];
+  });
+}
+
+const GLASS = html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>`;
+const CROSS = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>`;
+
+function HomeStopDialog({ groups, value, onPick, onClose }) {
+  const dialog = useRef(null);
+  const input = useRef(null);
+  const list = useRef(null);
+  const id = `home-stops-${useId()}`;
+  const [text, setText] = useState('');
+  const [active, setActive] = useState(-1);
+  const found = useMemo(() => findHomeStops(groups, text), [groups, text]);
+  const rows = found.flat();
+  const close = () => dialog.current?.close();
+  useLayoutEffect(() => {
+    dialog.current.showModal();
+    (matchMedia('(pointer: coarse)').matches ? dialog : input).current.focus();
+    list.current.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'center' });
+    addEventListener('hashchange', close);
+    return () => removeEventListener('hashchange', close);
+  }, []);
+  useLayoutEffect(() => {
+    if (active >= 0) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+  const pick = (code) => {
+    onPick(code);
+    close();
+  };
+  const search = (next) => {
+    setText(next);
+    setActive(next.trim() && findHomeStops(groups, next).length ? 0 : -1);
+    list.current.scrollTop = 0;
+  };
+  const keys = (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step && rows.length) {
+      e.preventDefault();
+      setActive(Math.min(rows.length - 1, Math.max(0, active + step)));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!e.isComposing && rows[active]) pick(rows[active].code);
+    } else if (e.key === 'Escape' && text && !e.isComposing) {
+      e.preventDefault();
+      search('');
+    }
+  };
+  const row = (r) => {
+    const i = rows.indexOf(r);
+    return html`<li id=${`${id}-${i}`} key=${r.code} role="option" aria-selected=${String(r.code === value)} class=${i === active ? 'active' : ''} onClick=${() => pick(r.code)}>
+      <strong>${r.name}</strong>${r.short && html`<span>${r.short}</span>`}
+    </li>`;
+  };
+  return html`
+    <dialog class="report-sheet home-stops" ref=${dialog} tabindex="-1" aria-labelledby=${`${id}-title`} onClose=${onClose} onClick=${(e) => e.target === e.currentTarget && close()}>
+      <div class="home-stops-inner">
+        <header>
+          <h2 id=${`${id}-title`}>${t('Choose your home stop')}</h2>
+          <button type="button" class="home-stops-x" aria-label=${t('Close')} onClick=${close}>${CROSS}</button>
+        </header>
+        <div class="home-stops-search">
+          ${GLASS}
+          <input
+            ref=${input} type="search" role="combobox" autocomplete="off" spellcheck=${false} enterkeyhint="done"
+            aria-label=${t('Search stops')} placeholder=${t('Search stops')} aria-autocomplete="list" aria-expanded="true"
+            aria-controls=${`${id}-list`} aria-activedescendant=${active >= 0 ? `${id}-${active}` : undefined}
+            value=${text} onInput=${(e) => search(e.currentTarget.value)} onKeyDown=${keys}
+          />
+        </div>
+        <div class="home-stops-scroll" ref=${list}>
+          <p class="hint">${t('Stops shown together are across the road from each other. Your trip may use either one.')}</p>
+          <ul id=${`${id}-list`} role="listbox" aria-label=${t('Stops')}>
+            ${found.map((g) => html`<li role="presentation" key=${g[0].code}><ul role="group" aria-label=${g.map((r) => r.name).join(t(' or '))}>${g.map(row)}</ul></li>`)}
+          </ul>
+          ${!found.length && html`<p class="home-stops-none">${t('No stop by that name')}</p>`}
+          ${value && !text && html`<button type="button" class="link-btn" onClick=${() => pick('')}>${t('Remove home stop')}</button>`}
+        </div>
+        <p class="sr-only" role="status">${text.trim() ? (rows.length === 1 ? t('1 result') : rows.length ? t('{0} results', rows.length) : t('No stop by that name')) : ''}</p>
+      </div>
+    </dialog>
+  `;
+}
+
+export function HomeStopField({ id, label, value, onPick, opener }) {
+  const c = useStore(campus);
+  const groups = useMemo(() => homeStops(c), [c]);
+  const [isOpen, setIsOpen] = useState(false);
+  const chosen = groups.flat().find((r) => r.code === value);
+  const words = chosen ? [chosen.name, chosen.short].filter(Boolean) : [value || t('Choose a stop')];
+  const open = () => setIsOpen(true);
+  if (opener) opener.current = open;
+  return html`
+    <button type="button" id=${id} class="home-stop-field" aria-haspopup="dialog" aria-label=${[label, ...words].join(', ')} data-stop=${value ?? ''} onClick=${open}>
+      <span>${words[0]}</span>${words[1] && html`<small>${words[1]}</small>`}
+    </button>
+    ${isOpen && html`<${HomeStopDialog} groups=${groups} value=${value} onPick=${onPick} onClose=${() => setIsOpen(false)} />`}
+  `;
+}
+
+export function linesOf(words, room, widthOf) {
+  const space = widthOf(' ');
+  let lines = 0;
+  let used = Infinity;
+  for (const word of words) {
+    const width = widthOf(word);
+    if (width > room) return Infinity;
+    if (used + space + width > room) {
+      lines += 1;
+      used = width;
+    } else used += space + width;
+  }
+  return lines;
+}
+
+const pen = () => document.createElement('canvas').getContext?.('2d');
+
+function needsOneColumn(box, texts) {
+  const ctx = pen();
+  const grid = box.matches('.ob-signs') ? box : box.querySelector('.ob-tiles');
+  if (!ctx || !grid) return false;
+  const half = (grid.clientWidth - parseFloat(getComputedStyle(grid).columnGap)) / 2;
+  return !texts.every(({ of, lines, rows }) => {
+    const el = grid.querySelector(of);
+    if (!el) return true;
+    ctx.font = getComputedStyle(el).font;
+    const widthOf = (text) => ctx.measureText(text).width;
+    const spare = el.closest('.ob-tile, .stop-sign').getBoundingClientRect().width - el.getBoundingClientRect().width;
+    return rows.every((words) => linesOf(words, half - spare, widthOf) <= lines);
+  });
+}
+
+export function useOneColumn(texts) {
+  const [box, setBox] = useState(null);
+  const [isOne, setIsOne] = useState(false);
+  const latest = useRef(null);
+  latest.current = () => box && setIsOne(needsOneColumn(box, texts));
+  useLayoutEffect(() => void latest.current());
+  useEffect(() => {
+    if (!box || !globalThis.ResizeObserver) return;
+    const measure = () => latest.current();
+    const seen = new ResizeObserver(measure);
+    seen.observe(box);
+    document.fonts?.addEventListener?.('loadingdone', measure);
+    return () => {
+      seen.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', measure);
+    };
+  }, [box]);
+  return [setBox, isOne];
 }

@@ -36,6 +36,7 @@ final class OnboardingModel {
     var link = ""
     @ObservationIgnored private let nearestStop = NearestStop()
     var locating: String? { nearestStop.text }
+    var isStuck: Bool { nearestStop.stuck }
     private(set) var alertsOn = Shared.defaults.bool(forKey: OnboardingModel.alertsKey)
     private(set) var notificationsRefused = false
 
@@ -147,7 +148,9 @@ final class OnboardingModel {
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver { [weak self] in self?.stillIn == true ? self?.account : nil }
-        s.keepsFailedEdits = { [weak self] in AppModel.shared.setupPaused && AppModel.shared.starting === self }
+        s.keepsFailedEdits = { [weak self] in
+            AppModel.shared.starting === self && (AppModel.shared.setupPaused || ProfileWire.mayWorkLater($0))
+        }
         s.tell = { [weak self] in self?.heard($0) }
         return s
     }()
@@ -222,6 +225,7 @@ final class OnboardingModel {
         guard !finishing, step + 1 < Self.steps else { return }
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
+        saver.resume()
         forward = true
         moved = true
         taps.stepChanged()

@@ -136,6 +136,42 @@ final class ResidenceInProfileTests: XCTestCase {
         await FakeServer.quiet()
     }
 
+    func testAFixTooRoughToTellStopsApartSavesNoHomeAndOffersTheSearch() async throws {
+        gps.accuracy = .reducedAccuracy
+        Locator.shared = Locator(manager: gps)
+        let setup = start()
+        setup.setFirstHomeStop("KR-MRT")
+        for acc in [201.0, 5_000] {
+            let asked = gps.asked
+            let looking = Task { await setup.pickNearest() }
+            await FakeServer.until("the location is asked for") { gps.asked == asked + 1 }
+            gps.arrive(fix(acc: acc))
+            await looking.value
+            gps.held = nil
+            XCTAssertEqual(setup.homeStops, ["KR-MRT"], "\(acc) m")
+            XCTAssertEqual(setup.locating, "Your location is too rough to tell which stop is nearest.")
+            XCTAssertTrue(setup.isStuck)
+        }
+        setup.setFirstHomeStop("UTOWN")
+        XCTAssertFalse(setup.isStuck)
+        _ = await setup.haveAccount()
+        await FakeServer.quiet()
+    }
+
+    func testAPreciseFixIsAskedForWhenTheLastOneIsRough() async throws {
+        let setup = start()
+        gps.held = fix(acc: 900)
+        let asked = gps.asked
+        let looking = Task { await setup.pickNearest() }
+        await FakeServer.until("the location is asked for") { gps.asked == asked + 1 }
+        gps.arrive(fix())
+        await looking.value
+        XCTAssertFalse(setup.homeStops.isEmpty)
+        XCTAssertFalse(setup.isStuck)
+        _ = await setup.haveAccount()
+        await FakeServer.quiet()
+    }
+
     func testANearestStopFoundDuringAnImportIsNotSaidToBePicked() async {
         let line = "POST /api/me/import"
         let setup = start()

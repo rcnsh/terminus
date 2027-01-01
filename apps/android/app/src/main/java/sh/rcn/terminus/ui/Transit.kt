@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import sh.rcn.terminus.R
 
+internal fun plateName() = TextStyle(fontWeight = FontWeight.Bold, fontSize = 15.sp)
+
 @Composable
 internal fun StopPlate(
     name: String,
@@ -76,7 +78,7 @@ internal fun StopPlate(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val c = MaterialTheme.colorScheme
-    val style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    val style = plateName().copy(color = c.onSurface)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val line = remember(style, density) { with(density) { measurer.measure("Ag", style).size.height.toDp() } }
@@ -204,25 +206,27 @@ internal fun ChoiceTile(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 13.dp, vertical = 11.dp)
+            .padding(horizontal = TILE_SIDES, vertical = 11.dp)
     ) {
-        Column(Modifier.padding(end = if (selected) 22.dp else 0.dp), content = content)
+        Column(Modifier.padding(end = TICK_ROOM), content = content)
         if (selected || hasTick) {
-            Box(
-                Modifier.align(Alignment.TopEnd)
-                    .graphicsLayer {
-                        alpha = ticked.value
-                        val grown = SetupMotion.Inside.TICK_FROM + (1f - SetupMotion.Inside.TICK_FROM) * tick.value
-                        scaleX = grown
-                        scaleY = grown
-                    }
-                    .size(20.dp)
-                    .background(c.primary, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(13.dp))
-            }
+            Tick(
+                Modifier.align(Alignment.TopEnd).graphicsLayer {
+                    alpha = ticked.value
+                    val grown = SetupMotion.Inside.TICK_FROM + (1f - SetupMotion.Inside.TICK_FROM) * tick.value
+                    scaleX = grown
+                    scaleY = grown
+                }
+            )
         }
+    }
+}
+
+@Composable
+internal fun Tick(modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Box(modifier.size(20.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(13.dp))
     }
 }
 
@@ -244,12 +248,18 @@ internal fun Modifier.outlined(radius: Dp): Modifier {
 }
 
 @Composable
-internal fun <T> TwoColumns(items: List<T>, modifier: Modifier = Modifier, gap: Dp = 8.dp, cell: @Composable (T, Modifier) -> Unit) {
+internal fun <T> TwoColumns(
+    items: List<T>,
+    modifier: Modifier = Modifier,
+    gap: Dp = TILE_GAP,
+    columns: Int = 2,
+    cell: @Composable (T, Modifier) -> Unit,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        for (row in items.chunked(2)) {
+        for (row in items.chunked(columns)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 for (item in row) cell(item, Modifier.weight(1f).fillMaxHeight())
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (row.size < columns) Spacer(Modifier.weight(1f))
             }
         }
     }

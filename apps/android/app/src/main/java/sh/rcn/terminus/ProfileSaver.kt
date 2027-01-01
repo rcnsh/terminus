@@ -13,6 +13,8 @@ internal interface ProfileServer {
     suspend fun save(json: JSONObject, version: String?): Tagged
 }
 
+private fun mayWorkLater(e: Exception) = e !is ApiError || e.status == 429 || e.status >= 500
+
 internal class ProfileSaver(
     private val timers: CoroutineScope,
     private val saves: CoroutineScope,
@@ -20,6 +22,7 @@ internal class ProfileSaver(
     private val server: (String) -> ProfileServer,
     private val events: Events,
     private val holdMs: Long = 400,
+    private val keepsFailed: () -> Boolean = { false },
 ) {
     interface Events {
         fun sent()
@@ -146,9 +149,11 @@ internal class ProfileSaver(
                     confirmed = ProfileDoc(it.json)
                     version = it.version
                 }
+                val keeps = keepsFailed() && mayWorkLater(e)
+                if (keeps) pending.addAll(0, changes)
                 events.refused(e, to)
                 events.shown(withPending(confirmed ?: return@launch))
-                if (timer == null) send()
+                if (timer == null && !keeps) send()
             }
         }
     }
