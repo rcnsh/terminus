@@ -515,7 +515,9 @@ extension SettingsModel: ImportHost {
 
     func importFailed(_ error: any Error, _ api: Api) -> String? {
         if let token = api.token, rejected(error, token) { return nil }
-        return failureMessage(error)
+        let text = failureMessage(error)
+        if app.tab != .settings { app.say(text) } else if !path.contains(.timetable) { say(text) }
+        return text
     }
 
     func readAfterImport() { Task { await loadProfile(quietly: true) } }

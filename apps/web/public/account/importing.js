@@ -23,14 +23,16 @@ export const isBusy = (step) => step === 'reading' || step === 'saving';
 export function newImporter() {
   const state = store(IDLE);
   let run = null;
-  let isHere = false;
+  let saving = null;
+  let isMounted = false;
+  const isHere = () => isMounted && run?.hash === location.hash;
   const show = (step, more) => state.set({ ...IDLE, step, ...more });
   const end = () => {
     run = null;
     show('idle');
   };
 
-  async function apply(mine) {
+  async function save(mine) {
     show('saving', { preview: mine.isAsked ? mine.preview : null });
     try {
       const saved = await applyImport(mine.account, mine.link, mine.preview.review);
@@ -39,37 +41,53 @@ export function newImporter() {
     } catch (err) {
       if (err.isMoved) return end();
       if (err.preview) Object.assign(mine, { preview: err.preview, isAsked: true });
-      mine.isUnsure = !err.preview && (mine.isUnsure || mayHaveSaved(err));
-      if (mine.isAsked && isHere) return show('asking', { preview: mine.preview, error: err.message });
+      mine.isStale ||= err.status === 409 || mayHaveSaved(err);
+      if (mine.isAsked && isHere()) return show('asking', { preview: mine.preview, error: err.message });
+      err.isAway = !isHere();
       show('idle');
-      if (!isHere) cancel();
+      if (err.isAway) cancel();
       throw err;
     }
   }
 
+  function apply(mine) {
+    const work = save(mine);
+    saving = work.then(
+      (saved) => ({ isSaved: Boolean(saved), error: state.get().error }),
+      (err) => ({ isSaved: false, error: err.message }),
+    );
+    return work;
+  }
+
   function cancel() {
     if (state.get().step === 'saving') return;
-    const { account, isUnsure } = run ?? {};
+    const { account, isStale } = run ?? {};
     if (run) end();
-    if (isUnsure && isAccountNow(account)) reloadProfile().catch(() => {});
+    if (isStale && isAccountNow(account)) reloadProfile().catch(() => {});
+  }
+
+  function moved() {
+    if (state.get().step !== 'saving') return cancel();
+    show('saving', { preview: run.isAsked && isHere() ? run.preview : null });
   }
 
   return {
     state,
     cancel,
+    settled: () => (state.get().step === 'saving' ? saving : null),
     enter() {
-      isHere = true;
-      addEventListener('hashchange', cancel);
+      isMounted = true;
+      addEventListener('hashchange', moved);
       return () => {
-        removeEventListener('hashchange', cancel);
-        isHere = false;
+        removeEventListener('hashchange', moved);
+        isMounted = false;
         cancel();
       };
     },
     async start(link, ready = null) {
       if (state.get().step !== 'idle') return null;
       if (run?.preview && run.link === link && isAccountNow(run.account)) return apply(run);
-      const mine = (run = { link });
+      const mine = (run = { link, hash: location.hash });
       const isWanted = () => run === mine;
       show('reading');
       try {
@@ -113,27 +131,39 @@ function Review({ importer, preview, error, isSaving, onConfirm }) {
   const title = useRef(null);
   useLayoutEffect(() => {
     const el = dialog.current;
-    el.showModal();
     return () => el.close();
   }, []);
-  useLayoutEffect(() => {
-    dialog.current.scrollTop = 0;
+  const show = () => {
+    if (dialog.current.open) return;
+    dialog.current.showModal();
     title.current.focus();
-  }, [preview]);
+  };
+  const closed = () => {
+    if (!dialog.current || dialog.current.open) return;
+    if (isSaving) show();
+    else importer.cancel();
+  };
+  useLayoutEffect(() => {
+    show();
+    dialog.current.scrollTop = 0;
+  }, [preview, error]);
+  useLayoutEffect(() => title.current.focus(), [preview]);
   return html`
     <dialog
       class="report-sheet import-review"
       ref=${dialog}
       aria-labelledby="import-title"
+      closedby=${isSaving ? 'none' : undefined}
       onCancel=${(e) => {
         e.preventDefault();
         importer.cancel();
       }}
-      onClose=${() => dialog.current && importer.cancel()}
+      onClose=${closed}
       onClick=${(e) => e.target === e.currentTarget && importer.cancel()}
     >
       <div class="import-groups">
         <h2 id="import-title" tabindex="-1" ref=${title}>${preview.title}</h2>
+        <p class="form-error" role="alert">${error}</p>
         ${preview.groups.map(
           ({ kind, title, text, classes }) => html`<section key=${kind} class=${kind} aria-labelledby=${`import-${kind}`}>
             <h3 id=${`import-${kind}`}>${title}</h3>
@@ -141,12 +171,9 @@ function Review({ importer, preview, error, isSaving, onConfirm }) {
           </section>`,
         )}
       </div>
-      <div class="import-actions">
-        <p class="form-error" role="alert">${error}</p>
-        <div class="confirm-actions">
-          <button type="button" class="btn ghost" disabled=${isSaving} onClick=${importer.cancel}>${t('Cancel')}</button>
-          <button type="button" class="btn accent" aria-disabled=${isSaving ? 'true' : undefined} onClick=${onConfirm}>${isSaving ? t('Saving…') : preview.action}</button>
-        </div>
+      <div class="confirm-actions">
+        <button type="button" class="btn ghost" disabled=${isSaving} onClick=${importer.cancel}>${t('Cancel')}</button>
+        <button type="button" class="btn accent" aria-disabled=${isSaving ? 'true' : undefined} onClick=${onConfirm}>${isSaving ? t('Saving…') : preview.action}</button>
       </div>
     </dialog>
   `;

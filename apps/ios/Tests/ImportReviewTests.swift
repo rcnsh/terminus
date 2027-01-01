@@ -246,14 +246,94 @@ extension FakeServer.Reply {
         XCTAssertEqual(sent(apply), 1)
     }
 
-    func testCancellingAfterALostReplyReadsTheTimetable() async {
-        await importer.start(link)
-        FakeServer.fail(apply, .networkConnectionLost)
-        await importer.confirm()
-        FakeServer.reply(FakeServer.profile, profile("CS2030"))
-        importer.cancel()
-        await FakeServer.until("read again") { classes == ["CS2030"] }
-        XCTAssertEqual(sent(FakeServer.profile), 1)
+    private func changed() -> FakeServer.Reply {
+        .init(status: 409, body: #"{"error":"your timetable changed","preview":\#(FakeServer.Reply.replacing("b", action: "Update"))}"#)
+    }
+
+    private var endings: [(String, String?, () -> Void)] {
+        [
+            ("saved", nil, {}),
+            (
+                "lost", "Couldn't reach terminus. Check your connection and try again.",
+                { FakeServer.fail(self.apply, .networkConnectionLost) }
+            ),
+            ("409", "Your timetable changed.", { FakeServer.reply(self.apply, self.changed()) }),
+        ]
+    }
+
+    func testCancellingAfterALostReplyOrA409ReadsTheTimetableOnce() async {
+        for (why, error, end) in endings where error != nil {
+            FakeServer.reply(FakeServer.profile, profile("CS2030", "MA2001"))
+            await model.refresh()
+            FakeServer.forget()
+            await importer.start(link)
+            end()
+            await importer.confirm()
+            XCTAssertEqual(sent(FakeServer.profile), 0, why)
+            FakeServer.reply(FakeServer.profile, profile("CS2030"))
+            importer.cancel()
+            await FakeServer.until("read again") { classes == ["CS2030"] }
+            await FakeServer.quiet()
+            XCTAssertEqual(sent(FakeServer.profile), 1, why)
+            FakeServer.fail(apply, nil)
+        }
+    }
+
+    func testAnImportThatFailsAfterItsPageWasLeftIsSaidWhereTheRiderIs() async {
+        FakeServer.reply(preview, .previewThatAdds())
+        for tab in [MainTabs.Tab.settings, .now] {
+            AppModel.shared.tab = tab
+            model.path = [.timetable]
+            FakeServer.hold(apply)
+            let saving = Task { await importer.start(link) }
+            await FakeServer.until("saving") { FakeServer.waiting(apply) == 1 }
+            model.path = []
+            FakeServer.fail(apply, .networkConnectionLost)
+            FakeServer.release(apply)
+            await saving.value
+            XCTAssertNotNil(importer.error)
+            XCTAssertEqual(tab == .settings ? model.message : AppModel.shared.note, importer.error)
+            importer.cancel()
+            await FakeServer.quiet()
+        }
+    }
+
+    func testLeavingSetupWhileAnImportIsBeingSavedWaitsForItsAnswer() async {
+        FakeServer.reply(preview, .previewThatAdds())
+        for way in [OnboardingModel.Leave.skip, .last] {
+            for (why, error, end) in endings {
+                FakeServer.fail(apply, nil)
+                FakeServer.reply(apply, applied())
+                FakeServer.hold(apply)
+                let setup = OnboardingModel(at: 1)
+                await setup.load()
+                setup.link = link
+                let importing = Task { await setup.importTimetable() }
+                await FakeServer.until("saving") { FakeServer.waiting(apply) == 1 }
+                FakeServer.forget()
+                setup.finish(by: way)
+                setup.next()
+                await FakeServer.whileHeld()
+                XCTAssertEqual([setup.leaving, setup.slowToLeave], [way, way], why)
+                XCTAssertEqual(setup.step, 1, why)
+                XCTAssertEqual(FakeServer.asked, [], why)
+                end()
+                FakeServer.release(apply)
+                await importing.value
+                await FakeServer.until("no longer leaving") { setup.leaving == nil }
+                await FakeServer.quiet()
+                if let error {
+                    XCTAssertEqual(setup.importer.review?.error ?? setup.importer.error, error, why)
+                    XCTAssertEqual([setup.step, sent(FakeServer.next), sent(save)], [1, 0, 0], why)
+                    setup.importer.cancel()
+                    setup.finish(by: way)
+                    await FakeServer.until("left") { sent(FakeServer.next) > 0 }
+                    await FakeServer.quiet()
+                } else {
+                    XCTAssertGreaterThan(sent(FakeServer.next), 0, "Now asks for the card once the classes are saved")
+                }
+            }
+        }
     }
 
     func testARefusalIsSaidInTheServersWords() async {

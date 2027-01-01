@@ -61,6 +61,7 @@ window.addEventListener('popstate', () => isOver && dropSteps());
 window.addEventListener('pageshow', (e) => e.persisted && isOver && setupDepth() && location.reload());
 
 const shown = (err) => Object.assign(err, { shown: true });
+const notImported = (text, isSaid) => Object.assign(new Error(text), { shown: isSaid || !text });
 const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
 
 const lookOf = (button) => {
@@ -201,6 +202,8 @@ export function Onboarding({
     startTiming('onboarding_first_card');
     setStartedBy(button);
     try {
+      const saved = await plan.importer.settled();
+      if (saved && !saved.isSaved) throw notImported(saved.error, stepInHistory() === shownStep.current);
       await waitForAccount();
     } catch (err) {
       dropTiming('onboarding_first_card');
@@ -380,7 +383,7 @@ function Heading({ text, sub }) {
   return html`<h1 tabindex="-1">${text}</h1>${sub && html`<p class="ob-sub">${sub}</p>`}`;
 }
 
-function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport, isImporting = false }) {
+function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport, isImporting = false, button = null }) {
   const [busy, setBusy] = useState(false);
   const label = useRef(null);
   useLayoutEffect(() => {
@@ -393,6 +396,7 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport,
       ${nav.back && html`<button type="button" class="link-btn ob-back" onClick=${nav.back}>${t('Back')}</button>`}
       <button
         type="button"
+        ref=${button}
         class=${`btn ob-next ${isLater ? 'ghost' : 'accent'}${nav.isStarting ? ' is-starting' : ''}`}
         disabled=${busy || isImporting}
         onClick=${async (e) => {
@@ -420,24 +424,32 @@ function TimetableStep({ nav }) {
   const { trips = [], manual = [] } = useStore(profile);
   const { plan, changePlan } = nav;
   const { HowToCopy, LinkField } = nav.pages;
-  const { share, imported, importer } = plan;
-  const { step } = useStore(importer.state);
+  const { share, imported, importer, failed = '' } = plan;
+  const { step, preview } = useStore(importer.state);
   const isImporting = isBusy(step);
-  const [msg, setMsg] = useState(null);
+  const [hint, setHint] = useState('');
   const box = useRef(null);
-  const isHere = useRef(true);
+  const button = useRef(null);
+  const wasAsked = useRef(false);
   useLayoutEffect(importer.enter, []);
-  useEffect(() => () => void (isHere.current = false), []);
+  useEffect(() => {
+    if (wasAsked.current && !preview && document.activeElement === document.body) button.current.focus();
+    wasAsked.current = Boolean(preview);
+  }, [preview]);
   const typed = share.trim();
   const isReady = imported !== null && typed === imported;
 
+  const say = (text, isError = false) => {
+    setHint(isError ? '' : text);
+    changePlan({ failed: isError ? text : '' });
+  };
   const change = (text) => {
     importer.cancel();
     changePlan({ share: text });
-    setMsg(null);
+    say('');
   };
   const finishImport = async (work) => {
-    setMsg(null);
+    say('');
     try {
       const done = await work;
       if (!done) return;
@@ -449,8 +461,8 @@ function TimetableStep({ nav }) {
       announce(text);
     } catch (err) {
       if (err.shown) return;
-      if (isHere.current) setMsg({ text: err.message, isError: true });
-      else toast(err.message, { error: true });
+      say(err.message, true);
+      if (err.isAway) toast(err.message, { error: true });
     }
   };
   const runImport = (link) => {
@@ -462,13 +474,13 @@ function TimetableStep({ nav }) {
     change(link);
     runImport(link);
   };
-  const pending = typed && !isReady && !msg?.isError;
+  const pending = typed && !isReady && !failed;
   const next = isImporting ? t('Importing…') : pending ? t('Import') : isReady ? t('Continue') : t("I'll do this later");
   return html`
     <${Heading} text=${t('Your timetable')} sub=${t('Paste your NUSMods share link.')} />
     <${LinkField}
       id="ob-share"
-      inSetup=${!msg?.isError}
+      inSetup=${!failed}
       value=${share}
       box=${box}
       canImport=${typed !== '' && !isReady}
@@ -477,9 +489,9 @@ function TimetableStep({ nav }) {
       onText=${change}
       onLink=${take}
       onImport=${() => runImport(typed)}
-      onSay=${(text) => setMsg({ text })}
+      onSay=${say}
     />
-    <p class=${msg?.isError ? 'form-error' : 'hint'} role="status">${msg?.text ?? ''}</p>
+    <p class=${failed ? 'form-error' : 'hint'} role="status">${failed || hint}</p>
     ${
       isReady
         ? html`<${Saved} plan=${plan} />
@@ -487,7 +499,7 @@ function TimetableStep({ nav }) {
         : html`<${HowToCopy} />`
     }
     <${ImportReview} importer=${importer} onConfirm=${() => finishImport(importer.confirm())} />
-    <${Actions} nav=${nav} next=${next} isLater=${!isReady && !pending} isImporting=${isImporting} onImport=${pending && (() => runImport(typed))} />
+    <${Actions} nav=${nav} next=${next} isLater=${!isReady && !pending} isImporting=${isImporting} button=${button} onImport=${pending && (() => runImport(typed))} />
   `;
 }
 

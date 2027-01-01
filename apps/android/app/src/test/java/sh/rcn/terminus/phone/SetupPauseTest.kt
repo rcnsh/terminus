@@ -5,6 +5,7 @@ package sh.rcn.terminus.phone
 import androidx.lifecycle.ViewModel
 import androidx.work.impl.QuietWork
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.test.internal.Pump
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -164,6 +165,7 @@ class SetupPauseTest {
                 val importing = asked(APPLY)
                 vm.finishSetup(Leaving.SKIP, main::afterSetup)
                 Net.settle()
+                assertEquals(Leaving.SKIP to false, state.run { leaving to setupDone })
                 assertTrue(Net.open().none { it.path == "/api/me/next" || it.path == "/api/me/day" })
                 importing.reply.complete(Reply(200, applied(), headers = mapOf("etag" to "v2")))
                 Net.settle()
@@ -175,6 +177,40 @@ class SetupPauseTest {
                 close(main)
             }
         }
+
+    @Test
+    fun anImportThatFailsWhileSetupIsBeingLeftKeepsSetupOnItsStepUntilItIsLeftAgain() {
+        val changed = """{"error":"your timetable changed","preview":${replaces("b")}}"""
+        for (from in Leaving.entries) for (answers in
+            listOf<(FakeConn) -> Unit>(
+                { it.reply.completeExceptionally(IOException("reset")) },
+                { it.reply.complete(Reply(409, changed)) },
+                { it.reply.complete(Reply(502, """{"error":"NUSMods did not answer"}""")) },
+            )) phone(null) {
+            val main = MainViewModel(app)
+            try {
+                val making = startSetup(main::accountMade)
+                vm.import("https://example.com")
+                answer(making, 200, MADE)
+                answer(asked(PREVIEW), 200, adds())
+                vm.finishSetup(from, main::afterSetup)
+                Net.settle()
+                assertEquals(from, state.leaving)
+                answers(asked(APPLY))
+                Net.settle()
+                assertEquals(null to false, state.run { leaving to setupDone })
+                assertTrue(Store(app).needsSetup)
+                assertTrue((state.review?.error ?: state.importError) != null)
+                vm.cancelImport()
+                vm.finishSetup(from, main::afterSetup)
+                Net.settle()
+                assertTrue(state.setupDone)
+                assertFalse(Store(app).needsSetup)
+            } finally {
+                close(main)
+            }
+        }
+    }
 
     @Test
     fun leavingSetupWhileALinkIsReadImportsNothing() {

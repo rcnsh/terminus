@@ -247,6 +247,100 @@ test('Cancel after a lost reply reads the timetable, because it may have been sa
   assert.deepEqual(labels(), ['CS2030']);
 });
 
+const REFUSED = { error: 'your timetable changed after you checked this import', preview: replaces({ review: NEXT }) };
+const ENDS = {
+  'a lost reply': [(x) => x.lost(), "Couldn't reach terminus. Check your connection."],
+  'a 409': [(x) => x.answer(REFUSED, 409), 'Your timetable changed after you checked this import.'],
+};
+const goTo = async (hash) => {
+  history.replaceState(null, '', hash);
+  window.dispatchEvent(new Event('hashchange'));
+  await settle(10);
+};
+const reads = () => of('/api/me/profile').length;
+
+for (const [name, [end, words]] of Object.entries(ENDS)) {
+  test(`${name} while the question is open: Cancel reads the timetable once`, async () => {
+    await asks();
+    await click(button('accent'));
+    await end(of(APPLY)[0]);
+    assert.equal(reads(), 0);
+    await click(button('ghost'));
+    assert.equal(reads(), 1);
+    await of('/api/me/profile')[0].answer(AFTER);
+    assert.deepEqual([labels(), dialog()], [['CS2030'], null]);
+  });
+
+  for (const [kind, preview] of Object.entries({ asked: replaces(), 'not asked': adds() }))
+    test(`${name} on another page, ${kind}: said once there, kept on the form, and no question comes back`, async () => {
+      await goTo('#timetable');
+      await open();
+      await (await read()).answer(preview);
+      if (kind === 'asked') await click(button('accent'));
+      await goTo('#stops');
+      assert.equal(dialog(), null, 'the question goes with its page');
+      await end(of(APPLY)[0]);
+      assert.deepEqual([dialog(), toastText.get()?.text, reads()], [null, words, 1]);
+      await goTo('#timetable');
+      assert.deepEqual([dialog(), says(), field().value], [null, words, OTHER]);
+      await click(importButton());
+      assert.deepEqual(sent(), [2, 1], 'the link is checked again');
+    });
+
+  test(`${name} after coming back to the page is said in the question`, async () => {
+    await goTo('#timetable');
+    await asks();
+    await click(button('accent'));
+    await goTo('#stops');
+    await goTo('#timetable');
+    assert.equal(button('accent').textContent, 'Saving…');
+    await end(of(APPLY)[0]);
+    assert.deepEqual([error(), toastText.get()], [words, null]);
+  });
+
+  test(`${name} still shows when the browser closed the question while it was being saved`, async () => {
+    await asks();
+    await click(button('accent'));
+    dialog().close();
+    await settle(10);
+    assert.ok(dialog().open);
+    assert.equal(document.activeElement, $('#import-title'));
+    dialog().close();
+    dialog().scrollTop = 50;
+    await end(of(APPLY)[0]);
+    assert.deepEqual([dialog().open, error(), button('ghost').disabled], [true, words, false]);
+    assert.equal(dialog().scrollTop, 0, 'the reason is in view');
+  });
+}
+
+test('an import that is saved after its page was left updates the timetable and says nothing elsewhere', async () => {
+  await goTo('#timetable');
+  await asks();
+  await click(button('accent'));
+  await goTo('#stops');
+  assert.equal(dialog(), null);
+  await of(APPLY)[0].answer(APPLIED);
+  assert.deepEqual([labels(), dialog(), toastText.get(), reads()], [['CS2030'], null, null, 0]);
+});
+
+test('a question the browser closed while it was being saved goes once the save lands', async () => {
+  await asks();
+  await click(button('accent'));
+  assert.equal(dialog().getAttribute('closedby'), 'none');
+  dialog().close();
+  await settle(10);
+  await of(APPLY)[0].answer(APPLIED);
+  assert.deepEqual([dialog(), labels(), sent()], [null, ['CS2030'], [1, 1]]);
+});
+
+test('the reason an import was refused scrolls with the classes, away from the buttons', async () => {
+  await asks();
+  await click(button('accent'));
+  await of(APPLY)[0].answer(REFUSED, 409);
+  assert.ok($('.import-groups [role="alert"]').textContent);
+  assert.equal($('.confirm-actions [role="alert"]'), null);
+});
+
 test('a reply that lands after the page was left updates the timetable, and a failure is still said', async () => {
   await asks();
   await click(button('accent'));

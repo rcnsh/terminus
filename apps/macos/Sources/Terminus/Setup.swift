@@ -14,6 +14,7 @@ final class SetupModel {
     @ObservationIgnored private var campusChanges = 0
     var message: String?
     var importing: Bool { importer.isImporting }
+    private(set) var finishing = false
     private(set) var devices: [Device]? { didSet { if let devices { deviceCount = settingsCounted(devices) } } }
     private(set) var deviceCount: Int?
     var sharesTimetable: Bool { (deviceCount ?? 1) > 1 }
@@ -440,6 +441,16 @@ final class SetupModel {
         }
     }
 
+    func leave(_ app: AppModel) async -> Bool {
+        guard !finishing else { return false }
+        finishing = true
+        defer { finishing = false }
+        guard await importer.settled() else { return false }
+        app.needsSetup = false
+        Task { await finish(with: app) }
+        return true
+    }
+
     func finish(with app: AppModel) async {
         let mine = session()
         importer.cancel()
@@ -660,7 +671,7 @@ struct SetupView: View {
             HStack {
                 Text(L("Step %@ of %@", "\(step + 1)", "\(steps)")).font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
-                let skip = Button(L("Skip setup")) { finish() }.buttonStyle(.link)
+                let skip = Button(L("Skip setup")) { finish() }.buttonStyle(.link).disabled(setup.finishing)
                 if offersSkip { skip } else { skip.hidden() }
             }
             ProgressView(value: Double(step + 1), total: Double(steps)).padding(.vertical, 10)
@@ -738,9 +749,7 @@ struct SetupView: View {
     }
 
     private func finish() {
-        app.needsSetup = false
-        Task { await setup.finish(with: app) }
-        dismissWindow(id: "setup")
+        Task { if await setup.leave(app) { dismissWindow(id: "setup") } }
     }
 }
 

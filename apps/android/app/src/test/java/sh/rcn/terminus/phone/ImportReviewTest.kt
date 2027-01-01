@@ -155,7 +155,7 @@ class ImportReviewTest {
     fun aTimetableChangedMeanwhileAsksAgainWithTheNewPreview() {
         asks()
         confirm()
-        answer(APPLY, 409, """{"error":"your timetable changed","preview":${replaces("b", "Update")}}""")
+        answer(APPLY, 409, CHANGED)
         assertEquals("Your timetable changed.", state.review?.error)
         assertEquals("Update", state.review?.preview?.action)
         assertEquals(listOf("CS2030", "MA2001"), classes())
@@ -213,17 +213,20 @@ class ImportReviewTest {
     }
 
     @Test
-    fun cancellingAfterALostReplyReadsTheTimetable() {
-        asks()
-        confirm()
-        lose(APPLY)
-        val before = sent("/api/me/profile")
-        vm.cancelImport()
-        Net.settle()
-        assertEquals(before + 1, sent("/api/me/profile"))
-        answer("/api/me", 200, ME)
-        answer("/api/me/profile", 200, AFTER)
-        assertEquals(listOf("CS2030"), classes())
+    fun cancellingAfterALostReplyOrA409ReadsTheTimetableOnce() {
+        for (end in listOf<() -> Unit>({ lose(APPLY) }, { answer(APPLY, 409, CHANGED) })) {
+            asks()
+            confirm()
+            val before = sent("/api/me/profile")
+            end()
+            assertEquals(before, sent("/api/me/profile"))
+            vm.cancelImport()
+            Net.settle()
+            assertEquals(before + 1, sent("/api/me/profile"))
+            answer("/api/me", 200, ME)
+            answer("/api/me/profile", 200, AFTER)
+            assertEquals(listOf("CS2030"), classes())
+        }
     }
 
     @Test
@@ -272,6 +275,40 @@ class ImportReviewTest {
     }
 
     @Test
+    fun aLinkSharedWhileAnotherIsSavedWaitsForTheQuestionA409Opens() {
+        for (finish in listOf<() -> Unit>({ vm.cancelImport() }, { confirmAgain() })) {
+            import()
+            answer(PREVIEW, 200, adds())
+            vm.shared("$LINK/2")
+            assertFalse(state.sharedWaits)
+            answer(APPLY, 409, CHANGED)
+            assertFalse("the first question is still open", state.sharedWaits)
+            vm.importShared()
+            assertTrue("asking too early does not lose it", state.sharedNew)
+            finish()
+            Net.settle()
+            assertTrue(state.sharedWaits)
+            vm.importShared()
+            Net.settle()
+            Net.open()
+                .filter { it.path.startsWith("/api/me") && it.requestMethod == "GET" }
+                .forEach { it.reply.complete(Reply(200, SAVED)) }
+            Net.settle()
+            assertEquals("$LINK/2", open(PREVIEW).single().body.getString("share"))
+            answer(PREVIEW, 200, replaces("c"))
+            assertEquals("c", state.review?.preview?.review)
+            vm.cancelImport()
+            vm.dismissShared()
+            Net.settle()
+        }
+    }
+
+    private fun confirmAgain() {
+        confirm()
+        answer(APPLY, 200, applied(profile = AFTER))
+    }
+
+    @Test
     fun sharingTheLinkThatIsBeingSavedDoesNotHoldBackTheNextOne() {
         import()
         answer(PREVIEW, 200, adds())
@@ -307,6 +344,7 @@ class ImportReviewTest {
         fun lesson(label: String) = """{"day":1,"arriveByMin":600,"endMin":720,"to":"COM3","label":"$label","venue":"COM3"}"""
 
         val SAVED = """{"share":"old","trips":[${lesson("CS2030")},${lesson("MA2001")}],"unresolved":[]}"""
+        val CHANGED = """{"error":"your timetable changed","preview":${replaces("b", "Update")}}"""
         val AFTER = """{"share":"$LINK","trips":[${lesson("CS2030")}],"unresolved":[]}"""
     }
 }

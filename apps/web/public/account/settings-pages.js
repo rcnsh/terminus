@@ -448,8 +448,8 @@ export function Timetable({ me, onImported = () => {} }) {
       setIsChanging(false);
       if (shown.current.trim() === done.link) setIsNew(false);
     } catch (err) {
-      if (isHere.current) setMsg({ text: err.message, isError: true });
-      else toast(err.message, { error: true });
+      setMsg({ text: err.message, isError: true });
+      if (err.isAway) toast(err.message, { error: true });
     }
   };
 

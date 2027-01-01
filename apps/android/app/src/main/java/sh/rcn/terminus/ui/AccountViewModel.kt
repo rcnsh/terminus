@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +127,9 @@ data class AccountState(
 
     val savingImport: Boolean
         get() = importing && !reading
+
+    val sharedWaits: Boolean
+        get() = sharedNew && !importing && review == null
 
     val resumesSetup: Boolean
         get() = setupPaused && (setupAnswers || setupStep > 0)
@@ -354,7 +358,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (state.value.newAccount == NewAccount.Making) maker.made() else store.token != null || maker.made()
 
     private val leave =
-        SetupLeave(viewModelScope, account = { haveAccount() }, show = { from -> _state.update { it.copy(leaving = from) } })
+        SetupLeave(
+            viewModelScope,
+            account = { importSettled() && haveAccount() },
+            show = { from -> _state.update { it.copy(leaving = from) } },
+        )
 
     fun refresh() {
         val token = store.token ?: return
@@ -524,7 +532,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private class ImportRun(val link: String, var asks: Boolean) {
         var token: String? = null
         var preview: ImportPreview? = null
-        var unsure = false
+        var stale = false
+        var landed: CompletableDeferred<Boolean>? = null
         var reading: Job? = null
     }
 
@@ -568,7 +577,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
+    private suspend fun importSettled(): Boolean = !_state.value.savingImport || importRun?.landed?.await() != false
+
     fun importShared() {
+        if (!_state.value.sharedWaits) return
         val link = _state.value.sharedLink
         _state.update { it.copy(sharedNew = false) }
         if (link != null) import(link, asks = true)
@@ -583,7 +595,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.savingImport) return
         run.reading?.cancel()
         endImport()
-        if (run.unsure) refresh()
+        if (run.stale) refresh()
     }
 
     private fun endImport() {
@@ -606,7 +618,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 importError = null,
             )
         }
-        importJob = saves.launch {
+        val landed = CompletableDeferred<Boolean>()
+        run.landed = landed
+        val job = saves.launch {
             try {
                 saver.settled()
                 val sent = order.asked()
@@ -623,6 +637,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         term = applied.term,
                     )
                 }
+                landed.complete(true)
                 importDone()
             } catch (e: CancellationException) {
                 throw e
@@ -632,15 +647,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     run.preview = next
                     run.asks = true
                 }
-                run.unsure = next == null && (run.unsure || e !is ApiError || e.status >= 500)
+                run.stale = run.stale || e !is ApiError || e.status == 409 || e.status >= 500
                 val why = failure(e, token) ?: return@launch endImport()
                 _state.update {
                     if (run.asks) it.copy(importing = false, review = ImportReview(run.preview!!, error = why))
                     else it.copy(importing = false, importError = why, importErrorSeen = false)
                 }
+                landed.complete(false)
                 importDone()
             }
         }
+        job.invokeOnCompletion { landed.complete(false) }
+        importJob = job
         trackSetupEdits()
     }
 

@@ -145,7 +145,8 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         account.saveNow()
         if (step > 0) go(step - 1) else if (canPause) account.pauseSetup()
     }
-    BackHandler(enabled = (step > 0 || canPause) && !leaves) { if (state.leaving == null) back() }
+    val backWaits = state.leaving != null || state.savingImport
+    BackHandler(enabled = (step > 0 || canPause) && !leaves) { if (!backWaits) back() }
 
     WhenDrawn(Seen(Wait.StartTapFrame))
     if (step != 0) NotShown(Seen(Wait.StartTap))
@@ -235,7 +236,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                 }
             }
         }
-        StepButtons(state.leaving, late, bar, taps)
+        StepButtons(state.leaving, late, backWaits, state.savingImport, bar, taps)
     }
 }
 
@@ -354,7 +355,7 @@ private fun StepPage(state: AccountState, account: AccountViewModel, content: @C
 }
 
 @Composable
-private fun StepButtons(leaving: Leaving?, late: Leaving?, shown: State<StepBar?>, taps: StepTaps) {
+private fun StepButtons(leaving: Leaving?, late: Leaving?, backWaits: Boolean, saving: Boolean, shown: State<StepBar?>, taps: StepTaps) {
     val bar = shown.value ?: return
     val busy = late == Leaving.LAST_BUTTON
     val c = MaterialTheme.colorScheme
@@ -378,7 +379,7 @@ private fun StepButtons(leaving: Leaving?, late: Leaving?, shown: State<StepBar?
             Box(Modifier.slidIn(back, 8.dp).inert(bar.back == null)) {
                 TextButton(
                     onClick = { if (taps.taken(SystemClock.uptimeMillis())) bar.back?.invoke() },
-                    modifier = Modifier.outOfUse(leaving != null, dimmed = late != null),
+                    modifier = Modifier.outOfUse(backWaits, dimmed = late != null || saving),
                 ) {
                     Text(stringResource(R.string.back))
                 }

@@ -45,7 +45,7 @@ final class Importer {
         var preview: ImportPreview?
         var asks = false
         var refusal: String?
-        var isUnsure = false
+        var isStale = false
     }
 
     private var run: Run?
@@ -55,6 +55,7 @@ final class Importer {
 
     @ObservationIgnored private weak var host: (any ImportHost)?
     @ObservationIgnored private let saver: ProfileSaver
+    @ObservationIgnored private var saving: Task<AppliedImport?, Never>?
 
     init(host: any ImportHost, saver: ProfileSaver) {
         self.host = host
@@ -104,9 +105,14 @@ final class Importer {
 
     func cancel() {
         guard let run, !isSaving else { return }
-        let isUnsure = run.isUnsure && isOurs
+        let isStale = run.isStale && isOurs
         drop()
-        if isUnsure { host?.readAfterImport() }
+        if isStale { host?.readAfterImport() }
+    }
+
+    func settled() async -> Bool {
+        guard isSaving, let saving else { return true }
+        return await saving.value != nil
     }
 
     func linkChanged(to text: String) {
@@ -129,24 +135,34 @@ final class Importer {
         saver.sendNow()
         (stage, imported, error) = (.saving, nil, nil)
         run?.refusal = nil
+        let work = Task { await save(mine, preview, api, host) }
+        saving = work
+        guard let applied = await work.value, mine.session == host.importSession else { return }
+        await host.importLanded(applied)
+    }
+
+    private func save(_ mine: Run, _ preview: ImportPreview, _ api: Api, _ host: any ImportHost) async -> AppliedImport? {
         await saver.flush()
-        guard isStill(mine) else { return }
+        guard isStill(mine) else { return nil }
         do {
             let applied = try await api.applyImport(mine.link, review: preview.review)
-            guard isStill(mine) else { return }
+            guard isStill(mine) else { return nil }
             drop()
             imported = Imported(preview, applied)
             saver.adopt(ProfileDoc(applied.profile), tag: applied.tag)
-            await host.importLanded(applied)
+            return applied
         } catch {
-            guard isStill(mine) else { return }
+            guard isStill(mine) else { return nil }
             let refused = error as? ApiError
             if let next = refused?.preview {
                 run?.preview = next
                 run?.asks = true
             }
-            run?.isUnsure = refused?.preview == nil && (mine.isUnsure || refused.map { $0.status >= 500 } ?? true)
-            guard let why = host.importFailed(error, api) else { return drop() }
+            run?.isStale = mine.isStale || refused.map { $0.status == 409 || $0.status >= 500 } ?? true
+            guard let why = host.importFailed(error, api) else {
+                drop()
+                return nil
+            }
             if run?.asks == true {
                 run?.refusal = why
                 stage = .asking
@@ -155,6 +171,7 @@ final class Importer {
                 stage = .idle
             }
             saver.resume()
+            return nil
         }
     }
 }

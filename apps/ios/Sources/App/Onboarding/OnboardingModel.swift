@@ -221,7 +221,7 @@ final class OnboardingModel {
     }
 
     func next() {
-        guard !finishing, step + 1 < Self.steps else { return }
+        guard !finishing, !importer.isSaving, step + 1 < Self.steps else { return }
         importer.cancel()
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
@@ -265,7 +265,7 @@ final class OnboardingModel {
                 late.cancel()
                 (leaving, slowToLeave) = (nil, nil)
             }
-            guard await waitForAccount(), stillIn else { return Timings.drop(.setupCard) }
+            guard await importer.settled(), await waitForAccount(), stillIn else { return Timings.drop(.setupCard) }
             late.cancel()
             let app = AppModel.shared
             saysInTheApp = true

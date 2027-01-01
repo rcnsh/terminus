@@ -502,16 +502,15 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .import-groups section { margin-top: 18px; }
 .import-groups h3 { margin: 0; font: 600 1rem/1.35 var(--font); }
 .import-groups .removed h3 { color: var(--bad); }
-.import-groups p { margin: 2px 0 0; color: var(--muted); }
+.import-groups section p { margin: 2px 0 0; color: var(--muted); }
+.import-groups .form-error { margin: 8px 0 0; }
+.import-groups .form-error:empty { display: none; }
 .import-groups ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .import-groups li { display: grid; padding: 9px 0; border-top: 1px solid var(--line); font-size: 0.94rem; overflow-wrap: anywhere; }
 .import-groups li strong { font-weight: 600; }
 .import-groups li span { color: var(--muted); }
-.import-actions { position: sticky; bottom: 0; padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
-.import-actions .form-error { margin: 0 0 12px; }
-.import-actions .form-error:empty { display: none; }
-.import-actions .confirm-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); margin-top: 0; }
-.import-actions .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.import-review .confirm-actions { position: sticky; bottom: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); margin-top: 0; padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+.import-review .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .ob-ghost .import-review { display: none; }
 
 .confirm-dialog {

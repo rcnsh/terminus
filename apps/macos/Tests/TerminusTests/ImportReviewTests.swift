@@ -167,14 +167,53 @@ extension TokenStoreTests {
         #expect(sent(preview) == 1 && sent(apply) == 2 && labels(setup) == ["CS2030"] && setup.importer.error == nil)
     }
 
-    @MainActor @Test func cancellingAfterALostReplyReadsTheTimetable() async throws {
+    private func end(_ how: String) {
+        switch how {
+        case "lost": FakeServer.answer(apply, status: URLError.Code.networkConnectionLost.rawValue)
+        case "409":
+            FakeServer.answer(apply, status: 409)
+            FakeServer.answer(
+                apply, to: tokenA, with: #"{"error":"your timetable changed","preview":\#(replacing("b", action: "Update"))}"#)
+        default: break
+        }
+    }
+
+    @MainActor @Test(arguments: ["lost", "409"]) func cancellingAfterwardsReadsTheTimetable(_ how: String) async throws {
         let (app, setup) = try await opened()
         defer { quit(app) }
-        FakeServer.answer(apply, status: URLError.Code.networkConnectionLost.rawValue)
+        end(how)
         await setup.importer.start(link)
         await setup.importer.confirm()
         FakeServer.answer(profilePath, to: tokenA, with: profile("CS2030"))
         setup.importer.cancel()
         await until { labels(setup) == ["CS2030"] }
+    }
+
+    @MainActor @Test(arguments: ["saved", "lost", "409"])
+    func leavingSetupWhileAnImportIsBeingSavedWaitsForItsAnswer(_ how: String) async throws {
+        let (app, setup) = try await opened(previewing: previewThatAdds)
+        defer { quit(app) }
+        app.needsSetup = true
+        FakeServer.hold(apply)
+        let importing = Task { await setup.importer.start(link) }
+        await until { FakeServer.waiting(apply) == 1 }
+        let asked = FakeServer.queries("/api/me/next").count
+        let leaving = Task { await setup.leave(app) }
+        await until { setup.finishing }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.needsSetup && setup.finishing && FakeServer.queries("/api/me/next").count == asked)
+        end(how)
+        FakeServer.release(apply)
+        let left = await leaving.value
+        await importing.value
+        #expect(left == (how == "saved") && app.needsSetup == !left && !setup.finishing)
+        if left {
+            await until { FakeServer.queries("/api/me/next").count > asked }
+        } else {
+            #expect((setup.importer.review?.error ?? setup.importer.error) != nil)
+            setup.importer.cancel()
+            #expect(await setup.leave(app))
+            #expect(!app.needsSetup)
+        }
     }
 }

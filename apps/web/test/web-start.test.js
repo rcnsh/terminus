@@ -948,6 +948,84 @@ test('an import already being saved when the step is left is shown there on comi
   assert.equal(document.querySelectorAll('.ob-week li').length, 1);
 });
 
+const TAKEN = { error: 'your timetable changed after you checked this import', preview: replaces({ review: 'd.e.f' }) };
+const UNSAVED = {
+  'a lost reply': [(x) => x.fails(), "Couldn't reach terminus. Check your connection."],
+  'a refusal': [(x) => x.answer({ error: 'NUSMods did not answer' }, 502), 'NUSMods did not answer.'],
+  'a 409': [(x) => x.answer(TAKEN, 409), 'Your timetable changed after you checked this import.'],
+};
+const savingInSetup = async () => {
+  const s = await atTimetable();
+  await typeLink(s);
+  await s.click(s.$('.ob-next'));
+  await s.imports()[0].answer(adds());
+  return s;
+};
+const savesOf = (s) => s.puts().filter((x) => x.body.seen?.includes('onboarding'));
+const stepSays = (s) => (s.$('.import-review [role="alert"]') ?? s.$('.ob-page > .form-error'))?.textContent;
+
+test('Skip setup while an import is being saved waits for it, then leaves with the new timetable', async () => {
+  const s = await savingInSetup();
+  await s.click(s.skipLink());
+  assert.deepEqual([s.heading(), s.skipLink().textContent, savesOf(s).length], ['Your timetable', 'Starting…', 0]);
+  await applyLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
+  await pass(1_000);
+  assert.equal(savesOf(s).length, 1);
+  assert.deepEqual(
+    savesOf(s)[0].body.trips?.map((x) => x.label),
+    ['CS2030 @ COM3'],
+  );
+});
+
+for (const [name, [end, words]] of Object.entries(UNSAVED))
+  test(`Skip setup, then ${name}: setup stays on the step and says why, and Skip setup again leaves`, async () => {
+    const s = await savingInSetup();
+    await s.click(s.skipLink());
+    await end(s.applies()[0]);
+    assert.deepEqual([s.heading(), stepSays(s), s.$('#ob-share').value], ['Your timetable', words, LINK]);
+    assert.deepEqual([savesOf(s).length, s.$('.onboard').getAttribute('aria-busy'), s.skipLink().disabled], [0, null, false]);
+    if (s.$('.import-review')) await s.click(s.$('.import-review .ghost'));
+    await s.click(s.skipLink());
+    await pass(1_000);
+    assert.equal(savesOf(s).length, 1);
+  });
+
+test('a browser Back while Skip setup waits goes back once the import fails, which is said there and kept on its step', async () => {
+  const s = await savingInSetup();
+  await s.click(s.skipLink());
+  await atHistory(() => history.back());
+  assert.equal(s.heading(), 'Your timetable');
+  await UNSAVED['a lost reply'][0](s.applies()[0]);
+  await pass(500);
+  const [, words] = UNSAVED['a lost reply'];
+  assert.deepEqual([s.heading(), s.$('.toast')?.textContent.includes(words)], ['Where do you live?', true]);
+  await s.next();
+  assert.deepEqual([stepSays(s), s.$('#ob-share').value], [words, LINK]);
+});
+
+test('Skip setup from another step waits too, and a failure is said there', async () => {
+  const s = await savingInSetup();
+  await s.click(s.$('.ob-back'));
+  await s.click(s.skipLink());
+  assert.equal(savesOf(s).length, 0);
+  const [end, words] = UNSAVED['a 409'];
+  await end(s.applies()[0]);
+  assert.deepEqual([s.heading(), s.$('.toast')?.textContent.includes(words)], ['Where do you live?', true]);
+  assert.deepEqual([s.$('.import-review'), savesOf(s).length], [null, 0]);
+  await s.click(s.skipLink());
+  await pass(1_000);
+  assert.equal(savesOf(s).length, 1);
+});
+
+test('closing the question in setup puts the focus back on Import', async () => {
+  const s = await atTimetable();
+  await typeLink(s);
+  await s.click(s.$('.ob-next'));
+  await s.imports()[0].answer(replaces());
+  await s.click(s.$('.import-review .ghost'));
+  assert.deepEqual([nextText(s), document.activeElement === s.$('.ob-next')], ['Import', true]);
+});
+
 test('a class with no stop is only counted in setup, and the same link is not imported twice', async () => {
   const s = await atTimetable();
   await typeLink(s);

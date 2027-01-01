@@ -507,8 +507,8 @@ private fun App(
             vm.languageChanged()
         }
     }
-    LaunchedEffect(acct.sharedNew, state.paired, setup, acct.importing) {
-        if (acct.sharedNew && state.paired && !setup && !acct.importing) {
+    LaunchedEffect(acct.sharedWaits, state.paired, setup) {
+        if (acct.sharedWaits && state.paired && !setup) {
             go(Tab.Settings)
             account.importShared()
         }
