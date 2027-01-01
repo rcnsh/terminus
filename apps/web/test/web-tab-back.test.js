@@ -120,3 +120,35 @@ test('another tab tapped while the map gets ready: the map never comes', async (
   await pass(700);
   assert.deepEqual([shown(), onTab()], [['tab-now'], 'now']);
 });
+
+test('each tab comes back scrolled to where you left it, by tab or by Back', async (t) => {
+  await open();
+  const ROOM = { 'tab-now': 259, 'tab-buses': 700, 'tab-settings': 182, 'tab-map': 0 };
+  let y = 0;
+  const clamp = () => (y = Math.min(y, Math.max(...shown().map((id) => ROOM[id]))));
+  const was = Object.getOwnPropertyDescriptor(window, 'scrollY');
+  t.after(() => (was ? Object.defineProperty(window, 'scrollY', was) : delete window.scrollY));
+  Object.defineProperty(window, 'scrollY', { configurable: true, get: clamp });
+  window.scrollTo = (_, top) => {
+    y = top;
+    clamp();
+  };
+  const visit = async (tab) => {
+    to(tab);
+    await pass(120);
+    if (tab === 'map') globalThis.mapDraws();
+    await drawn();
+  };
+  for (const [tab, left] of [
+    ['now', 259],
+    ['buses', 400],
+    ['settings', 150],
+  ])
+    for (const via of ['map', 'now', 'buses', 'settings'].filter((x) => x !== tab)) {
+      await visit(tab);
+      window.scrollTo(0, left);
+      await visit(via);
+      await visit(tab);
+      assert.equal(window.scrollY, left, `${tab}, by way of ${via}`);
+    }
+});

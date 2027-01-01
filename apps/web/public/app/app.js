@@ -105,7 +105,7 @@ import {
   stamp,
   today,
 } from '/app/pressed.js';
-import { mapAhead, preloadMap } from '/app/map-files.js';
+import { MapWait, mapAhead, preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
   FIX_GRACE_MS,
@@ -930,13 +930,13 @@ const MAP_WAIT_MS = 600;
 const after = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function showView(next) {
+  if (onScreen !== null && onScreen !== next) scrolled[onScreen] = window.scrollY;
   for (const n of TABS) {
     views[n].hidden = n !== next;
     views[n].inert = false;
   }
   views.map.classList.remove('coming');
   if (onScreen === next) return;
-  if (onScreen !== null) scrolled[onScreen] = window.scrollY;
   onScreen = next;
   markTab(next);
   window.scrollTo(0, scrolled[next] ?? 0);
@@ -1698,7 +1698,7 @@ function MapArea() {
   const mod = useStore(mapModule);
   const now = useStore(tab);
   if (mod?.failed) return html`<p class="hint">${t('The map needs a connection the first time.')}</p>`;
-  if (!mod) return null;
+  if (!mod) return html`<${MapWait} visible=${now === 'map'} />`;
   return html`<${mod.MapTab} visible=${now === 'map'} onGoTo=${goToStop} onSaved=${refresh} />`;
 }
 
@@ -1881,7 +1881,7 @@ function App() {
       ${split ? html`<${NowSide} />` : html`<${Today} />`}
     </main>
     <main id="tab-buses" class="wrap buses-tab" hidden=${first !== 'buses'} ref=${keep('buses')}><h1 class="sr-only">${t('Buses')}</h1><${BusesArea} /></main>
-    <main id="tab-map" class="map-tab" hidden=${first !== 'map'} ref=${keep('map')}><h1 class="sr-only">${t('Map')}</h1><p class="map-wait hint" role="status">${t('Loading…')}</p><${MapArea} /></main>
+    <main id="tab-map" class="map-tab" hidden=${first !== 'map'} ref=${keep('map')}><h1 class="sr-only">${t('Map')}</h1><${MapArea} /></main>
     <main id="tab-settings" class="wrap settings-tab" hidden=${first !== 'settings'} ref=${keep('settings')}><${SettingsArea} /></main>
     <${PullToRefresh} enabled=${pullable} refresh=${pullTab} />
     ${!rail && html`<${TabBar} />`}

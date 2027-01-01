@@ -1004,12 +1004,11 @@ private fun pictureWhileDrawing(state: MapState, ui: MapUi, cover: MapCover): Im
     val drawn = LocalTabDrawn.current
     val look = ui.look(LocalWindowInfo.current.containerSize)
     val latest by rememberUpdatedState(look)
-    val picture = remember(state, pictures) { pictures.of(look) }
-    val pictured = remember(state) { look }
     var whole by remember(state) { mutableStateOf(false) }
     var live by remember(state) { mutableStateOf(false) }
+    val picture = pictures.until(live, state, look)
     LaunchedEffect(state) {
-        if (picture != null) drawn()
+        if (pictures.of(look) != null) drawn()
         launch {
             state.events
                 .takeWhile { !live }
@@ -1031,7 +1030,7 @@ private fun pictureWhileDrawing(state: MapState, ui: MapUi, cover: MapCover): Im
         if (!live) return@LaunchedEffect
         if (current) pictures.drop() else pictures.keep(latest, view.mapSurface())
     }
-    return picture.takeIf { !live && look?.fits(pictured) == true }
+    return picture
 }
 
 private const val BUSES_LAYER = "buses"

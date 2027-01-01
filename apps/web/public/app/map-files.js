@@ -1,3 +1,6 @@
+import { t } from '/account/dom.js';
+import { html, useEffect, useState } from '/assets/ui.js';
+
 export const MAPLIBRE = '/vendor/maplibre-gl%406.11.2/';
 export const PMTILES = '/vendor/pmtiles%404.5.0/pmtiles.mjs';
 
@@ -6,6 +9,19 @@ const TILES_CHECK_MS = 7 * 86_400_000;
 
 export const isDark = () => window.theme?.dark() ?? window.matchMedia('(prefers-color-scheme: dark)').matches;
 export const styleUrl = () => `/map/style.json?theme=${isDark() ? 'dark' : 'light'}&lang=${window.i18n?.lang === 'zh' ? 'zh' : 'en'}`;
+
+const GIVE_UP_MS = 15_000;
+
+export function MapWait({ visible, isUsable = false }) {
+  const [isLate, setLate] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    const giveUp = setTimeout(() => setLate(true), GIVE_UP_MS);
+    return () => clearTimeout(giveUp);
+  }, [visible]);
+  if (isLate && isUsable) return null;
+  return html`<p class="map-wait hint" role="status">${isLate ? t('The map needs a connection the first time.') : t('Loading…')}</p>`;
+}
 
 let hinted = false;
 

@@ -20,11 +20,7 @@ test('Map tapped again after the map could not be loaded tries to load it again,
   await openApp({ hash: '#map' });
   const thrown = [];
   window.addEventListener('error', (e) => thrown.push(e.error?.message ?? e.message));
-  const shown = () =>
-    [...$('#tab-map').childNodes]
-      .filter((x) => !x.classList?.contains('map-wait'))
-      .map((x) => x.textContent)
-      .join('');
+  const shown = () => $('#tab-map').textContent;
   const tapMap = async () => {
     const tap = new Event('click', { bubbles: true, cancelable: true });
     $('.tabbar a[data-tab="map"]').dispatchEvent(tap);

@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -127,6 +128,46 @@ class MapPictureTest {
         assertNull("dark", afterLeavingTheMap { at, _ -> at.value = Triple(1, true, "en") })
         assertNull("Chinese", afterLeavingTheMap { at, _ -> at.value = Triple(1, false, "zh") })
         assertNull("the app left", afterLeavingTheMap { _, life -> life.currentState = Lifecycle.State.CREATED })
+    }
+
+    private fun inMemory(held: WeakReference<*>): Boolean {
+        repeat(20) {
+            if (held.get() == null) return false
+            System.gc()
+            Thread.sleep(10)
+        }
+        return held.get() != null
+    }
+
+    @Test
+    fun thePictureShownLeavesMemoryOnceTheLiveMapHasDrawn() = runBlocking {
+        val clock = BroadcastFrameClock()
+        val recomposer = Recomposer(coroutineContext + clock)
+        val running = launch(clock, CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        val pictures = MapPicture<ByteArray>().apply { keep(look, ByteArray(1 shl 20)) }
+        val held = WeakReference(pictures.of(look))
+        val live = mutableStateOf(false)
+        var isShown = false
+        val composition = Composition(NoApplier(), recomposer)
+        composition.setContent { isShown = pictures.until(live.value, "the map", look) != null }
+        suspend fun turn() =
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                repeat(5) { yield() }
+                clock.sendFrame(it * 16_000_000L)
+                repeat(5) { yield() }
+            }
+        turn()
+        pictures.drop()
+        turn()
+        assertTrue("shown while the map draws", isShown && inMemory(held))
+        live.value = true
+        turn()
+        assertFalse(isShown)
+        assertFalse("let go", inMemory(held))
+        composition.dispose()
+        recomposer.cancel()
+        running.cancelAndJoin()
     }
 
     @Test

@@ -984,3 +984,93 @@ test('a stop whose name the sheet would cut moves clear with its name', async ()
   assert.ok(pxOf(map, UTOWN).x >= ('University Town'.length * 0.6 * 14) / 2, JSON.stringify(pxOf(map, UTOWN)));
   close();
 });
+
+function drawing(map) {
+  const loaded = new Set();
+  map.getSource = (id) => ({ setData() {}, id });
+  map.isSourceLoaded = (id) => loaded.has(id);
+  map.off = (type, f) => void (map.heard[type] = (map.heard[type] ?? []).filter((x) => x !== f));
+  map.triggerRepaint = () => map.fire('render');
+  return {
+    loads: async (id) => {
+      loaded.add(id);
+      map.fire('render');
+      await drawn();
+    },
+    fails: async (id) => {
+      loaded.add(id);
+      map.fire('error', { error: new Error(id), sourceId: id });
+      await drawn();
+    },
+  };
+}
+const waitWords = () => document.querySelector('.map-wait')?.textContent ?? null;
+const NO_MAP = 'The map needs a connection the first time.';
+
+test('the map says it is loading until its streets are on screen, whenever the routes come', async () => {
+  for (const order of [
+    ['routes', 'protomaps'],
+    ['protomaps', 'routes'],
+  ]) {
+    const { map, close } = await openMap();
+    const draw = drawing(map);
+    assert.equal(waitWords(), 'Loading…');
+    for (const id of order) {
+      await draw.loads(id);
+      assert.equal(waitWords(), id === 'protomaps' || order[0] === 'protomaps' ? null : 'Loading…', `${order}: after ${id}`);
+    }
+    close();
+  }
+});
+
+test('streets that fail leave the map with its routes, and nothing said before the routes are there', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { map, close } = await openMap();
+  const draw = drawing(map);
+  await draw.fails('protomaps');
+  assert.equal(waitWords(), 'Loading…');
+  await draw.loads('routes');
+  assert.equal(waitWords(), null);
+  close();
+});
+
+test('a map still waiting after 15 seconds of being open says so, unless its routes are there to use', async () => {
+  const { map, show, close } = await openMap();
+  const draw = drawing(map);
+  await pass(14_000);
+  show(false);
+  await drawn();
+  await pass(60_000);
+  show(true);
+  await drawn();
+  await pass(14_900);
+  await drawn();
+  assert.equal(waitWords(), 'Loading…', 'time on another tab does not count');
+  await pass(200);
+  await drawn();
+  assert.equal(waitWords(), NO_MAP);
+  await draw.loads('routes');
+  assert.equal(waitWords(), null);
+  close();
+});
+
+test('the real map takes the place of the last tab as soon as its streets are drawn', async () => {
+  globalThis.fakeMap = null;
+  const app = await openApp({ hash: '#now', place: fakePlace() });
+  Object.assign(navigator.geolocation, { watchPosition: () => 1, clearWatch() {} });
+  await drawn();
+  const pen = new Proxy({}, { get: () => () => ({}) });
+  Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
+  const shown = () => [...document.querySelectorAll('main')].filter((x) => !x.hidden && !x.classList.contains('coming')).map((x) => x.id);
+  await app.go('map');
+  for (let i = 0; i < 200 && !globalThis.fakeMap; i++) {
+    for (const x of app.asked.filter((y) => y.path === '/api/campus' && !y.done)) await x.answer(CAMPUS);
+    await drawn();
+  }
+  const draw = drawing(globalThis.fakeMap);
+  await draw.loads('routes');
+  assert.deepEqual(shown(), ['tab-now'], 'routes alone are not the map');
+  await draw.loads('protomaps');
+  assert.deepEqual(shown(), ['tab-map']);
+  assert.equal(waitWords(), null);
+});

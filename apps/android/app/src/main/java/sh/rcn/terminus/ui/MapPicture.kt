@@ -55,6 +55,14 @@ internal class MapPicture<T : Any> {
 }
 
 @Composable
+internal fun <T : Any> MapPicture<T>.until(live: Boolean, map: Any, look: MapLook?): T? {
+    val pictured = remember(map) { look }
+    var shown by remember(map, this) { mutableStateOf(of(look)) }
+    LaunchedEffect(map, this, live) { if (live) shown = null }
+    return shown.takeIf { !live && look?.fits(pictured) == true }
+}
+
+@Composable
 internal fun <T : Any> keptMapPicture(account: Int, dark: Boolean, locales: Any): MapPicture<T> {
     val picture = remember(account, dark, locales) { MapPicture<T>() }
     LaunchedEffect(picture, picture.held) {

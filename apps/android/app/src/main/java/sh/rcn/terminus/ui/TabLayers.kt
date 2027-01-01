@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.util.lerp
@@ -49,12 +50,26 @@ internal class TabLayers(first: Tab, private val waits: (Tab) -> Boolean = { it 
     var stack by mutableStateOf(listOf(picked))
         private set
 
+    var unseen by mutableStateOf(emptyList<TabLayer>())
+        private set
+
     fun pick(tab: Tab) {
         if (picked.tab == tab) return
-        val seen = stack.filter { it.alpha > 0f }
-        val back = seen.firstOrNull { it.tab == tab }
-        picked = back ?: TabLayer(tab, ready = !waits(tab), alpha = 0f)
-        stack = if (back == null) seen + picked else seen
+        val back = stack.firstOrNull { it.tab == tab }
+        if (back != null) {
+            picked = back
+            show(stack.filter { it === back || it.alpha > 0f })
+            return
+        }
+        val whole = if (picked.ready) picked else stack.first()
+        whole.alpha = 1f
+        picked = unseen.firstOrNull { it.tab == tab }?.also { it.alpha = 0f } ?: TabLayer(tab, ready = !waits(tab), alpha = 0f)
+        show(listOf(whole, picked))
+    }
+
+    private fun show(next: List<TabLayer>) {
+        unseen = unseen + stack - next.toSet()
+        stack = next
     }
 
     fun inUse(layer: TabLayer) = layer === picked && layer.ready
@@ -72,7 +87,9 @@ internal class TabLayers(first: Tab, private val waits: (Tab) -> Boolean = { it 
             }
         }
         to.alpha = 1f
-        stack = listOf(to)
+        show(listOf(to))
+        repeat(2) { withFrameNanos {} }
+        unseen = emptyList()
     }
 
     companion object {
@@ -87,7 +104,7 @@ internal val LocalTabDrawn = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
 internal fun TabLayers.Each(content: @Composable (TabLayer) -> Unit) {
-    for (layer in stack) key(layer.tab) { content(layer) }
+    for (layer in unseen + stack) key(layer.tab) { content(layer) }
 }
 
 @Composable
@@ -100,7 +117,7 @@ internal fun TabLayered(tab: Tab, still: Boolean, content: @Composable (Tab) -> 
         layers.Each { layer ->
             Box(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { alpha = layer.alpha.coerceAtLeast(BARELY) }
+                    .graphicsLayer { alpha = if (layer.ready && layer in layers.unseen) 0f else layer.alpha.coerceAtLeast(BARELY) }
                     .background(page)
                     .inert(!layers.inUse(layer))
             ) {

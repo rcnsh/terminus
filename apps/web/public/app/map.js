@@ -29,7 +29,7 @@ import {
   withPlace,
   withoutPlace,
 } from '/account/profile.js';
-import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
+import { MAPLIBRE, MapWait, PMTILES, isDark, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
 import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
@@ -154,6 +154,10 @@ let ml = null;
 let map = null;
 let visible = false;
 
+const STREETS = 'protomaps';
+const hasLines = store(false);
+const isDrawn = store(false);
+let haveStreetsFailed = false;
 let onFirstDraw;
 export const firstDraw = new Promise((done) => (onFirstDraw = done));
 let busTimer = null;
@@ -259,9 +263,12 @@ async function build(container) {
   );
   map.on('style.load', addLayers);
   map.once('idle', () => navigator.serviceWorker?.controller?.postMessage({ kind: 'keep-map' }));
-  map.on('error', ({ error }) => {
+  map.on('error', ({ error, sourceId }) => {
     console.error(error);
     if (!map.getSource('routes')) dropTiming('map_first_frame');
+    if (sourceId !== STREETS) return;
+    haveStreetsFailed = true;
+    map.triggerRepaint();
   });
   const restyle = () => {
     if (styleUrl() === styled) return;
@@ -360,14 +367,24 @@ function hide() {
 function linesDrawn() {
   if (visible && !(map.getSource('routes') && map.isSourceLoaded('routes'))) return;
   map.off('render', linesDrawn);
-  if (visible) onFirstDraw();
+  if (visible) hasLines.set(true);
   endTiming('map_first_frame');
+}
+
+function streetsDrawn() {
+  if (!visible || !map.getSource(STREETS) || !map.isSourceLoaded(STREETS)) return;
+  if (haveStreetsFailed && !hasLines.get()) return;
+  map.off('render', streetsDrawn);
+  isDrawn.set(true);
+  onFirstDraw();
 }
 
 function resume() {
   visible = true;
   map.off('render', linesDrawn);
   map.on('render', linesDrawn);
+  map.off('render', streetsDrawn);
+  if (!isDrawn.get()) map.on('render', streetsDrawn);
   map.resize();
   if (selected.get()) pollBuses();
   followMe();
@@ -1537,6 +1554,8 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
   const sheetBox = useRef(null);
   const top = useRef(null);
   const open = useStore(sheet);
+  const isWhole = useStore(isDrawn);
+  const isUsable = useStore(hasLines);
   const [state, setState] = useState(map ? 'ready' : 'idle');
 
   useEffect(() => {
@@ -1571,6 +1590,7 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
       <${StopList} />
       <${Status} />
     </div>
+    ${!isWhole && state !== 'failed' && html`<${MapWait} visible=${on} isUsable=${isUsable} />`}
     ${open?.stop && html`<${StopSheet} code=${open.stop} open=${Boolean(open.open)} line=${Boolean(open.line)} box=${sheetBox} onGoTo=${onGoTo} onSaved=${onSaved} active=${on} />`}
     ${open?.bus && html`<${BusSheet} key=${open.bus} id=${open.bus} stops=${open.stops} all=${open.all} box=${sheetBox} />`}
   `;

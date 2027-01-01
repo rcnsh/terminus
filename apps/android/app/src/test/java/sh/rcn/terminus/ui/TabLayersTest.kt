@@ -69,8 +69,11 @@ class TabLayersTest {
 
         fun check() {
             assertEquals("the lowest screen covers the page: $look", 1f, layers.stack.first().alpha)
-            assertEquals("each tab is there once: $look", layers.stack.size, layers.stack.distinctBy { it.tab }.size)
+            val built = layers.unseen + layers.stack
+            assertEquals("each tab is there once: $look", built.size, built.distinctBy { it.tab }.size)
             assertTrue("one screen in use at most", layers.stack.count(layers::inUse) <= 1)
+            assertTrue("two screens seen at most: $look", look.size <= 2)
+            assertTrue("no map before it has drawn: $look", layers.stack.all { it.ready || it.alpha == 0f })
         }
     }
 
@@ -100,13 +103,68 @@ class TabLayersTest {
         Screen().run {
             tap(Tab.Buses)
             frames(64)
-            val half = layers.stack.last().alpha
             tap(Tab.Settings)
-            assertEquals(listOf(Tab.Now to 1f, Tab.Buses to half, Tab.Settings to 0f), look)
+            assertEquals("the screen that was coming is whole at once", listOf(Tab.Buses to 1f, Tab.Settings to 0f), look)
             frames(48)
-            assertEquals("the screen passed through stays as it was", half, layers.stack[1].alpha)
+            assertEquals(1f, layers.stack.first().alpha)
             frames(200)
             assertEquals(listOf(Tab.Settings to 1f), look)
+        }
+
+    @Test
+    fun aScreenOnItsWayOutComesBackFromWhereItWas() =
+        Screen().run {
+            tap(Tab.Buses)
+            frames(96)
+            val buses = layers.picked
+            tap(Tab.Now)
+            frames(32)
+            val left = buses.alpha
+            tap(Tab.Buses)
+            assertSame(buses, layers.picked)
+            assertEquals(listOf(Tab.Now to 1f, Tab.Buses to left), look)
+            frames(200)
+            assertEquals(listOf(Tab.Buses to 1f), look)
+        }
+
+    @Test
+    fun aScreenNoLongerSeenIsTakenApartOnlyOnceTheChangeIsOver() =
+        Screen(Tab.Map).run {
+            val map = layers.picked
+            tap(Tab.Buses)
+            frames(64)
+            tap(Tab.Settings)
+            assertEquals(listOf(map), layers.unseen)
+            while (layers.stack.size > 1) {
+                assertTrue(map in layers.unseen)
+                frames(16)
+            }
+            assertTrue("a frame without it is drawn first", map in layers.unseen)
+            frames(32)
+            assertEquals(emptyList<TabLayer>(), layers.unseen)
+        }
+
+    @Test
+    fun aScreenTappedAgainBeforeTheChangeIsOverIsReused() =
+        Screen().run {
+            val now = layers.picked
+            tap(Tab.Buses)
+            frames(64)
+            tap(Tab.Settings)
+            tap(Tab.Now)
+            assertSame(now, layers.picked)
+            assertEquals(listOf(Tab.Settings to 1f, Tab.Now to 0f), look)
+        }
+
+    @Test
+    fun goingBackFromAMapThatHasNotDrawnLeavesNoMapBehind() =
+        Screen().run {
+            val now = layers.picked
+            tap(Tab.Map)
+            frames(64)
+            tap(Tab.Now)
+            assertSame(now, layers.picked)
+            assertEquals(listOf(Tab.Now to 1f), look)
         }
 
     @Test
@@ -195,11 +253,15 @@ class TabLayersTest {
         }
         suspend fun goTo(tab: Tab) {
             layers.pick(tab)
-            layers.play(still = true)
+            launch(clock, CoroutineStart.UNDISPATCHED) { layers.play(still = true) }
             Snapshot.sendApplyNotifications()
             repeat(5) { yield() }
-            clock.sendFrame(0)
-            repeat(5) { yield() }
+            repeat(3) {
+                clock.sendFrame(it * 16_000_000L)
+                repeat(5) { yield() }
+                Snapshot.sendApplyNotifications()
+                repeat(5) { yield() }
+            }
         }
         pages.getValue(Tab.Settings).value = "Devices"
         goTo(Tab.Now)
@@ -213,19 +275,21 @@ class TabLayersTest {
     }
 
     @Test
-    fun noRunOfTapsEverLeavesThePageEmpty() {
-        for (seed in 0 until 200) {
+    fun noRunOfTapsAtAnyGapLeavesThePageEmptyOrShowsThreeScreens() {
+        for (seed in 0 until 400) {
             val random = Random(seed)
-            Screen(Tab.entries.random(random)).run {
+            val longest = listOf(17, 33, 65, 129, 241, 801)[seed % 6]
+            Screen(Tab.entries.random(random), still = seed % 5 == 0).run {
                 repeat(15) {
                     tap(Tab.entries.random(random))
                     check()
-                    frames(random.nextInt(0, 240))
+                    frames(random.nextInt(0, longest))
                     if (random.nextBoolean()) layers.stack.find { it.tab == Tab.Map }?.drawn()
                 }
                 layers.picked.drawn()
                 frames(400)
                 assertEquals(listOf(layers.picked), layers.stack)
+                assertEquals(emptyList<TabLayer>(), layers.unseen)
             }
         }
     }
