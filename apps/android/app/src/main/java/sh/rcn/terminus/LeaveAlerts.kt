@@ -44,11 +44,17 @@ object LeaveAlerts {
     }
 
     fun canNotify(ctx: Context, channel: String? = null): Boolean {
-        if (needsPermission(ctx)) return false
-        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return true
-        if (!nm.areNotificationsEnabled()) return false
-        return channel == null || nm.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+        if (needsPermission(ctx) || !appOn(ctx)) return false
+        return channel == null || channelOn(ctx, channel)
     }
+
+    fun notifiable(ctx: Context): Set<String> = setOf(CHANNEL, LiveService.CHANNEL).filter { canNotify(ctx, it) }.toSet()
+
+    fun appOn(ctx: Context): Boolean = ctx.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
+
+    fun channelOn(ctx: Context, channel: String): Boolean =
+        ctx.getSystemService(NotificationManager::class.java)?.getNotificationChannel(channel)?.importance !=
+            NotificationManager.IMPORTANCE_NONE
 
     fun needsPermission(ctx: Context): Boolean =
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&

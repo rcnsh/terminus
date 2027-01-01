@@ -258,11 +258,13 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
 
 ### Permissions and unpairing
 
-- **Location.** After two refusals Android stops showing its dialog. The
-  app tells that from a dialog closed with Back by whether Android would
-  have explained itself before the ask and whether the dialog paused the
-  app (`Onboarding.kt`, `LocationAsk.kt`), and then sends you to the app's
-  settings page.
+- **Location and notifications.** After two refusals Android stops showing
+  its dialog. The app tells that from a dialog closed with Back by whether
+  Android would have explained itself before the ask and whether the dialog
+  paused the app (`PermissionAsk.kt`), and then sends you to the app's
+  settings page. Before Android 16 an ask that shows no dialog can pause
+  the app too, so there the second unanswered ask in a row also offers
+  that page.
 - **Unpairing** cancels every request for the timetable together (one
   `SupervisorJob` per view model), and `Store.saveAnswer` drops a reply
   asked for with a token that's gone, so nothing of the old timetable lands

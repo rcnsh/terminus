@@ -19,7 +19,6 @@
 "Public buses" = "公共巴士";
 "Fares apply. Suggested only when clearly faster." = "需另付车费，明显更快时才会推荐。";
 "Allow terminus in System Settings → General → Login Items" = "请在“系统设置”→“通用”→“登录项”中允许 terminus";
-"Allow terminus in System Settings → Notifications" = "请在“系统设置”→“通知”中允许 terminus";
 "Already a favourite: %@" = "已经收藏了：%@";
 "Favourites are full. Remove one first." = "收藏已满。请先移除一个。";
 "%@ removed from favourites" = "已取消收藏 %@";
@@ -101,6 +100,8 @@
 "Nothing due" = "暂时没有巴士";
 "Nothing to catch" = "没有要搭的车";
 "Notifications" = "通知";
+"Notifications allowed" = "已允许通知";
+"Notifications are off for terminus." = "terminus 的通知已关闭。";
 "Off campus, or I'll pick a stop" = "校外，或我自己选车站";
 "Off hours" = "休息时间";
 "Offline" = "离线";

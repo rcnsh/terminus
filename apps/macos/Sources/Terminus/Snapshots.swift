@@ -534,6 +534,13 @@
                         AnyView(SettingsPaneView(pane: pane, app: app, setup: setup).frame(width: 480, alignment: .leading).padding(24))
                     ))
             }
+            let blocked = ReminderSwitch(
+                wanted: true, access: .blocked, centre: .init(access: { .blocked }, request: {}, openSettings: {}))
+            inBothLanguages { suffix in
+                let pane = VStack(alignment: .leading, spacing: 10) { RemindersPane(reminders: blocked) }
+                    .frame(width: 480, alignment: .leading).padding(24)
+                writeBoth(pane, hosted: true, to: dir, as: "settings-notifications-blocked\(suffix)")
+            }
             for (name, state) in [("saving", .saving), ("not-saved", .failed(L("Offline")))]
                 as [(String, SetupModel.SaveState)]
             {

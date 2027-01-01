@@ -38,6 +38,7 @@ final class OnboardingModel {
     var locating: String? { nearestStop.text }
     private(set) var alertsOn = Shared.defaults.bool(forKey: OnboardingModel.alertsKey)
     private(set) var notificationsRefused = false
+    @ObservationIgnored private var sentForAlerts = false
 
     nonisolated static let alertsKey = "leaveAlerts"
 
@@ -377,22 +378,31 @@ final class OnboardingModel {
     }
 
     func refreshAlerts() async {
-        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-        notificationsRefused = status == .denied
-        if status != .authorized && status != .provisional && status != .ephemeral { alertsOn = false }
+        await Push.checkPermission()
+        notificationsRefused = Push.notificationsDenied
+        if sentForAlerts, Push.notificationsAllowed { return keepAlertsOn() }
+        sentForAlerts = false
+        alertsOn = Push.notificationsAllowed && Shared.defaults.bool(forKey: Self.alertsKey)
+    }
+
+    func leftAlerts() {
+        sentForAlerts = false
     }
 
     func turnOnAlerts() async {
-        let center = UNUserNotificationCenter.current()
-        let status = await center.notificationSettings().authorizationStatus
-        if status == .denied {
-            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { await UIApplication.shared.open(url) }
-            return
+        await Push.checkPermission()
+        if Push.notificationsDenied {
+            notificationsRefused = true
+            sentForAlerts = true
+            return Push.openSettings()
         }
-        Timings.dropAll()
-        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-        notificationsRefused = !granted
-        guard granted else { return }
+        let granted = await Push.askPermission()
+        notificationsRefused = Push.notificationsDenied
+        if granted { keepAlertsOn() }
+    }
+
+    private func keepAlertsOn() {
+        sentForAlerts = false
         alertsOn = true
         Shared.defaults.set(true, forKey: Self.alertsKey)
         UIApplication.shared.registerForRemoteNotifications()

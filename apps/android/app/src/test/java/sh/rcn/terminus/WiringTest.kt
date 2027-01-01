@@ -201,7 +201,9 @@ class WiringTest {
     @Test
     fun nowOffersLocationUntilItIsAllowed() {
         assertFalse("location.ask()" in source("ui/NearbyScreen"))
-        assertTrue("TextButton(onClick = location.ask)" in source("ui/LocationAsk"))
+        assertTrue("if (!location.blocked) TextButton(onClick = location.ask)" in source("ui/LocationAsk"))
+        assertTrue("if (location.blocked || location.offersSettings) {\n" in source("ui/LocationAsk"))
+        assertTrue("vm.nearbyShown(false)\n                location.left()\n" in source("ui/NearbyScreen"))
         val now = source("ui/MainScreen")
         assertTrue("val location = rememberLocationAsk { vm.load() }" in now)
         assertTrue("location.recheck()\n            whileCardShows(" in now)
@@ -294,11 +296,49 @@ class WiringTest {
 
     @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
+        val prompt =
+            source("ui/PermissionAsk")
+                .substringAfter("\ninternal fun rememberPermissionAsk(")
+                .substringBefore("\nprivate class AndroidPrompt(")
+        assertTrue(prompt, "            if (prompt.answered(it)) onAnswered()\n" in prompt)
+        assertTrue(prompt, "        prompt.resumed()\n        onPauseOrDispose { prompt.paused() }\n" in prompt)
+        assertTrue("override val sdk = Build.VERSION.SDK_INT\n" in source("ui/PermissionAsk"))
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
-        assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
-        assertTrue(ask, "onPauseOrDispose { dialog = dialog.paused() }" in ask)
-        assertTrue(ask, "dialog = dialog.answered(allowed, rationale())" in ask)
-        assertTrue(ask, "        allowed,\n        precise,\n        dialog.blocked,\n" in ask)
+        assertTrue(ask, "rememberPermissionAsk(" in ask)
+        assertTrue(ask, "ask = permission::ask,\n" in ask)
+        assertTrue(ask, "        allowed,\n        precise,\n        permission.blocked,\n        permission.offersSettings,\n" in ask)
+    }
+
+    @Test
+    fun notificationsAskThroughTheSamePromptAsLocationAndAreCheckedAgainWhenTheWindowIsUsed() {
+        val ask = source("ui/NotifyAsk").substringAfter("\ninternal fun rememberNotifyAsk(").substringBefore("\n}\n")
+        assertTrue(ask, "rememberPermissionAsk(\n                listOf(Manifest.permission.POST_NOTIFICATIONS)," in ask)
+        for (screen in listOf("ui/Onboarding", "ui/Settings", "ui/MainScreen")) {
+            assertFalse(screen, "POST_NOTIFICATIONS" in source(screen))
+        }
+        assertTrue("if (hasFocus) vm.windowFocused()\n" in source("ui/MainActivity"))
+    }
+
+    @Test
+    fun setupsReminderRowOpensSettingsOnlyWhenBlocked() {
+        val step = source("ui/Onboarding").substringAfter("\nprivate fun PermissionsStep(").substringBefore("\n}\n")
+        assertTrue(step, "val notify = rememberNotifyAsk(state.generation) { main.setLeaveAlerts(true) }\n" in step)
+        assertTrue(step, "val notifyBlocked = notify.access(LeaveAlerts.CHANNEL).blocked\n" in step)
+        assertTrue(step, "ask = stringResource(if (notifyBlocked) R.string.open_settings else R.string.turn_on),\n" in step)
+        assertTrue(step, "openSettings = { notify.openSettings(LeaveAlerts.CHANNEL) }.takeIf { notify.offersSettings },\n" in step)
+        assertTrue(step, "openSettings = location.openSettings.takeIf { location.offersSettings },\n" in step)
+        assertTrue(step, "show(StepBar(NextLabel.of(STEPS - 1, STEPS, chosen = true), next, back))" in step)
+    }
+
+    @Test
+    fun eachNotificationSwitchTurnsOnItsOwnSettingAndWarnsAboutItsOwnChannel() {
+        val page = source("ui/Settings").substringAfter("\nprivate fun NotificationSettings(").substringBefore("\n}\n")
+        assertTrue(page, "if (channel == LeaveAlerts.CHANNEL) main.setLeaveAlerts(on) else main.setLiveUpdates(on)" in page)
+        for ((channel, choice) in listOf("LeaveAlerts.CHANNEL" to "ui.leaveAlerts", "LiveService.CHANNEL" to "ui.liveUpdates")) {
+            assertTrue(page, "$choice,\n            onChange = { pick($channel, it) },\n" in page)
+            assertTrue(page, "offInAndroid = notify.channelOff($channel, wanted),\n" in page)
+            assertTrue(page, "openSettings = { notify.openSettings($channel) },\n" in page)
+        }
     }
 
     @Test
@@ -309,7 +349,7 @@ class WiringTest {
         assertTrue(step, "val roughly = location.allowed && !location.precise\n" in step)
         assertTrue(step, "partly = stringResource(R.string.location_approximate).takeIf { roughly },\n" in step)
         assertTrue(step, "if (location.blocked) location.openSettings() else location.ask()\n" in step)
-        assertTrue(step, "LifecycleResumeEffect(Unit) {\n        location.recheck()\n" in step)
+        assertTrue(step, "LookAgain {\n        location.recheck()\n" in step)
         assertFalse(step, "ACCESS_FINE_LOCATION" in step)
     }
 

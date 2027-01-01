@@ -722,7 +722,7 @@ async function openTagged({
   if (isOn) browser.sub = makeSub();
   const pushManager = {
     getSubscription: () => at('find', () => browser.sub),
-    subscribe: () => at('make', () => (browser.sub = makeSub())),
+    subscribe: () => at('make', () => (browser.cannotMake ? Promise.reject(new Error('push service')) : (browser.sub = makeSub()))),
   };
   if (holdAtLaunch) hold(holdAtLaunch);
   const { load } = visit(`https://terminus.run/app/${hash}`, '<div id="rail"></div><div id="root"></div>');
@@ -732,7 +732,7 @@ async function openTagged({
   const worker = {
     register: async () => {},
     addEventListener() {},
-    getRegistration: async () => undefined,
+    getRegistration: async () => ({ pushManager }),
     get ready() {
       return at('ready', { pushManager });
     },
@@ -740,11 +740,13 @@ async function openTagged({
   Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
   const getCurrentPosition = (_, fail) => at('place').then(() => fail({ code: 3 }));
   Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
-  Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: 'granted' }) }, configurable: true });
+  let permissionChanged;
+  const permissionStatus = { state: 'granted', addEventListener: (_, listener) => (permissionChanged = listener) };
+  Object.defineProperty(navigator, 'permissions', { value: { query: async () => permissionStatus }, configurable: true });
   globalThis.PushManager = window.PushManager = class {};
   globalThis.Notification = window.Notification = {
     permission: browser.permission,
-    requestPermission: () => at('permission', () => (browser.permission = 'granted')),
+    requestPermission: () => at('permission', () => (browser.permission === 'denied' ? 'denied' : (browser.permission = 'granted'))),
   };
   globalThis.caches = window.caches = { match: async () => undefined };
   const refused = new Set();
@@ -787,6 +789,16 @@ async function openTagged({
     allow: (url) => refused.delete(url),
     failsToSayWho: () => void (failures = 1),
     failuresLeft: () => failures,
+    changesTo: async (permission, { told = false } = {}) => {
+      Notification.permission = browser.permission = permission;
+      if (permission === 'denied') browser.sub = null;
+      if (told) permissionChanged();
+      else document.dispatchEvent(new window.Event('visibilitychange'));
+      await shown();
+    },
+    answersPrompt: (permission) => {
+      Notification.requestPermission = async () => (Notification.permission = browser.permission = permission);
+    },
     release: async (step) => {
       held.get(step).done();
       held.delete(step);
@@ -806,6 +818,10 @@ async function openTagged({
       await shown();
       assert.equal(localStorage.getItem('terminus.account'), `${next}`);
     },
+    signsOut: async () => {
+      const { forgetAccountHere } = await load('account/dom.js');
+      await forgetAccountHere();
+    },
     close: () => {
       delete globalThis.PushManager;
       delete globalThis.Notification;
@@ -818,6 +834,148 @@ async function openTagged({
 const reminders = () => document.querySelector('#notify-on');
 const remindersSay = () => document.querySelector('label[for="notify-on"] .field-sub').textContent;
 const REMINDER = '5 min before you leave';
+const BLOCKED = 'Allow notifications for this site in your browser settings.';
+const switchShows = () => ({ true: 'on', false: 'off' })[reminders()?.checked] ?? 'none';
+const summarySays = () =>
+  [...document.querySelectorAll('.row-sum')].find((sum) => sum.parentElement.textContent.startsWith('Notifications'))?.textContent;
+const toastSays = () => document.querySelector('.toast.show')?.textContent.trim() ?? '';
+
+for (const told of [false, true])
+  test(`allowing a blocked site clears the warning ${told ? 'as the browser says so' : 'on coming back'}, and turns nothing on`, async () => {
+    const W = await openTagged();
+    await W.changesTo('denied', { told });
+    assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER], 'nothing is warned about until it is tapped');
+    reminders().click();
+    await W.shown();
+    assert.deepEqual([switchShows(), remindersSay()], ['off', BLOCKED]);
+    await W.changesTo('granted', { told });
+    assert.deepEqual([switchShows(), remindersSay(), toastSays()], ['off', REMINDER, 'Notifications allowed']);
+    assert.deepEqual(W.writes, []);
+    W.close();
+  });
+
+test('a browser that would ask again says nothing was allowed', async () => {
+  const W = await openTagged();
+  await W.changesTo('denied');
+  reminders().click();
+  await W.shown();
+  assert.equal(remindersSay(), BLOCKED);
+  await W.changesTo('default');
+  assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER]);
+  assert.notEqual(toastSays(), 'Notifications allowed');
+  W.close();
+});
+
+test('a browser set back to asking forgets that reminders were on', async () => {
+  let W = await openTagged({ isOn: true });
+  W.writes.length = 0;
+  W.browser.sub = null;
+  await W.changesTo('default');
+  assert.deepEqual([switchShows(), remindersSay(), pushOwner()], ['off', REMINDER, 'A']);
+  await W.changesTo('granted');
+  assert.deepEqual([switchShows(), W.writes], ['off', []], 'allowed some other way');
+  W = await relaunch(W, 'A');
+  assert.deepEqual([switchShows(), W.writes], ['off', []], 'after a reload too');
+  W.close();
+});
+
+test('reminders that were on stay on with the warning while the site is blocked, and work again once it is allowed', async () => {
+  let W = await openTagged({ isOn: true });
+  assert.equal(reminders().checked, true);
+  W.writes.length = 0;
+  await W.changesTo('denied');
+  assert.deepEqual([switchShows(), remindersSay(), summarySays()], ['on', BLOCKED, 'Off']);
+  assert.deepEqual(W.writes, []);
+
+  W = await relaunch(W, 'A');
+  assert.deepEqual([switchShows(), remindersSay(), W.writes], ['on', BLOCKED, []], 'after a reload too');
+  await W.changesTo('granted');
+  assert.deepEqual([switchShows(), remindersSay()], ['on', REMINDER]);
+  assert.ok(W.browser.sub, 'the browser dropped the last one');
+  assert.deepEqual(W.writes, ['POST /api/me/push A']);
+  W.close();
+});
+
+test('reminders the browser could not bring back when the site was allowed again are still chosen', async () => {
+  let W = await openTagged({ isOn: true });
+  await W.changesTo('denied');
+  W.browser.cannotMake = true;
+  await W.changesTo('granted');
+  assert.equal(switchShows(), 'off');
+  W.browser.cannotMake = false;
+  W = await relaunch(W, 'A');
+  assert.deepEqual([switchShows(), W.writes], ['on', ['POST /api/me/push A']]);
+  W.close();
+});
+
+test('reminders turned off while the site is blocked lose the warning and stay off', async () => {
+  let W = await openTagged({ isOn: true });
+  W.writes.length = 0;
+  await W.changesTo('denied');
+  reminders().click();
+  await W.shown();
+  assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER]);
+  assert.deepEqual(W.writes, ['DELETE /api/me/push A']);
+  await W.changesTo('granted');
+  assert.deepEqual([switchShows(), W.browser.sub], ['off', null]);
+  W = await relaunch(W, 'A');
+  assert.deepEqual([switchShows(), W.writes], ['off', []]);
+  W.close();
+});
+
+for (const next of ['A', 'B'])
+  test(`signing out keeps the code of the timetable that had reminders, and ${next === 'A' ? 'the same one paired again' : 'the next one'} starts with them off`, async () => {
+    let W = await openTagged({ isOn: true });
+    assert.equal(pushOwner(), 'A+');
+    await W.signsOut();
+    assert.equal(pushOwner(), 'A');
+    W = await relaunch(W, next);
+    assert.deepEqual([switchShows(), W.writes, pushOwner()], ['off', [], 'A']);
+    await W.changesTo('denied');
+    assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER]);
+    await W.changesTo('granted');
+    assert.deepEqual([switchShows(), W.writes], ['off', []]);
+    W.close();
+  });
+
+test('reminders turned off before this was kept are not turned on by allowing the site', async () => {
+  const W = await openTagged({ owner: 'A' });
+  await W.changesTo('denied');
+  assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER]);
+  await W.changesTo('granted');
+  assert.deepEqual([switchShows(), W.writes], ['off', []]);
+  W.close();
+});
+
+test('one account’s choice is not the next one’s while the site is blocked', async () => {
+  const W = await openTagged({ isOn: true });
+  await W.changesTo('denied');
+  await W.becomes('B');
+  assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER]);
+  W.close();
+});
+
+for (const [answer, says] of [
+  ['default', REMINDER],
+  ['denied', BLOCKED],
+])
+  test(`a prompt answered ${answer} ${answer === 'denied' ? 'sends the rider to browser settings' : 'can be asked again'}`, async () => {
+    const W = await openTagged();
+    W.answersPrompt(answer);
+    reminders().click();
+    await W.shown();
+    assert.deepEqual([switchShows(), remindersSay()], ['off', says]);
+    W.close();
+  });
+
+test('coming back with nothing changed asks for nothing', async () => {
+  const W = await openTagged({ isOn: true });
+  const before = W.writes.length;
+  await W.changesTo('granted');
+  assert.equal(W.writes.length, before);
+  assert.equal(reminders().checked, true);
+  W.close();
+});
 
 for (const step of ['permission', 'ready', 'key', 'find', 'make'])
   test(`reminders being turned on stop when the page becomes another account: ${step}`, async () => {
@@ -969,7 +1127,7 @@ test('a subscription with no noted owner is sent only once an account asks, and 
   W.allow('/api/me/push');
   reminders().click();
   await W.shown();
-  assert.deepEqual([reminders().checked, pushOwner()], [true, 'B']);
+  assert.deepEqual([reminders().checked, pushOwner()], [true, 'B+']);
   W = await relaunch(W, 'B');
   assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push B'], true]);
   W.close();
@@ -1042,7 +1200,7 @@ test('reminders an account left on are on again when the page comes back to it',
   await W.becomes('B');
   assert.equal(reminders().checked, false);
   await W.becomes('A');
-  assert.deepEqual([reminders().checked, pushOwner()], [true, 'A']);
+  assert.deepEqual([reminders().checked, pushOwner()], [true, 'A+']);
   assert.deepEqual(W.writes, ['POST /api/me/push A', 'POST /api/me/push A']);
   W.close();
 });
