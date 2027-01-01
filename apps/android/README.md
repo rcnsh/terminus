@@ -201,6 +201,10 @@ for rails, panes and compact headers.
   colour is black in the dark. Every colour over the sky (`SkyInk`), the
   late red and warning amber too, reads at 4.5:1 over any hour's sky (large
   words 3:1).
+- **Tabs** (`ui/TabLayers.kt`) fade in over the last one, which stays whole
+  underneath. Leaving the map closes its surface and keeps a picture of it
+  (`ui/MapPicture.kt`) for up to a minute, shown while the same map draws
+  again.
 - **The map** (`ui/MapScreen.kt`) is a TextureView, not a SurfaceView, so
   it fades with the tab. The pan limits (`PanLimit`) are worked out for the
   zoom the map is at, so they're loosened while the code moves the camera

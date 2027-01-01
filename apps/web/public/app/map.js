@@ -30,7 +30,7 @@ import {
   withoutPlace,
 } from '/account/profile.js';
 import { WALKER, walkingTo } from '/account/journey.js';
-import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
+import { MAPLIBRE, PMTILES, focusOnceShown, hasFailed, hasLines, isDark, isDrawn, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
 import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
@@ -154,6 +154,9 @@ const shown = store(new Map());
 let ml = null;
 let map = null;
 let visible = false;
+
+const STREETS = 'protomaps';
+let haveStreetsFailed = false;
 let busTimer = null;
 let watchId = null;
 let mePoint = null;
@@ -257,9 +260,12 @@ async function build(container) {
   );
   map.on('style.load', addLayers);
   map.once('idle', () => navigator.serviceWorker?.controller?.postMessage({ kind: 'keep-map' }));
-  map.on('error', ({ error }) => {
+  map.on('error', ({ error, sourceId }) => {
     console.error(error);
     if (!map.getSource('routes')) dropTiming('map_first_frame');
+    if (sourceId !== STREETS) return;
+    haveStreetsFailed = true;
+    map.triggerRepaint();
   });
   const restyle = () => {
     if (styleUrl() === styled) return;
@@ -358,13 +364,23 @@ function hide() {
 function linesDrawn() {
   if (visible && !(map.getSource('routes') && map.isSourceLoaded('routes'))) return;
   map.off('render', linesDrawn);
+  if (visible) hasLines.set(true);
   endTiming('map_first_frame');
+}
+
+function streetsDrawn() {
+  if (!visible || !map.getSource(STREETS) || !map.isSourceLoaded(STREETS)) return;
+  if (haveStreetsFailed && !hasLines.get()) return;
+  map.off('render', streetsDrawn);
+  isDrawn.set(true);
 }
 
 function resume() {
   visible = true;
   map.off('render', linesDrawn);
   map.on('render', linesDrawn);
+  map.off('render', streetsDrawn);
+  if (!isDrawn.get()) map.on('render', streetsDrawn);
   map.resize();
   if (selected.get()) pollBuses();
   followMe();
@@ -1090,7 +1106,7 @@ function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box })
   const dragged = useRef(false);
   const rising = useRef(null);
   useEffect(() => {
-    head.current?.focus({ preventScroll: true });
+    if (head.current) focusOnceShown(head.current);
   }, [id]);
   useLayoutEffect(() => {
     const el = box.current;
@@ -1545,8 +1561,14 @@ export function MapTab({ visible: on, stop = null, onShown, onGoTo, onSaved }) {
       })
       .catch((err) => {
         dropTiming('map_first_frame');
-        setState(err.message === 'signed out' ? 'idle' : 'failed');
+        setState(visible && err.message !== 'signed out' ? 'failed' : 'idle');
       });
+  }, [on]);
+
+  useLayoutEffect(() => hasFailed.set(state === 'failed'), [state]);
+
+  useEffect(() => {
+    if (!on && !map) setState('idle');
   }, [on]);
 
   useEffect(() => {
