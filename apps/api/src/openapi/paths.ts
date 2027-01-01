@@ -177,6 +177,7 @@ export function paths(): Record<string, unknown> {
                       etaS: 180,
                       quality: 'live',
                       ambiguousBerth: false,
+                      next: true,
                       later: [
                         { etaS: 900, quality: 'live', eta: '15 min' },
                         { etaS: 1500, quality: 'scheduled', eta: '~25 min' },

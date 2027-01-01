@@ -5,7 +5,52 @@ import UIKit
 
 private let nearCampusDeg = 0.027
 
-private let followCoverS = 2.5
+struct MapCover: Equatable {
+    var top: CGFloat = 0
+    var countShown: CGFloat = 0
+    var words = CGRect.zero
+    var countLine: CGFloat = 0
+    var sheet: CGFloat = 0
+    var floats = false
+    var buttons = true
+    var bars = UIEdgeInsets.zero
+    var settled = true
+
+    static let button = 44.0
+    static let buttonsSide = 12.0
+    static let buttonsBottom = 16.0
+    static let buttonsGap = 10.0
+
+    var left: CGFloat { bars.left + (floats && sheet > 0 ? mapSheetWidth + mapSheetGap : 0) }
+    var under: CGFloat { sheet > 0 ? sheet + (floats ? mapSheetGap : 0) : 0 }
+
+    func area(_ size: CGSize, credit: CGSize) -> VisibleArea {
+        let (w, h, floor) = (size.width, size.height, size.height - bars.bottom)
+        var covers = [CGRect(x: 0, y: 0, width: w, height: topRoom)]
+        if bars.bottom > 0 { covers.append(CGRect(x: 0, y: floor, width: w, height: bars.bottom)) }
+        if bars.left > 0 { covers.append(CGRect(x: 0, y: 0, width: bars.left, height: h)) }
+        if bars.right > 0 { covers.append(CGRect(x: w - bars.right, y: 0, width: bars.right, height: h)) }
+        if sheet > 0 { covers.append(CGRect(x: 0, y: floor - under, width: floats ? left : w, height: h - floor + under)) }
+        if buttons {
+            let (across, up) = (Self.button + Self.buttonsSide, 2 * Self.button + Self.buttonsGap + Self.buttonsBottom)
+            covers.append(CGRect(x: w - bars.right - across, y: floor - up, width: across + bars.right, height: h - floor + up))
+        }
+        let corner = creditCorner
+        covers.append(
+            CGRect(
+                x: 0, y: h - corner.y - credit.height, width: corner.x + credit.width + Self.creditGap, height: corner.y + credit.height))
+        return VisibleArea(size: size, covers: covers.filter { $0.width > 0 && $0.height > 0 })
+    }
+
+    var topRoom: CGFloat { countShown == 0 ? top : top - countShown + countLine }
+
+    func free(_ size: CGSize) -> Free {
+        Free(left: left, right: size.width - bars.right, bottom: size.height - bars.bottom - (floats ? 0 : sheet))
+    }
+
+    static let creditGap = 8.0
+    var creditCorner: CGPoint { CGPoint(x: left + Self.creditGap, y: bars.bottom + Self.creditGap + (floats ? 0 : sheet)) }
+}
 
 struct CampusMapView: UIViewRepresentable {
     let map: MapModel
@@ -13,9 +58,7 @@ struct CampusMapView: UIViewRepresentable {
     let style: URL
     let dark: Bool
     let still: Bool
-    let cover: UIEdgeInsets
-    let bars: UIEdgeInsets
-    let floating: CGFloat
+    let cover: MapCover
     let shown: Bool
     let drawn: Drawn
 
@@ -26,9 +69,7 @@ struct CampusMapView: UIViewRepresentable {
         let stale: Bool
         let sheet: MapModel.Sheet?
         let me: MapModel.Spot?
-        let recentre: Int
-        let focusCount: Int
-        let locateCount: Int
+        let aimTurn: Int
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(map: map, campus: campus) }
@@ -61,13 +102,8 @@ struct CampusMapView: UIViewRepresentable {
         c.campus = campus
         c.still = still
         c.shown = shown
-        if c.cover != cover || c.bars != bars || c.floating != floating {
-            let was = c.cover
+        if c.cover != cover {
             c.cover = cover
-            c.bars = bars
-            c.floating = floating
-            c.coverChanged(from: was)
-            view.attributionButtonMargins = CGPoint(x: 8 + cover.left, y: 8)
         }
         if c.dark != dark {
             c.dark = dark
@@ -81,10 +117,12 @@ struct CampusMapView: UIViewRepresentable {
             view.styleURL = style
         }
         c.apply()
+        c.settle()
     }
 
     static func dismantleUIView(_ view: MLNMapView, coordinator: Coordinator) {
         coordinator.stopAnimating()
+        coordinator.settling?.cancel()
         view.delegate = nil
     }
 
@@ -97,13 +135,8 @@ struct CampusMapView: UIViewRepresentable {
         var still = false
         var shown = true
         var loaded = false
-        var cover = UIEdgeInsets.zero
-        var bars = UIEdgeInsets.zero
-        var floating: CGFloat = 0
-        private var room: UIEdgeInsets {
-            UIEdgeInsets(top: cover.top, left: cover.left + bars.left, bottom: cover.bottom + bars.bottom, right: cover.right + bars.right)
-        }
-        var applied: (selected: String?, stretch: Bool, bus: String?, stale: Bool)?
+        var cover = MapCover()
+        var applied: (selected: String?, stretch: Bool, bus: String?, stale: Bool, stop: String?)?
 
         private var slides = Slides()
         private var slidesFor: String?
@@ -112,19 +145,21 @@ struct CampusMapView: UIViewRepresentable {
         private var drawnCampus: CampusMap?
         private var drawnStretch: Data?
         private var drawnMe: Data?
-        private var recentred = 0
-        private var focused = 0
-        private var located = 0
-        private var framedLine: String?
         private var framed = false
-        private var campusOnly = false
-        private var lineOnly = false
-        private var lineBesideSheet = false
-        private var lineSheetSpot: MapModel.Spot?
-        private var fittedSize = CGSize.zero
+        private var followed: Followed?
+        private var goal: MapCamera?
+        private var flight = 0
+        private var arrived: Int?
         private var keeping = false
-        private var following: (spot: MapModel.Spot, until: Date)?
+        private var ours = false
+        private var moving = false
+        fileprivate var settling: Task<Void, Never>?
         private var busesGivenAt: Date?
+
+        private struct Followed: Equatable {
+            let turn: Int
+            let area: VisibleArea
+        }
 
         init(map: MapModel, campus: CampusMap) {
             self.map = map
@@ -197,53 +232,74 @@ struct CampusMapView: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
-            if !reason.intersection([.gesturePan, .gesturePinch, .gestureZoomIn, .gestureZoomOut, .gestureOneFingerZoom]).isEmpty {
-                following = nil
-                campusOnly = false
-                lineOnly = false
+            moving = true
+            if !ours, !reason.intersection([.gesturePan, .gesturePinch, .gestureZoomIn, .gestureZoomOut, .gestureOneFingerZoom]).isEmpty {
+                flight += 1
+                goal = nil
+                map.movedByHand()
                 Timings.drop(.mapBus)
             }
         }
 
-        func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) { keepOnMap() }
-
-        func resized() {
-            guard let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
-            let size = view.bounds.size
-            defer { fittedSize = size }
-            keepOnMap()
-            if !framed {
-                frameCampus()
-            } else if size != fittedSize {
-                if lineOnly, let r = map.selected.flatMap({ campus.routes[$0] }) {
-                    let other = map.sheetSpot != nil && map.sheetSpot != lineSheetSpot
-                    fitLine(r, animated: false)
-                    if other { showSheetSpot() }
-                } else if campusOnly, map.sheetSpot == nil {
-                    fitCampus(animated: false)
-                }
-            }
+        func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            moving = false
             keepOnMap()
         }
 
+        func resized() {
+            guard let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
+            if !framed {
+                framed = true
+                if map.aim == nil { map.backToCampus() }
+                if map.aim == .campus { startNearby() }
+            }
+            follow()
+            keepOnMap()
+        }
+
+        private func startNearby() {
+            guard let at = Locator.shared.last?.coordinate,
+                let near = campus.stops.min(by: {
+                    pow($0.lat - at.latitude, 2) + pow($0.lon - at.longitude, 2) < pow($1.lat - at.latitude, 2)
+                        + pow($1.lon - at.longitude, 2)
+                }),
+                abs(near.lat - at.latitude) < nearCampusDeg, abs(near.lon - at.longitude) < nearCampusDeg
+            else { return }
+            map.movedByHand()
+            ourselves {
+                view?.setCenter(
+                    CLLocationCoordinate2D(latitude: near.lat, longitude: near.lon), zoomLevel: VisibleArea.closeZoom, animated: false)
+            }
+        }
+
         func keepOnMap() {
-            guard !keeping, let view, view.bounds.width > 0, view.bounds.height > 0 else { return }
+            guard !keeping, goal == nil, let view, view.bounds.width > 0, view.bounds.height > 0 else { return }
             keeping = true
-            defer { keeping = false }
-            let least = max(13, PanLimit.minZoom(width: view.bounds.width, height: view.bounds.height))
-            if abs(view.minimumZoomLevel - least) > 1e-6 { view.minimumZoomLevel = least }
+            defer {
+                keeping = false
+                giveWay()
+            }
+            limitZoom(view)
             let box = centreBox(view, zoom: view.zoomLevel)
             let c = view.centerCoordinate
             guard offBy(c, box) > 1e-9 else { return }
-            view.setCenter(
-                CLLocationCoordinate2D(latitude: min(max(c.latitude, box[1]), box[3]), longitude: min(max(c.longitude, box[0]), box[2])),
-                animated: !still)
+            ourselves {
+                view.setCenter(
+                    CLLocationCoordinate2D(
+                        latitude: min(max(c.latitude, box[1]), box[3]), longitude: min(max(c.longitude, box[0]), box[2])),
+                    animated: !still)
+            }
+        }
+
+        private func limitZoom(_ view: MLNMapView) {
+            let least = max(13, PanLimit.minZoom(width: view.bounds.width, height: view.bounds.height))
+            if abs(view.minimumZoomLevel - least) > 1e-6 { view.minimumZoomLevel = least }
         }
 
         private func centreBox(_ view: MLNMapView, zoom: Double) -> [Double] {
             PanLimit.centre(
-                width: view.bounds.width, height: view.bounds.height, zoom: zoom, left: Double(room.left),
-                bottom: Double(room.bottom + floating))
+                width: view.bounds.width, height: view.bounds.height, zoom: zoom, left: cover.left,
+                bottom: cover.bars.bottom + cover.under)
         }
 
         private func offBy(_ c: CLLocationCoordinate2D, _ box: [Double]) -> Double {
@@ -252,7 +308,8 @@ struct CampusMapView: UIViewRepresentable {
 
         private func build(_ style: MLNStyle) {
             let look = MapLayers.Look(
-                paper: paper, ink: ink, edge: edge, edgeAlpha: edgeAlpha, ring: Self.ringImage(ink), heading: Self.headingImage())
+                paper: paper, ink: ink, edge: edge, edgeAlpha: edgeAlpha, brand: UIColor(rgb: dark ? 0xFB923C : 0xC2410C),
+                ring: Self.ringImage(ink), heading: Self.headingImage())
             MapLayers.build(style, campus: campus, look: look, labelsOwnSource: true)
             drawnCampus = campus
         }
@@ -269,9 +326,10 @@ struct CampusMapView: UIViewRepresentable {
             let stretchData = MapGeoJson.stretch(color: color, path: path, open?.stretch)
             let stretchOn = stretchData != MapGeoJson.empty
             let stale = map.busesStale
-            let now = (selected, stretchOn, open?.id, stale)
+            let now = (selected, stretchOn, open?.id, stale, map.openStop)
             if applied == nil || applied! != now {
                 applied = now
+                MapLayers.mark(style, stop: map.openStop)
                 (style.layer(withIdentifier: "route-casing") as? MLNLineStyleLayer)?.lineOpacity = NSExpression(
                     forConstantValue: (selected == nil ? 0.9 : 0.3) * edgeAlpha)
                 (style.layer(withIdentifier: "routes") as? MLNLineStyleLayer)?.lineOpacity = NSExpression(
@@ -316,7 +374,6 @@ struct CampusMapView: UIViewRepresentable {
                 animate()
             }
             drawBuses()
-            camera()
         }
 
         private func drawBuses() {
@@ -351,132 +408,87 @@ struct CampusMapView: UIViewRepresentable {
             if !slides.moving(Slides.clock) { stopAnimating() }
         }
 
-        private func bounds(_ b: [Double]) -> MLNCoordinateBounds {
-            MLNCoordinateBounds(
-                sw: CLLocationCoordinate2D(latitude: b[1], longitude: b[0]), ne: CLLocationCoordinate2D(latitude: b[3], longitude: b[2]))
-        }
-
-        private func padding(_ side: CGFloat, _ more: CGFloat = 16) -> UIEdgeInsets {
-            UIEdgeInsets(top: room.top + more, left: room.left + side, bottom: room.bottom + more, right: room.right + side)
-        }
-
-        func frameCampus() {
-            guard !framed, let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
-            framed = true
-            if map.focusCount != focused, let f = map.focus {
-                focused = map.focusCount
-                following = (f, Date().addingTimeInterval(followCoverS))
-                return centre(on: f, animated: false)
-            }
-            fitCampus(animated: false)
-            if let at = Locator.shared.last?.coordinate,
-                let near = campus.stops.min(by: {
-                    pow($0.lat - at.latitude, 2) + pow($0.lon - at.longitude, 2) < pow($1.lat - at.latitude, 2)
-                        + pow($1.lon - at.longitude, 2)
-                }),
-                abs(near.lat - at.latitude) < nearCampusDeg, abs(near.lon - at.longitude) < nearCampusDeg
-            {
-                view.setCenter(CLLocationCoordinate2D(latitude: near.lat, longitude: near.lon), zoomLevel: 17, animated: false)
-                campusOnly = false
+        func settle() {
+            settling?.cancel()
+            settling = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(40))
+                guard !Task.isCancelled, let self else { return }
+                placeCredit()
+                follow()
             }
         }
 
-        private func fitCampus(animated: Bool) {
-            view?.setVisibleCoordinateBounds(
-                bounds(campus.coreBounds), edgePadding: padding(24), animated: animated, completionHandler: nil)
-            campusOnly = true
-        }
-
-        private func fitLine(_ r: MapRoute, animated: Bool, then done: (() -> Void)? = nil) {
+        private func placeCredit() {
             guard let view else { return }
-            let box = bounds(r.bounds)
-            let size = view.bounds.size
-            let shown = cover.bottom == 0
-            var covers = [room]
-            if floating > 0 {
-                covers.append(UIEdgeInsets(top: cover.top, left: bars.left, bottom: bars.bottom + floating, right: bars.right))
+            let at = CGPoint(x: MapCover.creditGap + cover.left - cover.bars.left, y: cover.creditCorner.y - cover.bars.bottom)
+            guard cover.settled, view.attributionButtonMargins != at else { return }
+            let glide = view.window != nil && !still
+            view.layoutIfNeeded()
+            view.attributionButtonMargins = at
+            UIView.animate(withDuration: glide ? 0.28 : 0, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                view.layoutIfNeeded()
             }
-            let buttons = shown ? [CGSize(width: Self.buttonsWidth, height: 0), CGSize(width: 0, height: Self.buttonsHeight)] : [.zero]
-            let pads = covers.flatMap { c in buttons.map { LineRoom.padding(cover: c, buttons: $0, bars: bars, in: size) } }
-            let pad = pads.min {
-                view.cameraThatFitsCoordinateBounds(box, edgePadding: $0).altitude
-                    < view.cameraThatFitsCoordinateBounds(box, edgePadding: $1).altitude
-            }!
-            view.setVisibleCoordinateBounds(box, edgePadding: pad, animated: animated, completionHandler: done)
-            campusOnly = false
-            lineOnly = true
-            lineBesideSheet = map.sheetSpot != nil
-            lineSheetSpot = map.sheetSpot
         }
 
-        static let buttonsWidth: CGFloat = 44 + 12
-        static let buttonsHeight: CGFloat = 44 * 2 + 10 + 16
-
-        private func camera() {
-            guard view != nil, framed else { return }
-            if map.recentre != recentred {
-                recentred = map.recentre
-                following = nil
-                Timings.drop(.mapBus)
-                lineOnly = false
-                fitCampus(animated: !still)
+        func follow() {
+            guard framed, cover.settled, let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
+            guard let aim = map.aim else {
+                followed = nil
+                return giveWay()
             }
-            if map.selected != framedLine {
-                framedLine = map.selected
-                lineOnly = false
-                if let r = map.selected.flatMap({ campus.routes[$0] }) {
-                    following = nil
-                    fitLine(r, animated: !still)
+            let area = cover.area(view.bounds.size, credit: view.attributionButton.bounds.size)
+            let now = Followed(turn: map.aimTurn, area: area)
+            guard now != followed else { return giveWay() }
+            let was = followed
+            followed = now
+            if was?.turn != now.turn, goal != nil { stop(view) }
+            limitZoom(view)
+            let from = goal ?? MapCamera(lat: view.centerCoordinate.latitude, lon: view.centerCoordinate.longitude, zoom: view.zoomLevel)
+            let glide = was?.area.size == area.size || (was == nil && arrived != nil)
+            let to = area.camera(
+                for: aim, on: campus, open: map.openStop.flatMap(campus.stop), from: from, least: view.minimumZoomLevel,
+                arriving: arrived != now.turn)
+            arrived = now.turn
+            guard let to else { return keepOnMap() }
+            move(view, to: to, animated: glide && !still)
+        }
+
+        private func giveWay() {
+            guard !moving, goal == nil, let view else { return }
+            var aside: CGSize?
+            if cover.words != .zero, let open = map.openStop.flatMap(campus.stop) {
+                let at = view.convert(CLLocationCoordinate2D(latitude: open.lat, longitude: open.lon), toPointTo: view)
+                aside = Marked(open).keep.stepAside(cover.words, at: at, free: cover.free(view.bounds.size))
+            }
+            Task { [map] in if map.aside != aside { map.aside = aside } }
+        }
+
+        private func move(_ view: MLNMapView, to: MapCamera, animated: Bool) {
+            flight += 1
+            let mine = flight
+            goal = to
+            ourselves {
+                view.setCenter(
+                    CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon), zoomLevel: to.zoom, direction: 0, animated: animated
+                ) { [weak self] in
+                    guard let self, mine == flight else { return }
+                    goal = nil
+                    keepOnMap()
                 }
             }
-            if map.focusCount != focused, let f = map.focus {
-                focused = map.focusCount
-                following = (f, Date().addingTimeInterval(followCoverS))
-                centre(on: f)
-            }
-            if map.locateCount != located, let me = map.me {
-                located = map.locateCount
-                following = nil
-                Timings.drop(.mapBus)
-                centre(on: me)
-            }
         }
 
-        func coverChanged(from was: UIEdgeInsets) {
-            let sheet = map.sheetSpot != nil
-            if framed, lineOnly, sheet ? lineBesideSheet : was.top != cover.top || lineBesideSheet,
-                let r = map.selected.flatMap({ campus.routes[$0] })
-            {
-                let other = sheet && map.sheetSpot != lineSheetSpot
-                return fitLine(r, animated: !still) { [weak self] in if other { self?.showSheetSpot() } }
-            }
-            if framed, campusOnly, was.top != cover.top, !sheet { return fitCampus(animated: !still) }
-            if let f = following, Date() < f.until { return centre(on: f.spot) }
-            following = nil
-            showSheetSpot()
+        private func stop(_ view: MLNMapView) {
+            flight += 1
+            goal = nil
+            ourselves { view.setCenter(view.centerCoordinate, zoomLevel: view.zoomLevel, animated: false) }
         }
 
-        private func showSheetSpot() {
-            guard let view, let spot = map.sheetSpot else { return keepOnMap() }
-            let p = view.convert(CLLocationCoordinate2D(latitude: spot.lat, longitude: spot.lon), toPointTo: view)
-            let top = room.top + 24
-            let bottom = view.bounds.height - room.bottom - 24
-            let cornered = p.x < room.left && p.y > view.bounds.height - bars.bottom - floating - 24
-            guard bottom > top, p.y < top || p.y > bottom || cornered || p.x > view.bounds.width - room.right else { return keepOnMap() }
-            centre(on: spot)
-        }
-
-        private func centre(on spot: MapModel.Spot, animated: Bool = true) {
-            guard let view else { return }
-            campusOnly = false
-            lineOnly = false
-            let zoom = max(view.zoomLevel, 17)
-            let up = Double(room.bottom - room.top) / 2
-            let right = Double(room.left - room.right) / 2
-            let degrees = 360 / (512 * pow(2, zoom))
-            let lat = spot.lat - up * degrees * cos(spot.lat * .pi / 180)
-            let lon = spot.lon - right * degrees
-            view.setCenter(CLLocationCoordinate2D(latitude: lat, longitude: lon), zoomLevel: zoom, animated: animated && !still)
+        private func ourselves(_ move: () -> Void) {
+            let was = ours
+            ours = true
+            move()
+            ours = was
         }
 
         @objc func tapped(_ g: UITapGestureRecognizer) {
@@ -488,7 +500,7 @@ struct CampusMapView: UIViewRepresentable {
                 return
             }
             let stopRect = CGRect(x: p.x - 22, y: p.y - 22, width: 44, height: 44)
-            let codes = view.visibleFeatures(in: stopRect, styleLayerIdentifiers: ["stops", "stop-names"]).compactMap {
+            let codes = view.visibleFeatures(in: stopRect, styleLayerIdentifiers: MapLayers.tappedStops).compactMap {
                 $0.attribute(forKey: "code") as? String
             }
             let at = view.convert(p, toCoordinateFrom: view)
@@ -540,31 +552,6 @@ struct CampusMapView: UIViewRepresentable {
     @objc func tick(_ link: CADisplayLink) {
         guard let coordinator else { return link.invalidate() }
         coordinator.frame()
-    }
-}
-
-enum LineRoom {
-    static func padding(cover: UIEdgeInsets, buttons: CGSize, bars: UIEdgeInsets = .zero, in size: CGSize) -> UIEdgeInsets {
-        var p = UIEdgeInsets(
-            top: cover.top + 24,
-            left: cover.left > 0 ? cover.left + 24 : 40,
-            bottom: cover.bottom > 0 ? cover.bottom + 24 : 40,
-            right: cover.right > 0 ? cover.right + 24 : 40)
-        if buttons.width > 0 { p.right = bars.right + buttons.width + 24 }
-        if buttons.height > 0 { p.bottom = max(p.bottom, bars.bottom + buttons.height + 24) }
-        let across = size.width * 0.75
-        if p.left + p.right > across {
-            let k = across / (p.left + p.right)
-            p.left *= k
-            p.right *= k
-        }
-        let down = size.height * 0.75
-        if p.top + p.bottom > down {
-            let k = down / (p.top + p.bottom)
-            p.top *= k
-            p.bottom *= k
-        }
-        return p
     }
 }
 

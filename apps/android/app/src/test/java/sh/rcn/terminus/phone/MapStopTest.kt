@@ -2,13 +2,23 @@ package sh.rcn.terminus.phone
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.L
+import sh.rcn.terminus.MapStop
+import sh.rcn.terminus.R
+import sh.rcn.terminus.StopSummary
+import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.ui.MapAim
 import sh.rcn.terminus.ui.MapSheet
 import sh.rcn.terminus.ui.MapViewModel
+import sh.rcn.terminus.ui.boardNote
+import sh.rcn.terminus.ui.summaryNote
+import sh.rcn.terminus.ui.words
 
 class MapStopTest {
     private val board =
-        """{"stop": {"code": "COM3", "name": "COM 3"}, "board": [{"svc": "D2", "etaS": 120, "quality": "live", "later": []}], "available": true}"""
+        """{"stop": {"code": "COM3", "name": "COM 3"}, "board": [{"svc": "D2", "etaS": 120, "quality": "live", "later": [], "next": true}], "available": true}"""
 
     private fun map(test: StopsPhone.(MapViewModel) -> Unit) = phone {
         val map = MapViewModel(app)
@@ -30,7 +40,7 @@ class MapStopTest {
         map.showStop("COM3", bus)
         gets(map, 200, board)
         map.openStop("COM3")
-        assertEquals(listOf("D2"), map.state.value.board?.rows?.map { it.svc })
+        assertEquals(listOf("D2" to true), map.state.value.board?.rows?.map { it.svc to it.next })
         assertEquals(MapSheet.Stop("COM3", bus), map.state.value.sheet)
     }
 
@@ -41,5 +51,130 @@ class MapStopTest {
         map.openStop("UTOWN")
         assertNull(map.state.value.board)
         assertEquals(MapSheet.Stop("UTOWN"), map.state.value.sheet)
+    }
+
+    private val MapViewModel.ui
+        get() = state.value
+
+    private val com3 = MapStop("COM3", "COM 3", 1.2949, 103.7737, listOf("D1", "D2"))
+
+    private fun summary(map: MapViewModel) =
+        StopSummary.of(com3, map.ui.board, null, following = false).words(summaryNote(map.ui), stopped = null).shown
+
+    @Test
+    fun timesThatCouldNotBeRefreshedGoUntilTheyCanBe() = map { map ->
+        val failures =
+            listOf<Pair<Int, (FakeConn) -> Unit>>(
+                R.string.map_times_need_connection to { it.disconnect() },
+                R.string.map_times_failed to { answer(it, 503, "{}") },
+                R.string.map_times_failed to { answer(it, 200, "<html>") },
+            )
+        map.openStop("COM3")
+        try {
+            for (language in listOf("values", "values-zh")) {
+                TestStrings.install(language)
+                for ((says, fail) in failures) {
+                    gets(map, 200, board)
+                    assertTrue(summary(map), "2" in summary(map))
+                    opens { map.refreshBoard() }
+                    fail(asked("/api/arrivals").single())
+                    Net.settle()
+                    assertEquals(L.s(R.string.pull_failed), summary(map))
+                    assertEquals("the open sheet says why", says, boardNote(map.ui))
+                    assertNull(map.ui.board)
+                }
+                gets(map, 200, board)
+                assertNull(boardNote(map.ui))
+                assertTrue(summary(map), "2" in summary(map))
+            }
+        } finally {
+            TestStrings.install()
+        }
+    }
+
+    @Test
+    fun anAnswerThatFailsAfterAnotherStopWasOpenedSaysNothingAboutThatOne() = map { map ->
+        for (fail in listOf<(FakeConn) -> Unit>({ it.disconnect() }, { answer(it, 503, "{}") }, { answer(it, 200, board) })) {
+            map.openStop("COM3")
+            opens { map.refreshBoard() }
+            val late = asked("/api/arrivals").single()
+            map.openStop("UTOWN")
+            fail(late)
+            Net.settle()
+            assertEquals(R.string.refreshing, boardNote(map.ui))
+            assertNull(map.ui.board)
+        }
+    }
+
+    @Test
+    fun timesKeptSinceTheLastAnswerAreAged() = map { map ->
+        map.openStop("COM3")
+        gets(map, 200, board)
+        val kept = map.ui.board!!
+        assertEquals("live", kept.aged(kept.gotMs!! + 15_000).rows.single().quality)
+        val old = kept.aged(kept.gotMs!! + 60_000).rows.single()
+        assertEquals("stale" to 60, old.quality to old.etaS)
+    }
+
+    @Test
+    fun aServiceChosenWithAStopOpenFoldsItsSheetAndAimsAtTheLine() = map { map ->
+        map.openStop("COM3")
+        map.unfold(true)
+        assertEquals(MapSheet.Stop("COM3", open = true), map.ui.sheet)
+        map.choose("D2")
+        assertEquals(MapSheet.Stop("COM3", line = true), map.ui.sheet)
+        assertEquals("D2", (map.ui.aim as MapAim.Line).svc)
+        map.unfold(true)
+        map.unfold(false)
+        assertEquals(MapSheet.Stop("COM3", line = true), map.ui.sheet)
+        map.choose("D2")
+        assertEquals(MapSheet.Stop("COM3"), map.ui.sheet)
+        assertEquals("COM3", (map.ui.aim as MapAim.Stop).code)
+    }
+
+    @Test
+    fun everySelectionIsANewAimAndARidersOwnMoveEndsIt() = map { map ->
+        val turns = mutableListOf<Int>()
+        fun aimed() = turns.add(map.ui.aim!!.turn)
+        map.openStop("COM3")
+        aimed()
+        map.openStop("COM3")
+        aimed()
+        for (svc in listOf("D1", "A2", "D2")) {
+            map.choose(svc)
+            aimed()
+        }
+        assertEquals("each one takes over from the last", turns.sorted().distinct(), turns)
+        assertEquals("D2", (map.ui.aim as MapAim.Line).svc)
+        map.movedByHand()
+        assertNull(map.ui.aim)
+        gets(map, 200, board)
+        assertNull("arrivals do not bring it back", map.ui.aim)
+        map.unfold(true)
+        assertNull(map.ui.aim)
+        map.openStop("UTOWN")
+        assertEquals("UTOWN", (map.ui.aim as MapAim.Stop).code)
+    }
+
+    @Test
+    fun aClosedSheetLeavesTheMapWhereItIsButKeepsAChosenLine() = map { map ->
+        map.openStop("COM3")
+        map.closeSheet()
+        assertNull(map.ui.aim)
+        map.openStop("COM3")
+        map.choose("D2")
+        map.closeSheet()
+        assertEquals("D2", (map.ui.aim as MapAim.Line).svc)
+    }
+
+    @Test
+    fun unfoldingAsksForNothingMore() = map { map ->
+        map.openStop("COM3")
+        gets(map, 200, board)
+        map.unfold(true)
+        map.unfold(false)
+        assertEquals("none beyond the first", 0, asked("/api/arrivals").size)
+        assertEquals(0, asked("/api/buses").size)
+        assertEquals(listOf("D2"), map.ui.board?.rows?.map { it.svc })
     }
 }

@@ -52,6 +52,21 @@ import Testing
         do { _ = try String(contentsOf: missing, encoding: .utf8) } catch { #expect(TokenStore.isMissing(error)) }
     }
 
+    @Test func theFolderCanChangeWhileAnotherThreadReadsIt() {
+        defer { cleanUp() }
+        let dir = dir
+        DispatchQueue.concurrentPerform(iterations: 2) { reads in
+            for i in 0..<200_000 {
+                if reads == 1 {
+                    _ = TokenStore.fileURL
+                } else {
+                    TokenStore.folder = i.isMultiple(of: 2) ? dir.appendingPathComponent("\(i)") : dir
+                }
+            }
+        }
+        #expect(TokenStore.fileURL.deletingLastPathComponent().path.hasPrefix(dir.path))
+    }
+
     private func lock(_ file: URL, _ locked: Bool) throws {
         try FileManager.default.setAttributes([.immutable: locked], ofItemAtPath: file.path)
     }

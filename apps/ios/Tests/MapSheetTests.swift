@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Terminus
@@ -23,6 +24,7 @@ private let arrivals = "GET /api/arrivals"
     }
 
     override func tearDown() async throws {
+        if map.selected != nil { map.choose(nil) }
         map.closeSheet()
         Locator.shared = real
         await FakeServer.signOut()
@@ -33,6 +35,75 @@ private let arrivals = "GET /api/arrivals"
         map.closeSheet()
         XCTAssertNil(map.sheet)
         XCTAssertNotNil(map.board)
+    }
+
+    private func summary() -> String {
+        let stop = MapStop(code: "COM3", name: "COM 3", lat: 1.2949, lon: 103.7737, services: ["D2"])
+        return StopSummary.of(stop, board: map.board, selected: "D2", following: true).words(note: map.timesLost(folded: true), now: Date())
+            .shown
+    }
+
+    func testTimesThatCouldNotBeRefreshedGoUntilTheyCanBe() async {
+        let good = FakeServer.Reply(body: #"{"stop":{"code":"COM3"},"board":[{"svc":"D2","etaS":120,"quality":"live"}]}"#)
+        let (offline, failed) = ("Live times need a connection.", "Couldn't load the times. Trying again.")
+        for (says, code, reply) in [
+            (offline, URLError.Code.notConnectedToInternet, good), (offline, .timedOut, good), (failed, nil, .init(status: 503)),
+            (failed, nil, .init(body: "<html>")),
+        ] as [(String, URLError.Code?, FakeServer.Reply)] {
+            FakeServer.reply(arrivals, good)
+            FakeServer.fail(arrivals, nil)
+            await map.refreshBoard()
+            XCTAssertNil(map.timesLost(folded: false))
+            XCTAssertTrue(summary().contains("2 min"), summary())
+            FakeServer.reply(arrivals, reply)
+            FakeServer.fail(arrivals, code)
+            let isLost = await map.refreshBoard()
+            XCTAssertTrue(isLost)
+            XCTAssertNil(map.board)
+            XCTAssertEqual(summary(), "Couldn't update")
+            XCTAssertEqual(map.timesLost(folded: false), says, "the open sheet says why")
+        }
+        FakeServer.reply(arrivals, good)
+        FakeServer.fail(arrivals, nil)
+        await map.refreshBoard()
+        XCTAssertNil(map.timesLost(folded: false))
+        XCTAssertTrue(summary().contains("2 min"), "back with the next answer")
+    }
+
+    func testAnAnswerThatFailsAfterAnotherStopWasOpenedSaysNothingAboutThatOne() async {
+        for (code, reply) in [
+            (URLError.Code.notConnectedToInternet, FakeServer.Reply()), (nil, .init(status: 503)), (nil, .init(body: "<html>")),
+        ] as [(URLError.Code?, FakeServer.Reply)] {
+            map.open(stop: "COM3")
+            FakeServer.hold(arrivals)
+            let asking = Task { await map.refreshBoard() }
+            await FakeServer.until("asked") { FakeServer.waiting(arrivals) == 1 }
+            map.open(stop: "UTOWN")
+            FakeServer.reply(arrivals, reply)
+            FakeServer.fail(arrivals, code)
+            FakeServer.release(arrivals)
+            _ = await asking.value
+            XCTAssertNil(map.timesLost(folded: false))
+            XCTAssertNil(map.board)
+        }
+    }
+
+    func testOnlyACountFadesAndAMessageStepsAside() {
+        defer { (map.busStatus, map.busesStale, map.aside) = (nil, false, nil) }
+        let by = CGSize(width: 72, height: 5)
+        for status in [MapModel.BusStatus.running(3), .noneRunning, .unavailable, .finding] {
+            map.busStatus = status
+            map.aside = nil
+            XCTAssertFalse(map.wordsFade)
+            XCTAssertEqual(map.wordsMove, .zero)
+            map.aside = by
+            XCTAssertEqual(map.wordsFade, status == .running(3))
+            XCTAssertEqual(map.wordsMove, status == .running(3) ? .zero : by)
+        }
+        map.busStatus = .running(3)
+        map.busesStale = true
+        XCTAssertFalse(map.wordsFade, "the count stays with a message beside it")
+        XCTAssertEqual(map.wordsMove, by)
     }
 
     func testAnotherStopStartsWithNoBuses() {
@@ -92,5 +163,107 @@ private let arrivals = "GET /api/arrivals"
         XCTAssertEqual(map.sheetsOpened, before)
         map.open(stop: "COM3")
         XCTAssertEqual(map.sheetsOpened, before + 1)
+    }
+
+    func testChoosingAServiceFoldsTheStopAndKeepsIt() {
+        map.unfold(true)
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true))
+        map.choose("D2")
+        XCTAssertEqual(map.sheet, .stop("COM3", line: true))
+        XCTAssertEqual(map.aim, .line("D2"))
+        map.unfold(true)
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true, line: true))
+        XCTAssertEqual(map.aim, .line("D2"), "its arrivals open over the same line")
+        XCTAssertNotNil(map.board)
+        map.choose("D2")
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true))
+        XCTAssertEqual(map.aim, .stop("COM3"))
+    }
+
+    func testTappingTheOpenStopAgainShowsItWithoutAsking() {
+        map.unfold(true)
+        map.movedByHand()
+        XCTAssertNil(map.aim)
+        let turn = map.aimTurn
+        map.open(stop: "COM3")
+        XCTAssertEqual(map.sheet, .stop("COM3", open: true))
+        XCTAssertEqual(map.aim, .stop("COM3"))
+        XCTAssertEqual(map.aimTurn, turn + 1)
+        XCTAssertNotNil(map.board)
+    }
+
+    func testAnotherStopStartsFoldedAndTakesTheAim() {
+        map.unfold(true)
+        let turn = map.aimTurn
+        map.open(stop: "UTOWN")
+        XCTAssertEqual(map.sheet, .stop("UTOWN"))
+        XCTAssertEqual(map.aim, .stop("UTOWN"))
+        XCTAssertGreaterThan(map.aimTurn, turn)
+    }
+
+    func testTheRidersOwnMoveOutlastsRefreshesAndUnfolding() async {
+        map.movedByHand()
+        await map.refreshBoard()
+        map.unfold(true)
+        map.unfold(false)
+        XCTAssertNil(map.aim)
+    }
+
+    func testClosingTheSheetKeepsTheLineInView() {
+        map.closeSheet()
+        XCTAssertNil(map.aim)
+        map.open(stop: "COM3")
+        map.choose("D2")
+        defer { map.choose("D2") }
+        map.closeSheet()
+        XCTAssertEqual(map.aim, .line("D2"))
+    }
+
+    func testATabLeftAndComeBackToKeepsWhereTheWordsAre() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let (tab, seen) = (Tabs(), Seen())
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: TwoTabs(map: map, tab: tab, seen: seen))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        map.choose("D2")
+        map.busStatus = .noneRunning
+        await FakeServer.until("the words are measured") { seen.place.box.width > 0 && seen.place.count > 0 }
+        let before = seen.place
+        tab.open = 1
+        await FakeServer.until("the map's tab is gone") { seen.left == 1 }
+        tab.open = 0
+        await FakeServer.until("the map's tab is back") { seen.came == 2 }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(seen.place, before)
+        map.busStatus = nil
+        await FakeServer.until("nothing said covers nothing") { seen.place == MapWords.Place() }
+    }
+}
+
+@MainActor @Observable private final class Tabs { var open = 0 }
+
+@MainActor private final class Seen {
+    var place = MapWords.Place()
+    var came = 0
+    var left = 0
+}
+
+private struct TwoTabs: View {
+    let map: MapModel
+    @Bindable var tab: Tabs
+    let seen: Seen
+    @State private var placed = MapWords.Place()
+
+    var body: some View {
+        TabView(selection: $tab.open) {
+            VStack { if map.saysAnything { MapWords(map: map, placed: $placed) } }
+                .onChange(of: placed.now(map), initial: true) { seen.place = placed.now(map) }
+                .onAppear { seen.came += 1 }
+                .onDisappear { seen.left += 1 }
+                .tabItem { Text(verbatim: "1") }
+                .tag(0)
+            Text(verbatim: "2").tabItem { Text(verbatim: "2") }.tag(1)
+        }
     }
 }

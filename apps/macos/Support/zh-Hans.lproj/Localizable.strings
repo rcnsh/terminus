@@ -301,6 +301,7 @@
 "Show %@ more stops" = "再显示 %@ 站";
 "Show fewer" = "收起";
 "Live times need a connection." = "实时时间需要联网。";
+"Couldn't load the times. Trying again." = "无法加载时间，正在重试。";
 "No buses due" = "暂时没有巴士";
 "No times right now" = "暂时没有时间";
 "Added to terminus in the menu bar" = "已加到菜单栏的 terminus 里";

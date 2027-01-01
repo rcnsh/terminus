@@ -1,0 +1,1 @@
+../../../ios/Sources/App/Map/VisibleArea.swift

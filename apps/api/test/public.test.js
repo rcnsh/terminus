@@ -352,7 +352,10 @@ test('/api/arrivals lists public buses at a public stop, and at a shared shelter
       [null, 'scheduled', true],
     ],
   );
+  const next = (board) => board.filter((r) => r.next).map((r) => [r.svc, r.etaS]);
+  assert.deepEqual(next(own.board), [['151', 120]], 'one of the two rows for 151');
   const [, shared] = await ask('/api/arrivals?stop=CLB&public=1');
+  assert.deepEqual(next(shared.board), [['95', 240]], 'a public bus that comes sooner');
   assert.deepEqual(
     shared.board
       .map((r) => r.svc)
@@ -362,6 +365,7 @@ test('/api/arrivals lists public buses at a public stop, and at a shared shelter
   );
   const [, plain] = await ask('/api/arrivals?stop=CLB');
   assert.ok(!plain.board.some((r) => r.svc === '95'));
+  assert.deepEqual(next(plain.board), [['A1', 300]]);
   const [s4] = await ask('/api/arrivals?stop=99999');
   assert.equal(s4, 400);
 });

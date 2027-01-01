@@ -103,6 +103,109 @@ extension KeepOnMapTests {
         return (w, view, c)
     }
 
+    @Test func theOpenStopIsMarkedUntilAnotherIsOpenedOrItsCardCloses() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        func marked() -> [String?] {
+            ["stop-on", "stop-on-dot", "stop-on-name", "stop-names"].map {
+                (view.style?.layer(withIdentifier: $0) as? MLNVectorStyleLayer)?.predicate?.predicateFormat
+            }
+        }
+        func marks(_ code: String) -> [String?] { Array(repeating: "code == \"\(code)\"", count: 3) + ["code != \"\(code)\""] }
+        #expect(marked() == marks(""))
+        for code in ["W", "E"] {
+            c.map.sheet = .stop(code)
+            c.apply()
+            #expect(marked() == marks(code), "with a line shown too")
+        }
+        c.map.sheet = nil
+        c.apply()
+        #expect(marked() == marks(""))
+        #expect(view.style?.layers.last?.identifier == "stop-on-name")
+    }
+
+    private func chosen() async throws -> (NSWindow, MLNMapView, CampusMapView.Coordinator, MapStop, MapRoute) {
+        let (w, view, c) = try await window(zoom: 14, lat: 1.30, lon: 103.78)
+        let utown = MapStop(code: "UTOWN", name: "UTown", lat: 1.3042, lon: 103.7745, services: ["D2"])
+        let route = MapRoute(svc: "D2", color: "#8e44ad", line: [[103.7702, 1.2911], [103.7853, 1.3042]])
+        c.campus = CampusMap(stops: [utown], routes: ["D2": route], core: ["UTOWN"])
+        c.still = true
+        c.map.sheet = .stop("UTOWN")
+        c.map.choose("D2")
+        c.cover = MapCover(
+            top: 90, countShown: 32, words: CGRect(x: 245, y: 58, width: 110, height: 32), countLine: 32,
+            card: CGRect(x: 16, y: 250, width: 200, height: 130))
+        c.resized()
+        return (w, view, c, utown, route)
+    }
+
+    @Test func aLineChosenWithAStopOpenLeavesRoomForTheNameOfThatStop() async throws {
+        let (w, view, c, utown, route) = try await chosen()
+        defer { close(w, view, c) }
+        let area = c.cover.area(view.bounds.size, credit: CampusMapView.Coordinator.credit(of: view))
+        #expect(area.covers.first == CGRect(x: 0, y: 0, width: view.bounds.width, height: 90))
+        let to = area.fit(route.bounds, minZoom: view.minimumZoomLevel, mark: Marked(utown))
+        #expect(abs(view.centerCoordinate.latitude - to.lat) < 1e-5 && abs(view.centerCoordinate.longitude - to.lon) < 1e-5)
+        #expect(abs(area.fit(route.bounds, minZoom: view.minimumZoomLevel).lat - to.lat) > 1e-4, "not where the line alone goes")
+    }
+
+    @Test func theBusCountNeverMovesTheMapAndHidesWhileTheNameIsUnderIt() async throws {
+        let (w, view, c, utown, _) = try await chosen()
+        defer { close(w, view, c) }
+        func at() -> CGPoint {
+            let p = view.convert(CLLocationCoordinate2D(latitude: utown.lat, longitude: utown.lon), toPointTo: view)
+            return CGPoint(x: p.x, y: view.isFlipped ? p.y : view.bounds.height - p.y)
+        }
+        func settles(_ hidden: Bool) async throws -> Bool {
+            for _ in 0..<100 where (c.map.aside != nil) != hidden { try await Task.sleep(for: .milliseconds(10)) }
+            return (c.map.aside != nil) == hidden
+        }
+        c.mapView(view, didFinishLoading: try #require(view.style))
+        let was = view.centerCoordinate
+        let name = at()
+        #expect(try await settles(false))
+        for (count, hides) in [
+            (CGRect(x: 200, y: 58, width: 200, height: 32), false), (CGRect(x: 100, y: 58, width: 400, height: 49), false),
+            (CGRect(x: name.x - 60, y: name.y - 45, width: 120, height: 32), true), (CGRect(x: 270, y: 58, width: 60, height: 32), false),
+        ] {
+            c.cover.words = count
+            c.cover.countShown = count.height
+            c.cover.top = 58 + count.height
+            c.apply()
+            #expect(c.cover.topRoom == 90)
+            #expect(try await settles(hides), "\(count)")
+            #expect(view.centerCoordinate.latitude == was.latitude && view.centerCoordinate.longitude == was.longitude)
+        }
+    }
+
+    @Test func onlyACountFadesAndAMessageStepsAside() {
+        let map = MapModel()
+        let by = CGSize(width: 72, height: 5)
+        for status in [MapModel.BusStatus.running(3), .noneRunning, .unavailable, .offline, .stale, .finding] {
+            map.busStatus = status
+            map.aside = nil
+            #expect(!map.wordsFade && map.wordsMove == .zero)
+            map.aside = by
+            #expect(map.wordsFade == (status == .running(3)))
+            #expect(map.wordsMove == (status == .running(3) ? .zero : by))
+        }
+        map.busStatus = .running(3)
+        map.downloadFailed = true
+        #expect(!map.wordsFade && map.wordsMove == by, "a message with the count keeps both")
+    }
+
+    @Test func theCornerKeptForTheCreditIsTheOneItIsIn() async throws {
+        let (w, view, c) = try await window(zoom: 15, lat: 1.30, lon: 103.78)
+        defer { close(w, view, c) }
+        let drawn = view.attributionView.convert(view.attributionView.bounds, to: nil)
+        let size = view.bounds.size
+        let credit = CGRect(x: drawn.minX, y: size.height - drawn.maxY, width: drawn.width, height: drawn.height)
+        #expect(credit.midX < size.width / 2 && credit.midY > size.height / 2)
+        let covers = MapCover(top: 40).area(size, credit: CampusMapView.Coordinator.credit(of: view)).covers
+        #expect(covers.contains { $0.contains(credit) })
+        #expect(!covers.contains { $0.contains(CGPoint(x: size.width - 4, y: size.height - 4)) }, "the other corner is free")
+    }
+
     private func answer(_ c: CampusMapView.Coordinator, lat: Double, lon: Double) throws {
         c.map.buses = [LiveBus(id: "1", lat: lat, lon: lon)]
         c.map.busAnswers += 1
@@ -112,7 +215,7 @@ extension KeepOnMapTests {
 
     @Test func movingTheMapByAButtonEndsTheWaitForABus() async throws {
         let moves: [(MapModel) -> Void] = [
-            { $0.zoomSteps += 1 }, { $0.zoomSteps -= 1 }, { $0.recentre += 1 },
+            { $0.zoom(by: 1) }, { $0.zoom(by: -1) }, { $0.backToCampus() },
             { $0.pick(stop: MapStop(code: "COM3", name: "COM3", lat: 1.3, lon: 103.78, services: [])) },
         ]
         let (w, view, c) = try await picking()
@@ -169,7 +272,7 @@ extension KeepOnMapTests {
         let (w, view, c) = try await picking()
         defer { close(w, view, c) }
         c.frameCampus()
-        c.map.zoomSteps += 1
+        c.map.zoom(by: 1)
         c.apply()
         try await spin(0.2)
         view.setCenter(CLLocationCoordinate2D(latitude: 1.301, longitude: 103.781), animated: false)
@@ -215,8 +318,9 @@ extension KeepOnMapTests {
         let drawn = style.layers.map(\.identifier).drop { $0 != "route-casing" }
         #expect(
             Array(drawn) == [
-                "route-casing", "routes", "route-on", "stretch-casing", "stretch", "stops", "stop-names", "stop-marks", "me-halo", "me",
-                "bus-on", "buses", "bus-heading",
+                "route-casing", "routes", "route-on", "stretch-casing", "stretch", "stops", "stop-names", "stop-marks", "stop-on",
+                "stop-on-dot", "me-halo", "me",
+                "bus-on", "buses", "bus-heading", "stop-on-name",
             ])
         #expect(style.source(withIdentifier: "stop-labels") == nil)
         for id in ["stop-names", "stop-marks"] {
