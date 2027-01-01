@@ -30,6 +30,7 @@ import sh.rcn.terminus.widget.NearbyRefreshAction
 import sh.rcn.terminus.widget.NearbyView
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
+import sh.rcn.terminus.widget.nearbySpoken
 
 internal fun drawnWords(phone: App, font: Float, widget: @Composable () -> Unit): List<String> {
     val root = RemoteViewsRoot(50)
@@ -101,6 +102,20 @@ class NearbyWidgetDrawnTest {
             if (shape == "combined") continue
             val text = words(1f) { widget(view(home = true, 300, null, emptyList())) }
             assertTrue("$shape: $text", text.any { it.startsWith("Near home") } && text.any { it.startsWith("Times may be old") })
+        }
+    }
+
+    @Test
+    fun aBoardWithNoBusesSaysWhenTheNewestRefreshFailed() {
+        for ((shape, widget) in shapes) for (home in listOf(false, true)) for (age in listOf(0, 300)) {
+            if (shape == "combined") continue
+            val v = view(home, age, "Offline", emptyList())
+            val text = words(1f) { widget(v) }
+            val at = "$shape, home=$home, $age s old: $text"
+            assertTrue(at, text.any { "Offline" in it })
+            assertEquals(at, home, text.any { it.startsWith("Near home") })
+            if (age == 0) assertTrue(at, text.any { "No buses due" in it })
+            assertTrue(at, "Offline" in nearbySpoken(phone, v, now))
         }
     }
 }

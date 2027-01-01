@@ -197,6 +197,10 @@ private let token = "nearby-token"
         XCTAssertNil(WidgetStore.slot("places.large").error, "nor does another widget repeat it")
     }
 
+    private func boardIsDue() {
+        Shared.defaults.set(Date(timeIntervalSinceNow: -2 * NearbyShared.refetch), forKey: "nearby.at")
+    }
+
     func testARefreshThatFailsAfterTheAppKeptABoardWarnsOfNothing() async throws {
         defer { offline(false) }
         await WidgetStore.choose(.nearby, slot: slot)
@@ -240,9 +244,10 @@ private let token = "nearby-token"
         offline(true)
         await WidgetStore.fetch(slot: slot, tapped: true)
         XCTAssertEqual(redrawn(), [], "only that widget shows it")
+        WidgetReload.drew("places.systemMedium", slot: slot, warnsOfNearby: true, turn: Date(timeIntervalSinceNow: 300))
         offline(false)
         await NearbyShared.refresh(tapped: false)
-        XCTAssertEqual(redrawn(), all)
+        XCTAssertEqual(redrawn(), ["places"], "only that widget has something to clear")
     }
 
     private let home = WidgetMode.to(id: "place:home", label: "Home")
@@ -250,7 +255,7 @@ private let token = "nearby-token"
 
     private func otherWidgetsAreDue() throws {
         WidgetStore.forget()
-        for key in ["widget.nearbyRedrawAt", "widget.tappedAt"] { Shared.defaults.removeObject(forKey: key) }
+        for key in ["widget.nearbyRedrawAt", "widget.tappedAt", "nearby.everyWidgetWarns"] { Shared.defaults.removeObject(forKey: key) }
         FakeServer.reply(FakeServer.next, .init(body: try golden("rest")))
         WidgetStore.keep(try NextAnswer.decode(Data(try golden("class-late").utf8)), at: Date(timeIntervalSinceNow: -3_600))
         var s = WidgetStore.Slot()
@@ -346,6 +351,7 @@ private let token = "nearby-token"
         for recovers in [true, false] {
             try otherWidgetsAreDue()
             NearbyShared.error = L("Offline")
+            Shared.defaults.set(true, forKey: "nearby.everyWidgetWarns")
             theServer(isDown: true)
             let first = await checks()
             offline(!recovers)
@@ -353,5 +359,57 @@ private let token = "nearby-token"
             let next = await checks()
             XCTAssertEqual(next, recovers ? 0 : first, recovers ? "the redraw repeats nothing" : "nothing redrew: their own turn")
         }
+    }
+
+    func testARefreshNobodyTappedForSaysItFailedUntilOneWorks() async throws {
+        defer { offline(false) }
+        try theAppKeepsABoard()
+        boardIsDue()
+        offline(true)
+        await NearbyShared.refreshIfDue()
+        XCTAssertEqual(NearbyShared.error, L("Offline"))
+        XCTAssertNotNil(NearbyShared.stops(), "beside the board it failed to replace")
+        XCTAssertEqual(asks(), 1)
+        offline(false)
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertNil(NearbyShared.error)
+    }
+
+    func testAFailureNobodyTappedForCostsTheOtherWidgetsNothing() async throws {
+        defer { offline(false) }
+        try otherWidgetsAreDue()
+        try theAppKeepsABoard()
+        boardIsDue()
+        let kinds = Mutex<[String]>([])
+        let real = WidgetReload.reload
+        WidgetReload.reload = { kind in kinds.withLock { $0.append(kind) } }
+        defer { WidgetReload.reload = real }
+        let turn = Date(timeIntervalSinceNow: 300)
+        offline(true)
+        await NearbyShared.refreshIfDue()
+        XCTAssertEqual(kinds.withLock { $0 }, [], "the widget that asked draws it, the others at their own next turn")
+        WidgetReload.drew("nearby.systemSmall", slot: "nearby.small", warnsOfNearby: true, turn: turn)
+        WidgetReload.drew("nearby.systemMedium", slot: "nearby.medium", warnsOfNearby: false, turn: turn)
+        XCTAssertNil(WidgetReload.turnToKeep("nearby.systemSmall", slot: "nearby.small"), "its own turn")
+        offline(false)
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(kinds.withLock { $0 }, [], "the only widget that said so has just asked")
+
+        boardIsDue()
+        offline(true)
+        await NearbyShared.refreshIfDue()
+        WidgetReload.drew("next.systemSmall", slot: nil, warnsOfNearby: false, turn: turn)
+        WidgetReload.drew("next.systemLarge", slot: "next.large", warnsOfNearby: true, turn: turn)
+        offline(false)
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(kinds.withLock { $0 }, ["next"], "only the kind that says so")
+        for (widget, slot) in [("next.systemSmall", nil), ("next.systemLarge", "next.large")] as [(String, String?)] {
+            XCTAssertEqual(WidgetReload.turnToKeep(widget, slot: slot), turn, "\(widget) draws, and checks at its own turn")
+            XCTAssertNil(WidgetReload.turnToKeep(widget, slot: slot, now: turn), "\(widget): its turn has come")
+        }
+        WidgetReload.riderTapped()
+        XCTAssertNil(WidgetReload.turnToKeep("next.systemSmall", slot: nil), "a tap lets it check")
+        WidgetReload.drew("next.systemLarge", slot: "next.large", warnsOfNearby: false, turn: turn)
+        XCTAssertNil(WidgetReload.turnToKeep("next.systemLarge", slot: "next.large"), "the warning has been cleared")
     }
 }

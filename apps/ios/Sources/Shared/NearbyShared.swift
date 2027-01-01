@@ -21,6 +21,11 @@ enum NearbyShared {
         set { d.set(newValue, forKey: "nearby.error") }
     }
 
+    private static var everyWidgetWarns: Bool {
+        get { d.bool(forKey: "nearby.everyWidgetWarns") }
+        set { d.set(newValue, forKey: "nearby.everyWidgetWarns") }
+    }
+
     enum Origin: Equatable, Sendable {
         case here, lastPlace, unknown
         case home(NearHome)
@@ -78,6 +83,7 @@ enum NearbyShared {
         self.placed = placed
         self.fromLastPlace = fromLastPlace
         error = nil
+        everyWidgetWarns = false
         return true
     }
 
@@ -113,11 +119,8 @@ enum NearbyShared {
     private static func say(_ problem: String?) {
         guard error != problem else { return }
         error = problem
+        everyWidgetWarns = problem != nil
         WidgetReload.redrawNearby()
-    }
-
-    private static var isWarned: Bool {
-        error != nil || WidgetStore.slots.map(WidgetStore.slot).contains { $0.chosen == .nearby && WidgetFace.isFailure($0.error) }
     }
 
     private static func isPlace(_ loc: (lat: Double, lon: Double, acc: Double?)?) -> Bool {
@@ -149,7 +152,13 @@ enum NearbyShared {
             let task = Task {
                 let failure = await fetch(token, from: loc) { asking.withLock { $0?.id } == id }
                 let problem = fetchedAt == board ? failure : nil
-                if TokenStore.read() == token, error == WidgetFace.updating { say(problem) }
+                if TokenStore.read() == token {
+                    if error == WidgetFace.updating {
+                        say(problem)
+                    } else if let problem, asking.withLock({ $0?.id }) == id {
+                        error = problem
+                    }
+                }
                 asking.withLock {
                     guard $0?.id == id else { return }
                     if problem == nil { $0 = nil } else { $0?.failedAt = Date() }
@@ -169,9 +178,9 @@ enum NearbyShared {
         let asked = Date()
         do {
             let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc, stopped: true)
-            let warned = isWarned
-            if isNewest(), keep(data, sentWith: token, placed: isPlace(loc), fromLastPlace: fromLastPlace, asked: asked), warned {
-                WidgetReload.redrawNearby()
+            let redrawsAll = everyWidgetWarns || error == WidgetFace.updating
+            if isNewest(), keep(data, sentWith: token, placed: isPlace(loc), fromLastPlace: fromLastPlace, asked: asked) {
+                if redrawsAll { WidgetReload.redrawNearby() } else { WidgetReload.clearNearbyWarnings() }
             }
         } catch let e as ApiError where e.status == 401 {
             WidgetStore.refused(token)
@@ -196,6 +205,7 @@ enum NearbyShared {
         placed = false
         fromLastPlace = false
         error = nil
+        everyWidgetWarns = false
     }
 }
 

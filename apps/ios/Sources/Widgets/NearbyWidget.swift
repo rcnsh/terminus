@@ -45,8 +45,9 @@ struct NearbyProvider: TimelineProvider {
         let family = context.family
         let asked = Date()
         Task {
-            await NearbyShared.refreshIfDue()
-            let timeline = Self.timeline(family: family)
+            let turn = WidgetReload.turnToKeep("nearby.\(family)", slot: Self.slotID(family))
+            if turn == nil { await NearbyShared.refreshIfDue() }
+            let timeline = Self.timeline(family: family, keeping: turn)
             WidgetTiming.log(asked: asked, kind: "nearby", family: family)
             completion(timeline)
         }
@@ -70,7 +71,7 @@ struct NearbyProvider: TimelineProvider {
             error: paired ? NearbyShared.error : nil, slot: slot, swap: WidgetStore.slot(slot).swap, newcomer: NewToNus.on)
     }
 
-    static func timeline(family: WidgetFamily) -> Timeline<NearbyEntry> {
+    static func timeline(family: WidgetFamily, keeping turn: Date? = nil) -> Timeline<NearbyEntry> {
         let now = Date()
         let first = entry(family: family, at: now)
         guard first.paired else { return Timeline(entries: [first], policy: BusProvider.unpairedPolicy(now: now)) }
@@ -91,7 +92,8 @@ struct NearbyProvider: TimelineProvider {
                 e.date = Date(timeIntervalSince1970: t)
                 return e
             }
-        let next = now.addingTimeInterval(running || first.stops == nil ? WidgetTiming.minReload : 30 * 60)
+        let next = turn ?? now.addingTimeInterval(running || first.stops == nil ? WidgetTiming.minReload : 30 * 60)
+        WidgetReload.drew("nearby.\(family)", slot: first.slot, warnsOfNearby: WidgetFace.isFailure(first.error), turn: next)
         return Timeline(entries: entries, policy: .after(next))
     }
 

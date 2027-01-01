@@ -185,13 +185,16 @@ private fun oldWords(ctx: Context, v: NearbyView): String = L.s(R.string.nearby_
 
 internal fun oldNotes(ctx: Context, v: NearbyView): List<String> = listOf(oldWords(ctx, v), L.s(R.string.nearby_old_short))
 
+private fun failedNotes(error: String): List<String> =
+    listOf(error, L.s(R.string.couldnt_load)).filterIndexed { i, words -> i == 0 || words.length < error.length }
+
+internal fun noBusesNotes(ctx: Context, v: NearbyView, old: Boolean): List<String> =
+    v.error?.takeIf { it != UPDATING && v.first != null }?.let(::failedNotes) ?: if (old) oldNotes(ctx, v) else emptyList()
+
 internal fun headNotes(ctx: Context, v: NearbyView, buses: List<StopBus>, old: Boolean): List<Line> =
     when {
         v.error == UPDATING -> listOf(Line(L.s(R.string.updating), HEAD_SP))
-        v.error != null && (buses.isNotEmpty() || old) ->
-            listOf(v.error, L.s(R.string.couldnt_load))
-                .filterIndexed { i, words -> i == 0 || words.length < v.error.length }
-                .map { Line(it, HEAD_SP, Tone.Late) }
+        v.error != null && v.first != null -> failedNotes(v.error).map { Line(it, HEAD_SP, Tone.Late) }
         old -> oldNotes(ctx, v).map { Line(it, HEAD_SP, Tone.Late) }
         else -> emptyList()
     }
@@ -242,7 +245,8 @@ private fun NearbyMini(look: WidgetLook, w: Float, h: Float, v: NearbyView, now:
     val b = buses.firstOrNull()
     val room = textRoom()
     val said = if (old) null else v.problem(now, buses, button = false)
-    val without = if (b != null) null else homeWithoutBuses(room, v, if (old) oldNotes(ctx, v) else emptyList(), said, w - 24f, h - 8f)
+    val notes = if (b != null) emptyList() else noBusesNotes(ctx, v, old)
+    val without = if (b != null) null else homeWithoutBuses(room, v, notes, said, w - 24f, h - 8f)
     if (without != null) {
         Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             without.forEach { Words(it, ink) }
@@ -255,8 +259,8 @@ private fun NearbyMini(look: WidgetLook, w: Float, h: Float, v: NearbyView, now:
             if (v.checking) Box(GlanceModifier.padding(top = 4.dp)) { HeadlineBar(L.s(R.string.checking), ink, 16.sp, 90.dp) }
             else {
                 Small(
-                    said ?: oldWords(ctx, v),
-                    if (old) ink.late else ink.ink,
+                    listOfNotNull(said, notes.firstOrNull()).joinToString(" · "),
+                    if (notes.isEmpty()) ink.ink else ink.late,
                     12.sp,
                     lines = 2,
                     modifier = GlanceModifier.padding(top = 2.dp),
@@ -292,16 +296,22 @@ private fun NearbyBar(look: WidgetLook, w: Float, h: Float, v: NearbyView, now: 
     Row(GlanceModifier.fillMaxSize().padding(start = start.dp, end = BarText.END_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         if (text == null) {
             val across = w - start - BarText.END_DP - BarText.BUTTON_DP - BarText.COLUMN_EDGES_DP
-            val notes = if (old) oldNotes(ctx, v) else emptyList()
+            val notes = noBusesNotes(ctx, v, old)
             val without = homeWithoutBuses(room, v, notes, v.problem(now, buses), across, h)
             Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
                 if (without != null) {
                     without.forEach { Words(it, ink) }
                     return@Column
                 }
-                if (old) Small(oldWords(ctx, v), ink.late, 11.sp) else Small(title(v), ink.muted, 11.sp)
+                if (old) Small(notes.first(), ink.late, 11.sp) else Small(title(v), ink.muted, 11.sp)
                 if (v.checking) HeadlineBar(L.s(R.string.checking), ink, 16.sp, 120.dp)
-                else Small(v.problem(now, buses).orEmpty(), ink.ink, 13.sp, lines = 2)
+                else
+                    Small(
+                        (listOfNotNull(v.problem(now, buses)) + if (old) emptyList() else notes.take(1)).joinToString(" · "),
+                        ink.ink,
+                        13.sp,
+                        lines = 2,
+                    )
             }
         } else {
             val columns = GlanceModifier.fillMaxWidth()
@@ -921,6 +931,7 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
     val first = v.first ?: return L.s(R.string.a11y_nearby_none, v.error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
     val buses = v.buses(now).take(3)
     val old = v.old(now)
+    val failed = v.error?.takeIf { it != UPDATING }
     val (at, oldAt) =
         when {
             v.home != null -> R.string.a11y_near_home to R.string.a11y_near_home_old
@@ -928,7 +939,8 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
             else -> R.string.a11y_nearby_unplaced to R.string.a11y_nearby_unplaced_old
         }
     if (buses.isEmpty()) {
-        return if (old) L.s(oldAt, first.name) else L.s(at, first.name, L.s(R.string.a11y_no_buses))
+        val none = if (old) L.s(oldAt, first.name) else L.s(at, first.name, L.s(R.string.a11y_no_buses))
+        return Spoken.sentences(none, failed)
     }
     val comma = L.s(R.string.clause_sep)
     val due =
@@ -938,7 +950,6 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
             buses.joinToString(comma) { "${it.svc} ${dueWords(it, now)}" }
         }
     val said = L.s(at, first.name, Spoken.spell(due))
-    val failed = v.error?.takeIf { it != UPDATING }
     return if (failed != null || old) Spoken.sentences(said, failed ?: L.s(R.string.a11y_old)) else said
 }
 

@@ -43,6 +43,7 @@ struct ModeIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        WidgetReload.riderTapped()
         await WidgetStore.choose(WidgetMode.of(id: mode, label: label), slot: slot)
         return .result()
     }

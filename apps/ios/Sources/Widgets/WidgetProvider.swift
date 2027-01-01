@@ -37,8 +37,10 @@ struct BusProvider: TimelineProvider {
         let family = context.family
         let asked = Date()
         Task {
-            await WidgetReload.refreshIfDue(widget: "\(kind).\(family)", slot: Self.slotID(kind: kind, family: family))
-            let timeline = Self.timeline(kind: kind, family: family)
+            let (widget, slot) = ("\(kind).\(family)", Self.slotID(kind: kind, family: family))
+            let turn = WidgetReload.turnToKeep(widget, slot: slot)
+            if turn == nil { await WidgetReload.refreshIfDue(widget: widget, slot: slot) }
+            let timeline = Self.timeline(kind: kind, family: family, keeping: turn)
             WidgetTiming.log(asked: asked, kind: kind, family: family)
             completion(timeline)
         }
@@ -80,7 +82,7 @@ struct BusProvider: TimelineProvider {
         WidgetTiming.signedOutReload(locked: TokenStore.lookup() == .locked, now: now).map { .after($0) } ?? .never
     }
 
-    static func timeline(kind: String, family: WidgetFamily) -> Timeline<BusEntry> {
+    static func timeline(kind: String, family: WidgetFamily, keeping turn: Date? = nil) -> Timeline<BusEntry> {
         let now = Date()
         let first = entry(kind: kind, family: family, at: now)
         guard first.paired else { return Timeline(entries: [first], policy: unpairedPolicy(now: now)) }
@@ -131,7 +133,13 @@ struct BusProvider: TimelineProvider {
                 .addingTimeInterval(-skew)
         }
         if WidgetFace.isFailure(first.error) { next = min(next, now.addingTimeInterval(5 * 60)) }
-        return Timeline(entries: entries, policy: .after(WidgetTiming.reloadAt(next, now: now)))
+        let reloadAt = turn ?? WidgetTiming.reloadAt(next, now: now)
+        let slotFailed = first.slot?.chosen == .nearby && WidgetFace.isFailure(first.slot?.error)
+        WidgetReload.drew(
+            "\(kind).\(family)", slot: first.slotID,
+            warnsOfNearby: first.nearby != nil && (slotFailed || family == .systemLarge && WidgetFace.isFailure(first.nearbyError)),
+            turn: reloadAt)
+        return Timeline(entries: entries, policy: .after(reloadAt))
     }
 
     static func skyChanges(after now: Date, until: Date) -> [Date] {

@@ -52,6 +52,37 @@ enum WidgetReload {
         for kind in ["nearby", "next", "places"] { reload(kind) }
     }
 
+    private static func drawnAtKey(_ widget: String) -> String { "widget.drawnAt.\(widget)" }
+    private static func turnKey(_ widget: String) -> String { "widget.turn.\(widget)" }
+    private static func warnsKey(_ slot: String) -> String { "widget.warnsOfNearby.\(slot)" }
+    private static func clearedKey(_ kind: String) -> String { "widget.nearbyClearedAt.\(kind)" }
+
+    static func drew(_ widget: String, slot: String?, warnsOfNearby: Bool, turn: Date) {
+        d.set(Date(), forKey: drawnAtKey(widget))
+        d.set(turn, forKey: turnKey(widget))
+        if let slot, warnsOfNearby { d.set(true, forKey: warnsKey(slot)) }
+    }
+
+    static func clearNearbyWarnings() {
+        for kind in ["nearby", "next", "places"] {
+            let slots = (WidgetStore.nearbySlots + WidgetStore.slots).filter { $0.hasPrefix(kind + ".") && d.bool(forKey: warnsKey($0)) }
+            guard !slots.isEmpty else { continue }
+            for slot in slots { d.removeObject(forKey: warnsKey(slot)) }
+            d.set(Date(), forKey: clearedKey(kind))
+            reload(kind)
+        }
+    }
+
+    static func turnToKeep(_ widget: String, slot: String?, now: Date = Date()) -> Date? {
+        if let slot { d.removeObject(forKey: warnsKey(slot)) }
+        let kind = String(widget.prefix { $0 != "." })
+        guard let clearedAt = d.object(forKey: clearedKey(kind)) as? Date, let turn = d.object(forKey: turnKey(widget)) as? Date,
+            let drawnAt = d.object(forKey: drawnAtKey(widget)) as? Date, drawnAt <= clearedAt, now < turn,
+            tappedAt.map({ $0 <= drawnAt }) ?? true
+        else { return nil }
+        return turn
+    }
+
     private static func wouldRepeat(askedAt: Date?, failedAt: Date?, now: Date) -> Bool {
         guard let askedAt, let failedAt, let nearbyRedrawAt else { return false }
         if let tappedAt, tappedAt <= now, askedAt < tappedAt { return false }

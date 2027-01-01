@@ -45,7 +45,7 @@ struct NearbyModel {
     }
 
     var warning: String? {
-        if let error, error != WidgetFace.updating, !shown.isEmpty { return error }
+        if let error, error != WidgetFace.updating, first != nil, !shown.isEmpty || !old { return error }
         return old ? fetchedAt.map { L("Times may be old · %@", clock($0)) } : nil
     }
 
@@ -156,7 +156,7 @@ struct NearbyModel {
     var spoken: String {
         if standIn { return L("Checking…") }
         let buses = buses
-        let stale = old ? L("These times are old") : nil
+        let stale = old ? L("These times are old") : warning
         guard let first, problem == nil else { return Spoken.sentences(origin.near, stale, problem) }
         let due = buses.prefix(3).map { b in
             [b.svc, timeText(b), b.first ? firstLabel(b) : minutes(b).map { NearbyBoard.minutesText($0, live: b.live) }].compactMap { $0 }

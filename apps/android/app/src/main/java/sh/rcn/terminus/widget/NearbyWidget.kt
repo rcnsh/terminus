@@ -26,6 +26,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -125,6 +126,7 @@ internal object NearbyShared {
     }
 
     private val asked = AtomicLong()
+    private val taps = AtomicInteger()
     private var newestKept = 0L
 
     private fun keep(store: Store, json: JSONObject, token: String, number: Long) =
@@ -167,11 +169,12 @@ internal object NearbyShared {
     suspend fun refresh(ctx: Context, fresh: Boolean, tapped: Boolean) {
         val store = Store(ctx)
         val token = store.token ?: return
-        if (tapped) {
-            store.nearbyError = UPDATING
-            redrawWidgets(ctx)
-        }
+        if (tapped) taps.incrementAndGet()
         try {
+            if (tapped) {
+                store.nearbyError = UPDATING
+                redrawWidgets(ctx)
+            }
             val loc = if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx)
             val number = asked.incrementAndGet()
             val error =
@@ -189,10 +192,11 @@ internal object NearbyShared {
                 } catch (e: Exception) {
                     L.s(R.string.offline)
                 }
-            if (tapped && error != null) failed(store, error, number)
+            if (error != null && store.token == token && (tapped || taps.get() == 0)) failed(store, error, number)
         } finally {
             withContext(NonCancellable) {
-                if (store.nearbyError == UPDATING) store.nearbyError = null
+                if (tapped) taps.decrementAndGet()
+                if (taps.get() == 0 && store.nearbyError == UPDATING) store.nearbyError = null
                 redrawWidgets(ctx)
                 WidgetModes.armChosen(ctx)
             }

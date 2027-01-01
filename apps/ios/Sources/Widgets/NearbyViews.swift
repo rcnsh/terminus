@@ -744,7 +744,7 @@ private struct NearbyRectangular: View {
     var body: some View {
         let buses = v.buses
         VStack(alignment: .leading, spacing: 0) {
-            let warning = v.problem == nil ? v.warning : nil
+            let warning = v.problem == nil || !v.old ? v.warning : nil
             let heads = [v.originTitle ?? (warning == nil ? v.title : v.shortTitle), warning].compactMap { $0 }
             ForEach(heads, id: \.self) {
                 Text(verbatim: $0).font(.system(size: heads.count > 1 ? 12 : 13, weight: .semibold))

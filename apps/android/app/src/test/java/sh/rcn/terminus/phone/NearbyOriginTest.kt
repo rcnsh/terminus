@@ -18,6 +18,7 @@ import sh.rcn.terminus.Fix
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.widget.NearbyShared
+import sh.rcn.terminus.widget.UPDATING
 
 class NearbyOriginTest {
     private val answers = File("../../../fixtures/answers")
@@ -119,6 +120,40 @@ class NearbyOriginTest {
         assertNull(Store(p.app).nearbyError)
         refreshes(tapped = true).gets("""{"error":"Something went wrong."}""", status = 500)
         assertEquals("Something went wrong.", Store(p.app).nearbyError)
+        service.cancel()
+        close(p.vm)
+    }
+
+    @Test
+    fun aRefreshNobodyTappedForSaysItFailedUntilOneWorks() {
+        val p = RealPhone()
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun refreshes(tapped: Boolean = false): FakeConn {
+            val before = boards()
+            service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = tapped) }
+            Net.settle()
+            return boards().single { it !in before }
+        }
+        val down = """{"error":"Something went wrong."}"""
+        refreshes().gets(here)
+        refreshes().gets(down, status = 500)
+        assertEquals("Something went wrong.", Store(p.app).nearbyError)
+        assertEquals(JSONObject(here).toString(), Store(p.app).nearbyJson)
+        refreshes().reply.complete(Reply(0, "", lost = true))
+        Net.settle()
+        assertEquals("Offline", Store(p.app).nearbyError)
+        refreshes().gets(here)
+        assertNull("gone once a refresh works", Store(p.app).nearbyError)
+        val late = refreshes()
+        refreshes().gets(here)
+        late.gets(down, status = 500)
+        assertNull("a newer board answers it", Store(p.app).nearbyError)
+        val own = refreshes()
+        val tap = refreshes(tapped = true)
+        own.gets(down, status = 500)
+        assertEquals("the tap is still out", UPDATING, Store(p.app).nearbyError)
+        tap.gets(here)
+        assertNull(Store(p.app).nearbyError)
         service.cancel()
         close(p.vm)
     }

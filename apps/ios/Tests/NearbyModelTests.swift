@@ -44,6 +44,18 @@ private func model(
     #expect(model(stops, at: at(60), error: WidgetFace.updating).notes == [L("Updating…")])
 }
 
+@Test func aBoardWithNothingDueSaysWhenTheNewestRefreshFailed() throws {
+    let stops = [try stop("A")]
+    let failed = model(stops, at: at(60), error: "Offline")
+    #expect(failed.problem == L("No buses due"))
+    #expect(failed.notes == ["Offline"])
+    #expect(failed.spoken.contains("Offline"))
+    let old = model(stops, at: at(700), error: "Offline")
+    #expect(old.problem == "Offline")
+    #expect(!old.notes.contains("Offline"), "said once")
+    #expect(model(stops, at: at(60)).notes == [])
+}
+
 @Test func aWidgetWithNoButtonSaysToOpenTheApp() {
     func problem(_ hasButton: Bool) -> String? {
         NearbyModel(
