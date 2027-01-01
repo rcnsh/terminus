@@ -56,26 +56,26 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
 @Test func aReplyIsJudgedByTheBusItFollows() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
     let choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
-    #expect(choice.judged(by: try answer(0)) == nil)
-    #expect(choice.judged(by: try answer(1))?.state == .failed(nil))
-    #expect(choice.judged(by: try answer(nil))?.state == .failed(nil))
+    #expect(choice.judged(by: try answer(0)).choice == nil)
+    #expect(choice.judged(by: try answer(1)).choice?.state == .failed(nil))
+    #expect(choice.judged(by: try answer(nil)).choice?.state == .failed(nil))
     let back = BusChoice(target: .plan, trip: "4:600:UTOWN", to: nil)
-    #expect(back.judged(by: try answer(nil)) == nil)
-    #expect(back.judged(by: try answer(0))?.state == .failed(nil))
+    #expect(back.judged(by: try answer(nil)).choice == nil)
+    #expect(back.judged(by: try answer(0)).choice?.state == .failed(nil))
 }
 
 @Test func aLostChoiceIsSettledByACardThatShowsItOrOneAskedForLater() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
     let (early, now, late) = (CardOrder.next(), CardOrder.next(), CardOrder.next())
     var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
-    #expect(choice.heard(try answer(0), on: .plan, asked: late) == choice, "a choice still being saved is left alone")
+    #expect(choice.heard(try answer(0), on: .plan, asked: late).choice == choice, "a choice still being saved is left alone")
     for state in [BusChoice.State.checking(since: now), .unsure(since: now)] {
         choice.state = state
-        #expect(choice.heard(try answer(0), on: .plan, asked: early) == nil)
-        #expect(choice.heard(try answer(nil), on: .plan, asked: early) == choice, "it was asked for before the choice was lost")
-        #expect(choice.heard(try answer(0), on: .place(key: "home"), asked: late) == choice)
-        #expect(choice.heard(try answer(0), on: .plan, asked: late) == nil)
-        #expect(choice.heard(try answer(nil), on: .plan, asked: late)?.state == .failed(nil))
+        #expect(choice.heard(try answer(0), on: .plan, asked: early).choice == nil)
+        #expect(choice.heard(try answer(nil), on: .plan, asked: early).choice == choice, "it was asked for before the choice was lost")
+        #expect(choice.heard(try answer(0), on: .place(key: "home"), asked: late).choice == choice)
+        #expect(choice.heard(try answer(0), on: .plan, asked: late).choice == nil)
+        #expect(choice.heard(try answer(nil), on: .plan, asked: late).choice?.state == .failed(nil))
     }
 }
 
@@ -87,16 +87,82 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     let others = [try card(nil, isBare: true), try card(nil, trip: "another"), try card(0, trip: "another")]
     for over in try others.map({ try JSONDecoder().decode(NextAnswer.self, from: Data($0.utf8)) }) + [walk] {
         var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
-        #expect(choice.judged(by: over) == nil)
-        #expect(choice.heard(over, on: .plan, asked: late) == choice, "it is still being saved")
+        #expect(choice.judged(by: over).choice == nil)
+        let told = over.card?.compare == nil && over.card?.tripId?.hasSuffix("/4:600:UTOWN") == true ? notChanged : nil
+        #expect(choice.heard(over, on: .plan, asked: late).choice == choice, "it is still being saved")
         choice.state = .checking(since: now)
-        #expect(choice.heard(over, on: .plan, asked: early) == choice, "its own check is still to come")
+        #expect(choice.heard(over, on: .plan, asked: early).choice == choice, "its own check is still to come")
         for state in [BusChoice.State.checking(since: now), .unsure(since: now), .failed(nil), .failed("That bus has gone.")] {
             choice.state = state
-            #expect(choice.heard(over, on: .place(key: "home"), asked: late) == choice)
-            #expect(choice.heard(over, on: .plan, asked: late) == nil)
+            #expect(choice.heard(over, on: .place(key: "home"), asked: late).choice == choice)
+            let ended = choice.heard(over, on: .plan, asked: late)
+            #expect(ended.choice == nil)
+            #expect(ended.notice == (choice.isPending ? told : nil), "a failure already told is not said again")
         }
     }
+}
+
+private func bare(at asOf: Date? = nil, on to: StepTarget? = nil) throws -> NextAnswer {
+    var o = try #require(try JSONSerialization.jsonObject(with: Data(card(nil, isBare: true).utf8)) as? [String: Any])
+    if let asOf { o["asOf"] = asOf.ISO8601Format() }
+    if let to {
+        var leave = try #require(o["leave"] as? [String: Any])
+        (leave["svc"], leave["stopCode"], leave["board"]) = (to.svc, to.stop, try #require(to.board).ISO8601Format())
+        o["leave"] = leave
+    }
+    return try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: o))
+}
+
+private let notChanged = "Couldn't change buses."
+
+@Test func aCardWithNoListIsJudgedByItsBusThenItsTimeThenItsTrip() throws {
+    let row = try #require(try answer(nil).card?.compare?.rows[0])
+    let (to, trip) = (try #require(row.to), "4:600:UTOWN")
+    let (board, leaves) = (try #require(to.board), try #require(row.leaveAt))
+    let lost = BusChoice.State.checking(since: CardOrder.next())
+    let mine = BusChoice(target: .plan, trip: trip, to: to, leaveAt: leaves, state: lost)
+    #expect(mine.judged(by: try bare()).notice == notChanged)
+    #expect(mine.judged(by: try bare(on: to)).notice == nil)
+    #expect(mine.judged(by: try bare(at: board.addingTimeInterval(-1))).notice == notChanged)
+    #expect(mine.judged(by: try bare(at: board)).notice == nil)
+    #expect(BusChoice(target: .plan, trip: "4:720:UTOWN", to: to, state: lost).judged(by: try bare()).notice == nil)
+    let gone = mine.judged(by: try bare(at: board), refused: "That bus has gone.")
+    #expect(gone.choice == nil && gone.notice == "That bus has gone.")
+    #expect(mine.judged(by: try bare(on: to), refused: "That bus has gone.").notice == nil)
+    let home = BusChoice(target: .place(key: "home"), trip: "place:home", to: to, leaveAt: leaves, state: lost)
+    #expect(home.judged(by: try bare(at: leaves.addingTimeInterval(-1))).notice == notChanged)
+    #expect(home.judged(by: try bare(at: leaves)).notice == nil)
+}
+
+@Test func theWayBackFailedOnlyIfACardWithNoListHasTheBusChosenBefore() throws {
+    let row = try #require(try answer(nil).card?.compare?.rows[0])
+    let to = try #require(row.to)
+    for trip in ["4:600:UTOWN", "place:home"] {
+        let back = BusChoice(target: .plan, trip: trip, to: nil, was: to, state: .checking(since: CardOrder.next()))
+        #expect(back.judged(by: try bare(at: to.board, on: to)).notice == notChanged, "it has no time of its own")
+        #expect(back.judged(by: try bare()).notice == nil)
+        #expect(back.judged(by: try fixture("class-walk")).notice == nil)
+        #expect(back.judged(by: try bare(), refused: "No.").notice == "No.")
+    }
+    #expect(try answer(nil).card?.compare?.leaveAt(of: to) == row.leaveAt)
+    #expect(try answer(0).card?.compare?.leaveAt(of: nil) == nil)
+}
+
+@Test func aLostChoiceWhoseBusHasLeftOpensTheListAgain() throws {
+    let row = try #require(try answer(nil).card?.compare?.rows[0])
+    let board = try #require(row.to?.board)
+    func over(_ chosen: Int?, at asOf: Date) throws -> NextAnswer {
+        var o = try #require(try JSONSerialization.jsonObject(with: Data(card(chosen).utf8)) as? [String: Any])
+        o["asOf"] = asOf.ISO8601Format()
+        return try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: o))
+    }
+    var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: row.to, state: .checking(since: CardOrder.next()))
+    let ended = choice.judged(by: try over(nil, at: board))
+    #expect(ended.choice == nil && ended.notice == nil)
+    #expect(choice.judged(by: try over(nil, at: board.addingTimeInterval(-1))).choice?.state == .failed(nil))
+    #expect(choice.judged(by: try over(1, at: board)).choice?.state == .failed(nil), "another bus is chosen")
+    choice.state = .saving
+    #expect(choice.judged(by: try over(nil, at: board)).choice?.state == .failed(nil), "the server answered")
 }
 
 @Test func theBusesLeftUpAreTheOnesOfTheCardShown() throws {
@@ -112,7 +178,7 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
         #expect(held.list(under: first, choice) == held.compare)
         let moved = held.list(under: try answer(1), choice)
         #expect(moved?.rows.first(where: \.selected) == (try answer(1).card?.compare?.rows[1]), "never the bus selected before")
-        for over in [bare, another] { #expect(held.list(under: over, choice) == (choice.isLost ? nil : held.compare)) }
+        for over in [bare, another] { #expect(held.list(under: over, choice) == (choice.isPending ? held.compare : nil)) }
     }
 }
 
@@ -123,7 +189,7 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     checking.state = .checking(since: CardOrder.next())
     #expect(sent.isStillSent(as: checking))
     #expect(!sent.isStillSent(as: nil))
-    #expect(!sent.isStillSent(as: checking.judged(by: try answer(nil))), "a card has settled it")
+    #expect(!sent.isStillSent(as: checking.judged(by: try answer(nil)).choice), "a card has settled it")
     #expect(!sent.isStillSent(as: BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)), "the same bus chosen again")
 }
 
@@ -148,16 +214,18 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
                 reads += 1
                 return try answer(back)
             }, shown: { try? answer(shown) }, checking: { _ in })
-        #expect(ended?.state == state)
+        #expect(ended.choice?.state == state && ended.notice == nil)
         #expect(reads == (shown == 0 ? 0 : 1))
     }
-    for (shown, isUnsure) in [(try card(nil), true), (try card(nil, isBare: true), false), (try card(nil, trip: "another"), false)] {
+    for (shown, hasList) in [(try card(nil), true), (try card(nil, isBare: true), false), (try card(nil, trip: "another"), false)] {
         let shown = try JSONDecoder().decode(NextAnswer.self, from: Data(shown.utf8))
         let undrawn = try await one.settled(by: { nil }, readBack: { nil }, shown: { shown }, checking: { _ in })
-        #expect(undrawn?.isUnsure == (isUnsure ? true : nil), "with no bus to choose there is nothing left to confirm")
+        #expect(undrawn.choice?.isUnsure == true && undrawn.notice == nil, "a card asked for before the loss does not settle it")
+        #expect(undrawn.choice?.isToBeConfirmed(under: shown) == !hasList)
         let refused = try await one.settled(
             by: { throw ApiError(status: 409, message: "That bus has gone.") }, readBack: { nil }, shown: { shown }, checking: { _ in })
-        #expect(refused?.state == (isUnsure ? .failed("That bus has gone.") : nil))
+        #expect(refused.choice?.state == (hasList ? .failed("That bus has gone.") : nil))
+        #expect(refused.notice == (hasList ? nil : "That bus has gone."))
     }
 }
 
@@ -180,17 +248,17 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     let list = try #require(try answer(nil).card?.compare)
     let early = CardOrder.next()
     let lost = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, state: .failed(nil))
-    #expect(lost.heard(try answer(0), on: .plan, asked: early) == nil)
-    #expect(lost.heard(try answer(nil), on: .plan, asked: early) == lost)
-    #expect(lost.heard(try answer(1), on: .plan, asked: early) == lost, "another bus is the one named")
-    #expect(lost.heard(try answer(0), on: .place(key: "home"), asked: early) == lost)
+    #expect(lost.heard(try answer(0), on: .plan, asked: early).choice == nil)
+    #expect(lost.heard(try answer(nil), on: .plan, asked: early).choice == lost)
+    #expect(lost.heard(try answer(1), on: .plan, asked: early).choice == lost, "another bus is the one named")
+    #expect(lost.heard(try answer(0), on: .place(key: "home"), asked: early).choice == lost)
     let refused = BusChoice(target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, state: .failed("That bus has gone."))
-    #expect(refused.heard(try answer(nil), on: .plan, asked: early) == refused)
-    #expect(refused.heard(try answer(1), on: .plan, asked: early) == nil, "another choice is in force now")
+    #expect(refused.heard(try answer(nil), on: .plan, asked: early).choice == refused)
+    #expect(refused.heard(try answer(1), on: .plan, asked: early).choice == nil, "another choice is in force now")
     let after = BusChoice(
         target: .plan, trip: "4:600:UTOWN", to: list.rows[0].to, was: list.rows[1].to, state: .failed("That bus has gone."))
-    #expect(after.heard(try answer(1), on: .plan, asked: early) == after)
-    #expect(after.heard(try answer(nil), on: .plan, asked: early) == nil)
+    #expect(after.heard(try answer(1), on: .plan, asked: early).choice == after)
+    #expect(after.heard(try answer(nil), on: .plan, asked: early).choice == nil)
 }
 
 @Test func timesAreSavedWhileOfflineAndUntilTheyAreFresh() throws {

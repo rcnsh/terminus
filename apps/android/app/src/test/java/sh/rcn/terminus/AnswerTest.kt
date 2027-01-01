@@ -596,16 +596,16 @@ class AnswerTest {
         val (mine, theirs) = list.rows.filter { !it.selected }
         fun shows(to: StepTarget?) = answer.copy(card = answer.card.copy(compare = list.copy(chosen = to)))
         val lost = BusChoice(Target.Plan, list.trip!!, mine.to, state = BusChoice.State.Failed())
-        assertNull(lost.heard(Target.Plan, 0, shows(mine.to)))
-        assertEquals(lost, lost.heard(Target.Plan, 0, shows(null)))
-        assertEquals(lost, lost.heard(Target.Plan, 0, shows(theirs.to)))
-        assertEquals(lost, lost.heard(Target.SavedPlace("gym"), 0, shows(mine.to)))
+        assertNull(lost.heard(Target.Plan, 0, shows(mine.to)).choice)
+        assertEquals(lost, lost.heard(Target.Plan, 0, shows(null)).choice)
+        assertEquals(lost, lost.heard(Target.Plan, 0, shows(theirs.to)).choice)
+        assertEquals(lost, lost.heard(Target.SavedPlace("gym"), 0, shows(mine.to)).choice)
         val refused = lost.copy(state = BusChoice.State.Failed("That bus has gone."))
-        assertEquals(refused, refused.heard(Target.Plan, 0, shows(null)))
-        assertNull("another choice is in force now", refused.heard(Target.Plan, 0, shows(theirs.to)))
+        assertEquals(refused, refused.heard(Target.Plan, 0, shows(null)).choice)
+        assertNull("another choice is in force now", refused.heard(Target.Plan, 0, shows(theirs.to)).choice)
         val after = refused.copy(was = theirs.to)
-        assertEquals(after, after.heard(Target.Plan, 0, shows(theirs.to)))
-        assertNull(after.heard(Target.Plan, 0, shows(null)))
+        assertEquals(after, after.heard(Target.Plan, 0, shows(theirs.to)).choice)
+        assertNull(after.heard(Target.Plan, 0, shows(null)).choice)
     }
 
     @Test
@@ -615,14 +615,14 @@ class AnswerTest {
         val mine = list.rows.first { !it.selected }
         fun shows(to: StepTarget?) = answer.copy(card = answer.card.copy(compare = list.copy(chosen = to)))
         val saving = BusChoice(Target.Plan, list.trip!!, mine.to)
-        assertEquals("a choice still being saved is left alone", saving, saving.heard(Target.Plan, 2, shows(mine.to)))
+        assertEquals("a choice still being saved is left alone", saving, saving.heard(Target.Plan, 2, shows(mine.to)).choice)
         for (state in listOf(BusChoice.State.Checking(1), BusChoice.State.Unsure(1))) {
             val choice = saving.copy(state = state)
-            assertNull(choice.heard(Target.Plan, 0, shows(mine.to)))
-            assertEquals("it was asked for before the choice was lost", choice, choice.heard(Target.Plan, 0, shows(null)))
-            assertEquals(choice, choice.heard(Target.SavedPlace("gym"), 2, shows(mine.to)))
-            assertNull(choice.heard(Target.Plan, 2, shows(mine.to)))
-            assertEquals(BusChoice.State.Failed(), choice.heard(Target.Plan, 2, shows(null))?.state)
+            assertNull(choice.heard(Target.Plan, 0, shows(mine.to)).choice)
+            assertEquals("it was asked for before the choice was lost", choice, choice.heard(Target.Plan, 0, shows(null)).choice)
+            assertEquals(choice, choice.heard(Target.SavedPlace("gym"), 2, shows(mine.to)).choice)
+            assertNull(choice.heard(Target.Plan, 2, shows(mine.to)).choice)
+            assertEquals(BusChoice.State.Failed(), choice.heard(Target.Plan, 2, shows(null)).choice?.state)
         }
     }
 

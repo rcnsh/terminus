@@ -38,7 +38,11 @@ data class NextAnswer(
     val refreshFailed: Boolean = false,
     val leaveStale: Boolean = false,
     val searchFrom: String? = null,
+    val busToCatch: StepTarget? = null,
 ) {
+    val asOfMs: Long?
+        get() = parseInstant(asOf)
+
     val isClassPlan: Boolean
         get() = card?.kind == "class"
 
@@ -86,6 +90,17 @@ data class NextAnswer(
     companion object {
         fun parse(o: JSONObject): NextAnswer = parsing { parseOrThrow(o) }
 
+        private fun busToCatch(o: JSONObject): StepTarget? {
+            if (o.optJSONObject("card")?.optJSONObject("journey")?.optJSONObject("bus") == null) return null
+            val bus = o.optJSONObject("leave")?.takeIf { it.optStringOrNull("svc") != null } ?: o.optJSONObject("bus") ?: return null
+            return StepTarget(
+                bus.optStringOrNull("route") ?: bus.optStringOrNull("svc") ?: return null,
+                bus.optStringOrNull("stopCode") ?: return null,
+                bus.optStringOrNull("board")?.let(::parseInstant) ?: return null,
+                bus.toString(),
+            )
+        }
+
         private fun parseOrThrow(o: JSONObject): NextAnswer {
             val dest = o.optJSONObject("dest")
             val places = o.optJSONArray("places") ?: JSONArray()
@@ -111,6 +126,7 @@ data class NextAnswer(
                 timingStatus = o.optJSONObject("timing")?.optStringOrNull("status"),
                 timingText = o.optJSONObject("timing")?.optStringOrNull("text"),
                 card = o.optJSONObject("card")?.let { lenient { Card.parse(it) } },
+                busToCatch = busToCatch(o),
                 walkSpeedMs = o.optDouble("walkSpeedMs").takeIf { it.isFinite() && it > 0 },
                 searchFrom = o.optStringOrNull("searchFrom")?.ifBlank { null },
             )

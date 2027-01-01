@@ -176,6 +176,7 @@ final class AppModel {
     private var cards = CardOrder()
     private(set) var signalling = false
     private(set) var choice: BusChoice?
+    private(set) var lostChoice: String?
     private(set) var link = Wire.up
     var savedTimes: SavedTimes? { .of(link, answer, choice: choice, on: target) }
     private(set) var updateRequired = Outdated.required
@@ -468,7 +469,7 @@ final class AppModel {
         setupSaves = nil
         note = nil
         signalling = false
-        choice = nil
+        (choice, lostChoice) = (nil, nil)
         askingMe = false
         checkKeptTicket = false
         todayState.forgetAccount()
@@ -911,8 +912,9 @@ final class AppModel {
         let (gen, options) = (session, search)
         let t = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
-        let one = BusChoice(target: t, trip: trip, to: to, was: answers[t]?.card?.compare?.chosen)
-        choice = one
+        let one = BusChoice(
+            target: t, trip: trip, to: to, leaveAt: answers[t]?.card?.compare?.leaveAt(of: to), was: answers[t]?.card?.compare?.chosen)
+        (choice, lostChoice) = (one, nil)
         Task {
             do {
                 let ended = try await one.settled(
@@ -931,7 +933,7 @@ final class AppModel {
                     }, shown: { answers[t] },
                     checking: { if gen == session { choice = $0 } })
                 guard gen == session, one.isStillSent(as: choice) else { return }
-                choice = ended
+                ends(ended)
                 if choice == nil { await loadDay() }
                 if gen == session { signalling = false }
             } catch {
@@ -944,14 +946,24 @@ final class AppModel {
     }
 
     private func hear(_ a: NextAnswer, on t: Target, asked: CardOrder.Place) {
-        let was = choice
-        choice = was?.heard(a, on: t, asked: asked)
-        guard was?.isSending == true, choice?.isSending != true else { return }
+        guard let was = choice else { return }
+        ends(was.heard(a, on: t, asked: asked))
+        guard was.isSending, choice?.isSending != true else { return }
         signalling = false
         if choice == nil { Task { await loadDay() } }
     }
 
+    private func ends(_ ending: BusChoice.Ending) {
+        choice = ending.choice
+        if let notice = ending.notice { lostChoice = notice }
+    }
+
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
+
+    func lostChoiceSaid() -> String? {
+        defer { lostChoice = nil }
+        return lostChoice
+    }
 
     private func say(_ message: String?, on t: Target) { if t == target { error = message } }
 

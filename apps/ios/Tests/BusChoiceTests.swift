@@ -28,7 +28,7 @@ import XCTest
 
     private func card(_ chosen: Int?) throws -> String {
         let file = fixtures.appendingPathComponent("answers/class-bus.json")
-        var o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var o = try XCTUnwrap(CardOrders.toNow(JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any])
         var card = try XCTUnwrap(o["card"] as? [String: Any])
         var compare = try XCTUnwrap(card["compare"] as? [String: Any])
         var rows = try XCTUnwrap(compare["rows"] as? [[String: Any]])
@@ -434,6 +434,44 @@ import XCTest
         }
     }
 
+    func testTheSheetStaysForAChoiceWhoseBusHasLeftAndGoesWithItsBuses() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        func answer(_ name: String, _ how: String) throws -> NextAnswer {
+            try JSONDecoder().decode(NextAnswer.self, from: Data(try CardOrders.card(name, how, trip: CardOrders.here).utf8))
+        }
+        let on = Compared(try answer("first", "old"))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: ComparedView(on: on))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        on.key = on.answer.comparisonKey
+        await FakeServer.until("the sheet is up") { window.rootViewController?.presentedViewController != nil }
+        let to = on.answer.card?.compare?.rows[0].to
+        for (how, isOpen) in [("past", true), ("bare", false)] {
+            on.choice = BusChoice(target: .plan, trip: CardOrders.here, to: to, state: .checking(since: CardOrder.next()))
+            try await Task.sleep(for: .milliseconds(300))
+            on.answer = try answer("check", how)
+            on.choice = nil
+            try await Task.sleep(for: .milliseconds(1_200))
+            XCTAssertEqual(on.key != nil, isOpen, how)
+        }
+        await FakeServer.until("it has closed") { on.closed == 1 }
+        XCTAssertNil(window.rootViewController?.presentedViewController, "a notice comes after the sheet")
+    }
+
+    func testAChoiceLostWithItsBusesIsSaidOnNow() async throws {
+        FakeServer.fail(step, .networkConnectionLost)
+        FakeServer.reply(FakeServer.next, .init(body: try CardOrders.card("check", "bare", trip: CardOrders.here)))
+        try tap(0)
+        await settled()
+        XCTAssertNil(app.choice)
+        await FakeServer.until("it is said") { app.note == "Couldn't change buses." }
+        XCTAssertNil(app.lostChoiceSaid(), "once")
+        XCTAssertNil(app.error)
+        app.clearLocal()
+        XCTAssertNil(app.note)
+    }
+
     private func card(_ chosen: Int?, leaving at: Date) throws -> String {
         var o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try card(chosen).utf8)) as? [String: Any])
         var card = try XCTUnwrap(o["card"] as? [String: Any])
@@ -452,6 +490,7 @@ import XCTest
     var answer: NextAnswer
     var key: String?
     var choice: BusChoice?
+    var closed = 0
 
     init(_ answer: NextAnswer) { self.answer = answer }
 }
@@ -460,7 +499,7 @@ private struct ComparedView: View {
     @Bindable var on: Compared
 
     var body: some View {
-        Color.clear.compareSheet($on.key) {
+        Color.clear.compareSheet($on.key, onDismiss: { on.closed += 1 }) {
             CompareSheet(key: $0, answer: on.answer, busy: on.choice?.isSending == true, choice: on.choice, saved: nil) { _, _ in }
         }
     }

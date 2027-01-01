@@ -24,6 +24,8 @@ struct NextAnswer: Decodable, Sendable {
         let stale: Bool?
         let svc: String?
         let stop: String?
+        let stopCode: String?
+        let route: String?
         let board: String?
         let arrive: String?
         let off: String?
@@ -32,6 +34,9 @@ struct NextAnswer: Decodable, Sendable {
     }
 
     struct Bus: Decodable, Sendable {
+        let svc: String?
+        let stopCode: String?
+        let board: String?
         let arrive: String?
         let estimated: Bool?
     }

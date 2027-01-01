@@ -177,7 +177,7 @@ class WiringTest {
     @Test
     fun theSheetClosesOnlyOnceAChoiceIsSaved() {
         val sheet = source("ui/BusComparison")
-        assertTrue("panel.choice.eachSaved { panel.sheet.close() }" in sheet)
+        assertTrue("panel.choice.eachEnded { if (it.closesSheet(vm.state.value.answers[it.target])) panel.sheet.close() }" in sheet)
         val closed = sheet.substringAfter("WhenClosed(panel.sheet.modal) {").substringBefore("\n    }\n")
         assertTrue("vm.forgetChoice()" in closed && "panel.closed()" in closed)
         assertTrue("its buses gone, it goes with its choice", "if (panel.over && choice == null) panel.sheet.close()" in sheet)

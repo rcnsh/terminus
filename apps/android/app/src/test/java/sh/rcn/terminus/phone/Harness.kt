@@ -264,6 +264,8 @@ fun forgetStatics() {
 }
 
 private val rawDay = JSONObject(File("../../../fixtures/kept-3.12/day.json").readText())
+private val MADE = Instant.parse("2026-08-27T01:00:00Z").toEpochMilli()
+private val TIME = Regex("2026-08-[\\dT:.-]+Z")
 private val rawCard = JSONObject(File("../../../fixtures/answers/class-bus.json").readText())
 val ROWS: List<JSONObject> = rawDay.getJSONArray("items").let { a -> (0 until a.length()).map(a::getJSONObject) }
 val KEYS = ROWS.map { it.getString("key") }
@@ -325,7 +327,9 @@ class Server {
         }
         if (awayed.isNotEmpty()) act("back", "day")
         undo?.let { act("reset", it) }
-        val o = JSONObject(rawCard.toString()).put("asOf", Instant.ofEpochMilli(now).toString())
+        val late = ((now - MADE) / 60_000 + 1) * 60_000
+        val moved = TIME.replace(rawCard.toString()) { Instant.parse(it.value).plusMillis(late).toString() }
+        val o = JSONObject(moved).put("asOf", Instant.ofEpochMilli(now).toString())
         o.getJSONObject("card").put("actions", actions).put("staleAt", Instant.ofEpochMilli(now + 600_000).toString())
         o.optJSONObject("dest")?.put("label", "to $first")
         return o

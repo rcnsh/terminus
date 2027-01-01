@@ -10,6 +10,8 @@ struct StepTarget: Decodable, Hashable, Sendable {
         init?(intValue: Int) { nil }
     }
 
+    init(svc: String, stop: String, board: String) { fields = ["svc": svc, "stop": stop, "board": board] }
+
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Key.self)
         var fields: [String: String] = [:]
@@ -26,6 +28,14 @@ struct StepTarget: Decodable, Hashable, Sendable {
     var board: Date? { fields["board"].flatMap(parseISODate) }
 
     static func isSame(_ a: StepTarget?, _ b: StepTarget?) -> Bool { a?.svc == b?.svc && a?.stop == b?.stop && a?.board == b?.board }
+
+    private static let sameBusS: TimeInterval = 180
+
+    func apart(from other: StepTarget?) -> TimeInterval? {
+        guard let other, svc == other.svc, stop == other.stop, let a = board, let b = other.board else { return nil }
+        let s = abs(a.timeIntervalSince(b))
+        return s <= Self.sameBusS ? s : nil
+    }
 }
 
 struct BusRow: Decodable, Hashable, Identifiable, Sendable {
@@ -125,6 +135,7 @@ struct Compare: Decodable, Hashable, Sendable {
         return left.rows.count > 1 || reset != nil ? left : nil
     }
 
+    func leaveAt(of to: StepTarget?) -> Date? { to == nil ? nil : rows.first { StepTarget.isSame($0.to, to) }?.leaveAt }
     var offeredReset: String? { rows.contains { $0.recommended && !$0.selected } ? nil : reset }
 
     var stop: String? {
@@ -146,11 +157,19 @@ struct HeldBuses: Equatable, Sendable {
 
     func list(under answer: NextAnswer?, _ choice: BusChoice?) -> Compare? {
         if let own = answer?.card?.compare, own.trip == compare.trip { return own.left(at: at) }
-        return choice?.isLost == true ? nil : compare
+        return choice?.isPending == false ? nil : compare
     }
 }
 
 extension NextAnswer {
+    var busToCatch: StepTarget? {
+        guard card?.journey?.bus != nil else { return nil }
+        let (svc, stop, board) =
+            leave?.svc == nil ? (bus?.svc, bus?.stopCode, bus?.board) : (leave?.route ?? leave?.svc, leave?.stopCode, leave?.board)
+        guard let svc, let stop, let board else { return nil }
+        return StepTarget(svc: svc, stop: stop, board: board)
+    }
+
     func leftUnsaid(_ choice: BusChoice?, at now: Date) -> String? {
         guard let choice, choice.isLost, choice.trip == comparisonKey, card?.compare?.open(at: now) == nil else { return nil }
         return choice.said(over: card?.compare)
@@ -454,7 +473,7 @@ struct BusRows: View {
                     }
                     .onChange(of: isOver, initial: true) { _, isOver in if isOver { dismiss() } }
                     .onChange(of: choice) { was, choice in
-                        if choice == nil, was?.isSending == true { dismiss() }
+                        if choice == nil, let was, was.isSending, was.isShown(on: answer) { dismiss() }
                     }
                 }
                 .navigationTitle(L("Compare buses"))
@@ -479,8 +498,13 @@ struct BusRows: View {
     }
 
     extension View {
-        func compareSheet(_ key: Binding<String?>, @ViewBuilder content: @escaping (String) -> some View) -> some View {
-            sheet(isPresented: Binding(get: { key.wrappedValue != nil }, set: { if !$0 { key.wrappedValue = nil } })) {
+        func compareSheet(
+            _ key: Binding<String?>, onDismiss: @escaping () -> Void = {}, @ViewBuilder content: @escaping (String) -> some View
+        )
+            -> some View
+        {
+            sheet(isPresented: Binding(get: { key.wrappedValue != nil }, set: { if !$0 { key.wrappedValue = nil } }), onDismiss: onDismiss)
+            {
                 if let key = key.wrappedValue { content(key) }
             }
         }

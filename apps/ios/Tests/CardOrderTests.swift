@@ -26,6 +26,7 @@ import XCTest
         ["save": Self.step, "second": Self.step, "button": Self.signal][name] ?? FakeServer.next
     }
 
+    func told() -> String? { app.lostChoiceSaid() }
     func waiting(_ name: String) -> [UUID] { FakeServer.requests(line(name)) }
 
     private func card(_ name: String, _ how: String) throws -> String {
@@ -69,7 +70,7 @@ import XCTest
 
     func answer(_ name: String, _ request: UUID, _ how: String) throws {
         let line = line(name)
-        FakeServer.fail(line, how == "lost" || how == "fails" ? .networkConnectionLost : nil)
+        FakeServer.fail(line, ["lost", "landed", "fails"].contains(how) ? .networkConnectionLost : nil)
         let refused = FakeServer.Reply(status: 409, body: #"{"error":"no"}"#)
         FakeServer.reply(line, how == "refused" ? refused : .init(body: try card(name, how)))
         FakeServer.release(request)

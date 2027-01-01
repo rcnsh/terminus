@@ -227,7 +227,7 @@ struct NowView: View {
         .sheet(isPresented: $reporting) { ReportSheet() }
         .choosesStop()
         .sheet(isPresented: $choosingTime) { ArrivalSheet(time: app.search.arriveBy ?? soonOnCampus()) }
-        .compareSheet($comparing) {
+        .compareSheet($comparing, onDismiss: sayLostChoice) {
             CompareSheet(key: $0, answer: app.answer, busy: app.signalling, choice: app.choice, saved: app.savedTimes) {
                 app.choose($0, trip: $1)
             }
@@ -241,7 +241,12 @@ struct NowView: View {
                 app.say(choice.said(over: app.answers[choice.target]?.card?.compare), for: 6)
             }
         }
+        .onChange(of: app.lostChoice) { sayLostChoice() }
         .overlay(alignment: .top) { NoteView(text: app.note) }
+    }
+
+    private func sayLostChoice() {
+        if comparing == nil, let said = app.lostChoiceSaid() { app.say(said, for: 6) }
     }
 
     private static let halvesGap: CGFloat = 32

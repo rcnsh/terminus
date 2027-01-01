@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { $, CARD, DAY, NINE, openApp, setNow } from './_app.mjs';
 import { settle } from './_dom.mjs';
-import { ORDERS, compared, faultsIn, keptBefore, nameOf, readFrom } from './_orders.mjs';
+import { ORDERS, compared, faultsIn, keptBefore, nameOf, notices, readFrom, timedOrders } from './_orders.mjs';
 import { refreshed } from './_world.mjs';
 
 const press = async (el) => {
@@ -10,18 +10,32 @@ const press = async (el) => {
   await settle(20);
 };
 
+const FAVOURITE = { ...CARD, card: { ...CARD.card, tripId: null, compare: { ...CARD.card.compare, trip: 'place:home' } } };
+
 export function takesCardsInOrder(part, parts) {
   test.afterEach(() => setNow(NINE));
 
-  for (const order of ORDERS.filter((_, i) => i % parts === part))
-    test(`cards in order: ${nameOf(order)}`, async () => {
+  const played = [...ORDERS.map((order) => ({ order, chip: 0 })), ...timedOrders.map((order) => ({ order, chip: 1 }))];
+  for (const { order, chip } of played.filter((_, i) => i % parts === part))
+    test(`cards in order${chip ? ' for a favourite' : ''}: ${nameOf(order)}`, async (t) => {
       const app = await openApp();
+      const { toastText } = await app.load('account/profile.js');
+      const heard = notices(toastText);
+      t.after(heard.stop);
       await app.day()[0].answer(DAY);
-      await app.next()[0].answer(compared(CARD, 'first', 'old'));
+      const card = chip ? FAVOURITE : CARD;
+      if (chip) {
+        await app.next()[0].answer(CARD);
+        await press(document.querySelectorAll('.app-chips button')[chip]);
+      }
+      await app
+        .next()
+        .at(-1)
+        .answer(compared(card, 'first', 'old'));
       await press($('.app-card .compare button'));
       const steps = () => app.asked.filter((x) => x.path === '/api/me/step');
-      const first = app.next()[0];
-      const read = () => readFrom($('.app-card'), CARD);
+      const first = app.next().at(-1);
+      const read = () => readFrom($('.app-card'), card);
       const goes = (i) => sentBy(app.next, () => press(document.querySelectorAll('.app-chips button')[i]));
       const opens = async () => {
         if (!$('.app-card .buses')) await press($('.app-card .compare button'));
@@ -33,6 +47,7 @@ export function takesCardsInOrder(part, parts) {
       };
       const page = {
         read,
+        told: heard.told,
         newest: () => app.next().at(-1),
         async press(name) {
           if (name === 'there' || name === 'back') {
@@ -46,9 +61,9 @@ export function takesCardsInOrder(part, parts) {
         },
         async answer(one, name, how) {
           if (how === 'refused') await one.answer({ error: 'That bus has gone' }, { status: 409 });
-          else if (how === 'lost' || how === 'fails') await one.fails();
-          else if (how === 'kept') await one.answer(compared(CARD, name === 'there' ? 'kept' : 'first', 'old'), keptBefore(first.at));
-          else await one.answer(compared(CARD, name, how));
+          else if (['lost', 'landed', 'fails'].includes(how)) await one.fails();
+          else if (how === 'kept') await one.answer(compared(card, name === 'there' ? 'kept' : 'first', 'old'), keptBefore(first.at));
+          else await one.answer(compared(card, name, how));
           await opens();
           if (!['refresh', 'newer', 'again', 'fresh', 'there', 'back'].includes(name)) return;
           const at = app.asked.indexOf(one);

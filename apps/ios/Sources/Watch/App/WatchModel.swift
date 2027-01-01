@@ -39,6 +39,7 @@ final class WatchModel {
     private(set) var error: String?
     private(set) var signalling = false
     private(set) var choice: BusChoice?
+    private(set) var lostChoice: String?
     private(set) var link = Wire.up
     private(set) var whenBack: Task<Void, Never>?
     var savedTimes: SavedTimes? { .of(link, answer, choice: choice, on: view.target) }
@@ -218,8 +219,9 @@ final class WatchModel {
         let gen = session
         let v = view
         let target = trip.hasPrefix("place:") || trip.hasPrefix("to:") ? v.target ?? .plan : .plan
-        let one = BusChoice(target: target, trip: trip, to: to, was: answer?.card?.compare?.chosen)
-        choice = one
+        let one = BusChoice(
+            target: target, trip: trip, to: to, leaveAt: answer?.card?.compare?.leaveAt(of: to), was: answer?.card?.compare?.chosen)
+        (choice, lostChoice) = (one, nil)
         Task {
             let loc = WidgetStore.location
             do {
@@ -243,7 +245,8 @@ final class WatchModel {
                     }, shown: { shown(on: target) },
                     checking: { if gen == session { choice = $0 } })
                 guard gen == session, one.isStillSent(as: choice) else { return }
-                (choice, signalling) = (ended, false)
+                ends(ended)
+                signalling = false
             } catch {
                 guard gen == session else { return }
                 (choice, signalling) = (nil, false)
@@ -252,12 +255,22 @@ final class WatchModel {
         }
     }
 
+    private func ends(_ ending: BusChoice.Ending) {
+        choice = ending.choice
+        if let notice = ending.notice { lostChoice = notice }
+    }
+
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
 
+    func lostChoiceSaid() -> String? {
+        defer { lostChoice = nil }
+        return lostChoice
+    }
+
     private func hear(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) {
-        let was = choice
-        choice = was?.heard(a, on: target, asked: asked)
-        if was?.isSending == true, choice?.isSending != true { signalling = false }
+        guard let was = choice else { return }
+        ends(was.heard(a, on: target, asked: asked))
+        if was.isSending, choice?.isSending != true { signalling = false }
     }
 
     private func showKept() {
@@ -359,7 +372,7 @@ final class WatchModel {
         }
         session += 1
         signalling = false
-        choice = nil
+        (choice, lostChoice) = (nil, nil)
         stopWaiting()
         paired = true
         signedOutReason = nil
@@ -386,7 +399,7 @@ final class WatchModel {
         guard TokenStore.read() == nil else { return }
         session += 1
         signalling = false
-        choice = nil
+        (choice, lostChoice) = (nil, nil)
         stopWaiting()
         paired = false
         signedOutReason = WatchSession.signedOutReason

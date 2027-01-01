@@ -19,6 +19,7 @@ import Foundation
     var choice: BusChoice? { get }
     var isOpen: Bool { get }
     var failure: String? { get }
+    func told() -> String?
 }
 
 enum CardOrders {
@@ -37,16 +38,21 @@ enum CardOrders {
             .filter { !$0.contains { $0.contains(" kept:") } }
     }
 
-    static func trips() throws -> [[String]] { try all().filter(leaves) }
+    static func trips() throws -> [[String]] {
+        try all().filter { order in
+            (leaves(order) || beforeTheEnd.keys.contains { how in order.contains { $0.contains(" \(how):") } })
+                && !order.contains { $0.contains(" idle:") }
+        }
+    }
 
     private static func leaves(_ order: [String]) -> Bool { order.contains { $0.hasPrefix("there asked") } }
 
     private static let shift: TimeInterval = {
         let asOf = ISO8601DateFormatter().date(from: "2026-08-27T01:00:00Z")!
-        return (Date().timeIntervalSince(asOf) / 60).rounded() * 60
+        return (Date().timeIntervalSince(asOf) / 60).rounded() * 60 + 1_800
     }()
 
-    private static func toNow(_ any: Any) -> Any {
+    static func toNow(_ any: Any) -> Any {
         switch any {
         case let list as [Any]: return list.map(toNow)
         case let fields as [String: Any]: return fields.mapValues(toNow)
@@ -62,6 +68,34 @@ enum CardOrders {
         return try! JSONSerialization.data(withJSONObject: toNow(try! JSONSerialization.jsonObject(with: data)))
     }()
 
+    private static func fixture(_ name: String) throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("answers/\(name).json"))) as! [String: Any]
+    }
+
+    private static let beforeTheEnd: [String: TimeInterval] = ["left": 0, "past": 0, "near": 60, "nearly": 60]
+    private static let withoutList: Set = ["bare", "taken", "walk", "idle", "left", "near"]
+
+    private static func lacks(_ how: String, _ o: inout [String: Any], _ card: inout [String: Any], tapped: [String: Any]) throws {
+        card["compare"] = nil
+        switch how {
+        case "taken":
+            var leave = o["leave"] as! [String: Any]
+            let to = tapped["to"] as! [String: Any]
+            (leave["svc"], leave["stopCode"], leave["board"]) = (to["svc"], to["stop"], to["board"])
+            o["leave"] = leave
+        case "walk":
+            let walk = try fixture("class-walk")
+            let onFoot = walk["card"] as! [String: Any]
+            (o["leave"], o["bus"]) = (walk["leave"], nil)
+            (card["journey"], card["onFoot"]) = (onFoot["journey"], onFoot["onFoot"])
+        case "idle":
+            let idle = try fixture("skipped-undo")
+            (o["leave"], o["bus"], o["mode"]) = (nil, nil, idle["mode"])
+            card = idle["card"] as! [String: Any]
+        default: break
+        }
+    }
+
     static func card(_ name: String, _ how: String, trip: String? = nil) throws -> String {
         var o = try JSONSerialization.jsonObject(with: answer) as! [String: Any]
         var card = o["card"] as! [String: Any]
@@ -73,10 +107,17 @@ enum CardOrders {
         }
         if let trip { compare["trip"] = how == "moved" ? "another" : trip }
         compare["rows"] = rows
-        card["compare"] = how == "bare" ? nil : compare
+        card["compare"] = compare
+        let isByPlace = trip?.hasPrefix("place:") == true
+        card["tripId"] = isByPlace ? nil : "2026-08-27/\(trip ?? here)"
+        let first = rows[0]
+        let ends = (isByPlace ? first["leaveAt"] : (first["to"] as! [String: Any])["board"]) as! String
+        let asOf = beforeTheEnd[how].map { parseISODate(ends)!.addingTimeInterval(-$0) } ?? Date()
+        if withoutList.contains(how) { try lacks(how, &o, &card, tapped: first) }
         card["staleAt"] = ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: 600))
         o["card"] = card
-        o["asOf"] = ISO8601DateFormatter().string(from: Date())
+        o["asOf"] = ISO8601DateFormatter().string(from: asOf)
+        if how == "idle" { o["dest"] = (o["dest"] as? [String: Any] ?? [:]).merging(["label": "GEA1000"]) { $1 } }
         return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
             .replacingOccurrences(of: "GEA1000", with: "[\(name)]")
     }
@@ -137,10 +178,12 @@ enum CardOrders {
 
         mutating func goes(to now: Read, elsewhere: Bool) { (last, isAway) = (now, elsewhere) }
 
-        mutating func reads(_ now: Read, after event: String) {
+        mutating func reads(_ now: Read, after event: String, told: String?, says: String? = nil, isOver: Bool = false) {
             func fault(_ what: String) { faults.append("\(what) after \(event)") }
+            let wanted = ["failed": L("Couldn't change buses."), "refused": "No."][says ?? ""]
+            if told != wanted { fault("TOLD \(told ?? "nothing")") }
             holds(now)
-            if let choice = now.choice, choice.isLost {
+            if let choice = now.choice, case .failed = choice.state {
                 let named = held?.list(under: now.answer, choice)?.rows.first(where: \.selected)
                 if named == nil || named != now.answer?.card?.compare?.rows.first(where: \.selected) { fault("NAMES ANOTHER BUS") }
             }
@@ -149,7 +192,7 @@ enum CardOrders {
                 return
             }
             if ["failed", "refused"].contains(now.said), now.row == tapped { fault("NOT CHANGED OVER ITS OWN BUS") }
-            if ["saving", "checking", "unsure"].contains(last.said), now.said == "saved", now.row != tapped, now.row != nil {
+            if ["saving", "checking", "unsure"].contains(last.said), now.said == "saved", now.row != tapped, now.row != nil, !isOver {
                 fault("CHANGED OVER ANOTHER BUS")
             }
             let isSave = ["save", "second", "button"].contains(now.shown)
@@ -198,6 +241,7 @@ enum CardOrders {
         var out: [String: Client.Request] = [:]
         var rider = Rider(Read(client))
         var (off, last): (String?, String) = (nil, "")
+        var cards: [String: String] = [:]
         func next(_ name: String) async -> Bool {
             let isOnItsWay = await until(within: off == nil ? patience : .zero) {
                 out[name] = client.waiting(name).first { !out.values.contains($0) }
@@ -234,11 +278,16 @@ enum CardOrders {
                 continue
             }
             try client.answer(event[0], request, event[1])
-            last = parts[1].replacingOccurrences(of: ", again", with: "")
+            let then = parts[1].replacingOccurrences(of: ", again", with: "").components(separatedBy: ", says ")
+            last = then[0]
             try await lands(event[0])
             if off == nil, await !until(within: patience, { Read(client).line == last }) { off = "\(line) => \(Read(client).line)" }
-            rider.reads(Read(client), after: parts[0])
-            let isCheckSent = event[1] == "lost" || (["save", "second"].contains(event[0]) && last.contains(", checking,"))
+            let now = Read(client)
+            if event[1] != "refused", event[1] != "lost", event[1] != "landed", event[1] != "fails" { cards[event[0]] = event[1] }
+            rider.reads(
+                now, after: parts[0], told: client.told(), says: then.count > 1 ? then[1] : nil, isOver: cards[now.shown] == "past")
+            let isCheckSent =
+                event[1] == "lost" || event[1] == "landed" || (["save", "second"].contains(event[0]) && last.contains(", checking,"))
             if isCheckSent, await !next(order.contains("second asked") && event[0] == "second" ? "recheck" : "check") {
                 off = off ?? "was not read back"
             }
@@ -256,7 +305,7 @@ enum CardOrders {
         if await next("fresh"), let request = out["fresh"] {
             try client.answer("fresh", request, now ?? "old")
             _ = await until(within: patience) { Read(client).shown == "fresh" && Read(client).isOpen }
-            rider.reads(Read(client), after: "fresh")
+            rider.reads(Read(client), after: "fresh", told: client.told())
         }
         rider.ends(Read(client))
         return (off.map { [$0] } ?? []) + rider.faults

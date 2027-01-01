@@ -1076,6 +1076,7 @@ extension PairServer {
         name == "save" || name == "second" ? step : (view == .plan) == (name == "there") ? favourite : next
     }
 
+    func told() -> String? { model.lostChoiceSaid() }
     func waiting(_ name: String) -> [UUID] { PairServer.requests(ask(name)) }
 
     func begin(leaving: Bool) async throws {
@@ -1115,8 +1116,9 @@ extension PairServer {
         let body =
             how == "refused"
             ? #"{"error":"no"}"#
-            : try CardOrders.card(name, how, trip: ask(name) == favourite || (view != .plan && ask(name) == step) ? "place:home" : "class")
-        PairServer.answer(request, ["refused": 409, "lost": 0, "fails": 0][how] ?? 200, body)
+            : try CardOrders.card(
+                name, how, trip: ask(name) == favourite || (view != .plan && ask(name) == step) ? "place:home" : CardOrders.here)
+        PairServer.answer(request, ["refused": 409, "lost": 0, "landed": 0, "fails": 0][how] ?? 200, body)
     }
 }
 
@@ -1127,7 +1129,10 @@ extension PairServer {
     func everyCardIsPlacedByWhenItWasAskedFor(on view: WatchModel.View) async throws {
         try await signedInWatch { model in
             defer { Kept.forget() }
-            let orders = try CardOrders.all().filter { !$0.contains { $0.hasPrefix("button") } && (view != .plan || !finishesAway($0)) }
+            let orders = try CardOrders.all().filter { order in
+                !order.contains { $0.hasPrefix("button") }
+                    && (view == .plan ? !finishesAway(order) : !order.contains { $0.contains(" idle:") })
+            }
             let wrong = try await CardOrders.wrong(on: WatchCards(model, on: view), in: orders)
             #expect(wrong.isEmpty, "\(wrong.count) wrong:\n\(wrong.joined(separator: "\n"))")
         }

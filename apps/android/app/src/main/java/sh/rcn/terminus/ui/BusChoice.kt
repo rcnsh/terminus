@@ -3,11 +3,15 @@ package sh.rcn.terminus.ui
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import sh.rcn.terminus.BusRow
+import sh.rcn.terminus.Card
 import sh.rcn.terminus.Compare
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
@@ -22,7 +26,10 @@ data class BusChoice(
     val was: StepTarget? = null,
     val state: State = State.Saving,
     val press: Int = 0,
+    val leaveAtMs: Long? = null,
 ) {
+    class Ending(val choice: BusChoice?, val notice: String? = null)
+
     sealed interface State {
         data object Saving : State
 
@@ -46,30 +53,52 @@ data class BusChoice(
 
     fun isShown(on: NextAnswer?) = listIn(on)?.let { StepTarget.same(it.chosen, to) } == true
 
-    fun lostOver(shown: NextAnswer?, state: State): BusChoice? = copy(state = state).takeIf { listIn(shown) != null }
-
     fun isStillSent(now: BusChoice?) = now?.press == press && now.sending
 
-    fun judged(answer: NextAnswer) = if (isShown(answer)) null else lostOver(answer, State.Failed())
+    fun closesSheet(over: NextAnswer?) = listIn(over) == null || isShown(over)
 
-    fun heard(on: Target, asked: Int, answer: NextAnswer): BusChoice? {
-        if (state == State.Saving || on != target) return this
-        val list = listIn(answer) ?: return takeIf { state is State.Checking && asked <= state.since }
-        if (StepTarget.same(list.chosen, to)) return null
+    private val byPlace
+        get() = trip.startsWith("place:") || trip.startsWith("to:")
+
+    private fun hasEnded(at: NextAnswer): Boolean {
+        val endsMs = to?.let { if (byPlace) leaveAtMs else it.boardMs } ?: return false
+        return at.asOfMs?.let { endsMs <= it } == true
+    }
+
+    private fun isSameTrip(card: Card?): Boolean =
+        card?.compare?.let { it.trip == trip } ?: (byPlace || card?.tripId?.endsWith("/$trip") == true)
+
+    private fun canTell(from: NextAnswer) = !hasEnded(from) && isSameTrip(from.card) && (to != null || from.busToCatch.isSameBus(was))
+
+    fun judged(answer: NextAnswer?, why: String? = null): Ending {
+        if (isShown(answer)) return Ending(null)
+        val list = listIn(answer)
+        if (list != null) {
+            val over = state != State.Saving && why == null && list.chosen == null && hasEnded(answer!!)
+            return Ending(copy(state = State.Failed(why)).takeUnless { over })
+        }
+        if (to != null && answer?.busToCatch.isSameBus(to)) return Ending(null)
+        return Ending(null, why ?: L.s(R.string.compare_failed).takeIf { answer != null && canTell(answer) })
+    }
+
+    fun heard(on: Target, asked: Int, answer: NextAnswer): Ending {
+        if (state == State.Saving || on != target) return Ending(this)
+        if (isShown(answer)) return Ending(null)
         return when (state) {
-            State.Saving -> this
-            is State.Checking -> if (asked > state.since) copy(state = State.Failed()) else this
-            is State.Unsure -> if (asked > state.since) copy(state = State.Failed()) else this
-            is State.Failed -> if (state.why == null || StepTarget.same(list.chosen, was)) this else null
+            State.Saving -> Ending(this)
+            is State.Checking -> if (asked > state.since) judged(answer) else Ending(this)
+            is State.Unsure -> if (asked > state.since) judged(answer) else Ending(this)
+            is State.Failed -> {
+                val chosen = listIn(answer)?.chosen
+                Ending(takeIf { listIn(answer) != null && (state.why == null || StepTarget.same(chosen, was)) })
+            }
         }
     }
 
     fun rowIn(rows: List<BusRow>): BusRow? {
         val others = rows.filter { !it.selected }
         if (to == null) return others.firstOrNull { it.recommended }
-        return others
-            .filter { it.to?.svc == to.svc && it.to.stop == to.stop && it.to.off(to) <= SAME_BUS_MS }
-            .minByOrNull { it.to!!.off(to) }
+        return others.filter { it.to.isSameBus(to) }.minByOrNull { it.to!!.off(to) }
     }
 
     fun said(list: Compare?): String =
@@ -82,8 +111,27 @@ data class BusChoice(
 
     private fun StepTarget.off(other: StepTarget) = abs(boardMs - other.boardMs)
 
+    private fun StepTarget?.isSameBus(other: StepTarget?) =
+        this != null && other != null && svc == other.svc && stop == other.stop && off(other) <= SAME_BUS_MS
+
     private companion object {
         const val SAME_BUS_MS = 3 * 60_000L
+    }
+}
+
+class LostChoice(val said: String)
+
+internal class LostWords(said: String, private var bus: String?) {
+    var shown by mutableStateOf(said)
+        private set
+
+    var spoken by mutableStateOf(said)
+        private set
+
+    fun become(said: String, bus: String?) {
+        shown = said
+        if (bus != this.bus) spoken = said
+        this.bus = bus
     }
 }
 

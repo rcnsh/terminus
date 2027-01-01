@@ -8,9 +8,15 @@ struct BusChoice: Equatable, Sendable {
         case unsure(since: CardOrder.Place)
     }
 
+    struct Ending {
+        var choice: BusChoice?
+        var notice: String?
+    }
+
     let target: Target
     let trip: String
     let to: StepTarget?
+    var leaveAt: Date?
     var asked = CardOrder.next()
     var was: StepTarget?
     var state = State.saving
@@ -29,21 +35,41 @@ struct BusChoice: Equatable, Sendable {
 
     private func list(in a: NextAnswer?) -> Compare? { a?.card?.compare.flatMap { $0.trip == trip ? $0 : nil } }
 
-    private func lost(_ state: State, over shown: NextAnswer?) -> BusChoice? { list(in: shown) == nil ? nil : turned(state) }
+    private var isByPlace: Bool { trip.hasPrefix("place:") || trip.hasPrefix("to:") }
 
-    func judged(by a: NextAnswer) -> BusChoice? { isShown(on: a) ? nil : lost(.failed(nil), over: a) }
+    private func hasEnded(at a: NextAnswer) -> Bool {
+        guard let to, let ends = isByPlace ? leaveAt : to.board, let made = a.saidAt else { return false }
+        return ends <= made
+    }
 
-    func heard(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) -> BusChoice? {
-        guard state != .saving, target == self.target else { return self }
-        guard let list = list(in: a) else {
-            if case .checking(let since) = state, asked <= since { return self }
-            return nil
+    private func isSameTrip(as a: NextAnswer) -> Bool {
+        if let list = a.card?.compare { return list.trip == trip }
+        return isByPlace || a.card?.tripId?.hasSuffix("/\(trip)") == true
+    }
+
+    private func canTell(from a: NextAnswer) -> Bool {
+        !hasEnded(at: a) && isSameTrip(as: a) && (to != nil || was?.apart(from: a.busToCatch) != nil)
+    }
+
+    func judged(by a: NextAnswer?, refused why: String? = nil) -> Ending {
+        if isShown(on: a) { return Ending() }
+        if let a, let list = list(in: a) {
+            let isOver = state != .saving && why == nil && list.chosen == nil && hasEnded(at: a)
+            return Ending(choice: isOver ? nil : turned(.failed(why)))
         }
-        if StepTarget.isSame(list.chosen, to) { return nil }
+        if to?.apart(from: a?.busToCatch) != nil { return Ending() }
+        return Ending(notice: why ?? (a.map(canTell) == true ? L("Couldn't change buses.") : nil))
+    }
+
+    func heard(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) -> Ending {
+        guard state != .saving, target == self.target else { return Ending(choice: self) }
+        if isShown(on: a) { return Ending() }
         switch state {
-        case .saving: return self
-        case .checking(let since), .unsure(let since): return asked > since ? turned(.failed(nil)) : self
-        case .failed(let why): return why == nil || StepTarget.isSame(list.chosen, was) ? self : nil
+        case .saving: return Ending(choice: self)
+        case .checking(let since), .unsure(let since): return asked > since ? judged(by: a) : Ending(choice: self)
+        case .failed(let why):
+            guard let list = list(in: a), why == nil || StepTarget.isSame(list.chosen, was) else { return Ending() }
+            return Ending(choice: self)
         }
     }
 
@@ -63,35 +89,33 @@ struct BusChoice: Equatable, Sendable {
     @MainActor func settled(
         by step: () async throws -> NextAnswer?, readBack: () async throws -> NextAnswer?, shown: () -> NextAnswer?,
         checking: (BusChoice) -> Void
-    ) async throws -> BusChoice? {
+    ) async throws -> Ending {
         do {
             if let a = try await step() { return judged(by: a) }
-            if isShown(on: shown()) { return nil }
+            if isShown(on: shown()) { return Ending() }
         } catch let e as ApiError where e.status < 500 {
             guard e.status != 401 else { throw e }
-            return isShown(on: shown()) ? nil : lost(.failed(e.message), over: shown())
+            return judged(by: shown(), refused: e.message)
         } catch {}
         let since = CardOrder.next()
-        checking(turned(.checking(since: since)))
+        let lost = turned(.checking(since: since))
+        checking(lost)
         do {
-            if let a = try await readBack() { return judged(by: a) }
+            if let a = try await readBack() { return lost.judged(by: a) }
         } catch let e as ApiError where e.status == 401 {
             throw e
         } catch {}
-        return lost(.unsure(since: since), over: shown())
+        return Ending(choice: turned(.unsure(since: since)))
     }
-
-    private static let sameBusS: TimeInterval = 180
 
     func row(in rows: [BusRow]) -> BusRow? {
         let others = rows.filter { !$0.selected }
         guard let to else { return others.first(where: \.recommended) }
-        func off(_ row: BusRow) -> TimeInterval {
-            guard let row = row.to, row.svc == to.svc, row.stop == to.stop, let a = row.board, let b = to.board else { return .infinity }
-            return abs(a.timeIntervalSince(b))
-        }
-        return others.filter { off($0) <= Self.sameBusS }.min { off($0) < off($1) }
+        func off(_ row: BusRow) -> TimeInterval { row.to?.apart(from: to) ?? .infinity }
+        return others.filter { off($0) < .infinity }.min { off($0) < off($1) }
     }
+
+    func isToBeConfirmed(under a: NextAnswer) -> Bool { isUnsure && a.card?.compare?.trip != trip }
 
     func said(over list: Compare?) -> String {
         switch state {

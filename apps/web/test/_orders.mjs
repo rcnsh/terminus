@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import NO_TRIP from '../../../fixtures/answers/skipped-undo.json' with { type: 'json' };
+import CLASS_WALK from '../../../fixtures/answers/class-walk.json' with { type: 'json' };
 
 export const ORDERS = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
 export const keptBefore = (at) => ({ headers: { 'x-terminus-cached': String(at - 1), 'x-terminus-asked': String(at - 1) } });
@@ -7,7 +9,26 @@ export const nameOf = (order) => order.map((x) => x.split(':')[0]).join(', ');
 const TAPS = { save: 1, second: 2 };
 const BUSES = { chosen: 1, second: 2 };
 const ELSEWHERE = ['there', 'kept'];
-const NO_BUS = ['bare', 'moved'];
+const NO_LIST = ['bare', 'taken', 'walk', 'idle', 'left', 'near'];
+const NO_BUS = [...NO_LIST, 'moved'];
+const WALK = JSON.parse(JSON.stringify(CLASS_WALK).replaceAll('CS2030 @ COM1', 'GEA1000 @ UTown'));
+const MADE_BEFORE_THE_END_MS = { left: 0, past: 0, near: 60_000, nearly: 60_000 };
+
+export const readOrders = ORDERS.filter(
+  (o) => !o.some((x) => x.startsWith('there asked')) && !o.some((x) => /^(refresh|newer|again) fails/.test(x)),
+);
+export const timedOrders = ORDERS.filter((o) => o.some((x) => Object.keys(MADE_BEFORE_THE_END_MS).some((how) => x.includes(` ${how}:`))));
+
+function withoutList(answer, how, tapped) {
+  const { compare: _list, ...card } = answer.card;
+  if (how === 'taken')
+    return { ...answer, leave: { ...answer.leave, svc: tapped.to.svc, stopCode: tapped.to.stop, board: tapped.to.board }, card };
+  if (how === 'walk')
+    return { ...answer, leave: WALK.leave, bus: null, card: { ...card, journey: WALK.card.journey, onFoot: WALK.card.onFoot } };
+  if (how === 'idle')
+    return { ...NO_TRIP, asOf: answer.asOf, places: answer.places, label: 'GEA1000', card: { ...NO_TRIP.card, title: 'GEA1000' } };
+  return { ...answer, card };
+}
 
 export function compared(answer, name, how) {
   const list = answer.card.compare;
@@ -15,10 +36,23 @@ export function compared(answer, name, how) {
   const row = BUSES[how] && list.rows[first + BUSES[how]];
   const chosen = row ? { ...list, chosen: row.to, rows: list.rows.map((r) => ({ ...r, selected: r === row })) } : list;
   const trip = how === 'moved' ? 'another' : ELSEWHERE.includes(name) ? 'place:home' : list.trip;
-  const compare = how === 'bare' ? undefined : { ...chosen, trip };
-  const card = { ...answer, card: { ...answer.card, compare } };
+  const tapped = list.rows[first + TAPS.save];
+  const ends = Date.parse(list.trip.startsWith('place:') ? tapped.leaveAt : tapped.to.board);
+  const asOf = how in MADE_BEFORE_THE_END_MS ? new Date(ends - MADE_BEFORE_THE_END_MS[how]).toISOString() : answer.asOf;
+  const card = NO_LIST.includes(how)
+    ? withoutList({ ...answer, asOf }, how, tapped)
+    : { ...answer, asOf, card: { ...answer.card, compare: { ...chosen, trip } } };
   const named = JSON.parse(JSON.stringify(card).replaceAll('GEA1000', `[${name}]`));
   return ELSEWHERE.includes(name) ? named : { ...named, dest: answer.dest };
+}
+
+export function notices(toastText) {
+  const said = [];
+  toastText.set(null);
+  const stop = toastText.subscribe((now) => now && said.push(now.text));
+  const kindOf = (text) => (text.startsWith("Couldn't change buses.") ? 'failed' : text.startsWith('That bus has gone') ? 'refused' : text);
+  const isOutside = (text) => !/ is selected\.$|^Not confirmed yet/.test(text);
+  return { stop, told: () => said.splice(0).filter(isOutside).map(kindOf) };
 }
 
 function blank(text) {
@@ -72,9 +106,11 @@ export async function faultsIn(order, page) {
     asked[name] = ++count;
     if (TAPS[name]) tapped = TAPS[name];
   };
-  const reads = (event) => {
+  const reads = (event, wanted = null) => {
     const now = page.read();
-    if (now.named !== undefined && (cards[now.shown] === 'bare' || now.named !== (BUSES[cards[now.shown]] ?? 0)))
+    const told = page.told();
+    if (event !== 'button fails' && told.join() !== (wanted ?? '')) faults.push(`TOLD ${told.join(' and ') || 'nothing'} after ${event}`);
+    if (now.named !== undefined && (NO_LIST.includes(cards[now.shown]) || now.named !== (BUSES[cards[now.shown]] ?? 0)))
       faults.push(`NAMES ANOTHER BUS after ${event}`);
     const isElsewhere = isAway;
     isAway = order
@@ -87,7 +123,7 @@ export async function faultsIn(order, page) {
       ['saving', 'checking', 'unsure'].includes(last.said) &&
       now.said === 'saved' &&
       now.bus !== tapped &&
-      !NO_BUS.includes(cards[now.shown])
+      ![...NO_BUS, 'past'].includes(cards[now.shown])
     )
       faults.push(`CHANGED OVER ANOTHER BUS after ${event}`);
     if (now.shown !== last.shown && (!isSaveOf(now.shown) || isSaveOf(last.shown)) && asked[now.shown] < asked[last.shown])
@@ -112,15 +148,15 @@ export async function faultsIn(order, page) {
       continue;
     }
     const before = page.newest();
-    if (!['lost', 'fails', 'refused', 'kept'].includes(how)) cards[name] = how;
+    if (!['lost', 'landed', 'fails', 'refused', 'kept'].includes(how)) cards[name] = how;
     await page.answer(one, name, how);
-    const now = reads(event);
-    const isMoved = cards[now.shown] === 'moved';
-    const wanted = then.replace(', again', '').replace(isMoved ? /saving|checking/ : null, 'saved');
+    const now = reads(event, /, says (\w+)/.exec(then)?.[1]);
+    const isHidden = ['moved', 'idle'].includes(cards[now.shown]);
+    const wanted = then.replace(/, (says \w+|again)/g, '').replace(isHidden ? /saving|checking|unsure/ : null, 'saved');
     const hidden = now.said === 'saved' && now.bus === tapped && !now.isOpen;
     if (lineOf(now) !== wanted && !(hidden && wanted.startsWith(`${now.shown}, `) && wanted.endsWith('shut')))
       off ??= `${line} => ${lineOf(now)}`;
-    if (how === 'lost' || (TAPS[name] && wanted.includes(', checking,'))) {
+    if (['lost', 'landed'].includes(how) || (TAPS[name] && wanted.includes(', checking,'))) {
       if (page.newest() === before) off ??= 'was not read back';
       else sent(name === 'second' ? 'recheck' : 'check', page.newest());
     }

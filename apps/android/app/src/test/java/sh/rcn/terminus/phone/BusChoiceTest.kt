@@ -1,6 +1,7 @@
 package sh.rcn.terminus.phone
 
 import java.io.File
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Compare
+import sh.rcn.terminus.L
+import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.StepTarget
@@ -24,9 +28,11 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.ui.BusChoice
 import sh.rcn.terminus.ui.ComparisonPanel
 import sh.rcn.terminus.ui.Link
+import sh.rcn.terminus.ui.LostWords
+import sh.rcn.terminus.ui.Notice
 import sh.rcn.terminus.ui.Offer
 import sh.rcn.terminus.ui.SavedTimes
-import sh.rcn.terminus.ui.eachSaved
+import sh.rcn.terminus.ui.eachEnded
 
 class BusChoiceTest {
     private val p = RealPhone()
@@ -60,9 +66,10 @@ class BusChoiceTest {
     private fun bare() = card(null).apply { getJSONObject("card").remove("compare") }
 
     private fun walk(): JSONObject {
-        val onFoot = JSONObject(File("../../../fixtures/answers/class-walk.json").readText()).getJSONObject("card")
+        val onFoot = JSONObject(File("../../../fixtures/answers/class-walk.json").readText())
         return bare().apply {
-            for (key in listOf("onFoot", "walkTo")) getJSONObject("card").put(key, onFoot.getJSONObject(key))
+            put("leave", onFoot["leave"]).put("bus", JSONObject.NULL)
+            for (key in listOf("journey", "onFoot", "walkTo")) getJSONObject("card").put(key, onFoot.getJSONObject("card")[key])
         }
     }
 
@@ -118,7 +125,10 @@ class BusChoiceTest {
     @Test
     fun theSheetClosesOnlyForAChoiceTheServerSaved() {
         var closed = 0
-        val sheet = CoroutineScope(Dispatchers.Unconfined).launch { p.vm.choice.eachSaved { closed++ } }
+        val sheet =
+            CoroutineScope(Dispatchers.Unconfined).launch {
+                p.vm.choice.eachEnded { if (it.closesSheet(p.vm.state.value.answers[it.target])) closed++ }
+            }
         taps(rows.first()).gets(Reply(409, """{"error":"That bus has gone"}"""))
         p.vm.forgetChoice()
         assertEquals("a refused choice leaves it open", 0, closed)
@@ -127,6 +137,14 @@ class BusChoiceTest {
         assertEquals("a choice still being saved leaves it open", 0, closed)
         step.says(card(bus.to))
         assertEquals(1, closed)
+        polls().says(card(null))
+        taps(bus).gets(lost)
+        p.cards().single().says(card(null).put("asOf", Instant.ofEpochMilli(bus.to!!.boardMs).toString()))
+        assertNull("its bus has left", p.vm.choice.value)
+        assertEquals("the rider can choose again", 1, closed)
+        taps(rows.last()).gets(lost)
+        p.cards().single().says(bare())
+        assertEquals("with no buses it closes", 2, closed)
         sheet.cancel()
     }
 
@@ -448,29 +466,101 @@ class BusChoiceTest {
         assertEquals(bus.to, compare.shown.to)
     }
 
+    private fun told() = generateSequence { p.vm.lostChoice.value?.also(p.vm::lostChoiceSaid)?.said }.take(2).toList()
+
+    private val failed = L.s(R.string.compare_failed)
+
     @Test
-    fun aCardWithoutItsBusesEndsAChoice() {
-        for (over in listOf(bare(), card(null, trip = "another"), walk())) {
+    fun aCardWithoutItsBusesEndsAChoiceAndSaysWhatTheRiderHasNotHeard() {
+        for ((what, over) in mapOf("bare" to bare(), "another" to card(null, trip = "another"), "walk" to walk())) {
             for (ending in listOf("refused", "failed", "unsure", "checking", "saving")) {
+                val why = "$what, $ending"
                 val step = taps(rows.first())
                 if (ending == "refused") step.gets(Reply(409, """{"error":"That bus has gone"}"""))
                 if (ending in listOf("failed", "unsure", "checking")) step.gets(lost)
                 if (ending == "failed") p.cards().single().says(card(null))
                 if (ending == "unsure") p.cards().single().gets(lost)
-                assertEquals(ending, ending in listOf("refused", "failed", "unsure"), p.vm.choice.value!!.lost)
+                assertEquals(why, ending in listOf("refused", "failed", "unsure"), p.vm.choice.value!!.lost)
                 val checks = p.cards()
                 polls().says(over)
                 if (ending == "saving") {
                     assertTrue("it is still being saved", p.vm.sending.value)
                     step.gets(Reply(409, """{"error":"That bus has gone"}"""))
                 }
-                assertNull(ending, p.vm.choice.value)
-                assertFalse(ending, p.vm.sending.value)
+                assertNull(why, p.vm.choice.value)
+                assertFalse(why, p.vm.sending.value)
+                val said =
+                    when (ending) {
+                        "saving" -> "That bus has gone."
+                        "unsure",
+                        "checking" -> failed.takeIf { what != "another" }
+                        else -> null
+                    }
+                assertEquals(why, listOfNotNull(said), told())
                 checks.forEach { it.gets(lost) }
-                assertNull(ending, p.vm.choice.value)
+                assertNull(why, p.vm.choice.value)
+                assertEquals(why, emptyList<String>(), told())
                 polls().says(card(null))
             }
         }
+    }
+
+    @Test
+    fun theWayBackFailedOnlyIfTheCardStillHasTheBusChosenBefore() {
+        val bus = rows.first()
+        fun JSONObject.on(to: StepTarget) = apply {
+            getJSONObject("leave").put("svc", to.svc).put("stopCode", to.stop).put("board", Instant.ofEpochMilli(to.boardMs).toString())
+        }
+        for ((over, said) in listOf(bare().on(bus.to!!) to failed, bare() to null, walk() to null)) {
+            polls().says(card(bus.to))
+            taps(null).gets(lost)
+            p.cards().single().says(over)
+            assertNull(p.vm.choice.value)
+            assertEquals(listOfNotNull(said), told())
+        }
+        polls().says(card(bus.to))
+        val step = taps(null)
+        polls().says(bare())
+        step.gets(Reply(409, """{"error":"That bus has gone"}"""))
+        assertEquals(listOf("That bus has gone."), told())
+    }
+
+    @Test
+    fun aFavouritesWayBackHasNoTimeToLeaveBy() {
+        val bus = rows.first()
+        val to = bus.to!!
+        val one =
+            BusChoice(Target.SavedPlace("gym"), "place:gym", null, was = to, leaveAtMs = bus.leaveAtMs, state = BusChoice.State.Checking(1))
+        val leave = JSONObject().put("svc", to.svc).put("stopCode", to.stop).put("board", Instant.ofEpochMilli(to.boardMs).toString())
+        val over = bare().put("leave", leave).put("asOf", Instant.ofEpochMilli(to.boardMs).toString())
+        assertEquals(failed, one.judged(NextAnswer.parse(over)).notice)
+    }
+
+    @Test
+    fun aSaveTheServerAnsweredIsNotPutDownToTheTime() {
+        val bus = rows.first()
+        taps(bus).says(card(null).put("asOf", Instant.ofEpochMilli(bus.to!!.boardMs).toString()))
+        assertEquals(BusChoice.State.Failed(), p.vm.choice.value?.state)
+    }
+
+    @Test
+    fun aLostChoiceIsNotSaidToTheNextAccountNorAfterAnotherTap() {
+        taps(rows.first()).gets(lost)
+        p.cards().single().says(bare())
+        polls().says(card(null))
+        taps(rows.first()).says(card(rows.first().to))
+        assertEquals(emptyList<String>(), told())
+    }
+
+    @Test
+    fun aNoticeTakesNewWordsAndIsSpokenAgainOnlyForAnotherBus() {
+        val words = LostWords("R2 at 09:42 is selected.", "R2")
+        val notice = Notice(words.shown, words = words)
+        words.become("R2 at ~09:42 is selected.", "R2")
+        assertEquals("R2 at ~09:42 is selected.", notice.message)
+        assertEquals("R2 at 09:42 is selected.", notice.spoken)
+        words.become("D2 at 09:50 is selected.", "D2")
+        assertEquals("D2 at 09:50 is selected.", notice.spoken)
     }
 
     @Test

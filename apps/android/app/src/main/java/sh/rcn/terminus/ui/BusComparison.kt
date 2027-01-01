@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.BusRow
@@ -125,7 +127,7 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
     val link by vm.link.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalComparison provides panel) { BehindSheet(panel.sheet, active, content) }
-    LaunchedEffect(panel) { panel.choice.eachSaved { panel.sheet.close() } }
+    LaunchedEffect(panel) { panel.choice.eachEnded { if (it.closesSheet(vm.state.value.answers[it.target])) panel.sheet.close() } }
     LaunchedEffect(panel.over, choice) { if (panel.over && choice == null) panel.sheet.close() }
     WhenClosed(panel.sheet.modal) {
         vm.forgetChoice()
@@ -149,11 +151,11 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
         }
 }
 
-internal suspend fun StateFlow<BusChoice?>.eachSaved(then: () -> Unit) {
-    var sending = false
+internal suspend fun StateFlow<BusChoice?>.eachEnded(then: (BusChoice) -> Unit) {
+    var sent: BusChoice? = null
     collect {
-        if (sending && it == null) then()
-        sending = it?.sending == true
+        if (it == null) sent?.let(then)
+        sent = it?.takeIf(BusChoice::sending)
     }
 }
 
@@ -173,15 +175,20 @@ internal fun LostChoiceNotice(vm: MainViewModel, notices: SnackbarHostState) {
     LaunchedEffect(choice) {
         val lost = choice?.takeIf { it.lost && !panel.sheet.modal } ?: return@LaunchedEffect
         panel.told = lost
-        fun said(state: UiState) = lost.said(state.answers[lost.target]?.card?.compare)
-        val said = said(vm.state.value)
-        val notice = launch { notices.showSnackbar(Notice(said, duration = SnackbarDuration.Long, error = true)) }
-        val moved = launch {
-            vm.state.first { said(it) != said }
-            notice.cancel()
+        fun list(state: UiState) = state.answers[lost.target]?.card?.compare
+        fun bus(state: UiState) = list(state)?.shown?.journey?.bus?.svc
+        val now = vm.state.value
+        val words = LostWords(lost.said(list(now)), bus(now))
+        val moves = launch { vm.state.collect { words.become(lost.said(list(it)), bus(it)) } }
+        notices.showSnackbar(Notice(words.shown, duration = SnackbarDuration.Long, error = true, words = words))
+        moves.cancel()
+    }
+    LaunchedEffect(vm, notices) {
+        vm.lostChoice.filterNotNull().collect { lost ->
+            snapshotFlow { panel.sheet.modal }.first { !it }
+            vm.lostChoiceSaid(lost)
+            notices.showSnackbar(Notice(lost.said, duration = SnackbarDuration.Long, error = true))
         }
-        notice.join()
-        moved.cancel()
     }
 }
 

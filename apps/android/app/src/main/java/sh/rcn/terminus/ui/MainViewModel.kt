@@ -16,7 +16,6 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -366,6 +365,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _choice = MutableStateFlow<BusChoice?>(null)
     val choice: StateFlow<BusChoice?> = _choice
+    private val _lostChoice = MutableStateFlow<LostChoice?>(null)
+    val lostChoice: StateFlow<LostChoice?> = _lostChoice
 
     private val wire = LinkWatch(app)
     val link: StateFlow<Link> = wire.link
@@ -708,6 +709,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(loading = false, nearbyLoading = false, reportSending = false) }
         _sending.value = false
         _choice.value = null
+        _lostChoice.value = null
     }
 
     private suspend fun rejected(e: ApiError, token: String): Boolean = e.status == 401 && Session.rejected(getApplication(), token)
@@ -779,8 +781,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val press = order.asked()
         val lang = L.header()
         val place = fixes.known()
-        val one = BusChoice(target, trip, row?.to, was = answer?.card?.compare?.chosen, press = press)
+        val one = BusChoice(target, trip, row?.to, was = answer?.card?.compare?.chosen, press = press, leaveAtMs = row?.leaveAtMs)
         _choice.value = one
+        _lostChoice.value = null
         _sending.value = true
         viewModelScope.launch(account) {
             val api = Api(token, hour12 = hour12(getApplication()))
@@ -788,7 +791,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val json = api.step(trip, row?.to, place)
                 val said = NextAnswer.parse(json)
                 when {
-                    pressed(json, target, token, press, lang, one) -> _choice.value = one.judged(said)
+                    pressed(json, target, token, press, lang, one) -> ends(one.judged(said))
                     one.isShown(_state.value.answers[target]) -> _choice.value = null
                     else -> if (!checked(one, token, place)) return@launch
                 }
@@ -796,11 +799,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 if (e is ApiError && rejected(e, token)) return@launch
-                if (e is ApiError && e.status < 500)
-                    _choice.value =
-                        _state.value.answers[target].let {
-                            if (one.isShown(it)) null else one.lostOver(it, BusChoice.State.Failed(e.message))
-                        }
+                if (e is ApiError && e.status < 500) ends(one.judged(_state.value.answers[target], e.message))
                 else if (!checked(one, token, place)) return@launch
             }
             _sending.value = false
@@ -813,7 +812,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ended = readBack(one, since, token, place)
         if (!one.isStillSent(_choice.value)) return false
         _choice.value = ended
-        if (ended == null && store.token == token) shownAsTaken(one.target, token)
         return true
     }
 
@@ -821,17 +819,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val ask = order.asked()
         val askedAtMs = System.currentTimeMillis()
-        fun unsure() = one.lostOver(_state.value.answers[one.target], BusChoice.State.Unsure(since))
+        val unsure = one.copy(state = BusChoice.State.Unsure(since))
         try {
             val json = Api(token, fast = true, hour12 = hour12(ctx)).nextJson(one.target, place?.lat, place?.lon, place?.accM)
             if (!order.askTakes(one.target, ask)) {
                 if (order.asksAgain(one.target, ask)) askAgain(one.target, token)
-                return unsure()
+                return unsure
             }
             val shown = if (one.target == Target.Plan) applyPlan(ctx, json, token, askedAtMs) else showOther(json, one.target)
-            if (shown == null) return unsure()
+            if (shown == null) return unsure
             heard(one.target, ask, shown)
-            return one.judged(shown)
+            return null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -839,11 +837,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             keepFailure(one.target, token, ask, askedAtMs)
             val said = if (e is ApiError) e.message else L.s(R.string.offline)
             _state.update { if (order.isOld(one.target, ask)) it else it.failed(one.target, said) }
-            return unsure()
+            return unsure
         }
     }
 
     fun forgetChoice() = _choice.update { it?.takeIf(BusChoice::sending) }
+
+    fun lostChoiceSaid(one: LostChoice) = _lostChoice.update { it?.takeIf { it !== one } }
+
+    private fun ends(ending: BusChoice.Ending) {
+        _choice.value = ending.choice
+        ending.notice?.let { _lostChoice.value = LostChoice(it) }
+    }
 
     private fun heard(target: Target, ask: Int, answer: NextAnswer) {
         wire.fresh()
@@ -851,9 +856,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun settles(target: Target, asked: Int, answer: NextAnswer) {
-        val before = _choice.getAndUpdate { it?.heard(target, asked, answer) }
+        val before = _choice.value ?: return
+        ends(before.heard(target, asked, answer))
         val after = _choice.value
-        if (before?.sending != true || after?.sending == true) return
+        if (!before.sending || after?.sending == true) return
         _sending.value = false
         if (after == null) shownAsTaken(target, store.token ?: return)
     }

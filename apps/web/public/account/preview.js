@@ -1,6 +1,6 @@
 import { Icon, announce, focusSoon, html, store, useEffect, useId, useInterval, useRef, useState, useStore } from '../assets/ui.js';
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
-import { isSending, rowOf } from './choice.js';
+import { isSending, rowOf, told } from './choice.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter, walkOverAt } from './freshness.js';
 import { toast } from './profile.js';
 import { Badge, Journey, JourneySkeleton, PIN, StepSkeleton, WalkButton, named, spokenJourney, startsAt, walkText } from './journey.js';
@@ -358,8 +358,6 @@ function withSelected(said, rows) {
   return t('{0} {1} at {2} is selected.', said, named(bus), bus.board);
 }
 
-const told = new WeakSet();
-
 function ChoiceNote({ choice, rows, isOutside = false }) {
   const note = useRef(null);
   const text = sayChoice(choice, rows);
@@ -393,7 +391,7 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
   const note = choice && !pending ? html`<${ChoiceNote} choice=${choice} rows=${rows} />` : null;
   const reset = list.reset && !rows.some((r) => r.recommended && !r.selected);
   const isReset = Boolean(reset && choice && !choice.to);
-  const choose = (to) => isOff || onChoose({ trip: list.trip, to, was: list.chosen });
+  const choose = (to, leaveAt) => isOff || onChoose({ trip: list.trip, to, leaveAt, was: list.chosen });
   const same = (of) => (rows.every((r) => of(r) === of(rows[0])) ? of(rows[0]) : null);
   const stop = same((r) => r.journey.bus.stop);
   const walk = stop && same((r) => walkText(r.journey));
@@ -407,7 +405,7 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
         const j = r.journey;
         const label = (r === tried && pending) || r.label;
         return html`
-        <button type="button" class=${r === tried && pending ? 'bus-row tried' : 'bus-row'} aria-pressed=${r.selected} aria-busy=${r === tried && Boolean(pending)} aria-label=${spokenBus({ ...r, label }, j)} aria-disabled=${isOff} onClick=${() => !r.selected && choose(r.to)}>
+        <button type="button" class=${r === tried && pending ? 'bus-row tried' : 'bus-row'} aria-pressed=${r.selected} aria-busy=${r === tried && Boolean(pending)} aria-label=${spokenBus({ ...r, label }, j)} aria-disabled=${isOff} onClick=${() => !r.selected && choose(r.to, r.leaveAt)}>
           <span><strong>${leaves(r, j)}</strong><small>${label}</small></span>
           <span><strong><${Badge} bus=${j.bus} /> ${j.bus.board}</strong></span>
           <span class=${r.late ? 'late' : ''}><strong>${j.arrive}</strong><small>${j.slack}</small></span>
@@ -434,7 +432,7 @@ function heldOffer(a, choice, last) {
   const list = a.card?.compare;
   if (!choice || !last) return null;
   if (list?.trip === choice.trip) return { list, rows: openAt(list, last.at) };
-  return isSending(choice) && last.list.trip === choice.trip && last.to === a.dest?.label ? last : null;
+  return choice.state !== 'failed' && last.list.trip === choice.trip && last.to === a.dest?.label ? last : null;
 }
 
 export function Card({

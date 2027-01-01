@@ -24,6 +24,7 @@ struct NextAnswer: Decodable {
     let refreshAt: String?
     let timing: Timing?
     let leave: Leave?
+    let bus: Bus?
     let card: Card?
     let walkSpeedMs: Double?
     let searchFrom: String?
@@ -38,10 +39,18 @@ struct NextAnswer: Decodable {
     struct Leave: Decodable {
         let at: String
         let svc: String?
+        let stopCode: String?
+        let route: String?
+        let board: String?
+    }
+    struct Bus: Decodable {
+        let svc: String?
+        let stopCode: String?
         let board: String?
     }
     struct Card: Decodable {
         let kind: String
+        let tripId: String?
         let staleAt: String?
         let crowd: String?
         let quality: String?
@@ -78,7 +87,7 @@ struct NextAnswer: Decodable {
         static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
         enum CodingKeys: String, CodingKey {
-            case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, estimate, phase, phaseText, glance,
+            case kind, tripId, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
             case title, heading, remindAt, journey, ride, gone, walkTo, onFoot, primaryDetail, compare, fromNus, reasons, choose, h12
         }
@@ -87,6 +96,7 @@ struct NextAnswer: Decodable {
             let c = try d.container(keyedBy: CodingKeys.self)
             let s = { (k: CodingKeys) in try? c.decodeIfPresent(String.self, forKey: k) }
             kind = s(.kind).flatMap { Self.kinds.contains($0) ? $0 : nil } ?? "trip"
+            tripId = s(.tripId)
             staleAt = s(.staleAt)
             crowd = s(.crowd)
             quality = s(.quality)
@@ -222,7 +232,7 @@ struct NextAnswer: Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, card, walkSpeedMs,
+        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, bus, card, walkSpeedMs,
             searchFrom
     }
 
@@ -239,6 +249,7 @@ struct NextAnswer: Decodable {
         timing = try? c.decodeIfPresent(Timing.self, forKey: .timing)
         arrived = (try? c.decodeIfPresent(Bool.self, forKey: .arrived)) ?? false
         leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
+        bus = try? c.decodeIfPresent(Bus.self, forKey: .bus)
         card = try? c.decodeIfPresent(Card.self, forKey: .card)
         detail = card?.primaryDetail ?? (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
         walkSpeedMs = try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)

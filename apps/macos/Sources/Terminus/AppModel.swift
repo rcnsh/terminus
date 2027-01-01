@@ -593,6 +593,7 @@ final class AppModel {
     private var cards = CardOrder()
     var signalling = false
     private(set) var choice: BusChoice?
+    private(set) var lostChoice: String?
     var savedTimes: SavedTimes? { .of(link, shown, choice: choice, on: target) }
 
     func removeFromToday(_ item: DayPlan.Item) {
@@ -684,8 +685,9 @@ final class AppModel {
         signalling = true
         dropSecond()
         let (t, here, gen, api) = (target, Here(locator.useKnown()), session, Api(token: token))
-        let one = BusChoice(target: t, trip: trip, to: to, was: shown?.card?.compare?.chosen)
-        choice = one
+        let one = BusChoice(
+            target: t, trip: trip, to: to, leaveAt: shown?.card?.compare?.leaveAt(of: to), was: shown?.card?.compare?.chosen)
+        (choice, lostChoice) = (one, nil)
         Task {
             do {
                 let ended = try await one.settled(
@@ -711,7 +713,7 @@ final class AppModel {
                     shown: { t == .plan ? plan : otherAnswers[t] },
                     checking: { if gen == session { choice = $0 } })
                 guard gen == session, one.isStillSent(as: choice) else { return }
-                choice = ended
+                ends(ended)
                 if choice == nil { await askDay(api, t == .plan ? here : planFrom ?? here).value }
                 if gen == session { signalling = false }
             } catch {
@@ -724,9 +726,9 @@ final class AppModel {
     }
 
     private func hear(_ a: NextAnswer, on t: Target, asked: CardOrder.Place) {
-        let was = choice
-        choice = was?.heard(a, on: t, asked: asked)
-        guard was?.isSending == true, choice?.isSending != true, let token = sameToken() else { return }
+        guard let was = choice else { return }
+        ends(was.heard(a, on: t, asked: asked))
+        guard was.isSending, choice?.isSending != true, let token = sameToken() else { return }
         signalling = false
         if choice == nil { askDay(Api(token: token), planFrom ?? Here(nil)) }
     }
@@ -739,7 +741,17 @@ final class AppModel {
         answerError = nil
     }
 
+    private func ends(_ ending: BusChoice.Ending) {
+        choice = ending.choice
+        if let notice = ending.notice { lostChoice = notice }
+    }
+
     func forgetChoice() { if choice?.isLost == true { choice = nil } }
+
+    func lostChoiceSaid() -> String? {
+        defer { lostChoice = nil }
+        return lostChoice
+    }
 
     private func readBack(_ t: Target, _ api: Api, _ here: Here, token: String) async throws -> NextAnswer? {
         let (gen, notes, card) = (session, lostNotes, CardOrder.next())
@@ -1105,7 +1117,7 @@ final class AppModel {
         removeFailed = nil
         reporting = false
         reported = nil
-        choice = nil
+        (choice, lostChoice) = (nil, nil)
         signalling = false
         error = nil
         answerError = nil

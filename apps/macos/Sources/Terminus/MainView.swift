@@ -96,6 +96,14 @@ struct Main: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.showNearby)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.target)
 
+            if let lost = model.lostChoice {
+                ChoiceNote(text: lost).padding(.horizontal, 4).announced(lost)
+                    .task {
+                        try? await Task.sleep(for: .seconds(6))
+                        if model.lostChoice == lost { _ = model.lostChoiceSaid() }
+                    }
+            }
+
             if !model.showNearby, model.target == .plan {
                 switch model.todayShows {
                 case .rows(let day):

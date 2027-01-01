@@ -28,6 +28,7 @@ private let day = "/api/me/day"
 
     private func path(_ name: String) -> String { ["save": step, "second": step, "button": signal][name] ?? next }
 
+    func told() -> String? { app.lostChoiceSaid() }
     func waiting(_ name: String) -> [UUID] { FakeServer.requests(path(name)) }
 
     private func card(_ name: String, _ how: String) throws -> String {
@@ -73,7 +74,7 @@ private let day = "/api/me/day"
     }
 
     func answer(_ name: String, _ request: UUID, _ how: String) throws {
-        FakeServer.answer(path(name), status: ["refused": 409, "lost": 503, "fails": 503][how] ?? 200)
+        FakeServer.answer(path(name), status: ["refused": 409, "lost": 503, "landed": 503, "fails": 503][how] ?? 200)
         FakeServer.release(request, saying: how == "refused" ? #"{"error":"no"}"# : try card(name, how))
         FakeServer.answer(path(name), status: 200)
     }

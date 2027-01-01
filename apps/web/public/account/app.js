@@ -286,6 +286,7 @@ const choice = keepChoice({
   },
   shown: () => latest.get().a,
   stamp,
+  tell: (text) => toast(text, { error: true }),
 });
 const picks = { ...choice, link: wire.link };
 
