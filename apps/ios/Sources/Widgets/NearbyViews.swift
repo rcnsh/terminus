@@ -244,7 +244,7 @@ private struct NearbySky: View {
 }
 
 private func noteInk(_ v: NearbyModel, _ inks: Inks) -> Color {
-    v.error == WidgetFace.updating || v.notes == [L("No live data")] ? inks.muted : inks.late
+    v.error == WidgetFace.updating || v.notes == v.missing ? inks.muted : inks.late
 }
 
 struct LabelledNote: View {
@@ -306,8 +306,11 @@ private struct HeadWords: View {
     var body: some View {
         if v.error == WidgetFace.updating {
             small(L("Updating…"), inks.muted, 12)
-        } else if let warning = v.warning {
-            small(warning, noteInk(v, inks), 12)
+        } else if let short = v.notes.last {
+            ViewThatFits(in: .horizontal) {
+                ForEach(v.notes, id: \.self) { small($0, noteInk(v, inks), 12).fixedSize() }
+                small(short, noteInk(v, inks), 12)
+            }
         } else if let first = v.first {
             if let from = v.origin.label {
                 ViewThatFits(in: .horizontal) {

@@ -21,6 +21,7 @@ import sh.rcn.terminus.NearHome
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Starts
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
 import sh.rcn.terminus.widget.LocalTextRoom
@@ -208,6 +209,20 @@ class NearbyWidgetDrawnTest {
             val down = words(font) { widget(night(false, *rows)) }
             assertTrue("$at: $down", down.any { it.trim() in days } && "No live data" in down.joinToString())
         }
+    }
+
+    @Test
+    fun everyWidgetSaysWhenLiveDataIsMissingForSomeServices() {
+        val note = "No live data for some services"
+        val starts = Starts("Service starts", emptyList(), note)
+        val stops = listOf("PGPR", "PGP").map { NearbyStop(it, it, null, true, listOf(start("D1", now + day)), starts = starts) }
+        val partly = NearbyView.of(true, NearbyReply(stops, null), null, now, null, 0, now)
+        for ((shape, widget) in shapes) for (font in listOf(0.85f, 1f, 2f)) {
+            val said = words(font) { widget(partly) }.joinToString()
+            assertTrue("$shape at $font: $said", "No live data" in said)
+        }
+        val spoken = nearbySpoken(phone, partly, now)
+        assertTrue(spoken, note in spoken && "No buses now" !in spoken)
     }
 
     @Test

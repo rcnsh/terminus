@@ -178,10 +178,10 @@ class NearbyBoardTest {
         val kept = at("2026-10-07T15:58:00Z")
         val row = BoardRow("D1", null, "ended", running = false, stopped = "ended", resumesAtMs = at("2026-10-07T23:15:00Z"))
         val stops = listOf(stop("UTOWN", rows = listOf(row)))
-        val was = ServerClock.skewMs
+        val clockIs = { skew: Long -> ServerClock.observe("Wed, 07 Oct 2026 15:58:00 GMT", kept - skew) }
         try {
             for (skew in listOf(0L, 90_000L, -90_000L)) {
-                ServerClock.skewMs = skew
+                clockIs(skew)
                 val fetched = kept - skew
                 val turns = NearbyBoard.dayTurnsAt(stops, fetched, fetched, skew)!!
                 assertEquals(midnight - skew, turns)
@@ -190,11 +190,15 @@ class NearbyBoardTest {
                 assertEquals("Starts today", label(turns))
                 assertNull("it starts before the next one", NearbyBoard.dayTurnsAt(stops, fetched, turns, skew))
                 val old = fetched + WidgetModes.NEARBY_OLD_MS
-                assertEquals("the alarm that may fetch is left as it was", old, NearbyBoard.boardRedrawAt(stops, fetched, fetched, true, skew))
+                assertEquals(
+                    "the alarm that may fetch is left as it was",
+                    old,
+                    NearbyBoard.boardRedrawAt(stops, fetched, fetched, true, skew),
+                )
                 assertEquals(old, NearbyBoard.boardRefetchAt(stops, fetched, skew))
             }
         } finally {
-            ServerClock.skewMs = was
+            clockIs(0)
         }
         assertNull("no start is shown", NearbyBoard.dayTurnsAt(listOf(utown), fetched, fetched))
     }

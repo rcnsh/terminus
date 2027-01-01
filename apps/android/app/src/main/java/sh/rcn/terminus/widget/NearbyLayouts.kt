@@ -198,9 +198,14 @@ internal fun headNotes(ctx: Context, v: NearbyView, buses: List<StopBus>, old: B
         v.error == UPDATING -> listOf(Line(L.s(R.string.updating), HEAD_SP))
         v.error != null && v.first != null -> failedNotes(v.error).map { Line(it, HEAD_SP, Tone.Late) }
         old -> oldNotes(ctx, v).map { Line(it, HEAD_SP, Tone.Late) }
-        v.first?.available == false && buses.any { it.first } -> listOf(Line(L.s(R.string.no_live_data), HEAD_SP))
+        buses.any { it.first } -> v.first?.let(::missingNotes).orEmpty().map { Line(it, HEAD_SP) }
         else -> emptyList()
     }
+
+private fun missingNotes(stop: NearbyStop): List<String> {
+    val none = L.s(R.string.no_live_data)
+    return if (!stop.available) listOf(none) else stop.starts?.note?.let { listOf(it, none) }.orEmpty()
+}
 
 private fun Tone.on(inks: Inks): ColorProvider =
     when (this) {
@@ -961,7 +966,7 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
             val starts = days.map { (day, on) ->
                 L.s(R.string.nearby_starts, day, on.joinToString(comma) { "${it.svc} ${shortClock(ctx, it.atMs)}" })
             }
-            Spoken.sentences(L.s(if (first.available) R.string.nearby_none_now else R.string.no_live_data), *starts.toTypedArray())
+            Spoken.sentences(missingNotes(first).firstOrNull() ?: L.s(R.string.nearby_none_now), *starts.toTypedArray())
         } else {
             val each = buses.map { b ->
                 val ends = if (b.endsHere) L.s(R.string.buses_ends_here) else ""

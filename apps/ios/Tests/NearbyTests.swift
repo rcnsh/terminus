@@ -397,6 +397,19 @@ func anEveningStopKeepsItsRunningRowsAndCountsTheRest(lang: String, title: Strin
     #expect(try golden("nearby-night-down").stops[0].starts?.note == nil)
 }
 
+@Test func aWidgetOfStartTimesSaysWhenLiveDataIsMissingForSomeServices() throws {
+    func widget(_ stop: NearbyStop) -> NearbyModel {
+        NearbyModel(
+            paired: true, all: [stop], swap: nil, fetchedAt: lateNight, error: nil, now: lateNight, skew: 0, slot: nil, refresh: false)
+    }
+    var stop = try golden("nearby-night").stops[0]
+    #expect(widget(stop).notes == [])
+    stop.starts?.note = "No live data for some services"
+    #expect(widget(stop).notes == ["No live data for some services", L("No live data")])
+    #expect(widget(stop).spoken.contains("No live data for some services"))
+    #expect(widget(try golden("nearby-night-down").stops[0]).notes == [L("No live data")])
+}
+
 @Test(arguments: [0, 90, -90] as [TimeInterval])
 func widgetsTurnTomorrowIntoTodayAtSingaporesMidnight(skew: TimeInterval) throws {
     let stops = try golden("nearby-night").stops

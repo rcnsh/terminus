@@ -44,17 +44,22 @@ struct NearbyModel {
         return first != nil && aged && (shown.isEmpty || shown.contains { !$0.first })
     }
 
-    var isDown: Bool { first?.available == false && shown.contains(where: \.first) }
+    var missing: [String] {
+        guard let first, shown.contains(where: \.first) else { return [] }
+        let none = L("No live data")
+        return first.available ? first.starts?.note.map { [$0, none] } ?? [] : [none]
+    }
 
     var warning: String? {
         if let error, error != WidgetFace.updating, first != nil, !shown.isEmpty || !old { return error }
         if old { return fetchedAt.map { L("Times may be old · %@", clock($0)) } }
-        return isDown ? L("No live data") : nil
+        return missing.first
     }
 
     var notes: [String] {
         if error == WidgetFace.updating { return [L("Updating…")] }
         guard let warning else { return [] }
+        if warning == missing.first { return missing }
         return old && warning != error ? [warning, L("Times may be old")] : [warning]
     }
 

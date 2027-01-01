@@ -16,6 +16,11 @@ struct NearbyAccessibilityTests {
         var text: String { label.isEmpty ? value : label }
     }
 
+    private final class Found: @unchecked Sendable {
+        var elements: [Element] = []
+        var done = false
+    }
+
     private let stops = Snapshots.nearbySample(at: parseISODate("2026-11-04T03:55:00Z")!, zh: false)
 
     @Test func oneLine() throws {
@@ -94,10 +99,6 @@ struct NearbyAccessibilityTests {
         window.orderFrontRegardless()
         defer { window.close() }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        final class Found: @unchecked Sendable {
-            var elements: [Element] = []
-            var done = false
-        }
         let found = Found()
         let pid = getpid()
         Thread.detachNewThread {
