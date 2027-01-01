@@ -24,31 +24,25 @@ internal data class PermissionDialog(
     val asking: Boolean = false,
     val rationaleBefore: Boolean = false,
     val shown: Boolean = false,
-    val unanswered: Boolean = false,
     val blocked: Boolean = false,
 ) {
-    val confirmedBlocked: Boolean
-        get() = blocked && (!shown || rationaleBefore)
-
     fun rechecked(allowed: Boolean, rationale: Boolean, known: Boolean): PermissionDialog =
-        if (asking) this else copy(blocked = !allowed && !rationale && (known || (blocked && !confirmedBlocked)))
+        if (asking) this else copy(blocked = !allowed && !rationale && known)
 
     fun asked(rationale: Boolean) = copy(asking = true, rationaleBefore = rationale, shown = false)
 
     fun paused() = if (asking) copy(shown = true) else this
 
-    fun answered(allowed: Boolean, rationale: Boolean): PermissionDialog {
-        val silent = !allowed && !rationale
-        return copy(asking = false, unanswered = silent, blocked = silent && (!shown || rationaleBefore || unanswered))
-    }
+    fun answered(allowed: Boolean, rationale: Boolean) =
+        copy(asking = false, blocked = !allowed && !rationale && (!shown || rationaleBefore))
 
     companion object {
         val Saver: Saver<PermissionDialog, Any> =
             Saver(
-                save = { d -> listOf(d.asking, d.rationaleBefore, d.shown, d.unanswered, d.blocked) },
+                save = { d -> listOf(d.asking, d.rationaleBefore, d.shown, d.blocked) },
                 restore = { saved ->
-                    val (asking, rationaleBefore, shown, unanswered, blocked) = (saved as List<*>).map { it as Boolean }
-                    PermissionDialog(asking, rationaleBefore, shown, unanswered, blocked)
+                    val (asking, rationaleBefore, shown, blocked) = (saved as List<*>).map { it as Boolean }
+                    PermissionDialog(asking, rationaleBefore, shown, blocked)
                 },
             )
     }
@@ -71,7 +65,7 @@ internal fun rememberPermissionAsk(
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             dialog = dialog.answered(allowed(), rationale())
-            prefs.edit { putBoolean(blockedKey, dialog.confirmedBlocked) }
+            prefs.edit { putBoolean(blockedKey, dialog.blocked) }
             answered()
         }
     LifecycleResumeEffect(Unit) { onPauseOrDispose { dialog = dialog.paused() } }

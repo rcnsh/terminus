@@ -104,7 +104,6 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Servers
-import sh.rcn.terminus.Store
 import sh.rcn.terminus.Theme
 import sh.rcn.terminus.TimetableClass
 import sh.rcn.terminus.WEEKDAYS
@@ -348,7 +347,7 @@ private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc
                                 SettingsPage.Appearance -> displaySummary(page, state)
                                 else -> summary(page, state, ui)
                             }
-                        val off = page == SettingsPage.Notifications && !ui.leaveAlerts && !ui.liveUpdates
+                        val off = page == SettingsPage.Notifications && ui.working.isEmpty()
                         val ask = todo(page)
                         LabelledValue(
                             stringResource(page.title),
@@ -399,8 +398,8 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
             }
         SettingsPage.Notifications ->
             listOfNotNull(
-                    if (ui.leaveAlerts) stringResource(R.string.notify_leave) else null,
-                    if (ui.liveUpdates) stringResource(R.string.short_live) else null,
+                    if (LeaveAlerts.CHANNEL in ui.working) stringResource(R.string.notify_leave) else null,
+                    if (LiveService.CHANNEL in ui.working) stringResource(R.string.short_live) else null,
                 )
                 .joinToString(stringResource(R.string.list_sep))
                 .ifEmpty { stringResource(R.string.all_off) }
@@ -645,17 +644,24 @@ private fun NotificationSettings(main: MainViewModel) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val ui by main.state.collectAsStateWithLifecycle()
-    val store = remember(ctx) { Store(ctx) }
     var exact by remember { mutableStateOf(LeaveAlerts.canBeExact(ctx)) }
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { exact = LeaveAlerts.canBeExact(ctx) } }
-    val notify = rememberNotifyAsk { if (it == LeaveAlerts.CHANNEL) main.setLeaveAlerts(true) else main.setLiveUpdates(true) }
-    val wanted = notify.refused + notifyWanted(store.leaveAlerts, store.liveUpdates)
+    val set = { channel: String, on: Boolean -> if (channel == LeaveAlerts.CHANNEL) main.setLeaveAlerts(on) else main.setLiveUpdates(on) }
+    val notify = rememberNotifyAsk(ui.generation) { set(it, true) }
+    val pick = { channel: String, on: Boolean ->
+        if (on) notify.turn(channel)
+        else {
+            notify.turnedOff(channel)
+            set(channel, false)
+        }
+    }
+    val wanted = notify.refused + notifyWanted(ui.leaveAlerts, ui.liveUpdates)
     Group(null) {
         NotifyToggle(
             stringResource(R.string.notify_leave),
             stringResource(R.string.notify_leave_short),
             ui.leaveAlerts,
-            onChange = { if (it) notify.turnOn(LeaveAlerts.CHANNEL) else main.setLeaveAlerts(false) },
+            onChange = { pick(LeaveAlerts.CHANNEL, it) },
             offInAndroid = notify.channelOff(LeaveAlerts.CHANNEL, wanted),
             openSettings = { notify.openSettings(LeaveAlerts.CHANNEL) },
         )
@@ -664,13 +670,13 @@ private fun NotificationSettings(main: MainViewModel) {
             stringResource(R.string.live_notification),
             stringResource(R.string.live_notification_short),
             ui.liveUpdates,
-            onChange = { if (it) notify.turnOn(LiveService.CHANNEL) else main.setLiveUpdates(false) },
+            onChange = { pick(LiveService.CHANNEL, it) },
             offInAndroid = notify.channelOff(LiveService.CHANNEL, wanted),
             openSettings = { notify.openSettings(LiveService.CHANNEL) },
         )
     }
     NotifyPermission(notify, wanted)
-    if ((ui.leaveAlerts || ui.liveUpdates) && !exact) {
+    if (ui.working.isNotEmpty() && !exact) {
         Column {
             Hint(stringResource(R.string.exact_off), Modifier.padding(horizontal = 4.dp))
             TextButton(onClick = { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } }) {

@@ -33,6 +33,12 @@ internal class ValueFit {
     }
 }
 
+internal data class RowWidths(val label: Int, val value: Int)
+
+internal data class SharedFit(val fit: ValueFit, val rows: List<RowWidths>) {
+    fun under(room: Int, gap: Int): Boolean = rows.map { fit.under(room, gap, it.label, it.value) }.any { it }
+}
+
 internal fun spokenRow(label: String, value: String?, sub: String? = null) =
     listOfNotNull(label, value, sub).filter { it.isNotEmpty() }.joinToString(", ")
 
@@ -71,23 +77,28 @@ internal fun BesideOrUnder(
     stacked: Boolean = false,
     valueLast: Boolean = false,
     of: Any? = null,
+    shared: SharedFit? = null,
 ) {
     val fit = remember(of, LocalDensity.current) { ValueFit() }
     Layout(
         contents = listOf(label, value, sub),
         modifier = modifier,
-        measurePolicy = remember(fit, stacked, valueLast) { ValuePolicy(fit, stacked, valueLast) },
+        measurePolicy = remember(fit, stacked, valueLast, shared) { ValuePolicy(fit, stacked, valueLast, shared) },
     )
 }
 
-private class ValuePolicy(private val fit: ValueFit, private val stacked: Boolean, private val valueLast: Boolean) :
-    MultiContentMeasurePolicy {
+private class ValuePolicy(
+    private val fit: ValueFit,
+    private val stacked: Boolean,
+    private val valueLast: Boolean,
+    private val shared: SharedFit?,
+) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
         val (label, value, sub) = measurables.map { it.firstOrNull() }
         val room = constraints.maxWidth
         val gap = 12.dp.roundToPx()
         fun width(m: Measurable?) = m?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
-        val under = fit.under(room, gap, width(label), width(value)) || stacked
+        val under = stacked || shared?.under(room, gap) ?: fit.under(room, gap, width(label), width(value))
         val line = Constraints(maxWidth = room)
         val worth = value?.measure(line)
         val beside = if (under || worth == null) line else Constraints(maxWidth = (room - gap - worth.width).coerceAtLeast(0))
@@ -96,13 +107,14 @@ private class ValuePolicy(private val fit: ValueFit, private val stacked: Boolea
         val nameHeight = name?.height ?: 0
         val worthHeight = worth?.height ?: 0
         val words = nameHeight + (about?.height ?: 0)
-        val drawn = if (under) words + worthHeight else maxOf(words, worthHeight)
+        val space = if (valueLast) 8.dp.roundToPx() else 0
+        val drawn = if (under) words + space + worthHeight else maxOf(words, worthHeight)
         val height = maxOf(drawn, constraints.minHeight)
         return layout(room, height) {
             if (under) {
                 val top = (height - drawn) / 2
                 name?.placeRelative(0, top)
-                worth?.placeRelative(0, top + if (valueLast) words else nameHeight)
+                worth?.placeRelative(0, top + if (valueLast) words + space else nameHeight)
                 about?.placeRelative(0, top + nameHeight + if (valueLast) 0 else worthHeight)
             } else {
                 val top = (height - words) / 2

@@ -1,6 +1,27 @@
 package sh.rcn.terminus.ui
 
-import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,8 +34,6 @@ class NotifyAskTest {
     private val live = LiveService.CHANNEL
     private val notAllowed = NotifyStatus(permitted = false, appOn = false)
     private val allowed = NotifyStatus(permitted = true, appOn = true)
-
-    private fun NotifyStatus.asks(promptBlocked: Boolean = false) = { channel: String -> access(channel, promptBlocked) }
 
     private fun afterPrompts(vararg rationaleAfter: Boolean): Boolean {
         var dialog = PermissionDialog()
@@ -30,6 +49,7 @@ class NotifyAskTest {
     fun androidIsAskedUntilItWouldNoLongerShowThePrompt() {
         assertEquals("never asked", NotifyAccess.Ask, notAllowed.access(leave, afterPrompts()))
         assertEquals("closed with Back", NotifyAccess.Ask, notAllowed.access(leave, afterPrompts(false)))
+        assertEquals("closed again and again", NotifyAccess.Ask, notAllowed.access(leave, afterPrompts(false, false, false)))
         assertEquals("refused once", NotifyAccess.Ask, notAllowed.access(leave, afterPrompts(true)))
         assertEquals("closed, then refused once", NotifyAccess.Ask, notAllowed.access(leave, afterPrompts(false, true)))
         assertEquals("refused twice", NotifyAccess.AppBlocked, notAllowed.access(leave, afterPrompts(true, false)))
@@ -53,60 +73,231 @@ class NotifyAskTest {
     }
 
     @Test
-    fun theSwitchSentToSettingsTurnsOnWhenItComesBackAllowed() {
-        val taps = NotifyTaps().blocked(leave).opened(leave, notAllowed.asks(promptBlocked = true))
-        assertEquals(listOf(leave), taps.turnsOn(allowed.asks()))
-        assertEquals("nothing is left to warn about", NotifyTaps(), taps.returned(allowed.asks()))
+    fun theSwitchSentToSettingsTurnsOnWhenItComesBackAllowed() = page {
+        notify.turn(leave)
+        notify.openSettings(leave)
+        assertEquals(listOf<String?>(null), opened)
+        phone = allowed
+        comeBack()
+        assertEquals(listOf(leave), turnedOn)
+        assertEquals("nothing is left to warn about", emptySet<String>(), notify.refused)
+        assertTrue(notify.justAllowed)
     }
 
     @Test
-    fun allowingWithoutBeingSentClearsTheWarningAndTurnsNothingOn() {
-        val taps = NotifyTaps().blocked(leave)
-        assertEquals(emptyList<String>(), taps.turnsOn(allowed.asks()))
-        assertEquals(NotifyTaps(), taps.returned(allowed.asks()))
+    fun allowingWithoutBeingSentClearsTheWarningAndTurnsNothingOn() = page {
+        notify.turn(leave)
+        assertEquals(setOf(leave), notify.refused)
+        phone = allowed
+        comeBack()
+        assertEquals(emptyList<String>(), turnedOn)
+        assertEquals(emptySet<String>(), notify.refused)
     }
 
     @Test
-    fun aSwitchNobodyTappedStaysOff() {
-        val taps = NotifyTaps().blocked(live).opened(live, notAllowed.asks(promptBlocked = true))
-        assertEquals(listOf(live), taps.turnsOn(allowed.asks()))
-        assertEquals(emptyList<String>(), NotifyTaps().opened(leave, notAllowed.asks(promptBlocked = true)).turnsOn(allowed.asks()))
+    fun comingBackStillBlockedKeepsTheWarningAndForgetsTheVisit() = page {
+        notify.turn(leave)
+        notify.openSettings(leave)
+        comeBack()
+        assertEquals(setOf(leave), notify.refused)
+        phone = allowed
+        comeBack()
+        assertEquals("allowed later, by some other way", emptyList<String>(), turnedOn)
     }
 
     @Test
-    fun comingBackStillBlockedKeepsTheWarningAndForgetsTheVisit() {
-        val blocked = notAllowed.asks(promptBlocked = true)
-        val back = NotifyTaps().blocked(leave).opened(leave, blocked).returned(blocked)
-        assertEquals(NotifyTaps(blocked = setOf(leave)), back)
-        assertEquals("allowed later, by some other way", emptyList<String>(), back.turnsOn(allowed.asks()))
+    fun comingBackToAPromptAndroidWouldShowAgainDropsTheWarning() = page {
+        notify.turn(leave)
+        notify.openSettings(leave)
+        promptBlocked = false
+        comeBack()
+        assertEquals(emptySet<String>(), notify.refused)
+        assertEquals(emptyList<String>(), turnedOn)
     }
 
     @Test
-    fun comingBackToAPromptAndroidWouldShowAgainDropsTheWarning() {
-        val back = NotifyTaps().blocked(leave).opened(leave, notAllowed.asks(promptBlocked = true)).returned(notAllowed.asks())
-        assertEquals(NotifyTaps(), back)
+    fun onlyTheSwitchWhoseButtonWasPressedTurnsOn() = page {
+        notify.turn(leave)
+        notify.turn(live)
+        notify.openSettings(leave)
+        phone = allowed.copy(channelsOff = setOf(leave))
+        comeBack()
+        assertEquals("the one tapped last, which the button is for", listOf(live), turnedOn)
+        assertEquals("its own channel is still blocked", setOf(leave), notify.refused)
     }
 
     @Test
-    fun allowingTheAppLeavesAChannelThatIsStillBlocked() {
-        val sent = NotifyTaps().blocked(leave).blocked(live).opened(leave, notAllowed.asks(promptBlocked = true))
-        val now = allowed.copy(channelsOff = setOf(leave)).asks()
-        assertEquals(listOf(live), sent.turnsOn(now))
-        assertEquals(NotifyTaps(blocked = setOf(leave)), sent.returned(now))
+    fun openingOneChannelsPageIsForThatSwitchOnly() = page {
+        phone = allowed.copy(channelsOff = setOf(leave, live))
+        notify.turn(leave)
+        notify.turn(live)
+        notify.openSettings(leave)
+        assertEquals(listOf<String?>(leave), opened)
+        phone = allowed
+        comeBack()
+        assertEquals(listOf(leave), turnedOn)
     }
 
     @Test
-    fun openingOneChannelsPageIsForThatSwitchOnly() {
-        val both = allowed.copy(channelsOff = setOf(leave, live)).asks()
-        val sent = NotifyTaps().blocked(leave).blocked(live).opened(live, both)
-        assertEquals(listOf(live), sent.turnsOn(allowed.asks()))
+    fun aTapIsForgottenWhenItsPageTabOrAccountIsLeft() {
+        val ways = mapOf<String, suspend Page.() -> Unit>("the page" to { leaveAndReturn() }, "the account" to { account++ })
+        for ((left, leave) in ways) page {
+            notify.turn(this@NotifyAskTest.leave)
+            leave()
+            settle()
+            assertEquals(left, emptySet<String>(), notify.refused)
+            notify.turn(live)
+            notify.openSettings(live)
+            phone = allowed
+            comeBack()
+            assertEquals(left, listOf(live), turnedOn)
+        }
     }
 
     @Test
-    fun theVisitSurvivesAndroidEndingTheAppMeanwhile() {
-        val sent = NotifyTaps().blocked(leave).opened(leave, notAllowed.asks(promptBlocked = true))
-        val kept = with(NotifyTaps.Saver) { SaverScope { true }.save(sent) }
-        assertEquals(sent, NotifyTaps.Saver.restore(kept!!))
+    fun aSwitchSentToSettingsIsForgottenWhenItsPageIsLeft() = page {
+        notify.turn(leave)
+        notify.openSettings(leave)
+        leaveAndReturn()
+        phone = allowed
+        comeBack()
+        assertEquals(emptyList<String>(), turnedOn)
+    }
+
+    @Test
+    fun turningASwitchOffWhileBlockedForgetsItsTapAndItsWarning() = page {
+        notify.turn(leave)
+        notify.openSettings(leave)
+        notify.turnedOff(leave)
+        assertEquals(emptySet<String>(), notify.refused)
+        phone = allowed
+        comeBack()
+        assertEquals(emptyList<String>(), turnedOn)
+    }
+
+    @Test
+    fun aChangeBesideAnOpenAppIsSeenWhenItsWindowIsUsedAgain() = page {
+        phone = allowed
+        comeBack()
+        window.isWindowFocused = false
+        phone = allowed.copy(channelsOff = setOf(live))
+        settle()
+        assertEquals("nothing is asked while the other app has the focus", NotifyAccess.Allowed, notify.access(live))
+        window.isWindowFocused = true
+        settle()
+        assertEquals(NotifyAccess.ChannelBlocked, notify.access(live))
+        assertTrue(notify.channelOff(live, setOf(leave, live)))
+        window.isWindowFocused = false
+        settle()
+        phone = allowed
+        window.isWindowFocused = true
+        settle()
+        assertFalse("the warning goes too", notify.channelOff(live, setOf(leave, live)))
+    }
+
+    @Test
+    fun theSystemPromptTurnsOnTheSwitchThatAskedOnlyWhenAllowed() = page {
+        promptBlocked = false
+        notify.turn(live)
+        assertEquals(1, prompts)
+        answered()
+        assertEquals(emptyList<String>(), turnedOn)
+        notify.turn(live)
+        phone = allowed
+        answered()
+        assertEquals(listOf(live), turnedOn)
+    }
+
+    private class Focus : WindowInfo {
+        override var isWindowFocused by mutableStateOf(true)
+    }
+
+    private class Front : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+    }
+
+    private inner class Page(private val clock: BroadcastFrameClock) {
+        var phone = notAllowed
+        var promptBlocked = true
+        var prompts = 0
+        var account by mutableStateOf(1)
+        var shown by mutableStateOf(true)
+        lateinit var notify: NotifyAsk
+        lateinit var answered: () -> Unit
+        val opened = mutableListOf<String?>()
+        val turnedOn = mutableListOf<String>()
+        val window = Focus()
+        val app = Front()
+        private val prompt = PermissionAsk(isBlocked = { promptBlocked }, ask = { prompts++ }, recheck = {})
+
+        @Composable
+        fun Shown() {
+            val saved = rememberSaveableStateHolder()
+            if (!shown) return
+            saved.SaveableStateProvider("Settings") {
+                notify =
+                    rememberNotifyAsk(
+                        account,
+                        status = { phone },
+                        open = { opened += it },
+                        permission = { onAnswered -> prompt.also { answered = onAnswered } },
+                        onTurnOn = { turnedOn += it },
+                    )
+            }
+        }
+
+        suspend fun settle() =
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                repeat(5) { yield() }
+                clock.sendFrame(it * 16_000_000L)
+                repeat(5) { yield() }
+            }
+
+        suspend fun comeBack() {
+            app.lifecycle.currentState = Lifecycle.State.STARTED
+            settle()
+            app.lifecycle.currentState = Lifecycle.State.RESUMED
+            settle()
+        }
+
+        suspend fun leaveAndReturn() {
+            shown = false
+            settle()
+            shown = true
+            settle()
+        }
+    }
+
+    private fun page(steps: suspend Page.() -> Unit): Unit = runBlocking {
+        val clock = BroadcastFrameClock()
+        val recomposer = Recomposer(coroutineContext + clock)
+        val running = launch(clock, CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        val page = Page(clock)
+        val composition = Composition(Nothing(), recomposer)
+        composition.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides page.app, LocalWindowInfo provides page.window) { page.Shown() }
+        }
+        try {
+            page.settle()
+            page.steps()
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            running.cancelAndJoin()
+        }
+    }
+
+    private class Nothing : AbstractApplier<Any>(Any()) {
+        override fun insertTopDown(index: Int, instance: Any) {}
+
+        override fun insertBottomUp(index: Int, instance: Any) {}
+
+        override fun remove(index: Int, count: Int) {}
+
+        override fun move(from: Int, to: Int, count: Int) {}
+
+        override fun onClear() {}
     }
 
     @Test
@@ -114,5 +305,14 @@ class NotifyAskTest {
         assertEquals(emptySet<String>(), notifyWanted(leaveAlerts = false, liveUpdates = false))
         assertEquals(setOf(leave), notifyWanted(leaveAlerts = true, liveUpdates = false))
         assertEquals(setOf(leave, live), notifyWanted(leaveAlerts = true, liveUpdates = true))
+    }
+
+    @Test
+    fun aBlockedSwitchKeepsItsChoiceAndIsNotCountedAsWorking() {
+        val chosen = UiState(leaveAlerts = true, liveUpdates = true, notifiable = setOf(live))
+        assertTrue(chosen.leaveAlerts)
+        assertEquals(setOf(live), chosen.working)
+        assertEquals(emptySet<String>(), chosen.copy(notifiable = emptySet()).working)
+        assertEquals("allowed but not chosen", emptySet<String>(), UiState(notifiable = setOf(leave, live)).working)
     }
 }

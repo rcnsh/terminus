@@ -48,6 +48,8 @@ object LeaveAlerts {
         return channel == null || channelOn(ctx, channel)
     }
 
+    fun notifiable(ctx: Context): Set<String> = setOf(CHANNEL, LiveService.CHANNEL).filter { canNotify(ctx, it) }.toSet()
+
     fun appOn(ctx: Context): Boolean = ctx.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
 
     fun channelOn(ctx: Context, channel: String): Boolean =

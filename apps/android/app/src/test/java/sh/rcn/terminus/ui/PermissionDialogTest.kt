@@ -28,27 +28,34 @@ class PermissionDialogTest {
     }
 
     @Test
-    fun aSecondAskLeftUnansweredIsBlockedSoTheButtonNeverDoesNothingTwice() {
-        assertTrue(closedWithBack.asked(rationale = false).paused().answered(allowed = false, rationale = false).blocked)
+    fun aPromptClosedWithBackIsAskedAgainHoweverOftenItIsClosed() {
+        var dialog = PermissionDialog()
+        repeat(6) {
+            dialog = dialog.asked(rationale = false).paused().answered(allowed = false, rationale = false)
+            assertFalse("closed ${it + 1} times", dialog.blocked)
+        }
     }
 
     @Test
-    fun onlyAnAndroidBlockCarriesOverToAnotherScreen() {
-        assertFalse(closedWithBack.asked(false).paused().answered(false, false).confirmedBlocked)
-        assertTrue(PermissionDialog().asked(true).paused().answered(false, false).confirmedBlocked)
-        assertTrue(PermissionDialog().asked(false).answered(false, false).confirmedBlocked)
-        assertFalse(PermissionDialog().asked(false).answered(true, false).confirmedBlocked)
+    fun aPromptClosedAfterOneRefusalIsAskedAgain() {
+        val refused = PermissionDialog().asked(rationale = false).paused().answered(allowed = false, rationale = true)
+        assertFalse(refused.asked(rationale = true).paused().answered(allowed = false, rationale = true).blocked)
     }
 
     @Test
-    fun returningFromTheDialogKeepsLocalAndSharedBlocksUntilPermissionChanges() {
-        val twice = closedWithBack.asked(false).paused().answered(false, false)
-        assertTrue(twice.rechecked(false, false, known = false).blocked)
-        assertFalse(twice.rechecked(true, false, known = false).blocked)
-        val shared = PermissionDialog().rechecked(false, false, known = true)
-        assertTrue(shared.blocked)
-        assertFalse(shared.rechecked(false, true, known = true).blocked)
-        assertFalse(shared.rechecked(false, false, known = false).blocked)
+    fun aPromptAndroidHasBlockedIsKnownAtTheFirstTapWithNothingSaved() {
+        val afterBack = closedWithBack.rechecked(allowed = false, rationale = false, known = false)
+        assertFalse(afterBack.blocked)
+        assertTrue(afterBack.asked(rationale = false).answered(allowed = false, rationale = false).blocked)
+    }
+
+    @Test
+    fun aSavedBlockHoldsUntilAndroidWouldAskAgainOrAllowsIt() {
+        val saved = PermissionDialog().rechecked(allowed = false, rationale = false, known = true)
+        assertTrue(saved.blocked)
+        assertFalse(saved.rechecked(allowed = true, rationale = false, known = true).blocked)
+        assertFalse(saved.rechecked(allowed = false, rationale = true, known = true).blocked)
+        assertFalse(saved.rechecked(allowed = false, rationale = false, known = false).blocked)
     }
 
     @Test

@@ -37,6 +37,18 @@ class LabelledValueTest {
     }
 
     @Test
+    fun rowsThatShareACardAllGoUnderWhenOneDoesNotFit() {
+        val reminders = RowWidths(label = 150, value = 130)
+        val location = RowWidths(label = 100, value = 130)
+        assertFalse("location alone fits", ValueFit().under(276, 12, location.label, location.value))
+        assertTrue("the longer one last", SharedFit(ValueFit(), listOf(location, reminders)).under(276, 12))
+        val fit = ValueFit()
+        assertTrue("the longer one first", SharedFit(fit, listOf(reminders, location)).under(276, 12))
+        assertTrue("one turned on, still under", SharedFit(fit, listOf(RowWidths(150, 40), location)).under(276, 12))
+        assertFalse("all beside when all fit", SharedFit(ValueFit(), listOf(RowWidths(150, 40), location)).under(276, 12))
+    }
+
+    @Test
     fun aScreenReaderHearsTheNameAndTheValueOnceEach() {
         assertEquals("Language and time, Follow this phone", spokenRow("Language and time", "Follow this phone"))
         assertEquals("宿舍, 校外, 你的车站：UTown。", spokenRow("宿舍", "校外", "你的车站：UTown。"))
