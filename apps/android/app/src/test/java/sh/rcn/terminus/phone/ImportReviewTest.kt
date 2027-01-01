@@ -368,6 +368,24 @@ class ImportReviewTest {
     }
 
     @Test
+    fun aLinkSharedDuringASaveThatFailsIsAskedAboutThoughThePageWasLeft() {
+        import()
+        answer(PREVIEW, 200, adds())
+        vm.shared("$LINK/2")
+        vm.leaveImport()
+        lose(APPLY)
+        assertEquals(state.importError, said())
+        vm.importShared()
+        Net.settle()
+        answer(PREVIEW, 200, replaces("b"))
+        assertEquals("b", state.question?.preview?.review)
+        vm.cancelImport()
+        Net.settle()
+        assertNull("asked once", state.review)
+        assertFalse(state.sharedWaits)
+    }
+
+    @Test
     fun sharingTheLinkThatIsBeingSavedDoesNotHoldBackTheNextOne() {
         import()
         answer(PREVIEW, 200, adds())

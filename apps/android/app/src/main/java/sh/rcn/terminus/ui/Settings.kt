@@ -159,7 +159,7 @@ internal fun SettingsScreen(
         open = it
         over = emptyList()
     }
-    LaunchedEffect(state.sharedLink) { if (state.sharedLink != null) go(SettingsPage.Timetable) }
+    LaunchedEffect(state.sharedLink, state.sharedNew) { if (state.sharedLink != null) go(SettingsPage.Timetable) }
     LaunchedEffect(open, shown) { if (shown && open == SettingsPage.Timetable) account.importPageShown() }
     LaunchedEffect(Unit) { toList.collect { go(null) } }
     DisposableEffect(open) { onDispose(account::saveNow) }

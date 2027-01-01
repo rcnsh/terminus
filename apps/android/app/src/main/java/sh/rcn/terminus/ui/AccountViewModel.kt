@@ -559,7 +559,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         importRun = run
         val settled = store.token.takeIf { current.newAccount == null }
         saver.flush()
-        _state.update { it.copy(importing = true, reading = true, imported = null, message = null, importError = null) }
+        _state.update {
+            it.copy(importing = true, reading = true, importAway = false, imported = null, message = null, importError = null)
+        }
         run.reading =
             viewModelScope.launch(account) {
                 val token = if (haveAccount()) store.token?.takeIf { it == settled || saver.owns(it) } else null
