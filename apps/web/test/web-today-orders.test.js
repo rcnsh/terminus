@@ -176,3 +176,32 @@ test('a reply that fails after an arrival leaves the row as it was', async () =>
   await app.day().at(-1).fails();
   assert.equal(shownRow().querySelector('.sub').textContent, TEXT);
 });
+
+for (const [fast, ms] of [
+  ['10 minutes', minutes(10)],
+  ['a day', minutes(1440)],
+])
+  for (const [what, card] of [
+    ['a card for a later class', CARDS['later class']],
+    ['a card that fails', null],
+  ])
+    test(`a clock ${fast} fast, then corrected: a new list with ${what} replaces a kept arrival`, async () => {
+      clear();
+      setNow(NINE + ms);
+      const [listAsked, cardAsked] = [stamp(), stamp()];
+      setNow(NINE);
+      const now = startNow(async (name) => {
+        const asked = stamp();
+        if (name === 'next' && !card) throw new TypeError('offline');
+        return { data: structuredClone(name === 'next' ? card : LISTS.leaves), asked, cached: null, owner: 'a' };
+      });
+      const kept = (data, asked) => ({ data: structuredClone(data), asked, cached: asked + 900, owner: 'a' });
+      now.kept(now.to.get(), kept(CARDS.arrived, cardAsked), kept(LISTS.leaves, listAsked));
+      await turns(20);
+      assert.equal(asShown(now.day.get()).items[0].line, TEXT);
+      setNow(NINE + minutes(1));
+      await now.refresh();
+      await turns(20);
+      const row = asShown(now.day.get()).items[0];
+      assert.deepEqual([row.line, row.arrived ?? false], [LEAVES.line, false]);
+    });

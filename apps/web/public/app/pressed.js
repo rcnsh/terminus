@@ -76,6 +76,7 @@ export function isDayOff(list) {
 }
 
 export function hearCard(data, asked, landed = asked) {
+  noteTime(landed);
   const { tripId, arrivedText, leaveBy, line } = data?.card ?? {};
   if (!tripId || words.get().some((x) => x.tripId === tripId && x.asked >= asked)) return;
   const dateOf = (id) => id.split('/')[0];

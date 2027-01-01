@@ -140,6 +140,22 @@ class TodayOrderTest {
     }
 
     @Test
+    fun anArrivalFromAFastClockGivesWayToANewListOnceItIsCorrected() {
+        for (fastMs in listOf(10 * 60_000L, 24 * 3_600_000L)) {
+            val p = RealPhone()
+            val store = Store(p.app)
+            val asked = nextMoment() + fastMs
+            store.saveDay(list(p, "leaves"), store.numberNextDay(), asked, sentWith = "A", lang = "en", place = null)
+            store.saveAnswer(card(p, "arrived"), asked + 900, sentWith = "A", askedAtMs = asked + 1)
+            store.saveDay(list(p, "leaves"), store.numberNextDay(), nextMoment(), sentWith = "A", lang = "en", place = null)
+            assertEquals("$fastMs ms fast", leaves, kept(p).line)
+            assertFalse(kept(p).arrived)
+            assertNull("nothing is left to come back later", p.prefs.getString(Store.KEY_DAY_WORDS, null))
+            close(p.vm)
+        }
+    }
+
+    @Test
     fun anotherAccountStartsWithNothingSaid() {
         val p = RealPhone()
         val store = Store(p.app)
