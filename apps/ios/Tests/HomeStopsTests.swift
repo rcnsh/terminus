@@ -43,12 +43,44 @@ final class HomeStopsTests: XCTestCase {
         }
     }
 
+    private let mono = UIFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+
+    private func lines(_ text: String, letters: Int) -> Int? {
+        TileFit.lines(text, room: ("0" as NSString).size(withAttributes: [.font: mono]).width * CGFloat(letters) + 0.5, font: mono)
+    }
+
     func testANameFitsWhileNoWordBreaksAndItTakesNoMoreLinesThanItMay() {
-        let width = { (s: String) in CGFloat(s.count) }
-        let lines = { (room: CGFloat) in TileFit.lines("Prince George's Park (PGP)", room: room, width: width) }
-        XCTAssertEqual([lines(26), lines(15), lines(10), lines(7)], [1, 2, 3, nil])
-        XCTAssertTrue(TileFit.allFit(["Eusoff Hall", "Kent Ridge Hall"], lines: 2, room: 10, width: width))
-        XCTAssertFalse(TileFit.allFit(["Eusoff Hall", "College of Alice & Peter Tan"], lines: 2, room: 10, width: width))
+        let name = "Prince George's Park (PGP)"
+        XCTAssertEqual([26, 15, 10, 7].map { lines(name, letters: $0) }, [1, 2, 3, nil])
+        XCTAssertTrue(TileFit.allFit(["Eusoff Hall", "Kent Ridge Hall"], lines: 2, room: 65, font: mono))
+        XCTAssertFalse(TileFit.allFit(["Eusoff Hall", "College of Alice & Peter Tan"], lines: 2, room: 65, font: mono))
+    }
+
+    func testChineseWrapsBetweenItsCharactersButNotInsideAWordOrANumber() throws {
+        for lang in ["zh", "en"] {
+            let was = Lang.pref
+            defer { Lang.pref = was }
+            Lang.pref = lang
+            XCTAssertEqual(lines("校外，或我自己选车站", letters: 40), 1)
+            XCTAssertEqual(lines("校外，或我自己选车站", letters: 12), 2)
+            XCTAssertEqual(lines("全部 15 个宿舍和学院", letters: 12), 2)
+            XCTAssertEqual(lines("住在 Eusoff 宿舍", letters: 7), 3)
+            XCTAssertNil(lines("住在 Eusoff 宿舍", letters: 5))
+            XCTAssertNil(lines("宿舍 1234567", letters: 5))
+        }
+    }
+
+    func testResidencesShareARowInChineseWhereTheyDoInEnglish() throws {
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        for lang in ["en", "zh"] {
+            Lang.pref = lang
+            let campus = try JSONDecoder().decode(Campus.self, from: XCTUnwrap(SetupFiles.campus(zh: lang == "zh")).data)
+            for room in [335, 353, 362, 370, 400] {
+                XCTAssertEqual(TileFit.residenceColumns(campus, room: CGFloat(room), size: .large), 2, "\(lang) \(room)")
+            }
+            XCTAssertEqual(TileFit.residenceColumns(campus, room: 370, size: .accessibility5), 1, lang)
+        }
     }
 
     func testResidencesShareARowOnlyWhereEveryNameAndWalkFits() throws {

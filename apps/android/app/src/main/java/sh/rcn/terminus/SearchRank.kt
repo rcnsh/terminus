@@ -19,14 +19,31 @@ object SearchRank {
 
     private fun kindRank(kind: String): Int = KINDS.indexOf(kind).let { if (it < 0) KINDS.size else it }
 
-    private fun norm(s: String) = s.lowercase().replace(GAPS, "")
+    private val FULL_WIDTH = Regex("[\\uFF01-\\uFF5E]")
+    private val MARKS =
+        listOf(
+            Regex("[\\u2018-\\u201B\\u02BC\\u2032\\u00B4`]") to "'",
+            Regex("[\\u201C-\\u201F\\u2033]") to "\"",
+            Regex("[\\u2010-\\u2015\\u2212]+") to "-",
+            Regex("[\\u3002\\uFF61]") to ".",
+            Regex("[$WS]") to " ",
+            Regex("(?<=[^ ])\\.(?= |$)") to "",
+        )
 
-    private fun trim(s: String) = s.trim { it.isWhitespace() || it == '\uFEFF' }
+    fun plain(s: String): String {
+        if (s.all { it in ' '..'~' && it != '.' && it != '`' }) return s
+        val narrow = s.replace(FULL_WIDTH) { (it.value[0] - 0xFEE0).toString() }
+        return MARKS.fold(narrow) { text, (typed, mark) -> text.replace(typed, mark) }
+    }
+
+    private fun folded(s: String) = plain(s).lowercase()
+
+    private fun norm(s: String) = folded(s).replace(GAPS, "")
 
     fun score(key: Key, query: String): Int {
-        val q = trim(query).lowercase()
+        val q = folded(query).trim()
         if (q.isEmpty()) return -1
-        val names = listOf(key.code.lowercase(), key.label.lowercase()) + key.aliases.map { it.lowercase() }
+        val names = (listOf(key.code, key.label) + key.aliases).map(::folded)
         val nq = norm(q)
         val codes = if (nq.isNotEmpty()) (listOf(key.code) + key.codes).map(::norm) else emptyList()
         return when {
@@ -39,7 +56,7 @@ object SearchRank {
     }
 
     fun <T> rank(items: List<T>, query: String, max: Int = MAX, key: (T) -> Key): List<T> {
-        val q = trim(query)
+        val q = plain(query).trim()
         return items
             .asSequence()
             .map { it to key(it) }

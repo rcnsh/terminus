@@ -8,24 +8,25 @@ enum TileFit {
     static let signGap: CGFloat = 10
     private static let signTaken: CGFloat = 32
 
-    static func lines(_ text: String, room: CGFloat, width: (String) -> CGFloat) -> Int? {
+    static func lines(_ text: String, room: CGFloat, font: UIFont) -> Int? {
+        let length = text.utf16.count
+        let words = CFStringTokenizerCreate(
+            nil, text as CFString, CFRange(location: 0, length: length), kCFStringTokenizerUnitLineBreak, nil)
+        let setter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        var at = 0
         var lines = 0
-        var line = ""
-        for word in text.split(separator: " ").map(String.init) {
-            guard width(word) <= room else { return nil }
-            let longer = line.isEmpty ? word : "\(line) \(word)"
-            if lines == 0 || width(longer) > room {
-                lines += 1
-                line = word
-            } else {
-                line = longer
-            }
+        while at < length {
+            at += max(1, CTTypesetterSuggestLineBreak(setter, at, Double(room)))
+            lines += 1
+            guard at < length else { break }
+            CFStringTokenizerGoToTokenAtIndex(words, at)
+            guard CFStringTokenizerGetCurrentTokenRange(words).location == at else { return nil }
         }
         return lines
     }
 
-    static func allFit(_ texts: [String], lines most: Int, room: CGFloat, width: (String) -> CGFloat) -> Bool {
-        texts.allSatisfy { (lines($0, room: room, width: width) ?? .max) <= most }
+    static func allFit(_ texts: [String], lines most: Int, room: CGFloat, font: UIFont) -> Bool {
+        texts.allSatisfy { (lines($0, room: room, font: font) ?? .max) <= most }
     }
 
     static func walk(_ minutes: Int) -> String { L("%@ min walk", "\(minutes)").replacingOccurrences(of: " ", with: "\u{a0}") }
@@ -39,8 +40,8 @@ enum TileFit {
         let half = (room - gap) / 2 - tileSides * 2 - tickRoom
         let names = campus.residences.map(\.name) + [more(campus), L("Off campus, or I'll pick a stop")]
         let fits =
-            allFit(names, lines: 3, room: half, width: pen(.subheadline, .semibold, size, bold))
-            && allFit(campus.residences.map { walk(to: $0, in: campus) }, lines: 2, room: half, width: pen(.footnote, .regular, size, bold))
+            allFit(names, lines: 3, room: half, font: font(.subheadline, .semibold, size, bold))
+            && allFit(campus.residences.map { walk(to: $0, in: campus) }, lines: 2, room: half, font: font(.footnote, .regular, size, bold))
         return fits ? 2 : 1
     }
 
@@ -48,7 +49,7 @@ enum TileFit {
         guard room > 0 else { return 2 }
         let icon = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits(size)).pointSize * 1.3
         let half = (room - signGap) / 2 - signTaken - icon
-        return allFit(names, lines: 2, room: half, width: pen(.subheadline, .bold, size, bold)) ? 2 : 1
+        return allFit(names, lines: 2, room: half, font: font(.subheadline, .bold, size, bold)) ? 2 : 1
     }
 
     static func more(_ campus: Campus) -> String { L("All %@ halls and colleges", "\(campus.residences.count)") }
@@ -57,11 +58,8 @@ enum TileFit {
         UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
     }
 
-    private static func pen(_ style: UIFont.TextStyle, _ weight: UIFont.Weight, _ size: DynamicTypeSize, _ bold: Bool) -> (String) ->
-        CGFloat
-    {
+    private static func font(_ style: UIFont.TextStyle, _ weight: UIFont.Weight, _ size: DynamicTypeSize, _ bold: Bool) -> UIFont {
         let points = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits(size)).pointSize
-        let font = UIFont.systemFont(ofSize: points, weight: bold ? .heavy : weight)
-        return { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }
+        return UIFont.systemFont(ofSize: points, weight: bold ? .heavy : weight)
     }
 }

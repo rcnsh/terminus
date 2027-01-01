@@ -44,7 +44,7 @@ import {
 } from './profile.js';
 import { SearchBox } from './search-box.js';
 import { Band } from './sky.js';
-import { pickedStop, rank, stopIndex } from './search.js';
+import { pickedStop, plain, rank, stopIndex } from './search.js';
 
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
 const FULL_DAYS = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
@@ -1777,7 +1777,7 @@ export function homeStops(c) {
 }
 
 export function findHomeStops(groups, query) {
-  const q = query.trim().replace(/\s+/g, ' ');
+  const q = plain(query).trim().replace(/ +/g, ' ');
   if (!q) return groups;
   const found = rank(groups.flat(), q, Infinity);
   const shown = new Set();
@@ -1894,23 +1894,6 @@ export function HomeStopField({ id, label, value, onPick, opener }) {
   `;
 }
 
-export function linesOf(words, room, widthOf) {
-  const space = widthOf(' ');
-  let lines = 0;
-  let used = Infinity;
-  for (const word of words) {
-    const width = widthOf(word);
-    if (width > room) return Infinity;
-    if (used + space + width > room) {
-      lines += 1;
-      used = width;
-    } else used += space + width;
-  }
-  return lines;
-}
-
-const pen = () => document.createElement('canvas').getContext?.('2d');
-
 const px = (style, names) => names.reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0);
 const SIDES = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'];
 
@@ -1937,19 +1920,38 @@ function sidesUpTo(tile, el) {
   }
 }
 
+const LINE = 20;
+
 function needsOneColumn(box, texts, width) {
-  const ctx = pen();
   const grid = box.matches('.ob-signs') ? box : box.querySelector('.ob-tiles');
-  if (!ctx || !grid) return false;
+  if (!grid) return false;
   const half = (roomIn(grid, width) - px(getComputedStyle(grid), ['columnGap'])) / 2;
-  return !texts.every(({ of, lines, rows }) => {
+  const sheet = document.createElement('div');
+  sheet.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden';
+  const tries = texts.flatMap(({ of, lines, rows }) => {
     const el = grid.querySelector(of);
-    if (!el) return true;
-    ctx.font = getComputedStyle(el).font;
-    const widthOf = (text) => ctx.measureText(text).width;
+    if (!el) return [];
     const room = half - sidesUpTo(el.closest('.ob-tile, .stop-sign'), el);
-    return rows.every((words) => linesOf(words, room, widthOf) <= lines);
+    const { font } = getComputedStyle(el);
+    return rows.map(([words, whole = '']) => {
+      const row = document.createElement('div');
+      const text = document.createElement('span');
+      const end = document.createElement('span');
+      row.style.cssText = `width:${room}px;font:${font};line-height:${LINE}px;overflow-wrap:normal`;
+      end.style.whiteSpace = 'nowrap';
+      end.append(whole);
+      text.append(words, end);
+      row.append(text);
+      sheet.append(row);
+      return { row, text, room, lines };
+    });
   });
+  document.body.append(sheet);
+  const isTight = tries.some(
+    ({ row, text, room, lines }) => row.offsetHeight > lines * LINE || text.getBoundingClientRect().width > room + 0.05,
+  );
+  sheet.remove();
+  return isTight;
 }
 
 const MOST_TURNS = 20;
@@ -1957,14 +1959,16 @@ const MOST_TURNS = 20;
 export function useOneColumn(texts) {
   const [box, setBox] = useState(null);
   const [isOne, setIsOne] = useState(false);
-  const shown = useRef({ isOne: false, turns: 0 });
+  const shown = useRef({ isOne: false, turns: 0, given: '' });
   const latest = useRef(null);
   latest.current = () => {
     const width = box && besideScrollbar();
     if (!width) return;
     const now = shown.current;
-    const next = now.turns >= MOST_TURNS || needsOneColumn(box, texts, width);
-    if (next !== now.isOne) shown.current = { isOne: next, turns: now.turns + 1 };
+    const given = JSON.stringify([window.innerWidth, getComputedStyle(document.documentElement).fontSize, texts]);
+    const turns = given === now.given ? now.turns : 0;
+    const next = turns >= MOST_TURNS || needsOneColumn(box, texts, width);
+    shown.current = { isOne: next, turns: turns + (next !== now.isOne), given };
     setIsOne(next);
   };
   useLayoutEffect(() => void latest.current());

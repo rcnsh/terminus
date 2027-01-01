@@ -607,9 +607,9 @@ function Home({ nav }) {
     {
       of: 'strong',
       lines: 3,
-      rows: [...residences.map((r) => r.name), t('All {0} halls and colleges', residences.length)].map((x) => x.split(' ')),
+      rows: [...residences.map((r) => r.name), t('All {0} halls and colleges', residences.length)].map((x) => [x]),
     },
-    { of: '.hint', lines: 2, rows: residences.map((r) => [...`${stopName(r.stops[0])} ·`.split(' '), walkOf(r)]) },
+    { of: '.hint', lines: 2, rows: residences.map((r) => [`${stopName(r.stops[0])} · `, walkOf(r)]) },
   ]);
   const tiles = isOne ? [] : others.slice(0, SHOWN);
   if (picked && !picked.common && !tiles.includes(picked)) tiles.push(picked);
@@ -621,7 +621,7 @@ function Home({ nav }) {
   const asSaved = picked && !pickedHere && [...picked.stops].sort().join() === [...current].sort().join();
   const pickedStops = asSaved ? current : picked?.stops;
   const yours = picked ? pickedStops : stop ? [stop] : [];
-  const [signs, isOneSign] = useOneColumn([{ of: '.plate-name', lines: 3, rows: yours.map((code) => stopName(code).split(' ')) }]);
+  const [signs, isOneSign] = useOneColumn([{ of: '.plate-name', lines: 3, rows: yours.map((code) => [stopName(code)]) }]);
   const key = [picked?.code ?? '', picked ? '' : stop, walk].join();
   const initial = useRef(key);
   const stopWas = useRef(stop);

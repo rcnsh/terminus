@@ -41,6 +41,13 @@ class WiringTest {
         assertTrue("fun destinations()" !in source("Api"))
     }
 
+    @Test
+    fun setupsHomeStopIsReadOutAsOneButton() {
+        val field = source("ui/HomeStopPicker").substringAfter("fun HomeStopField(").substringBefore("\n}\n")
+        assertTrue(field, "clickable(role = Role.Button)" in field)
+        assertFalse("text merged on its own is read without its button", "semantics(" in field)
+    }
+
     private fun metaData(): List<Element> {
         val config =
             Properties().apply { WiringTest::class.java.getResourceAsStream("/com/android/tools/test_config.properties").use(::load) }

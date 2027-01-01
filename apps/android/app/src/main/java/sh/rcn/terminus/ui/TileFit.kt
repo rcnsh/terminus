@@ -8,8 +8,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.text.BreakIterator
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.R
 
@@ -23,28 +25,22 @@ internal val TICK_ROOM = 22.dp
 internal val TILE_SIDES = 13.dp
 private val SIGN_TAKEN = 54.dp
 
-internal fun linesOf(text: String, room: Int, width: (String) -> Int): Int? {
-    var lines = 0
-    var line = ""
-    for (word in text.split(' ')) {
-        if (width(word) > room) return null
-        val longer = if (line.isEmpty()) word else "$line $word"
-        if (lines == 0 || width(longer) > room) {
-            lines++
-            line = word
-        } else line = longer
-    }
-    return lines
+internal fun keepsWords(text: String, lineEnds: List<Int>): Boolean {
+    val words = BreakIterator.getLineInstance().apply { setText(text) }
+    return lineEnds.all { it >= text.length || words.isBoundary(it) }
 }
 
-internal fun allFit(texts: List<String>, lines: Int, room: Int, width: (String) -> Int) = texts.all { text ->
-    linesOf(text, room, width)?.let { it <= lines } == true
+internal fun allFit(texts: List<String>, lines: Int, room: Int, lineEnds: (String, Int) -> List<Int>) = texts.all { text ->
+    lineEnds(text, room).let { it.size <= lines && keepsWords(text, it) }
 }
 
 @Composable
-private fun widthIn(style: TextStyle): (String) -> Int {
+private fun linesIn(style: TextStyle): (String, Int) -> List<Int> {
     val measurer = rememberTextMeasurer()
-    return { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width }
+    return { text, room ->
+        val laid = measurer.measure(text, style, constraints = Constraints(maxWidth = room.coerceAtLeast(0)))
+        List(laid.lineCount) { laid.getLineEnd(it) }
+    }
 }
 
 @Composable internal fun walkWords(minutes: Int) = stringResource(R.string.min_walk, minutes).replace(' ', '\u00a0')
@@ -52,8 +48,8 @@ private fun widthIn(style: TextStyle): (String) -> Int {
 @Composable
 internal fun residenceColumns(campus: Campus, room: Dp): Int {
     val type = MaterialTheme.typography
-    val name = widthIn(residenceName())
-    val walk = widthIn(type.bodySmall)
+    val name = linesIn(residenceName())
+    val walk = linesIn(type.bodySmall)
     val density = LocalDensity.current
     val more = stringResource(R.string.all_residences, campus.residences.size)
     val off = stringResource(R.string.off_campus)
@@ -70,9 +66,9 @@ internal fun residenceColumns(campus: Campus, room: Dp): Int {
 
 @Composable
 internal fun signColumns(names: List<String>, room: Dp): Int {
-    val width = widthIn(plateName())
+    val lines = linesIn(plateName())
     val density = LocalDensity.current
     return remember(names, room, density) {
-        if (allFit(names, SIGN_LINES, with(density) { ((room - SIGN_GAP) / 2 - SIGN_TAKEN).roundToPx() }, width)) 2 else 1
+        if (allFit(names, SIGN_LINES, with(density) { ((room - SIGN_GAP) / 2 - SIGN_TAKEN).roundToPx() }, lines)) 2 else 1
     }
 }

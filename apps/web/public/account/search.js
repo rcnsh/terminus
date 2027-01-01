@@ -17,12 +17,25 @@ const MAX = 8;
 const PLACE_KINDS = ['landmark', 'building', 'room'];
 const SHORT_LIST = 3;
 
-const norm = (s) => s.toLowerCase().replace(/[\s\-_]+/g, '');
+export const plain = (s) =>
+  /^[ -\-/-_a-~]*$/.test(s)
+    ? s
+    : s
+        .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+        .replace(/[\u2018-\u201b\u02bc\u2032\u00b4`]/g, "'")
+        .replace(/[\u201c-\u201f\u2033]/g, '"')
+        .replace(/[\u2010-\u2015\u2212]+/g, '-')
+        .replace(/[\u3002\uff61]/g, '.')
+        .replace(/\s/g, ' ')
+        .replace(/([^ ])\.(?= |$)/g, '$1');
+
+const fold = (s) => plain(s).toLowerCase();
+const norm = (s) => fold(s).replace(/[\s\-_]+/g, '');
 
 export function score(d, query) {
-  const q = query.trim().toLowerCase();
+  const q = fold(query).trim();
   if (!q) return -1;
-  const names = [d.code.toLowerCase(), d.label.toLowerCase(), ...(d.aliases ?? []).map((a) => a.toLowerCase())];
+  const names = [d.code, d.label, ...(d.aliases ?? [])].map(fold);
   const nq = norm(q);
   const codes = nq ? [d.code, ...(d.codes ?? [])].map(norm) : [];
   if (names.some((n) => n === q) || codes.includes(nq)) return 0;
@@ -33,7 +46,7 @@ export function score(d, query) {
 }
 
 export function rank(dests, query, max = MAX) {
-  const q = query.trim();
+  const q = plain(query).trim();
   return dests
     .filter((d) => d.kind !== 'room' || q.length >= 2)
     .map((d) => ({ d, s: score(d, q) }))

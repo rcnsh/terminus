@@ -17,7 +17,7 @@ struct HomeStop: Hashable {
     var spoken: String { [name, short].compactMap { $0 }.joined(separator: ", ") }
 
     static func find(_ query: String, in groups: [[HomeStop]]) -> [[HomeStop]] {
-        let q = query.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let q = SearchRank.plain(query).split(separator: " ").joined(separator: " ")
         guard !q.isEmpty else { return groups }
         let found = SearchRank.rank(groups.flatMap { $0 }, q, max: .max) {
             SearchRank.Key(kind: "stop", code: $0.code, label: $0.name, aliases: $0.aliases, codes: $0.spellings)

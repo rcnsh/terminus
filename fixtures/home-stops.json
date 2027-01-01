@@ -473,6 +473,125 @@
       "why": "PGP and its Foyer are near each other, not across the road."
     },
     {
+      "q": "Prince George’s Park",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "The curly apostrophe a phone keyboard types."
+    },
+    {
+      "q": "prince george‘s",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "The opening one, as good as the closing one."
+    },
+    {
+      "q": "prince george＇s",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "The full-width one from a Chinese keyboard."
+    },
+    {
+      "q": "kr—mrt—opp",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "Two hyphens turned into a long dash."
+    },
+    {
+      "q": "KR–MRT",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "A shorter long dash."
+    },
+    {
+      "q": "opp. kent ridge",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "A full stop a phone puts in for two spaces."
+    },
+    {
+      "q": "kent ridge mrt. ",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "The same at the end."
+    },
+    {
+      "q": "kent　ridge　mrt",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "Full-width spaces."
+    },
+    {
+      "q": "ＫＲ　ＭＲＴ",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "Full-width letters."
+    },
+    {
+      "q": "ＬＴ１３",
+      "expect": [
+        [
+          "LT13",
+          "LT13-OPP"
+        ]
+      ],
+      "why": "Full-width letters and numbers."
+    },
+    {
+      "q": "肯特岗。",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ],
+        [
+          "KRB"
+        ]
+      ],
+      "why": "A Chinese full stop at the end."
+    },
+    {
       "q": "zzz",
       "expect": [],
       "why": "No stop."

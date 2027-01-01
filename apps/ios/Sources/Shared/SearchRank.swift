@@ -24,11 +24,25 @@ enum SearchRank {
         return out
     }
 
+    private static let marks = [
+        (#"[\u2018-\u201B\u02BC\u2032\u00B4`]"#, "'"), (#"[\u201C-\u201F\u2033]"#, "\""), (#"[\u2010-\u2015\u2212]+"#, "-"),
+        (#"[\u3002\uFF61]"#, "."), (#"[\s\u000B\uFEFF]"#, " "), (#"(?<=[^ ])\.(?= |$)"#, ""),
+    ]
+
+    static func plain(_ s: String) -> String {
+        if s.utf8.allSatisfy({ (0x20...0x7E).contains($0) && $0 != 0x2E && $0 != 0x60 }) { return s }
+        let narrow = String(
+            String.UnicodeScalarView(
+                s.unicodeScalars.map { (0xFF01...0xFF5E).contains($0.value) ? Unicode.Scalar($0.value - 0xFEE0) ?? $0 : $0 }))
+        return marks.reduce(narrow) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+    }
+
     static func rank<T>(_ all: [T], _ query: String, max: Int = 8, key: (T) -> Key) -> [T] {
-        let trimmed = query.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        let trimmed = plain(query).trimmingCharacters(in: .whitespaces)
         let q = trimmed.lowercased()
         guard !q.isEmpty else { return [] }
-        let norm = { (s: String) in s.lowercased().replacingOccurrences(of: #"[\s\-_]+"#, with: "", options: .regularExpression) }
+        let fold = { (s: String) in plain(s).lowercased() }
+        let norm = { (s: String) in fold(s).replacingOccurrences(of: #"[\s\-_]+"#, with: "", options: .regularExpression) }
         let nq = norm(q)
         func kindRank(_ k: String) -> Int { kinds.firstIndex(of: k) ?? kinds.count }
         func words(_ s: String) -> [Substring] { s.split(whereSeparator: { $0.isWhitespace || "()·,/&-".contains($0) }) }
@@ -36,7 +50,7 @@ enum SearchRank {
         func starts(_ a: some StringProtocol, _ p: String) -> Bool { a.utf16.starts(with: p.utf16) }
         func contains(_ a: String, _ p: String) -> Bool { a.range(of: p, options: .literal) != nil }
         func score(_ k: Key) -> Int {
-            let names = [k.code.lowercased(), k.label.lowercased()] + k.aliases.map { $0.lowercased() }
+            let names = ([k.code, k.label] + k.aliases).map(fold)
             let codes = nq.isEmpty ? [] : ([k.code] + k.codes).map(norm)
             if names.contains(where: { same($0, q) }) || codes.contains(where: { same($0, nq) }) { return 0 }
             if names.contains(where: { starts($0, q) }) || codes.contains(where: { starts($0, nq) }) { return 1 }

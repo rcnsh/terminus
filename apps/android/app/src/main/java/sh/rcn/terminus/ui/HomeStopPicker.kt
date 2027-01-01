@@ -73,7 +73,7 @@ internal fun HomeStopField(campus: Campus, selected: String?, pick: HomePick) {
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+        Column(Modifier.weight(1f)) {
             Hint(stringResource(R.string.home_stop))
             StopNames(stop?.name ?: selected ?: stringResource(R.string.choose_stop), stop?.short)
         }

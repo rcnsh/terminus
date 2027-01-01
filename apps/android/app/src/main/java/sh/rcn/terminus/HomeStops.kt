@@ -33,7 +33,7 @@ fun homeStops(campus: Campus): List<List<HomeStop>> {
 }
 
 fun findHomeStops(groups: List<List<HomeStop>>, query: String): List<List<HomeStop>> {
-    val q = query.trim { it.isWhitespace() || it == '\uFEFF' }.replace(Regex("\\s+"), " ")
+    val q = SearchRank.plain(query).trim().replace(Regex(" +"), " ")
     if (q.isEmpty()) return groups
     return SearchRank.rank(groups.flatten(), q, Int.MAX_VALUE) { it.key }
         .map { found -> groups.first { found in it }.sortedBy { it != found } }

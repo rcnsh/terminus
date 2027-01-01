@@ -221,16 +221,6 @@ test('the keyboard goes to the home stop once one is chosen, however the search 
   assert.equal(document.activeElement.id, 'home-1');
 });
 
-test('a residence’s name fits while no word breaks and it takes no more lines than it may', async () => {
-  const { H } = await open();
-  const widthOf = (text) => text.length;
-  const lines = (text, room) => H.linesOf(text.split(' '), room, widthOf);
-  assert.equal(lines("Prince George's Park (PGP)", 26), 1);
-  assert.equal(lines("Prince George's Park (PGP)", 15), 2);
-  assert.equal(lines("Prince George's Park (PGP)", 10), 3);
-  assert.equal(lines("Prince George's Park (PGP)", 7), Infinity);
-});
-
 test('the keyboard goes to the residence when the stop chosen belongs to one', async () => {
   const s = await open();
   await s.openSearch();
@@ -245,34 +235,53 @@ test('the keyboard goes to the residence when the stop chosen belongs to one', a
 });
 
 const BAR = 15;
+const LETTER = 10;
 
-async function tiles(t, { window, rulerLies = false }) {
+function wrapped(text, room) {
+  const lines = [''];
+  for (const [word] of text.matchAll(/[\u4e00-\u9fff][，。]?|[^\s\u4e00-\u9fff]+|\s+/g)) {
+    if ((lines.at(-1) + word.trim()).length * LETTER > room && lines.at(-1)) lines.push('');
+    lines[lines.length - 1] += lines.at(-1) ? word : word.trim();
+  }
+  return lines.map((x) => x.trim());
+}
+
+async function tiles(t, { width, rulerLies = false, names = ['Residences'], lines = 1 }) {
   const { H } = await open();
   const { html, render } = await visitAssets();
   const proto = HTMLElement.prototype;
-  const had = Object.getOwnPropertyDescriptor(proto, 'clientWidth') ?? Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
-  const create = document.createElement.bind(document);
-  const size = { window, passes: 0 };
+  const size = { width, passes: 0 };
   const isOne = () => document.querySelector('.ob-choices').classList.contains('one');
-  const insideBar = () => size.window - (isOne() ? 0 : BAR);
-  Object.defineProperty(proto, 'clientWidth', {
-    configurable: true,
-    get() {
-      if (this.classList.contains('ob-tiles')) return insideBar();
-      if (this.style.overflowY !== 'scroll') return 0;
-      return rulerLies ? insideBar() : size.window - BAR;
+  const insideBar = () => size.width - (isOne() ? 0 : BAR);
+  const isTried = (el) => el?.style?.overflowWrap === 'normal';
+  const linesIn = (row) => (size.passes > 200 ? [''] : wrapped(row.textContent, parseFloat(row.style.width)));
+  const fakes = {
+    clientWidth: {
+      get() {
+        if (this.classList.contains('ob-tiles')) return insideBar();
+        if (this.style.overflowY !== 'scroll') return 0;
+        size.passes++;
+        return rulerLies ? insideBar() : size.width - BAR;
+      },
     },
-  });
-  document.createElement = (tag, ...rest) => {
-    if (tag !== 'canvas') return create(tag, ...rest);
-    size.passes++;
-    const perLetter = size.passes > 200 ? 0 : 10;
-    return { getContext: () => ({ measureText: (text) => ({ width: text.length * perLetter }) }) };
+    offsetHeight: {
+      get() {
+        return isTried(this) ? linesIn(this).length * parseFloat(this.style.lineHeight) : 0;
+      },
+    },
+    getBoundingClientRect: {
+      value() {
+        const row = this.parentElement;
+        return { width: isTried(row) ? Math.max(...linesIn(row).map((x) => x.length * LETTER)) : 0 };
+      },
+    },
   };
-  t.after(() => had && Object.defineProperty(proto, 'clientWidth', had));
+  for (const [name, fake] of Object.entries(fakes)) Object.defineProperty(proto, name, { configurable: true, ...fake });
+  globalThis.innerWidth = width;
+  t.after(() => delete globalThis.innerWidth);
   const Tiles = () => {
-    const [box, one] = H.useOneColumn([{ of: 'strong', lines: 1, rows: [['Residences']] }]);
-    return html`<div ref=${box} class=${`ob-choices ${one ? 'one' : ''}`}><div class="ob-tiles" style="column-gap:10px"><button class="ob-tile"><strong>Residences</strong></button></div></div>`;
+    const [box, one] = H.useOneColumn([{ of: 'strong', lines, rows: names.map((x) => [x]) }]);
+    return html`<div ref=${box} class=${`ob-choices ${one ? 'one' : ''}`}><div class="ob-tiles" style="column-gap:10px"><button class="ob-tile"><strong>${names[0]}</strong></button></div></div>`;
   };
   render(null, document.getElementById('root'));
   render(html`<${Tiles} />`, document.getElementById('root'));
@@ -281,7 +290,7 @@ async function tiles(t, { window, rulerLies = false }) {
     passes: () => size.passes,
     isOne,
     resize: async (to) => {
-      size.window = to;
+      size.width = globalThis.innerWidth = to;
       dispatchEvent(new Event('resize'));
       await drawn();
     },
@@ -289,7 +298,7 @@ async function tiles(t, { window, rulerLies = false }) {
 }
 
 test('one or two columns does not hang on the scroll bar that the choice itself brings', async (t) => {
-  const s = await tiles(t, { window: 220 });
+  const s = await tiles(t, { width: 220 });
   assert.ok(s.passes() > 0 && s.passes() < 10, `measured ${s.passes()} times`);
   assert.equal(s.isOne(), true);
   await s.resize(225);
@@ -300,7 +309,29 @@ test('one or two columns does not hang on the scroll bar that the choice itself 
 });
 
 test('the columns settle on one even when every width measured depends on the choice', async (t) => {
-  const s = await tiles(t, { window: 220, rulerLies: true });
+  const s = await tiles(t, { width: 220, rulerLies: true });
   assert.ok(s.passes() < 60, `measured ${s.passes()} times`);
   assert.equal(s.isOne(), true);
+});
+
+test('a window dragged back and forth all day still gets two columns where they fit', async (t) => {
+  const s = await tiles(t, { width: 400 });
+  for (let i = 0; i < 30; i++) {
+    await s.resize(200);
+    assert.equal(s.isOne(), true, `drag ${i}`);
+    await s.resize(400);
+    assert.equal(s.isOne(), false, `drag ${i}`);
+  }
+});
+
+test('Chinese wraps between its characters, and an English word or a number stays whole', async (t) => {
+  for (const [names, lines, one] of [
+    [['校外，或我自己选车站', '全部 15 个宿舍和学院'], 3, false],
+    [['校外，或我自己选车站'], 1, true],
+    [['校外 Residences'], 3, true],
+    [['校外 PGP 宿舍 1234567'], 3, false],
+  ]) {
+    const s = await tiles(t, { width: 220, names, lines });
+    assert.equal(s.isOne(), one, `${names} in ${lines} lines`);
+  }
 });
