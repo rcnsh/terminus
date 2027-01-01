@@ -263,7 +263,7 @@ test('the Map tab pressed again while the map is still loading: the map still op
   const pen = new Proxy({}, { get: () => () => ({}) });
   Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
   location.hash = '#map';
-  await pass(90);
+  await pass(120);
   for (let i = 0; i < 50 && !document.getElementById('map'); i++) await drawn();
   assert.ok(document.getElementById('map'), 'the Map tab is drawn');
   assert.equal(globalThis.fakeMap, null, 'its map is not built yet');

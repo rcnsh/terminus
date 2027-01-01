@@ -310,6 +310,9 @@ button.bt-row:focus-visible { outline-offset: -2px; }
 body.on-map { overflow: hidden; }
 body.on-map > .nav, body.on-map #tab-now { display: none; }
 .map-tab { position: fixed; inset: 0 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom)) var(--rail-w); background: var(--bg); }
+.map-tab.coming { visibility: hidden; }
+.map-wait { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; }
+.map-wait:has(~ .hint, ~ .map :is(canvas, .hint)) { display: none; }
 .map { width: 100%; height: 100%; }
 .map-top {
   position: absolute;

@@ -451,7 +451,7 @@ for (const [name, reach, button, saves] of [
     assert.ok(s.$('.onboard').classList.contains('starting'));
     await pass(2_750);
     assert.equal(waitLine(s), '');
-    await pass(100);
+    await pass(120);
     assert.equal(waitLine(s), 'Still starting…');
     await pass(17_000);
     assert.equal(s.heading(), step);

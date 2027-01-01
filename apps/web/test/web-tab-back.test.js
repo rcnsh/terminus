@@ -1,77 +1,122 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NINE, drawn, openApp, setNow } from './_app.mjs';
+import { registerHooks } from 'node:module';
+import { $, drawn, moves, openApp } from './_app.mjs';
 import { pass } from './_clock.mjs';
 
-test.beforeEach(() => setNow(NINE));
+const MAP_STAND_IN = `export const firstDraw = new Promise((done) => (globalThis.mapDraws = done));
+export const home = () => {};
+export const MapTab = () => 'the map';`;
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (!spec.startsWith('/app/map.js')) return next(spec, ctx);
+    const copy = /copy=(\d+)/.exec(ctx.parentURL ?? '')?.[1];
+    return { url: `data:text/javascript,${encodeURIComponent(`${MAP_STAND_IN}//${copy}`)}`, shortCircuit: true };
+  },
+});
 
-const FADE_OUT_MS = 90;
-const to = (tab) => void (location.hash = `#${tab}`);
-const shown = () => [...document.querySelectorAll('main')].filter((x) => !x.hidden).map((x) => x.id);
-const watchFades = () => {
-  const fades = [];
-  Element.prototype.animate = function (_, { duration }) {
-    const fade = { of: this.id, duration, isCancelled: false };
-    fades.push(fade);
-    let stop;
-    const finished = new Promise((done, cancelled) => {
-      stop = cancelled;
-      setTimeout(done, duration);
-    });
-    finished.catch(() => {});
-    return {
-      finished,
-      cancel() {
-        fade.isCancelled = true;
-        stop(new DOMException('The fade was cancelled', 'AbortError'));
-      },
-    };
-  };
-  return fades;
+const views = () => [...document.querySelectorAll('main')].filter((x) => !x.hidden && !x.classList.contains('coming'));
+const shown = () => views().map((x) => x.id);
+const tappable = () =>
+  views()
+    .filter((x) => !x.inert)
+    .map((x) => x.id);
+const lit = () => $('.tabbar a[aria-current="page"]').dataset.tab;
+const to = (tab) => {
+  location.hash = `#${tab}`;
+  dispatchEvent(new Event('hashchange'));
 };
 const onTab = () => ['map', 'settings', 'buses', 'nearby'].find((n) => document.body.classList.contains(`on-${n}`)) ?? 'now';
-
-test('back to the tab being left, before it has faded: the screen stays on it, as the address says', async () => {
-  await openApp({ hash: '#now' });
+const open = async (hash = '#now') => {
+  const app = await openApp({ hash });
   await drawn();
-  const fades = watchFades();
+  return app;
+};
+
+test('the tab being left stays on screen, out of use, until the next one takes its place', async () => {
+  await open();
+  moves.length = 0;
+  to('settings');
+  await drawn();
+  assert.deepEqual([shown(), tappable(), lit()], [['tab-now'], [], 'settings']);
+  await pass(119);
+  assert.deepEqual(shown(), ['tab-now']);
+  await pass(1);
+  assert.deepEqual([shown(), tappable(), onTab()], [['tab-settings'], ['tab-settings'], 'settings']);
+  assert.deepEqual(
+    moves.filter((x) => x.el.matches('main')),
+    [],
+    'no tab fades',
+  );
+});
+
+test('back to the tab being left, before it has gone: the screen stays on it, as the address says', async () => {
+  const app = await open();
+  const before = app.asked.length;
   to('nearby');
   await pass(40);
   to('now');
   await drawn();
-  assert.deepEqual(
-    fades.map((x) => [x.of, x.duration, x.isCancelled]),
-    [['tab-now', FADE_OUT_MS, true]],
-    'the fade stops at once',
-  );
+  assert.deepEqual([shown(), tappable(), lit()], [['tab-now'], ['tab-now'], 'now']);
   await pass(300);
   assert.equal(location.hash, '#now');
   assert.deepEqual(shown(), ['tab-now']);
   assert.equal(onTab(), 'now');
   assert.match(document.title, /^Now · /);
-  assert.equal(fades.length, 1, 'nothing fades in');
+  assert.equal(app.asked.length, before, 'neither tab asks for anything');
 });
 
-test('away, on to a third tab and back inside one fade: every fade stops at once and the screen stays where it began', async () => {
-  await openApp({ hash: '#now' });
+test('tabs tapped faster than they open: only the last one opens, and the screen is never empty', async () => {
+  const app = await open();
+  const seen = [];
+  for (const tab of ['buses', 'map', 'settings', 'now', 'map', 'buses', 'settings']) {
+    to(tab);
+    for (let ms = 0; ms < 80; ms += 20) {
+      await pass(20);
+      seen.push(shown().join());
+    }
+  }
+  assert.deepEqual([...new Set(seen)], ['tab-now']);
+  assert.equal(app.nearby().length, 0);
+  await pass(120);
+  assert.deepEqual([shown(), tappable(), lit()], [['tab-settings'], ['tab-settings'], 'settings']);
+});
+
+test('the first time, the map takes the place of the last tab once it has drawn', async () => {
+  await open();
+  to('map');
+  await pass(120);
   await drawn();
-  const fades = watchFades();
-  to('nearby');
-  await pass(30);
-  to('buses');
-  await pass(30);
+  assert.deepEqual([shown(), tappable(), lit(), onTab()], [['tab-now'], [], 'map', 'now']);
+  assert.equal($('#tab-map').hidden, false, 'the map has its size');
+  globalThis.mapDraws();
+  await drawn();
+  assert.deepEqual([shown(), tappable(), onTab()], [['tab-map'], ['tab-map'], 'map']);
+
   to('now');
-  await drawn();
-  assert.deepEqual(
-    fades.map((x) => [x.of, x.isCancelled]),
-    [
-      ['tab-now', true],
-      ['tab-now', true],
-    ],
-  );
-  await pass(300);
-  assert.equal(location.hash, '#now');
+  await pass(120);
+  to('map');
+  await pass(120);
+  assert.deepEqual(shown(), ['tab-map'], 'a map already drawn comes at once');
+});
+
+test('a map that is slow to draw is shown loading', async () => {
+  await open();
+  to('map');
+  await pass(719);
   assert.deepEqual(shown(), ['tab-now']);
-  assert.equal(onTab(), 'now');
-  assert.equal(fades.length, 2, 'nothing fades in');
+  await pass(1);
+  assert.deepEqual([shown(), tappable()], [['tab-map'], ['tab-map']]);
+});
+
+test('another tab tapped while the map gets ready: the map never comes', async () => {
+  await open();
+  to('map');
+  await pass(200);
+  to('now');
+  await pass(120);
+  assert.deepEqual([shown(), tappable(), lit()], [['tab-now'], ['tab-now'], 'now']);
+  globalThis.mapDraws();
+  await pass(700);
+  assert.deepEqual([shown(), onTab()], [['tab-now'], 'now']);
 });

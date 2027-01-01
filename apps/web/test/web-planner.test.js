@@ -195,7 +195,7 @@ test('another account starts with no destination, start or deadline from the one
   const late = app.next().at(-1);
   me.accountTag = 'tag-b';
   await app.hear({ kind: 'account' });
-  await pass(100);
+  await pass(120);
   await drawn();
   assert.deepEqual([$('.where-box'), query()], [null, {}]);
   await late.answer(answerOf('Of the first account'));
@@ -210,7 +210,7 @@ test('a start chosen before To goes when the account changes', async () => {
   await pick('From', 'Dorm');
   me.accountTag = 'tag-b';
   await app.hear({ kind: 'account' });
-  await pass(100);
+  await pass(120);
   await drawn();
   assert.equal($('.where-box'), null);
 });

@@ -23,6 +23,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -109,6 +110,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -119,6 +121,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -129,6 +132,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -451,6 +455,8 @@ internal fun MapScreen(
     }
     LaunchedEffect(Unit) { lifecycle.every(20_000) { map.locate() } }
     BackHandler(enabled = ui.sheet != null && LocalTabCurrent.current) { map.back() }
+    val drawn = LocalTabDrawn.current
+    LaunchedEffect(ui.failed) { if (ui.failed) drawn() }
     MapLayout(
         ui,
         dark,
@@ -850,6 +856,7 @@ private fun CampusMapView(
 
     MapDrawn(state)
     BusesDrawn(state, ui.buses)
+    val picture = pictureWhileDrawing(state, ui, cover)
 
     val latest by rememberUpdatedState(ui)
     var framed by rememberSaveable { mutableStateOf(false) }
@@ -918,6 +925,7 @@ private fun CampusMapView(
                 }
             },
         overlay = {
+            picture?.let { Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
             val covered = with(density) { PaddingValues(start = cover.beside.toDp(), bottom = cover.inset.toDp()) }
             BoxWithConstraints(
                 Modifier.fillMaxSize()
@@ -986,6 +994,44 @@ private fun MapDrawn(state: MapState) {
                 }
             }
     }
+}
+
+@Composable
+private fun pictureWhileDrawing(state: MapState, ui: MapUi, cover: MapCover): ImageBitmap? {
+    val view = LocalView.current
+    val current = LocalTabCurrent.current
+    val pictures = LocalMapPicture.current
+    val drawn = LocalTabDrawn.current
+    val look = ui.look(LocalWindowInfo.current.containerSize)
+    val latest by rememberUpdatedState(look)
+    val picture = remember(state, pictures) { pictures.of(look) }
+    val pictured = remember(state) { look }
+    var whole by remember(state) { mutableStateOf(false) }
+    var live by remember(state) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (picture != null) drawn()
+        launch {
+            state.events
+                .takeWhile { !live }
+                .filterIsInstance<MapEvent.FrameRendered>()
+                .mapNotNull { it.stats }
+                .collect {
+                    whole =
+                        state.style.loadState == StyleLoadState.Ready &&
+                            it.drawCallCount > BACKGROUND_DRAWS &&
+                            it.mode == RenderStats.Mode.Full
+                }
+        }
+        snapshotFlow { whole && cover.started && cover.moving == 0 }.first { it }
+        repeat(2) { withFrameNanos {} }
+        live = true
+        drawn()
+    }
+    LaunchedEffect(live, current) {
+        if (!live) return@LaunchedEffect
+        if (current) pictures.drop() else pictures.keep(latest, view.mapSurface())
+    }
+    return picture.takeIf { !live && look?.fits(pictured) == true }
 }
 
 private const val BUSES_LAYER = "buses"

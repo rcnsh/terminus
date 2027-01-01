@@ -153,6 +153,9 @@ const shown = store(new Map());
 let ml = null;
 let map = null;
 let visible = false;
+
+let onFirstDraw;
+export const firstDraw = new Promise((done) => (onFirstDraw = done));
 let busTimer = null;
 let watchId = null;
 let mePoint = null;
@@ -357,6 +360,7 @@ function hide() {
 function linesDrawn() {
   if (visible && !(map.getSource('routes') && map.isSourceLoaded('routes'))) return;
   map.off('render', linesDrawn);
+  if (visible) onFirstDraw();
   endTiming('map_first_frame');
 }
 
@@ -1547,6 +1551,7 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
       })
       .catch((err) => {
         dropTiming('map_first_frame');
+        onFirstDraw();
         setState(err.message === 'signed out' ? 'idle' : 'failed');
       });
   }, [on]);

@@ -202,6 +202,7 @@ const searching = store(false);
 const NO_ENDS = { from: null, arriveBy: null };
 const draft = store(NO_ENDS);
 const tab = store(null);
+const picked = store(null);
 const nearby = store({ loading: true });
 const nearbyUpdated = store('');
 const nearbyFinding = store(false);
@@ -898,7 +899,7 @@ function Choosing() {
 
 const views = {};
 let switches = 0;
-let leaving = null;
+let onScreen = null;
 const scrolled = {};
 
 function markTab(next) {
@@ -924,48 +925,56 @@ const askMe = () =>
 
 const tabInAddress = () => tabOf(location.hash);
 
-function fadeIn(node) {
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  node.style.transformOrigin = `50% ${window.innerHeight / 2 - node.getBoundingClientRect().top}px`;
-  const frames = reduce
-    ? [{ opacity: 0 }, { opacity: 1 }]
-    : [
-        { opacity: 0, transform: 'scale(0.92)' },
-        { opacity: 1, transform: 'none' },
-      ];
-  node.animate(frames, { duration: reduce ? 150 : 210, easing: 'cubic-bezier(0, 0, 0.2, 1)' });
+const PASSING_MS = 120;
+const MAP_WAIT_MS = 600;
+const after = (ms) => new Promise((done) => setTimeout(done, ms));
+
+function showView(next) {
+  for (const n of TABS) {
+    views[n].hidden = n !== next;
+    views[n].inert = false;
+  }
+  views.map.classList.remove('coming');
+  if (onScreen === next) return;
+  if (onScreen !== null) scrolled[onScreen] = window.scrollY;
+  onScreen = next;
+  markTab(next);
+  window.scrollTo(0, scrolled[next] ?? 0);
 }
-const fadeOut = (node) =>
-  node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+
+async function mapDraws() {
+  await loadTab(mapModule, '/app/map.js');
+  await mapModule.get()?.firstDraw;
+}
 
 async function showTab(event) {
   const at = event?.timeStamp ?? performance.now();
   const next = tabInAddress();
-  const from = tab.get();
-  if (next === from) {
-    switches++;
-    leaving?.cancel();
-    return;
-  }
+  if (next === picked.get()) return;
   const mine = ++switches;
+  const replaces = onScreen !== null && document.visibilityState === 'visible';
+  picked.set(next);
   if (next === 'map') preloadMap();
-  const animate = from !== null && document.visibilityState === 'visible';
-  if (from !== null) scrolled[from] = window.scrollY;
-  if (animate) {
-    leaving?.cancel();
-    const out = fadeOut(views[from]);
-    leaving = out;
-    await out.finished.catch(() => {});
-    if (mine !== switches) return out.cancel();
-    for (const n of TABS) views[n].hidden = n !== next;
-    out.cancel();
+  if (replaces) {
+    views[onScreen].inert = next !== onScreen;
+    await after(PASSING_MS);
+    if (mine !== switches) return;
   }
-  for (const n of TABS) views[n].hidden = n !== next;
+  const from = tab.get();
+  const waitsForMap = replaces && next === 'map' && onScreen !== 'map';
+  if (waitsForMap) {
+    views.map.classList.add('coming');
+    views.map.hidden = false;
+  } else showView(next);
+  if (next !== from) openTab(next, from, at);
+  if (!waitsForMap) return;
+  await Promise.race([mapDraws(), after(MAP_WAIT_MS)]);
+  if (mine === switches) showView('map');
+}
+
+function openTab(next, from, at) {
   tab.set(next);
   timeTab(next, from, at);
-  markTab(next);
-  window.scrollTo(0, scrolled[next] ?? 0);
-  if (animate) fadeIn(views[next]);
   if (next === 'map') {
     loadTab(mapModule, '/app/map.js');
   } else if (next === 'buses') {
@@ -986,13 +995,18 @@ function stopTabs() {
   switches++;
   nearbyAsked++;
   tab.set(null);
+  picked.set(null);
 }
 
-const importing = new Set();
+const importing = new Map();
 
-async function loadTab(mod, path) {
-  if ((mod.get() && !mod.get().failed) || importing.has(path)) return;
-  importing.add(path);
+function loadTab(mod, path) {
+  if (mod.get() && !mod.get().failed) return;
+  if (!importing.has(path)) importing.set(path, importTab(mod, path));
+  return importing.get(path);
+}
+
+async function importTab(mod, path) {
   mod.set(null);
   try {
     const found = await importAgain(path);
@@ -1783,7 +1797,7 @@ function mapAgain(e) {
 }
 
 function TabBar() {
-  const now = useStore(tab) ?? tabInAddress();
+  const now = useStore(picked) ?? tabInAddress();
   return html`
     <nav class="tabbar" aria-label=${t('Tabs')}>
       ${TABBAR.map(
@@ -1867,7 +1881,7 @@ function App() {
       ${split ? html`<${NowSide} />` : html`<${Today} />`}
     </main>
     <main id="tab-buses" class="wrap buses-tab" hidden=${first !== 'buses'} ref=${keep('buses')}><h1 class="sr-only">${t('Buses')}</h1><${BusesArea} /></main>
-    <main id="tab-map" class="map-tab" hidden=${first !== 'map'} ref=${keep('map')}><h1 class="sr-only">${t('Map')}</h1><${MapArea} /></main>
+    <main id="tab-map" class="map-tab" hidden=${first !== 'map'} ref=${keep('map')}><h1 class="sr-only">${t('Map')}</h1><p class="map-wait hint" role="status">${t('Loading…')}</p><${MapArea} /></main>
     <main id="tab-settings" class="wrap settings-tab" hidden=${first !== 'settings'} ref=${keep('settings')}><${SettingsArea} /></main>
     <${PullToRefresh} enabled=${pullable} refresh=${pullTab} />
     ${!rail && html`<${TabBar} />`}

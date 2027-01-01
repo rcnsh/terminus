@@ -1,0 +1,138 @@
+package sh.rcn.terminus.ui
+
+import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MapPictureTest {
+    private val window = IntSize(1080, 2424)
+    private val ui = MapUi(style = "light-en", selected = "D2", aim = MapAim.Line("D2", 1))
+    private val look = ui.look(window)
+    private val picture = MapPicture<String>().apply { keep(look, "D2 in view") }
+
+    @Test
+    fun theSameMapComesBackAsItWasLeft() {
+        assertEquals("D2 in view", picture.of(ui.copy().look(window)))
+    }
+
+    @Test
+    fun aPictureOfAnythingElseIsNotShown() {
+        val others =
+            listOf(
+                ui.copy(selected = "A1"),
+                ui.copy(selected = null),
+                ui.copy(sheet = MapSheet.Stop("UTOWN")),
+                ui.copy(aim = MapAim.Campus(2)),
+                ui.copy(style = "dark-en"),
+                ui.copy(style = "light-zh"),
+                ui.copy(me = 1.29 to 103.77),
+                ui.copy(style = null),
+            )
+        for (other in others) assertNull(other.toString(), picture.of(other.look(window)))
+        assertNull("after a rotation", picture.of(ui.look(IntSize(2424, 1080))))
+    }
+
+    @Test
+    fun onceShownThePictureStaysUntilTheMapDrawsUnlessTheThemeLanguageOrWindowChanges() {
+        for (next in
+            listOf(ui.copy(selected = null, aim = MapAim.Campus(2)), ui.copy(selected = "A1"), ui.copy(me = 1.29 to 103.77))) assertTrue(
+            next.toString(),
+            next.look(window)!!.fits(look),
+        )
+        for (next in listOf("dark-en", "light-zh")) assertFalse(next, ui.copy(style = next).look(window)!!.fits(look))
+        assertFalse(ui.look(IntSize(2424, 1080))!!.fits(look))
+    }
+
+    @Test
+    fun aPictureThatCouldNotBeTakenLeavesNoOldOne() {
+        picture.keep(ui.copy(selected = "A1").look(window), null)
+        assertFalse(picture.held)
+        assertNull(picture.of(look))
+    }
+
+    private class NoApplier : AbstractApplier<Any>(Any()) {
+        override fun insertTopDown(index: Int, instance: Any) {}
+
+        override fun insertBottomUp(index: Int, instance: Any) {}
+
+        override fun remove(index: Int, count: Int) {}
+
+        override fun move(from: Int, to: Int, count: Int) {}
+
+        override fun onClear() {}
+    }
+
+    private fun afterLeavingTheMap(then: (MutableState<Triple<Int, Boolean, String>>, LifecycleRegistry) -> Unit): String? = runBlocking {
+        val clock = BroadcastFrameClock()
+        val recomposer = Recomposer(coroutineContext + clock)
+        val running = launch(clock, CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        lateinit var life: LifecycleRegistry
+        val phone =
+            object : LifecycleOwner {
+                override val lifecycle
+                    get() = life
+            }
+        life = LifecycleRegistry.createUnsafe(phone).apply { currentState = Lifecycle.State.RESUMED }
+        val at = mutableStateOf(Triple(1, false, "en"))
+        lateinit var kept: MapPicture<String>
+        val composition = Composition(NoApplier(), recomposer)
+        composition.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides phone) {
+                kept = keptMapPicture(at.value.first, at.value.second, at.value.third)
+            }
+        }
+        suspend fun turn() =
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                repeat(5) { yield() }
+                clock.sendFrame(it * 16_000_000L)
+                repeat(5) { yield() }
+            }
+        turn()
+        kept.keep(look, "D2 in view")
+        turn()
+        then(at, life)
+        turn()
+        val left = kept.of(look)
+        composition.dispose()
+        recomposer.cancel()
+        running.cancelAndJoin()
+        left
+    }
+
+    @Test
+    fun thePictureGoesWithTheAccountTheThemeTheLanguageOrTheApp() {
+        assertEquals("nothing changed", "D2 in view", afterLeavingTheMap { _, _ -> })
+        assertNull("another account", afterLeavingTheMap { at, _ -> at.value = Triple(2, false, "en") })
+        assertNull("dark", afterLeavingTheMap { at, _ -> at.value = Triple(1, true, "en") })
+        assertNull("Chinese", afterLeavingTheMap { at, _ -> at.value = Triple(1, false, "zh") })
+        assertNull("the app left", afterLeavingTheMap { _, life -> life.currentState = Lifecycle.State.CREATED })
+    }
+
+    @Test
+    fun aDroppedPictureIsGone() {
+        picture.drop()
+        assertFalse(picture.held)
+        assertNull(picture.of(look))
+    }
+}
