@@ -272,6 +272,7 @@ final class WatchModel {
     func reopened() {
         if paired && TokenStore.read() == nil { syncSignedOut() }
         if paired { plan = WidgetStore.plan()?.0 ?? plan }
+        if view == .plan, WidgetStore.error == nil { error = nil }
         if lang != Lang.pref { lang = Lang.pref }
     }
 

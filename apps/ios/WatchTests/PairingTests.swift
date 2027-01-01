@@ -377,6 +377,22 @@ private enum PairServer {
         }
     }
 
+    @Test func anErrorGoesWhenTheWatchFaceHasSinceKeptANewerCard() async throws {
+        try await signedInWatch { model in
+            defer { Kept.forget() }
+            PairServer.hold(next)
+            let plan = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(next)
+            await plan.value
+            #expect(model.error == L("Offline"))
+            model.reopened()
+            #expect(model.error == L("Offline"))
+            try show("riding", on: model)
+            #expect(model.error == nil)
+        }
+    }
+
     @Test func aFinishedDayIsGoneTheNextDay() async throws {
         try await signedInWatch { model in
             let (a, now) = try golden("rest")

@@ -189,7 +189,10 @@ internal data class MiniText(val time: Float, val words: Float, val heads: List<
             if (title == null || label == null || name == null) {
                 val stop = listOf(Line(title(v), SMALL_SP, canCut = true))
                 return if (notes.isEmpty()) listOf(listOf(stop))
-                else notes.map { listOf(stop, noted(null, it)) } + notes.map { listOf(noted(null, it)) }
+                else
+                    notes.map { listOf(stop, noted(null, it)) } +
+                        notes.map { listOf(noted(name, it)) } +
+                        notes.map { listOf(noted(null, it)) }
             }
             val stop = listOf(Line(name, SMALL_SP, canCut = true))
             if (notes.isEmpty()) return listOf(listOf(small(title)), listOf(small(label), stop))
@@ -216,7 +219,7 @@ internal data class MiniText(val time: Float, val words: Float, val heads: List<
             val (form, words) = if (notes.isEmpty()) room.fit(forms, KEEP_STOP, fits) else room.fitNoted(forms, KEEP_STOP, fits)
             val (head, next) = form
             val clock = room.wide(shortClock(ctx, now), SMALL_SP * words, true) + CLOCK_GAP_DP
-            val clockHolds = notes.isEmpty() && room.holdsRow(head[0], words, across - clock)
+            val clockHolds = !v.old(now) && room.holdsRow(head[0], words, across - clock)
             return MiniText(minOf(words, widest), words, head.map { row -> row.map { it.at(words) } }, clockHolds, under(next, words))
         }
     }
@@ -267,8 +270,9 @@ internal data class NotedHead(val top: Line?, val under: List<Line>) {
     private fun at(scale: Float) = NotedHead(top?.at(scale), under.map { it.at(scale) })
 }
 
-internal fun labelledNote(room: TextRoom, label: String?, notes: List<Line>, width: Float): List<Line> {
-    val (row, scale) = room.fit(notes.map { noted(label, it) }, SMALLEST_HEAD) { row, k -> room.holdsRow(row, k, width) }
+internal fun labelledNote(room: TextRoom, names: List<String>, label: String?, notes: List<Line>, width: Float): List<Line> {
+    val forms = notes.flatMap { note -> names.map { noted(it, note) } } + notes.map { noted(label, it) }
+    val (row, scale) = room.fit(forms) { row, k -> room.holdsRow(row, k, width) }
     return row.map { it.at(scale) }
 }
 

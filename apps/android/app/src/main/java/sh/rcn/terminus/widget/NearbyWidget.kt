@@ -132,6 +132,9 @@ internal object NearbyShared {
             if (number > newestKept && store.saveNearby(json, System.currentTimeMillis(), sentWith = token) != null) newestKept = number
         }
 
+    private fun failed(store: Store, error: String, number: Long) =
+        synchronized(this) { if (number > newestKept) store.nearbyError = error }
+
     suspend fun wanted(ctx: Context): Boolean {
         val mgr = GlanceAppWidgetManager(ctx)
         if (mgr.getGlanceIds(NearbyWidget::class.java).isNotEmpty()) return true
@@ -186,7 +189,7 @@ internal object NearbyShared {
                 } catch (e: Exception) {
                     L.s(R.string.offline)
                 }
-            if (tapped) store.nearbyError = error
+            if (tapped && error != null) failed(store, error, number)
         } finally {
             withContext(NonCancellable) {
                 if (store.nearbyError == UPDATING) store.nearbyError = null

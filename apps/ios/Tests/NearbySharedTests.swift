@@ -175,4 +175,72 @@ private let token = "nearby-token"
         NearbyShared.forget()
         XCTAssertFalse(NearbyShared.placed)
     }
+
+    private let slot = "places.medium"
+
+    private func offline(_ isOffline: Bool) { FakeServer.fail(nearby, isOffline ? .notConnectedToInternet : nil) }
+
+    private func theAppKeepsABoard() throws {
+        TripSync.nearbyFetched(Data(try golden("nearby-list").utf8), token: token, placed: true, asked: Date())
+    }
+
+    func testAWarningOnACombinedWidgetGoesOnceTheAppKeepsANewerBoard() async throws {
+        defer { offline(false) }
+        await WidgetStore.choose(.nearby, slot: slot)
+        offline(true)
+        await WidgetStore.fetch(slot: slot, tapped: true)
+        WidgetStore.swap(from: "UTOWN", to: "UTOWN-OPP", slot: slot)
+        XCTAssertEqual(WidgetStore.slot(slot).error, L("Offline"), "the board it failed to replace is still shown")
+        try theAppKeepsABoard()
+        XCTAssertNil(WidgetStore.slot(slot).error)
+        await WidgetStore.choose(.nearby, slot: "places.large")
+        XCTAssertNil(WidgetStore.slot("places.large").error, "nor does another widget repeat it")
+    }
+
+    func testARefreshThatFailsAfterTheAppKeptABoardWarnsOfNothing() async throws {
+        defer { offline(false) }
+        await WidgetStore.choose(.nearby, slot: slot)
+        FakeServer.hold(nearby)
+        let combined = Task { await WidgetStore.fetch(slot: slot, tapped: true) }
+        let own = Task { await NearbyShared.refresh(tapped: true) }
+        await FakeServer.until("the widgets have asked") { FakeServer.waiting(nearby) > 0 }
+        try theAppKeepsABoard()
+        offline(true)
+        FakeServer.release(nearby)
+        await combined.value
+        _ = await own.value
+        XCTAssertNil(WidgetStore.slot(slot).error)
+        XCTAssertNil(NearbyShared.error)
+    }
+
+    func testTheOtherWidgetsRedrawWhenAWarningComesOrGoes() async {
+        defer { offline(false) }
+        await WidgetStore.choose(.nearby, slot: slot)
+        let kinds = Mutex<[String]>([])
+        let real = WidgetReload.reload
+        WidgetReload.reload = { kind in kinds.withLock { $0.append(kind) } }
+        defer { WidgetReload.reload = real }
+        func redrawn() -> [String] {
+            kinds.withLock {
+                defer { $0 = [] }
+                return $0
+            }
+        }
+        let all = ["nearby", "next", "places"]
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(redrawn(), [], "nothing was wrong")
+        offline(true)
+        await NearbyShared.refresh(tapped: true)
+        XCTAssertEqual(redrawn(), all)
+        offline(false)
+        await WidgetStore.fetch(slot: slot, tapped: true)
+        XCTAssertNil(NearbyShared.error)
+        XCTAssertEqual(redrawn(), all)
+        offline(true)
+        await WidgetStore.fetch(slot: slot, tapped: true)
+        XCTAssertEqual(redrawn(), [], "only that widget shows it")
+        offline(false)
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertEqual(redrawn(), all)
+    }
 }

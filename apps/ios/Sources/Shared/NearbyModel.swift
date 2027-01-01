@@ -114,6 +114,23 @@ struct NearbyModel {
 
     var originTitle: String? { origin.label.flatMap { from in first.map { "\(from) · \($0.stop.name)" } } }
 
+    var nextBuses: [String] {
+        guard let stop = first?.stop else { return [] }
+        return originTitle.map { [$0] } ?? [stop.longName ?? stop.name, stop.name].map { L("Next buses · %@", $0) } + [stop.name]
+    }
+
+    typealias Noted = (head: String?, note: String)
+
+    func noted(_ heads: [String], orJust from: String?) -> [Noted] { noted(heads, notes) + notes.map { (from, $0) } }
+
+    var notedBuses: [Noted] {
+        let short = L("Couldn't load")
+        let isLong = error.map { $0 == warning && $0.count > short.count } ?? false
+        return noted(nextBuses, notes + (isLong ? [short] : [])) + notes.map { (origin.label, $0) }
+    }
+
+    private func noted(_ heads: [String], _ notes: [String]) -> [Noted] { notes.flatMap { note in heads.map { ($0, note) } } }
+
     func walk(_ stop: NearbyStop) -> String? {
         guard origin == .here, let s = stop.walkS else { return nil }
         return s < 60 ? L("here") : L("%@ min walk", "\((s + 30) / 60)")

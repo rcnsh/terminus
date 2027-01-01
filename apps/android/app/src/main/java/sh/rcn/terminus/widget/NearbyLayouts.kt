@@ -793,14 +793,18 @@ internal fun NearbyPair(v: NearbyView, w: Float, inks: Inks, now: Long, rows: In
     val old = v.old(now)
     val notes = headNotes(ctx, v, buses, old)
     if (notes.isEmpty()) {
-        val head = homeTitle(v) ?: L.s(R.string.nearby_next_buses, first.longName ?: first.name)
+        val head = homeTitle(v) ?: nextBuses(first)[0]
         Small(head, inks.muted, 11.sp, bold = true, modifier = GlanceModifier.padding(top = 6.dp))
     } else {
-        val row = labelledNote(textRoom(), v.home?.label, notes, w)
+        val names = homeTitle(v)?.let(::listOf) ?: nextBuses(first)
+        val row = labelledNote(textRoom(), names, v.home?.label, notes, w)
         Row(GlanceModifier.padding(top = 6.dp)) { row.forEach { Words(it, inks) } }
     }
     TileGrid(buses, 2, inks, old, NEARBY_PAIR_DP.dp)
 }
+
+private fun nextBuses(stop: NearbyStop): List<String> =
+    listOf(stop.longName ?: stop.name, stop.name).map { L.s(R.string.nearby_next_buses, it) } + stop.name
 
 internal const val NEARBY_PAIR_DP = 106f
 internal const val NEARBY_PAIR_HEAD_DP = 22f

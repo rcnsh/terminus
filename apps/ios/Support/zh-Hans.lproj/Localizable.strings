@@ -26,6 +26,7 @@
 "Bus in %@" = "巴士 %@后开出";
 "Compare buses" = "比较班次";
 "Couldn't add it. Try again." = "无法添加，请再试一次。";
+"Couldn't load" = "无法加载";
 "Couldn't put it back. Try again." = "无法恢复，请再试一次。";
 "Couldn't reach terminus. Check your connection and try again." = "无法连接 terminus。请检查网络后再试。";
 "Couldn't reach terminus. Try again in a moment." = "无法连接 terminus。请稍后再试。";

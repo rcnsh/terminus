@@ -12,9 +12,11 @@ import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.parseInstant
+import sh.rcn.terminus.ui.Phase
 import sh.rcn.terminus.widget.BarText
 import sh.rcn.terminus.widget.Line
 import sh.rcn.terminus.widget.MiniText
+import sh.rcn.terminus.widget.NearbyPair
 import sh.rcn.terminus.widget.NearbyView
 import sh.rcn.terminus.widget.NotedHead
 import sh.rcn.terminus.widget.NotedRow
@@ -22,6 +24,7 @@ import sh.rcn.terminus.widget.StopBus
 import sh.rcn.terminus.widget.TextRoom
 import sh.rcn.terminus.widget.Tone
 import sh.rcn.terminus.widget.UPDATING
+import sh.rcn.terminus.widget.WidgetLook
 import sh.rcn.terminus.widget.headNotes
 import sh.rcn.terminus.widget.homeWithoutBuses
 import sh.rcn.terminus.widget.labelledNote
@@ -292,6 +295,27 @@ class NearbyWidgetMatrixTest {
     }
 
     @Test
+    fun aShortSmallWidgetAwayFromHomeNamesTheStopBesideTheWarning() {
+        fun mini(w: Float, h: Float, error: String?): MiniText {
+            val v = view(zh = false, home = false, withBuses.getValue("two live"), if (error == null) now - 200_000 else now, error)
+            return MiniText.of(phone, room(1f), w, h, v, v.buses(now).first(), now)
+        }
+        assertEquals("PGP Foyer · Offline", mini(160f, 60f, "Offline").heads.words())
+        assertEquals("PGP Foyer · Times may be old", mini(200f, 60f, null).heads.words())
+        assertEquals("PGP Foyer · Offline", mini(160f, 70f, "Offline").heads.words())
+        assertEquals("Next University Hall", mini(160f, 70f, "Offline").under?.text)
+        assertEquals("Prince George's Park Foyer\nOffline", mini(160f, 102f, "Offline").heads.words())
+    }
+
+    @Test
+    fun aSmallWidgetKeepsTheClockBesideAFailedRefreshButNotBesideOldTimes() {
+        for (home in listOf(false, true)) for ((why, asked) in warned) {
+            val v = view(zh = false, home, withBuses.getValue("two live"), asked.first, asked.second)
+            assertEquals(why, !v.old(now), MiniText.of(phone, room(1f), 200f, 102f, v, v.buses(now).first(), now).clock)
+        }
+    }
+
+    @Test
     fun aHeaderKeepsTheLabelBesideAWarning() = eachNoted { size, w, room, label, notes ->
         for (buttons in listOf(32f, 66f)) {
             val at = "$buttons of buttons, $size"
@@ -321,10 +345,28 @@ class NearbyWidgetMatrixTest {
     @Test
     fun theCombinedWidgetKeepsTheLabelBesideAWarning() = eachNoted { at, w, room, label, notes ->
         if (w < 220f) return@eachNoted
-        val line = labelledNote(room, label, notes, w - 32f)
-        assertEquals(at, "$label · ", line[0].text)
+        val line = labelledNote(room, listOf("$label · ${names[1]}"), label, notes, w - 32f)
+        assertTrue(at, line[0].text == "$label · " || line[0].text == "$label · ${names[1]} · ")
         assertTrue(at, notes.any { it.text == line[1].text })
         assertTrue(at, room.holds(line[0].text + line[1].text, line[1].sp, w - 32f))
+    }
+
+    @Test
+    fun theCombinedWidgetGivesUpTheWarningsTimeThenTheStop() {
+        val buses = withBuses.getValue("two live")
+        fun head(w: Float, home: Boolean): String {
+            val v = view(zh = false, home, buses, now - 200_000)
+            return drawnWords(phone, 1f) { NearbyPair(v, w, WidgetLook(Phase.entries.first(), dark = false).ground, now) }
+                .take(2)
+                .joinToString("")
+        }
+        assertEquals("Next buses · Prince George's Park Foyer · Times may be old · 11:46", head(500f, home = false))
+        assertEquals("PGP Foyer · Times may be old · 11:46", head(220f, home = false))
+        assertEquals("PGP Foyer · Times may be old", head(155f, home = false))
+        assertEquals("Times may be old", head(100f, home = false).removeSuffix("D2"))
+        assertEquals("Near home · PGP Foyer · Times may be old · 11:46", head(300f, home = true))
+        assertEquals("Near home · PGP Foyer · Times may be old", head(220f, home = true))
+        assertEquals("Near home · Times may be old", head(150f, home = true))
     }
 
     @Test

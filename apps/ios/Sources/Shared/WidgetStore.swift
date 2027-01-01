@@ -162,6 +162,7 @@ enum WidgetStore {
             didSet { if error != WidgetFace.updating { refreshFailed = error != nil } }
         }
         var refreshFailed: Bool?
+        var boardAt: Date?
         var swap: WidgetSwap.Swap?
 
         var chosen: WidgetMode { WidgetMode.of(id: mode, label: label) }
@@ -184,12 +185,16 @@ enum WidgetStore {
     private static func file(_ slot: String) -> URL { Shared.folder.appendingPathComponent("widget-\(slot).json") }
 
     static func slot(_ id: String) -> Slot {
-        guard Kept.isMine, let data = try? Data(contentsOf: file(id)) else { return Slot() }
-        return (try? JSONDecoder().decode(Slot.self, from: data)) ?? Slot()
+        guard Kept.isMine, let data = try? Data(contentsOf: file(id)), var s = try? JSONDecoder().decode(Slot.self, from: data)
+        else { return Slot() }
+        if s.chosen == .nearby, s.boardAt != NearbyShared.fetchedAt { s.error = nil }
+        return s
     }
 
     static func save(_ s: Slot, _ id: String) {
         Kept.claim()
+        var s = s
+        s.boardAt = NearbyShared.fetchedAt
         try? FileManager.default.createDirectory(at: Shared.folder, withIntermediateDirectories: true)
         try? JSONEncoder().encode(s).write(to: file(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }

@@ -104,6 +104,26 @@ class NearbyOriginTest {
     }
 
     @Test
+    fun aTapThatFailsAfterANewerBoardWasKeptWarnsOfNothing() {
+        val p = RealPhone()
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun refreshes(tapped: Boolean): FakeConn {
+            val before = boards()
+            service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = tapped) }
+            Net.settle()
+            return boards().single { it !in before }
+        }
+        val tap = refreshes(tapped = true)
+        refreshes(tapped = false).gets(here)
+        tap.gets("""{"error":"Something went wrong."}""", status = 500)
+        assertNull(Store(p.app).nearbyError)
+        refreshes(tapped = true).gets("""{"error":"Something went wrong."}""", status = 500)
+        assertEquals("Something went wrong.", Store(p.app).nearbyError)
+        service.cancel()
+        close(p.vm)
+    }
+
+    @Test
     fun aWidgetWithNoHomeSaysWhatIsWrongWithTheLocation() {
         val p = RealPhone()
         val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)

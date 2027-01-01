@@ -35,6 +35,11 @@ enum WidgetReload {
         for kind in ["next", "places"] { reload(kind) }
     }
 
+    static func redrawNearby() {
+        reload("nearby")
+        redrawPlans()
+    }
+
     static func forgetRedraw() { redrawAt = nil }
 
     static func isRedraw(of widget: String, now: Date = Date()) -> Bool {

@@ -415,17 +415,16 @@ struct BoardLayout: View {
                         .frame(height: 40)
                     }
                     let other = first.flatMap { WidgetSwap.offer(all, v.swap, now: v.now, onScreen: [$0.stop.code]) }
+                    let from = v.origin.label ?? L("Nearby")
+                    let withWalk = [from, first.flatMap(v.walk)].compactMap { $0 }.joined(separator: " · ")
+                    let checking = v.error == WidgetFace.updating && v.problem != nil
                     HStack(spacing: 6) {
-                        if first != nil, !v.notes.isEmpty {
-                            LabelledNotes(v: v, from: v.origin.label ?? L("Nearby"), inks: sky, size: 12)
+                        if first != nil, !v.notes.isEmpty, !checking {
+                            LabelledNotes(v: v, tries: v.noted(v.old ? [] : [withWalk], orJust: from), from: from, inks: sky, size: 12)
                         } else {
-                            small(
-                                [v.origin.label ?? L("Nearby"), first.flatMap(v.walk)].compactMap { $0 }.joined(separator: " · "),
-                                sky.muted, 12,
-                                bold: true
-                            )
-                            .minimumScaleFactor(v.origin.label == nil ? 1 : 0.7)
-                            .standInHidden()
+                            small(withWalk, sky.muted, 12, bold: true)
+                                .minimumScaleFactor(v.origin.label == nil ? 1 : 0.7)
+                                .standInHidden()
                         }
                         Spacer(minLength: 0)
                         if let other, let slot = s.slot, let nearest = all.first, !v.standIn {
@@ -446,9 +445,7 @@ struct BoardLayout: View {
                 .padding(.top, 8)
                 .frame(height: skyH, alignment: .topLeading)
                 if first != nil {
-                    if v.error == WidgetFace.updating {
-                        small(L("Updating…"), ground.muted).padding(.top, 8)
-                    } else if let problem = v.problem {
+                    if let problem = v.problem {
                         small(problem, ground.muted).padding(.top, 8)
                     } else {
                         let shown = Array(buses.prefix(rows))

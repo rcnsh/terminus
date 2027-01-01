@@ -106,8 +106,18 @@ enum NearbyShared {
         guard let token = TokenStore.read() else { return nil }
         if tapped { error = WidgetFace.updating }
         let problem = await ask(token)?.value
-        if tapped, TokenStore.read() == token { error = problem }
+        if tapped, TokenStore.read() == token { say(problem) }
         return problem
+    }
+
+    private static func say(_ problem: String?) {
+        guard error != problem else { return }
+        error = problem
+        WidgetReload.redrawNearby()
+    }
+
+    private static var isWarned: Bool {
+        error != nil || WidgetStore.slots.map(WidgetStore.slot).contains { $0.chosen == .nearby && WidgetFace.isFailure($0.error) }
     }
 
     private static func isPlace(_ loc: (lat: Double, lon: Double, acc: Double?)?) -> Bool {
@@ -118,6 +128,7 @@ enum NearbyShared {
         let id: UUID
         let token: String
         let placed: Bool
+        let board: Date?
         let task: Task<String?, Never>
         var failedAt: Date?
     }
@@ -130,19 +141,22 @@ enum NearbyShared {
         return asking.withLock { now in
             if let now, now.token == token, now.placed == placed {
                 guard let failed = now.failedAt else { return now.task }
-                if unlessRecent, Date().timeIntervalSince(failed) < refetch { return now.task }
+                if unlessRecent, now.board == fetchedAt, Date().timeIntervalSince(failed) < refetch { return now.task }
             }
             if unlessRecent, recent() { return nil }
             let id = UUID()
+            let board = fetchedAt
             let task = Task {
-                let problem = await fetch(token, from: loc) { asking.withLock { $0?.id } == id }
+                let failure = await fetch(token, from: loc) { asking.withLock { $0?.id } == id }
+                let problem = fetchedAt == board ? failure : nil
+                if TokenStore.read() == token, error == WidgetFace.updating { say(problem) }
                 asking.withLock {
                     guard $0?.id == id else { return }
                     if problem == nil { $0 = nil } else { $0?.failedAt = Date() }
                 }
                 return problem
             }
-            now = Asking(id: id, token: token, placed: placed, task: task)
+            now = Asking(id: id, token: token, placed: placed, board: board, task: task)
             return task
         }
     }
@@ -155,7 +169,10 @@ enum NearbyShared {
         let asked = Date()
         do {
             let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc, stopped: true)
-            if isNewest() { keep(data, sentWith: token, placed: isPlace(loc), fromLastPlace: fromLastPlace, asked: asked) }
+            let warned = isWarned
+            if isNewest(), keep(data, sentWith: token, placed: isPlace(loc), fromLastPlace: fromLastPlace, asked: asked), warned {
+                WidgetReload.redrawNearby()
+            }
         } catch let e as ApiError where e.status == 401 {
             WidgetStore.refused(token)
             return signedOutHere
@@ -168,7 +185,6 @@ enum NearbyShared {
         } catch {
             problem = L("Offline")
         }
-        if TokenStore.read() == token, error == WidgetFace.updating { error = problem }
         return problem
     }
 

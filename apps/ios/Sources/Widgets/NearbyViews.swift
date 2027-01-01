@@ -104,6 +104,15 @@ private struct NearbySky: View {
                                     headline(v.shortTitle, sky) { PlaceWords(v: v, inks: sky, now: false, place: from).fixedSize() }
                                     headline(v.shortTitle, sky) { small(from, sky.muted, 12).fixedSize() }
                                 }
+                            } else if let note = v.notes.first, let short = v.notes.last {
+                                let ink = noteInk(v, sky)
+                                ViewThatFits(in: .horizontal) {
+                                    headline(v.title, sky) { small(note, ink, 12).fixedSize() }
+                                    headline(v.shortTitle, sky) { small(note, ink, 12).fixedSize() }
+                                    headline(v.title, sky) { small(short, ink, 12).fixedSize() }
+                                    headline(v.shortTitle, sky) { small(short, ink, 12).fixedSize() }
+                                    headline(v.shortTitle, sky) { TwoLines(text: short, ink: ink) }
+                                }
                             } else {
                                 headline(v.title, sky) { HeadWords(v: v, inks: sky, walk: false).standInHidden() }
                             }
@@ -255,17 +264,16 @@ struct LabelledNote: View {
 
 struct LabelledNotes: View {
     let v: NearbyModel
+    let tries: [NearbyModel.Noted]
     let from: String?
     let inks: Inks
     let size: CGFloat
 
     var body: some View {
-        let line = { (note: String?, size: CGFloat) in
-            LabelledNote(from: from, note: note ?? "", ink: noteInk(v, inks), inks: inks, size: size, bold: true)
-        }
         ViewThatFits(in: .horizontal) {
-            line(v.notes.first, size)
-            line(v.notes.last, size)
+            ForEach(Array(tries.enumerated()), id: \.offset) {
+                LabelledNote(from: $1.head, note: $1.note, ink: noteInk(v, inks), inks: inks, size: size, bold: true)
+            }
             if let from {
                 VStack(alignment: .leading, spacing: 0) {
                     small(from, inks.muted, 10, bold: true)
@@ -680,14 +688,13 @@ struct NearbyPair: View {
 
     var body: some View {
         let buses = Array(v.buses.prefix(rows == 0 ? 3 : 2 * rows))
-        if let first = v.first, !buses.isEmpty {
+        if !buses.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Group {
                     if !v.notes.isEmpty {
-                        LabelledNotes(v: v, from: v.origin.label, inks: inks, size: 11)
+                        LabelledNotes(v: v, tries: v.notedBuses, from: v.origin.label, inks: inks, size: 11)
                     } else {
-                        small(
-                            v.originTitle ?? L("Next buses · %@", first.stop.longName ?? first.stop.name), inks.muted, 11, bold: true)
+                        small(v.nextBuses[0], inks.muted, 11, bold: true)
                     }
                 }
                 .frame(height: Self.head, alignment: .bottomLeading)
@@ -738,8 +745,8 @@ private struct NearbyRectangular: View {
         let buses = v.buses
         VStack(alignment: .leading, spacing: 0) {
             let warning = v.problem == nil ? v.warning : nil
-            let heads = [v.originTitle, warning].compactMap { $0 }
-            ForEach(heads.isEmpty ? [v.title] : heads, id: \.self) {
+            let heads = [v.originTitle ?? (warning == nil ? v.title : v.shortTitle), warning].compactMap { $0 }
+            ForEach(heads, id: \.self) {
                 Text(verbatim: $0).font(.system(size: heads.count > 1 ? 12 : 13, weight: .semibold))
                     .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
