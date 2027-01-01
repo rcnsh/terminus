@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { drawn, fakePlace, visit } from './_app.mjs';
 import { settle } from './_dom.mjs';
 import SETUP from '../../../fixtures/setup/profile.json' with { type: 'json' };
@@ -237,10 +238,10 @@ test('the keyboard goes to the residence when the stop chosen belongs to one', a
 const BAR = 15;
 const LETTER = 10;
 
-function wrapped(text, room) {
+function wrapped(text, room, letter) {
   const lines = [''];
   for (const [word] of text.matchAll(/[\u4e00-\u9fff][，。]?|[^\s\u4e00-\u9fff]+|\s+/g)) {
-    if ((lines.at(-1) + word.trim()).length * LETTER > room && lines.at(-1)) lines.push('');
+    if ((lines.at(-1) + word.trim()).length * letter > room && lines.at(-1)) lines.push('');
     lines[lines.length - 1] += lines.at(-1) ? word : word.trim();
   }
   return lines.map((x) => x.trim());
@@ -250,11 +251,11 @@ async function tiles(t, { width, rulerLies = false, names = ['Residences'], line
   const { H } = await open();
   const { html, render } = await visitAssets();
   const proto = HTMLElement.prototype;
-  const size = { width, passes: 0 };
+  const size = { width, passes: 0, letter: LETTER };
   const isOne = () => document.querySelector('.ob-choices').classList.contains('one');
   const insideBar = () => size.width - (isOne() ? 0 : BAR);
   const isTried = (el) => el?.style?.overflowWrap === 'normal';
-  const linesIn = (row) => (size.passes > 200 ? [''] : wrapped(row.textContent, parseFloat(row.style.width)));
+  const linesIn = (row) => (size.passes > 200 ? [''] : wrapped(row.textContent, parseFloat(row.style.width), size.letter));
   const fakes = {
     clientWidth: {
       get() {
@@ -272,7 +273,7 @@ async function tiles(t, { width, rulerLies = false, names = ['Residences'], line
     getBoundingClientRect: {
       value() {
         const row = this.parentElement;
-        return { width: isTried(row) ? Math.max(...linesIn(row).map((x) => x.length * LETTER)) : 0 };
+        return { width: isTried(row) ? Math.max(...linesIn(row).map((x) => x.length * size.letter)) : 0 };
       },
     },
   };
@@ -289,6 +290,8 @@ async function tiles(t, { width, rulerLies = false, names = ['Residences'], line
   return {
     passes: () => size.passes,
     isOne,
+    enlarge: () => (size.letter *= 2),
+    leave: () => render(null, document.getElementById('root')),
     resize: async (to) => {
       size.width = globalThis.innerWidth = to;
       dispatchEvent(new Event('resize'));
@@ -334,4 +337,70 @@ test('Chinese wraps between its characters, and an English word or a number stay
     const s = await tiles(t, { width: 220, names, lines });
     assert.equal(s.isOne(), one, `${names} in ${lines} lines`);
   }
+});
+
+async function watchedTiles(t) {
+  const was = globalThis.ResizeObserver;
+  const turns = new Set();
+  globalThis.ResizeObserver = class {
+    constructor(turn) {
+      this.turn = turn;
+    }
+    observe() {
+      turns.add(this.turn);
+    }
+    disconnect() {
+      turns.delete(this.turn);
+    }
+  };
+  t.after(() => (globalThis.ResizeObserver = was));
+  const s = await tiles(t, { width: 400 });
+  const frames = new Map();
+  let id = 0;
+  globalThis.requestAnimationFrame = (f) => (frames.set(++id, f), id);
+  globalThis.cancelAnimationFrame = (n) => frames.delete(n);
+  const posts = [];
+  globalThis.fetch = async (path, init) => void posts.push([path, JSON.parse(init.body).message]);
+  vm.runInThisContext(fs.readFileSync(new URL('../public/assets/errors.js', import.meta.url), 'utf8'));
+  return {
+    ...s,
+    posts,
+    resized: async () => {
+      const before = s.isOne();
+      for (const turn of turns) turn();
+      await settle();
+      if (s.isOne() === before) return;
+      const message = 'ResizeObserver loop completed with undelivered notifications.';
+      dispatchEvent(Object.assign(new Event('error'), { message, filename: location.href }));
+    },
+    frame: async () => {
+      const due = [...frames.values()];
+      frames.clear();
+      for (const f of due) f(0);
+      await settle();
+    },
+  };
+}
+
+test('a new text size changes the columns in the next frame, and no error is sent', async (t) => {
+  const s = await watchedTiles(t);
+  assert.equal(s.isOne(), false);
+  s.enlarge();
+  await s.resized();
+  await s.resized();
+  const before = s.passes();
+  await s.frame();
+  assert.deepEqual(s.posts, []);
+  assert.equal(s.isOne(), true);
+  assert.ok(s.passes() - before <= 2, 'two turns in one frame are measured together');
+});
+
+test('nothing is measured once the page has gone', async (t) => {
+  const s = await watchedTiles(t);
+  s.enlarge();
+  await s.resized();
+  s.leave();
+  const before = s.passes();
+  await s.frame();
+  assert.equal(s.passes(), before);
 });

@@ -34,7 +34,7 @@ struct NearestStopRow: View {
 
     var body: some View {
         HStack {
-            Button(L("Pick the stop nearest me")) { Task { await setup.pickNearestStop(campus) { await app.lastPlace() } } }
+            Button(L("Pick the stop nearest me")) { Task { await setup.pickNearestStop(campus) { await app.placeToPickAStop() } } }
                 .buttonStyle(.link)
             if let note = setup.nearestNote { Hint(note) }
         }

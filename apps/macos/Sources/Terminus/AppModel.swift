@@ -1155,11 +1155,11 @@ final class AppModel {
     func askLocation() { locator.ask() }
 
     func whereAmI() async -> CLLocation? {
-        let here = Here(await lastPlace())
+        let here = Here(await locator.current(maxAge: 120))
         return here.rough ? nil : here.fix
     }
 
-    func lastPlace() async -> CLLocation? { await locator.current(maxAge: 120, notRough: true) }
+    func placeToPickAStop() async -> CLLocation? { await locator.current(maxAge: 120, notRough: true) }
 
     var wantsSetup: Bool { paired && (needsSetup || plan?.card?.kind == "setup") }
 

@@ -1975,12 +1975,17 @@ export function useOneColumn(texts) {
   useEffect(() => {
     if (!box || !globalThis.ResizeObserver) return;
     const measure = () => latest.current();
-    const seen = new ResizeObserver(measure);
+    let frame = 0;
+    const seen = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
     seen.observe(box);
     addEventListener('resize', measure);
     document.fonts?.addEventListener?.('loadingdone', measure);
     return () => {
       seen.disconnect();
+      cancelAnimationFrame(frame);
       removeEventListener('resize', measure);
       document.fonts?.removeEventListener?.('loadingdone', measure);
     };
