@@ -350,6 +350,10 @@
                 ("golden-riding-zh", "zh/riding.json", "2026-08-27T01:47:00Z"),
                 ("golden-class", "class-bus.json", "2026-08-27T01:00:00Z"),
                 ("golden-class-room", "class-room.json", "2026-08-27T01:00:00Z"),
+                ("golden-walk", "after-last-bus.json", "2026-08-27T15:10:00Z"),
+                ("golden-walk-zh", "zh/after-last-bus.json", "2026-08-27T15:10:00Z"),
+                ("golden-walk-class", "class-walk.json", "2026-08-27T01:00:00Z"),
+                ("golden-walk-stop", "walk-no-position.json", "2026-08-27T16:20:00Z"),
             ]
             for (name, file, at) in cases {
                 guard
@@ -366,7 +370,7 @@
                     let a = try? JSONDecoder().decode(NextAnswer.self, from: data)
                 else { continue }
                 let view = Popover(model: showing(a, at: now), startShown: true).environment(\.fixedNow, now)
-                writeBoth(view, hosted: name.hasPrefix("golden-class"), to: dir, as: name)
+                writeBoth(view, hosted: name.hasPrefix("golden-class") || name.hasPrefix("golden-walk"), to: dir, as: name)
                 if name == "golden-class", let compare = a.card?.compare?.open(at: now) {
                     let rows = BusRows(compare: compare, now: now, busy: false) { _ in }.frame(width: 332).padding(14)
                     writeBoth(rows, hosted: true, to: dir, as: "golden-class-buses")

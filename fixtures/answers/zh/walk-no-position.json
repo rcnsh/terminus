@@ -1,0 +1,119 @@
+{
+  "label": "无巴士 · 步行 8 分钟",
+  "detail": "已停运 · 步行 8 分钟到 E3",
+  "alt": null,
+  "stop": {
+    "code": "UTOWN",
+    "name": "UTown",
+    "confidence": 0
+  },
+  "quality": "ended",
+  "asOf": "2026-08-27T16:20:00.000Z",
+  "arrivals": [],
+  "departsAt": null,
+  "arriveAt": "2026-08-27T16:25:56Z",
+  "foot": {
+    "s": 501,
+    "why": "今晚已停运"
+  },
+  "leave": null,
+  "steps": null,
+  "mode": "trip",
+  "dest": {
+    "to": "RAFFLES",
+    "label": "E3",
+    "why": "place"
+  },
+  "timing": null,
+  "places": [
+    {
+      "key": "_home",
+      "label": "家"
+    },
+    {
+      "key": "mrt",
+      "label": "KR MRT"
+    },
+    {
+      "key": "deck",
+      "label": "The Deck"
+    }
+  ],
+  "walkSpeedMs": 1.3,
+  "card": {
+    "kind": "trip",
+    "staleAt": "2026-08-27T16:35:00Z",
+    "crowd": null,
+    "quality": null,
+    "leaveBy": null,
+    "leaveVia": null,
+    "catch": null,
+    "arrive": null,
+    "catchLine": null,
+    "late": false,
+    "estimate": null,
+    "tripId": null,
+    "phase": "idle",
+    "phaseText": null,
+    "glance": "步行 8 分钟",
+    "line": "步行 8 分钟 · 今晚已停运",
+    "actions": [],
+    "warning": null,
+    "nextChangeAt": "2026-08-27T16:35:00Z",
+    "ride": null,
+    "gone": false,
+    "walkTo": null,
+    "onFoot": {
+      "headline": "步行 8 分钟",
+      "button": "查找 E3-06-12 附近的车站",
+      "stop": {
+        "code": "RAFFLES",
+        "name": "Raffles Hall",
+        "lat": 1.300946,
+        "lon": 103.772703
+      }
+    },
+    "notice": null,
+    "h12": false,
+    "journey": {
+      "leave": null,
+      "walk": "8 分钟",
+      "bus": null,
+      "boardAt": null,
+      "ride": null,
+      "off": null,
+      "to": "E3",
+      "toStop": "E3-06-12",
+      "arrive": "00:28",
+      "walkEnd": null,
+      "arriveStop": "00:28",
+      "slack": null,
+      "live": false,
+      "why": "今晚已停运",
+      "change": null,
+      "title": "去 E3",
+      "place": "E3",
+      "byText": null,
+      "walkText": "步行 8 分钟",
+      "rideText": null,
+      "walkEndText": null,
+      "arriveText": "00:28 到达",
+      "arriveWhere": "在 E3-06-12",
+      "backup": null,
+      "backupText": "今晚已停运",
+      "summary": "步行 8 分钟 · 今晚已停运"
+    },
+    "reasons": [
+      "times-off",
+      "walk-longer",
+      "wrong-class"
+    ],
+    "upcoming": null,
+    "step": null,
+    "compare": null,
+    "title": "步行 8 分钟",
+    "heading": "去 E3",
+    "remindAt": null
+  },
+  "searchFrom": "当前位置"
+}

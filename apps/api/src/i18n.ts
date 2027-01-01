@@ -93,6 +93,9 @@ const en = {
 
   noBuses: 'No buses running',
   walkLabel: ((t: string) => `Walk · ${t}`) as Fn<[string]>,
+  walkHeadline: ((t: string) => `Walk ${t}`) as Fn<[string]>,
+  walkDirections: ((place: string) => `Walking directions to ${place}`) as Fn<[string]>,
+  stopNear: ((place: string) => `Find a stop near ${place}`) as Fn<[string]>,
   noBusWalk: ((t: string) => `No bus · walk ${t}`) as Fn<[string]>,
   servicesEnded: 'Services ended for the night',
   noBusThere: 'No bus goes there from here',
@@ -408,6 +411,9 @@ const zh: Msgs = {
 
   noBuses: '没有巴士在运行',
   walkLabel: (t) => `步行 · ${t}`,
+  walkHeadline: (t) => zs`步行${t}`,
+  walkDirections: (place) => zs`到${place}的步行路线`,
+  stopNear: (place) => zs`查找${place}附近的车站`,
   noBusWalk: (t) => zs`无巴士 · 步行${t}`,
   servicesEnded: '今晚已停运',
   noBusThere: '这里没有巴士前往目的地',

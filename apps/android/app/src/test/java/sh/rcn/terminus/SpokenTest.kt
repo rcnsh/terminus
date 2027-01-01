@@ -97,12 +97,12 @@ class SpokenTest {
     @Test
     fun anAnswerWithNoBusTimeIsNotSpokenAsADeparture() {
         val said = { name: String -> Spoken.summary(true, golden(name), null, 0, withHead = false, clock = clock) }
-        assertTrue(said("heat-walk"), said("heat-walk").startsWith("Walk, 13 min. "))
-        assertTrue(said("after-last-bus"), said("after-last-bus").startsWith("No bus, walk 27 min. "))
+        assertTrue(said("heat-walk"), said("heat-walk").startsWith("Walk 13 min. "))
+        assertTrue(said("after-last-bus"), said("after-last-bus").startsWith("Walk 27 min. "))
         assertTrue(said("feed-down"), said("feed-down").startsWith("D2, no times. "))
         val walk = golden("class-walk")
         val old = Spoken.summary(true, walk, null, walk.card!!.staleAtMs!!, withHead = false, clock = clock)
-        assertTrue(old, old.startsWith("Walk, 3 min. "))
+        assertTrue(old, old.startsWith("Walk 3 min. "))
         val stale = golden("stale")
         val aged = Spoken.summary(true, stale, null, stale.card!!.staleAtMs!!, withHead = false, clock = clock)
         assertTrue(aged, aged.startsWith("A1, leaves about 09:06. "))

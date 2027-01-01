@@ -420,6 +420,11 @@ const CASES = {
   ],
 
   'after-last-bus': [{ home: { stops: ['PGP'] }, places }, `/api/me/next?${AT_UTOWN}`, { at: sgtAt(THU_DATE, '23:10'), feed: {} }],
+  'walk-no-position': [
+    { home: { stops: ['PGP'] }, places },
+    `/api/me/next?to=E3-06-12&${AT_UTOWN}`,
+    { at: sgtAt('2026-08-28', '00:20'), feed: {} },
+  ],
   'last-bus-warning': [
     { home: { stops: ['UTOWN'] }, places },
     `/api/me/next?${AT_PGP_STOP}`,
@@ -496,6 +501,7 @@ const SAYS = {
   'sgt-midnight': 'Friday 00:20 in Singapore is still Thursday in UTC: the 10:00 class is today, and no bus runs',
   'sgt-midnight-class': 'a 00:30 class a 15-minute walk away: late, and the card says when you get there',
   'after-last-bus': 'Thursday 23:10 at UTown, every service stopped: the walk home, said plainly',
+  'walk-no-position': 'Friday 00:20 at UTown for a room with no position: the walk, and a stop near it to look up',
   'last-bus-warning': 'Thursday 22:40 at PGP, home at UTown: the D2 home, warned that it stops at 23:00',
   'before-first-bus': 'Thursday 06:30 for an 08:00 class, feed empty: the first D2, and the wait does not make walking win',
   'feed-down': 'the feed unreachable and nothing cached: no time made up, every bus unknown, worded no live times',

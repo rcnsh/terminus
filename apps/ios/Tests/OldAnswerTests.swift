@@ -8,7 +8,7 @@ private func golden(_ name: String) throws -> (NextAnswer, Date) {
     return (a, try #require(a.asOf.flatMap(parseISODate)))
 }
 
-private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-walk", "zh/after-last-bus", "zh/feed-down"]
+private let noDeparture = ["feed-down", "zh/feed-down"]
 
 @Test(arguments: noDeparture) func anAnswerWithNoDepartureIsNotSpokenAsLeaving(name: String) throws {
     let (a, now) = try golden(name)

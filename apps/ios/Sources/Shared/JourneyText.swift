@@ -3,9 +3,11 @@ import SwiftUI
 enum JourneyText {
     static func leaveIn(_ a: NextAnswer, _ j: Journey, now: Date) -> String {
         if a.phase == "waiting" { return a.leaveHeadline(now: now) ?? L("Leave now") }
-        guard let time = leaveTime(a, j, now: now) else { return L("Leave now") }
+        guard let time = leaveTime(a, j, now: now) else { return leaveNow(a) }
         return L("Leave in %@", time)
     }
+
+    static func leaveNow(_ a: NextAnswer) -> String { a.card?.onFoot?.headline ?? L("Leave now") }
 
     static func leaveTime(_ a: NextAnswer, _ j: Journey, now: Date) -> String? {
         secondsToLeave(a, j, now: now).map { left in
@@ -22,7 +24,7 @@ enum JourneyText {
         if !a.leaveLate {
             if let time, let r = s.range(of: time) {
                 s[r].foregroundColor = inks.accent
-            } else if time == nil {
+            } else if time == nil, a.card?.onFoot?.headline == nil {
                 s.foregroundColor = inks.accent
             }
         }

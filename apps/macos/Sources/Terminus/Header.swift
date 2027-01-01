@@ -27,10 +27,12 @@ struct Header: View {
                     .skeletonSpoken()
                 } else {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(l.head)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        if !l.head.isEmpty {
+                            Text(l.head)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                         Text(l.big)
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                             .foregroundStyle(l.dimmed ? .secondary : .primary)
@@ -39,7 +41,9 @@ struct Header: View {
                         if let st = l.status { StatusLine(color: st.color, text: st.text, busy: l.finding) }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spokenTimes([l.head, l.big, l.status?.spoken].compactMap { $0 }.joined(separator: L(", "))))
+                    .accessibilityLabel(
+                        spokenTimes([l.head, l.big, l.status?.spoken].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: L(", ")))
+                    )
                     .accessibilityAddTraits([.isHeader, .updatesFrequently])
                 }
             }
@@ -123,6 +127,7 @@ struct Header: View {
         guard let a else {
             return model.searchError == nil ? L("Checking…") : model.target.trip.map { model.name(of: $0.to) } ?? L("Checking…")
         }
+        if old, a.card?.onFoot != nil { return a.words(old: true).title }
         if a.isClassPlan, let leave = old ? a.card?.leaveBy : a.leaveHeadline(now: now) { return leave }
         return a.card?.title ?? a.label
     }
@@ -153,6 +158,7 @@ struct Header: View {
         if a.mode == "rest" { return L("Off hours") }
         if a.isFree { return a.card?.choose == nil ? L("Today") : a.card?.heading ?? L("Today") }
         if !old, let p = a.card?.phaseText, let d = a.dest { return "\(p) · \(d.label)" }
+        if old, a.card?.onFoot != nil { return a.words(old: true).heading ?? "" }
         if let h = a.card?.heading { return h }
         return L("Next bus")
     }

@@ -95,12 +95,24 @@ object KeptCard {
 
     fun today(day: DayPlan?, now: Long): DayPlan? = day?.takeIf { it.date == OfflineDay.sgtDate(now) }
 
-    fun aged(answer: NextAnswer): NextAnswer =
-        answer.copy(
+    private fun walkIsAhead(answer: NextAnswer, now: Long): Boolean =
+        answer.card?.onFoot != null &&
+            !fromEarlierDay(answer, now) &&
+            (answer.classAtMs == null || now < answer.classAtMs + OfflineDay.CLASS_GRACE_MS)
+
+    fun aged(answer: NextAnswer, now: Long): NextAnswer {
+        val onFoot = answer.card?.onFoot
+        val to = answer.card?.heading?.takeIf { onFoot != null }
+        val walks = walkIsAhead(answer, now)
+        return answer.copy(
             detail = "",
             timingText = null,
             card =
                 answer.card?.copy(
+                    title = to ?: answer.card.title,
+                    heading = answer.card.heading.takeIf { to == null },
+                    onFoot = onFoot.takeIf { walks },
+                    walkTo = answer.card.walkTo.takeIf { onFoot == null || walks },
                     phaseText = null,
                     notice = null,
                     warning = null,
@@ -112,6 +124,7 @@ object KeptCard {
                     compare = null,
                 ),
         )
+    }
 
     fun dayExpected(kept: DayPlan?, now: Long): Boolean = kept == null || (today(kept, now) == null && kept.items.isNotEmpty())
 }

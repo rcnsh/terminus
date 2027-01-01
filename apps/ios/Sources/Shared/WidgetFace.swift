@@ -235,7 +235,7 @@ struct WidgetFace {
     private static func trip(_ a: NextAnswer, _ j: Journey, problem: String?, now: Date) -> WidgetFace {
         let bus = j.bus
         let live = a.saysLive(at: now)
-        let headline = a.leaveHeadline(now: now) ?? L("Leave now")
+        let headline = a.leaveHeadline(now: now) ?? JourneyText.leaveNow(a)
         let leg: WidgetLeg?
         if let bus {
             let there = [j.toStop.isEmpty ? nil : j.toStop, j.arriveStop].compactMap { $0 }.joined(separator: " ")

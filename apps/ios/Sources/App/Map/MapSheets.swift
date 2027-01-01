@@ -535,7 +535,7 @@ struct StopSheet: View {
         .buttonStyle(SheetButtonStyle(filled: true))
         .accessibilityIdentifier("map.sheet.go")
         IconCircle(symbol: "figure.walk", label: L("Walking directions")) {
-            if let u = URL(string: "https://maps.apple.com/?daddr=\(stop.lat),\(stop.lon)&dirflg=w") { openURL(u) }
+            if let u = WalkTo(name: stop.name, lat: stop.lat, lon: stop.lon).mapsURL { openURL(u) }
         }
         let saved = map.isFavourite(stop.code)
         let full = !saved && map.favouritesFull

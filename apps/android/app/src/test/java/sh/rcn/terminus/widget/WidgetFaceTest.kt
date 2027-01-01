@@ -270,4 +270,18 @@ class WidgetFaceTest {
         assertEquals(false, face(riding, error = "Offline").road.bus?.live)
         assertEquals(face(riding).headline, face(riding, error = "Offline").headline)
     }
+
+    @Test
+    fun aTripThatIsAllWalkingLeadsWithTheWalk() {
+        for ((strings, sub, words) in listOf(Triple("values", "", "Walk 27 min"), Triple("values-zh", "zh", "步行 27 分钟"))) {
+            TestStrings.install(strings)
+            val f = face(load("after-last-bus.json", sub))
+            assertEquals(words, f.headline)
+            assertEquals(load("after-last-bus.json", sub).card!!.journey!!.text.arrive, f.sub)
+            assertEquals(load("after-last-bus.json", sub).card!!.journey!!.text.backup, f.leg!!.text)
+        }
+        TestStrings.install()
+        val lesson = load("class-walk.json")
+        assertEquals("Leave now", face(lesson.copy(card = lesson.card!!.copy(staleAtMs = null)), now = lesson.leaveAtMs!!).headline)
+    }
 }

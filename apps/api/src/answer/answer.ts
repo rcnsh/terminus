@@ -150,6 +150,7 @@ export async function answerFor(
     nowMs,
   });
   const answer: Answer = built;
+  if (answer.foot && walk) answer.footTo = walk.to;
   const walking = answer.departsAt == null && answer.arriveAt != null;
   const leaveInput: LeaveInput = {
     options,
