@@ -107,7 +107,9 @@ private enum PairServer {
 
     private static func held(_ id: UUID) async throws -> Reply {
         for _ in 0..<10_000 {
-            if let reply = state.withLock({ $0.replies.removeValue(forKey: id) }) { return reply }
+            let (reply, isHeld) = state.withLock { s in (s.replies.removeValue(forKey: id), s.waiting.contains { $0.id == id }) }
+            if let reply { return reply }
+            guard isHeld else { break }
             try await Task.sleep(for: .milliseconds(10))
         }
         throw URLError(.timedOut)
