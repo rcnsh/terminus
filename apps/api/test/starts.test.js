@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { mergeFeeds } from '../src/answer/answer.ts';
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { boardAt, indexGraph } from '../src/answer/resolve.ts';
 import { startsOf } from '../src/answer/starts.ts';
@@ -9,10 +10,10 @@ import { withLang } from '../src/i18n.ts';
 const at = (date, time) => Date.parse(`${date}T${time}:00+08:00`);
 const WED = '2026-10-07';
 
-function shown(stop, nowMs, { graph = GRAPH, arrivals = [], available = true } = {}) {
-  const sa = { code: stop, arrivals, fetchedAt: nowMs, stale: false, available };
+function shown(stop, nowMs, { graph = GRAPH, arrivals = [], available = true, ...more } = {}) {
+  const sa = { code: stop, arrivals, fetchedAt: nowMs, stale: false, available, ...more };
   const board = boardAt(graph, indexGraph(graph), stop, sa, nowMs, { stopped: true });
-  const starts = startsOf(board, nowMs, available);
+  const starts = startsOf(board, nowMs, sa.available !== false);
   const wordsAt = (ms) => starts.words.findLast(({ from }) => Date.parse(from) <= ms);
   const listAt = (ms) => {
     const { title, days } = wordsAt(ms);
@@ -127,6 +128,51 @@ test('with the feed down nothing is said to have finished, and a running service
   assert.equal(listAt(evening).title, '3 services start later');
   const night = at(WED, '23:50');
   assert.deepEqual(shown('UTOWN', night, { available: false }).listAt(night).title, '5 services start later');
+});
+
+const feed = (sa) => ({ code: 'IT', arrivals: [], stale: false, ...sa });
+const shownAtIT = (nowMs, shuttle, pub) => {
+  const merged = mergeFeeds('IT', nowMs, shuttle && feed({ fetchedAt: nowMs, ...shuttle }), pub && feed({ fetchedAt: nowMs, ...pub }));
+  return shown('IT', nowMs, { graph: GRAPH_PUBLIC, ...merged });
+};
+const UP = { available: true };
+const DOWN = { available: false };
+
+test('with one feed down, services from it are not said to have finished, and the card says some live data is missing', () => {
+  const late = at(WED, '23:58');
+  const stoppedBy = (paid) => shownAtIT(late, UP, UP).board.filter((r) => !r.running && Boolean(r.paid) === paid).length;
+  assert.ok(stoppedBy(true) && stoppedBy(false), 'both feeds have a service outside its hours');
+  const said = (shuttle, pub) => {
+    const { starts, listAt } = shownAtIT(late, shuttle, pub);
+    return [listAt(late).title.replace(/^\d+ /, ''), starts.note];
+  };
+  assert.deepEqual(said(UP, UP), ['services finished for today', undefined]);
+  assert.deepEqual(said(DOWN, UP), ['services start later', 'No live data for some services']);
+  assert.deepEqual(said(null, UP), ['services start later', 'No live data for some services']);
+  assert.deepEqual(said(UP, DOWN), ['services start later', 'No live data for some services']);
+  assert.deepEqual(said(DOWN, DOWN), ['services start later', undefined]);
+});
+
+test('a title that only counts services from the feed that answered is unchanged by the other one', () => {
+  const noon = at(WED, '12:00');
+  const { board, starts, listAt } = shownAtIT(noon, DOWN, UP);
+  assert.ok(board.filter((r) => !r.running).every((r) => r.paid && r.quality === 'ended'));
+  assert.ok(board.some((r) => r.running && !r.paid && r.quality === 'unknown'));
+  assert.equal(listAt(noon).title, '3 services not running now');
+  assert.equal(starts.note, undefined);
+});
+
+test('a service whose times could not be read is not said to have finished', () => {
+  const now = at(WED, '23:30');
+  const { board, starts, listAt } = shown('UTOWN', now, { unread: ['D2'] });
+  assert.equal(listAt(now).title, '5 services start later');
+  assert.equal(starts.note, 'No live data for some services');
+  assert.deepEqual(
+    board.filter((r) => r.quality === 'unknown').map((r) => r.svc),
+    ['D2'],
+  );
+  const evening = at(WED, '20:00');
+  assert.equal(shown('UTOWN', evening, { unread: ['D2'] }).listAt(evening).title, '3 services finished for today');
 });
 
 test('two directions of one public service that stop at different times are told apart', () => {

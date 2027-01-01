@@ -461,7 +461,11 @@ export function components(): Record<string, unknown> {
             description:
               '`towards` in words: "to A, B" (Chinese "经 A，开往 B"), "to A" with one name (Chinese "开往 A"), or "Ends here" (Chinese "本站为终点站") at the end of the line. A client that sets the next stop in bold finds it as `towards[0]`.',
           },
-          quality: { $ref: '#/components/schemas/Quality' },
+          quality: {
+            allOf: [{ $ref: '#/components/schemas/Quality' }],
+            description:
+              'With `running: false`, `ended`, or `unknown` when there is no live data for the service, so its last bus may still be on the way.',
+          },
           ambiguousBerth: {
             type: 'boolean',
             description: 'True when the direction of this service at this stop could not be confirmed.',
@@ -582,6 +586,12 @@ export function components(): Record<string, unknown> {
         required: ['heading', 'words'],
         properties: {
           heading: { type: 'string', example: 'Service starts', description: 'The heading over the start times (Chinese "开始运营").' },
+          note: {
+            type: 'string',
+            example: 'No live data for some services',
+            description:
+              'Live data is missing for a service in the list, though not for the whole stop: its last bus may still be on the way. Show it with the list.',
+          },
           words: {
             type: 'array',
             minItems: 1,
@@ -596,7 +606,7 @@ export function components(): Record<string, unknown> {
                   type: 'string',
                   example: '3 services finished for today',
                   description:
-                    'How many services are not running and why, for the row that opens the list: finished for today, start later, not running today or not running now. When the live feed is down it never says they have finished. Empty once every service has started.',
+                    'How many services are not running and why, for the row that opens the list: finished for today, start later, not running today or not running now. It says they have finished only when live data was read for every one of them. Empty once every service has started.',
                 },
                 days: {
                   type: 'array',

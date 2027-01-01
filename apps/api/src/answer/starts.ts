@@ -19,6 +19,7 @@ export interface StartWords {
 
 export interface Starts {
   heading: string;
+  note?: string;
   words: StartWords[];
 }
 
@@ -30,18 +31,23 @@ function dayLabel(today: number, day: number): string {
   return day === today + DAY_MS ? startsTomorrow : dayNames[sgt(day).day];
 }
 
-function titleFor(reasons: StoppedReason[], n: number, isAvailable: boolean): string {
+function titleFor(reasons: StoppedReason[], n: number, isKnown: boolean): string {
   const all = (reason: StoppedReason) => reasons.every((r) => r === reason);
   const { servicesFinished, servicesStartLater, servicesNotToday, servicesNotNow } = m();
-  if (!isAvailable || all('notYet')) return servicesStartLater(n);
+  if (!isKnown || all('notYet')) return servicesStartLater(n);
   if (all('ended')) return servicesFinished(n);
   return all('noService') ? servicesNotToday(n) : servicesNotNow(n);
 }
 
-export function startsOf(board: BoardRow[], nowMs: number, isAvailable: boolean): Starts | null {
+export function startsOf(board: BoardRow[], nowMs: number, isStopAvailable: boolean): Starts | null {
   const stopped = board
     .filter((r) => !r.running)
-    .map((r) => ({ svc: r.svc, at: r.resumesAt ? Date.parse(r.resumesAt) : null, reason: r.stopped ?? 'ended' }));
+    .map((r) => ({
+      svc: r.svc,
+      at: r.resumesAt ? Date.parse(r.resumesAt) : null,
+      reason: r.stopped ?? 'ended',
+      isKnown: r.quality !== 'unknown',
+    }));
   if (!stopped.length) return null;
   const known = [...new Set(stopped.flatMap(({ at }) => at ?? []))].sort((a, b) => a - b);
   const last = known.at(-1) ?? nowMs;
@@ -63,9 +69,16 @@ export function startsOf(board: BoardRow[], nowMs: number, isAvailable: boolean)
       }));
       return {
         from: new Date(from).toISOString(),
-        title: left.length ? titleFor(reasons, new Set(left.map(({ svc }) => svc)).size, isAvailable) : '',
+        title: left.length
+          ? titleFor(
+              reasons,
+              new Set(left.map(({ svc }) => svc)).size,
+              left.every(({ isKnown }) => isKnown),
+            )
+          : '',
         days: left.some(({ at }) => at === null) ? [...days, { label: m().startsUnknown, until: null }] : days,
       };
     });
-  return { heading: m().serviceStarts, words };
+  const isPartlyDown = isStopAvailable && stopped.some(({ isKnown }) => !isKnown);
+  return { heading: m().serviceStarts, ...(isPartlyDown && { note: m().someNotLive }), words };
 }

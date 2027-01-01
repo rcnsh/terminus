@@ -241,6 +241,20 @@ const CASES = {
       },
     },
   ],
+  'nearby-evening-unread': [
+    { home: { stops: ['PGP'] } },
+    `/api/me/nearby?${AT_UTOWN}&stopped=1`,
+    {
+      at: sgtAt(THU_DATE, '20:00'),
+      feed: {
+        UTOWN: [
+          { name: 'D2', arrivalTime: '3', nextArrivalTime: '14' },
+          { name: 'D1', arrivalTime: '9', nextArrivalTime: '21' },
+          { name: 'R2', arrivalTime: 'unreadable', nextArrivalTime: '-' },
+        ],
+      },
+    },
+  ],
   'nearby-night': [{ home: { stops: ['PGP'] } }, `/api/me/nearby?${AT_UTOWN}&stopped=1`, { at: sgtAt(THU_DATE, '23:50'), feed: {} }],
   'nearby-night-down': [
     { home: { stops: ['PGP'] } },
@@ -523,6 +537,8 @@ const SAYS = {
   'walk-no-position': 'Friday 00:20 at UTown for a room with no position: the walk, and a stop near it to look up',
   'last-bus-warning': 'Thursday 22:40 at PGP, home at UTown: the D2 home, warned that it stops at 23:00',
   'nearby-evening': 'Thursday 20:00 at UTown: D1 and D2 run, and the other three are finished for today',
+  'nearby-evening-unread':
+    'the same with a time for R2 that cannot be read: no service is said to have finished, and live data is said to be missing',
   'nearby-night': 'Thursday 23:50 at UTown, every service stopped: each start time tomorrow, and today once it is midnight',
   'nearby-night-down': 'the same with the feed unreachable: the start times, without saying any service has finished',
   'before-first-bus': 'Thursday 06:30 for an 08:00 class, feed empty: the first D2, and the wait does not make walking win',

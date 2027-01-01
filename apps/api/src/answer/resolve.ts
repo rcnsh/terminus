@@ -539,7 +539,7 @@ export function boardAt(
       out.push({
         svc: svcName(svc),
         etaS: null,
-        quality: 'ended',
+        quality: available ? 'ended' : 'unknown',
         ambiguousBerth: false,
         ...(pub ? { paid: true as const } : {}),
         later: [],
