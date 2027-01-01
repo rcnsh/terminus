@@ -26,3 +26,11 @@ private final class Answers: URLProtocol {
         #expect(asked[1] is OnlyThisMac.Type)
     }
 }
+
+@Test func aBackgroundSessionIsGuardedToo() throws {
+    let config = URLSessionConfiguration.background(withIdentifier: "OnlyThisMacTests")
+    for session in [URLSession(configuration: config), URLSession(configuration: config, delegate: nil, delegateQueue: nil)] {
+        #expect(session.configuration.identifier == nil)
+        #expect(try #require(session.configuration.protocolClasses?.first) is OnlyThisMac.Type)
+    }
+}

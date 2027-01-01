@@ -6,7 +6,7 @@ static atomic_int refused;
 static NSArray<Class> *systemProtocols;
 
 static NSURLSessionConfiguration *guarded(NSURLSessionConfiguration *configuration) {
-    NSURLSessionConfiguration *copy = [configuration copy];
+    NSURLSessionConfiguration *copy = configuration.identifier ? NSURLSessionConfiguration.ephemeralSessionConfiguration : [configuration copy];
     NSMutableArray<Class> *classes = [copy.protocolClasses ?: @[] mutableCopy];
     [classes removeObject:OnlyThisMac.class];
     NSUInteger system = [classes indexOfObjectPassingTest:^BOOL(Class each, NSUInteger index, BOOL *stop) {
