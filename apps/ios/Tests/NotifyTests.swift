@@ -55,6 +55,18 @@ import XCTest
         XCTAssertFalse(model.isOn(.live))
     }
 
+    func testAllowingFromThePromptSaysNothingMore() async {
+        let model = await opened(status: .notDetermined)
+        Push.request = {
+            self.status = .authorized
+            await model.cameBack()
+            return true
+        }
+        await model.turn(.leave, true)
+        XCTAssertTrue(model.isOn(.leave))
+        XCTAssertFalse(model.justAllowed)
+    }
+
     func testARefusalWarnsAndOpensSettingsOnlyWhenAsked() async {
         let model = await opened(status: .notDetermined)
         answer = .denied

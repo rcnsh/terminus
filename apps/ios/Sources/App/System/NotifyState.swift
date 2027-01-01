@@ -52,7 +52,7 @@ enum NotifyAccess: Equatable {
     func cameBack() async {
         await Push.checkPermission()
         readPrefs()
-        if seen != .allowed, access(.leave) == .allowed { say() }
+        if seen == .blocked, access(.leave) == .allowed { say() }
         seen = access(.leave)
         for kind in sent where access(kind) == .allowed && !wants.contains(kind) { save(kind, true) }
         sent = []

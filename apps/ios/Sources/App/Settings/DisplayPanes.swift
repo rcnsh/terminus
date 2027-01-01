@@ -42,7 +42,7 @@ struct SettingsNotificationsPane: View {
                 Button {
                     if blocked { model.openSettings(kind) } else { Task { await model.turn(kind, true) } }
                 } label: {
-                    Text(action).font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+                    Text(action).font(.subheadline.weight(.semibold)).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .tint(.brand)
                 .accessibilityLabel("\(action), \(about)")
