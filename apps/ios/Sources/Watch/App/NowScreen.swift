@@ -11,8 +11,7 @@ struct NowScreen: View {
 
     private var locationNotice: String {
         guard model.view == .nearby else { return L("Use your location to find your nearest stop.") }
-        return model.nearbyFromHome
-            ? L("Showing stops near home. Use your location to see stops near you.") : L("Use your location to see stops near you.")
+        return L("Use your location to see stops near you.")
     }
 
     var body: some View {

@@ -92,7 +92,7 @@ import Testing
     #expect(r.stops.count == 2)
     #expect(r.stops[0].walkS == 96)
     #expect(r.stops[0].board.map(\.svc) == ["D2"])
-    #expect(r.stops[1].walkS == 0)
+    #expect(r.stops[1].walkS == nil)
     #expect(r.stops[1].board.isEmpty)
 }
 

@@ -19,6 +19,7 @@ private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here
     var held: CLLocation?
     var comes: CLLocation?
     var after: Duration
+    var isHeldBack = false
     private(set) var asked = 0
 
     init(held: CLLocation? = nil, comes: CLLocation? = nil, after: Duration = .milliseconds(50)) {
@@ -31,6 +32,7 @@ private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here
         asked += 1
         guard let comes else { return nil }
         try? await Task.sleep(for: after)
+        while isHeldBack { try? await Task.sleep(for: .milliseconds(10)) }
         return comes
     }
 }
@@ -606,6 +608,83 @@ extension TokenStoreTests {
         await until { app.nearby != nil }
         await until { !app.finding }
         #expect(FakeServer.latitudes("/api/me/nearby") == [nil, sent(0)])
+    }
+
+    @MainActor @Test func nearbyLeavesOutAFixThatOnlyGrewOldButSendsACoarseOne() async {
+        for (held, sends) in [(place(age: 300), nil), (place(accuracy: 900), sent(0))] as [(CLLocation, String?)] {
+            let app = await launched(from: Locator(standIn: FakePlace(held: held), longestS: 0.3, nearbyS: 0.1))
+            await until { app.plan != nil && !app.finding }
+            #expect(FakeServer.latitudes("/api/me/next").first == sent(0), "Now asks as before")
+            app.popoverOpen = true
+            app.selectNearby()
+            await until { app.nearby != nil }
+            #expect(FakeServer.latitudes("/api/me/nearby") == [sends])
+            quit(app)
+        }
+    }
+
+    @MainActor @Test func aFirstCoarseFixThatComesLateIsSentByTheNextRefresh() async {
+        let fake = FakePlace()
+        fake.status = .denied
+        let app = await launched(from: Locator(standIn: fake, longestS: 10, nearbyS: 0.1))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil && !app.finding }
+        fake.status = .authorizedAlways
+        fake.comes = place(accuracy: 900)
+        fake.isHeldBack = true
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil }
+        fake.isHeldBack = false
+        await until { !app.finding }
+        #expect(FakeServer.latitudes("/api/me/nearby") == [nil], "not asked again for it")
+        fake.comes = nil
+        await app.refresh(waiting: false)
+        #expect(FakeServer.latitudes("/api/me/nearby") == [nil, sent(0)])
+    }
+
+    @MainActor @Test func theHomeLabelStaysUntilTheStopsForThePlaceArrive() async throws {
+        let goldens = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../fixtures/answers").standardized
+        let golden = { (name: String) in try String(contentsOf: goldens.appendingPathComponent(name), encoding: .utf8) }
+        let fake = FakePlace()
+        fake.status = .denied
+        let app = await launched(from: Locator(standIn: fake, longestS: 10, nearbyS: 10))
+        defer { quit(app) }
+        FakeServer.answer("/api/me/nearby", from: nil, with: try golden("nearby-home.json"))
+        FakeServer.answer("/api/me/nearby", from: sent(0), with: try golden("nearby-list.json"))
+        await until { app.plan != nil && app.day != nil && !app.finding }
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil && !app.finding }
+        #expect(app.nearHome?.text == "Near home · PGP")
+        #expect(app.nearHome?.spoken == "Near home, PGP. Location unavailable")
+        #expect(app.nearby?.map(\.walkS) == [nil, nil])
+        let title = { Header(model: app).lines(nil, resting: false, offline: nil, now: Date()).big }
+        #expect(title() == "Departures near home")
+        fake.status = .authorizedAlways
+        fake.comes = place()
+        FakeServer.hold("/api/me/nearby")
+        let asked = FakeServer.latitudes("/api/me/nearby").count
+        Task { await app.refresh() }
+        await until { FakeServer.latitudes("/api/me/nearby").count > asked }
+        #expect(FakeServer.latitudes("/api/me/nearby").last == sent(0))
+        #expect(app.nearHome != nil, "a fix alone does not clear the label")
+        FakeServer.release("/api/me/nearby")
+        await until { app.nearHome == nil }
+        #expect(app.nearby?.map(\.walkS) == [235, 300])
+        #expect(title() == "Departures near you")
+    }
+
+    @MainActor @Test func liveStopsWithoutAnOriginClaimNoWalk() async {
+        let app = await launched(from: Locator(standIn: FakePlace(), longestS: 0.5, nearbyS: 0.1))
+        defer { quit(app) }
+        FakeServer.answer(
+            "/api/me/nearby", from: nil, with: #"{"stops":[{"stop":{"code":"PGP","name":"PGP"},"walkS":235,"available":true,"board":[]}]}"#)
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil && !app.finding }
+        #expect(app.nearHome == nil)
+        #expect(app.nearby?.map(\.walkS) == [nil])
     }
 
     @MainActor @Test func nearbyWithAFixInTimeAsksOnce() async {

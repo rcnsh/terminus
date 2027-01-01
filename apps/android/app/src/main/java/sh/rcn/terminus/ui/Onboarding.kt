@@ -786,6 +786,7 @@ private fun PermissionsStep(
     val ctx = LocalContext.current
     val mainState by main.state.collectAsStateWithLifecycle()
     val location = rememberLocationAsk {}
+    val roughly = location.allowed && !location.precise
     var exact by remember { mutableStateOf(LeaveAlerts.canBeExact(ctx)) }
     val needsExact = rememberSaveable { !exact }
     LifecycleResumeEffect(Unit) {
@@ -823,8 +824,16 @@ private fun PermissionsStep(
                 RowDivider()
                 PermissionRow(
                     title = stringResource(R.string.location_title),
-                    hint = stringResource(R.string.location_text),
-                    done = location.allowed,
+                    hint =
+                        stringResource(
+                            when {
+                                !roughly -> R.string.location_text
+                                state.profile?.homeStops.isNullOrEmpty() -> R.string.location_approximate_no_home
+                                else -> R.string.location_approximate_text
+                            }
+                        ),
+                    done = location.precise,
+                    partly = stringResource(R.string.location_approximate).takeIf { roughly },
                     ask = stringResource(if (location.blocked) R.string.open_settings else R.string.continue_),
                 ) {
                     if (location.blocked) location.openSettings() else location.ask()
@@ -836,7 +845,7 @@ private fun PermissionsStep(
 }
 
 @Composable
-private fun PermissionRow(title: String, done: Boolean, ask: String, hint: String? = null, onAsk: () -> Unit) {
+private fun PermissionRow(title: String, done: Boolean, ask: String, hint: String? = null, partly: String? = null, onAsk: () -> Unit) {
     val turned = risesOn(done, SetupMotion.Inside.on.ends(), rises = done)
     val press = remember { MutableInteractionSource() }
     FieldRow(title, Modifier.heightIn(min = 68.dp), sub = hint) {
@@ -850,6 +859,13 @@ private fun PermissionRow(title: String, done: Boolean, ask: String, hint: Strin
                     Modifier.rises(turned, SetupMotion.Inside.on, from = SetupMotion.Inside.ON_FROM).semantics {
                         liveRegion = LiveRegionMode.Polite
                     },
+            )
+        else if (partly != null)
+            Text(
+                partly,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         else
             Button(onClick = onAsk, modifier = Modifier.pressed(press), interactionSource = press) {

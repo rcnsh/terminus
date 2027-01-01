@@ -26,6 +26,7 @@
 "Bus in %@" = "巴士 %@后开出";
 "Compare buses" = "比较班次";
 "Couldn't add it. Try again." = "无法添加，请再试一次。";
+"Couldn't load" = "无法加载";
 "Couldn't put it back. Try again." = "无法恢复，请再试一次。";
 "Couldn't reach terminus. Check your connection and try again." = "无法连接 terminus。请检查网络后再试。";
 "Couldn't reach terminus. Try again in a moment." = "无法连接 terminus。请稍后再试。";
@@ -71,7 +72,6 @@
 "Pull to refresh" = "下拉刷新";
 "Sent. Open terminus on your watch." = "已发送。请在手表上打开 terminus。";
 "Settings" = "设置";
-"Showing stops near home. Use your location to see stops near you." = "目前显示的是家附近的车站。使用定位查看你附近的车站。";
 "starts %@" = "%@ 开始";
 "Starts at %@" = "%@ 开始";
 "Stopped for today" = "今天已停运";
@@ -89,6 +89,7 @@
 "Timetable" = "课表";
 "To %@" = "去 %@";
 "Turn on location, or set a home" = "请打开定位，或设置家附近的车站";
+"Set a home. Location is approximate" = "请先设置家。只有大致位置";
 "under a minute" = "不到 1 分钟";
 "Unexpected response from terminus" = "terminus 返回了无法识别的内容";
 "Update terminus to keep using it." = "请更新 terminus 以继续使用。";

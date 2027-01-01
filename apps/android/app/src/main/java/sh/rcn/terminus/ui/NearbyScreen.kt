@@ -70,12 +70,12 @@ internal fun NearbyBoards(state: UiState, vm: MainViewModel, location: LocationA
     }
     if (!location.allowed)
         LocationCard(
-            stringResource(if (state.nearbyFromHome) R.string.nearby_location_home else R.string.nearby_location_ask),
+            stringResource(R.string.nearby_location_ask),
             location,
             Modifier.padding(bottom = 12.dp),
         )
     if (state.nearby?.isEmpty() == true) Text(stringResource(R.string.no_stops_near), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    else NearbyList(state.nearby, state.nearbyLoading, act, chosen)
+    else NearbyList(state.nearby, state.nearHome, state.nearbyLoading, act, chosen)
     val footer =
         listOfNotNull(
                 state.nearbyError,

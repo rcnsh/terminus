@@ -170,6 +170,7 @@ struct Here {
     var lat: Double? { fix?.coordinate.latitude }
     var lon: Double? { fix?.coordinate.longitude }
     var rough: Bool { acc.map { $0 > Self.roughM } ?? true }
+    var isWornOut: Bool { rough && fix.map { $0.horizontalAccuracy <= Self.roughM } ?? false }
 
     static let knownS: TimeInterval = 10 * 60
     static let freshS: TimeInterval = 60
