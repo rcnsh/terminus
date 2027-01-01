@@ -50,6 +50,7 @@ export function langOfRequest(req: Request): Lang {
 type Fn<A extends unknown[]> = (...a: A) => string;
 
 const classes = (n: number): string => `${n} ${n === 1 ? 'class' : 'classes'}`;
+const services = (n: number): string => `${n} ${n === 1 ? 'service' : 'services'}`;
 
 const en = {
   now: 'now',
@@ -112,6 +113,14 @@ const en = {
   towardsOne: ((stop: string) => `to ${stop}`) as Fn<[string]>,
   towardsTwo: ((next: string, end: string) => `to ${next}, ${end}`) as Fn<[string, string]>,
   endsHere: 'Ends here',
+  serviceStarts: 'Service starts',
+  startsToday: 'Today',
+  startsTomorrow: 'Tomorrow',
+  startsUnknown: 'No service this week',
+  servicesFinished: ((n: number) => `${services(n)} finished for today`) as Fn<[number]>,
+  servicesStartLater: ((n: number) => `${services(n)} ${n === 1 ? 'starts' : 'start'} later`) as Fn<[number]>,
+  servicesNotToday: ((n: number) => `${services(n)} not running today`) as Fn<[number]>,
+  servicesNotNow: ((n: number) => `${services(n)} not running now`) as Fn<[number]>,
   viaTo: ((places: string) => `to ${places}`) as Fn<[string]>,
   loopVia: ((place: string) => `via ${place}`) as Fn<[string]>,
 
@@ -430,6 +439,14 @@ const zh: Msgs = {
   towardsOne: (stop) => zs`开往${stop}`,
   towardsTwo: (next, end) => zs`经${next}，开往${end}`,
   endsHere: '本站为终点站',
+  serviceStarts: '开始运营',
+  startsToday: '今天',
+  startsTomorrow: '明天',
+  startsUnknown: '本周不运营',
+  servicesFinished: (n) => `${n} 条线路今天已停运`,
+  servicesStartLater: (n) => `${n} 条线路稍后开始运营`,
+  servicesNotToday: (n) => `${n} 条线路今天不运营`,
+  servicesNotNow: (n) => `${n} 条线路现在不运营`,
   viaTo: (places) => zs`往${places}方向`,
   loopVia: (place) => zs`经${place}`,
 

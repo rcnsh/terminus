@@ -1,0 +1,499 @@
+{
+  "origin": {
+    "kind": "here"
+  },
+  "stops": [
+    {
+      "stop": {
+        "code": "UTOWN",
+        "name": "UTown",
+        "longName": "University Town"
+      },
+      "opposite": null,
+      "oppositeAcross": false,
+      "oppositeName": null,
+      "distM": 4,
+      "walkS": 3,
+      "available": true,
+      "via": [
+        "CLB",
+        "AS 5",
+        "Kent Vale"
+      ],
+      "viaText": "往 CLB、AS 5、Kent Vale 方向",
+      "board": [
+        {
+          "svc": "D1",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#ec4fa0",
+          "towards": [
+            "Yusof Ishak House",
+            "COM 3"
+          ],
+          "via": [
+            "CLB",
+            "AS 5",
+            "BIZ 2"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:15:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 Yusof Ishak House，开往 COM 3",
+          "at": null,
+          "dest": "经 CLB",
+          "destPlace": "CLB"
+        },
+        {
+          "svc": "D2",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#8e44c9",
+          "towards": [
+            "University Health Centre",
+            "COM 3"
+          ],
+          "via": [
+            "S 17",
+            "Opp KR MRT",
+            "PGP Foyer"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:15:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 University Health Centre，开往 COM 3",
+          "at": null,
+          "dest": "经 S 17",
+          "destPlace": "S 17"
+        },
+        {
+          "svc": "R1",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#f57c1f",
+          "towards": [
+            "Yusof Ishak House",
+            "Prince George's Park"
+          ],
+          "via": [
+            "CLB",
+            "AS 5",
+            "BIZ 2"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:40:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 Yusof Ishak House，开往 Prince George's Park",
+          "at": null,
+          "dest": "开往 PGP",
+          "destPlace": "PGP"
+        },
+        {
+          "svc": "P",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#8a939c",
+          "towards": [
+            "Kent Vale"
+          ],
+          "via": [
+            "Kent Vale"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-28T00:20:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "开往 Kent Vale",
+          "at": null,
+          "dest": "经 Kent Vale",
+          "destPlace": "Kent Vale"
+        },
+        {
+          "svc": "R2",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#34a853",
+          "towards": [
+            "Raffles Hall",
+            "Kent Vale"
+          ],
+          "via": [
+            "Kent Vale"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-28T00:20:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 Raffles Hall，开往 Kent Vale",
+          "at": null,
+          "dest": "开往 Kent Vale",
+          "destPlace": "Kent Vale"
+        }
+      ],
+      "starts": {
+        "heading": "开始运营",
+        "words": [
+          {
+            "from": "2026-08-27T15:50:00.000Z",
+            "title": "5 条线路今天已停运",
+            "days": [
+              {
+                "label": "明天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T16:00:00.000Z",
+            "title": "5 条线路稍后开始运营",
+            "days": [
+              {
+                "label": "今天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:15:00.000Z",
+            "title": "3 条线路稍后开始运营",
+            "days": [
+              {
+                "label": "今天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:40:00.000Z",
+            "title": "2 条线路稍后开始运营",
+            "days": [
+              {
+                "label": "今天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T00:20:00.000Z",
+            "title": "",
+            "days": []
+          }
+        ]
+      }
+    },
+    {
+      "stop": {
+        "code": "MUSEUM",
+        "name": "Museum",
+        "longName": "Museum"
+      },
+      "opposite": null,
+      "oppositeAcross": false,
+      "oppositeName": null,
+      "distM": 329,
+      "walkS": 301,
+      "available": true,
+      "via": [
+        "S 17",
+        "UTown",
+        "Opp KR MRT"
+      ],
+      "viaText": "往 S 17、UTown、Opp KR MRT 方向",
+      "board": [
+        {
+          "svc": "K",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#2b9ad6",
+          "towards": [
+            "University Health Centre",
+            "Prince George's Park Foyer"
+          ],
+          "via": [
+            "S 17",
+            "Opp KR MRT",
+            "PGP Foyer"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:04:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 University Health Centre，开往 Prince George's Park Foyer",
+          "at": null,
+          "dest": "开往 PGP Foyer",
+          "destPlace": "PGP Foyer"
+        },
+        {
+          "svc": "A2",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#d9a000",
+          "towards": [
+            "University Health Centre",
+            "Kent Ridge Bus Terminal"
+          ],
+          "via": [
+            "S 17",
+            "Opp KR MRT",
+            "PGP Foyer"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:15:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 University Health Centre，开往 Kent Ridge Bus Terminal",
+          "at": null,
+          "dest": "经 S 17",
+          "destPlace": "S 17"
+        },
+        {
+          "svc": "D1",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#ec4fa0",
+          "towards": [
+            "University Town",
+            "COM 3"
+          ],
+          "via": [
+            "UTown",
+            "CLB",
+            "AS 5"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:15:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 University Town，开往 COM 3",
+          "at": null,
+          "dest": "经 UTown",
+          "destPlace": "UTown"
+        },
+        {
+          "svc": "D2",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#8e44c9",
+          "towards": [
+            "University Town",
+            "COM 3"
+          ],
+          "via": [
+            "UTown",
+            "S 17",
+            "Opp KR MRT"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:15:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 University Town，开往 COM 3",
+          "at": null,
+          "dest": "经 UTown",
+          "destPlace": "UTown"
+        },
+        {
+          "svc": "R1",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#f57c1f",
+          "towards": [
+            "University Town",
+            "Prince George's Park"
+          ],
+          "via": [
+            "UTown",
+            "CLB",
+            "AS 5"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-27T23:40:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "经 University Town，开往 Prince George's Park",
+          "at": null,
+          "dest": "开往 PGP",
+          "destPlace": "PGP"
+        }
+      ],
+      "starts": {
+        "heading": "开始运营",
+        "words": [
+          {
+            "from": "2026-08-27T15:50:00.000Z",
+            "title": "5 条线路今天已停运",
+            "days": [
+              {
+                "label": "明天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T16:00:00.000Z",
+            "title": "5 条线路稍后开始运营",
+            "days": [
+              {
+                "label": "今天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:04:00.000Z",
+            "title": "4 条线路稍后开始运营",
+            "days": [
+              {
+                "label": "今天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:15:00.000Z",
+            "title": "1 条线路稍后开始运营",
+            "days": [
+              {
+                "label": "今天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:40:00.000Z",
+            "title": "",
+            "days": []
+          }
+        ]
+      }
+    },
+    {
+      "stop": {
+        "code": "RAFFLES",
+        "name": "Raffles Hall",
+        "longName": "Raffles Hall"
+      },
+      "opposite": null,
+      "oppositeAcross": false,
+      "oppositeName": null,
+      "distM": 390,
+      "walkS": 356,
+      "available": true,
+      "via": [
+        "Kent Vale"
+      ],
+      "viaText": "往 Kent Vale 方向",
+      "board": [
+        {
+          "svc": "R2",
+          "etaS": null,
+          "quality": "ended",
+          "ambiguousBerth": false,
+          "later": [],
+          "color": "#34a853",
+          "towards": [
+            "Kent Vale"
+          ],
+          "via": [
+            "Kent Vale"
+          ],
+          "crowd": null,
+          "endsAt": null,
+          "running": false,
+          "stopped": "ended",
+          "resumesAt": "2026-08-28T00:20:00.000Z",
+          "eta": null,
+          "laterText": null,
+          "toText": "开往 Kent Vale",
+          "at": null,
+          "dest": "开往 Kent Vale",
+          "destPlace": "Kent Vale"
+        }
+      ],
+      "starts": {
+        "heading": "开始运营",
+        "words": [
+          {
+            "from": "2026-08-27T15:50:00.000Z",
+            "title": "1 条线路今天已停运",
+            "days": [
+              {
+                "label": "明天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T16:00:00.000Z",
+            "title": "1 条线路稍后开始运营",
+            "days": [
+              {
+                "label": "今天",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T00:20:00.000Z",
+            "title": "",
+            "days": []
+          }
+        ]
+      }
+    }
+  ],
+  "asOf": "2026-08-27T15:50:00.000Z"
+}

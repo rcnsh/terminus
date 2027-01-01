@@ -497,6 +497,9 @@ export function nearbyDest(
 }
 
 export const BOARD_GONE_S = 60;
+const NEVER_MS = 8.64e15;
+
+const startOf = (r: BoardRow): number => (r.running ? 0 : r.resumesAt ? Date.parse(r.resumesAt) : NEVER_MS);
 
 export function boardAsOf(sas: (StopArrivals | undefined)[], nowMs: number): number {
   const times = sas.filter((sa): sa is StopArrivals => sa !== undefined && sa.available !== false).map((sa) => sa.fetchedAt);
@@ -590,6 +593,7 @@ export function boardAt(
   out.sort(
     (a, b) =>
       Number(a.running === false) - Number(b.running === false) ||
+      startOf(a) - startOf(b) ||
       Number(a.paid === true) - Number(b.paid === true) ||
       Number(isMeasured(b.quality)) - Number(isMeasured(a.quality)) ||
       (a.etaS ?? Infinity) - (b.etaS ?? Infinity) ||

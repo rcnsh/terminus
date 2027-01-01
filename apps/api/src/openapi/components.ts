@@ -575,6 +575,51 @@ export function components(): Record<string, unknown> {
           },
         ],
       },
+      Starts: {
+        type: 'object',
+        description:
+          'The words for listing a stop’s services outside their hours, in the request’s language. Only with `?stopped=1`, when the board has such a service (`running: false`). A row’s `resumesAt` is when the service’s operating hours begin, and its first bus can reach this stop later. Once that time passes the service is due to be running: with no newer reply, show its row as one with no time.',
+        required: ['heading', 'words'],
+        properties: {
+          heading: { type: 'string', example: 'Service starts', description: 'The heading over the start times (Chinese "开始运营").' },
+          words: {
+            type: 'array',
+            minItems: 1,
+            description:
+              'What to say now and as time passes, soonest first, so that midnight and each start need no new request: use the last one whose `from` is not in the future.',
+            items: {
+              type: 'object',
+              required: ['from', 'title', 'days'],
+              properties: {
+                from: { type: 'string', format: 'date-time' },
+                title: {
+                  type: 'string',
+                  example: '3 services finished for today',
+                  description:
+                    'How many services are not running and why, for the row that opens the list: finished for today, start later, not running today or not running now. When the live feed is down it never says they have finished. Empty once every service has started.',
+                },
+                days: {
+                  type: 'array',
+                  description:
+                    'The days the services start again, soonest first. A row belongs to the first day whose `until` is after its `resumesAt`.',
+                  items: {
+                    type: 'object',
+                    required: ['label', 'until'],
+                    properties: {
+                      label: { type: 'string', example: 'Tomorrow', description: '"Today", "Tomorrow" or the day of the week.' },
+                      until: {
+                        type: ['string', 'null'],
+                        format: 'date-time',
+                        description: 'The midnight that ends the day. Null on the last one, for rows with no `resumesAt`.',
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       StopBoard: {
         type: 'object',
         required: ['stop', 'board', 'asOf', 'available'],
@@ -599,6 +644,7 @@ export function components(): Record<string, unknown> {
             },
           },
           board: { type: 'array', items: { $ref: '#/components/schemas/BoardRow' } },
+          starts: { $ref: '#/components/schemas/Starts' },
           asOf: {
             type: 'string',
             format: 'date-time',

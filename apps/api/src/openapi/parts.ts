@@ -14,7 +14,7 @@ export const stoppedParam = {
   name: 'stopped',
   in: 'query',
   description:
-    'Set to `1` to list the services that call at the stop but are outside their hours now, after the running ones, by name, with `running: false`, why (`stopped`) and when each starts again (`resumesAt`). ' +
+    'Set to `1` to list the services that call at the stop but are outside their hours now, after the running ones, the soonest to start first, with `running: false`, why (`stopped`) and when each starts again (`resumesAt`). `starts` has the words for listing them. ' +
     'A service the feed still gives a time for is running. Default: running services only.',
   schema: { type: 'string', enum: ['1'] },
 };

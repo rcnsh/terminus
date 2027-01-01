@@ -4,6 +4,7 @@ import { appVersion, authConfigured, getSession, readFeedAuthEarly } from './fee
 import { candidates, lookUp, parseVersion, versionString } from './feeds/appversion.ts';
 import { fmsConfigured, getBuses } from './feeds/fms.ts';
 import { boardAsOf, boardAt, displayName, indexGraph, markNext } from './answer/resolve.ts';
+import { startsOf } from './answer/starts.ts';
 import { serviceEndsAt, serviceResumesAt, stoppedReason } from './answer/hours.ts';
 import { campusReply, ROUTE_COLORS } from './map/campus.ts';
 import { busesOnLine, lineStops, trackedBuses } from './map/buses.ts';
@@ -89,9 +90,11 @@ async function handleArrivals(url: URL, env: Env, ctx: ExecutionContext, nowMs: 
 
   const sa = (await collectArrivals(env, ctx, [code], nowMs, graph)).get(code)!;
   const board = markNext(boardAt(graph, idx, code, sa, nowMs, { stopped: url.searchParams.get('stopped') === '1' }));
+  const starts = startsOf(board, nowMs, sa.available !== false);
   return json({
     stop: { code: stop.code, name: stop.name, longName: displayName(stop, stop.code), ...oppositeOf(stop, idx.byCode) },
     board,
+    ...(starts && { starts }),
     asOf: new Date(boardAsOf([sa], nowMs)).toISOString(),
     available: sa.available,
   });

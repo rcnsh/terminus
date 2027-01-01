@@ -412,7 +412,7 @@ test('boardAt with stopped: services outside their hours come last, greyed, unle
   assert.deepEqual(
     off.map((r) => r.svc),
     ['R1', 'R2'],
-    'then the stopped ones, by name',
+    'then the stopped ones, by when they start',
   );
   const r1 = off[0];
   assert.deepEqual(r1, {

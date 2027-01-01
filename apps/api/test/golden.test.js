@@ -228,6 +228,25 @@ const CASES = {
   'scheduled': [{ home: { stops: ['PGP'] }, places }, '/api/me/next?place=mrt', { feed: {} }],
   'nearby-list': [{ home: { stops: ['PGP'] } }, `/api/me/nearby?${IN_PGP}`],
   'nearby-home': [{ home: { stops: ['PGP'] } }, '/api/me/nearby'],
+  'nearby-evening': [
+    { home: { stops: ['PGP'] } },
+    `/api/me/nearby?${AT_UTOWN}&stopped=1`,
+    {
+      at: sgtAt(THU_DATE, '20:00'),
+      feed: {
+        UTOWN: [
+          { name: 'D2', arrivalTime: '3', nextArrivalTime: '14' },
+          { name: 'D1', arrivalTime: '9', nextArrivalTime: '21' },
+        ],
+      },
+    },
+  ],
+  'nearby-night': [{ home: { stops: ['PGP'] } }, `/api/me/nearby?${AT_UTOWN}&stopped=1`, { at: sgtAt(THU_DATE, '23:50'), feed: {} }],
+  'nearby-night-down': [
+    { home: { stops: ['PGP'] } },
+    `/api/me/nearby?${AT_UTOWN}&stopped=1`,
+    { at: sgtAt(THU_DATE, '23:50'), upstream: { fail: true } },
+  ],
   'day': [
     { home: { stops: ['PGP'] }, manual: [cls(600, 'UTOWN', 'GEA1000 @ UTown'), cls(840, 'COM3', 'CS2030 @ COM4', 'COM4')], places },
     '/api/me/day',
@@ -503,6 +522,9 @@ const SAYS = {
   'after-last-bus': 'Thursday 23:10 at UTown, every service stopped: the walk home, said plainly',
   'walk-no-position': 'Friday 00:20 at UTown for a room with no position: the walk, and a stop near it to look up',
   'last-bus-warning': 'Thursday 22:40 at PGP, home at UTown: the D2 home, warned that it stops at 23:00',
+  'nearby-evening': 'Thursday 20:00 at UTown: D1 and D2 run, and the other three are finished for today',
+  'nearby-night': 'Thursday 23:50 at UTown, every service stopped: each start time tomorrow, and today once it is midnight',
+  'nearby-night-down': 'the same with the feed unreachable: the start times, without saying any service has finished',
   'before-first-bus': 'Thursday 06:30 for an 08:00 class, feed empty: the first D2, and the wait does not make walking win',
   'feed-down': 'the feed unreachable and nothing cached: no time made up, every bus unknown, worded no live times',
   'stale': 'a good reading three minutes ago then the feed fails: that reading counted down, said to be three minutes old',

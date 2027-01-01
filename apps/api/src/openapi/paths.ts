@@ -129,6 +129,7 @@ const nearbyStop = (): Record<string, unknown> => ({
       description: '`via` in words (Chinese "往 UTown、S 17 方向"). Null when `via` is empty.',
     },
     board: { type: 'array', items: { $ref: '#/components/schemas/NearbyRow' } },
+    starts: { $ref: '#/components/schemas/Starts' },
   },
 });
 
