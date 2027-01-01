@@ -382,7 +382,7 @@ window.TERMINUS_ZH = {
   'Appearance': '外观',
   'Updating…': '正在更新…',
   'Import from NUSMods': '从 NUSMods 导入',
-  'The end time must be after the start time': '结束时间必须晚于开始时间',
+  'It has to end after it starts.': '结束时间必须晚于开始时间。',
   "There's no later time that day.": '当天没有更晚的时间了。',
   "Couldn't update. Trying again soon.": '无法更新，稍后会再试。',
   'Leaves in {0} min {1} s': '{0} 分 {1} 秒后开',

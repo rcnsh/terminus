@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
-import { useLang, web } from './_web.mjs';
+import { read, useLang, web } from './_web.mjs';
 
 page({ url: 'https://terminus.run/account/', html: '<div id="root"></div>' });
 useLang('en');
@@ -655,7 +655,8 @@ async function addForm(start) {
     return profile.get().manual.map((x) => [x.arriveByMin, x.endMin]);
   };
   if (start) await type('start', start);
-  return { type, add, ends: () => $('.ends input'), end: () => $('.add-grid [name="end"]') };
+  const note = () => $('.add-grid > [role="status"]');
+  return { type, add, note, ends: () => $('.ends input'), end: () => $('.add-grid [name="end"]') };
 }
 
 test('the end suggested is an hour after the start, or the last minute of the day', () => {
@@ -691,7 +692,7 @@ test('an end already set stays when the start moves, and is refused until one of
   await form.type('start', '14:00');
   assert.equal(form.end().value, '13:30');
   assert.deepEqual(await form.add(), []);
-  assert.equal(form.end().validationMessage, 'The end time must be after the start time');
+  assert.equal(form.end().validationMessage, 'It has to end after it starts.');
   await form.type('start', '13:00');
   assert.equal(form.end().validationMessage, '');
   assert.deepEqual(await form.add(), [[780, 810]]);
@@ -707,21 +708,67 @@ test('turning Ends off takes the end away, and on again suggests one for the sta
   assert.equal(form.end().value, '16:00');
 });
 
+for (const [lang, words] of [
+  ['en', 'It has to end after it starts.'],
+  ['zh', '结束时间必须晚于开始时间。'],
+])
+  test(`a start moved past the end is said at once, in one place, until it is put right (${lang})`, async () => {
+    useLang(lang);
+    try {
+      const form = await addForm('12:00');
+      const note = form.note();
+      await click(form.ends());
+      assert.equal(note?.textContent, '');
+      await form.type('start', '13:00');
+      assert.equal(note.textContent, words);
+      const said = note.firstChild;
+      await form.type('start', '14:00');
+      assert.deepEqual(await form.add(), []);
+      assert.ok(form.note() === note && note.firstChild === said, 'a screen reader has nothing new to read');
+      assert.equal(note.textContent, words);
+      await form.type('start', '12:59');
+      assert.equal(note.textContent, '');
+      await form.type('end', '12:30');
+      assert.equal(note.textContent, words);
+      await click(form.ends());
+      assert.equal(note.textContent, '');
+    } finally {
+      useLang('en');
+    }
+  });
+
 test('a class at the last minute of the day can have no end, and the form says why', async () => {
   const form = await addForm();
-  assert.deepEqual([form.ends().disabled, $('.add-grid .hint')], [true, null]);
+  assert.deepEqual([form.ends().disabled, form.note().textContent], [true, '']);
   await form.type('start', '23:58');
-  assert.deepEqual([form.ends().disabled, $('.add-grid .hint')], [false, null]);
+  assert.deepEqual([form.ends().disabled, form.note().textContent], [false, '']);
   await form.type('start', '23:59');
-  assert.deepEqual([form.ends().disabled, $('.add-grid .hint').textContent], [true, "There's no later time that day."]);
+  assert.deepEqual([form.ends().disabled, form.note().textContent], [true, "There's no later time that day."]);
   assert.deepEqual(await form.add(), [[1439, undefined]]);
   useLang('zh');
   try {
-    await (await addForm('23:59')).type('start', '23:59');
-    assert.equal($('.add-grid .hint').textContent, '当天没有更晚的时间了。');
+    assert.equal((await addForm('23:59')).note().textContent, '当天没有更晚的时间了。');
   } finally {
     useLang('en');
   }
+});
+
+const formRules = [...read('account/account.css').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, on]) => !on.trim().endsWith('%'));
+const rulesSetting = (el, declaration) => formRules.filter(([, on, set]) => set.includes(declaration) && el.matches(on.trim()));
+
+test('a wide row of the class form can be narrower than its words, so it stays inside the card', async () => {
+  await addForm();
+  const rows = $$('.add-grid > .wide');
+  assert.ok(rows.length >= 3);
+  for (const row of rows) assert.equal(rulesSetting(row, 'min-width: 0').length, 1, row.className);
+});
+
+test('only the switch of the class form fades while it is off limits', async () => {
+  const form = await addForm();
+  assert.ok(form.ends().disabled);
+  assert.equal(rulesSetting(form.ends(), 'opacity').length, 1);
+  const other = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'switch', disabled: true });
+  assert.equal(rulesSetting(other, 'opacity').length, 0);
 });
 
 test('a favourite or class at a food court is suggested with the stops that serve it, and one at a stop with that stop', async () => {

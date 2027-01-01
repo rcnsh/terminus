@@ -829,6 +829,8 @@ function AddClass() {
   const [end, setEnd] = useState(null);
   const [label, setLabel] = useState('');
   const nextEnd = suggestedEnd(toMin(start));
+  const isTooSoon = Boolean(start && end) && toMin(end) <= toMin(start);
+  const isTooLate = end === null && Boolean(start) && nextEnd === null;
   const endBox = useRef(null);
   const nameBox = useRef(null);
   const form = useRef(null);
@@ -841,11 +843,9 @@ function AddClass() {
     if (!to) return refuse(where.current.input, t('Pick a stop, building or room from the list'));
     const a = toMin(start);
     const b = toMin(end);
-    if (b != null && b <= a) return refuse(endBox.current, t('The end time must be after the start time'));
+    if (isTooSoon) return refuse(endBox.current, t('It has to end after it starts.'));
     if (!label.trim()) return refuse(nameBox.current, t('Enter a name'));
-    edit((x) =>
-      x.manual.push({ day: Number(day), arriveByMin: a, ...(b && b > a ? { endMin: b } : {}), to, label: label.trim(), venue: '' }),
-    );
+    edit((x) => x.manual.push({ day: Number(day), arriveByMin: a, ...(b ? { endMin: b } : {}), to, label: label.trim(), venue: '' }));
     setStart('');
     setEnd(null);
     setLabel('');
@@ -879,7 +879,9 @@ function AddClass() {
             }} />`
           }
         </div>
-        ${end === null && start && nextEnd === null && html`<p class="wide hint" role="status">${t("There's no later time that day.")}</p>`}
+        <p class=${isTooSoon ? 'wide form-error' : isTooLate ? 'wide hint' : 'sr-only'} role="status">${
+          isTooSoon ? t('It has to end after it starts.') : isTooLate ? t("There's no later time that day.") : ''
+        }</p>
         <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} ref=${nameBox} value=${label} onInput=${(
           e,
         ) => {
