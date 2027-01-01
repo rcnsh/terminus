@@ -105,25 +105,16 @@ private struct SetupWeek: View {
                         Text(setupDay(day))
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(Color.muted)
-                            .frame(width: 52, alignment: .leading)
+                            .fixedSize()
+                            .frame(minWidth: 52, alignment: .leading)
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(list) { entry in
                                 let c = entry.trip
-                                HStack(spacing: 8) {
-                                    Text(setupClock(c.arriveByMin))
-                                        .font(.footnote)
-                                        .monospacedDigit()
-                                        .foregroundStyle(Color.muted)
-                                        .frame(width: 64, alignment: .leading)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(c.label).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                                        if !c.venue.isEmpty && !c.label.contains(c.venue) {
-                                            Text(c.venue).font(.footnote).foregroundStyle(Color.muted).lineLimit(1)
-                                        }
-                                    }
-                                    Spacer(minLength: 4)
-                                    SetupStopChip(name: campus?.stopName(c.to) ?? c.to)
-                                }
+                                SetupClassName(
+                                    time: setupClock(c.arriveByMin), label: c.label,
+                                    venue: c.label.contains(c.venue) ? "" : c.venue,
+                                    stop: campus?.stopName(c.to) ?? c.to
+                                )
                                 .accessibilityElement(children: .combine)
                             }
                         }
@@ -140,13 +131,60 @@ private struct SetupWeek: View {
     }
 }
 
+struct SetupClassName: View {
+    let time: String
+    let label: String
+    let venue: String
+    let stop: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                clock
+                words.lineLimit(1)
+                Spacer(minLength: 4)
+                SetupStopChip(name: stop)
+            }
+            HStack(spacing: 8) {
+                clock
+                VStack(alignment: .leading, spacing: 4) {
+                    words.lineLimit(1)
+                    SetupStopChip(name: stop)
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                clock
+                words.fixedSize(horizontal: false, vertical: true)
+                SetupStopChip(name: stop)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var clock: some View {
+        Text(time)
+            .font(.footnote)
+            .monospacedDigit()
+            .foregroundStyle(Color.muted)
+            .fixedSize()
+            .frame(minWidth: 64, alignment: .leading)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+            if !venue.isEmpty { Text(venue).font(.footnote).foregroundStyle(Color.muted) }
+        }
+    }
+}
+
 private struct SetupStopChip: View {
     let name: String
     var body: some View {
         Text(name)
             .font(.caption.weight(.bold))
             .foregroundStyle(Color.page)
-            .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(Color.ink, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

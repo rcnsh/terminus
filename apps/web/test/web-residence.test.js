@@ -112,6 +112,18 @@ test('Settings: Tembusu College does not become UTown Residence, nor Sheares Hal
   }
 });
 
+test('Settings: the residence is written out in full beside a picker that a screen reader names once', async () => {
+  const s = await settings(homeOf('UTR'));
+  const words = () => s.$('.residence-pick > span');
+  assert.equal(words().textContent, named('UTR').name);
+  assert.equal(words().getAttribute('aria-hidden'), 'true');
+  assert.equal(s.$('label[for="residence"]').firstChild.textContent, 'Residence');
+  await s.choose(s.$('#residence'), 'RVRC');
+  assert.equal(words().textContent, 'Ridge View Residential College');
+  await s.choose(s.$('#residence'), '');
+  assert.equal(words().textContent, 'Off campus');
+});
+
 test('Settings: a stop chosen by hand saves no residence', async () => {
   const s = await settings(homeOf('TEMBUSU'));
   await s.choose(s.$('#residence'), '');
