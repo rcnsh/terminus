@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -82,7 +83,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -528,20 +528,12 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
             },
             mod,
         ) {
-            Text(
-                r.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(r.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
                 listOfNotNull(r.stops.firstOrNull()?.let(campus::stopName), stringResource(R.string.min_walk, r.walkMin))
                     .joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -674,7 +666,8 @@ private fun Week(classes: List<TimetableClass>, campus: Campus?, added: MotionCl
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = muted,
-                    modifier = Modifier.width(52.dp).padding(top = 2.dp),
+                    softWrap = false,
+                    modifier = Modifier.widthIn(min = 52.dp).padding(top = 2.dp, end = 4.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (t in list) {
@@ -683,26 +676,20 @@ private fun Week(classes: List<TimetableClass>, campus: Campus?, added: MotionCl
                                 minuteClock(t.arriveByMin, h12),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = muted,
-                                modifier = Modifier.width(64.dp),
+                                modifier = Modifier.widthIn(min = 64.dp).padding(end = 6.dp),
                             )
-                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    t.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (t.venue.isNotEmpty() && t.venue !in t.label)
-                                    Text(
-                                        t.venue,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = muted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                            }
-                            StopChip(campus?.placeName(t.to) ?: t.to)
+                            BesideOrUnder(
+                                label = {
+                                    Column {
+                                        Text(t.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        if (t.venue.isNotEmpty() && t.venue !in t.label)
+                                            Text(t.venue, style = MaterialTheme.typography.bodySmall, color = muted)
+                                    }
+                                },
+                                value = { StopChip(campus?.placeName(t.to) ?: t.to) },
+                                modifier = Modifier.weight(1f),
+                                of = t,
+                            )
                         }
                     }
                 }
@@ -718,7 +705,6 @@ internal fun StopChip(name: String) {
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.surface,
-        maxLines = 1,
         modifier =
             Modifier.background(MaterialTheme.colorScheme.onSurface, RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
     )

@@ -2,6 +2,7 @@ package sh.rcn.terminus.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -183,10 +184,11 @@ private fun ActionRow(title: String, onClick: () -> Unit) {
 
 @Composable
 private fun ValueRow(label: String, value: String, sub: String? = null, warn: Boolean = false) {
-    FieldRow(label, sub = sub) {
-        Text(
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        LabelledValue(
+            label,
             value,
-            style = MaterialTheme.typography.bodyMedium,
+            sub = sub,
             color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

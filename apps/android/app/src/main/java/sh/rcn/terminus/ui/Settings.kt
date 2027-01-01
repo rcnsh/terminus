@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,8 +72,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -305,11 +304,11 @@ private val GROUPS =
         listOf(SettingsPage.Feedback to R.drawable.ic_chat, SettingsPage.Account to R.drawable.ic_lock),
     )
 
+private const val FAVOURITE_LINES = 2
+
 @Composable
 private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc?, chosen: SettingsPage?, onOpen: (SettingsPage) -> Unit) {
-    val stacked = chosen != null
     val c = MaterialTheme.colorScheme
-    val muted = c.onSurfaceVariant
     val todo = { page: SettingsPage ->
         profile != null &&
             when (page) {
@@ -352,28 +351,15 @@ private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc
                             }
                         val off = page == SettingsPage.Notifications && !ui.leaveAlerts && !ui.liveUpdates
                         val ask = todo(page)
-                        val value: @Composable (Modifier, TextAlign) -> Unit = { modifier, align ->
-                            Text(
-                                said.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (off) c.tertiary else if (ask) c.primary else muted,
-                                fontWeight = if (off || ask) FontWeight.SemiBold else null,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = align,
-                                modifier = modifier,
-                            )
-                        }
-                        if (stacked) {
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(page.title), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                                if (!said.isNullOrEmpty()) value(Modifier, TextAlign.Start)
-                            }
-                        } else {
-                            Text(stringResource(page.title), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                            Spacer(Modifier.width(12.dp))
-                            value(Modifier.weight(1f), TextAlign.End)
-                        }
+                        LabelledValue(
+                            stringResource(page.title),
+                            said,
+                            Modifier.weight(1f),
+                            stacked = chosen != null,
+                            color = if (off) c.tertiary else if (ask) c.primary else c.onSurfaceVariant,
+                            weight = if (off || ask) FontWeight.SemiBold else null,
+                            maxLines = if (page == SettingsPage.Favourites) FAVOURITE_LINES else Int.MAX_VALUE,
+                        )
                         Spacer(Modifier.width(4.dp))
                         Chevron()
                     }
@@ -814,15 +800,8 @@ private fun Devices(state: AccountState, account: AccountViewModel, onPair: () -
                         modifier = Modifier.padding(end = 12.dp).size(24.dp),
                     )
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                d.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             if (d.current) Tag(stringResource(DeviceKind.word(R.string.this_phone_tag)))
                         }
                         val now = System.currentTimeMillis()
@@ -868,8 +847,7 @@ private fun Tag(text: String) {
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
-            Modifier.padding(start = 8.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(6.dp))
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

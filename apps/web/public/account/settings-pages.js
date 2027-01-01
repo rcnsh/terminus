@@ -299,9 +299,8 @@ export function Trips() {
     <div class="trips">
       <${Group} title=${t('Where you live')}>
         <${Field} id="residence" label=${t('Residence')} sub=${picking ? '' : t('Your stops: {0}.', now.map(stopName).join(', '))}>
-          <select
+          <span class="residence-pick"><span aria-hidden="true">${picking ? t('Off campus') : residence.name}</span><select
             id="residence"
-            class="plain"
             value=${picking ? '' : residence.code}
             onChange=${(e) => {
               endLookup();
@@ -316,7 +315,7 @@ export function Trips() {
           >
             <option value="">${t('Off campus')}</option>
             <${ResidenceOptions} residences=${residences} />
-          </select>
+          </select></span>
         <//>
         ${
           picking
