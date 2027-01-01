@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import BUS from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
@@ -134,4 +135,13 @@ test('a trip with a bus has no walking button', async () => {
   await draw(BUS, Date.parse(BUS.card.staleAt), true);
   assert.equal(button(), null);
   assert.equal(text('h2'), BUS.card.title);
+});
+
+test('offline, the walk button keeps its full strength while the card around it fades', () => {
+  const css = readFileSync(new URL('../public/app/app.css', import.meta.url), 'utf8');
+  const rule = (selector) => css.split('\n').find((line) => line.startsWith(`body.is-offline .app-card ${selector} {`));
+  assert.match(rule('.widget'), /opacity: 0\.6;/);
+  assert.match(rule('.widget:is(.offline-plan, :has(.walk-go))'), /opacity: 1;/);
+  const around = ':is(.widget:has(.walk-go), .journey:has(> .walk-go)) > :not(.walk-go, :has(> .walk-go))';
+  assert.match(rule(around), /opacity: 0\.6;/);
 });
