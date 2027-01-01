@@ -692,9 +692,7 @@ test('an end already set stays when the start moves, and is refused until one of
   await form.type('start', '14:00');
   assert.equal(form.end().value, '13:30');
   assert.deepEqual(await form.add(), []);
-  assert.equal(form.end().validationMessage, 'It has to end after it starts.');
   await form.type('start', '13:00');
-  assert.equal(form.end().validationMessage, '');
   assert.deepEqual(await form.add(), [[780, 810]]);
 });
 
@@ -736,6 +734,40 @@ for (const [lang, words] of [
       useLang('en');
     }
   });
+
+test('the end box is marked wrong and points to the words only while they show', async () => {
+  const form = await addForm('12:00');
+  await click(form.ends());
+  const marks = () => ['aria-invalid', 'aria-describedby'].map((name) => form.end().getAttribute(name));
+  assert.deepEqual(marks(), [null, null]);
+  await form.type('start', '14:00');
+  assert.deepEqual(marks(), ['true', form.note().id]);
+  assert.equal(document.getElementById(form.note().id), form.note());
+  await form.type('end', '14:01');
+  assert.deepEqual(marks(), [null, null]);
+});
+
+test('Add goes to an end that is too early without a bubble, and every other refusal has one', async () => {
+  const form = await addForm('12:00');
+  await click(form.ends());
+  const bubbles = [];
+  for (const el of $$('.add-grid [name]')) el.reportValidity = () => bubbles.push([el.name, el.validationMessage]);
+  await form.type('start', '14:00');
+  assert.deepEqual(await form.add(), []);
+  assert.equal(document.activeElement, form.end());
+  assert.deepEqual([bubbles, form.end().validationMessage], [[], '']);
+  await form.type('start', '12:00');
+  const submit = () => $('.add-grid').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await form.type('label', ' ');
+  submit();
+  await form.type('where', 'nowhere');
+  submit();
+  assert.deepEqual(bubbles, [
+    ['label', 'Enter a name'],
+    ['where', 'Pick a stop, building or room from the list'],
+  ]);
+  assert.deepEqual(profile.get().manual, []);
+});
 
 test('a class at the last minute of the day can have no end, and the form says why', async () => {
   const form = await addForm();
