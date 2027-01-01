@@ -790,7 +790,13 @@ function changedWalk(profile: Profile, dest: Dest, at: At, nowMs: number, answer
   const stopCode = homeStop ?? answer.stop.code;
   const homeWalkMin = homeStop ? profile.homeWalkMin : undefined;
   const walkByPaceS = walkTimes(profile, dest, at, nowMs, seconds, walkTo);
-  if (old?.stopCode === stopCode && old.homeWalkMin === homeWalkMin && PACES.every((p) => old.walkByPaceS?.[p] === walkByPaceS[p])) return;
+  if (
+    old?.stopCode === stopCode &&
+    old.walkTo === walkTo &&
+    old.homeWalkMin === homeWalkMin &&
+    PACES.every((p) => old.walkByPaceS?.[p] === walkByPaceS[p])
+  )
+    return;
   return {
     located: true,
     walkAllS: seconds,

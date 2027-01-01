@@ -61,7 +61,7 @@ async function setup(stops, profile = {}) {
   };
 }
 
-const SAID = { COM3: 'COM 3', 'KR-MRT': 'KR MRT', PGP: 'PGP' };
+const SAID = { COM3: 'COM 3', 'KR-MRT': 'KR MRT', MUSEUM: 'Museum', PGP: 'PGP', YIH: 'YIH' };
 
 function endsAt(answer, code, seconds) {
   const { card } = answer;
@@ -178,4 +178,12 @@ test('when two home stops tie at one pace, every pace is timed to the one the di
   const alone = await slow(['KR-MRT']);
   assert.equal(alone.foot.s, 905);
   endsAt(await slow(['KR-MRT', 'COM3']), 'KR-MRT', 905);
+});
+
+test('a walk home is saved again when only its end changes', async () => {
+  const t = await setup(['MUSEUM', 'YIH']);
+  await t.once('lat=1.2990&lon=103.7773&acc=5', GO_HOME);
+  endsAt(await t.unlocated(), 'YIH', 287);
+  endsAt(await t.located('lat=1.3014&lon=103.7765&acc=5'), 'MUSEUM', 287);
+  endsAt(await t.unlocated(), 'MUSEUM', 287);
 });
