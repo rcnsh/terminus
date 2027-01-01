@@ -28,16 +28,18 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     static var token: String { lock.withLock { current } }
     static func newToken() { lock.withLock { current = "\(tokenStart)-\(UUID().uuidString)" } }
 
-    static let replies = [
-        "/api/me/next": #"{"label":"D2","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}]}"#,
-        "/api/me/day": #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
-        "/api/me/profile": #"{"lang":"auto"}"#,
-        "/api/auth/anon":
-            #"{"token":"THE-TOKEN","me":{"devices":1},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
-        "/api/me/nearby": #"{"stops":[]}"#,
-        "/api/me/signal": #"{"label":"D2","mode":"trip","places":[]}"#,
-        "/api/me/import/preview": previewThatAdds,
-    ]
+    static var replies: [String: String] {
+        [
+            "/api/me/next": #"{"label":"D2","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}]}"#,
+            "/api/me/day": #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
+            "/api/me/profile": #"{"lang":"auto"}"#,
+            "/api/auth/anon":
+                #"{"token":"THE-TOKEN","me":{"devices":1},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
+            "/api/me/nearby": #"{"stops":[]}"#,
+            "/api/me/signal": #"{"label":"D2","mode":"trip","places":[]}"#,
+            "/api/me/import/preview": previewThatAdds,
+        ]
+    }
 
     static var asked: [String] { lock.withLock { state.asked } }
     static var servers: Set<String> { lock.withLock { state.servers } }

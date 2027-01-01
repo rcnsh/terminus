@@ -180,6 +180,7 @@ extension FakeServer {
     static let campus = "GET /api/campus"
     static let push = "POST /api/me/push"
     static let ticket = "POST /api/me/restore-ticket"
+    static let logout = "POST /api/auth/logout"
     static let previewImport = "POST /api/me/import/preview"
     static let applyImport = "POST /api/me/import/apply"
 
@@ -229,8 +230,17 @@ extension FakeServer {
         app.onScreen = true
     }
 
+    @MainActor static func signedOut(_ token: String) async {
+        await until("\(token) is signed out") {
+            asked(logout).contains { $0.token == token } && !TokenStore.ended.contains(token)
+        }
+        await quiet()
+    }
+
     @MainActor static func signOut() async {
         AppModel.shared.clearLocal()
+        release(logout)
+        for _ in 0..<500 where SignOuts.waiting { try? await Task.sleep(for: .milliseconds(10)) }
         await quiet(for: 0.1)
         stop()
     }
