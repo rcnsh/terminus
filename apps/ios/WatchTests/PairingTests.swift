@@ -1041,7 +1041,7 @@ extension PairServer {
     init(_ model: WatchModel, on view: WatchModel.View) { (self.model, self.view) = (model, view) }
 
     let asksAgain = false
-    let landing = Duration.milliseconds(25)
+    var hasLanded: Bool { Api.inFlight.withLock { $0 } == PairServer.waiting }
     private var trip: String { view == .plan ? "class" : "place:home" }
 
     var card: NextAnswer? { model.answer }
@@ -1055,26 +1055,26 @@ extension PairServer {
     func begin() async throws {
         let left = waiting("save") + waiting("again")
         for request in left { PairServer.answer(request, 0, "") }
-        if !left.isEmpty { try await Task.sleep(for: landing * 2) }
+        if !left.isEmpty { _ = await CardOrders.until { Api.inFlight.withLock { $0 } == 0 } }
         Kept.forget()
         model = WatchModel()
         model.choose(view)
         PairServer.hold(step)
         PairServer.hold(ask("first"))
-        try await press("first")
-        for _ in 0..<500 where waiting("first").isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        let load = try await press("first")
+        _ = await CardOrders.until { !waiting("first").isEmpty }
         try answer("first", try #require(waiting("first").first), "old")
-        for _ in 0..<500 where model.loading { try await Task.sleep(for: .milliseconds(2)) }
+        await load?.value
     }
 
-    func press(_ name: String) async throws {
-        if name == "save" || name == "second" {
-            let list = try #require(model.answer?.card?.compare)
-            model.choose(list.rows[name == "save" ? 0 : 2].to, trip: try #require(list.trip))
-        } else {
+    func press(_ name: String) async throws -> Task<Void, Never>? {
+        guard name == "save" || name == "second" else {
             WidgetStore.answerAt = Date(timeIntervalSinceNow: -60)
-            Task { [model] in await model.load() }
+            return Task { [model] in await model.load() }
         }
+        let list = try #require(model.answer?.card?.compare)
+        model.choose(list.rows[name == "save" ? 0 : 2].to, trip: try #require(list.trip))
+        return nil
     }
 
     func answer(_ name: String, _ request: UUID, _ how: String) throws {

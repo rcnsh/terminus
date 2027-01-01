@@ -31,6 +31,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     private static let state = Mutex(State())
+    private let id = UUID()
     nonisolated(unsafe) private static var real: URLSession?
 
     @MainActor static func start(_ replies: [String: Reply] = [:]) {
@@ -74,13 +75,11 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     static func waiting(_ line: String) -> Int { state.withLock { $0.waiting.filter { $0.line == line }.count } }
 
-    static func requests(_ line: String) -> [ObjectIdentifier] {
-        state.withLock { $0.waiting.filter { $0.line == line }.map { ObjectIdentifier($0) } }
-    }
+    static func requests(_ line: String) -> [UUID] { state.withLock { $0.waiting.filter { $0.line == line }.map(\.id) } }
 
-    static func release(_ request: ObjectIdentifier) {
+    static func release(_ request: UUID) {
         let one = state.withLock { s in
-            s.waiting.firstIndex { ObjectIdentifier($0) == request }.map { s.waiting.remove(at: $0) }
+            s.waiting.firstIndex { $0.id == request }.map { s.waiting.remove(at: $0) }
         }
         one?.answer()
     }

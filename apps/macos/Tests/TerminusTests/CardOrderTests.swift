@@ -14,7 +14,13 @@ private let day = "/api/me/day"
     init(_ app: AppModel) { self.app = app }
 
     let asksAgain = true
-    let landing = Duration.milliseconds(6)
+    var hasLanded: Bool {
+        get async {
+            let paths = [step, next, signal]
+            let open = await URLSession.shared.allTasks.filter { paths.contains($0.originalRequest?.url?.path ?? "") }
+            return open.count == paths.map(FakeServer.waiting).reduce(0, +)
+        }
+    }
 
     var card: NextAnswer? { app.plan }
     var choice: BusChoice? { app.choice }
@@ -22,7 +28,7 @@ private let day = "/api/me/day"
 
     private func path(_ name: String) -> String { ["save": step, "second": step, "button": signal][name] ?? next }
 
-    func waiting(_ name: String) -> [ObjectIdentifier] { FakeServer.requests(path(name)) }
+    func waiting(_ name: String) -> [UUID] { FakeServer.requests(path(name)) }
 
     func begin() async throws {
         let row = #"{"kind":"class","key":"k","label":"L","title":"L","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
@@ -39,17 +45,18 @@ private let day = "/api/me/day"
         FakeServer.hold(step, next, signal)
     }
 
-    func press(_ name: String) async throws {
+    func press(_ name: String) async throws -> Task<Void, Never>? {
         switch name {
         case "save", "second":
             let list = try #require(app.plan?.card?.compare)
             app.choose(list.rows[name == "save" ? 0 : 2].to, trip: try #require(list.trip))
         case "button": app.removeFromToday(try #require(app.day?.items.first))
-        default: Task { await app.refresh(waiting: false) }
+        default: return Task { await app.refresh(waiting: false) }
         }
+        return nil
     }
 
-    func answer(_ name: String, _ request: ObjectIdentifier, _ how: String) throws {
+    func answer(_ name: String, _ request: UUID, _ how: String) throws {
         FakeServer.answer(path(name), status: ["refused": 409, "lost": 503, "fails": 503][how] ?? 200)
         FakeServer.release(request, saying: how == "refused" ? #"{"error":"no"}"# : try CardOrders.card(name, how))
         FakeServer.answer(path(name), status: 200)

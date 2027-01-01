@@ -10,11 +10,11 @@ import Foundation
     associatedtype Request: Hashable
 
     func begin() async throws
-    func press(_ name: String) async throws
+    func press(_ name: String) async throws -> Task<Void, Never>?
     func waiting(_ name: String) -> [Request]
     func answer(_ name: String, _ request: Request, _ how: String) throws
     var asksAgain: Bool { get }
-    var landing: Duration { get }
+    var hasLanded: Bool { get async }
     var card: NextAnswer? { get }
     var choice: BusChoice? { get }
     var isOpen: Bool { get }
@@ -115,38 +115,54 @@ enum CardOrders {
         var wrong: [String] = []
         for order in orders {
             let name = order.map { $0.prefix { $0 != ":" } }.joined(separator: ", ")
-            wrong += try await run(order, on: client).map { "\(name) | \($0)" }
+            let patience = Duration.seconds(wrong.isEmpty ? 30 : 1)
+            wrong += try await run(order, on: client, patience: patience).map { "\(name) | \($0)" }
         }
         return wrong
     }
 
-    @MainActor private static func until(for tries: Int, _ done: () -> Bool) async -> Bool {
-        for _ in 0..<tries {
-            if done() { return true }
-            try? await Task.sleep(for: .milliseconds(2))
+    @MainActor static func until(within limit: Duration = .seconds(30), _ done: () async -> Bool) async -> Bool {
+        let end = ContinuousClock.now + limit
+        var turns = 0
+        while await !done() {
+            guard turns < 100 || ContinuousClock.now < end else { return false }
+            turns += 1
+            try? await Task.sleep(for: .milliseconds(1))
         }
-        return done()
+        return true
     }
 
-    @MainActor private static func run<Client: OrderedCards>(_ order: [String], on client: Client) async throws -> [String] {
+    @MainActor private static func run<Client: OrderedCards>(
+        _ order: [String], on client: Client, patience: Duration
+    ) async throws -> [String] {
         try await client.begin()
-        guard await until(for: 500, { Read(client).line == "first, saved, open" }) else { return ["starts as \(Read(client).line)"] }
+        guard await until(within: patience, { Read(client).line == "first, saved, open" }) else {
+            return ["starts as \(Read(client).line)"]
+        }
+        var loads: [String: Task<Void, Never>] = [:]
         var out: [String: Client.Request] = [:]
         var rider = Rider(Read(client))
         var (off, last): (String?, String) = (nil, "")
         func next(_ name: String) async -> Bool {
-            let isOnItsWay = await until(for: off == nil ? 500 : 20) {
+            let isOnItsWay = await until(within: off == nil ? patience : .zero) {
                 out[name] = client.waiting(name).first { !out.values.contains($0) }
                 return out[name] != nil
             }
             if isOnItsWay { rider.sent(name) }
             return isOnItsWay
         }
+        func lands(_ name: String) async throws {
+            _ = await until(within: .seconds(1)) { await client.hasLanded }
+            if let load = loads.removeValue(forKey: name) { return await load.value }
+            try await Task.sleep(for: .milliseconds(5))
+        }
         for line in order {
             let parts = line.components(separatedBy: ": ")
             let event = parts[0].split(separator: " ").map(String.init)
             if event[1] == "asked" {
-                do { try await client.press(event[0]) } catch { off = off ?? "\(event[0]) cannot be pressed on \(Read(client).line)" }
+                do { loads[event[0]] = try await client.press(event[0]) } catch {
+                    off = off ?? "\(event[0]) cannot be pressed on \(Read(client).line)"
+                }
                 if await !next(event[0]) { off = off ?? "\(event[0]) was not sent" }
                 continue
             }
@@ -159,28 +175,29 @@ enum CardOrders {
                 continue
             }
             try client.answer(event[0], request, event[1])
-            try await Task.sleep(for: client.landing)
+            let was = last
             last = parts[1].replacingOccurrences(of: ", again", with: "")
-            if off == nil, await !until(for: 500, { Read(client).line == last }) { off = "\(line) => \(Read(client).line)" }
+            if last == was || off != nil { try await lands(event[0]) }
+            if off == nil, await !until(within: patience, { Read(client).line == last }) { off = "\(line) => \(Read(client).line)" }
             rider.reads(Read(client), after: parts[0])
             let isCheckSent = last.contains("checking") && (event[1] == "lost" || ["save", "second"].contains(event[0]))
             if isCheckSent, await !next(order.contains("second asked") && event[0] == "second" ? "recheck" : "check") {
                 off = off ?? "was not read back"
             }
         }
-        try await Task.sleep(for: client.landing * 2)
+        try await lands("")
         if off == nil, Read(client).line != last, client.asksAgain { off = "ends as \(Read(client).line)" }
         let left = client.waiting("again")
         if !left.isEmpty { off = off ?? "\(left.count) more asked for" }
         for request in left { try client.answer("again", request, "fails") }
-        try await Task.sleep(for: client.landing)
-        try await client.press("fresh")
+        if !left.isEmpty { try await lands("") }
+        _ = try await client.press("fresh")
         let now = order.lastIndex { $0.contains(" chosen:") || $0.contains(" second:") }.map {
             order[$0].contains(" chosen:") ? "chosen" : "second"
         }
         if await next("fresh"), let request = out["fresh"] {
             try client.answer("fresh", request, now ?? "old")
-            _ = await until(for: 100) { Read(client).shown == "fresh" && Read(client).isOpen }
+            _ = await until(within: patience) { Read(client).shown == "fresh" && Read(client).isOpen }
             rider.reads(Read(client), after: "fresh")
         }
         rider.ends(Read(client))

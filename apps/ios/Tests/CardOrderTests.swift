@@ -5,10 +5,14 @@ import XCTest
 @MainActor private final class PhoneCards: OrderedCards {
     private static let step = "POST /api/me/step"
     private static let signal = "POST /api/me/signal"
-    private let app = AppModel.shared
+    private let app = AppModel()
+
+    init() { app.onScreen = true }
 
     let asksAgain = true
-    let landing = Duration.milliseconds(6)
+    var hasLanded: Bool {
+        Api.inFlight.withLock { $0 } == [Self.step, Self.signal, FakeServer.next].map(FakeServer.waiting).reduce(0, +)
+    }
 
     var card: NextAnswer? { app.plan }
     var choice: BusChoice? { app.choice }
@@ -18,7 +22,7 @@ import XCTest
         ["save": Self.step, "second": Self.step, "button": Self.signal][name] ?? FakeServer.next
     }
 
-    func waiting(_ name: String) -> [ObjectIdentifier] { FakeServer.requests(line(name)) }
+    func waiting(_ name: String) -> [UUID] { FakeServer.requests(line(name)) }
 
     func begin() async throws {
         let row = #"{"kind":"class","key":"k","label":"L","title":"L","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
@@ -35,17 +39,18 @@ import XCTest
         for line in [Self.step, Self.signal, FakeServer.next] { FakeServer.hold(line) }
     }
 
-    func press(_ name: String) async throws {
+    func press(_ name: String) async throws -> Task<Void, Never>? {
         switch name {
         case "save", "second":
             guard let list = app.plan?.card?.compare, let trip = list.trip else { throw CancellationError() }
             app.choose(list.rows[name == "save" ? 0 : 2].to, trip: trip)
         case "button": app.removeFromToday(try XCTUnwrap(app.day?.items.first))
-        default: Task { await app.load(restart: true) }
+        default: return Task { await app.load(restart: true) }
         }
+        return nil
     }
 
-    func answer(_ name: String, _ request: ObjectIdentifier, _ how: String) throws {
+    func answer(_ name: String, _ request: UUID, _ how: String) throws {
         let line = line(name)
         FakeServer.fail(line, how == "lost" || how == "fails" ? .networkConnectionLost : nil)
         let refused = FakeServer.Reply(status: 409, body: #"{"error":"no"}"#)

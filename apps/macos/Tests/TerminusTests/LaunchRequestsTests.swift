@@ -21,6 +21,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var ended: Set<String> = []
     }
 
+    private let id = UUID()
     private static let lock = NSLock()
     nonisolated(unsafe) private static var state = State()
     nonisolated(unsafe) private static var current = tokenStart
@@ -86,12 +87,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         }
         one?.answer(body)
     }
-    static func requests(_ path: String) -> [ObjectIdentifier] {
-        lock.withLock { state.waiting.filter { $0.path == path }.map { ObjectIdentifier($0) } }
-    }
-    static func release(_ request: ObjectIdentifier, saying body: String?) {
+    static func requests(_ path: String) -> [UUID] { lock.withLock { state.waiting.filter { $0.path == path }.map(\.id) } }
+    static func release(_ request: UUID, saying body: String?) {
         let one = lock.withLock {
-            state.waiting.firstIndex { ObjectIdentifier($0) == request }.map { state.waiting.remove(at: $0) }
+            state.waiting.firstIndex { $0.id == request }.map { state.waiting.remove(at: $0) }
         }
         one?.answer(body)
     }
