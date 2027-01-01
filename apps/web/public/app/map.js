@@ -1364,11 +1364,17 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
   `;
 }
 
-export function MapTab({ visible: on, onGoTo, onSaved }) {
+export function MapTab({ visible: on, stop = null, onShown, onGoTo, onSaved }) {
   const container = useRef(null);
   const sheetBox = useRef(null);
   const open = useStore(sheet);
   const [state, setState] = useState(map ? 'ready' : 'idle');
+
+  useEffect(() => {
+    if (!on || !stop || state !== 'ready') return;
+    if (campusData.get()?.stops.some((s) => s.code === stop)) showStop(stop);
+    onShown();
+  }, [on, stop, state]);
 
   useEffect(() => {
     if (!on) return hide();

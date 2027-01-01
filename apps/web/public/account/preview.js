@@ -2,7 +2,7 @@ import { Icon, announce, focusSoon, html, useEffect, useId, useInterval, useRef,
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
 import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
 import { toast } from './profile.js';
-import { Badge, Journey, JourneySkeleton, StepSkeleton, named, spokenJourney, startsAt, walkText } from './journey.js';
+import { Badge, Journey, JourneySkeleton, PIN, StepSkeleton, named, spokenJourney, startsAt, walkText } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
@@ -274,8 +274,6 @@ const UpcomingCard = ({ u }) => html`
     <span>${u.where}</span>
   </div>
 `;
-
-const PIN = '<path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>';
 
 function DayDone({ a, night, sky, onPlace, onChooseStop, children }) {
   const places = onPlace ? (a.places ?? []) : [];

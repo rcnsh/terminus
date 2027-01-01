@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import sh.rcn.terminus.Card
 import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.R
 
 class WalkButtonTest {
     private val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
@@ -46,6 +47,8 @@ class WalkButtonTest {
         val lost = card("walk-no-position")
         assertEquals("Find a stop near E3-06-12", lost.onFoot!!.button)
         assertEquals(listOf("stop RAFFLES"), press(lost, hasMaps = true))
+        assertEquals(R.drawable.ic_pin, walkIcon(lost))
+        assertEquals(R.drawable.ic_walk, walkIcon(card("after-last-bus")))
     }
 
     @Test

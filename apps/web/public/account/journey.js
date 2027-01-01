@@ -6,6 +6,8 @@ import { Celestial, Horizon } from './sky.js';
 export const WALKER =
   '<circle cx="13" cy="4" r="2" fill="currentColor"/><path d="M12 8l-2 6-3 7M10 14l3 3v4M7 12l2-4h3l2 3 3 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
 
+export const PIN = '<path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>';
+
 export function walkingTo(s) {
   const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
   return apple
@@ -143,10 +145,10 @@ export function Journey({ a, sky = false, lead = null, steps = null }) {
 }
 
 function WalkButton({ onFoot, to: end }) {
-  const words = html`<${Icon} paths=${WALKER} />${onFoot.button}`;
+  const words = html`<${Icon} paths=${end ? WALKER : PIN} />${onFoot.button}`;
   return end
     ? html`<a class="btn accent wide walk-go" href=${walkingTo(end)} target="_blank" rel="noopener">${words}</a>`
-    : html`<a class="btn accent wide walk-go" href=${`/app/#buses/stop/${encodeURIComponent(onFoot.stop.code)}`}>${words}</a>`;
+    : html`<a class="btn accent wide walk-go" href=${`/app/#map/stop/${encodeURIComponent(onFoot.stop.code)}`}>${words}</a>`;
 }
 
 const place = (j) => j.place ?? j.to.split(' @ ')[0];

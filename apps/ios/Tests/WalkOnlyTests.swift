@@ -29,7 +29,39 @@ func aTripThatIsAllWalkingLeadsWithTheWalkAndOpensItsEnd(name: String, headline:
     #expect(card.walkTo == nil)
     #expect(card.onFoot?.button == "Find a stop near E3-06-12")
     #expect(card.onFoot?.stop.code == "RAFFLES")
-    #expect(card.onFoot?.stop.mapsURL?.absoluteString == "https://maps.apple.com/?ll=1.300946,103.772703&q=Raffles%20Hall")
+}
+
+@Test(arguments: [("walk-no-position", "RAFFLES", 0), ("zh/walk-no-position", "RAFFLES", 0), ("after-last-bus", "PGP", 1)])
+@MainActor func theWalkButtonOpensTheMapAtTheStopTheServerSent(name: String, stop: String, tries: Int) throws {
+    let (_, card, _) = try golden(name)
+    let (app, map) = (AppModel.shared, MapModel.shared)
+    let was = app.tab
+    defer {
+        map.closeSheet()
+        app.tab = was
+    }
+    app.tab = .now
+    var asked: [URL] = []
+    WalkButton.go(card, app: app) {
+        asked.append($0)
+        $1(false)
+    }
+    #expect(asked.count == tries)
+    #expect(map.openStop == stop)
+    #expect(app.tab == .map)
+}
+
+@Test @MainActor func aMapsAppThatOpensLeavesTheCardWhereItIs() throws {
+    let (_, card, _) = try golden("after-last-bus")
+    let app = AppModel.shared
+    let was = app.tab
+    defer { app.tab = was }
+    app.tab = .now
+    WalkButton.go(card, app: app) { $1(true) }
+    #expect(app.tab == .now)
+    #expect(MapModel.shared.openStop == nil)
+    #expect(card.walkSymbol == "figure.walk")
+    #expect(try golden("walk-no-position").1.walkSymbol == "mappin.and.ellipse")
 }
 
 @Test func aWalkToAClassKeepsItsTimeToLeave() throws {

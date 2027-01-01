@@ -752,7 +752,7 @@ private fun Tabs(
                                 Tab.Now ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         if (state.askedAt != null) MapAheadOfTime(map)
-                                        CompositionLocalProvider(LocalStopPage provides { openStops(BusRoute.Stop(it)) }) {
+                                        CompositionLocalProvider(LocalStopOnMap provides stopOnMap(map, onTab)) {
                                             MainScreen(
                                                 state,
                                                 vm,

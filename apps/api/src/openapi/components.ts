@@ -1552,12 +1552,13 @@ export function components(): Record<string, unknown> {
                         type: 'string',
                         example: 'Walking directions to KR MRT',
                         description:
-                          'The button under the card. It opens `walkTo` in a maps app, walking. Without `walkTo` it reads "Find a stop near E3-06-12" and opens `stop`.',
+                          'The button under the card. It opens `walkTo` in a maps app, walking. Without `walkTo` it reads "Find a stop near E3-06-12" and shows `stop` on the map.',
                       },
                       stop: {
                         type: 'object',
                         example: { code: 'KR-MRT', name: 'KR MRT', lat: 1.29482, lon: 103.784413 },
-                        description: 'The stop at or nearest the end of the walk. Show it when `walkTo` is null or no maps app opens.',
+                        description:
+                          'The stop at or nearest the end of the walk. Show it on the map when `walkTo` is null or no maps app opens.',
                         required: ['code', 'name', 'lat', 'lon'],
                         properties: {
                           code: { type: 'string' },

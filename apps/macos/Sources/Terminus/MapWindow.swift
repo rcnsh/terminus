@@ -350,6 +350,8 @@ struct MapWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { n in
             if let w = n.object as? NSWindow, w === window { closed = true }
         }
+        .onChange(of: app.stopOnMap, initial: true) { map.show(stopOf: app) }
+        .onChange(of: map.campus == nil) { map.show(stopOf: app) }
         .onChange(of: app.online) { if app.online, visible { Task { await map.retry(app: app) } } }
         .task(id: "\(scheme)|\(app.paired)") { await map.open(dark: scheme == .dark, zh: Lang.zh, app: app) }
         .task(id: "\(map.selected ?? "")|\(shown)") {
@@ -1385,7 +1387,7 @@ struct CampusMapView: NSViewRepresentable {
                     let near = campus.stops.min(by: {
                         pow($0.lat - me.lat, 2) + pow($0.lon - me.lon, 2) < pow($1.lat - me.lat, 2) + pow($1.lon - me.lon, 2)
                     }),
-                    abs(near.lat - me.lat) < nearCampusDeg, abs(near.lon - me.lon) < nearCampusDeg
+                    abs(near.lat - me.lat) < nearCampusDeg, abs(near.lon - me.lon) < nearCampusDeg, map.openStop == nil
                 {
                     view.zoomLevel = 17
                     view.setCenter(CLLocationCoordinate2D(latitude: near.lat, longitude: near.lon), animated: false)

@@ -28,6 +28,7 @@ final class AppModel {
         didSet { AppData.settings.set(needsSetup, forKey: "needsSetup") }
     }
     var startError: String?
+    var stopOnMap: String?
 
     struct PairQuestion: Equatable {
         let code: String

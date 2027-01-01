@@ -12,9 +12,13 @@ page({ url: 'https://terminus.run/app/', html: '<div id="root"></div>' });
 
 const { html, render } = await web('assets/ui.js');
 const { Card } = await web('account/preview.js');
-const { spokenJourney, walkingTo } = await web('account/journey.js');
+const { PIN, WALKER, spokenJourney, walkingTo } = await web('account/journey.js');
 const root = document.getElementById('root');
 const button = () => root.querySelector('.walk-go');
+const drawing = () =>
+  button()
+    .querySelector('svg')
+    .innerHTML.replace(/><\/(circle|path)>/g, '/>');
 
 after(() => render(null, root));
 
@@ -38,6 +42,7 @@ test('a trip that is all walking leads with the walk and opens walking direction
     const { lat, lon } = a.card.walkTo;
     assert.equal(button().href, `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`);
     assert.equal(button().target, '_blank');
+    assert.equal(drawing(), WALKER);
     assert.ok(root.textContent.includes(a.card.journey.backupText));
     assert.ok(root.textContent.includes(a.card.journey.arrive));
   }
@@ -56,12 +61,13 @@ test('an iPhone or a Mac gets Apple Maps, walking', () => {
   else delete navigator.userAgent;
 });
 
-test('an end with no position opens the stop near it instead', async () => {
+test('an end with no position opens the map at the stop near it, under a pin', async () => {
   useLang('en');
   await draw(LOST);
   assert.equal(root.querySelector('h2').textContent, 'Walk 8 min');
   assert.equal(button().textContent, 'Find a stop near E3-06-12');
-  assert.equal(button().getAttribute('href'), '/app/#buses/stop/RAFFLES');
+  assert.equal(button().getAttribute('href'), '/app/#map/stop/RAFFLES');
+  assert.equal(drawing(), PIN);
   assert.equal(button().target, '');
 });
 
