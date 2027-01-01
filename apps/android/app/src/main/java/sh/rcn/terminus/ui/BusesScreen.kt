@@ -1365,11 +1365,10 @@ private fun StoppedRowView(
     }
 }
 
-@Composable
-private fun destination(row: BoardRow): String? =
+internal fun destination(row: BoardRow): String? =
     when {
         row.towards.isNotEmpty() -> row.towards.last()
-        row.endsHere -> stringResource(R.string.buses_ends_here)
+        row.endsHere -> L.s(R.string.buses_ends_here)
         else -> row.toText
     }
 
@@ -1529,7 +1528,7 @@ private fun updated(asOfMs: Long, now: Long): String {
 private fun clock(ms: Long, h12: Boolean): String = minuteClock(BusTimes.campusMinute(ms), h12)
 
 @Composable
-private fun SvcChip(svc: String, color: Long, paid: Boolean = false, big: Boolean = false, small: Boolean = false) {
+internal fun SvcChip(svc: String, color: Long, paid: Boolean = false, big: Boolean = false, small: Boolean = false) {
     val said = stringResource(if (paid) R.string.a11y_bus_paid else R.string.a11y_bus, svc)
     val (w, h, r) =
         when {
