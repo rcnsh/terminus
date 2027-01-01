@@ -1,18 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct NearbyWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "nearby", provider: NearbyProvider()) { entry in
-            NearbyWidgetView(entry: entry)
-        }
-        .configurationDisplayName(L("Buses near you"))
-        .description(L("The next buses at your stop and across the road"))
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
-        .contentMarginsDisabled()
-    }
-}
-
 struct NearbyEntry: TimelineEntry {
     var date: Date
     var paired: Bool
@@ -84,16 +72,21 @@ struct NearbyProvider: TimelineProvider {
             moments += model.moments(both: both, until: horizon)
             running = model.running(both: both)
         }
+        let tapEnds = first.error == WidgetFace.updating ? NearbyShared.tapEnds : nil
+        let said = NearbyShared.said
+        if let tapEnds { moments.append(tapEnds) }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =
             [first]
             + times.map { t in
                 var e = first
                 e.date = Date(timeIntervalSince1970: t)
+                if let tapEnds, e.date >= tapEnds { e.error = said }
                 return e
             }
         let next = WidgetReload.nearbyTurn(keeping: turn, isRunning: running || first.stops == nil, now: now)
-        WidgetReload.drew("nearby.\(family)", slot: first.slot, warnsOfNearby: WidgetFace.isFailure(first.error), turn: next)
+        WidgetReload.drew(
+            "nearby.\(family)", slot: first.slot, warnsOfNearby: entries.contains { WidgetFace.isFailure($0.error) }, turn: next)
         return Timeline(entries: entries, policy: .after(next))
     }
 

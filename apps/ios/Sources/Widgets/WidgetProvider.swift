@@ -119,19 +119,30 @@ struct BusProvider: TimelineProvider {
             }
         }
         moments += skyChanges(after: now, until: horizon)
+        let tapEnds = family == .systemLarge && first.nearbyError == WidgetFace.updating ? NearbyShared.tapEnds : nil
+        let slotTapEnds = first.slot.flatMap {
+            $0.chosen == .nearby && $0.error == WidgetFace.updating ? $0.at.map(NearbyShared.tapEnds(after:)) : nil
+        }
+        let said = NearbyShared.said
+        moments += [tapEnds, slotTapEnds].compactMap { $0 }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =
             [first]
             + times.map { t in
                 var e = first
                 e.date = Date(timeIntervalSince1970: t)
+                if let tapEnds, e.date >= tapEnds { e.nearbyError = said }
+                if let slotTapEnds, e.date >= slotTapEnds { e.slot?.error = said }
                 return e
             }
         let reloadAt = WidgetReload.planTurn(keeping: turn, plan: first.plan, error: first.error, now: now)
-        let slotFailed = first.slot?.chosen == .nearby && WidgetFace.isFailure(first.slot?.error)
+        let warns = entries.contains { e in
+            e.slot?.chosen == .nearby && WidgetFace.isFailure(e.slot?.error)
+                || family == .systemLarge && WidgetFace.isFailure(e.nearbyError)
+        }
         WidgetReload.drew(
             "\(kind).\(family)", slot: first.slotID,
-            warnsOfNearby: first.nearby != nil && (slotFailed || family == .systemLarge && WidgetFace.isFailure(first.nearbyError)),
+            warnsOfNearby: first.nearby != nil && warns,
             turn: reloadAt)
         return Timeline(entries: entries, policy: .after(reloadAt))
     }
@@ -174,5 +185,12 @@ struct BusProvider: TimelineProvider {
         let plan = (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? NextAnswer.decode($0) }
         return BusEntry(
             date: now, paired: true, plan: plan, error: nil, slot: nil, slotID: slotID(kind: kind, family: family), day: nil, sample: true)
+    }
+}
+
+extension WidgetTiming {
+    static func log(asked: Date, kind: String, family: WidgetFamily) {
+        PerfLog.write(
+            "widget_timeline", ms: Date().timeIntervalSince(asked) * 1000, start: .warm, [("kind", kind), ("family", "\(family)")])
     }
 }

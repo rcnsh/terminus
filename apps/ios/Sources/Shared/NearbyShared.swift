@@ -32,6 +32,12 @@ enum NearbyShared {
         set { d.set(newValue, forKey: "nearby.tapAsked") }
     }
 
+    static func tapEnds(after asked: Date) -> Date {
+        Date(timeIntervalSince1970: asked.addingTimeInterval(longestTap).timeIntervalSince1970.rounded(.up))
+    }
+
+    static var tapEnds: Date? { tapAsked.map(tapEnds(after:)) }
+
     private static var isTapOut: Bool { tapAsked.map { (0..<longestTap).contains(Date().timeIntervalSince($0)) } ?? false }
 
     private static var everyWidgetWarns: Bool {
@@ -139,7 +145,7 @@ enum NearbyShared {
             tapAsked = nil
             everyWidgetWarns = said != nil
             WidgetReload.redrawNearby()
-        } else if heard.isNewest, said == nil, !isTapOut {
+        } else if heard.isNewest, said == nil {
             if everyWidgetWarns {
                 everyWidgetWarns = false
                 WidgetReload.redrawNearby()

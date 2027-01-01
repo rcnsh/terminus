@@ -112,6 +112,9 @@ class NearbyRefreshAction : ActionCallback {
 
 internal object NearbyShared {
     private const val REFETCH_MS = 60_000L
+    const val LONGEST_TAP_MS = 17_000L
+
+    internal var armTapEnd: (Context, Long?) -> Unit = Refresher::armTapEnd
 
     suspend fun boardsFrom(ctx: Context, api: Api, fix: Fix?): JSONObject {
         val from = fix?.takeUnless { it.wornOut }
@@ -188,9 +191,14 @@ internal object NearbyShared {
         val token = store.token ?: return
         val ask = Ask(token, tapped)
         var reply: Reply? = null
-        if (tapped) synchronized(this) { tapsOut += ask }
         try {
-            if (tapped) redrawWidgets(ctx)
+            if (tapped) {
+                synchronized(this) {
+                    tapsOut += ask
+                    armTapEnd(ctx, System.currentTimeMillis() + LONGEST_TAP_MS)
+                }
+                redrawWidgets(ctx)
+            }
             val loc = if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx)
             synchronized(this) { ask.place = ++asked }
             reply =
@@ -211,6 +219,7 @@ internal object NearbyShared {
             withContext(NonCancellable) {
                 settle(store, ask, reply)
                 redrawWidgets(ctx)
+                if (tapped) synchronized(NearbyShared) { if (tapsOut.isEmpty()) armTapEnd(ctx, null) }
                 WidgetModes.armChosen(ctx)
             }
         }

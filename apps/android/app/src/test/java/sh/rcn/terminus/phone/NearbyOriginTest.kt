@@ -125,6 +125,36 @@ class NearbyOriginTest {
     }
 
     @Test
+    fun aTapIsRedrawnAtItsLimitIfTheProcessEndsFirst() {
+        val p = RealPhone()
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val real = NearbyShared.armTapEnd
+        var alarm: Long? = null
+        NearbyShared.armTapEnd = { _, at -> alarm = at }
+        fun refreshes(tapped: Boolean): FakeConn {
+            val before = boards()
+            service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = tapped) }
+            Net.settle()
+            return boards().single { it !in before }
+        }
+        refreshes(tapped = false).gets(here)
+        assertNull("nobody tapped", alarm)
+        val asked = System.currentTimeMillis()
+        val first = refreshes(tapped = true)
+        assertEquals(UPDATING, NearbyShared.says(Store(p.app)))
+        assertTrue("$alarm", alarm!! in asked + NearbyShared.LONGEST_TAP_MS..System.currentTimeMillis() + NearbyShared.LONGEST_TAP_MS)
+        val second = refreshes(tapped = true)
+        refreshes(tapped = false).gets(here)
+        first.gets(here)
+        assertNotNull("another tap is still out", alarm)
+        second.gets(here)
+        assertNull("both have ended", alarm)
+        NearbyShared.armTapEnd = real
+        service.cancel()
+        close(p.vm)
+    }
+
+    @Test
     fun aRefreshNobodyTappedForSaysItFailedUntilOneWorks() {
         val p = RealPhone()
         val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)

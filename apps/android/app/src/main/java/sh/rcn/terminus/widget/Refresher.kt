@@ -268,8 +268,14 @@ object Refresher {
         else am.setWhileIdle(at, redrawIntent(ctx), wake = false)
     }
 
-    private fun redrawIntent(ctx: Context): PendingIntent =
-        ctx.pendingBroadcast(1, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW))
+    fun armTapEnd(ctx: Context, at: Long?) {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val intent = redrawIntent(ctx, requestCode = 11)
+        if (at == null) am.cancel(intent) else am.setWhileIdle(at, intent, wake = false)
+    }
+
+    private fun redrawIntent(ctx: Context, requestCode: Int = 1): PendingIntent =
+        ctx.pendingBroadcast(requestCode, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW))
 
     fun active(ctx: Context): Boolean =
         Store(ctx).let {
