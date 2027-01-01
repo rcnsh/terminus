@@ -25,6 +25,7 @@ const SHELL_FILES = [
   '/app/tabs.js',
   '/app/buses.js',
   '/app/map.js',
+  '/app/visible.js',
   '/app/board.js',
   '/app/sign.js',
   '/app/app.css',

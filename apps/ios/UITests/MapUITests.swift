@@ -52,19 +52,30 @@ final class MapUITests: XCTestCase {
         let title = app.staticTexts["map.sheet.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         XCTAssertEqual(title.label, "COM 3")
-        XCTAssertTrue(app.staticTexts["Buses here"].exists)
         XCTAssertTrue(app.buttons["map.sheet.go"].exists)
+        let band = app.buttons["map.sheet.band"]
+        XCTAssertEqual(band.value as? String, "Collapsed")
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'map.row.'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertFalse(row.exists, "one bus until asked for more")
         sleep(2)
         shot("map-stop-light-en", app)
+        band.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertEqual(band.value as? String, "Expanded")
+        sleep(1)
+        shot("map-stop-open-light-en", app)
         row.tap()
         XCTAssertTrue(
             app.staticTexts.containing(
                 NSPredicate(format: "label CONTAINS 'buses on' OR label CONTAINS 'Finding' OR label CONTAINS 'bus on'")
             ).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "the line gets the room")
+        XCTAssertEqual(title.label, "COM 3")
+        XCTAssertTrue(band.label.contains("Show arrivals"))
         sleep(6)
         shot("map-stop-picked-light-en", app)
+        band.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
 
     func testTappingAStopOnTheMapOpensIt() {
@@ -101,8 +112,7 @@ final class MapUITests: XCTestCase {
         sleep(1)
         shot("map-bus-stops-light-en", app)
         app.buttons["map.sheet.showStop"].tap()
-        XCTAssertTrue(app.staticTexts["Buses here"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["map.sheet.back"].exists)
+        XCTAssertTrue(app.buttons["map.sheet.back"].waitForExistence(timeout: 5))
         sleep(2)
         shot("map-bus-stop-light-en", app)
         app.buttons["map.sheet.back"].tap()
@@ -121,7 +131,9 @@ final class MapUITests: XCTestCase {
 
     func testInChinese() {
         let app = openMap(lang: "zh", extra: ["TERMINUS_MAP_STOP": "UTOWN"])
-        XCTAssertTrue(app.staticTexts["本站巴士"].waitForExistence(timeout: 15))
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "identifier == 'map.sheet.band' AND label CONTAINS '条线路'")).firstMatch
+                .waitForExistence(timeout: 15))
         sleep(3)
         shot("map-stop-light-zh", app)
         app.buttons["map.sheet.close"].tap()

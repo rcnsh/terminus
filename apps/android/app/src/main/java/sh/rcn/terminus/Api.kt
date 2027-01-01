@@ -570,6 +570,8 @@ data class BoardRow(
     val toText: String? = null,
     val dest: String? = null,
     val destPlace: String? = null,
+    val next: Boolean = false,
+    val ends: Boolean = false,
 )
 
 data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null) {
@@ -612,6 +614,8 @@ fun parseBoardRow(r: JSONObject): BoardRow =
         toText = r.optStringOrNull("toText")?.ifEmpty { null },
         dest = r.optStringOrNull("dest")?.ifEmpty { null },
         destPlace = r.optStringOrNull("destPlace")?.ifEmpty { null },
+        next = r.optBoolean("next", false),
+        ends = r.optBoolean("ends", false),
     )
 
 private val CROWDS = setOf("low", "medium", "high")

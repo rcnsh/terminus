@@ -4,7 +4,7 @@ import sh.rcn.terminus.LiveBus
 
 internal fun MapUi.openBus(): LiveBus? = (sheet as? MapSheet.Bus)?.let { s -> buses.firstOrNull { it.id == s.id } }
 
-private fun MapUi.showsSheet(): Boolean =
+internal fun MapUi.showsSheet(): Boolean =
     when (val s = sheet) {
         is MapSheet.Stop -> campus?.stop(s.code) != null
         is MapSheet.Bus -> openBus() != null

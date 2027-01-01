@@ -336,6 +336,7 @@ body.on-map > .nav, body.on-map #tab-now { display: none; }
 @media (forced-colors: active) {
   .map-pills button, .map-pills button[aria-pressed="true"] { border-color: Canvas; }
 }
+.map-top > .map-note { max-width: 100%; height: calc(1lh + 12px); font-size: 0.85rem; pointer-events: none; }
 .map-status {
   max-width: 100%;
   padding: 6px 12px;
@@ -343,7 +344,9 @@ body.on-map > .nav, body.on-map #tab-now { display: none; }
   color: var(--muted);
   font-size: 0.85rem;
   text-align: center;
+  transition: opacity 0.15s;
 }
+.map-status.hides { opacity: 0; }
 .map-stops { display: flex; gap: 6px; max-width: 100%; }
 .map-stops select { width: auto; min-width: 0; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
 .map-stops .btn { flex: none; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
@@ -397,6 +400,13 @@ button.sheet-band { cursor: pointer; }
 button.sheet-band:focus-visible { outline-offset: -2px; }
 .sheet-band .chev { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
 .sheet-band[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.sheet-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; min-height: 52px; margin: 0; padding: 8px 16px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font: 600 1rem/1.3 var(--font); text-align: left; cursor: pointer; }
+.sheet-summary:focus-visible { outline-offset: -2px; }
+.sum-bus { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sum-bus .bt-chip { flex: none; align-self: center; min-width: 40px; height: 26px; font-size: 0.85rem; border-radius: 7px; }
+.sum-to { min-width: 0; overflow-wrap: anywhere; }
+.sum-at { white-space: nowrap; }
+.sum-more { flex: none; color: var(--accent); font-size: 0.9375rem; }
 .sheet-note { display: grid; gap: 12px; padding: 16px; }
 .sheet-foot { flex: none; padding: 12px 16px; border-top: 1px solid var(--line); }
 .sheet-foot .hint { flex-basis: 100%; margin: 0; }

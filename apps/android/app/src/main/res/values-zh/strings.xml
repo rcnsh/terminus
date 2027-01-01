@@ -46,6 +46,9 @@
     <string name="map_show_more">再显示 %1$d 条线路</string>
     <string name="map_show_more_stops">再显示 %1$d 站</string>
     <string name="map_show_fewer">收起</string>
+    <string name="map_all_services">全部 %1$d 条线路</string>
+    <string name="map_show_arrivals">显示到站时间</string>
+    <string name="map_not_here">不停此站</string>
     <string name="map_times_need_connection">实时时间需要联网。</string>
     <string name="map_times_failed">无法加载时间，正在重试。</string>
     <string name="map_walking_directions">步行路线</string>
