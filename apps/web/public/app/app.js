@@ -105,7 +105,7 @@ import {
   stamp,
   today,
 } from '/app/pressed.js';
-import { MapWait, mapAhead, preloadMap } from '/app/map-files.js';
+import { MapWait, drawnOrFailed, mapAhead, preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
   FIX_GRACE_MS,
@@ -901,7 +901,7 @@ const views = {};
 let switches = 0;
 let onScreen = null;
 const scrolled = {};
-let restedAt = 0;
+let leftAt = null;
 
 function markTab(next) {
   document.title = t('{0} · terminus', TABBAR.find((x) => x.id === next).label());
@@ -945,14 +945,14 @@ function showView(next) {
 
 async function mapDraws() {
   await loadTab(mapModule, '/app/map.js');
-  await mapModule.get()?.firstDraw;
+  if (!mapModule.get()?.failed) await drawnOrFailed();
 }
 
 async function showTab(event) {
   const at = event?.timeStamp ?? performance.now();
   const next = tabInAddress();
   if (next === picked.get()) return;
-  if (onScreen !== null && next !== onScreen) window.scrollTo(0, restedAt);
+  if (onScreen !== null && next !== onScreen && leftAt !== null) window.scrollTo(0, leftAt);
   const mine = ++switches;
   const replaces = onScreen !== null && document.visibilityState === 'visible';
   picked.set(next);
@@ -1969,7 +1969,7 @@ async function start() {
   endTiming('launch_first_frame');
   if (isArriving() && opening === 'now') arrive();
   window.addEventListener('hashchange', showTab);
-  window.addEventListener('scroll', () => (restedAt = window.scrollY), { passive: true });
+  window.navigation?.addEventListener('navigate', (e) => (leftAt = e.navigationType === 'traverse' ? window.scrollY : null));
   if (opening === 'now') showTab();
   if (opening === 'settings') openSettings();
   const said = perTab.get(SAY_KEY);

@@ -156,8 +156,6 @@ let visible = false;
 
 const STREETS = 'protomaps';
 let haveStreetsFailed = false;
-let onFirstDraw;
-export const firstDraw = new Promise((done) => (onFirstDraw = done));
 let busTimer = null;
 let watchId = null;
 let mePoint = null;
@@ -374,7 +372,6 @@ function streetsDrawn() {
   if (haveStreetsFailed && !hasLines.get()) return;
   map.off('render', streetsDrawn);
   isDrawn.set(true);
-  onFirstDraw();
 }
 
 function resume() {
@@ -1566,12 +1563,15 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
       })
       .catch((err) => {
         dropTiming('map_first_frame');
-        onFirstDraw();
-        setState(err.message === 'signed out' ? 'idle' : 'failed');
+        setState(visible && err.message !== 'signed out' ? 'failed' : 'idle');
       });
   }, [on]);
 
   useLayoutEffect(() => hasFailed.set(state === 'failed'), [state]);
+
+  useEffect(() => {
+    if (!on && !map) setState('idle');
+  }, [on]);
 
   useEffect(() => {
     const sized = new ResizeObserver(() => reframe());

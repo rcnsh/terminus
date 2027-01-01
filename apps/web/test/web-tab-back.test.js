@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { $, drawn, moves, openApp } from './_app.mjs';
 import { pass } from './_clock.mjs';
-import { read } from './_web.mjs';
+import { PUBLIC, read } from './_web.mjs';
 
-const MAP_STAND_IN = `await globalThis.mapCode;
-export const firstDraw = new Promise((done) => (globalThis.mapDraws = done));
+const mapStandIn = (copy) => `import { isDrawn } from '${new URL(`app/map-files.js?copy=${copy}`, PUBLIC)}';
+await globalThis.mapCode;
+globalThis.mapDraws = () => isDrawn.set(true);
 export const home = () => {};
 export const MapTab = () => 'the map';`;
 registerHooks({
   resolve(spec, ctx, next) {
     if (!spec.startsWith('/app/map.js')) return next(spec, ctx);
     const copy = /copy=(\d+)/.exec(ctx.parentURL ?? '')?.[1];
-    return { url: `data:text/javascript,${encodeURIComponent(`${MAP_STAND_IN}//${copy}`)}`, shortCircuit: true };
+    return { url: `data:text/javascript,${encodeURIComponent(mapStandIn(copy))}`, shortCircuit: true };
   },
 });
 
@@ -24,7 +25,17 @@ const tappable = () =>
     .filter((x) => !x.inert)
     .map((x) => x.id);
 const lit = () => $('.tabbar a[aria-current="page"]').dataset.tab;
+const navigates = (navigationType) => window.navigation?.heard?.({ navigationType });
+function hearNavigation(t) {
+  window.navigation = {
+    addEventListener(_, f) {
+      this.heard = f;
+    },
+  };
+  t.after(() => delete window.navigation);
+}
 const to = (tab) => {
+  navigates('push');
   location.hash = `#${tab}`;
   dispatchEvent(new Event('hashchange'));
 };
@@ -179,7 +190,29 @@ test('each tab comes back scrolled to where you left it, by tab or by Back', asy
     }
 });
 
+test('a tab tapped in the same frame as the page moved keeps the place the page moved to', async (t) => {
+  hearNavigation(t);
+  await open();
+  let y = 0;
+  const was = Object.getOwnPropertyDescriptor(window, 'scrollY');
+  t.after(() => (was ? Object.defineProperty(window, 'scrollY', was) : delete window.scrollY));
+  Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+  window.scrollTo = (_, top) => (y = top);
+  to('settings');
+  await pass(120);
+  navigates('push');
+  y = 150;
+  location.hash = '#now';
+  dispatchEvent(new Event('hashchange'));
+  await pass(120);
+  assert.deepEqual([shown(), y], [['tab-now'], 0]);
+  to('settings');
+  await pass(120);
+  assert.deepEqual([shown(), y], [['tab-settings'], 150]);
+});
+
 test('the page being left by Back stays where it was until the next one takes its place', async (t) => {
+  hearNavigation(t);
   await open();
   let y = 0;
   const was = Object.getOwnPropertyDescriptor(window, 'scrollY');
@@ -193,8 +226,9 @@ test('the page being left by Back stays where it was until the next one takes it
   to('settings');
   await pass(120);
   window.scrollTo(0, 226);
+  navigates('traverse');
   history.replaceState(null, '', '#now');
-  y = 40;
+  window.scrollTo(0, 40);
   dispatchEvent(new Event('hashchange'));
   assert.equal(y, 226, 'the browser had moved it');
   await pass(119);

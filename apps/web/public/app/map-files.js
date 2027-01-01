@@ -16,6 +16,17 @@ export const hasLines = store(false);
 export const isDrawn = store(false);
 export const hasFailed = store(false);
 
+export const drawnOrFailed = () =>
+  new Promise((done) => {
+    const check = () => {
+      if (!isDrawn.get() && !hasFailed.get()) return;
+      for (const end of ends) end();
+      done();
+    };
+    const ends = [isDrawn, hasFailed].map((x) => x.subscribe(check));
+    check();
+  });
+
 export function MapWait({ visible }) {
   const isWhole = useStore(isDrawn);
   const isFailed = useStore(hasFailed);
