@@ -82,7 +82,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -526,20 +525,12 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
             },
             mod,
         ) {
-            Text(
-                r.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(r.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
                 listOfNotNull(r.stops.firstOrNull()?.let(campus::stopName), stringResource(R.string.min_walk, r.walkMin))
                     .joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -680,24 +671,18 @@ private fun Week(classes: List<TimetableClass>, campus: Campus?, added: MotionCl
                                 color = muted,
                                 modifier = Modifier.width(64.dp),
                             )
-                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    t.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (t.venue.isNotEmpty() && t.venue !in t.label)
-                                    Text(
-                                        t.venue,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = muted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                            }
-                            StopChip(campus?.placeName(t.to) ?: t.to)
+                            BesideOrUnder(
+                                label = {
+                                    Column {
+                                        Text(t.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        if (t.venue.isNotEmpty() && t.venue !in t.label)
+                                            Text(t.venue, style = MaterialTheme.typography.bodySmall, color = muted)
+                                    }
+                                },
+                                value = { StopChip(campus?.placeName(t.to) ?: t.to) },
+                                modifier = Modifier.weight(1f),
+                                of = t,
+                            )
                         }
                     }
                 }

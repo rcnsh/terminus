@@ -518,8 +518,8 @@ function Week({ classes, pages: { DAYS, clockMin } }) {
         ) => html`<li key=${i} class=${rows[i - 1]?.day === c.day ? 'same-day' : ''} style=${{ animationDelay: `${i * ROW_GAP_MS}ms` }}>
           <span class="ob-day">${DAYS[c.day]}</span>
           <span class="ob-at">${clockMin(c.arriveByMin)}</span>
-          <span class="ob-class"><strong>${c.label}</strong>${c.venue && !c.label.includes(c.venue) && html`<span class="hint">${c.venue}</span>`}</span>
-          <span class="ob-chip">${stopName(c.to)}</span>
+          <span class="ob-what"><span class="ob-class"><strong>${c.label}</strong>${c.venue && !c.label.includes(c.venue) && html`<span class="hint">${c.venue}</span>`}</span>
+          <span class="ob-chip">${stopName(c.to)}</span></span>
         </li>`,
       )}
     </ul>

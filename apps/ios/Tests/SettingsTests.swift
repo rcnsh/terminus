@@ -521,3 +521,34 @@ final class SettingsStopHintTests: XCTestCase {
         XCTAssertEqual(note, "The map is slow")
     }
 }
+
+final class SettingsRowTests: XCTestCase {
+    @MainActor private func height(_ row: some View, width: CGFloat = 300, _ type: DynamicTypeSize) -> CGFloat {
+        UIHostingController(rootView: row.environment(\.dynamicTypeSize, type))
+            .sizeThatFits(in: CGSize(width: width, height: 4_000)).height
+    }
+
+    @MainActor func testALongValueIsNeverCutAtTheLargestText() {
+        let long = "Ridge View Residential College"
+        for type in [DynamicTypeSize.xxxLarge, .accessibility5] {
+            XCTAssertGreaterThan(
+                height(SettingsMenuValue(text: "\(long) \(long)"), type), height(SettingsMenuValue(text: long), type), "\(type)")
+            XCTAssertGreaterThan(
+                height(SettingsDeviceName(name: long, tag: nil), type), height(SettingsDeviceName(name: "Pixel", tag: nil), type), "\(type)"
+            )
+        }
+        XCTAssertGreaterThan(
+            height(SettingsMenuValue(text: "\(long) \(long)"), .accessibility5),
+            height(SettingsMenuValue(text: long), .accessibility5) * 1.5)
+    }
+
+    @MainActor func testADeviceTagAndAClassStopGoUnderTheNameOnlyWhenTheyDoNotFitBesideIt() {
+        let tagged = SettingsDeviceName(name: "iPhone 18 Pro", tag: "This phone")
+        let alone = SettingsDeviceName(name: "iPhone 18 Pro", tag: nil)
+        XCTAssertEqual(height(tagged, .large), height(alone, .large))
+        XCTAssertGreaterThan(height(tagged, .accessibility5), height(alone, .accessibility5))
+        let lesson = SetupClassName(label: "GEA1000 @ UTown", venue: "", stop: "UTown")
+        XCTAssertLessThan(height(lesson, .large), 30)
+        XCTAssertGreaterThan(height(lesson, width: 200, .accessibility5), height(lesson, width: 2_000, .accessibility5) * 2)
+    }
+}

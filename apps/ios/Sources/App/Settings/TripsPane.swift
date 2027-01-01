@@ -105,7 +105,7 @@ struct SettingsMenuValue: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(text).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).lineLimit(3)
+            Text(text).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).fixedSize(horizontal: false, vertical: true)
             Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
         }
         .foregroundStyle(Color.brand)

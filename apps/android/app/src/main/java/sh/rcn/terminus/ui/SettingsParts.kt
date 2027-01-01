@@ -21,11 +21,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,7 +57,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import sh.rcn.terminus.DeviceKind
@@ -111,14 +110,16 @@ internal fun ToggleFieldRow(label: String, on: Boolean, sub: String? = null, onC
 internal fun <T> Pills(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val chosen = if (c.background.luminance() < 0.5f) c.onSurface.copy(alpha = 0.14f).compositeOver(c.surface) else c.surface
-    Row(modifier.fillMaxWidth().clip(CircleShape).background(c.surfaceContainerHighest).padding(3.dp).selectableGroup()) {
+    val round = RoundedCornerShape(20.dp)
+    SharedOrStacked(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(c.surfaceContainerHighest).padding(3.dp).selectableGroup()
+    ) {
         for ((value, text) in options) {
             val on = value == selected
             Box(
-                Modifier.weight(1f)
-                    .heightIn(min = 40.dp)
-                    .then(if (on) Modifier.shadow(1.dp, CircleShape) else Modifier)
-                    .clip(CircleShape)
+                Modifier.heightIn(min = 40.dp)
+                    .then(if (on) Modifier.shadow(1.dp, round) else Modifier)
+                    .clip(round)
                     .background(if (on) chosen else Color.Transparent)
                     .selectable(on, role = Role.RadioButton) { onSelect(value) },
                 contentAlignment = Alignment.Center,
@@ -128,8 +129,6 @@ internal fun <T> Pills(options: List<Pair<T, String>>, selected: T, onSelect: (T
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) c.onSurface else c.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
@@ -223,9 +222,7 @@ internal fun LinkRow(title: String, onClick: () -> Unit, sub: String? = null, aw
     ClickRow(onClick) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
-            sub?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            sub?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
         }
         Icon(
             painterResource(if (away) R.drawable.ic_open else R.drawable.ic_chevron),
@@ -258,7 +255,6 @@ internal fun <T> ValueRow(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = options.firstOrNull { it.first == selected }?.second ?: blank.orEmpty()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val pick = { v: T? ->
         onSelect(v)
         open = false
@@ -271,20 +267,7 @@ internal fun <T> ValueRow(
                 .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.bodyLarge)
-                sub?.let { Hint(it) }
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                shown,
-                style = MaterialTheme.typography.bodyLarge,
-                color = muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier.widthIn(max = 200.dp),
-            )
+            LabelledValue(label, shown, Modifier.weight(1f), sub = sub, style = MaterialTheme.typography.bodyLarge)
             Chevron(Modifier.padding(start = 4.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 420.dp)) {

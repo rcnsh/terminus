@@ -247,6 +247,16 @@ test("wide Settings keeps the phone's grouped cards and chevrons, and Now's foot
   assert.match(wideRule(read('app/app.css'), '.app-main.split .app-card > .card-foot'), /left: calc\(50% \+ 24px\);/);
 });
 
+test('a settings value that does not fit beside its name goes under it, and only a list of favourites is cut', () => {
+  const account = read('account/account.css');
+  const rule = (sel) => account.split('\n').find((l) => l.startsWith(`${sel} {`));
+  assert.match(rule('.set-item .row-text'), /display: flex; flex-wrap: wrap;/);
+  for (const sel of ['.row-sum', '.row-title', '.pick', '.ob-class', '.ob-chip'])
+    assert.doesNotMatch(rule(sel), /nowrap|ellipsis|overflow: hidden|line-clamp/, sel);
+  assert.match(rule('.set-item[data-page="favourites"] .row-sum'), /-webkit-line-clamp: 2;/);
+  assert.match(rule('.ob-what'), /flex-wrap: wrap;/);
+});
+
 test('the open card counts its own guesses on to the board, and never fills in with an old live time', () => {
   const card = {
     stop: { code: 'KTR' },
