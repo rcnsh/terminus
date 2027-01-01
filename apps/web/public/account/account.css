@@ -260,7 +260,7 @@ body.app .add-form { scroll-margin-bottom: calc(var(--tabbar-h) + env(safe-area-
 .add-grid .wide { grid-column: 1 / -1; }
 .days .segmented.full { flex-wrap: wrap; border-radius: 24px; }
 .days .segmented.full label { min-width: min-content; }
-.days .segmented span { padding: 9px 0; }
+.days .segmented.full span { padding: 9px 2px; word-break: keep-all; }
 .boxed { display: grid; gap: 2px; margin: 0; padding: 9px 14px 10px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; font-size: 0.8rem; font-weight: 500; line-height: 1.5; }
 .boxed:focus-within:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -1px; }
 .boxed input { min-height: 26px; padding: 0; border: 0; border-radius: 0; outline: none; background: none; font-size: 1rem; }

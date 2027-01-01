@@ -548,6 +548,8 @@ test('nothing in Settings or setup is kept to a line but what is typed, a time, 
   assert.ok(at('.ob-signs .plate-name') > at('.stop-sign .plate-name'), "setup's sign has the last word");
   assert.match(account[at('.ob-tile strong')], /overflow-wrap: anywhere;/);
   assert.match(account[at('.days .segmented.full')], /flex-wrap: wrap;/);
+  assert.match(account[at('.days .segmented.full span')], /padding: 9px 2px; word-break: keep-all;/);
+  assert.ok(at('.days .segmented.full span') > at('.trips .segmented.full span'), 'a day has its own padding');
 });
 
 test("a class Settings styles by its bare name is not one the app's own screens use for something else", () => {

@@ -28,7 +28,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -74,6 +82,13 @@ internal fun <T> Choice(
     }
 }
 
+internal fun onOneLine(text: String) = text.filterNot { it in "\n\r\t" }
+
+internal fun oneLineKey(key: Key, shift: Boolean, move: (FocusDirection) -> Unit): Boolean {
+    if (key == Key.Tab) move(if (shift) FocusDirection.Previous else FocusDirection.Next)
+    return key in setOf(Key.Tab, Key.Enter, Key.NumPadEnter)
+}
+
 @Composable
 internal fun WherePicker(
     label: String,
@@ -87,11 +102,12 @@ internal fun WherePicker(
     onPick: (Destination?) -> Unit,
 ) {
     var query by rememberSaveable(enabled) { mutableStateOf("") }
+    val focus = LocalFocusManager.current
     OutlinedTextField(
         enabled = enabled,
         value = picked?.label ?: query,
         onValueChange = {
-            val typed = it.replace("\n", "")
+            val typed = onOneLine(it)
             if (typed != picked?.label) {
                 query = typed
                 if (picked != null) onPick(null)
@@ -100,7 +116,10 @@ internal fun WherePicker(
         label = { Text(label) },
         placeholder = { Text(stringResource(R.string.search_placeholder)) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
+                oneLineKey(event.key, event.isShiftPressed) { if (event.type == KeyEventType.KeyDown) focus.moveFocus(it) }
+            },
     )
     supportingText?.invoke()
     if (picked != null) return
