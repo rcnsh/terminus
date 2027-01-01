@@ -1034,7 +1034,7 @@ async function stopsFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: number
   const read = await Promise.all(
     [shuttles, pub].map(({ graph }) => {
       const codes = found.filter((f) => f.graph === graph).map((f) => f.stop.code);
-      return codes.length ? deps.collectArrivals(env, ctx, codes, nowMs, graph) : new Map<string, StopArrivals>();
+      return codes.length ? deps.collectArrivals(env, ctx, codes, nowMs, graph, undefined, true) : new Map<string, StopArrivals>();
     }),
   );
   for (const m of read) for (const [k, v] of m) byStop.set(k, v);
@@ -1092,6 +1092,8 @@ async function nearbyFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: numbe
     picked.map((c) => c.stop.code),
     nowMs,
     graph,
+    undefined,
+    true,
   );
   const stopped = url.searchParams.get('stopped') === '1';
   const stops = picked.map(({ stop, distM, footM: foot }) =>

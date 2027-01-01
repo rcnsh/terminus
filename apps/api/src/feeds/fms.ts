@@ -507,6 +507,9 @@ export async function breakerOpen(env: Env, endpoint?: Endpoint): Promise<boolea
   return (await flagged(env, feedBreaker())) || (endpoint !== undefined && (await flagged(env, endpointBreaker(endpoint))));
 }
 
+export const arrivalsPaused = async (env: Env): Promise<boolean> =>
+  (await Promise.all(breaker('shuttle-service').keys.map((key) => flagged(env, key)))).includes(true);
+
 const inflight = new Map<string, Promise<StopArrivals>>();
 
 export interface RawBus {

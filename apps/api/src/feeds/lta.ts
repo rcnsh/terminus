@@ -2,7 +2,7 @@ import type { Arrival, Crowd, Env, Graph, StopArrivals } from '../types.ts';
 import { MAX_ETA_S, TTL } from '../config.ts';
 import { UpstreamUnreachable, timedFetch } from '../http.ts';
 import { called } from '../timing.ts';
-import { cacheBase, cachedFetch } from './edgecache.ts';
+import { cacheBase, cachedFetch, flagged } from './edgecache.ts';
 import { GateBusy, throughGate } from './feedgate.ts';
 import { noteBreakerOpen } from './feedwatch.ts';
 import { onceEvery } from '../memo.ts';
@@ -172,5 +172,7 @@ export async function getPublicArrivals(
 }
 
 const publicBreaker = () => `${cacheBase()}/breaker-public`;
+
+export const publicArrivalsPaused = (env: Env): Promise<boolean> => flagged(env, publicBreaker());
 
 const inflight = new Map<string, Promise<StopArrivals>>();

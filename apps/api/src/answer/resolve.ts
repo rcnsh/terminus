@@ -508,6 +508,11 @@ export function boardAsOf(sas: (StopArrivals | undefined)[], nowMs: number): num
 
 const SLOW_REFRESH_MS = 3 * TTL.arrivalsMs;
 
+export function closedJustNow(graph: Graph, svc: string, nowMs: number): boolean {
+  const closed = serviceClosedAt(graph, svc, nowMs);
+  return closed !== null && nowMs - closed < SLOW_REFRESH_MS;
+}
+
 function isReadSinceClosing(graph: Graph, { svc, fetchedAt = 0, failing }: ServiceBoard, nowMs: number): boolean {
   if (!failing && nowMs - fetchedAt <= SLOW_REFRESH_MS) return true;
   const closed = serviceClosedAt(graph, svc, nowMs);

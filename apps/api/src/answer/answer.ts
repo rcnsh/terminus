@@ -1,10 +1,20 @@
 import type { Answer, Arrival, Env, FeedState, Graph, ResolveInput, ScoredOption, Stop, StopArrivals } from '../types.ts';
 import { STEP, WALK } from '../config.ts';
-import { getArrivals } from '../feeds/fms.ts';
-import { getPublicArrivals } from '../feeds/lta.ts';
-import { publicCodeOf, shuttleCalls, svcName } from './public.ts';
+import { arrivalsPaused, getArrivals } from '../feeds/fms.ts';
+import { getPublicArrivals, publicArrivalsPaused } from '../feeds/lta.ts';
+import { isPublic, publicCodeOf, shuttleCalls, svcName } from './public.ts';
 import { blankAnswer, buildAnswer, isoSeconds, shortStop } from './format.ts';
-import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pickAlt, scoreOptions, wholeWalk } from './resolve.ts';
+import {
+  candidateStops,
+  closedJustNow,
+  confidence,
+  endWalkFromS,
+  indexGraph,
+  nearestStop,
+  pickAlt,
+  scoreOptions,
+  wholeWalk,
+} from './resolve.ts';
 import { logAnswer } from '../ops/analytics.ts';
 import { type LeaveInput, departureOf, departures, leaveBy, boardingNow, splitWindow } from './leave.ts';
 import { latestArrival, stepFrom } from './step.ts';
@@ -22,10 +32,16 @@ export interface MeDeps {
     nowMs: number,
     graph?: Graph,
     freshMs?: number,
+    isBoard?: boolean,
   ) => Promise<Map<string, StopArrivals>>;
 }
 
 const unreached = (code: string, nowMs: number): StopArrivals => ({ code, arrivals: [], fetchedAt: nowMs, stale: false, available: false });
+
+async function failingIf(paused: Promise<boolean> | false, reading: Promise<StopArrivals>): Promise<StopArrivals | null> {
+  const [sa, isPaused] = await Promise.all([reading.catch(() => null), paused]);
+  return sa && isPaused ? { ...sa, failing: true } : sa;
+}
 
 export async function collectArrivals(
   env: Env,
@@ -34,8 +50,12 @@ export async function collectArrivals(
   nowMs: number,
   graph: Graph = GRAPH,
   freshMs?: number,
+  isBoard = false,
 ): Promise<Map<string, StopArrivals>> {
   const idx = indexGraph(graph);
+  const closing = isBoard ? codes.flatMap((code) => idx.servingStop.get(code) ?? []).filter((svc) => closedJustNow(graph, svc, nowMs)) : [];
+  const shuttlePaused = closing.some((svc) => !isPublic(graph, svc)) && arrivalsPaused(env);
+  const publicPaused = closing.some((svc) => isPublic(graph, svc)) && publicArrivalsPaused(env);
   const settled = await Promise.all(
     codes.map(async (code) => {
       const stop = idx.byCode.get(code);
@@ -43,8 +63,8 @@ export async function collectArrivals(
       const pub = publicCodeOf(stop);
       const shuttle = shuttleCalls(stop);
       const [s, p] = await Promise.all([
-        shuttle ? getArrivals(env, ctx, code, nowMs, freshMs).catch(() => null) : undefined,
-        pub ? getPublicArrivals(env, ctx, graph, code, pub, nowMs, freshMs).catch(() => null) : undefined,
+        shuttle ? failingIf(shuttlePaused, getArrivals(env, ctx, code, nowMs, freshMs)) : undefined,
+        pub ? failingIf(publicPaused, getPublicArrivals(env, ctx, graph, code, pub, nowMs, freshMs)) : undefined,
       ]);
       if (s === undefined) return p ?? unreached(code, nowMs);
       if (p === undefined) return s ?? unreached(code, nowMs);
