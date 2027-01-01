@@ -866,6 +866,19 @@ test('a browser that would ask again says nothing was allowed', async () => {
   W.close();
 });
 
+test('a browser set back to asking forgets that reminders were on', async () => {
+  let W = await openTagged({ isOn: true });
+  W.writes.length = 0;
+  W.browser.sub = null;
+  await W.changesTo('default');
+  assert.deepEqual([switchShows(), remindersSay(), pushOwner()], ['off', REMINDER, 'A']);
+  await W.changesTo('granted');
+  assert.deepEqual([switchShows(), W.writes], ['off', []], 'allowed some other way');
+  W = await relaunch(W, 'A');
+  assert.deepEqual([switchShows(), W.writes], ['off', []], 'after a reload too');
+  W.close();
+});
+
 test('reminders that were on stay on with the warning while the site is blocked, and work again once it is allowed', async () => {
   let W = await openTagged({ isOn: true });
   assert.equal(reminders().checked, true);
