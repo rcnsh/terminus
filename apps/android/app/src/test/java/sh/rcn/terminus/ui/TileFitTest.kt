@@ -44,9 +44,10 @@ class TileFitTest {
 
     @Test
     fun aWalkBreaksOnlyAfterTheStop() {
-        val walk = "PGP Foyer · 3\u00a0min\u00a0walk"
+        val walk = walkLine("PGP Foyer", unbroken("3 min walk"))
         assertTrue(fits(walk, 2, 12))
         assertFalse(fits(walk, 9, 9))
+        assertEquals("PGP Foyer · 步\u2060行\u00a03\u00a0分\u2060钟", walkLine("PGP Foyer", unbroken("步行 3 分钟")))
     }
 
     @Test

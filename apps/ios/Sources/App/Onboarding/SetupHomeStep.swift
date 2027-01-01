@@ -129,6 +129,7 @@ private struct SetupHomePicker: View {
                     .font(.footnote)
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(TileFit.walk(to: r, in: campus, spoken: true))
             }
         case .more:
             SetupChoiceTile(selected: false, id: "home.more") {

@@ -29,10 +29,14 @@ enum TileFit {
         texts.allSatisfy { (lines($0, room: room, font: font) ?? .max) <= most }
     }
 
-    static func walk(_ minutes: Int) -> String { L("%@ min walk", "\(minutes)").replacingOccurrences(of: " ", with: "\u{a0}") }
+    static func unbroken(_ text: String) -> String {
+        text.replacingOccurrences(of: " ", with: "\u{a0}")
+            .replacingOccurrences(of: #"(?<=[\u4E00-\u9FFF])(?=[\u4E00-\u9FFF])"#, with: "\u{2060}", options: .regularExpression)
+    }
 
-    static func walk(to r: Campus.Residence, in campus: Campus) -> String {
-        [r.stops.first.map(campus.stopName), walk(r.walkMin)].compactMap { $0 }.joined(separator: " · ")
+    static func walk(to r: Campus.Residence, in campus: Campus, spoken: Bool = false) -> String {
+        let walk = L("%@ min walk", "\(r.walkMin)")
+        return [r.stops.first.map(campus.stopName), spoken ? walk : unbroken(walk)].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func residenceColumns(_ campus: Campus, room: CGFloat, size: DynamicTypeSize, bold: Bool = false) -> Int {

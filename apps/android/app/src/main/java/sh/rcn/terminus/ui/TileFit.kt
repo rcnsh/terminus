@@ -43,7 +43,11 @@ private fun linesIn(style: TextStyle): (String, Int) -> List<Int> {
     }
 }
 
-@Composable internal fun walkWords(minutes: Int) = stringResource(R.string.min_walk, minutes).replace(' ', '\u00a0')
+private val BETWEEN_CHINESE = Regex("(?<=[\\u4E00-\\u9FFF])(?=[\\u4E00-\\u9FFF])")
+
+internal fun unbroken(text: String) = text.replace(' ', '\u00a0').replace(BETWEEN_CHINESE, "\u2060")
+
+internal fun walkLine(stop: String?, walk: String) = listOfNotNull(stop, walk).joinToString(" · ")
 
 @Composable
 internal fun residenceColumns(campus: Campus, room: Dp): Int {
@@ -54,7 +58,9 @@ internal fun residenceColumns(campus: Campus, room: Dp): Int {
     val more = stringResource(R.string.all_residences, campus.residences.size)
     val off = stringResource(R.string.off_campus)
     val walks =
-        campus.residences.map { r -> listOfNotNull(r.stops.firstOrNull()?.let(campus::stopName), walkWords(r.walkMin)).joinToString(" · ") }
+        campus.residences.map { r ->
+            walkLine(r.stops.firstOrNull()?.let(campus::stopName), unbroken(stringResource(R.string.min_walk, r.walkMin)))
+        }
     return remember(campus, room, density, type, more, walks) {
         val half = with(density) { ((room - TILE_GAP) / 2 - TILE_SIDES * 2 - TICK_ROOM).roundToPx() }
         val fits = allFit(campus.residences.map { it.name } + more + off, NAME_LINES, half, name) && allFit(walks, WALK_LINES, half, walk)

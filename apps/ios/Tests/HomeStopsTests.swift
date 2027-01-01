@@ -67,6 +67,8 @@ final class HomeStopsTests: XCTestCase {
             XCTAssertEqual(lines("住在 Eusoff 宿舍", letters: 7), 3)
             XCTAssertNil(lines("住在 Eusoff 宿舍", letters: 5))
             XCTAssertNil(lines("宿舍 1234567", letters: 5))
+            XCTAssertEqual(lines("PGP Foyer · " + TileFit.unbroken("步行 3 分钟"), letters: 15), 2)
+            XCTAssertNil(lines(TileFit.unbroken("步行 3 分钟"), letters: 8), "the walk is never split")
         }
     }
 

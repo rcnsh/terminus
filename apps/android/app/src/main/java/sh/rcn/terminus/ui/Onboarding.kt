@@ -531,8 +531,11 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
             mod,
         ) {
             Text(r.name, style = residenceName())
+            val stop = r.stops.firstOrNull()?.let(campus::stopName)
+            val walk = stringResource(R.string.min_walk, r.walkMin)
             Text(
-                listOfNotNull(r.stops.firstOrNull()?.let(campus::stopName), walkWords(r.walkMin)).joinToString(" · "),
+                walkLine(stop, unbroken(walk)),
+                Modifier.semantics { contentDescription = walkLine(stop, walk) },
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
             )
