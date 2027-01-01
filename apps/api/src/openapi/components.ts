@@ -533,7 +533,7 @@ export function components(): Record<string, unknown> {
           running: {
             type: 'boolean',
             description:
-              'False only on a row for a service outside its hours, listed with `?stopped=1`: no time (`etaS` null, `quality` `ended`), no crowding, after every running row.',
+              'False only on a row for a service outside its hours, listed with `?stopped=1`: no time (`etaS` null, `quality` `ended` or `unknown`), no crowding, after every running row.',
           },
           stopped: {
             type: 'string',

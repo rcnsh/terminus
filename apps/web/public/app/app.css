@@ -98,6 +98,8 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
 .nb-time.pick { color: var(--ink); font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
 .starts { display: grid; grid-template-columns: minmax(2.9rem, auto) minmax(0, 1fr); column-gap: 14px; }
 .stop-sign .starts { grid-template-columns: subgrid; }
+.stop-sign .starts:has(.fare) { grid-template-columns: minmax(calc(2.9rem - 1px), auto) minmax(0, 1fr); }
+.stop-sign .st-row .svc-tag { padding-inline: 2px; }
 .st-head, .st-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; width: 100%; padding: 0 14px; }
 .st-head { display: flex; justify-content: space-between; gap: 12px; padding-block: 8px 2px; color: var(--muted); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .st-row { min-height: 52px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
