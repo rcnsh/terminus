@@ -1552,23 +1552,26 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
   const sheetBox = useRef(null);
   const top = useRef(null);
   const open = useStore(sheet);
-  const isFailed = useStore(hasFailed);
+  const [state, setState] = useState(map ? 'ready' : 'idle');
 
   useEffect(() => {
     if (!on) return hide();
     if (map) return resume();
     visible = true;
-    hasFailed.set(false);
+    setState('loading');
     ensureMap(container.current)
       .then(() => {
+        setState('ready');
         if (visible) resume();
       })
       .catch((err) => {
         dropTiming('map_first_frame');
         onFirstDraw();
-        hasFailed.set(err.message !== 'signed out');
+        setState(err.message === 'signed out' ? 'idle' : 'failed');
       });
   }, [on]);
+
+  useLayoutEffect(() => hasFailed.set(state === 'failed'), [state]);
 
   useEffect(() => {
     const sized = new ResizeObserver(() => reframe());
@@ -1578,7 +1581,7 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
 
   return html`
     <div id="map" class="map" role="region" aria-label=${t('Campus map')} ref=${container}>
-      ${isFailed && html`<p class="map-empty hint">${t('The map needs a connection the first time.')}</p>`}
+      ${state === 'failed' && html`<p class="map-empty hint">${t('The map needs a connection the first time.')}</p>`}
     </div>
     <div class="map-top" ref=${top}>
       <${Pills} />
