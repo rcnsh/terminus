@@ -28,7 +28,6 @@ export interface Plan {
   walkAllS?: number;
   walkByPaceS?: Record<Pace, number>;
   walkTo?: string;
-  startResidence?: string;
   homeBoard?: { minimumS: Record<Pace, number>; extraS: Record<Pace, number> };
   homeWalkMin?: number;
   alternatives?: 'bestAtStop' | { busLeadsS: number[]; walkCostS: number | null };

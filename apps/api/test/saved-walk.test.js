@@ -27,9 +27,9 @@ const stopAt = (code) => {
   return { name, lat, lon };
 };
 
-async function setup(stops, profile = {}) {
+async function setup(stops, profile = {}, vars = {}) {
   installGlobals(makeFetch({ byStop: {} }), NIGHT);
-  const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
+  const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', ...vars };
   env.TRIPS = makeDurableObjects(Trip, () => env);
   const cookie = await cookieFor(env);
   const json = async (path, options) => {
@@ -58,6 +58,11 @@ async function setup(stops, profile = {}) {
       const plan = JSON.parse(JSON.stringify({ ...day.plans[key], ...change }));
       await updateTrip(env, user, { plans: { [key]: plan }, basis: { [key]: tripRev(day, key) } }, NIGHT);
     },
+    stored: async () => ({
+      record: await loadDay(env, user, NIGHT),
+      row: JSON.parse(env.DB._db.prepare('SELECT day FROM trip_days').get().day),
+      exported: await json('/api/me/export', { cookie }),
+    }),
     async wake() {
       const trip = env.TRIPS.get([...env.TRIPS.instances.keys()][0]);
       const day = await (await trip.fetch(`https://trip/day?date=${sgtDate(NIGHT)}`)).json();
@@ -67,7 +72,7 @@ async function setup(stops, profile = {}) {
   };
 }
 
-const SAID = { COM3: 'COM 3', 'KR-MRT': 'KR MRT', MUSEUM: 'Museum', PGP: 'PGP', YIH: 'YIH' };
+const SAID = { COM3: 'COM 3', KRB: 'KR Bus Ter', 'KR-MRT': 'KR MRT', UHC: 'UHC', MUSEUM: 'Museum', PGP: 'PGP', YIH: 'YIH' };
 
 function endsAt(answer, code, seconds) {
   const { card } = answer;
@@ -146,27 +151,26 @@ for (const walkPace of ['slow', 'fast'])
     endsAt(mac, 'COM3', (await t.located(CLB)).foot.s);
   });
 
-test('a walk that starts at a second home stop is saved as starting there', async () => {
+test('a walk from a second home keeps its time, and the day list names the first home stop', async () => {
   const t = await setup(['KR-MRT', 'UTOWN']);
   await t.once(TEMBUSU, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
   const phone = await t.located(TEMBUSU);
   const row = await t.row();
-  assert.equal(row.from, 'UTOWN');
+  assert.equal(row.from, 'KR-MRT');
   assert.equal(row.to, 'KR-MRT');
   endsAt(await t.unlocated(), 'KR-MRT', phone.foot.s);
   await t.located(TEMBUSU, '&place=_home');
-  assert.equal((await t.row()).from, 'UTOWN', 'asking for Home there keeps the walk from home');
+  endsAt(await t.unlocated(), 'KR-MRT', phone.foot.s);
   await t.edit({ home: { stops: ['KR-MRT'] } });
   endsAt(await t.unlocated(), 'KR-MRT', phone.foot.s);
 });
 
-test('a walk saved from one home is not kept when Home is asked for at the other', async () => {
+test('a walk saved from one home is timed again when Home is asked for at the other', async () => {
   const t = await setup(['PGP', 'UTOWN']);
   await t.once(TEMBUSU, { to: 'PGP', label: 'Meet', atMin: 1438 });
   const far = (await t.unlocated()).foot.s;
   assert.ok(far > 1800);
   await t.located(PGP, '&place=_home');
-  assert.equal((await t.plans())['4:1438:PGP'], undefined);
   const mac = await t.unlocated();
   assert.equal(mac.foot.s, 300, 'the walk from the home the rider is now in');
   endsAt(mac, 'PGP', 300);
@@ -210,15 +214,18 @@ for (const [change, before, after] of [
     await t.edit({ home: { stops: after } });
     endsAt(await t.unlocated(), 'KR-MRT', s);
     await t.located(PGP, '&place=_home');
-    assert.deepEqual((await t.plans())['4:1438:KR-MRT'], saved);
-    endsAt(await t.unlocated(), 'KR-MRT', s);
+    const kept = (await t.plans())['4:1438:KR-MRT'];
+    const mac = await t.unlocated();
+    if (change !== 'one of its stops is added') assert.deepEqual(kept, saved);
+    endsAt(mac, 'KR-MRT', (await t.located(PGP)).foot.s);
+    assert.deepEqual((await t.plans())['4:1438:KR-MRT'].walkByPaceS, kept.walkByPaceS);
   });
 
 test('a walk from a second home saved before its end was kept is kept by Home there', async () => {
   const t = await setup(['KR-MRT', 'UTOWN']);
   const key = '4:1438:KR-MRT';
   await t.once(TEMBUSU, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
-  await t.store(key, { walkTo: undefined, startResidence: undefined, stopCode: 'KR-MRT' });
+  await t.store(key, { walkTo: undefined, stopCode: 'KR-MRT' });
   const { s } = (await t.unlocated()).foot;
   await t.located(TEMBUSU, '&place=_home');
   assert.equal((await t.plans())[key]?.walkAllS, s);
@@ -235,60 +242,118 @@ test('reordering the stops of a residence does not save its walk again', async (
   assert.deepEqual(await t.plans(), saved);
 });
 
-test('two residences that share a saved stop are one home, whatever its place in the list', async () => {
+test('Home at a residence that shares a saved stop gives the walk from there, whatever its place in the list', async () => {
   for (const stops of [
     ['KR-MRT', 'PGP', 'PGPR'],
     ['KR-MRT', 'PGPR', 'PGP'],
   ]) {
     const t = await setup(stops);
     await t.once(PGP, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
-    const saved = (await t.plans())['4:1438:KR-MRT'];
     await t.located(KEVII, '&place=_home');
-    assert.deepEqual((await t.plans())['4:1438:KR-MRT'], saved);
+    endsAt(await t.unlocated(), 'KR-MRT', (await t.located(KEVII)).foot.s);
   }
 });
 
 for (const [name, from, to, before, after] of [
   ['King Edward VII Hall', KEVII, PGP, ['PGP', 'KR-MRT'], ['KR-MRT', 'PGPR']],
   ['Temasek Hall', TEMASEK, EUSOFF, ['KRB', 'AS5'], ['KRB', 'BIZ2']],
+  ['Temasek Hall, with no edit,', TEMASEK, EUSOFF, ['KRB', 'AS5'], ['KRB', 'AS5']],
+  ['Valour House', VALOUR, RVRC, ['UHC', 'KR-MRT', 'MUSEUM'], ['MUSEUM', 'UHC', 'YIH']],
 ])
-  test(`a walk from ${name} is dropped by Home next door once no saved stop serves both`, async () => {
-    const [meet] = before.filter((stop) => after.includes(stop));
-    const t = await setup(before);
-    await t.once(from, { to: meet, label: 'Meet', atMin: 1438 });
-    assert.ok((await t.plans())[`4:1438:${meet}`].walkAllS);
-    await t.edit({ home: { stops: after } });
-    await t.located(to, '&place=_home');
-    assert.equal((await t.plans())[`4:1438:${meet}`], undefined);
-  });
+  for (const old of [false, true])
+    test(`a walk from ${name} saved by ${old ? 'main' : 'this version'} is timed again by Home at another home`, async () => {
+      const [meet] = before.filter((stop) => after.includes(stop));
+      const key = `4:1438:${meet}`;
+      const t = await setup(before);
+      await t.once(from, { to: meet, label: 'Meet', atMin: 1438 });
+      if (old) await t.store(key, { walkTo: undefined, stop: 'PGP Foyer' });
+      const { walkAllS } = (await t.plans())[key];
+      await t.edit({ home: { stops: after } });
+      await t.located(to, '&place=_home');
+      const mac = await t.unlocated();
+      const plan = (await t.plans())[key];
+      const phone = await t.located(to);
+      assert.notEqual(phone.foot.s, walkAllS);
+      endsAt(mac, meet, phone.foot.s);
+      const { originMin: _at, ...home } = plan;
+      const { originMin: _later, ...now } = (await t.plans())[key];
+      assert.deepEqual(home, now);
+    });
 
-test('a walk is kept by Home at the same residence when all its saved stops are replaced', async () => {
+test('a walk is not lost by Home at the same residence when all its saved stops are replaced', async () => {
   const t = await setup(['AS5', 'KR-MRT']);
   await t.once(EUSOFF, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
-  const saved = await t.plans();
   await t.edit({ home: { stops: ['KR-MRT', 'KRB'] } });
   await t.located(EUSOFF, '&place=_home');
-  assert.deepEqual(await t.plans(), saved);
+  const mac = await t.unlocated();
+  endsAt(mac, 'KR-MRT', (await t.located(EUSOFF)).foot.s);
 });
 
-test('a walk saved before its start was kept goes at another home once the first stop changes', async () => {
-  const t = await setup(['UHC', 'KR-MRT', 'MUSEUM']);
-  await t.once(VALOUR, { to: 'UHC', label: 'Meet', atMin: 1438 });
-  await t.store('4:1438:UHC', { walkTo: undefined, startResidence: undefined, stopCode: 'UHC' });
-  await t.edit({ home: { stops: ['MUSEUM', 'UHC', 'YIH'] } });
-  await t.located(RVRC, '&place=_home');
-  assert.equal((await t.plans())['4:1438:UHC'], undefined);
-});
-
-test('opening Now at a neighbouring residence moves the start of the walk there', async () => {
+test('two residences with the same walk time need no second save', async () => {
   const t = await setup(['PGP', 'COM3']);
   const key = '4:1438:COM3';
   await t.once(KEVII, { to: 'COM3', label: 'Meet', atMin: 1438 });
-  const { walkAllS } = (await t.plans())[key];
-  assert.equal((await t.located(PGP)).foot.s, walkAllS);
   const saved = (await t.plans())[key];
-  assert.equal(saved.startResidence, 'PGP');
+  for (const ask of ['', '&place=_home']) {
+    await t.located(PGP, ask);
+    assert.deepEqual((await t.plans())[key], saved);
+  }
   await t.edit({ home: { stops: ['COM3', 'PGPR'] } });
   await t.located(PGP, '&place=_home');
-  assert.deepEqual((await t.plans())[key], saved);
+  assert.equal((await t.unlocated()).foot.s, (await t.located(PGP)).foot.s);
 });
+
+test('a position that wavers inside a residence does not save the walk again on Home', async () => {
+  const t = await setup(['UTOWN']);
+  await t.once('lat=1.3083&lon=103.7732&acc=5', { to: 'UTOWN', label: 'Meet', atMin: 1438 });
+  const saved = await t.plans();
+  const { walkAllS } = saved['4:1438:UTOWN'];
+  const phone = await t.located('lat=1.3084&lon=103.7732&acc=5', '&place=_home');
+  assert.equal(phone.arrived, true);
+  assert.deepEqual(await t.plans(), saved);
+  await t.located(TEMBUSU, '&place=_home');
+  const { foot } = await t.unlocated();
+  assert.ok(walkAllS - foot.s > 20);
+  assert.equal(foot.s, (await t.located(TEMBUSU)).foot.s);
+});
+
+const withoutTimes = ({ watch: _watch, revs: _revs, ...day }) => ({
+  ...day,
+  plans: Object.fromEntries(
+    Object.entries(day.plans).map(([key, { walkAllS, walkByPaceS: _paces, arrive: _arrive, ...plan }]) => {
+      assert.ok(walkAllS);
+      return [key, plan];
+    }),
+  ),
+});
+
+for (const [halls, stops] of [
+  [
+    [PGP, KEVII],
+    ['PGP', 'KR-MRT'],
+  ],
+  [
+    [PGP, KEVII],
+    ['KR-MRT', 'PGPR', 'PGP'],
+  ],
+  [
+    [TEMASEK, EUSOFF],
+    ['KRB', 'AS5'],
+  ],
+  [
+    [KEVII, TEMBUSU],
+    ['PGP', 'UTOWN'],
+  ],
+])
+  for (const ask of ['Go later', 'Now', 'Home'])
+    test(`${ask} stores no sign of which residence the rider is in, with homes ${stops.join(', ')}`, async () => {
+      const seen = [];
+      for (const hall of halls) {
+        const t = await setup(stops, {}, { TRIP_ROWS: 'on' });
+        await t.once(ask === 'Go later' ? hall : halls[0], { to: stops[0], label: 'Meet', atMin: 1438 });
+        if (ask !== 'Go later') await t.located(hall, ask === 'Home' ? '&place=_home' : '');
+        const { record, row, exported } = await t.stored();
+        seen.push({ record: withoutTimes(record), row: withoutTimes(row), exported: { ...exported, today: withoutTimes(exported.today) } });
+      }
+      assert.deepEqual(seen[0], seen[1]);
+    });

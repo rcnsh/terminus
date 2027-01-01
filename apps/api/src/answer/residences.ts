@@ -60,18 +60,10 @@ export function residenceAt(lat: number, lon: number): [string, Residence] | nul
   return null;
 }
 
-export function homeAt(lat: number | null, lon: number | null, homeStops: string[]): { residence: string; stop: string } | undefined {
-  if (lat == null || lon == null || !homeStops.length) return;
-  const here = residenceAt(lat, lon);
-  const stop = here && homeStops.find((s) => s in here[1].stops);
-  return stop ? { residence: here[0], stop } : undefined;
-}
-
-export const atHome = (lat: number | null, lon: number | null, homeStops: string[]): boolean => homeAt(lat, lon, homeStops) !== undefined;
-
-export function sameHome(a: string, b: string, homeStops: string[]): boolean {
-  const [from, here] = [a, b].map((code) => RESIDENCES[code]?.stops ?? {});
-  return homeStops.some((s) => s in from && s in here);
+export function atHome(lat: number | null, lon: number | null, homeStops: string[]): boolean {
+  if (lat == null || lon == null || !homeStops.length) return false;
+  const r = residenceAt(lat, lon);
+  return r !== null && Object.keys(r[1].stops).some((s) => homeStops.includes(s));
 }
 
 export interface NearStop {
