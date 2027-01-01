@@ -142,3 +142,17 @@ test('with a time for every bus and nothing newly closed, a failing feed is not 
   assert.equal(body.starts.words[0].title, '3 services finished for today');
   assert.ok(!reads.some((p) => p.startsWith('/breaker')));
 });
+
+const listed = (body, code) => body.stops.find((s) => s.stop.code === code);
+const PINNED = (...codes) => `/api/me/stops?codes=${codes.join()}&stopped=1`;
+const asMe = [asRider(), (env) => withRider(env)];
+
+test('when the feed fails for one stop of a list, its other stops do not call a service finished in the same reply', async () => {
+  const { ask } = world();
+  await ask(after(-20), PINNED('PGP'), makeFetch(), ...asMe);
+  await ask(after(-5), PINNED('UTOWN'), makeFetch(), ...asMe);
+  const { body, calls } = await ask(after(2), PINNED('PGP', 'UTOWN'), makeFetch({ fail: true }), ...asMe);
+  assert.equal(calls.shuttle, 1, 'only PGP was due');
+  assert.deepEqual(ofStop(listed(body, 'PGP'), 'D2'), IN_DOUBT);
+  assert.deepEqual(ofStop(listed(body, 'UTOWN'), 'D1'), IN_DOUBT);
+});

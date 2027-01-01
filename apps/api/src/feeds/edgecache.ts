@@ -19,6 +19,7 @@ export interface CachedOptions<T> {
   memoes?: (err: unknown) => boolean;
   breaker?: { keys: string[]; opens: (err: unknown) => string | null; maxAgeS: number; onOpen?: (err: unknown) => Promise<void> };
   inflight: Map<string, Promise<T>>;
+  onTrip?: () => void;
   onFail?: (err: unknown) => void;
 }
 
@@ -162,6 +163,7 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
       if (timer) clearTimeout(timer);
     }
   } catch (err) {
+    if (o.breaker?.opens(err)) o.onTrip?.();
     if (stale) return err instanceof GateBusy ? stale : { ...stale, failing: true };
     throw err;
   }

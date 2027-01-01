@@ -38,10 +38,7 @@ export interface MeDeps {
 
 const unreached = (code: string, nowMs: number): StopArrivals => ({ code, arrivals: [], fetchedAt: nowMs, stale: false, available: false });
 
-async function failingIf(paused: Promise<boolean> | false, reading: Promise<StopArrivals>): Promise<StopArrivals | null> {
-  const [sa, isPaused] = await Promise.all([reading.catch(() => null), paused]);
-  return sa && isPaused ? { ...sa, failing: true } : sa;
-}
+const asFailing = (sa: StopArrivals | null, isFailing: boolean): StopArrivals | null => (sa && isFailing ? { ...sa, failing: true } : sa);
 
 export async function collectArrivals(
   env: Env,
@@ -54,23 +51,30 @@ export async function collectArrivals(
 ): Promise<Map<string, StopArrivals>> {
   const idx = indexGraph(graph);
   const closing = isBoard ? codes.flatMap((code) => idx.servingStop.get(code) ?? []).filter((svc) => closedJustNow(graph, svc, nowMs)) : [];
-  const shuttlePaused = closing.some((svc) => !isPublic(graph, svc)) && arrivalsPaused(env);
-  const publicPaused = closing.some((svc) => isPublic(graph, svc)) && publicArrivalsPaused(env);
-  const settled = await Promise.all(
-    codes.map(async (code) => {
-      const stop = idx.byCode.get(code);
-      if (!stop) return unreached(code, nowMs);
-      const pub = publicCodeOf(stop);
-      const shuttle = shuttleCalls(stop);
-      const [s, p] = await Promise.all([
-        shuttle ? failingIf(shuttlePaused, getArrivals(env, ctx, code, nowMs, freshMs)) : undefined,
-        pub ? failingIf(publicPaused, getPublicArrivals(env, ctx, graph, code, pub, nowMs, freshMs)) : undefined,
-      ]);
-      if (s === undefined) return p ?? unreached(code, nowMs);
-      if (p === undefined) return s ?? unreached(code, nowMs);
-      return mergeFeeds(code, nowMs, s, p);
-    }),
-  );
+  const tripped = { shuttle: false, public: false };
+  const [read, isShuttlePaused, isPublicPaused] = await Promise.all([
+    Promise.all(
+      codes.map(async (code) => {
+        const stop = idx.byCode.get(code);
+        const pub = stop && publicCodeOf(stop);
+        return Promise.all([
+          stop && shuttleCalls(stop)
+            ? getArrivals(env, ctx, code, nowMs, freshMs, () => (tripped.shuttle = true)).catch(() => null)
+            : undefined,
+          pub ? getPublicArrivals(env, ctx, graph, code, pub, nowMs, freshMs, () => (tripped.public = true)).catch(() => null) : undefined,
+        ]);
+      }),
+    ),
+    closing.some((svc) => !isPublic(graph, svc)) && arrivalsPaused(env),
+    closing.some((svc) => isPublic(graph, svc)) && publicArrivalsPaused(env),
+  ]);
+  const settled = read.map(([shuttle, pub], i) => {
+    const s = shuttle && asFailing(shuttle, isShuttlePaused || tripped.shuttle);
+    const p = pub && asFailing(pub, isPublicPaused || tripped.public);
+    if (s === undefined) return p ?? unreached(codes[i], nowMs);
+    if (p === undefined) return s ?? unreached(codes[i], nowMs);
+    return mergeFeeds(codes[i], nowMs, s, p);
+  });
   return new Map(codes.map((code, i) => [code, settled[i]]));
 }
 

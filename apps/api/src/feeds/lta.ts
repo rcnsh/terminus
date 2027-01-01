@@ -148,6 +148,7 @@ export async function getPublicArrivals(
   ltaCode: string,
   nowMs: number = Date.now(),
   freshMs: number = TTL.arrivalsMs,
+  onTrip?: () => void,
 ): Promise<StopArrivals> {
   return cachedFetch<StopArrivals>({
     env,
@@ -168,6 +169,7 @@ export async function getPublicArrivals(
       onOpen: (err) => noteBreakerOpen(env, 'lta', err, nowMs),
     },
     inflight,
+    onTrip,
   });
 }
 

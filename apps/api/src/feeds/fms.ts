@@ -430,6 +430,7 @@ export async function getArrivals(
   code: string,
   nowMs: number = Date.now(),
   freshMs: number = TTL.arrivalsMs,
+  onTrip?: () => void,
 ): Promise<StopArrivals> {
   return cachedFetch<StopArrivals>({
     env,
@@ -445,6 +446,7 @@ export async function getArrivals(
     memoes: notOutdated,
     breaker: { ...breaker('shuttle-service'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs, tripOf(err, 'shuttle-service')) },
     inflight,
+    onTrip,
     onFail: (err) => noteFailure(env, 'arrivals', code, err, nowMs),
   });
 }
