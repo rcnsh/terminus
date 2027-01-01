@@ -221,9 +221,10 @@ private let token = "nearby-token"
         WidgetReload.reload = { kind in kinds.withLock { $0.append(kind) } }
         defer { WidgetReload.reload = real }
         func redrawn() -> [String] {
-            kinds.withLock {
-                defer { $0 = [] }
-                return $0
+            kinds.withLock { kinds in
+                let seen = kinds
+                kinds = []
+                return seen
             }
         }
         let all = ["nearby", "next", "places"]
