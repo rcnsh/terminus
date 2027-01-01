@@ -412,4 +412,100 @@ private let token = "nearby-token"
         WidgetReload.drew("next.systemLarge", slot: "next.large", warnsOfNearby: false, turn: turn)
         XCTAssertNil(WidgetReload.turnToKeep("next.systemLarge", slot: "next.large"), "the warning has been cleared")
     }
+
+    private let nextWidgets: [(widget: String, slot: String?)] = [("next.systemSmall", nil), ("next.systemLarge", "next.large")]
+
+    private func plan(dueIn minutes: Double) throws -> NextAnswer {
+        let due = Date(timeIntervalSinceNow: minutes * 60).addingTimeInterval(ServerClock.skew)
+        let json: [String: Any] = ["label": "D2", "detail": "", "quality": "live", "refreshAt": ISO8601DateFormatter().string(from: due)]
+        return try NextAnswer.decode(JSONSerialization.data(withJSONObject: json))
+    }
+
+    private func draw(_ widget: String, _ slot: String?, warnsOfNearby: Bool) async -> TimeInterval {
+        let turn = WidgetReload.turnToKeep(widget, slot: slot)
+        if turn == nil { await WidgetReload.refreshIfDue(widget: widget, slot: slot) }
+        let next = WidgetReload.planTurn(keeping: turn, plan: WidgetStore.plan()?.0, error: WidgetStore.error)
+        WidgetReload.drew(widget, slot: slot, warnsOfNearby: warnsOfNearby, turn: next)
+        return next.timeIntervalSinceNow / 60
+    }
+
+    private func nextBusWarnsOfNearby(planDueIn minutes: Double) async throws {
+        WidgetStore.forget()
+        WidgetStore.keep(try plan(dueIn: minutes))
+        try theAppKeepsABoard()
+        NearbyShared.error = L("Offline")
+        for (widget, slot) in nextWidgets {
+            let wait = await draw(widget, slot, warnsOfNearby: slot != nil)
+            XCTAssertEqual(wait, minutes, accuracy: 0.1)
+        }
+    }
+
+    func testAPlanSavedBeforeAWarningClearsIsCheckedAtItsOwnTurn() async throws {
+        try await nextBusWarnsOfNearby(planDueIn: 240)
+        WidgetStore.keep(try plan(dueIn: 7))
+        try theAppKeepsABoard()
+        WidgetReload.clearNearbyWarnings()
+        FakeServer.forget()
+        for (widget, slot) in nextWidgets {
+            let wait = await draw(widget, slot, warnsOfNearby: false)
+            XCTAssertEqual(wait, 7, accuracy: 0.1, "\(widget): not the old plan's 240")
+        }
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 0, "the clear itself asks nothing")
+
+        try await nextBusWarnsOfNearby(planDueIn: 7)
+        WidgetStore.keep(try plan(dueIn: 240))
+        WidgetReload.clearNearbyWarnings()
+        let wait = await draw("next.systemSmall", nil, warnsOfNearby: false)
+        XCTAssertEqual(wait, 7, accuracy: 0.1, "nor does a clear put a turn off")
+    }
+
+    func testAFailedPlanCheckIsTriedAgainSoonAfterAWarningClears() async throws {
+        defer { FakeServer.fail(FakeServer.next, nil) }
+        try await nextBusWarnsOfNearby(planDueIn: 240)
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        _ = await WidgetStore.refreshPlan(force: true)
+        XCTAssertEqual(WidgetStore.error, L("Offline"))
+        WidgetReload.clearNearbyWarnings()
+        for (widget, slot) in nextWidgets {
+            let wait = await draw(widget, slot, warnsOfNearby: false)
+            XCTAssertEqual(wait, 5, accuracy: 0.1, widget)
+        }
+    }
+
+    func testAnotherAccountsFirstDrawAfterAWarningClearsFetchesItsPlan() async throws {
+        try await nextBusWarnsOfNearby(planDueIn: 240)
+        WidgetReload.drew("nearby.systemSmall", slot: "nearby.small", warnsOfNearby: true, turn: Date(timeIntervalSinceNow: 1_800))
+        WidgetReload.riderTapped()
+        WidgetReload.clearNearbyWarnings()
+        WidgetReload.drew("places.systemLarge", slot: "places.large", warnsOfNearby: true, turn: Date(timeIntervalSinceNow: 1_800))
+        TokenStore.save("another-token")
+        TripSync.signedIn()
+        let ours = [
+            "widget.drawnAt", "widget.turn", "widget.warnsOfNearby", "widget.nearbyClearedAt", "widget.nearbyRedrawAt", "widget.tappedAt",
+        ]
+        let left = Shared.defaults.dictionaryRepresentation().keys.filter { key in ours.contains { key.hasPrefix($0) } }
+        XCTAssertEqual(left, [])
+        FakeServer.reply(FakeServer.next, .init(body: try golden("rest")))
+        FakeServer.forget()
+        _ = await draw("next.systemSmall", nil, warnsOfNearby: false)
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).map(\.token), ["another-token"])
+        XCTAssertNotNil(WidgetStore.plan())
+    }
+
+    func testNearbysOwnTurnIsNoLaterThanItsNewBoardNeeds() throws {
+        let long = Date(timeIntervalSinceNow: 30 * 60)
+        WidgetReload.drew("nearby.systemSmall", slot: "nearby.small", warnsOfNearby: true, turn: long)
+        try theAppKeepsABoard()
+        WidgetReload.clearNearbyWarnings()
+        let kept = WidgetReload.turnToKeep("nearby.systemSmall", slot: "nearby.small")
+        XCTAssertEqual(kept, long)
+        let board = NearbyModel(
+            paired: true, all: NearbyShared.stops(), swap: nil, fetchedAt: NearbyShared.fetchedAt, error: nil, now: Date(),
+            skew: ServerClock.skew, slot: "nearby.small", refresh: true)
+        XCTAssertTrue(board.running(both: false))
+        let turn = WidgetReload.nearbyTurn(keeping: kept, isRunning: board.running(both: false))
+        XCTAssertEqual(turn.timeIntervalSinceNow / 60, 5, accuracy: 0.1)
+        let soon = Date(timeIntervalSinceNow: 60)
+        XCTAssertEqual(WidgetReload.nearbyTurn(keeping: soon, isRunning: true), soon, "a clear does not put a turn off")
+    }
 }

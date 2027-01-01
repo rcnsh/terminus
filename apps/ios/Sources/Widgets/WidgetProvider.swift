@@ -127,13 +127,7 @@ struct BusProvider: TimelineProvider {
                 e.date = Date(timeIntervalSince1970: t)
                 return e
             }
-        var next = now.addingTimeInterval(WidgetTiming.fallback)
-        if let plan = first.plan, let at = WidgetStore.answerAt {
-            next = WidgetTiming.nextRefreshAt(plan, fetchedAt: at.addingTimeInterval(skew), now: now.addingTimeInterval(skew))
-                .addingTimeInterval(-skew)
-        }
-        if WidgetFace.isFailure(first.error) { next = min(next, now.addingTimeInterval(5 * 60)) }
-        let reloadAt = turn ?? WidgetTiming.reloadAt(next, now: now)
+        let reloadAt = WidgetReload.planTurn(keeping: turn, plan: first.plan, error: first.error, now: now)
         let slotFailed = first.slot?.chosen == .nearby && WidgetFace.isFailure(first.slot?.error)
         WidgetReload.drew(
             "\(kind).\(family)", slot: first.slotID,

@@ -83,6 +83,21 @@ enum WidgetReload {
         return turn
     }
 
+    static func planTurn(keeping turn: Date?, plan: NextAnswer?, error: String?, now: Date = Date()) -> Date {
+        var next = now.addingTimeInterval(WidgetTiming.fallback)
+        if let plan, let at = WidgetStore.answerAt {
+            let skew = ServerClock.skew
+            next = WidgetTiming.nextRefreshAt(plan, fetchedAt: at.addingTimeInterval(skew), now: now.addingTimeInterval(skew))
+                .addingTimeInterval(-skew)
+        }
+        if WidgetFace.isFailure(error) { next = min(next, now.addingTimeInterval(5 * 60)) }
+        return min(turn ?? .distantFuture, WidgetTiming.reloadAt(next, now: now))
+    }
+
+    static func nearbyTurn(keeping turn: Date?, isRunning: Bool, now: Date = Date()) -> Date {
+        min(turn ?? .distantFuture, now.addingTimeInterval(isRunning ? WidgetTiming.minReload : 30 * 60))
+    }
+
     private static func wouldRepeat(askedAt: Date?, failedAt: Date?, now: Date) -> Bool {
         guard let askedAt, let failedAt, let nearbyRedrawAt else { return false }
         if let tappedAt, tappedAt <= now, askedAt < tappedAt { return false }
@@ -90,6 +105,14 @@ enum WidgetReload {
     }
 
     static func forgetRedraw() { redrawAt = nil }
+
+    static func forget() {
+        forgetRedraw()
+        nearbyRedrawAt = nil
+        tappedAt = nil
+        let perWidget = [drawnAtKey(""), turnKey(""), warnsKey(""), clearedKey("")]
+        for key in d.dictionaryRepresentation().keys where perWidget.contains(where: key.hasPrefix) { d.removeObject(forKey: key) }
+    }
 
     static func isRedraw(of widget: String, now: Date = Date()) -> Bool {
         guard let redrawAt, (0..<WidgetTiming.minReload).contains(now.timeIntervalSince(redrawAt)) else { return false }

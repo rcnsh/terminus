@@ -306,8 +306,9 @@ enum WidgetStore {
         answerAt = nil
         error = nil
         failedAt = nil
+        failedAskedAt = nil
         drawnFailed = nil
-        WidgetReload.forgetRedraw()
+        WidgetReload.forget()
         forgetLocation()
     }
 

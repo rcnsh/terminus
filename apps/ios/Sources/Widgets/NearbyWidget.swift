@@ -92,7 +92,7 @@ struct NearbyProvider: TimelineProvider {
                 e.date = Date(timeIntervalSince1970: t)
                 return e
             }
-        let next = turn ?? now.addingTimeInterval(running || first.stops == nil ? WidgetTiming.minReload : 30 * 60)
+        let next = WidgetReload.nearbyTurn(keeping: turn, isRunning: running || first.stops == nil, now: now)
         WidgetReload.drew("nearby.\(family)", slot: first.slot, warnsOfNearby: WidgetFace.isFailure(first.error), turn: next)
         return Timeline(entries: entries, policy: .after(next))
     }
