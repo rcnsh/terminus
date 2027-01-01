@@ -119,7 +119,7 @@ internal object NearbyShared {
     suspend fun boardsFrom(ctx: Context, api: Api, fix: Fix?): JSONObject {
         val from = fix?.takeUnless { it.wornOut }
         return try {
-            api.nearbyJson(from?.lat, from?.lon, from?.accM, stopped = true)
+            api.nearbyJson(from?.lat, from?.lon, from?.accM)
         } catch (e: ApiError) {
             if (e.status != 400) throw e
             val roughly = from != null || (Locator.hasForeground(ctx) && !Locator.hasPrecise(ctx))

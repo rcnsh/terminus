@@ -163,6 +163,7 @@ import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.runningFirst
 import sh.rcn.terminus.searchBuses
+import sh.rcn.terminus.splitBoard
 
 @Composable
 internal fun BusesScreen(
@@ -511,15 +512,13 @@ private fun PinnedCard(
         onSelect = place::slideTo,
     )
     val now = ticking()
-    val all = pinned.mapNotNull { code -> state.pinned[code]?.let { code to it.aged(now) } }
-    val loaded = all.map { (code, s) -> code to s.copy(board = s.board.filter { it.running }) }
-    val stopped = all.associate { (code, s) -> code to s.board.filterNot { it.running } }
+    val loaded = pinned.mapNotNull { code -> state.pinned[code]?.let { code to it.aged(now) } }
     var tallest by remember(pinned) { mutableIntStateOf(0) }
     val tallestDp = with(density) { tallest.toDp() }
     var top by remember { mutableIntStateOf(0) }
     val toEnd = room - with(density) { top.toDp() }
     BoxWithConstraints(Modifier.fillMaxWidth().onPlaced { top = it.positionInParent().y.roundToInt() }) {
-        val signs = nearbySigns(loaded.map { it.second }, maxWidth)
+        val signs = nearbySigns(loaded.map { it.second }, now, maxWidth)
         HorizontalPager(
             pager,
             Modifier.fillMaxWidth().heightIn(min = maxOf(tallestDp, toEnd)),
@@ -535,14 +534,7 @@ private fun PinnedCard(
                     code == PinPages.ADD -> PinAnother(tallestDp)
                     i >= 0 ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NearbySign(
-                                signs,
-                                i,
-                                act,
-                                saysNone = true,
-                                stopped = stopped[code].orEmpty(),
-                                modifier = Modifier.chosenCard(code == chosen, 14.dp),
-                            )
+                            NearbySign(signs, i, act, Modifier.chosenCard(code == chosen, 14.dp))
                             EstimateFoot(signs.cells[i].flatten())
                         }
                     else -> PinnedWaiting(state, code, act)
@@ -1173,7 +1165,8 @@ private fun BoardCard(
     onRow: (BoardRow) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    val board = got?.aged(ticking())
+    val now = ticking()
+    val board = got?.aged(now)
     Column(Modifier.fillMaxWidth().outlined(18.dp)) {
         when {
             board == null && failed ->
@@ -1192,7 +1185,9 @@ private fun BoardCard(
                         color = c.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
-                BoardRows(runningFirst(board.rows), colors, dividerFirst = !board.available, onRow = onRow)
+                val (running, stopped) = splitBoard(board.rows, now)
+                BoardRows(running, colors, dividerFirst = !board.available, onRow = onRow)
+                StartsList(board.starts, stopped, now, alone = running.isEmpty(), colors, onRow = onRow)
             }
         }
     }
@@ -1243,15 +1238,15 @@ internal fun BoardRows(
         val open = if (row.paid) null else ({ onRow(row) })
         val label = clickLabel(row.svc)
         val look = RowLook(chevron = picked == null && open != null, picked = picked?.let { it.svc == row.svc })
-        if (row.running) BoardRowView(row, color, open, label, compact, look) else StoppedRow(row, color, open, label, compact, look)
+        BoardRowView(row, color, open, label, compact, look)
     }
 }
 
 internal class Picked(val svc: String?)
 
-private class RowLook(val chevron: Boolean, val picked: Boolean?)
+internal class RowLook(val chevron: Boolean, val picked: Boolean?)
 
-private fun Modifier.rowGround(look: RowLook, color: Long, onClick: (() -> Unit)?, label: String, compact: Boolean, pad: Dp): Modifier =
+internal fun Modifier.rowGround(look: RowLook, color: Long, onClick: (() -> Unit)?, label: String, compact: Boolean, pad: Dp): Modifier =
     background(if (look.picked == true) Color(color.toInt()).copy(alpha = 0.16f) else Color.Transparent)
         .then(if (look.picked != null) Modifier.semantics { selected = look.picked } else Modifier)
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick) else Modifier)
@@ -1294,7 +1289,7 @@ private fun BoardRowView(row: BoardRow, color: Long, onClick: (() -> Unit)?, cli
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (row.towards.size > 1)
+                if (row.towards.size > 1 && !row.endsNow)
                     Text(
                         stringResource(R.string.buses_next_stop, row.towards.first()),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1323,50 +1318,9 @@ private fun BoardRowView(row: BoardRow, color: Long, onClick: (() -> Unit)?, cli
     }
 }
 
-@Composable
-private fun StoppedRow(row: BoardRow, color: Long, onClick: (() -> Unit)?, clickLabel: String, compact: Boolean, look: RowLook) {
-    val stopped = Stopped.of(running = false, row.stopped, row.resumesAtMs, ticking()) ?: return
-    StoppedRowView(row, color, stopped, onClick, clickLabel, compact, look)
-}
-
-@Composable
-private fun StoppedRowView(
-    row: BoardRow,
-    color: Long,
-    stopped: Stopped,
-    onClick: (() -> Unit)?,
-    clickLabel: String,
-    compact: Boolean,
-    look: RowLook,
-) {
-    val c = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    val (why, back) = stopped.lines(remember { hour12(ctx) })
-    Row(
-        Modifier.fillMaxWidth().rowGround(look, color, onClick, clickLabel, compact, if (compact) 8.dp else 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SvcChip(row.svc, color, paid = row.paid, small = compact)
-        Column(Modifier.weight(1f)) {
-            if (row.towards.isNotEmpty()) {
-                Text(
-                    row.towards.last(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(why, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = c.onSurfaceVariant)
-            back?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) }
-        }
-        RowChevron(look)
-    }
-}
-
 internal fun destination(row: BoardRow): String? =
     when {
+        row.endsNow -> L.s(R.string.buses_ends_here)
         row.towards.isNotEmpty() -> row.towards.last()
         row.endsHere -> L.s(R.string.buses_ends_here)
         else -> row.toText
@@ -1378,7 +1332,7 @@ private fun QualityTag(row: BoardRow) {
     when {
         row.etaS == null ->
             Text(
-                stringResource(if (row.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet),
+                NearbyText.noTime(row),
                 style = MaterialTheme.typography.labelLarge,
                 color = c.onSurfaceVariant,
             )
@@ -1554,7 +1508,7 @@ internal fun SvcChip(svc: String, color: Long, paid: Boolean = false, big: Boole
     }
 }
 
-private const val GREY = 0xFF8A939CL
+internal const val GREY = 0xFF8A939CL
 
 @Composable
 private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, onShowOnMap: (String) -> Unit, top: Dp) {

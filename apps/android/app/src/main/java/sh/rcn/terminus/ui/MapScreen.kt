@@ -267,7 +267,7 @@ import sh.rcn.terminus.Waits
 import sh.rcn.terminus.WalkTo
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseColor
-import sh.rcn.terminus.runningFirst
+import sh.rcn.terminus.splitBoard
 
 private const val NEAR_CAMPUS_DEG = 0.027
 
@@ -1972,11 +1972,11 @@ internal fun StopSummary.words(note: Int?, stopped: String?): SummaryWords {
             !servedHere -> L.s(R.string.map_not_here)
             r == null -> L.s(note ?: if (svc == null) R.string.map_buses_here else R.string.map_no_times)
             stopped != null -> stopped
-            r.etaS == null -> L.s(if (r.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet)
+            r.etaS == null -> NearbyText.noTime(r)
             else -> r.eta ?: eta(r.etaS, r.quality)
         }
     val said = r?.etaS?.let { Spoken.eta(it, r.quality) } ?: time
-    val to = r?.let { if (it.ends) L.s(R.string.buses_ends_here) else destination(it) }
+    val to = r?.let(::destination)
     return SummaryWords(listOfNotNull(to, time).joinToString(" · "), listOfNotNull(to, said).joinToString(L.s(R.string.clause_sep)))
 }
 
@@ -2019,9 +2019,13 @@ private fun ColumnScope.StopRows(
             }
         }
     } else {
-        val rows = runningFirst(board.rows)
+        val now = turned(listOf(board.starts))
+        val (rows, stopped) = splitBoard(board.rows, now)
         val more = if (peek) rows.size - PEEK_ROWS else 0
+        if (!board.available && rows.isEmpty())
+            Text(stringResource(R.string.map_no_times), color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
+        val pick = { row: BoardRow -> actions.choose(if (ui.selected == row.svc) null else row.svc) }
         val part: @Composable (List<BoardRow>, Boolean) -> Unit = { some, dividerFirst ->
             BoardRows(
                 some,
@@ -2030,9 +2034,8 @@ private fun ColumnScope.StopRows(
                 dividerFirst = dividerFirst,
                 clickLabel = { stringResource(R.string.on_the_map, it) },
                 picked = Picked(ui.selected),
-            ) {
-                actions.choose(if (ui.selected == it.svc) null else it.svc)
-            }
+                onRow = pick,
+            )
         }
         part(if (more > 1) rows.take(PEEK_ROWS) else rows, false)
         if (more > 1) {
@@ -2057,6 +2060,19 @@ private fun ColumnScope.StopRows(
                     modifier = Modifier.graphicsLayer { alpha = label.value },
                 )
             }
+        }
+        key(stop.code) {
+            StartsList(
+                board.starts,
+                stopped,
+                now,
+                alone = rows.isEmpty(),
+                colors,
+                compact = true,
+                clickLabel = { stringResource(R.string.on_the_map, it) },
+                picked = Picked(ui.selected),
+                onRow = pick,
+            )
         }
     }
 }

@@ -58,6 +58,8 @@ import sh.rcn.terminus.NewToNus
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Spoken
+import sh.rcn.terminus.dayName
+import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.ui.Road
 import sh.rcn.terminus.ui.eta
@@ -196,6 +198,7 @@ internal fun headNotes(ctx: Context, v: NearbyView, buses: List<StopBus>, old: B
         v.error == UPDATING -> listOf(Line(L.s(R.string.updating), HEAD_SP))
         v.error != null && v.first != null -> failedNotes(v.error).map { Line(it, HEAD_SP, Tone.Late) }
         old -> oldNotes(ctx, v).map { Line(it, HEAD_SP, Tone.Late) }
+        v.first?.available == false && buses.any { it.first } -> listOf(Line(L.s(R.string.no_live_data), HEAD_SP))
         else -> emptyList()
     }
 
@@ -433,7 +436,7 @@ private fun NearbySky(
                     )
                 }
             } else if (beside != null) {
-                Sides(v, beside, buses, besideBuses, fit.rows, ground, now, newcomer)
+                Sides(v, beside, buses, besideBuses, fit.rows, ground, now, newcomer, (w - 1f) / 2 - 2 * SIDE_PAD_DP)
             } else if (fit.kind == NearbyFit.Kind.ROWS) {
                 BusRows(buses.take(fit.rows), ground, v.old(now), area)
             } else {
@@ -463,6 +466,7 @@ private fun Sides(
     inks: Inks,
     now: Long,
     newcomer: Boolean,
+    width: Float,
 ) {
     val first = v.first ?: return
     val across = first.opposite == beside.code && first.oppositeAcross
@@ -477,6 +481,7 @@ private fun Sides(
                 inks,
                 v.old(now, buses),
                 newcomer,
+                width,
             )
         }
         VRule(inks, 4.dp)
@@ -490,6 +495,7 @@ private fun Sides(
                 inks,
                 v.old(now, besideBuses),
                 newcomer,
+                width,
             )
         }
     }
@@ -505,8 +511,9 @@ private fun Side(
     inks: Inks,
     old: Boolean,
     newcomer: Boolean,
+    width: Float,
 ) {
-    Column(GlanceModifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    Column(GlanceModifier.fillMaxWidth().padding(horizontal = SIDE_PAD_DP.dp)) {
         Row(GlanceModifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(head, style = TextStyle(color = inks.ink, fontWeight = FontWeight.Bold, fontSize = 11.sp), maxLines = 1)
             if (sub.isNotEmpty()) Text(" · $sub", style = TextStyle(color = inks.muted, fontSize = 10.sp), maxLines = 1)
@@ -519,20 +526,26 @@ private fun Side(
         Column(GlanceModifier.fillMaxWidth()) {
             shown.forEachIndexed { i, b ->
                 if (i > 0) Box(GlanceModifier.fillMaxWidth().height(1.dp).background(inks.line)) {}
-                if (newcomer) SideRowExplained(b, shown, inks, old) else SideRow(b, inks, old)
+                if (newcomer) SideRowExplained(b, shown, inks, old, width) else SideRow(b, inks, old, width)
             }
         }
     }
 }
 
 @Composable
-private fun SideRow(b: StopBus, inks: Inks, old: Boolean) {
+private fun SideRow(b: StopBus, inks: Inks, old: Boolean, width: Float) {
     val ctx = LocalContext.current
+    val room = textRoom()
     Row(GlanceModifier.fillMaxWidth().height(NearbyFit.SIDE_ROW_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(GlanceModifier.width(BADGE_DP.dp)) { Badge(b.svc, b.color, b.paid) }
         TimeText(b, inks, old, 15.sp)
         val left = minutes(ctx, b, old)
-        if (left != null) {
+        if (b.first || b.endsHere) {
+            val free = width - BADGE_DP - room.wide(timeText(ctx, b), 15f, true) - DAY_GAP_DP
+            val words = if (b.first) firstLabels(b) else listOf(L.s(R.string.buses_ends_here))
+            Spacer(GlanceModifier.defaultWeight())
+            Small(room.best(words, 11f, free), inks.muted, 11.sp)
+        } else if (left != null) {
             Spacer(GlanceModifier.defaultWeight())
             Minutes(b, left, inks, 11f)
         } else
@@ -543,7 +556,9 @@ private fun SideRow(b: StopBus, inks: Inks, old: Boolean) {
 }
 
 @Composable
-private fun SideRowExplained(b: StopBus, shown: List<StopBus>, inks: Inks, old: Boolean) {
+private fun SideRowExplained(b: StopBus, shown: List<StopBus>, inks: Inks, old: Boolean, width: Float) {
+    val room = textRoom()
+    val places = b.via.joinToString(" · ").ifEmpty { nextLine(b, shown) }
     val left = minutes(LocalContext.current, b, old)
     Column(GlanceModifier.fillMaxWidth().height(NearbyFit.SIDE_ROW_NEW_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -556,10 +571,10 @@ private fun SideRowExplained(b: StopBus, shown: List<StopBus>, inks: Inks, old: 
         }
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(GlanceModifier.defaultWeight()) {
-                Small(b.via.joinToString(" · ").ifEmpty { nextLine(b, shown) }, inks.ink, 10.sp, bold = true)
+                Small(places, inks.ink, 10.sp, bold = true)
             }
             when {
-                b.first -> Small(" " + firstLabel(b), inks.muted, 10.sp)
+                b.first -> Small(room.best(firstLabels(b).map { " $it" }, 10f, width - room.wide(places, 10f, true)), inks.muted, 10.sp)
                 b.crowd == "high" -> Small(" " + L.s(R.string.buses_packed), inks.late, 10.sp, bold = true)
                 b.liveNow -> Small(" ● " + L.s(R.string.journey_live), inks.good, 10.sp)
                 !b.live -> Small(" " + L.s(R.string.buses_scheduled), inks.muted, 10.sp)
@@ -589,6 +604,8 @@ private fun Minutes(b: StopBus, left: Int, inks: Inks, sizeSp: Float) {
 }
 
 private const val BADGE_DP = 36f
+private const val SIDE_PAD_DP = 12f
+private const val DAY_GAP_DP = 6f
 
 private const val TILE_MAX_DP = 128f
 private const val STOP_HEAD_DP = 24f
@@ -814,7 +831,7 @@ internal const val NEARBY_PAIR_HEAD_DP = 22f
 
 @Composable
 private fun Pills(b: StopBus, inks: Inks) {
-    if (b.first) return PillText(firstLabel(b), inks.muted, inks)
+    if (b.first) return PillText(firstLabels(b)[0], inks.muted, inks)
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (b.liveNow) PillText("● " + L.s(R.string.journey_live), inks.good, inks)
         else if (!b.live) PillText(L.s(R.string.buses_scheduled), inks.muted, inks)
@@ -857,21 +874,21 @@ private fun HRule(inks: Inks) {
 
 internal fun timeText(ctx: Context, b: StopBus): String = (if (b.live || b.first) "" else "~") + shortClock(ctx, b.atMs)
 
-private fun subLine(ctx: Context, b: StopBus): String = if (b.first) firstLabel(b) else laterLine(ctx, b)
+private fun subLine(ctx: Context, b: StopBus): String = if (b.first) firstLabels(b)[0] else laterLine(ctx, b)
 
 internal fun subLines(ctx: Context, b: StopBus, now: Long): List<String> =
-    if (b.first) listOf(firstLabel(b, now), firstLabel(b, now, short = true)) else listOf(laterLine(ctx, b), laterLine(ctx, b, most = 1))
+    if (b.first) firstLabels(b, now) else listOf(laterLine(ctx, b), laterLine(ctx, b, most = 1))
 
-private fun firstLabel(b: StopBus, now: Long = System.currentTimeMillis(), short: Boolean = false): String {
+internal fun firstLabels(b: StopBus, now: Long = System.currentTimeMillis()): List<String> {
     val zone = java.time.ZoneId.of(CAMPUS_ZONE)
     fun day(ms: Long) = java.time.Instant.ofEpochMilli(ServerClock.fromDevice(ms)).atZone(zone).toLocalDate()
     val on = day(b.atMs)
     val days = java.time.temporal.ChronoUnit.DAYS.between(day(now), on)
+    val weekday = on.dayOfWeek.value % 7
     return when {
-        days <= 0L -> L.s(R.string.nearby_first)
-        days == 1L -> L.s(if (short) R.string.nearby_tomorrow else R.string.nearby_first_tomorrow)
-        short -> sh.rcn.terminus.dayName(on.dayOfWeek.value % 7)
-        else -> L.s(R.string.nearby_first_on, sh.rcn.terminus.dayName(on.dayOfWeek.value % 7))
+        days <= 0L -> listOf(L.s(R.string.nearby_starts_today), L.s(R.string.today_heading))
+        days == 1L -> listOf(L.s(R.string.nearby_starts_tomorrow), L.s(R.string.nearby_tomorrow), dayShort(weekday))
+        else -> dayName(weekday).let { listOf(L.s(R.string.nearby_starts_on, it), it, dayShort(weekday)) }
     }
 }
 
@@ -922,7 +939,7 @@ internal fun shortClock(ctx: Context, deviceMs: Long): String =
 
 internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
     val first = v.first ?: return L.s(R.string.a11y_nearby_none, v.error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
-    val buses = v.buses(now).take(3)
+    val buses = v.buses(now).let { all -> if (all.firstOrNull()?.first == true) all else all.take(3) }
     val old = v.old(now)
     val failed = v.error?.takeIf { it != UPDATING }
     val (at, oldAt) =
@@ -932,17 +949,27 @@ internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
             else -> R.string.a11y_nearby_unplaced to R.string.a11y_nearby_unplaced_old
         }
     if (buses.isEmpty()) {
-        val none = if (old) L.s(oldAt, first.name) else L.s(at, first.name, L.s(R.string.a11y_no_buses))
+        val none =
+            if (old) L.s(oldAt, first.name)
+            else L.s(at, first.name, L.s(if (first.available) R.string.a11y_no_buses else R.string.no_live_data))
         return Spoken.sentences(none, failed)
     }
     val comma = L.s(R.string.clause_sep)
     val due =
         if (buses.first().first) {
-            L.s(R.string.nearby_first_spoken, buses.joinToString(comma) { "${it.svc} ${shortClock(ctx, it.atMs)}" })
+            val days = buses.groupBy { firstLabels(it, now)[0] }
+            val starts = days.map { (day, on) ->
+                L.s(R.string.nearby_starts, day, on.joinToString(comma) { "${it.svc} ${shortClock(ctx, it.atMs)}" })
+            }
+            Spoken.sentences(L.s(if (first.available) R.string.nearby_none_now else R.string.no_live_data), *starts.toTypedArray())
         } else {
-            buses.joinToString(comma) { "${it.svc} ${dueWords(it, now)}" }
+            val each = buses.map { b ->
+                val ends = if (b.endsHere) L.s(R.string.buses_ends_here) else ""
+                listOf("${b.svc} ${dueWords(b, now)}", ends, laterLine(ctx, b)).filter { it.isNotEmpty() }.joinToString(comma)
+            }
+            if (buses.all { it.later.isEmpty() && !it.endsHere }) each.joinToString(comma) else Spoken.sentences(*each.toTypedArray())
         }
-    val said = L.s(at, first.name, Spoken.spell(due))
+    val said = L.s(at, first.name, Spoken.spell(due).trimEnd('.', '。'))
     return if (failed != null || old) Spoken.sentences(said, failed ?: L.s(R.string.a11y_old)) else said
 }
 

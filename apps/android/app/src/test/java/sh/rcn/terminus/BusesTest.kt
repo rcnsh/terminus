@@ -477,6 +477,18 @@ class BusesTest {
     }
 
     @Test
+    fun anOpenPinnedCardTakesItsStartsAndWhereItsBusEndsFromTheBoard() {
+        val starts = Starts("Service starts", listOf(StartWords(0, "1 service finished for today", listOf(StartDay("Tomorrow", null)))))
+        val card =
+            PinnedStop(NearbyStop("COM3", "COM 3", null, true, listOf(BoardRow("D1", 30, "live"), BoardRow("D2", 60, "live"))), gotMs = 0L)
+        val rows = listOf(BoardRow("D1", null, "ended", running = false, resumesAtMs = 900_000), BoardRow("D2", 40, "live", ends = true))
+        val stop = card.withBoard(Board("COM3", "Computing 3", null, true, rows, null, gotMs = 15_000L, starts = starts)).stop
+        assertEquals(starts, stop.starts)
+        assertEquals(listOf("D1"), splitBoard(stop.board, 15_000L).stopped.map { it.svc })
+        assertEquals(listOf(false, true), stop.board.map { it.endsNow })
+    }
+
+    @Test
     fun anOpenPinnedCardAsksAgainWhenItsOwnAnswerIsOld() {
         val card = PinnedStop(NearbyStop("COM3", "COM 3", null, true, emptyList()), gotMs = 0L)
         assertTrue(card.answerFresh(PinnedStop.ANSWER_MS - 1))

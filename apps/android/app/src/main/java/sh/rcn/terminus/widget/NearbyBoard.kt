@@ -31,7 +31,7 @@ internal object NearbyBoard {
     private const val GREY = 0xFF8A939CL
 
     fun buses(stop: NearbyStop, fetchedAt: Long, now: Long, skewMs: Long = 0L): List<StopBus> =
-        running(stop, fetchedAt, now).ifEmpty { firsts(stop, now, skewMs) }
+        if (stop.board.none { it.running }) firsts(stop, now, skewMs) else running(stop, fetchedAt, now)
 
     private fun firsts(stop: NearbyStop, now: Long, skewMs: Long): List<StopBus> =
         stop.board
@@ -51,11 +51,19 @@ internal object NearbyBoard {
                         .map { it to fetchedAt + it.s * 1000L }
                         .filter { (_, at) -> at > now - GONE_MS }
                 val (due, at) = times.firstOrNull() ?: return@mapNotNull null
-                stopBus(r, at, due.live, due.crowd, later = times.drop(1).map { it.second })
+                stopBus(r, at, due.live, due.crowd, later = times.drop(1).map { it.second }, ends = r.ends && due.s == first)
             }
             .sortedBy { it.atMs }
 
-    private fun stopBus(r: BoardRow, atMs: Long, live: Boolean, crowd: String?, later: List<Long>, first: Boolean = false) =
+    private fun stopBus(
+        r: BoardRow,
+        atMs: Long,
+        live: Boolean,
+        crowd: String?,
+        later: List<Long>,
+        first: Boolean = false,
+        ends: Boolean = false,
+    ) =
         StopBus(
             svc = r.svc,
             color = r.color?.let(::parseColor) ?: GREY,
@@ -63,10 +71,10 @@ internal object NearbyBoard {
             atMs = atMs,
             live = live,
             crowd = crowd,
-            next = r.towards.firstOrNull(),
-            end = r.towards.drop(1).lastOrNull(),
-            via = r.via,
-            endsHere = r.endsHere,
+            next = r.towards.firstOrNull()?.takeUnless { ends },
+            end = r.towards.drop(1).lastOrNull()?.takeUnless { ends },
+            via = if (ends) emptyList() else r.via,
+            endsHere = ends || r.endsHere,
             later = later,
             first = first,
         )

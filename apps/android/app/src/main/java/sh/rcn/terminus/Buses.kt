@@ -15,6 +15,7 @@ data class Board(
     val oppositeAcross: Boolean = true,
     val oppositeName: String? = null,
     val gotMs: Long? = null,
+    val starts: Starts? = null,
 ) {
     fun aged(nowMs: Long): Board = if (gotMs == null) this else copy(rows = rows.map { BusTimes.aged(it, gotMs, nowMs) })
 
@@ -34,11 +35,22 @@ data class Board(
                 available = o.optBoolean("available", true),
                 rows = (0 until b.length()).mapNotNull { i -> b.optJSONObject(i)?.let(::parseBoardRow) },
                 asOfMs = o.optStringOrNull("asOf")?.let(::parseInstant),
+                starts = Starts.parse(o.optJSONObject("starts")),
             )
         }
 
         fun of(s: NearbyStop, asOfMs: Long?) =
-            Board(s.code, s.longName ?: s.name, s.opposite, s.available, s.board, asOfMs, s.oppositeAcross, s.oppositeName)
+            Board(
+                s.code,
+                s.longName ?: s.name,
+                s.opposite,
+                s.available,
+                s.board,
+                asOfMs,
+                s.oppositeAcross,
+                s.oppositeName,
+                starts = s.starts,
+            )
     }
 }
 
@@ -303,6 +315,7 @@ data class PinnedStop(val stop: NearbyStop, val gotMs: Long?, val answeredMs: Lo
                         running = b.running,
                         stopped = b.stopped,
                         resumesAtMs = b.resumesAtMs,
+                        ends = b.ends,
                         later =
                             b.later +
                                 guessesAfter(
@@ -314,7 +327,7 @@ data class PinnedStop(val stop: NearbyStop, val gotMs: Long?, val answeredMs: Lo
                     )
                 }
             }
-        return PinnedStop(stop.copy(board = rows, available = board.available), now, answeredMs, own)
+        return PinnedStop(stop.copy(board = rows, available = board.available, starts = board.starts), now, answeredMs, own)
     }
 
     companion object {

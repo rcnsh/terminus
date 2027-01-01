@@ -175,6 +175,31 @@ class NearbyBoardTest {
     }
 
     @Test
+    fun aRunningServiceWithNoTimesIsNotAStopThatHasClosed() {
+        val down = night.copy(available = false, board = night.board + BoardRow("D2", null, "unknown"))
+        assertEquals(emptyList<StopBus>(), NearbyBoard.buses(down, fetched, fetched))
+    }
+
+    @Test
+    fun aBusEndingHereNamesNoNextStopButTheOneAfterItDoes() {
+        val row =
+            BoardRow(
+                "D2",
+                60,
+                "live",
+                towards = listOf("COM 3", "UTown"),
+                via = listOf("S 17"),
+                ends = true,
+                later = listOf(LaterBus(900, "live")),
+            )
+        val stop = night.copy(board = listOf(row))
+        val ending = NearbyBoard.buses(stop, fetched, fetched).single()
+        assertEquals(Triple(true, null, emptyList<String>()), Triple(ending.endsHere, ending.next, ending.via))
+        val after = NearbyBoard.buses(stop, fetched, fetched + 200_000).single()
+        assertEquals(Triple(false, "COM 3", listOf("S 17")), Triple(after.endsHere, after.next, after.via))
+    }
+
+    @Test
     fun aFirstBusPastIsntShown() {
         assertEquals(listOf("A2"), NearbyBoard.buses(night, fetched, fetched + 19_500_000).map { it.svc })
     }

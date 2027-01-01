@@ -54,8 +54,10 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.NearHome
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
+import sh.rcn.terminus.SplitBoard
 import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.parseColor
+import sh.rcn.terminus.splitBoard
 
 internal class NearbyActions(
     val pins: List<String>,
@@ -75,12 +77,14 @@ internal fun NearbyList(stops: List<NearbyStop>?, home: NearHome?, loading: Bool
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         home?.let { NearHomeLabel(it) }
         BoxWithConstraints {
-            val signs = nearbySigns(stops, maxWidth)
+            val signs = nearbySigns(stops, turned(stops.map { it.starts }), maxWidth)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (i in stops.indices) NearbySign(signs, i, act, modifier = Modifier.chosenCard(stops[i].code == chosen, 14.dp))
+                for ((i, stop) in stops.withIndex()) key(stop.code) {
+                    NearbySign(signs, i, act, Modifier.chosenCard(stop.code == chosen, 14.dp))
+                }
             }
         }
-        EstimateFoot(stops.flatMap { s -> s.board.flatMap(NearbyText::cells) })
+        EstimateFoot(stops.flatMap { s -> s.board.filter { it.running }.flatMap(NearbyText::cells) })
     }
 }
 
@@ -120,18 +124,18 @@ internal fun EstimateFoot(cells: List<NearbyText.Cell>) {
     }
 }
 
-internal class NearbySigns(val stops: List<NearbyStop>, val cells: List<List<List<NearbyText.Cell>>>, val grid: NearbyGrid)
+internal class NearbySigns(
+    val stops: List<NearbyStop>,
+    val now: Long,
+    val boards: List<SplitBoard>,
+    val cells: List<List<List<NearbyText.Cell>>>,
+    val grid: NearbyGrid,
+)
 
 @Composable
-internal fun NearbySign(
-    signs: NearbySigns,
-    i: Int,
-    act: NearbyActions,
-    saysNone: Boolean = false,
-    stopped: List<BoardRow> = emptyList(),
-    modifier: Modifier = Modifier,
-) {
+internal fun NearbySign(signs: NearbySigns, i: Int, act: NearbyActions, modifier: Modifier = Modifier) {
     val s = signs.stops[i]
+    val (running, stopped) = signs.boards[i]
     val grid = signs.grid
     StopSign(
         s.name,
@@ -143,26 +147,39 @@ internal fun NearbySign(
             if (act.pinsKnown) PinButton(s.code, act.pins, act.pinLimit, act.onPin, name = s.longName ?: s.name)
         },
     ) {
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        if (!s.available) Text(stringResource(R.string.no_live_data), color = muted, modifier = Modifier.padding(14.dp))
-        else if (saysNone && s.board.isEmpty()) {
-            Text(stringResource(R.string.buses_none_here), color = muted, modifier = Modifier.padding(14.dp))
-            BoardRows(stopped, emptyMap(), dividerFirst = true) { act.openLine(it.svc, s.code) }
+        val note =
+            when {
+                !s.available -> R.string.no_live_data
+                running.isEmpty() && (stopped.isEmpty() || s.starts == null) -> R.string.buses_none_here
+                else -> null
+            }
+        note?.let {
+            Text(stringResource(it), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
         }
-        if (s.board.isNotEmpty()) Heads(grid.gap, grid.cols)
-        for ((j, row) in s.board.withIndex()) {
+        if (running.isNotEmpty()) Heads(grid.gap, grid.cols)
+        for ((j, row) in running.withIndex()) {
             if (j > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             key(row.svc, row.dest) {
                 BoardLine(row, signs.cells[i][j], grid, grid.wholePlace[i][j]) { act.openLine(row.svc, s.code) }
             }
         }
+        StartsList(
+            s.starts,
+            stopped,
+            signs.now,
+            alone = running.isEmpty(),
+            badge = { row, color -> ServiceBadge(badgeText(row.svc, row.paid), Color(color), grid.badge) },
+        ) {
+            act.openLine(it.svc, s.code)
+        }
     }
 }
 
 @Composable
-internal fun nearbySigns(stops: List<NearbyStop>, width: Dp): NearbySigns {
-    val cells = remember(stops) { stops.map { s -> s.board.map(NearbyText::cells) } }
-    return NearbySigns(stops, cells, nearbyGrid(stops, cells, width))
+internal fun nearbySigns(stops: List<NearbyStop>, now: Long, width: Dp): NearbySigns {
+    val boards = remember(stops, now) { stops.map { splitBoard(it.board, now) } }
+    val cells = remember(boards) { boards.map { b -> b.running.map(NearbyText::cells) } }
+    return NearbySigns(stops, now, boards, cells, nearbyGrid(boards, cells, width))
 }
 
 internal class NearbyGrid(
@@ -175,21 +192,21 @@ internal class NearbyGrid(
 )
 
 private val BADGE = TextStyle(fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-private val HEAD = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.06.em, textAlign = TextAlign.End)
-private val TIME = TextStyle(fontFeatureSettings = "tnum", textAlign = TextAlign.End)
-private val DEST = TextStyle(fontSize = 14.5.sp, lineHeight = 18.sp)
+internal val HEAD = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.06.em, textAlign = TextAlign.End)
+internal val TIME = TextStyle(fontFeatureSettings = "tnum", textAlign = TextAlign.End)
+internal val DEST = TextStyle(fontSize = 14.5.sp, lineHeight = 18.sp)
 private val PLACE = SpanStyle(fontWeight = FontWeight.SemiBold)
 private val BADGE_PAD = 12.dp
-private val DEST_GAP = 8.dp
+internal val DEST_GAP = 8.dp
 private val COL_GAP = 14.dp
 private val COL_GAP_TIGHT = 8.dp
 
 @Composable
-private fun nearbyGrid(stops: List<NearbyStop>, cells: List<List<List<NearbyText.Cell>>>, width: Dp): NearbyGrid {
+private fun nearbyGrid(split: List<SplitBoard>, cells: List<List<List<NearbyText.Cell>>>, width: Dp): NearbyGrid {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val heads = heads()
-    return remember(stops, cells, width, density, heads) {
+    return remember(split, cells, width, density, heads) {
         fun px(text: AnnotatedString, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
         val all = cells.flatten()
         fun widths(scale: Float) =
@@ -197,9 +214,10 @@ private fun nearbyGrid(stops: List<NearbyStop>, cells: List<List<List<NearbyText
                 maxOf(all.maxOfOrNull { px(timeText(it[k], scale), TIME) } ?: 0, px(AnnotatedString(heads[k]), HEAD))
             }
         with(density) {
-            val boards = stops.map { it.board }
+            val boards = split.map { it.running }
             val badge =
-                widestBadge(boards.flatten().map { badgeText(it.svc, it.paid) }) { px(AnnotatedString(it), BADGE) }.toDp() + BADGE_PAD
+                widestBadge(split.flatMap { it.running + it.stopped }.map { badgeText(it.svc, it.paid) }) { px(AnnotatedString(it), BADGE) }
+                    .toDp() + BADGE_PAD
             val inside = (width - 2.dp - 28.dp).toPx()
             val line = inside - (badge + DEST_GAP).toPx()
             val dests = boards.map { b -> b.map { NearbyText.dest(it) } }
@@ -324,7 +342,7 @@ internal fun badgeWidth(labels: List<String>): Dp {
 
 private fun widestBadge(labels: List<String>, px: (String) -> Int): Int = (labels + "D2").maxOf(px)
 
-private fun placeText(d: NearbyText.Dest, ink: Color = Color.Unspecified): AnnotatedString = buildAnnotatedString {
+internal fun placeText(d: NearbyText.Dest, ink: Color = Color.Unspecified): AnnotatedString = buildAnnotatedString {
     append(d.text)
     d.place?.let { addStyle(PLACE.copy(color = ink), it.first, it.last + 1) }
 }
