@@ -13,6 +13,11 @@ import Testing
     #expect(weeksLabel(nil) == nil)
 }
 
+@Test(arguments: [(0, 60), (720, 780), (1350, 1410), (1380, 1439), (1410, 1439), (1435, 1439), (1438, 1439), (1439, nil)])
+func theEndSuggestedIsAnHourAfterTheStartOrTheLastMinuteOfTheDay(_ start: Int, _ end: Int?) {
+    #expect(suggestedEnd(after: start) == end)
+}
+
 @Test func inkIsWhicheverReadsBetter() {
     #expect(inkIsWhite(on: 0x000000))
     #expect(!inkIsWhite(on: 0xFFFFFF))

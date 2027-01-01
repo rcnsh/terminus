@@ -165,6 +165,7 @@
     <string name="done">Done</string>
     <string name="ends">Ends</string>
     <string name="ends_too_soon">It has to end after it starts.</string>
+    <string name="no_later_end">There\'s no later time that day.</string>
     <string name="exact_off">Notifications may be late while “Alarms &amp; reminders” is off.</string>
     <string name="finding_stop">Finding the nearest stop…</string>
     <string name="follow_device">Follow this phone</string>
