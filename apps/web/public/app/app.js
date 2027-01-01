@@ -20,6 +20,8 @@ import {
 } from '/assets/ui.js';
 import {
   ADDED_PLACES_KEY,
+  PUSH_KEY,
+  PUSH_ON,
   SAY_KEY,
   accountNamed,
   api,
@@ -1108,10 +1110,11 @@ function sharedLink() {
 
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const reminder = t('5 min before you leave');
-const push = store({ on: false, text: reminder, button: true });
+const pushOff = { on: false, text: reminder, blocked: false };
+const push = store(pushOff);
 let pushAccount = accountNow();
 me.subscribe((who) => {
-  if (isStranger(pushAccount)) push.set({ on: false, text: reminder, button: true });
+  if (isStranger(pushAccount)) push.set(pushOff);
   if (who) pushAccount = accountNow();
 });
 
@@ -1120,9 +1123,9 @@ function b64urlBytes(s) {
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
 
-const PUSH_ACCOUNT_KEY = 'terminus.push-account';
-const claimPush = () => local.set(PUSH_ACCOUNT_KEY, me.get()?.accountTag ?? '');
-const isPushOurs = () => Boolean(me.get()?.accountTag) && local.get(PUSH_ACCOUNT_KEY) === me.get().accountTag;
+const claimPush = (choice = '') => local.set(PUSH_KEY, (me.get()?.accountTag ?? '') + choice);
+const isPushChosen = () => Boolean(me.get()?.accountTag) && local.get(PUSH_KEY) === me.get().accountTag + PUSH_ON;
+const isPushOurs = () => isPushChosen() || (Boolean(me.get()?.accountTag) && local.get(PUSH_KEY) === me.get().accountTag);
 
 async function subscribe(account) {
   const reg = await navigator.serviceWorker.ready;
@@ -1134,10 +1137,10 @@ async function subscribe(account) {
     sub = null;
   }
   const isNew = !sub;
-  if (isNew) claimPush();
+  if (isNew && !isPushChosen()) claimPush();
   sub ??= await whileOn(account, reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(key) }));
   await whileOn(account, api('/api/me/push', { method: 'POST', body: { subscription: sub.toJSON() } }));
-  claimPush();
+  claimPush(PUSH_ON);
   if (isNew) refresh();
 }
 
@@ -1151,31 +1154,38 @@ async function unsubscribe(account) {
   );
 }
 
+const pushBlocked = { text: t('Allow notifications for this site in your browser settings.'), blocked: true };
 let pushTurn = 0;
+
+function recheckPush() {
+  if (!pushable || !me.get()) return;
+  const { on, blocked } = push.get();
+  const perm = Notification.permission;
+  if ((perm === 'denied') !== blocked || (on && !blocked && perm !== 'granted')) setupPush();
+}
 
 async function setupPush() {
   if (!pushable || (iPhone && !standalone)) return;
   const turn = ++pushTurn;
   const perm = Notification.permission;
-  if (perm === 'denied')
-    return push.set({
-      on: false,
-      text: t('Allow notifications for this site in your browser settings.'),
-      button: false,
-    });
+  if (perm === 'default' && isPushChosen()) claimPush();
+  const isChosen = isPushChosen();
+  if (perm === 'denied') return push.set({ ...(isChosen ? pushBlocked : pushOff), on: isChosen, blocked: true });
+  if (push.get().blocked) push.set({ ...pushOff, on: isChosen });
   let on = false;
   if (perm === 'granted') {
     const account = accountNow();
     try {
       const reg = await navigator.serviceWorker.ready;
-      if ((await whileOn(account, reg.pushManager.getSubscription())) && isPushOurs()) {
+      const isThere = await whileOn(account, reg.pushManager.getSubscription());
+      if (isChosen || (isThere && isPushOurs())) {
         await subscribe(account);
         on = true;
       }
     } catch {}
     if (!isAccountNow(account) || turn !== pushTurn) return;
   }
-  push.set({ on, text: reminder, button: true });
+  push.set({ ...pushOff, on });
 }
 
 async function togglePush() {
@@ -1183,17 +1193,14 @@ async function togglePush() {
   pushTurn++;
   try {
     if (push.get().on) {
+      claimPush();
       await unsubscribe(account);
-      push.set({ on: false, text: reminder, button: true });
+      push.set({ ...pushOff, blocked: Notification.permission === 'denied' });
     } else if ((await whileOn(account, Notification.requestPermission())) === 'granted') {
       await subscribe(account);
-      push.set({ on: true, text: reminder, button: true });
+      push.set({ ...pushOff, on: true });
     } else {
-      push.set({
-        on: false,
-        text: t('Allow notifications for this site in your browser settings.'),
-        button: true,
-      });
+      push.set(Notification.permission === 'denied' ? { ...pushBlocked, on: false } : pushOff);
     }
   } catch (err) {
     if (!isAccountNow(account)) return;
@@ -1205,7 +1212,7 @@ async function togglePush() {
           : err.status
             ? t("Couldn't turn on notifications. {0}", err.message)
             : t("Couldn't turn on notifications. Try again in a minute."),
-      button: true,
+      blocked: false,
     });
   }
 }
@@ -1216,15 +1223,22 @@ const CLOSE = '<path d="M6 6l12 12M18 6 6 18"/>';
 function Notify() {
   const s = useStore(push);
   const [busy, setBusy] = useState(false);
+  const wasBlocked = useRef(s.blocked);
+  useEffect(() => {
+    recheckPush();
+    return () => !push.get().on && push.set({ ...push.get(), text: reminder });
+  }, []);
+  useEffect(() => {
+    if (wasBlocked.current && !s.blocked && Notification.permission === 'granted') toast(t('Notifications allowed'));
+    wasBlocked.current = s.blocked;
+  }, [s.blocked]);
   return html`
     <div class="trips">
       <section class="trips-group">
         <div class="card settings-list">
           <div class="field">
-            <label for="notify-on">${t('Departure reminders')}<span class="field-sub">${s.text}</span></label>
-            ${
-              s.button &&
-              html`<div class="field-control">
+            <label for="notify-on">${t('Departure reminders')}<span class="field-sub" aria-live="polite">${s.text}</span></label>
+            <div class="field-control">
               <input
                 id="notify-on"
                 class="switch"
@@ -1238,8 +1252,7 @@ function Notify() {
                   setBusy(false);
                 }}
               />
-            </div>`
-            }
+            </div>
           </div>
         </div>
       </section>
@@ -1803,7 +1816,7 @@ function SettingsArea() {
   if (s.status !== 'ready' || !p) return html`<${SettingsSkeleton} />`;
   const Settings = s.mod.Settings;
   const canNotify = pushable && !(iPhone && !standalone);
-  return html`<${Settings} me=${who} pages=${s.pages} onImported=${askWhoAgain} inApp sky Notify=${canNotify ? Notify : null} notifyOn=${notify.on} />`;
+  return html`<${Settings} me=${who} pages=${s.pages} onImported=${askWhoAgain} inApp sky Notify=${canNotify ? Notify : null} notifyOn=${notify.on && !notify.blocked} />`;
 }
 
 const TABBAR = [
@@ -2036,6 +2049,9 @@ async function start() {
   if (tab.get() === null) showTab();
   await first;
   document.addEventListener('visibilitychange', () => mapAheadSoon());
+  document.addEventListener('visibilitychange', recheckPush);
+  const perm = navigator.permissions?.query({ name: 'notifications' });
+  perm?.then((s) => s.addEventListener('change', recheckPush)).catch(() => {});
   setInterval(current.tick, REFRESH_MS);
   document.addEventListener('visibilitychange', current.cameBack);
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);

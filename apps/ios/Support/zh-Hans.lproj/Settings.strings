@@ -81,6 +81,7 @@
 "Last push %@" = "上次推送：%@";
 "Licences" = "许可证";
 "Light" = "浅色";
+"Live Activities are off for terminus." = "terminus 的实时活动已关闭。";
 "Live trip updates" = "实时行程更新";
 "Map and walking routes · Open Database License" = "地图和步行路线 · 开放数据库许可证";
 "More" = "更多";
@@ -98,6 +99,7 @@
 "Not asked yet" = "还没询问";
 "Not working" = "未正常工作";
 "Notifications" = "通知";
+"Notifications allowed" = "已允许通知";
 "Notifications are off for terminus." = "terminus 的通知已关闭。";
 "NUS Acceptable Use Policy for IT Resources" = "NUS 的 IT 资源可接受使用政策";
 "NUS shuttle feed" = "NUS 校园巴士数据";
@@ -107,7 +109,6 @@
 "One minute more" = "多一分钟";
 "Only this iPad has your timetable now." = "现在只有这台 iPad 上有你的课表。";
 "Only this phone has your timetable now." = "现在只有这部手机上有你的课表。";
-"Open settings" = "打开设置";
 "Opens in Safari" = "在 Safari 中打开";
 "Opens your email app" = "在邮件应用中打开";
 "Or scan this with another phone's camera:" = "或用另一部手机的相机扫描：";
@@ -158,6 +159,7 @@
 "This link is for %@, which has ended. Copy this semester's link from NUSMods and import it below." = "此链接属于已结束的 %@。请从 NUSMods 复制本学期的链接并在下方导入。";
 "This phone" = "这部手机";
 "Time format" = "时间格式";
+"Turn on" = "开启";
 "Type a stop, building or room, like COM3 or UTown." = "输入车站、建筑或教室，例如 COM3 或 UTown。";
 "Unpair" = "取消配对";
 "Unpair this iPad" = "取消配对这台 iPad";
