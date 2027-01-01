@@ -1,8 +1,7 @@
 import SwiftUI
 
 struct SettingsNotificationsPane: View {
-    @State private var model = NotifyModel()
-    @Environment(\.scenePhase) private var phase
+    @State var model = NotifyModel()
 
     var body: some View {
         SettingsGroup {
@@ -18,7 +17,9 @@ struct SettingsNotificationsPane: View {
             }
         }
         .task { await model.opened() }
-        .onChange(of: phase) { _, p in if p == .active { Task { await model.cameBack() } } }
+        .onComingBack { Task { await model.cameBack() } }
+        .onChange(of: AppModel.shared.token) { model.left() }
+        .onDisappear { model.left() }
         if model.justAllowed {
             Label(L("Notifications allowed"), systemImage: "checkmark.circle.fill")
                 .font(.subheadline.weight(.semibold))

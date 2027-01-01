@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import UserNotifications
 import XCTest
@@ -115,7 +116,7 @@ import XCTest
         XCTAssertTrue(model.isOn(.leave))
         status = .denied
         await model.cameBack()
-        XCTAssertTrue(model.warns(.leave) && !model.isOn(.leave) && TripPrefs.leaveAlerts)
+        XCTAssertTrue(model.warns(.leave) && model.isOn(.leave) && TripPrefs.leaveAlerts)
         XCTAssertFalse(NotifyState.shared.isOn(.leave))
         status = .authorized
         await model.cameBack()
@@ -127,7 +128,8 @@ import XCTest
         let model = await opened(status: .authorized)
         liveAllowed = false
         await model.cameBack()
-        XCTAssertTrue(model.warns(.live) && !model.isOn(.live))
+        XCTAssertTrue(model.warns(.live) && model.isOn(.live))
+        XCTAssertFalse(NotifyState.shared.isOn(.live))
         XCTAssertTrue(model.isOn(.leave) && !model.warns(.leave))
         model.openSettings(.live)
         XCTAssertEqual(opened, [UIApplication.openSettingsURLString])
@@ -135,6 +137,128 @@ import XCTest
         await model.cameBack()
         XCTAssertTrue(model.isOn(.live) && !model.warns(.live))
         XCTAssertTrue(model.warns(.leave))
+    }
+
+    func testABlockedSwitchCanBeTurnedOffWhichEndsItsWarning() async {
+        (TripPrefs.leaveAlerts, TripPrefs.liveActivity) = (true, true)
+        liveAllowed = false
+        let model = await opened(status: .denied)
+        for kind in [NotifyKind.leave, .live] {
+            XCTAssertTrue(model.isOn(kind) && model.warns(kind))
+            await model.turn(kind, false)
+            XCTAssertFalse(model.isOn(kind) || model.warns(kind))
+        }
+        XCTAssertFalse(TripPrefs.leaveAlerts || TripPrefs.liveActivity)
+        XCTAssertEqual([prompts, opened.count], [0, 0])
+    }
+
+    func testTurningASwitchOffForgetsItsVisitToSettings() async {
+        let model = await opened(status: .denied)
+        await model.turn(.leave, true)
+        model.openSettings(.leave)
+        await model.turn(.leave, false)
+        XCTAssertFalse(model.warns(.leave))
+        status = .authorized
+        await model.cameBack()
+        XCTAssertFalse(model.isOn(.leave) || TripPrefs.leaveAlerts)
+    }
+
+    func testOnlyTheSwitchWhoseButtonWasPressedTurnsOn() async {
+        liveAllowed = false
+        let model = await opened(status: .denied)
+        await model.turn(.leave, true)
+        await model.turn(.live, true)
+        model.openSettings(.live)
+        (liveAllowed, status) = (true, .authorized)
+        await model.cameBack()
+        XCTAssertTrue(model.isOn(.live) && !model.isOn(.leave))
+        XCTAssertFalse(model.warns(.leave) || TripPrefs.leaveAlerts)
+    }
+
+    func testATapIsForgottenWhenItsPageOrTabOrAccountIsLeft() async {
+        let model = await opened(status: .denied)
+        await model.turn(.leave, true)
+        model.openSettings(.leave)
+        model.left()
+        XCTAssertFalse(model.warns(.leave))
+        status = .authorized
+        await model.cameBack()
+        XCTAssertFalse(model.isOn(.leave) || TripPrefs.leaveAlerts)
+    }
+
+    private func shown(_ model: NotifyModel) async -> UIWindow {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        window.rootViewController = UIHostingController(rootView: SettingsNotificationsPane(model: model))
+        window.isHidden = false
+        window.layoutIfNeeded()
+        await FakeServer.until("the pane looks") { model.access(.leave) == .blocked }
+        return window
+    }
+
+    func testLeavingThePageForgetsItsTaps() async {
+        status = .denied
+        let model = NotifyModel()
+        let window = await shown(model)
+        await model.turn(.leave, true)
+        XCTAssertTrue(model.warns(.leave))
+        window.rootViewController = UIViewController()
+        await FakeServer.until("the tap is forgotten") { !model.warns(.leave) }
+        window.isHidden = true
+    }
+
+    func testAChangeMadeBesideTheOpenAppIsSeenWhenItsWindowIsUsedAgain() async {
+        (status, TripPrefs.leaveAlerts) = (.denied, true)
+        let model = NotifyModel()
+        let window = await shown(model)
+        window.traitOverrides.activeAppearance = .inactive
+        window.layoutIfNeeded()
+        status = .authorized
+        await FakeServer.quiet()
+        XCTAssertTrue(model.warns(.leave), "nothing is asked while Settings is in front")
+        window.traitOverrides.activeAppearance = .active
+        window.layoutIfNeeded()
+        await FakeServer.until("it is seen") { !model.warns(.leave) && model.justAllowed }
+        window.isHidden = true
+    }
+
+    func testWhatTheServerIsToldFollowsTheChoiceAndNotTheBlock() async throws {
+        let d = Shared.defaults
+        let keys = ["push.apns", "push.sent", "push.sentAt", "push.for"]
+        let before = keys.map { d.object(forKey: $0) }
+        defer { for (k, v) in zip(keys, before) { d.set(v, forKey: k) } }
+        for k in keys { d.removeObject(forKey: k) }
+        d.set("apns:aa", forKey: "push.apns")
+        func told() async throws -> [[Bool]] {
+            await Push.send()
+            await FakeServer.quiet()
+            let sent = FakeServer.asked("POST /api/me/push").compactMap(\.body)
+            FakeServer.forget()
+            return try sent.compactMap {
+                let body = try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+                guard let alerts = body?["alerts"] as? Bool, let live = body?["live"] as? Bool else { return nil }
+                return [alerts, live]
+            }
+        }
+        (TripPrefs.leaveAlerts, TripPrefs.liveActivity) = (true, true)
+        let model = await opened(status: .authorized)
+        let first = try await told()
+        XCTAssertEqual(first, [[true, true]])
+        (status, liveAllowed) = (.denied, false)
+        await model.cameBack()
+        let blocked = try await told()
+        XCTAssertEqual(blocked, [], "blocking tells it nothing new")
+        await model.turn(.leave, false)
+        let off = try await told()
+        XCTAssertEqual(off, [[false, true]])
+        await model.turn(.leave, true)
+        model.openSettings(.leave)
+        await model.cameBack()
+        let tapped = try await told()
+        XCTAssertEqual(tapped, [], "a tap that stays off tells it nothing")
+        (status, liveAllowed) = (.authorized, true)
+        await model.cameBack()
+        let allowed = try await told()
+        XCTAssertEqual(allowed, [], "allowing tells it nothing when nothing was chosen")
     }
 
     func testTheLiveSwitchTurnsOnOnceLiveActivitiesAreAllowed() async {
@@ -174,6 +298,17 @@ import XCTest
         status = .authorized
         await setup.refreshAlerts()
         XCTAssertTrue(setup.alertsOn && TripPrefs.leaveAlerts && !setup.notificationsRefused)
+    }
+
+    func testSetupForgetsTheVisitWhenItsPageIsLeft() async {
+        let setup = OnboardingModel()
+        status = .denied
+        await setup.turnOnAlerts()
+        XCTAssertEqual(opened.count, 1)
+        setup.leftAlerts()
+        status = .authorized
+        await setup.refreshAlerts()
+        XCTAssertFalse(setup.alertsOn || TripPrefs.leaveAlerts)
     }
 
     func testSetupLeavesRemindersOffWhenTheyWereAllowedSomeOtherWay() async {

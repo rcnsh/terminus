@@ -564,11 +564,26 @@ final class SettingsRowTests: XCTestCase {
 
     @MainActor func testSetupsButtonsAndStatesGoUnderTheNameOnlyWhenTheyDoNotFitBesideIt() {
         func row(_ ask: String, hint: String = "5 min before you leave", partly: String? = nil) -> some View {
-            SetupPermissionRow(title: "Departure reminders", hint: hint, done: false, partly: partly, ask: ask, id: "row") {}
+            SetupPermissions(rows: [permission("Departure reminders", ask, hint: hint, partly: partly)])
         }
         XCTAssertLessThan(height(row("Open Settings"), width: 360, .large), 90)
         XCTAssertLessThan(height(row("Turn on", hint: "Shows buses near your saved home", partly: "Approximate"), width: 360, .large), 100)
         XCTAssertEqual(height(row("Settings"), width: 360, .accessibility5), height(row("Go"), width: 360, .accessibility5), accuracy: 1)
+    }
+
+    private func permission(_ title: String, _ ask: String, hint: String = "", partly: String? = nil) -> SetupPermission {
+        SetupPermission(title: title, hint: hint, done: false, partly: partly, ask: ask, id: title) {}
+    }
+
+    @MainActor func testSetupsRowsGoUnderTheirNamesTogether() {
+        let (reminders, location) = (permission("Departure reminders", "Open Settings"), permission("Location", "Open Settings"))
+        func height(_ rows: [SetupPermission]) -> CGFloat { self.height(SetupPermissions(rows: rows), width: 270, .large) }
+        let beside = height([location])
+        let under = height([reminders])
+        XCTAssertGreaterThan(under, beside + 30, "only the longer name needs the room")
+        XCTAssertEqual(height([reminders, location]), 2 * under, accuracy: 2)
+        XCTAssertEqual(height([location, reminders]), 2 * under, accuracy: 2)
+        XCTAssertEqual(height([location, location]), 2 * beside, accuracy: 2)
     }
 
     @MainActor func testTheHoursStackRatherThanPushThePageWiderThanTheScreen() {

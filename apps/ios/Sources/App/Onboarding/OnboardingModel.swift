@@ -385,6 +385,10 @@ final class OnboardingModel {
         alertsOn = Push.notificationsAllowed && Shared.defaults.bool(forKey: Self.alertsKey)
     }
 
+    func leftAlerts() {
+        sentForAlerts = false
+    }
+
     func turnOnAlerts() async {
         await Push.checkPermission()
         if Push.notificationsDenied {

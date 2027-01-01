@@ -32,7 +32,7 @@ enum NotifyAccess: Equatable {
     private(set) var justAllowed = false
     private var wants: Set<NotifyKind> = []
     private var refused: Set<NotifyKind> = []
-    @ObservationIgnored private var sent: Set<NotifyKind> = []
+    @ObservationIgnored private var sent: NotifyKind?
     @ObservationIgnored private var seen = NotifyState.shared.reminders
     @ObservationIgnored private var saying: Task<Void, Never>?
     @ObservationIgnored var saysFor: Duration = .seconds(5)
@@ -40,7 +40,7 @@ enum NotifyAccess: Equatable {
     init() { readPrefs() }
 
     func access(_ kind: NotifyKind) -> NotifyAccess { NotifyState.shared.access(kind) }
-    func isOn(_ kind: NotifyKind) -> Bool { wants.contains(kind) && access(kind) == .allowed }
+    func isOn(_ kind: NotifyKind) -> Bool { wants.contains(kind) }
     func warns(_ kind: NotifyKind) -> Bool { access(kind) != .allowed && (wants.contains(kind) || refused.contains(kind)) }
 
     func opened() async {
@@ -54,13 +54,21 @@ enum NotifyAccess: Equatable {
         readPrefs()
         if seen == .blocked, access(.leave) == .allowed { say() }
         seen = access(.leave)
-        for kind in sent where access(kind) == .allowed && !wants.contains(kind) { save(kind, true) }
-        sent = []
+        if let sent, access(sent) == .allowed, !wants.contains(sent) { save(sent, true) }
+        sent = nil
         refused = refused.filter { access($0) == .blocked }
     }
 
+    func left() {
+        (sent, refused) = (nil, [])
+    }
+
     func turn(_ kind: NotifyKind, _ on: Bool) async {
-        guard on else { return save(kind, false) }
+        guard on else {
+            refused.remove(kind)
+            if sent == kind { sent = nil }
+            return save(kind, false)
+        }
         await Push.checkPermission()
         if access(kind) == .ask { _ = await Push.askPermission() }
         if kind == .leave { seen = access(kind) }
@@ -72,7 +80,7 @@ enum NotifyAccess: Equatable {
     }
 
     func openSettings(_ kind: NotifyKind) {
-        sent = refused.intersection([kind])
+        sent = refused.contains(kind) ? kind : nil
         Push.openSettings(kind)
     }
 
