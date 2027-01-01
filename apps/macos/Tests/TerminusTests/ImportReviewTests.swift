@@ -205,13 +205,21 @@ extension TokenStoreTests {
         let saving = Task { await setup.importer.start(link) }
         await until { FakeServer.waiting(apply) == 1 }
         let isInSettings = place == "another pane"
+        app.notSaved = "Not saved. Setup."
         if isInSettings { try await go(.trips) } else { window.isFront = false }
         end(how)
         FakeServer.release(apply)
         await saving.value
         let why = try #require(reason())
-        #expect(setup.saveState?.text == (isInSettings ? why : nil))
-        #expect(app.notSaved == (isInSettings ? nil : why))
+        #expect(setup.importFailed == (isInSettings ? why : nil))
+        #expect(app.importFailed == (isInSettings ? nil : why))
+        #expect(app.notSaved == "Not saved. Setup.", "setup's own reason is not replaced")
+        if isInSettings {
+            FakeServer.answer(profilePath, to: tokenA, with: profile("CS2030", "MA2001"))
+            setup.setPace("fast")
+            await until { !FakeServer.changes(from: tokenA).filter { $0.contains(profilePath) }.isEmpty && !setup.saving }
+            #expect(setup.importFailed == why && reason() == why, "an edit that saves leaves it")
+        }
         window.isFront = true
         if isInSettings {
             try await go(.timetable)
@@ -220,7 +228,8 @@ extension TokenStoreTests {
             NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
             await until { FakeServer.senders("GET \(profilePath)").count > asked }
         }
-        #expect(setup.saveState == nil && app.notSaved == nil, "not said again")
+        #expect(setup.importFailed == nil && app.importFailed == nil, "not said again")
+        #expect(app.notSaved == "Not saved. Setup.", "nobody has read it yet")
         #expect(reason() == why, "Timetable still says it")
         let asked = FakeServer.senders("GET \(profilePath)").count
         setup.importer.cancel()

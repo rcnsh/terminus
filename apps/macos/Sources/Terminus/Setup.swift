@@ -50,6 +50,8 @@ final class SetupModel {
 
     var onSaved: @MainActor (_ isUnplacedChanged: Bool) -> Void = { _ in }
     var saysOutside: @MainActor (String) -> Bool = { _ in false }
+    private(set) var importFailed: String?
+    @ObservationIgnored private var importFailedTask: Task<Void, Never>?
 
     private let announces: Bool
     private var failureShows: Duration = .seconds(4)
@@ -123,6 +125,7 @@ final class SetupModel {
         slow = nil
         stateTask?.cancel()
         said = nil
+        importSeen()
         message = nil
         importer.reset()
         devices = nil
@@ -139,7 +142,7 @@ final class SetupModel {
         let s = session()
         if owner != s { reset() }
         message = nil
-        if importer.link == nil { importer.forgetError() }
+        forgetImportError()
         if let new, let base = new.profile {
             owner = s
             saver.loaded(ProfileDoc(base), tag: new.version)
@@ -289,18 +292,16 @@ final class SetupModel {
     enum SaveState: Equatable {
         case saving
         case failed(String)
-        case importFailed(String)
 
         var text: String {
             switch self {
             case .saving: L("Saving…")
             case .failed(let why): L("Not saved. %@", why)
-            case .importFailed(let why): why
             }
         }
 
         var failed: Bool { failure != nil }
-        var failure: String? { self == .saving ? nil : text }
+        var failure: String? { if case .failed = self { text } else { nil } }
     }
 
     var saveState: SaveState? { stale ? nil : said }
@@ -318,7 +319,7 @@ final class SetupModel {
         case .slow: saySaving()
         case .saved(let saved, let before):
             message = nil
-            importer.forgetError()
+            forgetImportError()
             onSaved(saved.unplaced != before?.unplaced)
         case .settled:
             slow?.cancel()
@@ -635,13 +636,22 @@ extension SetupModel: ImportHost {
     func importFailed(_ error: any Error, _ api: Api) -> String? {
         if refused(error, api.token) { return nil }
         let why = failureMessage(error)
-        if !saysOutside(why), importer.isAway { say(.importFailed(why), for: failureShows) }
+        if !saysOutside(why), importer.isAway {
+            importFailed = why
+            importFailedTask = Task {
+                try? await Task.sleep(for: failureShows)
+                if !Task.isCancelled { importFailed = nil }
+            }
+        }
         return why
     }
 
+    private func forgetImportError() { if importer.link == nil { importer.forgetError() } }
+
     func importSeen() {
         importer.seen()
-        if case .importFailed = said { said = nil }
+        importFailedTask?.cancel()
+        importFailed = nil
     }
 
     func readAfterImport() { Task { await load() } }
@@ -768,15 +778,19 @@ struct SetupView: View {
 
 struct SaveLine: View {
     let state: SetupModel.SaveState?
+    var importFailed: String?
 
     var body: some View {
-        if let state {
-            Text(state.text)
-                .font(.callout)
-                .foregroundStyle(state.failed ? Color.bad : .secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .announced(state.text)
-        }
+        if let state { line(state.text, failed: state.failed) }
+        if let importFailed { line(importFailed, failed: true) }
+    }
+
+    private func line(_ text: String, failed: Bool) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(failed ? Color.bad : .secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .announced(text)
     }
 }
 

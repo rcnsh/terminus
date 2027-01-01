@@ -108,6 +108,7 @@ final class AppModel {
     var problem: String? { saysFailure ? error : nil }
     var answerProblem: String? { saysFailure ? answerError : nil }
     var notSaved: String?
+    var importFailed: String?
     var updated: Date?
 
     private var todayState = TodayState(unansweredUndo: .stands)
@@ -167,7 +168,7 @@ final class AppModel {
                 if answerOnItsWay { hurry() } else { kick() }
                 if !paired { Task { await Api.warmUp() } }
             } else {
-                (notSaved, placeFailed) = (nil, nil)
+                (notSaved, importFailed, placeFailed) = (nil, nil, nil)
                 Updater.shared.popoverClosed()
             }
         }
@@ -1124,7 +1125,7 @@ final class AppModel {
         signalling = false
         error = nil
         answerError = nil
-        (notSaved, placeFailed) = (nil, nil)
+        (notSaved, importFailed, placeFailed) = (nil, nil, nil)
         LeaveNotifier.shared.clearLeave()
     }
 

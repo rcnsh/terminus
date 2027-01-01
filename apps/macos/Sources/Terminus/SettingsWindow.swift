@@ -87,7 +87,7 @@ struct SettingsWindow: View {
                 .environment(\.settingsScroll, proxy)
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pane)
-            .safeAreaInset(edge: .bottom, spacing: 0) { SettingsFoot(state: setup.saveState) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { SettingsFoot(state: setup.saveState, importFailed: setup.importFailed) }
             .navigationTitle((pane ?? .trips).title)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -118,7 +118,7 @@ struct SettingsWindow: View {
             setup.onSaved = { app.saved(isUnplacedChanged: $0) }
             setup.saysOutside = { why in
                 guard let window, !window.isKeyWindow, window.attachedSheet?.isKeyWindow != true else { return false }
-                app.notSaved = why
+                app.importFailed = why
                 return true
             }
             await setup.load(new: app.takeNewAccount())
@@ -148,7 +148,7 @@ struct SettingsWindow: View {
 
     private func sawTimetable() {
         setup.importSeen()
-        app.notSaved = nil
+        app.importFailed = nil
     }
 
     private func back() {
@@ -160,10 +160,11 @@ struct SettingsWindow: View {
 
 struct SettingsFoot: View {
     let state: SetupModel.SaveState?
+    var importFailed: String?
 
     var body: some View {
-        if state != nil {
-            SaveLine(state: state)
+        if state != nil || importFailed != nil {
+            VStack(alignment: .leading, spacing: 4) { SaveLine(state: state, importFailed: importFailed) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
