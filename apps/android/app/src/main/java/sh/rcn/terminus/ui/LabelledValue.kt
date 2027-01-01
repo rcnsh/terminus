@@ -69,17 +69,19 @@ internal fun BesideOrUnder(
     modifier: Modifier = Modifier,
     sub: @Composable () -> Unit = {},
     stacked: Boolean = false,
+    valueLast: Boolean = false,
     of: Any? = null,
 ) {
     val fit = remember(of, LocalDensity.current) { ValueFit() }
     Layout(
         contents = listOf(label, value, sub),
         modifier = modifier,
-        measurePolicy = remember(fit, stacked) { ValuePolicy(fit, stacked) },
+        measurePolicy = remember(fit, stacked, valueLast) { ValuePolicy(fit, stacked, valueLast) },
     )
 }
 
-private class ValuePolicy(private val fit: ValueFit, private val stacked: Boolean) : MultiContentMeasurePolicy {
+private class ValuePolicy(private val fit: ValueFit, private val stacked: Boolean, private val valueLast: Boolean) :
+    MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
         val (label, value, sub) = measurables.map { it.firstOrNull() }
         val room = constraints.maxWidth
@@ -100,8 +102,8 @@ private class ValuePolicy(private val fit: ValueFit, private val stacked: Boolea
             if (under) {
                 val top = (height - drawn) / 2
                 name?.placeRelative(0, top)
-                worth?.placeRelative(0, top + nameHeight)
-                about?.placeRelative(0, top + nameHeight + worthHeight)
+                worth?.placeRelative(0, top + if (valueLast) words else nameHeight)
+                about?.placeRelative(0, top + nameHeight + if (valueLast) 0 else worthHeight)
             } else {
                 val top = (height - words) / 2
                 name?.placeRelative(0, top)

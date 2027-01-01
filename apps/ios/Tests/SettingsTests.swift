@@ -562,6 +562,15 @@ final class SettingsRowTests: XCTestCase {
         XCTAssertGreaterThan(height(lesson, width: 200, .accessibility5), height(lesson, width: 2_000, .accessibility5) * 2)
     }
 
+    @MainActor func testSetupsButtonsAndStatesGoUnderTheNameOnlyWhenTheyDoNotFitBesideIt() {
+        func row(_ ask: String, hint: String = "5 min before you leave", partly: String? = nil) -> some View {
+            SetupPermissionRow(title: "Departure reminders", hint: hint, done: false, partly: partly, ask: ask, id: "row") {}
+        }
+        XCTAssertLessThan(height(row("Open Settings"), width: 360, .large), 90)
+        XCTAssertLessThan(height(row("Turn on", hint: "Shows buses near your saved home", partly: "Approximate"), width: 360, .large), 100)
+        XCTAssertEqual(height(row("Settings"), width: 360, .accessibility5), height(row("Go"), width: 360, .accessibility5), accuracy: 1)
+    }
+
     @MainActor func testTheHoursStackRatherThanPushThePageWiderThanTheScreen() {
         let hours = SettingsHours(start: 0, end: 1_439, onStart: { _ in }, onEnd: { _ in })
         func width(_ type: DynamicTypeSize) -> CGFloat {

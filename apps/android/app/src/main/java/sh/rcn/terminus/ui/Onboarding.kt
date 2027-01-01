@@ -840,28 +840,35 @@ private fun PermissionsStep(
 private fun PermissionRow(title: String, done: Boolean, ask: String, hint: String? = null, partly: String? = null, onAsk: () -> Unit) {
     val turned = risesOn(done, SetupMotion.Inside.on.ends(), rises = done)
     val press = remember { MutableInteractionSource() }
-    FieldRow(title, Modifier.heightIn(min = 68.dp), sub = hint) {
-        if (done)
-            Text(
-                "✓ ${stringResource(R.string.on_)}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = goodColor(),
-                modifier =
-                    Modifier.rises(turned, SetupMotion.Inside.on, from = SetupMotion.Inside.ON_FROM).semantics {
-                        liveRegion = LiveRegionMode.Polite
-                    },
-            )
-        else if (partly != null)
-            Text(
-                partly,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        else
-            Button(onClick = onAsk, modifier = Modifier.pressed(press), interactionSource = press) {
-                Text(ask, Modifier.clearAndSetSemantics { contentDescription = "$ask, $title" })
-            }
-    }
+    BesideOrUnder(
+        label = { Text(title, style = MaterialTheme.typography.bodyLarge) },
+        sub = { hint?.let { Hint(it) } },
+        valueLast = !done && partly == null,
+        of = title,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        value = {
+            if (done)
+                Text(
+                    "✓ ${stringResource(R.string.on_)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = goodColor(),
+                    modifier =
+                        Modifier.rises(turned, SetupMotion.Inside.on, from = SetupMotion.Inside.ON_FROM).semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                )
+            else if (partly != null)
+                Text(
+                    partly,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            else
+                Button(onClick = onAsk, modifier = Modifier.pressed(press), interactionSource = press) {
+                    Text(ask, Modifier.clearAndSetSemantics { contentDescription = "$ask, $title" })
+                }
+        },
+    )
 }

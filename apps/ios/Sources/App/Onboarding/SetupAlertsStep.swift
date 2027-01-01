@@ -63,7 +63,7 @@ struct SetupAlertsStep: View {
     }
 }
 
-private struct SetupPermissionRow: View {
+struct SetupPermissionRow: View {
     static let card = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
     let title: String
@@ -74,35 +74,53 @@ private struct SetupPermissionRow: View {
     let id: String
     let action: () -> Void
 
+    private var asks: Bool { !done && partly == nil }
+
     var body: some View {
-        HStack(spacing: 12) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    name
+                    SettingsHint(hint).frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                state()
+            }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).foregroundStyle(Color.ink)
+                name
+                if !asks { state() }
                 SettingsHint(hint)
+                if asks { state(wide: true).padding(.top, 6) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if done {
-                Label(L("On"), systemImage: "checkmark")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.good)
-                    .accessibilityIdentifier("\(id).done")
-                    .transition(Drift(grows: 0.9))
-            } else if let partly {
-                Text(partly)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.muted)
-                    .accessibilityIdentifier("\(id).partly")
-            } else {
-                Button(ask, action: action)
-                    .buttonStyle(ChipButtonStyle(filled: true))
-                    .accessibilityLabel("\(ask), \(title)")
-                    .accessibilityIdentifier(id)
-            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(minHeight: 68)
         .animation(Motion.out(220), value: done)
+    }
+
+    private var name: some View { Text(title).font(.headline).foregroundStyle(Color.ink) }
+
+    @ViewBuilder private func state(wide: Bool = false) -> some View {
+        if done {
+            Label(L("On"), systemImage: "checkmark")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.good)
+                .accessibilityIdentifier("\(id).done")
+                .transition(Drift(grows: 0.9))
+        } else if let partly {
+            Text(partly)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.muted)
+                .accessibilityIdentifier("\(id).partly")
+        } else {
+            Button(ask, action: action)
+                .buttonStyle(ChipButtonStyle(filled: true, wide: wide))
+                .accessibilityLabel("\(ask), \(title)")
+                .accessibilityIdentifier(id)
+        }
     }
 }
