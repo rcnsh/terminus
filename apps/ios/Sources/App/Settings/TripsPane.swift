@@ -105,7 +105,7 @@ struct SettingsMenuValue: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(text).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).lineLimit(3)
+            Text(text).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).fixedSize(horizontal: false, vertical: true)
             Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
         }
         .foregroundStyle(Color.brand)
@@ -144,6 +144,7 @@ struct SettingsStepper: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.subheadline.weight(.bold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 34, height: 34)
                 .background(Color.surface2, in: Circle())
                 .foregroundStyle(enabled ? Color.ink : Color.faint)
@@ -165,19 +166,34 @@ private struct DayGroup: View {
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("Show buses between")).foregroundStyle(Color.ink)
-                HStack(spacing: 8) {
-                    SettingsTimeField(label: L("Show buses from"), minutes: profile.dayStartMin) { m in
-                        if m < profile.dayEndMin { model.edit(as: .partOfRun) { $0.dayStartMin = m } }
-                    }
-                    Text(L("and")).foregroundStyle(Color.muted)
-                    SettingsTimeField(label: L("Show buses until"), minutes: profile.dayEndMin) { m in
-                        if m > profile.dayStartMin { model.edit(as: .partOfRun) { $0.dayEndMin = m } }
-                    }
-                    Spacer(minLength: 0)
-                }
+                SettingsHours(
+                    start: profile.dayStartMin, end: profile.dayEndMin,
+                    onStart: { m in model.edit(as: .partOfRun) { $0.dayStartMin = m } },
+                    onEnd: { m in model.edit(as: .partOfRun) { $0.dayEndMin = m } })
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
         }
+    }
+}
+
+struct SettingsHours: View {
+    let start: Int
+    let end: Int
+    let onStart: (Int) -> Void
+    let onEnd: (Int) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { fields }
+            VStack(alignment: .leading, spacing: 8) { fields }
+        }
+    }
+
+    @ViewBuilder private var fields: some View {
+        SettingsTimeField(label: L("Show buses from"), minutes: start) { m in if m < end { onStart(m) } }
+        Text(L("and")).foregroundStyle(Color.muted)
+        SettingsTimeField(label: L("Show buses until"), minutes: end) { m in if m > start { onEnd(m) } }
     }
 }
 

@@ -218,6 +218,44 @@ class WiringTest {
     }
 
     @Test
+    fun settingsAndSetupCutNoValueClassPlaceOrStop() {
+        val limit = Regex("""maxLines = .*|softWrap = false.*|singleLine = .*""")
+        val files =
+            listOf(
+                "Settings",
+                "SettingsParts",
+                "TripsSettings",
+                "TimetableSettings",
+                "DeveloperSettings",
+                "Onboarding",
+                "Pickers",
+                "PairScreen",
+                "WelcomeScreen",
+            )
+        val limits =
+            files.associateWith { f -> source("ui/$f").lines().mapNotNull { limit.find(it)?.value } }.filterValues { it.isNotEmpty() }
+        val typed = "singleLine = true,"
+        assertEquals(
+            mapOf(
+                "Settings" to
+                    listOf(
+                        "maxLines = if (page == SettingsPage.Favourites) FAVOURITE_LINES else Int.MAX_VALUE,",
+                        "maxLines = 10,",
+                        typed,
+                        typed,
+                    ),
+                "Onboarding" to listOf("maxLines = 1,", "softWrap = false,", typed),
+                "PairScreen" to listOf(typed),
+            ),
+            limits,
+        )
+        assertTrue(
+            "the names of setup's steps",
+            "stringResource(name)," in source("ui/Onboarding").substringBefore("maxLines = 1,").takeLast(300),
+        )
+    }
+
+    @Test
     fun skippedClassesStayFoldedBelowTheTimetableAndCanBeRestored() {
         val page =
             source("ui/Settings")

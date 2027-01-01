@@ -521,3 +521,53 @@ final class SettingsStopHintTests: XCTestCase {
         XCTAssertEqual(note, "The map is slow")
     }
 }
+
+final class SettingsRowTests: XCTestCase {
+    @MainActor private func height(_ row: some View, width: CGFloat = 300, _ type: DynamicTypeSize) -> CGFloat {
+        UIHostingController(rootView: row.environment(\.dynamicTypeSize, type))
+            .sizeThatFits(in: CGSize(width: width, height: 4_000)).height
+    }
+
+    @MainActor func testALongValueIsNeverCutAtTheLargestText() {
+        let long = "Ridge View Residential College"
+        for type in [DynamicTypeSize.xxxLarge, .accessibility5] {
+            XCTAssertGreaterThan(
+                height(SettingsMenuValue(text: "\(long) \(long)"), type), height(SettingsMenuValue(text: long), type), "\(type)")
+            XCTAssertGreaterThan(
+                height(SettingsDeviceName(name: long, tag: nil), type), height(SettingsDeviceName(name: "Pixel", tag: nil), type), "\(type)"
+            )
+        }
+        XCTAssertGreaterThan(
+            height(SettingsMenuValue(text: "\(long) \(long)"), .accessibility5),
+            height(SettingsMenuValue(text: long), .accessibility5) * 1.5)
+    }
+
+    @MainActor func testADeviceTagAndAClassStopGoUnderTheNameOnlyWhenTheyDoNotFitBesideIt() {
+        let tagged = SettingsDeviceName(name: "iPhone 18 Pro", tag: "Mine")
+        let alone = SettingsDeviceName(name: "iPhone 18 Pro", tag: nil)
+        XCTAssertEqual(height(tagged, .large), height(alone, .large))
+        XCTAssertGreaterThan(height(tagged, .accessibility5), height(alone, .accessibility5))
+        let lesson = SetupClassName(time: "10:00", label: "GEA1000 @ UTown", venue: "", stop: "UTown")
+        XCTAssertLessThan(height(lesson, .large), 30)
+        XCTAssertGreaterThan(height(lesson, width: 200, .accessibility5), height(lesson, width: 2_000, .accessibility5) * 2)
+    }
+
+    @MainActor func testTheHoursStackRatherThanPushThePageWiderThanTheScreen() {
+        let hours = SettingsHours(start: 0, end: 1_439, onStart: { _ in }, onEnd: { _ in })
+        func width(_ type: DynamicTypeSize) -> CGFloat {
+            UIHostingController(rootView: hours.environment(\.dynamicTypeSize, type))
+                .sizeThatFits(in: CGSize(width: 300, height: 4_000)).width
+        }
+        XCTAssertLessThan(height(hours, .large), 60)
+        XCTAssertGreaterThan(height(hours, .accessibility5), 150)
+        XCTAssertLessThanOrEqual(width(.accessibility5), 300)
+    }
+
+    @MainActor func testAStopsNameIsWholeOnItsSignInSetup() throws {
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"routes":{},"destinations":[],"residences":[]}"#.utf8))
+        let sign = { SetupStopSign(name: $0, services: ["D2"], campus: campus).fixedSize(horizontal: false, vertical: true) }
+        XCTAssertEqual(height(sign("Raffles Hall"), width: 160, .large), height(sign("PGP"), width: 160, .large))
+        XCTAssertGreaterThan(
+            height(sign("Raffles Hall"), width: 160, .accessibility5), height(sign("PGP"), width: 160, .accessibility5) + 40)
+    }
+}

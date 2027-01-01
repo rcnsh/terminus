@@ -81,17 +81,7 @@ struct SettingsDevicesPane: View {
                 .frame(width: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(name).fontWeight(.medium).foregroundStyle(Color.ink).lineLimit(1)
-                    if d.current == true {
-                        Text((onIPad ? L("This iPad") : L("This phone")))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.muted)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.surface2, in: RoundedRectangle(cornerRadius: 6))
-                    }
-                }
+                SettingsDeviceName(name: name, tag: d.current == true ? (onIPad ? L("This iPad") : L("This phone")) : nil)
                 SettingsHint([settingsPlatformName(d), used(d)].compactMap { $0 }.joined(separator: " · "))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,6 +106,36 @@ struct SettingsDevicesPane: View {
         case "mac": "laptopcomputer"
         case "web": "globe"
         default: isIPad(d) ? "ipad" : "iphone"
+        }
+    }
+}
+
+struct SettingsDeviceName: View {
+    let name: String
+    let tag: String?
+
+    var body: some View {
+        let title = Text(name).fontWeight(.medium).foregroundStyle(Color.ink)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                title.lineLimit(1)
+                badge
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title.fixedSize(horizontal: false, vertical: true)
+                badge
+            }
+        }
+    }
+
+    @ViewBuilder private var badge: some View {
+        if let tag {
+            Text(tag)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.muted)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.surface2, in: RoundedRectangle(cornerRadius: 6))
         }
     }
 }

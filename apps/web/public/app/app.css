@@ -664,13 +664,6 @@ body.app > .nav { max-width: 560px; }
   }
 }
 
-@container (max-width: 440px) {
-  .settings-tab .field:has(select.plain) { flex-wrap: wrap; }
-  .settings-tab .field:has(select.plain) > label { flex-basis: 100%; }
-  .settings-tab .field-control:has(> select.plain) { flex-basis: 100%; justify-content: flex-start; }
-  .settings-tab .field-control > select.plain { max-width: 100%; margin-left: -6px; text-align: left; text-align-last: left; }
-}
-
 @media (min-width: 800px) {
   .buses-tab:has(> .bt-split) { max-width: none; padding: 0; }
   .bt-split { display: grid; grid-template-columns: 360px minmax(0, 1fr); min-height: 100dvh; }
