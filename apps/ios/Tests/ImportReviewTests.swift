@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Terminus
@@ -294,6 +295,55 @@ extension FakeServer.Reply {
             XCTAssertNotNil(importer.error)
             XCTAssertEqual(tab == .settings ? model.message : AppModel.shared.note, importer.error)
             importer.cancel()
+            await FakeServer.quiet()
+        }
+    }
+
+    private func shown(in window: UIWindow) -> String? {
+        func fields(_ view: UIView) -> [UITextField] { (view as? UITextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        return window.rootViewController.flatMap { fields($0.view).first?.text }
+    }
+
+    func testGoingBackWhileAnImportIsSavedKeepsItsLinkAndWhatItAsksOrSays() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let old = "https://nusmods.com/timetable/sem-1/share?MA2001=LEC:1"
+        FakeServer.reply(
+            FakeServer.profile,
+            .init(body: profile("CS2030").body.replacingOccurrences(of: "{\"lang\"", with: #"{"share":"\#(old)","lang""#)))
+        await model.refresh()
+        XCTAssertEqual(model.profile?.share, old)
+        FakeServer.reply(preview, .previewThatAdds())
+        let window = UIWindow(windowScene: scene)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func open() {
+            model.path = [.timetable]
+            let pane = ScrollView { SettingsTimetablePane(model: model) }.environment(AppModel.shared).environment(Prefs.shared)
+            window.rootViewController = UIHostingController(rootView: pane)
+        }
+        for asks in [true, false] {
+            open()
+            FakeServer.hold(apply)
+            let saving = Task { await importer.start(link) }
+            await FakeServer.until("saving") { FakeServer.waiting(apply) == 1 }
+            model.path = []
+            window.rootViewController = UIViewController()
+            if asks {
+                FakeServer.reply(
+                    apply, .init(status: 409, body: #"{"error":"your timetable changed","preview":\#(FakeServer.Reply.replacing("b"))}"#))
+            } else {
+                FakeServer.fail(apply, .networkConnectionLost)
+            }
+            FakeServer.release(apply)
+            await saving.value
+            model.path = [.favourites]
+            open()
+            await FakeServer.until("the link is back") { shown(in: window) == link }
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(importer.review?.preview.review, asks ? "b" : nil)
+            XCTAssertNotNil(asks ? importer.review?.error : importer.error)
+            model.path = []
+            XCTAssertNil(importer.link, "once seen, leaving ends it")
             await FakeServer.quiet()
         }
     }

@@ -110,7 +110,7 @@ private struct LoadedTimetable: View {
                 .padding(.top, 6)
             }
             .onChange(of: link) { _, l in setup.importer.linkChanged(to: l) }
-            .onChange(of: importOpen) { setup.importer.cancel() }
+            .onChange(of: importOpen) { _, open in if !open { setup.importer.cancel() } }
             .importReview(setup.importer)
             if let result = setup.importer.imported {
                 Hint(result.summary)
@@ -145,8 +145,8 @@ private struct LoadedTimetable: View {
             if !busy, setup.importer.imported != nil { importOpen = setup.me?.needsReimport == true }
         }
         .onAppear {
-            if link.isEmpty { link = setup.share ?? "" }
-            importOpen = (setup.classes.isEmpty && setup.share == nil) || setup.me?.needsReimport == true
+            if link.isEmpty { link = setup.importer.link ?? setup.share ?? "" }
+            importOpen = setup.importer.link != nil || (setup.classes.isEmpty && setup.share == nil) || setup.me?.needsReimport == true
         }
     }
 

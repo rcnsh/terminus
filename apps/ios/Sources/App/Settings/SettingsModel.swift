@@ -30,7 +30,7 @@ final class SettingsModel {
     static let shared = SettingsModel()
 
     var path: [SettingsPage] = [] {
-        didSet { if !path.contains(.timetable) { importer.cancel() } }
+        didSet { if path.contains(.timetable) { importer.seen() } else { importer.leave() } }
     }
     var split = false
 

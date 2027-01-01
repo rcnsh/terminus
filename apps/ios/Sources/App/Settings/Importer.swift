@@ -46,6 +46,7 @@ final class Importer {
         var asks = false
         var refusal: String?
         var isStale = false
+        var isAway = false
     }
 
     private var run: Run?
@@ -65,6 +66,7 @@ final class Importer {
     private var isOurs: Bool { run?.session.map { $0 == host?.importSession } ?? true }
     private func isStill(_ mine: Run) -> Bool { run?.id == mine.id && isOurs }
 
+    var link: String? { isOurs ? run?.link : nil }
     var isSaving: Bool { stage == .saving && isOurs }
     var isImporting: Bool { (stage == .reading || stage == .saving) && isOurs }
 
@@ -108,6 +110,14 @@ final class Importer {
         let isStale = run.isStale && isOurs
         drop()
         if isStale { host?.readAfterImport() }
+    }
+
+    func leave() {
+        if isSaving { run?.isAway = true } else if run?.isAway != true { cancel() }
+    }
+
+    func seen() {
+        if run?.isAway == true { run?.isAway = false }
     }
 
     func settled() async -> Bool {

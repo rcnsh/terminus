@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -176,6 +177,42 @@ extension TokenStoreTests {
                 apply, to: tokenA, with: #"{"error":"your timetable changed","preview":\#(replacing("b", action: "Update"))}"#)
         default: break
         }
+    }
+
+    @MainActor @Test(arguments: ["lost", "409"])
+    func anotherPaneWhileAnImportIsSavedKeepsItsLinkAndWhatItAsksOrSays(_ how: String) async throws {
+        let (app, setup) = try await opened(previewing: previewThatAdds)
+        defer { quit(app) }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsWindow(app: app, setup: setup))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func fields(_ view: NSView?) -> [String] {
+            guard let view else { return [] }
+            return ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(fields)
+        }
+        func go(_ pane: SettingsPane) async throws {
+            app.settingsPane = pane
+            await until { app.settingsPane == nil && window.title == pane.title }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        try await go(.timetable)
+        FakeServer.hold(apply)
+        let saving = Task { await setup.importer.start(link) }
+        await until { FakeServer.waiting(apply) == 1 }
+        try await go(.trips)
+        end(how)
+        FakeServer.release(apply)
+        await saving.value
+        try await go(.language)
+        try await go(.timetable)
+        await until { fields(window.contentView).contains(link) }
+        #expect(setup.importer.review?.preview.review == (how == "409" ? "b" : nil))
+        #expect((how == "409" ? setup.importer.review?.error : setup.importer.error) != nil)
+        try await go(.trips)
+        #expect(setup.importer.link == nil)
     }
 
     @MainActor @Test(arguments: ["lost", "409"]) func cancellingAfterwardsReadsTheTimetable(_ how: String) async throws {

@@ -103,8 +103,8 @@ struct SettingsWindow: View {
             }
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 460, idealHeight: 540)
-        .onChange(of: pane) { old, _ in
-            setup.importer.cancel()
+        .onChange(of: pane) { old, new in
+            if new == .timetable { setup.importer.seen() } else { setup.importer.leave() }
             setup.sendNow()
             if let old, !going { visited.append(old) }
             going = false

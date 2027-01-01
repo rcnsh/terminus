@@ -37,7 +37,11 @@ struct SettingsTimetablePane: View {
                     .disabled(model.importer.isImporting)
                 }
             }
-            .onAppear { if link.isEmpty { link = model.sharedLink ?? p.share ?? "" } }
+            .onAppear {
+                guard link.isEmpty else { return }
+                link = model.sharedLink ?? model.importer.link ?? p.share ?? ""
+                importOpen = model.importer.link != nil
+            }
             .onChange(of: model.importer.isImporting) { _, busy in if busy { focused = false } }
             .onChange(of: model.importer.imported == nil) { _, isNone in if !isNone { importOpen = false } }
             .onChange(of: link) { _, l in model.importer.linkChanged(to: l) }
@@ -144,7 +148,11 @@ struct SettingsTimetablePane: View {
         }
     }
 
-    private func importLink() { Task { await model.importer.start(link) } }
+    private func importLink() {
+        importOpen = true
+        if model.sharedLink != link { model.sharedLink = nil }
+        Task { await model.importer.start(link) }
+    }
 
     private func classesGroup(_ p: ProfileDoc) -> some View {
         let all = p.classes
