@@ -179,6 +179,11 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
     fun open(dark: Boolean, zh: Boolean) {
         val ctx = getApplication<Application>()
         val key = dark to zh
+        if (_state.value.failed) {
+            styleFailed = false
+            campusFailed = false
+            _state.update { it.copy(failed = false) }
+        }
         if (styleKey != key || (_state.value.style == null && styleJob?.isActive != true)) {
             styleKey = key
             styleJob?.cancel()

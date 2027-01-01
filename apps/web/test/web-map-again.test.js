@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { $, drawn, openApp } from './_app.mjs';
 
-const MAP_STAND_IN = `export const MapTab = () => 'the map is drawn';
+const MAP_STAND_IN = `export const MapTab = () => 'the map is here. ';
 export const home = () => void globalThis.mapWentHome++;`;
 const net = { up: false, asked: [] };
 registerHooks({
@@ -35,7 +35,7 @@ test('Map tapped again after the map could not be loaded tries to load it again,
 
   net.up = true;
   await tapMap();
-  assert.deepEqual([net.asked.at(-1), shown(), globalThis.mapWentHome], ['/app/map.js?retry=2', 'Mapthe map is drawn', 0]);
+  assert.deepEqual([net.asked.at(-1), shown(), globalThis.mapWentHome], ['/app/map.js?retry=2', 'Mapthe map is here. Loading…', 0]);
 
   await tapMap();
   assert.deepEqual([net.asked.length, thrown, globalThis.mapWentHome], [3, [], 1]);

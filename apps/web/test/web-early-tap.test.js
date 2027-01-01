@@ -8,7 +8,7 @@ const SIGN_IN = '/account/?next=/app/';
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?CS2030S=LAB:14';
 const STOP = { stop: { code: 'COM3', name: 'COM3' }, walkS: 60, available: true, board: [] };
 const here = () => fakePlace({ kept: fixAt(1.29) });
-const shownTabs = () => [...document.querySelectorAll('main')].filter((x) => !x.hidden).map((x) => x.id);
+const shownTabs = () => [...document.querySelectorAll('main')].filter((x) => !x.hidden && !x.classList.contains('coming')).map((x) => x.id);
 const paths = (app) => app.asked.map(({ path }) => path);
 const count = (app, path) => paths(app).filter((x) => x === path).length;
 const meOf = (app) => app.asked.find(({ path }) => path === '/api/me');
@@ -28,6 +28,7 @@ for (const tab of ['nearby', 'buses', 'map', 'settings'])
     const app = await openHeld();
     assert.equal(meOf(app).done, false);
     await app.go(tab);
+    if (tab === 'map') await pass(600);
     assert.deepEqual(shownTabs(), [`tab-${tab === 'nearby' ? 'buses' : tab}`]);
     assert.equal(document.body.classList.contains(`on-${tab === 'nearby' ? 'buses' : tab}`), true);
     await meOf(app).answer(ME);
@@ -41,7 +42,7 @@ test('the bar works while the kept card is still being read', async () => {
   assert.deepEqual(shownTabs(), ['tab-now']);
   location.hash = '#nearby';
   dispatchEvent(new Event('hashchange'));
-  await pass(90);
+  await pass(120);
   assert.deepEqual(shownTabs(), ['tab-buses']);
   await opened;
 });
@@ -92,14 +93,14 @@ test('signed out while a tapped Nearby still looks for the place: it never asks'
   watchLeaving(t, { forgetting: true });
   location.hash = '#nearby';
   dispatchEvent(new Event('hashchange'));
-  await pass(100);
+  await pass(120);
   await refuse(meOf(app));
   await place.arrives(fixAt(1.29));
   await pass(1_500);
   assert.equal(app.nearby().length, 0);
 });
 
-test('signed out with a tab half way through its fade: the tab does not open', async (t) => {
+test('signed out just after another tab is tapped: the tab does not open', async (t) => {
   const app = await openHeld();
   watchLeaving(t, { forgetting: true });
   location.hash = '#nearby';

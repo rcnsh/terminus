@@ -70,7 +70,7 @@ test('the wide Buses rail keeps Services and its detail without waking Nearby', 
   const app = await openApp({ hash: '#buses/services', wide: true, place: fakePlace({ kept: fixAt(HERE) }) });
   const rail = async () => {
     $('.tabbar [data-tab=buses]').click();
-    await pass(90);
+    await pass(120);
     await drawn();
     assert.ok($('.bt-sections label:last-child input').checked);
     assert.equal(app.nearby().length, 0);

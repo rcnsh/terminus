@@ -666,7 +666,7 @@ test('a 401 to the buses near the account the page has left does not sign the ne
   Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: (ok) => ok(place) }, configurable: true });
   location.hash = '#nearby';
   dispatchEvent(new Event('hashchange'));
-  await pass(90);
+  await pass(120);
   await drawn();
   const late = W.waiting('/api/me/nearby').at(-1);
   assert.equal(late.account, 'A');

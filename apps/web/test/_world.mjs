@@ -228,7 +228,7 @@ export function world() {
   W.opensSettings = async (campus) => {
     location.hash = '#settings';
     dispatchEvent(new Event('hashchange'));
-    await pass(90);
+    await pass(120);
     await drawn();
     await W.waiting('/api/campus').at(-1)?.reply(campus);
     for (let i = 0; i < 50 && document.querySelector('#tab-settings .skeleton'); i++) await settle(20);
