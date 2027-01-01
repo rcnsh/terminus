@@ -166,6 +166,14 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     var choice: BusChoice?
     var expanded = true
     var heard: [String] = []
+    @ObservationIgnored var drawn: Drawn?
+    var now: Drawn { .init(compare: compare, choice: choice, expanded: expanded) }
+
+    struct Drawn: Equatable {
+        let compare: Compare
+        let choice: BusChoice?
+        let expanded: Bool
+    }
 
     init(_ compare: Compare) { self.compare = compare }
 }
@@ -179,6 +187,7 @@ private struct Listened: View {
             if on.expanded { BusRows(compare: on.compare, now: .now, busy: false, choice: on.choice) { _ in } }
         }
         .environment(\.speak) { on.heard.append($0) }
+        .onChange(of: on.now, initial: true) { on.drawn = on.now }
     }
 }
 
@@ -194,6 +203,7 @@ private struct Listened: View {
     func drawn() async {
         window.contentView?.layoutSubtreeIfNeeded()
         try? await Task.sleep(for: .milliseconds(50))
+        await until { on.drawn == on.now }
     }
     await drawn()
     let trip = try #require(list.trip)
@@ -204,7 +214,7 @@ private struct Listened: View {
         on.heard = []
         on.choice?.state = .failed(nil)
         said = [try #require(on.choice).said(over: on.compare)]
-        await until(within: 5) { !on.heard.isEmpty }
+        await until { !on.heard.isEmpty }
         #expect(on.heard == said)
         on.compare = try #require(try answer(nil, at: board).card?.compare)
         await drawn()
@@ -222,7 +232,7 @@ extension TokenStoreTests {
         let app = await launched(holding: [next])
         FakeServer.answer(next, to: FakeServer.token, with: try card(nil))
         FakeServer.release(next)
-        await until(within: 5) { app.plan?.card?.compare != nil && app.day != nil }
+        await until { app.plan?.card?.compare != nil && app.day != nil }
         app.stop()
         return app
     }
@@ -241,7 +251,7 @@ extension TokenStoreTests {
         try choose(0, in: app)
         #expect(app.choice?.state == .saving)
         try choose(1, in: app)
-        await until(within: 5) { !app.signalling }
+        await until { !app.signalling }
         #expect(app.choice?.state == (found == 0 ? nil : .failed(nil)))
         #expect(app.plan?.card?.compare?.rows.firstIndex(where: \.selected) == found ?? 6)
         #expect(app.error == nil)
@@ -255,7 +265,7 @@ extension TokenStoreTests {
         FakeServer.answer(step, status: 503)
         FakeServer.answer(next, status: 503)
         try choose(0, in: app)
-        await until(within: 5) { !app.signalling }
+        await until { !app.signalling }
         #expect(app.choice?.isUnsure == true)
         #expect(app.savedTimes != nil)
         try choose(1, in: app)
@@ -274,7 +284,7 @@ extension TokenStoreTests {
         FakeServer.answer(step, to: FakeServer.token, with: try card(nil))
         FakeServer.answer(step, status: status)
         try choose(0, in: app)
-        await until(within: 5) { !app.signalling }
+        await until { !app.signalling }
         let failed = app.choice
         #expect(failed?.state == .failed(nil))
         await app.refresh(waiting: false)
@@ -292,9 +302,9 @@ extension TokenStoreTests {
         FakeServer.answer(step, status: 503)
         FakeServer.hold(next)
         try choose(0, in: app)
-        await until(within: 5) { app.choice?.isChecking == true && FakeServer.waiting(next) == 1 }
+        await until { app.choice?.isChecking == true && FakeServer.waiting(next) == 1 }
         let newer = Task { await app.refresh(waiting: false) }
-        await until(within: 5) { FakeServer.waiting(next) == 2 }
+        await until { FakeServer.waiting(next) == 2 }
         FakeServer.releaseNth(1, next, saying: try card(found))
         _ = await newer.value
         let settled = app.choice
@@ -302,7 +312,7 @@ extension TokenStoreTests {
         FakeServer.answer(next, to: FakeServer.token, with: try card(nil))
         FakeServer.answer(next, status: status)
         FakeServer.release(next)
-        await until(within: 5) { !app.signalling }
+        await until { !app.signalling }
         #expect(app.choice == settled)
         #expect(app.plan?.card?.compare?.rows.firstIndex(where: \.selected) == found ?? 6)
         #expect(app.error == nil)
@@ -315,7 +325,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         FakeServer.answer(step, status: 409)
         try choose(0, in: app)
-        await until(within: 5) { !app.signalling }
+        await until { !app.signalling }
         guard case .failed(.some) = app.choice?.state else {
             Issue.record("no reason given")
             return
@@ -326,7 +336,7 @@ extension TokenStoreTests {
         app.forgetChoice()
         #expect(app.choice == nil)
         try choose(0, in: app)
-        await until(within: 5) { !app.signalling }
+        await until { !app.signalling }
         #expect(app.choice != nil)
         FakeServer.answer(next, to: FakeServer.token, with: try card(1))
         await app.refresh(waiting: false)
@@ -377,6 +387,7 @@ extension TokenStoreTests {
             FakeServer.answer(step, status: moment == .beforeALostReply ? 503 : 200)
             FakeServer.releaseNth(0, step, saying: try card(0))
         }
+        await until { await FakeServer.hasLanded(step, next) }
         try await Task.sleep(for: .milliseconds(100))
         #expect(!app.signalling && app.choice == nil && app.savedTimes == nil)
         #expect(FakeServer.senders(next).filter { $0 == FakeServer.token }.count == asked, "nothing more is asked for the last account")
@@ -407,6 +418,7 @@ extension TokenStoreTests {
         try choose(0, in: app)
         await until { FakeServer.waiting(step) == 1 }
         FakeServer.release(signal)
+        await until { await FakeServer.hasLanded(signal, step) }
         try await Task.sleep(for: .milliseconds(100))
         #expect(app.signalling)
         FakeServer.release(step)

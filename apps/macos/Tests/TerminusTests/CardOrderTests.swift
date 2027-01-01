@@ -14,13 +14,7 @@ private let day = "/api/me/day"
     init(_ app: AppModel) { self.app = app }
 
     let asksAgain = true
-    var hasLanded: Bool {
-        get async {
-            let paths = [step, next, signal]
-            let open = await URLSession.shared.allTasks.filter { paths.contains($0.originalRequest?.url?.path ?? "") }
-            return open.count == paths.map(FakeServer.waiting).reduce(0, +)
-        }
-    }
+    var hasLanded: Bool { get async { await FakeServer.hasLanded(step, next, signal) } }
 
     var card: NextAnswer? { app.plan }
     var choice: BusChoice? { app.choice }

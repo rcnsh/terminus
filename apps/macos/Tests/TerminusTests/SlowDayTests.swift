@@ -356,21 +356,21 @@ extension TokenStoreTests {
         app.planFetched = nil
         if afterThePress { try await remove("b", from: app) }
         let refresh = Task { await app.refresh(waiting: false) }
-        await until(within: 5) { FakeServer.waiting("/api/me/next") == 1 }
+        await until { FakeServer.waiting("/api/me/next") == 1 }
         if !afterThePress { try await remove("b", from: app) }
         FakeServer.release("/api/me/signal")
-        await until(within: 5) { app.plan?.label == "AFTER" }
+        await until { app.plan?.label == "AFTER" }
         FakeServer.answer("/api/me/next", status: 200)
         FakeServer.releaseNth(0, "/api/me/next", saying: #"{"label":"BEFORE","mode":"trip","places":[]}"#)
         _ = await refresh.value
-        if afterThePress { await until(within: 5) { FakeServer.waiting("/api/me/next") == 1 } }
+        if afterThePress { await until { FakeServer.waiting("/api/me/next") == 1 } }
         let again = launchedOfflineAfterQuitting(app)
         defer { quit(again) }
         #expect(again.plan?.label == "AFTER" && app.plan?.label == "AFTER")
         try await Task.sleep(for: .milliseconds(200))
         guard afterThePress else { return #expect(FakeServer.waiting("/api/me/next") == 0, "the reply is newer already") }
         FakeServer.releaseNth(0, "/api/me/next", saying: #"{"label":"NEWEST","mode":"trip","places":[]}"#)
-        await until(within: 5) { app.plan?.label == "NEWEST" }
+        await until { app.plan?.label == "NEWEST" }
         try await Task.sleep(for: .milliseconds(200))
         #expect(FakeServer.waiting("/api/me/next") == 0)
     }

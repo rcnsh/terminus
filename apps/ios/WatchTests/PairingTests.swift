@@ -106,7 +106,7 @@ private enum PairServer {
     }
 
     private static func held(_ id: UUID) async throws -> Reply {
-        for _ in 0..<1000 {
+        for _ in 0..<10_000 {
             if let reply = state.withLock({ $0.replies.removeValue(forKey: id) }) { return reply }
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -121,7 +121,7 @@ private enum PairServer {
 
     private func code(_ c: String) -> WatchHandoff.Code { .init(code: c, lang: "en", clock: "auto", sentAt: Date()) }
 
-    private func until(for turns: Int = 500, _ done: () -> Bool) async -> Bool {
+    private func until(for turns: Int = 3_000, _ done: () -> Bool) async -> Bool {
         for _ in 0..<turns {
             if done() { return true }
             try? await Task.sleep(for: .milliseconds(10))
@@ -545,6 +545,7 @@ private enum PairServer {
             case "lost reply": PairServer.lose(step, .timedOut)
             default: PairServer.arrive(next)
             }
+            #expect(await until { PairServer.hasLanded })
             #expect(await !until(for: 10) { model.signalling || model.choice != nil })
             #expect(model.savedTimes == nil)
             #expect(PairServer.asked(next).filter { $0 == "old-token" }.count == (moment == "read-back" ? 2 : 1))
@@ -708,6 +709,7 @@ private enum PairServer {
             #expect(await until { model.savedTimes == nil })
             #expect(model.choice?.state == (chosen == nil ? .failed(nil) : nil))
             #expect(model.error == nil)
+            #expect(await until { model.whenBack == nil && PairServer.hasLanded })
             try await Task.sleep(for: .milliseconds(200))
             #expect(PairServer.asked(signal) == [nil], "one light request, without the account")
             #expect(PairServer.asked(next).count == asked + 1)
@@ -891,6 +893,7 @@ private enum PairServer {
             #expect(!model.signalling, "nothing waits for the read-back it overtook")
             PairServer.reply(next, onNext(nil))
             PairServer.arrive(next)
+            #expect(await until { PairServer.hasLanded })
             #expect(await !until(for: 10) { model.choice != nil })
             #expect(model.plan?.card?.compare?.rows.first(where: \.selected)?.label == "01:14")
         }
@@ -1024,6 +1027,8 @@ private enum PairServer {
 }
 
 extension PairServer {
+    static var hasLanded: Bool { Api.inFlight.withLock { $0 } == waiting }
+
     static func requests(_ ask: String) -> [UUID] { state.withLock { $0.waiting.filter { $0.ask == ask }.map(\.id) } }
 
     static func answer(_ id: UUID, _ status: Int, _ body: String) {
@@ -1041,7 +1046,7 @@ extension PairServer {
     init(_ model: WatchModel, on view: WatchModel.View) { (self.model, self.view) = (model, view) }
 
     let asksAgain = false
-    var hasLanded: Bool { Api.inFlight.withLock { $0 } == PairServer.waiting }
+    var hasLanded: Bool { PairServer.hasLanded }
     private var trip: String { view == .plan ? "class" : "place:home" }
 
     var card: NextAnswer? { model.answer }

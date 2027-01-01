@@ -11,6 +11,7 @@ import XCTest
         FakeServer.start(FakeServer.account)
         FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
         await FakeServer.untilNowIsUp { app.signedIn(token: "test-token") }
+        await FakeServer.until("a list") { list != nil }
         await FakeServer.quiet()
         FakeServer.forget()
     }
@@ -269,19 +270,19 @@ import XCTest
 
     func testTheBusesOpenForTheNextAccount() async throws {
         let checked = try JSONDecoder().decode(Me.self, from: Data(#"{"devices":1}"#.utf8))
-        let leaving: [(String, @MainActor (AppModel) -> Void)] = [
-            ("pairing", { XCTAssertTrue($0.pairedWith("second-token", account: checked)) }),
-            ("sign-in", { _ = $0.signedIn(token: "second-token") }),
-            ("sign-out", { $0.signOut() }),
-            ("removed elsewhere", { $0.rejected("test-token") }),
+        let leaving: [(String, @MainActor (AppModel, String) -> Void)] = [
+            ("pairing", { app, _ in XCTAssertTrue(app.pairedWith(UUID().uuidString, account: checked)) }),
+            ("sign-in", { app, _ in XCTAssertTrue(app.signedIn(token: UUID().uuidString)) }),
+            ("sign-out", { app, _ in app.signOut() }),
+            ("removed elsewhere", { app, token in app.rejected(token) }),
         ]
         for (name, leaves) in leaving {
             for moment in ["reply", "lost reply", "read-back"] {
-                let why = "\(name), before the \(moment)"
+                let (why, token) = ("\(name), before the \(moment)", UUID().uuidString)
                 app.clearLocal()
                 await FakeServer.quiet()
                 FakeServer.reply(FakeServer.next, .init(body: try card(nil)))
-                await FakeServer.untilNowIsUp { app.signedIn(token: "test-token") }
+                await FakeServer.untilNowIsUp { app.signedIn(token: token) }
                 await FakeServer.until("a list") { self.list != nil }
                 await FakeServer.quiet()
                 FakeServer.hold(step)
@@ -294,17 +295,18 @@ import XCTest
                     await FakeServer.until("checking") { self.app.choice?.isChecking == true && FakeServer.waiting(FakeServer.next) == 1 }
                 }
                 FakeServer.forget()
-                leaves(app)
+                leaves(app, token)
                 XCTAssertFalse(app.signalling, why)
                 FakeServer.reply(step, .init(body: try card(0)))
                 FakeServer.fail(step, moment == "lost reply" ? .networkConnectionLost : nil)
                 FakeServer.release(step)
                 FakeServer.release(FakeServer.next)
+                await FakeServer.until("landed") { Api.inFlight.withLock { $0 } == 0 }
                 await FakeServer.quiet()
                 XCTAssertFalse(app.signalling, why)
                 XCTAssertNil(app.choice, why)
                 XCTAssertNil(app.savedTimes, why)
-                XCTAssertFalse(FakeServer.asked(with: "test-token").contains(FakeServer.next), why)
+                XCTAssertFalse(FakeServer.asked(with: token).contains(FakeServer.next), why)
                 FakeServer.fail(step, nil)
                 guard name == "pairing" || name == "sign-in" else { continue }
                 await FakeServer.until("the next account's list") { self.list != nil }

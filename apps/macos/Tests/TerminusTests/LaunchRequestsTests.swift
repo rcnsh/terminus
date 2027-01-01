@@ -94,6 +94,12 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         }
         one?.answer(body)
     }
+    static func hasLanded(_ paths: String...) async -> Bool {
+        let open = await URLSession.shared.allTasks.compactMap(\.originalRequest).filter {
+            paths.contains($0.url?.path ?? "") && $0.value(forHTTPHeaderField: "authorization")?.contains(token) == true
+        }
+        return open.count == paths.map(waiting).reduce(0, +)
+    }
     static func waiting(_ path: String) -> Int { lock.withLock { state.waiting.filter { $0.path == path }.count } }
 
     private var token: String { String((request.value(forHTTPHeaderField: "authorization") ?? "").dropFirst("Bearer ".count)) }
@@ -160,10 +166,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     override func stopLoading() { Self.lock.withLock { Self.state.waiting.removeAll { $0 === self } } }
 }
 
-@MainActor func until(within seconds: Int = 30, at place: SourceLocation = #_sourceLocation, _ done: () -> Bool) async {
+@MainActor func until(within seconds: Int = 30, at place: SourceLocation = #_sourceLocation, _ done: () async -> Bool) async {
     let end = ContinuousClock.now + .seconds(seconds)
     while ContinuousClock.now < end {
-        if done() { return }
+        if await done() { return }
         try? await Task.sleep(for: .milliseconds(10))
     }
     Issue.record("still waiting after \(seconds) s", sourceLocation: place)
