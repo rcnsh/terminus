@@ -157,3 +157,10 @@ test('the words are in Chinese when asked for', () => {
     ],
   );
 });
+
+test('a service that stops here in two directions is counted once', () => {
+  const now = at('2026-10-08', '03:00');
+  const { listAt, board } = shown('16009', now, { graph: GRAPH_PUBLIC });
+  assert.equal(board.length, 7);
+  assert.equal(listAt(now).title, '5 services start later');
+});

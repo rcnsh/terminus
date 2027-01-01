@@ -1427,9 +1427,10 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       try {
         const data = await getJSON(`/api/arrivals?stop=${encodeURIComponent(code)}${pub ? '&public=1' : ''}&stopped=1`);
         if (gone) return;
-        const list = data.available ? data.board : [];
+        const list = data.available || data.starts ? data.board : [];
+        const text = data.available ? t('No buses due') : t('No times right now');
         heardAt = Date.now();
-        setBoard(list.length ? { list, starts: data.starts } : { text: data.available ? t('No buses due') : t('No times right now') });
+        setBoard(list.length ? { list, starts: data.starts, text: data.available ? null : text } : { text });
       } catch (err) {
         if (gone || err.message === 'signed out') return;
         setBoard({
@@ -1530,10 +1531,11 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       ${
         !folded &&
         board?.text &&
+        !rows.length &&
         html`
         <div class="sheet-note">
           <div class="hint">${board.text}</div>
-          <div class="svc-tags">${stop.services.map((svc) => html`<${SvcTag} svc=${svc} key=${svc} onClick=${() => choose(svc)} />`)}</div>
+          ${!board.list && html`<div class="svc-tags">${stop.services.map((svc) => html`<${SvcTag} svc=${svc} key=${svc} onClick=${() => choose(svc)} />`)}</div>`}
         </div>
       `
       }

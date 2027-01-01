@@ -131,13 +131,14 @@ function look(r, cls, chevron, picked) {
   };
 }
 
+const startsAt = (r) => Date.parse(r.resumesAt) || Number.MAX_SAFE_INTEGER;
 const isStopped = (r, now) => r.running === false && !(Date.parse(r.resumesAt) <= now);
 
 export function splitBoard(board, now) {
   const due = board.filter((r) => !isStopped(r, now));
   return {
     running: due.map((r) => (r.running === false ? { ...r, running: true, quality: 'scheduled' } : r)),
-    stopped: board.filter((r) => isStopped(r, now)),
+    stopped: board.filter((r) => isStopped(r, now)).sort((a, b) => startsAt(a) - startsAt(b)),
   };
 }
 

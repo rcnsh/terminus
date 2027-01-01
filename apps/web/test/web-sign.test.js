@@ -105,6 +105,13 @@ test('the feed down: says so, and keeps the start times without saying any servi
   assert.equal(words(evening.querySelector('.nearby-row .sr-only')), 'Bus D2, via S 17, No live times');
 });
 
+test('rows kept in an older order are still listed by start time', async () => {
+  at(NIGHT.asOf);
+  const root = await draw(utown(NIGHT, { board: NIGHT.stops[0].board.toReversed() }));
+  const times = starts(root).map((r) => r.match(/\d+:\d+ [AP]M$/)[0]);
+  assert.deepEqual(times, ['7:15 AM', '7:15 AM', '7:40 AM', '8:20 AM', '8:20 AM']);
+});
+
 test('services back on different days are listed under each day', async () => {
   at(NIGHT.asOf);
   const s = structuredClone(utown(NIGHT));

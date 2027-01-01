@@ -30,10 +30,9 @@ function dayLabel(today: number, day: number): string {
   return day === today + DAY_MS ? startsTomorrow : dayNames[sgt(day).day];
 }
 
-function titleFor(reasons: StoppedReason[], isAvailable: boolean): string {
+function titleFor(reasons: StoppedReason[], n: number, isAvailable: boolean): string {
   const all = (reason: StoppedReason) => reasons.every((r) => r === reason);
   const { servicesFinished, servicesStartLater, servicesNotToday, servicesNotNow } = m();
-  const n = reasons.length;
   if (!isAvailable || all('notYet')) return servicesStartLater(n);
   if (all('ended')) return servicesFinished(n);
   return all('noService') ? servicesNotToday(n) : servicesNotNow(n);
@@ -42,7 +41,7 @@ function titleFor(reasons: StoppedReason[], isAvailable: boolean): string {
 export function startsOf(board: BoardRow[], nowMs: number, isAvailable: boolean): Starts | null {
   const stopped = board
     .filter((r) => !r.running)
-    .map((r) => ({ at: r.resumesAt ? Date.parse(r.resumesAt) : null, reason: r.stopped ?? 'ended' }));
+    .map((r) => ({ svc: r.svc, at: r.resumesAt ? Date.parse(r.resumesAt) : null, reason: r.stopped ?? 'ended' }));
   if (!stopped.length) return null;
   const known = [...new Set(stopped.flatMap(({ at }) => at ?? []))].sort((a, b) => a - b);
   const last = known.at(-1) ?? nowMs;
@@ -64,7 +63,7 @@ export function startsOf(board: BoardRow[], nowMs: number, isAvailable: boolean)
       }));
       return {
         from: new Date(from).toISOString(),
-        title: left.length ? titleFor(reasons, isAvailable) : '',
+        title: left.length ? titleFor(reasons, new Set(left.map(({ svc }) => svc)).size, isAvailable) : '',
         days: left.some(({ at }) => at === null) ? [...days, { label: m().startsUnknown, until: null }] : days,
       };
     });
