@@ -18,6 +18,9 @@ import UserNotifications
         Reminders.registerCategories()
         Background.register()
         if TokenStore.read() != nil { application.registerForRemoteNotifications() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { await checkPermission() }
+        }
         Task { await checkPermission() }
         Task { await SignOuts.resume() }
         LiveTrip.observeTokens()
@@ -137,24 +140,40 @@ import UserNotifications
         for k in ["push.sent", "push.for", "push.sentAt", "push.live", "live.tokenFor", "live.running"] { d.removeObject(forKey: k) }
     }
 
-    private(set) static var notificationsDenied = false
-    private(set) static var notificationsAllowed = false
+    static var notificationsDenied: Bool { NotifyState.shared.reminders == .blocked }
+    static var notificationsAllowed: Bool { NotifyState.shared.reminders == .allowed }
+
+    static var status: () async -> UNAuthorizationStatus = {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+    static var request: () async -> Bool = {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+    }
+    static var liveAllowed: () -> Bool = { LiveTrip.allowed }
+    static var open: (URL) -> Void = { UIApplication.shared.open($0) }
+    private static var checked = false
 
     static func checkPermission() async {
-        let s = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-        notificationsDenied = s == .denied
-        notificationsAllowed = s == .authorized || s == .provisional || s == .ephemeral
+        let reminders = NotifyAccess(await status())
+        let live: NotifyAccess = liveAllowed() ? .allowed : .blocked
+        let state = NotifyState.shared
+        let changed = checked && (state.reminders != reminders || state.live != live)
+        checked = true
+        if state.reminders != reminders { state.reminders = reminders }
+        if state.live != live { state.live = live }
+        if changed { TripSync.prefsChanged() }
     }
 
     static func askPermission() async -> Bool {
         Timings.dropAll()
-        let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        let ok = await request()
         await checkPermission()
         return ok
     }
 
-    static func openSettings() {
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+    static func openSettings(_ kind: NotifyKind = .leave) {
+        let page = kind == .leave ? UIApplication.openNotificationSettingsURLString : UIApplication.openSettingsURLString
+        if let url = URL(string: page) { open(url) }
     }
 }
 

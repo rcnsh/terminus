@@ -1,62 +1,55 @@
 import SwiftUI
 
 struct SettingsNotificationsPane: View {
-    @State private var leave = TripPrefs.leaveAlerts
-    @State private var live = TripPrefs.liveActivity
-    @State private var refused = false
+    @State private var model = NotifyModel()
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        if refused {
-            Banner(text: L("Notifications are off for terminus."), tint: .warn) {
-                Button(L("Open settings")) { Push.openSettings() }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityIdentifier("settings.openSettings")
-            }
-        }
         SettingsGroup {
             SettingSwitch(
-                label: L("Departure reminders"), sub: L("5 min before you leave"),
-                isOn: Binding(get: { leave }, set: { setLeave($0) }), id: "settings.leaveAlerts")
+                label: L("Departure reminders"), sub: L("5 min before you leave"), isOn: isOn(.leave), id: "settings.leaveAlerts")
+            warning(.leave, L("Notifications are off for terminus."), about: L("Departure reminders"))
             if LiveTrip.supported {
                 GroupDivider()
                 SettingSwitch(
-                    label: L("Live trip updates"), sub: L("Next bus and countdown until arrival"),
-                    isOn: Binding(get: { live }, set: { setLive($0) }), id: "settings.liveActivity")
+                    label: L("Live trip updates"), sub: L("Next bus and countdown until arrival"), isOn: isOn(.live),
+                    id: "settings.liveActivity")
+                warning(.live, L("Live Activities are off for terminus."), about: L("Live trip updates"))
             }
         }
-        .onAppear(perform: check)
-        .onChange(of: phase) { _, p in if p == .active { check() } }
-    }
-
-    private func setLeave(_ on: Bool) {
-        guard on else {
-            leave = false
-            TripPrefs.leaveAlerts = false
-            TripSync.prefsChanged()
-            return
-        }
-        Task {
-            let ok = await Push.askPermission()
-            refused = !ok
-            leave = ok
-            TripPrefs.leaveAlerts = ok
-            TripSync.prefsChanged()
+        .task { await model.opened() }
+        .onChange(of: phase) { _, p in if p == .active { Task { await model.cameBack() } } }
+        if model.justAllowed {
+            Label(L("Notifications allowed"), systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.good)
+                .padding(.horizontal, 4)
+                .announced(L("Notifications allowed"))
+                .accessibilityIdentifier("settings.notificationsAllowed")
         }
     }
 
-    private func setLive(_ on: Bool) {
-        live = on
-        TripPrefs.liveActivity = on
-        if on { EndedTrips.forget() }
-        if on { Timings.begin(.liveTrip) } else { Timings.drop(.liveTrip) }
-        TripSync.prefsChanged()
+    private func isOn(_ kind: NotifyKind) -> Binding<Bool> {
+        Binding(get: { model.isOn(kind) }, set: { on in Task { await model.turn(kind, on) } })
     }
 
-    private func check() {
-        leave = TripPrefs.leaveAlerts
-        live = TripPrefs.liveActivity
-        refused = leave && Push.notificationsDenied
+    @ViewBuilder private func warning(_ kind: NotifyKind, _ text: String, about: String) -> some View {
+        if model.warns(kind) {
+            let blocked = model.access(kind) == .blocked
+            let action = blocked ? L("Open Settings") : L("Turn on")
+            VStack(alignment: .leading, spacing: 0) {
+                SettingsHint(text).announced(text)
+                Button {
+                    if blocked { model.openSettings(kind) } else { Task { await model.turn(kind, true) } }
+                } label: {
+                    Text(action).font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .tint(.brand)
+                .accessibilityLabel("\(action), \(about)")
+                .accessibilityIdentifier(kind == .leave ? "settings.openSettings" : "settings.openLiveSettings")
+            }
+            .padding(.horizontal, 16)
+        }
     }
 }
 
