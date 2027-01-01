@@ -49,6 +49,7 @@ final class SetupModel {
     private func current(_ s: Int) -> Bool { s == session() }
 
     var onSaved: @MainActor (_ isUnplacedChanged: Bool) -> Void = { _ in }
+    var saysOutside: @MainActor (String) -> Bool = { _ in false }
 
     private let announces: Bool
     private var failureShows: Duration = .seconds(4)
@@ -138,7 +139,7 @@ final class SetupModel {
         let s = session()
         if owner != s { reset() }
         message = nil
-        importer.forgetError()
+        if importer.link == nil { importer.forgetError() }
         if let new, let base = new.profile {
             owner = s
             saver.loaded(ProfileDoc(base), tag: new.version)
@@ -288,16 +289,18 @@ final class SetupModel {
     enum SaveState: Equatable {
         case saving
         case failed(String)
+        case importFailed(String)
 
         var text: String {
             switch self {
             case .saving: L("Saving…")
             case .failed(let why): L("Not saved. %@", why)
+            case .importFailed(let why): why
             }
         }
 
         var failed: Bool { failure != nil }
-        var failure: String? { if case .failed = self { text } else { nil } }
+        var failure: String? { self == .saving ? nil : text }
     }
 
     var saveState: SaveState? { stale ? nil : said }
@@ -629,7 +632,17 @@ extension SetupModel: ImportHost {
         show(who, asked: asked)
     }
 
-    func importFailed(_ error: any Error, _ api: Api) -> String? { refused(error, api.token) ? nil : failureMessage(error) }
+    func importFailed(_ error: any Error, _ api: Api) -> String? {
+        if refused(error, api.token) { return nil }
+        let why = failureMessage(error)
+        if !saysOutside(why), importer.isAway { say(.importFailed(why), for: failureShows) }
+        return why
+    }
+
+    func importSeen() {
+        importer.seen()
+        if case .importFailed = said { said = nil }
+    }
 
     func readAfterImport() { Task { await load() } }
 }

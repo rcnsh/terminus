@@ -35,6 +35,11 @@ private func applied(already: Bool = false) -> String {
     #"{"alreadyApplied":\#(already),"profile":\#(profile("CS2030")),"term":"Semester 1","needsReimport":false}"#
 }
 
+private final class FrontWindow: NSWindow {
+    var isFront = true
+    override var isKeyWindow: Bool { isFront }
+}
+
 extension TokenStoreTests {
     @MainActor private func opened(previewing: String = replacing()) async throws -> (AppModel, SetupModel) {
         let app = await startedAsA()
@@ -177,6 +182,50 @@ extension TokenStoreTests {
                 apply, to: tokenA, with: #"{"error":"your timetable changed","preview":\#(replacing("b", action: "Update"))}"#)
         default: break
         }
+    }
+
+    @MainActor @Test(arguments: ["lost", "409"], ["another pane", "the main window"])
+    func aSaveThatFailsIsSaidOnceWhereTheRiderIs(_ how: String, _ place: String) async throws {
+        let (app, setup) = try await opened(previewing: previewThatAdds)
+        defer { quit(app) }
+        let window = FrontWindow(
+            contentRect: .init(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsWindow(app: app, setup: setup))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func go(_ pane: SettingsPane) async throws {
+            app.settingsPane = pane
+            await until { app.settingsPane == nil && window.title == pane.title }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        func reason() -> String? { setup.importer.review?.error ?? setup.importer.error }
+        try await go(.timetable)
+        FakeServer.hold(apply)
+        let saving = Task { await setup.importer.start(link) }
+        await until { FakeServer.waiting(apply) == 1 }
+        let isInSettings = place == "another pane"
+        if isInSettings { try await go(.trips) } else { window.isFront = false }
+        end(how)
+        FakeServer.release(apply)
+        await saving.value
+        let why = try #require(reason())
+        #expect(setup.saveState?.text == (isInSettings ? why : nil))
+        #expect(app.notSaved == (isInSettings ? nil : why))
+        window.isFront = true
+        if isInSettings {
+            try await go(.timetable)
+        } else {
+            let asked = FakeServer.senders("GET \(profilePath)").count
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+            await until { FakeServer.senders("GET \(profilePath)").count > asked }
+        }
+        #expect(setup.saveState == nil && app.notSaved == nil, "not said again")
+        #expect(reason() == why, "Timetable still says it")
+        let asked = FakeServer.senders("GET \(profilePath)").count
+        setup.importer.cancel()
+        await until { FakeServer.senders("GET \(profilePath)").count > asked }
+        try await Task.sleep(for: .milliseconds(200))
     }
 
     @MainActor @Test(arguments: ["lost", "409"])

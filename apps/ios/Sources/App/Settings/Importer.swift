@@ -67,6 +67,7 @@ final class Importer {
     private func isStill(_ mine: Run) -> Bool { run?.id == mine.id && isOurs }
 
     var link: String? { isOurs ? run?.link : nil }
+    var isAway: Bool { run?.isAway == true }
     var isSaving: Bool { stage == .saving && isOurs }
     var isImporting: Bool { (stage == .reading || stage == .saving) && isOurs }
 
@@ -113,11 +114,11 @@ final class Importer {
     }
 
     func leave() {
-        if isSaving { run?.isAway = true } else if run?.isAway != true { cancel() }
+        if isSaving { run?.isAway = true } else if !isAway { cancel() }
     }
 
     func seen() {
-        if run?.isAway == true { run?.isAway = false }
+        if isAway { run?.isAway = false }
     }
 
     func settled() async -> Bool {

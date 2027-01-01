@@ -104,7 +104,7 @@ struct SettingsWindow: View {
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 460, idealHeight: 540)
         .onChange(of: pane) { old, new in
-            if new == .timetable { setup.importer.seen() } else { setup.importer.leave() }
+            if new == .timetable { sawTimetable() } else { setup.importer.leave() }
             setup.sendNow()
             if let old, !going { visited.append(old) }
             going = false
@@ -116,6 +116,11 @@ struct SettingsWindow: View {
         }
         .task {
             setup.onSaved = { app.saved(isUnplacedChanged: $0) }
+            setup.saysOutside = { why in
+                guard let window, !window.isKeyWindow, window.attachedSheet?.isKeyWindow != true else { return false }
+                app.notSaved = why
+                return true
+            }
             await setup.load(new: app.takeNewAccount())
             await setup.loadDevices()
             loaded = true
@@ -133,11 +138,17 @@ struct SettingsWindow: View {
         .onAppear { Bench.saw(setup) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             guard loaded, let window, n.object as? NSWindow === window else { return }
+            if pane == .timetable { sawTimetable() }
             Task {
                 await setup.load()
                 await setup.loadDevices()
             }
         }
+    }
+
+    private func sawTimetable() {
+        setup.importSeen()
+        app.notSaved = nil
     }
 
     private func back() {
