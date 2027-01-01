@@ -6,7 +6,7 @@ final class NearbyTabModel {
     static let shared = NearbyTabModel()
 
     private(set) var stops: [NearbyStop]?
-    private(set) var showingHome = false
+    private(set) var home: NearHome?
     private let placed = PlacedAsk(source: { Locator.shared.forNearby })
     var loading: Bool { placed.loading }
     var finding: Bool { placed.finding }
@@ -38,7 +38,7 @@ final class NearbyTabModel {
     func reset() {
         placed.drop()
         stops = nil
-        showingHome = false
+        home = nil
         error = nil
         fetchedAt = nil
         answeredAt = nil
@@ -70,18 +70,20 @@ final class NearbyTabModel {
         let gen = app.session
         asks += 1
         let mine = asks
+        let place = place.flatMap { $0.isWornOut ? nil : $0 }
         let acc = place?.acc
+        let asked = Date()
         func isNews() -> Bool { gen == app.session && !Task.isCancelled && mine > newestShown }
         do {
-            let (stops, data) = try await Api(token: token).nearby(
+            let (reply, data) = try await Api(token: token).nearby(
                 lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: acc, stopped: true)
             if gen == app.session { app.checkToken() }
             guard isNews() else { return }
             newestShown = mine
             let located = place != nil && Api.takesPlace(acc: acc)
-            TripSync.nearbyFetched(data, token: token, placed: located)
-            self.stops = stops
-            showingHome = !located && !stops.isEmpty
+            TripSync.nearbyFetched(data, token: token, placed: located, asked: asked)
+            stops = reply.stops
+            home = reply.home
             fetchedAt = clock()
             answeredAt = fetchedAt
             error = nil

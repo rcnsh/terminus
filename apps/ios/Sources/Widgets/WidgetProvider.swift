@@ -13,6 +13,7 @@ struct BusEntry: TimelineEntry {
     var daySkew: TimeInterval = 0
     var added: [(code: String, label: String)] = []
     var nearby: [NearbyStop]?
+    var nearbyOrigin = NearbyShared.Origin.here
     var nearbyAt: Date?
     var nearbyPlaced = false
     var nearbyError: String?
@@ -36,8 +37,10 @@ struct BusProvider: TimelineProvider {
         let family = context.family
         let asked = Date()
         Task {
-            await WidgetReload.refreshIfDue(widget: "\(kind).\(family)", slot: Self.slotID(kind: kind, family: family))
-            let timeline = Self.timeline(kind: kind, family: family)
+            let (widget, slot) = ("\(kind).\(family)", Self.slotID(kind: kind, family: family))
+            let turn = WidgetReload.turnToKeep(widget, slot: slot)
+            if turn == nil { await WidgetReload.refreshIfDue(widget: widget, slot: slot) }
+            let timeline = Self.timeline(kind: kind, family: family, keeping: turn)
             WidgetTiming.log(asked: asked, kind: kind, family: family)
             completion(timeline)
         }
@@ -55,6 +58,7 @@ struct BusProvider: TimelineProvider {
     static func entry(kind: String, family: WidgetFamily, at date: Date) -> BusEntry {
         let id = slotID(kind: kind, family: family)
         let paired = TokenStore.read() != nil
+        let kept = paired ? NearbyShared.board() : nil
         return BusEntry(
             date: date,
             paired: paired,
@@ -66,7 +70,8 @@ struct BusProvider: TimelineProvider {
             dayAt: paired ? Shared.lastDayAt : nil,
             daySkew: Shared.lastDaySkew,
             added: WidgetStore.added,
-            nearby: paired ? NearbyShared.stops() : nil,
+            nearby: kept?.stops,
+            nearbyOrigin: kept?.origin ?? .here,
             nearbyAt: paired ? NearbyShared.fetchedAt : nil,
             nearbyPlaced: paired && NearbyShared.placed,
             nearbyError: paired ? NearbyShared.error : nil
@@ -77,7 +82,7 @@ struct BusProvider: TimelineProvider {
         WidgetTiming.signedOutReload(locked: TokenStore.lookup() == .locked, now: now).map { .after($0) } ?? .never
     }
 
-    static func timeline(kind: String, family: WidgetFamily) -> Timeline<BusEntry> {
+    static func timeline(kind: String, family: WidgetFamily, keeping turn: Date? = nil) -> Timeline<BusEntry> {
         let now = Date()
         let first = entry(kind: kind, family: family, at: now)
         guard first.paired else { return Timeline(entries: [first], policy: unpairedPolicy(now: now)) }
@@ -114,21 +119,32 @@ struct BusProvider: TimelineProvider {
             }
         }
         moments += skyChanges(after: now, until: horizon)
+        let tapEnds = family == .systemLarge && first.nearbyError == WidgetFace.updating ? NearbyShared.tapEnds : nil
+        let slotTapEnds = first.slot.flatMap {
+            $0.chosen == .nearby && $0.error == WidgetFace.updating ? $0.at.map(NearbyShared.tapEnds(after:)) : nil
+        }
+        let said = NearbyShared.said
+        moments += [tapEnds, slotTapEnds].compactMap { $0 }
         let times = Array(Set(moments.filter { $0 > now && $0 < horizon }.map { $0.timeIntervalSince1970.rounded() })).sorted().prefix(60)
         let entries =
             [first]
             + times.map { t in
                 var e = first
                 e.date = Date(timeIntervalSince1970: t)
+                if let tapEnds, e.date >= tapEnds { e.nearbyError = said }
+                if let slotTapEnds, e.date >= slotTapEnds { e.slot?.error = said }
                 return e
             }
-        var next = now.addingTimeInterval(WidgetTiming.fallback)
-        if let plan = first.plan, let at = WidgetStore.answerAt {
-            next = WidgetTiming.nextRefreshAt(plan, fetchedAt: at.addingTimeInterval(skew), now: now.addingTimeInterval(skew))
-                .addingTimeInterval(-skew)
+        let reloadAt = WidgetReload.planTurn(keeping: turn, plan: first.plan, error: first.error, now: now)
+        let warns = entries.contains { e in
+            e.slot?.chosen == .nearby && WidgetFace.isFailure(e.slot?.error)
+                || family == .systemLarge && WidgetFace.isFailure(e.nearbyError)
         }
-        if WidgetFace.isFailure(first.error) { next = min(next, now.addingTimeInterval(5 * 60)) }
-        return Timeline(entries: entries, policy: .after(WidgetTiming.reloadAt(next, now: now)))
+        WidgetReload.drew(
+            "\(kind).\(family)", slot: first.slotID,
+            warnsOfNearby: first.nearby != nil && warns,
+            turn: reloadAt)
+        return Timeline(entries: entries, policy: .after(reloadAt))
     }
 
     static func skyChanges(after now: Date, until: Date) -> [Date] {
@@ -169,5 +185,12 @@ struct BusProvider: TimelineProvider {
         let plan = (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? NextAnswer.decode($0) }
         return BusEntry(
             date: now, paired: true, plan: plan, error: nil, slot: nil, slotID: slotID(kind: kind, family: family), day: nil, sample: true)
+    }
+}
+
+extension WidgetTiming {
+    static func log(asked: Date, kind: String, family: WidgetFamily) {
+        PerfLog.write(
+            "widget_timeline", ms: Date().timeIntervalSince(asked) * 1000, start: .warm, [("kind", kind), ("family", "\(family)")])
     }
 }

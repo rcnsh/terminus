@@ -10,8 +10,7 @@ struct Main: View {
 
     private var locationNotice: String {
         if model.showNearby {
-            return model.nearbyFromHome
-                ? L("Showing stops near home. Use your location to see stops near you.") : L("Use your location to see stops near you.")
+            return L("Use your location to see stops near you.")
         }
         return model.needsLocation ? L("Start from my nearest stop") : L("Location is off.")
     }
@@ -78,7 +77,7 @@ struct Main: View {
 
             ZStack(alignment: .top) {
                 if model.showNearby {
-                    NearbyList(stops: model.nearby).transition(.opacity.combined(with: .offset(y: 6)))
+                    NearbyList(stops: model.nearby, home: model.nearHome).transition(.opacity.combined(with: .offset(y: 6)))
                 } else if model.target == .plan, let p = model.offlinePick(at: model.clock) {
                     OfflineDetail(pick: p).transition(.opacity.combined(with: .offset(y: 6)))
                 } else {

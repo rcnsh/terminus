@@ -153,7 +153,8 @@ struct Scene {
         NearbyModel(
             paired: entry.paired, all: standInStops ?? entry.nearby, swap: entry.slot?.swap,
             fetchedAt: standInStops != nil ? entry.date : entry.nearbyAt, error: standInStops != nil ? nil : error, now: entry.date,
-            skew: ServerClock.skew, slot: slot, refresh: refresh, standIn: standInStops != nil)
+            skew: ServerClock.skew, slot: slot, refresh: refresh, standIn: standInStops != nil,
+            origin: standInStops != nil ? .here : entry.nearbyOrigin)
     }
     var todayIsOld: Bool {
         WidgetFace.todayIsOld(
@@ -414,15 +415,16 @@ struct BoardLayout: View {
                         .frame(height: 40)
                     }
                     let other = first.flatMap { WidgetSwap.offer(all, v.swap, now: v.now, onScreen: [$0.stop.code]) }
+                    let from = v.origin.label ?? L("Nearby")
+                    let withWalk = [from, first.flatMap(v.walk)].compactMap { $0 }.joined(separator: " · ")
+                    let checking = v.error == WidgetFace.updating && v.problem != nil
                     HStack(spacing: 6) {
-                        if v.old, let at = v.fetchedAt {
-                            small(L("Nearby") + " · " + L("Times may be old · %@", v.clock(at)), sky.late, 12, bold: true)
+                        if first != nil, !v.notes.isEmpty, !checking {
+                            LabelledNotes(v: v, tries: v.noted(v.old ? [] : [withWalk], orJust: from), from: from, inks: sky, size: 12)
                         } else {
-                            small(
-                                ([L("Nearby")] + [first.map(NearbyModel.walk)].compactMap { $0 }).joined(separator: " · "), sky.muted, 12,
-                                bold: true
-                            )
-                            .standInHidden()
+                            small(withWalk, sky.muted, 12, bold: true)
+                                .minimumScaleFactor(v.origin.label == nil ? 1 : 0.7)
+                                .standInHidden()
                         }
                         Spacer(minLength: 0)
                         if let other, let slot = s.slot, let nearest = all.first, !v.standIn {
@@ -443,9 +445,7 @@ struct BoardLayout: View {
                 .padding(.top, 8)
                 .frame(height: skyH, alignment: .topLeading)
                 if first != nil {
-                    if v.error == WidgetFace.updating {
-                        small(L("Updating…"), ground.muted).padding(.top, 8)
-                    } else if let problem = v.problem {
+                    if let problem = v.problem {
                         small(problem, ground.muted).padding(.top, 8)
                     } else {
                         let shown = Array(buses.prefix(rows))

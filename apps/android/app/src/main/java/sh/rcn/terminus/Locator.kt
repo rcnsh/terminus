@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 object Locator {
     private const val MAX_AGE_MS = 10 * 60_000L
 
-    private const val DRIFT_M_PER_S = 1.3
+    const val DRIFT_M_PER_S = 1.3
 
     private const val UNKNOWN_ACC_M = 1_000.0
 

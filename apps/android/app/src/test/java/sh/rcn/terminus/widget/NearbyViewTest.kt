@@ -8,6 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.LaterBus
+import sh.rcn.terminus.NearHome
+import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.TestStrings
 
@@ -37,6 +39,48 @@ class NearbyViewTest {
 
     private fun view(vararg stops: NearbyStop, error: String? = null) =
         NearbyView(true, stops.toList(), stops.toList(), null, fetched, error)
+
+    private val fromHome = NearHome("Near home", "Near home · PGP", "Location unavailable")
+
+    private fun home(vararg stops: NearbyStop) =
+        NearbyView.of(true, NearbyReply(stops.map { it.copy(walkS = null) }, fromHome), null, fetched, null, 0, fetched)
+
+    @Test
+    fun aBoardFromHomeIsTitledAndSpokenAsNearHome() {
+        val v = home(stop)
+        assertEquals("Near home · PGP", homeTitle(v))
+        assertNull(homeTitle(view(stop)))
+        assertNull(v.first!!.walkWords)
+        assertEquals("Buses near home. At PGP: D2 3 min, A1 about 8 min.", nearbySpoken(phone, v, after(40)))
+        assertEquals("Buses near home. The times at PGP are old.", nearbySpoken(phone, v, after(3_600)))
+        assertEquals("Buses near home. At PGPR: no buses due.", nearbySpoken(phone, home(quiet), after(0)))
+        TestStrings.install("values-zh")
+        try {
+            assertEquals("家附近的巴士。PGP 的时间已过时。", nearbySpoken(phone, v, after(3_600)))
+        } finally {
+            TestStrings.install()
+        }
+    }
+
+    @Test
+    fun aFailedRefreshIsSpokenWithTheTimes() {
+        val said = nearbySpoken(phone, view(stop, error = "Offline"), after(40))
+        assertEquals("Buses near you. At PGP: D2 3 min, A1 about 8 min. Offline.", said)
+        assertEquals(spoken(40), nearbySpoken(phone, view(stop, error = UPDATING), after(40)))
+    }
+
+    @Test
+    fun aBoardKeptWithoutItsOriginIsSpokenAsNearby() {
+        val v = NearbyView.of(true, NearbyReply(listOf(stop), null, isPlaced = false), null, fetched, null, 0, fetched)
+        assertEquals("Nearby. At PGP: D2 3 min, A1 about 8 min.", nearbySpoken(phone, v, after(40)))
+        assertEquals("Nearby. The times at PGP are old.", nearbySpoken(phone, v, after(3_600)))
+        TestStrings.install("values-zh")
+        try {
+            assertEquals("附近。PGP 的时间已过时。", nearbySpoken(phone, v, after(3_600)))
+        } finally {
+            TestStrings.install()
+        }
+    }
 
     private fun after(seconds: Int) = fetched + seconds * 1000L
 

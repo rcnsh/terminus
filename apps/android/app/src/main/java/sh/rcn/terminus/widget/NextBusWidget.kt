@@ -39,7 +39,7 @@ import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Locator
-import sh.rcn.terminus.NearbyStop
+import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.R
@@ -48,7 +48,6 @@ import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.hour12
-import sh.rcn.terminus.parseNearby
 import sh.rcn.terminus.ui.MainActivity
 
 abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
@@ -96,9 +95,9 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val dayAt
             get() = keptDay?.second?.let(KeptCard::listAt)
 
-        val nearbyError = store.nearbyError
+        val nearbyError = NearbyShared.says(store)
         val nearbyAt = store.nearbyFetchedAt.takeIf { it > 0L }
-        val nearbyStops by lazy { store.nearbyJson?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() } }
+        val nearby by lazy { NearbyReply.kept(store.nearbyJson) }
         val uses by lazy { store.destinationUses() }
     }
 
@@ -112,9 +111,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val page: Int = 0,
         val failed: Boolean = false,
     ) {
-        val nearbyStops: List<NearbyStop>? by lazy {
-            json?.takeIf { mode == Mode.Nearby }?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
-        }
+        val nearby: NearbyReply? by lazy { NearbyReply.kept(json?.takeIf { mode == Mode.Nearby }) }
 
         val answer: NextAnswer? by lazy {
             json
@@ -176,7 +173,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                     snap.nearbyAt
                         ?.takeIf { now0 - it in 0..WidgetModes.KEEP_MS }
                         ?.let { at ->
-                            NearbyView.of(paired, snap.nearbyStops, chosen.swap, at, snap.nearbyError, 0, now0)
+                            NearbyView.of(paired, snap.nearby, chosen.swap, at, snap.nearbyError, 0, now0)
                         }
                 },
             )
@@ -186,7 +183,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                 mode == Mode.Nearby ->
                     nearbySpoken(
                         ctx,
-                        NearbyView.of(paired, chosen.nearbyStops, chosen.swap, chosen.fetchedAt, chosen.error, chosen.page, now0),
+                        NearbyView.of(paired, chosen.nearby, chosen.swap, chosen.fetchedAt, chosen.error, chosen.page, now0),
                         now0,
                     )
                 frame.offline != null ->
@@ -208,7 +205,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                     val view =
                         NearbyView.of(
                             paired,
-                            chosen.nearbyStops,
+                            chosen.nearby,
                             chosen.swap,
                             chosen.fetchedAt,
                             chosen.error,

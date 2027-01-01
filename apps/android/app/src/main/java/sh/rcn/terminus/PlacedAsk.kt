@@ -14,6 +14,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 data class Fix(val lat: Double, val lon: Double, val accM: Double?, val ageMs: Long = 0) {
     val usable: Boolean
         get() = (accM ?: 0.0) <= FirstFix.MAX_ACC_M
+
+    val wornOut: Boolean
+        get() = !usable && Math.round((accM ?: 0.0) - ageMs / 1000.0 * Locator.DRIFT_M_PER_S) <= FirstFix.MAX_ACC_M
 }
 
 internal class SharedFix(private val scope: CoroutineScope, private val locate: suspend (Boolean) -> Fix?) {

@@ -86,7 +86,7 @@ internal fun WidgetBar(width: Dp, height: Dp, inks: Inks) {
 }
 
 @Composable
-internal fun Badge(svc: String, color: Long, paid: Boolean = false, big: Boolean = false) {
+internal fun Badge(svc: String, color: Long, paid: Boolean = false, big: Boolean = false, scale: Float = 1f) {
     Box(
         GlanceModifier.cornerRadius(if (big) 9.dp else 6.dp)
             .background(fixed(color))
@@ -94,12 +94,14 @@ internal fun Badge(svc: String, color: Long, paid: Boolean = false, big: Boolean
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (paid) "$svc $" else svc,
-            style = TextStyle(color = fixed(Ink.on(color)), fontWeight = FontWeight.Bold, fontSize = if (big) 16.sp else 12.sp),
+            badgeText(svc, paid),
+            style = TextStyle(color = fixed(Ink.on(color)), fontWeight = FontWeight.Bold, fontSize = (if (big) 16.sp else 12.sp) * scale),
             maxLines = 1,
         )
     }
 }
+
+internal fun badgeText(svc: String, paid: Boolean): String = if (paid) "$svc $" else svc
 
 @Composable
 internal fun PillText(text: String, color: ColorProvider, inks: Inks) {

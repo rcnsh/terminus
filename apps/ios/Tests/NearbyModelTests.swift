@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 
@@ -33,6 +34,26 @@ private func model(
     #expect(!gone.spoken.contains(L("No buses due")))
     #expect(model(stops, at: at(700), hasButton: false).problem == L("Open terminus to refresh"))
     #expect(model(stops, at: at(700), error: "Offline").problem == "Offline")
+}
+
+@Test func anOldBoardHasAShorterWarningForNarrowWidgets() throws {
+    let stops = [try stop("A", board: running)]
+    #expect(model(stops, at: at(60)).notes == [])
+    #expect(model(stops, at: at(200)).notes == ["Times may be old · \(shortCampusTime(fetched))", "Times may be old"])
+    #expect(model(stops, at: at(60), error: "Offline").notes == ["Offline"])
+    #expect(model(stops, at: at(60), error: WidgetFace.updating).notes == [L("Updating…")])
+}
+
+@Test func aBoardWithNothingDueSaysWhenTheNewestRefreshFailed() throws {
+    let stops = [try stop("A")]
+    let failed = model(stops, at: at(60), error: "Offline")
+    #expect(failed.problem == L("No buses due"))
+    #expect(failed.notes == ["Offline"])
+    #expect(failed.spoken.contains("Offline"))
+    let old = model(stops, at: at(700), error: "Offline")
+    #expect(old.problem == "Offline")
+    #expect(!old.notes.contains("Offline"), "said once")
+    #expect(model(stops, at: at(60)).notes == [])
 }
 
 @Test func aWidgetWithNoButtonSaysToOpenTheApp() {
@@ -153,4 +174,72 @@ private func model(
     #expect(failed.problem == nil)
     #expect(failed.warning == "Offline")
     #expect(failed.spoken.contains("Offline"))
+}
+
+@Test(
+    arguments: [
+        (NearbyShared.Origin.here, nil, "here", "Buses near you"),
+        (.home(NearHome(label: "Near home", text: "Near home · A", why: "Location unavailable")), "Near home · A", nil, "Buses near home"),
+        (.lastPlace, "Last location · A", nil, "Buses near your last location"),
+    ] as [(NearbyShared.Origin, String?, String?, String)])
+func aBoardSaysHereOnlyWhenItIsFromWhereTheRiderIs(origin: NearbyShared.Origin, title: String?, walk: String?, near: String) throws {
+    let stop = try JSONDecoder().decode(
+        NearbyStop.self,
+        from: Data(#"{"stop":{"code":"A","name":"A"},"walkS":0,"available":true,"board":\#(running)}"#.utf8))
+    var v = model([stop], at: at(60))
+    v.origin = origin
+    #expect(v.originTitle == title)
+    #expect(v.walk(stop) == walk)
+    #expect(v.spoken.hasPrefix(near + ". "))
+    #expect(!v.buses.isEmpty)
+}
+
+@Test func aHomeReplyNamesItsOriginAndGivesNoWalk() throws {
+    let read = { (name: String) in
+        try JSONDecoder().decode(NearbyReply.self, from: Data(contentsOf: fixtures.appendingPathComponent("answers/\(name).json")))
+    }
+    let home = try read("nearby-home")
+    #expect(home.home?.text == "Near home · PGP")
+    #expect(home.home?.spoken == "Near home, PGP. Location unavailable")
+    #expect(home.stops.map(\.walkS) == [nil, nil])
+    let here = try read("nearby-list")
+    #expect(here.home == nil)
+    #expect(here.stops.map(\.walkS) == [235, 300])
+}
+
+@MainActor @Test func approximateAccessIsAllowedButNotExact() {
+    let gps = FakeManager()
+    gps.accuracy = .reducedAccuracy
+    let locator = Locator(manager: gps)
+    #expect(locator.allowed && locator.approximate)
+    gps.permission = .denied
+    #expect(!Locator(manager: gps).approximate)
+    #expect(!Locator(manager: FakeManager()).approximate)
+}
+
+@Test func aWarningOnPairedTilesGivesUpItsTimeThenTheStop() throws {
+    let stops = [try stop("A", board: running)]
+    var v = model(stops, at: at(200))
+    let old = "Times may be old · \(v.clock(fetched))"
+    func tries(_ v: NearbyModel) -> [String] {
+        v.notedBuses.map { [$0, $1].compactMap { $0 }.joined(separator: " | ") }
+    }
+    let named = ["Next buses · A", "Next buses · A", "A"]
+    #expect(v.nextBuses == named)
+    #expect(tries(v) == [old, "Times may be old"].flatMap { note in named.map { "\($0) | \(note)" } } + [old, "Times may be old"])
+    v.origin = .lastPlace
+    #expect(
+        tries(v) == [
+            "Last location · A | \(old)", "Last location · A | Times may be old", "Last location | \(old)",
+            "Last location | Times may be old",
+        ])
+    let long = "Unexpected response from terminus"
+    v = model(stops, at: at(60), error: long)
+    #expect(tries(v) == [long, "Couldn't load"].flatMap { note in named.map { "\($0) | \(note)" } } + [long])
+    #expect(tries(model(stops, at: at(60), error: "Offline")) == named.map { "\($0) | Offline" } + ["Offline"])
+}
+
+@Test func aWarningGivesUpTheWalkOnlyWhereItDoesNotFit() throws {
+    let v = model([try stop("A", board: running)], at: at(60), error: "Offline")
+    #expect(v.noted(["Nearby · 1 min walk"], orJust: "Nearby").map(\.head) == ["Nearby · 1 min walk", "Nearby"])
 }

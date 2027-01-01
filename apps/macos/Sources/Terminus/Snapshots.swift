@@ -302,6 +302,17 @@
                 m.showNearby = true
                 writeBoth(Popover(model: m, startShown: true).environment(\.fixedNow, now), hosted: true, to: dir, as: name)
             }
+            guard let morning = parseISODate("2026-08-27T01:00:00Z") else { return }
+            for (name, file) in [("nearby-home", "nearby-home.json"), ("nearby-home-zh", "zh/nearby-home.json")] {
+                let inZh = file.hasPrefix("zh/")
+                guard !inZh || zh != nil, let data = try? Data(contentsOf: answers.appendingPathComponent(file)),
+                    let reply = try? JSONDecoder().decode(NearbyReply.self, from: data)
+                else { continue }
+                Lang.snapshotTable = inZh ? zh : nil
+                let m = showing(answer, at: morning)
+                (m.nearby, m.nearHome, m.showNearby) = (reply.stops, reply.home, true)
+                writeBoth(Popover(model: m, startShown: true).environment(\.fixedNow, morning), hosted: true, to: dir, as: name)
+            }
         }
 
         static func nearbySample(at now: Date, zh: Bool) -> [NearbyStop] {

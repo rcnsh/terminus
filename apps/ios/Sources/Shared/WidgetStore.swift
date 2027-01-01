@@ -18,6 +18,11 @@ enum WidgetStore {
         set { d.set(newValue, forKey: "widget.failedAt") }
     }
 
+    private(set) static var failedAskedAt: Date? {
+        get { d.object(forKey: "widget.failedAskedAt") as? Date }
+        set { d.set(newValue, forKey: "widget.failedAskedAt") }
+    }
+
     static var refreshFailed: Bool { failedAt != nil || WidgetFace.isFailure(error) }
 
     enum DrawnFailed: String {
@@ -33,6 +38,7 @@ enum WidgetStore {
         fileprivate let token: String
         fileprivate let presses: Int
         fileprivate let answerAt: Date?
+        fileprivate let askedAt = Date()
 
         fileprivate var isNewest: Bool {
             TokenStore.read() == token && WidgetStore.pressCards == presses && WidgetStore.answerAt == answerAt
@@ -44,6 +50,7 @@ enum WidgetStore {
     static func failed(_ check: Check, saying problem: String? = nil) {
         guard check.isNewest else { return }
         failedAt = Date()
+        failedAskedAt = check.askedAt
         if let problem { error = problem }
         if drawnFailed == nil { drawnFailed = .partly }
     }
@@ -115,12 +122,25 @@ enum WidgetStore {
     }
 
     static var location: (lat: Double, lon: Double, acc: Double?)? {
-        guard let kept = nearbyLocation else { return nil }
+        guard let kept = keptLocation else { return nil }
         let since = (d.object(forKey: "widget.loc.savedAt") ?? d.object(forKey: "widget.loc.at")) as? Date ?? .distantPast
         return (kept.lat, kept.lon, (kept.acc ?? 0) + max(0, -since.timeIntervalSinceNow) * Api.accPerS)
     }
 
     static var nearbyLocation: (lat: Double, lon: Double, acc: Double?)? {
+        guard let kept = keptLocation else { return nil }
+        guard let acc = kept.acc, !Api.takesPlace(acc: acc), let at = d.object(forKey: "widget.loc.at") as? Date,
+            let savedAt = d.object(forKey: "widget.loc.savedAt") as? Date
+        else { return kept }
+        return Api.takesPlace(acc: acc - max(0, savedAt.timeIntervalSince(at)) * Api.accPerS) ? nil : kept
+    }
+
+    static var hasOnlyApproximate: Bool {
+        get { d.bool(forKey: "location.approximate") }
+        set { d.set(newValue, forKey: "location.approximate") }
+    }
+
+    private static var keptLocation: (lat: Double, lon: Double, acc: Double?)? {
         guard Kept.isMine, let at = d.object(forKey: "widget.loc.at") as? Date else { return nil }
         guard -at.timeIntervalSinceNow < 2 * 3600 else {
             forgetLocation()
@@ -149,6 +169,8 @@ enum WidgetStore {
             didSet { if error != WidgetFace.updating { refreshFailed = error != nil } }
         }
         var refreshFailed: Bool?
+        var failedAt: Date?
+        var failedAskedAt: Date?
         var swap: WidgetSwap.Swap?
 
         var chosen: WidgetMode { WidgetMode.of(id: mode, label: label) }
@@ -171,8 +193,11 @@ enum WidgetStore {
     private static func file(_ slot: String) -> URL { Shared.folder.appendingPathComponent("widget-\(slot).json") }
 
     static func slot(_ id: String) -> Slot {
-        guard Kept.isMine, let data = try? Data(contentsOf: file(id)) else { return Slot() }
-        return (try? JSONDecoder().decode(Slot.self, from: data)) ?? Slot()
+        guard Kept.isMine, let data = try? Data(contentsOf: file(id)), var s = try? JSONDecoder().decode(Slot.self, from: data)
+        else { return Slot() }
+        let isTapOut = s.error == WidgetFace.updating && s.at.map { -$0.timeIntervalSinceNow < NearbyShared.longestTap } ?? false
+        if s.chosen == .nearby, !isTapOut { s.error = NearbyShared.said }
+        return s
     }
 
     static func save(_ s: Slot, _ id: String) {
@@ -203,7 +228,12 @@ enum WidgetStore {
             _ = await refreshPlan()
             return
         }
+        let tappedAt = s.at
         await fetch(slot: id)
+        s = slot(id)
+        guard mode == .nearby, s.at == tappedAt else { return }
+        s.error = nil
+        save(s, id)
     }
 
     static func fetch(slot id: String, tapped: Bool = false) async {
@@ -211,12 +241,7 @@ enum WidgetStore {
         let mode = s.chosen
         guard mode != .timetable, let token = TokenStore.read() else { return }
         if mode == .nearby {
-            let problem = tapped ? await NearbyShared.refresh(tapped: false) : await NearbyShared.refreshUnlessRecent()
-            guard TokenStore.read() == token else { return }
-            s = slot(id)
-            guard s.mode == mode.id else { return }
-            s.error = problem
-            save(s, id)
+            _ = tapped ? await NearbyShared.refresh(tapped: false) : await NearbyShared.refreshUnlessRecent()
             return
         }
         let api = Api(token: token, fast: true)
@@ -245,6 +270,8 @@ enum WidgetStore {
             return
         }
         s.error = problem
+        s.failedAt = problem.map { _ in Date() }
+        s.failedAskedAt = problem.map { _ in asked }
         save(s, id)
     }
 
@@ -277,8 +304,9 @@ enum WidgetStore {
         answerAt = nil
         error = nil
         failedAt = nil
+        failedAskedAt = nil
         drawnFailed = nil
-        WidgetReload.forgetRedraw()
+        WidgetReload.forget()
         forgetLocation()
     }
 
