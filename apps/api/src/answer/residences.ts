@@ -60,11 +60,14 @@ export function residenceAt(lat: number, lon: number): [string, Residence] | nul
   return null;
 }
 
-export function atHome(lat: number | null, lon: number | null, homeStops: string[]): boolean {
-  if (lat == null || lon == null || !homeStops.length) return false;
-  const r = residenceAt(lat, lon);
-  return r !== null && Object.keys(r[1].stops).some((s) => homeStops.includes(s));
+export function homeStopAt(lat: number | null, lon: number | null, homeStops: string[]): string | undefined {
+  if (lat == null || lon == null || !homeStops.length) return;
+  const stops = residenceAt(lat, lon)?.[1].stops;
+  return stops && homeStops.find((s) => s in stops);
 }
+
+export const atHome = (lat: number | null, lon: number | null, homeStops: string[]): boolean =>
+  homeStopAt(lat, lon, homeStops) !== undefined;
 
 export interface NearStop {
   stop: Stop;
