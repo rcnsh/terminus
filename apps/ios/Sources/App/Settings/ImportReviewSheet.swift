@@ -15,35 +15,9 @@ private struct ImportReviewSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Text(review.preview.title)
-                        .font(.title2.bold())
-                        .foregroundStyle(Color.ink)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .accessibilityIdentifier("import.title")
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                        .listRowBackground(Color.clear)
-                }
-                ForEach(review.preview.groups, id: \.self) { ImportGroupSection(group: $0) }
-            }
-            .id(review.preview.review)
-            .scrollContentBackground(.hidden)
-            .background(Color.page)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let error = review.error {
-                    Text(error)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                        .background(Color.surface)
-                        .overlay(alignment: .top) { GroupDivider(inset: 0) }
-                        .announced(error)
-                        .accessibilityIdentifier("import.error")
+            ScrollViewReader { scroll in
+                classes.onChange(of: review.error) { _, error in
+                    if error != nil { scroll.scrollTo(Self.errorID) }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -63,6 +37,39 @@ private struct ImportReviewSheet: View {
         .interactiveDismissDisabled(review.isSaving)
         .onAppear { isTitleFocused = true }
         .accessibilityAction(.escape) { importer.cancel() }
+    }
+
+    private static let errorID = "import.error"
+
+    private var classes: some View {
+        List {
+            Section {
+                Text(review.preview.title)
+                    .font(.title2.bold())
+                    .foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                    .accessibilityIdentifier("import.title")
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                if let error = review.error {
+                    Text(error)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .announced(error)
+                        .accessibilityIdentifier(Self.errorID)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 12, trailing: 4))
+                        .listRowBackground(Color.clear)
+                        .id(Self.errorID)
+                }
+            }
+            ForEach(review.preview.groups, id: \.self) { ImportGroupSection(group: $0) }
+        }
+        .id(review.preview.review)
+        .scrollContentBackground(.hidden)
+        .background(Color.page)
     }
 }
 
