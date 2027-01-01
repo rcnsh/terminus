@@ -175,9 +175,8 @@ enum CardOrders {
                 continue
             }
             try client.answer(event[0], request, event[1])
-            let was = last
             last = parts[1].replacingOccurrences(of: ", again", with: "")
-            if last == was || off != nil { try await lands(event[0]) }
+            try await lands(event[0])
             if off == nil, await !until(within: patience, { Read(client).line == last }) { off = "\(line) => \(Read(client).line)" }
             rider.reads(Read(client), after: parts[0])
             let isCheckSent = last.contains("checking") && (event[1] == "lost" || ["save", "second"].contains(event[0]))
